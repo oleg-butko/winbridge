@@ -1,6 +1,10 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
 **.204/main, 2026-10-31: Main32/19/25 подготовлен, ещё не запускался.**
+Producer checkpoint1e23409 экспортирован как
+`winbridge-20261031T214229Z-1e23409-b044259c.zip`.
+Следующий docs-only checkpoint служит distinct clean target для same-SDK gate;
+изменений Rust/UI между этими двумя поколениями нет.
 Feature-only `BootstrapValidation` подключён к владельцу `RunningLocalService`.
 Он принимает SHA-ready trigger только внутри registered project, для exact PID/
 birth/host/session/generation настоящего Active W1. Fresh updater запрашивается из
