@@ -1092,3 +1092,25 @@ unit с synthetic role history. Успешный files run оставил source
 cache: переиспользовать проверенный snapshot после terminal/lease checks. Не менять
 archived journal/config и не считать cold history permission. Затем original Active
 admission diagnostics и исправление bottleneck до нового полного Main32.
+
+### Короткий SQL profile и полный runtime revalidation
+
+Подготовлен `run-update-bootstrap-sql-native.py`: explicit bootstrap-sql profile,
+один exact `known_bootstrap_fact_requires_original_owner_root_and_unstarted_supervisor`
+с тремя транзакциями. Native reader связывает compiled source/manifest identity,
+строгую последовательность open/reserve/COMMIT/readback и один test summary.
+7 malformed timing audits, synthetic role scope, no live admission/coordinator/
+workflow. Старые native profiles/counts/selectors прежние; mixed flags rejected.
+10 Python reader/profile tests passed, Windows MSVC all-target Clippy и Linux exact
+test passed. Windows выполнение нового профиля ещё не было. Логи bootstrap-sql-profile-*
+в `.winbridge/keeper-stage-review-204`.
+
+При ревью обнаружено: ActiveWorkerBootstrap.require_current вызывает полный
+RuntimeGuard.revalidate/PinnedInstalledSet.revalidate. Это повторное хеширование
+всех runtime images, включая callbacks под updater SQL и проверку после keeper
+probe. Сам helper-only experiment этого не измеряет. Вероятный вклад в3s expiry
+нужно измерить отдельно. Не заменять content verification только metadata/sharing:
+эквивалентность таких checks не доказана. Допустимый эксперимент — bounded parallel
+full hashing разных images с сохранением прежних path/identity/content checks,
+обязательным join всех helper threads и последовательным fallback при spawn failure.
+Idle timers, новые процессы и продление original capture при этом не нужны.

@@ -733,6 +733,10 @@ fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() 
 #[test]
 fn known_bootstrap_fact_requires_original_owner_root_and_unstarted_supervisor() {
     use crate::journal::BootstrapReservationAdmission;
+    eprintln!(
+        "WinBridge bootstrap SQL build {}",
+        serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+    );
     for fault in 0..3 {
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {

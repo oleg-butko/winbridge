@@ -1,5 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+2026-10-31: подготовлен отдельный `run-update-bootstrap-sql-native.py` — один exact
+known-bootstrap guard test с тремя SQL reservations и synthetic role history.
+Reader требует identity реально скомпилированного clean snapshot, exact selector,
+три полные timing sequences transaction/reserve/COMMIT/readback и7 negative audits.
+Live admission/coordinator/workflow не заявляются. Новый профиль opt-in, прежние
+selectors/counts сохранены.10 Python reader/profile tests, Windows MSVC all-target
+Clippy и Linux exact SQL test passed; actual Windows SQL run ещё не отправлялся.
+Следом измерить полный runtime guard: `ActiveWorkerBootstrap::require_current`
+каждый раз вызывает RuntimeGuard→PinnedInstalledSet.revalidate с полным hash всех
+runtime images, в том числе внутри original3s capture/SQL callbacks. Это вероятный
+bottleneck сверх180ms helper pins, пока не измеренный. Проверки hash/identity/path
+не убирать; рассмотреть bounded parallel revalidation с теми же full checks.
+
 **.204/main, 2026-10-31: короткий Windows files timing experiment passed.**
 Source336763c/run20261031-231012-c89c53fd/task3f09baa1-5429-4110-9df2-58bd9fdde6b7.
 Один exact native files test прошёл,4 files twice/24 audits; реальные helper/config
