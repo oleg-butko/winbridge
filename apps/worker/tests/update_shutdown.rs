@@ -31,6 +31,8 @@ mod activation_state;
 mod activation_writer;
 #[path = "update_shutdown/candidate_support.rs"]
 mod candidate_support;
+#[path = "update_shutdown/next_bootstrap.rs"]
+mod next_bootstrap;
 #[path = "update_shutdown/replacement.rs"]
 mod replacement;
 #[derive(Deserialize)]
@@ -86,6 +88,8 @@ struct GateInput {
     activation_finalization: bool,
     #[serde(default)]
     keeper_retirement: bool,
+    #[serde(default)]
+    next_bootstrap: bool,
     #[serde(default)]
     runtime: Option<FixtureRuntimePin>,
     #[serde(default)]
@@ -206,7 +210,12 @@ fn adapter(input: &GateInput) -> PathBuf {
     use std::os::windows::process::CommandExt;
     let source = input.root.join("build-adapter.rs");
     let image = input.root.join("build-adapter.exe");
-    fs::write(&source, format!(r#"fn main(){{use std::os::windows::process::CommandExt;let s=std::process::Command::new({:?}).creation_flags(0x08000000).args(std::env::args_os().skip(1)).arg("-ValidationCacheDirectory").arg({:?}).status().expect("private build adapter");std::process::exit(s.code().unwrap_or(1));}}"#, input.powershell, input.validation_cache)).unwrap();
+    let bootstrap = if input.next_bootstrap {
+        ".arg(\"-ValidationWorkerBootstrap\")"
+    } else {
+        ""
+    };
+    fs::write(&source, format!(r#"fn main(){{use std::os::windows::process::CommandExt;let s=std::process::Command::new({:?}).creation_flags(0x08000000).args(std::env::args_os().skip(1)).arg("-ValidationCacheDirectory").arg({:?}){bootstrap}.status().expect("private build adapter");std::process::exit(s.code().unwrap_or(1));}}"#, input.powershell, input.validation_cache)).unwrap();
     let output = std::process::Command::new("rustc.exe")
         .creation_flags(0x08000000)
         .args(["--edition=2021"])
@@ -295,6 +304,10 @@ fn setup(
     .unwrap();
     let worker_config = runtime.join("winbridge-worker.local.json");
     let mut worker_settings = json!({"schemaVersion":1,"instanceId":input.instance_id.clone().unwrap_or_else(||format!("shutdown-{}",uuid::Uuid::new_v4())),"nodeId":"shutdown-main-test","stateDirectory":root.join("state"),"worker":{"keepRunningOnUiExit":true},"projects":[{"id":"source","workspaceRoot":input.root.join("source"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]});
+    if input.next_bootstrap {
+        fs::create_dir(root.join("bootstrap-fixture")).unwrap();
+        worker_settings["projects"].as_array_mut().unwrap().push(json!({"id":"bootstrap-fixture","workspaceRoot":root.join("bootstrap-fixture"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}));
+    }
     if let Some(url) = &input.controller_url {
         worker_settings["worker"]["controllerUrl"] = json!(url);
     }
@@ -1470,6 +1483,12 @@ fn case(
             "hold_known_role".into(),
         ));
     }
+    if input.next_bootstrap {
+        vars.push((
+            "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE",
+            root.join("bootstrap-fixture/trigger.json").into_os_string(),
+        ));
+    }
     let previous: Vec<_> = vars
         .iter()
         .map(|(k, _)| (*k, std::env::var_os(k)))
@@ -1550,6 +1569,7 @@ fn case(
     timing.mark("old_worker_exited", None, None);
     // Job owns only the copied worker/supervisor descendants, never installed ones.
     let mut activation_child = None;
+    let next_bootstrap_input = input.next_bootstrap.then_some(input);
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
             assert!(status.is_none());
@@ -1749,6 +1769,8 @@ fn case(
                             );
                         }
                         if finalize_activation {
+                            let bootstrap_config =
+                                next_bootstrap_input.map(|_| fs::read(&config).unwrap());
                             proof["activationFinalization"] =
                                 activation_writer::finalization::execute(
                                     &root,
@@ -1762,6 +1784,18 @@ fn case(
                                     &sup,
                                     &proof["activationFinalization"],
                                 );
+                                if let Some(input) = next_bootstrap_input {
+                                    // Main30 deliberately saved another nodeId
+                                    // to prove pin retirement. A new update
+                                    // needs the original loaded config again.
+                                    fs::write(&config, bootstrap_config.as_ref().unwrap()).unwrap();
+                                    proof["activationBootstrap"] = next_bootstrap::execute(
+                                        input,
+                                        &root,
+                                        &proof["activationKeeper"],
+                                        &main_job,
+                                    );
+                                }
                             }
                         }
                     }
@@ -1814,6 +1848,7 @@ fn case(
     let id = update_id.as_str();
     if input.activation_finalization {
         let keeper = proof.as_object_mut().unwrap().remove("activationKeeper");
+        let bootstrap = proof.as_object_mut().unwrap().remove("activationBootstrap");
         let finalization = proof
             .as_object_mut()
             .unwrap()
@@ -1831,7 +1866,11 @@ fn case(
         let lifetime = object.remove("activationLifetime").unwrap();
         let resident = object.remove("activationResident").unwrap();
         let replacement = object.remove("runtimeReplacement").unwrap();
-        return json!({"beforeReplacement":proof,"activationWriter":writer,"activationController":controller,"activationLifetime":lifetime,"activationResident":resident,"replacement":replacement,"activationFinalization":finalization,"activationKeeper":keeper,"afterOwnedExit":cold,"ownedJobEmpty":true,"normalMain":true});
+        let mut result = json!({"beforeReplacement":proof,"activationWriter":writer,"activationController":controller,"activationLifetime":lifetime,"activationResident":resident,"replacement":replacement,"activationFinalization":finalization,"activationKeeper":keeper,"afterOwnedExit":cold,"ownedJobEmpty":true,"normalMain":true});
+        if let Some(bootstrap) = bootstrap {
+            result["activationBootstrap"] = bootstrap;
+        }
+        return result;
     }
     let (view, mut observation_retries) = observe_after_owned_exit(|| {
         UpdateJournal::shutdown_preparation_snapshot(&directory, id, false, None)
@@ -2440,6 +2479,30 @@ fn actual_main_retires_coordinator_without_losing_worker_job_or_readers() {
         path,
     );
 }
+#[test]
+#[ignore = "Explicit Main32 actual Active worker bootstrap; no installed update"]
+fn actual_active_worker_bootstraps_next_coordinator() {
+    let path = PathBuf::from(
+        std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit native gate input"),
+    );
+    assert_eq!(
+        winbridge_update::journal::UPDATE_SCHEMA_VERSION,
+        25,
+        "Use exact Main32 SDK"
+    );
+    let input: GateInput = serde_json::from_slice(&fs::read(&path).unwrap()).unwrap();
+    assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
+    run_gate_inner_with_finalization(
+        [true, false, true, true, true, true, true],
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        path,
+    );
+}
 #[allow(clippy::too_many_arguments)]
 fn run_gate_inner_with_finalization(
     requested: [bool; 7],
@@ -2608,6 +2671,6 @@ fn run_gate_inner_with_finalization(
             }
         }
     }
-    let proof = json!({"schemaVersion":1,"kind":if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let proof = json!({"schemaVersion":1,"kind":if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     write(&input.root.join("proof.json"), &proof);
 }

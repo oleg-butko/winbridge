@@ -1,5 +1,32 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204/main, 2026-10-31: Main32/19/25 подготовлен, ещё не запускался.**
+Feature-only `BootstrapValidation` подключён к владельцу `RunningLocalService`.
+Он принимает SHA-ready trigger только внутри registered project, для exact PID/
+birth/host/session/generation настоящего Active W1. Fresh updater запрашивается из
+managed build; исходный Driver/ошибки/наблюдаемый handle остаются у service между
+polls, caller/file loss не создают новую попытку. Обычная release сборка этого hook
+не содержит. Explicit `-ValidationWorkerBootstrap` разрешён только с validation
+cache и включает feature у candidate worker; production build defaults прежние.
+Main32 проходит actual first workflow/Active/keeper, затем W1 выполняет новый
+bootstrap до Ready/Handoff. Fixture требует membership P0 в owned outer test Job
+до trigger; Create без breakaway сохраняет его для cleanup, независимо от двух
+production exclusions. Новый B проверяется вне original activation/task Jobs,
+внутри fixture guardian и останавливается через исходный private control nonce;
+parent держит query pin до positive exit. Nonce остаётся local `.private`, в report
+не входит. Main30 config-pin test меняет saved nodeId; только Main32 восстанавливает
+исходные байты перед новой admission, сохраняя ConfigRestartPending guard.
+Новый reader проверяет first keeper prefix с явным schema25, новые phases/process/
+files/epochs/cleanup и23 negative mutations; старые Main30/31 defaults/profile не
+расширены.42 Python reader/profile tests passed,550 Linux lib tests/7 ignored,
+Linux/MSVC all-target Clippy passed. Native Main32 пока НЕ исполнен; два updater
+workflow/future SDK/U2–U4/public install не готовы. Далее clean source/target exports
+и один run-update-bootstrap-main-native.py (profile worker19-updater25), slot204/
+port1144/retained cache20261017-061527-f4639971; reference worker17 из Main31 metadata.
+После interruption controller.204 запущен заново retained0.2.0, PID3954; installed
+worker source48/genfa49 отвечает без recovery ошибок/active0. .203 offline/refused.
+Current session receipt: `.winbridge/controller-restarts/20261031T210418Z-ff7595d8/`.
+
 **.204/main, 2026-10-30: trusted Worker bootstrap driver соединён в source19/25.**
 `Worker::prepare_next_update_supervisor` принимает verified `FreshUpdater` от
 managed build и возвращает оригинальный `WorkerBootstrap`. Он удерживает Active

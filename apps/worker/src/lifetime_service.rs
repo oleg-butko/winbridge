@@ -40,6 +40,11 @@ mod active_bootstrap;
 mod finalization_service;
 #[cfg(windows)]
 pub use active_bootstrap::ActiveWorkerBootstrap;
+#[cfg(all(windows, feature = "update-validation"))]
+#[path = "bootstrap_validation.rs"]
+mod bootstrap_validation;
+#[cfg(all(windows, feature = "update-validation"))]
+pub(super) use bootstrap_validation::BootstrapValidation;
 pub(crate) struct ResidentLifetime {
     command: WorkerLifetimeActivationCommand,
     receipt: WorkerLifetimeActivationReceipt,
@@ -419,6 +424,8 @@ impl RunningLocalService {
                     worker.check_local_service_scope()?;
                     #[cfg(windows)]
                     self.retry_known_finalization();
+                    #[cfg(all(windows, feature = "update-validation"))]
+                    self.bootstrap_validation.poll(&worker).await;
                 }
             }
         }

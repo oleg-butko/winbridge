@@ -39,8 +39,8 @@ def verify_boundaries(commands,files):
     need(command['arguments']==['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::keeper_control_rejects_cold_unbound_and_malformed_requests_without_retiring','--locked','--offline','--','--exact','--test-threads=1','--nocapture'],'Main31 cold keeper selection differs')
     need('test result: ok. 1 passed; 0 failed; 0 ignored;' in files[command['log']].decode('utf-8-sig'),'Main31 cold keeper test missing')
 
-def verify(proof,source,target,reservation):
-    command=f.verify(proof,source,target,reservation,updater_schema=24,kind=KIND)
+def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND):
+    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind)
     case,=proof['cases']; k=case['activationKeeper']; p=case['activationFinalization']
     life=case['activationLifetime']['record']['command']['binding']
     selection=k['selection']; before=selection['before']; selected=selection['selected']; final=p['record']; receipt=final['state']['receipt']
@@ -56,7 +56,7 @@ def verify(proof,source,target,reservation):
         status=k[name]
         need(status['phase']=='keeper' and status['binding']==binding and all(status[x] is True for x in ('roleSelectionKnown','writerClosed','authorityReleased','originalCustodyHeld','workerAlive')) and status['jobTreeEmpty'] is False and status['reason'] is None,'Keeper did not retain the same original Job after closing both writer and authority')
     old,new=k['before'],k['newOwner']
-    need(old==p['updaterAfter'][0] and old['schemaVersion']==new['schemaVersion']==24 and f.integer(new['ownerEpoch'],old['ownerEpoch']+1) and all(new[x]==old[x] for x in ('installationId','scopeSha256','activeUpdateId','lastSequence')) and k['actualNewOwnerAcquired'] is True,'No real new owner epoch while original worker is alive')
+    need(old==p['updaterAfter'][0] and old['schemaVersion']==new['schemaVersion']==updater_schema and f.integer(new['ownerEpoch'],old['ownerEpoch']+1) and all(new[x]==old[x] for x in ('installationId','scopeSha256','activeUpdateId','lastSequence')) and k['actualNewOwnerAcquired'] is True,'No real new owner epoch while original worker is alive')
     info=k['infoAfter']; active=p['infoBefore']
     need(info['generation']==active['generation']==binding['generation'] and info['build']==active['build'] and info['fencedRequests']['context']==active['fencedRequests']['context']==binding['context'] and info['maintenanceAvailable'] is True and k['sameWorkerAndJobRetained'] is True and k['nextGenerationStarted'] is False,'Same Active worker was not observed after OS ownership transfer')
     accepted,duplicate,task=k['accepted'],k['duplicateTask'],k['task']

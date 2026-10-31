@@ -95,6 +95,8 @@ pub struct RunningLocalService {
     finalization_receiver: Option<tokio::sync::mpsc::Receiver<lifetime::FinalizationDelivery>>,
     #[cfg(windows)]
     finalization_recovery: lifetime::FinalizationRecovery,
+    #[cfg(all(windows, feature = "update-validation"))]
+    bootstrap_validation: lifetime::BootstrapValidation,
 }
 impl LocalService {
     /// Trusted private receiver must supply the original graph/liveness/window
@@ -359,6 +361,8 @@ impl LocalService {
             finalization_receiver: Some(receiver),
             #[cfg(windows)]
             finalization_recovery: Default::default(),
+            #[cfg(all(windows, feature = "update-validation"))]
+            bootstrap_validation: Default::default(),
             task: Some(tokio::spawn(serve_inner(
                 worker,
                 ReadinessOutput::Local(ready),

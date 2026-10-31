@@ -12,11 +12,13 @@ param(
   [Parameter(Mandatory)][string]$ManifestSha256,
   [Parameter(Mandatory)][string]$StagingDirectory,
   [string]$VerifierExecutable = 'K:\_proj-26\winbridge\runtime\winbridge-update.exe',
-  [string]$ValidationCacheDirectory = ''
+  [string]$ValidationCacheDirectory = '',
+  [switch]$ValidationWorkerBootstrap
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'Native Windows candidate build requires Windows' }
+if ($ValidationWorkerBootstrap -and -not $ValidationCacheDirectory) { throw 'Bootstrap fixture feature requires explicit native validation cache' }
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'lib/update-stage.ps1')
 if (-not $SourceDirectory) { $SourceDirectory = Join-Path $PSScriptRoot '..' }
@@ -75,6 +77,7 @@ try {
   $report.source = $verified
   $env:CARGO_INCREMENTAL = '0'
   $commands = @(@{name='rust';executable='cargo.exe';arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite','--target-dir',$workspaceTarget)})
+  if($ValidationWorkerBootstrap){$commands[0].arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--target-dir',$workspaceTarget)}
   if (-not $verified.includesBuiltUi) {
     $commands += @{name='npm-ci';executable='npm.cmd';arguments=@('ci')}
     $commands += @{name='frontend';executable='npm.cmd';arguments=@('run','build:ui')}

@@ -18,11 +18,14 @@ p = load('finalization_proof', 'update-activation-finalization-proof.py')
 base = load('finalization_fixture_prefix', 'test-update-activation-resident-proof.py')
 
 
-def fixture(updater_schema=23):
+def fixture(updater_schema=23, worker_config_sha256=None):
     case = base.fixture()
     def schema(v):
         if isinstance(v, dict):
-            return {k: (updater_schema if k == 'updaterJournalSchema' else schema(x)) for k,x in v.items()}
+            result = {k: (updater_schema if k == 'updaterJournalSchema' else schema(x)) for k,x in v.items()}
+            if worker_config_sha256 is not None and isinstance(result.get('compatibility'), dict):
+                result['compatibility']['workerConfigSha256'] = worker_config_sha256
+            return result
         if isinstance(v,list): return [schema(x) for x in v]
         return v
     case = schema(case)

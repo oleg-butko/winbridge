@@ -936,3 +936,38 @@ build/run не было. Логи `.winbridge/keeper-stage-review-204/bootstrap-
 loss. На первом этапе один Start→Spawned→close/owner release→Ready→ConfirmReady→Handoff;
 затем full second updater workflow и проверки max2/predecessor exit/keeper loss.
 Сначала same SDK; version-neutral future bridge/U2–U4/public install всё ещё впереди.
+
+## Main32: actual Active service trigger
+
+2026-10-31. Подготовлен отдельный explicit worker19/updater25 профиль, старые Main30
+и Main31 selectors остаются23/24. Feature-only service owner читает
+`WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE` только после Active, ждёт immutable input/SHA
+ready в registered project и сопоставляет exact target worker/generation. Image
+задаётся относительным путём в зарегистрированном project; FreshUpdater выполняет
+реальную bounded artifact query. File input не заменяет intrinsic Active/keeper
+authority. Original Driver и handle хранятся у RunningLocalService, I/O borrow их.
+Неизвестный Start наблюдается у того же keeper, SQL/creation не повторяются.
+Reports cached/ready-last, private control nonce не экспортируется в reports.
+
+Native parent сначала проходит прежний actual first workflow/retirement. Перед
+trigger проверяет P0 в своём owned fixture Job; production creator не использует
+breakaway, поэтому даже неизвестный результат остаётся в guardian. Два excluded
+Jobs — original activation и task domain; guardian является отдельной тестовой
+областью. Новый B проверяется в guardian/вне обоих production Jobs, затем cooperative
+Stop и positive exit через удерживаемый query handle. Root2 остаётся Requested:
+bootstrap не выполняет второй source/runtime workflow. Все production guards
+остаются; для Main32 возвращаются original saved config bytes после intentional
+Main30 edit, иначе ConfigRestartPending должен отказать. Target candidate включает
+hook только через explicit ValidationWorkerBootstrap + validation cache.
+
+run/verify-update-bootstrap-main-native.py используют независимый reader с first
+keeper prefix в его actual schema25,23 новыми negative mutations и строгим exact
+test selector. Readonly observer проверяет files twice, saved task/context/archive
+pins и неизменность installed worker как прежние Main profiles.42 Python tests
+passed;550 Linux lib tests/7 ignored и Linux/MSVC all-target Clippy passed. Этот
+checkpoint готовит эксперимент, actual Windows bootstrap ещё НЕ доказан.
+Debian free перед сборками9,442,045,952bytes; последний замер9,268,269,056bytes.
+Логи `.winbridge/keeper-stage-review-204/bootstrap-main32-*` и bootstrap-hook-*;
+ранние Windows logs содержат исправленные visibility/shadowing ошибки.
+Далее clean distinct source/target exports и один Main32 native run; не replay
+существующие Windows tasks. Public install/future SDK/U2–U4 остаются открытыми.

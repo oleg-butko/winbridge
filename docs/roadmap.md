@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-10-31/.204: feature-only validation trigger соединён с original Active service
+owner; Main32 actual first workflow/keeper→W1 next bootstrap→Ready/Handoff/owned
+cleanup подготовлен. Явный19/25 profile,23 new negative audits,42 Python tests,
+550 Linux lib tests/7 ignored и Linux/MSVC Clippy passed. Native run ещё не был.
+Это не два полных updater workflow; installed unchanged/public install off.
+
 2026-10-30/.204: trusted Worker bootstrap driver соединяет intrinsic Active,
 current Registration/config/policy, files, one probe/admission и original client
 Start/Observe/Spawned/owner release/Ready/Handoff. Writer положительно закрывается

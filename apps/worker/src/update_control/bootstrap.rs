@@ -314,6 +314,21 @@ mod native {
         pub fn reason(&self) -> Option<&str> {
             self.reason.as_deref()
         }
+        pub fn start_attempted(&self) -> bool {
+            match &self.stage {
+                Stage::Attempt(v) | Stage::Closed(v) => v.start_attempted(),
+                Stage::Session(_) => true,
+                _ => false,
+            }
+        }
+        #[cfg(feature = "update-validation")]
+        pub fn validation_private_client(&self) -> Result<SupervisorRequest> {
+            match &self.stage {
+                Stage::Attempt(v) | Stage::Closed(v) => Ok(v.validation_private_client()),
+                Stage::Session(v) => Ok(v.validation_private_client()),
+                _ => Err("Original bootstrap ticket not available".into()),
+            }
+        }
         /// Original accepted root snapshot; observe_root reads current history.
         pub fn accepted_update(&self) -> Option<&UpdateRecord> {
             self.update.as_ref()

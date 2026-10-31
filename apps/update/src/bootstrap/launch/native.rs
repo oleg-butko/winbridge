@@ -122,6 +122,20 @@ impl PreparedBootstrap {
     }
 }
 impl BootstrapLaunchAttempt {
+    pub fn start_attempted(&self) -> bool {
+        self.exchange.start_attempted
+    }
+    #[cfg(feature = "update-validation")]
+    pub fn validation_private_client(&self) -> SupervisorRequest {
+        SupervisorRequest {
+            contract_version: 1,
+            launch_id: self.exchange.ticket.launch_id.clone(),
+            expected_revision: 0,
+            action: SupervisorAction::Observe,
+            token: self.exchange.ticket.token.clone(),
+            worker_command: None,
+        }
+    }
     pub fn status(&self) -> Option<&KeeperLaunchStatus> {
         self.exchange.status.as_ref()
     }
@@ -358,6 +372,10 @@ impl BootstrapLaunchAttempt {
     }
 }
 impl BootstrapSession {
+    #[cfg(feature = "update-validation")]
+    pub fn validation_private_client(&self) -> SupervisorRequest {
+        self.attempt.validation_private_client()
+    }
     pub fn record(&self) -> &SupervisorRecord {
         &self.handle.record
     }

@@ -9,8 +9,8 @@ def load(name,file):
     s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(file));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 p=load('keeper_observer','update-activation-keeper-proof.py')
 base=load('keeper_base_fixture','test-update-activation-finalization-proof.py')
-def fixture():
-    proof,source,target,reservation=base.fixture(updater_schema=24)
+def fixture(updater_schema=24, worker_config_sha256=None):
+    proof,source,target,reservation=base.fixture(updater_schema=updater_schema, worker_config_sha256=worker_config_sha256)
     proof['kind']=p.KIND
     case,=proof['cases'];final=case['activationFinalization'];lb=case['activationLifetime']['record']['command']['binding']
     before=dict(schemaVersion=1,phase='active',revision=3,spec=dict(updateId=lb['updateId'],launchId=lb['launchId']),process=lb['keeper'],ownerEpoch=lb['updaterEpoch'],ownerId=lb['updaterOwnerId'],updatedAtMs=final['record']['updatedAtMs'],reason='original')
