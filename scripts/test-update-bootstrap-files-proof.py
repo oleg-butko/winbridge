@@ -8,6 +8,16 @@ def fixture():
     proof=dict(schemaVersion=1,kind='bootstrap_files_native_proof',platform='windows',build=build,queriedBuild=copy.deepcopy(build),source=copy.deepcopy(source),scope=p.SCOPE,freshImageSha256='d'*64,stagedImageSha256='d'*64,**{k:True for k in p.TRUE},**{k:False for k in p.FALSE})
     return proof,source
 class Reader(unittest.TestCase):
+    def test_optional_pin_timings_are_bounded_observations(self):
+        proof,source=fixture()
+        proof['pinValidationSamples']=[dict(checkpoint=checkpoint,elapsedMs=8,processHashCallsDelta=3,processHashBytesDelta=1234,processHashNsDelta=7_000_000,passed=True,processWideCounters=True) for checkpoint in ('after_preparation','after_output_write')]
+        p.verify(proof,source)
+        for field,value in [('elapsedMs',True),('processHashNsDelta',-1),('processHashCallsDelta',0),('checkpoint','other'),('passed',False),('processWideCounters',False)]:
+            bad=copy.deepcopy(proof);bad['pinValidationSamples'][0][field]=value
+            with self.assertRaises(ValueError):p.verify(bad,source)
+        for samples in ([],None,proof['pinValidationSamples']*2):
+            bad=copy.deepcopy(proof);bad['pinValidationSamples']=samples
+            with self.assertRaises(ValueError):p.verify(bad,source)
     def test_shape_and_24_negative_audits(self):
         proof,source=fixture();self.assertEqual(p.audit({'bootstrap-files-proof.json':json.dumps(proof).encode()},source,None)['negativeAudits'],24)
     def test_wrong_current_and_candidate_snapshots_refused(self):

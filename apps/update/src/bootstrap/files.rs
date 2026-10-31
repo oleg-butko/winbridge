@@ -530,6 +530,22 @@ mod tests {
 mod native {
     use super::*;
     use serde::Deserialize;
+    fn measured_current(files: &PreparedBootstrapFiles, checkpoint: &str) -> serde_json::Value {
+        let hashes = crate::artifact::hash_counters();
+        let started = std::time::Instant::now();
+        let result = files.require_current();
+        let now = crate::artifact::hash_counters();
+        let sample = serde_json::json!({
+            "checkpoint":checkpoint,"elapsedMs":started.elapsed().as_millis(),
+            "processHashCallsDelta":now[0].saturating_sub(hashes[0]),
+            "processHashBytesDelta":now[1].saturating_sub(hashes[1]),
+            "processHashNsDelta":now[2].saturating_sub(hashes[2]),
+            "passed":result.is_ok(),"processWideCounters":true
+        });
+        eprintln!("WinBridge bootstrap files validation {sample}");
+        result.unwrap();
+        sample
+    }
     #[derive(Deserialize)]
     #[serde(rename_all = "camelCase", deny_unknown_fields)]
     struct Input {
@@ -629,7 +645,7 @@ mod native {
             fresh,
         )
         .unwrap();
-        prepared.require_current().unwrap();
+        let mut validation_samples = vec![measured_current(&prepared, "after_preparation")];
         assert_eq!(prepared.image.evidence.sha256, fresh_sha);
         assert_eq!(fs::read(runtime.join("winbridge-update.exe")).unwrap(), old);
         let staged = PathBuf::from(&prepared.image.evidence.path);
@@ -644,7 +660,7 @@ mod native {
         writer.write_all(b"expected writer\n").unwrap();
         drop(writer);
         assert!(fs::rename(&stdout, runtime.join("relocated.log")).is_err());
-        prepared.require_current().unwrap();
+        validation_samples.push(measured_current(&prepared, "after_output_write"));
         assert_eq!(j.get(&accepted.update_id).unwrap(), accepted);
         assert_eq!(
             j.supervisor(&accepted.update_id).unwrap_err().code,
@@ -660,6 +676,8 @@ mod native {
         fs::rename(&replacement, &config).unwrap();
         assert_eq!(fs::read(&config).unwrap(), config_bytes);
         let report = serde_json::json!({"schemaVersion":1,"kind":"bootstrap_files_native_proof","platform":"windows","passed":true,"build":winbridge_protocol::build_identity(),"queriedBuild":queried_build,"source":input.source,"scope":"fresh helper files and Windows sharing; synthetic worker state, no coordinator","syntheticWorkerState":true,"freshImageSha256":fresh_sha,"stagedImageSha256":crate::sha256(&fs::read(staged).unwrap()),"oldInstalledImageUnchanged":true,"imageWriteBlocked":true,"configWriteBlocked":true,"workerConfigWriteBlocked":true,"configReplaceBlocked":true,"outputWriteAllowed":true,"outputReplaceBlocked":true,"pinsRetiredWriteAndReplace":true,"rootUnchanged":true,"noSupervisorIntent":true,"noBootstrapReservation":true,"coordinatorCreated":false,"runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkUsed":false});
+        let mut report = report;
+        report["pinValidationSamples"] = serde_json::json!(validation_samples);
         let mut file = OpenOptions::new()
             .write(true)
             .create_new(true)

@@ -293,17 +293,22 @@ impl UpdateJournal {
             Option<&BootstrapReservation>,
         ) -> std::result::Result<(), String>,
     ) -> Result<BootstrapReservationAdmission> {
+        let mut timing =
+            crate::activation::ActivationTiming::new("bootstrap_reservation_sql", None);
         self.check_directory(a)?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        timing.mark("transaction_opened", None, None);
         let decision = reserve(&tx, a, intent, spec, checkpoint)?;
+        timing.mark("reservation_validated", None, None);
         tx.commit().map_err(|e| {
             storage(format!(
                 "Bootstrap reservation COMMIT unconfirmed; retain original pins, no replay: {e}"
             ))
         })?;
+        timing.mark("commit_completed", None, None);
         self.check_directory(a)?;
         check_authority(&self.connection, a)?;
         match decision {
@@ -313,6 +318,7 @@ impl UpdateJournal {
                     directory: self.directory.clone(),
                 };
                 self.require_known_bootstrap(a, &known)?;
+                timing.mark("known_commit_verified", None, None);
                 Ok(BootstrapReservationAdmission::Committed(Box::new(known)))
             }
             ReservationWrite::Existing(reservation) => Ok(BootstrapReservationAdmission::Existing(

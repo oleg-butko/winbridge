@@ -277,6 +277,7 @@ struct PhaseTrace {
     started: std::time::Instant,
     hashes: [u64; 3],
     outcome: &'static str,
+    checkpoints: Vec<serde_json::Value>,
 }
 #[cfg(windows)]
 impl PhaseTrace {
@@ -287,10 +288,33 @@ impl PhaseTrace {
             started: std::time::Instant::now(),
             hashes: crate::artifact::hash_counters(),
             outcome: "interrupted_or_unfinished",
+            checkpoints: Vec::new(),
         }
     }
     fn finish(&mut self, success: bool) {
         self.outcome = if success { "ok" } else { "failed" };
+    }
+    fn sample(&self, checkpoint: &'static str) -> serde_json::Value {
+        let current = crate::artifact::hash_counters();
+        serde_json::json!({
+            "checkpoint":checkpoint,"elapsedMs":self.started.elapsed().as_millis(),
+            "processHashCallsDelta":current[0].saturating_sub(self.hashes[0]),
+            "processHashBytesDelta":current[1].saturating_sub(self.hashes[1]),
+            "processHashNsDelta":current[2].saturating_sub(self.hashes[2])
+        })
+    }
+    fn mark(&mut self, checkpoint: &'static str) {
+        // Original one-shot admission only; diagnostics cannot grow with idle
+        // polling, grant authority or refresh the capture/startup clocks.
+        if self.checkpoints.len() < 32 {
+            self.checkpoints.push(self.sample(checkpoint));
+        }
+    }
+    fn snapshot(&self) -> serde_json::Value {
+        serde_json::json!({
+            "phase":self.phase,"outcome":self.outcome,"checkpoints":self.checkpoints,
+            "final":self.sample("return"),"processWideCounters":true
+        })
     }
 }
 #[cfg(windows)]
@@ -304,7 +328,7 @@ impl Drop for PhaseTrace {
             .collect();
         eprintln!(
             "WinBridge bootstrap {}",
-            serde_json::json!({"event":"bootstrap_phase","phase":self.phase,"launchId":self.launch_id,"outcome":self.outcome,"elapsedMs":self.started.elapsed().as_millis(),"processHashCallsDelta":delta[0],"processHashBytesDelta":delta[1],"processHashNsDelta":delta[2]})
+            serde_json::json!({"event":"bootstrap_phase","phase":self.phase,"launchId":self.launch_id,"outcome":self.outcome,"elapsedMs":self.started.elapsed().as_millis(),"processHashCallsDelta":delta[0],"processHashBytesDelta":delta[1],"processHashNsDelta":delta[2],"checkpoints":self.checkpoints})
         );
     }
 }

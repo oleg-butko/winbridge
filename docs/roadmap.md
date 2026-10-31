@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-10-31/.204: corrected Main32 прошёл source guard/first Active/keeper, но отказал
+после известного reservation COMMIT из-за expiry original3s keeper capture. Start
+не отправлен, новый actor не создан; runtime cleanup/archive подтверждены, installed
+unchanged. Добавлены сохраняемые bounded admission timing/hash checkpoints и SQL/
+pin measurements; actual latency cause и успешный next bootstrap ещё не доказаны.
+Далее короткие измерения files/SQL и исправление причины до нового полного Main32.
+
 2026-10-31/.204: первый Main32 завершился до Start следующего координатора:
 source guard сохранил два unmanaged marker-файла от собственных fixture tasks.
 Marker tasks Main32 перенесены в отдельный registered project; source guard прежний.

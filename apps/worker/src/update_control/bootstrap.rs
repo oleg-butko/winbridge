@@ -314,6 +314,13 @@ mod native {
         pub fn reason(&self) -> Option<&str> {
             self.reason.as_deref()
         }
+        /// Process-wide timing/hash observations; never authority or a retry hint.
+        pub fn admission_diagnostics(&self) -> Option<&serde_json::Value> {
+            match &self.stage {
+                Stage::AdmissionFailed(failure) => failure.diagnostics(),
+                _ => None,
+            }
+        }
         pub fn start_attempted(&self) -> bool {
             match &self.stage {
                 Stage::Attempt(v) | Stage::Closed(v) => v.start_attempted(),

@@ -1,5 +1,41 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204/main, 2026-10-31: исправленный Main32 завершился на expiry keeper capture.**
+Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
+producer04af398→targetb21698d, terminal failed/exit1. Marker/source guard проблема
+устранена: actual first workflow/Confirmed Active/keeper пройдены; fresh helper
+query2144ms, preparation14802ms, затем reservation COMMIT известен. Post-COMMIT
+проверка отказала с `Original keeper observation expired or changed worker process`.
+Stage admission_unconfirmed/originalRetained=true/startAttempted=false: новый
+координатор не создавался, повторного Start/SQL replay нет. Причина расхода original3s
+пока НЕ измерена; это не успешный bootstrap и не два updater workflow.
+75 ready files проверены дважды, report SHA
+1f04da725e59191da1639a0c583967be83accf913c66decf9b5e18f62eb1d253.
+Owned Jobs завершены; runtime архивирован в run-local
+`runtime-archive-1b310723-a019-4384-9522-071385028905` (10 entries/plan SHA
+b38f8cc87d0b318ab2be8d50da1829df8b6cb570979ae7152ab096ac6cca4145).
+Windows free57,136,013,312→55,851,937,792bytes. Installed source48/genfa49 прежний,
+active0/recovery/maintenance errors=null; controller.204 PID3954 работает. Auxiliary
+controller9583/runner9582 завершены. Окон нет, закрывать нечего; installed worker оставить.
+
+В source добавлены bounded admission checkpoints (до32), elapsed/hash deltas и
+capture remaining budget на входе. Failed original хранит snapshot отдельно от
+authority; validation report сохраняет его и admit_failed timing даже после потери
+stderr буфера keeper. Known COMMIT определяется по удерживаемому opaque fact,
+ошибка не выдаётся за отсутствие COMMIT. SQL writer разделяет transaction/reserve/
+COMMIT/readback через существующий ActivationTiming. Windows files unit измеряет
+две уже существующие полные проверки pins, не добавляя новых hashes; optional
+samples проверяет reader, legacy proof shape/24 audits сохраняются.4 Python tests
+passed (включая9 malformed timing cases);22 Linux bootstrap tests и Windows
+MSVC all-target Clippy с validation feature passed, fmt/diff/scaffold passed.
+Старый native files report reverified:4 files twice/24 audits, scope прежний.
+Budgets3s/10s, физические/SQL checks и политика one-attempt не менялись. Далее
+короткий files timing experiment, затем SQL/admission timing и исправление причины;
+полный Main32 пока не повторять без новых данных. Логи проверок:
+`.winbridge/keeper-stage-review-204/main32-admission-diagnostics-bootstrap-checked.log`,
+`main32-admission-diagnostics-windows-complete.log`. Ранние logs содержат исправленные
+unused-mut/private-module compile errors. Future SDK/U2–U4/install off прежние.
+
 2026-10-31: в source улучшен только progress log native Main fixture: он явно
 различает lastCompleted и awaiting, выводит monotonic elapsedMs и время с последнего
 наблюдаемого checkpoint. Старый `03-source.json` означал completed source, хотя
@@ -11,7 +47,7 @@ change НЕ содержит. Log `main32-progress-checkpoint-windows-checked.lo
 review-204; первая bundled-sqlite попытка cross-check не нашла lib.exe в Debian,
 штатный cross-check без bundled C compile прошёл. Системные инструменты не менялись.
 
-**.204/main, 2026-10-31: исправленный Main32 принят и выполняется.**
+**История запуска исправленного Main32 (сейчас terminal failed, см. выше).**
 Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
 producer04af398→targetb21698d. Source archive
 `winbridge-20261031T222546Z-04af398-716a47f3.zip`, target

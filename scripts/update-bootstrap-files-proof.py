@@ -19,7 +19,14 @@ def selections(commands,files):
     text=files['bootstrap-files.log'].decode('utf-8-sig');summaries=re.findall(r'^test result: ([^\r\n]+)',text,re.M)
     need(len(summaries)==1 and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;') and len(re.findall(r'^test '+re.escape(TEST)+r' \.\.\.',text,re.M))==1 and re.search(r'^running 1 test\s*$',text,re.M),'File-sharing unit did not execute exactly once')
 def verify(p,source):
-    need(set(p)==set(TRUE+FALSE+('schemaVersion','kind','platform','build','queriedBuild','source','scope','freshImageSha256','stagedImageSha256')),'Unknown/missing bootstrap files fields')
+    need(set(p)-{'pinValidationSamples'}==set(TRUE+FALSE+('schemaVersion','kind','platform','build','queriedBuild','source','scope','freshImageSha256','stagedImageSha256')),'Unknown/missing bootstrap files fields')
+    if 'pinValidationSamples' in p:
+        samples=p['pinValidationSamples']
+        need(type(samples) is list and len(samples)==2,'Exactly two existing pin validations must be measured')
+        for sample,checkpoint in zip(samples,('after_preparation','after_output_write')):
+            need(set(sample)=={'checkpoint','elapsedMs','processHashCallsDelta','processHashBytesDelta','processHashNsDelta','passed','processWideCounters'} and sample['checkpoint']==checkpoint and sample['passed'] is True and sample['processWideCounters'] is True,'Wrong pin timing checkpoint/scope')
+            for field in ('elapsedMs','processHashCallsDelta','processHashBytesDelta','processHashNsDelta'):integer(sample[field])
+            need(sample['processHashCallsDelta']>=3 and sample['processHashBytesDelta']>0,'Measured validation did not hash image and both configs')
     integer(p['schemaVersion'],1,1)
     need(p['kind']=='bootstrap_files_native_proof' and p['platform']=='windows' and p['scope']==SCOPE,'Wrong native files scope')
     need(all(p[k] is True for k in TRUE) and all(p[k] is False for k in FALSE),'Missing file protection/retirement or overbroad effect claim')

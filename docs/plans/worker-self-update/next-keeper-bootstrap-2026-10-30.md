@@ -1031,3 +1031,39 @@ polling, не точный phase entry timestamp. Mapping задаёт ожид�
 и readiness checks прежние. Windows cross Clippy integration target с validation
 feature, fmt/diff passed. Текущий принятый run по-прежнему04af398→b21698d и нового
 log format не содержит; не replay ради диагностики.
+
+### Corrected Main32: source guard пройден, capture истёк после COMMIT
+
+Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
+producer04af398→targetb21698d, terminal failed/exit1. First workflow/Confirmed
+Active/keeper прошли, marker project fix работает. Fresh query2144ms, preparation
+14802ms, затем reservation COMMIT известен; post-COMMIT require_current отказал:
+`Original keeper observation expired or changed worker process`. Actual worker
+PID12832/gencdeb377b в error report; phase admission_unconfirmed, original retained,
+Start не отправлен. Новый actor не создан; bootstrapCreationProved=false.
+Не делать SQL replay и не расширять TTL, чтобы скрыть пока не измеренную задержку.
+
+Report75 files twice, SHA1f04da725e59191da1639a0c583967be83accf913c66decf9b5e18f62eb1d253.
+Native retirement/10-entry runtime archive подтверждены, plan SHA
+b38f8cc87d0b318ab2be8d50da1829df8b6cb570979ae7152ab096ac6cca4145.
+Windows free57,136,013,312→55,851,937,792bytes; installed source48/genfa49 unchanged,
+active0/recovery/maintenance errors=null. Auxiliary observer/controller завершены.
+
+Обнаружен диагностический пробел: bootstrap eprintln находится в bounded capture
+original keeper и теряется при fixture cleanup, а report писал только успешные
+phases. Failed admission теперь удерживает до32 structured checkpoints с cumulative
+elapsed/process-wide hash deltas и остатком исходного capture на входе. В snapshot
+knownOriginalCommit отражает наличие того же opaque fact. Report сохраняет snapshot
+и admit_failed timing; history/diagnostics не становятся permission. В SQL writer
+existing ActivationTiming различает open/reserve/COMMIT/readback, без новых deadlines.
+Files unit измеряет две уже выполнявшиеся require_current вокруг output-write;
+не добавляет hashes или grant. Reader принимает optional bounded numeric samples,
+отклоняет bool/negative counters/unknown checkpoints/missing hashes; legacy shape
+и24 audits неизменны.4 Python tests/9 malformed timing cases,22 Linux bootstrap
+tests и Windows MSVC all-target Clippy с validation feature passed; fmt/diff/scaffold
+passed. Старый native files report reverified:4 files twice/24 audits, прежний scope.
+Логи main32-admission-diagnostics-bootstrap-checked.log и windows-complete.log
+в `.winbridge/keeper-stage-review-204`; ранние attempts содержат исправленные compile
+errors. Далее exact files timing gate, затем native SQL/admission measurements.
+Этот experiment не доказывает full bootstrap или второй workflow. Capture3s и
+startup10s пока сохранены; scope/freshness checks не ослаблены.

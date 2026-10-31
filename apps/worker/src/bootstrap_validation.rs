@@ -193,12 +193,13 @@ impl BootstrapValidation {
             serde_json::json!({"phase":self.original.as_ref().unwrap().phase()}),
         )?;
         let started = Instant::now();
-        self.original.as_mut().unwrap().admit().await?;
-        self.mark(
-            "admit",
-            started,
-            serde_json::json!({"knownOriginalCommit":true}),
-        )?;
+        let admission = self.original.as_mut().unwrap().admit().await;
+        let (phase, data) = match &admission {
+            Ok(()) => ("admit", serde_json::json!({"knownOriginalCommit":true})),
+            Err(reason) => ("admit_failed", serde_json::json!({"reason":reason})),
+        };
+        self.mark(phase, started, data)?;
+        admission?;
         // This private nonce stays on local disk and is never a report field.
         // Parent cleanup can stop the same fixture after caller/worker loss.
         let private = self
@@ -268,6 +269,7 @@ impl BootstrapValidation {
                 "generation":worker.generation,"context":worker.request_context()?,"build":winbridge_protocol::build_identity(),
                 "request":self.request,"phases":self.phases,"error":self.error,
                 "originalRetained":self.original.is_some(),"originalPhase":self.original.as_ref().map(|v|v.phase()),
+                "admissionDiagnostics":self.original.as_ref().and_then(|v|v.admission_diagnostics()),
                 "startAttempted":self.supervisor.is_some() || self.original.as_ref().is_some_and(|v|v.start_attempted()),
                 "launchStatus":launch_status,"supervisor":self.supervisor.as_ref().map(|h|&h.record),
                 "bootstrapCreationProved":passed,"updaterWorkflowProved":false,"installedRuntimeApplied":false,"windowsOpened":false

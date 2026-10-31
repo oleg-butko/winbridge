@@ -129,6 +129,11 @@ impl KeeperProbeCapture {
     pub fn binding(&self) -> &KeeperBinding {
         &self.binding
     }
+    /// Diagnostic observation only: never refresh or reconstruct this capture.
+    #[cfg(windows)]
+    pub(crate) fn remaining_budget(&self) -> Duration {
+        self.deadline.saturating_duration_since(Instant::now())
+    }
     pub fn require_current(&self) -> Result<()> {
         if Instant::now() >= self.deadline || std::process::id() != self.binding.worker.process_id {
             return Err("Original keeper observation expired or changed worker process".into());
