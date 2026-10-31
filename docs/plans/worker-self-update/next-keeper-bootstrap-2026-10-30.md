@@ -1067,3 +1067,28 @@ passed. Старый native files report reverified:4 files twice/24 audits, п�
 errors. Далее exact files timing gate, затем native SQL/admission measurements.
 Этот experiment не доказывает full bootstrap или второй workflow. Capture3s и
 startup10s пока сохранены; scope/freshness checks не ослаблены.
+
+### Windows pin cost experiment
+
+Source336763c/run20261031-231012-c89c53fd/task3f09baa1-5429-4110-9df2-58bd9fdde6b7
+passed: один exact existing files unit,4 files twice/24 negative audits. Обе samples
+проверяют те же real pinned helper/updater config/worker config/output identities:
+182/178ms wall,152.9292/153.5296ms process hash,3 calls/20,819,516bytes за проверку.
+Это реальные файлы Windows и synthetic worker metadata, НЕ admission/actor/bootstrap.
+Проверки не пропускались и не добавлялись. Одной sample недостаточно, чтобы приписать
+весь actual3s expiry hashing; нужны количество проходов/остаток capture/SQL cost.
+
+Build command60.357s, test command76.483s. Windows free55,735,099,392→55,546,761,216bytes.
+Report8d088187cb9a3735275bc002baa7694eebbdba98cc99757dbb1ee33a3368d63a,
+proof8b5e3f8b781ac1f8b37478d067616bf8006b0649590560ac5e583fef1a5c712b;
+run-info/log/archive в начале handoff. Installed unchanged/idle, helpers завершены,
+окон нет. Linux same-SDK SQL fixture: отдельный exact known-bootstrap guard test
+passed, transaction/COMMIT/readback19–24ms; Linux data не доказывает Windows latency.
+Лог `.winbridge/keeper-stage-review-204/main32-sql-linux-timings.log`.
+
+Следующий experiment: отдельно измерить readonly bootstrap selection/readback на
+retained actual Main32 journal (без owner/adoption/rebind) и/или exact native SQL
+unit с synthetic role history. Успешный files run оставил source336763c и compiler
+cache: переиспользовать проверенный snapshot после terminal/lease checks. Не менять
+archived journal/config и не считать cold history permission. Затем original Active
+admission diagnostics и исправление bottleneck до нового полного Main32.

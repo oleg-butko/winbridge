@@ -1,5 +1,27 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204/main, 2026-10-31: короткий Windows files timing experiment passed.**
+Source336763c/run20261031-231012-c89c53fd/task3f09baa1-5429-4110-9df2-58bd9fdde6b7.
+Один exact native files test прошёл,4 files twice/24 audits; реальные helper/config
+pins/sharing, worker state synthetic, НЕТ live admission/coordinator/full workflow.
+Две уже существовавшие проверки:182/178ms wall,152.929/153.530ms hash,
+по3 hash calls/20,819,516bytes. В этом fixture hashing занимает основную часть
+одной проверки, но эти данные не объясняют весь expiry3s actual admission.
+Build60.357s, Cargo/test command76.483s; Windows free55,735,099,392→55,546,761,216bytes.
+Report SHA8d088187cb9a3735275bc002baa7694eebbdba98cc99757dbb1ee33a3368d63a,
+proof SHA8b5e3f8b781ac1f8b37478d067616bf8006b0649590560ac5e583fef1a5c712b.
+Run-info `.winbridge/update-preparation/bootstrap-files-20261031-231012-c89c53fd/run-info.json`,
+log `.winbridge/keeper-stage-review-204/bootstrap-files-timings-native-run.log`.
+Source archive `winbridge-20261031T230958Z-336763c-fc29282b.zip`,
+SHA68667e2539eab9215bae26f77245183a8044ffc6b74a4b40bb011da28c225044.
+Installed unchanged/idle/errors=null, helpers завершены; desktop/окон нет, worker оставить.
+Source diagnostics commit336763c pushed; actual Active-worker admission с новыми
+diagnostics ещё НЕ исполнялся. Дополнительный Linux exact SQL test passed: known
+reservation COMMIT/readback около19–24ms в synthetic fixture; не переносить на Windows.
+Далее Windows SQL/readback cost на retained actual Main32 data либо короткий SQL
+unit с явным synthetic scope, затем поправить причину. Full Main32 не повторять
+без новых данных; старые tasks не replay. Bootstrap/два workflows/install off прежние.
+
 **.204/main, 2026-10-31: исправленный Main32 завершился на expiry keeper capture.**
 Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
 producer04af398→targetb21698d, terminal failed/exit1. Marker/source guard проблема
