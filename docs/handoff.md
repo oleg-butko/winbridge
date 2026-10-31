@@ -1,5 +1,10 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+Для исправленного Main32 producer checkpointa818bbb экспортирован в
+`winbridge-20261031T222453Z-a818bbb-f97d56d8.zip`; следующий docs-only checkpoint
+служит отдельным clean target той же source19/updater25 реализации. Rust/UI между
+этими двумя поколениями совпадают. Результат новой Windows попытки ещё неизвестен.
+
 **.204/main, 2026-10-31: первый Main32 завершился отказом source guard; fixture исправлен.**
 Run20261031-214533-a27e4955/task3cc6179e-c8f9-4868-90c4-3e8cd2e1c265,
 producer1e23409→targetac5fd17, explicit worker19/updater25. Actual first workflow
