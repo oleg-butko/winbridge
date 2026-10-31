@@ -1,9 +1,11 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-Для исправленного Main32 producer checkpointa818bbb экспортирован в
-`winbridge-20261031T222453Z-a818bbb-f97d56d8.zip`; следующий docs-only checkpoint
+Для исправленного Main32 producer checkpoint04af398 экспортирован с built UI в
+`winbridge-20261031T222546Z-04af398-716a47f3.zip`; следующий docs-only checkpoint
 служит отдельным clean target той же source19/updater25 реализации. Rust/UI между
 этими двумя поколениями совпадают. Результат новой Windows попытки ещё неизвестен.
+Первый локальный preflight отказал архивам без built UI до запуска controller и
+отправки Windows task; эти архивы не использовать для Main32.
 
 **.204/main, 2026-10-31: первый Main32 завершился отказом source guard; fixture исправлен.**
 Run20261031-214533-a27e4955/task3cc6179e-c8f9-4868-90c4-3e8cd2e1c265,
