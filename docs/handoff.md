@@ -1,5 +1,28 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204/main, 2026-10-31: первый Main32 завершился отказом source guard; fixture исправлен.**
+Run20261031-214533-a27e4955/task3cc6179e-c8f9-4868-90c4-3e8cd2e1c265,
+producer1e23409→targetac5fd17, explicit worker19/updater25. Actual first workflow
+дошёл до Confirmed Active/keeper; затем preparation следующего bootstrap отклонила
+`main30-active-count.txt` и `main31-keeper-count.txt` как unmanaged files в source.
+Это marker effects самого теста. Fresh helper query прошёл, Start НЕ отправлен,
+original driver остался retained; next bootstrap/два workflow не доказаны.
+Только Main32 теперь выполняет обе marker tasks в уже зарегистрированном отдельном
+`bootstrap-fixture`; submission и проверка marker используют один выбранный project.
+Source verification/preservation guards и прежние Main30/31 defaults не менялись.
+Windows MSVC all-target Clippy с validation feature passed; исправленный fixture
+ещё НЕ исполнялся на Windows. Report75 файлов проверен дважды без расхождений;
+owned Job termination подтверждён native retirement и runtime архивирован в
+`runtime-archive-2406f625-0ccc-439d-856d-552c30ccc055` внутри retained run directory.
+Report SHA3dc08000d58abf9382477eac2288b1aa34ed28c03e623cebe7283b38405f976e.
+60 commands заняли1965.244s суммарно, Cargo689.520s, test bodies1200.160s;
+сама failing pipeline967.450s. Windows free63,728,713,728→57,277,792,256bytes.
+Installed worker прежний source48/genfa49, active0/recovery/maintenance errors=null.
+Controller.204 PID3954 слушает1143, actual worker session59668b84 подтверждена;
+его повторно не перезапускать. Desktop/окон нет, закрывать нечего; installed worker
+оставить запущенным. Далее clean corrected source/target exports и новая попытка
+после подтверждённого cleanup; старую принятую задачу не replay.
+
 **.204/main, 2026-10-31: Main32/19/25 подготовлен, ещё не запускался.**
 Producer checkpoint1e23409 экспортирован как
 `winbridge-20261031T214229Z-1e23409-b044259c.zip`.

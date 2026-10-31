@@ -971,3 +971,32 @@ Debian free перед сборками9,442,045,952bytes; последний з
 ранние Windows logs содержат исправленные visibility/shadowing ошибки.
 Далее clean distinct source/target exports и один Main32 native run; не replay
 существующие Windows tasks. Public install/future SDK/U2–U4 остаются открытыми.
+
+### Первая native попытка Main32 и marker effects
+
+2026-10-31. Run20261031-214533-a27e4955/task3cc6179e-c8f9-4868-90c4-3e8cd2e1c265
+выполнял clean producer1e23409→targetac5fd17. First workflow достиг Confirmed
+Active и keeper; next preparation вернула source verification failure:
+`main30-active-count.txt` и `main31-keeper-count.txt` созданы прежними fixture tasks
+в source project, но не принадлежат installed manifest. Guard правильно сохранил
+их как unmanaged. Fresh managed helper query подтверждён; Start не отправлялся,
+original preparation object retained. Это не доказательство next bootstrap.
+
+Исправление ограничено fixture: Main32 передаёт explicit `bootstrap-fixture` обеим
+проверкам task/dedup; project уже зарегистрирован вне source. Submission и чтение
+marker выбирают один project. Main30/31 без next-bootstrap используют прежний
+project0. Не удаляем сохранённые файлы, не добавляем исключения в source guard и
+не правим уже экспортированные snapshots. MSVC all-target Clippy passed; исправление
+требует новой clean native попытки.
+
+Task terminal failed/exit1 подтверждён установленным worker. Report75 файлов
+проверен дважды по ready SHA, report SHA
+3dc08000d58abf9382477eac2288b1aa34ed28c03e623cebe7283b38405f976e.
+Native retirement требует empty owned/activation Jobs; archive result содержит10
+entries и plan SHA47371c4d78e2ac283a47f77fcfb08f247120410fb92402f66ef679c6b53041d0.
+Runtime сохранён в run-local runtime-archive-2406f625-0ccc-439d-856d-552c30ccc055;
+новая попытка допустима только после отдельного lease/ownership preflight.
+Windows free63,728,713,728→57,277,792,256bytes.60 commands total1965.244s,
+Cargo689.520s/test bodies1200.160s; failing pipeline967.450s. Это разные измерения,
+сумма Cargo/test regex estimates не обязана равняться wall time. Installed worker
+не менялся, active0/recovery/maintenance errors=null; controller.204 PID3954/live1143.

@@ -1771,18 +1771,22 @@ fn case(
                         if finalize_activation {
                             let bootstrap_config =
                                 next_bootstrap_input.map(|_| fs::read(&config).unwrap());
+                            // The next bootstrap verifies the installed source manifest.
+                            // Keep task markers in its separate registered fixture project.
                             proof["activationFinalization"] =
                                 activation_writer::finalization::execute(
                                     &root,
                                     &sup,
                                     &proof["activationLifetime"],
                                     &config,
+                                    next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
                             if retire_keeper {
                                 proof["activationKeeper"] = activation_writer::keeper::execute(
                                     &root,
                                     &sup,
                                     &proof["activationFinalization"],
+                                    next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
                                 if let Some(input) = next_bootstrap_input {
                                     // Main30 deliberately saved another nodeId

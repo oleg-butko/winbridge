@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-10-31/.204: первый Main32 завершился до Start следующего координатора:
+source guard сохранил два unmanaged marker-файла от собственных fixture tasks.
+Marker tasks Main32 перенесены в отдельный registered project; source guard прежний.
+MSVC Clippy passed, исправленный native scenario ещё не запускался.75 report files
+проверены дважды, owned Job cleanup/runtime archive подтверждены, installed unchanged.
+Далее новый clean Main32; next bootstrap/два workflow ещё не доказаны.
+
 2026-10-31/.204: feature-only validation trigger соединён с original Active service
 owner; Main32 actual first workflow/keeper→W1 next bootstrap→Ready/Handoff/owned
 cleanup подготовлен. Явный19/25 profile,23 new negative audits,42 Python tests,

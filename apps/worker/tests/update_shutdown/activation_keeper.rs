@@ -50,6 +50,7 @@ pub(in super::super) fn execute(
     root: &FixtureLayout,
     sup: &SupervisorRecord,
     finalization: &serde_json::Value,
+    effects_project: Option<&str>,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let directory = root.runtime().join("update-state");
@@ -152,6 +153,15 @@ pub(in super::super) fn execute(
     assert!(info.maintenance_available);
     let config: winbridge_core::config::WorkerConfig =
         serde_json::from_slice(&fs::read(&cfg.worker_config_path).unwrap()).unwrap();
+    let project = effects_project
+        .map(|id| {
+            config
+                .projects
+                .iter()
+                .find(|p| p.id == id)
+                .expect("Explicit effects project missing")
+        })
+        .unwrap_or(&config.projects[0]);
     let request = FencedRequest {
         request_contract_version: 2,
         context: binding.context.clone(),
@@ -159,7 +169,7 @@ pub(in super::super) fn execute(
             request: TaskSubmission {
                 protocol_version: 1,
                 request_id: uuid::Uuid::new_v4().to_string(),
-                project_id: config.projects[0].id.clone(),
+                project_id: project.id.clone(),
                 idempotency_key: "main31-keeper-active-once".into(),
                 timeout_ms: 10000,
                 snapshot_id: None,
@@ -214,12 +224,8 @@ pub(in super::super) fn execute(
         panic!("Post-retirement duplicate rejected")
     };
     assert_eq!(dedup.task_id, task.task_id);
-    let effect = fs::read_to_string(
-        config.projects[0]
-            .workspace_root
-            .join("main31-keeper-count.txt"),
-    )
-    .unwrap();
+    let effect =
+        fs::read_to_string(project.workspace_root.join("main31-keeper-count.txt")).unwrap();
     assert_eq!(effect.lines().collect::<Vec<_>>(), vec!["KEEPER"]);
     assert_eq!(next.get(&q.update_id).unwrap(), before.1.unwrap());
     let after = UpdateJournal::inspect_activation_finalization(&directory, &q.update_id)

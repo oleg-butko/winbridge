@@ -88,6 +88,7 @@ pub(in super::super) fn execute(
     sup: &SupervisorRecord,
     prefix: &serde_json::Value,
     config_path: &Path,
+    effects_project: Option<&str>,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let directory = root.runtime().join("update-state");
@@ -307,6 +308,15 @@ pub(in super::super) fn execute(
     assert!(matches!(resume.result, QueueControlResult::Applied { .. }));
     let config: winbridge_core::config::WorkerConfig =
         serde_json::from_slice(&fs::read(config_path).unwrap()).unwrap();
+    let project = effects_project
+        .map(|id| {
+            config
+                .projects
+                .iter()
+                .find(|p| p.id == id)
+                .expect("Explicit effects project missing")
+        })
+        .unwrap_or(&config.projects[0]);
     let request = FencedRequest {
         request_contract_version: 2,
         context,
@@ -314,7 +324,7 @@ pub(in super::super) fn execute(
             request: TaskSubmission {
                 protocol_version: 1,
                 request_id: uuid::Uuid::new_v4().to_string(),
-                project_id: config.projects[0].id.clone(),
+                project_id: project.id.clone(),
                 idempotency_key: "main30-active-once".into(),
                 timeout_ms: 10000,
                 snapshot_id: None,
@@ -370,12 +380,8 @@ pub(in super::super) fn execute(
     };
     assert_eq!(duplicate_task.task_id, done.task_id);
     std::thread::sleep(Duration::from_millis(100));
-    let effect = fs::read_to_string(
-        config.projects[0]
-            .workspace_root
-            .join("main30-active-count.txt"),
-    )
-    .unwrap();
+    let effect =
+        fs::read_to_string(project.workspace_root.join("main30-active-count.txt")).unwrap();
     assert_eq!(effect.lines().collect::<Vec<_>>(), vec!["ACTIVE"]);
     let after = UpdateJournal::read_snapshot(&directory, Some(id)).unwrap();
     assert_eq!(after.1.as_ref().unwrap().phase, UpdatePhase::Committed);
