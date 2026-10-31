@@ -1000,3 +1000,23 @@ Windows free63,728,713,728→57,277,792,256bytes.60 commands total1965.244s,
 Cargo689.520s/test bodies1200.160s; failing pipeline967.450s. Это разные измерения,
 сумма Cargo/test regex estimates не обязана равняться wall time. Installed worker
 не менялся, active0/recovery/maintenance errors=null; controller.204 PID3954/live1143.
+
+Из retained timing данных предыдущей попытки: shutdown-old-real-set181.565s
+(Cargo143s), lifetime-model-and-actor85.564s (Cargo70s), keeper-control-cold81.800s
+(Cargo74s), finalization-v29-mailbox64.767s (Cargo57.290s), resident-os-peer54.016s
+(Cargo53.440s). Отдельный test cache переиспользуется, но смена features и source
+пути вызывает повторную компиляцию; сокращение списка тестов не требуется для
+эксперимента с одинаковыми build features. Такой эксперимент ещё не реализован.
+Main fixture interval old_worker_exited372.803s включает предшествующие preparation/
+build/drain; replacement_complete121.190s — от предыдущего checkpoint, не чистое
+время rename. Последний403.236s interval включает activation/lifetime/finalization/
+bootstrap failure и намеренное ожидание исходного startup deadline. Внутренние
+checkpoints service/lifetime по416MB hash input дают2.8–3.4s hash time за checkpoint;
+это process-wide deltas и пересекающиеся интервалы, их нельзя складывать как
+независимые CPU measurements. Пока не ослаблять physical/source guards ради скорости.
+
+Исправленная попытка принята: run20261031-222612-a0989357,
+taskf41ca404-f5f3-4288-ad97-451ab42cac13, producer04af398→targetb21698d с built UI.
+Runner PID9582/aux controller9583, fixed runtime-test-204/port1144; результат ещё
+неизвестен. Run-info и log указаны в начале handoff. После обрыва наблюдать тот же
+task/context/process, не отправлять повторную задачу из-за timeout наблюдателя.

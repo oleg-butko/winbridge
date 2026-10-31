@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204/main, 2026-10-31: исправленный Main32 принят и выполняется.**
+Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
+producer04af398→targetb21698d. Source archive
+`winbridge-20261031T222546Z-04af398-716a47f3.zip`, target
+`winbridge-20261031T222603Z-b21698d-c7a0860a.zip`; оба clean/includesBuiltUi.
+Runner PID9582, auxiliary controller PID9583/port1144; normal controller PID3954/1143.
+Run-info `.winbridge/update-preparation/main32-204-20261031-222612-a0989357/run-info.json`,
+log `.winbridge/keeper-stage-review-204/main32-corrected-ui-native-run.log`.
+Не запускать новый gate до terminal/owned cleanup: наблюдать этот task и те же
+процессы. На checkpoint прошли41 finalization tests/1 ignored; actual bootstrap
+пока не проверен. Desktop/окон нет, installed worker оставить работать.
+
 Для исправленного Main32 producer checkpoint04af398 экспортирован с built UI в
 `winbridge-20261031T222546Z-04af398-716a47f3.zip`; следующий docs-only checkpoint
 служит отдельным clean target той же source19/updater25 реализации. Rust/UI между
