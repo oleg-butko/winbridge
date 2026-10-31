@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+2026-10-31: в source улучшен только progress log native Main fixture: он явно
+различает lastCompleted и awaiting, выводит monotonic elapsedMs и время с последнего
+наблюдаемого checkpoint. Старый `03-source.json` означал completed source, хотя
+долго выполнялся candidate build. Измерение checkpointObservedAgoMs имеет точность
+существующего5s polling и не выдаётся за время входа в операцию. Новых RPC/SQL/hash
+или timers нет, budgets/guards прежние. Windows cross Clippy целевого integration
+test с update-validation, fmt/diff passed; текущий pinned Windows run этого logging
+change НЕ содержит. Log `main32-progress-checkpoint-windows-checked.log` в keeper-stage-
+review-204; первая bundled-sqlite попытка cross-check не нашла lib.exe в Debian,
+штатный cross-check без bundled C compile прошёл. Системные инструменты не менялись.
+
 **.204/main, 2026-10-31: исправленный Main32 принят и выполняется.**
 Run20261031-222612-a0989357/taskf41ca404-f5f3-4288-ad97-451ab42cac13,
 producer04af398→targetb21698d. Source archive

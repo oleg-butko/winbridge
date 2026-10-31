@@ -1530,13 +1530,16 @@ fn case(
     let capture = (capture(stdout), capture(stderr));
     let mut holder = (fault == Fault::DelayedInstanceLock).then(|| LockHolder::start(&root));
     child.resume().unwrap();
-    let until = Instant::now()
+    let main_started = Instant::now();
+    let until = main_started
         + Duration::from_secs(if input.controller_url.is_some() {
             1800
         } else {
             900
         });
     let mut progress = Instant::now();
+    let mut last_checkpoint = None;
+    let mut checkpoint_observed = main_started;
     let status = loop {
         if fault == Fault::SupervisorCrashBeforeExit
             && root.join("awaiting-owned-crash.json").is_file()
@@ -1556,9 +1559,31 @@ fn case(
                 .filter_map(|e| e.file_name().to_str().map(str::to_owned))
                 .filter(|n| n.starts_with(|c: char| c.is_ascii_digit()))
                 .max();
+            if last != last_checkpoint {
+                last_checkpoint = last;
+                checkpoint_observed = Instant::now();
+            }
+            // These files describe completed work. In particular, 03-source
+            // remains the last checkpoint throughout a slow candidate build.
+            // Name the next milestone without claiming its operation completed.
+            let awaiting = match last_checkpoint.as_deref() {
+                None => "controller preflight / startup",
+                Some("00-controller-preflight.json") => "runtime baseline",
+                Some("01-baseline.json") => "runtime preimages",
+                Some("02-preimages.json") => "source preparation",
+                Some("03-source.json") => "candidate build",
+                Some("04-build.json") => "artifact verification",
+                Some("05-artifacts.json") => "candidate health",
+                Some("06-health.json") => "candidate drain / support",
+                Some("07-drain.json") => "shutdown admission",
+                Some("08-shutdown-admitted.json") => "shutdown acceptance / worker exit",
+                Some(_) => "next checkpoint / worker exit",
+            };
             println!(
-                "Actual Main shutdown validation {fault:?}/{backup_fault:?}: {}",
-                last.unwrap_or_else(|| "startup".into())
+                "Actual Main shutdown validation {fault:?}/{backup_fault:?}: lastCompleted={}; awaiting={awaiting}; elapsedMs={}; checkpointObservedAgoMs={}",
+                last_checkpoint.as_deref().unwrap_or("none"),
+                main_started.elapsed().as_millis(),
+                checkpoint_observed.elapsed().as_millis(),
             );
             progress = Instant::now();
         }

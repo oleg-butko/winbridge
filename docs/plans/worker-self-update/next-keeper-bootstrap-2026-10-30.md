@@ -1020,3 +1020,14 @@ taskf41ca404-f5f3-4288-ad97-451ab42cac13, producer04af398→targetb21698d с bui
 Runner PID9582/aux controller9583, fixed runtime-test-204/port1144; результат ещё
 неизвестен. Run-info и log указаны в начале handoff. После обрыва наблюдать тот же
 task/context/process, не отправлять повторную задачу из-за timeout наблюдателя.
+
+2026-10-31, progress log: последняя numbered JSON запись Main fixture означает
+завершённый checkpoint, а не текущую операцию. Например, после `03-source.json`
+идёт `build_candidate`/ожидание build; старый log выглядел как зависшая source
+preparation. Parent observer теперь пишет lastCompleted/awaiting, elapsedMs и
+checkpointObservedAgoMs. Последнее — время с обнаружения изменения при прежнем5s
+polling, не точный phase entry timestamp. Mapping задаёт ожидаемый milestone и не
+утверждает выполнение effects. Нет новых запросов, hash work или timers; deadlines
+и readiness checks прежние. Windows cross Clippy integration target с validation
+feature, fmt/diff passed. Текущий принятый run по-прежнему04af398→b21698d и нового
+log format не содержит; не replay ради диагностики.
