@@ -67,5 +67,24 @@ Frozen binaries/logs/timings/ready сохраняются, ничего на Win
 5. Only passed Main32 разрешает переход к actual второму workflow, keeper retirement,
    future SDK bridge/mixed-version/U2–U4. Performance pass их не заменяет.
 
-Пока native pilot не отправлен, результата нет. Основной Cargo target повторно
+Native pilot отправлен, результата пока нет. Основной Cargo target повторно
 используется последовательно; отдельный worktree не создаёт incremental cache.
+
+
+## Accepted native pilot
+
+Run`20261101-100606-c30732e5`, task`9c0815a5-a478-437e-8e53-59d6e52bcea5`,
+producer`3c4107a3cc3f5b3220796d5d706733f56c1ab4e2`.
+ZIP`winbridge-20261101T100453Z-3c4107a-7d784634.zip`, SHA`00ae7f5ab1633042880901aa8f87c9bb3d12408ae1db764569b430b132c136cd`,
+manifest`3163a6d9f9b0daeade9d50cc9f18367832b56f92e065123c3c43cf561e81872e`.
+Main worktree metadata: `.winbridge/update-preparation/profile-v3-20261101-100606-c30732e5/run-info.json`;
+helper task directory: `.winbridge/update-preparation/profile-v3-20261101-100606-c30732e5-20261101T050606-e13930`.
+Shared report `WinBridge/run-speed/20261101-100606-c30732e5`.
+Observer session68548/log `.winbridge/review-2026-10-31/profile-v3-native.log`.
+Этот source frozen до последующих docs commits; не подменять его текущим HEAD.
+Наблюдать тот же task, не replay. Installed worker нужен, desktop не нужен;
+тестовые binaries не открывают сеть, окон нет, runtime/config не заменяются.
+
+Перед экспортом Debian available15,455,092,736/shared40,281,878,528bytes;
+Windows admission записывает сам pilot. Branch synthetic verifier6 tests и
+scaffold347 passed. В обеих worktree исходники чистые перед запуском.
