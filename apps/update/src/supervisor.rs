@@ -288,6 +288,14 @@ fn validate_inputs(
     directory: &Path,
     full_verification: bool,
 ) -> Result<()> {
+    validate_inputs_measured(record, directory, full_verification, &mut |_| {})
+}
+fn validate_inputs_measured(
+    record: &SupervisorRecord,
+    directory: &Path,
+    full_verification: bool,
+    checkpoint: &mut impl FnMut(&'static str),
+) -> Result<()> {
     let spec = &record.spec;
     let cfg_path = Path::new(&spec.config_path);
     if config_hash(cfg_path)? != spec.config_sha256 {
@@ -319,12 +327,14 @@ fn validate_inputs(
     {
         return Err("Supervisor accepted installation scope/phase changed".into());
     }
+    checkpoint("scope_verified");
     if full_verification {
         crate::verify_source(
             &cfg.source_directory,
             &update.request.expected.baseline_manifest_sha256,
         )?;
     }
+    checkpoint("source_verified");
     let image = Path::new(&spec.image_path);
     let helper = runtime
         .join("update")
@@ -336,6 +346,7 @@ fn validate_inputs(
     {
         return Err("Supervisor image/path/identity changed".into());
     }
+    checkpoint("image_verified");
     Ok(())
 }
 pub struct PreparedSupervisor {
@@ -2010,6 +2021,7 @@ pub fn run<'a>(
     Box::pin(run_inner(config_path, id, token))
 }
 async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
+    let startup_started = Instant::now();
     if token.len() != 64 {
         return Err("Invalid supervisor startup token".into());
     }
@@ -2029,6 +2041,18 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     #[cfg(not(windows))]
     let startup_remaining = Duration::from_secs(10);
     let deadline = Instant::now() + startup_remaining;
+    // Bounded fixed checkpoints, without paths/config/tokens. These observations
+    // cannot renew the original startup deadline or grant ownership/effects.
+    let checkpoint = |name: &'static str| {
+        let at = Instant::now();
+        eprintln!(
+            "WinBridge supervisor startup {}",
+            serde_json::json!({"checkpoint":name,"processId":std::process::id(),
+                "elapsedMs":at.duration_since(startup_started).as_millis(),
+                "remainingMs":deadline.saturating_duration_since(at).as_millis()})
+        );
+    };
+    checkpoint("bootstrap_inspected");
     let r = loop {
         let r = UpdateJournal::inspect_supervisor(&directory, id).map_err(error)?;
         if sha256(token.as_bytes()) != r.spec.token_sha256 {
@@ -2046,10 +2070,12 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         }
         tokio::time::sleep(Duration::from_millis(25)).await;
     };
+    checkpoint("spawned_receipt");
     #[cfg(windows)]
     let predecessor =
         crate::runtime_replacement::KeeperPredecessor::capture(&directory, &r, incoming.as_ref())?;
-    validate_inputs(&r, &directory, true)?;
+    checkpoint("predecessor_captured");
+    validate_inputs_measured(&r, &directory, true, &mut |name| checkpoint(name))?;
     if Instant::now() >= deadline {
         return Err("Original supervisor startup budget expired before listener/owner".into());
     }
@@ -2058,6 +2084,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     }
     let mut listener = ipc::Listener::bind(&r.spec.endpoint).map_err(error)?;
     let mut journal = UpdateJournal::open(&directory, &installation_scope(&cfg)?).map_err(error)?;
+    checkpoint("listener_journal_opened");
     let owner = loop {
         if Instant::now() >= deadline {
             return Err("Original supervisor startup budget expired before ownership".into());
@@ -2070,6 +2097,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             Err(e) => return Err(error(e)),
         }
     };
+    checkpoint("owner_acquired");
     if Instant::now() >= deadline {
         return Err("Original supervisor startup budget expired before Ready".into());
     }

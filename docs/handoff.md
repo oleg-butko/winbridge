@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**Source verification/startup fix prepared,2026-11-01:** bounded joined full
+source hashing, startup checkpoints и sibling coordinator log export реализованы.
+[Дизайн/измерения/следующий native A/B](plans/worker-self-update/source-verification-startup-2026-11-01.md).
+4 focused +1076 workspace tests/17 ignored/130 groups passed; Linux/MSVC
+updater+worker+workspace-sync all-target Clippy passed.3 new reader +10 existing
+boundary tests/fmt/scaffold passed. Short Windows A/B ещё не запускался;
+live Ready/next workflow не доказаны. Original3s/10s/240s/Cargo profiles прежние.
+После Cargo очищены79 unused old test binaries: Debian free7.84→12.89GB.
+Worker нужен/desktop не нужен/окон нет; installed source48/genfa49 прежний.
+
 **Current Main32 consuming guard terminal failed:** run20261101-110018-6ba73003,
 task13d26fd7-2d2d-404b-b7ff-0699cb672756, source93292b8→targetaf8ffea,19/25.
 [Source review, pins и результаты](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).

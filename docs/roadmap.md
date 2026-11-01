@@ -1,12 +1,13 @@
 # Постепенная реализация и расширение
 
-**Current source2026-11-01:** matched updater-profile experiment завершён, defaults
-не менять; [данные](plans/worker-self-update/updater-profile-v3-203-2026-11-01.md).
-[Consolidation guards](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md)
-сохраняет full checks на consuming Start и исключает повторы из metadata подготовки.
-6 launch/1091 workspace/17 ignored и Linux/MSVC Clippy passed;10 boundary reader
-tests passed,2 новых native guard groups обязательны. Actual Main32 впереди. Source19/25,
-public install/next bootstrap/два workflow/U2–U4 ещё не завершены.
+**Current source2026-11-01:** Main32 consuming guard прошёл Start/Created/known
+Spawned/closed writer/owner release, затем child исчерпал original10s до listener/
+owner.293 preliminary executions passed,77 files twice и independent readonly
+cleanup/archive подтверждены. [Данные](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
+Следом bounded full source hashing/child startup checkpoints и короткий A/B на
+том же retained source; actual следующий Main32 ещё не отправлен. [Изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md).
+3s/10s/240s и Cargo defaults прежние. Source19/25, public install/два workflow/U2–U4
+ещё не завершены. Matched profile v3 завершён без достаточного выигрыша.
 
 
 **Main32 .203,2026-11-01:** run20261101-010233-d4f1fa54 terminal failed before Start;

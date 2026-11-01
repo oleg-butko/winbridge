@@ -500,7 +500,9 @@ try {
           $path=Join-Path $diagnosticRuntime ('update/'+$updateId+'/supervisor/stderr.log')
           if(Test-Path -LiteralPath $path -PathType Leaf){[IO.File]::Copy($path,(Join-Path $ReportDirectory ($caseName+'-supervisor-stderr.log')),$false)}
           if($NextBootstrapGate){
-            $diagnostics=@(Get-ChildItem -LiteralPath (Join-Path $diagnosticRuntime ('update/'+$updateId)) -Recurse -File | Where-Object {$_.Name -like '*stderr*.log' -or $_.Name -like '*stdout*.log'})
+            # The next coordinator has its own sibling update ID. Scanning
+            # only the first update silently loses its startup failure log.
+            $diagnostics=@(Get-ChildItem -LiteralPath (Join-Path $diagnosticRuntime 'update') -Recurse -File | Where-Object {$_.Name -like '*stderr*.log' -or $_.Name -like '*stdout*.log'} | Sort-Object FullName)
             if($diagnostics.Count -gt 64){throw 'Too many bootstrap diagnostic logs; preserved locally'}
             $index=0
             foreach($diagnostic in $diagnostics){

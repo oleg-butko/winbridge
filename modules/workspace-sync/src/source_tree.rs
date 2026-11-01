@@ -9,6 +9,7 @@ use std::{
 };
 use winbridge_core::update::*;
 use winbridge_protocol::update::SourceManifest;
+mod hashing;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -83,11 +84,6 @@ pub fn inventory(
             if !metadata.is_file() && !metadata.is_dir() {
                 return Err("Special source entry refused".into());
             }
-            let digest = if metadata.is_file() && known.contains(relative.as_str()) {
-                Some(sha256(&read(&path, MAX_SOURCE_FILE_BYTES)?))
-            } else {
-                None
-            };
             if metadata.is_dir() {
                 pending.push(path);
             }
@@ -95,12 +91,23 @@ pub fn inventory(
                 path: relative,
                 directory: metadata.is_dir(),
                 bytes: metadata.len(),
-                sha256: digest,
+                sha256: None,
             });
             if files.len() > MAX_SOURCE_FILES * 2 {
                 return Err("Source inventory exceeds limit".into());
             }
         }
+    }
+    // Enumerate and validate the same complete tree before hashing. Only known
+    // regular files are read; unknown entries still reach the unchanged policy.
+    let inputs: Vec<_> = files
+        .iter()
+        .enumerate()
+        .filter(|(_, f)| !f.directory && known.contains(f.path.as_str()))
+        .map(|(index, f)| (index, root.join(&f.path)))
+        .collect();
+    for (index, digest) in hashing::files(&inputs)? {
+        files[index].sha256 = Some(digest);
     }
     Ok(files)
 }
