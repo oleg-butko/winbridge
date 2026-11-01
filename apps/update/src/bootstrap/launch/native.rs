@@ -37,6 +37,11 @@ pub struct BootstrapLaunchFailure {
     pub reason: String,
     _prepared: Box<PreparedBootstrap>,
 }
+impl BootstrapLaunchFailure {
+    pub fn diagnostics(&self) -> serde_json::Value {
+        self._prepared.diagnostics.snapshot()
+    }
+}
 #[must_use = "Retain the original owner and process after failed release; no takeover/replay"]
 pub struct BootstrapOwnerReleaseFailure {
     pub reason: String,
@@ -77,14 +82,14 @@ pub struct BootstrapSession {
 }
 impl PreparedBootstrap {
     pub fn begin_launch(
-        self: Box<Self>,
+        mut self: Box<Self>,
         j: &UpdateJournal,
         a: &UpdateAuthority,
         mut own_state: impl FnMut() -> Result<()>,
     ) -> std::result::Result<Box<BootstrapLaunchAttempt>, Box<BootstrapLaunchFailure>> {
         let mut trace = PhaseTrace::new("begin_launch", &self.reservation().intent.launch_id);
         let result = (|| {
-            self.require_current(j, a, &mut own_state)?;
+            self.require_current_traced(j, a, &mut own_state, |phase| trace.mark(phase))?;
             let reservation = self.reservation();
             let directory =
                 PathBuf::from(&reservation.supervisor.spec.runtime_directory).join("update-state");
@@ -93,16 +98,20 @@ impl PreparedBootstrap {
                 &reservation.intent.previous.launch_id,
             )
             .map_err(|e| e.to_string())?;
+            trace.mark("ancestor_read");
             let predecessor = ancestor.map(|v| v.intent.previous.coordinator);
             let ticket = self.files.launch_ticket(reservation, predecessor)?;
             let exchange = Exchange::new(self.capture.binding().clone(), ticket, clock()?)?;
             let endpoint = ipc::endpoint(&directory, &exchange.binding.launch_id)
                 .map_err(|e| e.to_string())?;
             self.capture.require_current()?;
+            trace.mark("ticket_and_capture_checked");
             own_state()?;
+            trace.mark("own_state_checked");
             Ok((exchange, endpoint, directory))
         })();
         trace.finish(result.is_ok());
+        self.diagnostics.record("begin_launch", trace.snapshot());
         match result {
             Ok((exchange, endpoint, directory)) => Ok(Box::new(BootstrapLaunchAttempt {
                 prepared: self,
@@ -122,6 +131,9 @@ impl PreparedBootstrap {
     }
 }
 impl BootstrapLaunchAttempt {
+    pub fn diagnostics(&self) -> serde_json::Value {
+        self.prepared.diagnostics.snapshot()
+    }
     pub fn start_attempted(&self) -> bool {
         self.exchange.start_attempted
     }
@@ -228,7 +240,8 @@ impl BootstrapLaunchAttempt {
             if self.exchange.start_attempted {
                 return Err("Keeper Start already attempted; only Observe is permitted".into());
             }
-            self.prepared.require_current(j, a, &mut own_state)?;
+            self.prepared
+                .require_current_traced(j, a, &mut own_state, |phase| trace.mark(phase))?;
             self.exchange.start(clock()?)
         })();
         let result = match request {
@@ -239,6 +252,7 @@ impl BootstrapLaunchAttempt {
             Err(reason) => Err(reason),
         };
         trace.finish(result.is_ok());
+        self.prepared.diagnostics.record("start", trace.snapshot());
         self.retain(result)
     }
     /// Read-only continuation, including after the original 3s probe expires.
@@ -299,10 +313,13 @@ impl BootstrapLaunchAttempt {
             Ok(r)
         })();
         trace.finish(result.is_ok());
+        self.prepared
+            .diagnostics
+            .record("publish_spawned", trace.snapshot());
         self.retain(result)
     }
     pub fn release_owner(
-        self: Box<Self>,
+        mut self: Box<Self>,
         j: UpdateJournal,
         owner: UpdateAuthority,
         mut own_state: impl FnMut() -> Result<()>,
@@ -323,6 +340,9 @@ impl BootstrapLaunchAttempt {
         })();
         if let Err(reason) = result {
             trace.finish(false);
+            self.prepared
+                .diagnostics
+                .record("release_owner", trace.snapshot());
             return Err(Box::new(BootstrapOwnerReleaseFailure {
                 reason,
                 attempt: self,
@@ -336,6 +356,9 @@ impl BootstrapLaunchAttempt {
         if let Err(failure) = j.close_owned(&owner) {
             let (journal, error) = failure.into_parts();
             trace.finish(false);
+            self.prepared
+                .diagnostics
+                .record("release_owner", trace.snapshot());
             return Err(Box::new(BootstrapOwnerReleaseFailure {
                 reason: format!(
                     "Bootstrap writer close failed; retain original owner/attempt: {error}"
@@ -353,6 +376,9 @@ impl BootstrapLaunchAttempt {
         });
         if let Err(reason) = final_check {
             trace.finish(false);
+            self.prepared
+                .diagnostics
+                .record("release_owner", trace.snapshot());
             return Err(Box::new(BootstrapOwnerReleaseFailure {
                 reason: format!("Bootstrap writer closed but owner release refused; retain original closed attempt: {reason}"),
                 attempt: self,
@@ -360,6 +386,10 @@ impl BootstrapLaunchAttempt {
                 journal: None,
             }));
         }
+        trace.finish(true);
+        self.prepared
+            .diagnostics
+            .record("release_owner", trace.snapshot());
         let attempt = self;
         let sealed = BootstrapSpawnedProcess {
             record: attempt
@@ -383,6 +413,9 @@ impl BootstrapLaunchAttempt {
     }
 }
 impl BootstrapSession {
+    pub fn diagnostics(&self) -> serde_json::Value {
+        self.attempt.diagnostics()
+    }
     #[cfg(feature = "update-validation")]
     pub fn validation_private_client(&self) -> SupervisorRequest {
         self.attempt.validation_private_client()

@@ -1,11 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Main32 на .203 запущен:** run20261101-010233-d4f1fa54,
+**Main32 на .203 terminal failed,2026-11-01:** run20261101-010233-d4f1fa54,
 task4a8fc185-3027-4b15-9d84-b6e709aa060d, clean32981f6→df11c57.
-[Точные pins, условия, продолжение и независимые ветки](plans/worker-self-update/main32-bounded-runtime-203-2026-10-31.md).
-Наблюдать ту же попытку, не replay. Source19/25, original budgets прежние;
-installed0.2.0/source48 работает на1143, отдельный fixture на1144/runtime-test-204.
-Worker оставить, desktop не нужен/окон нет. Native result пока не получен.
+[Результат, pins, cleanup и продолжение](plans/worker-self-update/main32-bounded-runtime-203-2026-10-31.md).
+286 native test executions passed, pipeline failed перед Start следующего actor:
+known reservation/admission прошли, capture истёк перед Start, replay запрещён.
+75 files twice/report SHA c09fa8c1…; отдельный readonly cleanup05e9f089 подтвердил
+оба Job.empty/отсутствие процессов/slot+cache leases/archive10. Installed source48/
+build1793126009319459400/genfa49 прежний, active0/errors=null. Controller4326 жив,
+auxiliary28579 вышел. Worker оставить, desktop можно закрыть/окон нет.
+Completed phase diagnostics теперь сохраняются в original owner и failure/report:
+395 updater library/4 ignored, Linux/MSVC updater+worker all-target Clippy passed.
+Нативная проверка этих diagnostics впереди. Следом отдельный readonly profile
+experiment; не blind full replay. Source19/25/U2–U4 off.
 
 Последующее ревью сохраняет known Spawned COMMIT при post-check failure, как
 ранее reservation. 394 updater library/4 ignored, Linux/MSVC updater+worker

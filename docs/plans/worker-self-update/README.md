@@ -1,8 +1,10 @@
 # Самообновление: план реализации U0–U4
 
 Текущее состояние2026-10-31: source worker19/updater25, actual Main30/31 подтвердили
-V8/Active и retirement в keeper. Main32 следующий bootstrap остановился после
-reservation COMMIT до Start; два workflows и public install ещё не доказаны.
+V8/Active и retirement в keeper. Main32 .203/run20261101-010233-d4f1fa54 прошёл reservation/admission, но capture
+истёк перед Start. Cleanup/archive проверены, installed worker прежний.
+[Результат и следующий experiment](main32-bounded-runtime-203-2026-10-31.md).
+Два workflows и public install ещё не доказаны.
 [Актуальное ревью .203 и измерения SQL](../../analysis/updater-main-review-203-2026-10-31.md).
 Ниже — история отдельных checkpoint; последующие отчёты уточняют их готовность.
 

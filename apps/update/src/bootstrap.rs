@@ -270,7 +270,7 @@ pub use launch::{
 };
 
 /// Process-wide hash deltas are diagnostics, never freshness/authority evidence.
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 struct PhaseTrace {
     phase: &'static str,
     launch_id: String,
@@ -279,7 +279,7 @@ struct PhaseTrace {
     outcome: &'static str,
     checkpoints: Vec<serde_json::Value>,
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl PhaseTrace {
     fn new(phase: &'static str, launch_id: &str) -> Self {
         Self {
@@ -317,7 +317,7 @@ impl PhaseTrace {
         })
     }
 }
-#[cfg(windows)]
+#[cfg(any(windows, test))]
 impl Drop for PhaseTrace {
     fn drop(&mut self) {
         let current = crate::artifact::hash_counters();
@@ -330,5 +330,62 @@ impl Drop for PhaseTrace {
             "WinBridge bootstrap {}",
             serde_json::json!({"event":"bootstrap_phase","phase":self.phase,"launchId":self.launch_id,"outcome":self.outcome,"elapsedMs":self.started.elapsed().as_millis(),"processHashCallsDelta":delta[0],"processHashBytesDelta":delta[1],"processHashNsDelta":delta[2],"checkpoints":self.checkpoints})
         );
+    }
+}
+
+/// Keep completed original phase observations with the live owner. Stderr has
+/// only a bounded tail and cannot carry earlier phases into a later failure.
+/// Repeated calls preserve the first result; this data never authorizes work.
+#[cfg(any(windows, test))]
+#[derive(Default)]
+struct BootstrapDiagnostics(std::collections::BTreeMap<&'static str, serde_json::Value>);
+#[cfg(any(windows, test))]
+impl BootstrapDiagnostics {
+    fn record(&mut self, phase: &'static str, snapshot: serde_json::Value) {
+        if self.0.len() < 8 {
+            self.0.entry(phase).or_insert(snapshot);
+        }
+    }
+    fn snapshot(&self) -> serde_json::Value {
+        serde_json::json!({"phases":self.0,"processWideCounters":true,"authorityEvidence":false})
+    }
+}
+
+#[cfg(test)]
+mod diagnostic_tests {
+    use super::*;
+    #[test]
+    fn a_later_failure_keeps_original_completed_phase_timings_bounded() {
+        let mut stored = BootstrapDiagnostics::default();
+        let mut admission = PhaseTrace::new("admission", "diagnostic-fixture");
+        for _ in 0..40 {
+            admission.mark("physical_checkpoint");
+        }
+        admission.finish(true);
+        let accepted = admission.snapshot();
+        stored.record("admission", accepted.clone());
+        let mut start = PhaseTrace::new("start", "diagnostic-fixture");
+        start.mark("expired_before_start");
+        start.finish(false);
+        stored.record("start", start.snapshot());
+        stored.record("admission", serde_json::json!({"outcome":"replacement"}));
+        let view = stored.snapshot();
+        assert_eq!(view["phases"]["admission"], accepted);
+        assert_eq!(
+            view["phases"]["admission"]["checkpoints"]
+                .as_array()
+                .unwrap()
+                .len(),
+            32
+        );
+        assert_eq!(view["phases"]["start"]["outcome"], "failed");
+        assert_eq!(view["authorityEvidence"], false);
+        for phase in ["a", "b", "c", "d", "e", "f", "overflow"] {
+            stored.record(phase, serde_json::Value::Null);
+        }
+        let bounded = stored.snapshot();
+        assert_eq!(bounded["phases"].as_object().unwrap().len(), 8);
+        assert_eq!(bounded["phases"]["admission"], accepted);
+        assert!(bounded["phases"].get("overflow").is_none());
     }
 }

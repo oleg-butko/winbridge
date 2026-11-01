@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+**Main32 .203,2026-11-01:** run20261101-010233-d4f1fa54 terminal failed before Start;
+known reservation/admission прошли, original3s capture истёк.286 preliminary native
+test executions passed,75 files twice; cleanup/archive и здоровый installed worker
+подтверждены отдельно. [Evidence и следующий performance experiment](plans/worker-self-update/main32-bounded-runtime-203-2026-10-31.md).
+Далее retained completed diagnostics/readonly profile measurement, затем новый
+Main32 только по новым данным. Next bootstrap/два workflow/U2–U4 не завершены.
+
 **Runtime full-hash performance merged,2026-10-31 session:** bounded joined
 verification preserves SHA/file IDs/paths and rechecks enclosing manifest after
 all four readers finish; no cached hashes or longer budgets. [Native evidence](plans/worker-self-update/runtime-revalidation-performance-2026-10-31.md):

@@ -37,6 +37,7 @@ pub(in crate::local_service) struct BootstrapValidation {
     phases: Vec<Phase>,
     error: Option<String>,
     request: Option<UpdateRequest>,
+    diagnostics: Option<serde_json::Value>,
     report_written: bool,
     report_bytes: Option<Vec<u8>>,
 }
@@ -239,6 +240,10 @@ impl BootstrapValidation {
         let started = Instant::now();
         let active = self.original.as_mut().unwrap().handoff().await?;
         self.mark("handoff", started, active)?;
+        self.diagnostics = self
+            .original
+            .as_ref()
+            .and_then(|v| v.admission_diagnostics());
         let original = self.original.take().unwrap();
         match original.finish() {
             Ok(handle) => self.supervisor = Some(handle),
@@ -269,7 +274,7 @@ impl BootstrapValidation {
                 "generation":worker.generation,"context":worker.request_context()?,"build":winbridge_protocol::build_identity(),
                 "request":self.request,"phases":self.phases,"error":self.error,
                 "originalRetained":self.original.is_some(),"originalPhase":self.original.as_ref().map(|v|v.phase()),
-                "admissionDiagnostics":self.original.as_ref().and_then(|v|v.admission_diagnostics()),
+                "admissionDiagnostics":self.original.as_ref().and_then(|v|v.admission_diagnostics()).or_else(||self.diagnostics.clone()),
                 "startAttempted":self.supervisor.is_some() || self.original.as_ref().is_some_and(|v|v.start_attempted()),
                 "launchStatus":launch_status,"supervisor":self.supervisor.as_ref().map(|h|&h.record),
                 "bootstrapCreationProved":passed,"updaterWorkflowProved":false,"installedRuntimeApplied":false,"windowsOpened":false

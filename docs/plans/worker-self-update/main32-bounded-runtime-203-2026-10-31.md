@@ -1,5 +1,11 @@
 # Main32 после ревью .204 и полного параллельного hash
 
+**Terminal failed, проверено2026-11-01:** task завершён,75 ready files прочитаны
+дважды, report SHA`c09fa8c1f88e1978994d2b19cf3cc7f776acab3b9ae1fd076cada1a28737ff35`.
+Reservation/admission прошли; original phase`original_attempt`, `Start` не
+отправлялся. Keeper capture истёк перед Start. Это не passed Main32 и не два
+workflow. Runtime archived/cleanup отдельно подтверждены; подробности ниже.
+
 Сессия2026-10-31/.203; timestamps artifacts используют UTC2026-11-01.
 Source worker19/updater25; public install выключен. Это продолжение
 [ревью](../../analysis/updater-main-review-203-2026-10-31.md) и
@@ -70,13 +76,9 @@ passed. [Подробности](../../analysis/updater-main-review-203-2026-10-
 Это исправление сделано **после** frozen exports этой попытки и не входит в них.
 Нельзя объявлять его Windows execution проверенным на основании этого Main32.
 
-На момент записи задача принята, supervisor/fixture compilation началась.
-Дождаться terminal той же попытки; сохранить report/partial logs, actual cleanup
-и owned runtime archive. При success выполнить независимый
-`verify-update-bootstrap-main-native.py` на frozen source/target/run-info, затем
-повторить readonly audit и сверить результаты. При failure читать actual phase
-diagnostics; не увеличивать capture/startup deadline, не заменять hash metadata
-и не повторять Start. Slot нельзя переиспользовать без подтверждённого cleanup.
+Первоначальный checkpoint при запуске superseded terminal результатом ниже.
+Не replay эту попытку. Не увеличивать capture/startup deadline и не заменять
+hash metadata. Новый полный Main32 нужен после новых данных и исправления причины.
 
 Main32 доказывает первый полный workflow/Active/keeper и создание следующего
 координатора, но намеренно останавливает его до второго updater workflow.
@@ -100,3 +102,57 @@ matrix, U3 attention/UI и U4 actual installed update. Future SDK нельзя �
 Bootstrap/keeper ownership, journal migration и mixed-version bridge пока вести
 последовательно: у них общие причинные связи и native evidence. Отдельные агенты
 в этой сессии не запускались. Performance ветка уже проверена и слита в main.
+
+## Terminal evidence и следующий эксперимент
+
+Observer завершён1 после terminal failed/exit1. Из60 native commands59 прошли,
+в том числе286 test executions/55 groups до main pipeline; только pipeline failed.
+Executions могут повторять один selector в разных группах. По logs finalization
+достигла Confirmed, parent pins retired, keeper сообщил writerClosed/authorityReleased.
+Целиком Main32 prefix не объявляется независимо passed: candidate-health-actor
+proof не создан. Worker17→19 cold migration test отдельно passed в том же наборе.
+
+Native bootstrap result: fresh updater query2008ms, preparation13839ms,
+`admit`4315ms, knownOriginalCommit=true. `admit` включает работу до получения
+capture: эти4315ms **не означают** продление его3s. На следующем шаге
+`Original keeper observation expired or changed worker process`, original
+resources retained=true, startAttempted=false, supervisor=null. После panic
+enclosing fixture guardian завершил owned процессы; старый task не повторяется.
+
+Runtime archive`runtime-archive-de3c85f4-064a-4584-8d59-f1c3e47b052a`,
+plan SHA`03d83bde66d5940b2176632b752cdca6df0d780e620c508379f3009adf5d4ef9`,
+10 entries; путь внутри этого run/shutdown-main-cases. Windows available bytes
+41,930,764,288→40,539,906,048. Никакие validation directories не удалены.
+Readonly cleanup task`05e9f089-ab89-4582-b24a-2a3d66999478` succeeded0:
+original retirement SHA/marker/scope проверены, nativeExitConfirmed=true,
+обе named Job пусты, процессов под slot нет, slot/cache leases доступны,
+directory identity2765797879:1835008:72775 прежняя. Preflight не даёт нового grant.
+Local cleanup artifacts:
+`.winbridge/update-preparation/main32-failed-cleanup-20261101T045135-8f3472`.
+
+Первый audit75 files и штатный `summarize-update-timings.py` независимо подтвердили
+те же bytes/report SHA. Сохранены `main32-failed-ready-audit.json`,
+`main32-terminal-timing-audit.json`, `main32-failed-cleanup-audit.json` в review
+directory. Installed source48/build1793126009319459400/genfa49/context прежние,
+active0/maintenance/recovery errors=null; controller4326 жив, auxiliary28579 вышел.
+Рабочий worker оставить, desktop можно закрыть; окон не было.
+
+Найдено ограничение диагностики: successful admission не сохранял snapshot trace
+в owner, `admissionDiagnostics` был null при последующей ошибке Start. Подробные
+stderr timings активированного child были только в bounded RAM tail keeper и
+не попали в файлы отчёта. Считать их измеренными по eprintln нельзя.
+Source исправлен: completed original phase snapshots удерживаются в
+PreparedBootstrap/Attempt/Session и failure, success validation report сохраняет
+их перед finish. Максимум8 phases×32 checkpoints, first result сохраняется,
+нет tokens/paths, SQL/IO/timer/authority effects. Это наблюдения, не freshness grant.
+Новый portable regression проверяет successful phase→later failure, first-result
+retention и bounded growth. Полный updater-library395 passed/4 ignored, Linux/MSVC
+updater+worker all-target Clippy с обоими validation features/-D warnings passed.
+Новый Windows execution этих diagnostics ещё впереди.
+
+Следующий отдельный performance experiment: сравнить dev/test updater opt-level1
+с прежним opt0 на том же readonly retained runtime, сохранив SHA/identity guards,
+debug assertions, overflow checks и все deadlines. Это гипотеза об overhead
+debug generics/validation, не установленная причина expiry. Сначала clean branch,
+local checks и native paired hashes; только при полезном результате merge и один
+новый Main32 с сохранённой диагностикой. Не урезать mandatory test selectors.

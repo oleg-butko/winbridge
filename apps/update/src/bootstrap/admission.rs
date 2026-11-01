@@ -14,6 +14,7 @@ pub struct PreparedBootstrap {
     pub(super) files: PreparedBootstrapFiles,
     pub(super) capture: KeeperProbeCapture,
     pub(super) known: Box<BootstrapReservationCommit>,
+    pub(super) diagnostics: BootstrapDiagnostics,
 }
 pub enum BootstrapPreparation {
     Prepared(Box<PreparedBootstrap>),
@@ -96,6 +97,7 @@ impl PreparedBootstrapFiles {
                     files: self,
                     capture,
                     known: known.expect("Only the original COMMIT returns Prepared"),
+                    diagnostics: BootstrapDiagnostics::default(),
                 };
                 match attempt.require_current_traced(j, a, own_state, |phase| trace.mark(phase)) {
                     Ok(()) => Ok(BootstrapPreparation::Prepared(Box::new(attempt))),
@@ -124,6 +126,13 @@ impl PreparedBootstrapFiles {
             snapshot["captureBudgetMs"] =
                 serde_json::json!(winbridge_transport::supervisor::TIMEOUT.as_millis());
             failure.diagnostics = Some(snapshot);
+        } else if let Ok(BootstrapPreparation::Prepared(attempt)) = &mut output {
+            let mut snapshot = trace.snapshot();
+            snapshot["knownOriginalCommit"] = serde_json::json!(true);
+            snapshot["captureRemainingMsAtEntry"] = serde_json::json!(capture_remaining_at_entry);
+            snapshot["captureBudgetMs"] =
+                serde_json::json!(winbridge_transport::supervisor::TIMEOUT.as_millis());
+            attempt.diagnostics.record("admission", snapshot);
         }
         output
     }
@@ -140,7 +149,7 @@ impl PreparedBootstrap {
     ) -> Result<()> {
         self.require_current_traced(j, a, own_state, |_| {})
     }
-    fn require_current_traced(
+    pub(super) fn require_current_traced(
         &self,
         j: &UpdateJournal,
         a: &UpdateAuthority,
