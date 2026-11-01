@@ -1,9 +1,11 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Main32 next producer pinned:** clean32981f6, source archive`winbridge-20261101T005953Z-32981f6-2c6dba91.zip`,
-SHA`4aca2409d0f4ac8b309d76885b304f9a48f4334f299853b060c16e0827c5c95e`, manifest`346febdaa14f6cd0e405f9efa1c3e7afbe2db2ebddecf74bb75d60863bdf8824`.
-Этот docs-only checkpoint создаёт distinct target той же source19/25 реализации;
-Rust/UI совпадают. Новый Main32 task ещё не отправлен; old terminal runs не replay.
+**Main32 на .203 запущен:** run20261101-010233-d4f1fa54,
+task4a8fc185-3027-4b15-9d84-b6e709aa060d, clean32981f6→df11c57.
+[Точные pins, условия, продолжение и независимые ветки](plans/worker-self-update/main32-bounded-runtime-203-2026-10-31.md).
+Наблюдать ту же попытку, не replay. Source19/25, original budgets прежние;
+installed0.2.0/source48 работает на1143, отдельный fixture на1144/runtime-test-204.
+Worker оставить, desktop не нужен/окон нет. Native result пока не получен.
 
 **Runtime full-hash performance merged,2026-10-31 session:** bounded joined
 verification preserves SHA/file IDs/paths and rechecks enclosing manifest after
