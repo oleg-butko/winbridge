@@ -299,3 +299,41 @@ desktop можно закрыть. Следующий шаг — использ�
 полученного coherent supervisor snapshot при startup вместо повторного read,
 с теми же current config/source/image checks. Original3s/10s/240s не менять.
 Live B Ready/second workflow/U2–U4 всё ещё не доказаны.
+
+
+## Coherent startup snapshot prepared
+
+Startup теперь сохраняет installation/supervisor/update из одного
+`supervisor_snapshot` read transaction, завершившего Spawned receipt poll.
+Прежний inspect_supervisor уже вызывал тот же API, но отбрасывал installation и
+update, после чего validate_inputs делал второй full read_snapshot. Повтор убран.
+Private validation provider вызывается один раз. Default validate_inputs для
+остальных caller по-прежнему читает snapshot в прежнем месте проверок.
+Дополнительно проверяется совпадение update ID со spec.
+
+Current config hash/safe local paths/installation scope/worker binding+config SHA/
+Requested/full source content/full copied image hash+identity остаются обязательны
+после snapshot; predecessor capture/clock/listener/owner порядок прежний.
+Metadata tuple НЕ authority: acquiring owner и advance_supervisor Ready по-прежнему
+проверяют fresh exact epoch/owner/scope и Requested-root в write transaction.
+Original10s и3s/240s не меняются, full history/corruption audit не удаляется.
+
+Реальная SQLite/file regression проверяет coherent tuple, другой update/scope,
+same-size source mutation и worker config mutation ПОСЛЕ чтения metadata;
+после восстановления files проверка снова проходит, root остаётся Requested.
+397 updater library tests/4 ignored, Linux/MSVC updater all-target Clippy с
+update-validation/-D warnings, новая focused regression,10 boundary readers
+(5bootstrap/3finalization/2keeper),5 profile reader tests/fmt/scaffold passed.
+Whole workspace1076/17 был пройден ранее для source hashing; не приписывать его
+этому последнему commit. Изменены private updater paths, protocol/schema прежние.
+
+Добавлена mandatory native group startup-coherent-snapshot с exact prefix
+supervisor::tests::coherent_startup_snapshot_ и required case
+keeps_current_file_checks_and_rejects_mixed_scope. Старые groups сохранены;
+следующий Main32 должен выполнить294 preliminary executions/58 groups до pipeline.
+Независимый reader отказывает при отсутствии этой проверки. Actual новый Main32
+пока не отправлен. Далее clean distinct source/target exports, owned slot/cache/
+retirement/storage preflight, fixed runtime-test-204/actual.203:1144 и один gate.
+B Ready/два workflow/U2–U4/public install всё ещё off. Installed worker оставить,
+desktop не нужен; окон нового gate не будет. Если failure — читать original
+startup trace/known facts, подтвердить Jobs/process/lease cleanup, не replay Start.

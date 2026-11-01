@@ -2,7 +2,7 @@
 //! Runtime installation and public update commands remain disabled.
 use crate::{
     installation_scope,
-    journal::{JournalErrorCode, UpdateAuthority, UpdateJournal},
+    journal::{JournalErrorCode, UpdateAuthority, UpdateJournal, UpdateJournalInfo},
     load_config, sha256,
 };
 use sha2::{Digest, Sha256};
@@ -288,12 +288,24 @@ fn validate_inputs(
     directory: &Path,
     full_verification: bool,
 ) -> Result<()> {
-    validate_inputs_measured(record, directory, full_verification, &mut |_| {})
+    validate_inputs_with_snapshot(
+        record,
+        directory,
+        full_verification,
+        || {
+            let (journal, update) =
+                UpdateJournal::read_snapshot(directory, Some(&record.spec.update_id))
+                    .map_err(error)?;
+            Ok((journal, update.ok_or("Update missing")?))
+        },
+        &mut |_| {},
+    )
 }
-fn validate_inputs_measured(
+fn validate_inputs_with_snapshot(
     record: &SupervisorRecord,
     directory: &Path,
     full_verification: bool,
+    read_snapshot: impl FnOnce() -> Result<(UpdateJournalInfo, UpdateRecord)>,
     checkpoint: &mut impl FnMut(&'static str),
 ) -> Result<()> {
     let spec = &record.spec;
@@ -309,9 +321,10 @@ fn validate_inputs_measured(
     {
         return Err("Supervisor runtime/config/state scope mismatch".into());
     }
-    let (journal, update) =
-        UpdateJournal::read_snapshot(directory, Some(&spec.update_id)).map_err(error)?;
-    let update = update.ok_or("Update missing")?;
+    let (journal, update) = read_snapshot()?;
+    if update.update_id != spec.update_id {
+        return Err("Supervisor snapshot contains another update".into());
+    }
     if let Some(worker) = &spec.worker {
         if worker.process != spec.parent
             || worker.build.build_id != update.request.expected.worker_build_id
@@ -2053,14 +2066,18 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         );
     };
     checkpoint("bootstrap_inspected");
-    let r = loop {
-        let r = UpdateJournal::inspect_supervisor(&directory, id).map_err(error)?;
+    let (startup_info, r, startup_update) = loop {
+        // This API already validates installation/update and supervisor in one
+        // read transaction. Keep that coherent result instead of discarding it
+        // and reading the entire historical graph again during file checks.
+        let snapshot = UpdateJournal::supervisor_snapshot(&directory, id).map_err(error)?;
+        let r = &snapshot.1;
         if sha256(token.as_bytes()) != r.spec.token_sha256 {
             return Err("Supervisor startup nonce mismatch".into());
         }
         match r.phase {
             SupervisorPhase::Intent => {}
-            SupervisorPhase::Spawned if r.process.as_ref() == Some(&this) => break r,
+            SupervisorPhase::Spawned if r.process.as_ref() == Some(&this) => break snapshot,
             _ => return Err("Supervisor spawn receipt/process not authorized; no effects".into()),
         }
         if Instant::now() >= deadline {
@@ -2075,7 +2092,13 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     let predecessor =
         crate::runtime_replacement::KeeperPredecessor::capture(&directory, &r, incoming.as_ref())?;
     checkpoint("predecessor_captured");
-    validate_inputs_measured(&r, &directory, true, &mut |name| checkpoint(name))?;
+    validate_inputs_with_snapshot(
+        &r,
+        &directory,
+        true,
+        || Ok((startup_info, startup_update)),
+        &mut |name| checkpoint(name),
+    )?;
     if Instant::now() >= deadline {
         return Err("Original supervisor startup budget expired before listener/owner".into());
     }
@@ -5527,6 +5550,58 @@ mod tests {
             Connection::open(self.state().join("updates.sqlite")).unwrap()
         }
     }
+    #[test]
+    fn coherent_startup_snapshot_keeps_current_file_checks_and_rejects_mixed_scope() {
+        let root = tempfile::tempdir().unwrap();
+        let mut f = Fixture::new(root.path());
+        let prepared = f.prepare();
+        let (info, record, update) =
+            UpdateJournal::supervisor_snapshot(&f.state(), &prepared.record.spec.launch_id)
+                .unwrap();
+        assert_eq!(record, prepared.record);
+        let mut calls = 0;
+        let mut check = |info: UpdateJournalInfo, update: UpdateRecord| {
+            let result = validate_inputs_with_snapshot(
+                &record,
+                &f.state(),
+                true,
+                || {
+                    calls += 1;
+                    Ok((info, update))
+                },
+                &mut |_| {},
+            );
+            (result, calls)
+        };
+        assert!(check(info.clone(), update.clone()).0.is_ok());
+        let mut other = update.clone();
+        other.update_id = uuid::Uuid::new_v4().to_string();
+        assert!(check(info.clone(), other)
+            .0
+            .unwrap_err()
+            .contains("another update"));
+        let mut other = info.clone();
+        other.scope_sha256 = "0".repeat(64);
+        assert!(check(other, update.clone()).0.is_err());
+
+        let source = root.path().join("source/Cargo.toml");
+        let original = fs::read(&source).unwrap();
+        fs::write(&source, b"changed").unwrap(); // Same length; full SHA remains mandatory.
+        assert!(check(info.clone(), update.clone()).0.is_err());
+        fs::write(&source, original).unwrap();
+        assert!(check(info.clone(), update.clone()).0.is_ok());
+
+        let worker = load_config(&f.config).unwrap().worker_config_path;
+        let original = fs::read(&worker).unwrap();
+        fs::write(&worker, b"{}").unwrap();
+        assert!(check(info.clone(), update.clone()).0.is_err());
+        fs::write(&worker, original).unwrap();
+        let (result, reads) = check(info, update);
+        assert!(result.is_ok());
+        assert_eq!(reads, 7, "One metadata provider call per validation");
+        assert_eq!(f.journal.get(&f.id).unwrap().phase, UpdatePhase::Requested);
+    }
+
     struct Parent(std::process::Child);
     impl Drop for Parent {
         fn drop(&mut self) {

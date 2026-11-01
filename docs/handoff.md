@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**Coherent startup snapshot source prepared:** private startup сохраняет
+installation/update из того же supervisor read transaction, повторный full read
+убран; current file/hash/physical/owner/epoch/Requested guards прежние.
+[Дизайн/регрессии/next gate](plans/worker-self-update/source-verification-startup-2026-11-01.md#coherent-startup-snapshot-prepared).
+397 updater tests/4 ignored +Linux/MSVC all-target Clippy +10 boundary/5 profile
+reader tests/fmt/scaffold passed. Новый mandatory startup-coherent-snapshot native
+group: следующий Main32 ожидает294 preliminary executions/58 groups. Actual gate
+ещё не отправлен; далее frozen distinct exports/preflight/one fixed-slot Main32.
+Original3s/10s/240s/schema19/25 прежние, B Ready/second workflow/public install off.
+Worker оставить, desktop не нужен/окон нет. Installed source48/genfa49 прежний.
+
 **Transaction-local prefix native comparison passed:** run20261101-170655-f2cb3bf2/
 taske1f62b38, frozen5574fb2. [Evidence/continuation](plans/worker-self-update/source-verification-startup-2026-11-01.md#native-transaction-local-prefix-comparison-passed).
 Те же DB/archive,21 identical result hashes/full snapshot vs b1c209d,1 prefix

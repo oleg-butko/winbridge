@@ -34,6 +34,8 @@ GUARD_TESTS={
         'prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early')),
     'bootstrap-diagnostics-retention': ('bootstrap::diagnostic_tests::', (
         'a_later_failure_keeps_original_completed_phase_timings_bounded',)),
+    'startup-coherent-snapshot': ('supervisor::tests::coherent_startup_snapshot_', (
+        'keeps_current_file_checks_and_rejects_mixed_scope',)),
 }
 
 def verify_guard_tests(commands,files):

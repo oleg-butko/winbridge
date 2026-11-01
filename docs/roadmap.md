@@ -1,16 +1,14 @@
 # Постепенная реализация и расширение
 
-**Current source2026-11-01:** Main32 consuming guard прошёл Start/Created/known
-Spawned/closed writer/owner release, затем child исчерпал original10s до listener/
-owner.293 preliminary executions passed,77 files twice и independent readonly
-cleanup/archive подтверждены. [Данные](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
-Bounded full source hashing/child startup checkpoints реализованы. Windows A/B
-прошёл:3 guards/8 identical results, median5155→3254ms; actual следующий Main32
-run20261101-160308-11b44746/task1c853e01 terminal failed после Spawned до B Ready.
-79 files twice/cleanup confirmed; далее journal read profiling/coherent startup
-snapshot с сохранением всех current checks и original10s. [Изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md).
-3s/10s/240s и Cargo defaults прежние. Source19/25, public install/два workflow/U2–U4
-ещё не завершены. Matched profile v3 завершён без достаточного выигрыша.
+**Current source2026-11-01:** native source hashing gain36.88% и readonly journal
+prefix reuse прошли independent same-data audits.21 result hashes/snapshot равны;
+full info1396→645ms, current history checks сохранены. Coherent startup snapshot
+устраняет ещё один повтор read после Spawned.397 updater tests/4 ignored,
+Linux/MSVC Clippy/10 boundary+5 profile reader tests passed. [Evidence/next gate](plans/worker-self-update/source-verification-startup-2026-11-01.md).
+Следующий Main32 ещё не отправлен, ожидает294 preliminary/58 groups с новой
+mandatory regression. Original3s/10s/240s/Cargo defaults/source19/25 прежние.
+Последний run20261101-160308-11b44746 failed до B Ready;79files/cleanup confirmed.
+Public install/second workflow/U2–U4 ещё не завершены.
 
 
 **Main32 .203,2026-11-01:** run20261101-010233-d4f1fa54 terminal failed before Start;

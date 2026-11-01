@@ -383,7 +383,8 @@ try {
     $report.migrationScope='Main32 first real workflow/keeper plus actual next bootstrap; second full workflow remains separate'
     $commands=@(
       @{name='bootstrap-launch-guards';minimum=6;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','bootstrap::launch::tests::','--locked','--offline','--','--test-threads=1','--nocapture')},
-      @{name='bootstrap-diagnostics-retention';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','bootstrap::diagnostic_tests::','--locked','--offline','--','--test-threads=1','--nocapture')}
+      @{name='bootstrap-diagnostics-retention';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','bootstrap::diagnostic_tests::','--locked','--offline','--','--test-threads=1','--nocapture')},
+      @{name='startup-coherent-snapshot';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::coherent_startup_snapshot_','--locked','--offline','--','--test-threads=1','--nocapture')}
     )+$commands
   }
   $commands=@($commands | Where-Object {$_.name -ceq 'health-supervisor-build'})+@($commands | Where-Object {$_.name -ceq 'activation-process-fixture-build'})+@($commands | Where-Object {$_.name -cne 'health-supervisor-build' -and $_.name -cne 'activation-process-fixture-build'})
