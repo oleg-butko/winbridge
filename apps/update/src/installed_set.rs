@@ -5,6 +5,7 @@ use std::path::{Path, PathBuf};
 use winbridge_platform::source_files::directory_identity;
 pub use winbridge_protocol::LoadedWorkerIdentity;
 use winbridge_protocol::{ArtifactDescriptor, ArtifactRole};
+mod revalidation;
 type Result<T> = std::result::Result<T, String>;
 pub const MANIFEST_NAME: &str = "winbridge-installed-set.json";
 const MAX_MANIFEST_BYTES: u64 = 64 * 1024;
@@ -242,16 +243,27 @@ impl PinnedInstalledSet {
         &self.observation
     }
     pub fn revalidate(&self) -> Result<()> {
+        self.revalidate_using(revalidation::images)
+    }
+    fn revalidate_using(
+        &self,
+        inspect_images: impl FnOnce(&[ImageEvidence]) -> Result<()>,
+    ) -> Result<()> {
         let o = &self.observation;
         if directory_identity(Path::new(&o.runtime_directory)).map_err(err)? != o.runtime_identity
             || crate::artifact::inspect_image(Path::new(&o.manifest_file.path))? != o.manifest_file
         {
             return Err("Installed runtime directory/manifest identity changed".into());
         }
-        for image in &o.images {
-            if crate::artifact::inspect_image(Path::new(&image.path))? != *image {
-                return Err("Installed runtime image identity/content changed".into());
-            }
+        inspect_images(&o.images)?;
+        // Recheck the enclosing identity after all readers have joined. No
+        // worker may outlive this call or substitute a new manifest/directory.
+        if directory_identity(Path::new(&o.runtime_directory)).map_err(err)? != o.runtime_identity
+            || crate::artifact::inspect_image(Path::new(&o.manifest_file.path))? != o.manifest_file
+        {
+            return Err(
+                "Installed runtime directory/manifest changed during image verification".into(),
+            );
         }
         Ok(())
     }
@@ -299,3 +311,7 @@ impl PinnedInstalledSet {
 #[cfg(test)]
 #[path = "installed_set_tests.rs"]
 mod tests;
+
+#[cfg(all(test, windows))]
+#[path = "installed_set/native_revalidation.rs"]
+mod native_revalidation;

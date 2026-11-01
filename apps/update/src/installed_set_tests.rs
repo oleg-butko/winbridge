@@ -154,6 +154,42 @@ fn known_installed_set_pins_exact_files_without_execution_or_adoption() {
     assert_eq!(fs::read(root.path().join(MANIFEST_NAME)).unwrap(), bytes);
     assert_eq!(fs::read_dir(root.path()).unwrap().count(), 5);
 }
+
+#[cfg(unix)]
+#[test]
+fn full_revalidation_rejects_same_identity_and_length_after_content_only_mutation() {
+    use std::io::Write;
+    let (root, manifest) = fixture();
+    let set = pin_installed_set(
+        root.path(),
+        &manifest.installation_id,
+        &manifest.scope_sha256,
+    )
+    .unwrap();
+    for expected in &set.observation().images {
+        let original = fs::read(&expected.path).unwrap();
+        // Preserve file ID, byte length and the query marker; a metadata-only
+        // or marker-only check would accept this different executable content.
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .open(&expected.path)
+            .unwrap();
+        file.write_all(&[original[0] ^ 1]).unwrap();
+        file.sync_all().unwrap();
+        assert_eq!(
+            winbridge_platform::file_identity(&file).unwrap(),
+            expected.file_identity
+        );
+        assert_eq!(file.metadata().unwrap().len(), expected.bytes);
+        assert!(set
+            .revalidate()
+            .unwrap_err()
+            .contains("identity/content changed"));
+        drop(file);
+        fs::write(&expected.path, &original).unwrap();
+        set.revalidate().unwrap();
+    }
+}
 #[test]
 fn missing_or_foreign_manifest_never_adopts_present_binaries() {
     let (root, m) = fixture();
