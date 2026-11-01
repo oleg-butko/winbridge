@@ -1,24 +1,28 @@
 # Самообновление: план реализации U0–U4
 
-Текущее состояние2026-11-01: source worker19/updater25. Actual Main30/31
-подтвердили V8/Active и retirement в keeper. Последний terminal Main32
-run20261101-110018-6ba73003 прошёл Start/Created/known Spawned/writer close/owner
-release, затем child исчерпал original10s до listener/owner. Cleanup/archive
-подтверждены отдельно; установленный worker0.2.0/source48 прежний.
-[Результат](bootstrap-consuming-guard-2026-11-01.md).
+Текущее состояние2026-11-01: source worker19/updater25. Source hashing прошёл
+Windows A/B (5155→3254ms), journal prefix reuse сохранил21 identical read results
+и сократил info1396→645ms. Coherent startup использует один installation/update/
+supervisor snapshot; current file/history/physical/fencing guards прежние.
+StartupGuards corrected canonical fixture прошёл отдельно на Windows:
+run20261101-173553-8ac10b61/task81851f42,3 files twice. Live B Ready ещё не доказан.
 
-Bounded full source hashing с прежними path/content checks прошёл Windows A/B:
-3 source guard tests/8 identical full results; median5155→3254ms, gain36.88%.
-[Дизайн, pins, native evidence и продолжение](source-verification-startup-2026-11-01.md).
-Current Main32 run20261101-160308-11b44746/task1c853e01-62b7-424f-b467-0a591f9a82c8
-terminal failed:293 preliminary tests/first workflow/Confirmed/keeper прошли,
-B created/Spawned/owner released, original10s истёк до listener/owner.
-79 files twice/owned cleanup/archive подтверждены; sourceaf92577→target6ef03f6.
-Далее short journal profiling и устранение повторного scope snapshot, без
-ослабления checks/нового deadline. Повтор прежнего Start запрещён. Worker нужен, desktop не нужен,
-окон нет. Даже успешный Main32 докажет только следующий bootstrap при Requested;
-actual second workflow/два поколения, remaining U2 faults/management/U3/U4 и
-public install ещё не завершены. [Handoff](../../handoff.md) — текущая точка входа.
+**CURRENT full Main32 RUNNING:** run20261101-204541-3f3b766d/
+taske7df210a-b6c4-43cd-8516-7f805d217ca2, source8f0ebb2→target2aa56c1,19/25.
+Fixed runtime-test-204/actual.203:1144; original3s/10s/240s,294 preliminary/58 groups.
+[Immutable pins, previous terminal results и дальнейшие действия](source-verification-startup-2026-11-01.md#canonical-full-main32-running).
+Observer73411/session30550/aux73414, primary4326/1143 прежний. Наблюдать тот же task,
+не replay Start. B Ready/owned cleanup outcome пока неизвестны. Рабочий worker
+нужен, desktop не нужен/окон нет. Installed0.2.0/source48/genfa49 остаётся прежним.
+
+Previous Main32 run20261101-172424-fd6687c5 failed на preliminary fixture до slot
+reservation/pipeline;6 files twice, no activation. Более ранний full160308 прошёл
+first workflow/Confirmed/keeper/Created B, но original10s истёк до listener/owner;
+79 files twice и отдельный actual cleanup подтверждены. Не считать эти попытки
+успешными или повторять их Start. Даже successful Main32 докажет B bootstrap при
+Requested, а actual second workflow/два поколения, remaining U2 faults/management,
+U3/U4 и public install остаются следующими этапами. [Handoff](../../handoff.md) —
+текущая точка входа, нижние entries исторические.
 Ниже — история отдельных checkpoint; последующие отчёты уточняют их готовность.
 
 **2026-10-29/.204/main:** [Active fact writer](finalization-completion-2026-10-29.md)
