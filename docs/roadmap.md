@@ -1,5 +1,22 @@
 # Постепенная реализация и расширение
 
+**.203/main review, 2026-10-31:** получен `ddb83ef→5f6fec4`, controller восстановлен
+из прежнего retained0.2.0/f069 на192.168.44.203:1143/PID4326; actual Windows Info
+connected/source48/genfa49/active0/errors=null. [Ревью и продолжение](analysis/updater-main-review-203-2026-10-31.md).
+Исправлено удержание original known reservation COMMIT при последующей ошибке
+fencing/directory/readback; failure сохраняет факт и ресурсы, не разрешая Start/replay.
+1084 workspace tests/17 ignored/130 groups и23 bootstrap tests passed;14 Python
+reader/profile tests/typecheck/scaffold passed. Linux/MSVC workspace all-target
+Clippy с обоими validation features/-D warnings, fmt/diff passed. Source19/25; install off.
+Короткий Windows SQL profile source5f6fec4 завершён: run20261031-235244-bd2d8947,
+task808777c9-a912-414d-b80e-14018fd80b22 succeeded0, times28/22/33ms,2 files twice,
+7 negative audits; повторный readonly audit идентичен. Это synthetic role history,
+не live admission/два workflows. Installed unchanged; окон/сети тестового EXE нет.
+Рабочий worker оставить, desktop можно закрыть. Следом bounded parallel FULL runtime
+revalidation с теми же guards и измерением; budgets3s/10s не менять. Main32 пока
+не повторять без новых данных. Ниже старые checkpoint; «SQL ещё не отправлялся»
+в следующем историческом абзаце superseded этим результатом.
+
 2026-10-31/.204: corrected Main32 прошёл source guard/first Active/keeper, но отказал
 после известного reservation COMMIT из-за expiry original3s keeper capture. Start
 не отправлен, новый actor не создан; runtime cleanup/archive подтверждены, installed

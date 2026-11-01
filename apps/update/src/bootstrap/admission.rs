@@ -75,8 +75,12 @@ impl PreparedBootstrapFiles {
                     trace.mark("sql_checkpoint_own_state_checked");
                     Ok(())
                 })
-                .map_err(|e| e.to_string())?
-            {
+                .map_err(|failure| {
+                    let message = failure.to_string();
+                    let (_, committed) = failure.into_parts();
+                    known = committed;
+                    message
+                })? {
                 BootstrapReservationAdmission::Committed(k) => {
                     trace.mark("known_commit_returned");
                     known = Some(k);

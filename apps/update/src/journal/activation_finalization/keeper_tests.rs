@@ -686,6 +686,7 @@ fn known_bootstrap_commit_is_not_recreated_after_caller_loss_or_owner_change() {
             .commit_bootstrap_reservation(&f.a, intent, spec, |_, _| Ok(()))
             .err()
             .unwrap()
+            .error()
             .code,
         JournalErrorCode::StaleOwner
     );
@@ -714,6 +715,10 @@ fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() 
         "Failure must occur after both physical checkpoints"
     );
     assert!(error.to_string().contains("COMMIT unconfirmed"));
+    assert!(
+        error.into_parts().1.is_none(),
+        "Failed COMMIT is never known"
+    );
     assert!(journal.connection.is_autocommit());
     assert!(
         crate::journal::bootstrap::read(&journal.connection, &intent.launch_id)
@@ -728,6 +733,62 @@ fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() 
         journal.get(&intent.update.update_id).unwrap(),
         intent.update
     );
+}
+
+#[cfg(unix)]
+#[test]
+fn bootstrap_post_commit_directory_failure_retains_the_original_known_sql_fact() {
+    let (f, intent, spec) = delegation_setup();
+    let mut journal = UpdateJournal {
+        directory: f.a.directory.clone(),
+        connection: f.c,
+    };
+    let lock = f.a.directory.join("owner.lock");
+    let original = f.a.directory.join("original-owner.lock");
+    let mut checkpoints = 0;
+    // Real filesystem failure after reservation writes, not a fake COMMIT:
+    // the fixture's SQLite DB is in-memory, and the old OS lock stays held.
+    let failure = journal
+        .commit_bootstrap_reservation(&f.a, intent.clone(), spec.clone(), |_, _| {
+            checkpoints += 1;
+            if checkpoints == 2 {
+                std::fs::rename(&lock, &original).unwrap();
+                std::fs::write(&lock, b"different owner lock inode").unwrap();
+            }
+            Ok(())
+        })
+        .err()
+        .expect("Post-COMMIT owner file identity must fail");
+    assert_eq!(checkpoints, 2);
+    assert!(journal.connection.is_autocommit());
+    assert!(failure.to_string().contains("COMMIT is known"));
+    let (error, known) = failure.into_parts();
+    assert_eq!(error.code, JournalErrorCode::StaleOwner);
+    let known = known.expect("Successful SQLite COMMIT must survive validation failure");
+    assert_eq!(known.reservation().intent, intent);
+    assert_eq!(
+        crate::journal::bootstrap::read(&journal.connection, &intent.launch_id)
+            .unwrap()
+            .as_ref(),
+        Some(known.reservation())
+    );
+    assert!(
+        journal.require_known_bootstrap(&f.a, &known).is_err(),
+        "Retained fact does not bypass current fencing"
+    );
+    // Restore ONLY this test's generated lock pathname, then prove that a
+    // duplicate remains historical data and cannot mint the known fact again.
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::rename(&original, &lock).unwrap();
+    journal.require_known_bootstrap(&f.a, &known).unwrap();
+    assert!(matches!(
+        journal
+            .commit_bootstrap_reservation(&f.a, intent, spec, |_, _| panic!(
+                "No replay of admission"
+            ))
+            .unwrap(),
+        crate::journal::BootstrapReservationAdmission::Existing(_)
+    ));
 }
 
 #[test]

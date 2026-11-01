@@ -1,5 +1,11 @@
 # Самообновление: план реализации U0–U4
 
+Текущее состояние2026-10-31: source worker19/updater25, actual Main30/31 подтвердили
+V8/Active и retirement в keeper. Main32 следующий bootstrap остановился после
+reservation COMMIT до Start; два workflows и public install ещё не доказаны.
+[Актуальное ревью .203 и измерения SQL](../../analysis/updater-main-review-203-2026-10-31.md).
+Ниже — история отдельных checkpoint; последующие отчёты уточняют их готовность.
+
 **2026-10-29/.204/main:** [Active fact writer](finalization-completion-2026-10-29.md)
 записывает independent confirmation по fresh opaque permit, без нового release/
 keeper grant. Update package426/7 ignored и Linux/MSVC Clippy passed. Factory,

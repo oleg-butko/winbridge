@@ -30,6 +30,48 @@ pub enum BootstrapReservationAdmission {
     Committed(Box<BootstrapReservationCommit>),
     Existing(Box<BootstrapReservation>),
 }
+/// A failed post-COMMIT check must not erase a known successful SQL commit.
+/// Retaining this fact does not bypass current owner/directory/readback checks
+/// or authorize process creation; the live factory keeps it only on failure.
+#[cfg(any(windows, test))]
+pub(crate) struct BootstrapReservationFailure {
+    error: JournalError,
+    known: Option<Box<BootstrapReservationCommit>>,
+}
+#[cfg(any(windows, test))]
+impl BootstrapReservationFailure {
+    #[cfg(test)]
+    pub(crate) fn error(&self) -> &JournalError {
+        &self.error
+    }
+    #[cfg_attr(not(windows), allow(dead_code))]
+    pub(crate) fn into_parts(self) -> (JournalError, Option<Box<BootstrapReservationCommit>>) {
+        (self.error, self.known)
+    }
+}
+#[cfg(any(windows, test))]
+impl std::fmt::Debug for BootstrapReservationFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        f.debug_struct("BootstrapReservationFailure")
+            .field("error", &self.error)
+            .field("known_commit", &self.known.is_some())
+            .finish_non_exhaustive()
+    }
+}
+#[cfg(any(windows, test))]
+impl std::fmt::Display for BootstrapReservationFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        if self.known.is_some() {
+            write!(
+                f,
+                "Bootstrap SQL COMMIT is known; subsequent validation failed; no creation/replay: "
+            )?;
+        }
+        std::fmt::Display::fmt(&self.error, f)
+    }
+}
+#[cfg(any(windows, test))]
+impl std::error::Error for BootstrapReservationFailure {}
 #[cfg(any(windows, test))]
 pub(super) enum ReservationWrite {
     New(BootstrapReservation),
@@ -292,39 +334,53 @@ impl UpdateJournal {
             &KeeperSelection,
             Option<&BootstrapReservation>,
         ) -> std::result::Result<(), String>,
-    ) -> Result<BootstrapReservationAdmission> {
-        let mut timing =
-            crate::activation::ActivationTiming::new("bootstrap_reservation_sql", None);
-        self.check_directory(a)?;
-        let tx = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(storage)?;
-        timing.mark("transaction_opened", None, None);
-        let decision = reserve(&tx, a, intent, spec, checkpoint)?;
-        timing.mark("reservation_validated", None, None);
-        tx.commit().map_err(|e| {
-            storage(format!(
+    ) -> std::result::Result<BootstrapReservationAdmission, Box<BootstrapReservationFailure>> {
+        let mut known = None;
+        let result = (|| -> Result<BootstrapReservationAdmission> {
+            let mut timing =
+                crate::activation::ActivationTiming::new("bootstrap_reservation_sql", None);
+            self.check_directory(a)?;
+            let tx = self
+                .connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            timing.mark("transaction_opened", None, None);
+            let decision = reserve(&tx, a, intent, spec, checkpoint)?;
+            timing.mark("reservation_validated", None, None);
+            tx.commit().map_err(|e| {
+                storage(format!(
                 "Bootstrap reservation COMMIT unconfirmed; retain original pins, no replay: {e}"
             ))
-        })?;
-        timing.mark("commit_completed", None, None);
-        self.check_directory(a)?;
-        check_authority(&self.connection, a)?;
-        match decision {
-            ReservationWrite::New(reservation) => {
-                let known = BootstrapReservationCommit {
-                    reservation,
-                    directory: self.directory.clone(),
-                };
-                self.require_known_bootstrap(a, &known)?;
-                timing.mark("known_commit_verified", None, None);
-                Ok(BootstrapReservationAdmission::Committed(Box::new(known)))
+            })?;
+            // Mint the fact immediately after SQLite acknowledges COMMIT, before
+            // any fallible post-commit filesystem/authority/readback operation.
+            let existing = match decision {
+                ReservationWrite::New(reservation) => {
+                    known = Some(Box::new(BootstrapReservationCommit {
+                        reservation,
+                        directory: self.directory.clone(),
+                    }));
+                    None
+                }
+                ReservationWrite::Existing(reservation) => Some(reservation),
+            };
+            timing.mark("commit_completed", None, None);
+            self.check_directory(a)?;
+            check_authority(&self.connection, a)?;
+            match known.as_ref() {
+                Some(fact) => {
+                    self.require_known_bootstrap(a, fact)?;
+                    timing.mark("known_commit_verified", None, None);
+                    Ok(BootstrapReservationAdmission::Committed(
+                        known.take().expect("Checked original COMMIT"),
+                    ))
+                }
+                None => Ok(BootstrapReservationAdmission::Existing(Box::new(
+                    existing.expect("Existing decision has only historical data"),
+                ))),
             }
-            ReservationWrite::Existing(reservation) => Ok(BootstrapReservationAdmission::Existing(
-                Box::new(reservation),
-            )),
-        }
+        })();
+        result.map_err(|error| Box::new(BootstrapReservationFailure { error, known }))
     }
     #[cfg(any(windows, test))]
     #[allow(dead_code)]
