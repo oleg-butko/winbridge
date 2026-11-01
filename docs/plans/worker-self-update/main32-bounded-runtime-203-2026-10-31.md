@@ -62,6 +62,14 @@ Debian free15,484,297,216/shared42,043,334,656bytes перед запуском;
 
 ## Порядок продолжения
 
+Последующее ревью нашло и исправило аналогичную потерю acknowledged Spawned
+COMMIT при post-check error. Общий internal typed failure удерживает факт и
+передаёт его original launch attempt; replay/current fencing не менялись.
+394 updater library tests/4 ignored и Linux/MSVC updater+worker all-target Clippy
+passed. [Подробности](../../analysis/updater-main-review-203-2026-10-31.md#дополнительное-ревью-known-spawned-commit).
+Это исправление сделано **после** frozen exports этой попытки и не входит в них.
+Нельзя объявлять его Windows execution проверенным на основании этого Main32.
+
 На момент записи задача принята, supervisor/fixture compilation началась.
 Дождаться terminal той же попытки; сохранить report/partial logs, actual cleanup
 и owned runtime archive. При success выполнить независимый

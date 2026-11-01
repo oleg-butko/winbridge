@@ -7,6 +7,11 @@ task4a8fc185-3027-4b15-9d84-b6e709aa060d, clean32981f6→df11c57.
 installed0.2.0/source48 работает на1143, отдельный fixture на1144/runtime-test-204.
 Worker оставить, desktop не нужен/окон нет. Native result пока не получен.
 
+Последующее ревью сохраняет known Spawned COMMIT при post-check failure, как
+ранее reservation. 394 updater library/4 ignored, Linux/MSVC updater+worker
+all-target Clippy passed; source19/25. Fix не входит в frozen32981f6→df11c57
+Main32 archives; [разбор](analysis/updater-main-review-203-2026-10-31.md#дополнительное-ревью-known-spawned-commit).
+
 **Runtime full-hash performance merged,2026-10-31 session:** bounded joined
 verification preserves SHA/file IDs/paths and rechecks enclosing manifest after
 all four readers finish; no cached hashes or longer budgets. [Native evidence](plans/worker-self-update/runtime-revalidation-performance-2026-10-31.md):

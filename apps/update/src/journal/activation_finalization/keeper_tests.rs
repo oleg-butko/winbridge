@@ -941,6 +941,67 @@ fn known_spawned_guard_requires_the_original_commit_directory_owner_and_exact_re
         );
     }
 }
+#[cfg(unix)]
+#[test]
+fn spawned_post_commit_directory_failure_preserves_the_original_fact_without_replay() {
+    use crate::journal::BootstrapReservationAdmission;
+    let (f, intent, spec) = delegation_setup();
+    let mut journal = UpdateJournal {
+        directory: f.a.directory.clone(),
+        connection: f.c,
+    };
+    let BootstrapReservationAdmission::Committed(known) = journal
+        .commit_bootstrap_reservation(&f.a, intent.clone(), spec, |_, _| Ok(()))
+        .unwrap()
+    else {
+        panic!("Only original reservation COMMIT creates a fact")
+    };
+    let lock = f.a.directory.join("owner.lock");
+    let original = f.a.directory.join("original-owner.lock");
+    let mut process = intent.previous.coordinator.clone();
+    process.process_id += 100;
+    process.birth.push('1');
+    let mut checks = 0;
+    let failure = journal
+        .commit_bootstrap_spawned(&f.a, &known, &process, || {
+            checks += 1;
+            if checks == 2 {
+                // SQLite COMMIT still succeeds; the next directory check must
+                // reject this pathname while the original lock stays held.
+                std::fs::rename(&lock, &original).unwrap();
+                std::fs::write(&lock, b"different owner inode").unwrap();
+            }
+            Ok(())
+        })
+        .err()
+        .expect("Post-COMMIT current owner check must refuse");
+    assert_eq!(checks, 2);
+    assert!(journal.connection.is_autocommit());
+    assert!(failure.to_string().contains("COMMIT is known"));
+    let (error, spawned) = failure.into_parts();
+    assert_eq!(error.code, JournalErrorCode::StaleOwner);
+    let spawned = spawned.expect("Successful Spawned COMMIT must stay known");
+    assert_eq!(spawned.record().process.as_ref(), Some(&process));
+    assert_eq!(
+        journal.supervisor(&intent.launch_id).unwrap(),
+        *spawned.record()
+    );
+    assert!(journal
+        .require_bootstrap_spawned(&f.a, &known, &spawned)
+        .is_err());
+    // Restore only generated fixture state; retained fact never bypasses the
+    // current owner checks and a second write must still be rejected.
+    std::fs::remove_file(&lock).unwrap();
+    std::fs::rename(&original, &lock).unwrap();
+    journal
+        .require_bootstrap_spawned(&f.a, &known, &spawned)
+        .unwrap();
+    let duplicate = journal
+        .commit_bootstrap_spawned(&f.a, &known, &process, || panic!("No replay"))
+        .err()
+        .expect("Existing Spawned is not a fresh fact");
+    assert!(duplicate.into_parts().1.is_none());
+}
 #[test]
 fn failed_original_spawned_commit_keeps_bootstrap_intent_without_a_fact() {
     use crate::journal::BootstrapReservationAdmission;
@@ -967,6 +1028,7 @@ CREATE TRIGGER fail_spawned_commit AFTER INSERT ON supervisor_receipts WHEN NEW.
         .expect("Actual COMMIT failure must not mint a fact");
     assert_eq!(checks, 2);
     assert!(error.to_string().contains("COMMIT unconfirmed"));
+    assert!(error.into_parts().1.is_none(), "Failed COMMIT is not known");
     assert!(journal.connection.is_autocommit());
     journal.require_known_bootstrap(&f.a, &known).unwrap();
     assert_eq!(

@@ -34,44 +34,48 @@ pub enum BootstrapReservationAdmission {
 /// Retaining this fact does not bypass current owner/directory/readback checks
 /// or authorize process creation; the live factory keeps it only on failure.
 #[cfg(any(windows, test))]
-pub(crate) struct BootstrapReservationFailure {
+pub(crate) struct BootstrapWriteFailure<T> {
     error: JournalError,
-    known: Option<Box<BootstrapReservationCommit>>,
+    known: Option<Box<T>>,
 }
 #[cfg(any(windows, test))]
-impl BootstrapReservationFailure {
+pub(crate) type BootstrapReservationFailure = BootstrapWriteFailure<BootstrapReservationCommit>;
+#[cfg(any(windows, test))]
+type BootstrapSpawnedFailure = BootstrapWriteFailure<BootstrapSpawnedCommit>;
+#[cfg(any(windows, test))]
+impl<T> BootstrapWriteFailure<T> {
     #[cfg(test)]
     pub(crate) fn error(&self) -> &JournalError {
         &self.error
     }
     #[cfg_attr(not(windows), allow(dead_code))]
-    pub(crate) fn into_parts(self) -> (JournalError, Option<Box<BootstrapReservationCommit>>) {
+    pub(crate) fn into_parts(self) -> (JournalError, Option<Box<T>>) {
         (self.error, self.known)
     }
 }
 #[cfg(any(windows, test))]
-impl std::fmt::Debug for BootstrapReservationFailure {
+impl<T> std::fmt::Debug for BootstrapWriteFailure<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
-        f.debug_struct("BootstrapReservationFailure")
+        f.debug_struct("BootstrapWriteFailure")
             .field("error", &self.error)
             .field("known_commit", &self.known.is_some())
             .finish_non_exhaustive()
     }
 }
 #[cfg(any(windows, test))]
-impl std::fmt::Display for BootstrapReservationFailure {
+impl<T> std::fmt::Display for BootstrapWriteFailure<T> {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         if self.known.is_some() {
             write!(
                 f,
-                "Bootstrap SQL COMMIT is known; subsequent validation failed; no creation/replay: "
+                "Bootstrap SQL COMMIT is known; subsequent validation failed; no replay of writes or creation: "
             )?;
         }
         std::fmt::Display::fmt(&self.error, f)
     }
 }
 #[cfg(any(windows, test))]
-impl std::error::Error for BootstrapReservationFailure {}
+impl<T> std::error::Error for BootstrapWriteFailure<T> {}
 #[cfg(any(windows, test))]
 pub(super) enum ReservationWrite {
     New(BootstrapReservation),
@@ -411,37 +415,48 @@ impl UpdateJournal {
         known: &BootstrapReservationCommit,
         process: &winbridge_protocol::update::SupervisorProcess,
         mut checkpoint: impl FnMut() -> std::result::Result<(), String>,
-    ) -> Result<Box<BootstrapSpawnedCommit>> {
-        self.check_directory(a)?;
-        let tx = self
-            .connection
-            .transaction_with_behavior(TransactionBehavior::Immediate)
-            .map_err(storage)?;
-        require_original_record(
-            &tx,
-            a,
-            known,
-            &self.directory,
-            &known.reservation.supervisor,
-        )?;
-        checkpoint().map_err(bad)?;
-        let old = &known.reservation.supervisor;
-        let mut record = old.clone();
-        record.phase = SupervisorPhase::Spawned;
-        record.revision = 1;
-        record.process = Some(process.clone());
-        record.updated_at_ms = now_ms()?.max(record.updated_at_ms);
-        record.reason="Исходный keeper подтвердил один независимый процесс; ожидается Ready, effects запрещены".into();
-        supervisor::persist(&tx, old, &record)?;
-        checkpoint().map_err(bad)?;
-        check_authority(&tx, a)?;
-        tx.commit().map_err(|e|storage(format!("Original bootstrap Spawned COMMIT unconfirmed; retain owner/process, no replay: {e}")))?;
-        let fact = Box::new(BootstrapSpawnedCommit {
-            record,
-            directory: self.directory.clone(),
-        });
-        self.require_bootstrap_spawned(a, known, &fact)?;
-        Ok(fact)
+    ) -> std::result::Result<Box<BootstrapSpawnedCommit>, Box<BootstrapSpawnedFailure>> {
+        let mut committed = None;
+        let result = (|| -> Result<Box<BootstrapSpawnedCommit>> {
+            self.check_directory(a)?;
+            let tx = self
+                .connection
+                .transaction_with_behavior(TransactionBehavior::Immediate)
+                .map_err(storage)?;
+            require_original_record(
+                &tx,
+                a,
+                known,
+                &self.directory,
+                &known.reservation.supervisor,
+            )?;
+            checkpoint().map_err(bad)?;
+            let old = &known.reservation.supervisor;
+            let mut record = old.clone();
+            record.phase = SupervisorPhase::Spawned;
+            record.revision = 1;
+            record.process = Some(process.clone());
+            record.updated_at_ms = now_ms()?.max(record.updated_at_ms);
+            record.reason="Исходный keeper подтвердил один независимый процесс; ожидается Ready, effects запрещены".into();
+            supervisor::persist(&tx, old, &record)?;
+            checkpoint().map_err(bad)?;
+            check_authority(&tx, a)?;
+            tx.commit().map_err(|e|storage(format!("Original bootstrap Spawned COMMIT unconfirmed; retain owner/process, no replay: {e}")))?;
+            // Retain the acknowledged write even if current fencing/readback
+            // fails. It remains unusable until those same checks succeed.
+            committed = Some(Box::new(BootstrapSpawnedCommit {
+                record,
+                directory: self.directory.clone(),
+            }));
+            self.require_bootstrap_spawned(a, known, committed.as_ref().expect("Known COMMIT"))?;
+            Ok(committed.take().expect("Checked original COMMIT"))
+        })();
+        result.map_err(|error| {
+            Box::new(BootstrapWriteFailure {
+                error,
+                known: committed,
+            })
+        })
     }
     #[cfg(any(windows, test))]
     fn require_bootstrap_record(

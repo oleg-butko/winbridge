@@ -276,10 +276,21 @@ impl BootstrapLaunchAttempt {
                 .expect("Checked process")
                 .identity()
                 .clone();
-            let fact=j.commit_bootstrap_spawned(a,&self.prepared.known,&process,|| {
-                self.require_original()?;self.require_created()?;own_state()?;
-                startup_remaining(self.exchange.ticket.prepared_at_ms,clock()?).map(|_|())
-            }).map_err(|e|format!("Bootstrap Spawned write unconfirmed; retain original owner/attempt, no replay: {e}"))?;
+            let write = j.commit_bootstrap_spawned(a, &self.prepared.known, &process, || {
+                self.require_original()?;
+                self.require_created()?;
+                own_state()?;
+                startup_remaining(self.exchange.ticket.prepared_at_ms, clock()?).map(|_| ())
+            });
+            let fact = match write {
+                Ok(fact) => fact,
+                Err(failure) => {
+                    let message = failure.to_string();
+                    let (_, committed) = failure.into_parts();
+                    self.spawned = committed;
+                    return Err(format!("Bootstrap Spawned validation failed; retain original owner/attempt, no replay: {message}"));
+                }
+            };
             let r = fact.record().clone();
             self.spawned = Some(fact); // Keep the opaque COMMIT before later checks may fail.
             self.require_original()?;

@@ -84,6 +84,36 @@ Windows free54,384,631,808→54,382,903,296bytes. Перед следующей 
 
 ## Продолжение и независимые ветки
 
+### Дополнительное ревью: known Spawned COMMIT
+
+Во время нового Main32 найден аналогичный случай в
+`commit_bootstrap_spawned`: original COMMIT подтверждался, opaque fact создавался,
+но ошибка subsequent directory/owner/readback уничтожала его до возврата
+`publish_spawned`. Publish-attempt flag уже запрещал replay, поэтому дублирующего
+процесса не возникало; исходный caller терял подтверждённый факт записи.
+
+Reservation и Spawned теперь используют общий internal non-Clone/non-Serde
+`BootstrapWriteFailure<T>`. Он возвращает acknowledged fact вместе с ошибкой,
+а `BootstrapLaunchAttempt` сохраняет его до возврата failure. SQL/current
+directory/epoch/receipt/actual child/file checks и single-attempt flags прежние.
+Ни historical row, ни COMMIT failure не создают такой fact, owner release всё
+ещё требует повторной проверки original known Spawned/current physical state.
+
+Регрессия использует реальный SQLite COMMIT и замену только generated owner.lock
+pathname в Unix fixture: после успешной записи fencing отказывает, fact остаётся,
+пока underlying original OS lock удерживается. После восстановления fixture
+pathname тот же original fact проверяется, новый write/fact по duplicate запрещён.
+Deferred-FK actual COMMIT failure отдельно подтверждает отсутствие fact/rollback.
+Четыре Spawned tests и полный updater-library394 passed/4 ignored; Linux и MSVC
+updater+worker all-target Clippy с обоими validation features/-D warnings passed.
+Логи `spawned-review-*` в review directory. Schema19/25 и public install off прежние.
+
+Этот последующий source fix **не входит** в frozen Main32 archives32981f6→df11c57,
+task4a8fc185-3027-4b15-9d84-b6e709aa060d. Текущий actual run доказывает только
+свой frozen source. [Наблюдение и порядок продолжения](../plans/worker-self-update/main32-bounded-runtime-203-2026-10-31.md).
+
+### Исходная последовательность после первого ревью
+
 Полный Main32 не повторять до новых данных. Actual первый workflow/Active/keeper
 у .204 прошёл, следующий bootstrap остановился после reservation COMMIT на expiry
 original3s capture, без Start. Новые diagnostics ещё не измеряли actual admission.
