@@ -1,6 +1,7 @@
 # Два последовательных обновления: следующий вертикальный сценарий
 
-План после Main32; полный сценарий и native proof пока не завершены. Актуальный
+Main32 закрыт run20261101-212201-5d14c644 (см. handoff). Первый пункт ниже
+выполнен; полный Main33 и native proof второго workflow пока не завершены. Актуальный
 прогон находится в [handoff](../../handoff.md). Production worker обновлять для
 подготовки этого изолированного теста не требуется.
 
@@ -170,3 +171,24 @@ Main33 profile/third target/second workflow/keeper retirement ещё отсут�
 Изменение также НЕ входит в frozen running Main32 b0256c3→5c2d618. Следующий
 native source должен включить оба новых portable tests в обязательную группу,
 а independent reader — проверить selection/single execution/clean source pin.
+
+
+## Независимые роли трёх source pins в reader
+
+Main32 request для B указывает тот же target, из которого уже работает W1:
+source effects намеренно не запускаются. Поэтому его legacy verify_bootstrap
+сравнивает и requesting worker BuildIdentity, и request.source с одним target.
+Для Main33 это было бы неверно: requester/installed source = B, requested source
+= C, fixture producer = A. Проверять их тремя отдельными параметрами. Expected
+baseline manifest/config/build binding берётся из W1/B, а новый package и его
+candidate receipt — из C. Same-Rust docs-only pins допустимы для первого пилота,
+но source/build identities всё равно разные.
+
+Нельзя прогонять второй workflow proof через Main32 explicit-Stop verifier:
+тот требует Requested до Stop и FailedBeforeCutover после него. Для Main33
+переиспользовать first workflow/keeper prefix reader, отдельно проверить live
+bootstrap B и second pipeline B→C. Извлечение common bootstrap-creation checks
+делать после terminal audit текущего frozen Main32, сохранив его старые defaults
+и обязательные negative audits. Полноценный Main33 должен проверять собственный
+exact selector, третий archive, generation-specific effects и cleanup, а не
+присваивать существующему Main32 второй смысл по наличию необязательного поля.

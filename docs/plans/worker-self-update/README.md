@@ -4,23 +4,23 @@
 описывает Main33, необходимые fixture changes и отдельные независимые ветки.
 Main33 пока не реализован; текущий running run указан в handoff.
 
-Текущее состояние2026-11-01: source worker19/updater25. Source hashing прошёл
-Windows A/B (5155→3254ms), journal prefix reuse сохранил21 identical read results
-и сократил info1396→645ms. Coherent startup использует один installation/update/
-supervisor snapshot; current file/history/physical/fencing guards прежние.
-StartupGuards corrected canonical fixture прошёл отдельно на Windows:
-run20261101-173553-8ac10b61/task81851f42,3 files twice. Live B Ready ещё не доказан.
+Текущее состояние2026-11-01: source worker19/updater25; **Main32 closed**.
+Run20261101-212201-5d14c644/task52dc70f8, frozenb0256c3→5c2d618, succeeded0:
+294 preliminary/58groups +first workflow/independent Active/keeper/actual B
+Created/Ready/Handoff/explicit Stop/exit passed.83files twice, independent audit
+32 bootstrap/10 marker negatives, identical reread и actual cleanup подтверждены.
+[Immutable pins и evidence](source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-passed).
+B Ready сохранил original10s с253ms запасом; original3s/10s/240s не продлевались.
+Source hashing/transaction-local prefix/coherent snapshot guards прежние.
 
-**CURRENT Main32 terminal failed at final explicit-Stop assertion:**
-run20261101-204541-3f3b766d/taske7df210a, frozen8f0ebb2→2aa56c1,19/25.
-294 preliminary/58 groups passed, first workflow/keeper и actual B Ready/Handoff
-в пределах original10s прошли. После явного Stop root правильно стал
-FailedBeforeCutover; fixture ошибочно ожидал Requested.80files twice и actual
-cleanup43b48140 подтверждены. [Полный результат и corrected next gate](source-verification-startup-2026-11-01.md#canonical-main32-terminal-explicit-stop-contract).
-Production код/guards/budgets прежние; fixture+independent reader теперь требуют
-Requested до Stop и ровно один terminal transition после. Full pass ещё нет.
-Primary4326/1143 и installed source48/genfa49 прежние/idle0. Desktop не нужен,
-рабочий worker оставить; тестовых окон не было.
+Далее [Main33](two-generations-native-plan-2026-11-01.md): actual второй workflow,
+третья source pin C, W1 exit→K0 Job/readers/retirement→W2 Active/K1/max2.
+Подготовлены test-only generation history и scoped private Client с portable/
+MSVC checks; actual Windows execution этих новых helpers ещё не было. Полный
+Main33, remaining U2 faults/management/U3/U4/public install пока off.
+Primary4326/1143 и installed source48/genfa49 прежние/idle0. Рабочий worker
+оставить, desktop можно держать закрытым/окон нет. [Handoff](../../handoff.md)
+остаётся текущей точкой входа; старые checkpoints ниже исторические.
 
 Previous Main32 run20261101-172424-fd6687c5 failed на preliminary fixture до slot
 reservation/pipeline;6 files twice, no activation. Более ранний full160308 прошёл

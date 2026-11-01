@@ -1,12 +1,21 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**CURRENT corrected Main32 RUNNING:** run20261101-212201-5d14c644/
-task52dc70f8-1ea2-439c-bf6f-7c2b0440d258; sourceb0256c3→target5c2d618.
-[Immutable pins и продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-running).
-Observer74496/session25937/aux74497 на.203:1144, primary4326/1143 прежний.
-Наблюдать ту же попытку, не replay. Preliminary/pipeline сейчас выполняются;
-итог и owned cleanup ещё неизвестны. Рабочий worker оставить, desktop не нужен,
-окон нет. Original3s/10s/240s/schema19/25 unchanged.
+**CURRENT Main32 CLOSED: actual next coordinator bootstrap passed.**
+Run20261101-212201-5d14c644/task52dc70f8-1ea2-439c-bf6f-7c2b0440d258
+succeeded0, frozenb0256c3→5c2d618,19/25.294 preliminary/58groups и один actual
+pipeline passed. First workflow/independent Active/keeper→B Created/Ready/Handoff→
+explicit Stop/exit доказаны. Requested до Stop, FailedBeforeCutover/revision1
+после; исходный K0 оставался жив. Это НЕ второй полный workflow.
+[Полный результат и continuation](plans/worker-self-update/source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-passed).
+83files bytes/SHA twice; independent audit32 bootstrap+10 marker negatives,
+identical readonly reread. Report SHA88b75cb4…/proof SHA bfab53f0….
+Cleanup aec09606 succeeded0: actual оба Job.empty/native exit/no processes,
+rootID прежний/slot+cache leases free; archive4ece003d/planb220fb0b…10 entries.
+B Ready receipt на253ms раньше original10s deadline: запас мал, budgets не
+продлены. Current primary4326/1143 жив, observer74496/aux74497 exited,
+installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
+оставить, desktop можно держать закрытым/окон не было. Следом Main33 по плану
+ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
 **Main33 source preparation, actual second workflow ещё off:**
 [История поколений](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#подготовка-истории-поколений-source-only)

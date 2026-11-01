@@ -1,18 +1,17 @@
 # Постепенная реализация и расширение
 
-**Current source2026-11-01:** native source hashing gain36.88% и readonly journal
-prefix reuse прошли independent same-data audits.21 result hashes/snapshot равны;
-full info1396→645ms, current history checks сохранены. Coherent startup snapshot
-устраняет ещё один повтор read после Spawned.397 updater tests/4 ignored,
-Linux/MSVC Clippy/10 boundary+5 profile reader tests passed. [Evidence/next gate](plans/worker-self-update/source-verification-startup-2026-11-01.md).
-Corrected StartupGuards Windows gate passed (81851f42,3 files twice). Новый
-Main32 run20261101-204541-3f3b766d/taske7df210a terminal failed после explicit
-Stop: actual B Ready/Handoff прошли, fixture ошибочно ожидал Requested вместо
-FailedBeforeCutover.294/58 preliminary,80files twice и actual cleanup подтверждены.
-Исправлен fixture+reader: Requested до Stop, один terminal transition после.
-Production guards/original3s/10s/240s/schema19/25/Cargo defaults прежние.
-Далее corrected frozen source/distinct docs target/fresh preflight/один Main32.
-Public install/second workflow/U2–U4 ещё не завершены.
+**Current2026-11-01: Main32 closed.**
+Actual run20261101-212201-5d14c644/task52dc70f8, sourceb0256c3→5c2d618,19/25:
+294 preliminary/58groups +first real workflow/independent Active/keeper/next B
+Created/Ready/Handoff/explicit Stop passed.83files twice/independent audit/
+identical reread/actual owned cleanup confirmed. Original3s/10s/240s unchanged;
+B Ready margin253ms, source hashing gain36.88% и coherent journal reads сохранены.
+[Evidence](plans/worker-self-update/source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-passed).
+Следующий [Main33: второй полный workflow](plans/worker-self-update/two-generations-native-plan-2026-11-01.md):
+A→B→C, W1 exit/K0 Job+readers drain/retirement/W2 Active/K1 и at most2 custodians.
+Test-only generation history/client preparation portable/MSVC checks passed;
+actual execution этих новых helper changes и полный Main33 ещё не выполнены.
+Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 
 **Main32 .203,2026-11-01:** run20261101-010233-d4f1fa54 terminal failed before Start;

@@ -558,3 +558,75 @@ actual.203:1144 required; original3s/10s/240s,294/58 preliminary. На checkpoin
 Дождаться terminal той же task, independent audit/identical reread и actual
 owned cleanup. Previous failed run/report не заменять. Installed source48/genfa49
 unchanged/idle before dispatch; desktop не нужен/окон нет. Second workflow/U2–U4 off.
+
+
+## Explicit Stop corrected Main32 PASSED
+
+Run20261101-212201-5d14c644/task52dc70f8-1ea2-439c-bf6f-7c2b0440d258
+succeeded0. Frozen sourceb0256c32d4504f67b858dd275265c63cdb0f76ed →
+target5c2d6185a8a28e3ce532979ec4e0f4f351cbbb29; ZIP/manifest pins предыдущего
+раздела immutable.294 preliminary/58groups passed; actual pipeline879.19s/
+wall880368ms/build920ms. First runtime replacement5/5/Ready67484ms/
+StateOwned85018ms/controller/lifetime/independent Active/keeper прошли.
+Actual W0 gen dfa0b3a8-b575-4f04-917c-539343ea84b7/sessione4bca18d…;
+W1 PID8516/birth134380432758664243/gen c841fe12-864c-46bd-900e-fec97ef3f304/
+session574d715c-1c38-45b5-b593-b04d81fbeaf5. Original lifetime deadline
+1793569862672 не продлевался. Coordinator A/K0 PID17780/birth134380427559790570;
+keeper idle CPU0ticks/3000ms. Original keeper/job retained, новая OS ownership
+и normal deduplicated task прошли.
+
+B update1d3aacff-7e91-4814-991e-45c86f1debe1,
+launche23fcb72-922e-4aef-a5a4-19fde551fe47,
+PID5556/birth134380435914058112. Created/Spawned/writer closed/owner released/
+Ready/Handoff прошли. Accepted1793569988299, original expiry1793569998299,
+Ready.updatedAt1793569998046:253ms запаса до original10s. Child checkpoints
+elapsed/remaining: inspection45/6546, Spawned1923/4669, predecessor1957/4634,
+scope1986/4605, source4892/1699, image5027/1565, listener5630/961,
+owner6337/255ms. Запас мал; не считать один pass доказательством стабильного
+времени на произвольной нагрузке/истории и не повышать deadline. Перед Main33
+сохранить измерения, profiling делать по наблюдаемой причине.
+
+Fresh beforeStop root Requested/revision0 равен original intent.update;
+explicit Stop записал FailedBeforeCutover/revision1 с тем же ID/request/acceptedAt
+и reason, actual B exit подтверждён. B находился вне K0 Job/task domain и внутри
+explicit fixture guardian. K0 в этот момент жив. `bootstrapCreationProved=true`,
+`secondUpdaterWorkflowProved=false`. Это не завершение второго source/build/
+replacement/Active цикла и не proof естественного K0 exit при W1 shutdown.
+
+83ready files bytes/SHA проверены и прочитаны дважды. Report SHA
+88b75cb4e18c2c2ab8c874d6b7a3c63240f315b1b77c5104b2ab939ecbf38526,
+proof SHAbfab53f0be2f9f21ed65a030bbe225ab0f6543f359ca17066f8cb71cfc2ff321.
+Independent audit32 bootstrap negatives/10 marker negatives/3 native markers,
+1734 controller observations и11 activity records passed. Activity SHA
+ef4f349e36f738300948a916b3acc037ba0962b4719ef113de384d7c42694da2.
+Standalone readonly verifier повторно вернул идентичный JSON. Observer commit
+361f12f/observer files clean (это отдельный observer, НЕ frozen producer);
+добавленные позднее test-only Main33 helpers в Windows run не входили.
+
+Runtime archive4ece003d-6d0b-4982-942f-bf85fba9f8b6/10 entries,
+plan SHAb220fb0b9768afac2c21c9d9fe129ba061f9edbb9a78c55c401a36c0174656d0,
+under tmp-main32-204-20261101-212201-5d14c644/shutdown-main-cases.
+Readonly cleanup taskaec09606-0055-4c27-b4c1-316431cbe20f succeeded0:
+actual обе named Jobs empty/native exit/no processes/rootID2765797879:1835008:72775,
+slot/cache exclusive leases free. Retirement executionBodyCompleted=true,
+archivalOnly=true/newActivationPermit=false. Не было cold adoption/delete/path
+rewrites; installed runtime не менялся. Windows before27322191872→after25947000832,
+cleanup25946505216bytes; Debian12470980608bytes. Primary4326/1143 жив,
+observer74496/aux74497 exited0. Installed source48/genfa49/build/context unchanged,
+active0/maintenanceError=null. Рабочий worker оставить, desktop можно закрыть/
+держать закрытым; окон не было.
+
+Post-stage review: Stop contract согласован с existing SQL state machine,
+nonce/process/Job/epoch guards и original timers сохранены. Проверена гипотеза
+Python False==0: full independent reader уже отказывает boolean revision и в
+beforeStop, и в reservation (`Invalid counter: revision`) через общий recursive
+validator. Исправление reader не потребовалось; код observer в ходе live run не
+менялся. Подготовка Main33 history/client прошла3 portable tests и MSVC Clippy;
+никакой новый production capability по этим проверкам не объявляется.
+
+Далее [Main33 plan](two-generations-native-plan-2026-11-01.md): explicit generation
+context/root/private path/effects, source A/B/C отдельными ролями, существующий
+B IPC вместо blocking worker mailbox task, second workflow/W1 exit/K0 drain+
+retirement/W2 Active/K1/max2, strict independent reader и один automatic native
+run после portable/compile checks. Public install/remaining U2 faults/management/
+U3/U4 ещё off. Уже пройденный Main32 повторять без новой причины не нужно.
