@@ -1,11 +1,22 @@
 # Самообновление: план реализации U0–U4
 
-Текущее состояние2026-10-31: source worker19/updater25, actual Main30/31 подтвердили
-V8/Active и retirement в keeper. Main32 .203/run20261101-010233-d4f1fa54 прошёл reservation/admission, но capture
-истёк перед Start. Cleanup/archive проверены, installed worker прежний.
-[Результат и следующий experiment](main32-bounded-runtime-203-2026-10-31.md).
-Два workflows и public install ещё не доказаны.
-[Актуальное ревью .203 и измерения SQL](../../analysis/updater-main-review-203-2026-10-31.md).
+Текущее состояние2026-11-01: source worker19/updater25. Actual Main30/31
+подтвердили V8/Active и retirement в keeper. Последний terminal Main32
+run20261101-110018-6ba73003 прошёл Start/Created/known Spawned/writer close/owner
+release, затем child исчерпал original10s до listener/owner. Cleanup/archive
+подтверждены отдельно; установленный worker0.2.0/source48 прежний.
+[Результат](bootstrap-consuming-guard-2026-11-01.md).
+
+Bounded full source hashing с прежними path/content checks прошёл Windows A/B:
+3 source guard tests/8 identical full results; median5155→3254ms, gain36.88%.
+[Дизайн, pins, native evidence и продолжение](source-verification-startup-2026-11-01.md).
+Current Main32 run20261101-160308-11b44746/task1c853e01-62b7-424f-b467-0a591f9a82c8
+выполняется на fixed runtime-test-204/.203:1144, sourceaf92577→target6ef03f6;
+startup checkpoints добавлены, original3s/10s/240s сохранены. Наблюдать ту же
+попытку; outcome B Ready/cleanup ещё неизвестен. Worker нужен, desktop не нужен,
+окон нет. Даже успешный Main32 докажет только следующий bootstrap при Requested;
+actual second workflow/два поколения, remaining U2 faults/management/U3/U4 и
+public install ещё не завершены. [Handoff](../../handoff.md) — текущая точка входа.
 Ниже — история отдельных checkpoint; последующие отчёты уточняют их готовность.
 
 **2026-10-29/.204/main:** [Active fact writer](finalization-completion-2026-10-29.md)
