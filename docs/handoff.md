@@ -1,5 +1,14 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**Canonical StartupGuards native passed:** run20261101-173553-8ac10b61/
+task81851f42, frozen8f0ebb2. [Evidence и next full gate](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-startupguards-windows-gate-passed).
+Build+exact Windows coherent startup test passed, canonical fixture correction
+подтверждён, production guards сохранены.3files twice/report SHAfe5960af…/
+identical reread. Native live startup ещё НЕ доказан. После паузы20:43UTC primary
+4326/1143 жив, installed source48/genfa49/idle0/errors=null. Далее source8f0ebb2/
+distinct docs target/fresh preflight/one Main32,294 preliminary/58groups,
+original3s/10s/240s/fixed runtime-test-204/actual1144. Worker нужен, desktop не нужен.
+
 **CURRENT Main32 terminal failed before pipeline:** run20261101-172424-fd6687c5,
 task0cf60d45, frozen56ecf1e→02a2158. [Результат и corrected fixture](plans/worker-self-update/source-verification-startup-2026-11-01.md#coherent-main32-preliminary-failed-canonical-fixture-correction).
 6 launch+1 diagnostics passed, новая coherent startup positive assertion failed

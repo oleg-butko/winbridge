@@ -409,3 +409,31 @@ reader+3 profile selector+3 SQL reader+4 files reader tests passed. Старые
 и mixed-profile rejection сохранены. Сначала frozen short Windows run, затем
 возвращаться к full Main32; live Ready всё ещё не доказан. Worker оставить,
 desktop не нужен; обновление установленного worker не требуется.
+
+
+## Canonical StartupGuards Windows gate: passed
+
+Run20261101-173553-8ac10b61/task81851f42-5f18-44d1-a25d-448c6d4be297
+succeeded0. Frozen source8f0ebb24b9651a46ffb7c074db7e38760d0ec17e,
+ZIPwinbridge-20261101T173509Z-8f0ebb2-87f1be3b.zip,
+SHAf66fdf3ebcc46a5fa24a8443b3c96a77ed34bfe33d20c849d18af7c9f4c73e2d,
+manifest9d3208ce127d70e2469e8ab889ad9da3dd7ed2bc99e6a15b064e080a10b7fc34.
+Actual compiled BuildIdentity/source pin совпали. Updater build и один exact
+coherent snapshot test прошли, включая Windows canonical directory и rejection
+обычного DOS path, mixed update/scope, changed source/worker config; SQL root
+остался Requested. Production guard не ослаблен.3 ready files twice,
+independent audit/readonly reread и повтор после паузы идентичны. Report SHA
+fe5960af2e53011e8a48fec876f2e2b431752199e503d47c9d61524b65f87e5a.
+
+Run-info `.winbridge/update-preparation/startup-guards-20261101-173553-8ac10b61/run-info.json`,
+shared WinBridge/workflow-validation/20261101-173553-8ac10b61/result.
+Storage28,434,534,400→28,657,057,792bytes; installed source48/genfa49 unchanged,
+active0/errors=null. Никакого actor/activation/network/UI; live startup НЕ доказан.
+После паузы20:43UTC primary4326/1143 жив, worker того же build/generation/idle0.
+
+После ревью важных новых ошибок не найдено. Этот documentation-only commit —
+следующий distinct target для frozen source8f0ebb2; Rust/UI те же. Далее target
+export/zip byte comparison/fresh storage+retirement+slot/cache preflight и один
+full Main32 с294 preliminary/58 groups и original3s/10s/240s. Fixed
+runtime-test-204/actual.203:1144. Рабочий worker нужен/desktop не нужен/окон нет;
+full B Ready/second workflow/U2–U4/public install пока не завершены.
