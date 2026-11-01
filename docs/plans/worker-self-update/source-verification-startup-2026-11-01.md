@@ -188,3 +188,33 @@ desktop можно закрыть, окон теста не было. Стары
 не переносить grants из history, не увеличивать3s/10s/240s. Следующий полный gate
 только после измерения/portable regression/native short verification. Это ещё не
 готовая реализация оптимизации; public install/second workflow/U2–U4 off.
+
+
+## Short journal read profiler prepared
+
+Добавлены Windows-only ignored test `journal::native_startup_profile::historical_journal_reads_keep_validation_without_owner_or_effects`,
+`scripts/test-journal-startup-profile.ps1` и independent reader/tests.
+Production startup/journal checks пока НЕ изменены. MSVC all-target Clippy
+(update-validation, без bundled SQLite на Debian), fmt/scaffold и3 reader tests
+passed. Первый cross command с bundled SQLite отказал из-за отсутствия lib.exe;
+системные инструменты/настройки не менялись. Native Windows использует bundled
+SQLite штатно.
+
+Script требует completed test archive/plan hash/retirement/Job.empty/no slot
+processes. Original directory/file pins плюс exact identity/size/SHA удерживаются
+при чтении bytes. Закрытые updates.sqlite/-wal/-shm копируются в fresh
+journal-read-copy, owner.lock НЕ копируется. Original SQLite никогда не открывается
+как SQLite и не меняется; paths в retained rows НЕ переписываются. Native тест
+открывает только read-only connections к копии; open/acquire_owner/supervisor
+startup запрещены этим сценарием.21 timings:3 rounds × installation_info,
+finalization_blocking, info, confirmed_finalization, supervisor_row,
+supervisor_snapshot, read_snapshot. Все results стабильны, tuple согласован,
+B остаётся Requested/Spawned, DB bytes до/после те же, owner.lock отсутствует.
+Proof — historical read performance, НЕ live grant/owner/startup evidence.
+
+Exact Cargo selection/build identity/21 timings/result hashes/copy identities/
+archive plan/ready files проверяет independent reader с повторным чтением.
+Windows actor/network/UI не запускаются; установленный worker нужен только для
+обычной fenced task. После clean export выполнить один short profile над архивом
+fac12071, затем измеренный вклад определит оптимизацию. Следующий full Main32
+пока не отправлять. Cold copy не использовать для writable open/owner acquisition.

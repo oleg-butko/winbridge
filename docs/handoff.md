@@ -1,5 +1,12 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**Short journal read profiler prepared:** Windows-only ignored readonly test,
+PS cold-copy/pinning driver и independent reader/3 tests добавлены. [Подробности](plans/worker-self-update/source-verification-startup-2026-11-01.md#short-journal-read-profiler-prepared).
+MSVC all-target Clippy/fmt/scaffold passed; native ещё не запущен. Production
+startup checks не изменены. Далее clean export/один short profile над закрытым
+архивомfac12071; writable open/owner/grants из copy запрещены. Worker нужен,
+desktop не нужен/окон и сети не будет. Original3s/10s/240s прежние.
+
 **Current Main32 terminal failed,2026-11-01:** run20261101-160308-11b44746,
 task1c853e01-62b7-424f-b467-0a591f9a82c8, frozenaf92577→6ef03f6,19/25.
 [Полный результат, timing и продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#main32-terminal-startup-после-spawned-всё-ещё-не-укладывается).

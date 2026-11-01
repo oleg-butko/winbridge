@@ -1230,3 +1230,7 @@ fn append_transition(
 #[cfg(test)]
 #[path = "journal/path_checks_tests.rs"]
 mod path_checks_tests;
+
+#[cfg(all(test, windows))]
+#[path = "journal/native_startup_profile.rs"]
+mod native_startup_profile;
