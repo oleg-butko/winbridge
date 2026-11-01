@@ -33,12 +33,19 @@ SQL rows и архивы не используются для восстанов
    поколения, их нельзя переносить на второй запуск. Сохранять immutable
    baseline всех прежних rows; требовать ровно один новый receipt текущего
    update и неизменность прежних, а не ослаблять assertions до count>=1.
-4. Feature-gated BootstrapValidation должен передать исходный живой
-   SupervisorHandle B в следующий driver, а не повторять launch из сохранённых
-   spec/PID. Первый driver уже умеет source/build/artifacts/health/support/drain;
-   переиспользовать его шаги через этот handle. До принятого shutdown W1 не
-   должен удерживаться в Arc, который сохраняет instance lock. Никакой новый
-   публичный mutation RPC для самого native fixture не нужен.
+4. Main33 parent может вести B через уже выданный ему private client после
+   подтверждённого live bootstrap/Handoff. Это тот же authenticated IPC, которым
+   существующий native parent управляет A после W0 exit. BootstrapValidation
+   продолжает удерживать original SupervisorHandle B; не создавать новый handle
+   из spec/PID/SQL. В server authorize только Handoff требует exact parent PID,
+   остальные действия проверяют nonce и собственные versioned physical/SQL guards.
+   Поэтому для этого fixture не нужен новый long-running task внутри W1 или
+   новый public mutation RPC. Повторить команды baseline/preimages/source/build/
+   artifacts/health/support/drain с observe-only ожиданием; exact action versions
+   остаются существующими. Не переносить многоминутную сборку в poll resident
+   mailbox. Для будущего production orchestration выделить driver из уже
+   проверенного пути отдельно от native parent. Он не должен удерживать Arc W1
+   после принятого shutdown и сохранять тем самым instance lock.
 5. Выполнить second source/build/health/drain/shutdown W1 один раз. Observer
    сохраняет каждый accepted command, revision и PID/birth до ожидания ответа.
    После потери ACK — только наблюдение того же owned actor. Backup и runtime
@@ -115,3 +122,51 @@ journal_history прошёл. Production code/contracts/schema не меняли
 running task52dc70f8. Его actual Windows execution ещё не проверено; оно войдёт
 в следующий frozen Main33 source с тем же mandatory history test. Остальное
 из шага3 (явный supervisor context), шаги4–7 и второй workflow остаются впереди.
+
+
+## Уточнение после ревью orchestration
+
+Повторный `FixtureLayout::bind` с BuildIdentity W1 недопустим как сокращение:
+original reservation/lease source A остаётся у native parent, а runtime уже
+содержит B. Не подменять build identity A в W1, не переписывать marker и не
+ослаблять его guard. Main33 parent использует свой исходный pinned layout и
+явный context B/private client, а сервер B сохраняет реальную authority.
+
+Native private clients двух путей имеют разную исходную форму: первый
+`SupervisorHandle::validation_private_client` возвращает v15/ObserveStateBackup/
+current revision; bootstrap client публикуется раньше Start как v1/Observe/
+revision0. Context должен проверять launch/token SHA и явно строить нужные
+version/action/current revision по actual confirmed supervisor record. Нельзя
+считать старый revision0 разрешением на mutation или молча читать первый
+supervisor-control.private при выборе B.
+
+Также Main30/Main31 имеют постоянные task keys/marker names. Для второго
+поколения нужны отдельные scoped effects, а replay первого saved submission
+проверяет dedup между W1/W2 отдельно. Изменение исторических Main30/31 selectors,
+контрактов либо archived proof readers для этого не требуется; Main33 получает
+explicit generation-specific context/reader и сохраняет legacy defaults.
+
+
+## Клиент подтверждённого поколения: source only
+
+Добавлен test-only Client в tests/support/supervisor_client.rs. Он связывает
+nonce с launch ID/token SHA подтверждённого Active/revision3/known process,
+принимает private clients двух существующих форм и строит команды с current
+revision. Ошибка не содержит nonce; тип не имеет Debug/Serialize. Это metadata
+для уже разрешённого IPC, не SupervisorHandle/OS grant и не восстановление
+процесса из SQL. Server authorization/physical/SQL guards неизменны.
+
+Next-bootstrap fixture использует Client для explicit Stop вместо ручного
+изменения pre-Start request. Два portable tests проверяют оба origins и11
+negative cases (foreign nonce/launch, future revision, wrong command/version,
+unconfirmed phase/revision/process/schema и injected worker command). Они и
+real-SQLite history test прошли; MSVC Clippy -D warnings update_shutdown и
+update_fixture_context прошёл. Первый compile теста потребовал явной type
+annotation SupervisorRecord; исправлен до успешных проверок.
+
+Это подготовка общего context, не завершение Main33. Root/private path и
+per-generation effects ещё надо передать в reusable fixture modules; новый
+Main33 profile/third target/second workflow/keeper retirement ещё отсутствуют.
+Изменение также НЕ входит в frozen running Main32 b0256c3→5c2d618. Следующий
+native source должен включить оба новых portable tests в обязательную группу,
+а independent reader — проверить selection/single execution/clean source pin.

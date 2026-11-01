@@ -14,7 +14,10 @@ Observer74496/session25937/aux74497 на.203:1144, primary4326/1143 прежни
 текущий update ID. Counts0→1 scoped to current update; typed receipt/history/
 stale authority guards прежние. Portable real-SQLite regression и Windows target
 Clippy passed; actual Windows execution этих новых fixture changes ещё не было.
-Они НЕ входят в running Main32 b0256c3→5c2d618. Далее explicit supervisor context/
+Test-only Client связывает private nonce с confirmed Active launch/revision3;
+2 portable tests/11 negative cases и MSVC Clippy passed. Native Stop fixture
+уже использует его; actual Windows execution нового Client ещё не было.
+Они НЕ входят в running Main32 b0256c3→5c2d618. Далее context root/private path/
 B driver/третий target/actual W1 exit→K0 retirement→W2 Active→K1. Production
 code/schema и установленный worker прежние; сначала дождаться того же Main32.
 
