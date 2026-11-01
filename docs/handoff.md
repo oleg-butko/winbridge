@@ -1,11 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Short journal read profiler prepared:** Windows-only ignored readonly test,
-PS cold-copy/pinning driver и independent reader/3 tests добавлены. [Подробности](plans/worker-self-update/source-verification-startup-2026-11-01.md#short-journal-read-profiler-prepared).
-MSVC all-target Clippy/fmt/scaffold passed; native ещё не запущен. Production
-startup checks не изменены. Далее clean export/один short profile над закрытым
-архивомfac12071; writable open/owner/grants из copy запрещены. Worker нужен,
-desktop не нужен/окон и сети не будет. Original3s/10s/240s прежние.
+**Journal profile passed; transaction-local prefix reuse prepared:** run
+20261101-165234-99fc827c/taskfd3f0a43 passed0,21 readonly measurements/4 files twice/
+identical independent reread. Median full info≈1396ms vs installation header5.8ms/
+supervisor row0.42ms. [Evidence/изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md#actual-readonly-journal-profile-passed).
+Убран повтор controller graph внутри finalization→lifetime snapshot; весь prefix
+проверяется один раз в той же transaction.396 updater tests/4 ignored,106 focused,
+Linux/MSVC all-target Clippy и5 reader tests passed. Далее frozen short native
+comparison над той же закрытой DB, затем coherent startup snapshot. Не менять
+original10s, не отключать history/corruption checks; full Main32 пока не повторять.
+Native profile не создаёт owner/physical grants и не доказывает live startup.
+Worker нужен, desktop не нужен/окон нет; installed source48/genfa49 прежний.
 
 **Current Main32 terminal failed,2026-11-01:** run20261101-160308-11b44746,
 task1c853e01-62b7-424f-b467-0a591f9a82c8, frozenaf92577→6ef03f6,19/25.

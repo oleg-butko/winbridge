@@ -262,15 +262,10 @@ pub(super) fn snapshot(c: &Connection, id: &str) -> Result<Option<RetainedFinali
     if schema(c)? < 23 || !presence(c, id)? {
         return Ok(None);
     }
-    let controller = activation_controller::snapshot(c, id)?;
-    let lifetime = activation_lifetime::read(c, id)?
+    let lifetime = activation_lifetime::snapshot(c, id)?
         .ok_or_else(|| bad("Finalization lifetime prefix missing"))?;
     let shutdown =
         shutdown::read(c, id)?.ok_or_else(|| bad("Finalization old-worker exit prefix missing"))?;
-    let lifetime = ActivationLifetimeSnapshot {
-        controller,
-        lifetime,
-    };
     let (intent, record) = ledger(c, id, &lifetime, &shutdown)?;
     Ok(Some(RetainedFinalizationSnapshot {
         intent,

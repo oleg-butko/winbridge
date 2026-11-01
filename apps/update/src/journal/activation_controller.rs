@@ -35,8 +35,18 @@ struct Graph {
     service: ActivationServiceRecord,
     local: ActivationRecord,
 }
+#[cfg(test)]
+thread_local! {
+    static GRAPH_LOADS: std::cell::Cell<u64> = const { std::cell::Cell::new(0) };
+}
+#[cfg(all(test, windows))]
+pub(super) fn graph_loads() -> u64 {
+    GRAPH_LOADS.get()
+}
 impl Graph {
     fn load(c: &Connection, id: &str) -> Result<Self> {
+        #[cfg(test)]
+        GRAPH_LOADS.set(GRAPH_LOADS.get().saturating_add(1));
         let (current, replacement) = activation::read_graph(c, id)?
             .ok_or_else(|| bad("Controller activation graph missing"))?;
         let physical = activation_writer::physical_prefix(c, &current)?;

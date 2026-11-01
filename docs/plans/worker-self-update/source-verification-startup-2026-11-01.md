@@ -243,3 +243,29 @@ activation_finalization::snapshot сначала вызывает activation_con
 Ни graph/history checks, ни transaction/fencing/physical checks не удалять.
 После portable checks — short same-input profile и сравнение всех result hashes
 с этим baseline; original Main32 deadlines прежние, full replay пока не нужен.
+
+
+## Transaction-local prefix reuse prepared
+
+lifetime::snapshot теперь возвращает controller snapshot + validated lifetime
+ledger из одного caller transaction. lifetime::read остаётся wrapper. Finalization
+использует этот результат вместо повторного controller::snapshot внутри lifetime.
+Все schema/presence/graph/history/root/record checks сохранены; изменяется только
+повторная загрузка одной и той же immutable SQLite read snapshot. Это не cache
+между transactions/requests и не trusted proof/grant из сериализованного JSON.
+
+Test-only thread-local counter считает controller Graph::load; native profiler
+требует1 prefix load для каждого полного read и0 для installation header/row.
+Reader поддерживает baseline без counter и новый proof с counter, сравнивает
+оба independently pinned source/archive/DB и все21 result hashes +full snapshot.
+Это native regression на настоящем retained graph без публикации database в Git.
+5 reader tests (включая counters/changed snapshot/result),106 focused activation,
+396 updater-library tests/4 ignored, Linux/MSVC updater all-target Clippy с
+update-validation/-D warnings, fmt/diff прошли. Native comparison ещё впереди.
+
+Отдельный архитектурный риск: blocking проверяет все retained finalization roots,
+поэтому время растёт с историей. Этот локальный фикс не заявляется решением всей
+масштабируемости. Не выключать orphan/corruption/history checks для ускорения.
+Далее измеренный same-copy native comparison; после него coherent startup
+snapshot вместо выброшенного supervisor installation/update и повторного read.
+Original3s/10s/240s неизменны, следующего full Main32 пока нет.

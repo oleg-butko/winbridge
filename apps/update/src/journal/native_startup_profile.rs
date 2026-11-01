@@ -23,10 +23,12 @@ fn measured<T: Serialize>(
     action: impl FnOnce() -> Result<T>,
 ) -> T {
     let began = Instant::now();
+    let loads = activation_controller::graph_loads();
     let value = action().unwrap();
     let elapsed = began.elapsed().as_nanos();
     samples.push(serde_json::json!({
         "round":round,"operation":operation,"elapsedNs":elapsed,
+        "prefixLoads":activation_controller::graph_loads().saturating_sub(loads),
         "resultSha256":crate::sha256(&serde_json::to_vec(&value).unwrap())
     }));
     value
@@ -100,13 +102,28 @@ fn historical_journal_reads_keep_validation_without_owner_or_effects() {
     }
     assert_eq!(digest(), input.database_sha256);
     assert!(!directory.join("owner.lock").exists());
+    for sample in &samples {
+        let expected = if matches!(
+            sample["operation"].as_str().unwrap(),
+            "installation_info" | "supervisor_row"
+        ) {
+            0
+        } else {
+            1
+        };
+        assert_eq!(
+            sample["prefixLoads"], expected,
+            "Each complete read validates its own prefix once"
+        );
+    }
     let proof = serde_json::json!({
         "schemaVersion":1,"kind":"historical_journal_read_profile","passed":true,
         "build":winbridge_protocol::build_identity(),"databaseSha256":input.database_sha256,
         "updateId":input.update_id,"launchId":input.launch_id,
         "previousUpdateId":input.previous_update_id,"samples":samples,
         "snapshot":reference,"writerOpened":false,"ownerCreated":false,
-        "physicalGrantCreated":false,"runtimeApplied":false,"networkStarted":false
+        "physicalGrantCreated":false,"runtimeApplied":false,"networkStarted":false,
+        "graphPrefixCounters":true
     });
     let mut output = OpenOptions::new()
         .write(true)

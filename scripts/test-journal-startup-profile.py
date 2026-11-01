@@ -67,6 +67,27 @@ class ReaderTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 p.validate(*args)
 
+    def test_requires_exact_current_prefix_count_when_counter_is_advertised(self):
+        args = self.fixture(); args[1]['graphPrefixCounters'] = True
+        for s in args[1]['samples']:
+            s['prefixLoads'] = 0 if s['operation'] in ('installation_info', 'supervisor_row') else 1
+        p.validate(*args)
+        for invalid in (0, 2, True):
+            bad = copy.deepcopy(args); bad[1]['samples'][1]['prefixLoads'] = invalid
+            with self.assertRaises(ValueError):
+                p.validate(*bad)
+
+    def test_comparison_rejects_changed_database_snapshot_and_result(self):
+        _, proof, _, meta, _ = self.fixture()
+        p.compare(meta, proof, meta, copy.deepcopy(proof))
+        for field in ('databaseSha256', 'snapshot'):
+            bad = copy.deepcopy(proof); bad[field] = None
+            with self.assertRaises(ValueError):
+                p.compare(meta, proof, meta, bad)
+        bad = copy.deepcopy(proof); bad['samples'][1]['resultSha256'] = 'f' * 64
+        with self.assertRaises(ValueError):
+            p.compare(meta, proof, meta, bad)
+
 
 if __name__ == '__main__':
     unittest.main()

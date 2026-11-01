@@ -3,7 +3,7 @@
 use super::*;
 use crate::activation::{
     controller::ActivationControllerSnapshot,
-    lifetime::{self, ActivationLifetimeRecord},
+    lifetime::{self, ActivationLifetimeRecord, ActivationLifetimeSnapshot},
 };
 
 fn bad(message: impl Into<String>) -> JournalError {
@@ -122,13 +122,23 @@ fn present(c: &Connection, id: &str) -> Result<bool> {
 }
 
 pub(super) fn read(c: &Connection, id: &str) -> Result<Option<ActivationLifetimeRecord>> {
+    Ok(snapshot(c, id)?.map(|value| value.lifetime))
+}
+
+/// Validate the whole prefix once in the caller's transaction. This is data,
+/// never a cached cross-transaction grant or a reconstructed physical owner.
+pub(super) fn snapshot(c: &Connection, id: &str) -> Result<Option<ActivationLifetimeSnapshot>> {
     if schema(c)? < 22 || !present(c, id)? {
         return Ok(None);
     }
     // Every node and causal prefix is checked in the caller's one transaction.
     // Historical graph validation never refreshes config/owner/window grants.
-    let graph = activation_controller::snapshot(c, id)?;
-    ledger(c, id, &graph).map(Some)
+    let controller = activation_controller::snapshot(c, id)?;
+    let lifetime = ledger(c, id, &controller)?;
+    Ok(Some(ActivationLifetimeSnapshot {
+        controller,
+        lifetime,
+    }))
 }
 
 #[cfg(any(windows, test))]

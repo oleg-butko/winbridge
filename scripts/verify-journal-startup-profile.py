@@ -59,6 +59,10 @@ def validate(report, proof, files, meta, pin):
     for sample in samples:
         need(type(sample['round']) is int and type(sample['elapsedNs']) is int and sample['elapsedNs'] > 0
              and re.fullmatch('[0-9a-f]{64}', sample['resultSha256']), 'Invalid timing/result hash')
+        if proof.get('graphPrefixCounters') is True:
+            expected = 0 if sample['operation'] in ('installation_info', 'supervisor_row') else 1
+            need(type(sample.get('prefixLoads')) is int and sample['prefixLoads'] == expected,
+                 'A complete read did not validate exactly one current prefix')
     for op in OPERATIONS:
         need(len({s['resultSha256'] for s in samples if s['operation'] == op}) == 1, 'Readonly result changed')
     info, supervisor, update = proof['snapshot']
@@ -79,15 +83,11 @@ def validate(report, proof, files, meta, pin):
                           for op in OPERATIONS}, historicalOnly=True, startupProved=False, ownerCreated=False)
 
 
-def main():
-    parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--run-info', required=True, type=Path)
-    parser.add_argument('--source-archive', required=True, type=Path)
-    args = parser.parse_args()
-    meta = json.loads(args.run_info.read_text())
-    raw = args.source_archive.read_bytes()
+def bundle(run_info, source_archive):
+    meta = json.loads(run_info.read_text())
+    raw = source_archive.read_bytes()
     need(hashlib.sha256(raw).hexdigest() == meta['sourceArchiveSha256'], 'Source ZIP changed')
-    with zipfile.ZipFile(args.source_archive) as archive:
+    with zipfile.ZipFile(source_archive) as archive:
         manifest_raw = archive.read('winbridge/winbridge-source-manifest.json')
     manifest = json.loads(manifest_raw)
     need(manifest['dirty'] is False, 'Dirty input')
@@ -96,8 +96,34 @@ def main():
     module = importlib.util.module_from_spec(spec); spec.loader.exec_module(module)
     files = module.verified_files(Path(meta['reportDirectory']))
     need(set(files) == {'report.json', 'archive-plan.json', 'journal-startup-proof.json', 'journal-startup.log'}, 'Unexpected report files')
-    result = validate(json.loads(files['report.json'].decode('utf-8-sig')), json.loads(files['journal-startup-proof.json'].decode('utf-8-sig')), files, meta, pin)
-    print(json.dumps(dict(passed=True, filesVerifiedTwice=len(files), reportSha256=hashlib.sha256(files['report.json']).hexdigest(), **result), indent=2))
+    proof = json.loads(files['journal-startup-proof.json'].decode('utf-8-sig'))
+    result = validate(json.loads(files['report.json'].decode('utf-8-sig')), proof, files, meta, pin)
+    return meta, proof, dict(passed=True, filesVerifiedTwice=len(files), reportSha256=hashlib.sha256(files['report.json']).hexdigest(), **result)
+
+
+def compare(old_meta, old, new_meta, new):
+    for field in ('archiveDirectory', 'archivePlanSha256', 'updateId', 'launchId'):
+        need(old_meta[field] == new_meta[field], 'A/B reference changed')
+    need(old['databaseSha256'] == new['databaseSha256'] and old['snapshot'] == new['snapshot'], 'A/B snapshot differs')
+    need([(s['round'], s['operation'], s['resultSha256']) for s in old['samples']]
+         == [(s['round'], s['operation'], s['resultSha256']) for s in new['samples']], 'A/B readonly results differ')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--run-info', required=True, type=Path)
+    parser.add_argument('--source-archive', required=True, type=Path)
+    parser.add_argument('--baseline-run-info', type=Path)
+    parser.add_argument('--baseline-source-archive', type=Path)
+    args = parser.parse_args()
+    need(bool(args.baseline_run_info) == bool(args.baseline_source_archive), 'Supply both baseline pins')
+    meta, proof, result = bundle(args.run_info, args.source_archive)
+    if args.baseline_run_info:
+        old_meta, old, baseline = bundle(args.baseline_run_info, args.baseline_source_archive)
+        compare(old_meta, old, meta, proof)
+        result.update(baselineReportSha256=baseline['reportSha256'], identicalReadResults=True,
+                      baselineMedianMs=baseline['medianMs'])
+    print(json.dumps(result, indent=2))
 
 
 if __name__ == '__main__':
