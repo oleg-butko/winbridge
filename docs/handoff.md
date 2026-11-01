@@ -8,6 +8,16 @@ Observer74496/session25937/aux74497 на.203:1144, primary4326/1143 прежни
 итог и owned cleanup ещё неизвестны. Рабочий worker оставить, desktop не нужен,
 окон нет. Original3s/10s/240s/schema19/25 unchanged.
 
+**Main33 source preparation, actual second workflow ещё off:**
+[История поколений](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#подготовка-истории-поколений-source-only)
+теперь сохраняет в digest все прежние activation receipts, исключая только
+текущий update ID. Counts0→1 scoped to current update; typed receipt/history/
+stale authority guards прежние. Portable real-SQLite regression и Windows target
+Clippy passed; actual Windows execution этих новых fixture changes ещё не было.
+Они НЕ входят в running Main32 b0256c3→5c2d618. Далее explicit supervisor context/
+B driver/третий target/actual W1 exit→K0 retirement→W2 Active→K1. Production
+code/schema и установленный worker прежние; сначала дождаться того же Main32.
+
 **Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
 frozen8f0ebb2→2aa56c1,19/25.294 preliminary/58 groups прошли; first workflow,

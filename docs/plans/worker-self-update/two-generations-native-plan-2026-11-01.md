@@ -1,6 +1,6 @@
 # Два последовательных обновления: следующий вертикальный сценарий
 
-План после Main32; реализация и native proof пока не завершены. Актуальный
+План после Main32; полный сценарий и native proof пока не завершены. Актуальный
 прогон находится в [handoff](../../handoff.md). Production worker обновлять для
 подготовки этого изолированного теста не требуется.
 
@@ -92,3 +92,26 @@ cross-transaction grants/cache и не исключать orphan/history checks.
 Публичное управление update через CLI/MCP, U2 fault matrix, U3 desktop/tray/
 уведомления и U4 установленное самообновление остаются последующими задачами.
 Пройденный Main33 сам по себе не включает их и не заменяет release gate.
+
+
+## Подготовка истории поколений: source only
+
+Подготовлена часть шага3 в native fixture activation_writer/activation_service.
+Новая `snapshot_retaining_prior_activations` исключает только activation row
+текущего update ID, а все прежние rows включает в тот же readonly SQLite
+transaction/digest. Проверка остаётся 0 receipts до writer и ровно1 после него
+для текущего update; typed receipt lookup, stale authority rejection и остальные
+history/output/policy checks сохранены. Legacy snapshot API продолжает прежний
+контракт для существующих отдельных readers.
+
+Portable real-SQLite regression прошёл: synthetic prior/current receipts,
+изменение каждого прежнего поля/ID, удаление старой строки, лишняя строка,
+NULL update ID, смена schema shape/отсутствующая таблица и точная policy epoch
+normalization. Synthetic receipt contents не являются activation proof или
+разрешением. Windows target Clippy -D warnings для update_shutdown и
+journal_history прошёл. Production code/contracts/schema не менялись.
+
+Изменение НЕ входит в frozen Main32 sourceb0256c3→5c2d618 и не влияет на
+running task52dc70f8. Его actual Windows execution ещё не проверено; оно войдёт
+в следующий frozen Main33 source с тем же mandatory history test. Остальное
+из шага3 (явный supervisor context), шаги4–7 и второй workflow остаются впереди.

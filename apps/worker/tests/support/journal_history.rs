@@ -7,31 +7,77 @@ use std::path::Path;
 use winbridge_worker::store::Store;
 
 pub fn snapshot(path: &Path, policy_epoch: Option<(u64, u64)>) -> serde_json::Value {
+    snapshot_inner(path, policy_epoch, None)
+}
+/// Exclude only this generation's separately validated activation receipt.
+/// Every earlier receipt remains byte-for-byte part of the history digest.
+pub fn snapshot_retaining_prior_activations(
+    path: &Path,
+    policy_epoch: Option<(u64, u64)>,
+    current_update: &str,
+) -> serde_json::Value {
+    assert!(!current_update.is_empty());
+    snapshot_inner(path, policy_epoch, Some(current_update))
+}
+fn snapshot_inner(
+    path: &Path,
+    policy_epoch: Option<(u64, u64)>,
+    current_update: Option<&str>,
+) -> serde_json::Value {
     if let Some((before, after)) = policy_epoch {
         assert_eq!(before.checked_add(1), Some(after));
     }
     let mut c = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).unwrap();
     c.execute_batch("PRAGMA query_only=ON").unwrap();
     let tx = c.transaction().unwrap();
-    let names: Vec<String> = tx.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name NOT IN ('journal_authority','worker_journal_activations') ORDER BY name").unwrap()
-        .query_map([], |r| r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+    let names: Vec<String> = tx.prepare("SELECT name FROM sqlite_master WHERE type='table' AND name != 'journal_authority' AND (name != 'worker_journal_activations' OR ?1) ORDER BY name").unwrap()
+        .query_map([current_update.is_some()], |r| r.get(0)).unwrap().collect::<Result<_,_>>().unwrap();
+    assert!(
+        current_update.is_none()
+            || names
+                .iter()
+                .any(|name| name == "worker_journal_activations")
+    );
     let mut data = Vec::new();
     let mut policy_checked = false;
     for name in names {
         assert!(name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
+        let retain = name == "worker_journal_activations" && current_update.is_some();
         let mut q = tx
-            .prepare(&format!("SELECT * FROM {name} ORDER BY rowid"))
+            .prepare(&format!(
+                "SELECT * FROM {name} {} ORDER BY rowid",
+                if retain {
+                    "WHERE update_id IS NULL OR update_id != ?1"
+                } else {
+                    ""
+                }
+            ))
             .unwrap();
+        if retain {
+            assert_eq!(
+                q.column_names(),
+                [
+                    "update_id",
+                    "command_id",
+                    "command_sha256",
+                    "command",
+                    "receipt"
+                ]
+            );
+        }
         let columns = q.column_count();
-        let mut rows = q
-            .query_map([], |r| {
+        let parameters = current_update.filter(|_| retain);
+        let mut cursor = q.query(rusqlite::params_from_iter(parameters)).unwrap();
+        let mut rows = Vec::new();
+        while let Some(row) = cursor.next().unwrap() {
+            rows.push(
                 (0..columns)
-                    .map(|i| r.get::<_, rusqlite::types::Value>(i))
+                    .map(|i| row.get::<_, rusqlite::types::Value>(i))
                     .collect::<Result<Vec<_>, _>>()
-            })
-            .unwrap()
-            .collect::<Result<Vec<_>, _>>()
-            .unwrap();
+                    .unwrap(),
+            );
+        }
+        drop(cursor);
         if let Some((before, after)) = policy_epoch.filter(|_| name == "resource_policy") {
             assert_eq!(q.column_names(), ["singleton", "epoch", "policy"]);
             assert_eq!(rows.len(), 1);
@@ -124,4 +170,147 @@ pub fn assert_reconciliation_contract() {
         snapshot(&path, Some((0, 1)))
     }))
     .is_err());
+    assert_prior_activation_contract();
+}
+
+fn assert_prior_activation_contract() {
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("history.sqlite");
+    drop(Store::open(&path).unwrap());
+    let c = Connection::open(&path).unwrap();
+    // Synthetic receipt contents exercise only history preservation, never an
+    // activation permit. Typed receipt validation remains in the native caller.
+    // This test connection does not enforce FK links to synthetic lease IDs.
+    let insert = |id: &str| {
+        c.execute(
+            "INSERT INTO worker_journal_activations VALUES(?1,?2,?3,?4,?5)",
+            rusqlite::params![id, format!("command-{id}"), "a".repeat(64), "{}", "{}"],
+        )
+        .unwrap();
+    };
+    insert("prior");
+    let before = snapshot_retaining_prior_activations(&path, None, "current");
+    insert("current");
+    assert_eq!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute("UPDATE resource_policy SET epoch=1", []).unwrap();
+    assert_eq!(
+        snapshot_retaining_prior_activations(&path, Some((0, 1)), "current"),
+        before
+    );
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute("UPDATE resource_policy SET epoch=0", []).unwrap();
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "prior"),
+        before
+    );
+    c.execute_batch("DROP TRIGGER worker_journal_activation_immutable; DROP TRIGGER worker_journal_activation_retained;").unwrap();
+    for column in ["command_id", "command_sha256", "command", "receipt"] {
+        let old: String = c
+            .query_row(
+                &format!("SELECT {column} FROM worker_journal_activations WHERE update_id='prior'"),
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        let changed = if column == "command_sha256" {
+            "b".repeat(64)
+        } else {
+            "{\"changed\":true}".into()
+        };
+        c.execute(
+            &format!("UPDATE worker_journal_activations SET {column}=?1 WHERE update_id='prior'"),
+            [&changed],
+        )
+        .unwrap();
+        assert_ne!(
+            snapshot_retaining_prior_activations(&path, None, "current"),
+            before
+        );
+        c.execute(
+            &format!("UPDATE worker_journal_activations SET {column}=?1 WHERE update_id='prior'"),
+            [&old],
+        )
+        .unwrap();
+        assert_eq!(
+            snapshot_retaining_prior_activations(&path, None, "current"),
+            before
+        );
+    }
+    c.execute(
+        "UPDATE worker_journal_activations SET update_id='changed' WHERE update_id='prior'",
+        [],
+    )
+    .unwrap();
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute(
+        "UPDATE worker_journal_activations SET update_id='prior' WHERE update_id='changed'",
+        [],
+    )
+    .unwrap();
+    insert("unexpected");
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute(
+        "DELETE FROM worker_journal_activations WHERE update_id='unexpected'",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute(
+        "DELETE FROM worker_journal_activations WHERE update_id='prior'",
+        [],
+    )
+    .unwrap();
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    insert("prior");
+    c.execute(
+        "INSERT INTO worker_journal_activations VALUES(NULL,'null-id',?1,'{}','{}')",
+        ["a".repeat(64)],
+    )
+    .unwrap();
+    assert_ne!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute(
+        "DELETE FROM worker_journal_activations WHERE update_id IS NULL",
+        [],
+    )
+    .unwrap();
+    assert_eq!(
+        snapshot_retaining_prior_activations(&path, None, "current"),
+        before
+    );
+    c.execute(
+        "ALTER TABLE worker_journal_activations ADD COLUMN unexpected TEXT",
+        [],
+    )
+    .unwrap();
+    assert!(
+        std::panic::catch_unwind(|| snapshot_retaining_prior_activations(&path, None, "current"))
+            .is_err()
+    );
+    c.execute("DROP TABLE worker_journal_activations", [])
+        .unwrap();
+    assert!(
+        std::panic::catch_unwind(|| snapshot_retaining_prior_activations(&path, None, "current"))
+            .is_err()
+    );
 }

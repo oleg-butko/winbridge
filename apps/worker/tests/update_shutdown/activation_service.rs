@@ -196,7 +196,7 @@ pub(super) fn execute(
         Some(&baseline.shutdown)
     );
     assert_eq!(
-        preserved_service_rows(root, baseline.authority.epoch, authority.epoch),
+        preserved_service_rows(root, baseline.authority.epoch, authority.epoch, id),
         baseline.preserved
     );
     let settings: serde_json::Value = serde_json::from_slice(
@@ -403,7 +403,7 @@ pub(super) fn execute(
     std::thread::sleep(Duration::from_secs(6));
     let final_info = info(rt, &saved.command, url);
     assert_eq!(
-        preserved_service_rows(root, baseline.authority.epoch, authority.epoch),
+        preserved_service_rows(root, baseline.authority.epoch, authority.epoch, id),
         baseline.preserved
     );
     lock_occupied(&physical.state);
@@ -412,7 +412,7 @@ pub(super) fn execute(
         "serviceRecord":saved,"serviceHistory":rows,"writerRecord":writer,"writerHistory":writer_rows,
         "workerAuthorityBefore":baseline.authority,"workerAuthorityAfter":authority,"actualWorkerReceipt":actual_receipt,
         "workerLeaseBefore":baseline.lease,"acceptedShutdownBefore":baseline.shutdown,
-        "preservedRowsBefore":baseline.preserved,"preservedRowsAfter":preserved_service_rows(root, baseline.authority.epoch, authority.epoch),
+        "preservedRowsBefore":baseline.preserved,"preservedRowsAfter":preserved_service_rows(root, baseline.authority.epoch, authority.epoch, id),
         "oldCachedAuthorityRefused":true,"actualProcess":actual,"actualJob":actual_job,"actualJobOccupied":true,
         "actualProcessInJob":true,"actualSet":actual_set,"sharing":sharing,"childInstanceLockOccupied":true,"initialInfo":initial_info,"finalInfo":final_info,
         "controllerPreflight":preflight,"userPause":pause,"userResumeRefused":true,"normalHistory":history_proof,"normalObservation":observed,
@@ -489,7 +489,8 @@ pub(in super::super) fn after_owned_exit(
         preserved_service_rows(
             root,
             saved["workerAuthorityBefore"]["epoch"].as_u64().unwrap(),
-            saved["workerAuthorityAfter"]["epoch"].as_u64().unwrap()
+            saved["workerAuthorityAfter"]["epoch"].as_u64().unwrap(),
+            id
         ),
         saved["preservedRowsBefore"]
     );

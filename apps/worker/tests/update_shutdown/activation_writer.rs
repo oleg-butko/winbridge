@@ -44,11 +44,24 @@ fn connection(root: &FixtureLayout) -> Connection {
 mod journal_history;
 // Writer-only gates retain the original exact hash. Service startup separately
 // validates the next policy-owner epoch before normalizing that one column.
-fn preserved_rows(root: &FixtureLayout) -> serde_json::Value {
-    journal_history::snapshot(&root.join("state/journal.sqlite"), None)
+fn preserved_rows(root: &FixtureLayout, id: &str) -> serde_json::Value {
+    journal_history::snapshot_retaining_prior_activations(
+        &root.join("state/journal.sqlite"),
+        None,
+        id,
+    )
 }
-fn preserved_service_rows(root: &FixtureLayout, before: u64, after: u64) -> serde_json::Value {
-    journal_history::snapshot(&root.join("state/journal.sqlite"), Some((before, after)))
+fn preserved_service_rows(
+    root: &FixtureLayout,
+    before: u64,
+    after: u64,
+    id: &str,
+) -> serde_json::Value {
+    journal_history::snapshot_retaining_prior_activations(
+        &root.join("state/journal.sqlite"),
+        Some((before, after)),
+        id,
+    )
 }
 
 impl Baseline {
@@ -74,8 +87,11 @@ impl Baseline {
         );
         assert_eq!(
             connection(root)
-                .query_row("SELECT count(*) FROM worker_journal_activations", [], |r| r
-                    .get::<_, i64>(0))
+                .query_row(
+                    "SELECT count(*) FROM worker_journal_activations WHERE update_id=?1",
+                    [id],
+                    |r| r.get::<_, i64>(0)
+                )
                 .unwrap(),
             0
         );
@@ -84,7 +100,7 @@ impl Baseline {
             authority,
             lease,
             shutdown,
-            preserved: preserved_rows(root),
+            preserved: preserved_rows(root, id),
         }
     }
 }
@@ -163,8 +179,11 @@ fn worker_receipt(
     assert_eq!(receipt.authority, authority);
     assert_eq!(
         connection(root)
-            .query_row("SELECT count(*) FROM worker_journal_activations", [], |r| r
-                .get::<_, i64>(0))
+            .query_row(
+                "SELECT count(*) FROM worker_journal_activations WHERE update_id=?1",
+                [&r.command.binding.update_id],
+                |r| r.get::<_, i64>(0)
+            )
             .unwrap(),
         1
     );
@@ -263,7 +282,7 @@ pub(super) fn execute(
             .as_ref(),
         Some(&baseline.shutdown)
     );
-    let preserved = preserved_rows(root);
+    let preserved = preserved_rows(root, id);
     assert_eq!(preserved, baseline.preserved);
     let rows = history(&directory, id);
     assert_eq!(rows.len(), 2);
@@ -450,11 +469,11 @@ pub(super) fn after_owned_exit(
         serde_json::to_value(&receipt).unwrap(),
         saved["actualWorkerReceipt"]
     );
-    assert_eq!(preserved_rows(root), saved["preservedRowsBefore"]);
+    assert_eq!(preserved_rows(root, id), saved["preservedRowsBefore"]);
     assert_eq!(journal_bytes(root), saved["workerBytesAfter"]);
     json!({"view":view,"record":record,"history":physical_history,"writerRecord":writer,"writerHistory":rows,"workerAuthority":authority,"actualWorkerReceipt":receipt,
         "actualRetainedProcessExited":true,"ownedJobEmpty":true,"activationJobEmpty":true,"sameInstanceLockAvailable":true,
-        "observedState":record.intent.context.worker_state,"workerBytesAfter":journal_bytes(root),"preservedRowsAfter":preserved_rows(root),
+        "observedState":record.intent.context.worker_state,"workerBytesAfter":journal_bytes(root),"preservedRowsAfter":preserved_rows(root, id),
         "workerLaunchCount":1,"stateHandoffCount":1,"savedWorkerCommandCount":1,"automaticColdLaunchCount":0,"normalServiceStarted":false})
 }
 
