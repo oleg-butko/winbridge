@@ -1,14 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Current Main32 consuming guard RUNNING:** run20261101-110018-6ba73003,
+**Current Main32 consuming guard terminal failed:** run20261101-110018-6ba73003,
 task13d26fd7-2d2d-404b-b7ff-0699cb672756, source93292b8→targetaf8ffea,19/25.
-[Source review и условия](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
-Run-info `.winbridge/update-preparation/main32-204-20261101-110018-6ba73003/run-info.json`.
-Observer session48458, log `.winbridge/review-2026-10-31/main32-consuming-guard-native.log`.
-Auxiliary controller49057 на.203:1144; primary4326 на1143 прежний.
-Наблюдать эту попытку, не replay; actor/cleanup outcome пока неизвестен.
-Full прежний native набор +новые6 guard/1 diagnostics tests; startup3s/10s/240s
-и profiles прежние. Worker нужен, desktop не нужен/окон нет. Details/pins ниже.
+[Source review, pins и результаты](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
+293 preliminary native executions/57 groups passed. Start/Created PID1504/known
+Spawned/closed writer/owner release прошли; child завершился до Ready с ошибкой
+`Original supervisor startup budget expired before listener/owner`.
+77 ready files twice, report SHA9f00e8ea…; readonly task10572f40 подтвердил оба
+Job.empty/native exit/отсутствие slot processes/free leases/archive10, прочёл
+pinned stderr SHA0c8fb28c…. Capture3s исправлен; startup10s ещё не пройден.
+Primary4326 на1143 жив, auxiliary49057 вышел. Installed source48/genfa49 прежний,
+active0/errors=null; worker оставить, desktop не нужен/окон нет. Повтора пока нет:
+диагностика child startup/full source verification, original budgets прежние.
 
 **Main32 на .203 terminal failed,2026-11-01:** run20261101-010233-d4f1fa54,
 task4a8fc185-3027-4b15-9d84-b6e709aa060d, clean32981f6→df11c57.

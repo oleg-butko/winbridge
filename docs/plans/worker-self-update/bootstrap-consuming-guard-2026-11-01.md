@@ -128,3 +128,33 @@ retained worker17 SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f668
 При успехе next coordinator не выдавать за второй workflow: Main32 останавливает
 его ещё при Requested. Следующий шаг остаётся actual second updater workflow/
 retirement/max2, затем future SDK bridge/mixed-version/U2–U4. Public install off.
+
+
+## Terminal native result: Start прошёл, child startup истёк
+
+Run20261101-110018-6ba73003 завершён exit1. Все293 preliminary test executions/
+57 groups прошли; единственный failed command — shutdown-main-pipeline.
+First workflow/Confirmed/keeper прошли. Следующий bootstrap сохранил trace:
+admission1808ms (remaining at entry2607ms), begin_launch31ms/0 hashes,
+Start current checkpoint460ms/9 full hashes, exchange1639ms →Created PID1504,
+Spawned1644ms →revision1, release405ms →writerClosed/ownerReleased.
+Новая граница consuming guard устранила observed capture expiry без новых TTL.
+Новый coordinator завершился до Ready; это НЕ успешный Main32/второй workflow.
+
+77 ready files сверены дважды, report SHA
+`9f00e8eaa5da894fc7190d7f811ebe4702e507a72efdc5f9feba7996f531cb06`.
+Archive runtime-15735bc3-5ee1-43ed-b2fe-5398f6644a6f в shutdown-main-cases,
+plan SHA`7ade95f5969567fd7d1ff3ee0c84cf8aa57626cc315d1b5589ea2063cfd10ae3`,10 entries.
+Readonly task10572f40-2c99-4744-be47-7e115ab47320 succeeded0 проверил exact plan/
+retirement/оба Job.empty/native exit/no slot processes/root directory identity/
+free slot+cache leases. Затем прочёл только pinned B stderr/stdout с exact file
+identity/length/SHA из archive plan. B stderr112bytes SHA
+`0c8fb28c5cdf45f93093dcc77257823a0ffaf058450e5f95c4b4c2557d814543`:
+`Original supervisor startup budget expired before listener/owner`.
+B update8a687bbc-a493-4d07-bc58-baadabb319c2/launch1db23940-1f86-4597-b68e-e6cc366a1239,
+PID1504 exited. Original paths не переписаны; никакого adoption/replay.
+Evidence local `.winbridge/update-preparation/main32-startup-readonly-20261101T103957-08156e`.
+Primary4326 жив/aux49057 exited. Installed source48/build1793126009319459400/
+genfa49 прежний и idle0. Windows available37,676,007,424bytes после проверки.
+Далее измерить current child validation, включая full source inventory; budget10s
+не продлевать. Public install/U2–U4/second workflow всё ещё off.
