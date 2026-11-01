@@ -14,6 +14,18 @@ Completed phase diagnostics теперь сохраняются в original owne
 Нативная проверка этих diagnostics впереди. Следом отдельный readonly profile
 experiment; не blind full replay. Source19/25/U2–U4 off.
 
+**Matched profile v3 running:** branch`perf/updater-profile-v3-203`,
+run20261101-100606-c30732e5/task9c0815a5-a478-437e-8e53-59d6e52bcea5,
+producer3c4107a. Cargo defaults main пока прежние; A=updater0/B=updater1,
+core/protocol/serde_json1 в обоих.16 keeper/bootstrap SQLite model tests,
+ABBA BAAB +runtime safety probes, без новых окон/сети/actual update.
+Run-info `.winbridge/update-preparation/profile-v3-20261101-100606-c30732e5/run-info.json`.
+Observer session68548, log `.winbridge/review-2026-10-31/profile-v3-native.log`.
+Наблюдать тот же task, не replay. После terminal verify/reread через branch
+`verify-update-profile.py --spec scripts/experiments/update-profile-v3.json`;
+затем frozen A/B archived-runtime hash comparison, не blind Main32.
+
+
 Последующее ревью сохраняет known Spawned COMMIT при post-check failure, как
 ранее reservation. 394 updater library/4 ignored, Linux/MSVC updater+worker
 all-target Clippy passed; source19/25. Fix не входит в frozen32981f6→df11c57
