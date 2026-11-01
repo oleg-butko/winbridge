@@ -31,6 +31,16 @@ def fixture():
     return files, source, ref, target, raw, directory
 
 class Reader(unittest.TestCase):
+    def test_only_the_verified_pilot_format_allows_finite_fractional_times(self):
+        args = list(fixture()); pilot = json.loads(args[4]); pilot['libtestMs'] = 123.45
+        raw = f.raw(pilot); args[4] = raw; files = dict(args[0]); files['pilot-report.json'] = raw
+        report = json.loads(files['report.json']); report['pilotReportSha256'] = v.sha(raw); files['report.json'] = f.raw(report); args[0] = files
+        self.assertTrue(v.validate(*args)['passed'])
+        for malformed in (b'{"time":NaN}', b'{"time":1e9999}', b'{"time":1.0,"time":2.0}'):
+            with self.assertRaises(ValueError): v.decode_pilot(malformed)
+        proof = json.loads(files['sample-0-A.json']); proof['samples'][0]['elapsedNs'] = 10.0
+        with self.assertRaises(ValueError): v.validate(dict(files, **{'sample-0-A.json':f.raw(proof)}), *args[1:])
+
     def test_ten_complete_frozen_invocations_are_only_component_evidence(self):
         result = v.validate(*fixture())
         self.assertEqual(result['decision'], 'promising_component_only')

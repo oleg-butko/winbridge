@@ -112,5 +112,52 @@ original archive plan/manifest/image IDs и все60 native samples. Ready files
 обоих reports читаются дважды. Общий `validate_proof` выделен из прежнего reader;
 его Cargo wrapper по-прежнему требует прежний exact Cargo invocation и6 files.
 Новый component helper сам не подтверждает invocation или ownership. Synthetic
-reader tests проверяют6+4+3 cases, включая altered pins/selection/count/build/effects.
-Native followup пока не отправлен; дождаться terminal parent и readonly audit.
+reader tests проверяют6+4+4 cases, включая altered pins/selection/count/build/effects.
+Native followup завершён; окончательные результаты ниже.
+
+## Результаты: defaults не менять
+
+Parent pilot task9c0815a5-a478-437e-8e53-59d6e52bcea5 succeeded0,
+run20261101-100606-c30732e5.16 tests×10 suites +2 actual policy probes passed.
+25 files verified twice; independent reread identical. Report SHA
+`ebb952da2b42f0ffbdd41563a87022274e705ce47cb099fa6bd2a327f673c3ce`.
+Median A22572ms/B20935ms, gain7.252%; spread2.22%/3.55%,4/4 faster pairs.
+Это ниже заранее заданного15% threshold: decision=no_stable_gain.
+Observed setup A109287ms/B178606ms; warm1139/1094ms. Это не cold A/B cost.
+Windows final free39,471,353,856bytes. Rust producer остаётся frozen3c4107a.
+
+Full-hash followup run20261101-102152-56cd7b21,
+taskdaec1355-fce2-4db7-a444-5a5f15edb863 succeeded0. Driver sourcea3d9790,
+а Rust exe остаются из3c4107a pilot.10 exact native tests passed,60 samples,
+по6 hashes/69,338,962bytes каждый.25 files verified twice, independent reread
+identical; original pilot25 files также перечитаны. Report SHA
+`96c4bb97fa4aa36e243205f11c04d4b02a169f3e1484922164c25092c7795cef`.
+Parallel median A256.42095ms/B260.5711ms, gain−1.618%; spread19.32%/19.77%,
+2/4 faster pairs, decision=no_stable_gain. Оптимизация updater не улучшила этот
+hash path. Startup/capture budgets, complete hashes и Cargo defaults не меняются.
+Windows39,426,916,352→39,425,695,744bytes, installed worker unchanged/idle/errors=null.
+Worker оставить, desktop можно закрыть; окон и новой сети не было.
+
+Local metadata:
+`.winbridge/update-preparation/profile-v3-20261101-100606-c30732e5/run-info.json`
+и `.winbridge/update-preparation/profile-hashes-20261101-102152-56cd7b21/run-info.json`.
+Logs/audits в main review directory: `profile-v3-native-{audit,reread}.json`,
+`profile-hashes-native-{audit,reread}.json`, `profile-v3-native.log`,
+`profile-hashes-native.log`. Не replay завершённые tasks.
+
+Первый readonly hash-audit отказал на parser: parent pilot законно содержит
+fractional libtestMs, тогда как hash-proof parser требует integers. Исправлен
+только decoder independently verified pilot: finite fractions допустимы,
+duplicate fields/NaN/Infinity запрещены. Собственный report/native counters
+по-прежнему integer-only.4+4+6 synthetic reader tests passed; старые native
+commands не повторялись, исправленный audit читает те же frozen25 files.
+
+Следующее исправление относится к размещению guards: `begin_launch` готовит
+endpoint/ticket и читает history, но тратит capture на два полных own-state/runtime
+checkpoints; `send_start` затем обязательно повторяет все current guards перед
+первой отправкой. Подготовка не вызывает Send/SQL write/process creation.
+Убрать повтор из этой подготовки, сохранив actual Start full files/authority/
+Active/physical/capture checks, single-attempt flags и3s/10s budgets. Readonly
+observe/Spawned/release всё ещё требуют original process/known commits; opaque
+metadata constructor не даёт разрешения эффекта. Нужны regression на consuming
+Start и один actual Main32 с retained diagnostics. Не менять profiles ради этого.

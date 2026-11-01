@@ -3,6 +3,7 @@
 import argparse
 import importlib.util
 import json
+import math
 from pathlib import Path, PureWindowsPath
 import re
 import statistics
@@ -20,8 +21,22 @@ need, sha, decode = r.need, r.sha, r.decode
 ORDER = [('warmup', 0, 'A'), ('warmup', 1, 'B')] + [('sample', i, v) for i, v in enumerate('ABBABAAB')]
 ARGS = [r.TEST, '--exact', '--ignored', '--test-threads=1', '--nocapture', '--color=never']
 
+def decode_pilot(raw):
+    """The independently verified pilot has finite fractional libtestMs. Keep
+    strict integer decoding for native hash proofs/counters and our own report.
+    """
+    def pairs(items):
+        value = {}
+        for key, item in items:
+            need(key not in value, 'Duplicate pilot JSON field'); value[key] = item
+        return value
+    def fraction(token):
+        value = float(token); need(math.isfinite(value), 'Non-finite pilot timing'); return value
+    def invalid(_): raise ValueError('Non-finite pilot evidence')
+    return json.loads(raw.decode('utf-8-sig'), object_pairs_hook=pairs, parse_float=fraction, parse_constant=invalid)
+
 def validate(files, source, reference, target, pilot_raw, pilot_directory):
-    report = decode(files['report.json']); pilot = decode(pilot_raw)
+    report = decode(files['report.json']); pilot = decode_pilot(pilot_raw)
     need(report['schemaVersion'] == 1 and type(report['schemaVersion']) is int and report['kind'] == 'update_profile_runtime_hashes' and report['platform'] == 'windows' and report['passed'] is True and report['error'] is None, 'Hash comparison failed')
     need(files['pilot-report.json'] == pilot_raw and report['pilotReportSha256'] == sha(pilot_raw), 'Pilot bytes changed')
     need(report['sourceCommit'] == source['sourceCommit'] == pilot['sourceCommit'] and report['sourceManifestSha256'] == source['manifestSha256'] == pilot['sourceManifestSha256'], 'Different producer source')
