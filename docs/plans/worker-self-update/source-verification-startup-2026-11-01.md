@@ -381,3 +381,31 @@ Worker оставить, desktop не нужен/окон нет. При success
 и identical reread, positive owned cleanup/archive. При failure first preserve
 original startup traces/known facts и actual Job/process/lease cleanup; не
 replay Start и не adopt archive. Second workflow/public install/U2–U4 off.
+
+
+## Coherent Main32 preliminary failed; canonical fixture correction
+
+Run20261101-172424-fd6687c5/task0cf60d45 terminal failed в новой обязательной
+group startup-coherent-snapshot.6 launch guards+1 diagnostics passed; первая
+positive validation assertion нового fixture отказала на Windows. Pipeline не
+запускался, runtime reservation/archive отсутствуют (оба report fields null).
+6 ready files twice, report SHA43b6ef38f41aa07bcca22bffc694768acfa356f7e2c1a1e5803b9bbedcd22586.
+Observer71610/aux71611 exited; primary4326 прежний. Installed worker исправен.
+
+Ревью fixture обнаружило несоответствие реальному caller: f.state() обычный DOS
+path, тогда как run_inner передаёт local(runtime)/canonical extended-drive path.
+Production validate_inputs строго требует canonical directory. Fixture теперь
+canonicalize один раз; Windows negative case сохраняет отказ обычного пути,
+positive unwrap печатает точную причину при любом новом отказе. Production guards
+НЕ ослаблены. Linux corrected exact test passed, MSVC all-target Clippy passed.
+Подтверждение на Windows ещё впереди; первый assert не печатал Err payload,
+поэтому не приписывать логу более точную диагностику, чем он содержит.
+
+Новый профиль StartupGuards подключён к existing lifetime runner/PS/verifier:
+updater build +один exact coherent guard test, local files/SQLite only,
+no actor/network/UI/runtime replacement. Test выводит compiled BuildIdentity;
+reader требует exact commands/single executed test/clean source pin.3 новых
+reader+3 profile selector+3 SQL reader+4 files reader tests passed. Старые selectors
+и mixed-profile rejection сохранены. Сначала frozen short Windows run, затем
+возвращаться к full Main32; live Ready всё ещё не доказан. Worker оставить,
+desktop не нужен; обновление установленного worker не требуется.

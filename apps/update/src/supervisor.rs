@@ -5552,18 +5552,40 @@ mod tests {
     }
     #[test]
     fn coherent_startup_snapshot_keeps_current_file_checks_and_rejects_mixed_scope() {
+        eprintln!(
+            "WinBridge startup guard build {}",
+            serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+        );
         let root = tempfile::tempdir().unwrap();
         let mut f = Fixture::new(root.path());
         let prepared = f.prepare();
+        // run_inner derives this from local(runtime), including the Windows
+        // extended-drive prefix. Match that caller contract in this fixture.
+        let directory = f.state().canonicalize().unwrap();
         let (info, record, update) =
-            UpdateJournal::supervisor_snapshot(&f.state(), &prepared.record.spec.launch_id)
+            UpdateJournal::supervisor_snapshot(&directory, &prepared.record.spec.launch_id)
                 .unwrap();
         assert_eq!(record, prepared.record);
+        #[cfg(windows)]
+        if f.state() != directory {
+            let error = validate_inputs_with_snapshot(
+                &record,
+                &f.state(),
+                true,
+                || Ok((info.clone(), update.clone())),
+                &mut |_| {},
+            )
+            .unwrap_err();
+            assert!(
+                error.contains("runtime/config/state scope mismatch"),
+                "{error}"
+            );
+        }
         let mut calls = 0;
         let mut check = |info: UpdateJournalInfo, update: UpdateRecord| {
             let result = validate_inputs_with_snapshot(
                 &record,
-                &f.state(),
+                &directory,
                 true,
                 || {
                     calls += 1;
@@ -5573,7 +5595,7 @@ mod tests {
             );
             (result, calls)
         };
-        assert!(check(info.clone(), update.clone()).0.is_ok());
+        check(info.clone(), update.clone()).0.unwrap();
         let mut other = update.clone();
         other.update_id = uuid::Uuid::new_v4().to_string();
         assert!(check(info.clone(), other)
@@ -5589,7 +5611,7 @@ mod tests {
         fs::write(&source, b"changed").unwrap(); // Same length; full SHA remains mandatory.
         assert!(check(info.clone(), update.clone()).0.is_err());
         fs::write(&source, original).unwrap();
-        assert!(check(info.clone(), update.clone()).0.is_ok());
+        check(info.clone(), update.clone()).0.unwrap();
 
         let worker = load_config(&f.config).unwrap().worker_config_path;
         let original = fs::read(&worker).unwrap();
@@ -5597,7 +5619,7 @@ mod tests {
         assert!(check(info.clone(), update.clone()).0.is_err());
         fs::write(&worker, original).unwrap();
         let (result, reads) = check(info, update);
-        assert!(result.is_ok());
+        result.unwrap();
         assert_eq!(reads, 7, "One metadata provider call per validation");
         assert_eq!(f.journal.get(&f.id).unwrap().phase, UpdatePhase::Requested);
     }
