@@ -1,5 +1,11 @@
 # Ограниченная параллельная проверка runtime
 
+**Windows unit experiment passed:** run20261101-004345-a76f9ff5/task66997fd9-3c1b-42a0-b5b6-97fbbfc72634,
+producer7ecdc86. Serial median504.155ms → parallel262.174ms, observed ratio1.923x
+на одном retained archive.6 files twice/11 negative audits, reread identical.
+Каждая sample выполнила6 full hashes/69,338,962bytes. Source19/25/budgets3s/10s
+и physical guards прежние. Это НЕ live admission/следующий bootstrap/два workflows.
+
 Ветка `perf/runtime-revalidation-203`, worktree `/home/user1/winbridge-runtime-perf`.
 Основа — main`c200727`, включая ревью .204 и исправление известного COMMIT.
 Production source worker19/updater25, public install по-прежнему off.
@@ -81,3 +87,41 @@ performance pass доказательством live bootstrap. Reference и о�
    решает expiry, сначала читать measurements; guards и TTL не ослаблять.
 5. Actual следующий updater workflow/U2–U4/UI notifications/install остаются
    следующими обязательными этапами. Рабочий установленный worker не обновлялся.
+
+## Завершённый Windows unit experiment
+
+Run`20261101-004345-a76f9ff5`, task`66997fd9-3c1b-42a0-b5b6-97fbbfc72634`.
+Producer`7ecdc86ba25d0d9dce946752973d7aa98a059dc0`, архив
+`winbridge-20261101T004118Z-7ecdc86-fab24730.zip`, SHA
+`5736497ff109a735a1da5580b36da533ac999a85b31fabb99cfbc094c3093c9f`,
+source manifest`f2051fe5f368c322c20c5bb3631c65a0cc23c858a4936258430337850790d82c`.
+Run-info в main worktree:
+`.winbridge/update-preparation/runtime-revalidation-20261101-004345-a76f9ff5/run-info.json`.
+Accepted/terminal/output — отдельный helper directory
+`.winbridge/update-preparation/runtime-revalidation-20261031T204345-a5ef9f`.
+Observer log `.winbridge/review-2026-10-31/runtime-revalidation-native-run.log`.
+После обрыва читать тот же task/ready, не resubmit и не повторять benchmark до
+terminal и independent audit. Source doc checkpoint не меняет frozen producer.
+Debian free15,500,181,504/shared43,287,773,184bytes перед отправкой; Windows измерение
+записывает сам сценарий. Окон/сети теста нет, installed worker оставить работать.
+
+Task terminal succeeded0/observer exited0. Exact ignored native test passed,
+test body3.19s, Cargo+test command101.753s. Windows free43,175,636,992→43,161,063,424bytes.
+SHA report`ec0a861ad427fb054897babcfab05ea3823b4e1c4ede95f5e318f088ab0f36af`,
+proof`d90ad2170441a76262dd853c5f0975b48e7cada6dd4f88cf456fbda4a90187d6`.
+Сохранённые independent audits в main review directory:
+`runtime-revalidation-native-audit.json` и `runtime-revalidation-native-reread.json`;
+они идентичны. Installed build/generation/context прежние/idle/errors=null.
+
+| Round | Serial wall ms | Parallel wall ms | Hash calls | Bytes per sample |
+| --- | ---: | ---: | ---: | ---: |
+| 0 | 504.155 | 283.913 | 6 | 69,338,962 |
+| 1 | 502.199 | 262.174 | 6 | 69,338,962 |
+| 2 | 551.434 | 261.863 | 6 | 69,338,962 |
+
+Все file IDs/bytes/SHA совпали с original archive plan и installed manifest.
+Сумма hash-duration counters иногда выше wall time при parallel — это ожидаемо;
+данные не являются CPU profiling или доказательством выигрыша на каждом компьютере.
+Измеренный эффект оправдывает merge после review; затем один Main32 с diagnostics.
+Оригинальный3s keeper capture не продлевается, и устранение его expiry пока
+не доказано. Working worker оставить запущенным; desktop можно закрыть, окон нет.
