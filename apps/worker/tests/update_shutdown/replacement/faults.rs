@@ -54,7 +54,7 @@ fn actual_files(
 
 pub(crate) fn execute_fault(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     before: &serde_json::Value,
     fault: ReplacementFault,
 ) -> serde_json::Value {
@@ -111,9 +111,9 @@ pub(crate) fn execute_fault(
     } else {
         None
     };
-    let mut request: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut request: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     request.contract_version = 17;
     request.action = SupervisorAction::ObserveRuntimeReplacement;
     let rt = tokio::runtime::Runtime::new().unwrap();

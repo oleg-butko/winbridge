@@ -18,17 +18,20 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
 **Main33 source preparation, actual second workflow ещё off:**
-[История поколений](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#подготовка-истории-поколений-source-only)
-теперь сохраняет в digest все прежние activation receipts, исключая только
-текущий update ID. Counts0→1 scoped to current update; typed receipt/history/
-stale authority guards прежние. Portable real-SQLite regression и Windows target
-Clippy passed; actual Windows execution этих новых fixture changes ещё не было.
-Test-only Client связывает private nonce с confirmed Active launch/revision3;
-2 portable tests/11 negative cases и MSVC Clippy passed. Native Stop fixture
-уже использует его; actual Windows execution нового Client ещё не было.
-Они НЕ входят в running Main32 b0256c3→5c2d618. Далее context root/private path/
-B driver/третий target/actual W1 exit→K0 retirement→W2 Active→K1. Production
-code/schema и установленный worker прежние; сначала дождаться того же Main32.
+[История и явный контекст поколений](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#явный-контекст-подключён-к-native-модулям-source-only).
+Reusable native modules получают Generation с exact supervisor/private Client;
+первый private file читается только в initial case, B получает свой client явно.
+Legacy report shape/имена сохранены; следующие generation получают scoped task
+keys/marker filenames/report directory. Все прежние activation receipts остаются
+в history digest, current count0→1/typed receipt/stale authority checks прежние.
+4 client/context +1 real-SQLite portable tests и MSVC Clippy worker binary/native
+fixture passed. Actual Windows execution нового context ещё не было; он НЕ
+входил в закрытый Main32 b0256c3→5c2d618. Исправлен test-only inherited Main
+fault hook: private activation child убирает два old Main input env vars; normal
+W0 fault tests сохраняются. Production defaults/contracts/schema прежние.
+Далее Main33 opt-in/третья pin C/B driver/W1 exit→K0 drain+retirement→W2 Active→
+K1/independent reader/automatic Windows gate. Installed source48/genfa49/idle0/
+errors=null проверен в этой итерации, update рабочего worker пока не требуется.
 
 **Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,

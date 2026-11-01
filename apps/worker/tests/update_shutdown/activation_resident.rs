@@ -4,7 +4,7 @@ use winbridge_update::activation::lifetime::{ActivationLifetimeRecord, Activatio
 
 fn observe(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> UpdatePreparationView {
     let until = Instant::now() + Duration::from_secs(60);
@@ -32,7 +32,7 @@ fn observe(
 
 pub(in super::super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     prefix: &serde_json::Value,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
@@ -81,9 +81,9 @@ pub(in super::super) fn execute(
         ActivationResidentObservationResult::Rejected { .. }
     ));
 
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 28;
     q.action = SupervisorAction::ObserveResidentConnection;
     let first = observe(&rt, sup, &q);

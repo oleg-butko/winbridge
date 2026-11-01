@@ -19,7 +19,7 @@ pub(super) fn history(directory: &Path, id: &str) -> Vec<ActivationRecord> {
 
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
     bind_files: bool,
 ) -> serde_json::Value {
@@ -27,9 +27,9 @@ pub(super) fn execute(
     let directory = root.runtime().join("update-state");
     let id = &sup.spec.update_id;
     let bytes = journal_bytes(root);
-    let mut request: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut request: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     request.contract_version = 20;
     request.action = SupervisorAction::ObserveActivationPreparation;
     let rt = tokio::runtime::Runtime::new().unwrap();

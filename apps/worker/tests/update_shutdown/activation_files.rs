@@ -2,7 +2,7 @@
 use super::*;
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     record: &winbridge_update::activation::ActivationRecord,
 ) -> serde_json::Value {
     let timing = Instant::now();
@@ -24,9 +24,9 @@ pub(super) fn execute(
         "Activation files timing: pre-binding strict pin refusal at {}ms",
         timing.elapsed().as_millis()
     );
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 21;
     q.action = SupervisorAction::ObserveActivationFiles;
     let rt = tokio::runtime::Runtime::new().unwrap();

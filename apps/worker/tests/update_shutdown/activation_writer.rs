@@ -106,7 +106,7 @@ impl Baseline {
 }
 fn call(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> Option<UpdatePreparationView> {
     let r: SupervisorResponse = rt
@@ -119,7 +119,7 @@ fn call(
         .unwrap();
     activation_reply::validate(&sup.spec.update_id, q, r).unwrap()
 }
-fn dispatch_once(rt: &tokio::runtime::Runtime, sup: &SupervisorRecord, q: &SupervisorRequest) {
+fn dispatch_once(rt: &tokio::runtime::Runtime, sup: &Generation, q: &SupervisorRequest) {
     let mut stream = rt
         .block_on(winbridge_transport::supervisor::connect(
             &sup.spec.endpoint,
@@ -191,7 +191,7 @@ fn worker_receipt(
 }
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     rt: &tokio::runtime::Runtime,
     mut q: SupervisorRequest,
     baseline: Baseline,

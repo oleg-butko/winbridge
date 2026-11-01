@@ -99,7 +99,7 @@ fn info(
 
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     rt: &tokio::runtime::Runtime,
     mut q: SupervisorRequest,
     baseline: Baseline,
@@ -206,16 +206,18 @@ pub(super) fn execute(
     let url = settings["worker"]["controllerUrl"]
         .as_str()
         .expect("Live test controller URL required");
-    let preflight: serde_json::Value =
-        serde_json::from_slice(&fs::read(root.join("00-controller-preflight.json")).unwrap())
-            .unwrap();
+    let preflight: serde_json::Value = serde_json::from_slice(
+        &fs::read(sup.report_path(root, "00-controller-preflight.json")).unwrap(),
+    )
+    .unwrap();
     assert_eq!(preflight["beforeSupervisorAdmission"], true);
     assert_eq!(preflight["connection"]["url"], url);
     assert_eq!(preflight["connection"]["state"], "connected");
     assert_eq!(preflight["instanceId"], physical.context.instance_id);
     let initial_info = info(rt, &saved.command, url);
     let pause_seed: QueueControlResponse =
-        serde_json::from_slice(&fs::read(root.join("seed-user-pause.json")).unwrap()).unwrap();
+        serde_json::from_slice(&fs::read(sup.report_path(root, "seed-user-pause.json")).unwrap())
+            .unwrap();
     let QueueControlResult::Applied {
         receipt: pause_receipt,
         ..
@@ -227,7 +229,7 @@ pub(super) fn execute(
         queue_control_version: 1,
         context: physical.context.clone(),
         command: QueueControlCommand::Observe {
-            command_id: Some("main25-user-pause".into()),
+            command_id: Some(sup.effect_key("main25-user-pause")),
         },
     };
     let pause: QueueControlResponse = normal(rt, &saved.command, &pause_query);
@@ -246,7 +248,7 @@ pub(super) fn execute(
         &saved.command,
         &QueueControlRequest {
             command: QueueControlCommand::Set {
-                command_id: "main25-forbidden-resume".into(),
+                command_id: sup.effect_key("main25-forbidden-resume"),
                 expected_revision: observation.revision.clone(),
                 mode: QueueMode::Running,
             },

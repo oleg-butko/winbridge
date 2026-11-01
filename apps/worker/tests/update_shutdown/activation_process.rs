@@ -7,7 +7,7 @@ use winbridge_platform::{
 use winbridge_update::activation::{ActivationRecord, ActivationState};
 pub(super) fn call(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> UpdatePreparationView {
     let response: SupervisorResponse = rt
@@ -36,7 +36,7 @@ fn marker(
     root: &FixtureLayout,
     phase: &str,
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> serde_json::Value {
     let path = root.join(format!("activation-process-{phase}.json"));
@@ -89,7 +89,7 @@ fn locked(root: &FixtureLayout) {
 }
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
 ) -> serde_json::Value {
     let timer = Instant::now();
@@ -97,9 +97,9 @@ pub(super) fn execute(
     let id = &sup.spec.update_id;
     let bytes = journal_bytes(root);
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 20;
     q.action = SupervisorAction::ObserveActivationPreparation;
     let before = call(&rt, sup, &q);

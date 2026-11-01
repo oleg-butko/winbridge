@@ -18,7 +18,7 @@ pub(super) fn history(directory: &Path, id: &str) -> Vec<ActivationLifetimeRecor
 }
 fn observe(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> UpdatePreparationView {
     let until = Instant::now() + Duration::from_secs(300);
@@ -45,13 +45,13 @@ fn observe(
 }
 pub(in super::super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     ready_loss: bool,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 27;
     q.action = SupervisorAction::EnterActivationLifetime;
     let directory = root.runtime().join("update-state");
@@ -231,7 +231,7 @@ fn canonical_record_hash(record: &winbridge_update::activation::ActivationRecord
 fn wait_for_unknown(
     rt: &tokio::runtime::Runtime,
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
 ) -> serde_json::Value {
     let directory = root.runtime().join("update-state");

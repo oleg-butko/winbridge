@@ -1,11 +1,7 @@
 //! Main31 only: retire the actual coordinator, retain the original live Job.
 use super::*;
 use winbridge_protocol::*;
-fn call(
-    rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
-    q: &KeeperControlRequest,
-) -> KeeperStatus {
+fn call(rt: &tokio::runtime::Runtime, sup: &Generation, q: &KeeperControlRequest) -> KeeperStatus {
     let reply: KeeperControlResponse = rt
         .block_on(winbridge_transport::supervisor::call_with_timeout(
             &sup.spec.endpoint,
@@ -48,15 +44,15 @@ fn cpu_ticks(pid: u32) -> u64 {
 }
 pub(in super::super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     finalization: &serde_json::Value,
     effects_project: Option<&str>,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let directory = root.runtime().join("update-state");
-    let control: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let control: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     let mut q = KeeperControlRequest {
         keeper_control_version: 1,
         update_id: sup.spec.update_id.clone(),
@@ -170,7 +166,7 @@ pub(in super::super) fn execute(
                 protocol_version: 1,
                 request_id: uuid::Uuid::new_v4().to_string(),
                 project_id: project.id.clone(),
-                idempotency_key: "main31-keeper-active-once".into(),
+                idempotency_key: sup.effect_key("main31-keeper-active-once"),
                 timeout_ms: 10000,
                 snapshot_id: None,
                 command: CommandSource::Direct {
@@ -178,7 +174,10 @@ pub(in super::super) fn execute(
                     arguments: vec![
                         "/d".into(),
                         "/c".into(),
-                        "echo KEEPER>>main31-keeper-count.txt".into(),
+                        format!(
+                            "echo KEEPER>>{}",
+                            sup.effect_file("main31-keeper-count.txt")
+                        ),
                     ],
                     working_directory: ".".into(),
                 },
@@ -224,8 +223,12 @@ pub(in super::super) fn execute(
         panic!("Post-retirement duplicate rejected")
     };
     assert_eq!(dedup.task_id, task.task_id);
-    let effect =
-        fs::read_to_string(project.workspace_root.join("main31-keeper-count.txt")).unwrap();
+    let effect = fs::read_to_string(
+        project
+            .workspace_root
+            .join(sup.effect_file("main31-keeper-count.txt")),
+    )
+    .unwrap();
     assert_eq!(effect.lines().collect::<Vec<_>>(), vec!["KEEPER"]);
     assert_eq!(next.get(&q.update_id).unwrap(), before.1.unwrap());
     let after = UpdateJournal::inspect_activation_finalization(&directory, &q.update_id)

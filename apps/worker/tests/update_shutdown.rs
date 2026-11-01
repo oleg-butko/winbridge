@@ -19,6 +19,9 @@ use winbridge_update::{
 use winbridge_worker::update_validation::{
     BackupFault, Fault, FixtureLayout, FixtureRuntimePin, Input,
 };
+#[path = "support/generation.rs"]
+mod generation;
+use generation::Generation;
 #[path = "update_shutdown/activation_files.rs"]
 mod activation_files;
 #[path = "update_shutdown/activation_preparation.rs"]
@@ -795,12 +798,12 @@ fn journal_fingerprint_allows_only_empty_wal_creation_and_detects_data_changes()
 }
 fn prepare_runtime(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     fault: PreparationFault,
 ) -> serde_json::Value {
-    let mut request: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut request: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     assert_eq!(
         winbridge_update::sha256(request.token.as_bytes()),
         sup.spec.token_sha256
@@ -992,7 +995,7 @@ fn prepare_runtime(
 }
 fn prepare_runtime_fault(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     mut request: SupervisorRequest,
     call: &impl Fn(&SupervisorRequest) -> UpdatePreparationView,
     before: UpdatePreparationView,
@@ -1179,12 +1182,12 @@ fn prepare_runtime_fault(
 }
 fn final_backup(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     expected_fault: BackupFault,
 ) -> serde_json::Value {
-    let mut request: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut request: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     assert_eq!(request.contract_version, 15);
     assert_eq!(
         winbridge_update::sha256(request.token.as_bytes()),
@@ -1378,7 +1381,7 @@ fn final_backup(
         return json!({"expectedFault":expected_fault,"beforeAdmission":before_admission,"faultMarker":fault_marker,"record":record,"view":done,"duplicate":duplicate,"sourceRowsSha256":rows.0,"backupRowsSha256":if expected_fault == BackupFault::ExistingDestination {None} else {Some(&rows.0)},"destinationEvidence":destination.evidence(),"sourceTaskCount":rows.1,"sourceOutputCount":rows.2,"sourceBytesUnchanged":true,"destinationPreserved":preserved,"duplicateNoNewAttempt":true});
     }
     fs::write(
-        root.join("final-backup-observed.json"),
+        sup.report_path(root, "final-backup-observed.json"),
         serde_json::to_vec_pretty(&done).unwrap(),
     )
     .unwrap();
@@ -1609,7 +1612,13 @@ fn case(
             serde_json::from_slice(&fs::read(root.join("worker-proof.json")).unwrap()).unwrap();
         assert_eq!(before["requestShutdownCount"], 1);
         assert_eq!(before["normalMain"], true);
-        let sup: SupervisorRecord = serde_json::from_value(before["supervisor"].clone()).unwrap();
+        let record: SupervisorRecord =
+            serde_json::from_value(before["supervisor"].clone()).unwrap();
+        let private = input.final_backup.then(|| {
+            serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
+                .unwrap()
+        });
+        let sup = Generation::first(record, private).unwrap();
         let id = &sup.spec.update_id;
         let process = sup.process.as_ref().unwrap();
         if let Some(holder) = &mut holder {

@@ -2,8 +2,6 @@
 //! Job is an explicit fixture guardian, not either excluded production Job.
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
-#[path = "../support/supervisor_client.rs"]
-mod supervisor_client;
 
 pub(super) fn execute(
     input: &GateInput,
@@ -105,8 +103,8 @@ pub(super) fn execute(
     );
     let private: SupervisorRequest =
         serde_json::from_slice(&fs::read(path.with_extension("control.private")).unwrap()).unwrap();
-    let client = supervisor_client::Client::bind(&sup, private).unwrap();
-    let control = client.request(1, SupervisorAction::Stop);
+    let context = Generation::next(sup.clone(), private).unwrap();
+    let control = context.request(1, SupervisorAction::Stop).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let stopped: SupervisorResponse = rt
         .block_on(winbridge_transport::supervisor::call_with_timeout(

@@ -27,6 +27,16 @@ async fn run() -> Result<(), String> {
     }
     if args.first().is_some_and(|arg| arg == "--activate-update") {
         if let [_, config, update, attempt] = args.as_slice() {
+            #[cfg(all(windows, feature = "update-validation"))]
+            {
+                // The normal fixture Main owns this input. A successor has a
+                // different loaded build, source baseline and update ID; it
+                // must not inject the predecessor's backup faults or rebind
+                // its original runtime reservation. Keep the separate
+                // generation-aware bootstrap/finalization hooks intact.
+                std::env::remove_var("WINBRIDGE_SHUTDOWN_MAIN_INPUT");
+                std::env::remove_var("WINBRIDGE_SHUTDOWN_MAIN_INPUT_SHA256");
+            }
             return winbridge_worker::activation::run(Path::new(config), update, attempt);
         }
         return Err("Use --activate-update ABSOLUTE_CONFIG UPDATE_ID ATTEMPT_ID; private parent handshake required, no normal startup".into());

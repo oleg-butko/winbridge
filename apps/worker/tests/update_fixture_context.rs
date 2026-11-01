@@ -1,6 +1,7 @@
 //! Synthetic client metadata only: no supervisor process, IPC or update effects.
-#[path = "support/supervisor_client.rs"]
-mod supervisor_client;
+#[path = "support/generation.rs"]
+mod generation;
+use generation::supervisor_client;
 use serde_json::json;
 use winbridge_protocol::update::*;
 
@@ -74,5 +75,73 @@ fn foreign_nonce_launch_and_unconfirmed_metadata_never_create_a_client() {
         }
         let reason = supervisor_client::Client::bind(&r, p).err().unwrap();
         assert!(!reason.contains(&private.token));
+    }
+}
+
+#[test]
+fn generation_keeps_legacy_outputs_and_separates_later_effects_without_serializing_nonce() {
+    let (record, private) = fixture();
+    let first = generation::Generation::first(record.clone(), Some(private.clone())).unwrap();
+    let next = generation::Generation::next(record.clone(), private.clone()).unwrap();
+    let root = std::path::Path::new("fixture");
+    assert_eq!(first.effect_key("task"), "task");
+    assert_eq!(first.effect_file("count.txt"), "count.txt");
+    assert_eq!(
+        first.report_path(root, "receipt.json"),
+        root.join("receipt.json")
+    );
+    assert_eq!(
+        next.effect_key("task"),
+        format!("task-{}", record.spec.update_id)
+    );
+    assert_eq!(
+        next.effect_file("count.txt"),
+        format!("count-{}.txt", record.spec.update_id)
+    );
+    assert_eq!(
+        next.report_path(root, "receipt.json"),
+        root.join(format!("generation-{}", record.spec.update_id))
+            .join("receipt.json")
+    );
+    for context in [first, next] {
+        assert_eq!(
+            serde_json::to_value(&context).unwrap(),
+            serde_json::to_value(&record).unwrap()
+        );
+        assert!(!serde_json::to_string(&context)
+            .unwrap()
+            .contains(&private.token));
+        let command = context
+            .request(29, SupervisorAction::FinalizeActivation)
+            .unwrap();
+        assert_eq!(command.launch_id, record.spec.launch_id);
+        assert_eq!(command.expected_revision, record.revision);
+        assert_eq!(command.contract_version, 29);
+        assert_eq!(command.action, SupervisorAction::FinalizeActivation);
+    }
+}
+
+#[test]
+fn generation_cannot_fall_back_to_another_client_or_turn_update_id_into_a_path() {
+    let (record, private) = fixture();
+    let no_client = generation::Generation::first(record.clone(), None).unwrap();
+    assert!(no_client.request(1, SupervisorAction::Stop).is_err());
+    let mut other = record.clone();
+    other.spec.launch_id = uuid::Uuid::new_v4().to_string();
+    other.spec.update_id = uuid::Uuid::new_v4().to_string();
+    assert!(generation::Generation::next(other.clone(), private.clone()).is_err());
+    let mut second_private = private.clone();
+    second_private.launch_id = other.spec.launch_id.clone();
+    let first = generation::Generation::next(record.clone(), private.clone()).unwrap();
+    let second = generation::Generation::next(other, second_private).unwrap();
+    assert_ne!(first.effect_key("task"), second.effect_key("task"));
+    assert_ne!(
+        first.effect_file("count.txt"),
+        second.effect_file("count.txt")
+    );
+    for id in ["../state", "..\\state", "K:\\other", "", "not-a-uuid"] {
+        let mut bad = record.clone();
+        bad.spec.update_id = id.into();
+        assert!(generation::Generation::next(bad, private.clone()).is_err());
     }
 }

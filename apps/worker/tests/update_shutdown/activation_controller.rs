@@ -22,13 +22,13 @@ fn controller_history(directory: &Path, id: &str) -> Vec<ActivationControllerRec
 
 pub(in super::super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     local: &serde_json::Value,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 26;
     q.action = SupervisorAction::ConnectActivationController;
     // Drop only volatile dispatch ACK. No DB/image audit before this one send.

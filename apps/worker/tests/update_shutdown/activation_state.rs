@@ -24,11 +24,7 @@ fn locked(expected: &WorkerShutdownState) {
         "An unrelated IO failure is not proof of an occupied lock: {error}"
     );
 }
-fn dispatch_without_ack(
-    rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
-    q: &SupervisorRequest,
-) {
+fn dispatch_without_ack(rt: &tokio::runtime::Runtime, sup: &Generation, q: &SupervisorRequest) {
     let mut stream = rt
         .block_on(winbridge_transport::supervisor::connect(
             &sup.spec.endpoint,
@@ -44,7 +40,7 @@ fn dispatch_without_ack(
 }
 fn wait(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &SupervisorRequest,
     mut done: impl FnMut(&UpdatePreparationView) -> bool,
 ) -> UpdatePreparationView {
@@ -69,21 +65,21 @@ fn wait(
 }
 pub(super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
 ) -> serde_json::Value {
     execute_inner(root, sup, replacement, Target::State)
 }
 pub(super) fn execute_writer(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
 ) -> serde_json::Value {
     execute_inner(root, sup, replacement, Target::Writer)
 }
 pub(super) fn execute_service(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
 ) -> serde_json::Value {
     execute_inner(root, sup, replacement, Target::Service)
@@ -96,7 +92,7 @@ enum Target {
 }
 fn execute_inner(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     replacement: &serde_json::Value,
     target: Target,
 ) -> serde_json::Value {
@@ -109,9 +105,9 @@ fn execute_inner(
     let baseline = (!matches!(target, Target::State))
         .then(|| super::activation_writer::Baseline::capture(root, id));
     let rt = tokio::runtime::Runtime::new().unwrap();
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 20;
     q.action = SupervisorAction::ObserveActivationPreparation;
     let before = call(&rt, sup, &q);

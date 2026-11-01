@@ -5,7 +5,7 @@ use winbridge_update::activation::finalization::ActivationFinalizationState;
 
 fn observe_until_confirmed(
     rt: &tokio::runtime::Runtime,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     q: &mut SupervisorRequest,
 ) -> UpdatePreparationView {
     let until = Instant::now() + Duration::from_secs(90);
@@ -85,7 +85,7 @@ fn sql_counts(root: &FixtureLayout, key: &str) -> (i64, i64) {
 }
 pub(in super::super) fn execute(
     root: &FixtureLayout,
-    sup: &SupervisorRecord,
+    sup: &Generation,
     prefix: &serde_json::Value,
     config_path: &Path,
     effects_project: Option<&str>,
@@ -98,9 +98,9 @@ pub(in super::super) fn execute(
         .unwrap()
         .unwrap();
     let service_command = &controller.command.binding.service_command;
-    let mut q: SupervisorRequest =
-        serde_json::from_slice(&fs::read(root.join("supervisor-control.private")).unwrap())
-            .unwrap();
+    let mut q: SupervisorRequest = sup
+        .request(15, SupervisorAction::ObserveStateBackup)
+        .unwrap();
     q.contract_version = 29;
     q.action = SupervisorAction::FinalizeActivation;
     let first = observe_until_confirmed(&rt, sup, &mut q);
@@ -325,7 +325,7 @@ pub(in super::super) fn execute(
                 protocol_version: 1,
                 request_id: uuid::Uuid::new_v4().to_string(),
                 project_id: project.id.clone(),
-                idempotency_key: "main30-active-once".into(),
+                idempotency_key: sup.effect_key("main30-active-once"),
                 timeout_ms: 10000,
                 snapshot_id: None,
                 command: CommandSource::Direct {
@@ -333,7 +333,10 @@ pub(in super::super) fn execute(
                     arguments: vec![
                         "/d".into(),
                         "/c".into(),
-                        "echo ACTIVE>>main30-active-count.txt".into(),
+                        format!(
+                            "echo ACTIVE>>{}",
+                            sup.effect_file("main30-active-count.txt")
+                        ),
                     ],
                     working_directory: ".".into(),
                 },
@@ -380,8 +383,12 @@ pub(in super::super) fn execute(
     };
     assert_eq!(duplicate_task.task_id, done.task_id);
     std::thread::sleep(Duration::from_millis(100));
-    let effect =
-        fs::read_to_string(project.workspace_root.join("main30-active-count.txt")).unwrap();
+    let effect = fs::read_to_string(
+        project
+            .workspace_root
+            .join(sup.effect_file("main30-active-count.txt")),
+    )
+    .unwrap();
     assert_eq!(effect.lines().collect::<Vec<_>>(), vec!["ACTIVE"]);
     let after = UpdateJournal::read_snapshot(&directory, Some(id)).unwrap();
     assert_eq!(after.1.as_ref().unwrap().phase, UpdatePhase::Committed);

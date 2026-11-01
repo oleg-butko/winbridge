@@ -192,3 +192,45 @@ bootstrap B и second pipeline B→C. Извлечение common bootstrap-crea
 и обязательные negative audits. Полноценный Main33 должен проверять собственный
 exact selector, третий archive, generation-specific effects и cleanup, а не
 присваивать существующему Main32 второй смысл по наличию необязательного поля.
+
+
+## Явный контекст подключён к native-модулям: source only
+
+Test-only Generation хранит SupervisorRecord, bound Client и namespace текущего
+update. Все reusable backup/replacement/activation/controller/lifetime/Active/
+keeper modules теперь получают этот context. Initial case явно читает первый
+private file только для declared final-backup сценария; legacy cases без private
+client не могут отправлять через context команды. Bootstrap B создаёт next context
+со своим private request, без fallback к первому файлу и без нового OS handle/
+writable journal из history. Public protocol/schema и physical guards прежние.
+
+Serialize Generation выводит только прежний SupervisorRecord, без nonce и без
+дополнительных report fields. First generation сохраняет старые task keys,
+command marker filenames и report paths; next generation получает UUID-scoped
+keys/markers и `generation-<update-id>` для локальных test reports. Active/keeper
+commands и user-pause observations используют этот scope. Directory создаёт сам
+owned native parent; metadata context не создаёт файлы или разрешения.
+
+Ревью нашло inherited test hook: новый activated worker раньше сохранял
+WINBRIDGE_SHUTDOWN_MAIN_INPUT/SHA256 от W0. Его следующий backup helper вызвал
+бы FixtureLayout::bind с BuildIdentity W1 и отказал по чужому original input;
+ослаблять этот guard нельзя. Windows private activation entry в feature
+update-validation теперь удаляет только эти2 vars из своего процесса до запуска
+receiver. Normal W0 Main, его explicit backup fault cases и отдельные generation-
+aware bootstrap/finalization hooks неизменны. Default production build этого
+кода не содержит. Actual second backup на Windows ещё предстоит проверить.
+
+4 portable client/context tests +1 real-SQLite history test passed; MSVC Clippy
+-D warnings для winbridge-worker binary/update_shutdown/update_fixture_context
+passed. Проверены legacy serialized bytes, отсутствие nonce, scoped keys/files,
+невозможность implicit client fallback и traversal через update ID. Clippy
+сначала отклонил duplicate module import; исправлен одним общим module, без
+allow-lint. Все изменения пока source-only; не повторять пройденный Main32 ради
+самого refactor — Main33 должен исполнить first prefix и второй workflow вместе.
+
+Следующие integration risks: old afterOwnedExit helpers требуют неизменный whole
+worker DB/authority одного поколения. Их нельзя подделывать или ослаблять, чтобы
+принять два workflow. Main33 должен отдельно сохранить first immutable prefix и
+проверить historical receipt/row preservation при новых expected epochs/rows;
+latest-generation cold checks применяются к W2. Store::journal_activation_receipt
+уже умеет historical receipt при более позднем authority epoch и не выдаёт permit.
