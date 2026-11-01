@@ -437,3 +437,36 @@ export/zip byte comparison/fresh storage+retirement+slot/cache preflight и од
 full Main32 с294 preliminary/58 groups и original3s/10s/240s. Fixed
 runtime-test-204/actual.203:1144. Рабочий worker нужен/desktop не нужен/окон нет;
 full B Ready/second workflow/U2–U4/public install пока не завершены.
+
+
+## Canonical full Main32 RUNNING
+
+Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
+observer73411/session30550/aux73414 на.203:1144. Frozen source8f0ebb2,
+ZIPf66fdf3e…/manifest9d3208ce… из successful StartupGuards выше.
+Target2aa56c1c77f302947ea7220a377e55d2e214ffd7,
+ZIPwinbridge-20261101T204454Z-2aa56c1-646bc34b.zip,
+SHAdef3d3f09e384865d35d4ffd7532ece92c5a75ab8bb9d740680e40e2ceb588b2,
+manifest100067d9c5cef4b53fa4d0a22bdb56a539c0c6d7b60a27aa48fd12c22fe6b4a6.
+Полный zip comparison: только2 docs и manifest различаются; Rust/UI одинаковы.
+Текущий HEAD не равен frozen producer; имена/bytes source/target immutable.
+
+Fresh readonly preflight8ccb1c5b-ca2e-4509-a415-2a382536f475 succeeded0:
+retirement/оба Job.empty/native exit/no slot processes/slot+cache leases/rootID/
+worker17 SHA подтверждены. Before Debian12,863,229,952bytes/Windows28,646,760,448.
+Fixed runtime-test-204, cache owner20261017-061527-f4639971, retained worker17
+SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f6686a712.
+Original3s/10s/240s, worker19/updater25, mandatory294 preliminary/58 groups.
+
+Run-info `.winbridge/update-preparation/main32-204-20261101-204541-3f3b766d/run-info.json`,
+log `.winbridge/review-2026-10-31/canonical-main32-native.log`, pins
+`.winbridge/review-2026-10-31/canonical-main32-pins.json`.
+Accepted one saved fenced request/context/key; observer timeout/unknown ACK —
+читать тот же task, не отправлять новый. На checkpoint идёт health-supervisor
+build, preliminary/B Ready/cleanup ещё неизвестны. Primary4326/1143 прежний,
+installed source48/genfa49/context unchanged. Worker нужен/desktop не нужен/окон нет.
+После terminal full independent verify+identical reread и actual owned cleanup;
+при failure сохранить traces/known facts/partial logs прежде повторов. Нельзя
+replay Start/adopt archive/ослаблять guards/продлевать budgets ради pass.
+Даже success Main32 доказывает B bootstrap при Requested, НЕ второй workflow.
+Public install/second full workflow/U2–U4 остаются off.

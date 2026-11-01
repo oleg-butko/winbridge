@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**CURRENT Canonical Main32 RUNNING:** run20261101-204541-3f3b766d,
+taske7df210a-b6c4-43cd-8516-7f805d217ca2, frozen8f0ebb2→2aa56c1,19/25.
+[Immutable pins/условия/продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-full-main32-running).
+Observer73411/session30550, aux73414 на.203:1144, primary4326/1143 прежний.
+Run-info `.winbridge/update-preparation/main32-204-20261101-204541-3f3b766d/run-info.json`,
+log `.winbridge/review-2026-10-31/canonical-main32-native.log`. Наблюдать эту же
+попытку, не replay.294 preliminary/58 groups, startup guard отдельно уже прошёл,
+original3s/10s/240s unchanged. На checkpoint compilation началась, B Ready/cleanup
+неизвестны. Worker нужен, desktop не нужен/окон нет; installed source48/genfa49
+прежний. Public install/second workflow off.
+
 **Canonical StartupGuards native passed:** run20261101-173553-8ac10b61/
 task81851f42, frozen8f0ebb2. [Evidence и next full gate](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-startupguards-windows-gate-passed).
 Build+exact Windows coherent startup test passed, canonical fixture correction
