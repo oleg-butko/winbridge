@@ -88,3 +88,29 @@ Observer session68548/log `.winbridge/review-2026-10-31/profile-v3-native.log`.
 Перед экспортом Debian available15,455,092,736/shared40,281,878,528bytes;
 Windows admission записывает сам pilot. Branch synthetic verifier6 tests и
 scaffold347 passed. В обеих worktree исходники чистые перед запуском.
+
+## Frozen A/B full-hash followup
+
+`test-profile-runtime-hashes.ps1` использует готовые tests-A/B из прошедшего pilot:
+SHA/bytes проверяются до/после, read pins удерживаются до завершения всех вызовов.
+Нового Cargo, сети и UI нет. Source helper session-runtime.ps1 проверяется по
+SHA из frozen source manifest и удерживается read pin. Новый PS driver доставляется
+отдельно с собственным SHA; он не выдаётся за Rust producer commit3c4107a.
+Исходники pilot и архив не изменяются. TEMP/input/results новые, lease старого
+Cargo cache не используется. Parent task должен быть terminal succeeded/0.
+
+Два warmup A/B и8 calls ABBA BAAB. Каждый call выполняет exact ignored readonly
+archive test с3 serial/parallel парами; каждый sample обязан прочитать6 hashes
+и прежнее число bytes. Решение по медиане3 parallel samples каждого measured
+call; заранее выбран порог: median gain≥20%, минимум3/4 пар быстрее, spread≤20%
+обеих сторон. Noisy результаты остаются inconclusive. Это не CPU profiler.
+
+`verify-profile-runtime-hashes.py` сначала независимо проверяет весь parent pilot
+по v3 spec/Cargo JSON/source/features/safety probes, затем связывает actual request,
+same installed build/context, EXE path/bytes/SHA, log/argv, actual benchmark build ID,
+original archive plan/manifest/image IDs и все60 native samples. Ready files
+обоих reports читаются дважды. Общий `validate_proof` выделен из прежнего reader;
+его Cargo wrapper по-прежнему требует прежний exact Cargo invocation и6 files.
+Новый component helper сам не подтверждает invocation или ownership. Synthetic
+reader tests проверяют6+4+3 cases, включая altered pins/selection/count/build/effects.
+Native followup пока не отправлен; дождаться terminal parent и readonly audit.

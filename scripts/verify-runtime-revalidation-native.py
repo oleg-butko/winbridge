@@ -46,6 +46,17 @@ def validate(files, source, reference, target):
     need(command['executable'] == 'cargo' and command['arguments'] == ARGS and type(command['exitCode']) is int and command['exitCode'] == 0 and command['log'] == 'runtime-revalidation.log', 'Wrong native selection')
     log = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', files['runtime-revalidation.log'].decode('utf-8-sig'))
     need(len(re.findall(r'^test '+re.escape(TEST)+r' \.\.\.', log, re.M)) == 1 and len(re.findall(r'^running 1 test\s*$', log, re.M)) == 1 and len(re.findall(r'^test result:', log, re.M)) == 1 and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in log, 'Test missing/skipped/repeated')
+    return validate_proof(files, source, reference, target)
+
+def validate_proof(files, source, reference, target):
+    """Component evidence only. The caller must verify the actual invocation,
+    source/frozen executable and surrounding report; this grants no permission.
+    """
+    need(decode(files['reference.json']) == reference, 'Reference changed')
+    need(sha(files['archive-plan.json']) == reference['archivePlanSha256'] and sha(files['runtime-manifest.json']) == reference['manifestSha256'], 'Archive metadata changed')
+    p = decode(files['runtime-revalidation-proof.json'])
+    for field in ('runtimeApplied', 'installedRuntimeApplied', 'windowsOpened', 'networkStarted'):
+        need(p[field] is False, 'Timing cannot claim effects')
     need(set(p) == {'schemaVersion','kind','platform','benchmarkBuild','reference','runtimeManifest','images','manifestBytes','samples','allChecksPassed','processWideHashDurations','archiveUnchanged','runtimeApplied','installedRuntimeApplied','windowsOpened','networkStarted','liveAdmissionProved','bootstrapCreationProved'}, 'Unknown/missing proof fields')
     integer(p['schemaVersion'], 1, 1)
     need(p['kind'] == 'runtime_revalidation_native_proof' and p['platform'] == 'windows' and p['reference'] == reference, 'Wrong proof scope')
