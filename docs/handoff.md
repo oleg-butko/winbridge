@@ -1,11 +1,14 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Next Main32 guard producer pinned:** clean93292b8, ZIP`winbridge-20261101T105636Z-93292b8-1f5a0640.zip`,
-SHA`3dc5720b6828fcc7978bf9d50077d6a4d25af60604279519507d7fa0a58c472a`, manifest`0e47cfa1398c0bdc789467054cf1ed8b2f535f499500ce55cba3a7d8d457af8f`.
-Этот docs-only checkpoint создаёт distinct target с тем же Rust/UI, source19/25.
-Task ещё не отправлен; existing terminal runs не replay. Primary4326 жив на1143,
-1144 свободен. Full native набор включает новые guard groups; profiles прежние.
-
+**Current Main32 consuming guard RUNNING:** run20261101-110018-6ba73003,
+task13d26fd7-2d2d-404b-b7ff-0699cb672756, source93292b8→targetaf8ffea,19/25.
+[Source review и условия](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
+Run-info `.winbridge/update-preparation/main32-204-20261101-110018-6ba73003/run-info.json`.
+Observer session48458, log `.winbridge/review-2026-10-31/main32-consuming-guard-native.log`.
+Auxiliary controller49057 на.203:1144; primary4326 на1143 прежний.
+Наблюдать эту попытку, не replay; actor/cleanup outcome пока неизвестен.
+Full прежний native набор +новые6 guard/1 diagnostics tests; startup3s/10s/240s
+и profiles прежние. Worker нужен, desktop не нужен/окон нет. Details/pins ниже.
 
 **Main32 на .203 terminal failed,2026-11-01:** run20261101-010233-d4f1fa54,
 task4a8fc185-3027-4b15-9d84-b6e709aa060d, clean32981f6→df11c57.

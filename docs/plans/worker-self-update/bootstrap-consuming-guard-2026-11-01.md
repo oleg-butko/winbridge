@@ -96,3 +96,35 @@ wrong helper/selector, missing test, повтор execution и неверный 
 Следующий full Main32 должен выполнить293 preliminary test executions перед
 pipeline при прежнем source наборе. Ещё один full Rust test run не требовался:
 после1091 pass изменились только PS/Python readers и документация.
+
+
+## Accepted native gate
+
+Run`20261101-110018-6ba73003`, task`13d26fd7-2d2d-404b-b7ff-0699cb672756`,
+instance`main32-204-74bb6bdced4a`, auxiliary controller PID49057.
+Source`93292b8622316a79db9a2b6666021ae6031fba42`, ZIP`winbridge-20261101T105636Z-93292b8-1f5a0640.zip`,
+SHA`3dc5720b6828fcc7978bf9d50077d6a4d25af60604279519507d7fa0a58c472a`, manifest`0e47cfa1398c0bdc789467054cf1ed8b2f535f499500ce55cba3a7d8d457af8f`.
+Target`af8ffea747a5e2e6fdff7192657d8d287432fa08`, ZIP`winbridge-20261101T105723Z-af8ffea-104ec8e9.zip`,
+SHA`1e8515e365020a99ca5a00b4e00394ee7b8d97e5bfccadcfa3e0487a15a84723`, manifest`8e5e7030142d542b9cc156f5fc0996e1d89a20128560d61c5965b62a76573c7e`.
+Rust/UI одинаковы; target отличается документацией. Не экспортировать другие
+bytes под этими именами и не считать текущий HEAD frozen producer.
+
+Run-info `.winbridge/update-preparation/main32-204-20261101-110018-6ba73003/run-info.json`,
+shared `WinBridge/workflow-validation/20261101-110018-6ba73003`.
+Observer session48458, log `.winbridge/review-2026-10-31/main32-consuming-guard-native.log`.
+Отправлен один fenced request/key; неизвестный ACK/timeout требует наблюдения
+того же task, не новой отправки. На момент записи health supervisor compilation
+началась, результата нет. Fixed slot runtime-test-204, actual.203:1144;
+installed source48/build1793126009319459400/genfa49 не меняется. Desktop не нужен,
+окон нет. Перед запуском Debian available15,449,120,768/shared39,083,905,024bytes;
+Windows повторяет своё измерение до сборки. Cache owner20261017-061527-f4639971,
+retained worker17 SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f6686a712.
+
+После terminal: positive owned Jobs/process cleanup/archive и independent
+`verify-update-bootstrap-main-native.py --profile worker19-updater25 --run-info ...
+--source-archive ... --target-archive ...`, затем identical readonly reread.
+Если failed: сначала сохранить75+ files/partial logs и original phase diagnostics,
+не менять TTL/не replay Start; source stamps/known facts/cleanup проверять отдельно.
+При успехе next coordinator не выдавать за второй workflow: Main32 останавливает
+его ещё при Requested. Следующий шаг остаётся actual second updater workflow/
+retirement/max2, затем future SDK bridge/mixed-version/U2–U4. Public install off.
