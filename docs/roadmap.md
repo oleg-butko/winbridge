@@ -6,7 +6,7 @@ owner.293 preliminary executions passed,77 files twice и independent readonly
 cleanup/archive подтверждены. [Данные](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
 Bounded full source hashing/child startup checkpoints реализованы. Windows A/B
 прошёл:3 guards/8 identical results, median5155→3254ms; actual следующий Main32
-ещё не отправлен. [Изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md).
+run20261101-160308-11b44746/task1c853e01 принят, outcome ещё неизвестен. [Изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md).
 3s/10s/240s и Cargo defaults прежние. Source19/25, public install/два workflow/U2–U4
 ещё не завершены. Matched profile v3 завершён без достаточного выигрыша.
 

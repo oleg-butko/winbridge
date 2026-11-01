@@ -105,3 +105,35 @@ Worker оставить, desktop можно закрыть; окон/сети и
 fixed runtime-test-204/actual.203:1144, full preliminary groups/child checkpoints,
 original3s/10s/240s, positive cleanup/archive/independent audit. При failure сначала
 сохранить trace той же попытки; никакого replay или расширения startup budget.
+
+
+## Main32 после source A/B запущен
+
+Run20261101-160308-11b44746/task1c853e01-62b7-424f-b467-0a591f9a82c8,
+instance main32-204-411f2846d805, aux65395 на.203:1144, observer session92682.
+Frozen source тот жеaf92577/ZIP6f799f02…/manifest6217ade0… из A/B выше.
+Target`6ef03f6283ce2924770bdb4ab86016da623b5104`, archive
+`winbridge-20261101T160227Z-6ef03f6-c6d160bb.zip`, SHA
+`9ac3913e6847751e3f42f898e5c466d3312ae20962a452cfa8d51e9d654428c9`, manifest
+`8172200614b58aea6fefb4be4ce5d34a3a5d1beaf8e43beb1274bad62e7cfb97`.
+Zip comparisons подтвердили: Rust/UI одинаковы, отличаются3 docs и manifest.
+Source/target имена и bytes immutable; текущий HEAD не подменяет frozen producer.
+
+Readonly preflight753a5893-79f2-4a35-9fd6-f35633852dd4 succeeded0: предыдущие
+Job.empty/native exit/slot process absence/exclusive slot+cache leases/marker/
+archive plan/root fileID/worker17 hash подтверждены. Before launch Debian
+12,886,175,744bytes, Windows30,616,518,656bytes; Windows script измеряет отдельно
+перед build. Fixed runtime-test-204, exact retained worker17 SHA536d8637…,
+cache owner20261017-061527-f4639971; original3s/10s/240s и profiles не менялись.
+
+Run-info `.winbridge/update-preparation/main32-204-20261101-160308-11b44746/run-info.json`,
+log `.winbridge/review-2026-10-31/main32-source-fix-native.log`.
+Один saved fenced request/context/key/requestSHA; unknown ACK/observer timeout —
+читать тот же task, не повторять Start. На checkpoint выполняется compilation
+health-supervisor; outcomes preliminary/first workflow/B startup/cleanup ещё нет.
+Рабочий worker оставить, desktop не нужен/окон нет. Primary4326/1143 прежний,
+установленный source48/genfa49 не меняется. Controller65395 тестовый, должен
+закрыться observer finally только после terminal. Public install/second workflow
+ещё off. При terminal success — full independent verify и identical reread;
+при failure — ready/partial files +B sibling stderr/startup checkpoints +actual
+Job/process cleanup/архив, затем исправление измеренной причины без renewal TTL.
