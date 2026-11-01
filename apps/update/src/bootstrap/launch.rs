@@ -46,6 +46,23 @@ impl Exchange {
             ticket: Box::new(self.ticket.clone()),
         }))
     }
+    /// Constructing metadata is not a grant. The original sender must finish
+    /// all current physical/file/authority checks, then sample the clock, before
+    /// the one Start can be marked attempted or returned for transmission.
+    #[cfg(any(windows, test))]
+    fn checked_start(
+        &mut self,
+        current: impl FnOnce() -> Result<()>,
+        clock: impl FnOnce() -> Result<u64>,
+    ) -> Result<KeeperLaunchRequest> {
+        if self.start_attempted {
+            return Err(
+                "Original keeper Start already attempted; observe only, never resend".into(),
+            );
+        }
+        current()?;
+        self.start(clock()?)
+    }
     fn observe(&self) -> Result<KeeperLaunchRequest> {
         if !self.start_attempted {
             return Err("No original keeper Start was attempted".into());

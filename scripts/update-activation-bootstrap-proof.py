@@ -24,8 +24,34 @@ def verify_main_selection(command,log):
     log=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',log)
     need(len(re.findall(r'^test '+re.escape(TEST)+r' \.\.\.',log,re.MULTILINE))==1 and re.search(r'^running 1 test\s*$',log,re.MULTILINE) and len(re.findall(r'^test result:',log,re.MULTILINE))==1 and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in log,'Main32 test execution missing/repeated')
 
+GUARD_TESTS={
+    'bootstrap-launch-guards': ('bootstrap::launch::tests::', (
+        'lost_start_reply_consumes_start_but_not_late_readonly_observation',
+        'malformed_foreign_and_changed_budget_replies_never_reach_physical_queries',
+        'physical_failure_never_publishes_created_and_original_process_cannot_change',
+        'confirmation_is_scoped_idempotent_and_cannot_restart_a_terminal_attempt',
+        'failure_unknown_and_preparing_are_observations_without_a_process_grant',
+        'prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early')),
+    'bootstrap-diagnostics-retention': ('bootstrap::diagnostic_tests::', (
+        'a_later_failure_keeps_original_completed_phase_timings_bounded',)),
+}
+
+def verify_guard_tests(commands,files):
+    for name,(selected,required) in GUARD_TESTS.items():
+        matches=[c for c in commands if c['name']==name];need(len(matches)==1,'Missing/repeated Main32 guard group: '+name)
+        command,=matches
+        need(command['arguments']==['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib',selected,'--locked','--offline','--','--test-threads=1','--nocapture'],'Wrong Main32 guard selector')
+        log=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',files[command['log']].decode('utf-8-sig'))
+        summaries=re.findall(r'^test result: ok\. (\d+) passed; 0 failed; 0 ignored;[^\r\n]*\r?$',log,re.M)
+        names=re.findall(r'^test ([A-Za-z0-9_:]+) \.\.\.',log,re.M)
+        runs=re.findall(r'^running (\d+) tests?\s*$',log,re.M)
+        need(len(summaries)==len(runs)==1 and len(re.findall(r'^test result:',log,re.M))==1 and int(summaries[0])==int(runs[0])==len(names)==len(set(names)) and all(n.startswith(selected) for n in names) and all(selected+n in names for n in required),'Incomplete, duplicated, failed or ignored Main32 guard tests')
+
 def verify_boundaries(commands,files):
-    k.verify_boundaries(commands,files)
+    # Main32 source25 adds bootstrap ledger tests and the deliberately ignored
+    # owned child helper. Frozen Main30/31 keep their previous defaults.
+    k.verify_boundaries(commands,files,finalization_model_count=41,finalization_model_ignored=1)
+    verify_guard_tests(commands,files)
 
 def verify_bootstrap(case,target):
     b=case['activationBootstrap'];r=b['report'];binding=case['activationKeeper']['first']['binding']

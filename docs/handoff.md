@@ -14,16 +14,22 @@ Completed phase diagnostics теперь сохраняются в original owne
 Нативная проверка этих diagnostics впереди. Следом отдельный readonly profile
 experiment; не blind full replay. Source19/25/U2–U4 off.
 
-**Matched profile v3 running:** branch`perf/updater-profile-v3-203`,
-run20261101-100606-c30732e5/task9c0815a5-a478-437e-8e53-59d6e52bcea5,
-producer3c4107a. Cargo defaults main пока прежние; A=updater0/B=updater1,
-core/protocol/serde_json1 в обоих.16 keeper/bootstrap SQLite model tests,
-ABBA BAAB +runtime safety probes, без новых окон/сети/actual update.
-Run-info `.winbridge/update-preparation/profile-v3-20261101-100606-c30732e5/run-info.json`.
-Observer session68548, log `.winbridge/review-2026-10-31/profile-v3-native.log`.
-Наблюдать тот же task, не replay. После terminal verify/reread через branch
-`verify-update-profile.py --spec scripts/experiments/update-profile-v3.json`;
-затем frozen A/B archived-runtime hash comparison, не blind Main32.
+**Matched profile v3 finished:** branch`perf/updater-profile-v3-203` tooling слит,
+Cargo defaults прежние. SQL run20261101-100606-c30732e5/task9c0815a5 passed0,
+160 test executions+2 policy,25 files twice; gain7.25% ниже15% threshold.
+Frozen hash run20261101-102152-56cd7b21/taskdaec1355 passed0,10 exact tests/60 samples,
+25 files twice; A256.42ms/B260.57ms, no_stable_gain. Installed worker прежний/idle.
+[Полный отчёт, metadata и parsing fix](plans/worker-self-update/updater-profile-v3-203-2026-11-01.md).
+Первый hash-reader отказал на законных float pilot timings; исправленный reader
+перечитал те же native files, Windows команды не повторялись.14 Python tests passed.
+
+**Bootstrap guard source:** [границы и next gate](plans/worker-self-update/bootstrap-consuming-guard-2026-11-01.md).
+Подготовка Exchange больше не повторяет два full runtime checkpoints; все consuming
+Start guards/one-shot/capture3s/startup10s сохранены.6 launch +1091 workspace tests/17 ignored/130 groups, Linux/MSVC workspace
+all-target Clippy passed. Добавлены2 mandatory native guard groups;10 boundary
+reader tests passed. Main32 expected41/1 finalization model counts исправлены,
+historical Main30/31 defaults сохранены. Actual новый Main32 ещё не отправлялся. Source19/25,
+next bootstrap/два workflow/U2–U4 off. Worker оставить, desktop можно закрыть.
 
 
 Последующее ревью сохраняет known Spawned COMMIT при post-check failure, как

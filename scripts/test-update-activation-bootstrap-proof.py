@@ -4,6 +4,7 @@ import importlib.util
 import json
 from pathlib import Path
 import unittest
+from unittest import mock
 import uuid
 def load(name,file):
     s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(file));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
@@ -29,6 +30,45 @@ def fixture():
     case['activationBootstrap']=dict(report=report,request=request,image=dict(sha256='b'*64,bytes=10),reservation=ledger,stopped=record('stopped',4,7,True),after=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],originalKeeperAlive=True,actualChildExited=True,outsideOriginalJob=True,outsideTaskDomain=True,insideFixtureGuardian=True,bootstrapCreationProved=True,secondUpdaterWorkflowProved=False)
     return json.loads(json.dumps(proof)),source,target,reservation
 class Reader(unittest.TestCase):
+    def test_consuming_guard_groups_require_names_counts_and_single_execution(self):
+        commands=[];files={}
+        for name,(selected,required) in p.GUARD_TESTS.items():
+            args=['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib',selected,'--locked','--offline','--','--test-threads=1','--nocapture']
+            commands.append(dict(name=name,arguments=args,log=name+'.log'))
+            # Nocapture diagnostics may interrupt the printed test-name line.
+            log=f'running {len(required)} tests\n'+''.join('test '+selected+n+' ... diagnostic\nok\n' for n in required)+f'test result: ok. {len(required)} passed; 0 failed; 0 ignored;\n'
+            files[name+'.log']=log.encode()
+        p.verify_guard_tests(commands,files)
+        for edit in ('duplicate','selector','missing_name','repeated_execution','ignored','count'):
+            bad=copy.deepcopy(commands);logs=dict(files);name=commands[0]['log']
+            if edit=='duplicate':bad.append(copy.deepcopy(bad[0]))
+            if edit=='selector':bad[0]['arguments'].append('--ignored')
+            if edit=='missing_name':logs[name]=logs[name].replace(b'prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early',b'other')
+            if edit=='repeated_execution':logs[name]*=2
+            if edit=='ignored':logs[name]=logs[name].replace(b'0 ignored',b'1 ignored')
+            if edit=='count':logs[name]=logs[name].replace(b'6 passed',b'7 passed')
+            with self.assertRaises(ValueError):p.verify_guard_tests(bad,logs)
+        # Additional tests under the same source-bound selector are included,
+        # rather than turning a correct expanded suite into count drift.
+        logs=dict(files);name=commands[0]['log'];selected=p.GUARD_TESTS[commands[0]['name']][0]
+        logs[name]=logs[name].replace(b'running 6 tests',b'running 7 tests').replace(b'test result:',('test '+selected+'future_extension ... ok\ntest result:').encode()).replace(b'6 passed',b'7 passed')
+        p.verify_guard_tests(commands,logs)
+
+    def test_main32_finalization_count_is_explicit_without_changing_legacy_defaults(self):
+        f=p.k.f;commands=[];files={}
+        definitions=[('finalization-model-ledger','winbridge-update','finalization',41,False),('finalization-v29-mailbox','winbridge-worker','update_control::tests::finalization_v29_cannot_adopt_saved_data_and_old_views_keep_their_shape',1,True),('finalization-reply-budget','winbridge-worker','local_service::lifetime::finalization_reply_wait_tests::accepted_v8_reply_outlives_generic_ipc_deadline_without_a_second_delivery',1,True),('finalization-known-seal-bounds','winbridge-worker','local_service::lifetime::finalization_mailbox::continuation_tests::',1,False)]
+        helper='runtime_replacement::physical::activation_files::activation_process::finalization::keeper::predecessor_tests::predecessor_wait_helper'
+        for name,package,selected,count,exact in definitions:
+            args=['test','-p',package,'--features','bundled-sqlite,update-validation','--lib',selected,'--locked','--offline','--']+(['--exact'] if exact else [])+['--test-threads=1','--nocapture']
+            commands.append(dict(name=name,arguments=args,log=name+'.log'))
+            ignored=1 if name=='finalization-model-ledger' else 0
+            files[name+'.log']=((f'test {helper} ... ignored, owned helper\n' if ignored else '')+f'test result: ok. {count} passed; 0 failed; {ignored} ignored;\n').encode()
+        with mock.patch.object(f.resident,'verify_boundaries'):
+            f.verify_boundaries(commands,files,finalization_model_count=41,finalization_model_ignored=1)
+            with self.assertRaises(ValueError):f.verify_boundaries(commands,files)
+            logs=dict(files);logs['finalization-model-ledger.log']=logs['finalization-model-ledger.log'].replace(helper.encode(),b'unknown_helper')
+            with self.assertRaises(ValueError):f.verify_boundaries(commands,logs,finalization_model_count=41,finalization_model_ignored=1)
+
     def test_explicit25_prefix_and_negative_audits(self):
         proof,source,target,reservation=fixture();r=p.audit(proof,source,target,reservation)
         self.assertEqual(r['negativeAudits'],23);self.assertFalse(r['secondUpdaterWorkflowProved'])

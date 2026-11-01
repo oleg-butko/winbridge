@@ -81,15 +81,23 @@ pub struct BootstrapSession {
     ready_confirmed: bool,
 }
 impl PreparedBootstrap {
+    /// Prepare only endpoint/ticket metadata. No message, write or process is
+    /// created here. The consuming send_start independently requires the full
+    /// original files/Active/authority/capture checkpoint immediately before
+    /// constructing the one Start. Repeating that full checkpoint twice here
+    /// needlessly spent its same unrenewable 3s capture before any send.
     pub fn begin_launch(
         mut self: Box<Self>,
         j: &UpdateJournal,
         a: &UpdateAuthority,
-        mut own_state: impl FnMut() -> Result<()>,
     ) -> std::result::Result<Box<BootstrapLaunchAttempt>, Box<BootstrapLaunchFailure>> {
         let mut trace = PhaseTrace::new("begin_launch", &self.reservation().intent.launch_id);
         let result = (|| {
-            self.require_current_traced(j, a, &mut own_state, |phase| trace.mark(phase))?;
+            self.capture.require_current()?;
+            trace.mark("capture_checked");
+            j.require_known_bootstrap(a, &self.known)
+                .map_err(|e| e.to_string())?;
+            trace.mark("known_reservation_checked");
             let reservation = self.reservation();
             let directory =
                 PathBuf::from(&reservation.supervisor.spec.runtime_directory).join("update-state");
@@ -106,8 +114,6 @@ impl PreparedBootstrap {
                 .map_err(|e| e.to_string())?;
             self.capture.require_current()?;
             trace.mark("ticket_and_capture_checked");
-            own_state()?;
-            trace.mark("own_state_checked");
             Ok((exchange, endpoint, directory))
         })();
         trace.finish(result.is_ok());
@@ -236,14 +242,11 @@ impl BootstrapLaunchAttempt {
         );
         // Finish the synchronous SQL preflight before constructing the I/O
         // future. A shared &UpdateJournal is not Send (SQLite is not Sync).
-        let request = (|| {
-            if self.exchange.start_attempted {
-                return Err("Keeper Start already attempted; only Observe is permitted".into());
-            }
-            self.prepared
-                .require_current_traced(j, a, &mut own_state, |phase| trace.mark(phase))?;
-            self.exchange.start(clock()?)
-        })();
+        let prepared = &self.prepared;
+        let request = self.exchange.checked_start(
+            || prepared.require_current_traced(j, a, &mut own_state, |phase| trace.mark(phase)),
+            clock,
+        );
         let result = match request {
             Ok(q) => {
                 self.reason=Some("Keeper Start outcome unconfirmed; Observe the original attempt, never resend Start".into());

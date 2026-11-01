@@ -41,7 +41,7 @@ def verify_main_selection(command, log):
          and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;'), 'Main30 did not execute exactly once')
 
 
-def verify_boundaries(commands, files, *, finalization_model_count=24):
+def verify_boundaries(commands, files, *, finalization_model_count=24, finalization_model_ignored=0):
     resident.verify_boundaries(commands, files, resident_model_count=14)
     definitions = [
         ('finalization-model-ledger', 'winbridge-update', 'finalization', finalization_model_count, False),
@@ -57,7 +57,12 @@ def verify_boundaries(commands, files, *, finalization_model_count=24):
         expected += (['--exact'] if exact else [])+['--test-threads=1','--nocapture']
         need(c['arguments'] == expected, 'Main30 boundary selection differs: '+name)
         log = files[c['log']].decode('utf-8-sig')
-        need(f'test result: ok. {count} passed; 0 failed; 0 ignored;' in log, 'Main30 boundary count differs: '+name)
+        ignored = finalization_model_ignored if name == 'finalization-model-ledger' else 0
+        need(f'test result: ok. {count} passed; 0 failed; {ignored} ignored;' in log, 'Main30 boundary count differs: '+name)
+        if ignored:
+            helper = 'runtime_replacement::physical::activation_files::activation_process::finalization::keeper::predecessor_tests::predecessor_wait_helper'
+            names = re.findall(r'^test ([A-Za-z0-9_:]+) \.\.\. ignored[^\r\n]*\r?$', log, re.M)
+            need(ignored == 1 and names == [helper], 'Only the declared owned predecessor helper may remain ignored')
 
 
 def integer(value, expected=None):

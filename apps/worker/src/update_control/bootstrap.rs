@@ -379,7 +379,7 @@ mod native {
             let result = match (*files).admit(journal, owner, capture, || context.require_current())
             {
                 Ok(BootstrapPreparation::Prepared(prepared)) => {
-                    match prepared.begin_launch(journal, owner, || context.require_current()) {
+                    match prepared.begin_launch(journal, owner) {
                         Ok(attempt) => {
                             self.stage = Stage::Attempt(attempt);
                             Ok(())

@@ -54,6 +54,61 @@ fn reply(q: &KeeperLaunchRequest, s: KeeperLaunchStatus) -> KeeperLaunchResponse
     }
 }
 #[test]
+fn prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early() {
+    let mut e = fixture();
+    // Even a well-formed request/reply pair cannot mint original creation state
+    // before this owner's checked Start; DTOs remain data.
+    let q = e.request(KeeperLaunchCommand::Start {
+        ticket: Box::new(e.ticket.clone()),
+    });
+    let r = reply(&q, status(&e, KeeperLaunchPhase::Created));
+    assert!(e
+        .accept(&q, r, |_| panic!("No physical acceptance"))
+        .is_err());
+    for reason in [
+        "changed file",
+        "stale authority",
+        "inactive worker",
+        "expired capture",
+    ] {
+        let error = e
+            .checked_start(
+                || Err(reason.into()),
+                || panic!("Do not sample before guards"),
+            )
+            .unwrap_err();
+        assert_eq!(error, reason);
+        assert!(!e.start_attempted);
+        assert!(e.observe().is_err());
+    }
+    let checked = std::cell::Cell::new(false);
+    // Time is sampled after the full checkpoint. Crossing the original startup
+    // deadline while checking must refuse without marking a send attempted.
+    assert!(e
+        .checked_start(
+            || {
+                checked.set(true);
+                Ok(())
+            },
+            || {
+                assert!(checked.get());
+                Ok(10011)
+            }
+        )
+        .is_err());
+    assert!(!e.start_attempted);
+    let mut e = fixture();
+    let q = e.checked_start(|| Ok(()), || Ok(11)).unwrap();
+    assert!(matches!(q.command, KeeperLaunchCommand::Start { .. }));
+    assert!(e.start_attempted);
+    assert!(e
+        .checked_start(
+            || panic!("No repeat checkpoint"),
+            || panic!("No repeat clock")
+        )
+        .is_err());
+}
+#[test]
 fn lost_start_reply_consumes_start_but_not_late_readonly_observation() {
     let mut e = fixture();
     let q = e.start(11).unwrap();
