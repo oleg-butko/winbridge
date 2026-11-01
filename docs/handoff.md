@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**CURRENT Main32 RUNNING:** run20261101-172424-fd6687c5,
+task0cf60d45-a6d7-417a-8f1a-a1946927dbc5, source56ecf1e→target02a2158,19/25.
+[Immutable pins/условия/next](plans/worker-self-update/source-verification-startup-2026-11-01.md#coherent-main32-running).
+Run-info `.winbridge/update-preparation/main32-204-20261101-172424-fd6687c5/run-info.json`;
+observer71610/session62440/log `.winbridge/review-2026-10-31/coherent-main32-native.log`.
+Auxiliary71611 на.203:1144, primary4326/1143 прежний. Наблюдать эту попытку,
+не replay.294 preliminary/58 groups (new mandatory coherent regression), original
+3s/10s/240s unchanged. Outcome B Ready/cleanup ещё неизвестен. Worker нужен,
+desktop не нужен/окон нет; installed source48/genfa49 прежний. Public install off.
+
 **Coherent startup snapshot source prepared:** private startup сохраняет
 installation/update из того же supervisor read transaction, повторный full read
 убран; current file/hash/physical/owner/epoch/Requested guards прежние.
@@ -7,7 +17,7 @@ installation/update из того же supervisor read transaction, повтор
 397 updater tests/4 ignored +Linux/MSVC all-target Clippy +10 boundary/5 profile
 reader tests/fmt/scaffold passed. Новый mandatory startup-coherent-snapshot native
 group: следующий Main32 ожидает294 preliminary executions/58 groups. Actual gate
-ещё не отправлен; далее frozen distinct exports/preflight/one fixed-slot Main32.
+теперь принят (см. CURRENT RUNNING); exports/preflight завершены.
 Original3s/10s/240s/schema19/25 прежние, B Ready/second workflow/public install off.
 Worker оставить, desktop не нужен/окон нет. Installed source48/genfa49 прежний.
 

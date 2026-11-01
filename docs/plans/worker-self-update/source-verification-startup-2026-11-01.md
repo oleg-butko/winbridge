@@ -349,3 +349,35 @@ SHA `186102b84e4ed8e1f925b66a341d88f07120615ff942be562ad72bf368b8f9fa`, manifest
 Gate ещё не отправлен. Full preliminary294/58 и exact original budgets3s/10s/240s;
 fixed runtime-test-204/actual.203:1144, worker нужен/desktop не нужен/окон нет.
 Перед отправкой ещё раз read-only retirement/slot/cache/space preflight.
+
+
+## Coherent Main32 RUNNING
+
+Run20261101-172424-fd6687c5/task0cf60d45-a6d7-417a-8f1a-a1946927dbc5,
+instance main32-204 (exact ID в run-info), aux71611 на.203:1144,
+observer71610/session62440. Source56ecf1e/ZIP186102b8…/manifestf442bf31… выше.
+Target02a2158aef2f014ec24df02b44b1e589d374cd72,
+archive winbridge-20261101T172311Z-02a2158-a4e2eb8c.zip,
+SHAe4ede28b0df1463ec5ec4cbd5e46d0a9beb7f6e20bd631acb8e85d8788e4623a,
+manifest30643d9f0ea679ae56721faf53e1b32d57ff175f803daca6707c464fc3030891.
+Full zip comparison: только этот doc и manifest отличаются; Rust/UI идентичны.
+Текущий HEAD не подменяет frozen producer, имена/bytes immutable.
+
+Readonly preflight3ffce656-653a-4352-a983-27d721250446 succeeded0: оба Job.empty,
+original native exit/archive plan/rootID/free slot+cache leases/no processes/
+worker17 SHA подтверждены. Debian before12,858,986,496bytes, Windows28,495,224,832.
+Fixed runtime-test-204, cached owner20261017-061527-f4639971, exact worker17
+SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f6686a712.
+Original3s/10s/240s и19/25 profile сохранены; new mandatory coherent group,
+ожидается294 preliminary executions/58 groups до pipeline.
+
+Run-info `.winbridge/update-preparation/main32-204-20261101-172424-fd6687c5/run-info.json`,
+log `.winbridge/review-2026-10-31/coherent-main32-native.log`, source/target pins
+`.winbridge/review-2026-10-31/coherent-main32-pins.json`.
+На checkpoint compilation ещё начинается, результата tests/B Ready/cleanup нет.
+Наблюдать тот же task/session; unknown ACK/timeout не повод отправить новый key.
+Primary4326/1143 прежний, installed source48/genfa49/context не меняются.
+Worker оставить, desktop не нужен/окон нет. При success full independent audit
+и identical reread, positive owned cleanup/archive. При failure first preserve
+original startup traces/known facts и actual Job/process/lease cleanup; не
+replay Start и не adopt archive. Second workflow/public install/U2–U4 off.

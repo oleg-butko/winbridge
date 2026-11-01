@@ -5,8 +5,8 @@ prefix reuse прошли independent same-data audits.21 result hashes/snapshot
 full info1396→645ms, current history checks сохранены. Coherent startup snapshot
 устраняет ещё один повтор read после Spawned.397 updater tests/4 ignored,
 Linux/MSVC Clippy/10 boundary+5 profile reader tests passed. [Evidence/next gate](plans/worker-self-update/source-verification-startup-2026-11-01.md).
-Следующий Main32 ещё не отправлен, ожидает294 preliminary/58 groups с новой
-mandatory regression. Original3s/10s/240s/Cargo defaults/source19/25 прежние.
+Следующий Main32 run20261101-172424-fd6687c5/task0cf60d45 RUNNING, ожидает294
+preliminary/58 groups с новой mandatory regression; outcome ещё неизвестен. Original3s/10s/240s/Cargo defaults/source19/25 прежние.
 Последний run20261101-160308-11b44746 failed до B Ready;79files/cleanup confirmed.
 Public install/second workflow/U2–U4 ещё не завершены.
 
