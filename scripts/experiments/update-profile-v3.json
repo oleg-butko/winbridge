@@ -1,0 +1,64 @@
+{
+  "schemaVersion": 1,
+  "kind": "update_profile_pilot_spec",
+  "packages": [
+    "winbridge-update",
+    "winbridge-core",
+    "winbridge-protocol",
+    "serde_json"
+  ],
+  "variants": {
+    "A": 0,
+    "B": 1
+  },
+  "features": [
+    "bundled-sqlite",
+    "update-validation"
+  ],
+  "filter": "journal::activation_finalization::tests::keeper_tests::",
+  "minimumTests": 16,
+  "requiredTests": [
+    "journal::activation_finalization::tests::keeper_tests::selected_keeper_releases_only_the_coordinator_slot_and_is_immutable_history",
+    "journal::activation_finalization::tests::keeper_tests::readonly_keeper_nomination_survives_next_owner_without_adopting_it",
+    "journal::activation_finalization::tests::keeper_tests::failed_last_checkpoint_or_ignored_selection_never_retires_the_coordinator",
+    "journal::activation_finalization::tests::keeper_tests::stale_capture_and_clock_rollback_cannot_retire_the_original_owner",
+    "journal::activation_finalization::tests::keeper_tests::retained_keeper_without_its_exact_selection_or_fact_fails_closed",
+    "journal::activation_finalization::tests::keeper_tests::schema23_copy_migration_preserves_root_epoch_backup_and_invents_no_keeper",
+    "journal::activation_finalization::tests::keeper_tests::bootstrap_data_binds_the_historical_keeper_without_recreating_live_authority",
+    "journal::activation_finalization::tests::keeper_tests::bootstrap_reservation_and_supervisor_intent_commit_atomically_without_creation",
+    "journal::activation_finalization::tests::keeper_tests::bootstrap_failed_checkpoint_and_ignored_reservation_roll_back_supervisor_too",
+    "journal::activation_finalization::tests::keeper_tests::bootstrap_changed_payload_parent_or_current_root_cannot_get_another_reservation",
+    "journal::activation_finalization::tests::keeper_tests::known_bootstrap_commit_is_not_recreated_after_caller_loss_or_owner_change",
+    "journal::activation_finalization::tests::keeper_tests::failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records",
+    "journal::activation_finalization::tests::keeper_tests::known_bootstrap_fact_requires_original_owner_root_and_unstarted_supervisor",
+    "journal::activation_finalization::tests::keeper_tests::known_spawned_guard_requires_the_original_commit_directory_owner_and_exact_receipt",
+    "journal::activation_finalization::tests::keeper_tests::failed_original_spawned_commit_keeps_bootstrap_intent_without_a_fact",
+    "journal::activation_finalization::tests::keeper_tests::original_spawned_checkpoints_rollback_the_bootstrap_receipt_on_either_failure"
+  ],
+  "policyTest": "profile_validation::experiment_requires_assertions_and_runtime_overflow_checks",
+  "warmupOrder": [
+    "A",
+    "B"
+  ],
+  "sampleOrder": [
+    "A",
+    "B",
+    "B",
+    "A",
+    "B",
+    "A",
+    "A",
+    "B"
+  ],
+  "minimumMedianGain": 0.15,
+  "minimumFasterPairs": 3,
+  "maximumRelativeSpread": 0.2,
+  "experiment": "Change only updater opt0 to opt1; core/protocol/serde_json remain opt1 in both variants; keeper/bootstrap SQLite model suite, no live custody",
+  "packageOverrides": {
+    "A": {
+      "winbridge-core": 1,
+      "winbridge-protocol": 1,
+      "serde_json": 1
+    }
+  }
+}

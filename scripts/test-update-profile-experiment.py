@@ -14,12 +14,13 @@ loader.loader.exec_module(pilot)
 SPEC = json.loads(pilot.SPEC.read_bytes())
 
 
-def fixture():
-    names = sorted(SPEC['requiredTests'] + [f'activation::synthetic_{i}' for i in range(SPEC['minimumTests']-len(SPEC['requiredTests']))])
+def fixture(spec_path=pilot.SPEC):
+    spec = json.loads(spec_path.read_bytes())
+    names = sorted(spec['requiredTests'] + [f'activation::synthetic_{i}' for i in range(spec['minimumTests']-len(spec['requiredTests']))])
     files = {}
     report = dict(schemaVersion=1, kind='update_profile_pilot', passed=True, platform='windows', installedRuntimeChanged=False,
                   sourceDirty=False, error=None, sourceCommit='a'*40, sourceManifestSha256='b'*64,
-                  specSha256=hashlib.sha256(pilot.SPEC.read_bytes()).hexdigest(), testNames=names, builds=[], binaries=[], commands=[])
+                  specSha256=hashlib.sha256(spec_path.read_bytes()).hexdigest(), testNames=names, builds=[], binaries=[], commands=[])
 
     def command(name, args, text, ms=100):
         files[name+'.log'] = text.encode()
@@ -28,17 +29,17 @@ def fixture():
         return row
 
     for v in ('A', 'B'):
-        profile = dict(opt_level=str(SPEC['variants'][v]), debuginfo=2, debug_assertions=True, overflow_checks=True, test=True)
+        profile = dict(opt_level=str(pilot.package_level(spec, v, 'winbridge-update')), debuginfo=2, debug_assertions=True, overflow_checks=True, test=True)
         root = dict(reason='compiler-artifact', target=dict(name='winbridge_update', kind=['lib']), profile=profile,
-                    executable='K:/cache/tests-'+v+'.exe', features=SPEC['features'])
-        artifacts = [root] + [dict(reason='compiler-artifact', target=dict(name=p.replace('-', '_'), kind=['lib']), profile=profile)
-                              for p in SPEC['packages'] if p != 'winbridge-update']
+                    executable='K:/cache/tests-'+v+'.exe', features=spec['features'])
+        artifacts = [root] + [dict(reason='compiler-artifact', target=dict(name=p.replace('-', '_'), kind=['lib']), profile=dict(profile, opt_level=str(pilot.package_level(spec, v, p))))
+                              for p in spec['packages'] if p != 'winbridge-update']
         identity = dict(WINBRIDGE_SOURCE_COMMIT=report['sourceCommit'], WINBRIDGE_SOURCE_MANIFEST_SHA256=report['sourceManifestSha256'], WINBRIDGE_SOURCE_DIRTY='false')
         messages = artifacts + [dict(reason='build-script-executed', env=list(identity.items()))]
         args = ['--locked', '--offline', '--no-run', '--message-format=json', '--timings']
         for prof in ('dev', 'test'):
             args += [f'profile.{prof}.{s}' for s in ('opt-level=0', 'debug=2', 'debug-assertions=true', 'overflow-checks=true', 'incremental=false')]
-            args += [f'profile.{prof}.package.{p}.opt-level={SPEC["variants"][v]}' for p in SPEC['packages']]
+            args += [f'profile.{prof}.package.{p}.opt-level={pilot.package_level(spec, v, p)}' for p in spec['packages']]
         for phase in ('setup', 'warm'):
             name = f'build-{v}-{phase}'
             command(name, args, '\n'.join(json.dumps(m) for m in messages))
@@ -47,12 +48,12 @@ def fixture():
             files[name+'.html'] = b'synthetic timing'
         data = ('synthetic executable '+v).encode()
         files[f'tests-{v}.exe'] = data
-        report['binaries'].append(dict(variant=v, file=f'tests-{v}.exe', bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), profile=copy.deepcopy(profile), features=SPEC['features']))
+        report['binaries'].append(dict(variant=v, file=f'tests-{v}.exe', bytes=len(data), sha256=hashlib.sha256(data).hexdigest(), profile=copy.deepcopy(profile), features=spec['features']))
         command('list-'+v, [], '\n'.join(n+': test' for n in names)+'\n')
-        command('policy-'+v, [SPEC['policyTest'], '--exact', '--ignored', '--test-threads=1', '--nocapture', '--color=never'], 'test result: ok. 1 passed; 0 failed; 0 ignored;')
-    for stage, order in [('warmup', SPEC['warmupOrder']), ('sample', SPEC['sampleOrder'])]:
+        command('policy-'+v, [spec['policyTest'], '--exact', '--ignored', '--test-threads=1', '--nocapture', '--color=never'], 'test result: ok. 1 passed; 0 failed; 0 ignored;')
+    for stage, order in [('warmup', spec['warmupOrder']), ('sample', spec['sampleOrder'])]:
         for i, v in enumerate(order):
-            row = command(f'{stage}-{i}-{v}', [SPEC['filter'], '--test-threads=1', '--nocapture', '--color=never'],
+            row = command(f'{stage}-{i}-{v}', [spec['filter'], '--test-threads=1', '--nocapture', '--color=never'],
                           f'test result: ok. {len(names)} passed; 0 failed; 0 ignored; 0 measured; 1 filtered out; finished in 1.00s', 1000 if v == 'A' else 750)
             row['libtestMs'] = 1000
     return report, files
@@ -145,6 +146,26 @@ class PilotTests(unittest.TestCase):
                 row['artifact']['profile']['opt_level'] = '0'
         report['binaries'][1]['profile']['opt_level'] = '0'
         self.assertEqual(check(report, files, spec_path)['decision'], 'promising_component_only')
+
+    def test_v3_control_keeps_the_existing_three_dependencies_optimized(self):
+        spec_path = pilot.SPEC.with_name('update-profile-v3.json')
+        spec = json.loads(spec_path.read_bytes())
+        report, files = fixture(spec_path)
+        self.assertEqual(check(report, files, spec_path)['decision'], 'promising_component_only')
+        self.assertEqual(pilot.package_level(spec, 'A', 'winbridge-update'), 0)
+        self.assertEqual(pilot.package_level(spec, 'B', 'winbridge-update'), 1)
+        for package in ('winbridge-core', 'winbridge-protocol', 'serde_json'):
+            self.assertEqual(pilot.package_level(spec, 'A', package), 1)
+            self.assertEqual(pilot.package_level(spec, 'B', package), 1)
+            changed = dict(files)
+            name = 'build-A-warm.log'
+            messages = [json.loads(line) for line in changed[name].decode().splitlines()]
+            for message in messages:
+                if message.get('target', {}).get('name') == package.replace('-', '_'):
+                    message['profile']['opt_level'] = '0'
+            changed[name] = '\n'.join(json.dumps(row) for row in messages).encode()
+            with self.assertRaises(ValueError):
+                check(report, changed, spec_path)
 
 
 if __name__ == '__main__':

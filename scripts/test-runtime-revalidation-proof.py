@@ -44,4 +44,15 @@ class Reader(unittest.TestCase):
             proof=json.loads(files['runtime-revalidation-proof.json']);proof[field]=value
             with self.assertRaises(ValueError):p.validate(dict(files,**{'runtime-revalidation-proof.json':raw(proof)}),source,ref,target)
 
+    def test_component_proof_still_requires_pins_full_hashes_and_no_effects(self):
+        files,source,ref,target=fixture()
+        component={k:v for k,v in files.items() if k not in ('report.json','runtime-revalidation.log')}
+        self.assertEqual(p.validate_proof(component,source,ref,target)['hashesPerSample'],6)
+        for field in ('runtimeApplied','installedRuntimeApplied','windowsOpened','networkStarted','liveAdmissionProved','bootstrapCreationProved'):
+            changed=json.loads(component['runtime-revalidation-proof.json']);changed[field]=True
+            with self.assertRaises(ValueError):p.validate_proof(dict(component,**{'runtime-revalidation-proof.json':raw(changed)}),source,ref,target)
+        with self.assertRaises(ValueError):p.validate_proof(dict(component,**{'archive-plan.json':b'{}'}),source,ref,target)
+        with self.assertRaises(ValueError):p.validate_proof(dict(component,**{'runtime-manifest.json':b'{}'}),source,ref,target)
+        with self.assertRaises(ValueError):p.validate(component,source,ref,target)
+
 if __name__=='__main__':unittest.main()
