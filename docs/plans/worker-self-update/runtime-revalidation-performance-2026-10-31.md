@@ -125,3 +125,19 @@ proof`d90ad2170441a76262dd853c5f0975b48e7cada6dd4f88cf456fbda4a90187d6`.
 Измеренный эффект оправдывает merge после review; затем один Main32 с diagnostics.
 Оригинальный3s keeper capture не продлевается, и устранение его expiry пока
 не доказано. Working worker оставить запущенным; desktop можно закрыть, окон нет.
+
+
+## Merge и preflight Main32
+
+Source merged в main`3080a21`; полный workspace после merge1088 passed/17 ignored/
+130 groups, ошибок0. Logs `merged-perf-build.log` и `merged-perf-workspace-tests.log`
+в main review directory. Дополнительный readonly slot preflight task
+`c2cf01ee-782e-42dd-8fc2-198fbdb3dab4` succeeded0: exclusive slot/cache leases доступны,
+только marker+lock, processes under slot0, directory identity`2765797879:1835008:72775`
+совпала с old archive plan. Worker17 SHA536d8637… прежний. Windows free42,063,327,232bytes.
+Ни slot, ни runtime не менялись; actual connection ещё не проверялось.
+Первый readonly probe42ef7c28 failed: generated script искал archive locator
+в простом ownership marker. Исправленный script проверяет archive/slot-control.json;
+guards исходных helpers не менялись, old failed task не переименован в pass.
+Следом clean distinct Main32 source/target exports и один actual gate, после
+объявления Windows условий. Public install/новый workflow всё ещё не завершены.

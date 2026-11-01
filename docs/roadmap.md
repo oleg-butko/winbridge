@@ -1,5 +1,17 @@
 # Постепенная реализация и расширение
 
+**Runtime full-hash performance merged,2026-10-31 session:** bounded joined
+verification preserves SHA/file IDs/paths and rechecks enclosing manifest after
+all four readers finish; no cached hashes or longer budgets. [Native evidence](plans/worker-self-update/runtime-revalidation-performance-2026-10-31.md):
+run20261101-004345-a76f9ff5/task66997fd9-3c1b-42a0-b5b6-97fbbfc72634 passed,
+producer7ecdc86,6 files twice/11 audits, identical reread. Serial median504ms →
+parallel262ms on one retained archive,6 hashes/69,338,962bytes per sample.
+393 updater-library tests/4 ignored and Linux/MSVC updater all-target Clippy passed;
+main workspace after merge1088 passed/17 ignored/130 groups. Installed source48/genfa49 unchanged,
+worker оставить, desktop можно закрыть, окон/сети не было. Source19/25, original
+budgets3s/10s unchanged. Live bootstrap expiry/следующий workflow ещё не доказаны:
+далее один Main32 after fresh source/target/preflight, public install/U2–U4 off.
+
 **.203/main review, 2026-10-31:** получен `ddb83ef→5f6fec4`, controller восстановлен
 из прежнего retained0.2.0/f069 на192.168.44.203:1143/PID4326; actual Windows Info
 connected/source48/genfa49/active0/errors=null. [Ревью и продолжение](analysis/updater-main-review-203-2026-10-31.md).
