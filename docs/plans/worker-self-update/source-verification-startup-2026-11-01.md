@@ -218,3 +218,28 @@ Windows actor/network/UI не запускаются; установленный
 обычной fenced task. После clean export выполнить один short profile над архивом
 fac12071, затем измеренный вклад определит оптимизацию. Следующий full Main32
 пока не отправлять. Cold copy не использовать для writable open/owner acquisition.
+
+
+## Actual readonly journal profile: passed
+
+Run20261101-165234-99fc827c/taskfd3f0a43-6516-47b0-beaa-04e11ca4eb8b succeeded0,
+frozen producerb1c209ddde046fec12e9052bc24849072f0a8800. Archive
+winbridge-20261101T165200Z-b1c209d-4b6524e5.zip SHA9279256a62765f8bcc3d379186affaa039597c66db431fe181e82b9f089cf4ba.
+21 readonly measurements, equal results/unchanged copied DB/no owner.lock.
+Native compile105s, test20.04s.4 ready files twice, independent audit/reread
+идентичны, report SHA8e278fc6a63f51612abfeeb925872f08ce8b463c89d64b2ac2655e0068d952d2.
+Median ms: installation_info5.796; finalization_blocking1402.994; info1396.323;
+confirmed_finalization1393.908; supervisor_row0.424; supervisor_snapshot1302.921;
+read_snapshot1202.654. Это historical CPU/SQLite reads на отдельной verified cold
+copy; live grants/owner/startup не доказаны и не создавались.
+Metadata `.winbridge/review-2026-10-31/journal-profile-run-info.json`, task artifacts
+`.winbridge/update-preparation/journal-profile-20261101T115235-ea84dd`, shared
+WinBridge/workflow-validation/20261101-165234-99fc827c/journal-profile.
+
+Ревью обнаружило явный повтор внутри той же read transaction:
+activation_finalization::snapshot сначала вызывает activation_controller::snapshot,
+потом activation_lifetime::read снова загружает тот же controller snapshot.
+Следом factor lifetime::snapshot (controller+ledger один раз) и reuse в finalization.
+Ни graph/history checks, ни transaction/fencing/physical checks не удалять.
+После portable checks — short same-input profile и сравнение всех result hashes
+с этим baseline; original Main32 deadlines прежние, full replay пока не нужен.
