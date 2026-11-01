@@ -11,9 +11,11 @@ Bounded full source hashing с прежними path/content checks прошёл
 3 source guard tests/8 identical full results; median5155→3254ms, gain36.88%.
 [Дизайн, pins, native evidence и продолжение](source-verification-startup-2026-11-01.md).
 Current Main32 run20261101-160308-11b44746/task1c853e01-62b7-424f-b467-0a591f9a82c8
-выполняется на fixed runtime-test-204/.203:1144, sourceaf92577→target6ef03f6;
-startup checkpoints добавлены, original3s/10s/240s сохранены. Наблюдать ту же
-попытку; outcome B Ready/cleanup ещё неизвестен. Worker нужен, desktop не нужен,
+terminal failed:293 preliminary tests/first workflow/Confirmed/keeper прошли,
+B created/Spawned/owner released, original10s истёк до listener/owner.
+79 files twice/owned cleanup/archive подтверждены; sourceaf92577→target6ef03f6.
+Далее short journal profiling и устранение повторного scope snapshot, без
+ослабления checks/нового deadline. Повтор прежнего Start запрещён. Worker нужен, desktop не нужен,
 окон нет. Даже успешный Main32 докажет только следующий bootstrap при Requested;
 actual second workflow/два поколения, remaining U2 faults/management/U3/U4 и
 public install ещё не завершены. [Handoff](../../handoff.md) — текущая точка входа.

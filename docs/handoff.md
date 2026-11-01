@@ -1,14 +1,19 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Current Main32 RUNNING:** run20261101-160308-11b44746,
-task1c853e01-62b7-424f-b467-0a591f9a82c8, sourceaf92577→target6ef03f6,19/25.
-[Original pins/условия](plans/worker-self-update/source-verification-startup-2026-11-01.md#main32-после-source-ab-запущен).
-Run-info `.winbridge/update-preparation/main32-204-20261101-160308-11b44746/run-info.json`,
-observer session92682/log `.winbridge/review-2026-10-31/main32-source-fix-native.log`.
-Auxiliary65395 на.203:1144; primary4326/1143 прежний. На checkpoint идёт
-health-supervisor-build, actor/Ready/cleanup outcome ещё неизвестен. Наблюдать
-этот task/тот же runtime, не replay. Original3s/10s/240s, worker нужен/desktop
-не нужен/окон нет. Frozen source/target не переэкспортировать под теми же именами.
+**Current Main32 terminal failed,2026-11-01:** run20261101-160308-11b44746,
+task1c853e01-62b7-424f-b467-0a591f9a82c8, frozenaf92577→6ef03f6,19/25.
+[Полный результат, timing и продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#main32-terminal-startup-после-spawned-всё-ещё-не-укладывается).
+293 preliminary executions passed; first workflow/Ready/StateOwned/actual
+controller/lifetime/Confirmed/keeper прошли. B PID11556 создан/Spawned записан/
+writer closed/owner released; original10s истёк до listener/owner, Ready нет.
+Child remaining6252ms при inspection,3919 при Spawned; scope1145ms +full source
+3048ms.79 files twice/report SHA25868b4e…, archive10 и отдельный readonly cleanup
+7786edbf подтвердил actual Job.empty/native exit/no slot processes/free leases.
+Primary4326 жив, observer65392/aux65395 exited. Installed source48/genfa49/context
+прежние, idle0/errors=null. Worker оставить, desktop можно закрыть/окон нет.
+Далее короткий isolated journal read profiling и coherent startup snapshot;
+реализация ещё не начата. Не replay Start/не adopt archive/не менять original
+3s/10s/240s; следующего full gate пока нет. Public install/second workflow off.
 
 **Source verification A/B passed,2026-11-01:** run20261101-155708-604f0f80,
 task7e24faba-3623-48fe-a7cf-74dfa0d3ce9f, frozenaf92577. [Pins/измерения](plans/worker-self-update/source-verification-startup-2026-11-01.md).
@@ -17,7 +22,7 @@ task7e24faba-3623-48fe-a7cf-74dfa0d3ce9f, frozenaf92577. [Pins/измерени�
 4 focused +1076 workspace/17 ignored/130 groups и Linux/MSVC all-target Clippy
 passed.3 new reader +10 existing boundary tests/fmt/scaffold passed.
 Debian free12.89GB после authorized79 old standalone test cache binaries cleanup.
-Следующий Main32 теперь принят (см. текущий RUNNING checkpoint): sourceaf92577/distinct docs target,
+Следующий Main32 terminal failed (см. текущий checkpoint): sourceaf92577/distinct docs target,
 original3s/10s/240s, fixed runtime-test-204/actual1144. Live Ready/second workflow
 не доказаны. Installed source48/genfa49/context прежние, active0/errors=null;
 worker оставить, desktop не нужен/окон нет. Public install/U2–U4 off.

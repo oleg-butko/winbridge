@@ -137,3 +137,54 @@ health-supervisor; outcomes preliminary/first workflow/B startup/cleanup ещё 
 ещё off. При terminal success — full independent verify и identical reread;
 при failure — ready/partial files +B sibling stderr/startup checkpoints +actual
 Job/process cleanup/архив, затем исправление измеренной причины без renewal TTL.
+
+
+## Main32 terminal: startup после Spawned всё ещё не укладывается
+
+Run20261101-160308-11b44746/task1c853e01-62b7-424f-b467-0a591f9a82c8
+terminal failed.293 preliminary executions/57 groups passed. First full workflow
+и runtime replacement5/5 прошли; replacement122062ms, W1 PID908 Ready66278ms/
+StateOwned82899ms, actual controller generation68cc12af/sessionafc4a8da established.
+Lifetime с original deadline1793550723738, finalization Confirmed/pinsRetired/
+keeper conversion прошли. Pipeline901.97s/exit101; stage НЕ завершён.
+
+B updatefe602a67-b2e8-4877-acf8-7ea51f4f2fa5/launchdab3039d-d889-420b-aa44-8f2875ca125c,
+PID11556/birth134380244727320858 created. Fresh query2018ms, prepare13974ms,
+admit3423ms (actual traced admission1912ms), Start1885ms, Spawned1685ms,
+release398ms. Known Spawned/writer close/owner release прошли; original_session
+сохранён. Child exited до Ready. Его sibling stderr теперь автоматически входит
+в ready report — отдельная ручная доставка логов не требовалась.
+
+Child checkpoints (elapsed/remaining ms): bootstrap_inspected45/6252,
+spawned_receipt2379/3919, predecessor_captured2397/3901,
+scope_verified3542/2756, source_verified6590/0, image_verified6726/0.
+Ошибка: `Original supervisor startup budget expired before listener/owner`.
+Полный source verify фактически3048ms, что подтверждает A/B improvement; оставшееся
+время тратится также на ожидание Spawned и повторный scope/journal snapshot.
+Original10s не продлён; более поздние listener/open/acquire costs пока не измерены.
+
+79 ready files проверены дважды, report SHA
+`25868b4e97b5b5908d1191aa099c96c68377861947b5441b40566b8bf64ce37d`.
+Archive в shutdown-main-cases/runtime-archive-fac12071-0346-4174-9269-59a6370d22b4,
+plan SHA`6ba46b4024eb0cddd8461af71aa5bdc9ae70aaa3bf03c3533b4398378eb4717e`,10 entries.
+Отдельный readonly cleanup task7786edbf-c150-4111-b639-357f7a26f947 succeeded0:
+exact plan/retirement hash/оба actual Job.empty/native exit/no slot processes/
+original root directory identity/free slot+cache leases/worker17 SHA подтверждены.
+Windows available29,091,733,504bytes. Evidence:
+`.winbridge/review-2026-10-31/main32-source-fix-failed-audit.json`,
+`.winbridge/update-preparation/main32-source-fix-cleanup-20261101T113722-6a51dc`.
+Primary4326 жив, observer65392/aux65395 exited. Installed0.2.0/source48/build
+1793126009319459400/genfa49/context прежние, active0/errors=null. Worker оставить,
+desktop можно закрыть, окон теста не было. Старый Start не повторять/архив не adopt.
+
+Следом короткий historical readonly journal profiling на отдельной consistent
+копии закрытого test store. Проверить вклад full finalization graph validation в
+`info`, `supervisor_snapshot`, `read_snapshot`, `open/acquire_owner` отдельно.
+Последние два только в отдельном synthetic/copy fixture, НИКОГДА в архиве/runtime.
+`inspect_supervisor` уже вызывает full `supervisor_authority_snapshot` и отбрасывает
+полученные installation/update; затем `validate_inputs` снова вызывает full
+`read_snapshot`. Рассмотреть один coherent transactional startup snapshot вместо
+двух независимых чтений. Не убирать finalization/blocking/hash/physical guards,
+не переносить grants из history, не увеличивать3s/10s/240s. Следующий полный gate
+только после измерения/portable regression/native short verification. Это ещё не
+готовая реализация оптимизации; public install/second workflow/U2–U4 off.
