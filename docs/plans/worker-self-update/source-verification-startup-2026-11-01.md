@@ -532,3 +532,29 @@ Native fixture/reader only; production updater unchanged.32 negative audits,
 distinct target. Перед новым full Main32 проверить source/target zip и unchanged
 Rust/UI, current installed idle/storage и archive7980b2a1 retirement/slot/cache.
 One new run original3s/10s/240s, runtime-test-204/actual1144; не replay failed run.
+
+
+## Explicit Stop corrected Main32 RUNNING
+
+Run20261101-212201-5d14c644/task52dc70f8-1ea2-439c-bf6f-7c2b0440d258,
+observer74496/session25937/aux74497, primary4326 unchanged.
+Run-info `.winbridge/update-preparation/main32-204-20261101-212201-5d14c644/run-info.json`,
+log `.winbridge/review-2026-10-31/stop-fixed-main32-native.log`.
+Sourceb0256c32d4504f67b858dd275265c63cdb0f76ed/ZIP212113Z-b0256c3-d037db74,
+SHA4aae8f2f255bf63cdba2e8094e5385359c849ae47ab28a403868e6f12e1ac38b,
+manifest85ebcf9b61afcfa597ac6c49258c42ce50742fb5466f84851873b2a66d830eda.
+Target5c2d6185a8a28e3ce532979ec4e0f4f351cbbb29/ZIP212140Z-5c2d618-f94869cf,
+SHA03d0a851f47c378acd37f8f48773f5e9b900c4d1c71bfa5004cfcc7150aacd44,
+manifest756579d31b1771f71f19cbd2be12ec3e15c1dd081feee0b5471e7c399130a25d.
+Full archive comparison: только этот document/manifest отличаются, Rust/UI равны,
+1222 files. Pins `.winbridge/review-2026-10-31/stop-fixed-main32-pins.json`.
+
+Fresh preflight865c70f6-fa41-4a50-b5ea-28e5d5784a4d succeeded0:
+archive7980b2a1/plan589e9c19 retirement actual Job.empty/native exit/no processes/
+rootID/slot+cache leases/reference17 SHA подтверждены. Before storage
+Debian12850802688bytes/Windows27436064768bytes. Fixed runtime-test-204,
+actual.203:1144 required; original3s/10s/240s,294/58 preliminary. На checkpoint
+идёт compilation. Новые observation не продлевают TTL и не повторяют Start.
+Дождаться terminal той же task, independent audit/identical reread и actual
+owned cleanup. Previous failed run/report не заменять. Installed source48/genfa49
+unchanged/idle before dispatch; desktop не нужен/окон нет. Second workflow/U2–U4 off.

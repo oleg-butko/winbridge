@@ -1,6 +1,14 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**CURRENT Main32 terminal: B Ready/Handoff прошли; final assertion исправляется.**
+**CURRENT corrected Main32 RUNNING:** run20261101-212201-5d14c644/
+task52dc70f8-1ea2-439c-bf6f-7c2b0440d258; sourceb0256c3→target5c2d618.
+[Immutable pins и продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-running).
+Observer74496/session25937/aux74497 на.203:1144, primary4326/1143 прежний.
+Наблюдать ту же попытку, не replay. Preliminary/pipeline сейчас выполняются;
+итог и owned cleanup ещё неизвестны. Рабочий worker оставить, desktop не нужен,
+окон нет. Original3s/10s/240s/schema19/25 unchanged.
+
+**Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
 frozen8f0ebb2→2aa56c1,19/25.294 preliminary/58 groups прошли; first workflow,
 Confirmed/keeper и actual B PID16568 Ready/Handoff прошли с original10s.
