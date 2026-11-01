@@ -337,3 +337,15 @@ retirement/storage preflight, fixed runtime-test-204/actual.203:1144 и один
 B Ready/два workflow/U2–U4/public install всё ещё off. Installed worker оставить,
 desktop не нужен; окон нового gate не будет. Если failure — читать original
 startup trace/known facts, подтвердить Jobs/process/lease cleanup, не replay Start.
+
+
+## Frozen source для следующего coherent Main32
+
+Source `56ecf1e2380cad4570d4b7d3217adfccd03ac4d4`, archive `winbridge-20261101T172223Z-56ecf1e-3fe640d2.zip`,
+SHA `186102b84e4ed8e1f925b66a341d88f07120615ff942be562ad72bf368b8f9fa`, manifest `f442bf31c768c73f31106738d48cb31f22ad80d8e4bc56b7157b5442cc5ef564`.
+Этот documentation-only commit создаёт distinct target; Rust/UI прежние.
+После target export сверить все zip bytes (кроме docs/manifest) и сохранить
+новые run-info. Source/target имена не переиспользовать для других bytes.
+Gate ещё не отправлен. Full preliminary294/58 и exact original budgets3s/10s/240s;
+fixed runtime-test-204/actual.203:1144, worker нужен/desktop не нужен/окон нет.
+Перед отправкой ещё раз read-only retirement/slot/cache/space preflight.
