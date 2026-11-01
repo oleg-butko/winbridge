@@ -269,3 +269,33 @@ update-validation/-D warnings, fmt/diff прошли. Native comparison ещё �
 Далее измеренный same-copy native comparison; после него coherent startup
 snapshot вместо выброшенного supervisor installation/update и повторного read.
 Original3s/10s/240s неизменны, следующего full Main32 пока нет.
+
+
+## Native transaction-local prefix comparison: passed
+
+Run20261101-170655-f2cb3bf2/taske1f62b38-a162-4db6-9eb7-2f4f612acdb7 succeeded0,
+frozen5574fb29ba6c1dfe45603c3d59ce61bda703a6c9. Source archive
+winbridge-20261101T170618Z-5574fb2-7d181f05.zip SHA
+ccd70919c0cddbc5066358619b1f66dad6d1d63d944ff91f2c2f39a459117bc2.
+Native compile108s/test10.13s. Тот же archivefac12071/plan6ba46b40…,
+DB40b1ea11… (включая123632bytes WAL/32768bytes SHM в consistent cold copy).
+Все21 result hashes и full snapshot ИДЕНТИЧНЫ independent baseline b1c209d;
+для каждого полного read ровно1 controller prefix load, для header/row0.
+Median info1396.323→644.648ms, blocking1402.994→660.648ms,
+confirmed_finalization1393.908→709.815ms, supervisor_snapshot1302.921→652.482ms,
+read_snapshot1202.654→749.582ms. Граф/история/causal checks сохранены.
+
+4 current +4 baseline ready files verified twice, independent audit/reread
+совпали, current report SHA39675cfafb455aa2b41f7c8fef84c5eb9ef529b9b1691099fc7d62f6542a1366,
+baseline report SHA8e278fc6a63f51612abfeeb925872f08ce8b463c89d64b2ac2655e0068d952d2.
+Current metadata `.winbridge/review-2026-10-31/journal-prefix-run-info.json`,
+task artifacts `.winbridge/update-preparation/journal-prefix-profile-20261101T120655-ae7922`,
+shared WinBridge/workflow-validation/20261101-170655-f2cb3bf2/journal-profile.
+
+Ревью после native comparison: новые важные ошибки не найдены; historical
+snapshot не считается owner/Ready/live authority. Installed source48/genfa49
+прежний/idle0/errors=null, никаких network/UI/runtime effects. Worker оставить,
+desktop можно закрыть. Следующий шаг — использовать installation/update из уже
+полученного coherent supervisor snapshot при startup вместо повторного read,
+с теми же current config/source/image checks. Original3s/10s/240s не менять.
+Live B Ready/second workflow/U2–U4 всё ещё не доказаны.

@@ -1,16 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Journal profile passed; transaction-local prefix reuse prepared:** run
-20261101-165234-99fc827c/taskfd3f0a43 passed0,21 readonly measurements/4 files twice/
-identical independent reread. Median full info≈1396ms vs installation header5.8ms/
-supervisor row0.42ms. [Evidence/изменение](plans/worker-self-update/source-verification-startup-2026-11-01.md#actual-readonly-journal-profile-passed).
-Убран повтор controller graph внутри finalization→lifetime snapshot; весь prefix
-проверяется один раз в той же transaction.396 updater tests/4 ignored,106 focused,
-Linux/MSVC all-target Clippy и5 reader tests passed. Далее frozen short native
-comparison над той же закрытой DB, затем coherent startup snapshot. Не менять
-original10s, не отключать history/corruption checks; full Main32 пока не повторять.
-Native profile не создаёт owner/physical grants и не доказывает live startup.
-Worker нужен, desktop не нужен/окон нет; installed source48/genfa49 прежний.
+**Transaction-local prefix native comparison passed:** run20261101-170655-f2cb3bf2/
+taske1f62b38, frozen5574fb2. [Evidence/continuation](plans/worker-self-update/source-verification-startup-2026-11-01.md#native-transaction-local-prefix-comparison-passed).
+Те же DB/archive,21 identical result hashes/full snapshot vs b1c209d,1 prefix
+load per full read. Median info1396→645ms, blocking1403→661ms.4 current+4 baseline
+files twice/identical reread, report SHA39675cfa….396 updater tests/4 ignored,
+106 focused/Linux+MSVC all-target Clippy/5 reader tests passed. Следом coherent
+startup supervisor/update/installation snapshot, full current file checks сохранить.
+Original3s/10s/240s прежние; full Main32 не повторён. Source19/25/public install/
+second workflow/U2–U4 off. Installed source48/genfa49/idle0 прежний. Worker нужен,
+desktop не нужен/окон и network effects не было.
 
 **Current Main32 terminal failed,2026-11-01:** run20261101-160308-11b44746,
 task1c853e01-62b7-424f-b467-0a591f9a82c8, frozenaf92577→6ef03f6,19/25.
