@@ -6,10 +6,12 @@ full info1396→645ms, current history checks сохранены. Coherent start
 устраняет ещё один повтор read после Spawned.397 updater tests/4 ignored,
 Linux/MSVC Clippy/10 boundary+5 profile reader tests passed. [Evidence/next gate](plans/worker-self-update/source-verification-startup-2026-11-01.md).
 Corrected StartupGuards Windows gate passed (81851f42,3 files twice). Новый
-Main32 run20261101-204541-3f3b766d/taske7df210a RUNNING,8f0ebb2→2aa56c1,
-294/58 preliminary; B Ready/cleanup ещё неизвестны. Production guards/budgets
-сохранены. Предыдущий0cf60d45 failed до pipeline, не replay. Original3s/10s/240s/Cargo defaults/source19/25 прежние.
-Последний run20261101-160308-11b44746 failed до B Ready;79files/cleanup confirmed.
+Main32 run20261101-204541-3f3b766d/taske7df210a terminal failed после explicit
+Stop: actual B Ready/Handoff прошли, fixture ошибочно ожидал Requested вместо
+FailedBeforeCutover.294/58 preliminary,80files twice и actual cleanup подтверждены.
+Исправлен fixture+reader: Requested до Stop, один terminal transition после.
+Production guards/original3s/10s/240s/schema19/25/Cargo defaults прежние.
+Далее corrected frozen source/distinct docs target/fresh preflight/один Main32.
 Public install/second workflow/U2–U4 ещё не завершены.
 
 

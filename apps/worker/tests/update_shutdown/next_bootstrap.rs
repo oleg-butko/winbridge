@@ -95,6 +95,12 @@ pub(super) fn execute(
     assert_eq!(reservation.intent.previous, binding);
     assert_eq!(reservation.intent.update.request, request);
     assert_eq!(reservation.supervisor.spec, sup.spec);
+    let before_stop = UpdateJournal::read_snapshot(&directory, Some(&sup.spec.update_id)).unwrap();
+    assert_eq!(
+        before_stop.1.as_ref().unwrap(),
+        &reservation.intent.update,
+        "Bootstrap itself must leave the original Requested root unchanged"
+    );
     let mut control: SupervisorRequest =
         serde_json::from_slice(&fs::read(path.with_extension("control.private")).unwrap()).unwrap();
     control.action = SupervisorAction::Stop;
@@ -122,13 +128,19 @@ pub(super) fn execute(
         std::thread::sleep(Duration::from_millis(20));
     }
     let after = UpdateJournal::read_snapshot(&directory, Some(&sup.spec.update_id)).unwrap();
+    let mut expected = reservation.intent.update.clone();
+    expected.phase = UpdatePhase::FailedBeforeCutover;
+    expected.revision += 1;
+    expected.updated_at_ms = after.1.as_ref().unwrap().updated_at_ms;
+    expected.reason = Some(stopped.record.as_ref().unwrap().reason.clone());
+    assert!(expected.updated_at_ms >= before_stop.1.as_ref().unwrap().updated_at_ms);
     assert_eq!(
-        after.1.as_ref().unwrap().phase,
-        UpdatePhase::Requested,
-        "Bootstrap itself must not apply source/runtime"
+        after.1.as_ref().unwrap(),
+        &expected,
+        "Explicit Stop must record only the pre-cutover failure transition"
     );
     p0.require_live().unwrap();
-    let result = json!({"report":report,"request":request,"image":copied,"reservation":reservation,"stopped":stopped.record,"after":after,"originalKeeperAlive":true,"actualChildExited":true,"outsideOriginalJob":true,"outsideTaskDomain":true,"insideFixtureGuardian":true,"bootstrapCreationProved":true,"secondUpdaterWorkflowProved":false});
+    let result = json!({"report":report,"request":request,"image":copied,"reservation":reservation,"beforeStop":before_stop,"stopped":stopped.record,"after":after,"originalKeeperAlive":true,"actualChildExited":true,"outsideOriginalJob":true,"outsideTaskDomain":true,"insideFixtureGuardian":true,"bootstrapCreationProved":true,"secondUpdaterWorkflowProved":false});
     write(&root.join("bootstrap-complete.json"), &result);
     result
 }

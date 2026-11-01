@@ -470,3 +470,53 @@ installed source48/genfa49/context unchanged. Worker нужен/desktop не н�
 replay Start/adopt archive/ослаблять guards/продлевать budgets ради pass.
 Даже success Main32 доказывает B bootstrap при Requested, НЕ второй workflow.
 Public install/second full workflow/U2–U4 остаются off.
+
+
+## Canonical Main32 terminal: explicit Stop contract
+
+Run20261101-204541-3f3b766d/task e7df210a-b6c4-43cd-8516-7f805d217ca2
+terminal failed1; native pipeline failed101/876.18s. Frozen source/target из
+предыдущего раздела неизменны.294 preliminary executions/58 groups прошли,
+включая coherent startup guard. First workflow/replacement5/5/Ready64967ms/
+StateOwned82964ms/actual controller/lifetime Confirmed/finalization/keeper прошли.
+
+Actual B update590ea492-1dbb-4c2a-badd-b04df697e178,
+launch9011131b-7a31-42e3-bc31-4d5751747e72, PID16568/birth134380414200491392.
+Created/Spawned/writer closed/owner released/Ready/Handoff прошли. Child startup
+elapsed/remaining: inspection43/6432, Spawned2008/4468, predecessor2045/4430,
+scope2071/4404, source4954/1522, image5087/1389, listener5698/778,
+owner6288/187ms. Ready receipt независимый driver подтвердил в original10s;
+owner checkpoint187ms не равен запасу Ready commit. Запас мал, deadline не увеличен.
+Скопированный B image SHAf79b02c46356368bd67620195cbace8c617b8e86ab34b6321a20f2ea418a6581.
+
+Failure apps/worker/tests/update_shutdown/next_bootstrap.rs после explicit Stop:
+child Stopped/exit подтверждены, но root FailedBeforeCutover сравнивался с
+Requested. Existing journal.advance_supervisor Stop через тот же SQL transaction
+записывает Fail; существующие supervisor tests уже требуют FailedBeforeCutover.
+Поэтому production контракт менять нельзя. Native fixture теперь сохраняет fresh
+beforeStop snapshot равный original intent.update (Requested/revision0), после
+Stop требует ровно FailedBeforeCutover/revision1/original ID/request/acceptedAt,
+nondecreasing updatedAt и тот же reason, что stopped supervisor. Independent
+reader и synthetic fixture согласованы, negative audits32 (ранее23).
+Это исправление проверки, НЕ новый production grant и НЕ full successful gate.
+
+Все80 ready files проверены bytes/SHA и прочитаны дважды; report SHA
+1d1b84cf2e1e11c4f3db1d5ca86c1644c424110e1d1658ee1ce2ee0523067a80.
+Runtime archive7980b2a1-82ec-4f66-8257-b742af681d12/10 entries:
+plan SHA589e9c19a5e372074c2f10866985c2cecbdc3f3afb077b793c57f78540c39268.
+Путь under tmp-main32-204-20261101-204541-3f3b766d/shutdown-main-cases.
+Readonly cleanup task43b48140-e8be-40b9-a6b7-74581063b4f1 succeeded0:
+actual оба Job.empty/native exit/no slot processes/rootID2765797879:1835008:72775,
+slot/cache exclusive leases available. Windows free27455119360bytes,
+Debian12851851264bytes. Ничего не удалялось/не восстанавливалось из cold archive.
+Observer73411/aux73414 exited; primary4326/1143 жив, installed source48/genfa49
+build/context прежние/idle0/maintenanceError=null. Desktop не запускался.
+
+10 Python reader tests прошли, включая32 corruption audits bootstrap; fmt,
+Windows target worker/update_shutdown Clippy -D warnings и scaffold349 прошли. Следующий шаг: corrected
+source +distinct docs-only target, сверка zip bytes/current idle/storage/retirement,
+один новый Main32 original3s/10s/240s/fixed runtime-test-204/actual1144. Старый
+Start не повторять, старый failed report не переименовывать в passed. После gate
+full independent audit/identical reread/actual cleanup, затем ревью и actual second
+workflow под B с W1 exit/old keeper retirement/не более двух keepers. Public
+install/second workflow/U2–U4 off; рабочий worker оставить, desktop не нужен.

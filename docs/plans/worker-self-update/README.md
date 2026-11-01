@@ -7,13 +7,16 @@ supervisor snapshot; current file/history/physical/fencing guards прежние
 StartupGuards corrected canonical fixture прошёл отдельно на Windows:
 run20261101-173553-8ac10b61/task81851f42,3 files twice. Live B Ready ещё не доказан.
 
-**CURRENT full Main32 RUNNING:** run20261101-204541-3f3b766d/
-taske7df210a-b6c4-43cd-8516-7f805d217ca2, source8f0ebb2→target2aa56c1,19/25.
-Fixed runtime-test-204/actual.203:1144; original3s/10s/240s,294 preliminary/58 groups.
-[Immutable pins, previous terminal results и дальнейшие действия](source-verification-startup-2026-11-01.md#canonical-full-main32-running).
-Observer73411/session30550/aux73414, primary4326/1143 прежний. Наблюдать тот же task,
-не replay Start. B Ready/owned cleanup outcome пока неизвестны. Рабочий worker
-нужен, desktop не нужен/окон нет. Installed0.2.0/source48/genfa49 остаётся прежним.
+**CURRENT Main32 terminal failed at final explicit-Stop assertion:**
+run20261101-204541-3f3b766d/taske7df210a, frozen8f0ebb2→2aa56c1,19/25.
+294 preliminary/58 groups passed, first workflow/keeper и actual B Ready/Handoff
+в пределах original10s прошли. После явного Stop root правильно стал
+FailedBeforeCutover; fixture ошибочно ожидал Requested.80files twice и actual
+cleanup43b48140 подтверждены. [Полный результат и corrected next gate](source-verification-startup-2026-11-01.md#canonical-main32-terminal-explicit-stop-contract).
+Production код/guards/budgets прежние; fixture+independent reader теперь требуют
+Requested до Stop и ровно один terminal transition после. Full pass ещё нет.
+Primary4326/1143 и installed source48/genfa49 прежние/idle0. Desktop не нужен,
+рабочий worker оставить; тестовых окон не было.
 
 Previous Main32 run20261101-172424-fd6687c5 failed на preliminary fixture до slot
 reservation/pipeline;6 files twice, no activation. Более ранний full160308 прошёл

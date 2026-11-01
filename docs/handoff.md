@@ -1,15 +1,22 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**CURRENT Canonical Main32 RUNNING:** run20261101-204541-3f3b766d,
-taske7df210a-b6c4-43cd-8516-7f805d217ca2, frozen8f0ebb2→2aa56c1,19/25.
-[Immutable pins/условия/продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-full-main32-running).
-Observer73411/session30550, aux73414 на.203:1144, primary4326/1143 прежний.
-Run-info `.winbridge/update-preparation/main32-204-20261101-204541-3f3b766d/run-info.json`,
-log `.winbridge/review-2026-10-31/canonical-main32-native.log`. Наблюдать эту же
-попытку, не replay.294 preliminary/58 groups, startup guard отдельно уже прошёл,
-original3s/10s/240s unchanged. На checkpoint compilation началась, B Ready/cleanup
-неизвестны. Worker нужен, desktop не нужен/окон нет; installed source48/genfa49
-прежний. Public install/second workflow off.
+**CURRENT Main32 terminal: B Ready/Handoff прошли; final assertion исправляется.**
+Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
+frozen8f0ebb2→2aa56c1,19/25.294 preliminary/58 groups прошли; first workflow,
+Confirmed/keeper и actual B PID16568 Ready/Handoff прошли с original10s.
+Сценарий failed101 после explicit Stop: ошибочно ожидал root Requested вместо
+контрактного FailedBeforeCutover. Это НЕ full gate pass.80 ready files verified
+дважды, report SHA1d1b84cf…; archive7980b2a1/plan589e9c19…10 entries.
+[Результат, исправление и продолжение](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-main32-terminal-explicit-stop-contract).
+Readonly cleanup43b48140 succeeded0: оба Job.empty/native exit/no slot processes,
+rootID прежний, slot/cache leases free. Observer73411/aux73414 exited,
+primary4326/1143 жив, installed source48/genfa49/idle0/errors=null прежний.
+Fix только native fixture/reader: fresh Requested snapshot ДО Stop, ровно один
+FailedBeforeCutover transition ПОСЛЕ Stop с original ID/request/acceptedAt/reason.
+Далее frozen corrected source/distinct docs target/fresh preflight/один Main32;
+не replay старую попытку. Production guards/schema/budgets3s/10s/240s прежние.
+Рабочий worker оставить, desktop не нужен/окон не было. Second full workflow,
+U2–U4/public install ещё не готовы.
 
 **Canonical StartupGuards native passed:** run20261101-173553-8ac10b61/
 task81851f42, frozen8f0ebb2. [Evidence и next full gate](plans/worker-self-update/source-verification-startup-2026-11-01.md#canonical-startupguards-windows-gate-passed).

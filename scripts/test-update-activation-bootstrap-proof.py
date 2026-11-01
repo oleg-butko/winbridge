@@ -27,7 +27,9 @@ def fixture():
     values=[dict(queried=True),dict(phase='files_prepared'),dict(knownOriginalCommit=True),start,record('spawned',1,2),dict(writerClosed=True,ownerReleased=True),record('ready',2,5,True),active]
     names=['fresh_updater','prepare','admit','start','spawned','release_owner','ready_confirmed','handoff']
     report=dict(schemaVersion=1,kind='active_worker_bootstrap_validation',passed=True,error=None,worker=binding['worker'],generation=binding['generation'],context=binding['context'],request=request,build=dict(sourceDirty=False,sourceCommit=target['sourceCommit'],sourceManifestSha256=target['manifestSha256']),originalRetained=False,originalPhase=None,startAttempted=True,phases=[dict(name=n,elapsedMs=1,data=d) for n,d in zip(names,values)],supervisor=active,bootstrapCreationProved=True,updaterWorkflowProved=False,installedRuntimeApplied=False,windowsOpened=False)
-    case['activationBootstrap']=dict(report=report,request=request,image=dict(sha256='b'*64,bytes=10),reservation=ledger,stopped=record('stopped',4,7,True),after=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],originalKeeperAlive=True,actualChildExited=True,outsideOriginalJob=True,outsideTaskDomain=True,insideFixtureGuardian=True,bootstrapCreationProved=True,secondUpdaterWorkflowProved=False)
+    stopped=record('stopped',4,7,True);stopped['reason']='Explicit supervisor Stop before effects'
+    after=copy.deepcopy(root);after.update(phase='failed_before_cutover',revision=1,updatedAtMs=at+7,reason=stopped['reason'])
+    case['activationBootstrap']=dict(report=report,request=request,image=dict(sha256='b'*64,bytes=10),reservation=ledger,stopped=stopped,beforeStop=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],after=[dict(schemaVersion=25,ownerEpoch=epoch+1),after],originalKeeperAlive=True,actualChildExited=True,outsideOriginalJob=True,outsideTaskDomain=True,insideFixtureGuardian=True,bootstrapCreationProved=True,secondUpdaterWorkflowProved=False)
     return json.loads(json.dumps(proof)),source,target,reservation
 class Reader(unittest.TestCase):
     def test_consuming_guard_groups_require_names_counts_and_single_execution(self):
@@ -71,7 +73,7 @@ class Reader(unittest.TestCase):
 
     def test_explicit25_prefix_and_negative_audits(self):
         proof,source,target,reservation=fixture();r=p.audit(proof,source,target,reservation)
-        self.assertEqual(r['negativeAudits'],23);self.assertFalse(r['secondUpdaterWorkflowProved'])
+        self.assertEqual(r['negativeAudits'],32);self.assertFalse(r['secondUpdaterWorkflowProved'])
     def test_profiles_remain_explicit(self):
         self.assertEqual(p.profile_schemas(p.PROFILE),(19,25))
         with self.assertRaises(ValueError):p.profile_schemas('worker19-updater24')
