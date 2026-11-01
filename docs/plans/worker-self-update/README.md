@@ -1,5 +1,9 @@
 # Самообновление: план реализации U0–U4
 
+[Следующий сценарий: два последовательных обновления](two-generations-native-plan-2026-11-01.md)
+описывает Main33, необходимые fixture changes и отдельные независимые ветки.
+Main33 пока не реализован; текущий running run указан в handoff.
+
 Текущее состояние2026-11-01: source worker19/updater25. Source hashing прошёл
 Windows A/B (5155→3254ms), journal prefix reuse сохранил21 identical read results
 и сократил info1396→645ms. Coherent startup использует один installation/update/
