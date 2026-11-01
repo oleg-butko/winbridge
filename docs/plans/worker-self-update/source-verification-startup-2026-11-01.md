@@ -70,3 +70,38 @@ names,6 measured samples, результаты и перечитывает ready
 Это измерение не доказывает Ready/новый workflow. Только после него — свежие
 source/target и один Main32 с прежними3s/10s/240s и fixed runtime-test-204/1144.
 Если снова expiry, читать child checkpoints, не повышать TTL ради passing gate.
+
+
+## Actual Windows A/B: passed
+
+Run20261101-155708-604f0f80/task7e24faba-3623-48fe-a7cf-74dfa0d3ce9f succeeded0.
+Frozen producer`af92577621ff8ece4e6df4c7b2e39f1fe9530ad8`, archive
+`winbridge-20261101T155631Z-af92577-fe23c0c0.zip`, SHA
+`6f799f022b395576055b6a40c001c02d61968d06a92ba6c328824bfe61ee9a76`, manifest
+`6217ade0935be655f5119aa2b76e425281e2d93a4268c1e5a5496924e31da1af`.
+Candidate exact clean build1793548698304618600, exe SHA
+`eb8a3aeae9e2bd262229dad73583046a71ec70ef437fc04a0dfe121255567d7e`.
+3 Windows guard tests passed; build64s. Один expected reader panic обработан и
+все остальные threads joined — stack trace в nocapture является частью этого
+прошедшего теста, не runtime failure.
+
+WarmAB5233/3427ms. MeasuredAB5141/3254, BA3123/5185, AB5155/3711ms;
+median A5155/B3254ms, gain36.88%. Все8 полных результатов равны: retained baseline
+commitaf8ffea/manifest8e5e7030…/1208files/17,089,469bytes. Native source guard tests
+и CLI проверяют actual content; никаких сохранённых SHA вместо чтения нет.
+3 ready files сверены дважды, independent audit и второй readonly reread идентичны;
+report SHA`cab10e28c7c03fa2e98073d7f87645b57afa8cdeb03d87bb4db24067f08ad46d`.
+Storage Windows30,820,569,088→30,624,858,112bytes; Debian before12,887,486,464bytes.
+
+Metadata `.winbridge/review-2026-10-31/source-verification-ab-run-info.json`,
+task/context/request/output `.winbridge/update-preparation/source-verification-ab-20261101T105708-34b47a`,
+shared `WinBridge/workflow-validation/20261101-155708-604f0f80/source-verification`.
+Installed source48/build1793126009319459400/genfa49/context прежние, active0/errors=null.
+Worker оставить, desktop можно закрыть; окон/сети из test binaries не было.
+
+После ревью native результата важных новых ошибок в implementation не найдено.
+Оригинальный Root/owner/keeper/Start/10s startup ещё не проверен этим experiment.
+Далее fresh distinct documentation target для этого frozen source и один Main32:
+fixed runtime-test-204/actual.203:1144, full preliminary groups/child checkpoints,
+original3s/10s/240s, positive cleanup/archive/independent audit. При failure сначала
+сохранить trace той же попытки; никакого replay или расширения startup budget.

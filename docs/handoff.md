@@ -1,14 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**Source verification/startup fix prepared,2026-11-01:** bounded joined full
-source hashing, startup checkpoints и sibling coordinator log export реализованы.
-[Дизайн/измерения/следующий native A/B](plans/worker-self-update/source-verification-startup-2026-11-01.md).
-4 focused +1076 workspace tests/17 ignored/130 groups passed; Linux/MSVC
-updater+worker+workspace-sync all-target Clippy passed.3 new reader +10 existing
-boundary tests/fmt/scaffold passed. Short Windows A/B ещё не запускался;
-live Ready/next workflow не доказаны. Original3s/10s/240s/Cargo profiles прежние.
-После Cargo очищены79 unused old test binaries: Debian free7.84→12.89GB.
-Worker нужен/desktop не нужен/окон нет; installed source48/genfa49 прежний.
+**Source verification A/B passed,2026-11-01:** run20261101-155708-604f0f80,
+task7e24faba-3623-48fe-a7cf-74dfa0d3ce9f, frozenaf92577. [Pins/измерения](plans/worker-self-update/source-verification-startup-2026-11-01.md).
+3 Windows guards passed,8 identical full results; median5155→3254ms/gain36.88%.
+3 ready files twice/identical independent reread, report SHAcab10e28….
+4 focused +1076 workspace/17 ignored/130 groups и Linux/MSVC all-target Clippy
+passed.3 new reader +10 existing boundary tests/fmt/scaffold passed.
+Debian free12.89GB после authorized79 old standalone test cache binaries cleanup.
+Следующий Main32 ещё не отправлен: clean sourceaf92577/distinct docs target,
+original3s/10s/240s, fixed runtime-test-204/actual1144. Live Ready/second workflow
+не доказаны. Installed source48/genfa49/context прежние, active0/errors=null;
+worker оставить, desktop не нужен/окон нет. Public install/U2–U4 off.
 
 **Current Main32 consuming guard terminal failed:** run20261101-110018-6ba73003,
 task13d26fd7-2d2d-404b-b7ff-0699cb672756, source93292b8→targetaf8ffea,19/25.
