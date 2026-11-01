@@ -520,3 +520,15 @@ Start не повторять, старый failed report не переимен�
 full independent audit/identical reread/actual cleanup, затем ревью и actual second
 workflow под B с W1 exit/old keeper retirement/не более двух keepers. Public
 install/second workflow/U2–U4 off; рабочий worker оставить, desktop не нужен.
+
+
+## Explicit Stop corrected source frozen
+
+Reviewed source b0256c32d4504f67b858dd275265c63cdb0f76ed,
+ZIPwinbridge-20261101T212113Z-b0256c3-d037db74.zip,
+SHA4aae8f2f255bf63cdba2e8094e5385359c849ae47ab28a403868e6f12e1ac38b.
+Native fixture/reader only; production updater unchanged.32 negative audits,
+10 reader tests/MSVC Clippy/fmt/scaffold349 passed. Этот docs-only commit —
+distinct target. Перед новым full Main32 проверить source/target zip и unchanged
+Rust/UI, current installed idle/storage и archive7980b2a1 retirement/slot/cache.
+One new run original3s/10s/240s, runtime-test-204/actual1144; не replay failed run.
