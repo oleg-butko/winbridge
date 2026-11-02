@@ -898,3 +898,7 @@ U4/public installed self-update не готовы; source readiness не зак�
 Source B anchor для первого полного Main33: docs-only target относительно
 frozen source A3324f98. Это различие source pins, не результат Windows проверки;
 Rust/UI/SDK должны совпадать байт-в-байт перед отправкой.
+
+Source C anchor для второго цикла того же Main33: docs-only target поверх B,
+проверяется отдельным commit/manifest/archive pin. Не обозначает production
+compatibility admission или уже выполненный Windows workflow.
