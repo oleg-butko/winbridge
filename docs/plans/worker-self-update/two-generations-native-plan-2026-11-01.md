@@ -515,3 +515,62 @@ handle facts и K0 stderr event; связывание двух prefix receipts/o
 pipeline source C; затем exact native selector/third ZIP/PS exports/runner и
 единственный полный run. Общий native admission остаётся CLOSED. Уже пройденные
 Main32 и короткие Windows archive-policy тесты не повторять без новых причин.
+
+
+## Sentinel/retirement reader component: original process и actual traces
+
+update-two-generations-sentinel-proof.py проверяет independent component и
+возвращает fullMain33=false. Он связывает оба actual activation Jobs с original
+worker PID/birth/host/session и original B→K1 process, distinct update IDs и
+последовательные sentinel observations. Имена guardian/sentinel должны иметь
+canonical UUID; роли не могут разделять Job или original process. Sentinel PID
+не может быть использован другим process, пока sentinel остаётся жив.
+
+Файл initial before-resume закрепляет исходные process/own Job/image/long argv,
+полный external case path и command budget. Copy SHA/bytes должны совпасть с old
+fixture из first replacement batch, FileIdentity должна отличаться. Во всех
+стадиях проверяется тот же original stamp/image и exact live exclusion список.
+После guardian cleanup sentinel ещё alive; только затем original own process
+exit/Job.empty/readersFinished. Один actual runs.log entry и сохранённые stdout/
+stderr связываются с PID. Для K0 требуется ровно одно matching original_keeper_exit
+в actual stderr, с workerAlive=false, successorReadyKnown/Job.empty/readers=true
+и outputIncomplete=false. Native assertion добавлена для последнего флага:
+прежний source-only test требовал readers finished, но не исключал неполный output.
+
+Retirement schema/scenario/reservation/source/marker/runtime/run должны совпасть
+с external verified binding. Job list ровно guardian/J1/J2/sentinel; activation
+IDs и полные physical identities связываются с обоими prefix records. Все flags
+строго bool, birth/PID/session сохраняют типы; coherent bool-as-session при
+одинаковом exported trace не принимается. Duplicate JSON fields в traces и
+K0 stderr events отклоняются; malformed/missing/duplicated exit события не
+заменяются обобщённым «процесс исчез». Archived JSON не является новым grant.
+
+Для full ready bundle обязательны10 файлов:
+
+- None-supervisor-stderr.log (original K0)
+- None-sentinel-before-resume.json
+- None-sentinel-before-second-workflow.json
+- None-sentinel-after-previous-keeper-exit.json
+- None-sentinel-after-second-keeper.json
+- None-sentinel-after-main-guardian-cleanup.json
+- None-sentinel-retired.json
+- None-main33-sentinel-runs.log
+- None-sentinel-stdout.log
+- None-sentinel-stderr.log
+
+PS export этих новых trace names ещё не подключён; reader не может компенсировать
+отсутствующий export значениями из core proof. Native retirement должен также
+быть частью verified report/архивного binding. Required queue export отдельный:
+None-main33-queue-runs.log. Exe sentinel IPC-only и вне runtime; нового firewall
+разрешения не нужно, сеть открывает только stable runtime-test-204 worker.
+
+Проверки:5 synthetic methods/67 negative vectors passed. Вместе с previous
+finalization/keeper/bootstrap/generation/queue suites23 Python methods passed.
+MSVC native Clippy -D warnings passed после outputIncomplete assertion. Fresh
+passive Info installed source48/genfa49/context прежний/idle0/errors=null; новых
+Windows задач не было. Debian free12511576064 bytes, caches не чистились.
+
+Далее cross-generation/pipeline source C/owner/history/at-most2 binding и full
+reader, exact selector/PS/runner/exports, затем full native Main33. Пока admission
+CLOSED, U2/U3/U4/public installed update off. Компонентные positive fixtures —
+synthetic metadata, их нельзя выдавать за Windows process/custody evidence.

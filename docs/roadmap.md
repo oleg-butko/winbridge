@@ -21,8 +21,10 @@ Sentinel source-only интегрирован с own Job/pin/confirmed cleanup; 
 Explicit-generation reader prefixes и B-vs-C creation checker подготовлены;
 14 Python methods/MSVC passed, saved Main32 reread83 files/32+10 audits passed.
 Queue reader component: causal decisions/telemetry/whole-record dedup и actual
-counter bytes,4 synthetic methods/48 negatives passed. Sentinel/cross-generation
-full reader и exact selector/PS/runner pending, admission CLOSED.
+counter bytes,4 synthetic methods/48 negatives passed. Sentinel/retirement reader:5 synthetic methods/67 negatives, matching original
+K0 stderr/PID/birth/10 actual traces; all related Python suites23 methods passed.
+Cross-generation/pipeline full reader и exact selector/PS/runner/exports pending,
+admission CLOSED.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

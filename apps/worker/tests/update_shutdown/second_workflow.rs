@@ -402,6 +402,7 @@ pub(super) fn execute(
         assert_eq!(exited[key], true);
     }
     assert_eq!(exited["workerAlive"], false);
+    assert_eq!(exited["outputIncomplete"], false);
     let first_activation = UpdateJournal::inspect_activation(&directory, &first.spec.update_id)
         .unwrap()
         .unwrap();

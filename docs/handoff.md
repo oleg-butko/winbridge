@@ -17,54 +17,54 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 оставить, desktop можно держать закрытым/окон не было. Следом Main33 по плану
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
-**CURRENT Main33 core source assembled; native admission CLOSED.**
-[Реализация, проверки и exact remaining work](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#второй-pipeline-собран-native-admission-пока-closed).
-Generation context подключён к backup/replacement/activation/keeper; legacy names/
-report shape сохранены. begin bootstrap возвращает original B/K0 query handles;
-C request source отделён от установленного baseline B. Новый second_workflow
-ведёт весь existing source/build/health/drain/shutdown/backup/replacement/activation/
-Active/keeper путь, single-send+readonly observe, original handle checks,
-K0 exit/readers event+independent Job.empty, stale authority и first/second cold
-finalization.7 portable tests/62 observer negative vectors и MSVC Clippy passed.
-ЭТО ЕЩЁ НЕ WINDOWS PROOF: secondTarget отклоняется общим native entry, selector/
-PS/runner/verifier не зарегистрированы, sentinel/4-Job retirement matrix
-ещё отсутствует; queue case подготовлен ниже. Не снимать guard ради запуска или объявлять core partial result
-Main33 pass. Далее завершить matrix/profile/reader, затем один actual Windows run.
-Queue case теперь source-only подключён: actual WaitingAccepted telemetry через
-readonly13, explicit fixture-user resume/pause, gate completion до cutover и
-тот же fenced request/TaskRecord без второго effect после W2. PID marker
-публикуется полностью, существующие markers сохраняются. Portable process/reopen
-regression passed; adapter теперь8 SQLite views/71 negative vectors. Sentinel/
-4-Job retirement/profile/reader всё ещё pending; admission CLOSED. Подробности в
-конце плана Main33. Windows-прогон новой queue integration ещё не выполнялся.
-Sentinel source-only также подключён: отдельный IPC-only EXE вне runtime,
-original own Job/pin, actual outside-job checks до/между поколениями, выживание
-после guardian cleanup и собственный confirmed exit/Job.empty/readers cleanup.
-Native retirement producer собирает4 Jobs при completed body. Archive profile
-native-main-two-generations теперь принят отдельным strict policy:4 positive/
-38 negative data cases и13 actual Windows archive checks прошли, включая
-отказ при живом процессе в КАЖДОМ из4 Jobs. Task a0fb22fc succeeded0, source48/
-genfa49/idle0 unchanged. Это policy test с synthetic activation metadata, не
-actual Main33. Не запускать Main33: exact selector/PS/runner/independent reader
-ещё pending. Legacy native-main report shape прежняя. Подробнее в конце плана.
-Reader prefix подготовлен: explicit Generation.FIRST/SECOND, отдельный C target
-и scoped effects/keys, bootstrap creation baseline B/request C без требования
-Stop B. Legacy Stop/FailedBeforeCutover сохранён.14 Python methods+MSVC Clippy
-passed; actual saved Main32 reread83 files/32+10 audits passed. Full Main33 verifier
-ещё pending, admission CLOSED; новые Windows updater прогоны не выполнялись.
-Queue reader component готов source-only: original fenced scope, full task
-records через W2, causal explicit user queue decisions, W1 telemetry/provider B,
-полный external cwd и actual runs.log bytes.4 synthetic methods/48 negative
-vectors passed. Component ещё не full verifier; обязательный ready export
-None-main33-queue-runs.log/связь с reservation добавляется в следующих шагах.
-Далее sentinel/retirement reader и cross-generation/pipeline binding, потом
-exact selector/PS/runner/full gate. Admission CLOSED/новый worker не требуется.
-Context/new test-only inherited-fault fix не входили в закрытый Main32 source
-b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
-public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null
-проверен заново, primary4326/1143 жив. Worker оставить/desktop не нужен; обновлять
-установленный worker сейчас не требуется. Полных updater Windows прогонов в этой итерации не было; короткие archive-policy
-Windows задачи описаны выше и в конце плана. Окон не было/worker оставить.
+**CURRENT Main33: source-only integration; native admission CLOSED.**
+[Реализация, доказательства и оставшаяся работа](plans/worker-self-update/two-generations-native-plan-2026-11-01.md).
+Source19/25; план A→B→C. Source A собирает native fixture/coordinator helpers,
+W1 выполняет baseline B, B coordinator запрашивает C и должен создать W2/K1.
+Explicit generation context сохраняет original B/K0 query handles и clients;
+single-send/readonly observe ведёт второй source/build/health/support/drain/
+shutdown/backup/replacement/activation/controller/lifetime/Active/keeper pipeline.
+Queue: actual WaitingAccepted, fixture-user resume/pause, gate finish ДО cutover,
+scoped markers/keys и whole TaskRecord dedup через W2. Sentinel вне runtime,
+источников и targeted Jobs; retained original pin/own Job, alive after guardian
+cleanup, затем exact own cleanup. Native cleanup требует outputIncomplete=false.
+Ни rows, ни JSON не восстанавливают physical custody. Original3s/10s/240s прежние.
+
+Проверено:
+- Source SDK: portable generation/history/observer/process queue regressions и
+ MSVC native Clippy passed. Worker default production contracts не менялись.
+- Archive policy на Windows: task a0fb22fc succeeded0,4 positive/38 negative data
+ cases и13 archive checks, включая отказ при живом процессе в КАЖДОМ из4 Jobs.
+ Это synthetic role metadata +real Jobs, НЕ actual двух workflow.
+- Independent prefix readers: explicit FIRST/SECOND, baseline B/request C,
+ legacy Main32 Stop сохранён.14 Python methods passed; saved actual Main32
+ reread83 files/32+10 audits passed с прежними report/proof SHA.
+- Queue reader component:4 synthetic methods/48 negative vectors passed,
+ требует actual runs.log bytes, полный external project root и provider B.
+- Sentinel/retirement reader component:5 synthetic methods/67 negative vectors
+ passed; actual exported before-resume/stages/readers/counter и K0 stderr event
+ связаны с original PID/birth/Jobs. Все связанные Python suites23 methods passed.
+ Это отдельные компоненты, они возвращают fullMain33=false.
+
+Следующие обязательные шаги:
+1. Независимо связать второй pipeline с source pin C и исходным B bootstrap,
+ original owner/worker epochs, history/receipts и at-most2 custodian facts.
+ Собрать общий full verifier с synthetic positive и negative graph audits.
+2. Explicit Main33 selected-mode/test selector, PS switch/third ZIP pin,
+ exports ОБОИХ поколений и всех required traces, runner с отдельным outer
+ observation budget для двух циклов. Current native entry отвергает secondTarget
+ ДО setup; не открывать его до готовности reader/admission.
+3. Export None-main33-queue-runs.log и10 обязательных sentinel/retirement traces
+ по списку в плане. Source/request/marker/ready bindings проверять независимо.
+4. Fresh storage/slot/cache lease/previous actual retirement preflight, один
+ full Windows run в runtime-test-204/actual.203:1144, original startup budgets.
+ Native source-only queue/sentinel/two-workflow ещё НЕ исполнялись на Windows.
+
+Новый installed worker не нужен. Последний passive Info после reader tests:
+source48c834c/genfa49/context unchanged/idle0/errors=null; primary4326/1143 жив.
+Worker оставить, desktop не нужен/окон не было. Main32 и короткие Windows policy
+runs не повторять без новых причин. Context/test-only inherited-fault fix не
+входили в frozen Main32 b0256c3→5c2d618. U2 faults/U3/U4/public install ещё off.
 
 **Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
