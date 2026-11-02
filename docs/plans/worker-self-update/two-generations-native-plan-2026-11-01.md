@@ -944,3 +944,5 @@ clean frozen A/B/C sources and a fresh reservation/actual controller connection;
 original budgets and isolated-v13/separate-v19 policy remain unchanged.
 
 Retry source B anchor: docs-only target over corrected fixture source A e4d341a; no Rust/UI/SDK changes.
+
+Retry source C anchor: distinct docs-only target for the second update cycle; executable contracts remain identical to A/B.
