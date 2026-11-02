@@ -800,3 +800,97 @@ native entry по-прежнему отвергает secondTarget до setup и
 remainingNativeAdmissionAndReaderChecks. Admission CLOSED; убирать placeholders
 только вместе с полной wiring и её contract regressions. Затем frozen A/B/C,
 fresh storage/slot/lease preflight и один actual Windows run, original budgets.
+
+## Main33 source wiring готова, actual gate pending,2026-11-02
+
+Новый exact Rust entry
+`actual_active_worker_completes_two_isolated_native_update_generations`
+выбирает private `NativeGenerationMode::Two`. Старые selectors используют Single
+и отклоняют third target ДО seed/setup. Two требует полного bootstrap/keeper/
+finalization пути, не принимает compatibleDrain/candidateSupport flags первого
+Main и проверяет оба target ZIP полностью до первого source effect. Новый proof
+kind — activation_two_generations_main_native_proof, с отдельным secondTarget.
+Source-only placeholder remainingNativeAdmissionAndReaderChecks убран вместе
+с полной wiring; это НЕ означает, что Windows gate уже пройден.
+
+`test-update-health-actor.ps1 -TwoGenerationsGate` принимает Third ZIP через
+SecondTargetArchivePath/SecondTargetArchiveSha256. Source A/B/C используют только
+worker19/updater25; third ZIP size/SHA/raw manifest SHA, clean commit/built UI,
+distinct A/B/C и SDK проверяются до build. Positive input содержит third pin;
+ОТДЕЛЬНЫЙ support-main-cases получает отдельный create-only JSON, target C,
+собственные source/state/runtime и no controller. Command-specific input
+восстанавливается в finally, positive journal не получает v19 decision.
+Отказ v19 проходит ПЕРЕД positive runtime reservation; затем source-A validation
+worker собирается/проверяется для постоянного runtime-test-204.
+
+Refactoring в `lib/test-two-generations-profile.ps1` экспортирует47 новых файлов:
+scoped stages/intent/sent, previous retirement, queue output,3 scoped barriers,
+compiler bytes, sentinel/counters, raw runtime retirement и archive plan/completion.
+Старые generic exports добавляют first barriers/K0 stderr; отдельная command
+копирует completed support refusal proof. Missing required export делает report
+failed, а partial evidence сохраняется. Нет private control/token copies, новых
+process grants или cleanup чужих процессов. Parent directory/reparse guards и
+create-only copies сохраняют предыдущие результаты.
+
+Новые entry scripts:
+
+- `run-update-two-generations-main-native.py` — explicit Main33, три verified ZIP,
+  отдельный controller1144/instance, один saved fenced request; timeout7200000ms.
+- `verify-update-two-generations-main-native.py` — только readonly. Bind source
+  archives/profile/task/ready bytes twice;95 graph audits; обе real Debian sessions
+  и resident observations; raw archive plan/retirement/completion hashes и entries.
+
+Main33 native observation5400s и task budget2h охватывают две полные сборки и
+separate refusal. Это не продление actual capture3s/startup10s/activation240s.
+Перед новым startup по-прежнему нужен actual preflight, unknown owned attempt
+не перезапускается. Старые Main25–32 CLI/defaults/budgets не изменены.
+
+### Review исправил неверные feature/build expectations
+
+`cargo tree --workspace --features winbridge-worker/bundled-sqlite,winbridge-worker/update-validation -e features -i winbridge-update`
+подтвердил feature unification: explicit native build включает update-validation
+и в updater candidate C. Прежнее ожидание Standard C было ошибочным. Native
+support helper и независимый pipeline reader теперь требуют Validation C и все8
+реальных blockers: ValidationExecutor, ValidationBuild и6 missing/driver pairs.
+Ни один production flag не подменяется. Separate negative case использует обычный
+build adapter без ValidationWorkerBootstrap, его candidate/executor Standard и
+6 missing/driver blockers сохраняются. Production contracts остаются None.
+Evidence: `.winbridge/review-2026-10-31/main33-bootstrap-feature-tree.txt`.
+
+Вторая ошибка ожиданий: native harness source A не является coordinator второго
+цикла. B updater копируется из actual первого candidate build и сам пишет native
+barrier markers. Их build должен быть B, не A и не C. Reader получает explicit
+executor source для каждой generation; synthetic builder создаёт эти markers
+до их hash verification. Regression согласованно меняет все3 marker copies на A
+и требует отказ. Это data-only исправления; installed worker не менялся.
+
+### Проверки source wiring
+
+-82 Python methods/17 suites passed (`main33-wiring-python.log`); после последнего
+  marker correction повторно прошли9 full-proof methods
+  (`main33-wiring-final-proof.log`). Exact boundary method names, repeated/missing
+  commands, archive completion/entries и оба resident controller sessions покрыты.
+-8 portable Rust fixture/context/support tests passed (`main33-wiring-portable.log`).
+  MSVC native selector/helper Clippy -D warnings passed36.66s
+  (`main33-selector-msvc.log`). Formatting/diff/scaffold проверяются перед commit.
+-Readonly actual Main32 reread83 files/32+10 audits прошёл, прежние report/proof
+  SHA; `main33-wiring-main32-reread.json`. Его Windows workflow не повторялся.
+-Windows metadata-only PS gate: latest task49fa0156-044b-42b1-8560-8a0aa7f820e1
+  succeeded0,19 checks и47 export mappings.4 source files pinned/read twice,
+  proofSHA5c1504d85ffc5e9640b3d5d83b484a0ab2dbf67a9ac7560e7abe636e638481b0.
+  Shared validation-scripts/main33-metadata-20261102T133231Z-1568f861;
+  local `main33-metadata-audit.json`. Тест создал только synthetic ZIP/JSON/files;
+  application processes/desktop/network fixtures/runtime effects отсутствуют.
+  Earlier attempt5ac9972a failed из-за пропущенной скобки тестового сценария до
+  fixture creation; исправлен, terminal/evidence сохранены. Затем c94cb535 passed,
+  после parent directory guards повторён latest successful metadata gate.
+
+Debian available до сборок11,742,695,424bytes (>6GiB); очистка не требовалась.
+Primary controller4326/1143 и installed source48/genfa49/idle0/errors=null прежние;
+Windows test directories сохранены, runtime-test-204 пока не использован заново.
+Worker оставить запущенным, desktop можно держать закрытым; UI окон не было.
+
+Следом: freeze чистые A/B/C (B/C docs-only, Rust/UI идентичны), publish3 source ZIP,
+fresh Windows storage/slot/cache lease/previous retirement preflight, один actual
+Main33. Это всё ещё НЕ доказанные два updater workflow на Windows. U2 faults/U3/
+U4/public installed self-update не готовы; source readiness не закрывает эти этапы.

@@ -112,6 +112,12 @@ struct SecondTarget {
     source: UpdateSourcePin,
     archive: PathBuf,
 }
+/// Chosen by the exact test entry, never inferred from untrusted gate JSON.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum NativeGenerationMode {
+    Single,
+    Two,
+}
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
 enum PreparationFault {
@@ -1540,7 +1546,9 @@ fn case(
             "serve".into(),
         ],
         working_directory: root.to_string_lossy().into(),
-        timeout_ms: if input.controller_url.is_some() {
+        timeout_ms: if input.second_target.is_some() {
+            5400000
+        } else if input.controller_url.is_some() {
             1800000
         } else {
             900000
@@ -1572,7 +1580,9 @@ fn case(
     child.resume().unwrap();
     let main_started = Instant::now();
     let until = main_started
-        + Duration::from_secs(if input.controller_url.is_some() {
+        + Duration::from_secs(if input.second_target.is_some() {
+            5400
+        } else if input.controller_url.is_some() {
             1800
         } else {
             900
@@ -2671,6 +2681,26 @@ fn actual_active_worker_bootstraps_next_coordinator() {
         path,
     );
 }
+#[test]
+#[ignore = "Explicit Main33 two isolated native generations plus separate v19 refusal; no installed update"]
+fn actual_active_worker_completes_two_isolated_native_update_generations() {
+    assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 25);
+    assert_eq!(winbridge_worker::store::JOURNAL_SCHEMA_VERSION, 19);
+    let path = PathBuf::from(
+        std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit Main33 input"),
+    );
+    run_gate_selected(
+        [true, false, true, true, true, true, true],
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        path,
+        NativeGenerationMode::Two,
+    );
+}
 #[allow(clippy::too_many_arguments)]
 fn run_gate_inner_with_finalization(
     requested: [bool; 7],
@@ -2682,10 +2712,61 @@ fn run_gate_inner_with_finalization(
     finalization_requested: bool,
     path: PathBuf,
 ) {
+    run_gate_selected(
+        requested,
+        service_requested,
+        controller_requested,
+        lifetime_requested,
+        ready_loss_requested,
+        resident_requested,
+        finalization_requested,
+        path,
+        NativeGenerationMode::Single,
+    );
+}
+#[allow(clippy::too_many_arguments)]
+fn run_gate_selected(
+    requested: [bool; 7],
+    service_requested: bool,
+    controller_requested: bool,
+    lifetime_requested: bool,
+    ready_loss_requested: bool,
+    resident_requested: bool,
+    finalization_requested: bool,
+    path: PathBuf,
+    mode: NativeGenerationMode,
+) {
     let [replacement_requested, faults_requested, activation_requested, files_requested, process_requested, state_requested, writer_requested] =
         requested;
     let input: GateInput = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
-    assert!(input.second_target.is_none(), "Main33 native admission remains closed until its selector, queue/sentinel/retirement checks and independent reader are implemented");
+    assert_eq!(
+        input.second_target.is_some(),
+        mode == NativeGenerationMode::Two,
+        "Only the exact Main33 selector may consume a third source; legacy selectors reject it"
+    );
+    if mode == NativeGenerationMode::Two {
+        assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
+        assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
+        let next = input.second_target.as_ref().unwrap();
+        assert_ne!(next.source.source_commit, input.target.source_commit);
+        assert_ne!(next.source.manifest_sha256, input.target.manifest_sha256);
+        assert_ne!(
+            Some(&next.source.source_commit),
+            winbridge_protocol::build_identity().source_commit.as_ref()
+        );
+        for (archive, pin) in [
+            (&input.archive, &input.target),
+            (&next.archive, &next.source),
+        ] {
+            let checked = winbridge_update::archive::verify_archive(
+                archive,
+                &pin.archive_sha256,
+                &pin.manifest_sha256,
+            )
+            .unwrap();
+            assert_eq!(checked.source.source_commit, pin.source_commit);
+        }
+    }
     assert_eq!(input.activation_service, service_requested);
     assert_eq!(input.activation_controller, controller_requested);
     assert_eq!(input.activation_lifetime, lifetime_requested);
@@ -2840,6 +2921,9 @@ fn run_gate_inner_with_finalization(
             }
         }
     }
-    let proof = json!({"schemaVersion":1,"kind":if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    if let Some(next) = &input.second_target {
+        proof["secondTarget"] = json!(next.source);
+    }
     write(&input.root.join("proof.json"), &proof);
 }

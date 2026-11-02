@@ -105,10 +105,11 @@ Windows worker **0.1.1 выпущен**: снижена нагрузка CPU в 
 Source worker19/updater25. Finalization/release/Active и продолжение исходного keeper
 после закрытия SQLite writer подтверждены на Windows. Keeper сохраняет тот же
 child/Job/readers; новый owner действительно получает OS-lock при живом worker.
-Trusted Rust driver следующего bootstrap соединён с Active scope, registration и
-original Start/Observe/Spawned/owner release/Ready/Handoff API; проверены Linux tests
-и Windows compilation. Сам новый client handshake на Windows, managed build/trigger
-в Active coordinator, два полных updater workflow и future-SDK bridge ещё впереди.
+Main32 подтвердил actual следующий bootstrap/Ready/Handoff и explicit Stop на
+Windows. [Main33](docs/plans/worker-self-update/two-generations-native-plan-2026-11-01.md)
+соединяет два изолированных цикла через native v13 с отдельным production-v19
+refusal; source wiring/readers проверены, metadata-only Windows gate пройден.
+Сам полный Main33 и future-SDK bridge ещё впереди.
 U2–U4 не завершены.
 Public install выключен; самообновление целиком ещё не готово.
 Installed worker0.2.0/source48c834c и оба controller0.2.0 работают на1143;

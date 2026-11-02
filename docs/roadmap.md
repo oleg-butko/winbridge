@@ -33,8 +33,11 @@ support actor на отдельном journal/runtime без сети. Pipeline/
 audits/38 separate-refusal audits passed.55 Python methods passed. Queue output
 читается до cutover и после W2; original retirement checkpoint
 снимается до W2 через retained pins. Saved actual Main32 reread83/32+10 unchanged.
-Explicit selector/PS/runner и actual Main33 pending;
-overall native admission CLOSED, отдельные components не означают full gate pass.
+Explicit selector/PS/three-archive runner/readonly wrapper соединены source-only;
+82 Python methods/8 portable Rust/MSVC passed. Windows metadata-only gate19 checks
+и47 export mappings passed; actual two-cycle Main33 pending. Review corrected
+candidate ValidationBuild from Cargo feature unification и actual source B native
+markers во втором цикле. Production contracts/public install по-прежнему off.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

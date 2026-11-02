@@ -31,6 +31,9 @@ param(
   [switch]$ActivationFinalizationGate,
   [switch]$KeeperRetirementGate,
   [switch]$NextBootstrapGate,
+  [switch]$TwoGenerationsGate,
+  [string]$SecondTargetArchivePath,
+  [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
   [string]$Worker17Reference,
   [string]$FixtureInstanceId,
@@ -43,6 +46,9 @@ param(
   [string]$PreviousUpdaterSha256
 )
 $ErrorActionPreference='Stop'
+if($TwoGenerationsGate){if($NextBootstrapGate){throw 'Select Main33 explicitly'};$NextBootstrapGate=$true}
+if(-not $TwoGenerationsGate -and ($SecondTargetArchivePath -or $SecondTargetArchiveSha256)){throw 'Third source requires explicit Main33 mode'}
+if($TwoGenerationsGate -and (-not $SecondTargetArchivePath -or -not $SecondTargetArchiveSha256)){throw 'Main33 requires both third ZIP path and SHA256'}
 if($NextBootstrapGate){if($KeeperRetirementGate){throw 'Select Main32 explicitly'};$KeeperRetirementGate=$true}
 if($KeeperRetirementGate){if($ActivationFinalizationGate){throw 'Select Main31 explicitly'};$ActivationFinalizationGate=$true}
 if($ActivationFinalizationGate){if($ResidentConnectionGate -or $ActivationLifetimeReadyLossGate -or $ActivationLifetimeGate -or $ActivationControllerGate -or $ActivationServiceGate){throw 'Select Main30 explicitly'};$ResidentConnectionGate=$true}
@@ -70,6 +76,7 @@ Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
+if($TwoGenerationsGate){. (Join-Path $PSScriptRoot 'lib/test-two-generations-profile.ps1')}
 if($ActivationServiceGate){. (Join-Path $PSScriptRoot 'lib/test-activation-archive.ps1')}
 foreach($path in @($SourceDirectory,$ValidationCacheDirectory,$ReportDirectory)){Assert-SessionDirectory $path}
 foreach($sha in @($SourceArchiveSha256,$TargetArchiveSha256)){if($sha -cnotmatch '^[0-9a-f]{64}$'){throw 'Exact source archive SHA required'}}
@@ -104,6 +111,10 @@ try {
   $targetManifest=[Text.Encoding]::UTF8.GetString($bytes) | ConvertFrom-Json
   if($targetManifest.dirty -or -not $targetManifest.includesBuiltUi -or $targetManifest.sourceCommit -ceq $manifest.sourceCommit){throw 'Distinct clean target generation with built UI required'}
   $pin=@{archiveName=[IO.Path]::GetFileName($TargetArchivePath);archiveSha256=$TargetArchiveSha256;manifestSha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant();sourceCommit=$targetManifest.sourceCommit}
+  if($TwoGenerationsGate){
+    $secondPin=Get-Main33SecondSourcePin -ArchivePath $SecondTargetArchivePath -ArchiveSha256 $SecondTargetArchiveSha256 -ProducerCommit $manifest.sourceCommit -BaselinePin $pin
+    $report.secondTarget=$secondPin;$report.productionAdmissionPassed=$false;$report.productionRefusalChecked=$false
+  }
   if($ActivationControllerGate){
     # Distinct profiles Main26=19/21 and Main27=19/22, never inferred from proof.
     $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
@@ -205,6 +216,14 @@ try {
     if($ActivationFinalizationGate){$shutdownArguments.activationFinalization=$true;$report.kind='activation_finalization_main_native_gate'}
     if($KeeperRetirementGate){$shutdownArguments.keeperRetirement=$true;$report.kind='activation_keeper_main_native_gate'}
     if($NextBootstrapGate){$shutdownArguments.nextBootstrap=$true;$report.kind='activation_bootstrap_main_native_gate'}
+    if($TwoGenerationsGate){
+      $shutdownArguments.secondTarget=@{source=$secondPin;archive=[IO.Path]::GetFullPath($SecondTargetArchivePath)}
+      $report.kind='activation_two_generations_main_native_gate'
+      $refusalRoot=Join-Path (Split-Path $source -Parent) 'support-main-cases'
+      New-Item -ItemType Directory -Path $refusalRoot|Out-Null
+      $refusalInput=Join-Path (Split-Path $source -Parent) 'main33-production-refusal-input.json'
+      Write-NewJson $refusalInput @{root=$refusalRoot;target=$secondPin;archive=[IO.Path]::GetFullPath($SecondTargetArchivePath);oldImages=(Join-Path $oldStage 'payload');powershell=$pwsh;validationCache=$cache;candidateSupport=$true;compatibleDrain=$true}
+    }
     if(-not $ActivationServiceGate){Write-NewJson $shutdownInput $shutdownArguments}
     $env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$shutdownInput
     $mainTest=if($RuntimeReplacementFaults){'actual_main_preserves_replacement_faults_without_retry'}elseif($RuntimeReplacementGate){'actual_main_and_supervisor_replace_runtime_without_activation'}else{'actual_main_and_supervisor_confirm_exact_shutdown_without_runtime_replacement'}
@@ -221,6 +240,7 @@ try {
     if($ActivationFinalizationGate){$mainTest='actual_main_finalizes_same_worker_after_lost_v8_reply_without_replay'}
     if($KeeperRetirementGate){$mainTest='actual_main_retires_coordinator_without_losing_worker_job_or_readers'}
     if($NextBootstrapGate){$mainTest='actual_active_worker_bootstraps_next_coordinator'}
+    if($TwoGenerationsGate){$mainTest='actual_active_worker_completes_two_isolated_native_update_generations'}
     # The Main fixture copies its supervisor from validationUpdater. Building a
     # validation test harness alone does not enable diagnostics in that process.
     $supervisorFeatures=if($ActivationFilesGate){'bundled-sqlite,update-validation'}else{'bundled-sqlite'}
@@ -229,6 +249,12 @@ try {
       @{name='shutdown-old-real-set';executable=$pwsh;arguments=@('-NoProfile','-NonInteractive','-File',(Join-Path $source 'scripts/build-windows-update.ps1'),'-SourceDirectory',$source,'-ManifestSha256',(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant(),'-StagingDirectory',$oldStage,'-VerifierExecutable',(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-update.exe'),'-ValidationCacheDirectory',$cache)},
       @{name='shutdown-main-pipeline';arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact',$mainTest,'--ignored','--test-threads=1','--nocapture')}
     )
+    if($TwoGenerationsGate){
+      $commands=@($commands | Where-Object {$_.name -cne 'shutdown-main-pipeline'})+@(
+        @{name='main33-production-refusal';shutdownInput=$refusalInput;minimum=1;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact','candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects','--ignored','--test-threads=1','--nocapture')},
+        @($commands | Where-Object {$_.name -ceq 'shutdown-main-pipeline'})[0]
+      )
+    }
     if($ActivationServiceGate){
       # Freeze the initial validation image AFTER ordinary old-role builds and
       # BEFORE creating config/manifest/journal. Cargo test uses exactly this binary.
@@ -387,6 +413,14 @@ try {
       @{name='startup-coherent-snapshot';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::coherent_startup_snapshot_','--locked','--offline','--','--test-threads=1','--nocapture')}
     )+$commands
   }
+  if($TwoGenerationsGate){
+    $report.migrationScope='Main33 two isolated native-v13 cycles; separate production-v19 refusal; no public installation'
+    $commands=@(
+      @{name='main33-isolated-support-profile';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_native_support','--locked','--offline','--','--test-threads=1','--nocapture')},
+      @{name='main33-generation-binding';minimum=4;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_fixture_context','--locked','--offline','--','--test-threads=1','--nocapture')},
+      @{name='main33-process-queue';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','fixture_gate','--locked','--offline','--','--test-threads=1','--nocapture')}
+    )+$commands
+  }
   $commands=@($commands | Where-Object {$_.name -ceq 'health-supervisor-build'})+@($commands | Where-Object {$_.name -ceq 'activation-process-fixture-build'})+@($commands | Where-Object {$_.name -cne 'health-supervisor-build' -and $_.name -cne 'activation-process-fixture-build'})
   if($RuntimePreparationFaults -or $RuntimeReplacementFaults){
     $commands[0].arguments=@('build','-p','winbridge-update','--features','bundled-sqlite,update-validation','--locked','--offline')
@@ -397,8 +431,12 @@ try {
     $commandTimer=[Diagnostics.Stopwatch]::StartNew()
     Write-Output "Health native gate: $($command.name); started $($commandStarted.ToString('o')); installed runtime remains active"
     $executable=if($command.ContainsKey('executable')){$command.executable}else{'cargo.exe'}
-    & $executable @arguments 2>&1 | Tee-Object -FilePath (Join-Path $ReportDirectory $log)
-    $code=$LASTEXITCODE
+    $priorCommandShutdownInput=$env:WINBRIDGE_SHUTDOWN_GATE_INPUT
+    try {
+      if($command.ContainsKey('shutdownInput')){$env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$command.shutdownInput}
+      & $executable @arguments 2>&1 | Tee-Object -FilePath (Join-Path $ReportDirectory $log)
+      $code=$LASTEXITCODE
+    }finally{$env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$priorCommandShutdownInput}
     $commandTimer.Stop()
     $text=Get-Content -LiteralPath (Join-Path $ReportDirectory $log) -Raw
     $cargoBuildMs=0.0;$testExecutionMs=0.0
@@ -419,6 +457,10 @@ try {
       }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}
     }
     if($code -ne 0){throw "Health native command failed: $($command.name); see $log"}
+    if($TwoGenerationsGate -and $command.name -ceq 'main33-production-refusal'){
+      Copy-Main33PublicEvidence -Path (Join-Path $refusalRoot 'proof.json') -ReportDirectory $ReportDirectory -Name 'main33-production-refusal-proof.json'
+      $report.productionRefusalChecked=$true
+    }
     if($command.ContainsKey('minimum')){
       $counts=[regex]::Matches((Get-Content -LiteralPath (Join-Path $ReportDirectory $log) -Raw),'test result: ok\. ([0-9]+) passed; 0 failed;')
       $selected=0;foreach($count in $counts){$selected+=[int]$count.Groups[1].Value}
@@ -471,6 +513,7 @@ try {
   if($ActivationFinalizationGate){$expectedKind='activation_finalization_main_native_proof'}
   if($KeeperRetirementGate){$expectedKind='activation_keeper_main_native_proof'}
   if($NextBootstrapGate){$expectedKind='activation_bootstrap_main_native_proof'}
+  if($TwoGenerationsGate){$expectedKind='activation_two_generations_main_native_proof'}
   $expectedCases=if($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
   $expectedRuntimeApplied=if($RuntimeReplacementFaults){$null}else{[bool]$RuntimeReplacementGate}
   if($proof.kind -cne $expectedKind -or $proof.passed -ne $true -or $proof.runtimeApplied -ne $expectedRuntimeApplied -or $proof.windowsOpened -ne $false -or $proof.cases.Count -ne $expectedCases){throw 'Actual health actor proof incomplete'}
@@ -513,6 +556,7 @@ try {
               $index++
             }
           }
+          if($TwoGenerationsGate){Export-Main33PublicEvidence -CaseDirectory $caseDirectory -DiagnosticRuntime $diagnosticRuntime -ReportDirectory $ReportDirectory}
         }
       }
     }
@@ -523,7 +567,10 @@ try {
       if(Test-Path -LiteralPath $path -PathType Leaf){[IO.File]::Copy($path,(Join-Path $ReportDirectory ('migration-'+$name)),$false)}
     }
   }
-  } catch {Write-Output ('Optional case diagnostic export failed: '+$_.Exception.Message)}
+  } catch {
+    if($TwoGenerationsGate){$report.passed=$false;$report.error=([string]$report.error+'; Required Main33 export failed: '+$_.Exception.Message)}
+    Write-Output ('Case diagnostic export failed: '+$_.Exception.Message)
+  }
   $report.storage.availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace
   if($activationReservation){Close-TestWorkerActivationRuntime $activationReservation}
   if($lease){$lease.Dispose()}

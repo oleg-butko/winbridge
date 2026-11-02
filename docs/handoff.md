@@ -17,7 +17,7 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 оставить, desktop можно держать закрытым/окон не было. Следом Main33 по плану
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
-**CURRENT Main33: source-only integration; native admission CLOSED.**
+**CURRENT Main33: source wiring complete; full Windows gate NOT RUN.**
 **2026-11-02 пользователь выбрал вариант1.** Main33 остаётся изолированным
 native v13; production v19 остаётся закрыт и проверяется ОТДЕЛЬНЫМ существующим
 candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects.
@@ -25,8 +25,9 @@ candidate_support::actual_main_blocks_incompatible_production_drain_before_worke
 намеренно запрещает такой fallback. Positive main journal не создаёт v19 decision;
 negative case имеет отдельный support-main-cases/source/state/runtime, без сети.
 Source-only positive pipeline переведён на v13, support blockers сохраняются и
-проверяются data-only helper. Общий Main33 admission пока CLOSED до full reader/
-selector/PS/runner/exports. Ни production policy, ни declared contracts не ослаблены.
+проверяются data-only helper. Exact Main33 selector/PS/runner/exports теперь
+соединены с full reader. Legacy selectors отвергают third target до setup.
+Это source readiness, НЕ actual two-cycle pass. Production policy/contracts прежние.
 [Реализация, доказательства и оставшаяся работа](plans/worker-self-update/two-generations-native-plan-2026-11-01.md).
 Source19/25; план A→B→C. Source A собирает native fixture/coordinator helpers,
 W1 выполняет baseline B, B coordinator запрашивает C и должен создать W2/K1.
@@ -58,13 +59,9 @@ cleanup, затем exact own cleanup. Native cleanup требует outputIncom
  Это отдельные компоненты, они возвращают fullMain33=false.
 
 Следующие обязательные шаги:
-1. Explicit Main33 selected-mode/test selector, PS switch/third ZIP pin,
- exports ОБОИХ поколений и всех required traces, runner с отдельным outer
- observation budget для двух циклов. Current native entry отвергает secondTarget
- ДО setup; не открывать его до готовности reader/admission.
-2. Export None-main33-queue-runs.log и10 обязательных sentinel/retirement traces
- по списку в плане. Source/request/marker/ready bindings проверять независимо.
-3. Fresh storage/slot/cache lease/previous actual retirement preflight, один
+1. Freeze clean source A и distinct docs-only B/C, export3 ZIP с built UI,
+ independently verify identical Rust/UI/SDK payloads и all source/archive pins.
+2. Fresh storage/slot/cache lease/previous actual retirement preflight, один
  full Windows run в runtime-test-204/actual.203:1144, original startup budgets.
  Native source-only queue/sentinel/two-workflow ещё НЕ исполнялись на Windows.
 
@@ -86,12 +83,31 @@ duplicate/private fields перед обоими native barrier readers. Ста�
 test fixture исправлен: Active и Keeper tasks теперь имеют разные Task ID,
 как actual native producer. Constructors допускают explicit synthetic generation
 inputs; actual reader никогда не импортирует update-native-test-fixtures.py.
-Selector/PS/runner ещё не готовы, overall admission CLOSED. Нет actual Main33.
-55 Python methods passed в12 suites, main33-full-reader-python.log;
+Selector/PS/runner готовы source-only; ниже wiring checkpoint. Нет actual Main33.
+55 Python methods прошли до wiring, main33-full-reader-python.log;
 MSVC native Clippy update-validation passed38.96s; bundled-sqlite cross invocation
 на Debian не поддерживается без lib.exe, это не Windows test failure.
 Actual saved Main32 reread83 files/32+10 audits прошёл с прежними SHA;
-нового Windows исполнения нет. Подробные logs/exports/next steps — в плане.
+Actual Main33 workflow на Windows ещё не запускался. Подробности — в плане.
+
+**Wiring checkpoint2026-11-02:** новый exact Rust selector выбирает enum Two;
+Single остаётся default старых entries и отвергает third target. Native outer
+observation5400s/task7200000ms; original3s/10s/240s НЕ продлены. Source A/B/C SDK19/25
+проверяется до build/effects. Separate support refusal использует собственный
+input/state/runtime, затем positive pipeline не получает ни одного v19 decision.
+Экспортированы scoped traces/outputs, raw retirement/archive plan/completion;
+readonly wrapper связывает их SHA и обе actual Debian sessions.
+Review исправил2 ошибки прежних ожиданий: workspace feature unification делает
+candidate C Validation (а не Standard), blockers теперь ВСЕ8: ValidationExecutor,
+ValidationBuild и6 missing/driver. Separate production case остаётся Standard/6.
+Second native barrier markers созданы actual B coordinator: они должны иметь
+source B, хотя harness всё ещё A. Reader/fixtures проверяют это отдельно.
+82 Python methods/17 suites passed, финальная marker regression9 methods прошла
+после этого;8 portable Rust и MSVC native/helper Clippy passed36.66s; legacy actual
+Main32 reread83/32+10 сохранил прежние SHA. Main33 metadata PS gate на Windows
+49fa0156 succeeded0:19 checks,4 source files twice, proof5c1504d8…;47 export mappings
+и refusals проверены без application processes/runtime effects. Installed
+source48/genfa49/idle0 unchanged. Это НЕ actual Main33 workflow.
 
 Новый installed worker не нужен. Последний passive Info после reader tests:
 source48c834c/genfa49/context unchanged/idle0/errors=null; primary4326/1143 жив.

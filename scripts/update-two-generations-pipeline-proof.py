@@ -126,7 +126,7 @@ def verify(second, previous_binding, previous_image_sha256, baseline, target, re
     need(health['phase'] == 'verified' and health['cleanupVerified'] is True, 'Candidate health incomplete')
     support = second['support']['candidateSupport']; report = support['report']; assessment = support['assessment']
     descriptor = report['descriptor']; process = report['process']
-    need(support['phase'] == 'checked' and support['cleanupVerified'] is True and report['buildFlavor'] == 'standard'
+    need(support['phase'] == 'checked' and support['cleanupVerified'] is True and report['buildFlavor'] == 'validation'
          and f.integer(report['schemaVersion'], 1) and f.integer(report['queryContract'], 1)
          and report['kind'] == 'winbridge_updater_runtime_support' and f.integer(report['updaterJournalSchema'], 25)
          and f.integer(descriptor['schemaVersion'], 1) and f.integer(descriptor['queryContract'], 1)
@@ -141,7 +141,7 @@ def verify(second, previous_binding, previous_image_sha256, baseline, target, re
          and type(process['hostId']) is str and bool(process['hostId'].strip()) and len(process['hostId']) <= 128
          and type(process['birth']) is str and re.fullmatch(r'[1-9][0-9]*', process['birth']) is not None
          and int(process['birth']) <= 2**64-1, 'Support did not query the exact C')
-    blockers = [dict(kind='validation_executor')]+[dict(kind=kind,contract=contract)
+    blockers = [dict(kind='validation_executor'),dict(kind='validation_build')]+[dict(kind=kind,contract=contract)
         for contract in ('activation','controller_confirmation','desktop_update') for kind in ('missing_contract','driver_not_implemented')]
     need(same(assessment, dict(schemaVersion=1,policy='same_schema_install_v1',expectedUpdaterJournalSchema=25,blockers=blockers))
          and same([report[k] for k in ('finalStateBackupContract','runtimePreparationContract','runtimeReplacementContract','activationContract','controllerConfirmationContract','desktopUpdateContract')],

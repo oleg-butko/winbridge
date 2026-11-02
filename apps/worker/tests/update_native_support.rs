@@ -32,7 +32,7 @@ fn fixture() -> (
             session_id: 1,
         },
         updater_journal_schema: 25,
-        build_flavor: UpdaterBuildFlavor::Standard,
+        build_flavor: UpdaterBuildFlavor::Validation,
         final_state_backup_contract: Some(15),
         runtime_preparation_contract: Some(16),
         runtime_replacement_contract: Some(17),
@@ -50,7 +50,10 @@ fn fixture() -> (
 fn isolated_report_keeps_all_production_blockers_without_a_permit() {
     let (report, assessment, source) = fixture();
     native_support::require_isolated_report(&report, &assessment, &source, 25).unwrap();
-    assert_eq!(assessment.blockers.len(), 7);
+    assert_eq!(assessment.blockers.len(), 8);
+    assert!(assessment
+        .blockers
+        .contains(&UpdaterCompatibilityBlocker::ValidationBuild {}));
     for contract in [
         UpdaterExecutionContract::Activation,
         UpdaterExecutionContract::ControllerConfirmation,
@@ -73,7 +76,7 @@ fn isolated_report_rejects_wrong_source_schema_flavor_and_fabricated_readiness()
             1 => source.source_commit = "e".repeat(40),
             2 => source.manifest_sha256 = "f".repeat(64),
             3 => report.updater_journal_schema = 24,
-            4 => report.build_flavor = UpdaterBuildFlavor::Validation,
+            4 => report.build_flavor = UpdaterBuildFlavor::Standard,
             5 => report.descriptor.target_os = "linux".into(),
             6 => report.process.birth = "01".into(),
             7 => report.activation_contract = Some(21),

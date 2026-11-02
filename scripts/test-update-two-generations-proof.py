@@ -17,6 +17,47 @@ fixtures = load('main33_fixture', 'update-native-test-fixtures.py')
 
 
 class Admission(unittest.TestCase):
+    def test_archive_plan_binds_the_actual_retirement_bytes_and_completion(self):
+        values = fixtures.two_generations(); files = dict(values[5]); retirement = values[6]
+        files['main33-runtime-retirement.json'] = fixtures.encoded(retirement)
+        names = ['winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
+            'winbridge-worker.local.json','winbridge-update.local.json','winbridge-installed-set.json','update','update-state','winbridge-activation-runtime.json']
+        plan = dict(schemaVersion=1,kind='winbridge_test_runtime_archive',binding=values[4],markerSha256=values[7],
+            archiveDirectory=r'K:\fixture\archive',runtimeIdentity='1:2:3',entries=[dict(name=n) for n in names],
+            retirementProofSha256=p.f.hashlib.sha256(files['main33-runtime-retirement.json']).hexdigest())
+        files['main33-runtime-archive-plan.json'] = fixtures.encoded(plan)
+        digest = p.f.hashlib.sha256(files['main33-runtime-archive-plan.json']).hexdigest()
+        report = dict(runtimeArchive=dict(directory=plan['archiveDirectory'],planSha256=digest,entries=10),
+                      activationReservation=values[4],activationMarkerSha256=values[7])
+        complete = dict(schemaVersion=1,passed=True,oldPathsNotRewritten=True,planSha256=digest,entries=10)
+        files['main33-runtime-archive-complete.json'] = fixtures.encoded(complete)
+        self.assertEqual(p.verify_archive(report,files),retirement)
+        for key,value in (('passed',False),('entries',True),('planSha256','0'*64),('oldPathsNotRewritten',False)):
+            bad = dict(files,**{'main33-runtime-archive-complete.json':fixtures.encoded(dict(complete,**{key:value}))})
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                p.verify_archive(report,bad)
+        for key,value in (('binding',{}),('retirementProofSha256','0'*64),('entries',plan['entries'][:-1]),('runtimeIdentity','unknown')):
+            changed = dict(plan,**{key:value}); bad = dict(files,**{'main33-runtime-archive-plan.json':fixtures.encoded(changed)})
+            sha = p.f.hashlib.sha256(bad['main33-runtime-archive-plan.json']).hexdigest()
+            claimed = copy.deepcopy(report); claimed['runtimeArchive']['planSha256'] = sha
+            bad['main33-runtime-archive-complete.json'] = fixtures.encoded(dict(complete,planSha256=sha))
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                p.verify_archive(claimed,bad)
+
+    def test_both_resident_generations_need_real_controller_activity(self):
+        values = fixtures.two_generations(); proof = values[0]; first = proof['cases'][0]
+        rows = []
+        for case in (first,first['secondWorkflow']):
+            for key in ('first','second'):
+                frame = case['activationResident'][key]['activationResident']['observation']['result']['frame']
+                rows.append(dict(event='worker_connected',sessionId=frame['sessionId'],generation=frame['providerGeneration']))
+        p.verify_resident_activity(rows,proof)
+        for generation in {row['generation'] for row in rows}:
+            with self.assertRaises(ValueError):
+                p.verify_resident_activity([row for row in rows if row['generation'] != generation],proof)
+        with self.assertRaisesRegex(ValueError,'must not reuse a controller session'):
+            p.verify(*fixtures.two_generations(reuse_session=True))
+
     def test_entire_coherent_graph_without_mocks_and_all_corruption_audits(self):
         values = list(fixtures.two_generations())
         # Real ready manifests also include optional build diagnostics. An audit
@@ -34,6 +75,17 @@ class Admission(unittest.TestCase):
         values = list(fixtures.two_generations())
         name = 'None-activation-state-before_release.json'
         values[5][name] = b'{"schemaVersion":1,'+values[5][name][1:]
+        with self.assertRaises(ValueError):
+            p.verify(*values)
+        values = list(fixtures.two_generations())
+        scope=values[0]['cases'][0]['secondWorkflow']['root']['updateId']
+        # Rebind all three second-generation marker copies consistently to A.
+        # They belong to the original B process, even though the harness is A.
+        for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
+            path='None-generation-'+scope+'-'+name
+            marker=p.pipeline.read_json(values[5],path)
+            marker['build'].update(sourceCommit=values[1]['sourceCommit'],sourceManifestSha256=values[1]['manifestSha256'])
+            values[5][path]=fixtures.encoded(marker)
         with self.assertRaises(ValueError):
             p.verify(*values)
         values = list(fixtures.two_generations()); second = values[0]['cases'][0]['secondWorkflow']

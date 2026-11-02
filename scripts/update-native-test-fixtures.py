@@ -68,12 +68,13 @@ def bootstrap(first, target, following, process):
 
 
 def source_case(*, target, worker, coordinator, worker_epoch, owner_epoch, update_id, launch_id, owner_id,
-                generation, at_offset=0):
+                generation, at_offset=0, session_id=None):
     case = keeper_fixture.base.base.fixture()
     original = case['activationLifetime']['record']['command']['binding']
     context = original['compatibility']['context']
     mapping = {original['updateId']:update_id, original['launchId']:launch_id, original['updaterOwnerId']:owner_id,
                original['compatibility']['generation']:generation,
+               uid(8):session_id or uid(8),
                'a'*40:target['sourceCommit'], 'b'*64:target['manifestSha256'],
                original['jobName']:'Global\\WinBridge-Activation-'+hashlib.sha256(update_id.encode()).hexdigest()}
     old_worker = original['compatibility']['identity']['process']; old_coordinator = original['keeper']
@@ -250,7 +251,7 @@ def sentinel(first, second, reservation, old_image, files, marker_sha):
         activationJobs=[dict(updateId=previous['updateId'],identity=job1),dict(updateId=following['updateId'],identity=job2)],sentinelRetirement=retired)
 
 
-def two_generations():
+def two_generations(*, reuse_session=False):
     host = 'c'*64
     w1 = dict(processId=42,birth='100',hostId=host,sessionId=1)
     k0 = dict(processId=88,birth='90',hostId=host,sessionId=1)
@@ -285,7 +286,7 @@ def two_generations():
         case_factory=lambda:source_case(target=target,worker=dict(w1,processId=142,birth='200'),coordinator=next_process,
             worker_epoch=3,owner_epoch=boot['report']['supervisor']['ownerEpoch'],update_id=next_id,
             launch_id=boot['report']['supervisor']['spec']['launchId'],owner_id=boot['report']['supervisor']['ownerId'],
-            generation=str(uuid.uuid4()),at_offset=600000))
+            generation=str(uuid.uuid4()),at_offset=600000,session_id=uid(8) if reuse_session else str(uuid.uuid4())))
     second, = b['cases']
     for name, duplicate, key, marker, label in (
         ('activationFinalization','duplicate','main30-active-once','main30-active-count.txt','ACTIVE'),
@@ -303,7 +304,7 @@ def two_generations():
                    for n in ('activationFinalization','activationKeeper')]
     rows.append(dict(taskId=q['queue']['doneBeforeCutover']['taskId'],task=q['queue']['doneBeforeCutover'],
                      output=q['queue']['outputBeforeCutover'],mutationRefused=True))
-    writer_history(second,detach(rows),files,source,scope=next_id)
+    writer_history(second,detach(rows),files,baseline,scope=next_id)
     second.update(workerAuthorityBefore=first['activationWriter']['workerAuthorityAfter'],
         workerAuthorityAfter=second['activationWriter']['workerAuthorityAfter'],oldAuthorityRefused=True,secondUpdaterWorkflowProved=True)
     checkpoint = dict(schemaVersion=1,observedAtMs=second['shutdownView']['observedAtMs']+1,

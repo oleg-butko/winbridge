@@ -15,7 +15,9 @@ pub fn require_isolated_report(
         || report.query_contract != 1
         || report.kind != "winbridge_updater_runtime_support"
         || report.updater_journal_schema != schema
-        || report.build_flavor != UpdaterBuildFlavor::Standard
+        // The isolated workspace build unifies worker/update-validation into
+        // the candidate updater too. Never relabel that image as production.
+        || report.build_flavor != UpdaterBuildFlavor::Validation
         || d.schema_version != 1
         || d.query_contract != 1
         || d.kind != "winbridge_artifact"
@@ -49,6 +51,9 @@ pub fn require_isolated_report(
         || !expected
             .blockers
             .contains(&UpdaterCompatibilityBlocker::ValidationExecutor {})
+        || !expected
+            .blockers
+            .contains(&UpdaterCompatibilityBlocker::ValidationBuild {})
     {
         return Err("Preserve all frozen production blockers for the validation executor".into());
     }

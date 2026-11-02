@@ -24,6 +24,9 @@ PROFILE = 'worker19-updater25'
 KIND = 'activation_two_generations_main_native_proof'
 TEST = 'actual_active_worker_completes_two_isolated_native_update_generations'
 REFUSAL_TEST = 'candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects'
+verify_worker_migration = f.verify_worker_migration
+audit_auxiliary = f.audit_auxiliary
+verify_activity = f.verify_activity
 
 
 def profile_schemas(profile):
@@ -44,6 +47,80 @@ def verify_selection(command, log, selected):
 
 def verify_main_selection(command, log):
     verify_selection(command, log, TEST)
+
+
+def verify_boundaries(commands, files):
+    bootstrap.verify_boundaries(commands, files)
+    verify_two_generation_boundaries(commands,files)
+
+
+BOUNDARIES = (
+    ('main33-isolated-support-profile','update_native_support',(
+        'isolated_report_keeps_all_production_blockers_without_a_permit',
+        'isolated_report_rejects_wrong_source_schema_flavor_and_fabricated_readiness')),
+    ('main33-generation-binding','update_fixture_context',(
+        'private_client_binds_both_origins_to_the_confirmed_generation',
+        'foreign_nonce_launch_and_unconfirmed_metadata_never_create_a_client',
+        'generation_keeps_legacy_outputs_and_separates_later_effects_without_serializing_nonce',
+        'generation_cannot_fall_back_to_another_client_or_turn_update_id_into_a_path')),
+    ('main33-process-queue','fixture_gate',(
+        'gate_refuses_existing_release_started_and_pending_markers_without_overwriting',
+        'gate_finishes_under_user_pause_and_reopen_deduplicates_without_a_second_process')),
+)
+
+
+def verify_two_generation_boundaries(commands,files):
+    for name, selected, required in BOUNDARIES:
+        count = len(required)
+        rows = [c for c in commands if c['name'] == name]
+        need(len(rows) == 1,'Missing/repeated Main33 boundary: '+name)
+        command, = rows
+        need(command['arguments'] == ['test','-p','winbridge-worker','--features','bundled-sqlite,update-validation',
+             '--test',selected,'--locked','--offline','--','--test-threads=1','--nocapture'], 'Wrong Main33 boundary selector: '+name)
+        log = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', files[command['log']].decode('utf-8-sig'))
+        need(len(re.findall(r'^test result:',log,re.M)) == 1
+             and re.search(r'^test result: ok\. '+str(count)+r' passed; 0 failed; 0 ignored;',log,re.M) is not None,
+             'Main33 boundary did not execute: '+name)
+        need(re.findall(r'^running (\d+) tests?\s*$',log,re.M) == [str(count)]
+             and sorted(re.findall(r'^test ([A-Za-z0-9_:]+) \.\.\.',log,re.M)) == sorted(required),
+             'Wrong/repeated Main33 boundary methods: '+name)
+    refusal = [c for c in commands if c['name'] == 'main33-production-refusal']
+    need(len(refusal) == 1,'Missing/repeated disjoint production refusal')
+    verify_selection(refusal[0],files[refusal[0]['log']].decode('utf-8-sig'),REFUSAL_TEST)
+
+
+def verify_resident_activity(rows, proof):
+    first, = proof['cases']
+    for case in (first,first['secondWorkflow']):
+        for key in ('first','second'):
+            observed = case['activationResident'][key]['activationResident']['observation']['result']['frame']
+            need(any(r.get('event') == 'worker_connected' and r.get('sessionId') == observed['sessionId']
+                     and r.get('generation') == observed['providerGeneration'] for r in rows),
+                 'Missing actual Debian connection for one of the two resident generations')
+
+
+def verify_archive(report, files):
+    retirement = pipeline.read_json(files,'main33-runtime-retirement.json')
+    plan = pipeline.read_json(files,'main33-runtime-archive-plan.json')
+    complete = pipeline.read_json(files,'main33-runtime-archive-complete.json')
+    archive = report['runtimeArchive']; reservation = report['activationReservation']
+    required = {'winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
+        'winbridge-worker.local.json','winbridge-update.local.json','winbridge-installed-set.json','winbridge-activation-runtime.json',
+        'update','update-state'}
+    names = [entry['name'] for entry in plan['entries']]
+    need(len(names) == len(set(names)) and required <= set(names) <= required|{'winbridge-desktop.local.json'}
+         and names[-1] == 'winbridge-activation-runtime.json', 'Archive omitted/repeated an original runtime entry')
+    need(f.integer(plan['schemaVersion'],1) and plan['kind'] == 'winbridge_test_runtime_archive'
+         and sentinel.same(plan['binding'],reservation) and plan['markerSha256'] == report['activationMarkerSha256']
+         and f.windows_path(plan['archiveDirectory']) == f.windows_path(archive['directory'])
+         and type(plan['runtimeIdentity']) is str and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+',plan['runtimeIdentity']) is not None
+         and f.hashlib.sha256(files['main33-runtime-archive-plan.json']).hexdigest() == archive['planSha256']
+         and plan['retirementProofSha256'] == f.hashlib.sha256(files['main33-runtime-retirement.json']).hexdigest(),
+         'Archive plan lost original binding/retirement/raw SHA')
+    need(f.integer(complete['schemaVersion'],1) and complete['passed'] is True and complete['oldPathsNotRewritten'] is True
+         and complete['planSha256'] == archive['planSha256'] and f.integer(complete['entries'],len(plan['entries']))
+         and f.integer(archive['entries'],len(plan['entries'])), 'Archive completion/entry count differs')
+    return retirement
 
 
 def verify_production_refusal(proof, source, target, expected_root, positive_ids):
@@ -88,6 +165,8 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     command2 = k.verify(proof, source, second_target, reservation, updater_schema=25, kind=KIND, generation=k.Generation.SECOND)
     need(command1 != command2, 'Two cycles reused a finalization command')
     first, = proof['cases']; second = first['secondWorkflow']
+    sessions = [case['activationController']['record']['state']['receipt']['session']['sessionId'] for case in (first,second)]
+    need(len(set(sessions)) == 2,'Two real worker generations must not reuse a controller session')
     binding = first['activationKeeper']['first']['binding']
     uid = second['activationKeeper']['first']['binding']['updateId']
     bootstrap.verify_creation(first, target, second_target, second['bootstrap'],
@@ -101,11 +180,13 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         reservation['runtimeDirectory'], str(f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'),
         files['None-main33-queue-runs.log'])
     sentinel_result = sentinel.verify(first, second, reservation, marker_sha256, retirement, files)
-    for case, scope in ((first,None),(second,uid)):
+    # The harness is A throughout. The original coordinator of cycle two is
+    # the updater B built by cycle one, so its own native traces must say B.
+    for case, scope, executor_source in ((first,None,source),(second,uid,target)):
         prefix = 'None-' if scope is None else 'None-generation-'+scope+'-'
         for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
             pipeline.read_json(files,prefix+name)  # Reject duplicate/private fields before the legacy factual checker.
-        f.service.verify_native_barriers(files, case['activationWriter'], source, scope=scope)
+        f.service.verify_native_barriers(files, case['activationWriter'], executor_source, scope=scope)
     negative = pipeline.read_json(files, 'main33-production-refusal-proof.json')
     refusal_result = verify_production_refusal(negative, source, second_target,
         f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid})

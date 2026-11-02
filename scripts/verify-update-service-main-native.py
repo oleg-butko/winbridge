@@ -17,7 +17,8 @@ def load(name, path):
     return module
 
 
-def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False):
+def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False):
+    bootstrap = bootstrap or two_generations
     keeper = keeper or bootstrap
     finalization = finalization or keeper
     resident = resident or finalization
@@ -29,8 +30,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     parser.add_argument('--run-info', required=True, type=Path)
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
+    if two_generations:
+        parser.add_argument('--second-target-archive', required=True, type=Path)
     args = parser.parse_args()
-    checks = load('main_gate_checks', 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller else 'update-activation-service-proof.py')))
+    checks = load('main_gate_checks', 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller else 'update-activation-service-proof.py')))
     health = load('service_archive', 'validate-update-health-actor-native.py')
     reader = load('service_reports', 'summarize-update-timings.py')
     observer_names = (
@@ -45,14 +48,24 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         observer_names += ('verify-update-bootstrap-main-native.py', 'update-activation-bootstrap-proof.py',)
     if keeper:
         observer_names += ('verify-update-keeper-main-native.py', 'update-activation-keeper-proof.py',)
+    if two_generations:
+        observer_names += ('verify-update-two-generations-main-native.py','update-two-generations-proof.py',
+            'update-two-generations-pipeline-proof.py','update-two-generations-history-proof.py','update-two-generations-queue-proof.py',
+            'update-two-generations-sentinel-proof.py','update-native-trace-proof.py',
+            'validate-update-support-actor-native.py','validate-update-support-native.py')
     observer_files = {name: hashlib.sha256((ROOT/'scripts'/name).read_bytes()).hexdigest() for name in observer_names}
     local = args.run_info.resolve().parent
     meta = json.loads(args.run_info.read_text())
     source, target = map(health.archive_pin, (args.source_archive, args.target_archive))
+    archive_pins = [(args.source_archive,source),(args.target_archive,target)]
+    if two_generations:
+        second_target = health.archive_pin(args.second_target_archive)
+        archive_pins.append((args.second_target_archive,second_target))
+        checks.need(meta['secondTarget'] == second_target,'Saved third source changed')
     # Expected schemas come from a selected reviewed profile, then independently
     # bind to both verified source archives. Never infer them from the proof.
     expected_worker, expected_updater = checks.profile_schemas(args.profile)
-    for path, pin in ((args.source_archive, source), (args.target_archive, target)):
+    for path, pin in archive_pins:
         with zipfile.ZipFile(path) as archive:
             worker = health.native.worker_schema_from_source(archive.read('winbridge/apps/worker/src/store.rs'))
             updater = health.native.updater_schema_from_source(archive.read('winbridge/apps/update/src/journal.rs'))
@@ -73,10 +86,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     and acceptance['outcome']=='responded' and acceptance['response']['kind']=='task'
                     and acceptance['response']['task']['taskId']==task['taskId']
                     and type(task['exitCode']) is int and task['submission']['projectId']=='snapshot-fixture'
-                    and task['submission']['idempotencyKey']==('native-main32-204-' if bootstrap else 'native-main31-204-' if keeper else 'native-main30-204-' if finalization else 'native-main29-204-' if resident else 'native-main28-204-' if ready_loss else ('native-main27-204-' if lifetime else 'native-main26-204-'))+meta['run'], 'Main26 admission/context/task identity changed')
+                    and task['submission']['idempotencyKey']==('native-main33-204-' if two_generations else 'native-main32-204-' if bootstrap else 'native-main31-204-' if keeper else 'native-main30-204-' if finalization else 'native-main29-204-' if resident else 'native-main28-204-' if ready_loss else ('native-main27-204-' if lifetime else 'native-main26-204-'))+meta['run'], 'Main26 admission/context/task identity changed')
     files = reader.verified_files(Path(meta['reportDirectory']))
     report = json.loads(files['report.json'].decode('utf-8-sig'))
-    checks.need(report['kind'] == ('activation_bootstrap_main_native_gate' if bootstrap else 'activation_keeper_main_native_gate' if keeper else 'activation_finalization_main_native_gate' if finalization else 'activation_resident_main_native_gate' if resident else 'activation_lifetime_ready_loss_main_native_gate' if ready_loss else ('activation_lifetime_main_native_gate' if lifetime else ('activation_controller_main_native_gate' if controller else 'activation_service_main_native_gate'))) and report['passed'] is True
+    checks.need(report['kind'] == ('activation_two_generations_main_native_gate' if two_generations else 'activation_bootstrap_main_native_gate' if bootstrap else 'activation_keeper_main_native_gate' if keeper else 'activation_finalization_main_native_gate' if finalization else 'activation_resident_main_native_gate' if resident else 'activation_lifetime_ready_loss_main_native_gate' if ready_loss else ('activation_lifetime_main_native_gate' if lifetime else ('activation_controller_main_native_gate' if controller else 'activation_service_main_native_gate'))) and report['passed'] is True
                 and report['error'] is None and report['sourceCommit'] == source['sourceCommit']
                 and report['sourceArchiveSha256'] == source['archiveSha256'] and report['target'] == target
                 and report['installedRuntimeApplied'] is False and report['windowsOpened'] is False
@@ -97,8 +110,16 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     checks.verify_main_selection(main_command, log)
     if ready_loss:
         checks.verify_boundaries(commands, files)
-    proof = json.loads(files['candidate-health-actor-proof.json'].decode('utf-8-sig'))
-    result = checks.audit(proof, source, target, report['activationReservation'], profile=args.profile)
+    proof = checks.pipeline.read_json(files,'candidate-health-actor-proof.json') if two_generations else json.loads(files['candidate-health-actor-proof.json'].decode('utf-8-sig'))
+    if two_generations:
+        checks.need(report['secondTarget'] == second_target and report['productionAdmissionPassed'] is False
+                    and report['productionRefusalChecked'] is True and task['submission']['timeoutMs'] == 7200000,
+                    'Main33 source/refusal/outer budget changed')
+        retirement = checks.verify_archive(report,files)
+        result = checks.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,
+                              report['activationMarkerSha256'],profile=args.profile)
+    else:
+        result = checks.audit(proof, source, target, report['activationReservation'], profile=args.profile)
     result.update(checks.audit_auxiliary(files, proof, source))
     if args.profile in ('worker19-updater20','worker19-updater21','worker19-updater22','worker19-updater23','worker19-updater24','worker19-updater25'):
         epoch_commands = [c for c in commands if c['name'] == 'service-history-epoch-check']
@@ -125,6 +146,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         receipt=proof['cases'][0]['activationController']['record']['state']['receipt']
         activity=checks.verify_activity(activity_raw,json.loads((local/'controller-activity-sources.json').read_text()),
                     json.loads((local/'controller-final-status.json').read_text()),json.loads((local/'controller-exit.json').read_text()),meta,receipt)
+        if two_generations:
+            second_receipt=proof['cases'][0]['secondWorkflow']['activationController']['record']['state']['receipt']
+            checks.verify_activity(activity_raw,json.loads((local/'controller-activity-sources.json').read_text()),
+                json.loads((local/'controller-final-status.json').read_text()),json.loads((local/'controller-exit.json').read_text()),meta,second_receipt)
     if resident:
         checks.verify_resident_activity(activity, proof)
     preflight_seen=any(x['response']['status']['connected'] is True

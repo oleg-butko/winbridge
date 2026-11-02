@@ -49,10 +49,10 @@ def fixture(*, previous=None, baseline=None, target=None, reservation=None, boot
     for stream, raw in (('stdout', b''), ('stderr', 'Finished \u2713\n'.encode())):
         files['None-main33-build-'+stream+'.bin'] = raw
         build[stream] = dict(error=None, retainedBytes=len(raw), observedBytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
-    blockers = [dict(kind='validation_executor')]+[dict(kind=kind, contract=contract)
+    blockers = [dict(kind='validation_executor'),dict(kind='validation_build')]+[dict(kind=kind, contract=contract)
         for contract in ('activation', 'controller_confirmation', 'desktop_update') for kind in ('missing_contract', 'driver_not_implemented')]
     assessment = dict(schemaVersion=1, policy='same_schema_install_v1', expectedUpdaterJournalSchema=25, blockers=blockers)
-    report = dict(schemaVersion=1, queryContract=1, kind='winbridge_updater_runtime_support', buildFlavor='standard', updaterJournalSchema=25,
+    report = dict(schemaVersion=1, queryContract=1, kind='winbridge_updater_runtime_support', buildFlavor='validation', updaterJournalSchema=25,
                   process=dict(processId=20, birth='2000', hostId='fixture-host', sessionId=1),
                   descriptor=dict(schemaVersion=1, queryContract=1, kind='winbridge_artifact', role='updater', targetOs='windows', targetArch='x86_64',
                                   build=dict(buildId='candidate-C', sourceDirty=False, sourceCommit=target['sourceCommit'], sourceManifestSha256=target['manifestSha256'])),
@@ -142,7 +142,7 @@ class PipelineReader(unittest.TestCase):
             ('build/build/spec/workerLeaseRevision', 5), ('build/build/spec/sourceManifestSha256', 'b'*64),
             ('build/build/spec/command/workingDirectory', 'K:\\other'), ('build/build/spec/jobName', 'Global\\foreign'),
             ('build/build/stdout/error', 'read failure'), ('build/build/stderr/retainedBytes', 0),
-            ('health/candidateHealth/cleanupVerified', False), ('support/candidateSupport/report/buildFlavor', 'validation'),
+            ('health/candidateHealth/cleanupVerified', False), ('support/candidateSupport/report/buildFlavor', 'standard'),
             ('support/candidateSupport/report/updaterJournalSchema', 24),
             ('support/candidateSupport/report/descriptor/build/sourceCommit', 'b'*40),
             ('support/candidateSupport/report/descriptor/build/buildId', ''),
