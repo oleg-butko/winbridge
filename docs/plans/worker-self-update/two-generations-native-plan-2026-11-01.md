@@ -319,7 +319,44 @@ primary4326/1143 жив; новый установленный worker пока �
    desktop не нужен/окон нет. Запрос network permission может ждать900s ДО новых
    grants; нельзя продлевать оригинальные windows ради firewall.
 
-Внутренний core result содержит remainingQueueAndSentinelChecks=true и пока
+Внутренний core result теперь содержит remainingSentinelAndRetirementChecks=true и пока
 не может быть объявлен полным Main33 proof. Windows execution остаётся закрытым,
 U2 fault matrix/management/U3/U4/public install off. Пройденный Main32 не повторять
 без причины; следующий run должен проверять весь Main33 после завершения matrix.
+
+
+## Управляемая очередь между поколениями: source-only
+
+QueueCase подключён к second workflow после candidate support и до compatible
+drain. Fixture parent устанавливает DispatchPaused и один раз сохраняет/подаёт
+fenced request для gate task в отдельном bootstrap-fixture project. Запрос пишется
+до Submit; ответ с Task ID — сразу после. v19 observe даёт coherent SQL phase,
+а отдельный readonly v13 — фактическую телеметрию WaitingAccepted с одной
+принятой операцией, исходным RequestContext и DispatchPaused. Без этой телеметрии
+fixture не возобновляет очередь. Effect commands наблюдением не повторяются.
+
+После explicit user-style Running fixture ждёт настоящий PID/start marker,
+возвращает Paused ещё при Running task и только затем создаёт release marker.
+Таким образом accepted task завершается ДО cutover; updater не отменяет задачу,
+не возобновляет пользовательскую паузу и не получает обход accepted_operations.
+Сохраняются queued/running/done records и отдельные pause/resume facts. После W2
+тот же неизменный fenced request должен вернуть целиком прежнюю TaskRecord;
+runs.log должен содержать ровно один gate effect. RequestContext сохраняется
+через штатное обновление, authority epoch исполнителя повышается отдельно.
+
+winbridge-fixture получил mode gate с ограниченным ожиданием60s и отдельными
+started/release filenames. PID marker публикуется hard_link только после полной
+записи/sync, без замены существующего marker; staging остаётся рядом в собственном
+fixture cwd. Это закрывает гонку чтения пустого/частичного PID. При существующих
+started/pending/release файлах fixture отказывает и сохраняет их содержимое.
+Это тестовая утилита, не новый публичный updater RPC или production policy.
+
+Проверки: реальный portable process/queue/journal-reopen test passed; он проверяет
+Queued→Running→Succeeded при explicit pause/resume и dedup после reopen без
+второго процесса. Дополнительная regression проверяет сохранность трёх видов
+существующих markers. Observer adapter расширен только readonly13/view5;
+8 реальных SQLite projections и71 отрицательная проверка scope/action/version/
+required blocks. Windows cross-Clippy проверяет native integration; это НЕ
+исполнение на Windows. Main33 admission остаётся CLOSED: sentinel,4-Job
+retirement, explicit selector/PS/runner/independent reader ещё не завершены.
+Уже закрытый Main32 не повторялся; installed worker/desktop не менялись.

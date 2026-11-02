@@ -12,7 +12,10 @@ A→B→C, W1 exit/K0 Job+readers drain/retirement/W2 Active/K1 и at most2 cust
 Main33 core source assembled: explicit generation context/third source/B pipeline/
 K0 exit+Job query;7 portable tests и MSVC Clippy passed. Native admission CLOSED
 до queue/sentinel/4-Job retirement/profile/independent reader. Actual execution
-новых helpers и полный Main33 ещё не выполнены.
+новых helpers и полный Main33 ещё не выполнены. Queue case подключён source-only:
+WaitingAccepted→explicit user resume/pause→done до cutover→same-request dedup W2;
+portable real-process/reopen regression passed, adapter8 views/71 negatives.
+Sentinel/retirement/profile/reader pending; admission CLOSED.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

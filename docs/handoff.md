@@ -27,9 +27,16 @@ Active/keeper путь, single-send+readonly observe, original handle checks,
 K0 exit/readers event+independent Job.empty, stale authority и first/second cold
 finalization.7 portable tests/62 observer negative vectors и MSVC Clippy passed.
 ЭТО ЕЩЁ НЕ WINDOWS PROOF: secondTarget отклоняется общим native entry, selector/
-PS/runner/verifier не зарегистрированы, queue/sentinel/4-Job retirement matrix
-ещё отсутствует. Не снимать guard ради запуска или объявлять core partial result
+PS/runner/verifier не зарегистрированы, sentinel/4-Job retirement matrix
+ещё отсутствует; queue case подготовлен ниже. Не снимать guard ради запуска или объявлять core partial result
 Main33 pass. Далее завершить matrix/profile/reader, затем один actual Windows run.
+Queue case теперь source-only подключён: actual WaitingAccepted telemetry через
+readonly13, explicit fixture-user resume/pause, gate completion до cutover и
+тот же fenced request/TaskRecord без второго effect после W2. PID marker
+публикуется полностью, существующие markers сохраняются. Portable process/reopen
+regression passed; adapter теперь8 SQLite views/71 negative vectors. Sentinel/
+4-Job retirement/profile/reader всё ещё pending; admission CLOSED. Подробности в
+конце плана Main33. Windows-прогон новой queue integration ещё не выполнялся.
 Context/new test-only inherited-fault fix не входили в закрытый Main32 source
 b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
 public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null

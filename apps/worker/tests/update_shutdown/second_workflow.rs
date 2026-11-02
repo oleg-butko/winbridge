@@ -5,6 +5,8 @@ use winbridge_platform::infrastructure::PinnedProcess;
 use winbridge_protocol::*;
 #[path = "../support/pipeline_reply.rs"]
 mod pipeline_reply;
+#[path = "second_workflow/queue_case.rs"]
+mod queue_case;
 
 struct Step {
     name: &'static str,
@@ -20,6 +22,17 @@ fn step(
     rt: &tokio::runtime::Runtime,
     spec: Step,
     complete: impl Fn(&UpdatePreparationView) -> bool,
+) -> UpdatePreparationView {
+    step_with_progress(root, sup, pin, rt, spec, complete, |_| {})
+}
+fn step_with_progress(
+    root: &FixtureLayout,
+    sup: &Generation,
+    pin: &PinnedProcess,
+    rt: &tokio::runtime::Runtime,
+    spec: Step,
+    complete: impl Fn(&UpdatePreparationView) -> bool,
+    mut progress: impl FnMut(&UpdatePreparationView),
 ) -> UpdatePreparationView {
     assert_eq!(pin.identity(), sup.process.as_ref().unwrap());
     pin.require_live().unwrap();
@@ -82,6 +95,7 @@ fn step(
                 spec.name,
                 view.driver_error
             );
+            progress(&view);
             if !view.driver_active && view.update.phase == spec.phase && complete(&view) {
                 write(
                     &sup.report_path(root, &format!("{}.json", spec.name)),
@@ -184,33 +198,6 @@ pub(super) fn execute(
         .unwrap()
         .context
         .clone();
-    let queue: QueueControlResponse = activation_writer::service::normal(
-        &rt,
-        service_command,
-        &QueueControlRequest {
-            queue_control_version: 1,
-            context: context.clone(),
-            command: QueueControlCommand::Observe { command_id: None },
-        },
-    );
-    let QueueControlResult::Observed { observation, .. } = queue.result else {
-        panic!("W1 queue unavailable")
-    };
-    let pause: QueueControlResponse = activation_writer::service::normal(
-        &rt,
-        service_command,
-        &QueueControlRequest {
-            queue_control_version: 1,
-            context,
-            command: QueueControlCommand::Set {
-                command_id: sup.effect_key("main25-user-pause"),
-                expected_revision: observation.revision,
-                mode: QueueMode::Paused,
-            },
-        },
-    );
-    assert!(matches!(pause.result, QueueControlResult::Applied { .. }));
-    write(&sup.report_path(root, "seed-user-pause.json"), &pause);
     use SupervisorAction as A;
     let baseline = step(
         root,
@@ -339,7 +326,8 @@ pub(super) fn execute(
             })
         },
     );
-    let drain = step(
+    let mut queue = queue_case::QueueCase::begin(root, sup, &rt, service_command, context);
+    let drain = step_with_progress(
         root,
         sup,
         &started.child,
@@ -356,7 +344,9 @@ pub(super) fn execute(
                 .as_ref()
                 .is_some_and(|d| d.phase == CompatibleDrainPhase::Quiesced)
         },
+        |v| queue.observe(root, sup, &rt, v),
     );
+    queue.before_shutdown(root, sup, &rt);
     let shutdown_view = step(
         root,
         sup,
@@ -447,13 +437,18 @@ pub(super) fn execute(
     );
     let selected =
         activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"));
+    let new_controller =
+        UpdateJournal::inspect_activation_controller(&directory, &sup.spec.update_id)
+            .unwrap()
+            .unwrap();
+    let queue_proof = queue.after_activation(&rt, &new_controller.command.binding.service_command);
     let current =
         winbridge_worker::store::Store::open_read_only(&root.join("state/journal.sqlite")).unwrap();
     let after_authority = current.state_backup_authority().unwrap();
     assert_eq!(after_authority.incarnation, before_authority.incarnation);
     assert_eq!(after_authority.epoch, before_authority.epoch + 1);
     assert!(old_authority.check_authority().is_err());
-    proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"remainingQueueAndSentinelChecks":true}).as_object().unwrap().clone());
+    proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingSentinelAndRetirementChecks":true}).as_object().unwrap().clone());
     write(&sup.report_path(root, "core-complete.json"), &proof);
     Completed { proof, worker }
 }

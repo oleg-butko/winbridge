@@ -4,7 +4,7 @@ use std::{
     io::{self, Write},
     process::{Command, ExitCode},
     thread,
-    time::Duration,
+    time::{Duration, Instant},
 };
 fn main() -> ExitCode {
     let args: Vec<String> = std::env::args().skip(1).collect();
@@ -54,6 +54,64 @@ fn main() -> ExitCode {
         }
         "arguments" => {
             println!("{}", serde_json::to_string(&args[1..]).unwrap());
+            ExitCode::SUCCESS
+        }
+        "gate" => {
+            let marker_name = |name: &str| {
+                !name.is_empty()
+                    && name.len() <= 120
+                    && name.as_bytes()[0].is_ascii_alphanumeric()
+                    && name.as_bytes()[name.len() - 1].is_ascii_alphanumeric()
+                    && name
+                        .bytes()
+                        .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+                    && name != "runs.log"
+            };
+            if args.len() != 3
+                || !marker_name(&args[1])
+                || !marker_name(&args[2])
+                || args[1] == args[2]
+            {
+                eprintln!("gate requires distinct started/release filenames in its cwd");
+                return ExitCode::from(2);
+            }
+            let release = std::path::Path::new(&args[2]);
+            if release.try_exists().unwrap_or(true) {
+                eprintln!("Existing/uninspectable release marker preserved; gate not started");
+                return ExitCode::from(2);
+            }
+            // Publish a complete PID. Readers must never observe the empty or
+            // partially written file between create_new and writeln/sync_all.
+            let pending = format!("{}.pending", args[1]);
+            let started = OpenOptions::new()
+                .write(true)
+                .create_new(true)
+                .open(&pending);
+            let Ok(mut started) = started else {
+                eprintln!("Existing/unavailable started marker preserved; gate not started");
+                return ExitCode::from(2);
+            };
+            writeln!(started, "{}", std::process::id()).unwrap();
+            started.sync_all().unwrap();
+            drop(started);
+            // Unlike rename on Unix, hard_link refuses to replace an existing
+            // marker on both supported platforms. Both names are in this cwd.
+            if std::fs::hard_link(&pending, &args[1]).is_err() {
+                eprintln!("Started marker not published; preserve existing files");
+                return ExitCode::from(2);
+            }
+            std::fs::remove_file(&pending).unwrap();
+            println!("gate started pid={}", std::process::id());
+            io::stdout().flush().unwrap();
+            let until = Instant::now() + Duration::from_secs(60);
+            while !release.is_file() {
+                if Instant::now() >= until {
+                    eprintln!("gate release timeout; no automatic restart");
+                    return ExitCode::from(124);
+                }
+                thread::sleep(Duration::from_millis(50));
+            }
+            println!("gate released pid={}", std::process::id());
             ExitCode::SUCCESS
         }
         "flood" => {

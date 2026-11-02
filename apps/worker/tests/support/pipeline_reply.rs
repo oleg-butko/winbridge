@@ -12,6 +12,7 @@ pub fn validate(
         (7, A::ObserveRuntimeBaseline) => 2,
         (8, A::ObserveRuntimePreimages) => 3,
         (10, A::ObserveCandidateHealth) => 4,
+        (13, A::ObserveCandidateDrain) => 5,
         (15, A::ObserveStateBackup) => 7,
         (18, A::ObserveCandidateSupport) => 10,
         (19, A::ObserveCompatibleDrain) => 11,
@@ -36,6 +37,7 @@ pub fn validate(
             || schema >= 2 && v.runtime_baseline.is_none()
             || schema >= 3 && v.runtime_preimages.is_none()
             || schema >= 4 && v.candidate_health.is_none()
+            || schema == 5 && v.candidate_drain.is_none()
             || schema == 7
                 && (v.candidate_state_backup.is_none()
                     || v.candidate_shutdown.is_none()

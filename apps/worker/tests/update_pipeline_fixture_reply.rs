@@ -53,6 +53,10 @@ fn fixture(version: u16) -> (String, SupervisorRequest, SupervisorResponse) {
             A::ObserveStateBackup,
             UpdateJournal::backup_preparation_snapshot(temp.path(), &id, false, None),
         ),
+        13 => (
+            A::ObserveCandidateDrain,
+            UpdateJournal::drain_preparation_snapshot(temp.path(), &id, false, None),
+        ),
         18 => (
             A::ObserveCandidateSupport,
             UpdateJournal::candidate_support_snapshot(temp.path(), &id, false, None),
@@ -83,7 +87,7 @@ fn fixture(version: u16) -> (String, SupervisorRequest, SupervisorResponse) {
 }
 #[test]
 fn readonly_pipeline_observer_accepts_each_existing_typed_view_and_busy_reply() {
-    for version in [2, 7, 8, 10, 15, 18, 19] {
+    for version in [2, 7, 8, 10, 13, 15, 18, 19] {
         let (id, q, response) = fixture(version);
         let v = pipeline_reply::validate(&id, &q, response.clone())
             .unwrap()
@@ -96,7 +100,7 @@ fn readonly_pipeline_observer_accepts_each_existing_typed_view_and_busy_reply() 
 }
 #[test]
 fn readonly_pipeline_observer_rejects_scope_drift_effect_actions_and_missing_blocks() {
-    for version in [2, 7, 8, 10, 15, 18, 19] {
+    for version in [2, 7, 8, 10, 13, 15, 18, 19] {
         let (id, q, response) = fixture(version);
         for fault in 0..8 {
             let mut q = q.clone();
@@ -121,6 +125,7 @@ fn readonly_pipeline_observer_rejects_scope_drift_effect_actions_and_missing_blo
                 7 => v.runtime_baseline = None,
                 8 => v.runtime_preimages = None,
                 10 => v.candidate_health = None,
+                13 => v.candidate_drain = None,
                 15 => v.candidate_state_backup = None,
                 18 => v.candidate_support = None,
                 19 => v.compatible_drain = None,
