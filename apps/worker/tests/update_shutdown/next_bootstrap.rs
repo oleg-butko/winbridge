@@ -3,12 +3,20 @@
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
 
-pub(super) fn execute(
+pub(super) struct Started {
+    pub context: Generation,
+    pub child: PinnedProcess,
+    pub original_keeper: PinnedProcess,
+    pub proof: serde_json::Value,
+}
+
+pub(super) fn begin(
     input: &GateInput,
     root: &FixtureLayout,
     keeper: &serde_json::Value,
     outer_job: &str,
-) -> serde_json::Value {
+    requested_source: &UpdateSourcePin,
+) -> Started {
     let binding: KeeperBinding =
         serde_json::from_value(keeper["first"]["binding"].clone()).unwrap();
     let p0 = PinnedProcess::live(&binding.coordinator).unwrap();
@@ -36,7 +44,7 @@ pub(super) fn execute(
     let request = UpdateRequest {
         contract_version: 1,
         idempotency_key: format!("main32-next-{}", uuid::Uuid::new_v4()),
-        source: input.target.clone(),
+        source: requested_source.clone(),
         expected: UpdateInstallationPin {
             installation_id: info.installation_id.clone(),
             scope_sha256: info.scope_sha256.clone(),
@@ -104,6 +112,34 @@ pub(super) fn execute(
     let private: SupervisorRequest =
         serde_json::from_slice(&fs::read(path.with_extension("control.private")).unwrap()).unwrap();
     let context = Generation::next(sup.clone(), private).unwrap();
+    p0.require_live().unwrap();
+    let proof = json!({"report":report,"request":request,"image":copied,"reservation":reservation,"beforeEffects":before_stop,"originalKeeperAliveAtHandoff":true,"outsideOriginalJob":true,"outsideTaskDomain":true,"insideFixtureGuardian":true,"bootstrapCreationProved":true});
+    Started {
+        context,
+        child,
+        original_keeper: p0,
+        proof,
+    }
+}
+
+pub(super) fn execute(
+    input: &GateInput,
+    root: &FixtureLayout,
+    keeper: &serde_json::Value,
+    outer_job: &str,
+) -> serde_json::Value {
+    let Started {
+        context,
+        child,
+        original_keeper,
+        proof,
+    } = begin(input, root, keeper, outer_job, &input.target);
+    let sup = &context;
+    let actual = sup.process.as_ref().unwrap();
+    let directory = root.runtime().join("update-state");
+    let original: UpdateRecord =
+        serde_json::from_value(proof["reservation"]["intent"]["update"].clone()).unwrap();
+    let before_stop = &proof["beforeEffects"];
     let control = context.request(1, SupervisorAction::Stop).unwrap();
     let rt = tokio::runtime::Runtime::new().unwrap();
     let stopped: SupervisorResponse = rt
@@ -128,19 +164,19 @@ pub(super) fn execute(
         std::thread::sleep(Duration::from_millis(20));
     }
     let after = UpdateJournal::read_snapshot(&directory, Some(&sup.spec.update_id)).unwrap();
-    let mut expected = reservation.intent.update.clone();
+    let mut expected = original;
     expected.phase = UpdatePhase::FailedBeforeCutover;
     expected.revision += 1;
     expected.updated_at_ms = after.1.as_ref().unwrap().updated_at_ms;
     expected.reason = Some(stopped.record.as_ref().unwrap().reason.clone());
-    assert!(expected.updated_at_ms >= before_stop.1.as_ref().unwrap().updated_at_ms);
+    assert!(expected.updated_at_ms >= before_stop[1]["updatedAtMs"].as_u64().unwrap());
     assert_eq!(
         after.1.as_ref().unwrap(),
         &expected,
         "Explicit Stop must record only the pre-cutover failure transition"
     );
-    p0.require_live().unwrap();
-    let result = json!({"report":report,"request":request,"image":copied,"reservation":reservation,"beforeStop":before_stop,"stopped":stopped.record,"after":after,"originalKeeperAlive":true,"actualChildExited":true,"outsideOriginalJob":true,"outsideTaskDomain":true,"insideFixtureGuardian":true,"bootstrapCreationProved":true,"secondUpdaterWorkflowProved":false});
+    original_keeper.require_live().unwrap();
+    let result = json!({"report":proof["report"],"request":proof["request"],"image":proof["image"],"reservation":proof["reservation"],"beforeStop":before_stop,"stopped":stopped.record,"after":after,"originalKeeperAlive":true,"actualChildExited":true,"outsideOriginalJob":true,"outsideTaskDomain":true,"insideFixtureGuardian":true,"bootstrapCreationProved":true,"secondUpdaterWorkflowProved":false});
     write(&root.join("bootstrap-complete.json"), &result);
     result
 }

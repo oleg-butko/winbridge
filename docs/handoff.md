@@ -17,21 +17,24 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 оставить, desktop можно держать закрытым/окон не было. Следом Main33 по плану
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
-**Main33 source preparation, actual second workflow ещё off:**
-[История и явный контекст поколений](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#явный-контекст-подключён-к-native-модулям-source-only).
-Reusable native modules получают Generation с exact supervisor/private Client;
-первый private file читается только в initial case, B получает свой client явно.
-Legacy report shape/имена сохранены; следующие generation получают scoped task
-keys/marker filenames/report directory. Все прежние activation receipts остаются
-в history digest, current count0→1/typed receipt/stale authority checks прежние.
-4 client/context +1 real-SQLite portable tests и MSVC Clippy worker binary/native
-fixture passed. Actual Windows execution нового context ещё не было; он НЕ
-входил в закрытый Main32 b0256c3→5c2d618. Исправлен test-only inherited Main
-fault hook: private activation child убирает два old Main input env vars; normal
-W0 fault tests сохраняются. Production defaults/contracts/schema прежние.
-Далее Main33 opt-in/третья pin C/B driver/W1 exit→K0 drain+retirement→W2 Active→
-K1/independent reader/automatic Windows gate. Installed source48/genfa49/idle0/
-errors=null проверен в этой итерации, update рабочего worker пока не требуется.
+**CURRENT Main33 core source assembled; native admission CLOSED.**
+[Реализация, проверки и exact remaining work](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#второй-pipeline-собран-native-admission-пока-closed).
+Generation context подключён к backup/replacement/activation/keeper; legacy names/
+report shape сохранены. begin bootstrap возвращает original B/K0 query handles;
+C request source отделён от установленного baseline B. Новый second_workflow
+ведёт весь existing source/build/health/drain/shutdown/backup/replacement/activation/
+Active/keeper путь, single-send+readonly observe, original handle checks,
+K0 exit/readers event+independent Job.empty, stale authority и first/second cold
+finalization.7 portable tests/62 observer negative vectors и MSVC Clippy passed.
+ЭТО ЕЩЁ НЕ WINDOWS PROOF: secondTarget отклоняется общим native entry, selector/
+PS/runner/verifier не зарегистрированы, queue/sentinel/4-Job retirement matrix
+ещё отсутствует. Не снимать guard ради запуска или объявлять core partial result
+Main33 pass. Далее завершить matrix/profile/reader, затем один actual Windows run.
+Context/new test-only inherited-fault fix не входили в закрытый Main32 source
+b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
+public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null
+проверен заново, primary4326/1143 жив. Worker оставить/desktop не нужен; обновлять
+установленный worker сейчас не требуется. Windows tasks в этой итерации не шли.
 
 **Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,

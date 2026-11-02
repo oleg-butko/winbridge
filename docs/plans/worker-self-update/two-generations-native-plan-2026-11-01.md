@@ -234,3 +234,92 @@ worker DB/authority одного поколения. Их нельзя подд�
 проверить historical receipt/row preservation при новых expected epochs/rows;
 latest-generation cold checks применяются к W2. Store::journal_activation_receipt
 уже умеет historical receipt при более позднем authority epoch и не выдаёт permit.
+
+
+## Второй pipeline собран, native admission пока CLOSED
+
+После2d1600c next_bootstrap разделён на begin и legacy execute/Stop. begin
+сохраняет original B query handle и original K0 query handle; возвращает bound
+Generation и creation evidence. Requested source передаётся отдельно: baseline
+остаётся B, request.source может быть C. Legacy Main32 execute сохраняет прежние
+report keys и explicit Stop/FailedBeforeCutover check; не требует второго target.
+
+GateInput получил optional secondTarget {source,archive}. Setup проверяет имя,
+полный archive SHA и отличие C от A/B, копирует package C в owned local packages.
+Old profiles по-прежнему не могут запускать второй workflow: общий native entry
+явно отклоняет secondTarget до setup. Новый Main33 selector/PS/runner/verifier
+ещё НЕ зарегистрирован. Удалять этот guard ради ручного запуска нельзя; сначала
+нужны все pending safety checks и независимый admission выбранного профиля.
+
+second_workflow::execute ведёт уже подтверждённый B по существующему IPC:
+7 baseline →8 preimages →2 source →3 build →5 artifacts →10 health →18 support →
+19 compatible drain →15 shutdown/export →backup/files/replacement →existing
+receiver/writer/service/controller/lifetime/independent Active/keeper modules.
+Каждый mutation frame отправляется один раз; сначала сохраняется intent, после
+write — отдельный sent fact без nonce. Потеря ACK приводит только к typed observe.
+Ни один loop не продлевает original3s/10s/240s. Перед каждым I/O проверяется тот
+же retained B process handle, а не новый процесс с похожим PID. Transport errors
+сохраняются bounded для диагностики. Scope/schema adapter запрещает effect
+commands как observations, foreign launch/update и отсутствующие required blocks.
+
+Новый код ждёт original W1 exit и K0 exit по retained handles, требует original
+keeper exit event с Job.empty/readers finished и делает отдельный OS Job empty
+query по verified first activation identity. B должен остаться жив. Затем
+переиспользуются existing backup/replacement/activation/finalization/keeper steps
+для W2; проверяется journal incarnation, ровно+1 worker authority epoch и stale
+cached authority. Во время backup не удерживается лишний SQLite reader; stale
+reader для последующей проверки открывается после consistent backup.
+
+Подготовлена first/second cold-finalization ветка после закрытия guardian Job.
+Уточнение к предыдущему review: именно finalization::after_owned_exit (путь
+Main30+) уже читает immutable old record и original process exit; его можно
+переиспользовать для обоих поколений. Более ранние writer/service cold helpers
+имеют whole-DB single-generation assertions, их ослаблять не надо. Исторические
+факты и актуальные epochs не подменять ради формы старого отчёта.
+
+Проверки:7 portable tests passed (4 context,1 real-SQLite history,2 new observer
+adapter),7 реальных SQLite projections и62 negative vectors (56 scope/effect/
+version +6 missing-block). MSVC Clippy -D warnings worker/native/adapter passed,
+после последних независимых Job/freshness checks повторный native Clippy passed.
+Actual Main33/новые source-only helpers на Windows ещё не исполнены. Installed
+worker после паузы снова проверен healthy/source48/genfa49/idle0/errors=null,
+primary4326/1143 жив; новый установленный worker пока не требуется.
+
+### Что завершить перед первым Main33 Windows run
+
+1. Queue case: current policy считает queued/running accepted operations и не
+   разрешает shutdown при accepted_operations!=0. Нельзя обещать перенос живой
+   очереди через cutover или менять policy ради теста. Проверить WaitingAccepted,
+   explicit user-style resume только собственной fixture queue, завершение
+   принятой работы до cutover, сохранение pause/истории и dedup после W2.
+   Практичный controlled fixture: gate task, который остаётся Running до release
+   marker; после resume дождаться Running, сохранить Paused до завершения task,
+   затем освободить marker. Это избегает гонки между быстрым task exit и
+   CloseDispatch; updater сам не отменяет задачи и не возобновляет user pause.
+2. Отдельный owned-by-fixture sentinel вне targeted updater Jobs. Копировать
+   local IPC-only fixture EXE вне runtime slot, иначе его image мешает замене
+   runtime. Подтвердить выживание при W1/K0 cleanup и затем точный owned cleanup
+   самого sentinel; незавершённый cleanup запрещает slot reuse.
+3. Retirement proof должен покрывать main guardian, обе activation Jobs и
+   sentinel Job, с exact names/binding и actual empty checks. Current native-main
+   archive validator принимает1–2 Jobs — это ещё не Main33 контракт. Не пропускать
+   проверку новых Jobs и не реконструировать custody из их сохранённых имён.
+4. Новый exact Main33 test selector и независимый selected mode (typed enum /
+   отдельный entry), третий pinned ZIP в PS/runner, export обоих generation
+   traces и ready files. Current global admission guard заменить только после
+   этих условий. Для двух циклов нужен отдельный outer observation budget;
+   original startup/activation budgets не увеличивать.
+5. Independent reader A/B/C roles отдельно. Сохранить legacy Main32 defaults,
+   создать explicit scoped effects validation для second prefix. First prefix
+   факты исторические; cold-finalization views можно проверять после общего
+   cleanup. Проверить две confirmations/историю/атрибуцию/queued dedup/max2/
+   predecessor exit/source pins/process birth/неполный отчёт/несовпавшие Jobs.
+6. Portable/compile checks, fresh storage+retirement/slot/cache lease preflight,
+   один actual Windows run fixed runtime-test-204/actual.203:1144. Worker нужен,
+   desktop не нужен/окон нет. Запрос network permission может ждать900s ДО новых
+   grants; нельзя продлевать оригинальные windows ради firewall.
+
+Внутренний core result содержит remainingQueueAndSentinelChecks=true и пока
+не может быть объявлен полным Main33 proof. Windows execution остаётся закрытым,
+U2 fault matrix/management/U3/U4/public install off. Пройденный Main32 не повторять
+без причины; следующий run должен проверять весь Main33 после завершения matrix.

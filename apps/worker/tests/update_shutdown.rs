@@ -38,6 +38,8 @@ mod candidate_support;
 mod next_bootstrap;
 #[path = "update_shutdown/replacement.rs"]
 mod replacement;
+#[path = "update_shutdown/second_workflow.rs"]
+mod second_workflow;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GateInput {
@@ -94,11 +96,19 @@ struct GateInput {
     #[serde(default)]
     next_bootstrap: bool,
     #[serde(default)]
+    second_target: Option<SecondTarget>,
+    #[serde(default)]
     runtime: Option<FixtureRuntimePin>,
     #[serde(default)]
     controller_url: Option<String>,
     #[serde(default)]
     instance_id: Option<String>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct SecondTarget {
+    source: UpdateSourcePin,
+    archive: PathBuf,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -305,6 +315,27 @@ fn setup(
         root.join("packages").join(&input.target.archive_name),
     )
     .unwrap();
+    if let Some(next) = &input.second_target {
+        let name = &next.source.archive_name;
+        assert!(
+            name.starts_with("winbridge-")
+                && name.ends_with(".zip")
+                && name
+                    .bytes()
+                    .all(|b| b.is_ascii_alphanumeric() || b"._-".contains(&b))
+        );
+        assert_ne!(name, &input.target.archive_name);
+        assert_ne!(next.source.source_commit, input.target.source_commit);
+        assert_ne!(
+            Some(&next.source.source_commit),
+            winbridge_protocol::build_identity().source_commit.as_ref()
+        );
+        assert_eq!(
+            cached_build_sha256(&next.archive),
+            next.source.archive_sha256
+        );
+        fs::copy(&next.archive, root.join("packages").join(name)).unwrap();
+    }
     let worker_config = runtime.join("winbridge-worker.local.json");
     let mut worker_settings = json!({"schemaVersion":1,"instanceId":input.instance_id.clone().unwrap_or_else(||format!("shutdown-{}",uuid::Uuid::new_v4())),"nodeId":"shutdown-main-test","stateDirectory":root.join("state"),"worker":{"keepRunningOnUiExit":true},"projects":[{"id":"source","workspaceRoot":input.root.join("source"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]});
     if input.next_bootstrap {
@@ -1597,6 +1628,7 @@ fn case(
     timing.mark("old_worker_exited", None, None);
     // Job owns only the copied worker/supervisor descendants, never installed ones.
     let mut activation_child = None;
+    let mut second_worker = None;
     let next_bootstrap_input = input.next_bootstrap.then_some(input);
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
@@ -1827,12 +1859,24 @@ fn case(
                                     // to prove pin retirement. A new update
                                     // needs the original loaded config again.
                                     fs::write(&config, bootstrap_config.as_ref().unwrap()).unwrap();
-                                    proof["activationBootstrap"] = next_bootstrap::execute(
-                                        input,
-                                        &root,
-                                        &proof["activationKeeper"],
-                                        &main_job,
-                                    );
+                                    if input.second_target.is_some() {
+                                        let completed = second_workflow::execute(
+                                            input,
+                                            &root,
+                                            &sup,
+                                            &proof["activationKeeper"],
+                                            &main_job,
+                                        );
+                                        second_worker = Some(completed.worker);
+                                        proof["secondWorkflow"] = completed.proof;
+                                    } else {
+                                        proof["activationBootstrap"] = next_bootstrap::execute(
+                                            input,
+                                            &root,
+                                            &proof["activationKeeper"],
+                                            &main_job,
+                                        );
+                                    }
                                 }
                             }
                         }
@@ -1887,6 +1931,7 @@ fn case(
     if input.activation_finalization {
         let keeper = proof.as_object_mut().unwrap().remove("activationKeeper");
         let bootstrap = proof.as_object_mut().unwrap().remove("activationBootstrap");
+        let second = proof.as_object_mut().unwrap().remove("secondWorkflow");
         let finalization = proof
             .as_object_mut()
             .unwrap()
@@ -1907,6 +1952,17 @@ fn case(
         let mut result = json!({"beforeReplacement":proof,"activationWriter":writer,"activationController":controller,"activationLifetime":lifetime,"activationResident":resident,"replacement":replacement,"activationFinalization":finalization,"activationKeeper":keeper,"afterOwnedExit":cold,"ownedJobEmpty":true,"normalMain":true});
         if let Some(bootstrap) = bootstrap {
             result["activationBootstrap"] = bootstrap;
+        }
+        if let Some(mut second) = second {
+            let id = second["root"]["updateId"].as_str().unwrap();
+            let cold = activation_writer::finalization::after_owned_exit(
+                &root,
+                id,
+                &second["activationFinalization"],
+                second_worker.as_ref().unwrap(),
+            );
+            second["afterOwnedExit"] = cold;
+            result["secondWorkflow"] = second;
         }
         return result;
     }
@@ -2555,6 +2611,7 @@ fn run_gate_inner_with_finalization(
     let [replacement_requested, faults_requested, activation_requested, files_requested, process_requested, state_requested, writer_requested] =
         requested;
     let input: GateInput = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    assert!(input.second_target.is_none(), "Main33 native admission remains closed until its selector, queue/sentinel/retirement checks and independent reader are implemented");
     assert_eq!(input.activation_service, service_requested);
     assert_eq!(input.activation_controller, controller_requested);
     assert_eq!(input.activation_lifetime, lifetime_requested);

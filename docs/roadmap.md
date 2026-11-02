@@ -9,8 +9,10 @@ B Ready margin253ms, source hashing gain36.88% и coherent journal reads сох�
 [Evidence](plans/worker-self-update/source-verification-startup-2026-11-01.md#explicit-stop-corrected-main32-passed).
 Следующий [Main33: второй полный workflow](plans/worker-self-update/two-generations-native-plan-2026-11-01.md):
 A→B→C, W1 exit/K0 Job+readers drain/retirement/W2 Active/K1 и at most2 custodians.
-Test-only generation history/client preparation portable/MSVC checks passed;
-actual execution этих новых helper changes и полный Main33 ещё не выполнены.
+Main33 core source assembled: explicit generation context/third source/B pipeline/
+K0 exit+Job query;7 portable tests и MSVC Clippy passed. Native admission CLOSED
+до queue/sentinel/4-Job retirement/profile/independent reader. Actual execution
+новых helpers и полный Main33 ещё не выполнены.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 
