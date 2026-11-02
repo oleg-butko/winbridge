@@ -32,6 +32,10 @@ mod activation_process;
 mod activation_state;
 #[path = "update_shutdown/activation_writer.rs"]
 mod activation_writer;
+#[path = "update_shutdown/bootstrap_helper.rs"]
+mod bootstrap_helper;
+#[path = "support/bootstrap_retirement.rs"]
+mod bootstrap_retirement;
 #[path = "update_shutdown/candidate_support.rs"]
 mod candidate_support;
 #[path = "update_shutdown/next_bootstrap.rs"]
@@ -1932,6 +1936,7 @@ fn case(
         std::thread::sleep(Duration::from_millis(20));
     }
     assert!(child.tree_is_empty().unwrap());
+    bootstrap_helper::require_cleanup(&root);
     fs::write(root.join("stdout.log"), capture.0.join().unwrap()).unwrap();
     fs::write(root.join("stderr.log"), capture.1.join().unwrap()).unwrap();
     let sentinel_retired = sentinel.map(|sentinel| sentinel.finish(&root, &main_job));
@@ -2349,25 +2354,34 @@ fn retire_runtime(
         if bootstrap_path.is_file() {
             let report: serde_json::Value =
                 serde_json::from_slice(&fs::read(bootstrap_path).unwrap()).unwrap();
-            let sup: SupervisorRecord =
-                serde_json::from_value(report["supervisor"].clone()).unwrap();
-            let (record, _) = observe_after_owned_exit(|| {
-                UpdateJournal::inspect_activation(
-                    &root.runtime().join("update-state"),
-                    &sup.spec.update_id,
-                )
-            })
-            .unwrap();
-            if let Some(record) = record {
-                let identity = activation_process::job(&record);
-                assert!(
-                    matches!(observe_process(&identity), ProcessObservation::Empty(_)),
-                    "Second activation Job cleanup must be known"
-                );
-                assert!(!jobs.contains(&identity.job_name));
-                jobs.push(identity.job_name.clone());
-                activation_jobs.push(json!({"updateId":sup.spec.update_id,"identity":identity}));
+            if let Some(sup) = bootstrap_retirement::supervisor(&report).unwrap() {
+                let (record, _) = observe_after_owned_exit(|| {
+                    UpdateJournal::inspect_activation(
+                        &root.runtime().join("update-state"),
+                        &sup.spec.update_id,
+                    )
+                })
+                .unwrap();
+                if let Some(record) = record {
+                    let identity = activation_process::job(&record);
+                    assert!(
+                        matches!(observe_process(&identity), ProcessObservation::Empty(_)),
+                        "Second activation Job cleanup must be known"
+                    );
+                    assert!(!jobs.contains(&identity.job_name));
+                    jobs.push(identity.job_name.clone());
+                    activation_jobs
+                        .push(json!({"updateId":sup.spec.update_id,"identity":identity}));
+                }
             }
+        } else {
+            assert!(
+                !root
+                    .join("bootstrap-fixture/trigger.ready")
+                    .try_exists()
+                    .unwrap(),
+                "Bootstrap trigger published without an observed result; preserve test slot"
+            );
         }
         let sentinel =
             sentinel_retired.expect("Original sentinel cleanup required before retirement");

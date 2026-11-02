@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+2026-11-02/.204: Main33 first cycle reached Active/keeper but requested-C bootstrap
+correctly rejected the cached B helper. Fixed source preparation: build/query a
+fresh C helper before bounded bootstrap admission, retaining compiler Job/cache
+custody until known exit/empty/readers. Reader binds helper build to requested C
+and native coordinator barriers to C, while loaded W1/baseline remain B.
+Fixed failed-before-Start retirement and PS partial diagnostics; unknown Start/
+cleanup still blocks reuse. Source-only validation passes; corrected full Main33
+not yet run. Old activated test slot missed native retirement and remains blocked.
+[Review, evidence and continuation](analysis/updater-main-review-204-2026-11-02.md).
+
 **Current2026-11-01: Main32 closed.**
 Actual run20261101-212201-5d14c644/task52dc70f8, sourceb0256c3→5c2d618,19/25:
 294 preliminary/58groups +first real workflow/independent Active/keeper/next B

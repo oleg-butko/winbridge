@@ -88,6 +88,7 @@ if($manifest.dirty -or -not $manifest.includesBuiltUi){throw 'Clean exported sou
 New-Item -ItemType Directory -Path $ReportDirectory -Force | Out-Null
 $report=[ordered]@{schemaVersion=1;kind='candidate_health_native_gate';platform='windows';passed=$false;sourceCommit=$manifest.sourceCommit;sourceArchiveSha256=$SourceArchiveSha256;commands=@();runtimeApplied=$(if($RuntimeReplacementGate){$null}else{$false});installedRuntimeApplied=$false;windowsOpened=$false;error=$null;storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace}}
 $oldShutdownInput=$env:WINBRIDGE_SHUTDOWN_GATE_INPUT
+$report.runtimeArchive=$null
 $oldActivationInput=$env:WINBRIDGE_ACTIVATION_MIGRATION_INPUT
 $oldWorkerMigrationInput=$env:WINBRIDGE_WRITER_WORKER_MIGRATION_INPUT
 $oldAttributionMigrationInput=$env:WINBRIDGE_ATTRIBUTION_MIGRATION_INPUT
@@ -416,6 +417,7 @@ try {
   if($TwoGenerationsGate){
     $report.migrationScope='Main33 two isolated native-v13 cycles; separate production-v19 refusal; no public installation'
     $commands=@(
+      @{name='main33-bootstrap-retirement';minimum=3;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_bootstrap_retirement','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-isolated-support-profile';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_native_support','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-generation-binding';minimum=4;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_fixture_context','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-process-queue';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','fixture_gate','--locked','--offline','--','--test-threads=1','--nocapture')}

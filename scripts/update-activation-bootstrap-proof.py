@@ -65,6 +65,12 @@ def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
     phases=r['phases'];names=['fresh_updater','prepare','admit','start','spawned','release_owner','ready_confirmed','handoff']
     need([p['name'] for p in phases]==names and all(type(p['elapsedMs']) is int and p['elapsedMs']>=0 for p in phases),'Bootstrap phases missing/repeated or timings invalid')
     values={p['name']:p['data'] for p in phases};sup=r['supervisor'];reservation=b['reservation'];intent=reservation['intent'];process=sup['process']
+    build=intent['updaterBuild']
+    need(set(build)=={'version','buildId','sourceCommit','sourceManifestSha256','sourceDirty'}
+         and all(type(build[key]) is str and 0<len(build[key])<=128 for key in ('version','buildId'))
+         and build['sourceDirty'] is False and build['sourceCommit']==requested['sourceCommit']
+         and build['sourceManifestSha256']==requested['manifestSha256'],
+         'Fresh updater build differs from the requested clean source')
     need(intent['previous']==binding and intent['update']['request']==r['request'] and intent['update']['phase']=='requested' and intent['update']['revision']==0 and reservation['supervisor']['spec']==sup['spec'],'Bootstrap reservation changed original keeper/new root/spec')
     expected=r['request']['expected'];old=case['activationKeeper'];receipt=case['activationFinalization']['record']['state']['receipt']
     need(expected['installationId']==old['before']['installationId'] and expected['scopeSha256']==old['before']['scopeSha256'] and expected['workerBuildId']==old['infoAfter']['build']['buildId'] and expected['workerConfigSha256']==receipt['compatibility']['workerConfigSha256'] and expected['baselineManifestSha256']==baseline['manifestSha256'],'Next request was not bound to actual loaded installation/config/source')

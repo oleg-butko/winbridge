@@ -61,11 +61,11 @@ class Admission(unittest.TestCase):
     def test_entire_coherent_graph_without_mocks_and_all_corruption_audits(self):
         values = list(fixtures.two_generations())
         # Real ready manifests also include optional build diagnostics. An audit
-        # must require its 48 factual inputs, not every unrelated log file.
+        # must require its 54 factual inputs, not every unrelated log file.
         values[5]['optional-build-diagnostics.log'] = b'optional diagnostic\n'
         result = p.audit(*values)
         self.assertTrue(result['fullMain33'])
-        self.assertEqual(result['negativeAudits'],95)
+        self.assertEqual(result['negativeAudits'],101)
         self.assertEqual(len(set(result['finalizationCommandIds'])),2)
         self.assertTrue(result['production']['legacyFallbackRefused'])
         self.assertFalse(result['production']['productionAdmissionPassed'])
@@ -77,21 +77,47 @@ class Admission(unittest.TestCase):
         values[5][name] = b'{"schemaVersion":1,'+values[5][name][1:]
         with self.assertRaises(ValueError):
             p.verify(*values)
-        values = list(fixtures.two_generations())
-        scope=values[0]['cases'][0]['secondWorkflow']['root']['updateId']
-        # Rebind all three second-generation marker copies consistently to A.
-        # They belong to the original B process, even though the harness is A.
-        for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
-            path='None-generation-'+scope+'-'+name
-            marker=p.pipeline.read_json(values[5],path)
-            marker['build'].update(sourceCommit=values[1]['sourceCommit'],sourceManifestSha256=values[1]['manifestSha256'])
-            values[5][path]=fixtures.encoded(marker)
-        with self.assertRaises(ValueError):
-            p.verify(*values)
+        # Rebind all marker copies consistently to A or B. Both are wrong:
+        # these barriers belong to the fresh C coordinator, with baseline B.
+        for pin_index in (1,2):
+            values = list(fixtures.two_generations())
+            scope=values[0]['cases'][0]['secondWorkflow']['root']['updateId']
+            for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
+                path='None-generation-'+scope+'-'+name
+                marker=p.pipeline.read_json(values[5],path)
+                marker['build'].update(sourceCommit=values[pin_index]['sourceCommit'],sourceManifestSha256=values[pin_index]['manifestSha256'])
+                values[5][path]=fixtures.encoded(marker)
+            with self.subTest(pin_index=pin_index),self.assertRaises(ValueError):
+                p.verify(*values)
         values = list(fixtures.two_generations()); second = values[0]['cases'][0]['secondWorkflow']
         second['beforeReplacement']['root']['request']['source'] = values[2]
         with self.assertRaises(ValueError):
             p.verify(*values)
+
+    def test_coherent_helper_failures_cannot_be_hidden_by_rebinding_reports(self):
+        for failure in ('old_helper','unknown_exit','occupied_job','readers_pending','command_scope','output_changed'):
+            values = list(fixtures.two_generations()); second=values[0]['cases'][0]['secondWorkflow']
+            report=second['helperPreparation']; raw=values[5]
+            if failure=='old_helper':
+                for build in (report['descriptor']['build'],second['bootstrap']['reservation']['intent']['updaterBuild']):
+                    build.update(sourceCommit=values[2]['sourceCommit'],sourceManifestSha256=values[2]['manifestSha256'])
+            if failure in ('unknown_exit','occupied_job','readers_pending'):
+                key={'unknown_exit':'processExited','occupied_job':'jobEmpty','readers_pending':'readersJoined'}[failure]
+                report['cleanup'][key]=False
+                raw['None-helper-preparation-exited.json']=fixtures.encoded(report['cleanup'])
+            if failure=='command_scope':
+                started=p.pipeline.read_json(raw,'None-helper-preparation-started.json')
+                report['command']['workingDirectory']=values[4]['runtimeDirectory']
+                started['command']=report['command']
+                digest=p.f.hashlib.sha256(p.f.json.dumps(report['command'],ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+                for name in ('None-helper-preparation-spawned.json','None-helper-preparation-exited.json'):
+                    value=p.pipeline.read_json(raw,name);value['commandSha256']=digest;raw[name]=fixtures.encoded(value)
+                report['commandSha256']=started['commandSha256']=report['cleanup']['commandSha256']=digest
+                raw['None-helper-preparation-started.json']=fixtures.encoded(started)
+            if failure=='output_changed': raw['None-helper-build-stderr.bin']=b'changed compiler output'
+            raw['None-helper-preparation.json']=fixtures.encoded(report)
+            with self.subTest(failure=failure),self.assertRaises(ValueError):
+                p.verify(*values)
 
     def test_separate_support_ledger_passes_all_existing_policy_audits(self):
         values = fixtures.two_generations()

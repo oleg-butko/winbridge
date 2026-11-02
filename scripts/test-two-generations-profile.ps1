@@ -71,6 +71,7 @@ function New-EvidenceMapping([string]$Name,[bool]$IncludeBuild){
     }
   }
   foreach($name in @('sentinel-before-resume.json','sentinel-before-second-workflow.json','sentinel-after-previous-keeper-exit.json','sentinel-after-second-keeper.json','sentinel-after-main-guardian-cleanup.json','sentinel-retired.json','sentinel-stdout.log','sentinel-stderr.log')){Write-NewJson (Join-Path $case $name) @{synthetic=$true}}
+  foreach($name in @('helper-preparation.json','helper-preparation-started.json','helper-preparation-spawned.json','helper-preparation-exited.json','helper-build-stdout.bin','helper-build-stderr.bin')){Write-NewJson (Join-Path $case $name) @{synthetic=$true}}
   foreach($name in @('bootstrap-fixture/runs.log','sentinel-fixture/runs.log')){Write-NewJson (Join-Path $case $name) @{synthetic=$true}}
   foreach($name in @('previous-retirement.json','queue-output-before-shutdown.json')){Write-NewJson (Join-Path $gen $name) @{synthetic=$true}}
   foreach($name in @('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json',('compiler/'+$attempt+'/stdout.bin'),('compiler/'+$attempt+'/stderr.bin'))){Write-NewJson (Join-Path $runtime ('update/'+$id+'/'+$name)) @{synthetic=$true}}
@@ -80,8 +81,8 @@ function New-EvidenceMapping([string]$Name,[bool]$IncludeBuild){
 }
 $mapping=New-EvidenceMapping 'export-complete' $true
 Export-Main33PublicEvidence $mapping.case $mapping.runtime $mapping.report
-if(@(Get-ChildItem -LiteralPath $mapping.report -File).Count -ne 47){throw 'Main33 export mapping missed evidence'}
-$checks.Add('all-47-export-mappings')
+if(@(Get-ChildItem -LiteralPath $mapping.report -File).Count -ne 53){throw 'Main33 export mapping missed evidence'}
+$checks.Add('all-53-export-mappings')
 $missing=New-EvidenceMapping 'export-incomplete' $false
 Refuses 'missing-required-build-trace' {Export-Main33PublicEvidence $missing.case $missing.runtime $missing.report}
 Refuses 'export-never-overwrites' {Copy-Main33PublicEvidence (Join-Path $mapping.root 'runtime-retirement.json') $mapping.report 'main33-runtime-retirement.json'}

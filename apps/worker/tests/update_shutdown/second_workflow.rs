@@ -189,7 +189,9 @@ pub(super) fn execute(
         winbridge_worker::store::Store::open_read_only(&root.join("state/journal.sqlite")).unwrap();
     let before_authority = old_authority.state_backup_authority().unwrap();
     drop(old_authority);
-    let started = next_bootstrap::begin(input, root, keeper, outer_job, &next.source);
+    let helper = bootstrap_helper::prepare(input, root);
+    let started =
+        next_bootstrap::begin(input, root, keeper, outer_job, &next.source, Some(&helper));
     let sup = &started.context;
     fs::create_dir(sup.report_path(root, "anchor.json").parent().unwrap()).unwrap();
     write(
@@ -504,6 +506,8 @@ pub(super) fn execute(
     assert!(old_authority.check_authority().is_err());
     proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof}).as_object().unwrap().clone());
     proof["sentinel"] = json!({"beforeSecondWorkflow":sentinel_before,"afterPreviousKeeperExit":sentinel_after_previous,"afterSecondKeeper":sentinel_after_second});
+    proof["helperPreparation"] =
+        serde_json::from_slice(&fs::read(root.join("helper-preparation.json")).unwrap()).unwrap();
     proof["beforeReplacement"] = before_replacement;
     proof["previousRetirement"] = previous_retirement;
     proof["admissionPolicy"] = json!({"mode":"isolated_native_v13","drainContract":13,"productionAdmissionPassed":false,"productionRefusalRequiredSeparately":true,"v19DecisionAbsentBeforeNativeDrain":true,"assessment":expected_assessment});

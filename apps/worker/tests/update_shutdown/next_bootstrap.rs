@@ -16,6 +16,7 @@ pub(super) fn begin(
     keeper: &serde_json::Value,
     outer_job: &str,
     requested_source: &UpdateSourcePin,
+    prepared_helper: Option<&Path>,
 ) -> Started {
     let binding: KeeperBinding =
         serde_json::from_value(keeper["first"]["binding"].clone()).unwrap();
@@ -26,12 +27,17 @@ pub(super) fn begin(
         .expect("Explicit native fixture guardian missing before bootstrap");
     let project = root.join("bootstrap-fixture");
     let image = project.join("winbridge-update.exe");
-    let built = input
+    let cached = input
         .validation_cache
         .join("winbridge/target/debug/winbridge-update.exe");
-    fs::copy(&built, &image).unwrap();
+    assert!(
+        prepared_helper.is_some() || requested_source == &input.target,
+        "A distinct requested snapshot requires its own prepared helper"
+    );
+    let built = prepared_helper.unwrap_or(&cached);
+    fs::copy(built, &image).unwrap();
     let copied = inspect_image(&image).unwrap();
-    assert_eq!(copied.sha256, cached_build_sha256(&built));
+    assert_eq!(copied.sha256, cached_build_sha256(built));
     let directory = root.runtime().join("update-state");
     let info = UpdateJournal::inspect(&directory).unwrap();
     let manifest: InstalledSetManifest =
@@ -133,7 +139,7 @@ pub(super) fn execute(
         child,
         original_keeper,
         proof,
-    } = begin(input, root, keeper, outer_job, &input.target);
+    } = begin(input, root, keeper, outer_job, &input.target, None);
     let sup = &context;
     let actual = sup.process.as_ref().unwrap();
     let directory = root.runtime().join("update-state");

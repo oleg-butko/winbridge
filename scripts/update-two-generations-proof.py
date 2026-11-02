@@ -18,6 +18,7 @@ pipeline = load('two_pipeline', 'update-two-generations-pipeline-proof.py')
 history = load('two_history', 'update-two-generations-history-proof.py')
 queue = load('two_queue', 'update-two-generations-queue-proof.py')
 sentinel = load('two_sentinel', 'update-two-generations-sentinel-proof.py')
+helper = load('two_helper', 'update-two-generations-helper-proof.py')
 support = load('two_production_refusal', 'validate-update-support-actor-native.py')
 need = f.need
 PROFILE = 'worker19-updater25'
@@ -55,6 +56,10 @@ def verify_boundaries(commands, files):
 
 
 BOUNDARIES = (
+    ('main33-bootstrap-retirement','update_bootstrap_retirement',(
+        'failed_before_start_does_not_invent_a_second_activation_job',
+        'missing_supervisor_cannot_hide_a_started_or_unknown_creation',
+        'malformed_or_foreign_report_is_not_a_no_start_fact')),
     ('main33-isolated-support-profile','update_native_support',(
         'isolated_report_keeps_all_production_blockers_without_a_permit',
         'isolated_report_rejects_wrong_source_schema_flavor_and_fabricated_readiness')),
@@ -152,7 +157,7 @@ def required_files(scope):
         'None-sentinel-before-second-workflow.json','None-sentinel-after-previous-keeper-exit.json',
         'None-sentinel-after-second-keeper.json','None-sentinel-after-main-guardian-cleanup.json',
         'None-sentinel-retired.json','None-main33-sentinel-runs.log','None-sentinel-stdout.log','None-sentinel-stderr.log']
-    return tuple(stages+barriers+sentinel_files+['None-main33-build-stdout.bin','None-main33-build-stderr.bin',
+    return helper.FILES+tuple(stages+barriers+sentinel_files+['None-main33-build-stdout.bin','None-main33-build-stderr.bin',
         prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
 
 
@@ -171,6 +176,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     uid = second['activationKeeper']['first']['binding']['updateId']
     bootstrap.verify_creation(first, target, second_target, second['bootstrap'],
                               before_key='beforeEffects', keeper_alive_key='originalKeeperAliveAtHandoff')
+    helper_result = helper.verify(second, second_target, reservation, files)
     need('activationBootstrap' not in first and 'stopped' not in second['bootstrap']
          and 'remainingNativeAdmissionAndReaderChecks' not in second, 'Main32 explicit Stop/incomplete Main33 cannot pass as two workflows')
     worker_image = first['activationFinalization']['record']['state']['receipt']['compatibility']['identity']['image']
@@ -180,9 +186,9 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         reservation['runtimeDirectory'], str(f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'),
         files['None-main33-queue-runs.log'])
     sentinel_result = sentinel.verify(first, second, reservation, marker_sha256, retirement, files)
-    # The harness is A throughout. The original coordinator of cycle two is
-    # the updater B built by cycle one, so its own native traces must say B.
-    for case, scope, executor_source in ((first,None,source),(second,uid,target)):
+    # The harness stays A; the fresh coordinator executing cycle two is C.
+    # W1 and its loaded runtime baseline remain B throughout that admission.
+    for case, scope, executor_source in ((first,None,source),(second,uid,second_target)):
         prefix = 'None-' if scope is None else 'None-generation-'+scope+'-'
         for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
             pipeline.read_json(files,prefix+name)  # Reject duplicate/private fields before the legacy factual checker.
@@ -191,7 +197,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     refusal_result = verify_production_refusal(negative, source, second_target,
         f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid})
     return dict(kind='main33_independent_proof', profile=profile, finalizationCommandIds=[command1, command2],
-        pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result,
+        pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result, helper=helper_result,
         production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False)
 
 

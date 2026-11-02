@@ -1,5 +1,36 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**.204 review2026-11-02: corrected Main33 failed before bootstrap Start.**
+Pulled303cb8b, observed original .203 task068f30f8-4403-471e-a90d-bd1202bc2cf2/
+run20261102-173114-2e898f30, terminal failed1. First workflow/Confirmed Active/keeper
+passed. Main33 copied helper B for requested C; FreshUpdater correctly refused
+the source mismatch. Do NOT relax that guard: prepare a fresh C helper before
+admission and bind the next coordinator's native traces to C (worker/baseline B).
+Implemented fresh helper C staging/build/query before bootstrap, under the
+candidate cache lease and an original owned compiler Job. Source pin, image,
+compiler intent/identity/exit/readers and bounded output are independently checked;
+second native barriers now require coordinator C while worker/baseline stay B.
+This is source readiness; corrected full Main33 has NOT run. [Review/evidence/restriction](analysis/updater-main-review-204-2026-11-02.md).
+Fixed future failure cleanup: null supervisor is allowed only for typed failed/
+no-Start reports; unknown Start/missing observed result still blocks scope. Existing
+original Job/exit/sentinel checks remain. PS runtimeArchive initialized for partial
+diagnostics.13 targeted portable worker tests,25 updater bootstrap tests and37
+Python methods passed
+(including101 full-graph negative audits); Windows MSVC Clippy passed.
+Windows metadata-only task aded752a passed19 checks/53 export mappings; saved
+Main32 reread83 files twice/32 bootstrap audits passed. fmt/scaffold351 pass.
+[Commands and limits](analysis/updater-main-review-204-2026-11-02.md#validation-of-this-change).
+74 files twice/report SHA9220ad83cbdc033ad7c2dd42fd677d7dd215c391a325d22c4ce21c0b0876fcc2.
+Old snapshot missed retirement due a second panic, so runtime-test-204 reservation
+06092f1f stays blocked; no new Windows run/slot reuse yet. Do not cold-adopt its
+reservation or manufacture native retirement. Installed worker healthy/unchanged,
+controller.204 PID3954 live. Original reports/runtime/config/journal preserved.
+Readonly inspection de11e306 succeeded0: actual original sentinel cleanup receipt
+retained; only inspector PID22316 matched, no other runtime/case processes.
+Old guardian/sentinel/domain Job opens returned error2, meaning unknown, not
+positive empty. A separate reviewed failed-run conservation route is still needed;
+the earlier unstarted-slot recipe does not apply to this activated runtime.
+
 **CURRENT Main32 CLOSED: actual next coordinator bootstrap passed.**
 Run20261101-212201-5d14c644/task52dc70f8-1ea2-439c-bf6f-7c2b0440d258
 succeeded0, frozenb0256c3→5c2d618,19/25.294 preliminary/58groups и один actual

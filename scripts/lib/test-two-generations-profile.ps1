@@ -65,6 +65,9 @@ function Export-Main33PublicEvidence {
   param([string]$CaseDirectory,[string]$DiagnosticRuntime,[string]$ReportDirectory)
   $errors=[Collections.Generic.List[string]]::new()
   $items=[Collections.Generic.List[object]]::new()
+  foreach($name in @('helper-preparation.json','helper-preparation-started.json','helper-preparation-spawned.json','helper-preparation-exited.json','helper-build-stdout.bin','helper-build-stderr.bin')){
+    $items.Add(@{path=(Join-Path $CaseDirectory $name);name=('None-'+$name);limit=8MB})
+  }
   foreach($name in @('sentinel-before-resume.json','sentinel-before-second-workflow.json','sentinel-after-previous-keeper-exit.json','sentinel-after-second-keeper.json','sentinel-after-main-guardian-cleanup.json','sentinel-retired.json','sentinel-stdout.log','sentinel-stderr.log')){
     $items.Add(@{path=(Join-Path $CaseDirectory $name);name=('None-'+$name);limit=8MB})
   }

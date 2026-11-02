@@ -22,6 +22,8 @@ def fixture():
         return dict(schemaVersion=1,spec=spec,phase=phase,revision=revision,process=process,ownerEpoch=epoch+1 if owned else None,ownerId=child_owner if owned else None,updatedAtMs=at+offset)
     intent=dict(previous=binding,update=root,launchId=launch,parentOwnerId=owner,parentEpoch=epoch,preparedAtMs=at,image=dict(sha256='b'*64,bytes=10,fileIdentity='runtime-image'),excludedDomain=dict(jobName='fixture-domain'))
     ledger=dict(intent=intent,supervisor=dict(spec=spec))
+    intent['updaterBuild']=dict(version='0.2.0',buildId='synthetic-B-helper',sourceDirty=False,
+        sourceCommit=target['sourceCommit'],sourceManifestSha256=target['manifestSha256'])
     start=dict(phase='created',process=process,launchId=launch,expiresAtMs=at+10000)
     active=record('active',3,6,True)
     values=[dict(queried=True),dict(phase='files_prepared'),dict(knownOriginalCommit=True),start,record('spawned',1,2),dict(writerClosed=True,ownerReleased=True),record('ready',2,5,True),active]
@@ -32,6 +34,17 @@ def fixture():
     case['activationBootstrap']=dict(report=report,request=request,image=dict(sha256='b'*64,bytes=10),reservation=ledger,stopped=stopped,beforeStop=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],after=[dict(schemaVersion=25,ownerEpoch=epoch+1),after],originalKeeperAlive=True,actualChildExited=True,outsideOriginalJob=True,outsideTaskDomain=True,insideFixtureGuardian=True,bootstrapCreationProved=True,secondUpdaterWorkflowProved=False)
     return json.loads(json.dumps(proof)),source,target,reservation
 class Reader(unittest.TestCase):
+    def test_fresh_helper_must_match_requested_source_and_be_clean(self):
+        for corruption in ('missing','old_source','old_manifest','dirty','untyped_build'):
+            proof,source,target,reservation=fixture()
+            intent=proof['cases'][0]['activationBootstrap']['reservation']['intent']
+            if corruption=='missing': del intent['updaterBuild']
+            if corruption=='old_source': intent['updaterBuild']['sourceCommit']=source['sourceCommit']
+            if corruption=='old_manifest': intent['updaterBuild']['sourceManifestSha256']=source['manifestSha256']
+            if corruption=='dirty': intent['updaterBuild']['sourceDirty']=True
+            if corruption=='untyped_build': intent['updaterBuild']['buildId']=True
+            with self.subTest(corruption=corruption),self.assertRaises((ValueError,KeyError)):
+                p.verify(proof,source,target,reservation)
     def test_consuming_guard_groups_require_names_counts_and_single_execution(self):
         commands=[];files={}
         for name,(selected,required) in p.GUARD_TESTS.items():

@@ -51,6 +51,8 @@ def bootstrap(first, target, following, process):
         return dict(schemaVersion=1, spec=spec, phase=phase, revision=revision, process=process,
                     ownerEpoch=epoch+1 if owned else None, ownerId=child_owner if owned else None, updatedAtMs=at+offset)
     intent = dict(previous=binding, update=root, launchId=launch, parentOwnerId=owner, parentEpoch=epoch, preparedAtMs=at,
+                  updaterBuild=dict(version='0.2.0',buildId='synthetic-C-helper',sourceDirty=False,
+                                    sourceCommit=target['sourceCommit'],sourceManifestSha256=target['manifestSha256']),
                   image=dict(sha256='b'*64, bytes=10, fileIdentity='synthetic-B-image'), excludedDomain=dict(jobName='synthetic-task-domain'))
     active = record('active',3,6,True)
     start = dict(phase='created', process=process, launchId=launch, expiresAtMs=at+10000)
@@ -251,6 +253,40 @@ def sentinel(first, second, reservation, old_image, files, marker_sha):
         activationJobs=[dict(updateId=previous['updateId'],identity=job1),dict(updateId=following['updateId'],identity=job2)],sentinelRetirement=retired)
 
 
+def helper_preparation(target, boot, reservation, files):
+    work = PureWindowsPath(reservation['runDirectory'])/'None'/'bootstrap-fixture'/'tmp-fresh-helper'
+    command = dict(executable=r'C:\Users\test\.cargo\bin\cargo.exe',
+        arguments=['build','-p','winbridge-update','--bin','winbridge-update','--features',
+                   'bundled-sqlite,update-validation','--locked','--offline','--target-dir',r'K:\cache\winbridge\target'],
+        workingDirectory=str(work/'source'),timeoutMs=900000)
+    digest = hashlib.sha256(json.dumps(command,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+    job = 'WinBridge-main33-helper-build-'+str(uuid.uuid4())
+    identity = dict(jobName=job,hostId='c'*64,sessionId=1,processId=777,creationTime=77700)
+    started = dict(schemaVersion=1,source=target,command=command,commandSha256=digest,
+        jobName=job,state='before_create',runtimeApplied=False,coordinatorCreated=False)
+    spawned = dict(schemaVersion=1,commandSha256=digest,identity=identity)
+    exited = dict(spawned,processExited=True,jobEmpty=True,readersJoined=True,
+        exitCode=0,terminationAttempted=False,error=None)
+    descriptor = dict(schemaVersion=1,kind='winbridge_artifact',queryContract=1,role='updater',
+        build=boot['reservation']['intent']['updaterBuild'],targetOs='windows',targetArch='x86_64')
+    image = dict(boot['image'],path=str(work/'winbridge-update.exe'),fileIdentity='synthetic-C-helper',querySupported=True)
+    stdout, stderr = b'', b'synthetic helper compiler output\n'
+    report = dict(schemaVersion=1,kind='main33_fresh_helper_preparation',passed=True,source=target,
+        archive=dict(archiveSha256=target['archiveSha256'],source=dict(
+            sourceCommit=target['sourceCommit'],manifestSha256=target['manifestSha256'])),command=command,commandSha256=digest,
+        cleanup=exited,image=image,descriptor=descriptor,
+        storage=dict(availableBytesBefore=12*1024**3,availableBytesAfter=11*1024**3),
+        stdoutSha256=hashlib.sha256(stdout).hexdigest(),stderrSha256=hashlib.sha256(stderr).hexdigest(),
+        outputCaptureLimitBytes=2*1024**2,outputMayBeTruncated=False,
+        runtimeApplied=False,coordinatorCreated=False)
+    for name,value in (('helper-preparation',report),('helper-preparation-started',started),
+                       ('helper-preparation-spawned',spawned),('helper-preparation-exited',exited)):
+        files['None-'+name+'.json'] = encoded(value)
+    files['None-helper-build-stdout.bin'] = stdout
+    files['None-helper-build-stderr.bin'] = stderr
+    return report
+
+
 def two_generations(*, reuse_session=False):
     host = 'c'*64
     w1 = dict(processId=42,birth='100',hostId=host,sessionId=1)
@@ -270,9 +306,11 @@ def two_generations(*, reuse_session=False):
                 output=[dict(sequence=1,stream='stdout',offset=0,bytes=list(b'preserved seed output\n'))])
     writer_history(first,[seed],files,source,scope=None)
     reservation.update(runDirectory=r'K:\fixture\shutdown-main-cases',reservationId=str(uuid.uuid4()),sourceCommit=source['sourceCommit'])
-    target = dict(sourceCommit='6'*40,manifestSha256='7'*64)
+    target = dict(sourceCommit='6'*40,manifestSha256='7'*64,
+                  archiveName='winbridge-synthetic-C.zip',archiveSha256='c'*64)
     next_id = str(uuid.uuid4()); next_process = dict(w1,processId=99999,birth='9999900')
     boot = bootstrap(first,target,next_id,next_process)
+    preparation = helper_preparation(target,boot,reservation,files)
     binding = first['activationKeeper']['first']['binding']
     previous_image = first['activationFinalization']['record']['state']['receipt']['compatibility']['identity']['image']
     pipeline, *_, raw = pipeline_fixture.fixture(previous=binding,baseline=baseline,target=target,reservation=reservation,
@@ -288,6 +326,7 @@ def two_generations(*, reuse_session=False):
             launch_id=boot['report']['supervisor']['spec']['launchId'],owner_id=boot['report']['supervisor']['ownerId'],
             generation=str(uuid.uuid4()),at_offset=600000,session_id=uid(8) if reuse_session else str(uuid.uuid4())))
     second, = b['cases']
+    second['helperPreparation'] = preparation
     for name, duplicate, key, marker, label in (
         ('activationFinalization','duplicate','main30-active-once','main30-active-count.txt','ACTIVE'),
         ('activationKeeper','duplicateTask','main31-keeper-active-once','main31-keeper-count.txt','KEEPER')):
@@ -304,7 +343,7 @@ def two_generations(*, reuse_session=False):
                    for n in ('activationFinalization','activationKeeper')]
     rows.append(dict(taskId=q['queue']['doneBeforeCutover']['taskId'],task=q['queue']['doneBeforeCutover'],
                      output=q['queue']['outputBeforeCutover'],mutationRefused=True))
-    writer_history(second,detach(rows),files,baseline,scope=next_id)
+    writer_history(second,detach(rows),files,target,scope=next_id)
     second.update(workerAuthorityBefore=first['activationWriter']['workerAuthorityAfter'],
         workerAuthorityAfter=second['activationWriter']['workerAuthorityAfter'],oldAuthorityRefused=True,secondUpdaterWorkflowProved=True)
     checkpoint = dict(schemaVersion=1,observedAtMs=second['shutdownView']['observedAtMs']+1,
