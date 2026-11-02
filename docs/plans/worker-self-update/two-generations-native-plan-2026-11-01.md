@@ -902,3 +902,43 @@ Rust/UI/SDK должны совпадать байт-в-байт перед от
 Source C anchor для второго цикла того же Main33: docs-only target поверх B,
 проверяется отдельным commit/manifest/archive pin. Не обозначает production
 compatibility admission или уже выполненный Windows workflow.
+
+
+## First native attempt stopped before Main33 body, 2026-11-02
+
+Run `20261102-165521-ac997d2c`, task `d07038c4-5e00-4e1a-8093-8495a5c8abc9`,
+failed in `service-history-epoch-check` (exit101), after300 preliminary tests/
+59 groups and the separate production-v19 refusal. The latter passed38 independent
+negative audits and confirmed its owned Job/root/readers cleanup. Public report
+and68 other files were read twice with matching bytes/SHA. Report SHA
+`b9c63c3640ca5cc9568da677d67380fe3d371f8be23a8090735819d8f33e662c`;
+refusal proof SHA `747044b646ee0f4fe9ae84c020965409a6cbe4eee82baf83824be78790e55912`.
+No shutdown-main-pipeline command was invoked, so neither positive cycle ran.
+
+Bundled Windows SQLite has foreign_keys ON. The synthetic prior-activation
+receipt test had inserted children without lease parents. It now explicitly
+requires FK enforcement and seeds four inactive/released parents before baseline;
+the history-corruption checks remain intact. Portable journal_history passed.
+The PS history check now precedes service-cache-layout/reservation, preventing
+this particular preliminary failure from stranding the fixed network slot.
+
+Reservation d7e25fd1 was already closed by the failed script. Its actor/archive
+API was NOT cold-adopted. Readonly task575feecc confirmed the exact four slot
+files, original root identity2765797879:1835008:72775, no running slot processes,
+a free mutex and an entirely empty shutdown-main-cases directory. A separate
+one-off generated-file conservation (task ec397024, succeeded0) bound the failed
+report, exact marker/image snapshots and moved only worker.exe then declaration,
+without overwrite/deletion or process operations. No retirement receipt or
+execution permit was created. It saved intent/move-issued/move-done/complete in:
+
+`K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\tmp-main33-204-20261102-165521-ac997d2c\unstarted-slot-files-d7e25fd1-f836-45d8-85f3-12573e687b1e`
+
+Intent SHA `3065e6ce3b349187e038f9e5bdbe5a47265aae7c9b837ddd665c011d6da75bdb`.
+The runtime root/base marker/mutex were preserved; two files remain in the slot.
+This is a narrowly scoped preservation of an unstarted test, not general recovery
+for an activation that may have started. Do not use it for partial native runs.
+Installed source48/genfa49/build/context remained healthy and unchanged, idle0.
+Windows free bytes before25357574144/after23916802048; after conservation23624114176.
+Debian free11617939456. No Windows directories were deleted. Retry must use new
+clean frozen A/B/C sources and a fresh reservation/actual controller connection;
+original budgets and isolated-v13/separate-v19 policy remain unchanged.

@@ -35,7 +35,13 @@ audits/38 separate-refusal audits passed.55 Python methods passed. Queue output
 снимается до W2 через retained pins. Saved actual Main32 reread83/32+10 unchanged.
 Explicit selector/PS/three-archive runner/readonly wrapper соединены source-only;
 82 Python methods/8 portable Rust/MSVC passed. Windows metadata-only gate19 checks
-и47 export mappings passed; actual two-cycle Main33 pending. Review corrected
+и47 export mappings passed. First actual attempt20261102-165521-ac997d2c
+failed before the two-cycle body:300 preliminary tests passed and the separate
+production-v19 refusal passed38 audits; a synthetic FK-parent omission failed
+service-history-epoch-check. Fixed with FK enforcement retained; test moved before
+slot reservation. Two unused generated slot files were conserved separately with
+identity/SHA/report checks, no actor adoption or native retirement claim. New
+A/B/C archives and a fresh full run required; actual two-cycle Main33 pending. Review corrected
 candidate ValidationBuild from Cargo feature unification и actual source B native
 markers во втором цикле. Production contracts/public install по-прежнему off.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.

@@ -180,7 +180,22 @@ fn assert_prior_activation_contract() {
     let c = Connection::open(&path).unwrap();
     // Synthetic receipt contents exercise only history preservation, never an
     // activation permit. Typed receipt validation remains in the native caller.
-    // This test connection does not enforce FK links to synthetic lease IDs.
+    // Keep real FK enforcement on every platform (the bundled Windows SQLite
+    // enables it by default). Seed inert parent rows before the baseline so
+    // receipt mutations cannot accidentally change unrelated history.
+    c.execute_batch("PRAGMA foreign_keys=ON;").unwrap();
+    assert_eq!(
+        c.query_row("PRAGMA foreign_keys", [], |r| r.get::<_, i64>(0))
+            .unwrap(),
+        1
+    );
+    for id in ["prior", "current", "changed", "unexpected"] {
+        c.execute(
+            "INSERT INTO worker_update_leases VALUES(?1,'{}',0,'released',0,'{}')",
+            [id],
+        )
+        .unwrap();
+    }
     let insert = |id: &str| {
         c.execute(
             "INSERT INTO worker_journal_activations VALUES(?1,?2,?3,?4,?5)",
@@ -189,6 +204,14 @@ fn assert_prior_activation_contract() {
         .unwrap();
     };
     insert("prior");
+    assert_eq!(
+        c.query_row("SELECT count(*) FROM pragma_foreign_key_check", [], |r| r
+            .get::<_, i64>(
+            0
+        ))
+        .unwrap(),
+        0
+    );
     let before = snapshot_retaining_prior_activations(&path, None, "current");
     insert("current");
     assert_eq!(

@@ -17,7 +17,25 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 оставить, desktop можно держать закрытым/окон не было. Следом Main33 по плану
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
-**CURRENT Main33: source wiring complete; full Windows gate NOT RUN.**
+**CURRENT Main33: first attempt failed in a preliminary fixture; retry pending.**
+Run `20261102-165521-ac997d2c`, task `d07038c4-5e00-4e1a-8093-8495a5c8abc9`:
+300 preliminary tests/59 groups passed, separate actual production-v19 refusal
+passed (38 independent negative audits/owned cleanup). Main33 body never started.
+The next history test failed because bundled SQLite enforced a missing synthetic
+FK parent. Fixed by seeding inert released lease parents with foreign_keys ON;
+portable `journal_history` passes. Moved this test before network-slot reservation.
+69 public files verified twice; failed report SHA `b9c63c3640ca5cc9568da677d67380fe3d371f8be23a8090735819d8f33e662c`.
+Unused reservation d7e25fd1 was conserved by a separate, exact two-file move after
+report/marker/image/root identities, empty native case directory, no processes,
+and free exclusive mutex were checked. This did NOT reopen the actor reservation,
+claim native retirement or permit execution. Task ec397024 succeeded0; intent SHA
+`3065e6ce3b349187e038f9e5bdbe5a47265aae7c9b837ddd665c011d6da75bdb`;
+archive `tmp-main33-204-20261102-165521-ac997d2c/unstarted-slot-files-d7e25fd1-f836-45d8-85f3-12573e687b1e`
+under Windows snapshot-fixture/workflow-validation. Root identity unchanged,
+only base marker/lock remain. Installed worker stayed healthy/unchanged/idle0.
+Next: new clean A/B/C archives, fresh preflight, one corrected full run. Old
+fenced submission and source archives must not be edited or replayed.
+
 **2026-11-02 пользователь выбрал вариант1.** Main33 остаётся изолированным
 native v13; production v19 остаётся закрыт и проверяется ОТДЕЛЬНЫМ существующим
 candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects.
