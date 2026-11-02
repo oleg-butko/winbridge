@@ -1,6 +1,5 @@
 """Independent Main33 OS-observation/report binding. JSON never grants custody."""
 import importlib.util
-import json
 from pathlib import Path
 import re
 
@@ -8,6 +7,9 @@ _spec = importlib.util.spec_from_file_location('sentinel_finalization_reader', P
 f = importlib.util.module_from_spec(_spec)
 _spec.loader.exec_module(f)
 need = f.need
+_trace_spec = importlib.util.spec_from_file_location('sentinel_traces', Path(__file__).with_name('update-native-trace-proof.py'))
+traces = importlib.util.module_from_spec(_trace_spec)
+_trace_spec.loader.exec_module(traces)
 
 
 def same(a, b):
@@ -32,28 +34,17 @@ def identity(stamp, job):
 
 
 def parse_json(raw):
-    def pairs(entries):
-        result = {}
-        for key, value in entries:
-            need(key not in result, 'Duplicate native trace field: '+key)
-            result[key] = value
-        return result
-    value = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=pairs)
-    need(type(value) is dict, 'Native trace must be a JSON object')
+    value = traces.parse_json(raw)
     f.service.strict(value); f.controller.typed(value)
     return value
 
 
 def read_json(files, name):
-    raw = files[name]
-    need(type(raw) is bytes and len(raw) <= 8*1024*1024, 'Missing/bounded native trace bytes: '+name)
-    return parse_json(raw)
+    return parse_json(files[name])
 
 
 def read_text(files, name):
-    raw = files[name]
-    need(type(raw) is bytes and len(raw) <= 8*1024*1024, 'Missing/bounded native log bytes: '+name)
-    return raw.decode('utf-8-sig')
+    return traces.read_text(files, name)
 
 
 def verify(first, second, reservation, marker_sha256, retirement, files):

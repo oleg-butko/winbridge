@@ -58,9 +58,9 @@ cleanup, затем exact own cleanup. Native cleanup требует outputIncom
  Это отдельные компоненты, они возвращают fullMain33=false.
 
 Следующие обязательные шаги:
-1. Независимо связать второй pipeline с source pin C и исходным B bootstrap,
- original owner/worker epochs, history/receipts и at-most2 custodian facts.
- Собрать общий full verifier с synthetic positive и negative graph audits.
+1. Завершить проверку общей композиции reader: pipeline/history/queue/sentinel
+ уже связаны source-only, см. checkpoint ниже. Нужен coherent positive fixture
+ ВСЕЙ композиции и её negative graph audits до открытия native admission.
 2. Explicit Main33 selected-mode/test selector, PS switch/third ZIP pin,
  exports ОБОИХ поколений и всех required traces, runner с отдельным outer
  observation budget для двух циклов. Current native entry отвергает secondTarget
@@ -70,6 +70,24 @@ cleanup, затем exact own cleanup. Native cleanup требует outputIncom
 4. Fresh storage/slot/cache lease/previous actual retirement preflight, один
  full Windows run в runtime-test-204/actual.203:1144, original startup budgets.
  Native source-only queue/sentinel/two-workflow ещё НЕ исполнялись на Windows.
+
+**Main33 reader checkpoint2026-11-02:** bounded public trace parser выделен в
+update-native-trace-proof.py; duplicate keys/float/nonfinite/private grants
+отклоняются. Pipeline reader связывает9 стадий/27 raw traces и2 binary compiler
+outputs с loaded B/requested C, original owner и ровно одной отправкой каждой
+команды. History reader проверяет обе worker epochs, updater owner chain,
+полные прежние task/output records и original B→K1. Native producer сохраняет
+previous-retirement.json через исходные retained pins ДО создания W2; queue
+сохраняет actual output ДО cutover и сравнивает его после W2. Aux barrier reader
+рефакторинг сохраняет legacy default и требует explicit second scope.
+Общая композиция update-two-generations-proof.py подготовлена, но её coherent
+positive fixture/общий mutation audit/selector/PS/runner ещё не готовы;
+overall admission CLOSED. Components возвращают fullMain33=false.
+52 Python methods passed (последняя дополнительная cleanup regression отдельно),
+MSVC native Clippy update-validation passed38.96s; bundled-sqlite cross invocation
+на Debian не поддерживается без lib.exe, это не Windows test failure.
+Actual saved Main32 reread83 files/32+10 audits прошёл с прежними SHA;
+нового Windows исполнения нет. Подробные logs/exports/next steps — в плане.
 
 Новый installed worker не нужен. Последний passive Info после reader tests:
 source48c834c/genfa49/context unchanged/idle0/errors=null; primary4326/1143 жив.

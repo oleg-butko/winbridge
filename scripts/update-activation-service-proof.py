@@ -316,10 +316,17 @@ def audit_local_prefix(proof, source, target, reservation, *, profile, expected_
 
 def verify_auxiliary(files, proof, source):
     """Audit the original native barriers, separately exported by the runner."""
-    p = proof['cases'][0]['activationWriter']
+    return verify_native_barriers(files, proof['cases'][0]['activationWriter'], source, scope=None)
+
+
+def verify_native_barriers(files, p, source, *, scope):
+    """Explicit scope for a later generation; never selected by saved evidence."""
+    need(scope is None or type(scope) is str and str(uuid.UUID(scope)) == scope, 'Invalid explicit native barrier scope')
+    prefix = 'None-' if scope is None else 'None-generation-'+scope+'-'
     history, context = p['history'], p['record']['intent']['context']
     deadline = p['record']['intent']['admittedAtMs'] + context['startupTimeoutMs']
     saved = history[5]['intent']['source']
+    need(scope is None or saved['updateId'] == scope, 'Native barrier belongs to another generation')
     expected_input = dict(schemaVersion=1, kind='winbridge_activation_process_validation',
                           updateId=saved['updateId'], launchId=saved['launchId'], ownerId=saved['ownerId'],
                           ownerEpoch=saved['ownerEpoch'], attemptId=history[5]['intent']['attemptId'],
@@ -327,7 +334,7 @@ def verify_auxiliary(files, proof, source):
                           stateTraceOnly=True)
     markers = []
     for phase, available in (('before_release', False), ('after_release', True)):
-        marker = json.loads(files['None-activation-state-'+phase+'.json'].decode('utf-8-sig'))
+        marker = json.loads(files[prefix+'activation-state-'+phase+'.json'].decode('utf-8-sig'))
         strict(marker)
         need(type(marker['schemaVersion']) is int and marker['schemaVersion'] == 1
              and marker['kind'] == 'activation_state_lock_boundary' and marker['phase'] == phase
@@ -346,7 +353,7 @@ def verify_auxiliary(files, proof, source):
         markers.append(marker)
     need(history[5]['updatedAtMs'] <= markers[0]['observedAtMs'] <= markers[1]['observedAtMs']
          <= history[6]['stateOwned']['observedAtMs'] <= deadline, 'Physical handoff chronology differs')
-    marker = json.loads(files['None-activation-writer-before-send.json'].decode('utf-8-sig'))
+    marker = json.loads(files[prefix+'activation-writer-before-send.json'].decode('utf-8-sig'))
     strict(marker)
     command = p['writerRecord']['command']
     need(type(marker['schemaVersion']) is int and marker['schemaVersion'] == 1

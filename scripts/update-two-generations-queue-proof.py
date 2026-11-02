@@ -89,10 +89,20 @@ def verify(second, previous_binding, previous_build, runtime, project_root, coun
     need(type(before) is list and len(before) <= 1000 and all(type(line) is str and len(line) <= 120 for line in before)
          and after == before+[str(done['processId'])+' gate'] and type(counter_bytes) is bytes
          and counter_bytes.decode('utf-8-sig').splitlines() == after, 'Actual counter file does not prove exactly one gate effect')
+    output = q['outputBeforeCutover']
+    need(type(output) is list and bool(output) and f.canonical(output) == f.canonical(q['outputAfterW2']),
+         'Gate output was lost or changed across W2')
+    sequence = 0; offsets = dict(stdout=0, stderr=0)
+    for chunk in output:
+        need(set(chunk) == {'sequence','stream','offset','bytes'} and f.integer(chunk['sequence']) and chunk['sequence'] > sequence
+             and chunk['stream'] in offsets and f.integer(chunk['offset'], offsets[chunk['stream']])
+             and type(chunk['bytes']) is list and bool(chunk['bytes'])
+             and all(type(b) is int and 0 <= b <= 255 for b in chunk['bytes']), 'Invalid/truncated gate output cursor or bytes')
+        sequence = chunk['sequence']; offsets[chunk['stream']] += len(chunk['bytes'])
     shutdown = second['shutdown']
     delivery = shutdown['delivery']; receipt = delivery['receipt']
     need(f.integer(shutdown['schemaVersion'], 1) and delivery['state'] == 'exited' and receipt['updateId'] == scope
          and f.integer(receipt['acceptedAtMs']) and f.integer(delivery['atMs'])
          and done['finishedAtMs'] <= receipt['acceptedAtMs'] <= delivery['atMs'],
          'Accepted task did not finish before the actual accepted shutdown/exit')
-    return dict(taskId=done['taskId'], processId=done['processId'], singleEffect=True, fullRecordPreserved=True, fullMain33=False)
+    return dict(taskId=done['taskId'], processId=done['processId'], singleEffect=True, fullRecordPreserved=True, outputPreserved=True, fullMain33=False)

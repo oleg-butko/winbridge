@@ -40,6 +40,8 @@ def fixture():
              held=control('dispatch_paused', 'main33-hold', 0, 10), resumed=control('running', 'main33-resume', 1, 30),
              paused=control('paused', 'main25-user-pause', 2, 50), waiting=waiting, runsBefore=[], runsAfter=['100 gate'],
              completedBeforeCutover=True, singleExternalEffect=True, updaterResumedUserQueue=False)
+    q['outputBeforeCutover'] = [dict(sequence=1, stream='stdout', offset=0, bytes=list(b'gate output\n'))]
+    q['outputAfterW2'] = copy.deepcopy(q['outputBeforeCutover'])
     second = dict(queue=q, root=dict(updateId=scope), shutdown=dict(schemaVersion=1,
                   delivery=dict(state='exited', atMs=80, receipt=dict(updateId=scope, acceptedAtMs=70))))
     return copy.deepcopy(second), previous, build, runtime, r'K:\fixture\bootstrap-fixture', b'100 gate\r\n'
@@ -82,6 +84,7 @@ class QueueReader(unittest.TestCase):
             ('queue/runsAfter', ['100 gate', '100 gate']), ('shutdown/delivery/receipt/acceptedAtMs', 59),
             ('shutdown/delivery/atMs', 69), ('shutdown/delivery/state', 'acknowledged'),
             ('shutdown/delivery/receipt/updateId', 'foreign'),
+            ('queue/outputBeforeCutover', []), ('queue/outputAfterW2/0/bytes/0', 0),
         ]
         for path, replacement in faults:
             values = fixture()
@@ -111,6 +114,14 @@ class QueueReader(unittest.TestCase):
                 else:
                     row['submission']['idempotencyKey'] = 'wrong-but-consistent'
             with self.assertRaises(ValueError):
+                p.verify(*values)
+
+    def test_coherently_rebound_invalid_output_is_still_rejected(self):
+        for key, bad in (('sequence', True), ('sequence', 0), ('offset', 1), ('stream', 'other'), ('bytes', [True]), ('bytes', [])):
+            values = fixture(); q = values[0]['queue']
+            q['outputBeforeCutover'][0][key] = bad
+            q['outputAfterW2'] = copy.deepcopy(q['outputBeforeCutover'])
+            with self.subTest(key=key), self.assertRaises(ValueError):
                 p.verify(*values)
 
 

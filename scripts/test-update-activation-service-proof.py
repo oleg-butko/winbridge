@@ -14,7 +14,7 @@ class ServiceEvidenceTests(unittest.TestCase):
     def test_native_markers_bind_the_same_declared_input_process_and_build(self):
         source = dict(sourceCommit='a' * 40, manifestSha256='b' * 64)
         build = dict(sourceCommit=source['sourceCommit'], sourceManifestSha256=source['manifestSha256'], sourceDirty=False)
-        saved = dict(updateId='update', launchId='launch', ownerId='owner', ownerEpoch=2,
+        saved = dict(updateId='11111111-1111-4111-8111-111111111111', launchId='launch', ownerId='owner', ownerEpoch=2,
                      runtimeIdentity='runtime-id', updaterConfigSha256='c' * 64)
         context = dict(startupTimeoutMs=240000, supervisor=dict(processId=42), workerState=dict(stateDirectory='K:/state'))
         intent = dict(source=saved, attemptId='attempt', admittedAtMs=10, context=context)
@@ -40,6 +40,19 @@ class ServiceEvidenceTests(unittest.TestCase):
         value = dict(cases=[dict(activationWriter=dict(record=owned, history=history, writerRecord=dict(command=command),
                                                     actualWorkerReceipt=dict(committedAtMs=33)))])
         self.assertEqual(proof.audit_auxiliary(files, value, source), dict(nativeMarkersVerified=3, nativeMarkerNegativeAudits=10))
+        scope = saved['updateId']
+        scoped = {name.replace('None-', 'None-generation-'+scope+'-', 1): raw for name, raw in files.items()}
+        writer = value['cases'][0]['activationWriter']
+        self.assertEqual(proof.verify_native_barriers(scoped, writer, source, scope=scope), dict(nativeMarkersVerified=3))
+        with self.assertRaises(KeyError):
+            proof.verify_auxiliary(scoped, value, source)
+        foreign = '22222222-2222-4222-8222-222222222222'
+        rebound = {name.replace(scope, foreign): raw for name, raw in scoped.items()}
+        with self.assertRaises(ValueError):
+            proof.verify_native_barriers(rebound, writer, source, scope=foreign)
+        for invalid in (True, '', '../other', scope.upper()+'x'):
+            with self.assertRaises(ValueError):
+                proof.verify_native_barriers(scoped, writer, source, scope=invalid)
 
     def test_exact_main_selection_accepts_interleaved_output_but_not_another_test(self):
         name = 'actual_main_activates_one_local_service_without_controller_or_replay'

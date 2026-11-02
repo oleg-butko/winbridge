@@ -433,6 +433,21 @@ pub(super) fn execute(
             winbridge_platform::process_identity::ProcessObservation::Empty(reason) => reason,
             other => panic!("Original K0 Job exit is not independently confirmed: {other:?}"),
         };
+    // Sample the retained original pins before backup/replacement can create
+    // W2. This is evidence, not reconstructed custody or process enumeration.
+    started.child.require_live().unwrap();
+    let previous_retirement = json!({
+        "schemaVersion":1,
+        "observedAtMs":u64::try_from(std::time::SystemTime::now().duration_since(std::time::UNIX_EPOCH).unwrap().as_millis()).unwrap(),
+        "previousCoordinator":started.original_keeper.identity(),"previousWorker":original_worker.identity(),
+        "coordinator":started.child.identity(),"previousJob":previous_job,
+        "originalKeeperExited":true,"originalWorkerExited":true,"originalActivationJobEmpty":true,
+        "newCoordinatorAlive":true,"beforeSecondWorkerCreated":true
+    });
+    write(
+        &sup.report_path(root, "previous-retirement.json"),
+        &previous_retirement,
+    );
     let shutdown = UpdateJournal::inspect_shutdown(&directory, &sup.spec.update_id)
         .unwrap()
         .unwrap();
@@ -490,6 +505,7 @@ pub(super) fn execute(
     proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingNativeAdmissionAndReaderChecks":true}).as_object().unwrap().clone());
     proof["sentinel"] = json!({"beforeSecondWorkflow":sentinel_before,"afterPreviousKeeperExit":sentinel_after_previous,"afterSecondKeeper":sentinel_after_second});
     proof["beforeReplacement"] = before_replacement;
+    proof["previousRetirement"] = previous_retirement;
     proof["admissionPolicy"] = json!({"mode":"isolated_native_v13","drainContract":13,"productionAdmissionPassed":false,"productionRefusalRequiredSeparately":true,"v19DecisionAbsentBeforeNativeDrain":true,"assessment":expected_assessment});
     write(&sup.report_path(root, "core-complete.json"), &proof);
     Completed { proof, worker }

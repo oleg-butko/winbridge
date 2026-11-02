@@ -28,7 +28,12 @@ admission CLOSED.
 2026-11-02 пользователь выбрал isolated native-v13 Main33 с отдельным production
 v19 refusal proof. Positive source переведён на13; сохранение blockers и запрет
 v19→v13 fallback обязательны. Negative case переиспользует существующий actual
-support actor на отдельном journal/runtime без сети. Full reader/runner pending.
+support actor на отдельном journal/runtime без сети. Pipeline/history readers и
+общая композиция подготовлены source-only;52 Python methods/MSVC native Clippy
+passed. Queue output читается до cutover и после W2; original retirement checkpoint
+снимается до W2 через retained pins. Saved actual Main32 reread83/32+10 unchanged.
+Coherent full-composition fixture/audit, selector/PS/runner и actual Main33 pending;
+overall native admission CLOSED, отдельные components не означают full gate pass.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

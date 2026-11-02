@@ -16,6 +16,7 @@ pub(super) struct QueueCase {
     queued: Box<TaskRecord>,
     running: Option<Box<TaskRecord>>,
     done: Option<Box<TaskRecord>>,
+    output: Option<Vec<OutputChunk>>,
     held: QueueControlResponse,
     resumed: Option<QueueControlResponse>,
     paused: Option<QueueControlResponse>,
@@ -89,6 +90,23 @@ fn runs(path: &Path) -> Vec<String> {
         Err(e) => panic!("Fixture counter unavailable: {e}"),
     }
 }
+fn read_output(
+    rt: &tokio::runtime::Runtime,
+    service: &WorkerServiceActivationCommand,
+    id: &str,
+) -> Vec<OutputChunk> {
+    let LocalResponse::Output { chunks } = activation_writer::service::normal(
+        rt,
+        service,
+        &LocalRequest::ReadOutput {
+            task_id: id.into(),
+            after_sequence: 0,
+        },
+    ) else {
+        panic!("Original gate output unavailable")
+    };
+    chunks
+}
 impl QueueCase {
     pub(super) fn begin(
         root: &FixtureLayout,
@@ -161,6 +179,7 @@ impl QueueCase {
             queued,
             running: None,
             done: None,
+            output: None,
             held,
             resumed: None,
             paused: None,
@@ -270,6 +289,12 @@ impl QueueCase {
         let mut expected = self.initial_runs.clone();
         expected.push(format!("{} gate", done.process_id.unwrap()));
         assert_eq!(runs(&self.counter), expected);
+        self.output = Some(read_output(rt, &self.service, &done.task_id));
+        assert!(!self.output.as_ref().unwrap().is_empty());
+        write(
+            &sup.report_path(root, "queue-output-before-shutdown.json"),
+            &self.output,
+        );
         self.done = Some(done);
         write(
             &sup.report_path(root, "queue-done-before-shutdown.json"),
@@ -296,6 +321,11 @@ impl QueueCase {
         let mut expected = self.initial_runs.clone();
         expected.push(format!("{} gate", task.process_id.unwrap()));
         assert_eq!(runs(&self.counter), expected);
-        json!({"request":self.request,"accepted":self.accepted,"queued":self.queued,"running":self.running,"doneBeforeCutover":self.done,"held":self.held,"resumed":self.resumed,"paused":self.paused,"waiting":self.waiting,"duplicateAfterW2":duplicate,"runsBefore":self.initial_runs,"runsAfter":expected,"completedBeforeCutover":true,"singleExternalEffect":true,"updaterResumedUserQueue":false})
+        let output_after = read_output(rt, service, &task.task_id);
+        assert_eq!(
+            serde_json::to_value(&output_after).unwrap(),
+            serde_json::to_value(self.output.as_ref().unwrap()).unwrap()
+        );
+        json!({"request":self.request,"accepted":self.accepted,"queued":self.queued,"running":self.running,"doneBeforeCutover":self.done,"held":self.held,"resumed":self.resumed,"paused":self.paused,"waiting":self.waiting,"duplicateAfterW2":duplicate,"outputBeforeCutover":self.output,"outputAfterW2":output_after,"runsBefore":self.initial_runs,"runsAfter":expected,"completedBeforeCutover":true,"singleExternalEffect":true,"updaterResumedUserQueue":false})
     }
 }

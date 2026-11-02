@@ -674,3 +674,82 @@ Installed worker после паузы source48/genfa49/idle0/errors=null пре
 Windows runs ещё не шли; Main33 overall admission CLOSED. Далее full causal
 reader/typed selector/third ZIP/PS exports/runner/separate negative actor, затем
 один full Windows run. Original3s/10s/240s остаются прежними.
+
+## Reader composition checkpoint2026-11-02 — source only
+
+После выбранного варианта1 подготовлены независимые компоненты:
+
+- `scripts/update-native-trace-proof.py`: общий bounded byte parser для public
+  JSON/logs, отказ duplicate keys, float/nonfinite, private nonce/grant fields.
+  Sentinel reader использует его без изменения фактов/legacy prefix.
+- `scripts/update-two-generations-pipeline-proof.py`:9 original B stages с
+  Requested C, immutable root, original owner/worker/source lease, completed
+  compiler Job и source C. Для каждой стадии требуется raw view +intent +sent,
+  exactly1 send/lost ACK. Actual compiler stdout/stderr bytes сверяются по длине
+  и SHA, support descriptor/process/full blockers — отдельно. Production readiness
+  не заявляется; isolated13 и отсутствие v19 decision обязательны.
+- `scripts/update-two-generations-history-proof.py`: W1 authority равна результату
+  первого writer, W2 advances ровно один epoch в том же incarnation, old cached
+  authority отвергается; updater owners связаны с original B bootstrap. Полная
+  W2 history должна содержать все прежние records/output плюс first Active task,
+  first Keeper task и gate task. Сравнение не ограничивается кратким TaskSummary.
+- `scripts/update-two-generations-proof.py`: подготовленная композиция обоих
+  explicit-generation keeper prefixes, bootstrap creation B→C, pipeline/history/
+  queue/sentinel/native barriers и ОТДЕЛЬНОГО actual production refusal25/19.
+  Новый helper дополнительно требует original support-fixture Job identity,
+  root exit/Job.empty/readers finished и disjoint update ID. Exact selectors
+  Main33 и separate refusal проверяются отдельно от тестов старого Main32.
+
+Native producer дополнен `previousRetirement`: original K0/W1 pins exited,
+independent original activation Job empty, original B live, timestamp ПОСЛЕ
+shutdown observation и ДО нового activation intent. Снятая до backup/replacement
+запись сохраняется в generation report. Это проверка перехода исходных custodians,
+не enumeration всех updater query processes и не разрешение adopt по JSON.
+QueueCase читает actual output ещё через W1 после завершения задачи, а затем
+сравнивает те же chunks через W2; reader проверяет bytes/cursors/sequence и
+whole-record dedup. ReadOutput не запускает никакой дополнительной задачи.
+Legacy native marker reader выделен в `verify_native_barriers(...,scope=...)`;
+старый entry остаётся scope=None. Second scope требует тот же update ID в
+original handoff record, не только другое имя экспортированного файла.
+
+Required PS exports в дополнение к прежним queue/sentinel спискам:
+
+- Для9 стадий: `None-generation-<secondUpdateId>-<01-baseline|02-preimages|
+  03-source|04-build|05-artifacts|06-health|07-support|08-drain|09-shutdown>.json`,
+  а также `-intent.json` и `-sent.json` перед расширением:27 raw files.
+- `None-main33-build-stdout.bin` и `None-main33-build-stderr.bin` из
+  `runtime/update/<secondUpdateId>/compiler/<build.spec.attemptId>/`.
+- `None-generation-<secondUpdateId>-previous-retirement.json` из retained
+  generation report и3 scoped activation state/writer markers.
+- `main33-production-refusal-proof.json` — отдельный actual support-main-cases
+  `proof.json`. Полный independent support reader25/19 должен пройти до проверки
+  дополнительных owned Job cleanup fields. Нельзя подставлять synthetic profile
+  rebind или старый support proof без новых actual cleanup observations.
+- Queue output chunks встроены в `secondWorkflow.queue.outputBeforeCutover` и
+  `outputAfterW2`; сохранить также raw `queue-output-before-shutdown.json` как
+  диагностический trace (этот массив не читать public object-only parser).
+
+Проверки:52 Python methods в12 suites прошли, включая9-stage forged exports,
+согласованно изменённые JSON+raw views, source/owner/schema/support blockers,
+lost output/cursors и cross-generation history corruption. Основные51 methods:
+`.winbridge/review-2026-10-31/main33-pipeline-history-python.log`; добавленная52-я
+separate-refusal cleanup regression прошла отдельно. Portable Rust fixture/context/
+support checks passed; MSVC Clippy для actual native `update_shutdown` с
+feature update-validation/-D warnings passed38.96s:
+`main33-history-msvc-final.log`. Вызов с bundled-sqlite при cross-check на Debian
+не имел MSVC lib.exe; повтор без bundled feature корректно проверил Windows Rust
+код. Это не запуск Windows SQLite/процессов и не изменение native build profile.
+Новый native producer ещё не запускался на Windows.
+
+Saved actual Main32 после barrier refactoring перечитан:83 files twice/32 bootstrap
++10 native-marker negatives, прежние report88b75cb4… и proofbfab53f0…;
+`.winbridge/review-2026-10-31/main33-barrier-refactor-main32-reread.json`.
+Debian available до Rust checks12,372,418,560bytes, >6GiB; cleanup не требовалась.
+Рабочий controller/worker/runtime не заменялись, Windows jobs/окон не запускалось.
+
+**Admission CLOSED:** common composition пока не имеет coherent positive fixture
+всех модулей вместе и runtime mutation audit. Native entry всё ещё отвергает
+secondTarget до setup, а producer сохраняет remainingNativeAdmissionAndReaderChecks.
+Следом завершить общий fixture/audit, затем explicit selector/mode/PS/third ZIP/
+exports/runner; только после этого убрать оба placeholders и выполнить один
+fresh Windows run. U2 faults/U3 notifications/U4 public install остаются off.
