@@ -186,26 +186,9 @@ impl QueueCase {
                 if d.phase != CandidateDrainPhase::WaitingAccepted {
                     return;
                 }
-                // v19 is a coherent SQL view; only v13 also includes the driver's
-                // actual worker telemetry. Observe it without dispatching effects.
-                let query = sup
-                    .request(13, SupervisorAction::ObserveCandidateDrain)
-                    .unwrap();
-                let response: SupervisorResponse = rt
-                    .block_on(winbridge_transport::supervisor::call(
-                        &sup.spec.endpoint,
-                        sup.process.as_ref().unwrap().process_id,
-                        &query,
-                    ))
-                    .unwrap();
-                let Some(observed) =
-                    pipeline_reply::validate(&sup.spec.update_id, &query, response).unwrap()
-                else {
-                    return;
-                };
-                assert!(observed.driver_error.is_none());
-                let d = observed.candidate_drain.as_ref().unwrap();
-                assert_eq!(d.phase, CandidateDrainPhase::WaitingAccepted);
+                // The selected native v13 observer already contains the live
+                // sample; do not add a second IPC call for every queue poll.
+                assert_eq!(view.schema_version, 5);
                 let Some(o) = d.worker_observation.as_ref() else {
                     return;
                 };
@@ -216,7 +199,7 @@ impl QueueCase {
                 assert_eq!(task.status, TaskStatus::Queued);
                 assert!(task.process_id.is_none());
                 assert!(!self.started.exists());
-                self.waiting = Some(observed);
+                self.waiting = Some(view.clone());
                 write(&sup.report_path(root, "queue-waiting.json"), &self.waiting);
                 self.resumed = Some(change(
                     rt,

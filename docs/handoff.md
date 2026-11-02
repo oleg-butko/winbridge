@@ -18,13 +18,15 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
 **CURRENT Main33: source-only integration; native admission CLOSED.**
-**Непредвиденное противоречие плана: ждём выбора пути.** Второй pipeline
-требует пустые blockers и production v19, но SDK не объявляет3 production drivers,
-а original B — validation executor.6 core policy tests подтверждают отказ.
-Вопрос пользователю: trusted native v13 для изолированного Main33 с отдельным
-v19 refusal proof (рекомендуется), либо сначала завершить production/desktop.
-Зависимый pipeline/runner/Windows run остановлен. Ни policy, ни declared contracts
-не ослаблялись; до ответа путь не переключать. [Разбор в конце плана](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#review-обнаружил-несовместимость-main33-с-production-admission--нужен-выбор).
+**2026-11-02 пользователь выбрал вариант1.** Main33 остаётся изолированным
+native v13; production v19 остаётся закрыт и проверяется ОТДЕЛЬНЫМ существующим
+candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects.
+Нельзя запускать v19 и затем v13 на одном update ID: существующий ledger guard
+намеренно запрещает такой fallback. Positive main journal не создаёт v19 decision;
+negative case имеет отдельный support-main-cases/source/state/runtime, без сети.
+Source-only positive pipeline переведён на v13, support blockers сохраняются и
+проверяются data-only helper. Общий Main33 admission пока CLOSED до full reader/
+selector/PS/runner/exports. Ни production policy, ни declared contracts не ослаблены.
 [Реализация, доказательства и оставшаяся работа](plans/worker-self-update/two-generations-native-plan-2026-11-01.md).
 Source19/25; план A→B→C. Source A собирает native fixture/coordinator helpers,
 W1 выполняет baseline B, B coordinator запрашивает C и должен создать W2/K1.

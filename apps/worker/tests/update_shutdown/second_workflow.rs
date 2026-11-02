@@ -3,6 +3,8 @@
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
 use winbridge_protocol::*;
+#[path = "../support/native_support.rs"]
+mod native_support;
 #[path = "../support/pipeline_reply.rs"]
 mod pipeline_reply;
 #[path = "second_workflow/queue_case.rs"]
@@ -328,9 +330,27 @@ pub(super) fn execute(
         |v| {
             v.candidate_support.as_ref().is_some_and(|s| {
                 s.phase == CandidateSupportViewPhase::Checked
-                    && s.assessment.as_ref().is_some_and(|a| a.blockers.is_empty())
+                    && s.cleanup_verified
+                    && s.assessment.is_some()
+                    && s.report.is_some()
             })
         },
+    );
+    let candidate_support = support.candidate_support.as_ref().unwrap();
+    native_support::require_isolated_report(
+        candidate_support.report.as_ref().unwrap(),
+        candidate_support.assessment.as_ref().unwrap(),
+        &next.source,
+        winbridge_update::journal::UPDATE_SCHEMA_VERSION,
+    )
+    .unwrap();
+    let expected_assessment = candidate_support.assessment.as_ref().unwrap();
+    // This is the explicitly selected isolated native path. An existing v19
+    // decision must NEVER be deleted, relabelled or bypassed through v13.
+    assert!(
+        UpdateJournal::inspect_compatible_drain(&directory, &sup.spec.update_id)
+            .unwrap()
+            .is_none()
     );
     let mut queue = queue_case::QueueCase::begin(root, sup, &rt, service_command, context);
     let drain = step_with_progress(
@@ -340,15 +360,15 @@ pub(super) fn execute(
         &rt,
         Step {
             name: "08-drain",
-            begin: (19, A::DrainCompatibleCandidate),
-            observe: (19, 11, A::ObserveCompatibleDrain),
+            begin: (13, A::DrainCandidate),
+            observe: (13, 5, A::ObserveCandidateDrain),
             phase: UpdatePhase::Quiesced,
             seconds: 90,
         },
         |v| {
-            v.compatible_drain
+            v.candidate_drain
                 .as_ref()
-                .is_some_and(|d| d.phase == CompatibleDrainPhase::Quiesced)
+                .is_some_and(|d| d.phase == CandidateDrainPhase::Quiesced)
         },
         |v| queue.observe(root, sup, &rt, v),
     );
@@ -470,6 +490,7 @@ pub(super) fn execute(
     proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingNativeAdmissionAndReaderChecks":true}).as_object().unwrap().clone());
     proof["sentinel"] = json!({"beforeSecondWorkflow":sentinel_before,"afterPreviousKeeperExit":sentinel_after_previous,"afterSecondKeeper":sentinel_after_second});
     proof["beforeReplacement"] = before_replacement;
+    proof["admissionPolicy"] = json!({"mode":"isolated_native_v13","drainContract":13,"productionAdmissionPassed":false,"productionRefusalRequiredSeparately":true,"v19DecisionAbsentBeforeNativeDrain":true,"assessment":expected_assessment});
     write(&sup.report_path(root, "core-complete.json"), &proof);
     Completed { proof, worker }
 }

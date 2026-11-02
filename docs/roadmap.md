@@ -25,10 +25,10 @@ counter bytes,4 synthetic methods/51 negatives passed; actual shutdown DTO fixed
 K0 stderr/PID/birth/10 actual traces; all related Python suites23 methods passed.
 Cross-generation/pipeline full reader и exact selector/PS/runner/exports pending,
 admission CLOSED.
-Review: source-only second support/production-v19 predicate несовместим с текущими
-missing production drivers/validation executor;6 core policy tests passed.
-Зависимые шаги остановлены до выбора пользователем native-v13 isolation versus
-production/desktop-first. Policy/contracts не ослаблены; подробности в конце плана.
+2026-11-02 пользователь выбрал isolated native-v13 Main33 с отдельным production
+v19 refusal proof. Positive source переведён на13; сохранение blockers и запрет
+v19→v13 fallback обязательны. Negative case переиспользует существующий actual
+support actor на отдельном journal/runtime без сети. Full reader/runner pending.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

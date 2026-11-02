@@ -41,6 +41,7 @@ def strict_counters(value):
     elif isinstance(value, dict):
         names = {'schemaVersion', 'contractVersion', 'queryContract', 'revision', 'ownerEpoch',
                  'parentRevision', 'expectedUpdaterJournalSchema', 'updaterJournalSchema',
+                 'workerJournalSchema', 'workerConfigSchema', 'protocolVersion',
                  'processId', 'sessionId', 'timeoutMs', 'bytes', 'requestShutdownCount',
                  'supportRevision', 'beginDrainCount', 'gateRows'}
         for key, item in value.items():
@@ -50,7 +51,14 @@ def strict_counters(value):
             strict_counters(item)
 
 
-def verify(proof, source, target, expected_root, expected_schema=16, production=False):
+def require_profile(expected_schema, worker_schema):
+    need(type(expected_schema) is int and type(worker_schema) is int
+         and (worker_schema, expected_schema) in ((16, 16), (16, 17), (19, 25)),
+         'Select reviewed support actor worker/updater schemas explicitly')
+
+
+def verify(proof, source, target, expected_root, expected_schema=16, production=False, *, worker_schema=16):
+    require_profile(expected_schema, worker_schema)
     strict_counters(proof)
     need(type(proof.get('schemaVersion')) is int and proof['schemaVersion'] == 1
          and proof.get('kind') == ('compatible_drain_main_native_proof' if production else 'candidate_support_actor_main_native_proof')
@@ -157,7 +165,7 @@ def verify(proof, source, target, expected_root, expected_schema=16, production=
          and final['context'] == worker['context'] and final['generation'] == worker['generation']
          and final['workerConfigSha256'] == worker['configSha256'] == intent['workerConfig']['sha256']
          and final['workerConfigSchema'] == final['protocolVersion'] == 1
-         and final['workerJournalSchema'] == 16 and final['updaterJournalSchema'] == expected_schema
+         and final['workerJournalSchema'] == worker_schema and final['updaterJournalSchema'] == expected_schema
          and intent['admittedAtMs'] <= final['observedAtMs'] <= result['completedAtMs']
          and final['identity']['process'] == worker['process']
          and final['identity']['descriptor']['build'] == worker['build']
@@ -240,8 +248,8 @@ def verify(proof, source, target, expected_root, expected_schema=16, production=
              'Production entry/fallback emitted drain or changed its durable decision')
 
 
-def audit(proof, source, target, root, expected_schema=16, production=False):
-    verify(proof, source, target, root, expected_schema, production)
+def audit(proof, source, target, root, expected_schema=16, production=False, *, worker_schema=16):
+    verify(proof, source, target, root, expected_schema, production, worker_schema=worker_schema)
     edits = [
         ('passed', False), ('schemaVersion', True), ('runtimeApplied', True),
         ('installedRuntimeApplied', True), ('windowsOpened', True), ('productionDrainEnforced', not production),
@@ -275,7 +283,7 @@ def audit(proof, source, target, root, expected_schema=16, production=False):
             obj = obj[part]
         obj[parts[-1]] = value
         try:
-            verify(changed, source, target, root, expected_schema, production)
+            verify(changed, source, target, root, expected_schema, production, worker_schema=worker_schema)
         except (ValueError, KeyError, TypeError, IndexError):
             continue
         raise ValueError('Accepted mutated actor proof: '+path)
@@ -291,7 +299,7 @@ def audit(proof, source, target, root, expected_schema=16, production=False):
             for part in path.split('/'):value=value[part]
             value['canInstall']=True
         try:
-            verify(changed,source,target,root,expected_schema,production)
+            verify(changed,source,target,root,expected_schema,production,worker_schema=worker_schema)
         except (ValueError,KeyError,TypeError):
             continue
         raise ValueError('Accepted fabricated authority in every projected copy: '+paths[0])

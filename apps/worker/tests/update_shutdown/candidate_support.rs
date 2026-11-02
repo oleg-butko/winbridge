@@ -85,6 +85,7 @@ fn run(production: bool) {
         }
     }
     let (mut child, stdout, stderr) = prepared.unwrap();
+    let original_job = child.identity().unwrap().clone();
     let capture = (capture(stdout), capture(stderr));
     child.resume().unwrap();
     let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
@@ -239,9 +240,25 @@ fn run(production: bool) {
             "installedRuntimeApplied":false,"windowsOpened":false,"productionDrainEnforced":production})
     }));
     child.terminate_tree().unwrap();
+    let until = Instant::now() + Duration::from_secs(10);
+    while !child.tree_is_empty().unwrap() && Instant::now() < until {
+        std::thread::sleep(Duration::from_millis(25));
+    }
+    assert!(
+        child.tree_is_empty().unwrap(),
+        "Original support Job cleanup unknown; preserve attempt"
+    );
+    assert!(
+        child.try_wait().unwrap().is_some(),
+        "Original support Main exit unknown"
+    );
     fs::write(root.join("stdout.log"), capture.0.join().unwrap()).unwrap();
     fs::write(root.join("stderr.log"), capture.1.join().unwrap()).unwrap();
-    let proof = result.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    let mut proof = result.unwrap_or_else(|e| std::panic::resume_unwind(e));
+    proof["ownedFixtureJob"] = json!(original_job);
+    proof["ownedJobEmpty"] = json!(true);
+    proof["originalMainExited"] = json!(true);
+    proof["readersFinished"] = json!(true);
     let record: CandidateSupportRecord = serde_json::from_value(proof["record"].clone()).unwrap();
     let process = record.probe.as_ref().unwrap().process.as_ref().unwrap();
     assert!(!winbridge_platform::infrastructure::matches(process).unwrap_or(false));

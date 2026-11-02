@@ -622,3 +622,55 @@ Windows execution и не full Main33 proof. Evidence:
 main33-production-admission-review-core.log. Рабочий worker/desktop не менялись;
 новых Windows задач не было. После ответа обновить staged plan/reader/selector
 с явно выбранной admission policy; не возвращаться молча к старому v19 predicate.
+
+
+## Выбор пользователя2026-11-02: isolated v13 + отдельный v19 refusal
+
+Пользователь выбрал вариант1 и разрешил нужный refactoring тестов. Противоречие
+production admission больше не является ожиданием ответа: продолжать изолированный
+Main33, не объявляя production capabilities готовыми. Native second pipeline
+теперь CaptureSupport18/Checked (не empty blockers) → trusted DrainCandidate13/
+ObserveCandidateDrain13/view5 →existing shutdown15 и последующие реальные стадии.
+
+Найден и сохранён существенный guard: journal/drain.rs отказывает admit_drain,
+если для того же update уже есть compatible_drain record. Поэтому НЕ отправлять
+v19 на positive Main33 root перед13; не удалять или редактировать blocked row.
+Отказ19 проверяется отдельным уже реализованным actual Main scenario
+candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects.
+Он сохраняет Blocked до ACK, проверяет no drain intent/BeginDrain/shutdown,
+duplicate, отказ13 fallback и explicit owned cleanup. Для нового gate запускать
+его на disjoint support-main-cases с собственными source/state/runtime и targetC,
+без controller/network, с тем же frozen sourceA/old-set/cache. Полный PS/runner
+ещё должен подключить этот дополнительный case и его ready proof.
+
+Positive source проверяет отсутствие compatible decision до13 и сохраняет
+admissionPolicy.mode=isolated_native_v13, drainContract13,
+productionAdmissionPassed=false, productionRefusalRequiredSeparately=true.
+Native support helper выделен в tests/support/native_support.rs и portable
+update_native_support: exact clean C/current19/25 SDK, standard candidate report,
+существующие15/16/17 contracts и незаявленные activation/controller/desktop;
+assessment сравнивается целиком с текущим frozen validation-executor context.
+Ни одного blocker нельзя удалить.2 portable tests passed;14 negative metadata
+mutations проверяют source/schema/flavor/descriptor/partial capability/попытку
+изобразить readiness. MSVC native/helper Clippy -D warnings passed после последних descriptor assertions
+(36.25s); нового Windows исполнения этих helpers пока не было.
+
+QueueCase теперь использует уже полученный live13 telemetry вместо второго IPC
+в каждом poll. История explicit user resume/pause/release и all original handles
+сохранена. Support negative case cleanup усилен: actual owned Job.empty и root
+exit обязательны до joins/publishing; new proof содержит original ownedFixtureJob,
+ownedJobEmpty/originalMainExited/readersFinished. Это проверка тестового дерева,
+не управление чужим процессом или installed runtime.
+
+Independent support reader переиспользуется с explicit worker_schema19/
+expected_schema25; default16/16 и старый16/17 неизменны. Добавлены строгие numeric
+workerJournalSchema/workerConfigSchema/protocolVersion и profile tests. Actual
+старый run20261024-085627-3a106020 перечитан:27 files twice/38 negatives passed,
+proof SHA d3e279a686f3c66933dd30ed27409b9fa2fdf33c019a3ef51b8a8ccdf888fc6f.
+Synthetic metadata rebind19/25 +recomputed support digest также прошёл38 audits;
+это НЕ actual25 Windows evidence. Логи main33-refusal-legacy-reread.json и
+main33-refusal-profile25-synthetic.json в .winbridge/review-2026-10-31.
+Installed worker после паузы source48/genfa49/idle0/errors=null прежний. New
+Windows runs ещё не шли; Main33 overall admission CLOSED. Далее full causal
+reader/typed selector/third ZIP/PS exports/runner/separate negative actor, затем
+один full Windows run. Original3s/10s/240s остаются прежними.
