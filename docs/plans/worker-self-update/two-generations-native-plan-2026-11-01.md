@@ -481,3 +481,37 @@ passed. Saved actual Main32 был readonly перечитан новым reader
 Это не новый Windows run и НЕ готовый Main33 verifier. Full two-workflow reader,
 связь queue/sentinel/history/двух поколений и exact profile/runner ещё pending;
 общий native admission guard всё ещё CLOSED. Worker обновлять пока не требуется.
+
+
+## Queue reader component: causal facts и actual counter
+
+Добавлен независимый update-two-generations-queue-proof.py. Его verify получает
+second case, проверенный previous keeper binding/build B, external runtime и
+project root, а также bytes экспортированного runs.log. Component проверяет
+оригинальный fenced request/scope, exact gate argv/timeout, queued/running/done
+TaskRecord, тот же whole-record duplicate через W2, provider B и подтверждённую
+цепочку queue revisions DispatchPaused→Running→Paused. Нужны actual v13
+WaitingAccepted telemetry с одной accepted operation и generation W1, выполнение
+до shutdown и ровно одна новая строка PID gate в actual counter bytes.
+
+Resolved cwd сравнивается с полным внешним project root, а не basename; source
+snapshot не должен получать marker-файлы. Последовательность времён требует,
+чтобы user pause применился ещё до task finish. Bool-as-counter/revision,
+чужой provider/context/generation, cancellation, несохранённый whole record и
+согласованная подмена всех cwd либо idempotency keys отклоняются. Absent optional
+snapshotId соответствует текущему TaskSubmission serde; нельзя ожидать поле null,
+которое настоящий producer пропускает.
+
+4 synthetic Python methods passed: один согласованный positive component и
+48 negative vectors (38 individual field faults,3 actual-counter mutations,
+5 malformed revisions,2 coherent foreign cwd/submission mutations). Это не
+Windows execution evidence; component возвращает fullMain33=false. Он ещё не
+подключён к full verifier/exports/runner. Для full Main33 обязательны
+None-main33-queue-runs.log в ready manifest и external project root из verified
+reservation.runDirectory/None/bootstrap-fixture. Не доверять root из task JSON.
+
+Следом: независимый sentinel/K0-retirement/4-Job component с exported original
+handle facts и K0 stderr event; связывание двух prefix receipts/owner epochs и
+pipeline source C; затем exact native selector/third ZIP/PS exports/runner и
+единственный полный run. Общий native admission остаётся CLOSED. Уже пройденные
+Main32 и короткие Windows archive-policy тесты не повторять без новых причин.

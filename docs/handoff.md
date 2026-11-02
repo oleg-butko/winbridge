@@ -52,6 +52,13 @@ Reader prefix подготовлен: explicit Generation.FIRST/SECOND, отде
 Stop B. Legacy Stop/FailedBeforeCutover сохранён.14 Python methods+MSVC Clippy
 passed; actual saved Main32 reread83 files/32+10 audits passed. Full Main33 verifier
 ещё pending, admission CLOSED; новые Windows updater прогоны не выполнялись.
+Queue reader component готов source-only: original fenced scope, full task
+records через W2, causal explicit user queue decisions, W1 telemetry/provider B,
+полный external cwd и actual runs.log bytes.4 synthetic methods/48 negative
+vectors passed. Component ещё не full verifier; обязательный ready export
+None-main33-queue-runs.log/связь с reservation добавляется в следующих шагах.
+Далее sentinel/retirement reader и cross-generation/pipeline binding, потом
+exact selector/PS/runner/full gate. Admission CLOSED/новый worker не требуется.
 Context/new test-only inherited-fault fix не входили в закрытый Main32 source
 b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
 public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null
