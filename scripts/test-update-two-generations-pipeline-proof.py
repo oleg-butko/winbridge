@@ -15,15 +15,15 @@ def encoded(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
 
 
-def fixture():
-    uid = '11111111-1111-4111-8111-111111111111'
-    owner = '22222222-2222-4222-8222-222222222222'
-    context = dict(instanceId='fixture', journalIncarnation='33333333-3333-4333-8333-333333333333')
-    process = dict(processId=10, birth='1000', hostId='fixture-host', sessionId=1)
-    previous = dict(context=context, worker=process, generation='old-worker')
-    baseline = dict(sourceCommit='b'*40, manifestSha256='b'*64)
-    target = dict(sourceCommit='c'*40, manifestSha256='c'*64)
-    reservation = dict(runtimeDirectory=r'K:\_proj-26\winbridge\runtime-test-204', runDirectory=r'K:\fixture\shutdown-main-cases')
+def fixture(*, previous=None, baseline=None, target=None, reservation=None, bootstrap=None, image_sha='a'*64):
+    previous = previous or dict(context=dict(instanceId='fixture', journalIncarnation='33333333-3333-4333-8333-333333333333'),
+                                worker=dict(processId=10, birth='1000', hostId='fixture-host', sessionId=1), generation='old-worker')
+    context, process = previous['context'], previous['worker']
+    baseline = baseline or dict(sourceCommit='b'*40, manifestSha256='b'*64)
+    target = target or dict(sourceCommit='c'*40, manifestSha256='c'*64)
+    reservation = reservation or dict(runtimeDirectory=r'K:\_proj-26\winbridge\runtime-test-204', runDirectory=r'K:\fixture\shutdown-main-cases')
+    uid = bootstrap['reservation']['intent']['update']['updateId'] if bootstrap else '11111111-1111-4111-8111-111111111111'
+    owner = bootstrap['report']['supervisor']['ownerId'] if bootstrap else '22222222-2222-4222-8222-222222222222'
     runtime = reservation['runtimeDirectory']; source_dir = reservation['runDirectory']+'\\source'
     root = dict(updateId=uid, phase='requested', revision=0, acceptedAtMs=10, updatedAtMs=10, reason=None,
                 request=dict(contractVersion=1, source=target, expected=dict(baselineManifestSha256=baseline['manifestSha256'], workerConfigSha256='d'*64)))
@@ -31,14 +31,17 @@ def fixture():
                       spec=dict(updateId=uid, launchId='44444444-4444-4444-8444-444444444444',
                                 worker=dict(context=context, generation=previous['generation'], process=process,
                                             build=dict(sourceDirty=False, sourceCommit=baseline['sourceCommit'], sourceManifestSha256=baseline['manifestSha256']), configSha256='d'*64)))
+    if bootstrap:
+        root = copy.deepcopy(bootstrap['reservation']['intent']['update'])
+        supervisor = copy.deepcopy(bootstrap['report']['supervisor'])
     ws = dict(updateId=uid, instanceId=context['instanceId'], journalIncarnation=context['journalIncarnation'],
-              workerGeneration=previous['generation'], updaterOwnerId=owner, updaterEpoch=7, sourceDirectory=source_dir,
+              workerGeneration=previous['generation'], updaterOwnerId=owner, updaterEpoch=supervisor['ownerEpoch'], sourceDirectory=source_dir,
               baselineManifestSha256=baseline['manifestSha256'], targetManifestSha256=target['manifestSha256'], projects=['source'])
     source = dict(schemaVersion=1, phase='verified', updateId=uid, workerSourceSpec=ws, sourceDirectory=source_dir,
                   runtimeDirectory=runtime, workerLeaseRevision=4, planSha256='e'*64, totalFiles=9)
     attempt = '55555555-5555-4555-8555-555555555555'
     build = dict(phase='completed', outcome='succeeded', exitCode=0, cleanupVerified=True,
-                 spec=dict(updateId=uid, ownerId=owner, ownerEpoch=7, workerSourceSpec=ws, workerLeaseRevision=4,
+                 spec=dict(updateId=uid, ownerId=owner, ownerEpoch=supervisor['ownerEpoch'], workerSourceSpec=ws, workerLeaseRevision=4,
                            sourceManifestSha256=target['manifestSha256'], platform='windows', requestKey='supervisor-candidate-build-v1',
                            attemptId=attempt, jobName='Global\\WinBridge-UpdateBuild-'+hashlib.sha256(attempt.encode()).hexdigest(),
                            sourceDirectory=source_dir, runtimeDirectory=runtime, command=dict(workingDirectory=source_dir)))
@@ -56,15 +59,18 @@ def fixture():
                   finalStateBackupContract=15, runtimePreparationContract=16, runtimeReplacementContract=17,
                   activationContract=None, controllerConfirmationContract=None, desktopUpdateContract=None)
     second = dict(bootstrap=dict(report=dict(supervisor=supervisor), reservation=dict(intent=dict(update=copy.deepcopy(root)))))
+    if bootstrap:
+        second['bootstrap'] = copy.deepcopy(bootstrap)
     for index, (key, stage, version, action, schema, phase) in enumerate(p.STAGES, 1):
-        stage_root = dict(root, phase=phase, revision=index, updatedAtMs=10+index)
-        view = dict(schemaVersion=schema, update=stage_root, driverActive=False, driverError=None, observedAtMs=20+index)
+        at = root['acceptedAtMs']+100*index
+        stage_root = dict(root, phase=phase, revision=index, updatedAtMs=at)
+        view = dict(schemaVersion=schema, update=stage_root, driverActive=False, driverError=None, observedAtMs=at+5)
         if index >= 3:
             view.update(source=source, sourceAppliedFiles=9)
         if index >= 4:
             view['build'] = build
         if key == 'baseline':
-            view['runtimeBaseline'] = dict(phase='verified', workerProcess=process, workerImageSha256='a'*64)
+            view['runtimeBaseline'] = dict(phase='verified', workerProcess=process, workerImageSha256=image_sha)
         elif key == 'preimages':
             view['runtimePreimages'] = dict(phase='verified', fileCount=5, directory=runtime+'\\update\\'+uid+'\\previous-runtime')
         elif key == 'health':
@@ -87,7 +93,7 @@ def fixture():
     second['root'] = second['shutdownView']['update']
     second['admissionPolicy'] = dict(mode='isolated_native_v13', drainContract=13, productionAdmissionPassed=False,
                                     productionRefusalRequiredSeparately=True, v19DecisionAbsentBeforeNativeDrain=True, assessment=assessment)
-    return (*json.loads(json.dumps([second, previous, 'a'*64, baseline, target, reservation])), files)
+    return (*json.loads(json.dumps([second, previous, image_sha, baseline, target, reservation])), files)
 
 
 def change(root, path, value):

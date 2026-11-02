@@ -58,16 +58,13 @@ cleanup, затем exact own cleanup. Native cleanup требует outputIncom
  Это отдельные компоненты, они возвращают fullMain33=false.
 
 Следующие обязательные шаги:
-1. Завершить проверку общей композиции reader: pipeline/history/queue/sentinel
- уже связаны source-only, см. checkpoint ниже. Нужен coherent positive fixture
- ВСЕЙ композиции и её negative graph audits до открытия native admission.
-2. Explicit Main33 selected-mode/test selector, PS switch/third ZIP pin,
+1. Explicit Main33 selected-mode/test selector, PS switch/third ZIP pin,
  exports ОБОИХ поколений и всех required traces, runner с отдельным outer
  observation budget для двух циклов. Current native entry отвергает secondTarget
  ДО setup; не открывать его до готовности reader/admission.
-3. Export None-main33-queue-runs.log и10 обязательных sentinel/retirement traces
+2. Export None-main33-queue-runs.log и10 обязательных sentinel/retirement traces
  по списку в плане. Source/request/marker/ready bindings проверять независимо.
-4. Fresh storage/slot/cache lease/previous actual retirement preflight, один
+3. Fresh storage/slot/cache lease/previous actual retirement preflight, один
  full Windows run в runtime-test-204/actual.203:1144, original startup budgets.
  Native source-only queue/sentinel/two-workflow ещё НЕ исполнялись на Windows.
 
@@ -80,10 +77,17 @@ outputs с loaded B/requested C, original owner и ровно одной отп�
 previous-retirement.json через исходные retained pins ДО создания W2; queue
 сохраняет actual output ДО cutover и сравнивает его после W2. Aux barrier reader
 рефакторинг сохраняет legacy default и требует explicit second scope.
-Общая композиция update-two-generations-proof.py подготовлена, но её coherent
-positive fixture/общий mutation audit/selector/PS/runner ещё не готовы;
-overall admission CLOSED. Components возвращают fullMain33=false.
-52 Python methods passed (последняя дополнительная cleanup regression отдельно),
+Общая композиция update-two-generations-proof.py теперь прошла coherent positive
+fixture БЕЗ mocks и95 full-graph negative audits, включая отсутствие каждого из48
+required files; optional diagnostics не считаются обязательным causal evidence.
+Synthetic separate refusal прошёл также все38 прежних policy audits25/19.
+Добавлены связи shutdown/root/final backup authority/awaiting root и проверка
+duplicate/private fields перед обоими native barrier readers. Старый keeper
+test fixture исправлен: Active и Keeper tasks теперь имеют разные Task ID,
+как actual native producer. Constructors допускают explicit synthetic generation
+inputs; actual reader никогда не импортирует update-native-test-fixtures.py.
+Selector/PS/runner ещё не готовы, overall admission CLOSED. Нет actual Main33.
+55 Python methods passed в12 suites, main33-full-reader-python.log;
 MSVC native Clippy update-validation passed38.96s; bundled-sqlite cross invocation
 на Debian не поддерживается без lib.exe, это не Windows test failure.
 Actual saved Main32 reread83 files/32+10 audits прошёл с прежними SHA;

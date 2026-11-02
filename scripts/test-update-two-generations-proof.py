@@ -13,9 +13,41 @@ def load(name, file):
 
 p = load('two_generations_reader', 'update-two-generations-proof.py')
 base = load('main32_fixture', 'test-update-activation-bootstrap-proof.py')
+fixtures = load('main33_fixture', 'update-native-test-fixtures.py')
 
 
 class Admission(unittest.TestCase):
+    def test_entire_coherent_graph_without_mocks_and_all_corruption_audits(self):
+        values = list(fixtures.two_generations())
+        # Real ready manifests also include optional build diagnostics. An audit
+        # must require its 48 factual inputs, not every unrelated log file.
+        values[5]['optional-build-diagnostics.log'] = b'optional diagnostic\n'
+        result = p.audit(*values)
+        self.assertTrue(result['fullMain33'])
+        self.assertEqual(result['negativeAudits'],95)
+        self.assertEqual(len(set(result['finalizationCommandIds'])),2)
+        self.assertTrue(result['production']['legacyFallbackRefused'])
+        self.assertFalse(result['production']['productionAdmissionPassed'])
+        self.assertFalse(result['installedRuntimeApplied'])
+
+    def test_duplicate_barrier_fields_and_coherently_rebound_shutdown_refused(self):
+        values = list(fixtures.two_generations())
+        name = 'None-activation-state-before_release.json'
+        values[5][name] = b'{"schemaVersion":1,'+values[5][name][1:]
+        with self.assertRaises(ValueError):
+            p.verify(*values)
+        values = list(fixtures.two_generations()); second = values[0]['cases'][0]['secondWorkflow']
+        second['beforeReplacement']['root']['request']['source'] = values[2]
+        with self.assertRaises(ValueError):
+            p.verify(*values)
+
+    def test_separate_support_ledger_passes_all_existing_policy_audits(self):
+        values = fixtures.two_generations()
+        negative = p.pipeline.read_json(values[5],'main33-production-refusal-proof.json')
+        count = p.support.audit(negative,values[1],values[3],p.f.windows_path(values[4]['runDirectory']).parent,
+                               expected_schema=25,production=True,worker_schema=19)
+        self.assertEqual(count,38)
+
     def test_separate_refusal_requires_original_job_root_exit_and_readers(self):
         worker = dict(processId=10, birth='1000', sessionId=1, hostId='fixture-host')
         name = 'WinBridge-support-main-validation-11111111-1111-4111-8111-111111111111'

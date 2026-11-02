@@ -1,4 +1,5 @@
 """Explicit Main33 composition. Two native cycles never imply production install."""
+import copy
 import importlib.util
 from pathlib import Path
 import re
@@ -64,6 +65,20 @@ def verify_production_refusal_cleanup(proof, positive_ids):
          'Production refusal reused the positive native journal operation')
 
 
+def required_files(scope):
+    need(f.uuid_string(scope),'Invalid explicit required-file scope')
+    prefix = 'None-generation-'+scope+'-'
+    stages = [prefix+stage+suffix for _,stage,*_ in pipeline.STAGES for suffix in ('.json','-intent.json','-sent.json')]
+    barriers = [p+name for p in ('None-',prefix) for name in
+        ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json')]
+    sentinel_files = ['None-supervisor-stderr.log','None-sentinel-before-resume.json',
+        'None-sentinel-before-second-workflow.json','None-sentinel-after-previous-keeper-exit.json',
+        'None-sentinel-after-second-keeper.json','None-sentinel-after-main-guardian-cleanup.json',
+        'None-sentinel-retired.json','None-main33-sentinel-runs.log','None-sentinel-stdout.log','None-sentinel-stderr.log']
+    return tuple(stages+barriers+sentinel_files+['None-main33-build-stdout.bin','None-main33-build-stderr.bin',
+        prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
+
+
 def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE):
     profile_schemas(profile)
     need(proof['secondTarget'] == second_target
@@ -86,11 +101,92 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         reservation['runtimeDirectory'], str(f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'),
         files['None-main33-queue-runs.log'])
     sentinel_result = sentinel.verify(first, second, reservation, marker_sha256, retirement, files)
-    f.service.verify_native_barriers(files, first['activationWriter'], source, scope=None)
-    f.service.verify_native_barriers(files, second['activationWriter'], source, scope=uid)
+    for case, scope in ((first,None),(second,uid)):
+        prefix = 'None-' if scope is None else 'None-generation-'+scope+'-'
+        for name in ('activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json'):
+            pipeline.read_json(files,prefix+name)  # Reject duplicate/private fields before the legacy factual checker.
+        f.service.verify_native_barriers(files, case['activationWriter'], source, scope=scope)
     negative = pipeline.read_json(files, 'main33-production-refusal-proof.json')
     refusal_result = verify_production_refusal(negative, source, second_target,
         f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid})
     return dict(kind='main33_independent_proof', profile=profile, finalizationCommandIds=[command1, command2],
         pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result,
         production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False)
+
+
+def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE):
+    """Re-run the entire graph after deliberate corruptions, never Windows RPC."""
+    args = (proof,source,target,second_target,reservation,files,retirement,marker_sha256)
+    result = verify(*args,profile=profile)
+    changes = [
+        ('kind',bootstrap.KIND), ('installedRuntimeApplied',True), ('secondTarget/sourceCommit',source['sourceCommit']),
+        ('cases/0/activationFinalization/taskEffect','ACTIVE\nACTIVE\n'),
+        ('cases/0/activationKeeper/first/originalCustodyHeld',False),
+        ('cases/0/secondWorkflow/activationKeeper/first/workerAlive',False),
+        ('cases/0/secondWorkflow/activationKeeper/actualNewOwnerAcquired',False),
+        ('cases/0/secondWorkflow/activationFinalization/releaseCommandCount',2),
+        ('cases/0/secondWorkflow/activationFinalization/taskEffect','ACTIVE\nACTIVE\n'),
+        ('cases/0/secondWorkflow/activationFinalization/configWriteSucceeded',False),
+        ('cases/0/secondWorkflow/activationFinalization/record/state/receipt/authority/epoch',0),
+        ('cases/0/secondWorkflow/afterOwnedExit/originalWorkerExited',False),
+        ('cases/0/secondWorkflow/afterOwnedExit/automaticColdLaunchCount',1),
+        ('cases/0/secondWorkflow/activationWriter/workerAuthorityBefore/epoch',0),
+        ('cases/0/secondWorkflow/activationWriter/preservedRowsAfter/sha256','0'*64),
+        ('cases/0/secondWorkflow/activationWriter/normalHistory/0/output',[]),
+        ('cases/0/secondWorkflow/activationWriter/normalHistory/0/task/status','cancelled'),
+        ('cases/0/secondWorkflow/oldAuthorityRefused',False),
+        ('cases/0/secondWorkflow/previousRetirement/originalActivationJobEmpty',False),
+        ('cases/0/secondWorkflow/previousRetirement/observedAtMs',0),
+        ('cases/0/secondWorkflow/previousKeeperExit/outputIncomplete',True),
+        ('cases/0/secondWorkflow/previousWorkerExited',False),
+        ('cases/0/secondWorkflow/bootstrap/outsideOriginalJob',False),
+        ('cases/0/secondWorkflow/bootstrap/originalKeeperAliveAtHandoff',False),
+        ('cases/0/secondWorkflow/bootstrap/report/startAttempted',False),
+        ('cases/0/secondWorkflow/bootstrap/report/phases/3/data/expiresAtMs',0),
+        ('cases/0/secondWorkflow/queue/outputAfterW2',[]),
+        ('cases/0/secondWorkflow/queue/duplicateAfterW2/response/task/status','cancelled'),
+        ('cases/0/secondWorkflow/queue/updaterResumedUserQueue',True),
+        ('cases/0/secondWorkflow/admissionPolicy/productionAdmissionPassed',True),
+        ('cases/0/secondWorkflow/admissionPolicy/v19DecisionAbsentBeforeNativeDrain',False),
+        ('cases/0/secondWorkflow/support/candidateSupport/assessment/blockers',[]),
+        ('cases/0/secondWorkflow/build/build/cleanupVerified',False),
+        ('cases/0/secondWorkflow/sentinelRetirement/readersFinished',False),
+    ]
+    def replace(root,path,value):
+        node = root; parts = path.split('/')
+        for part in parts[:-1]:
+            node = node[int(part)] if isinstance(node,list) else node[part]
+        key = int(parts[-1]) if isinstance(node,list) else parts[-1]
+        need(f.canonical(node[key]) != f.canonical(value),'No-op Main33 audit: '+path)
+        node[key] = value
+    def rejected(values,label):
+        try:
+            verify(*values,profile=profile)
+        except (ValueError,KeyError,TypeError,IndexError):
+            return
+        raise ValueError('Main33 reader accepted corruption: '+label)
+    for path,value in changes:
+        bad = list(args); bad[0] = copy.deepcopy(proof); replace(bad[0],path,value)
+        rejected(bad,path)
+    file_changes = [
+        ('None-main33-queue-runs.log',b''), ('None-main33-build-stderr.bin',b'forged compiler output'),
+        ('None-sentinel-stdout.log',b''), ('None-supervisor-stderr.log',b''),
+    ]
+    for name,value in file_changes:
+        need(files[name] != value,'No-op Main33 file audit: '+name)
+        bad = list(args); bad[5] = dict(files,**{name:value}); rejected(bad,name)
+    refusal_changes = [('ownedJobEmpty',False),('originalMainExited',False),('readersFinished',False),
+        ('beforeCleanup/compatible/legacyFallbackRejected',False),('beforeCleanup/compatible/beginDrainCount',1),
+        ('record/result/assessment/blockers',[])]
+    for path,value in refusal_changes:
+        negative = pipeline.read_json(files,'main33-production-refusal-proof.json'); replace(negative,path,value)
+        bad = list(args); bad[5] = dict(files,**{'main33-production-refusal-proof.json':f.canonical(negative)})
+        rejected(bad,'separate production refusal/'+path)
+    missing = required_files(proof['cases'][0]['secondWorkflow']['activationKeeper']['first']['binding']['updateId'])
+    for name in missing:
+        bad = list(args); bad[5] = dict(files); del bad[5][name]
+        rejected(bad,'missing '+name)
+    for path,value in (('executionBodyCompleted',False),('jobNames',retirement['jobNames'][:-1]),('newActivationPermit',True)):
+        bad = list(args); bad[6] = copy.deepcopy(retirement); replace(bad[6],path,value)
+        rejected(bad,'retirement/'+path)
+    return dict(result,negativeAudits=len(changes)+len(file_changes)+len(refusal_changes)+len(missing)+3)

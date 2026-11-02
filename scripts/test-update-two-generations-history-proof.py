@@ -59,6 +59,14 @@ def fixture():
                                  reservation=dict(intent=dict(previous=old, parentEpoch=12, update=dict(request=dict(expected=common))))),
                   previousRetirement=checkpoint, shutdownView=dict(observedAtMs=150),
                   queue=dict(doneBeforeCutover=gate, outputBeforeCutover=gate_output))
+    second['root'] = dict(updateId=new['updateId'],revision=9,phase='replacing',updatedAtMs=100,request=dict(source=target))
+    second['activationFinalization']['updaterBefore'][1:] = [dict(second['root'],revision=16,phase='awaiting_controller',updatedAtMs=120)]
+    second['shutdown'] = dict(delivery=dict(receipt=dict(acceptedAtMs=140)))
+    second['drain'] = dict(observedAtMs=130)
+    second['beforeReplacement'] = dict(root=second['root'],shutdown=second['shutdown'],
+        finalStateBackup=dict(record=dict(report=dict(sourceAuthority=auth(3)))))
+    # Keep before-replacement observations detached from later mutations.
+    second['beforeReplacement'] = json.loads(json.dumps(second['beforeReplacement']))
     files = {'None-generation-'+new['updateId']+'-previous-retirement.json': json.dumps(checkpoint).encode()}
     return (*json.loads(json.dumps([first, second, baseline, target])), files)
 

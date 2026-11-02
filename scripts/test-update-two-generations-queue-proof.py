@@ -9,17 +9,17 @@ p = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(p)
 
 
-def fixture():
-    scope = '11111111-1111-4111-8111-111111111111'
-    context = dict(instanceId='fixture', journalIncarnation='22222222-2222-4222-8222-222222222222')
-    previous = dict(context=context, generation='previous-worker')
-    build = dict(buildId='previous-build')
+def fixture(*, scope='11111111-1111-4111-8111-111111111111', previous=None, build=None,
+            project_root=r'K:\fixture\bootstrap-fixture', time_offset=0):
+    previous = previous or dict(context=dict(instanceId='fixture', journalIncarnation='22222222-2222-4222-8222-222222222222'), generation='previous-worker')
+    context = previous['context']
+    build = build or dict(buildId='previous-build')
     runtime = r'K:\_proj-26\winbridge\runtime-test-204'
     args = ['gate', p.f.generations.effect_file(scope, 'main33-gate-started.ready'), p.f.generations.effect_file(scope, 'main33-gate-release.ready')]
     sub = dict(protocolVersion=1, requestId='33333333-3333-4333-8333-333333333333', projectId='bootstrap-fixture',
                idempotencyKey=p.f.generations.effect_key(scope, 'main33-queued-once'), timeoutMs=90000,
                command=dict(kind='direct', executable=runtime+'\\winbridge-fixture.exe', arguments=args, workingDirectory='.'))
-    resolved = dict(executable=sub['command']['executable'], arguments=args, workingDirectory=r'K:\fixture\bootstrap-fixture', timeoutMs=90000)
+    resolved = dict(executable=sub['command']['executable'], arguments=args, workingDirectory=project_root, timeoutMs=90000)
     queued = dict(taskId='44444444-4444-4444-8444-444444444444', submission=sub, resolvedCommand=resolved,
                   acceptedAtMs=20, startedAtMs=None, finishedAtMs=None, processId=None, exitCode=None,
                   status='queued', cancelRequested=False, reason=None, events=[])
@@ -44,7 +44,13 @@ def fixture():
     q['outputAfterW2'] = copy.deepcopy(q['outputBeforeCutover'])
     second = dict(queue=q, root=dict(updateId=scope), shutdown=dict(schemaVersion=1,
                   delivery=dict(state='exited', atMs=80, receipt=dict(updateId=scope, acceptedAtMs=70))))
-    return copy.deepcopy(second), previous, build, runtime, r'K:\fixture\bootstrap-fixture', b'100 gate\r\n'
+    def shifted(value):
+        if isinstance(value, dict):
+            return {k:(v+time_offset if (k.endswith('AtMs') or k == 'atMs') and type(v) is int else shifted(v)) for k,v in value.items()}
+        if isinstance(value, list):
+            return [shifted(v) for v in value]
+        return value
+    return shifted(second), previous, build, runtime, project_root, b'100 gate\r\n'
 
 
 def mutate(value, path, replacement):

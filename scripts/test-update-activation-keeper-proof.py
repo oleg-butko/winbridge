@@ -9,8 +9,8 @@ def load(name,file):
     s=importlib.util.spec_from_file_location(name,Path(__file__).with_name(file));m=importlib.util.module_from_spec(s);s.loader.exec_module(m);return m
 p=load('keeper_observer','update-activation-keeper-proof.py')
 base=load('keeper_base_fixture','test-update-activation-finalization-proof.py')
-def fixture(updater_schema=24, worker_config_sha256=None):
-    proof,source,target,reservation=base.fixture(updater_schema=updater_schema, worker_config_sha256=worker_config_sha256)
+def fixture(updater_schema=24, worker_config_sha256=None, **fixture_options):
+    proof,source,target,reservation=base.fixture(updater_schema=updater_schema, worker_config_sha256=worker_config_sha256, **fixture_options)
     proof['kind']=p.KIND
     case,=proof['cases'];final=case['activationFinalization'];lb=case['activationLifetime']['record']['command']['binding']
     before=dict(schemaVersion=1,phase='active',revision=3,spec=dict(updateId=lb['updateId'],launchId=lb['launchId']),process=lb['keeper'],ownerEpoch=lb['updaterEpoch'],ownerId=lb['updaterOwnerId'],updatedAtMs=final['record']['updatedAtMs'],reason='original')
@@ -24,7 +24,7 @@ def fixture(updater_schema=24, worker_config_sha256=None):
     final['updaterAfter'][0]['lastSequence']=19
     old=copy.deepcopy(final['updaterAfter'][0]);new=dict(old,ownerEpoch=old['ownerEpoch']+1)
     case['activationKeeper']=dict(before=old,first=status,duplicate=copy.deepcopy(status),second=copy.deepcopy(status),role=selected,selection=selection,newOwner=new,infoAfter=copy.deepcopy(final['infoBefore']),idleCpuTicks100ns=156250,idleWallMs=3001,actualNewOwnerAcquired=True,sameWorkerAndJobRetained=True,nextGenerationStarted=False)
-    task=copy.deepcopy(final['task']);task['submission']['command']['arguments']=['/d','/c','echo KEEPER>>main31-keeper-count.txt']
+    task=copy.deepcopy(final['task']);task['taskId']=str(uuid.uuid4());task['submission']['command']['arguments']=['/d','/c','echo KEEPER>>main31-keeper-count.txt']
     accepted=copy.deepcopy(final['accepted']);accepted['response']['task']=copy.deepcopy(task)
     case['activationKeeper'].update(accepted=accepted,duplicateTask=copy.deepcopy(accepted),task=task,taskEffect='KEEPER\n')
     return proof,source,target,reservation

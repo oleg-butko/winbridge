@@ -65,6 +65,17 @@ def verify(first, second, baseline, target, files):
     need(same(before, first['activationWriter']['workerAuthorityAfter']) and same(before, second['activationWriter']['workerAuthorityBefore'])
          and same(after, second['activationWriter']['workerAuthorityAfter']) and second['oldAuthorityRefused'] is True,
          'Second cycle did not fence the actual W1 authority')
+    need(same(second['beforeReplacement']['shutdown'], second['shutdown'])
+         and same(second['beforeReplacement']['root'], second['root'])
+         and same(second['beforeReplacement']['finalStateBackup']['record']['report']['sourceAuthority'], before),
+         'Final backup/replacement lost the original W1 shutdown/root/authority')
+    awaiting = second['activationFinalization']['updaterBefore'][1]
+    def immutable(root):
+        return {k:v for k,v in root.items() if k not in ('phase','revision','updatedAtMs','reason')}
+    need(same(immutable(awaiting), immutable(second['root']))
+         and awaiting['revision'] > second['root']['revision'] and awaiting['updatedAtMs'] >= second['root']['updatedAtMs']
+         and second['drain']['observedAtMs'] <= second['shutdown']['delivery']['receipt']['acceptedAtMs']
+             <= second['shutdownView']['observedAtMs'], 'Second root/shutdown timeline detached from the completed pipeline')
     old_keeper = first['activationKeeper']; new_keeper = second['activationKeeper']
     sup = second['bootstrap']['report']['supervisor']; intent = second['bootstrap']['reservation']['intent']
     need(same(new_binding['coordinator'], sup['process']) and same(intent['previous'], old_binding)

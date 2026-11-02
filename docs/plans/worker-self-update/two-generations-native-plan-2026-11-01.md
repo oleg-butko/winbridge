@@ -753,3 +753,50 @@ secondTarget до setup, а producer сохраняет remainingNativeAdmission
 Следом завершить общий fixture/audit, затем explicit selector/mode/PS/third ZIP/
 exports/runner; только после этого убрать оба placeholders и выполнить один
 fresh Windows run. U2 faults/U3 notifications/U4 public install остаются off.
+
+## Coherent full reader прошёл synthetic admission,2026-11-02
+
+Общая композиция теперь проверена одним coherent fixture без mocks: оба keeper/
+finalization prefixes, W1 bootstrap B с Requested C,9 стадий, worker/updater epochs,
+полная history/task/output, original custodian transition, sentinel/4-Job retirement,
+оба native barrier scopes и ОТДЕЛЬНЫЙ complete production-v19 refusal ledger25/19.
+`scripts/update-native-test-fixtures.py` строит только synthetic DTO в памяти;
+он не читает saved reports, не пишет файлы, не запускает процессы и не импортируется
+actual reader. Prefix constructors принимают explicit test-only inputs, чтобы
+второй target/owner/process/root задавались ДО расчёта causal digests; actual JSON
+не переписывается или нормализуется под первый workflow.
+
+Review обнаружил несогласованность старого keeper fixture: его Task ID был копией
+Active task. Реальный Rust producer делает разные submissions/tasks. Fixture
+исправлен; actual runtime code не менялся. Дополнительно generic fixed PID в
+synthetic actualJob заменён на process из того же fixture с host/session/birth.
+Legacy finalization/keeper/bootstrap/generation unit suites проходят.
+
+Review композиции добавил независимые связи: exact same shutdown/root в
+beforeReplacement, backup sourceAuthority=actual W1, immutable Requested fields
+в AwaitingController, а также drain observation≤accepted shutdown≤shutdown view.
+Перед legacy marker checker обеих generations common public parser отклоняет
+duplicate/private fields. Новые native grants/capabilities не добавлялись.
+
+`audit()` прогоняет95 corruptions всей композиции. В том числе каждый из48
+required files по очереди отсутствует; main/second receipts, authority, tasks,
+output, source/build, original pins, handoff, cleanup и production refusal
+подменяются отдельно. Список mandatory inputs задаётся контрактом, не всеми
+произвольными filenames в ready report: optional diagnostics разрешены и остаются
+под byte/SHA ready verification wrapper. Separate support synthetic ledger также
+проходит все38 существующих policy audits через unchanged support actor reader.
+Это проверки самого reader, НЕ Windows execution, lock или process evidence.
+
+55 Python methods/12 suites passed:
+`.winbridge/review-2026-10-31/main33-full-reader-python.log`.
+Нет новых Rust runtime изменений или Windows jobs этого checkpoint; installed
+worker/controller не заменялись. Main32 actual result не повторялся.
+
+Дальше explicit Main33 typed selected mode и exact selector (legacy должен
+по-прежнему отвергать third target), PS third archive/schema/pin validation и
+separate support case на собственном input/state/runtime; required exports;
+runner/readonly verifier с тремя ZIP и общим audit. До завершения этой wiring
+native entry по-прежнему отвергает secondTarget до setup и сохраняет
+remainingNativeAdmissionAndReaderChecks. Admission CLOSED; убирать placeholders
+только вместе с полной wiring и её contract regressions. Затем frozen A/B/C,
+fresh storage/slot/lease preflight и один actual Windows run, original budgets.
