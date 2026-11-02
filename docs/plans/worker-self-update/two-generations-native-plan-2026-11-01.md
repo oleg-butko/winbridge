@@ -894,3 +894,7 @@ Worker оставить запущенным, desktop можно держать 
 fresh Windows storage/slot/cache lease/previous retirement preflight, один actual
 Main33. Это всё ещё НЕ доказанные два updater workflow на Windows. U2 faults/U3/
 U4/public installed self-update не готовы; source readiness не закрывает эти этапы.
+
+Source B anchor для первого полного Main33: docs-only target относительно
+frozen source A3324f98. Это различие source pins, не результат Windows проверки;
+Rust/UI/SDK должны совпадать байт-в-байт перед отправкой.
