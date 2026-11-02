@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-02/.204: manual failed-slot conservation prepared, approval pending.**
+Plan3d5f8494… covers10 exact entries/327078641 bytes/1483 nodes; no moves yet.
+Windows planning dfc2ca61 and VerifyOnly1ca8ae07 succeeded0; saved/current
+identity/tree/bytes/code match, unapproved Apply/wrong SHA/busy lease refused.
+Original cleanup remains unknown and slotReusable=false. Installed unchanged.
+[Exact reviewed plan/code/paths and required user decision](analysis/updater-main33-manual-conservation-2026-11-02.md).
+Do not apply or submit a new Main33 until explicit approval of this exception.
+Frozen executor and dependencies are in the SHA-pinned shared artifact; earlier
+v1/v2 proposals are retained, not approved. No general recovery API was added.
+
 **.204 review2026-11-02: corrected Main33 failed before bootstrap Start.**
 Pulled303cb8b, observed original .203 task068f30f8-4403-471e-a90d-bd1202bc2cf2/
 run20261102-173114-2e898f30, terminal failed1. First workflow/Confirmed Active/keeper
