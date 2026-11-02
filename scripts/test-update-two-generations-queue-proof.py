@@ -40,7 +40,8 @@ def fixture():
              held=control('dispatch_paused', 'main33-hold', 0, 10), resumed=control('running', 'main33-resume', 1, 30),
              paused=control('paused', 'main25-user-pause', 2, 50), waiting=waiting, runsBefore=[], runsAfter=['100 gate'],
              completedBeforeCutover=True, singleExternalEffect=True, updaterResumedUserQueue=False)
-    second = dict(queue=q, root=dict(updateId=scope), shutdown=dict(updatedAtMs=70))
+    second = dict(queue=q, root=dict(updateId=scope), shutdown=dict(schemaVersion=1,
+                  delivery=dict(state='exited', atMs=80, receipt=dict(updateId=scope, acceptedAtMs=70))))
     return copy.deepcopy(second), previous, build, runtime, r'K:\fixture\bootstrap-fixture', b'100 gate\r\n'
 
 
@@ -78,7 +79,9 @@ class QueueReader(unittest.TestCase):
             ('queue/waiting/candidateDrain/workerObservation/workerGeneration', 'other'),
             ('queue/waiting/candidateDrain/workerObservation/queueMode', 'running'),
             ('queue/waiting/candidateDrain/workerObservation/observedAtMs', 31),
-            ('queue/runsAfter', ['100 gate', '100 gate']), ('shutdown/updatedAtMs', 59),
+            ('queue/runsAfter', ['100 gate', '100 gate']), ('shutdown/delivery/receipt/acceptedAtMs', 59),
+            ('shutdown/delivery/atMs', 69), ('shutdown/delivery/state', 'acknowledged'),
+            ('shutdown/delivery/receipt/updateId', 'foreign'),
         ]
         for path, replacement in faults:
             values = fixture()

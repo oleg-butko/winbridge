@@ -21,10 +21,14 @@ Sentinel source-only интегрирован с own Job/pin/confirmed cleanup; 
 Explicit-generation reader prefixes и B-vs-C creation checker подготовлены;
 14 Python methods/MSVC passed, saved Main32 reread83 files/32+10 audits passed.
 Queue reader component: causal decisions/telemetry/whole-record dedup и actual
-counter bytes,4 synthetic methods/48 negatives passed. Sentinel/retirement reader:5 synthetic methods/67 negatives, matching original
+counter bytes,4 synthetic methods/51 negatives passed; actual shutdown DTO fixed. Sentinel/retirement reader:5 synthetic methods/67 negatives, matching original
 K0 stderr/PID/birth/10 actual traces; all related Python suites23 methods passed.
 Cross-generation/pipeline full reader и exact selector/PS/runner/exports pending,
 admission CLOSED.
+Review: source-only second support/production-v19 predicate несовместим с текущими
+missing production drivers/validation executor;6 core policy tests passed.
+Зависимые шаги остановлены до выбора пользователем native-v13 isolation versus
+production/desktop-first. Policy/contracts не ослаблены; подробности в конце плана.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

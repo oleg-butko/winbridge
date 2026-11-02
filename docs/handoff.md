@@ -18,6 +18,13 @@ installed source48/genfa49/build/context unchanged/idle0/errors=null. Worker
 ниже; U2 faults/U3/U4/public install ещё off. Новый installed worker пока не нужен.
 
 **CURRENT Main33: source-only integration; native admission CLOSED.**
+**Непредвиденное противоречие плана: ждём выбора пути.** Второй pipeline
+требует пустые blockers и production v19, но SDK не объявляет3 production drivers,
+а original B — validation executor.6 core policy tests подтверждают отказ.
+Вопрос пользователю: trusted native v13 для изолированного Main33 с отдельным
+v19 refusal proof (рекомендуется), либо сначала завершить production/desktop.
+Зависимый pipeline/runner/Windows run остановлен. Ни policy, ни declared contracts
+не ослаблялись; до ответа путь не переключать. [Разбор в конце плана](plans/worker-self-update/two-generations-native-plan-2026-11-01.md#review-обнаружил-несовместимость-main33-с-production-admission--нужен-выбор).
 [Реализация, доказательства и оставшаяся работа](plans/worker-self-update/two-generations-native-plan-2026-11-01.md).
 Source19/25; план A→B→C. Source A собирает native fixture/coordinator helpers,
 W1 выполняет baseline B, B coordinator запрашивает C и должен создать W2/K1.
@@ -39,8 +46,10 @@ cleanup, затем exact own cleanup. Native cleanup требует outputIncom
 - Independent prefix readers: explicit FIRST/SECOND, baseline B/request C,
  legacy Main32 Stop сохранён.14 Python methods passed; saved actual Main32
  reread83 files/32+10 audits passed с прежними report/proof SHA.
-- Queue reader component:4 synthetic methods/48 negative vectors passed,
+- Queue reader component:4 synthetic methods/51 negative vectors passed,
  требует actual runs.log bytes, полный external project root и provider B.
+ Исправлен отсутствующий shutdown.updatedAtMs: actual accepted receipt/exit times;
+ regression с сохранённым настоящим shutdown DTO passed.
 - Sentinel/retirement reader component:5 synthetic methods/67 negative vectors
  passed; actual exported before-resume/stages/readers/counter и K0 stderr event
  связаны с original PID/birth/Jobs. Все связанные Python suites23 methods passed.

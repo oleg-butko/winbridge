@@ -89,5 +89,10 @@ def verify(second, previous_binding, previous_build, runtime, project_root, coun
     need(type(before) is list and len(before) <= 1000 and all(type(line) is str and len(line) <= 120 for line in before)
          and after == before+[str(done['processId'])+' gate'] and type(counter_bytes) is bytes
          and counter_bytes.decode('utf-8-sig').splitlines() == after, 'Actual counter file does not prove exactly one gate effect')
-    need(done['finishedAtMs'] <= second['shutdown']['updatedAtMs'], 'Accepted task did not finish before shutdown')
+    shutdown = second['shutdown']
+    delivery = shutdown['delivery']; receipt = delivery['receipt']
+    need(f.integer(shutdown['schemaVersion'], 1) and delivery['state'] == 'exited' and receipt['updateId'] == scope
+         and f.integer(receipt['acceptedAtMs']) and f.integer(delivery['atMs'])
+         and done['finishedAtMs'] <= receipt['acceptedAtMs'] <= delivery['atMs'],
+         'Accepted task did not finish before the actual accepted shutdown/exit')
     return dict(taskId=done['taskId'], processId=done['processId'], singleEffect=True, fullRecordPreserved=True, fullMain33=False)

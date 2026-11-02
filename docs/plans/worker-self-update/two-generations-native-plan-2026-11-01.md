@@ -574,3 +574,51 @@ Windows задач не было. Debian free12511576064 bytes, caches не чи
 reader, exact selector/PS/runner/exports, затем full native Main33. Пока admission
 CLOSED, U2/U3/U4/public installed update off. Компонентные positive fixtures —
 synthetic metadata, их нельзя выдавать за Windows process/custody evidence.
+
+
+## Review обнаружил несовместимость Main33 с production admission — нужен выбор
+
+В следующем review найдено неожиданное противоречие source-only плана: второй
+pipeline требует CaptureCandidateSupport с blockers.is_empty(), затем v19
+DrainCompatibleCandidate. Этот predicate на текущем SDK не может стать true.
+UpdaterDriverContracts::implemented_windows в
+crates/protocol/src/update/updater_compatibility.rs объявляет activation,
+controller_confirmation и desktop_update как None. Private native prototypes
+activation/controller действительно существуют, но это не готовый production
+same_schema_install_v1 путь, включающий desktop. Кроме того, original B собран
+с feature update-validation; compatibility policy отдельно запрещает
+ValidationExecutor. Изменять эти флаги или удалять blockers ради прохождения
+Main33 нельзя. До нового Windows run обнаружено, что нынешний support loop
+остановился бы по90s deadline ещё ДО queued case, а v19 не допустил бы drain.
+
+Проверены существующие core regressions:6 tests passed, включая matching schema
+with missing drivers, claimed future contracts, frozen validation executor и
+unknown contracts. Production policy/SDK/схемы/старые startup budgets не менялись.
+Зависимый Main33 pipeline/runner/Windows run остановлен; вопрос выбора пути
+передан пользователю (согласно условию цели остановиться при непредвиденном).
+
+Рекомендованный путь: оставить Main33 изолированной проверкой двух настоящих
+runtime циклов, использовать trusted native v13 drain так же, как первый цикл
+закрытого Main32. CaptureCandidateSupport сохраняет реальные blockers; отдельная
+negative проверка подтверждает отказ production v19. Все source/build/backup/
+replacement/activation/controller/lifetime/Active/keeper/queue/sentinel эффекты
+остаются настоящими. Нельзя писать, что production compatibility admission
+passed или public updater готов. v19/U2/U3/U4 остаются обязательными позже.
+Альтернатива: сначала реализовать и проверить production activation/controller/
+desktop drivers и работу standard executor, потом вернуться к Main33 через v19.
+Пока ответ не получен, переключать сценарий на v13 или заявлять Some contracts
+не разрешено; native admission остаётся CLOSED.
+
+Отдельно исправлена настоящая ошибка queue reader из49a6cbf: ShutdownRecord НЕ
+имеет updatedAtMs. Теперь task.finish сравнивается с delivery.receipt.acceptedAtMs
+и delivery.atMs при state=exited, с тем же update ID.4 queue methods/51 negative
+vectors passed. Дополнительно reader component проверен с синтетической очередью
+и настоящим сохранённым shutdown DTO из Main32 proof SHA
+bfab53f0be2f9f21ed65a030bbe225ab0f6543f359ca17066f8cb71cfc2ff321;
+actual delivery содержит atMs/physical/receipt/state, верхний record —
+delivery/intent/revision/schemaVersion. Это контрактная regression, не новый
+Windows execution и не full Main33 proof. Evidence:
+.winbridge/review-2026-10-31/main33-queue-shutdown-dto-regression.json и
+main33-production-admission-review-core.log. Рабочий worker/desktop не менялись;
+новых Windows задач не было. После ответа обновить staged plan/reader/selector
+с явно выбранной admission policy; не возвращаться молча к старому v19 predicate.
