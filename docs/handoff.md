@@ -47,6 +47,11 @@ native-main-two-generations теперь принят отдельным strict 
 genfa49/idle0 unchanged. Это policy test с synthetic activation metadata, не
 actual Main33. Не запускать Main33: exact selector/PS/runner/independent reader
 ещё pending. Legacy native-main report shape прежняя. Подробнее в конце плана.
+Reader prefix подготовлен: explicit Generation.FIRST/SECOND, отдельный C target
+и scoped effects/keys, bootstrap creation baseline B/request C без требования
+Stop B. Legacy Stop/FailedBeforeCutover сохранён.14 Python methods+MSVC Clippy
+passed; actual saved Main32 reread83 files/32+10 audits passed. Full Main33 verifier
+ещё pending, admission CLOSED; новые Windows updater прогоны не выполнялись.
 Context/new test-only inherited-fault fix не входили в закрытый Main32 source
 b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
 public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null

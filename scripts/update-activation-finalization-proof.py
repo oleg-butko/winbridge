@@ -14,6 +14,10 @@ import uuid
 spec = importlib.util.spec_from_file_location('finalization_resident_prefix', Path(__file__).with_name('update-activation-resident-proof.py'))
 resident = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(resident)
+_generation_spec = importlib.util.spec_from_file_location('native_generation', Path(__file__).with_name('update-native-generation-proof.py'))
+generations = importlib.util.module_from_spec(_generation_spec)
+_generation_spec.loader.exec_module(generations)
+Generation = generations.Generation
 service, controller = resident.service, resident.controller
 need, canonical, digest = service.need, service.canonical, service.digest
 verify_worker_migration = service.verify_worker_migration
@@ -77,17 +81,17 @@ def windows_path(value):
     return PureWindowsPath(value[4:] if value.startswith('\\\\?\\') else value)
 
 
-def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND):
+def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, generation=Generation.FIRST):
     service.strict(proof)
     controller.typed(proof)
     need(proof['schemaVersion'] == 1 and proof['kind'] == kind and proof['platform'] == 'windows' and proof['passed'] is True, 'Not a completed Main30 proof')
     need(all(proof[k] is True for k in ('normalMain','actualOldRoles','actualCandidateBuild','validationFeature','runtimeApplied'))
          and proof['installedRuntimeApplied'] is False and proof['windowsOpened'] is False, 'Wrong isolated runtime scope')
-    need(proof['target'] == target and proof['build']['sourceDirty'] is False
+    case, selected_target, effect_scope = generations.select(proof, generation)
+    need(selected_target == target and proof['build']['sourceDirty'] is False
          and proof['build']['sourceCommit'] == source['sourceCommit']
          and proof['build']['sourceManifestSha256'] == source['manifestSha256']
          and source['sourceCommit'] != target['sourceCommit'], 'Producer/target pin differs')
-    case, = proof['cases']
     p, cold = case['activationFinalization'], case['afterOwnedExit']
     base = case['activationLifetime']['record']
     original, entry = base['command'], base['state']['receipt']
@@ -210,8 +214,10 @@ def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND):
          and task['status'] == 'succeeded' and integer(task['exitCode'],0)
          and task['submission'] == accepted['response']['task']['submission'] == duplicate['response']['task']['submission']
          and task['submission']['command']['executable'] == 'cmd.exe'
-         and task['submission']['command']['arguments'] == ['/d','/c','echo ACTIVE>>main30-active-count.txt']
+         and task['submission']['command']['arguments'] == ['/d','/c','echo ACTIVE>>'+generations.effect_file(effect_scope,'main30-active-count.txt')]
          and p['taskEffect'].splitlines() == ['ACTIVE'] and integer(p['taskEffectLines'],1), 'Fenced task failed or duplicate repeated external effect')
+    if generation is Generation.SECOND:
+        need(task['submission']['idempotencyKey'] == generations.effect_key(effect_scope,'main30-active-once'), 'Active task escaped second-generation request scope')
     cold_view = cold['view']; cf = cold_view['activationFinalization']
     need(case['ownedJobEmpty'] is True and cold['originalWorkerExited'] is True and cold['record'] == saved
          and cold['coldObservationOnly'] is True and integer(cold['automaticColdLaunchCount'],0)

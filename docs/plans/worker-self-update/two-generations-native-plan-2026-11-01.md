@@ -445,3 +445,39 @@ trace audits, затем один полный Windows run на runtime-test-204
 General native entry всё ещё отклоняет secondTarget до setup; не снимать guard
 до завершения independent admission. Partial flag теперь
 remainingNativeAdmissionAndReaderChecks=true. Original3s/10s/240s неизменны.
+
+
+## Независимый reader: явное поколение и создание без Stop
+
+Reader finalization/keeper теперь принимает типизированный Generation.FIRST либо
+Generation.SECOND из data-only update-native-generation-proof.py. Default FIRST
+читает прежний case/target и старые effect filenames. SECOND явно читает
+cases[0].secondWorkflow и proof.secondTarget, требует canonical update ID из
+проверяемого lifetime и scoped filenames/idempotency keys. Неизвестный mode,
+строка "second", bool и отсутствие C отклоняются; данные отчёта сами не выбирают
+режим проверки. Проверка producer build по source A остаётся общей для обоих
+поколений: native fixture собран из A, тогда как actual W1 — B, actual W2 — C.
+Нельзя подменять исходный source A или target B ради проверки второго case.
+
+Native second case сохраняет actual beforeReplacement snapshot непосредственно
+до замены и ownedJobEmpty только после общего verified cleanup. Это даёт reader
+ту же причинную структуру shutdown→replacement→finalization без нормализации или
+выдумывания недостающих полей в Python. Observer source pin list включает новый
+transitive generation helper, чтобы изменение зависимости не прошло незамеченным.
+
+Bootstrap reader выделил verify_creation с независимыми baseline и requested
+pins: loaded W1/build/config/baseline manifest проверяются по B, новый request
+source — по C. Created/Spawned/Ready/Handoff/original10s, actual original keeper
+alive at Handoff и Requested-before-effects сохраняются. Main32 отдельно требует
+свои explicit Stop/exit/FailedBeforeCutover; их проверки и defaults не ослаблены.
+Для Main33 creation checker не требует остановить B перед его вторым workflow.
+
+Проверки:14 Python test methods passed (4 новых scoped-generation/creation,
+3 legacy finalization,2 keeper,5 bootstrap). Включены coherent scoped task fields,
+несовпадение key/filename с legacy/foreign generation, pin C vs loaded B, deadlines,
+bool revision и ошибочные creation scope flags. MSVC native Clippy -D warnings
+passed. Saved actual Main32 был readonly перечитан новым reader:83 files twice,
+32 bootstrap+10 marker negative audits passed, исходные report/proof SHA прежние.
+Это не новый Windows run и НЕ готовый Main33 verifier. Full two-workflow reader,
+связь queue/sentinel/history/двух поколений и exact profile/runner ещё pending;
+общий native admission guard всё ещё CLOSED. Worker обновлять пока не требуется.

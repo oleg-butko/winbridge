@@ -1978,6 +1978,7 @@ fn case(
                 second_worker.as_ref().unwrap(),
             );
             second["afterOwnedExit"] = cold;
+            second["ownedJobEmpty"] = json!(true);
             result["secondWorkflow"] = second;
         }
         return result;

@@ -428,6 +428,7 @@ pub(super) fn execute(
     );
     let files = prepare_runtime(root, sup, PreparationFault::None);
     let mut proof = json!({"shutdown":shutdown,"root":root_state,"finalStateBackup":backup,"runtimePreparation":files});
+    let before_replacement = proof.clone();
     let replacement = replacement::execute(root, sup, &proof);
     let writer = activation_state::execute_service(root, sup, &replacement);
     let process: SupervisorProcess =
@@ -467,6 +468,7 @@ pub(super) fn execute(
     assert!(old_authority.check_authority().is_err());
     proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingNativeAdmissionAndReaderChecks":true}).as_object().unwrap().clone());
     proof["sentinel"] = json!({"beforeSecondWorkflow":sentinel_before,"afterPreviousKeeperExit":sentinel_after_previous,"afterSecondKeeper":sentinel_after_second});
+    proof["beforeReplacement"] = before_replacement;
     write(&sup.report_path(root, "core-complete.json"), &proof);
     Completed { proof, worker }
 }

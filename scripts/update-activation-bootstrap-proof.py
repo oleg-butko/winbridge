@@ -55,18 +55,19 @@ def verify_boundaries(commands,files):
     k.verify_boundaries(commands,files,finalization_model_count=41,finalization_model_ignored=1)
     verify_guard_tests(commands,files)
 
-def verify_bootstrap(case,target):
-    b=case['activationBootstrap'];r=b['report'];binding=case['activationKeeper']['first']['binding']
-    need(all(b[x] is True for x in ('actualChildExited','outsideOriginalJob','outsideTaskDomain','insideFixtureGuardian','originalKeeperAlive','bootstrapCreationProved')) and b['secondUpdaterWorkflowProved'] is False,'Bootstrap cleanup/scope differs')
+def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
+    service.strict(b);controller.typed(b)
+    r=b['report'];binding=case['activationKeeper']['first']['binding']
+    need(all(b[x] is True for x in ('outsideOriginalJob','outsideTaskDomain','insideFixtureGuardian','bootstrapCreationProved',keeper_alive_key)),'Bootstrap creation scope differs')
     need(r['schemaVersion']==1 and r['kind']=='active_worker_bootstrap_validation' and r['passed'] is True and r['error'] is None and r['bootstrapCreationProved'] is True and r['updaterWorkflowProved'] is False and r['installedRuntimeApplied'] is False and r['windowsOpened'] is False,'Wrong bootstrap report scope')
-    need(r['worker']==binding['worker'] and r['generation']==binding['generation'] and r['context']==binding['context'] and r['request']==b['request'] and r['request']['source']==target and r['build']['sourceDirty'] is False and r['build']['sourceCommit']==target['sourceCommit'] and r['build']['sourceManifestSha256']==target['manifestSha256'],'Bootstrap was not performed by the original actual W1/target build')
+    need(r['worker']==binding['worker'] and r['generation']==binding['generation'] and r['context']==binding['context'] and r['request']==b['request'] and r['request']['source']==requested and r['build']['sourceDirty'] is False and r['build']['sourceCommit']==baseline['sourceCommit'] and r['build']['sourceManifestSha256']==baseline['manifestSha256'],'Bootstrap was not performed by the original actual W1/target build')
     need(r['originalRetained'] is False and r['originalPhase'] is None and r['startAttempted'] is True,'Successful original driver did not finish')
     phases=r['phases'];names=['fresh_updater','prepare','admit','start','spawned','release_owner','ready_confirmed','handoff']
     need([p['name'] for p in phases]==names and all(type(p['elapsedMs']) is int and p['elapsedMs']>=0 for p in phases),'Bootstrap phases missing/repeated or timings invalid')
     values={p['name']:p['data'] for p in phases};sup=r['supervisor'];reservation=b['reservation'];intent=reservation['intent'];process=sup['process']
     need(intent['previous']==binding and intent['update']['request']==r['request'] and intent['update']['phase']=='requested' and intent['update']['revision']==0 and reservation['supervisor']['spec']==sup['spec'],'Bootstrap reservation changed original keeper/new root/spec')
     expected=r['request']['expected'];old=case['activationKeeper'];receipt=case['activationFinalization']['record']['state']['receipt']
-    need(expected['installationId']==old['before']['installationId'] and expected['scopeSha256']==old['before']['scopeSha256'] and expected['workerBuildId']==old['infoAfter']['build']['buildId'] and expected['workerConfigSha256']==receipt['compatibility']['workerConfigSha256'] and expected['baselineManifestSha256']==target['manifestSha256'],'Next request was not bound to actual loaded installation/config/source')
+    need(expected['installationId']==old['before']['installationId'] and expected['scopeSha256']==old['before']['scopeSha256'] and expected['workerBuildId']==old['infoAfter']['build']['buildId'] and expected['workerConfigSha256']==receipt['compatibility']['workerConfigSha256'] and expected['baselineManifestSha256']==baseline['manifestSha256'],'Next request was not bound to actual loaded installation/config/source')
     need(intent['parentEpoch']==old['newOwner']['ownerEpoch']+1 and intent['preparedAtMs']>=intent['update']['acceptedAtMs']>=old['role']['updatedAtMs'] and sup['spec']['updateId']==intent['update']['updateId'] and sup['spec']['launchId']==intent['launchId'] and sup['spec']['excludedDomain']==intent['excludedDomain']['jobName'],'Next root/domain/timeline differs from the historical first prefix')
     need(sup['phase']=='active' and sup['revision']==3 and sup['spec']['parent']==binding['worker'] and process['processId'] not in (binding['worker']['processId'],binding['coordinator']['processId']) and process['hostId']==binding['worker']['hostId'] and process['sessionId']==binding['worker']['sessionId'],'Next coordinator process/role differs')
     need(b['image']['sha256']==intent['image']['sha256']==sup['spec']['imageSha256'] and b['image']['bytes']==intent['image']['bytes'] and intent['image']['fileIdentity']==sup['spec']['imageIdentity'],'Fresh helper image identity differs')
@@ -74,6 +75,15 @@ def verify_bootstrap(case,target):
     need(start['phase']=='created' and start['process']==process and start['launchId']==sup['spec']['launchId'] and start['expiresAtMs']==intent['preparedAtMs']+10000,'Keeper creation not bound to original ticket/budget')
     need(spawned['phase']=='spawned' and spawned['revision']==1 and spawned['process']==process and spawned['spec']==sup['spec'] and ready['phase']=='ready' and ready['revision']==2 and ready['spec']==sup['spec'] and ready['process']==process and ready['updatedAtMs']<start['expiresAtMs'],'Spawned/Ready did not preserve original physical process/startup budget')
     need(values['admit']=={'knownOriginalCommit':True} and values['release_owner']=={'writerClosed':True,'ownerReleased':True} and values['handoff']==sup and ready['ownerEpoch']==sup['ownerEpoch']==intent['parentEpoch']+1 and ready['ownerId']==sup['ownerId']!=intent['parentOwnerId'],'Known commit/writer close/owner handoff differs')
+    before=b[before_key]
+    need(before[0]['schemaVersion']==25 and before[0]['ownerEpoch']==sup['ownerEpoch'] and before[1]==intent['update'],'Bootstrap changed the Requested root before effects')
+    return sup,intent
+
+def verify_bootstrap(case,target):
+    b=case['activationBootstrap']
+    need(b['actualChildExited'] is True and b['secondUpdaterWorkflowProved'] is False,'Bootstrap cleanup/scope differs')
+    sup,intent=verify_creation(case,target,target,b,before_key='beforeStop',keeper_alive_key='originalKeeperAlive')
+    process=sup['process']
     stopped=b['stopped'];before=b['beforeStop'];after=b['after']
     need(before[0]['schemaVersion']==25 and before[0]['ownerEpoch']==sup['ownerEpoch'] and before[1]==intent['update'],'Bootstrap changed the Requested root before explicit Stop')
     expected=copy.deepcopy(intent['update']);expected.update(phase='failed_before_cutover',revision=1,updatedAtMs=after[1]['updatedAtMs'],reason=stopped['reason'])

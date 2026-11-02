@@ -18,7 +18,9 @@ portable real-process/reopen regression passed, adapter8 views/71 negatives.
 Sentinel source-only интегрирован с own Job/pin/confirmed cleanup; native producer
 готовит4-Job retirement. Archive policy подтверждён на Windows:4 positive/
 38 negative vectors и13 checks с actual4 Jobs; installed worker unchanged.
-Exact Main33 selector/PS/runner/reader pending, admission CLOSED.
+Explicit-generation reader prefixes и B-vs-C creation checker подготовлены;
+14 Python methods/MSVC passed, saved Main32 reread83 files/32+10 audits passed.
+Exact Main33 selector/PS/runner/full reader pending, admission CLOSED.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

@@ -9,6 +9,7 @@ from pathlib import Path
 s=importlib.util.spec_from_file_location('keeper_finalization_prefix',Path(__file__).with_name('update-activation-finalization-proof.py'))
 f=importlib.util.module_from_spec(s);s.loader.exec_module(f)
 need,canonical,digest=f.need,f.canonical,f.digest
+Generation=f.Generation
 verify_worker_migration=f.verify_worker_migration
 audit_auxiliary=f.audit_auxiliary
 verify_activity=f.verify_activity
@@ -39,9 +40,9 @@ def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_
     need(command['arguments']==['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::keeper_control_rejects_cold_unbound_and_malformed_requests_without_retiring','--locked','--offline','--','--exact','--test-threads=1','--nocapture'],'Main31 cold keeper selection differs')
     need('test result: ok. 1 passed; 0 failed; 0 ignored;' in files[command['log']].decode('utf-8-sig'),'Main31 cold keeper test missing')
 
-def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND):
-    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind)
-    case,=proof['cases']; k=case['activationKeeper']; p=case['activationFinalization']
+def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generation=Generation.FIRST):
+    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation)
+    case,_,effect_scope=f.generations.select(proof,generation); k=case['activationKeeper']; p=case['activationFinalization']
     life=case['activationLifetime']['record']['command']['binding']
     selection=k['selection']; before=selection['before']; selected=selection['selected']; final=p['record']; receipt=final['state']['receipt']
     need(selection['schemaVersion']==1 and selection['finalization']==final and selected==k['role'],'Keeper selection detached from retained finalization/role')
@@ -60,7 +61,9 @@ def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND):
     info=k['infoAfter']; active=p['infoBefore']
     need(info['generation']==active['generation']==binding['generation'] and info['build']==active['build'] and info['fencedRequests']['context']==active['fencedRequests']['context']==binding['context'] and info['maintenanceAvailable'] is True and k['sameWorkerAndJobRetained'] is True and k['nextGenerationStarted'] is False,'Same Active worker was not observed after OS ownership transfer')
     accepted,duplicate,task=k['accepted'],k['duplicateTask'],k['task']
-    need(all(r['requestContractVersion']==2 and r['outcome']=='responded' and r['context']==binding['context'] and r['response']['kind']=='task' and r['response']['task']['taskId']==task['taskId'] for r in (accepted,duplicate)) and task['status']=='succeeded' and f.integer(task['exitCode'],0) and task['submission']==accepted['response']['task']['submission']==duplicate['response']['task']['submission'] and task['submission']['command']['executable']=='cmd.exe' and task['submission']['command']['arguments']==['/d','/c','echo KEEPER>>main31-keeper-count.txt'] and k['taskEffect'].splitlines()==['KEEPER'],'Post-retirement fenced task or dedup failed')
+    need(all(r['requestContractVersion']==2 and r['outcome']=='responded' and r['context']==binding['context'] and r['response']['kind']=='task' and r['response']['task']['taskId']==task['taskId'] for r in (accepted,duplicate)) and task['status']=='succeeded' and f.integer(task['exitCode'],0) and task['submission']==accepted['response']['task']['submission']==duplicate['response']['task']['submission'] and task['submission']['command']['executable']=='cmd.exe' and task['submission']['command']['arguments']==['/d','/c','echo KEEPER>>'+f.generations.effect_file(effect_scope,'main31-keeper-count.txt')] and k['taskEffect'].splitlines()==['KEEPER'],'Post-retirement fenced task or dedup failed')
+    if generation is Generation.SECOND:
+        need(task['submission']['idempotencyKey']==f.generations.effect_key(effect_scope,'main31-keeper-active-once'),'Keeper task escaped second-generation request scope')
     need(f.integer(k['idleWallMs']) and k['idleWallMs']>=3000 and f.integer(k['idleCpuTicks100ns']) and k['idleCpuTicks100ns']<=k['idleWallMs']*1000,'Keeper idle sample missing or busy polling')
     return command
 

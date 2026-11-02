@@ -36,6 +36,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     observer_names = (
         'verify-update-finalization-main-native.py', 'verify-update-service-main-native.py',
         'update-activation-finalization-proof.py', 'update-activation-resident-proof.py',
+        'update-native-generation-proof.py',
         'update-activation-lifetime-ready-loss-proof.py', 'update-activation-lifetime-proof.py',
         'update-activation-controller-proof.py', 'update-activation-service-proof.py',
         'validate-update-health-actor-native.py', 'validate-workflow-native.py', 'summarize-update-timings.py',
