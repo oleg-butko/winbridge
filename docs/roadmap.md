@@ -16,8 +16,9 @@ K0 exit+Job query;7 portable tests и MSVC Clippy passed. Native admission CLOSE
 WaitingAccepted→explicit user resume/pause→done до cutover→same-request dedup W2;
 portable real-process/reopen regression passed, adapter8 views/71 negatives.
 Sentinel source-only интегрирован с own Job/pin/confirmed cleanup; native producer
-готовит4-Job retirement. Новый archive scenario пока намеренно отвергается PS;
-strict archive contract/profile/reader pending, admission CLOSED.
+готовит4-Job retirement. Archive policy подтверждён на Windows:4 positive/
+38 negative vectors и13 checks с actual4 Jobs; installed worker unchanged.
+Exact Main33 selector/PS/runner/reader pending, admission CLOSED.
 Installed source48/genfa49 прежний; public install/U2 faults/U3/U4 остаются off.
 
 

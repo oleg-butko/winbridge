@@ -12,6 +12,7 @@ $oldTemp=$env:TEMP;$oldTmp=$env:TMP
 $env:TEMP=Join-Path $WorkDirectory 'compiler-temp';$env:TMP=$env:TEMP
 [IO.Directory]::CreateDirectory($env:TEMP)|Out-Null
 $scopes=[Collections.Generic.List[object]]::new();$child=$null;$locked=$null
+$roleJobs=[Collections.Generic.List[IDisposable]]::new()
 $checks=[Collections.Generic.List[string]]::new()
 function Refuses([scriptblock]$Action){
  $rejected=$false;try{& $Action|Out-Null}catch{$rejected=$true}
@@ -19,6 +20,7 @@ function Refuses([scriptblock]$Action){
 }
 try{
  . (Join-Path $PSScriptRoot 'lib/test-activation-archive.ps1')
+ & (Join-Path $PSScriptRoot 'test-activation-retirement-profile.ps1')
  $installed=Join-Path $WorkDirectory 'production/winbridge-worker.exe'
  $sha=(Get-FileHash -LiteralPath $Fixture -Algorithm SHA256).Hash.ToLowerInvariant()
  function New-ArchiveCase([string]$Name){
@@ -39,6 +41,39 @@ try{
  function Run-Archive($Case,[scriptblock]$After=$null){
   Archive-TestWorkerActivationRuntime $Case.reservation $Case.proof $Case.proofSha256 -AfterMoveForTest $After
  }
+ # Synthetic role metadata is deliberately not evidence of an activation. Each
+ # real occupied Job must override all its optimistic JSON cleanup flags.
+ $roles=New-ArchiveCase 'two-generation-job-policy'
+ $guardian='WinBridge-shutdown-main-validation-'+[guid]::NewGuid().ToString('D')
+ $sentinelName='WinBridge-shutdown-sentinel-validation-'+[guid]::NewGuid().ToString('D')
+ $names=@($guardian,('Global\WinBridge-Activation-'+([guid]::NewGuid().ToString('N')*2)),('Global\WinBridge-Activation-'+([guid]::NewGuid().ToString('N')*2)),$sentinelName)
+ foreach($name in $names){$roleJobs.Add([WinBridgeTestArchiveV1+FixtureJob]::new($name))}
+ $identity=@{jobName=$sentinelName;hostId='synthetic-role-policy';sessionId=1;processId=101;creationTime=[long]134380000000000001}
+ $roleProof=[pscustomobject]@{
+  schemaVersion=1;kind='winbridge_activation_runtime_retirement';scenario='native-main-two-generations'
+  reservationId=$roles.reservation.binding.reservationId;markerSha256=$roles.reservation.markerSha256
+  sourceCommit=$roles.reservation.binding.sourceCommit;runtimeDirectory=$roles.root;runDirectory=$roles.run
+  nativeExitConfirmed=$true;executionBodyCompleted=$true;archivalOnly=$true;newActivationPermit=$false;jobNames=$names
+  activationJobs=@(
+   @{updateId=[guid]::NewGuid().ToString('D');identity=@{jobName=$names[1];hostId='synthetic-role-policy';sessionId=1;processId=202;creationTime=[long]134380000000000002}},
+   @{updateId=[guid]::NewGuid().ToString('D');identity=@{jobName=$names[2];hostId='synthetic-role-policy';sessionId=1;processId=303;creationTime=[long]134380000000000003}})
+  sentinelRetirement=@{schemaVersion=1;identity=$identity;processExited=$true;jobEmpty=$true;readersFinished=$true;originalOwnerCleanupOnly=$true
+   survived=@{schemaVersion=1;stage='after-main-guardian-cleanup';identity=$identity;process=@{hostId='synthetic-role-policy';sessionId=1;processId=101;birth='134380000000000001'};alive=$true;ownJobMembership=$true;outsideJobs=@($guardian)}}
+ }
+ Assert-TestArchiveRetirement $roles.reservation $roleProof
+ for($index=0;$index -lt $names.Count;$index++){
+  $si=[Diagnostics.ProcessStartInfo]::new($roles.reservation.runtime.executable)
+  $si.UseShellExecute=$false;$si.CreateNoWindow=$true;$si.WorkingDirectory=$roles.run;$si.ArgumentList.Add('long')
+  $child=[Diagnostics.Process]::Start($si);$roleJobs[$index].Assign($child.Handle)
+  if([WinBridgeTestArchiveV1]::ActiveProcesses($names[$index]) -eq 0){throw 'Role fixture did not occupy its original Job'}
+  Refuses {Assert-TestArchiveRetirement $roles.reservation $roleProof}
+  $child.Kill();if(-not $child.WaitForExit(15000)){throw 'Role fixture exit unknown; preserve attempt'}
+  $child.Dispose();$child=$null
+  $until=[DateTime]::UtcNow.AddSeconds(10)
+  while([WinBridgeTestArchiveV1]::ActiveProcesses($names[$index]) -ne 0){if([DateTime]::UtcNow -gt $until){throw 'Role Job exit unknown'};Start-Sleep -Milliseconds 25}
+  Assert-TestArchiveRetirement $roles.reservation $roleProof
+ }
+ $checks.Add('all-four-actual-jobs-override-synthetic-cleanup-flags')
  $bad=New-ArchiveCase 'unknown'
  [IO.File]::WriteAllText((Join-Path $bad.root 'manual.txt'),'preserve unknown file')
  Refuses {Run-Archive $bad}
@@ -131,5 +166,6 @@ try{
  if($null -ne $locked){$locked.Dispose()}
  if($null -ne $child){if(-not $child.HasExited){$child.Kill()};[void]$child.WaitForExit(15000);$child.Dispose()}
  foreach($scope in $scopes){$scope.job.Dispose();Close-TestWorkerActivationRuntime $scope.reservation}
+ foreach($job in $roleJobs){$job.Dispose()}
  $env:TEMP=$oldTemp;$env:TMP=$oldTmp
 }

@@ -397,3 +397,51 @@ partial core flag теперь remainingRetirementAndReaderChecks=true. След
 role/identity/scope/уникальности, отдельный exact Main33 selector/три ZIP/exports и
 независимый reader с negative audits. Только затем открыть admission и выполнить
 один полный Windows run. Original3s/10s/240s по-прежнему неизменны.
+
+
+## Archive profile подтверждён на Windows, полный Main33 ещё CLOSED
+
+После3be35ab добавлен отдельный data-only policy
+scripts/lib/test-activation-retirement-profile.ps1, вызываемый archive validator
+только для native-main-two-generations. Он требует typed archive-only/no-permit
+flags, exact role order, unique canonical guardian/sentinel UUID names, distinct
+activation update IDs и physical PID/birth, единые host/session, полное sentinel
+cleanup и original survived identity. Successful body требует4 Jobs/2 activation
+records. Failed body может содержать0–2 созданных activation Jobs плюс обязательные
+guardian+sentinel; он не превращается в успешный Main33. После data checks caller
+независимо спрашивает actual active process count КАЖДОГО Job и отсутствие процессов
+в runtime. Ни JSON, ни архив не создают physical custody или activation permission.
+
+Actual short Windows policy run20261102T025032Z-64608b0f:
+- task a0fb22fc-6bbf-40c9-ac30-e5031f454a0f succeeded0;
+-4 positive cases/38 negative vectors passed в PowerShell на Windows;
+-13 archive-policy checks passed. В4 отдельных actual Jobs по очереди запускался
+ owned fixture long. Каждый живой Job независимо запрещал archive, хотя synthetic
+ JSON утверждал cleanup. После exact fixture kill/wait/Job.empty тот же query
+ проходил. Metadata здесь synthetic, не proof реальных W1/W2 transitions;
+- старые regressions unknown files/hardlinks/junctions/collision/occupied target/
+ wrong hash/open handle/lost move result/identity preservation/closed reservation/
+ new slot generation также passed. Role children и старый policy child завершены;
+- archive plan SHA a73c61ae8f31be91fa49f951476c6db100a86134aece43edf7e02c13370fb315;
+ Windows workroot K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\tmp-main33-retirement-jobs-20261102T025032Z-64608b0f;
+-9 scripts/C# bytes pinned и повторно сверены с shared/local source. Pins в
+ .winbridge/review-2026-10-31/main33-retirement-jobs-pins.json; independent local
+ audit main33-retirement-jobs-audit.json; request SHA
+ 041ba2a8d5d96ebc5d0c00dc0cca69a62f8585dda2bb25ce3337beb48261c0c8;
+ output chunks SHA36e6491aef9c04dbe3dfac71ae4f419274f44dc7a4e0921aff24be0567a16dc9.
+
+Installed source48c834c/genfa49/context unchanged, idle0 after run. Installed
+fixture SHA354d152f8dd4203f69260159fe640eff1e338c811bef50bccd4527f09fb7bd21
+unchanged; runtime не обновлялся, desktop не запускался/окон не было. Windows
+free26410078208 bytes; новые validation directories сохранены, не удалены.
+Перед этим отдельный data-only task354b6072 succeeded0 проверил первые36 negative
+vectors; поздний run включает их и2 дополнительных canonical UUID regressions.
+
+Это завершает archive POLICY integration; actual Main33 two-workflow/sentinel
+execution ещё не состоялся. Не повторять весь Main32 или эти короткие проверки
+без причины. Следом exact selected-mode/test selector для Main33, отдельный PS
+switch/третья ZIP pin/runner/exports обоих поколений, независимый reader и negative
+trace audits, затем один полный Windows run на runtime-test-204/actual.203:1144.
+General native entry всё ещё отклоняет secondTarget до setup; не снимать guard
+до завершения independent admission. Partial flag теперь
+remainingNativeAdmissionAndReaderChecks=true. Original3s/10s/240s неизменны.

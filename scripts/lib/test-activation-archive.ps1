@@ -1,6 +1,7 @@
 # Only conserves this test run's inactive files. Never resumes an updater,
 # starts processes, opens SQLite, rewrites serialized paths or deletes data.
 . (Join-Path $PSScriptRoot 'test-activation-runtime.ps1')
+. (Join-Path $PSScriptRoot 'test-activation-retirement-profile.ps1')
 if(-not ('WinBridgeTestArchiveV1' -as [type])){
  Add-Type -Path (Join-Path $PSScriptRoot 'test-activation-archive-native.cs')
 }
@@ -81,6 +82,8 @@ function Assert-TestArchiveRetirement($Reservation,$Proof){
  }elseif($Proof.scenario -ceq 'native-main'){
   if($jobs.Count -notin @(1,2) -or $jobs[0] -cnotmatch '^WinBridge-shutdown-main-validation-[0-9a-f-]{36}$' -or
    ($jobs.Count -eq 2 -and $jobs[1] -cnotmatch '^Global\\WinBridge-Activation-[0-9a-f]{64}$')){throw 'Actual Main/activation Job names required'}
+ }elseif($Proof.scenario -ceq 'native-main-two-generations'){
+  $jobs=@(Assert-TwoGenerationRetirementProfile $Proof)
  }else{throw 'Unknown retirement scenario; no archive'}
  foreach($name in $jobs){if([WinBridgeTestArchiveV1]::ActiveProcesses($name) -ne 0){throw 'Retained named Job still occupied; no archive'}}
  Assert-TestArchiveNoProcesses $Reservation.binding.runtimeDirectory

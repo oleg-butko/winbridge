@@ -40,15 +40,19 @@ regression passed; adapter теперь8 SQLite views/71 negative vectors. Senti
 Sentinel source-only также подключён: отдельный IPC-only EXE вне runtime,
 original own Job/pin, actual outside-job checks до/между поколениями, выживание
 после guardian cleanup и собственный confirmed exit/Job.empty/readers cleanup.
-Native retirement producer собирает4 Jobs при completed body; новый scenario
-native-main-two-generations пока НЕ принят PS archive validator. Не запускать:
-strict archive profile/negative tests, exact Main33 selector/PS/runner/reader
+Native retirement producer собирает4 Jobs при completed body. Archive profile
+native-main-two-generations теперь принят отдельным strict policy:4 positive/
+38 negative data cases и13 actual Windows archive checks прошли, включая
+отказ при живом процессе в КАЖДОМ из4 Jobs. Task a0fb22fc succeeded0, source48/
+genfa49/idle0 unchanged. Это policy test с synthetic activation metadata, не
+actual Main33. Не запускать Main33: exact selector/PS/runner/independent reader
 ещё pending. Legacy native-main report shape прежняя. Подробнее в конце плана.
 Context/new test-only inherited-fault fix не входили в закрытый Main32 source
 b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
 public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null
 проверен заново, primary4326/1143 жив. Worker оставить/desktop не нужен; обновлять
-установленный worker сейчас не требуется. Windows tasks в этой итерации не шли.
+установленный worker сейчас не требуется. Полных updater Windows прогонов в этой итерации не было; короткие archive-policy
+Windows задачи описаны выше и в конце плана. Окон не было/worker оставить.
 
 **Previous Main32 terminal: B Ready/Handoff прошли; final assertion исправлен.**
 Run20261101-204541-3f3b766d/taske7df210a-b6c4-43cd-8516-7f805d217ca2,
