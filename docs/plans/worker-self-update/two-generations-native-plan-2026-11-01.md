@@ -942,3 +942,5 @@ Windows free bytes before25357574144/after23916802048; after conservation2362411
 Debian free11617939456. No Windows directories were deleted. Retry must use new
 clean frozen A/B/C sources and a fresh reservation/actual controller connection;
 original budgets and isolated-v13/separate-v19 policy remain unchanged.
+
+Retry source B anchor: docs-only target over corrected fixture source A e4d341a; no Rust/UI/SDK changes.
