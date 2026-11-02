@@ -37,6 +37,13 @@ readonly13, explicit fixture-user resume/pause, gate completion до cutover и
 regression passed; adapter теперь8 SQLite views/71 negative vectors. Sentinel/
 4-Job retirement/profile/reader всё ещё pending; admission CLOSED. Подробности в
 конце плана Main33. Windows-прогон новой queue integration ещё не выполнялся.
+Sentinel source-only также подключён: отдельный IPC-only EXE вне runtime,
+original own Job/pin, actual outside-job checks до/между поколениями, выживание
+после guardian cleanup и собственный confirmed exit/Job.empty/readers cleanup.
+Native retirement producer собирает4 Jobs при completed body; новый scenario
+native-main-two-generations пока НЕ принят PS archive validator. Не запускать:
+strict archive profile/negative tests, exact Main33 selector/PS/runner/reader
+ещё pending. Legacy native-main report shape прежняя. Подробнее в конце плана.
 Context/new test-only inherited-fault fix не входили в закрытый Main32 source
 b0256c3→5c2d618. Production defaults/contracts/schema прежние; U2 faults/U3/U4/
 public install off. После паузы2026-11-02UTC worker source48/genfa49/idle0/errors=null

@@ -40,6 +40,8 @@ mod next_bootstrap;
 mod replacement;
 #[path = "update_shutdown/second_workflow.rs"]
 mod second_workflow;
+#[path = "update_shutdown/sentinel.rs"]
+mod sentinel;
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct GateInput {
@@ -1562,6 +1564,10 @@ fn case(
     }
     let (mut child, stdout, stderr) = prepared.unwrap();
     let capture = (capture(stdout), capture(stderr));
+    let sentinel = input
+        .second_target
+        .as_ref()
+        .map(|_| sentinel::Sentinel::start(&root, &main_job));
     let mut holder = (fault == Fault::DelayedInstanceLock).then(|| LockHolder::start(&root));
     child.resume().unwrap();
     let main_started = Instant::now();
@@ -1866,6 +1872,7 @@ fn case(
                                             &sup,
                                             &proof["activationKeeper"],
                                             &main_job,
+                                            sentinel.as_ref().unwrap(),
                                         );
                                         second_worker = Some(completed.worker);
                                         proof["secondWorkflow"] = completed.proof;
@@ -1917,10 +1924,18 @@ fn case(
     assert!(child.tree_is_empty().unwrap());
     fs::write(root.join("stdout.log"), capture.0.join().unwrap()).unwrap();
     fs::write(root.join("stderr.log"), capture.1.join().unwrap()).unwrap();
+    let sentinel_retired = sentinel.map(|sentinel| sentinel.finish(&root, &main_job));
     if input.runtime.is_some() {
         // File archival only, including failed cases after actual Job cleanup.
         // This never supplies a new process/Store activation permit.
-        retire_runtime(input, &root, &main_job, &child, result.is_ok());
+        retire_runtime(
+            input,
+            &root,
+            &main_job,
+            &child,
+            result.is_ok(),
+            sentinel_retired.as_ref(),
+        );
     }
     let mut proof = match result {
         Ok(proof) => proof,
@@ -1954,6 +1969,7 @@ fn case(
             result["activationBootstrap"] = bootstrap;
         }
         if let Some(mut second) = second {
+            second["sentinelRetirement"] = sentinel_retired.as_ref().unwrap().clone();
             let id = second["root"]["updateId"].as_str().unwrap();
             let cold = activation_writer::finalization::after_owned_exit(
                 &root,
@@ -2279,6 +2295,7 @@ fn retire_runtime(
     main_job: &str,
     child: &winbridge_platform::ManagedChild,
     execution_body_completed: bool,
+    sentinel_retired: Option<&serde_json::Value>,
 ) {
     use winbridge_platform::process_identity::{observe_process, ProcessObservation};
     assert!(child.tree_is_empty().unwrap());
@@ -2293,6 +2310,7 @@ fn retire_runtime(
         input.root.canonicalize().unwrap()
     );
     let mut jobs = vec![main_job.to_owned()];
+    let mut activation_jobs = Vec::new();
     if root.join("supervisor.json").is_file() {
         let supervisor: SupervisorRecord =
             serde_json::from_slice(&fs::read(root.join("supervisor.json")).unwrap()).unwrap();
@@ -2309,20 +2327,75 @@ fn retire_runtime(
                 matches!(observe_process(&identity), ProcessObservation::Empty(_)),
                 "Actual activation Job exit must be known before retiring test files"
             );
-            jobs.push(identity.job_name);
+            jobs.push(identity.job_name.clone());
+            activation_jobs.push(json!({"updateId":supervisor.spec.update_id,"identity":identity}));
         }
     }
-    write(
-        &input.root.join("runtime-retirement.json"),
-        &json!({
-            "schemaVersion":1,"kind":"winbridge_activation_runtime_retirement",
-            "scenario":"native-main","reservationId":binding["reservationId"],
-            "markerSha256":declaration.marker_sha256,"sourceCommit":binding["sourceCommit"],
-            "runtimeDirectory":binding["runtimeDirectory"],"runDirectory":binding["runDirectory"],
-            "jobNames":jobs,"nativeExitConfirmed":true,"executionBodyCompleted":execution_body_completed,
-            "archivalOnly":true,"newActivationPermit":false
-        }),
-    );
+    if input.second_target.is_some() {
+        // This is the original fixture's already verified report, used only to
+        // scope a readonly Job-empty query. It never creates physical custody.
+        let bootstrap_path = root.join("bootstrap-observed.json");
+        if bootstrap_path.is_file() {
+            let report: serde_json::Value =
+                serde_json::from_slice(&fs::read(bootstrap_path).unwrap()).unwrap();
+            let sup: SupervisorRecord =
+                serde_json::from_value(report["supervisor"].clone()).unwrap();
+            let (record, _) = observe_after_owned_exit(|| {
+                UpdateJournal::inspect_activation(
+                    &root.runtime().join("update-state"),
+                    &sup.spec.update_id,
+                )
+            })
+            .unwrap();
+            if let Some(record) = record {
+                let identity = activation_process::job(&record);
+                assert!(
+                    matches!(observe_process(&identity), ProcessObservation::Empty(_)),
+                    "Second activation Job cleanup must be known"
+                );
+                assert!(!jobs.contains(&identity.job_name));
+                jobs.push(identity.job_name.clone());
+                activation_jobs.push(json!({"updateId":sup.spec.update_id,"identity":identity}));
+            }
+        }
+        let sentinel =
+            sentinel_retired.expect("Original sentinel cleanup required before retirement");
+        for key in [
+            "processExited",
+            "jobEmpty",
+            "readersFinished",
+            "originalOwnerCleanupOnly",
+        ] {
+            assert_eq!(sentinel[key], true);
+        }
+        let identity: winbridge_platform::process_identity::ProcessIdentity =
+            serde_json::from_value(sentinel["identity"].clone()).unwrap();
+        assert!(matches!(
+            observe_process(&identity),
+            ProcessObservation::Empty(_)
+        ));
+        assert!(!jobs.contains(&identity.job_name));
+        jobs.push(identity.job_name);
+        if execution_body_completed {
+            assert_eq!(activation_jobs.len(), 2);
+            assert_eq!(jobs.len(), 4);
+        }
+    } else {
+        assert!(sentinel_retired.is_none());
+    }
+    let mut proof = json!({
+        "schemaVersion":1,"kind":"winbridge_activation_runtime_retirement",
+        "scenario":if input.second_target.is_some() {"native-main-two-generations"} else {"native-main"},"reservationId":binding["reservationId"],
+        "markerSha256":declaration.marker_sha256,"sourceCommit":binding["sourceCommit"],
+        "runtimeDirectory":binding["runtimeDirectory"],"runDirectory":binding["runDirectory"],
+        "jobNames":jobs,"nativeExitConfirmed":true,"executionBodyCompleted":execution_body_completed,
+        "archivalOnly":true,"newActivationPermit":false
+    });
+    if input.second_target.is_some() {
+        proof["activationJobs"] = json!(activation_jobs);
+        proof["sentinelRetirement"] = json!(sentinel_retired);
+    }
+    write(&input.root.join("runtime-retirement.json"), &proof);
 }
 #[test]
 #[ignore = "Explicit clean native Main shutdown gate; builds a real candidate and retains case directories"]

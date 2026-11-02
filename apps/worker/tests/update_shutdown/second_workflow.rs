@@ -132,6 +132,7 @@ pub(super) fn execute(
     first: &Generation,
     keeper: &serde_json::Value,
     outer_job: &str,
+    sentinel: &sentinel::Sentinel,
 ) -> Completed {
     let next = input
         .second_target
@@ -176,6 +177,11 @@ pub(super) fn execute(
     let binding: KeeperBinding =
         serde_json::from_value(keeper["first"]["binding"].clone()).unwrap();
     assert_eq!(original_info.generation, binding.generation);
+    let sentinel_before = sentinel.observe(
+        root,
+        "before-second-workflow",
+        &[outer_job, &binding.job_name],
+    );
     let original_worker = PinnedProcess::live(&binding.worker).unwrap();
     let old_authority =
         winbridge_worker::store::Store::open_read_only(&root.join("state/journal.sqlite")).unwrap();
@@ -375,6 +381,8 @@ pub(super) fn execute(
         std::thread::sleep(Duration::from_millis(50));
     }
     started.child.require_live().unwrap();
+    let sentinel_after_previous =
+        sentinel.observe(root, "after-previous-keeper-exit", &[outer_job]);
     let stderr = fs::read_to_string(
         Path::new(&first.spec.image_path)
             .parent()
@@ -437,6 +445,15 @@ pub(super) fn execute(
     );
     let selected =
         activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"));
+    let second_activation = UpdateJournal::inspect_activation(&directory, &sup.spec.update_id)
+        .unwrap()
+        .unwrap();
+    let second_job = activation_process::job(&second_activation);
+    let sentinel_after_second = sentinel.observe(
+        root,
+        "after-second-keeper",
+        &[outer_job, &second_job.job_name],
+    );
     let new_controller =
         UpdateJournal::inspect_activation_controller(&directory, &sup.spec.update_id)
             .unwrap()
@@ -448,7 +465,8 @@ pub(super) fn execute(
     assert_eq!(after_authority.incarnation, before_authority.incarnation);
     assert_eq!(after_authority.epoch, before_authority.epoch + 1);
     assert!(old_authority.check_authority().is_err());
-    proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingSentinelAndRetirementChecks":true}).as_object().unwrap().clone());
+    proof.as_object_mut().unwrap().extend(json!({"baseline":baseline,"preimages":preimages,"source":source,"build":build,"artifacts":artifacts,"health":health,"support":support,"drain":drain,"shutdownView":shutdown_view,"replacement":replacement,"activationWriter":writer,"activationController":connection,"activationLifetime":lifetime,"activationResident":resident,"activationFinalization":finalization,"activationKeeper":selected,"bootstrap":started.proof,"previousKeeperExit":exited,"previousJob":previous_job,"previousJobEmpty":true,"previousJobEmptyReason":previous_job_empty_reason,"previousWorkerExited":true,"previousKeeperExited":true,"coordinatorSurvivedPreviousKeeper":true,"workerAuthorityBefore":before_authority,"workerAuthorityAfter":after_authority,"oldAuthorityRefused":true,"secondUpdaterWorkflowProved":true,"queue":queue_proof,"remainingRetirementAndReaderChecks":true}).as_object().unwrap().clone());
+    proof["sentinel"] = json!({"beforeSecondWorkflow":sentinel_before,"afterPreviousKeeperExit":sentinel_after_previous,"afterSecondKeeper":sentinel_after_second});
     write(&sup.report_path(root, "core-complete.json"), &proof);
     Completed { proof, worker }
 }

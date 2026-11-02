@@ -360,3 +360,40 @@ required blocks. Windows cross-Clippy проверяет native integration; э�
 исполнение на Windows. Main33 admission остаётся CLOSED: sentinel,4-Job
 retirement, explicit selector/PS/runner/independent reader ещё не завершены.
 Уже закрытый Main32 не повторялся; installed worker/desktop не менялись.
+
+
+## Sentinel и раздельный retirement: source-only
+
+Fixture parent теперь создаёт собственный sentinel до запуска W0. Это long
+fixture в отдельном named Job, с query-only original process pin. EXE копируется
+create_new в case/sentinel-fixture вне runtime и проверяемых исходников; он не
+открывает сеть, поэтому случайный путь здесь допустим. Image SHA, PID/birth/
+host/session и исходный Job записываются до resume. Проверяется actual startup
+по единственной записи runs.log, own Job membership и отсутствие в main guardian.
+
+Перед вторым workflow дополнительно проверяется отсутствие sentinel в ещё
+существующем original activation Job K0. После natural K0 exit проверяется его
+выживание; после W2/K1 — отсутствие в втором activation Job. Missing/denied Job
+не считается exclusion proof: уже закрытый Job повторно не открывается для этой
+цели. Retained sentinel pin должен остаться жив после общей guardian cleanup.
+Затем только его исходный ManagedChild завершает собственный Job; проверяются
+root exit, Job.empty и завершение обоих output readers, сохраняются logs/proof.
+При неизвестном результате retirement не публикуется, слот не переиспользуется.
+
+Native retirement producer для secondTarget собирает main guardian, оба actual
+activation Jobs и sentinel Job. Успешный body требует ровно2 activation identities
+и4 разных Jobs; каждый empty факт проверяется через OS. Failed body сохраняется
+как failed с теми созданными activation Jobs, которые удалось наблюдать. Новый
+scenario называется native-main-two-generations; legacy native-main сохраняет
+старую report shape. Этот новый scenario пока намеренно НЕ принят PowerShell
+archive validator: нельзя свести4 Jobs к прежним1–2 или молча пропустить sentinel.
+До добавления строгого archive profile/negative tests запуск Main33 запрещён.
+
+Sentinel source и native integration прошли MSVC Clippy -D warnings; это не
+actual Windows sentinel/двойное обновление. Новых Windows jobs/окон в этой
+итерации нет; установленный worker не изменён, desktop не нужен. Внутренний
+partial core flag теперь remainingRetirementAndReaderChecks=true. Следующее:
+добавить archive contract для2–4 observed Jobs (4 при successful body), проверку
+role/identity/scope/уникальности, отдельный exact Main33 selector/три ZIP/exports и
+независимый reader с negative audits. Только затем открыть admission и выполнить
+один полный Windows run. Original3s/10s/240s по-прежнему неизменны.
