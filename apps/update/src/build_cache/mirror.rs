@@ -124,15 +124,17 @@ impl RuntimeCompilerLease {
         if canonical_source.starts_with(&workspace) || workspace.starts_with(&canonical_source) {
             return Err("Compiler source/mirror overlap".into());
         }
+        let mut refresh_timestamps = false;
         let old = if owner.try_exists().map_err(|e| e.to_string())? {
             let saved: Owner =
                 serde_json::from_slice(&bounded(&owner)?).map_err(|e| e.to_string())?;
-            if saved.schema_version != 1
+            if !matches!(saved.schema_version, 1 | 2)
                 || saved.kind != "winbridge_compiler_source_mirror"
                 || saved.role != "runtime"
             {
                 return Err("Compiler workspace owner differs".into());
             }
+            refresh_timestamps = saved.schema_version == 1;
             saved.managed_files
         } else {
             if workspace.is_dir()
@@ -183,8 +185,8 @@ impl RuntimeCompilerLease {
             }
         }
         fs::create_dir_all(&workspace).map_err(|e| e.to_string())?;
-        let state = Owner {
-            schema_version: 1,
+        let mut state = Owner {
+            schema_version: if refresh_timestamps { 1 } else { 2 },
             kind: "winbridge_compiler_source_mirror".into(),
             role: "runtime".into(),
             managed_files: known,
@@ -215,7 +217,10 @@ impl RuntimeCompilerLease {
             let from = safe(source, name)?;
             let to = safe(&destination, name)?;
             let bytes = fs::read(&from).map_err(|e| e.to_string())?;
-            if to.is_file() && fs::read(&to).map_err(|e| e.to_string())? == bytes {
+            if !refresh_timestamps
+                && to.is_file()
+                && fs::read(&to).map_err(|e| e.to_string())? == bytes
+            {
                 result.reused_files += 1;
                 continue;
             }
@@ -248,6 +253,14 @@ impl RuntimeCompilerLease {
             );
         }
         crate::verify_source(&destination, expected)?;
+        if refresh_timestamps {
+            state.schema_version = 2;
+            atomic(
+                &workspace,
+                &owner,
+                &serde_json::to_vec(&state).map_err(|e| e.to_string())?,
+            )?;
+        }
         result.source_verified_after = true;
         Ok(result)
     }

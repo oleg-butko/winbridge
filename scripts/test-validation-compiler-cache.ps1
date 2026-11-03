@@ -11,6 +11,7 @@ try {
     $source=Join-Path $root 'fixture-input';[void][IO.Directory]::CreateDirectory($source)
     function Publish-Input([string]$Body) {
         $file=Join-Path $source 'Cargo.toml';[IO.File]::WriteAllText($file,$Body,[Text.UTF8Encoding]::new($false))
+        [IO.File]::SetLastWriteTimeUtc($file,[DateTime]::new(2000,1,1,0,0,0,[DateTimeKind]::Utc))
         $manifest=@{schemaVersion=1;sourceCommit=('a'*40);dirty=$false;createdAt='2026-11-03T00:00:00Z';includesBuiltUi=$true;files=@(@{path='Cargo.toml';bytes=(Get-Item -LiteralPath $file).Length;sha256=(Get-FileHash -LiteralPath $file -Algorithm SHA256).Hash.ToLowerInvariant()})}
         [IO.File]::WriteAllText((Join-Path $source 'winbridge-source-manifest.json'),($manifest|ConvertTo-Json -Depth 5),[Text.UTF8Encoding]::new($false))
     }
@@ -23,7 +24,12 @@ try {
     if($first.copiedFiles -ne 2 -or $second.copiedFiles -ne 0 -or $second.reusedFiles -ne 2 -or (Get-Item -LiteralPath $file).LastWriteTimeUtc -ne $before){throw 'Unchanged compiler input was rewritten'}
     Publish-Input 'changed'
     $third=Sync-ValidationBuildSource -Layout $layout -Role tests -SourceDirectory $source -Lease $lease
-    if([IO.File]::ReadAllText($file) -cne 'changed' -or $third.copiedFiles -ne 2){throw 'Changed compiler input not updated'}
+    if([IO.File]::ReadAllText($file) -cne 'changed' -or $third.copiedFiles -ne 2 -or (Get-Item -LiteralPath $file).LastWriteTimeUtc -le $before){throw 'Changed compiler input not updated'}
+    $owner=Join-Path $root 'workspaces/tests/workspace.json'
+    $saved=Get-Content -LiteralPath $owner -Raw|ConvertFrom-Json;$saved.schemaVersion=1
+    [IO.File]::WriteAllText($owner,($saved|ConvertTo-Json -Depth 6))
+    $repair=Sync-ValidationBuildSource -Layout $layout -Role tests -SourceDirectory $source -Lease $lease
+    if($repair.copiedFiles -ne 2 -or (Get-Content -LiteralPath $owner -Raw|ConvertFrom-Json).schemaVersion -ne 2){throw 'Old timestamp policy was not repaired'}
     # Tauri-generated schemas are outputs, not source inputs or user data.
     [void][IO.Directory]::CreateDirectory((Join-Path $first.source 'apps/desktop/src-tauri/gen'))
     [IO.File]::WriteAllText((Join-Path $first.source 'apps/desktop/src-tauri/gen/schema.json'),'{}')

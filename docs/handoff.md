@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: native tests passed; stale EXE guard caught mirror timestamp defect.**
+Nativeccb32bc2 source6fa:406 updater passed/15 ignored (230.73s execution,
+Cargo0.91s),3 cache guards passed, worker harness linked. Final identity refused
+old9a75b39 EXEs: source mirrors had copied changed bytes with ZIP/source mtimes,
+so Cargo could reuse old outputs. Fix sets current UTC only for changed files;
+v1 compiler-source receipts receive one full refresh and upgrade to v2 only after
+verification. Four Linux cache guards and native old-timestamp/v1 repair probe
+4bb76182 passed. Final corrected build/identity/desktop measurement pending;
+installed source48 worker unchanged. [Evidence/next step](plans/run-speed/build-identity-and-cache-layout.md).
+
 **2026-11-03/.204: optimization Linux A/B passed; first native build exposed validation imports.**
 9a75b39 refactor measured controller unchanged35.653→0.205s, docs-edit33.292→0.204s,
 docs-commit32.920→0.199s, unrelated Rust module34.586→2.341s. Full Linux workspace:

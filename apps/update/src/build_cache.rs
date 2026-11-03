@@ -168,6 +168,39 @@ mod tests {
         assert_eq!(fs::read(file).unwrap(), b"changed");
     }
     #[test]
+    fn compiler_mirror_repairs_v1_timestamps_once_before_reuse() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cache");
+        cache(&root);
+        let input = temp.path().join("input");
+        let hash = source(&input, "original");
+        let lease = RuntimeCompilerLease::acquire(&root).unwrap();
+        let first = lease.mirror(&input, &hash).unwrap();
+        let file = first.source.join("Cargo.toml");
+        drop(first);
+        fs::OpenOptions::new()
+            .write(true)
+            .open(&file)
+            .unwrap()
+            .set_times(fs::FileTimes::new().set_modified(std::time::UNIX_EPOCH))
+            .unwrap();
+        let owner = root.join("workspaces/runtime/workspace.json");
+        let mut value: serde_json::Value =
+            serde_json::from_slice(&fs::read(&owner).unwrap()).unwrap();
+        value["schemaVersion"] = 1.into();
+        fs::write(&owner, serde_json::to_vec(&value).unwrap()).unwrap();
+        let repaired = lease.mirror(&input, &hash).unwrap();
+        assert_eq!(repaired.copied_files, 2);
+        assert!(fs::metadata(&file).unwrap().modified().unwrap() > std::time::UNIX_EPOCH);
+        let value: serde_json::Value = serde_json::from_slice(&fs::read(&owner).unwrap()).unwrap();
+        assert_eq!(value["schemaVersion"], 2);
+        drop(repaired);
+        let unchanged = lease.mirror(&input, &hash).unwrap();
+        assert_eq!(unchanged.copied_files, 0);
+        assert_eq!(unchanged.reused_files, 2);
+    }
+
+    #[test]
     fn compiler_mirror_preserves_unknown_files_and_rejects_invalid_inputs_and_owners() {
         let temp = tempfile::tempdir().unwrap();
         let root = temp.path().join("cache");

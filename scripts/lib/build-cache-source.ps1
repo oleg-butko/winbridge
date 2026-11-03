@@ -36,6 +36,7 @@ function Sync-ValidationBuildSource {
     $sourceVerifyMs=$mirrorTimer.ElapsedMilliseconds
     Write-Host ('WinBridge compiler mirror: source verified in '+$sourceVerifyMs+'ms; checking owned workspace')
     Assert-WorkflowCachePath $workspace
+    $refreshTimestamps=$false
     if(-not (Test-Path -LiteralPath $owner)) {
         if((Test-Path -LiteralPath $workspace) -and @(Get-ChildItem -LiteralPath $workspace -Force).Count) {throw 'Unowned compiler workspace preserved'}
         [void][IO.Directory]::CreateDirectory($workspace)
@@ -44,7 +45,8 @@ function Sync-ValidationBuildSource {
         Assert-WorkflowCachePath $owner
         if((Get-Item -LiteralPath $owner).Length -gt 4MB) {throw 'Oversized compiler workspace marker'}
         $saved=Get-Content -LiteralPath $owner -Raw|ConvertFrom-Json
-        if($saved.schemaVersion -ne 1 -or $saved.kind -cne 'winbridge_compiler_source_mirror' -or $saved.role -cne $Role) {throw 'Compiler workspace owner differs'}
+        if($saved.schemaVersion -notin @(1,2) -or $saved.kind -cne 'winbridge_compiler_source_mirror' -or $saved.role -cne $Role) {throw 'Compiler workspace owner differs'}
+        $refreshTimestamps=$saved.schemaVersion -eq 1
         $old=@($saved.managedFiles|ForEach-Object {Relative-CacheSourcePath $_})
     }
     $known=[Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
@@ -64,7 +66,8 @@ function Sync-ValidationBuildSource {
             }
         }
     }
-    $receipt=@{schemaVersion=1;kind='winbridge_compiler_source_mirror';role=$Role;managedFiles=@($known|Sort-Object)}|ConvertTo-Json -Depth 5
+    $receiptVersion=if($refreshTimestamps){1}else{2}
+    $receipt=@{schemaVersion=$receiptVersion;kind='winbridge_compiler_source_mirror';role=$Role;managedFiles=@($known|Sort-Object)}|ConvertTo-Json -Depth 5
     $receiptTemp=Join-Path $workspace ('state-'+[guid]::NewGuid().ToString('N')+'.pending')
     [IO.File]::WriteAllText($receiptTemp,$receipt,[Text.UTF8Encoding]::new($false));[IO.File]::Move($receiptTemp,$owner,$true)
     [void][IO.Directory]::CreateDirectory($destination)
@@ -75,13 +78,16 @@ function Sync-ValidationBuildSource {
     foreach($entry in $entries) {
         $from=Join-Path $source $entry.path;$to=Join-Path $destination $entry.path
         Assert-WorkflowCachePath $to
-        if((Test-Path -LiteralPath $to -PathType Leaf) -and (Get-Item -LiteralPath $to).Length -eq $entry.bytes -and
+        if(-not $refreshTimestamps -and (Test-Path -LiteralPath $to -PathType Leaf) -and (Get-Item -LiteralPath $to).Length -eq $entry.bytes -and
            (Get-FileHash -LiteralPath $to -Algorithm SHA256).Hash.ToLowerInvariant() -ceq $entry.sha256) {$reused++;continue}
         if(Test-Path -LiteralPath $to -PathType Container) {[IO.Directory]::Delete($to,$false)}
         [void][IO.Directory]::CreateDirectory((Split-Path $to -Parent));Assert-WorkflowCachePath $to
         $temporary=Join-Path $workspace ('copy-'+[guid]::NewGuid().ToString('N')+'.pending')
         [IO.File]::Copy($from,$temporary,$false)
         if((Get-Item -LiteralPath $temporary).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {throw 'Source changed during compiler mirror copy'}
+        # Copy preserves ZIP's old/timezone-naive mtime. Changed bytes must be
+        # newer than the preceding compiler invocation, never inherit that mtime.
+        [IO.File]::SetLastWriteTimeUtc($temporary,[DateTime]::UtcNow)
         [IO.File]::Move($temporary,$to,$true);$copied++
     }
     $synchronizedMs=$mirrorTimer.ElapsedMilliseconds
@@ -100,6 +106,12 @@ function Sync-ValidationBuildSource {
             foreach($entry in $entries){if((Get-FileHash -LiteralPath (Join-Path $destination $entry.path) -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw 'Compiler source changed while pinning'}}
             $PinnedFiles.Value=$pins
         } catch {foreach($pin in $pins){$pin.Dispose()};throw}
+    }
+    if($refreshTimestamps){
+        # Publish v2 only after complete repair; an interrupted repair stays v1.
+        $receipt=@{schemaVersion=2;kind='winbridge_compiler_source_mirror';role=$Role;managedFiles=@($known|Sort-Object)}|ConvertTo-Json -Depth 5
+        $receiptTemp=Join-Path $workspace ('state-'+[guid]::NewGuid().ToString('N')+'.pending')
+        [IO.File]::WriteAllText($receiptTemp,$receipt,[Text.UTF8Encoding]::new($false));[IO.File]::Move($receiptTemp,$owner,$true)
     }
     $mirrorTimer.Stop()
     return [pscustomobject]@{source=$destination;copiedFiles=$copied;reusedFiles=$reused;legacy=$false;elapsedMs=$mirrorTimer.ElapsedMilliseconds;sourceVerifyMs=$sourceVerifyMs;workspaceSyncMs=($synchronizedMs-$sourceVerifyMs);finalVerificationAndPinsMs=($mirrorTimer.ElapsedMilliseconds-$synchronizedMs)}

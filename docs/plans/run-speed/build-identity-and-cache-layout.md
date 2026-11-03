@@ -49,3 +49,31 @@ Windows filesystem probe: два task `05bc5d3f`/`3e39165b` succeeded0. Пров
 Новые fixture directories очищены самим тестом; исторические данные не удалялись.
 Последующий cold Windows build/test, desktop identity и warm timings pending.
 Cleanup tool подготовлен, `-Apply` на пользовательских caches не выполнялся.
+
+
+## Native findings and timestamp repair
+
+Second native `ccb32bc2`, source6fa28d8: workspace rebuild28.522s, warm1.340s
+(0 rebuilt), new3 cache tests84.216s including82s compilation/0.63s execution;
+406 updater tests+15 ignored234.273s (Cargo0.91s, tests230.73s); worker harness
+link67.198s. Final EXE provenance guard FAILED, so this is not a successful full
+measurement. Actual EXEs still claimed9a75b39/manifest117d… while verified inputs
+were6fa28d8/manifestc4fe… . Raw report SHAda14b9906236769b6190f9e142e3a752a15e198c817e09f01f7f90a4b4524efe,
+all report files re-read and verified twice. Installed runtime unchanged.
+
+Cause: .NET File.Copy preserves source mtime; an updated snapshot file may retain
+an mtime older than Cargo's preceding build. Content verification alone cannot
+make Cargo invalidate its fingerprint. Changed buffers now get current host UTC
+mtime before atomic replacement. Unchanged buffers retain their identity/mtime.
+Workspace ownership receipt v2 records this policy. Original v1 receipts trigger
+one complete owned-buffer refresh; an interrupted refresh retains v1 until full
+verification/pinning succeeds. Rust and PowerShell share both versions. No target,
+report, source snapshot or installed runtime is deleted by this repair.
+
+Native filesystem probe4bb76182 passed deliberately old input timestamps, changed
+bytes, v1→v2 repair and subsequent no-op reuse in addition to existing safety
+cases. Linux4 cache guards passed; corrected final build/EXE identity and desktop
+measurement pending. Native full updater suite does not need to repeat merely to
+measure desktop: explicit `test-compiler-cache-native.ps1 -Phase build-cache-desktop`
+selects build/warm/identity/cache-regressions/desktop only and records its phase.
+`full` remains default and includes updater suite plus worker harness link.

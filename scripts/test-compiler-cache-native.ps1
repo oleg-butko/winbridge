@@ -3,7 +3,8 @@ param(
     [Parameter(Mandatory)][string]$SourceDirectory,
     [Parameter(Mandatory)][string]$ReportDirectory,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
-    [switch]$Desktop
+    [switch]$Desktop,
+    [ValidateSet('full','build-cache-desktop')][string]$Phase='full'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -12,7 +13,7 @@ $PSNativeCommandUseErrorActionPreference=$false
 foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath $path}
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Fresh compiler experiment report directory required'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
-$report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
+$report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';measurementPhase=$Phase;passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
 $leases=@();$pins=@();$location=Get-Location
 $oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
 function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
@@ -44,9 +45,6 @@ try {
     $build=@('build','--workspace','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--locked','--offline','--message-format=json')
     Measure-Cargo 'initial-workspace-build' $build
     Measure-Cargo 'warm-workspace-build' $build
-    Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
-    Measure-Cargo 'updater-unit-tests' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--message-format=json','--','--test-threads=1')
-    Measure-Cargo 'worker-test-link' @('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--lib','--no-run','--locked','--offline','--message-format=json')
     $report.artifacts=@()
     foreach($role in @('worker','updater')){
         $name=if($role -ceq 'worker'){'winbridge-worker.exe'}else{'winbridge-update.exe'}
@@ -54,8 +52,13 @@ try {
         $text=& $image --artifact-info;if($LASTEXITCODE -ne 0){throw 'Artifact query failed'}
         $descriptor=($text -join "`n")|ConvertFrom-Json
         $manifestHash=(Get-FileHash -LiteralPath (Join-Path $SourceDirectory 'winbridge-source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-        if($descriptor.role -cne $role -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Executable source identity differs'}
         $report.artifacts+=@{image=$image;descriptor=$descriptor;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+        if($descriptor.role -cne $role -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Executable source identity differs'}
+    }
+    Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
+    if($Phase -ceq 'full'){
+      Measure-Cargo 'updater-unit-tests' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--message-format=json','--','--test-threads=1')
+      Measure-Cargo 'worker-test-link' @('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--lib','--no-run','--locked','--offline','--message-format=json')
     }
     if($Desktop){
         $arguments=@(Get-UpdateDesktopBuildArguments -TargetDirectory $layout.desktopTarget -NativeValidation)+@('--message-format=json')
