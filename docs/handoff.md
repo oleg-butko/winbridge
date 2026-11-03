@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: updater-dev default validated on Debian and Windows.**
+Code76e0058: daily `python3 scripts/check-updater.py` selects worker/updater/fixture,
+updater/control/startup tests; no desktop/frontend/Windows controller build.
+Explicit --mode full is required for whole-candidate entry points. Native
+3c244585 succeeded0 on clean no-built-UI source:418 updater/33 control/4 startup
+passed,15+7 ignored. Report SHA d48f3e95… checked twice; source/roles/query cleanup
+bound to selected mode. Local413/32/4 passed; Clippy Linux/MSVC all-targets, fmt,
+archive/mode/legacy wiring checks passed. Installed worker source48 unchanged,
+idle/connected; no windows. Full Main33 remains unproved; full build/check alone
+is also not Main33. Continue updater using this daily default, escalating by
+[documented limits and full-mode triggers](guides/updater-development.md).
+
 **2026-11-03/.204: updater-dev default implemented; validation in progress.**
 Daily entry `python3 scripts/check-updater.py` selects only worker/updater/fixture
 and updater/control/startup tests. Native cache runner defaults updater-dev;

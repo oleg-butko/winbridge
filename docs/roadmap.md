@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204: updater-dev daily default completed and validated. Native
+418 updater/33 control/4 startup passed without desktop/frontend/controller;
+local413/32/4 and Linux/MSVC Clippy passed. Full requires explicit selection;
+full Main33/deployment readiness is still separate. Runtime unchanged.
+[Usage and escalation rules](guides/updater-development.md).
+
 2026-11-03/.204: user selected updater-dev as daily default. Targeted component
 build/test runner and explicit full admission implemented; current validation
 pending. Full Main33/installation remains separate and unproved.

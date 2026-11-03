@@ -62,7 +62,7 @@ def archive_pin(path, *, require_built_ui=True):
         if (manifest['dirty'] or type(manifest.get('includesBuiltUi')) is not bool
                 or (require_built_ui and not manifest['includesBuiltUi']) or manifest['schemaVersion'] != 1
                 or not re.fullmatch(r'[0-9a-f]{40}', manifest['sourceCommit'])):
-            raise ValueError('Clean exported source with built UI required')
+            raise ValueError('Clean exported source'+(' with built UI' if require_built_ui else '')+' required')
         expected = {'winbridge/winbridge-source-manifest.json'}
         for item in manifest['files']:
             name = 'winbridge/'+item['path']

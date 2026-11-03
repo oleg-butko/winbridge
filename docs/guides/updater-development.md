@@ -132,3 +132,29 @@ Windows full собирает весь workspace и desktop, проверяет 
 
 Завершение full build/check и завершение полного интеграционного обновления —
 разные результаты. Готовность установки подтверждается последним сценарием.
+
+
+## Проверено 2026-11-03
+
+Локальный updater-dev:413 тестов updater,32 update-control,4 runtime-startup —
+passed. Clippy Linux/Windows all-targets, fmt и проверки выбора режимов прошли.
+Windows task `3c244585-a34e-4a55-a08f-9d3bcb630c5c`, frozen source `76e0058`,
+архив **без built UI**:418 updater tests (15 ignored),33 update-control
+(7 ignored),4 runtime-startup — passed. Собраны/опрошены только worker/updater/
+fixture; desktop/frontend/controller этапов нет. Обычный worker остался source48,
+подключён, active tasks0; окон не открывалось.
+
+| Windows этап | Время, включая Cargo |
+| --- | ---: |
+| Сборка компонентов |43.446s|
+| Updater tests |290.532s|
+| Worker update-control |216.397s|
+| Runtime startup |22.269s|
+
+Это первый прогон новой согласованной feature-комбинации; тестовые harnesses
+компилировались. Значения не являются замером полностью прогретого cache или
+обещанием ускорения самих SQL/FS/IPC тестов. Report/ready проверены дважды;
+SHA отчёта `d48f3e95e9aa10dcfacc383db7799657247162ab8a76280c480a98551645a4dd`.
+Ни Main33, ни новый full-комплект этим прогоном не подтверждены.
+Изменения поведения окон/трея требуют отдельного native UI gate, а изменения
+сети — сценария со стабильными EXE slots и подтверждёнными соединениями.
