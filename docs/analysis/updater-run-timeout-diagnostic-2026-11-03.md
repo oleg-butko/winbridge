@@ -164,3 +164,20 @@ synthetic-role probe, не старый Main33 cleanup и не20s coordinator bo
 `9ca39d86d41649b47790f6bc551f89b5ef4d389bb1f9c3d0ca622df126f91a70`.
 Windows свободно17,747,058,688→17,746,903,040bytes. Installed worker unchanged;
 desktop/окон/network не было. Оставить рабочий worker запущенным.
+
+## Frozen inputs для нового Main33, до решения о переносе
+
+Никакого нового Windows Main33 пока не принято. Подготовлены clean A/B
+с одинаковым runtime кодом420a0ad и разными source identities; различаются docs.
+
+A: `420a0ad514a48d8a01a13fbfb27dac6c6ba9d8b3`, archive `winbridge-20261103T112541Z-420a0ad-f068f418.zip`,
+SHA `a24ea2f8b8bc8504c7c61445fd6ebdae27e2fa760a42a41aed1c9151002cd121`,
+manifest `79d7c7012c3a5688c48e910a686a9159285d433e65e1434ef1e1475c67129932`.
+
+B: `31cefb70985afe9aa86050383daede15acc8b7c9`, archive `winbridge-20261103T114354Z-31cefb7-1e3a62a6.zip`,
+SHA `8a6238f47545c6581bcf666aa552dfc4df7daab71ec7eeaf38f0fb79f4baf297`,
+manifest `f8fab2391156f165344b5f02ce34a9b1ad7ca7dd2137d6914ce4539ad5b695bf`.
+
+C будет отдельным clean export после этого pin-only commit. До нового
+исполнения нужен одобренный перенос retained70dcd425 и проверка освобождённого
+слота. Original failed request/Start не повторять. Source archives неизменяемы.
