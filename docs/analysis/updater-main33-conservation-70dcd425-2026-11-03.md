@@ -1,6 +1,33 @@
 # Подготовленный перенос retained Main33:70dcd425
 
-Статус: **план подготовлен и проверен; Apply не выполнялся, требуется решение пользователя**.
+Статус: **пользователь разрешил перенос; он выполнен и проверен**.
+
+Пользователь удалил tmp-* между подготовкой и разрешением. Исходные local run,
+plan и code staging исчезли; runtime-test-204 и shared evidence сохранились.
+Старый executor/plan не переигрывались. Новый executor повторно сверил exact
+runtime root identity, base marker и1494 nodes/full bytes/SHA с сохранённым
+исходным plan3d2b5d04… . Все10 entries/348449723bytes совпали. Исходные
+reports проверены по прежним SHA из shared как **исторические копии**, без
+восстановления old run identity/actor/retirement. Scope переноса не расширен.
+
+Destination изменён на отдельный сохраняемый каталог:
+
+```text
+K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\manual-conservation-70dcd425-8611-4f59-b0d4-6167f4361c25-after-user-tmp-cleanup-v1\preserved-runtime
+```
+
+Новый plan SHA `5b92fcd109d107c42a84a27c7ba4c5b1412855a8ea92eac9e2415987efbdc828`,
+executor `7ff9d701852eeece9dad378db59ac9768e57910b324bed8b150baf16c434864c`.
+План194ad3a4 succeeded0; Apply2383b332 succeeded0; независимый verifyddd41067
+succeeded0.24 exported metadata files проверены twice по ready marker/SHA.
+Все10 entries,1494 nodes,348449723bytes и original file identities сохранены;
+в слоте только исходные lock/base marker, root identity неизменна.
+Рабочий runtime не изменён. Native retirement остаётся **unknown**, старый actor
+не возобновлялся. Это согласованное ручное сохранение файлов, не новое разрешение
+активации. Далее принят НОВЫЙ Main33 task1a66bebe/run20261103-122619-c91db5eb.
+
+Ниже — исходный план **до удаления tmp и разрешения**; его destination/Apply
+instructions исторические и больше не используются.
 Это файлы нового неудачного прогона `20261103-034735-6304cc8d`,
 task `b7c9dd26-a641-4fa0-a55f-465b717cae93`. Ранее разрешённый перенос
 06092f1f/312MiB [уже выполнен](updater-main33-manual-conservation-2026-11-02.md).

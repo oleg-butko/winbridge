@@ -1,5 +1,24 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+
+**2026-11-03/.204: approved conservation completed; enlarged-budget Main33 RUNNING.**
+User explicitly approved ten-entry transfer then full run. User's tmp cleanup
+removed local failed-run evidence/staging; exact original source inventory was
+revalidated against preserved shared plan/reports, with no old actor/run identity
+reconstruction. New same-volume archive uses manual-conservation…after-user-tmp-cleanup-v1
+outside tmp. Apply2383b332/verifyddd41067 succeeded0;10 entries/1494nodes/348449723bytes
+and original identities preserved;24 metadata files twice. Installed unchanged.
+[Updated exact conservation record](analysis/updater-main33-conservation-70dcd425-2026-11-03.md).
+NEW full Main33 task1a66bebe-539e-4518-ba9f-ae36dd38905a,
+run20261103-122619-c91db5eb, A420a0ad/B31cefb7/Ccc4163e,6s/20s, source19/25;
+observer PID53812, run-info in .winbridge/update-preparation/main33-204-<run>.
+Do not delete/reuse its current tmp directory during execution. Installed worker
+only; no desktop/windows. Full outcome/timings pending; inspect same task.
+Readonly storage scan:52.9436GiB,40.3487GiB in reused owner20261017-061527-f4639971,
+mostly deps23+11+4GiB; no Windows cleanup. [Measured breakdown and cautions](validation/validation-storage.md#повторное-измерение2026-11-03-после-удаления-пользователем-tmp-).
+Future Main runner now uses retained- prefix and CreateNew retention guide;
+current run/immutable A/B/C and saved paths remain unchanged.
+
 **2026-11-03/.204: clean A/B/C inputs frozen; full run awaits exact slot decision.**
 A420a0ad/B31cefb7/Ccc4163e clean archives include built UI and identical code;
 SHA/manifest pins are in the [timing diagnostic](analysis/updater-run-timeout-diagnostic-2026-11-03.md#frozen-inputs-для-нового-main33-до-решения-о-переносе).

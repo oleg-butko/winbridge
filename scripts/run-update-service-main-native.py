@@ -111,7 +111,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     local.mkdir(parents=True)
     shared = Path('/mnt/hgfs/shared/WinBridge/workflow-validation') / run
     shared.mkdir()
-    work = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / ('tmp-'+namespace+'-' + run)
+    # Main fixtures retain journals, ownership evidence and references after the
+    # task ends. A tmp prefix incorrectly suggests this entire tree is disposable.
+    # Existing run paths remain frozen in their saved request and run-info.
+    work = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / ('retained-'+namespace+'-' + run)
     cache = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / args.cache_run
     windows_report = PureWindowsPath('K:/VMs/shared/WinBridge/workflow-validation') / run
     instance = namespace+'-' + uuid.uuid4().hex[:12]
@@ -154,6 +157,11 @@ if([IO.DriveInfo]::new([IO.Path]::GetPathRoot($local)).AvailableFreeSpace -lt 6G
 New-Item -ItemType Directory -Path $local|Out-Null
 $copy=Join-Path $local 'source.zip';[IO.File]::Copy($archive,$copy,$false)
 Expand-Archive -LiteralPath $copy -DestinationPath $local
+$guide=[IO.File]::Open((Join-Path $local 'README.storage.txt'),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+try{{
+ $text='WinBridge: retained updater fixture. Contains journals, ownership evidence and references. Keep after task completion until references and process ownership have been reviewed. A failed task does not make this directory disposable. See docs/validation/validation-storage.md.'
+ $bytes=[Text.Encoding]::UTF8.GetBytes($text);$guide.Write($bytes,0,$bytes.Length)
+}}finally{{$guide.Dispose()}}
 & pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}
 exit $LASTEXITCODE
 '''
