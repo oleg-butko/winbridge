@@ -1,8 +1,10 @@
 # Постепенная реализация и расширение
 
-2026-11-03/.204: prepared4 joined full metadata inspections after guarded directory
+2026-11-03/.204:4 joined full metadata inspections after guarded directory
 discovery, then4 complete hash readers; no cache/skipped checks. Type changes refuse
-unwalked subtrees.412 Linux tests/MSVC Clippy passed, native comparison pending.
+unwalked subtrees.412 Linux tests/Linux+MSVC Clippy passed. Native3 guards and same
+tree A/B passed:3295→1996ms (-39.42%), metadata1181ms/full hashes697ms. Full Main33
+pending retained-slot decision; no clock renewal or runtime installation.
 [Details](analysis/updater-source-breakdown-2026-11-03.md#parallel-metadata-подготовлено).
 
 2026-11-03/.204: prepared5-stage full source verification diagnostic and readonly

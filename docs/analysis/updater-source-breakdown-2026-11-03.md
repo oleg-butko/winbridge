@@ -109,3 +109,40 @@ panic/complete SHA/equal-size mutation/missing/unknown/symlink tests сохра�
 all-target Clippy passed. Native benchmark ещё не запускался, gain не заявляется.
 До сборки Debian8,929,710,080bytes. Следом тот же clean A/B на неизменённом
 sourceB и referenceC с отдельным phase breakdown. Current70dcd425 не использовать.
+
+## Parallel metadata: actual Windows сравнение пройдено
+
+Task `20e20cf4-a743-44fe-9487-60442bde2cbe` succeeded0,
+run `source-metadata-204-20261103-060633-3f6d4b`. Clean source
+`25cd0e44994fb7b6bc48e4121932a7334150008e`, archive
+`winbridge-20261103T060624Z-25cd0e4-f5520a7f.zip`,
+SHA `627fd66bebb0b4b38b20c147ecef15d2e63534404ee0140f33a7b1f9346a5142`.
+3 Windows source guards passed, включая новые type-change cases. Linux/MSVC
+Clippy,412 Linux tests,5 Python reader tests/fmt/scaffold passed.
+
+| Paired round | Reference C | Candidate |
+| --- | ---: | ---: |
+| 0 AB | 3261ms | 1996ms |
+| 1 BA | 3578ms | 2057ms |
+| 2 AB | 3295ms | 1917ms |
+| Median | 3295ms | 1996ms |
+
+Полная source verification ускорилась39.42% /1299ms на том же1262-file/17.66MB
+дереве, результаты full-content проверки идентичны. Отдельный breakdown:
+root8.799ms, manifest32.649ms, inventory/metadata1181.486ms, hashes697.457ms,
+policy59.744ms, total1981.285ms. Сократился именно metadata этап; full hash
+work не пропущен. Compilation source-guards38.828s/build67.942s учитывается отдельно.
+
+4 ready files verified twice, повторный independent reader подтвердил результат;
+report SHA `03497fea6e419cd3a7ef84a6886ef18dd8a0760c2bae1ee7fd399e2987af9657`.
+Run-info `.winbridge/update-preparation/source-metadata-204-20261103-060633-3f6d4b/run-info.json`.
+Windows свободно18,383,147,008→18,382,622,720bytes. Installed build/source48/
+genfa49 unchanged, connected/active0/error=null. Окон не было; worker оставить.
+
+Ревью после опыта: directory guards остаются до traversal; полный parallel metadata
+проходит до hashes/policy, unknown entries и type-change не теряются. Thread
+fallback/error/panic сохраняют join всех readers. Новых важных ошибок не найдено.
+Это доказательство readonly source path, **не** live Ready/two-workflow gate.
+Следующий этап — подготовить отдельное решение для текущих retained70dcd425 files,
+затем новый clean A/B/C Main33 с реальными первоначальными3s/10s/240s. Старый Start
+не повторять и отсутствие native retirement не подменять сохранёнными metadata.
