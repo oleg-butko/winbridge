@@ -1,5 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204:6s native probe passed; new retained-slot decision prepared.**
+Source420a0ad. Windows task8727091c/runkeeper-probe-20261103-112546-8ff090b1 passed6.67s:
+actual capture survives3.05s/expires6.05s/native child exit/Job.empty/readers confirmed.
+3 files twice/26 audits/report SHA9ca39d86… . Installed unchanged; no network/UI.
+Full20s bootstrap/two workflows still pending. Current70dcd425 fixed slot retained.
+Prepared NEW10-entry348449723bytes/332.31MiB same-volume conservation, no Apply yet:
+plan SHA3d2b5d04…/executor7c4a2d07… . Planner517ca4e4 and VerifyOnly8b888d7c passed;
+missing approval/implicit Apply/foreign SHA/busy lease refused. This is a different
+run from completed06092/312MiB; fresh explicit operator decision required.
+[Exact scope/code/guards/why approval](analysis/updater-main33-conservation-70dcd425-2026-11-03.md).
+After approval only frozen Apply→verify→NEW clean A/B/C Main33. No cold adoption,
+fabricated retirement or replay. Normal worker stays running; desktop unnecessary.
+
 **2026-11-03 user steering: favor adequate NEW budgets before more optimization.**
 User asked why not double limits, then said continue. Diagnosis: full Main33 task
 39min1.121s (68 commands, including13min58 prelim/2min28 oldset/5min44 production
@@ -15,7 +28,7 @@ NEW defaults implemented: fresh capture6s; delegated bootstrap explicit absolute
 field10s; no silent replay/fallback/retiming. Readonly Ready observer uses original
 remaining window+2s tail rather than12s cap; actual Ready timestamp stays bounded.
 408 updater/5 retirement/targeted observer tests, Linux/MSVC Clippy, TS typecheck
-passed; native6s probe/Windows guard execution pending. Public install off; normal
+passed; native6s probe passed, full V2 bootstrap pending. Public install off; normal
 worker unchanged. Current70dcd425 remains retained/blocked; no old Start replay.
 
 **2026-11-03/.204: native parallel full source metadata comparison PASSED.**

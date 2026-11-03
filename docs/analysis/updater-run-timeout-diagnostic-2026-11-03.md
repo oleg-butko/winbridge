@@ -148,3 +148,19 @@ test passed. Linux и Windows MSVC all-target Clippy passed. TypeScript contract
 сверяет expiry со spec, поэтому согласованная подмена обеих status timestamps
 не расширяет cleanup scope. Native6s probe/Windows guard execution ещё pending;
 полный20s bootstrap/два workflow требуют нового Main33 и решения по retained70d.
+
+## Windows6s probe подтверждён
+
+Task `8727091c-f096-46e1-ac18-daa55d085c88` succeeded0,
+run `keeper-probe-20261103-112546-8ff090b1`, source
+`420a0ad514a48d8a01a13fbfb27dac6c6ba9d8b3`. Clean archive с built UI:
+`winbridge-20261103T112541Z-420a0ad-f068f418.zip`, SHA
+`a24ea2f8b8bc8504c7c61445fd6ebdae27e2fa760a42a41aed1c9151002cd121`.
+Actual local IPC/peer/Job test passed6.67s: capture жив после3.05s и истёк после6.05s,
+после expiry новые операции отказали; original process observation сохранилось.
+Actual test Job empty/reader finish/native child exit подтверждены. Это отдельный
+synthetic-role probe, не старый Main33 cleanup и не20s coordinator bootstrap.
+3 files twice,26 negative audits; report SHA
+`9ca39d86d41649b47790f6bc551f89b5ef4d389bb1f9c3d0ca622df126f91a70`.
+Windows свободно17,747,058,688→17,746,903,040bytes. Installed worker unchanged;
+desktop/окон/network не было. Оставить рабочий worker запущенным.

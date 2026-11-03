@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204:6s actual local peer/Job/capture probe passed;20s bootstrap still
+needs full Main33. NEW332.31MiB10-entry conservation for retained70dcd425 prepared
+and VerifyOnly passed; Apply requires a separate explicit user decision, no moves.
+[Scope/guards](analysis/updater-main33-conservation-70dcd425-2026-11-03.md).
+
 2026-11-03 user steering: prioritize successful complete fresh run with larger
 capture/bootstrap budget (6s/20s); old frozen deadlines never renewed. Diagnostic
 whole task39min1s, failure was local10s, not overall task timeout. Budget change
