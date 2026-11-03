@@ -29,6 +29,14 @@ local-service границ updater. Добавлены [явные Main25 schema
 
 Название выбрано пользователем. Репозиторий отделён от Netwatch. Rust отвечает за runtime, React/Mantine — за UI, Tauri — за native WebView shell и tray. Node.js нужен для сборки UI, а не для runtime.
 
+## Повседневная разработка апдейтера
+
+`python3 scripts/check-updater.py` по умолчанию использует **updater-dev**:
+worker, updater, fixture и связанные тесты; desktop/frontend/Windows controller
+не собираются. `--mode full` включает расширенную проверку. Полный Main33
+запускается отдельно и требует явный `--mode full`.
+[Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
+
 ## Что готово
 
 - Собирающийся Rust workspace: общие DTO, core entry point и отдельные binaries controller/worker.

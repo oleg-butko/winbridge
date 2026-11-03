@@ -1,0 +1,155 @@
+{
+  "schemaVersion": 1,
+  "defaultMode": "updater-dev",
+  "modes": {
+    "updater-dev": {
+      "build": [
+        "build",
+        "-p",
+        "winbridge-worker",
+        "-p",
+        "winbridge-update",
+        "--bins",
+        "--features",
+        "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+        "--locked",
+        "--offline"
+      ],
+      "roles": [
+        "worker",
+        "updater",
+        "fixture"
+      ],
+      "desktop": false,
+      "tests": [
+        {
+          "name": "updater-unit-tests",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-update-control",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-runtime-startup",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "update_runtime_startup",
+            "--locked",
+            "--offline"
+          ]
+        }
+      ],
+      "components": [
+        "worker",
+        "updater",
+        "fixture"
+      ]
+    },
+    "full": {
+      "build": [
+        "build",
+        "--workspace",
+        "--features",
+        "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+        "--locked",
+        "--offline"
+      ],
+      "roles": [
+        "worker",
+        "updater",
+        "fixture",
+        "desktop"
+      ],
+      "desktop": true,
+      "tests": [
+        {
+          "name": "updater-unit-tests",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-update-control",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-runtime-startup",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "update_runtime_startup",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-test-link",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "--no-run",
+            "--locked",
+            "--offline"
+          ]
+        }
+      ],
+      "components": [
+        "worker",
+        "updater",
+        "fixture",
+        "controller",
+        "desktop"
+      ]
+    }
+  }
+}

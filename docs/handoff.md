@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: updater-dev default implemented; validation in progress.**
+Daily entry `python3 scripts/check-updater.py` selects only worker/updater/fixture
+and updater/control/startup tests. Native cache runner defaults updater-dev;
+full candidate runners require explicit --mode full before external effects.
+Clean no-built-UI archives admitted only for dev/focused OS checks; full archive
+admission unchanged. Windows production runtime never replaced by this check.
+Fixed strict full-candidate report parsing for optional cache/timing diagnostics;
+image/source provenance checks unchanged. Local updater-dev passed:413 updater tests,32 worker control tests,4 startup tests; Linux/MSVC all-target Clippy passed. Native mode validation pending.
+[Commands, limits, escalation to full/Main33](guides/updater-development.md).
+
 **2026-11-03/.204: build/cache optimization validated; installed runtime unchanged.**
 Final nativee6fd2809 succeeded0: frozen sourceb852cb4, separately SHA-pinned
 corrected harness. Workspace warm1.225s/desktop2.143s with0 rebuilt targets;

@@ -52,6 +52,15 @@
 
 ## Проверки и стиль
 
+Для разработки updater использовать `python3 scripts/check-updater.py`:
+режим по умолчанию `updater-dev`, без сборки desktop/frontend/Windows controller.
+Для Windows использовать тот же runner с `--platform windows --source-archive`.
+Ограничения и обязательные случаи перехода на `--mode full` описаны в
+`docs/guides/updater-development.md`. Успех updater-dev не подтверждает полную
+установку/миграцию/compatibility. Main33 и другие полные candidate-сценарии
+требуют явный `--mode full`; их проверки и ownership guards не ослаблять.
+
+
 Перед тяжёлой сборкой проверять свободное место Debian и Windows, сохранять
 измерение в отчёте. Если свободно менее 6 GiB, сначала остановить новые сборки
 и очистить только неиспользуемые воспроизводимые build caches. Не удалять

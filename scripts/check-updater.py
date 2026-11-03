@@ -1,0 +1,257 @@
+#!/usr/bin/env python3
+"""Daily updater checks. Default updater-dev; full component builds are explicit.
+
+Windows checks use the installed worker only as a runner; they never install a
+runtime. Full Main33 remains a separate, explicit integration scenario.
+"""
+import argparse
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import re
+import shutil
+import subprocess
+import sys
+import time
+import uuid
+import zipfile
+
+ROOT = Path(__file__).resolve().parents[1]
+PROFILES = ROOT / 'scripts/updater-check-profiles.json'
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def plan(mode, platform):
+    profile = json.loads(PROFILES.read_text())['modes'][mode]
+    commands = [dict(name='build', executable='cargo', arguments=profile['build'])]
+    if platform == 'local' and mode == 'full':
+        commands += [dict(name='workspace-tests', executable='cargo', arguments=[
+            'test', '--workspace', '--locked', '--offline', '--features',
+            profile['build'][profile['build'].index('--features')+1]])]
+        commands += [dict(name=n, executable='npm', arguments=['run', n]) for n in
+                     ('check:contracts', 'typecheck', 'build:ui')]
+    else:
+        commands += [dict(name=t['name'], executable='cargo', arguments=t['arguments'])
+                     for t in profile['tests']]
+    return dict(mode=mode, platform=platform, components=[c for c in profile['components'] if c != 'desktop' or platform == 'windows'],
+                desktop=profile['desktop'] and platform == 'windows', desktopRequiredOnWindows=profile['desktop'],
+                endToEndUpdateValidated=False, commands=commands)
+
+
+def save(path, value):
+    with path.open('x') as file:
+        json.dump(value, file, indent=2, ensure_ascii=False)
+        file.flush()
+        os.fsync(file.fileno())
+
+
+def local_check(selected, output):
+    free = shutil.disk_usage(ROOT).free
+    if free < 6 * 1024**3:
+        raise ValueError('Less than 6 GiB free; no builds started')
+    output.mkdir(parents=True, exist_ok=False)
+    report = dict(schemaVersion=1, kind='updater_development_checks', **selected,
+                  availableBytesBefore=free, passed=False, results=[])
+    env = dict(os.environ, CARGO_INCREMENTAL='0')
+    try:
+        for command in selected['commands']:
+            print(command['name']+': '+str([command['executable'], *command['arguments']]), flush=True)
+            start = time.monotonic()
+            with (output/(command['name']+'.log')).open('w') as log:
+                result = subprocess.run([command['executable'], *command['arguments']], cwd=ROOT,
+                                        env=env, stdout=log, stderr=subprocess.STDOUT)
+            report['results'].append(dict(name=command['name'], exitCode=result.returncode,
+                                          elapsedMs=round((time.monotonic()-start)*1000)))
+            if result.returncode == 0 and command['executable'] == 'cargo' and command['arguments'][0] == 'test' and '--no-run' not in command['arguments']:
+                text = (output/(command['name']+'.log')).read_text()
+                counts = re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;', text)
+                if not counts or sum(map(int, counts)) == 0:
+                    raise RuntimeError('No tests passed: '+command['name'])
+            if result.returncode:
+                raise RuntimeError('Failed '+command['name']+'; see '+str(output))
+        report['passed'] = True
+    finally:
+        report['availableBytesAfter'] = shutil.disk_usage(ROOT).free
+        save(output/'report.json', report)
+    print('Selected checks passed. Full Main33 was not executed. Report: '+str(output/'report.json'))
+
+
+def verify_report(report, meta):
+    profile = json.loads(PROFILES.read_text())['modes'][meta['mode']]
+    commands = report['commands']
+    names = {r['name'] for r in commands if r['exitCode'] == 0}
+    expected_tests = {t['name'] for t in profile['tests']}
+    if (report.get('validationMode') != meta['mode'] or report.get('passed') is not True
+            or report.get('endToEndUpdateValidated') is not False or report.get('runtimeApplied') is not False
+            or report.get('components') != meta['components'] or not expected_tests.issubset(names)):
+        raise ValueError('Report coverage/scope differs from selected mode')
+    build_name = 'component-build' if meta['mode'] == 'updater-dev' else 'initial-workspace-build'
+    builds = [r for r in commands if r['name'] == build_name]
+    if len(builds) != 1 or builds[0]['arguments'] != profile['build']+['--message-format=json']:
+        raise ValueError('Compiler selection differs from selected mode')
+    if meta['mode'] == 'updater-dev' and names != expected_tests | {build_name}:
+        raise ValueError('Unexpected stage in updater-dev')
+    if [a['descriptor']['role'] for a in report['artifacts']] != profile['roles']:
+        raise ValueError('Artifact role coverage differs')
+    for artifact in report['artifacts']:
+        build, query = artifact['descriptor']['build'], artifact['query']
+        if (build['sourceDirty'] is not False or build['sourceCommit'] != meta['source']['sourceCommit']
+                or build['sourceManifestSha256'] != meta['source']['manifestSha256']
+                or query['cleanupVerified'] is not True or query['readOnly'] is not True
+                or query['image']['sha256'] != artifact['sha256']):
+            raise ValueError('Executable provenance/cleanup differs')
+
+
+def observe(meta_path):
+    native = load('updater_rpc', 'validate-workflow-native.py')
+    meta = json.loads(meta_path.read_text())
+    if not meta.get('taskId'):
+        raise ValueError('Acceptance unknown; reconcile the saved request/context. Do not resubmit.')
+    cfg = json.loads(Path(meta['controllerConfig']).read_text())
+    endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
+    cursor = 0
+    while True:
+        task = native.call(endpoint, dict(method='get_task', taskId=meta['taskId']))['task']
+        while True:
+            page = native.call(endpoint, dict(method='read_output', taskId=meta['taskId'], afterSequence=cursor))['chunks']
+            if not page:
+                break
+            for chunk in page:
+                cursor = chunk['sequence']
+                print(bytes(chunk['bytes']).decode('utf-8', errors='replace'), end='', flush=True)
+        if task['status'] not in ('queued', 'running'):
+            break
+        time.sleep(2)
+    terminal = meta_path.with_name('terminal.json')
+    if not terminal.exists():
+        save(terminal, task)
+    if task['status'] != 'succeeded' or task['exitCode'] != 0:
+        raise RuntimeError('Windows task '+task['status']+'; inspect '+str(meta_path))
+    report_root = Path(meta['reportDirectory'])
+    ready = json.loads((report_root/'report.ready.json').read_text(encoding='utf-8-sig'))
+    for _ in range(2):
+        seen = set()
+        for entry in ready['files']:
+            name = entry['path']
+            if Path(name).name != name or '\\' in name or name in seen or (report_root/name).is_symlink():
+                raise ValueError('Unsafe report entry')
+            seen.add(name)
+            body = (report_root/name).read_bytes()
+            if len(body) != entry['bytes'] or hashlib.sha256(body).hexdigest() != entry['sha256']:
+                raise ValueError('Report readback differs')
+    if 'report.json' not in seen:
+        raise ValueError('Missing measurement report')
+    report = json.loads((report_root/'report.json').read_text(encoding='utf-8-sig'))
+    verify_report(report, meta)
+    print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
+
+
+def windows_check(args, selected):
+    if not args.source_archive:
+        raise ValueError('--source-archive required for Windows; export clean sources first')
+    health = load('updater_archive', 'validate-update-health-actor-native.py')
+    native = load('updater_rpc', 'validate-workflow-native.py')
+    common = load('updater_submit', 'run-update-service-main-native.py')
+    pin = health.archive_pin(args.source_archive, require_built_ui=selected['desktop'])
+    with zipfile.ZipFile(args.source_archive) as z:
+        if z.read('winbridge/scripts/updater-check-profiles.json') != PROFILES.read_bytes():
+            raise ValueError('Archive has a different check profile; export current sources')
+    free = shutil.disk_usage(ROOT).free
+    if free < 6*1024**3:
+        raise ValueError('Less than 6 GiB Debian free')
+    cfg = json.loads(args.controller_config.read_text())
+    endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
+    info = native.call(endpoint, dict(method='info'))['info']
+    if (info['platform'] != 'windows' or info['activeTaskCount'] or info.get('maintenanceError')
+            or info.get('journalRecoveryRequired') or info['controllerConnection']['state'] != 'connected'):
+        raise ValueError('Healthy idle connected installed worker required')
+    project = next(p for p in info['projects'] if p['id'] == 'snapshot-fixture' and p['allowDirectCommands'])
+    run = time.strftime('%Y%m%d-%H%M%S', time.gmtime())+'-'+uuid.uuid4().hex[:8]
+    local = ROOT/'.winbridge/updater-dev'/run
+    local.mkdir(parents=True)
+    report = Path('/mnt/hgfs/shared/WinBridge/updater-dev')/run/'result'
+    peer = PureWindowsPath('K:/VMs/shared/WinBridge/updater-dev')/run/'result'
+    archive = PureWindowsPath('K:/VMs/shared')/args.source_archive.resolve().relative_to('/mnt/hgfs/shared')
+    work = PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/('retained-updater-dev-'+run)
+    ps = native.ps_string
+    script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
+$work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
+foreach($path in @($work,$archive,$peer)){{
+ $ancestor=[IO.Path]::GetFullPath($path)
+ while($ancestor){{
+  try{{if([IO.File]::GetAttributes($ancestor) -band [IO.FileAttributes]::ReparsePoint){{throw 'Linked diagnostic path'}}}}catch [IO.FileNotFoundException]{{}}catch [IO.DirectoryNotFoundException]{{}}
+  $ancestor=[IO.Path]::GetDirectoryName($ancestor)
+ }}
+}}
+if(Test-Path -LiteralPath $work){{throw 'Existing diagnostic preserved; no replay'}}
+if([IO.DriveInfo]::new('K:\\').AvailableFreeSpace -lt 6GB){{throw 'Less than 6 GiB Windows free'}}
+New-Item -ItemType Directory -Path $work|Out-Null
+$copy=Join-Path $work 'source.zip';[IO.File]::Copy($archive,$copy,$false)
+if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['archiveSha256'])}){{throw 'Archive copy changed'}}
+Expand-Archive -LiteralPath $copy -DestinationPath $work
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}
+$code=$LASTEXITCODE
+if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
+ [void][IO.Directory]::CreateDirectory($peer)
+ foreach($f in Get-ChildItem -LiteralPath (Join-Path $work 'reports') -File){{[IO.File]::Copy($f.FullName,(Join-Path $peer $f.Name),$false)}}
+}}
+exit $code
+'''
+    request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId=project['id'],
+                   idempotencyKey='updater-dev-'+run, timeoutMs=1200000,
+                   command=dict(kind='direct', executable='pwsh.exe',
+                                arguments=['-NoProfile','-NonInteractive','-Command',script], workingDirectory='.'))
+    envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'],
+                    request=dict(method='submit', request=request))
+    save(local/'request.json', envelope)
+    meta = dict(schemaVersion=1, mode=args.mode, components=selected['components'], taskId=None, source=pin,
+                controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
+                availableBytesBefore=free)
+    save(local/'run-info.json', meta)
+    print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode, flush=True)
+    print('Saved request: '+str(local/'run-info.json'), flush=True)
+    reply = common.submit_fenced(native, endpoint, envelope)
+    save(local/'acceptance.json', reply)
+    if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context']
+            or reply.get('response', {}).get('kind') != 'task'):
+        raise ValueError('Unknown/rejected acceptance; inspect '+str(local/'run-info.json')+'; never replay blindly')
+    meta['taskId'] = reply['response']['task']['taskId']
+    # Keep the create-only original intent; task receipt is a separate file.
+    save(local/'accepted-run-info.json', meta)
+    print('Observe same task: '+str(local/'accepted-run-info.json'), flush=True)
+    observe(local/'accepted-run-info.json')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--mode', choices=('updater-dev','full'), default=json.loads(PROFILES.read_text())['defaultMode'])
+    parser.add_argument('--platform', choices=('local','windows'), default='local')
+    parser.add_argument('--source-archive', type=Path)
+    parser.add_argument('--controller-config', type=Path, default=ROOT/'.winbridge/controller-snapshot.local.json')
+    parser.add_argument('--output-directory', type=Path)
+    parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--observe', type=Path, help='Observe an accepted run; never submit again')
+    args = parser.parse_args()
+    if args.observe:
+        observe(args.observe)
+        return
+    selected = plan(args.mode, args.platform)
+    if args.dry_run:
+        print(json.dumps(selected, indent=2))
+    elif args.platform == 'windows':
+        windows_check(args, selected)
+    else:
+        output = args.output_directory or ROOT/'.winbridge/updater-dev'/('local-'+time.strftime('%Y%m%d-%H%M%S')+'-'+uuid.uuid4().hex[:8])
+        local_check(selected, output)
+
+
+if __name__ == '__main__':
+    main()

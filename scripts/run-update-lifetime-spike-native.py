@@ -34,7 +34,7 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     native=load('lifetime_rpc','validate-workflow-native.py')
     health=load('lifetime_source','validate-update-health-actor-native.py')
     common=load('lifetime_submit','run-update-service-main-native.py')
-    pin=health.archive_pin(args.source_archive)
+    pin=health.archive_pin(args.source_archive, require_built_ui=False)
     if args.cache_run:
         checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',args.cache_run),'Explicit retained cache run required')
     if args.cache_root:

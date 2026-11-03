@@ -37,6 +37,11 @@ struct BuildReport {
     error: Option<String>,
     #[serde(default, rename = "validationCacheDirectory")]
     _validation_cache_directory: Option<PathBuf>,
+    // Non-authoritative build diagnostics; old reports may omit these fields.
+    #[serde(default, rename = "compilerSourceMirror")]
+    _compiler_source_mirror: Option<serde_json::Value>,
+    #[serde(default, rename = "buildSourceDirectory")]
+    _build_source_directory: Option<PathBuf>,
     source: SourceProof,
     worker_build: BuildIdentity,
     artifact_identities: Vec<NamedQuery>,
@@ -50,6 +55,10 @@ struct Command {
     arguments: Vec<String>,
     log: String,
     exit_code: i32,
+    #[serde(default, rename = "startedAt")]
+    _started_at: Option<String>,
+    #[serde(default, rename = "elapsedMs")]
+    _elapsed_ms: Option<u64>,
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

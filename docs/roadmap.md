@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204: user selected updater-dev as daily default. Targeted component
+build/test runner and explicit full admission implemented; current validation
+pending. Full Main33/installation remains separate and unproved.
+[Mode policy](guides/updater-development.md).
+
 2026-11-03/.204: requested build/cache optimization implemented and measured.
 Docs-only edits/commits cause0 compiles; identity is outside protocol/reusable
 runtimes. Explicit compiler cache, leases, source mirrors and timestamp repair

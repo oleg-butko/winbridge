@@ -16,6 +16,7 @@ class ArchiveTests(unittest.TestCase):
         path=root/'source.zip';content=b'fn main(){}'
         manifest={'schemaVersion':1,'dirty':False,'includesBuiltUi':True,'sourceCommit':'a'*40,'files':[{'path':'src/main.rs','bytes':len(content),'sha256':hashlib.sha256(content).hexdigest()}]}
         if mutation=='dirty':manifest['dirty']=True
+        if mutation=='no-ui':manifest['includesBuiltUi']=False
         with zipfile.ZipFile(path,'w') as z:
             z.writestr('winbridge/winbridge-source-manifest.json',json.dumps(manifest))
             z.writestr('winbridge/src/main.rs',b'corrupt' if mutation=='hash' else content)
@@ -34,6 +35,14 @@ class ArchiveTests(unittest.TestCase):
             with self.subTest(kind=kind),tempfile.TemporaryDirectory() as d:
                 with self.assertRaises((ValueError,KeyError)):
                     health.archive_pin(self.package(Path(d),kind))
+    def test_no_ui_archive_is_accepted_only_by_explicit_development_admission(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=self.package(Path(d),'no-ui')
+            with self.assertRaises(ValueError):health.archive_pin(p)
+            self.assertEqual(health.archive_pin(p,require_built_ui=False)['sourceCommit'],'a'*40)
+            bad=self.package(Path(d),'hash')
+            with self.assertRaises(ValueError):health.archive_pin(bad,require_built_ui=False)
+
     def test_symlink_source_is_not_admitted_as_immutable_publication(self):
         with tempfile.TemporaryDirectory() as d:
             p=self.package(Path(d));link=Path(d)/'linked.zip';link.symlink_to(p)

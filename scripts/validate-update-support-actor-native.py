@@ -374,7 +374,10 @@ def main():
     parser.add_argument('--verify-run', help='Observe/recheck the same task; never resubmit')
     parser.add_argument('--compatible-drain',action='store_true',help='Explicit schema17 production prerequisite and actual16 migration gate')
     parser.add_argument('--reference-pin',type=Path,help='Verified actual support16 run used only as a copy-only migration source')
+    parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
     args = parser.parse_args()
+    if args.mode != 'full':
+        parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
     expected_schema=17 if args.compatible_drain else 16
     prefix='native-compatible-drain-' if args.compatible_drain else 'native-support-actor-'
     reference=None

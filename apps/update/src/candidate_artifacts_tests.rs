@@ -81,6 +81,31 @@ fn exact_four_files_source_roles_and_query_identities_are_required_without_execu
     .is_ok());
 }
 #[test]
+fn compiler_diagnostics_are_backward_compatible_and_cannot_override_image_provenance() {
+    let mut f = Fixture::new();
+    f.report["compilerSourceMirror"] = json!({"source":"K:\\diagnostic-only", "elapsedMs":10});
+    f.report["buildSourceDirectory"] = json!("K:\\diagnostic-only");
+    f.report["commands"][0]["startedAt"] = json!("2026-11-03T00:00:00Z");
+    f.report["commands"][0]["elapsedMs"] = json!(123);
+    let inspect = |report: &Value| {
+        check_report(
+            &f.verified,
+            &f.source.canonicalize().unwrap(),
+            &f.payload,
+            &serde_json::to_vec(report).unwrap(),
+        )
+    };
+    assert!(inspect(&f.report).is_ok());
+    let mut bad = f.report.clone();
+    bad["commands"][0]["elapsedMs"] = json!(-1);
+    assert!(inspect(&bad).is_err());
+    let mut bad = f.report.clone();
+    bad["artifactIdentities"][0]["query"]["descriptor"]["build"]["sourceCommit"] =
+        json!("f".repeat(40));
+    assert!(inspect(&bad).is_err());
+}
+
+#[test]
 fn failed_dirty_wrong_target_or_unfinished_reports_cannot_become_artifact_sets() {
     for (path, value) in [
         ("/status", json!("failed")),

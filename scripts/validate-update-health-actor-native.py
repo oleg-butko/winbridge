@@ -39,7 +39,7 @@ def verify_runtime_replacement_proof(proof, source, target, activation_expected=
     replacement_proof.verify(proof, source, target, preparation, preimages_receipt_bytes, activation_expected)
 
 
-def archive_pin(path):
+def archive_pin(path, *, require_built_ui=True):
     if path.is_symlink() or path.stat().st_size > 512*1024*1024:
         raise ValueError('Bounded regular source ZIP required')
     data = path.read_bytes()
@@ -59,7 +59,8 @@ def archive_pin(path):
                 raise ValueError('Unsafe source ZIP entry')
         raw = archive.read('winbridge/winbridge-source-manifest.json')
         manifest = json.loads(raw)
-        if (manifest['dirty'] or not manifest['includesBuiltUi'] or manifest['schemaVersion'] != 1
+        if (manifest['dirty'] or type(manifest.get('includesBuiltUi')) is not bool
+                or (require_built_ui and not manifest['includesBuiltUi']) or manifest['schemaVersion'] != 1
                 or not re.fullmatch(r'[0-9a-f]{40}', manifest['sourceCommit'])):
             raise ValueError('Clean exported source with built UI required')
         expected = {'winbridge/winbridge-source-manifest.json'}
@@ -785,7 +786,10 @@ def main():
     parser.add_argument('--previous-updater')
     parser.add_argument('--previous-updater-sha256')
     parser.add_argument('--controller-config', default='.winbridge/controller-snapshot.local.json', type=Path)
+    parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
     args = parser.parse_args()
+    if args.mode != 'full':
+        parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
     source, target = archive_pin(args.archive), archive_pin(args.target_archive)
     drain_parameters = ' -RuntimeReplacementFaults' if args.runtime_replacement_faults else ' -RuntimeReplacementGate' if args.runtime_replacement_gate else ' -RuntimePreparationFaults' if args.runtime_preparation_faults else ' -RuntimePreparationGate' if args.runtime_preparation_gate else ' -FinalStateBackupFaults' if args.final_state_backup_faults else ' -FinalStateBackupGate' if args.final_state_backup_gate else ' -ShutdownMainSupplemental' if args.shutdown_main_supplemental else ' -ShutdownMainGate' if args.shutdown_main_gate else ''
     if args.runtime_replacement_faults or args.runtime_replacement_gate or args.runtime_preparation_gate or args.runtime_preparation_faults:

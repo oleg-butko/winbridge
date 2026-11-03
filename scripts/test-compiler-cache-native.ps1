@@ -4,20 +4,27 @@ param(
     [Parameter(Mandatory)][string]$ReportDirectory,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
     [switch]$Desktop,
-    [ValidateSet('full','build-cache-desktop')][string]$Phase='full'
+    [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 . (Join-Path $PSScriptRoot 'lib/update-build-profile.ps1')
+$profiles=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'updater-check-profiles.json') -Raw|ConvertFrom-Json
+$profileMode=if($Mode -ceq 'build-cache-desktop'){'full'}else{$Mode}
+$profile=$profiles.modes.$profileMode
+if($Mode -ceq 'updater-dev' -and $Desktop){throw 'Choose -Mode full for desktop validation'}
+$Desktop=[bool]$profile.desktop
+Write-Output ('WinBridge validation mode: '+$Mode+'; no runtime installation; full Main33 not executed')
 foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath $path}
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Fresh compiler experiment report directory required'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
-$report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';measurementPhase=$Phase;passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
+$report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';measurementPhase=$Mode;validationMode=$Mode;endToEndUpdateValidated=$false;components=$profile.components;passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
 $leases=@();$pins=@();$location=Get-Location
 $oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
 function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     Write-Output ('Compiler experiment: '+$Name+' starting')
+    Write-Output ('cargo '+($CargoArguments -join ' '))
     $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
     $timer=[Diagnostics.Stopwatch]::StartNew()
     & cargo.exe @CargoArguments 1> $stdout 2> $stderr
@@ -31,6 +38,10 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     }
     $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
     Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
+    if($code -eq 0 -and $CargoArguments[0] -ceq 'test' -and $CargoArguments -cnotcontains '--no-run'){
+        $summary=[regex]::Matches([IO.File]::ReadAllText($stdout),'test result: ok\. ([0-9]+) passed; 0 failed;')
+        if($summary.Count -ne 1 -or [int]$summary[0].Groups[1].Value -eq 0){throw ('No positive exact test summary: '+$Name)}
+    }
     if($code -ne 0){Get-Content -LiteralPath $stderr -Tail 35|Write-Output;Get-Content -LiteralPath $stdout -Tail 8|Write-Output;throw ('Compiler experiment failed: '+$Name)}
     if($Name -ceq 'warm-workspace-build' -and $rebuilt.Count){throw 'Unchanged source unexpectedly rebuilt'}
 }
@@ -58,12 +69,13 @@ try {
     $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $layout -Role tests -SourceDirectory $SourceDirectory -Lease $leases[0] -PinnedFiles ([ref]$pins)
     Set-Location -LiteralPath $report.compilerSourceMirror.source
     $env:CARGO_INCREMENTAL='0';$env:CARGO_TARGET_DIR=$layout.testTarget
-    $build=@('build','--workspace','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--locked','--offline','--message-format=json')
-    Measure-Cargo 'initial-workspace-build' $build
-    Measure-Cargo 'warm-workspace-build' $build
+    $build=@($profile.build)+@('--message-format=json')
+    $buildName=if($Mode -ceq 'updater-dev'){'component-build'}else{'initial-workspace-build'}
+    Measure-Cargo $buildName $build
+    if($Mode -cne 'updater-dev'){Measure-Cargo 'warm-workspace-build' $build}
     $report.artifacts=@()
-    foreach($role in @('worker','updater')){
-        $name=if($role -ceq 'worker'){'winbridge-worker.exe'}else{'winbridge-update.exe'}
+    foreach($role in @('worker','updater','fixture')){
+        $name=if($role -ceq 'worker'){'winbridge-worker.exe'}elseif($role -ceq 'fixture'){'winbridge-fixture.exe'}else{'winbridge-update.exe'}
         $image=Join-Path $layout.testTarget ('debug/'+$name)
         $query=Query-CompilerImage $role $image
         $descriptor=$query.descriptor
@@ -71,10 +83,14 @@ try {
         $report.artifacts+=@{image=$image;descriptor=$descriptor;query=$query;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
         if($descriptor.role -cne $role -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Executable source identity differs'}
     }
-    Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
-    if($Phase -ceq 'full'){
-      Measure-Cargo 'updater-unit-tests' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--message-format=json','--','--test-threads=1')
-      Measure-Cargo 'worker-test-link' @('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--lib','--no-run','--locked','--offline','--message-format=json')
+    if($Mode -ceq 'build-cache-desktop'){
+      Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
+    } else {
+      foreach($test in $profile.tests){
+        $arguments=@($test.arguments)+@('--message-format=json')
+        if($arguments -cnotcontains '--no-run'){$arguments+=@('--','--test-threads=1')}
+        Measure-Cargo $test.name $arguments
+      }
     }
     if($Desktop){
         $arguments=@(Get-UpdateDesktopBuildArguments -TargetDirectory $layout.desktopTarget -NativeValidation)+@('--message-format=json')
