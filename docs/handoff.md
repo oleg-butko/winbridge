@@ -1,5 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-02/.204: fresh-helper Main33 accepted/running (UTC2026-11-03).**
+Task b7c9dd26-a641-4fa0-a55f-465b717cae93, run20261103-034735-6304cc8d,
+A3a1aae8→B7c11d23→C3c7394c, exact19/25. Clean ZIPs include built UI and1077ce0
+fresh-C helper/reader fixes. Windows preflight2c8fd3c5 passed:21866233856 free
+bytes, stable slot clear, three slot/cache leases free, retained worker17 SHA
+verified. Local UI/current auxiliary controller build passed; normal controller
+PID3954 and installed worker unchanged. Auxiliary .204:1144/PID35477, accepted
+Windows parent PID24516. First health-supervisor compilation is active.
+Observe this SAME accepted task; no resubmit on observer timeout. Source/helper
+provenance and both complete workflows are still unproved.
+Run-info: .winbridge/update-preparation/main33-204-20261103-034735-6304cc8d/run-info.json.
+Shared reports: WinBridge/workflow-validation/20261103-034735-6304cc8d.
+
 **2026-11-02/.204: approved failed-slot conservation COMPLETE.**
 User explicitly authorized the prepared10-entry move. Apply1dade6cd and verifier
 ae7da9d8 succeeded0:327078641 bytes/1483 node identities/SHA preserved;24 public
