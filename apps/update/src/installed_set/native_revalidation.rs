@@ -132,7 +132,7 @@ fn archived_runtime_serial_and_parallel_keep_identical_full_content_checks() {
         r.manifest_sha256
     );
     let proof = serde_json::json!({"schemaVersion":1,"kind":"runtime_revalidation_native_proof","platform":"windows",
-        "benchmarkBuild":winbridge_protocol::build_identity(),"reference":r,"runtimeManifest":manifest,
+        "benchmarkBuild":crate::build_identity(),"reference":r,"runtimeManifest":manifest,
         "images":before.images,"manifestBytes":before.manifest_file.bytes,"samples":samples,
         "allChecksPassed":true,"processWideHashDurations":true,"archiveUnchanged":true,
         "runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkStarted":false,

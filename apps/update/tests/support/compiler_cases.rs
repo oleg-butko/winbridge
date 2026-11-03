@@ -315,7 +315,7 @@ fn compiler_success_receipts_output_and_duplicate_never_respawn() {
             path,
             serde_json::to_vec_pretty(&serde_json::json!({
                 "schemaVersion":1,"kind":"update_build_fixture_proof","passed":true,
-                "platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),
+                "platform":std::env::consts::OS,"build":winbridge_build_identity::build_identity(),
                 "record":r,"inspection":inspection,"workerLease":lease,
                 "compilationFixture":true,"duplicateObserved":true,"workerLeaseRetained":true,
                 "runtimeApplied":false,"candidateVerified":false,"windowsOpened":false,
@@ -1341,6 +1341,6 @@ fn compiler_live_output_is_readonly_and_does_not_claim_capture_completed() {
     .unwrap();
     assert!(final_page.capture_complete && final_page.proof_verified);
     if let Some(path) = std::env::var_os("WINBRIDGE_COMPILER_OUTPUT_REPORT") {
-        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"compiler_output_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),"live":live.page.unwrap(),"final":final_page,"runtimeApplied":false,"windowsOpened":false})).unwrap()).unwrap();
+        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"compiler_output_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_build_identity::build_identity(),"live":live.page.unwrap(),"final":final_page,"runtimeApplied":false,"windowsOpened":false})).unwrap()).unwrap();
     }
 }

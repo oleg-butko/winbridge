@@ -427,7 +427,7 @@ fn failed_service_migration_keeps_prior_schema_owner_and_foreign_table() {
 fn service_admission_checkpoint_failure_rolls_back_all_new_rows() {
     eprintln!(
         "SERVICE_ADMISSION_BUILD {}",
-        serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+        serde_json::to_string(&crate::build_identity()).unwrap()
     );
     for rejected_check in [1, 2] {
         let (mut c, p, w, v) = fixture();

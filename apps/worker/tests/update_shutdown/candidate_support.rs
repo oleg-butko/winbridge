@@ -23,7 +23,9 @@ fn run(production: bool) {
             && !input.supplemental
     );
     assert_ne!(
-        winbridge_protocol::build_identity().source_commit.as_ref(),
+        winbridge_build_identity::build_identity()
+            .source_commit
+            .as_ref(),
         Some(&input.target.source_commit)
     );
     let stage = input.root.join("seed");
@@ -233,7 +235,7 @@ fn run(production: bool) {
             );
         }
         json!({"schemaVersion":1,"kind":if production {"compatible_drain_main_native_proof"} else {"candidate_support_actor_main_native_proof"},"passed":true,
-            "platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,
+            "platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,
             "beforeCleanup":before,"cleanup":cleanup,"record":record,"coldRecord":cold,"coldView":view,"history":history,
             "normalIpcGeneration":info.generation,"normalIpcBuild":info.build,"oldRuntimeImages":image_ids,
             "actualNormalIpc":true,"oldRuntimeUnchanged":true,"runtimeApplied":false,

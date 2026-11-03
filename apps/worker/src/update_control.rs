@@ -16,7 +16,7 @@ use std::{
     },
 };
 use winbridge_platform::infrastructure;
-use winbridge_protocol::{build_identity, update::*};
+use winbridge_protocol::update::*;
 use winbridge_transport::supervisor as ipc;
 use winbridge_update::{
     journal::{JournalErrorCode, UpdateJournal},
@@ -155,7 +155,7 @@ impl Worker {
         let binding = SupervisorWorkerBinding {
             context: self.request_context()?,
             generation: self.generation.clone(),
-            build: build_identity(),
+            build: crate::build_identity(),
             process: infrastructure::stamp(std::process::id()).map_err(|e| e.to_string())?,
             config_sha256: settings.saved_sha256,
             endpoint: ipc::endpoint(&self.config.state_directory, &self.generation)

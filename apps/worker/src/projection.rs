@@ -60,7 +60,7 @@ impl Worker {
         let context = self.request_context()?;
         if !projection.valid()
             || projection.context != context
-            || projection.provider_build != build_identity()
+            || projection.provider_build != crate::build_identity()
             || projection.provider_generation != self.generation
         {
             return Ok(false);
@@ -118,8 +118,10 @@ impl Worker {
         {
             return Ok(());
         }
-        let policies =
-            winbridge_core::readiness::project_policy_catalog(&self.config, build_identity())?;
+        let policies = winbridge_core::readiness::project_policy_catalog(
+            &self.config,
+            crate::build_identity(),
+        )?;
         let mut projection = cache.projection;
         for view in &mut projection.views {
             if view.readiness.enabled
@@ -151,7 +153,7 @@ impl Worker {
         } else {
             None
         };
-        let mut catalog = ContractCatalog::implemented(build_identity());
+        let mut catalog = ContractCatalog::implemented(crate::build_identity());
         self.add_projection(&mut catalog, context, snapshot)?;
         Ok(catalog)
     }
@@ -242,10 +244,10 @@ mod tests {
         });
         let p = |generation: &str| ControllerReadinessProjection {
             schema_version: 1,
-            controller_build: build_identity(),
+            controller_build: crate::build_identity(),
             controller_generation: generation.into(),
             session_id: "same-session".into(),
-            provider_build: build_identity(),
+            provider_build: crate::build_identity(),
             provider_generation: worker.generation.clone(),
             context: worker.request_context().unwrap(),
             sequence: 1,
@@ -354,10 +356,10 @@ mod tests {
             .unwrap();
         let projection = ControllerReadinessProjection {
             schema_version: 1,
-            controller_build: build_identity(),
+            controller_build: crate::build_identity(),
             controller_generation: "generation".into(),
             session_id: "session".into(),
-            provider_build: build_identity(),
+            provider_build: crate::build_identity(),
             provider_generation: worker.generation.clone(),
             context: worker.request_context().unwrap(),
             sequence: 2,

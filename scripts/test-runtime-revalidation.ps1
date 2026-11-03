@@ -48,9 +48,9 @@ try {
   $inputFile=Join-Path $work 'runtime-revalidation-input.json'
   Write-NewJson $inputFile @{schemaVersion=1;reference=$reference;proof=(Join-Path $ReportDirectory 'runtime-revalidation-proof.json')}
   $env:WINBRIDGE_RUNTIME_REVALIDATION_INPUT=$inputFile
-  $env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache';Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget;Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not (Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Retained native cache required'}
-  $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $lease=[IO.File]::Open($cacheLayout.testLock,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';$env:TEMP=Join-Path $work 'runtime-revalidation-temp';$env:TMP=$env:TEMP
   New-Item -ItemType Directory -Path $env:TEMP|Out-Null
   [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$OutputEncoding=[Text.UTF8Encoding]::new($false)

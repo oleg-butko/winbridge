@@ -126,7 +126,7 @@ impl BootstrapValidation {
         Ok(())
     }
     async fn begin(&mut self, worker: &Arc<Worker>, path: PathBuf) -> Result<()> {
-        let build = winbridge_protocol::build_identity();
+        let build = crate::build_identity();
         if build.source_dirty || build.source_manifest_sha256.is_none() {
             return Err("Bootstrap fixture needs a clean exported validation build".into());
         }
@@ -271,7 +271,7 @@ impl BootstrapValidation {
             let report = serde_json::json!({
                 "schemaVersion":1,"kind":"active_worker_bootstrap_validation","passed":passed,
                 "worker":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,
-                "generation":worker.generation,"context":worker.request_context()?,"build":winbridge_protocol::build_identity(),
+                "generation":worker.generation,"context":worker.request_context()?,"build":crate::build_identity(),
                 "request":self.request,"phases":self.phases,"error":self.error,
                 "originalRetained":self.original.is_some(),"originalPhase":self.original.as_ref().map(|v|v.phase()),
                 "admissionDiagnostics":self.original.as_ref().and_then(|v|v.admission_diagnostics()).or_else(||self.diagnostics.clone()),

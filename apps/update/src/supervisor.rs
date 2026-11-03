@@ -5599,7 +5599,7 @@ mod tests {
     fn coherent_startup_snapshot_keeps_current_file_checks_and_rejects_mixed_scope() {
         eprintln!(
             "WinBridge startup guard build {}",
-            serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+            serde_json::to_string(&crate::build_identity()).unwrap()
         );
         let root = tempfile::tempdir().unwrap();
         let mut f = Fixture::new(root.path());
@@ -6390,7 +6390,7 @@ mod tests {
             UpdatePhase::FailedBeforeCutover
         );
         if let Ok(path) = std::env::var("WINBRIDGE_SUPERVISOR_REPORT") {
-            fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"supervisor_native_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),"parentExited":true,"survivedParent":true,"exclusiveOwner":true,"runtimeApplied":false,"sourceEffectsEnabled":false,"windowsOpened":false,"externalJobObserved":external_job,"active":record,"stopped":UpdateJournal::inspect_supervisor(&state,&record.spec.launch_id).unwrap()})).unwrap()).unwrap();
+            fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"supervisor_native_proof","passed":true,"platform":std::env::consts::OS,"build":crate::build_identity(),"parentExited":true,"survivedParent":true,"exclusiveOwner":true,"runtimeApplied":false,"sourceEffectsEnabled":false,"windowsOpened":false,"externalJobObserved":external_job,"active":record,"stopped":UpdateJournal::inspect_supervisor(&state,&record.spec.launch_id).unwrap()})).unwrap()).unwrap();
         }
     }
     #[tokio::test]
@@ -6511,7 +6511,7 @@ mod tests {
         assert_eq!(before.manifest_sha256, after.manifest_sha256);
         let path = std::env::var_os("WINBRIDGE_SUPERVISOR_SOURCE_REPORT")
             .expect("Native readonly source report");
-        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"supervisor_staged_source_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),"runtimeApplied":false,"sourceEffectsEnabled":false,"windowsOpened":false,"readyElapsedMs":ready_ms,"sourceBefore":before,"sourceAfter":after,"ready":ready,"active":active,"stopped":h.record})).unwrap()).unwrap();
+        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"supervisor_staged_source_proof","passed":true,"platform":std::env::consts::OS,"build":crate::build_identity(),"runtimeApplied":false,"sourceEffectsEnabled":false,"windowsOpened":false,"readyElapsedMs":ready_ms,"sourceBefore":before,"sourceAfter":after,"ready":ready,"active":active,"stopped":h.record})).unwrap()).unwrap();
     }
     #[test]
     #[ignore = "Owned parent crash helper; native gate invokes only through its test"]

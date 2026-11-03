@@ -306,7 +306,7 @@ mod native {
             serde_json::from_str(stderr[start..].lines().next().unwrap()).unwrap();
         assert_eq!(client["worker"], serde_json::to_value(&worker).unwrap());
         assert_eq!(client["keeper"], serde_json::to_value(&keeper).unwrap());
-        let report = serde_json::json!({"schemaVersion":1,"kind":"keeper_probe_native_unit_proof","platform":"windows","passed":true,"build":winbridge_protocol::build_identity(),"scope":"real OS peer/Job/capture; synthetic role history, no updater workflow","syntheticRoleHistory":true,"keeper":keeper,"worker":worker,"client":client,"wrongPeerRejected":true,"observedResponses":observed,"childExitCode":status.code(),"originalJobEmpty":true,"readersFinished":true,"runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkUsed":false});
+        let report = serde_json::json!({"schemaVersion":1,"kind":"keeper_probe_native_unit_proof","platform":"windows","passed":true,"build":crate::build_identity(),"scope":"real OS peer/Job/capture; synthetic role history, no updater workflow","syntheticRoleHistory":true,"keeper":keeper,"worker":worker,"client":client,"wrongPeerRejected":true,"observedResponses":observed,"childExitCode":status.code(),"originalJobEmpty":true,"readersFinished":true,"runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkUsed":false});
         let mut f = fs::OpenOptions::new()
             .write(true)
             .create_new(true)

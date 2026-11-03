@@ -100,9 +100,7 @@ pub async fn run(directory: &Path) -> Result<WorkerRehearsalReport> {
         schema_version: 1,
         kind: "worker_rehearsal".into(),
         contract_version: 1,
-        descriptor: winbridge_protocol::artifact_descriptor(
-            winbridge_protocol::ArtifactRole::Worker,
-        ),
+        descriptor: crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker),
         process: winbridge_platform::infrastructure::stamp(std::process::id())
             .map_err(|e| e.to_string())?,
         directory: directory

@@ -1,7 +1,7 @@
 //! Read exactly the pinned config bytes and validate them without Worker::open.
 use crate::Result;
 use std::{io::Read, path::Path};
-use winbridge_protocol::{artifact_descriptor, ArtifactRole, WorkerConfigCheckReport};
+use winbridge_protocol::{ArtifactRole, WorkerConfigCheckReport};
 
 pub fn check_config(path: &Path, expected_sha256: &str) -> Result<WorkerConfigCheckReport> {
     load_checked_config(path, expected_sha256).map(|(_, report)| report)
@@ -41,7 +41,7 @@ pub(crate) fn load_checked_config(
     let report = WorkerConfigCheckReport {
         schema_version: 1,
         kind: "worker_config_check".into(),
-        descriptor: artifact_descriptor(ArtifactRole::Worker),
+        descriptor: crate::artifact_descriptor(ArtifactRole::Worker),
         process: winbridge_platform::infrastructure::stamp(std::process::id())
             .map_err(|e| e.to_string())?,
         config: before,

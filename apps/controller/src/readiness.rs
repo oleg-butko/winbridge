@@ -175,7 +175,7 @@ impl Controller {
                         role: RouteRole::Controller,
                         node_id: self.config.node_id.clone(),
                         endpoint: crate::endpoint(&self.config),
-                        build: build_identity(),
+                        build: crate::build_identity(),
                     },
                     RouteHop {
                         role: RouteRole::Worker,

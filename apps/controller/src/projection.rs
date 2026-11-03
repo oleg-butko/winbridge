@@ -60,7 +60,7 @@ pub(crate) async fn publish(
                 receipt_id: None,
             };
             let view = owner
-                .observe_contract(&build_identity(), &ControllerAdapter::Mcp, query)
+                .observe_contract(&crate::build_identity(), &ControllerAdapter::Mcp, query)
                 .await?;
             if view.session_id.as_ref() != Some(&session) {
                 return Ok(());
@@ -72,7 +72,7 @@ pub(crate) async fn publish(
             .ok_or("Projection sequence exhausted")?;
         let projection = ControllerReadinessProjection {
             schema_version: 1,
-            controller_build: build_identity(),
+            controller_build: crate::build_identity(),
             controller_generation: owner.generation.clone(),
             session_id: session.clone(),
             provider_build: provider,

@@ -27,7 +27,7 @@ pub(crate) fn prepare(
     if !path.try_exists().map_err(|e| e.to_string())? {
         return Ok(None);
     }
-    if !cfg!(windows) || winbridge_protocol::build_identity().source_dirty {
+    if !cfg!(windows) || crate::build_identity().source_dirty {
         return Err("Lifetime Ready loss requires a clean native validation build".into());
     }
     let pin = crate::artifact::pin(&path)?;
@@ -84,7 +84,7 @@ impl ReadyLoss {
             return Err("Lifetime Ready loss outside the original window".into());
         }
         let marker = serde_json::json!({"schemaVersion":1,"kind":"activation_lifetime_ready_body_loss",
-            "processId":std::process::id(),"build":winbridge_protocol::build_identity(),
+            "processId":std::process::id(),"build":crate::build_identity(),
             "input":self.input,"inputEncoded":String::from_utf8(self.raw).map_err(|e|e.to_string())?,
             "inputSha256":self.pin.evidence.sha256,"record":record,"recordSha256":record_sha(record)?,
             "command":command,"commandSha256":crate::activation::lifetime::command_sha256(command)?,

@@ -27,7 +27,7 @@ fn inspect(
     let before = artifact::inspect_image(&config).unwrap();
     let identity = artifact::query_image(path, ArtifactRole::Updater).unwrap();
     assert_eq!(identity.image.sha256, expected_sha);
-    let build = winbridge_protocol::build_identity();
+    let build = winbridge_build_identity::build_identity();
     assert_eq!(identity.descriptor.build.source_commit, build.source_commit);
     assert_eq!(
         identity.descriptor.build.source_manifest_sha256,
@@ -110,7 +110,7 @@ fn actual_support_queries_are_image_bound_and_old_marker_is_not_executed() {
         kind: "updater_runtime_support_native_proof",
         platform: "windows",
         passed: true,
-        build: winbridge_protocol::build_identity(),
+        build: winbridge_build_identity::build_identity(),
         standard,
         validation,
         old_image: &input.old_image,

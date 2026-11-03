@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/protocol", "crates/core", "crates/platform", "crates/transport", "apps/controller", "apps/worker", "apps/update", "modules/workspace-sync", "modules/log-reader", "modules/runner"]
+members = ["crates/protocol", "crates/build-identity", "crates/worker-runtime", "crates/update-runtime", "crates/controller-runtime", "crates/core", "crates/platform", "crates/transport", "apps/controller", "apps/worker", "apps/update", "modules/workspace-sync", "modules/log-reader", "modules/runner"]
 exclude = ["apps/desktop/src-tauri"]
 resolver = "2"
 
@@ -9,6 +9,7 @@ edition = "2021"
 publish = false
 
 [workspace.dependencies]
+winbridge-build-identity = { path = "crates/build-identity" }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 winbridge-protocol = { path = "crates/protocol" }

@@ -16,11 +16,26 @@ def git(*args):
     return subprocess.check_output(['git', '--no-replace-objects', '-C', str(ROOT), *args])
 
 
+def is_build_input(name):
+    """Documentation is versioned separately from executable build inputs."""
+    return not (name.lower().startswith('docs/') or name.lower().endswith(('.md', '.rst')))
+
+
+def code_revision(head):
+    # A docs-only commit must not change the identity of executable sources.
+    paths = ['.', ':(exclude,icase)docs/**', ':(exclude,icase)*.md', ':(exclude,icase)*.rst']
+    revision = git('log', '-1', '--format=%H', head, '--', *paths).decode().strip()
+    if not revision or git('diff', '--name-only', revision, head, '--', *paths).strip():
+        return head
+    return revision
+
+
 def capture_sources():
     if Path(git('rev-parse', '--show-toplevel').decode().strip()).resolve() != ROOT.resolve():
         raise ValueError('Source export requires its own Git checkout, not a parent repository')
-    commit = git('rev-parse', 'HEAD').decode().strip()
-    dirty = bool(git('status', '--porcelain'))
+    head = git('rev-parse', 'HEAD').decode().strip()
+    commit = code_revision(head)
+    dirty = False
     # Status can hide assume-unchanged/skip-worktree edits, and the worktree may
     # change after status was read. Compare the bytes actually captured with
     # this pinned commit, independently of the index and Git status hints.
@@ -31,13 +46,16 @@ def capture_sources():
             mode, kind, oid = metadata.split()
             if kind != b'blob' or mode not in (b'100644', b'100755'):
                 raise ValueError('Source export supports regular files only; no symlinks/submodules')
-            tree[name.decode()] = oid.decode()
+            if is_build_input(name.decode()):
+                tree[name.decode()] = oid.decode()
     algorithm = git('rev-parse', '--show-object-format').decode().strip()
     if algorithm not in ('sha1', 'sha256'):
         raise ValueError('Unsupported Git object format')
     names = sorted(set(git('ls-files', '--cached', '--others', '--exclude-standard', '-z').decode().split('\0')) - {''})
     files = []
     for name in names:
+        if not is_build_input(name):
+            continue
         path = PurePosixPath(name)
         if path.is_absolute() or '..' in path.parts or any(part in {'.git', '.winbridge', 'target', 'node_modules', 'dist'} for part in path.parts):
             raise ValueError(f'Unexpected runtime/generated path: {name}')
@@ -57,7 +75,7 @@ def capture_sources():
         dirty |= tree.get(name) != blob
         files.append((name, data))
     dirty |= {name for name, _ in files} != set(tree)
-    dirty |= bool(git('status', '--porcelain')) or git('rev-parse', 'HEAD').decode().strip() != commit
+    dirty |= git('rev-parse', 'HEAD').decode().strip() != head
     return commit, dirty, files
 
 
@@ -80,7 +98,9 @@ def main():
                     raise ValueError('Built frontend file exceeds 8 MiB')
                 files.append((str(source.relative_to(ROOT)), data))
     created = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime())
-    manifest = {'schemaVersion': 1, 'sourceCommit': commit, 'dirty': dirty, 'createdAt': created,
+    source_time = int(git('show', '-s', '--format=%ct', commit).decode().strip())
+    source_created = time.strftime('%Y-%m-%dT%H:%M:%SZ', time.gmtime(source_time))
+    manifest = {'schemaVersion': 1, 'sourceCommit': commit, 'dirty': dirty, 'createdAt': source_created,
                 'includesBuiltUi': args.include_built_ui,
                 'files': [{'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in files]}
     label = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + commit[:7] + '-' + uuid.uuid4().hex[:8]

@@ -36,7 +36,7 @@ fn activated_with(
         panic!("fresh activation");
     };
     drop(old);
-    let mut descriptor = winbridge_protocol::artifact_descriptor(ArtifactRole::Worker);
+    let mut descriptor = crate::artifact_descriptor(ArtifactRole::Worker);
     descriptor.build.source_dirty = false;
     descriptor.build.source_commit = Some("d".repeat(40));
     descriptor.build.source_manifest_sha256 = Some("e".repeat(64));
@@ -76,7 +76,7 @@ fn activated_with(
 fn service_transfer_retains_same_lock_bytes_epoch_generation_and_quiesced_lease() {
     eprintln!(
         "SERVICE_ADMISSION_BUILD {}",
-        serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+        serde_json::to_string(&crate::build_identity()).unwrap()
     );
     let root = tempfile::tempdir().unwrap();
     let (journal, fresh, command) = activated(root.path());

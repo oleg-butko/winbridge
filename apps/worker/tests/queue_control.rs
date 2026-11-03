@@ -374,7 +374,7 @@ fn previous_worker_refuses_schema_thirteen_without_mutating_the_journal() {
     let previous: serde_json::Value = serde_json::from_slice(&description.stdout).unwrap();
     assert_ne!(
         previous["build"],
-        serde_json::to_value(build_identity()).unwrap()
+        serde_json::to_value(winbridge_build_identity::build_identity()).unwrap()
     );
     let mut command = std::process::Command::new(&executable);
     command.args(["--config", config_path.to_str().unwrap(), "serve"]);

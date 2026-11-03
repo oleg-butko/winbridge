@@ -14,7 +14,7 @@ fn fixture() -> (
         manifest_sha256: "b".repeat(64),
         source_commit: "c".repeat(40),
     };
-    let mut descriptor = winbridge_protocol::artifact_descriptor(ArtifactRole::Updater);
+    let mut descriptor = winbridge_build_identity::artifact_descriptor(ArtifactRole::Updater);
     descriptor.target_os = "windows".into();
     descriptor.target_arch = "x86_64".into();
     descriptor.build.source_dirty = false;

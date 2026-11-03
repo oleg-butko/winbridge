@@ -111,7 +111,7 @@ PRAGMA user_version=18;").map_err(sql)
                 kind: HistoryKind::Workflow,
                 operation_id,
             }),
-            provider: winbridge_protocol::build_identity(),
+            provider: crate::build_identity(),
             worker_generation: generation.into(),
             observed_at_ms: super::now_ms(),
         })

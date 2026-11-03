@@ -1,0 +1,209 @@
+//! Paths only: a compiler cache is never runtime/install authority.
+use serde::Deserialize;
+use std::{
+    fs,
+    io::Read,
+    path::{Path, PathBuf},
+};
+#[derive(Debug)]
+pub struct ValidationCompilerCache {
+    pub test_target: PathBuf,
+    pub workspace_target: PathBuf,
+    pub desktop_target: PathBuf,
+    pub test_lock: PathBuf,
+    pub candidate_lock: PathBuf,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Marker {
+    schema_version: u16,
+    kind: String,
+}
+pub fn validation_compiler_cache(root: &Path) -> Result<ValidationCompilerCache, String> {
+    winbridge_platform::require_safe_path(root).map_err(|e| e.to_string())?;
+    winbridge_platform::require_local_disk(root).map_err(|e| e.to_string())?;
+    let marker = root.join("cache.json");
+    winbridge_platform::require_safe_path(&marker).map_err(|e| e.to_string())?;
+    let current = match fs::metadata(&marker) {
+        Ok(info) => {
+            if !info.is_file() || info.len() > 4096 {
+                return Err("Invalid compiler cache marker".into());
+            }
+            let mut bytes = Vec::new();
+            fs::File::open(marker)
+                .map_err(|e| e.to_string())?
+                .take(4097)
+                .read_to_end(&mut bytes)
+                .map_err(|e| e.to_string())?;
+            if bytes.len() > 4096 {
+                return Err("Oversized compiler cache marker".into());
+            }
+            let value: Marker = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+            if value.schema_version != 1 || value.kind != "winbridge_validation_compiler_cache" {
+                return Err("Unsupported compiler cache layout".into());
+            }
+            true
+        }
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => false,
+        Err(e) => return Err(e.to_string()),
+    };
+    let layout = if current {
+        ValidationCompilerCache {
+            test_target: root.join("targets/tests"),
+            workspace_target: root.join("targets/runtime"),
+            desktop_target: root.join("targets/desktop"),
+            test_lock: root.join("locks/tests.lock"),
+            candidate_lock: root.join("locks/runtime.lock"),
+        }
+    } else {
+        ValidationCompilerCache {
+            test_target: root.join("test-build-cache"),
+            workspace_target: root.join("winbridge/target"),
+            desktop_target: root.join("winbridge/apps/desktop/src-tauri/target"),
+            test_lock: root.join("test-build-cache/.winbridge-build-cache.lock"),
+            candidate_lock: root.join("update-candidate-cache.lock"),
+        }
+    };
+    for path in [
+        &layout.test_target,
+        &layout.workspace_target,
+        &layout.desktop_target,
+    ] {
+        winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
+        if !path.is_dir() {
+            return Err("Compiler cache target missing; initialize it before building".into());
+        }
+    }
+    for path in [&layout.test_lock, &layout.candidate_lock] {
+        winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
+    }
+    Ok(layout)
+}
+
+mod mirror;
+pub use mirror::{CompilerSourceMirror, RuntimeCompilerLease};
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use winbridge_core::update::SOURCE_MANIFEST_NAME;
+    use winbridge_protocol::update::{SourceFile, SourceManifest};
+    fn source(root: &Path, body: &str) -> String {
+        fs::create_dir_all(root).unwrap();
+        let bytes = body.as_bytes();
+        fs::write(root.join("Cargo.toml"), bytes).unwrap();
+        let manifest = SourceManifest {
+            schema_version: 1,
+            source_commit: "a".repeat(40),
+            dirty: false,
+            created_at: "2026-11-03T00:00:00Z".into(),
+            includes_built_ui: false,
+            files: vec![SourceFile {
+                path: "Cargo.toml".into(),
+                bytes: bytes.len() as u64,
+                sha256: crate::sha256(bytes),
+            }],
+        };
+        let bytes = serde_json::to_vec(&manifest).unwrap();
+        fs::write(root.join(SOURCE_MANIFEST_NAME), &bytes).unwrap();
+        crate::sha256(&bytes)
+    }
+    fn cache(root: &Path) {
+        for p in [
+            "targets/tests",
+            "targets/runtime",
+            "targets/desktop",
+            "locks",
+        ] {
+            fs::create_dir_all(root.join(p)).unwrap();
+        }
+        fs::write(
+            root.join("cache.json"),
+            br#"{"schemaVersion":1,"kind":"winbridge_validation_compiler_cache"}"#,
+        )
+        .unwrap();
+    }
+    #[test]
+    fn compiler_mirror_reuses_unchanged_file_identity_and_replaces_without_mutating_hardlinks() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cache");
+        cache(&root);
+        let input = temp.path().join("input");
+        let hash = source(&input, "original");
+        let lease = RuntimeCompilerLease::acquire(&root).unwrap();
+        let first = lease.mirror(&input, &hash).unwrap();
+        assert_eq!(first.copied_files, 2);
+        let file = first.source.join("Cargo.toml");
+        let handle = fs::File::open(&file).unwrap();
+        let identity = winbridge_platform::file_identity(&handle).unwrap();
+        let modified = handle.metadata().unwrap().modified().unwrap();
+        drop(handle);
+        let second = lease.mirror(&input, &hash).unwrap();
+        assert_eq!(second.copied_files, 0);
+        assert_eq!(second.reused_files, 2);
+        let handle = fs::File::open(&file).unwrap();
+        assert_eq!(
+            winbridge_platform::file_identity(&handle).unwrap(),
+            identity
+        );
+        assert_eq!(handle.metadata().unwrap().modified().unwrap(), modified);
+        drop(handle);
+        drop(first);
+        drop(second);
+        let outside = temp.path().join("outside");
+        fs::hard_link(&file, &outside).unwrap();
+        let hash = source(&input, "changed");
+        assert!(lease.mirror(&input, &hash).is_err());
+        assert_eq!(fs::read(&outside).unwrap(), b"original");
+        assert_eq!(fs::read(&file).unwrap(), b"original");
+        fs::remove_file(&outside).unwrap();
+        lease.mirror(&input, &hash).unwrap();
+        assert_eq!(fs::read(file).unwrap(), b"changed");
+    }
+    #[test]
+    fn compiler_mirror_preserves_unknown_files_and_rejects_invalid_inputs_and_owners() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cache");
+        cache(&root);
+        let input = temp.path().join("input");
+        let hash = source(&input, "original");
+        let lease = RuntimeCompilerLease::acquire(&root).unwrap();
+        let first = lease.mirror(&input, &hash).unwrap();
+        let unknown = first.source.join("manual.json");
+        fs::write(&unknown, "preserve").unwrap();
+        assert!(lease.mirror(&input, &hash).unwrap_err().contains("Unknown"));
+        assert_eq!(fs::read(&unknown).unwrap(), b"preserve");
+        fs::remove_file(unknown).unwrap();
+        fs::write(input.join("Cargo.toml"), "tampered").unwrap();
+        assert!(lease.mirror(&input, &hash).is_err());
+        assert_eq!(
+            fs::read(first.source.join("Cargo.toml")).unwrap(),
+            b"original"
+        );
+        let hash = source(&input, "original");
+        fs::write(root.join("workspaces/runtime/workspace.json"),br#"{"schemaVersion":1,"kind":"winbridge_compiler_source_mirror","role":"runtime","managedFiles":["../outside"]}"#).unwrap();
+        assert!(lease.mirror(&input, &hash).is_err());
+    }
+    #[test]
+    fn compiler_layout_rejects_unknown_marker_and_missing_or_linked_targets() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path();
+        cache(root);
+        assert!(validation_compiler_cache(root).is_ok());
+        fs::write(
+            root.join("cache.json"),
+            br#"{"schemaVersion":2,"kind":"winbridge_validation_compiler_cache"}"#,
+        )
+        .unwrap();
+        assert!(validation_compiler_cache(root).is_err());
+        cache(root);
+        fs::remove_dir(root.join("targets/tests")).unwrap();
+        assert!(validation_compiler_cache(root).is_err());
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(root.join("targets/runtime"), root.join("targets/tests"))
+                .unwrap();
+            assert!(validation_compiler_cache(root).is_err());
+        }
+    }
+}

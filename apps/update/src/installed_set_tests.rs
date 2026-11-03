@@ -8,7 +8,7 @@ fn fixture() -> (tempfile::TempDir, InstalledSetManifest) {
         bytes.extend_from_slice(winbridge_protocol::ARTIFACT_QUERY_MARKER);
         bytes.extend_from_slice(name.as_bytes());
         fs::write(root.path().join(name), &bytes).unwrap();
-        let mut descriptor = winbridge_protocol::artifact_descriptor(role);
+        let mut descriptor = crate::artifact_descriptor(role);
         descriptor.build.source_dirty = false;
         descriptor.build.source_commit = Some("a".repeat(40));
         descriptor.build.source_manifest_sha256 = Some("b".repeat(64));

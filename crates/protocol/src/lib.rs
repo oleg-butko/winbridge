@@ -105,21 +105,28 @@ pub struct BuildIdentity {
     pub source_manifest_sha256: Option<String>,
     pub build_id: String,
 }
-pub fn build_identity() -> BuildIdentity {
-    let optional = |v: &str| {
-        if v.is_empty() {
-            None
-        } else {
-            Some(v.to_string())
-        }
-    };
-    BuildIdentity {
-        version: env!("CARGO_PKG_VERSION").into(),
-        source_commit: optional(env!("WINBRIDGE_SOURCE_COMMIT")),
-        source_dirty: env!("WINBRIDGE_SOURCE_DIRTY") == "true",
-        source_manifest_sha256: optional(env!("WINBRIDGE_SOURCE_MANIFEST_SHA256")),
-        build_id: env!("WINBRIDGE_BUILD_ID").into(),
+/// Set only by a trusted executable entry point, never by runtime configuration.
+/// Shared crates carry no source-revision-specific compiled data.
+static PROCESS_BUILD_IDENTITY: std::sync::OnceLock<BuildIdentity> = std::sync::OnceLock::new();
+pub fn install_build_identity(identity: BuildIdentity) -> Result<(), &'static str> {
+    let current = PROCESS_BUILD_IDENTITY.get_or_init(|| identity.clone());
+    if current == &identity {
+        Ok(())
+    } else {
+        Err("Process build identity already initialized differently")
     }
+}
+pub fn build_identity() -> BuildIdentity {
+    PROCESS_BUILD_IDENTITY
+        .get()
+        .cloned()
+        .unwrap_or_else(|| BuildIdentity {
+            version: env!("CARGO_PKG_VERSION").into(),
+            source_commit: None,
+            source_dirty: true,
+            source_manifest_sha256: None,
+            build_id: "unbound-library".into(),
+        })
 }
 
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]

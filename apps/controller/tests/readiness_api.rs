@@ -37,7 +37,7 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
     };
     let request = ControllerApiRequest {
         controller_contract_version: 1,
-        adapter: build_identity(),
+        adapter: winbridge_build_identity::build_identity(),
         adapter_kind: ControllerAdapter::Mcp,
         request: ControllerOperation::ContractReadiness {
             query: query.clone(),
@@ -55,8 +55,14 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
     let identity = view.identity.unwrap();
     assert_eq!(identity.context, worker.request_context().unwrap());
     assert_eq!(identity.contract_schema_sha256, fenced_rpc_schema_sha256());
-    assert_eq!(identity.route[1].build, build_identity());
-    assert_eq!(identity.provider, build_identity());
+    assert_eq!(
+        identity.route[1].build,
+        winbridge_build_identity::build_identity()
+    );
+    assert_eq!(
+        identity.provider,
+        winbridge_build_identity::build_identity()
+    );
     // Actual WS publisher -> disposable worker cache -> normal local IPC Info.
     let deadline = Instant::now() + Duration::from_secs(5);
     loop {
@@ -103,7 +109,7 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
     let descriptor: serde_json::Value = serde_json::from_slice(&descriptor.stdout).unwrap();
     assert_eq!(
         descriptor["build"],
-        serde_json::to_value(build_identity()).unwrap()
+        serde_json::to_value(winbridge_build_identity::build_identity()).unwrap()
     );
     let mut process = std::process::Command::new(executable)
         .args(["--config", config_path.to_str().unwrap(), "mcp"])
@@ -167,7 +173,11 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
         ..query.clone()
     };
     let view = controller
-        .observe_contract(&build_identity(), &ControllerAdapter::Mcp, unknown)
+        .observe_contract(
+            &winbridge_build_identity::build_identity(),
+            &ControllerAdapter::Mcp,
+            unknown,
+        )
         .await
         .unwrap();
     assert!(!view.readiness.supported && !view.readiness.enabled && view.identity.is_none());
@@ -182,7 +192,11 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
         tokio::time::sleep(Duration::from_millis(10)).await;
     }
     let offline = controller
-        .observe_contract(&build_identity(), &ControllerAdapter::Mcp, query)
+        .observe_contract(
+            &winbridge_build_identity::build_identity(),
+            &ControllerAdapter::Mcp,
+            query,
+        )
         .await
         .unwrap();
     assert!(!offline.readiness.enabled && offline.identity.is_none());
@@ -196,7 +210,9 @@ async fn actual_readiness_ipc_mcp_observe_new_metadata_without_enabling_missing_
         let artifact = fs::read(executable).unwrap();
         let proof = serde_json::json!({"schemaVersion":1,"profile":"controller-consumer-rpc2-v1","passed":true,"platform":"linux","build":build_identity(),"binarySha256":evidence_sha256(&artifact),"checks":["actual-cli-identity","actual-mcp-stdio","actual-ws-ipc-route","schema-policy-scope-preserved","unknown-contract-no-dispatch","disconnect-no-enable"]});
         let bytes = serde_json::to_vec_pretty(&proof).unwrap();
-        let id = evidence_sha256(&serde_json::to_vec(&build_identity()).unwrap());
+        let id = evidence_sha256(
+            &serde_json::to_vec(&winbridge_build_identity::build_identity()).unwrap(),
+        );
         fs::DirBuilder::new()
             .recursive(true)
             .mode(0o700)

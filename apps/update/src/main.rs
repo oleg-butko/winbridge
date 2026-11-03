@@ -86,7 +86,7 @@ fn run() -> Result<bool, String> {
     if args == ["--build-info"] {
         println!(
             "{}",
-            serde_json::to_string(&winbridge_protocol::build_identity())
+            serde_json::to_string(&winbridge_build_identity::build_identity())
                 .map_err(|e| e.to_string())?
         );
         return Ok(true);
@@ -99,7 +99,7 @@ fn run() -> Result<bool, String> {
         }
         println!(
             "{}",
-            serde_json::to_string(&winbridge_protocol::artifact_descriptor(
+            serde_json::to_string(&winbridge_build_identity::artifact_descriptor(
                 winbridge_protocol::ArtifactRole::Updater
             ))
             .map_err(|e| e.to_string())?
@@ -282,6 +282,7 @@ fn run() -> Result<bool, String> {
     }
 }
 fn main() -> ExitCode {
+    winbridge_build_identity::build_identity();
     match run() {
         Ok(true) => ExitCode::SUCCESS,
         Ok(false) => ExitCode::from(2),

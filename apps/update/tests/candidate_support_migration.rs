@@ -336,7 +336,7 @@ fn actual_fifteen_replacement_history_survives_sixteen_and_old_fifteen_refuses()
     assert_eq!(UpdateJournal::inspect(&source).unwrap(), before);
     assert_eq!(artifact::inspect_image(old_exe).unwrap(), r.image);
     assert_eq!(artifact::inspect_image(&manifest_file).unwrap(), r.manifest);
-    let proof = serde_json::json!({"schemaVersion":1,"kind":"candidate_support_schema_migration_proof","passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),
+    let proof = serde_json::json!({"schemaVersion":1,"kind":"candidate_support_schema_migration_proof","passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),
         "referenceProofSha256":r.proof_sha256,"referenceImage":r.image,"referenceManifest":r.manifest,"before":before,"after":after,"backupInfo":backup_info,
         "retainedReplacement":value,"rowsBefore":rows_before,"rowsAfter":rows_after,"backupRows":backup_rows,"supportRows":support_rows,"replacementView":view,
         "oldFifteenInitRefused":true,"oldFifteenStatusRefused":true,"sourceBytesUnchanged":true,"copyBytesUnchangedByOld":true,"supportAbsent":true,"newSupportAttemptDenied":true,"migrationBackupVerified":true,

@@ -41,7 +41,7 @@ pub(super) fn hold_before_receipt(
     if !input_path.try_exists().map_err(|e| e.to_string())? {
         return Ok(());
     }
-    if !cfg!(windows) || winbridge_protocol::build_identity().source_dirty {
+    if !cfg!(windows) || crate::build_identity().source_dirty {
         return Err("Replacement validation requires clean native Windows build".into());
     }
     saved.advance(after)?;
@@ -75,7 +75,7 @@ pub(super) fn hold_before_receipt(
     fence()?;
     let marker = serde_json::to_vec_pretty(&serde_json::json!({
         "schemaVersion":1,"kind":"runtime_replacement_before_receipt","processId":std::process::id(),
-        "build":winbridge_protocol::build_identity(),"inputSha256":pin.evidence.sha256,
+        "build":crate::build_identity(),"inputSha256":pin.evidence.sha256,
         "record":saved,"afterEffect":after
     })).map_err(|e|e.to_string())?;
     let mut file = fs::OpenOptions::new()

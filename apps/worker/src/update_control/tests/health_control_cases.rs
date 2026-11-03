@@ -480,7 +480,7 @@ fn health_actor_full_candidate_roundtrip() {
         std::env::var_os("WINBRIDGE_HEALTH_GATE_INPUT")
             .expect("Explicit bounded local native test input"),
     );
-    let build = build_identity();
+    let build = crate::build_identity();
     assert!(!build.source_dirty && build.source_manifest_sha256.is_some());
     let exe = std::env::current_exe().unwrap();
     let binaries = exe.parent().unwrap().parent().unwrap();

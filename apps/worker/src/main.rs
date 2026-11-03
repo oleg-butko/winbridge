@@ -4,6 +4,7 @@ use winbridge_protocol::{LocalRequest, LocalResponse};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    winbridge_build_identity::build_identity();
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -15,7 +16,7 @@ async fn main() -> ExitCode {
 async fn run() -> Result<(), String> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     if args == ["--version"] || args == ["-V"] {
-        let build = winbridge_protocol::build_identity();
+        let build = winbridge_build_identity::build_identity();
         println!(
             "WinBridge worker {} (source {}; dirty {}; build {})",
             env!("CARGO_PKG_VERSION"),
@@ -107,7 +108,7 @@ async fn run() -> Result<(), String> {
         }
         println!(
             "{}",
-            serde_json::to_string(&winbridge_protocol::artifact_descriptor(
+            serde_json::to_string(&winbridge_build_identity::artifact_descriptor(
                 winbridge_protocol::ArtifactRole::Worker
             ))
             .map_err(|e| e.to_string())?

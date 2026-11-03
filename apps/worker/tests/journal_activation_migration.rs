@@ -530,7 +530,7 @@ fn actual_sixteen_cli_history_migrates_to_seventeen_and_active_sixteen_stays_blo
         winbridge_platform::file_identity(&fixture_pin).unwrap(),
         copied_fixture_image.file_identity
     );
-    let proof = json!({"schemaVersion":1,"kind":"worker_journal_activation_migration_proof","platform":"windows","passed":true,"build":winbridge_protocol::build_identity(),
+    let proof = json!({"schemaVersion":1,"kind":"worker_journal_activation_migration_proof","platform":"windows","passed":true,"build":winbridge_build_identity::build_identity(),
         "referenceRun":r.reference_run,"referenceProofSha256":r.proof_sha256,"referenceReportSha256":r.report_sha256,"referenceImage":r.image,"referenceDescriptor":r.descriptor,
         "oldProcess":old_process,"copiedOldImage":copied_old_image,"copiedFixtureImage":copied_fixture_image,
         "task":completed["task"],"duplicateTaskId":duplicate["task"]["taskId"],"outputChunks":output["chunks"],

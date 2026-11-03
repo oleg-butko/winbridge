@@ -5,7 +5,7 @@ use winbridge_platform::{require_single_link, require_single_link_handle};
 fn handle_and_path_refuse_the_same_hardlinked_file() {
     println!(
         "FILE_LINKS_BUILD {}",
-        serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+        serde_json::to_string(&winbridge_build_identity::build_identity()).unwrap()
     );
     let temp = tempfile::tempdir().unwrap();
     let path = temp.path().join("original");

@@ -96,7 +96,7 @@ $oldPreviousUpdater=$env:WINBRIDGE_PREVIOUS_UPDATER10
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_HEALTH_GATE_INPUT;$oldProof=$env:WINBRIDGE_HEALTH_GATE_PROOF
 $oldConsoleEncoding=[Console]::OutputEncoding;$oldPipelineEncoding=$OutputEncoding
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP;$oldLocation=Get-Location
-$lease=$null;$activationReservation=$null
+$lease=$null;$compilerSourcePins=@();$activationReservation=$null
 try {
   if($env:OS -cne 'Windows_NT' -or $report.storage.availableBytesBefore -lt 6GB){throw 'Windows local disk with at least 6 GiB required; no cleanup'}
   [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -162,15 +162,16 @@ try {
   }
   Write-NewJson $inputPath @{schemaVersion=1;target=$pin;archive=[IO.Path]::GetFullPath($TargetArchivePath);powershell=$pwsh;validationCache=$cache;drainGate=[bool]$DrainGate}
   $report.target=$pin
-  $env:CARGO_TARGET_DIR=Join-Path $cache 'test-build-cache'
-  Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
-  if(-not (Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Retained native test cache required'}
-  foreach($p in @((Join-Path $cache 'winbridge/target'),(Join-Path $cache 'winbridge/apps/desktop/src-tauri/target'))){Assert-SessionDirectory $p;if(-not (Test-Path -LiteralPath $p -PathType Container)){throw 'Retained candidate compiler caches required'}}
-  $lock=Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock';Assert-SessionFile $lock
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $cache -Initialize
+  $env:CARGO_TARGET_DIR=$cacheLayout.testTarget
+  $report.compilerCacheLayout=$cacheLayout
+  $lock=$cacheLayout.testLock;Assert-SessionFile $lock
   $lease=[IO.File]::Open($lock,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $cacheLayout -Role tests -SourceDirectory $source -Lease $lease -PinnedFiles ([ref]$compilerSourcePins)
+  $buildSource=$report.compilerSourceMirror.source
   $env:CARGO_INCREMENTAL='0';$env:WINBRIDGE_HEALTH_GATE_INPUT=$inputPath;$env:WINBRIDGE_HEALTH_GATE_PROOF=Join-Path $ReportDirectory 'candidate-health-actor-proof.json'
   $env:TEMP=Join-Path (Split-Path $source -Parent) 'test-temp';$env:TMP=$env:TEMP;New-Item -ItemType Directory -Path $env:TEMP | Out-Null
-  Set-Location -LiteralPath $source
+  Set-Location -LiteralPath $buildSource
   $commands=@(
     @{name='health-rehearsal-entry';arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite','--test','update_rehearsal','--locked','--offline','--','--test-threads=1','--nocapture')},
     @{name='health-transition-fsm';arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','driver_transition_proof','--locked','--offline','--','--test-threads=1','--nocapture')},
@@ -580,6 +581,7 @@ try {
   }
   $report.storage.availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace
   if($activationReservation){Close-TestWorkerActivationRuntime $activationReservation}
+  foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if($lease){$lease.Dispose()}
   $env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$oldShutdownInput
   $env:WINBRIDGE_ACTIVATION_MIGRATION_INPUT=$oldActivationInput

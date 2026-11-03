@@ -1,7 +1,7 @@
 //! Synthetic histories validate metadata only; they never prove a real probe.
 use super::*;
 pub(crate) fn fixture() -> CandidateSupportRecord {
-    let mut descriptor = winbridge_protocol::artifact_descriptor(ArtifactRole::Updater);
+    let mut descriptor = crate::artifact_descriptor(ArtifactRole::Updater);
     descriptor.build.source_dirty = false;
     descriptor.build.source_commit = Some("a".repeat(40));
     descriptor.build.source_manifest_sha256 = Some("b".repeat(64));

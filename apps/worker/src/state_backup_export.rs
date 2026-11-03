@@ -65,9 +65,7 @@ pub fn export(input_path: &Path, expected_sha256: &str) -> Result<WorkerStateBac
         input_sha256: guard.input_sha256().into(),
         update_id: intent.update_id().into(),
         attempt_id: intent.attempt_id.clone(),
-        helper_descriptor: winbridge_protocol::artifact_descriptor(
-            winbridge_protocol::ArtifactRole::Worker,
-        ),
+        helper_descriptor: crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker),
         helper_process: guard.process().clone(),
         helper_image: intent
             .binding

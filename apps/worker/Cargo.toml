@@ -7,10 +7,15 @@ publish.workspace = true
 
 [features]
 # Isolated native Main validation only; never used by installation/build scripts.
-update-validation = ["winbridge-update/update-validation"]
-bundled-sqlite = ["rusqlite/bundled"]
+update-validation = ["winbridge-worker-runtime/update-validation", "winbridge-update/update-validation"]
+bundled-sqlite = ["winbridge-worker-runtime/bundled-sqlite", "rusqlite/bundled"]
+
+[lib]
+path = "src/facade.rs"
 
 [dependencies]
+winbridge-worker-runtime = { path = "../../crates/worker-runtime" }
+winbridge-build-identity.workspace = true
 winbridge-runner.workspace = true
 winbridge-workspace-sync.workspace = true
 winbridge-log-reader.workspace = true

@@ -1,0 +1,81 @@
+<# Build/test cache measurements only. No serve, installation, network or GUI. #>
+param(
+    [Parameter(Mandatory)][string]$SourceDirectory,
+    [Parameter(Mandatory)][string]$ReportDirectory,
+    [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
+    [switch]$Desktop
+)
+$ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+$PSNativeCommandUseErrorActionPreference=$false
+. (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
+. (Join-Path $PSScriptRoot 'lib/update-build-profile.ps1')
+foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath $path}
+if(Test-Path -LiteralPath $ReportDirectory){throw 'Fresh compiler experiment report directory required'}
+[void][IO.Directory]::CreateDirectory($ReportDirectory)
+$report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
+$leases=@();$pins=@();$location=Get-Location
+$oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
+function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
+    Write-Output ('Compiler experiment: '+$Name+' starting')
+    $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
+    $timer=[Diagnostics.Stopwatch]::StartNew()
+    & cargo.exe @CargoArguments 1> $stdout 2> $stderr
+    $code=$LASTEXITCODE;$timer.Stop();$rebuilt=@();$fresh=0
+    foreach($line in [IO.File]::ReadLines($stdout)) {
+        if(-not $line.StartsWith('{')){continue}
+        try{$value=$line|ConvertFrom-Json}catch{continue}
+        if($value.PSObject.Properties.Name -contains 'reason' -and $value.reason -ceq 'compiler-artifact'){
+            if($value.fresh){$fresh++}else{$rebuilt+=@{package=$value.package_id;target=$value.target.name;kind=$value.target.kind}}
+        }
+    }
+    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
+    if($code -ne 0){Get-Content -LiteralPath $stderr -Tail 35|Write-Output;Get-Content -LiteralPath $stdout -Tail 8|Write-Output;throw ('Compiler experiment failed: '+$Name)}
+    if($Name -ceq 'warm-workspace-build' -and $rebuilt.Count){throw 'Unchanged source unexpectedly rebuilt'}
+}
+try {
+    if($env:OS -cne 'Windows_NT' -or $report.storage.availableBytesBefore -lt 6GB){throw 'Windows and 6 GiB free required'}
+    $layout=Get-ValidationCompilerCacheLayout -Root $CacheRoot -Initialize
+    foreach($path in @($layout.testLock,$layout.candidateLock)){$leases+=,[IO.File]::Open($path,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)}
+    $report.cacheRoot=$layout.root
+    $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $layout -Role tests -SourceDirectory $SourceDirectory -Lease $leases[0] -PinnedFiles ([ref]$pins)
+    Set-Location -LiteralPath $report.compilerSourceMirror.source
+    $env:CARGO_INCREMENTAL='0';$env:CARGO_TARGET_DIR=$layout.testTarget
+    $build=@('build','--workspace','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--locked','--offline','--message-format=json')
+    Measure-Cargo 'initial-workspace-build' $build
+    Measure-Cargo 'warm-workspace-build' $build
+    Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
+    Measure-Cargo 'updater-unit-tests' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--message-format=json','--','--test-threads=1')
+    Measure-Cargo 'worker-test-link' @('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--lib','--no-run','--locked','--offline','--message-format=json')
+    $report.artifacts=@()
+    foreach($role in @('worker','updater')){
+        $name=if($role -ceq 'worker'){'winbridge-worker.exe'}else{'winbridge-update.exe'}
+        $image=Join-Path $layout.testTarget ('debug/'+$name)
+        $text=& $image --artifact-info;if($LASTEXITCODE -ne 0){throw 'Artifact query failed'}
+        $descriptor=($text -join "`n")|ConvertFrom-Json
+        $manifestHash=(Get-FileHash -LiteralPath (Join-Path $SourceDirectory 'winbridge-source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+        if($descriptor.role -cne $role -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Executable source identity differs'}
+        $report.artifacts+=@{image=$image;descriptor=$descriptor;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+    }
+    if($Desktop){
+        $arguments=@(Get-UpdateDesktopBuildArguments -TargetDirectory $layout.desktopTarget -NativeValidation)+@('--message-format=json')
+        Measure-Cargo 'desktop-build' $arguments
+        Measure-Cargo 'desktop-warm-build' $arguments
+        $image=Join-Path $layout.desktopTarget 'release/winbridge-desktop.exe'
+        $text=& $image --artifact-info;if($LASTEXITCODE -ne 0){throw 'Desktop artifact query failed'}
+        $descriptor=($text -join "`n")|ConvertFrom-Json
+        if($descriptor.role -cne 'desktop' -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Desktop source identity differs'}
+        $report.artifacts+=@{image=$image;descriptor=$descriptor;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+    }
+    $report.passed=$true
+} catch {$report.error=$_.Exception.Message;Write-Output $report.error}
+finally {
+    Set-Location -LiteralPath $location
+    foreach($pin in $pins){$pin.Dispose()};foreach($lease in $leases){$lease.Dispose()}
+    $env:CARGO_INCREMENTAL=$oldIncremental;$env:CARGO_TARGET_DIR=$oldTarget
+    $report.storage.availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'report.json'),($report|ConvertTo-Json -Depth 30),[Text.UTF8Encoding]::new($false))
+    $files=@(Get-ChildItem -LiteralPath $ReportDirectory -File|ForEach-Object {@{path=$_.Name;bytes=$_.Length;sha256=(Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}})
+    [IO.File]::WriteAllText((Join-Path $ReportDirectory 'report.ready.json'),(@{schemaVersion=1;files=$files}|ConvertTo-Json -Depth 6),[Text.UTF8Encoding]::new($false))
+}
+if(-not $report.passed){exit 1}

@@ -7,7 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 use winbridge_core::config::WorkerConfig;
-use winbridge_protocol::{artifact_descriptor, update::*, ArtifactRole, LoadedWorkerIdentity};
+use winbridge_protocol::{update::*, ArtifactRole, LoadedWorkerIdentity};
 use winbridge_update::{
     artifact::inspect_image,
     shutdown::{ShutdownBinding, ShutdownInspectionRequest, ShutdownIntent, ShutdownStatePins},
@@ -118,7 +118,7 @@ fn fixture(root: &Path) -> (std::sync::Arc<Worker>, PathBuf, ShutdownInspectionR
     let image = root.join("reader-worker.exe");
     fs::copy(env!("CARGO_BIN_EXE_winbridge-worker"), &image).unwrap();
     let helper = inspect_image(&image).unwrap();
-    let descriptor = artifact_descriptor(ArtifactRole::Worker);
+    let descriptor = winbridge_build_identity::artifact_descriptor(ArtifactRole::Worker);
     let process = winbridge_platform::infrastructure::stamp(std::process::id()).unwrap();
     let binding = SupervisorWorkerBinding {
         context: worker.request_context().unwrap(),

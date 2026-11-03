@@ -133,7 +133,7 @@ pub fn prepare_export(input_path: &Path, expected_sha256: &str) -> Result<StateB
         .map_err(error)?;
     let runtime_path = exe.parent().ok_or("Export executable parent missing")?;
     if artifact::inspect_image(&exe)? != intent.binding.shutdown.intent.binding.loaded_worker.image
-        || winbridge_protocol::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker)
+        || crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker)
             != intent
                 .binding
                 .shutdown

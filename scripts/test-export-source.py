@@ -130,6 +130,22 @@ class ExportSourceTests(unittest.TestCase):
             (other / 'source.rs').write_bytes(b'changed')
             self.assertTrue(export.capture_sources()[1])
 
+    def test_documentation_edits_and_commits_do_not_change_build_sources(self):
+        expected = export.capture_sources()
+        (self.root / 'docs').mkdir()
+        (self.root / 'docs/plan.md').write_text('instructions')
+        (self.root / 'README.MD').write_text('documentation')
+        self.assertEqual(export.capture_sources(), expected)
+        self.git('add', '.')
+        self.commit()
+        self.assertNotEqual(self.git('rev-parse', 'HEAD').decode().strip(), self.head)
+        self.assertEqual(export.capture_sources(), expected)
+        (self.root / 'docs/plan.md').write_text('changed without commit')
+        self.assertEqual(export.capture_sources(), expected)
+        # A real source edit is still captured and never attested as clean.
+        (self.root / self.name).write_bytes(b'changed code')
+        self.assertTrue(export.capture_sources()[1])
+
     def test_parent_checkout_identity_is_rejected(self):
         nested = self.root / 'generation'
         nested.mkdir()

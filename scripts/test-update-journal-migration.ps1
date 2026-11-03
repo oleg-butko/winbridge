@@ -58,10 +58,10 @@ try {
   $inputPath=Join-Path $work ($case.prefix+'-migration-input.json')
   Write-NewJson $inputPath @{root=(Join-Path $work ($case.prefix+'-migration-case'));reference=$reference;proof=(Join-Path $ReportDirectory $case.proof)}
   [IO.File]::Copy($ReferenceFile,(Join-Path $ReportDirectory 'reference.json'),$false)
-  $env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache'
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget
   Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not (Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Retained native cache required'}
-  $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $lease=[IO.File]::Open($cacheLayout.testLock,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';[Environment]::SetEnvironmentVariable($case.environment,$inputPath,[EnvironmentVariableTarget]::Process)
   $env:TEMP=Join-Path $work 'migration-temp';$env:TMP=$env:TEMP
   New-Item -ItemType Directory -Path $env:TEMP|Out-Null

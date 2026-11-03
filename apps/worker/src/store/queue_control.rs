@@ -62,7 +62,7 @@ fn observation(
     let blockers = queue_blockers(mode, policy, pending_roots, &projects);
     Ok(QueueControlObservation {
         schema_version: 1,
-        provider: build_identity(),
+        provider: crate::build_identity(),
         context,
         revision: revision.to_string(),
         mode,

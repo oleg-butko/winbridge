@@ -946,6 +946,16 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "712e227841d057c1ee1cd2fb22fa7e5a5461ae8e48fa2ca79ec42cfc1931183f"
 
 [[package]]
+name = "winbridge-build-identity"
+version = "0.2.0"
+dependencies = [
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "winbridge-protocol",
+]
+
+[[package]]
 name = "winbridge-controller"
 version = "0.2.0"
 dependencies = [
@@ -957,6 +967,29 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "winbridge-build-identity",
+ "winbridge-controller-runtime",
+ "winbridge-core",
+ "winbridge-platform",
+ "winbridge-protocol",
+ "winbridge-transport",
+ "winbridge-worker",
+ "winbridge-workspace-sync",
+]
+
+[[package]]
+name = "winbridge-controller-runtime"
+version = "0.2.0"
+dependencies = [
+ "fs2",
+ "libc",
+ "schemars",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "winbridge-build-identity",
  "winbridge-core",
  "winbridge-platform",
  "winbridge-protocol",
@@ -996,6 +1029,7 @@ dependencies = [
  "serde_json",
  "sha2",
  "tempfile",
+ "winbridge-build-identity",
  "winbridge-protocol",
  "windows-sys",
 ]
@@ -1053,6 +1087,33 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "winbridge-build-identity",
+ "winbridge-core",
+ "winbridge-platform",
+ "winbridge-protocol",
+ "winbridge-transport",
+ "winbridge-update-runtime",
+ "winbridge-worker",
+ "winbridge-workspace-sync",
+ "windows-sys",
+ "zip",
+]
+
+[[package]]
+name = "winbridge-update-runtime"
+version = "0.2.0"
+dependencies = [
+ "flate2",
+ "fs2",
+ "memchr",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "winbridge-build-identity",
  "winbridge-core",
  "winbridge-platform",
  "winbridge-protocol",
@@ -1076,6 +1137,7 @@ dependencies = [
  "tempfile",
  "tokio",
  "uuid",
+ "winbridge-build-identity",
  "winbridge-core",
  "winbridge-log-reader",
  "winbridge-platform",
@@ -1083,6 +1145,32 @@ dependencies = [
  "winbridge-runner",
  "winbridge-transport",
  "winbridge-update",
+ "winbridge-worker-runtime",
+ "winbridge-workspace-sync",
+ "zip",
+]
+
+[[package]]
+name = "winbridge-worker-runtime"
+version = "0.2.0"
+dependencies = [
+ "fs2",
+ "memchr",
+ "rusqlite",
+ "serde",
+ "serde_json",
+ "sha2",
+ "tempfile",
+ "tokio",
+ "uuid",
+ "winbridge-build-identity",
+ "winbridge-core",
+ "winbridge-log-reader",
+ "winbridge-platform",
+ "winbridge-protocol",
+ "winbridge-runner",
+ "winbridge-transport",
+ "winbridge-update-runtime",
  "winbridge-workspace-sync",
  "zip",
 ]

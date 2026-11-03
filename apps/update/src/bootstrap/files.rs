@@ -611,7 +611,7 @@ mod native {
         let expected = UpdateInstallationPin {
             installation_id: info.installation_id,
             scope_sha256: info.scope_sha256,
-            worker_build_id: winbridge_protocol::build_identity().build_id,
+            worker_build_id: crate::build_identity().build_id,
             worker_config_sha256: crate::sha256(b"{}"),
             baseline_manifest_sha256: crate::sha256(&baseline),
         };
@@ -630,7 +630,7 @@ mod native {
                 journal_incarnation: uuid::Uuid::new_v4().to_string(),
             },
             generation: generation.clone(),
-            build: winbridge_protocol::build_identity(),
+            build: crate::build_identity(),
             config_sha256: expected.worker_config_sha256,
             endpoint: ipc::endpoint(root.path(), &generation).unwrap(),
         };
@@ -681,7 +681,7 @@ mod native {
         fs::write(&config, b"write after retiring pins").unwrap();
         fs::rename(&replacement, &config).unwrap();
         assert_eq!(fs::read(&config).unwrap(), config_bytes);
-        let report = serde_json::json!({"schemaVersion":1,"kind":"bootstrap_files_native_proof","platform":"windows","passed":true,"build":winbridge_protocol::build_identity(),"queriedBuild":queried_build,"source":input.source,"scope":"fresh helper files and Windows sharing; synthetic worker state, no coordinator","syntheticWorkerState":true,"freshImageSha256":fresh_sha,"stagedImageSha256":crate::sha256(&fs::read(staged).unwrap()),"oldInstalledImageUnchanged":true,"imageWriteBlocked":true,"configWriteBlocked":true,"workerConfigWriteBlocked":true,"configReplaceBlocked":true,"outputWriteAllowed":true,"outputReplaceBlocked":true,"pinsRetiredWriteAndReplace":true,"rootUnchanged":true,"noSupervisorIntent":true,"noBootstrapReservation":true,"coordinatorCreated":false,"runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkUsed":false});
+        let report = serde_json::json!({"schemaVersion":1,"kind":"bootstrap_files_native_proof","platform":"windows","passed":true,"build":crate::build_identity(),"queriedBuild":queried_build,"source":input.source,"scope":"fresh helper files and Windows sharing; synthetic worker state, no coordinator","syntheticWorkerState":true,"freshImageSha256":fresh_sha,"stagedImageSha256":crate::sha256(&fs::read(staged).unwrap()),"oldInstalledImageUnchanged":true,"imageWriteBlocked":true,"configWriteBlocked":true,"workerConfigWriteBlocked":true,"configReplaceBlocked":true,"outputWriteAllowed":true,"outputReplaceBlocked":true,"pinsRetiredWriteAndReplace":true,"rootUnchanged":true,"noSupervisorIntent":true,"noBootstrapReservation":true,"coordinatorCreated":false,"runtimeApplied":false,"installedRuntimeApplied":false,"windowsOpened":false,"networkUsed":false});
         let mut report = report;
         report["pinValidationSamples"] = serde_json::json!(validation_samples);
         let mut file = OpenOptions::new()

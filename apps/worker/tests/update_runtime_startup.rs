@@ -80,7 +80,7 @@ impl Fixture {
                 fs::write(&path, winbridge_protocol::ARTIFACT_QUERY_MARKER).unwrap();
             }
             let bytes = fs::read(&path).unwrap();
-            let mut descriptor = winbridge_protocol::artifact_descriptor(role);
+            let mut descriptor = winbridge_build_identity::artifact_descriptor(role);
             // Deliberately different from the compiled worker. This must never
             // authenticate a process, even with correct file hashes/markers.
             descriptor.build.source_dirty = false;

@@ -31,7 +31,7 @@ if($BootstrapSql){$spikeReport.kind='bootstrap_sql_timing_native_gate'}
 if($StartupGuards){$spikeReport.kind='startup_file_guards_native_gate'}
 if($KeeperLaunchPrimitives){$spikeReport.kind='keeper_launch_primitives_native_gate'}
 if($KeeperExit){$spikeReport.kind='keeper_exit_native_gate'}
-$lease=$null;$location=Get-Location
+$lease=$null;$compilerSourcePins=@();$location=Get-Location
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_LIFETIME_SPIKE_INPUT
 $oldProbeProof=$env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF;$oldFilesInput=$env:WINBRIDGE_BOOTSTRAP_FILES_INPUT;$oldExitInput=$env:WINBRIDGE_KEEPER_EXIT_NATIVE_INPUT
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP
@@ -52,13 +52,14 @@ try {
   New-Item -ItemType Directory -Path $casesRoot|Out-Null
   $inputPath=Join-Path $work 'lifetime-input.json';Write-NewJson $inputPath @{schemaVersion=1;root=$casesRoot}
   $env:WINBRIDGE_LIFETIME_SPIKE_INPUT=$inputPath
-  $env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache';Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget;Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not(Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Explicit retained build cache required'}
-  $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $lease=[IO.File]::Open($cacheLayout.testLock,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';$env:TEMP=Join-Path $work 'lifetime-temp';$env:TMP=$env:TEMP
   New-Item -ItemType Directory -Path $env:TEMP|Out-Null
   [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false);$OutputEncoding=[Text.UTF8Encoding]::new($false)
-  Set-Location -LiteralPath $source
+  $spikeReport.compilerSourceMirror=Sync-ValidationBuildSource -Layout $cacheLayout -Role tests -SourceDirectory $source -Lease $lease -PinnedFiles ([ref]$compilerSourcePins)
+  Set-Location -LiteralPath $spikeReport.compilerSourceMirror.source
   $spikeCases=@(
     @{name='two-generation';test='resident_keeper_launches_next_updater_outside_old_worker_job_without_breakaway'},
     @{name='keeper-loss';test='keeper_process_loss_kills_waiting_worker_without_recovery_or_limit_changes'}
@@ -121,6 +122,7 @@ try {
 } catch {$spikeReport.error=$_.Exception.Message}
 finally {
   Set-Location -LiteralPath $location
+  foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if($lease){$lease.Dispose()}
   $env:CARGO_TARGET_DIR=$oldTarget;$env:CARGO_INCREMENTAL=$oldIncremental;$env:WINBRIDGE_LIFETIME_SPIKE_INPUT=$oldInput
   $env:TEMP=$oldTemp;$env:TMP=$oldTmp;$env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF=$oldProbeProof;$env:WINBRIDGE_BOOTSTRAP_FILES_INPUT=$oldFilesInput;$env:WINBRIDGE_KEEPER_EXIT_NATIVE_INPUT=$oldExitInput

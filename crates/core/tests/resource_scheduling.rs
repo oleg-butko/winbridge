@@ -17,7 +17,7 @@ fn unrelated_bindings_do_not_invalidate_another_projects_evidence() {
     let mut config:WorkerConfig=serde_json::from_value(serde_json::json!({"schemaVersion":1,"instanceId":"test","nodeId":"worker","stateDirectory":dir.path().join("state"),"worker":{"keepRunningOnUiExit":true},"projects":projects,"resourceScheduling":policy()})).unwrap();
     config.validate().unwrap();
     let fingerprint = |c: &WorkerConfig| {
-        project_policy_catalog(c, build_identity())
+        project_policy_catalog(c, winbridge_protocol::build_identity())
             .unwrap()
             .projects
             .into_iter()

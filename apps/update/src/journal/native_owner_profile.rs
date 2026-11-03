@@ -101,7 +101,7 @@ fn existing_owner_comparison_preserves_history_on_disposable_backups() {
     );
     let proof = serde_json::json!({
         "schemaVersion":1,"kind":"disposable_journal_owner_profile","passed":true,
-        "build":winbridge_protocol::build_identity(),"databaseSha256":input.database_sha256,
+        "build":crate::build_identity(),"databaseSha256":input.database_sha256,
         "updateId":input.update_id,"launchId":input.launch_id,
         "previousUpdateId":input.previous_update_id,"installation":before.0,"samples":samples,
         "originalWriterOpened":false,"originalOwnerCreated":false,"disposableCopiesOnly":true,

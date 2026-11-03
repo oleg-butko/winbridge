@@ -415,7 +415,7 @@ impl Store {
         owners.truncate(256);
         Ok(ResourceSchedulingObservation {
             schema_version: 1,
-            provider: build_identity(),
+            provider: crate::build_identity(),
             context,
             policy_generation: epoch.to_string(),
             enabled: policy.is_some(),

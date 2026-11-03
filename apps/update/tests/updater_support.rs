@@ -91,7 +91,7 @@ fn support_marker_absence_or_mismatched_identity_never_launches_a_probe() {
     )
     .unwrap();
     let evidence = artifact::inspect_image(&image).unwrap();
-    let descriptor = winbridge_protocol::artifact_descriptor(ArtifactRole::Updater);
+    let descriptor = winbridge_build_identity::artifact_descriptor(ArtifactRole::Updater);
     assert!(updater_support::inspect(&evidence, &descriptor)
         .unwrap()
         .is_none());
@@ -105,7 +105,7 @@ fn support_marker_absence_or_mismatched_identity_never_launches_a_probe() {
     assert!(updater_support::inspect(&bad, &descriptor)
         .unwrap_err()
         .contains("no process started"));
-    let wrong_role = winbridge_protocol::artifact_descriptor(ArtifactRole::Worker);
+    let wrong_role = winbridge_build_identity::artifact_descriptor(ArtifactRole::Worker);
     assert!(updater_support::inspect(&bad, &wrong_role)
         .unwrap_err()
         .contains("pinned updater role"));

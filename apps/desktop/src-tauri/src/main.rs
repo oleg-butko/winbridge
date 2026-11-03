@@ -81,7 +81,7 @@ fn main_only(window: &tauri::WebviewWindow) -> Result<(), String> {
 
 #[tauri::command]
 fn desktop_build() -> winbridge_protocol::BuildIdentity {
-    winbridge_protocol::build_identity()
+    winbridge_build_identity::build_identity()
 }
 
 async fn draft_operation<T: Send + 'static>(
@@ -271,7 +271,7 @@ fn main() {
             eprintln!("Unsupported artifact query arguments; desktop UI was not started");
             std::process::exit(1);
         }
-        match serde_json::to_string(&winbridge_protocol::artifact_descriptor(
+        match serde_json::to_string(&winbridge_build_identity::artifact_descriptor(
             winbridge_protocol::ArtifactRole::Desktop,
         )) {
             Ok(json) => println!("{json}"),
@@ -314,7 +314,7 @@ fn main() {
     );
     context.config_mut().identifier = format!("local.winbridge.desktop.{}", &identity[..16]);
     let diagnostics = diagnostics::Diagnostics::new(&directory);
-    diagnostics.record("native.start",serde_json::json!({"build":winbridge_protocol::build_identity(),"endpointReady":endpoint.is_ok(),"stateReady":drafts.is_ok()}));
+    diagnostics.record("native.start",serde_json::json!({"build":winbridge_build_identity::build_identity(),"endpointReady":endpoint.is_ok(),"stateReady":drafts.is_ok()}));
     if let Ok(log) = &diagnostics.log {
         let log = log.clone();
         let previous = std::panic::take_hook();

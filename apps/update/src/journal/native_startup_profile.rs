@@ -118,7 +118,7 @@ fn historical_journal_reads_keep_validation_without_owner_or_effects() {
     }
     let proof = serde_json::json!({
         "schemaVersion":1,"kind":"historical_journal_read_profile","passed":true,
-        "build":winbridge_protocol::build_identity(),"databaseSha256":input.database_sha256,
+        "build":crate::build_identity(),"databaseSha256":input.database_sha256,
         "updateId":input.update_id,"launchId":input.launch_id,
         "previousUpdateId":input.previous_update_id,"samples":samples,
         "snapshot":reference,"writerOpened":false,"ownerCreated":false,

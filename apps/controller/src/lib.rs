@@ -1,4 +1,4 @@
-//! Debian dispatch only. Windows owns acceptance, execution and the durable journal.
+// Debian dispatch only. Windows owns acceptance, execution and the durable journal.
 use std::{
     net::SocketAddr,
     sync::{Arc, Mutex},
@@ -506,4 +506,23 @@ mod multi_controller_tests;
 #[cfg(not(unix))]
 pub async fn serve(_controller: Arc<Controller>) -> Result<()> {
     Err("Controller listener runs in Debian; use winbridge-worker on Windows".into())
+}
+
+/// Runtime identity is supplied by the owning executable. Unit harnesses bind
+/// their own compiled test identity; production libraries contain no snapshot metadata.
+pub fn build_identity() -> winbridge_protocol::BuildIdentity {
+    #[cfg(test)]
+    {
+        winbridge_build_identity::build_identity()
+    }
+    #[cfg(not(test))]
+    {
+        winbridge_protocol::build_identity()
+    }
+}
+pub fn artifact_descriptor(
+    role: winbridge_protocol::ArtifactRole,
+) -> winbridge_protocol::ArtifactDescriptor {
+    build_identity();
+    winbridge_protocol::artifact_descriptor(role)
 }

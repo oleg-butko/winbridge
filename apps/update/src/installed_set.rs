@@ -277,7 +277,7 @@ impl PinnedInstalledSet {
             .canonicalize()
             .map_err(err)?;
         let expected = PathBuf::from(&self.observation.images[0].path);
-        let descriptor = winbridge_protocol::artifact_descriptor(ArtifactRole::Worker);
+        let descriptor = crate::artifact_descriptor(ArtifactRole::Worker);
         let same_path = if cfg!(windows) {
             exe.to_str()
                 .zip(expected.to_str())

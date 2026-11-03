@@ -30,7 +30,7 @@ impl Fixture {
             .open(runtime.join(".winbridge-test-runtime.lock"))
             .unwrap();
         fs2::FileExt::lock_exclusive(&lease).unwrap();
-        let mut build = winbridge_protocol::build_identity();
+        let mut build = crate::build_identity();
         build.source_dirty = false;
         build.source_commit = Some("a".repeat(40));
         build.source_manifest_sha256 = Some("b".repeat(64));
@@ -61,7 +61,7 @@ impl Fixture {
 fn legacy_fixture_retains_the_original_layout_without_a_marker_or_lease() {
     println!(
         "FIXTURE_LAYOUT_BUILD {}",
-        serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+        serde_json::to_string(&crate::build_identity()).unwrap()
     );
     let f = Fixture::new();
     std::fs::create_dir(f.root.join("runtime")).unwrap();

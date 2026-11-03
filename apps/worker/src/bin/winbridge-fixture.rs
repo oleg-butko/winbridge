@@ -7,6 +7,7 @@ use std::{
     time::{Duration, Instant},
 };
 fn main() -> ExitCode {
+    winbridge_build_identity::build_identity();
     let args: Vec<String> = std::env::args().skip(1).collect();
     // Candidate identity inspection must not create runs.log or execute a fixture.
     if args
@@ -20,14 +21,14 @@ fn main() -> ExitCode {
     if args == ["--build-info"] {
         println!(
             "{}",
-            serde_json::to_string(&winbridge_protocol::build_identity()).unwrap()
+            serde_json::to_string(&winbridge_build_identity::build_identity()).unwrap()
         );
         return ExitCode::SUCCESS;
     }
     if args == ["--artifact-info"] {
         println!(
             "{}",
-            serde_json::to_string(&winbridge_protocol::artifact_descriptor(
+            serde_json::to_string(&winbridge_build_identity::artifact_descriptor(
                 winbridge_protocol::ArtifactRole::Fixture
             ))
             .unwrap()

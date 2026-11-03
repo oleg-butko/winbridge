@@ -3,7 +3,7 @@
 use crate::{store::Store, Result};
 use std::path::Path;
 use winbridge_core::config::WorkerConfig;
-use winbridge_protocol::{artifact_descriptor, update::*, ArtifactRole};
+use winbridge_protocol::{update::*, ArtifactRole};
 use winbridge_update::{
     artifact::inspect_image,
     shutdown::{ShutdownInspectionRequest, ShutdownStateObservation},
@@ -35,7 +35,7 @@ pub fn inspect(input_path: &Path, expected_sha256: &str) -> Result<WorkerShutdow
         );
     }
     let helper = std::env::current_exe().map_err(|e| e.to_string())?;
-    let descriptor = artifact_descriptor(ArtifactRole::Worker);
+    let descriptor = crate::artifact_descriptor(ArtifactRole::Worker);
     if descriptor != request.intent.binding.loaded_worker.descriptor
         || inspect_image(&helper)? != request.helper_image
     {

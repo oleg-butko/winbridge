@@ -1,5 +1,19 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: build identity/cache refactor prepared; native build pending.**
+Documentation is excluded from executable snapshots and code identity. Compiled
+metadata moved from protocol into an executable dependency; reusable worker,
+updater and controller runtimes have no metadata dependency. Original package
+names, binary names and --lib test entry points remain. New compiler-only
+`K:\_proj-26\winbridge\cache\validation-v1` separates tests/runtime/desktop
+outputs, locks and content-preserving source mirrors. Source verification,
+original cache leases, input pins and updater deadlines remain enforced.
+Linux workspace suite passed1108 tests/17 ignored before the final cache additions;
+all-target check and Linux Clippy passed. Native filesystem/cache probes passed
+05bc5d3f and3e39165b; final native build/measurement pending. Installed source48
+worker/controller unchanged. See [plan](plans/run-speed/build-identity-and-cache-layout.md).
+
+
 
 **2026-11-03/.204: startup guard fix validated on Windows; full retry pending.**
 Code09f355d: original Active seal + exact Released lease/current context/authority/

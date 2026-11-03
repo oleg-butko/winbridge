@@ -43,7 +43,7 @@ try {
     Assert-SessionFile $reference.manifest.path
     if((Get-FileHash -LiteralPath $reference.manifest.path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $reference.manifest.sha256){throw 'Retained actual15 manifest changed'}
   }
-  $env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache'
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget
   Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not (Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Existing native cache required'}
   $lock=Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock';Assert-SessionFile $lock

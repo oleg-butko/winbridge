@@ -34,13 +34,28 @@ def verify(second, target, reservation, files):
          'Helper compiler command binding differs')
     args = command['arguments']
     work = p.f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'/'tmp-fresh-helper'
-    need(p.f.windows_path(command['workingDirectory']) == work/'source'
-         and p.f.windows_path(command['executable']).name.lower() == 'cargo.exe'
+    target_path=p.f.windows_path(args[-1])
+    source_path=p.f.windows_path(command['workingDirectory'])
+    mirror=report.get('compilerSourceMirror')
+    if mirror is not None and source_path != work/'source':
+        cache=p.f.windows_path(report['compilerCacheDirectory'])
+        need(cache.is_relative_to(p.f.windows_path(r'K:\_proj-26\winbridge\cache'))
+             and target_path == cache/'targets'/'runtime'
+             and source_path == cache/'workspaces'/'runtime'/'source'
+             and p.f.windows_path(mirror['source']) == source_path
+             and mirror['sourceManifestSha256'] == target['manifestSha256']
+             and mirror['sourceVerifiedBefore'] is True and mirror['sourceVerifiedAfter'] is True
+             and type(mirror['copiedFiles']) is int and mirror['copiedFiles'] >= 0
+             and type(mirror['reusedFiles']) is int and mirror['reusedFiles'] >= 0,
+             'Compiler mirror escaped its source/lease/cache role')
+    else:
+        need(source_path == work/'source' and target_path.parts[-2:] == ('winbridge','target'),
+             'Legacy helper escaped staged C')
+    need(p.f.windows_path(command['executable']).name.lower() == 'cargo.exe'
          and type(command['timeoutMs']) is int and command['timeoutMs'] == 900000
          and args[:-1] == ['build','-p','winbridge-update','--bin','winbridge-update',
-                           '--features','bundled-sqlite,update-validation','--locked','--offline','--target-dir']
-         and p.f.windows_path(args[-1]).parts[-2:] == ('winbridge','target'),
-         'Fresh helper escaped staged C/bounded offline cache build')
+                           '--features','bundled-sqlite,update-validation','--locked','--offline','--target-dir'],
+         'Fresh helper escaped bounded offline build')
     identity = spawned['identity']
     need(same(identity, exited['identity']) and identity['jobName'] == started['jobName']
          and identity['jobName'].startswith('WinBridge-main33-helper-build-')

@@ -70,8 +70,8 @@ try{
   $inputPath=Join-Path $work 'journal-startup-profile-input.json'
   $proofName=if($OwnerClaimComparison){'journal-owner-proof.json'}else{'journal-startup-proof.json'}
   Write-NewJson $inputPath @{schemaVersion=1;directory=$copy;databaseSha256=$db.sha256;updateId=$UpdateId;launchId=$LaunchId;previousUpdateId=$previous;proof=(Join-Path $ReportDirectory $proofName)}
-  $env:WINBRIDGE_JOURNAL_STARTUP_PROFILE=$inputPath;$env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache';Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
-  $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $env:WINBRIDGE_JOURNAL_STARTUP_PROFILE=$inputPath;$cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget;Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
+  $lease=[IO.File]::Open($cacheLayout.testLock,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';$env:TEMP=Join-Path $work 'journal-profile-temp';$env:TMP=$env:TEMP;New-Item -ItemType Directory -Path $env:TEMP|Out-Null
   Set-Location -LiteralPath $source
   $testName=if($OwnerClaimComparison){'journal::native_owner_profile::existing_owner_comparison_preserves_history_on_disposable_backups'}else{'journal::native_startup_profile::historical_journal_reads_keep_validation_without_owner_or_effects'}

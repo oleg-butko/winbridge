@@ -8,7 +8,7 @@ pub(super) fn write_known_fixture(runtime: &Path, config: &Path) {
         std::env::current_exe().unwrap().canonicalize().unwrap(),
         runtime.join("winbridge-worker.exe").canonicalize().unwrap()
     );
-    let build = build_identity();
+    let build = crate::build_identity();
     assert!(
         !build.source_dirty && build.source_manifest_sha256.is_some(),
         "Explicit clean exported native source required"
@@ -35,7 +35,7 @@ pub(super) fn write_known_fixture(runtime: &Path, config: &Path) {
             name: name.into(),
             bytes: bytes.len() as u64,
             sha256: winbridge_update::sha256(&bytes),
-            descriptor: artifact_descriptor(role),
+            descriptor: crate::artifact_descriptor(role),
         });
     }
     let manifest = InstalledSetManifest {
@@ -120,7 +120,7 @@ async fn runtime_identity_process_helper() {
     );
     assert_eq!(identity.process, reg.binding.process);
     assert_eq!(identity.process.process_id, std::process::id());
-    assert_eq!(identity.descriptor.build, build_identity());
+    assert_eq!(identity.descriptor.build, crate::build_identity());
     assert_eq!(
         identity.image,
         winbridge_update::artifact::inspect_image(&std::env::current_exe().unwrap()).unwrap()
@@ -477,7 +477,7 @@ async fn runtime_identity_process_helper() {
 #[ignore = "Explicit clean Windows runtime identity gate; no installed runtime changes"]
 fn runtime_identity_roundtrip_from_pinned_process() {
     use std::io::Read;
-    let build = build_identity();
+    let build = crate::build_identity();
     assert!(!build.source_dirty && build.source_manifest_sha256.is_some());
     let exe = std::env::current_exe().unwrap();
     let binaries = exe.parent().unwrap().parent().unwrap();

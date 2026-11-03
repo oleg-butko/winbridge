@@ -101,7 +101,7 @@ fn capture(record: &ActivationRecord) -> Result<Option<ValidationInput>> {
     let root = input_path
         .parent()
         .ok_or("Activation validation root missing")?;
-    if !cfg!(windows) || winbridge_protocol::build_identity().source_dirty {
+    if !cfg!(windows) || crate::build_identity().source_dirty {
         return Err("Activation validation requires a clean native Windows build".into());
     }
     let pin = crate::artifact::pin(&input_path)?;
@@ -180,7 +180,7 @@ pub(super) fn hold(
     let record_sha = record_sha(record)?;
     fence()?;
     let marker = serde_json::json!({"schemaVersion":1,"kind":"activation_process_before_effect","phase":phase,"processId":std::process::id(),
-        "build":winbridge_protocol::build_identity(),"input":input,"inputEncoded":String::from_utf8(raw).map_err(|_|"Validation input UTF-8 rejected")?,
+        "build":crate::build_identity(),"input":input,"inputEncoded":String::from_utf8(raw).map_err(|_|"Validation input UTF-8 rejected")?,
         "inputSha256":pin.evidence.sha256,"record":record,"recordSha256":record_sha});
     write_marker(&root, &format!("activation-process-{phase}.json"), &marker)?;
     let release_path = root.join(format!("activation-process-{phase}-release.json"));
@@ -281,7 +281,7 @@ pub(super) fn state_boundary(
     let observed_at_ms = crate::journal::now_ms().map_err(|e| e.to_string())?;
     let handoff = crate::activation::channel::state_handoff(record)?;
     let marker = serde_json::json!({"schemaVersion":1,"kind":"activation_state_lock_boundary",
-        "phase":boundary.phase(),"processId":std::process::id(),"build":winbridge_protocol::build_identity(),
+        "phase":boundary.phase(),"processId":std::process::id(),"build":crate::build_identity(),
         "input":input,"inputEncoded":String::from_utf8(raw).map_err(|_|"Validation input UTF-8 rejected")?,
         "inputSha256":pin.evidence.sha256,"record":record,"recordSha256":record_sha(record)?,
         "observedState":state,"lockAvailable":boundary.lock_available(),"observedAtMs":observed_at_ms,
@@ -320,7 +320,7 @@ pub(super) fn writer_before_send(
         &command.binding.expected_authority,
     )?;
     let marker = serde_json::json!({"schemaVersion":1,"kind":"activation_writer_before_send",
-        "processId":std::process::id(),"build":winbridge_protocol::build_identity(),
+        "processId":std::process::id(),"build":crate::build_identity(),
         "input":input,"inputEncoded":String::from_utf8(raw).map_err(|_|"Validation input UTF-8 rejected")?,
         "inputSha256":pin.evidence.sha256,"record":record,"recordSha256":record_sha(record)?,
         "commandId":command.command_id,"commandSha256":crate::activation::writer::command_sha256(command)?,

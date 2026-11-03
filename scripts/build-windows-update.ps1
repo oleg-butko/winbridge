@@ -21,6 +21,7 @@ if ($env:OS -ne 'Windows_NT') { throw 'Native Windows candidate build requires W
 if ($ValidationWorkerBootstrap -and -not $ValidationCacheDirectory) { throw 'Bootstrap fixture feature requires explicit native validation cache' }
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'lib/update-stage.ps1')
+. (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 if (-not $SourceDirectory) { $SourceDirectory = Join-Path $PSScriptRoot '..' }
 $source = [IO.Path]::GetFullPath($SourceDirectory).TrimEnd('\')
 $stage = [IO.Path]::GetFullPath($StagingDirectory).TrimEnd('\')
@@ -40,11 +41,13 @@ $stageDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($stage))
 $workspaceTarget = Join-Path $source 'target'
 $desktopTarget = Join-Path $source 'apps/desktop/src-tauri/target'
 $validationCacheLease = $null
+$compilerSourcePins=@()
 if ($ValidationCacheDirectory) {
   $ValidationCacheDirectory = [IO.Path]::GetFullPath($ValidationCacheDirectory)
   Assert-SessionDirectory $ValidationCacheDirectory
-  $workspaceTarget = Join-Path $ValidationCacheDirectory 'winbridge/target'
-  $desktopTarget = Join-Path $ValidationCacheDirectory 'winbridge/apps/desktop/src-tauri/target'
+  $cacheLayout = Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize
+  $workspaceTarget = $cacheLayout.workspaceTarget
+  $desktopTarget = $cacheLayout.desktopTarget
   foreach ($cachePath in @($workspaceTarget,$desktopTarget)) {
     Assert-SessionDirectory $cachePath
     if (-not (Test-Path -LiteralPath $cachePath -PathType Container) -or [IO.DriveInfo]::new([IO.Path]::GetPathRoot($cachePath)).DriveType -ne [IO.DriveType]::Fixed) { throw 'Validation reuse requires existing local compiler caches' }
@@ -64,7 +67,7 @@ try {
     $cacheDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($ValidationCacheDirectory))
     $report.storage.validationCacheAvailableBytesBefore = $cacheDrive.AvailableFreeSpace
     if ($cacheDrive.AvailableFreeSpace -lt 6GB) { throw 'Less than 6 GiB free in validation compiler cache; no build started' }
-    $leasePath = Join-Path $ValidationCacheDirectory 'update-candidate-cache.lock'
+    $leasePath = $cacheLayout.candidateLock
     Assert-SessionFile $leasePath
     $validationCacheLease = [IO.File]::Open($leasePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
     $report.validationCacheDirectory = $ValidationCacheDirectory
@@ -75,6 +78,17 @@ try {
   $verified = ($verifiedText -join "`n") | ConvertFrom-Json
   if ($verified.kind -ne 'source_verified' -or $verified.manifestSha256 -cne $ManifestSha256) { throw 'Unexpected source verification response' }
   $report.source = $verified
+  $buildSource=$source
+  # npm writes node_modules/build outputs; sources without prebuilt UI keep the
+  # original isolated tree rather than adding those outputs to the owned mirror.
+  if ($ValidationCacheDirectory -and $verified.includesBuiltUi) {
+    $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $cacheLayout -Role runtime -SourceDirectory $source -Lease $validationCacheLease -PinnedFiles ([ref]$compilerSourcePins)
+    $buildSource=$report.compilerSourceMirror.source
+    $mirrorVerified=& $VerifierExecutable verify-source $buildSource $ManifestSha256
+    if($LASTEXITCODE -ne 0){throw 'Compiler source mirror verification failed'}
+    $report.buildSourceDirectory=$buildSource
+    Set-Location -LiteralPath $buildSource
+  }
   $env:CARGO_INCREMENTAL = '0'
   $commands = @(@{name='rust';executable='cargo.exe';arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite','--target-dir',$workspaceTarget)})
   if($ValidationWorkerBootstrap){$commands[0].arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--target-dir',$workspaceTarget)}
@@ -91,10 +105,15 @@ try {
     $exe = $command.executable
     $arguments = $command.arguments
     $log = Join-Path $stage ($command.name+'.log')
+    $commandStarted=[DateTimeOffset]::UtcNow;$commandTimer=[Diagnostics.Stopwatch]::StartNew()
     & $exe @arguments 2>&1 | Tee-Object -FilePath $log | ForEach-Object { Write-Output $_ }
-    $code = $LASTEXITCODE
-    $report.commands += @{name=$command.name;executable=$exe;arguments=$arguments;exitCode=$code;log=([IO.Path]::GetFileName($log))}
+    $code = $LASTEXITCODE;$commandTimer.Stop()
+    $report.commands += @{name=$command.name;executable=$exe;arguments=$arguments;exitCode=$code;startedAt=$commandStarted.ToString('o');elapsedMs=$commandTimer.ElapsedMilliseconds;log=([IO.Path]::GetFileName($log))}
     if ($code -ne 0) { throw "Candidate build failed: $($command.name), exit $code" }
+  }
+  if ($ValidationCacheDirectory) {
+    & $VerifierExecutable verify-source $buildSource $ManifestSha256 | Out-Null
+    if($LASTEXITCODE -ne 0){throw 'Compiler source mirror changed during build'}
   }
   $readback = & $VerifierExecutable verify-source $source $ManifestSha256
   if ($LASTEXITCODE -ne 0) { throw 'Source changed during build; candidate not accepted' }
@@ -148,6 +167,7 @@ try {
 } finally {
   [Console]::OutputEncoding = $oldUpdateConsoleEncoding
   $OutputEncoding = $oldUpdatePipelineEncoding
+  foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if ($validationCacheLease) { $validationCacheLease.Dispose() }
   $env:CARGO_INCREMENTAL = $oldIncremental
   Pop-Location

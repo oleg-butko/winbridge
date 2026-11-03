@@ -38,7 +38,7 @@ pub(super) fn hold_before_receipt(
     if !input_path.try_exists().map_err(|e| e.to_string())? {
         return Ok(());
     }
-    if !cfg!(windows) || winbridge_protocol::build_identity().source_dirty {
+    if !cfg!(windows) || crate::build_identity().source_dirty {
         return Err("Preparation validation requires clean native Windows build".into());
     }
     let pin = artifact::pin(&input_path)?;
@@ -66,7 +66,7 @@ pub(super) fn hold_before_receipt(
     fence()?;
     let marker = serde_json::to_vec_pretty(&serde_json::json!({
         "schemaVersion":1,"kind":"runtime_preparation_before_receipt",
-        "processId":std::process::id(),"build":winbridge_protocol::build_identity(),
+        "processId":std::process::id(),"build":crate::build_identity(),
         "inputSha256":pin.evidence.sha256,"record":r,"copiedFile":copy.evidence
     }))
     .map_err(|e| e.to_string())?;

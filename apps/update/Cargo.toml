@@ -6,10 +6,15 @@ publish.workspace = true
 
 [features]
 # Isolated validation handoff only; production install scripts never enable it.
-update-validation = []
-bundled-sqlite = ["rusqlite/bundled"]
+update-validation = ["winbridge-update-runtime/update-validation", ]
+bundled-sqlite = ["winbridge-update-runtime/bundled-sqlite", "rusqlite/bundled"]
+
+[lib]
+path = "src/facade.rs"
 
 [dependencies]
+winbridge-update-runtime = { path = "../../crates/update-runtime" }
+winbridge-build-identity.workspace = true
 winbridge-core.workspace = true
 winbridge-protocol.workspace = true
 winbridge-platform.workspace = true

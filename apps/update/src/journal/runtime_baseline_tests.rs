@@ -45,7 +45,7 @@ impl Fixture {
         };
         let update = journal.accept(&owner, &request, &request.expected).unwrap();
         let process = winbridge_platform::infrastructure::stamp(std::process::id()).unwrap();
-        let mut build = winbridge_protocol::build_identity();
+        let mut build = crate::build_identity();
         build.source_dirty = false;
         build.source_commit = Some("1".repeat(40));
         build.source_manifest_sha256 = Some("2".repeat(64));
@@ -144,7 +144,7 @@ impl Fixture {
         ] {
             let bytes = [winbridge_protocol::ARTIFACT_QUERY_MARKER, name.as_bytes()].concat();
             fs::write(runtime.join(name), &bytes).unwrap();
-            let mut descriptor = winbridge_protocol::artifact_descriptor(role);
+            let mut descriptor = crate::artifact_descriptor(role);
             descriptor.build = i.worker.build.clone();
             artifacts.push(InstalledArtifact {
                 name: name.into(),

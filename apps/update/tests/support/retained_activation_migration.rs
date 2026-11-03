@@ -719,7 +719,7 @@ pub fn run(profile: Profile) {
         Profile::Keeper23To24 => "activation_keeper_schema_migration_proof",
         Profile::Bootstrap24To25 => "activation_bootstrap_schema_migration_proof",
     };
-    let mut proof = serde_json::json!({"schemaVersion":1,"kind":proof_kind,"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),
+    let mut proof = serde_json::json!({"schemaVersion":1,"kind":proof_kind,"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),
         "referenceProofSha256":r.proof_sha256,"referenceReportSha256":r.report_sha256,"referenceImage":r.image,"referenceManifestSha256":r.manifest_sha256,
         "before":before,"after":after,"afterColdObservation":after_cold_observation,"backupInfo":backup_info,"retainedActivation":activation_value,"retainedRoot":root_value,"retainedWriter":writer_value,
         "rowsBefore":rows_before,"rowsAfter":rows_after,"backupRows":backup_rows,"gateRows":gate_rows,

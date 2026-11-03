@@ -1,11 +1,12 @@
-//! Update preparation and its independent durable journal.
-//! Effects require trusted internal drivers; public runtime installation remains disabled.
+// Update preparation and its independent durable journal.
+// Effects require trusted internal drivers; public runtime installation remains disabled.
 pub mod abort;
 pub mod activation;
 pub mod archive;
 pub mod artifact;
 pub mod bootstrap;
 pub mod build;
+pub mod build_cache;
 pub mod build_output;
 pub mod build_report;
 pub mod candidate;
@@ -211,4 +212,23 @@ pub fn source_plan(
         incoming: verified,
         plan,
     })
+}
+
+/// Runtime identity is supplied by the owning executable. Unit harnesses bind
+/// their own compiled test identity; production libraries contain no snapshot metadata.
+pub fn build_identity() -> winbridge_protocol::BuildIdentity {
+    #[cfg(test)]
+    {
+        winbridge_build_identity::build_identity()
+    }
+    #[cfg(not(test))]
+    {
+        winbridge_protocol::build_identity()
+    }
+}
+pub fn artifact_descriptor(
+    role: winbridge_protocol::ArtifactRole,
+) -> winbridge_protocol::ArtifactDescriptor {
+    build_identity();
+    winbridge_protocol::artifact_descriptor(role)
 }

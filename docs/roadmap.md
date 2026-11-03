@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204: user prioritizes build/cache optimization before another full
+updater run. Documentation separated from executable inputs; metadata moved out
+of protocol; reusable runtime packages and versioned compiler caches prepared.
+Native filesystem guards passed; final build/performance validation pending.
+[Plan](plans/run-speed/build-identity-and-cache-layout.md).
+
 2026-11-03/.204:6s actual local peer/Job/capture probe passed;20s bootstrap still
 needs full Main33. NEW332.31MiB10-entry conservation for retained70dcd425 prepared
 and VerifyOnly passed; Apply requires a separate explicit user decision, no moves.

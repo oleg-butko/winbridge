@@ -4,7 +4,6 @@
 use super::*;
 
 pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
-    use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
     let next = input
         .second_target
         .as_ref()
@@ -17,7 +16,8 @@ pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
     let source = work.join("source");
     winbridge_platform::require_safe_path(&input.validation_cache).unwrap();
     let cache = input.validation_cache.canonicalize().unwrap();
-    let target = cache.join("winbridge/target");
+    let cache_layout = winbridge_update::build_cache::validation_compiler_cache(&cache).unwrap();
+    let target = cache_layout.workspace_target;
     for path in [
         &cache,
         &target,
@@ -36,16 +36,12 @@ pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
     );
     // Same lease as the candidate builder. Its lifetime encloses the compiler,
     // positive tree exit, output joins and the verified copy of its result.
-    let lease_path = cache.join("update-candidate-cache.lock");
+    let lease_path = cache_layout.candidate_lock;
     winbridge_platform::require_safe_path(&lease_path).unwrap();
-    let _lease = OpenOptions::new()
-        .read(true)
-        .write(true)
-        .create(true)
-        .truncate(false)
-        .share_mode(0)
-        .open(&lease_path)
-        .expect("Candidate cache is busy; preserve original attempt");
+    let _lease = winbridge_update::build_cache::RuntimeCompilerLease::acquire(&cache).unwrap();
+    let compiler_source = _lease
+        .mirror(&source, &next.source.manifest_sha256)
+        .unwrap();
     let cargo = PathBuf::from(std::env::var_os("CARGO").unwrap_or_else(|| env!("CARGO").into()));
     winbridge_platform::require_local_path_prefix(&cargo).unwrap();
     winbridge_platform::require_safe_path(&cargo).unwrap();
@@ -65,7 +61,7 @@ pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
             "--target-dir".into(),
             target.to_string_lossy().into_owned(),
         ],
-        working_directory: source.to_string_lossy().into_owned(),
+        working_directory: compiler_source.source.to_string_lossy().into_owned(),
         timeout_ms: 900_000,
     };
     let job = format!("WinBridge-main33-helper-build-{}", uuid::Uuid::new_v4());
@@ -155,6 +151,7 @@ pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
         "Fresh helper build failed: {cleanup}"
     );
     winbridge_update::verify_source(&source, &next.source.manifest_sha256).unwrap();
+    winbridge_update::verify_source(&compiler_source.source, &next.source.manifest_sha256).unwrap();
     let cached = target.join("debug/winbridge-update.exe");
     let image = work.join("winbridge-update.exe");
     assert!(!image.exists());
@@ -172,7 +169,7 @@ pub(super) fn prepare(input: &GateInput, root: &FixtureLayout) -> PathBuf {
     );
     assert_eq!(query.image.sha256, cached_build_sha256(&cached));
     let proof = json!({"schemaVersion":1,"kind":"main33_fresh_helper_preparation","passed":true,
-        "source":next.source,"archive":archive,"command":command,"commandSha256":command_sha,
+        "source":next.source,"archive":archive,"compilerSourceMirror":compiler_source,"compilerCacheDirectory":cache,"command":command,"commandSha256":command_sha,
         "cleanup":cleanup,"image":query.image,"descriptor":query.descriptor,
         "storage":{"availableBytesBefore":available_before,"availableBytesAfter":fs2::available_space(&cache).unwrap()},
         "stdoutSha256":winbridge_update::sha256(&stdout),"stderrSha256":winbridge_update::sha256(&stderr),

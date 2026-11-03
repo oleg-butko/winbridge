@@ -175,7 +175,7 @@ impl ActiveWorkerBootstrap {
         let identity = self.runtime.identity();
         if identity != &original.compatibility.identity
             || identity.process.process_id != std::process::id()
-            || identity.descriptor.build != winbridge_protocol::build_identity()
+            || identity.descriptor.build != crate::build_identity()
             || self.domain.host_id != identity.process.host_id
             || self.domain.session_id != identity.process.session_id
             || self.domain.job_name == original.job_name

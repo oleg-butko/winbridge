@@ -89,7 +89,7 @@ PRAGMA user_version=19;").map_err(sql)
             schema_version: 1,
             reference,
             intent,
-            provider: build_identity(),
+            provider: crate::build_identity(),
             worker_generation: generation.into(),
             observed_at_ms: super::now_ms(),
         })

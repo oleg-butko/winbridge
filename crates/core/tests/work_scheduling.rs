@@ -29,9 +29,12 @@ fn absent_policy_roundtrips_as_legacy_and_active_policy_changes_effective_permis
         .get("workScheduling")
         .is_none());
     let hash = |c: &WorkerConfig| {
-        winbridge_core::readiness::project_policy_catalog(c, build_identity())
-            .unwrap()
-            .projects[0]
+        winbridge_core::readiness::project_policy_catalog(
+            c,
+            winbridge_protocol::build_identity(),
+        )
+        .unwrap()
+        .projects[0]
             .sha256
             .clone()
     };

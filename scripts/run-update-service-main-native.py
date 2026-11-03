@@ -63,7 +63,9 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     parser.add_argument('--target-archive', required=True, type=Path)
     if two_generations:
         parser.add_argument('--second-target-archive', required=True, type=Path)
-    parser.add_argument('--cache-run', required=True)
+    cache_args=parser.add_mutually_exclusive_group()
+    cache_args.add_argument('--cache-run', help='Historical cache owner; retained only for explicit legacy runs')
+    cache_args.add_argument('--cache-root', default=None, help='Explicit local compiler cache under K:/_proj-26/winbridge/cache')
     parser.add_argument('--worker17-reference-sha256')
     parser.add_argument('--worker17-reference', help='Retained worker17 EXE, independent of the installed worker (absolute K: path)')
     parser.add_argument('--test-runtime-directory', required=True)
@@ -90,7 +92,11 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                       native.updater_schema_from_source(archive.read('winbridge/apps/update/src/journal.rs')))
         checks.need(actual == expected, 'Profile differs from independently verified archive schemas')
     checks.need(source['sourceCommit'] != target['sourceCommit'], 'Distinct source/target pins required')
-    checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}', args.cache_run), 'Retained native cache run ID required')
+    if args.cache_run:
+        checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}', args.cache_run), 'Retained native cache run ID required')
+    if args.cache_root:
+        requested_cache=PureWindowsPath(args.cache_root)
+        checks.need(requested_cache.is_absolute() and '..' not in requested_cache.parts and requested_cache.is_relative_to(PureWindowsPath('K:/_proj-26/winbridge/cache')), 'Explicit compiler cache namespace required')
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
     before = native.call(endpoint, {'method': 'info'})['info']
@@ -115,7 +121,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     # task ends. A tmp prefix incorrectly suggests this entire tree is disposable.
     # Existing run paths remain frozen in their saved request and run-info.
     work = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / ('retained-'+namespace+'-' + run)
-    cache = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / args.cache_run
+    cache = (PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / args.cache_run
+             if args.cache_run else PureWindowsPath(args.cache_root or 'K:/_proj-26/winbridge/cache/validation-v1'))
     windows_report = PureWindowsPath('K:/VMs/shared/WinBridge/workflow-validation') / run
     instance = namespace+'-' + uuid.uuid4().hex[:12]
     url = 'ws://' + host + ':1144'

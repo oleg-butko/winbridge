@@ -325,7 +325,7 @@ fn actual_eighteen_state_history_survives_nineteen_and_old_eighteen_refuses() {
         artifact::inspect_image(&manifest_file).unwrap(),
         manifest_evidence
     );
-    let proof = serde_json::json!({"schemaVersion":1,"kind":"activation_writer_schema_migration_proof","passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),
+    let proof = serde_json::json!({"schemaVersion":1,"kind":"activation_writer_schema_migration_proof","passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),
         "referenceProofSha256":r.proof_sha256,"referenceReportSha256":r.report_sha256,"referenceImage":r.image,"referenceManifestSha256":r.manifest_sha256,
         "before":before,"after":after,"backupInfo":backup_info,"retainedActivation":activation_value,"retainedRoot":root_value,
         "rowsBefore":rows_before,"rowsAfter":rows_after,"backupRows":backup_rows,"gateRows":gate_rows,

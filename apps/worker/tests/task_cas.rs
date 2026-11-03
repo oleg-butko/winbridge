@@ -672,7 +672,7 @@ fn legacy_schema_six_worker_refuses_new_journal_without_mutating_it() {
     if let Some(report) = std::env::var_os("WINBRIDGE_TASK_CAS_REPORT") {
         fs::write(Path::new(&report).join("task-cas-reference-proof.json"),serde_json::to_vec_pretty(&json!({
             "schemaVersion":1,"platform":if cfg!(windows){"windows"}else{"linux"},"passed":true,
-            "build":winbridge_protocol::build_identity(),"referenceBuild":descriptor.build,
+            "build":winbridge_build_identity::build_identity(),"referenceBuild":descriptor.build,
             "referenceExecutable":reference.to_string_lossy(),"referenceSha256":format!("{:x}",Sha256::digest(fs::read(&reference).unwrap())),
             "journalSchema":JOURNAL_SCHEMA_VERSION,"journalUnchanged":true,"taskId":task.task_id,"exitCode":status.code(),"reason":error
         })).unwrap()).unwrap();

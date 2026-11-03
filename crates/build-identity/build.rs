@@ -3,7 +3,6 @@ use std::{
     fs,
     path::{Path, PathBuf},
     process::Command,
-    time::{SystemTime, UNIX_EPOCH},
 };
 
 fn git(root: &Path, args: &[&str]) -> Option<String> {
@@ -16,6 +15,39 @@ fn git(root: &Path, args: &[&str]) -> Option<String> {
         .map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string())
 }
 
+fn is_build_input(name: &str) -> bool {
+    let name = name.to_ascii_lowercase();
+    !name.starts_with("docs/") && !name.ends_with(".md") && !name.ends_with(".rst")
+}
+const CODE_PATHS: &[&str] = &[
+    ".",
+    ":(exclude,icase)docs/**",
+    ":(exclude,icase)*.md",
+    ":(exclude,icase)*.rst",
+];
+fn code_revision(root: &Path) -> Option<String> {
+    let head = git(root, &["rev-parse", "HEAD"])?;
+    let mut args = vec!["log", "-1", "--format=%H", head.as_str(), "--"];
+    args.extend_from_slice(CODE_PATHS);
+    let revision = git(root, &args)?;
+    if revision.is_empty() {
+        return Some(head);
+    }
+    let mut diff = vec![
+        "diff",
+        "--name-only",
+        revision.as_str(),
+        head.as_str(),
+        "--",
+    ];
+    diff.extend_from_slice(CODE_PATHS);
+    Some(if git(root, &diff)?.is_empty() {
+        revision
+    } else {
+        head
+    })
+}
+
 fn git_identity(root: &Path) -> Option<(String, bool)> {
     // Git searches ancestors. An imported generation must never inherit the
     // identity of a checkout containing its workspace/cache.
@@ -23,8 +55,10 @@ fn git_identity(root: &Path) -> Option<(String, bool)> {
     if fs::canonicalize(root).ok()? != fs::canonicalize(top).ok()? {
         return None;
     }
-    let commit = git(root, &["rev-parse", "HEAD"])?;
-    let dirty = git(root, &["status", "--porcelain"]).is_none_or(|s| !s.is_empty())
+    let commit = code_revision(root)?;
+    let mut args = vec!["status", "--porcelain", "--"];
+    args.extend_from_slice(CODE_PATHS);
+    let dirty = git(root, &args).is_none_or(|s| !s.is_empty())
         || hidden_index_entries(root).unwrap_or(true);
     Some((commit, dirty))
 }
@@ -39,15 +73,22 @@ fn hidden_index_entries(root: &Path) -> Option<bool> {
     // Lowercase tags suppress stat checks (assume-unchanged); S/s marks
     // skip-worktree. Status alone cannot attest to these files' actual bytes.
     Some(output.stdout.split(|b| *b == 0).any(|entry| {
-        entry
-            .first()
-            .is_some_and(|tag| tag.is_ascii_lowercase() || *tag == b'S')
+        std::str::from_utf8(entry.get(2..).unwrap_or_default()).is_ok_and(is_build_input)
+            && entry
+                .first()
+                .is_some_and(|tag| tag.is_ascii_lowercase() || *tag == b'S')
     }))
 }
 
 fn git_files(root: &Path) -> Option<Vec<String>> {
     let output = Command::new("git")
-        .args(["ls-files", "-z"])
+        .args([
+            "ls-files",
+            "--cached",
+            "--others",
+            "--exclude-standard",
+            "-z",
+        ])
         .current_dir(root)
         .output()
         .ok()
@@ -56,7 +97,7 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
         String::from_utf8(output.stdout)
             .ok()?
             .split('\0')
-            .filter(|name| !name.is_empty())
+            .filter(|name| !name.is_empty() && is_build_input(name))
             .map(str::to_owned)
             .collect(),
     )
@@ -65,8 +106,12 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
 fn main() {
     let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let manifest_path = root.join("winbridge-source-manifest.json");
-    println!("cargo:rerun-if-changed={}", manifest_path.display());
     let manifest = fs::read(&manifest_path).ok();
+    // Watching a nonexistent manifest makes Cargo dirty on every invocation.
+    // Exported build trees already contain it; Git checkouts watch code files.
+    if manifest.is_some() {
+        println!("cargo:rerun-if-changed={}", manifest_path.display());
+    }
     let mut commit = String::new();
     let mut dirty = true;
     let mut hash = String::new();
@@ -98,14 +143,6 @@ fn main() {
     } else if let Some((head, git_dirty)) = git_identity(&root) {
         commit = head;
         dirty = git_dirty;
-        println!(
-            "cargo:rerun-if-changed={}",
-            root.join(".git/HEAD").display()
-        );
-        println!(
-            "cargo:rerun-if-changed={}",
-            root.join(".git/index").display()
-        );
         if let Some(names) = git_files(&root) {
             for name in names {
                 println!("cargo:rerun-if-changed={}", root.join(name).display());
@@ -113,23 +150,27 @@ fn main() {
         } else {
             dirty = true;
         }
-        if let Some(reference) = git(&root, &["symbolic-ref", "-q", "HEAD"]) {
-            println!(
-                "cargo:rerun-if-changed={}",
-                root.join(".git").join(reference).display()
-            );
-        }
     }
     println!("cargo:rustc-env=WINBRIDGE_SOURCE_COMMIT={commit}");
     println!("cargo:rustc-env=WINBRIDGE_SOURCE_DIRTY={dirty}");
     println!("cargo:rustc-env=WINBRIDGE_SOURCE_MANIFEST_SHA256={hash}");
-    println!(
-        "cargo:rustc-env=WINBRIDGE_BUILD_ID={}",
-        SystemTime::now()
-            .duration_since(UNIX_EPOCH)
-            .unwrap()
-            .as_nanos()
-    );
+    let mut digest = Sha256::new();
+    digest.update(b"winbridge.code-build.v1\0");
+    digest.update(&commit);
+    digest.update(&hash);
+    digest.update([u8::from(dirty)]);
+    if hash.is_empty() {
+        if let Some(names) = git_files(&root) {
+            for name in names {
+                digest.update(name.as_bytes());
+                digest.update([0]);
+                if let Ok(bytes) = fs::read(root.join(&name)) {
+                    digest.update(bytes);
+                }
+            }
+        }
+    }
+    println!("cargo:rustc-env=WINBRIDGE_BUILD_ID={:x}", digest.finalize());
 }
 
 #[cfg(test)]

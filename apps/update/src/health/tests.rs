@@ -134,8 +134,7 @@ pub(crate) fn verified() -> HealthRecord {
     use crate::candidate_artifacts::{CandidateArtifact, CandidateArtifactInspection};
     let mut h = record();
     let p = winbridge_platform::infrastructure::stamp(std::process::id()).unwrap();
-    let descriptor =
-        winbridge_protocol::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker);
+    let descriptor = crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker);
     let image = RuntimeImageEvidence {
         path: "/fixture/worker.exe".into(),
         bytes: 10,

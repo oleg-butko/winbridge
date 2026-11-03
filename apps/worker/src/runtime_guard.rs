@@ -152,7 +152,7 @@ impl Worker {
             .as_ref()
             != Some(&guard.worker_config)
             || guard.identity.process.process_id != std::process::id()
-            || guard.identity.descriptor.build != winbridge_protocol::build_identity()
+            || guard.identity.descriptor.build != crate::build_identity()
         {
             return Err("Runtime guard belongs to another worker/config/process".into());
         }

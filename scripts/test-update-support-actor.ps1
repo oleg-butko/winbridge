@@ -56,7 +56,7 @@ try {
     if($reference.kind -cne 'compatible_drain_schema16_reference' -or $reference.schemaVersion -ne 1){throw 'Unexpected migration reference'}
     $report.migrationReferenceSha256=$MigrationReferenceSha256
   }
-  $env:CARGO_TARGET_DIR=Join-Path $cache 'test-build-cache'
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $cache -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget
   Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not (Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Retained native cache required'}
   $lock=Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock';Assert-SessionFile $lock

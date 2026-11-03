@@ -24,7 +24,9 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-archive',required=True,type=Path)
-    parser.add_argument('--cache-run',required=True)
+    cache_args=parser.add_mutually_exclusive_group()
+    cache_args.add_argument('--cache-run')
+    cache_args.add_argument('--cache-root')
     parser.add_argument('--controller-config',required=True,type=Path)
     args=parser.parse_args()
     namespace=profile['namespace']
@@ -33,7 +35,11 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     health=load('lifetime_source','validate-update-health-actor-native.py')
     common=load('lifetime_submit','run-update-service-main-native.py')
     pin=health.archive_pin(args.source_archive)
-    checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',args.cache_run),'Explicit retained cache run required')
+    if args.cache_run:
+        checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',args.cache_run),'Explicit retained cache run required')
+    if args.cache_root:
+        path=PureWindowsPath(args.cache_root)
+        checks.need(path.is_absolute() and '..' not in path.parts and path.is_relative_to(PureWindowsPath('K:/_proj-26/winbridge/cache')), 'Explicit compiler cache namespace required')
     free=shutil.disk_usage(ROOT).free;checks.need(free>=6*1024**3,'6 GiB Debian free required')
     cfg=json.loads(args.controller_config.read_text())
     ep=Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
@@ -46,7 +52,7 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     report=Path('/mnt/hgfs/shared/WinBridge/workflow-validation')/run
     report.mkdir()
     work=PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/('tmp-'+namespace+'-'+run)
-    cache=PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/args.cache_run
+    cache=(PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/args.cache_run if args.cache_run else PureWindowsPath(args.cache_root or 'K:/_proj-26/winbridge/cache/validation-v1'))
     archive=PureWindowsPath('K:/VMs/shared')/args.source_archive.resolve().relative_to('/mnt/hgfs/shared')
     peer=PureWindowsPath('K:/VMs/shared/WinBridge/workflow-validation')/run/'result'
     ps=native.ps_string

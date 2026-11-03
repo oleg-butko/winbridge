@@ -184,7 +184,10 @@ fn actual_seventeen_history_migrates_to_nineteen_without_replay_or_old_worker_wr
     assert_eq!(old_identity.image.sha256, input.reference_sha256);
     assert!(!old_identity.descriptor.build.source_dirty);
     assert!(!new_identity.descriptor.build.source_dirty);
-    assert_eq!(new_identity.descriptor.build, build_identity());
+    assert_eq!(
+        new_identity.descriptor.build,
+        winbridge_build_identity::build_identity()
+    );
     let project = input.root.join("project");
     fs::create_dir(&project).unwrap();
     let state = input.root.join("state");

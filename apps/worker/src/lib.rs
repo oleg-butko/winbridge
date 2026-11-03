@@ -1,4 +1,4 @@
-//! Windows execution authority. The Unix runner is a development/test adapter.
+// Windows execution authority. The Unix runner is a development/test adapter.
 pub mod activation;
 mod artifacts;
 mod attention;
@@ -503,7 +503,7 @@ impl Worker {
                     info: Box::new(WorkerInfo {
                         contract_schemas: Some(
                             serde_json::to_value(winbridge_protocol::implemented_contract_schemas(
-                                winbridge_protocol::build_identity(),
+                                crate::build_identity(),
                             ))
                             .map_err(|e| e.to_string())?,
                         ),
@@ -511,7 +511,7 @@ impl Worker {
                             serde_json::to_value(
                                 winbridge_core::readiness::project_policy_catalog(
                                     &self.config,
-                                    winbridge_protocol::build_identity(),
+                                    crate::build_identity(),
                                 )?,
                             )
                             .map_err(|e| e.to_string())?,
@@ -558,7 +558,7 @@ impl Worker {
                                 reason: recovery::INSPECTION_REASON.into(),
                             }
                         }),
-                        build: Some(winbridge_protocol::build_identity()),
+                        build: Some(crate::build_identity()),
                         update_coordination: store.active_worker_update()?.map(|lease|serde_json::json!({"schemaVersion":1,"lease":lease,"readOnly":self.inspection || self.activation_read_only(),"observedAtMs":store::now_ms()})),
                         workflow_features: vec!["artifacts".into(), "netwatch_health".into()],
                         attention_available: true,
@@ -1467,7 +1467,7 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
     let mut listener =
         winbridge_transport::create_pipe(&address, true).map_err(|e| e.to_string())?;
     if matches!(readiness, ReadinessOutput::Console) {
-        let build = winbridge_protocol::build_identity();
+        let build = crate::build_identity();
         eprintln!(
             "WinBridge worker ready: {address}; generation {}; pid {}; version {}; source {}; dirty {}",
             worker.generation, std::process::id(), env!("CARGO_PKG_VERSION"),
@@ -1817,4 +1817,23 @@ where
             Ok(Ok(())) => {}
         }
     });
+}
+
+/// Runtime identity is supplied by the owning executable. Unit harnesses bind
+/// their own compiled test identity; production libraries contain no snapshot metadata.
+pub fn build_identity() -> winbridge_protocol::BuildIdentity {
+    #[cfg(test)]
+    {
+        winbridge_build_identity::build_identity()
+    }
+    #[cfg(not(test))]
+    {
+        winbridge_protocol::build_identity()
+    }
+}
+pub fn artifact_descriptor(
+    role: winbridge_protocol::ArtifactRole,
+) -> winbridge_protocol::ArtifactDescriptor {
+    build_identity();
+    winbridge_protocol::artifact_descriptor(role)
 }

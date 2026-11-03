@@ -660,3 +660,42 @@ internal dispatch decision не десериализуется. Runtime producer
 
 
 A3 завершён 2026-10-15: [discovery/readiness и согласованные страницы](plans/architecture-transition/windows-operation-pages-installed-2026-10-15.md) проверены на установленной Windows паре через MCP/CLI/IPC и UI renderer. Scoped readonly extension transport отделён от frozen RPC 1/2; каждая operation page читается одной SQLite transaction. [A4.1](plans/architecture-transition/work-scheduling.md) начинает opt-in global work budget и fair selection; production scheduling пока прежний.
+
+
+## Build provenance and compiler caches (2026-11-03)
+
+`protocol` contains DTO and process-bound identity access, without a source-aware
+build script. Executable entry points install immutable metadata from
+`winbridge-build-identity` before handling commands. Worker/updater/controller
+packages are thin facades over metadata-free runtime packages whose sources remain
+in `apps/*/src`; unit harnesses use the original app package and initialize their
+own compiled identity. Runtime package unit/doctests are disabled to avoid running
+the same tests twice. Shared Rust/UI contracts are unchanged.
+
+Documentation (`docs/`, `.md`, `.rst`, case-insensitive) remains in Git but is
+excluded from exported executable inputs, source dirty detection and code revision.
+`sourceCommit` identifies the most recent code-changing commit rather than a later
+documentation-only commit. Manifest `createdAt` is that code revision's timestamp;
+ready marker `createdAt` records publication. Repeated docs-only exports therefore
+preserve the source manifest hash. Full input-byte verification remains required.
+Git checkouts have no source-manifest hash and cannot supply an installable source
+pin; release/update proofs require a verified clean export.
+
+New native runs default to `K:\_proj-26\winbridge\cache\validation-v1`:
+`targets/tests`, `targets/runtime`, `targets/desktop`; leases live under `locks/`
+and survive output cleanup. Bounded versioned ownership markers prevent adoption
+of unknown nonempty directories. Compiler-owned source mirrors in
+`workspaces/{tests,runtime}/source` retain unchanged file identities/timestamps,
+so new delivery/run paths do not invalidate Cargo path dependencies. Synchronization
+verifies bytes before and after, preserves/refuses unknown files, rejects links,
+and requires the original role lease. Input files and ancestor directories remain
+pinned throughout compilation. Mirrors never grant runtime/update authority.
+Built UI is included before using the candidate mirror; npm builds without built
+UI use their original isolated source tree. Historical explicit cache-run owners
+retain their original paths and proof contracts.
+
+`scripts/clear-validation-compiler-cache.ps1` defaults to inventory. Its explicit
+`-Apply` mode clears only the three owned target trees after excluding active
+leases, compilers, cache executables and linked entries. It preserves source
+buffers, reports and runtime. No historical Windows directory is implicitly
+removed or migrated by the refactor.

@@ -4,7 +4,12 @@ version.workspace = true
 edition.workspace = true
 publish.workspace = true
 
+[lib]
+path = "src/facade.rs"
+
 [dependencies]
+winbridge-controller-runtime = { path = "../../crates/controller-runtime" }
+winbridge-build-identity.workspace = true
 winbridge-workspace-sync.workspace = true
 winbridge-core.workspace = true
 winbridge-protocol = { workspace = true, features = ["jsonschema"] }

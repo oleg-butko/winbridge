@@ -39,9 +39,9 @@ try{
   Assert-Hash (Join-Path $ReferenceSource 'winbridge-source-manifest.json') $ReferenceManifestSha256
   Assert-Hash $ReferenceUpdater $ReferenceUpdaterSha256
   $referencePin=[IO.File]::Open($ReferenceUpdater,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
-  $env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache';Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
+  $cacheLayout=Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize;$env:CARGO_TARGET_DIR=$cacheLayout.testTarget;Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   if(-not(Test-Path -LiteralPath $env:CARGO_TARGET_DIR -PathType Container)){throw 'Existing owned build cache required'}
-  $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
+  $lease=[IO.File]::Open($cacheLayout.testLock,[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';$env:TEMP=Join-Path $work 'source-verify-temp';$env:TMP=$env:TEMP
   New-Item -ItemType Directory -Path $env:TEMP|Out-Null
   Set-Location -LiteralPath $source

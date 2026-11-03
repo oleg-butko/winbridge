@@ -12,6 +12,7 @@ serde.workspace = true
 fs2 = "0.4.3"
 
 [dev-dependencies]
+winbridge-build-identity.workspace = true
 tempfile = "3"
 
 [target.'cfg(windows)'.dependencies]

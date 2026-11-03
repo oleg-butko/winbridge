@@ -4,6 +4,7 @@ use winbridge_protocol::{LocalRequest, LocalResponse};
 
 #[tokio::main]
 async fn main() -> ExitCode {
+    winbridge_build_identity::build_identity();
     match run().await {
         Ok(()) => ExitCode::SUCCESS,
         Err(error) => {
@@ -34,7 +35,7 @@ async fn run() -> Result<(), String> {
         println!(
             "{}",
             serde_json::to_string(&winbridge_protocol::implemented_contract_schemas(
-                winbridge_protocol::build_identity()
+                winbridge_build_identity::build_identity()
             ))
             .map_err(|e| e.to_string())?
         );
@@ -98,7 +99,7 @@ async fn run() -> Result<(), String> {
         #[cfg(unix)]
         [name,path] if name=="operations"=> {
             let request:winbridge_protocol::OperationPageRequest=serde_json::from_slice(&winbridge_workspace_sync::read_bounded(Path::new(path),winbridge_transport::MAX_FRAME_BYTES as u64)?).map_err(|e|e.to_string())?;
-            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_protocol::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::OperationPage {request:Box::new(request)}}).await?;
+            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_build_identity::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::OperationPage {request:Box::new(request)}}).await?;
             println!("{}",serde_json::to_string_pretty(&response).map_err(|e|e.to_string())?);
             if let winbridge_protocol::ControllerApiResult::Error {message}=response.result {return Err(message);}
             return Ok(())
@@ -106,13 +107,13 @@ async fn run() -> Result<(), String> {
         #[cfg(unix)]
         [name,path] if name == "verify-pair" => {
             let request:winbridge_protocol::VerifyPairRequest=serde_json::from_slice(&winbridge_workspace_sync::read_bounded(Path::new(path),winbridge_transport::MAX_FRAME_BYTES as u64)?).map_err(|e|e.to_string())?;
-            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_protocol::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::VerifyPair{request:Box::new(request)}}).await?;
+            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_build_identity::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::VerifyPair{request:Box::new(request)}}).await?;
             println!("{}",serde_json::to_string_pretty(&response).map_err(|e|e.to_string())?);
             if let winbridge_protocol::ControllerApiResult::Error{message}=response.result{return Err(message);}
         }
         #[cfg(unix)]
         [name,key] if name == "verification" => {
-            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_protocol::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::GetVerification{verification_key:key.clone()}}).await?;
+            let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:1,adapter:winbridge_build_identity::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::GetVerification{verification_key:key.clone()}}).await?;
             println!("{}",serde_json::to_string_pretty(&response).map_err(|e|e.to_string())?);
             if let winbridge_protocol::ControllerApiResult::Error{message}=response.result{return Err(message);}
         }
@@ -121,7 +122,7 @@ async fn run() -> Result<(), String> {
         [name,path] if name == "readiness" => {
             let query:winbridge_protocol::ContractReadinessQuery=serde_json::from_slice(&winbridge_workspace_sync::read_bounded(Path::new(path),winbridge_transport::MAX_FRAME_BYTES as u64)?).map_err(|e|e.to_string())?;
             let response=winbridge_controller::readiness::call(&address,&winbridge_protocol::ControllerApiRequest {controller_contract_version:winbridge_protocol::CONTROLLER_API_CONTRACT,
-                adapter:winbridge_protocol::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::ContractReadiness{query}}).await?;
+                adapter:winbridge_build_identity::build_identity(),adapter_kind:winbridge_protocol::ControllerAdapter::Cli,request:winbridge_protocol::ControllerOperation::ContractReadiness{query}}).await?;
             println!("{}",serde_json::to_string_pretty(&response).map_err(|e|e.to_string())?);
             if let winbridge_protocol::ControllerApiResult::Error {message}=response.result {return Err(message);}
         }

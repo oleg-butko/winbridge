@@ -61,7 +61,7 @@ pub struct Input {
 impl Input {
     pub fn fixture_layout(&self) -> Result<FixtureLayout> {
         self.validate_layout_contract()?;
-        FixtureLayout::bind(&self.root, self.runtime.as_ref(), &build_identity())
+        FixtureLayout::bind(&self.root, self.runtime.as_ref(), &crate::build_identity())
     }
     fn validate_layout_contract(&self) -> Result<()> {
         match (self.schema_version, self.runtime.as_ref()) {
@@ -105,7 +105,7 @@ pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Res
     if !cfg!(windows) {
         return Err("Main shutdown validation requires native Windows".into());
     }
-    let build = build_identity();
+    let build = crate::build_identity();
     if build.source_dirty || build.source_manifest_sha256.is_none() {
         return Err("Main validation requires a clean exported source build".into());
     }

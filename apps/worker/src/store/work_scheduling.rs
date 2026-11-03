@@ -101,7 +101,7 @@ impl Store {
         transaction.commit().map_err(sql)?;
         Ok(WorkSchedulingObservation {
             schema_version: 1,
-            provider: build_identity(),
+            provider: crate::build_identity(),
             context,
             max_concurrent_work: self.work_scheduling.as_ref().map(|p| p.max_concurrent_work),
             occupied_slots: used,

@@ -139,18 +139,18 @@ mod tests {
                             .clone(),
                     )
                     .unwrap();
-                    info.build = Some(build_identity());
+                    info.build = Some(crate::build_identity());
                     info.fenced_requests = Some(FencedRequestInfo {
                         request_contract_version: 2,
                         context: context.clone(),
                         legacy_mutations_allowed: false,
                     });
                     info.contract_catalog = Some(
-                        serde_json::to_value(ContractCatalog::implemented(build_identity()))
+                        serde_json::to_value(ContractCatalog::implemented(crate::build_identity()))
                             .unwrap(),
                     );
                     info.contract_schemas = Some(
-                        serde_json::to_value(implemented_contract_schemas(build_identity()))
+                        serde_json::to_value(implemented_contract_schemas(crate::build_identity()))
                             .unwrap(),
                     );
                     match fault {

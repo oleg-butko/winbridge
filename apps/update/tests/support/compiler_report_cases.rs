@@ -95,7 +95,7 @@ fn compiler_report_is_admitted_before_dispatch_and_committed_with_completion() {
     }
     assert!(read_verified(&f.config, &f.id).is_ok());
     if let Some(path) = std::env::var_os("WINBRIDGE_COMPILER_REPORT_PROOF") {
-        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"compiler_report_binding_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),"snapshot":snapshot(&f),"receipt":read_verified(&f.config,&f.id).unwrap().0,"intentBeforeDispatch":true,"atomicCompletion":true,"duplicateObserved":true,"runtimeApplied":false,"candidateVerified":false,"windowsOpened":false})).unwrap()).unwrap();
+        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"compiler_report_binding_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_build_identity::build_identity(),"snapshot":snapshot(&f),"receipt":read_verified(&f.config,&f.id).unwrap().0,"intentBeforeDispatch":true,"atomicCompletion":true,"duplicateObserved":true,"runtimeApplied":false,"candidateVerified":false,"windowsOpened":false})).unwrap()).unwrap();
     }
 }
 #[test]
@@ -332,7 +332,7 @@ fn candidate_artifact_receipt_and_parent_phase_commit_together_without_install_p
         1
     );
     if let Some(path) = std::env::var_os("WINBRIDGE_CANDIDATE_ARTIFACT_PROOF") {
-        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"candidate_artifact_set_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_protocol::build_identity(),"record":record,"parent":parent,"syntheticQueryReceipts":true,"atomicParentTransition":true,"rawHealthBypassRejected":true,"duplicateObserved":true,"runtimeApplied":false,"candidateVerified":false,"windowsOpened":false})).unwrap()).unwrap();
+        fs::write(path,serde_json::to_vec_pretty(&serde_json::json!({"schemaVersion":1,"kind":"candidate_artifact_set_proof","passed":true,"platform":std::env::consts::OS,"build":winbridge_build_identity::build_identity(),"record":record,"parent":parent,"syntheticQueryReceipts":true,"atomicParentTransition":true,"rawHealthBypassRejected":true,"duplicateObserved":true,"runtimeApplied":false,"candidateVerified":false,"windowsOpened":false})).unwrap()).unwrap();
     }
 }
 #[test]

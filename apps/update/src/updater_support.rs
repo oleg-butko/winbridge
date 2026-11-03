@@ -22,7 +22,7 @@ pub fn current() -> Result<UpdaterRuntimeSupport> {
         schema_version: 1,
         kind: "winbridge_updater_runtime_support".into(),
         query_contract: 1,
-        descriptor: winbridge_protocol::artifact_descriptor(ArtifactRole::Updater),
+        descriptor: crate::artifact_descriptor(ArtifactRole::Updater),
         process: winbridge_platform::infrastructure::stamp(std::process::id())
             .map_err(|e| e.to_string())?,
         updater_journal_schema: crate::journal::UPDATE_SCHEMA_VERSION,

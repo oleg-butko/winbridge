@@ -17,6 +17,40 @@ fixtures = load('main33_fixture', 'update-native-test-fixtures.py')
 
 
 class Admission(unittest.TestCase):
+    def test_compiler_mirror_requires_its_role_target_manifest_and_complete_verification(self):
+        values = list(fixtures.two_generations())
+        second = values[0]['cases'][0]['secondWorkflow']
+        report, raw = second['helperPreparation'], values[5]
+        root = r'K:\_proj-26\winbridge\cache\validation-v1'
+        report['compilerCacheDirectory'] = root
+        report['compilerSourceMirror'] = dict(source=root+r'\workspaces\runtime\source',
+            sourceManifestSha256=values[3]['manifestSha256'], sourceVerifiedBefore=True,
+            sourceVerifiedAfter=True, copiedFiles=1, reusedFiles=100)
+        report['command']['workingDirectory'] = report['compilerSourceMirror']['source']
+        report['command']['arguments'][-1] = root+r'\targets\runtime'
+        command = {key:report['command'][key] for key in ('executable','arguments','workingDirectory','timeoutMs')}
+        digest = p.f.hashlib.sha256(p.f.json.dumps(command,ensure_ascii=False,separators=(',',':')).encode()).hexdigest()
+        report['commandSha256'] = report['cleanup']['commandSha256'] = digest
+        for name in p.helper.FILES[1:4]:
+            receipt = p.pipeline.read_json(raw, name)
+            receipt['commandSha256'] = digest
+            if 'command' in receipt:
+                receipt['command'] = report['command']
+            raw[name] = fixtures.encoded(receipt)
+        def publish():
+            raw[p.helper.FILES[0]] = fixtures.encoded(report)
+        publish()
+        p.helper.verify(second,values[3],values[4],raw)
+        for key, bad in (('sourceVerifiedAfter',False),('sourceVerifiedBefore',False),
+                         ('sourceManifestSha256','0'*64),('copiedFiles',True),('reusedFiles',-1),
+                         ('source',root+r'\workspaces\tests\source')):
+            previous = report['compilerSourceMirror'][key]
+            report['compilerSourceMirror'][key] = bad
+            publish()
+            with self.subTest(key=key), self.assertRaises(ValueError):
+                p.helper.verify(second,values[3],values[4],raw)
+            report['compilerSourceMirror'][key] = previous
+
     def test_archive_plan_binds_the_actual_retirement_bytes_and_completion(self):
         values = fixtures.two_generations(); files = dict(values[5]); retirement = values[6]
         files['main33-runtime-retirement.json'] = fixtures.encoded(retirement)

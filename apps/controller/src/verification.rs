@@ -516,7 +516,7 @@ impl Controller {
             .clone())
     }
     fn consumer_verification(&self, expected: &BuildIdentity) -> Result<BuildVerification, String> {
-        if expected != &build_identity() {
+        if expected != &crate::build_identity() {
             return Err("Current consumer verifier requires adapter and controller from the same tested executable".into());
         }
         let id = evidence_sha256(&serde_json::to_vec(expected).map_err(|e| e.to_string())?);
@@ -762,7 +762,7 @@ mod tests {
                 verification_key: key.into(),
                 identity: receipt.identity,
             },
-            adapter: build_identity(),
+            adapter: crate::build_identity(),
             adapter_kind: ControllerAdapter::Mcp,
             provider_request: request.clone(),
             pair_request: request,
@@ -834,7 +834,7 @@ mod tests {
                     verification_key: key,
                     identity: receipt.identity.clone(),
                 },
-                adapter: build_identity(),
+                adapter: crate::build_identity(),
                 adapter_kind: ControllerAdapter::Mcp,
                 provider_request: request.clone(),
                 pair_request: request,

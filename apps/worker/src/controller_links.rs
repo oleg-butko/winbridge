@@ -196,7 +196,7 @@ impl Links {
         ControllerConnections {
             schema_version: 1,
             context,
-            provider: build_identity(),
+            provider: crate::build_identity(),
             worker_generation: generation,
             observed_at_ms: crate::store::now_ms(),
             primary: Some(self.primary.clone()),
@@ -235,7 +235,7 @@ impl crate::Worker {
             None => Ok(ControllerConnections {
                 schema_version: 1,
                 context,
-                provider: build_identity(),
+                provider: crate::build_identity(),
                 worker_generation: self.generation.clone(),
                 observed_at_ms: crate::store::now_ms(),
                 primary: None,

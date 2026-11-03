@@ -295,7 +295,7 @@ fn setup(
     let root = FixtureLayout::bind(
         &root,
         input.runtime.as_ref(),
-        &winbridge_protocol::build_identity(),
+        &winbridge_build_identity::build_identity(),
     )
     .unwrap();
     let runtime = root.runtime();
@@ -340,7 +340,9 @@ fn setup(
         assert_ne!(next.source.source_commit, input.target.source_commit);
         assert_ne!(
             Some(&next.source.source_commit),
-            winbridge_protocol::build_identity().source_commit.as_ref()
+            winbridge_build_identity::build_identity()
+                .source_commit
+                .as_ref()
         );
         assert_eq!(
             cached_build_sha256(&next.archive),
@@ -2792,7 +2794,9 @@ fn run_gate_selected(
         assert_ne!(next.source.manifest_sha256, input.target.manifest_sha256);
         assert_ne!(
             Some(&next.source.source_commit),
-            winbridge_protocol::build_identity().source_commit.as_ref()
+            winbridge_build_identity::build_identity()
+                .source_commit
+                .as_ref()
         );
         for (archive, pin) in [
             (&input.archive, &input.target),
@@ -2882,7 +2886,9 @@ fn run_gate_selected(
     assert!(!input.final_backup || !input.supplemental);
     assert!(input.root.is_dir());
     assert_ne!(
-        winbridge_protocol::build_identity().source_commit.as_ref(),
+        winbridge_build_identity::build_identity()
+            .source_commit
+            .as_ref(),
         Some(&input.target.source_commit)
     );
     // Sequential cases share one verified source directory and compiler cache.
@@ -2961,7 +2967,7 @@ fn run_gate_selected(
             }
         }
     }
-    let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_protocol::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }
