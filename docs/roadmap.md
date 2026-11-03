@@ -1,10 +1,11 @@
 # Постепенная реализация и расширение
 
-2026-11-03/.204: prepared current-schema bootstrap open+owner transaction with
+2026-11-03/.204: current-schema bootstrap open+owner transaction with
 one full history validation instead of two;8 SQL guards/405 updater tests and
-Linux/MSVC Clippy passed. Separate disposable SQLite paired experiment prepared;
-Windows execution/speedup and live Ready remain unproved. Original deadlines and
-current blocked reservation unchanged. [Details](analysis/updater-journal-owner-startup-2026-11-03.md).
+Linux/MSVC Clippy passed. Windows8 SQL guards+paired disposable SQLite experiment
+passed: median1284→754ms (-41.28%), full checks2→1. Live Ready remains unproved;
+remaining startup work/margin and current blocked reservation need resolution.
+Original deadlines/runtime unchanged. [Details](analysis/updater-journal-owner-startup-2026-11-03.md).
 
 2026-11-03/.204: real Main33 crossed the fresh-C helper boundary, then the created
 coordinator exited at the original10s budget before Ready. First Active/keeper

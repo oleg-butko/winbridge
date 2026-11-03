@@ -63,6 +63,37 @@ launch `e23fcb72-922e-4aef-a5a4-19fde551fe47`.
 Debian:405 updater tests passed/4 ignored; Linux и Windows MSVC all-target
 Clippy с update-validation прошли. Python:6 bootstrap reader,10 two-generations
 reader,5 старого journal profiler и4 нового reader passed. Debian перед сборкой
-9,073,590,272 свободных bytes. Windows-бенчмарк и8 новых SQL-тестов на Windows
-пока не выполнены. Ускорение не заявляется до измерения; полный Main33 после
-изменения не запускался. Текущий70dcd425 остаётся BLOCKED.
+9,073,590,272 свободных bytes. Полный Main33 после изменения не запускался.
+Текущий70dcd425 остаётся BLOCKED.
+
+## Windows comparison пройден
+
+Task `c8aa3c85-b47e-4f5e-9ced-cf0f0a500fdb` succeeded0,
+run `owner-profile-204-20261103-053606-d76005`. Frozen source
+`3cd19c301f7230462d1f0ad97fc867c94d05cd43`, clean archive
+`winbridge-20261103T053500Z-3cd19c3-a7694231.zip`,
+SHA `09ecc0b05414868b82a5a3000eea2ea30713dc9fd612b2c33d9387dc3a7c5f86`.
+8 SQL guard tests passed1.73s; paired experiment passed17.21s. Первая компиляция
+103s и Cargo check/cache1.02s учтены отдельно от измерения получения владения.
+
+| Round / order | open + acquire | existing_owned |
+| --- | ---: | ---: |
+| 0 AB | 1637.883ms | 754.086ms |
+| 1 BA | 1284.288ms | 733.043ms |
+| 2 AB | 1272.297ms | 853.242ms |
+| Median | 1284.288ms | 754.086ms |
+
+Снижение медианы41.28% /530.202ms. Во всех samples старый путь загрузил полный
+prefix2 раза, новый1 раз; остальные проверки сохранены. Это только open/claim
+на disposable копиях, не ускорение всего прогона и не доказательство Ready.
+После ошибки исходного Main33 запас остаётся потенциально малым: перед новым
+полным запуском проверить оставшиеся source/admission задержки.
+
+5 ready files проверены дважды; повторный reader вернул тот же результат.
+Report SHA `7ef0fd23f63ba4544f1066814ad17aaf2143aff03f6ee73a7517e4e7875a7067`.
+Run-info `.winbridge/update-preparation/owner-profile-204-20261103-053606-d76005/run-info.json`,
+shared `WinBridge/workflow-validation/owner-profile-204-20261103-053606-d76005`.
+Windows свободно18,647,650,304→18,630,107,136bytes. Installed source48/genfa49,
+controller session59668b84 и build не изменились; connected/idle0/error=null.
+Окон не было, desktop не нужен, установленный worker оставить работать.
+Никакие файлы текущей reservation70dcd425 не переносились и не удалялись.

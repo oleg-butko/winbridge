@@ -1,15 +1,19 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**2026-11-03/.204: prepared one-transaction bootstrap journal claim.**
+**2026-11-03/.204: native disposable journal claim comparison PASSED.**
 Incoming bootstrap uses current-schema/WAL-only `open_existing_owned`: one full
 history check inside actual native-lock/epoch transaction replaces separate
 full reads in open/acquire. No cached authority, creation/migration/fallback or
 deadline change; config/source/image/Ready guards remain.8 SQL regressions and
 mandatory native guard group added.405 updater tests/4 ignored, Linux/MSVC Clippy
-and25 Python reader tests pass. Prepared offline AB/BA/AB experiment uses disposable
-SQLite backups from completed Main32 archive, with independent reader/prefix counts;
-no current slot/runtime/network. Native tests/measurement pending; speedup and live
-Ready not claimed. [Design, archive and continuation](analysis/updater-journal-owner-startup-2026-11-03.md).
+and25 Python reader tests pass. Windows taskc8aa3c85/runowner-profile-204-20261103-053606-d76005
+succeeded0:8 SQL guards+6 disposable SQLite claims passed. Median1284.288→754.086ms
+(-41.28%/530.202ms), full prefix loads2→1;5 files twice/report SHA7ef0fd23… .
+Frozen source3cd19c3. No current slot/runtime/network/UI effects; installed source48/
+genfa49/session59668b84 unchanged/connected/idle0. Worker stays running. This proves
+only offline open/claim, not live Ready or two workflows. Remaining source/admission
+delay and narrow startup margin need work before a new Main33.
+[Design, archive and continuation](analysis/updater-journal-owner-startup-2026-11-03.md).
 Current70dcd425 reservation stays BLOCKED; no new Main33 or conservation authorized.
 
 **2026-11-03/.204: Main33 terminal FAILED; fresh-C creation proved, Ready expired.**
