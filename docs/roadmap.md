@@ -2,8 +2,9 @@
 
 2026-11-03/.204: prepared5-stage full source verification diagnostic and readonly
 verify-source-timing CLI; default result/guards unchanged.406 updater/4 source/5
-reader tests passed; retained Windows source/exe pins preflight passed, paired native
-measurement pending. [Details](analysis/updater-source-breakdown-2026-11-03.md).
+reader tests passed; native3 guards/A-B/breakdown passed. Inventory/path/type takes
+2507ms/76.1% of3292ms verifier; next bounded parallel metadata experiment, with all
+checks and type-change rejection. [Details](analysis/updater-source-breakdown-2026-11-03.md).
 
 2026-11-03/.204: current-schema bootstrap open+owner transaction with
 one full history validation instead of two;8 SQL guards/405 updater tests and

@@ -53,3 +53,34 @@ tests passed. Windows execution новой диагностики и A/B пок�
 исходников этим изменением не заявляется. Current reservation70dcd425 BLOCKED;
 нового Start/переноса файлов/повторного Main33 нет. Рабочий worker оставить работать,
 desktop не нужен, окон не будет.
+
+## Actual Windows diagnostic прошёл
+
+Task `bdeedaef-d142-437b-904c-9faea07d11cb` succeeded0,
+run `source-breakdown-204-20261103-055227-be28fe`, clean source
+`6f2c85f0bdba8694c5728428f7d9658c9ffd1726`, archive
+`winbridge-20261103T055150Z-6f2c85f-4db0c656.zip`,
+SHA `0f8a0c11bea7242106ffb6fb5fd517c03b07eb639a23284ef2fca30ed840ec40`.
+Native3 source guard tests passed0.63s. Cargo source-guards41.965s и build66.504s
+учтены отдельно. A/B medians3431/3411ms:0.58% difference не считается ускорением.
+
+| Полный verifier, отдельный запуск | Время |
+| --- | ---: |
+| root | 5.632ms |
+| manifest | 21.724ms |
+| inventory/path/type checks | 2506.625ms |
+| complete hashes | 700.547ms |
+| manifest policy | 56.185ms |
+| total | 3292.095ms |
+
+Обход и metadata занимают76.1% времени. Следующий эксперимент: полные проверки
+метаданных файлов в4 joined readers, с прежними последовательными guards перед
+обходом каждого каталога. Никакого кэширования path/digest или пропуска проверок.
+Нужно отдельно отказать при смене file/directory между enumeration и metadata,
+иначе можно пропустить содержимое внезапно появившегося каталога.
+
+4 ready files verified twice, независимый reader повторил результат;
+report SHA `18adcf6ed33ad18eac881c7f97851860dd3a42443923e46b63e1f280688cbbbd`.
+Run-info `.winbridge/update-preparation/source-breakdown-204-20261103-055227-be28fe/run-info.json`.
+Windows свободно18,507,476,992→18,503,303,168bytes. Current reservation70dcd425
+не менялась; окон/сети/install/owner effects не было. Installed worker оставить.
