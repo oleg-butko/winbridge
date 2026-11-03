@@ -141,6 +141,13 @@ mod tests {
         let second = lease.mirror(&input, &hash).unwrap();
         assert_eq!(second.copied_files, 0);
         assert_eq!(second.reused_files, 2);
+        // canonicalize() also normalizes Windows' verbatim path prefix; a
+        // caller cannot use a different spelling to mirror a tree onto itself.
+        #[cfg(windows)]
+        let alias = PathBuf::from(first.source.to_string_lossy().trim_start_matches(r"\\?\"));
+        #[cfg(not(windows))]
+        let alias = first.source.clone();
+        assert!(lease.mirror(&alias, &hash).is_err());
         let handle = fs::File::open(&file).unwrap();
         assert_eq!(
             winbridge_platform::file_identity(&handle).unwrap(),

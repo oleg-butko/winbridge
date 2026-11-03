@@ -177,7 +177,7 @@ pub(super) async fn drive(
         "07-support.json",
         &serde_json::json!({
             "schemaVersion":1,"kind":"candidate_support_main_before_cleanup","passed":true,
-            "build":build_identity(),"normalMain":true,"normalServe":true,
+            "build":crate::build_identity(),"normalMain":true,"normalServe":true,
             "worker":reg.binding,"supervisor":h.record,"before":before,"after":after,
             "record":saved,"duplicate":duplicate,"sourceLease":lease,"requestShutdownCount":count,
             "lostAckSentOnce":true,"legacyHealthFieldAbsent":true,

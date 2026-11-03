@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: optimization Linux A/B passed; first native build exposed validation imports.**
+9a75b39 refactor measured controller unchanged35.653→0.205s, docs-edit33.292→0.204s,
+docs-commit32.920→0.199s, unrelated Rust module34.586→2.341s. Full Linux workspace:
+1111 passed/17 ignored. Linux and Windows all-target Clippy plus Rust/UI contracts
+passed. First native1ccd743a failed compilation of opt-in update-validation due to
+two unqualified identity calls; fixed, Windows all-target Clippy with that feature
+passed. Cold preparation+attempt289.782s, compiler82.332s; no test/runtime installation.
+New source-mirror stage timings and direct .NET ancestor checks retain link guards;
+third native filesystem probe9f1569e3 passed. Full corrected native build pending;
+installed source48/genfa49 remains unchanged. [Plan/results](plans/run-speed/build-identity-and-cache-layout.md).
+
 **2026-11-03/.204: build identity/cache refactor prepared; native build pending.**
 Documentation is excluded from executable snapshots and code identity. Compiled
 metadata moved from protocol into an executable dependency; reusable worker,

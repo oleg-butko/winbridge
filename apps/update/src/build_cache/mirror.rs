@@ -120,7 +120,8 @@ impl RuntimeCompilerLease {
         let destination = workspace.join("source");
         let owner = workspace.join("workspace.json");
         winbridge_platform::require_safe_path(&workspace).map_err(|e| e.to_string())?;
-        if source.starts_with(&workspace) || workspace.starts_with(source) {
+        let canonical_source = source.canonicalize().map_err(|e| e.to_string())?;
+        if canonical_source.starts_with(&workspace) || workspace.starts_with(&canonical_source) {
             return Err("Compiler source/mirror overlap".into());
         }
         let old = if owner.try_exists().map_err(|e| e.to_string())? {

@@ -132,6 +132,15 @@ class ExportSourceTests(unittest.TestCase):
 
     def test_documentation_edits_and_commits_do_not_change_build_sources(self):
         expected = export.capture_sources()
+        def manifest_bytes(label):
+            output = self.base / label
+            with patch.object(sys, 'argv', ['export-source.py', '--output-directory', str(output)]), contextlib.redirect_stdout(io.StringIO()) as stdout:
+                export.main()
+            ready = json.loads(stdout.getvalue())
+            with zipfile.ZipFile(ready['archivePath']) as package:
+                self.assertFalse(any(name.lower().endswith('.md') for name in package.namelist()))
+                return package.read('winbridge/winbridge-source-manifest.json')
+        before = manifest_bytes('before-docs')
         (self.root / 'docs').mkdir()
         (self.root / 'docs/plan.md').write_text('instructions')
         (self.root / 'README.MD').write_text('documentation')
@@ -140,6 +149,7 @@ class ExportSourceTests(unittest.TestCase):
         self.commit()
         self.assertNotEqual(self.git('rev-parse', 'HEAD').decode().strip(), self.head)
         self.assertEqual(export.capture_sources(), expected)
+        self.assertEqual(manifest_bytes('after-docs-commit'), before)
         (self.root / 'docs/plan.md').write_text('changed without commit')
         self.assertEqual(export.capture_sources(), expected)
         # A real source edit is still captured and never attested as clean.

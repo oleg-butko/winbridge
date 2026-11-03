@@ -4,6 +4,8 @@ function Sync-ValidationBuildSource {
     param([Parameter(Mandatory)]$Layout,[Parameter(Mandatory)][ValidateSet('tests','runtime')][string]$Role,
           [Parameter(Mandatory)][string]$SourceDirectory,[Parameter(Mandatory)][IO.FileStream]$Lease,[ref]$PinnedFiles)
     if ($Layout.version -eq 0) {return [pscustomobject]@{source=[IO.Path]::GetFullPath($SourceDirectory);copiedFiles=0;reusedFiles=0;legacy=$true}}
+    $mirrorTimer=[Diagnostics.Stopwatch]::StartNew()
+    Write-Host ('WinBridge compiler mirror: verifying '+$Role+' source inputs')
     $expectedLock=if($Role -eq 'tests'){$Layout.testLock}else{$Layout.candidateLock}
     if ($Lease.SafeFileHandle.IsClosed -or $Lease.SafeFileHandle.IsInvalid -or
         [IO.Path]::GetFullPath($Lease.Name) -ine [IO.Path]::GetFullPath($expectedLock)) {throw 'Original compiler cache lease required for source mirror'}
@@ -31,6 +33,8 @@ function Sync-ValidationBuildSource {
         $path=Join-Path $source $name;Assert-WorkflowCachePath $path
         if((Get-Item -LiteralPath $path).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {throw 'Source changed before compiler mirror'}
     }
+    $sourceVerifyMs=$mirrorTimer.ElapsedMilliseconds
+    Write-Host ('WinBridge compiler mirror: source verified in '+$sourceVerifyMs+'ms; checking owned workspace')
     Assert-WorkflowCachePath $workspace
     if(-not (Test-Path -LiteralPath $owner)) {
         if((Test-Path -LiteralPath $workspace) -and @(Get-ChildItem -LiteralPath $workspace -Force).Count) {throw 'Unowned compiler workspace preserved'}
@@ -80,6 +84,8 @@ function Sync-ValidationBuildSource {
         if((Get-Item -LiteralPath $temporary).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $temporary -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {throw 'Source changed during compiler mirror copy'}
         [IO.File]::Move($temporary,$to,$true);$copied++
     }
+    $synchronizedMs=$mirrorTimer.ElapsedMilliseconds
+    Write-Host ('WinBridge compiler mirror: copied='+$copied+' reused='+$reused+'; final verification/pins')
     # Verify complete bytes after synchronization; timestamp reuse is an
     # optimization, never a substitute for content verification.
     foreach($entry in $entries) {$path=Join-Path $destination $entry.path;Assert-WorkflowCachePath $path;if((Get-Item -LiteralPath $path).Length -ne $entry.bytes -or (Get-FileHash -LiteralPath $path -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256) {throw 'Compiler mirror differs after synchronization'}}
@@ -95,5 +101,6 @@ function Sync-ValidationBuildSource {
             $PinnedFiles.Value=$pins
         } catch {foreach($pin in $pins){$pin.Dispose()};throw}
     }
-    return [pscustomobject]@{source=$destination;copiedFiles=$copied;reusedFiles=$reused;legacy=$false}
+    $mirrorTimer.Stop()
+    return [pscustomobject]@{source=$destination;copiedFiles=$copied;reusedFiles=$reused;legacy=$false;elapsedMs=$mirrorTimer.ElapsedMilliseconds;sourceVerifyMs=$sourceVerifyMs;workspaceSyncMs=($synchronizedMs-$sourceVerifyMs);finalVerificationAndPinsMs=($mirrorTimer.ElapsedMilliseconds-$synchronizedMs)}
 }

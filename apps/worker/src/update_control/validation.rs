@@ -446,7 +446,7 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
     publish(
         &input.root,
         "worker-proof.json",
-        &serde_json::json!({"schemaVersion":1,"kind":"shutdown_main_before_exit","passed":true,"fault":input.fault,"build":build_identity(),"worker":reg.binding,"supervisor":h.record,"requestShutdownCount":count,"duplicate":duplicate,"normalMain":true,"normalServe":true,"validationFeature":true,"receiptDeniedFixtureStop":input.fault==Fault::ReceiptWriteDenied,"runtimeApplied":false,"windowsOpened":false}),
+        &serde_json::json!({"schemaVersion":1,"kind":"shutdown_main_before_exit","passed":true,"fault":input.fault,"build":crate::build_identity(),"worker":reg.binding,"supervisor":h.record,"requestShutdownCount":count,"duplicate":duplicate,"normalMain":true,"normalServe":true,"validationFeature":true,"receiptDeniedFixtureStop":input.fault==Fault::ReceiptWriteDenied,"runtimeApplied":false,"windowsOpened":false}),
     )?;
     if input.fault == Fault::SupervisorCrashBeforeExit {
         // Keep Main alive after acceptance until the parent crashes only its

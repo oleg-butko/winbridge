@@ -36,12 +36,9 @@ fn absent_queue_policy_keeps_legacy_config_and_fingerprint() {
     assert!(config.queue_policy.is_none());
     config.validate().unwrap();
     let hash = |c: &WorkerConfig| {
-        winbridge_core::readiness::project_policy_catalog(
-            c,
-            winbridge_protocol::build_identity(),
-        )
-        .unwrap()
-        .projects[0]
+        winbridge_core::readiness::project_policy_catalog(c, winbridge_protocol::build_identity())
+            .unwrap()
+            .projects[0]
             .sha256
             .clone()
     };

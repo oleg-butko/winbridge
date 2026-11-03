@@ -5,6 +5,22 @@ using System.ComponentModel;
 using Microsoft.Win32.SafeHandles;
 
 public static class WinBridgeCompilerSourcePinsV1 {
+    // Thousands of PowerShell Get-Item/Test-Path calls dominated mirror setup.
+    // Keep every ancestor check, using the same native filesystem metadata
+    // through .NET without a cmdlet pipeline per component.
+    public static void CheckPath(string path) {
+        path=Path.GetFullPath(path);
+        while(!String.IsNullOrEmpty(path)) {
+            try {
+                var attributes=System.IO.File.GetAttributes(path);
+                if((attributes&FileAttributes.ReparsePoint)!=0)
+                    throw new IOException("Refusing linked build cache");
+            } catch(FileNotFoundException) {
+            } catch(DirectoryNotFoundException) {
+            }
+            path=Path.GetDirectoryName(path);
+        }
+    }
     [StructLayout(LayoutKind.Sequential)] struct Info {
         public uint Attributes, CreationLow, CreationHigh, AccessLow, AccessHigh,
             WriteLow, WriteHigh, Volume, SizeHigh, SizeLow, Links, IndexHigh, IndexLow;

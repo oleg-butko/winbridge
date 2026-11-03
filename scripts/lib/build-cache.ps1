@@ -2,15 +2,10 @@
 # causes a fresh build; linked paths and non-directory replacements fail closed.
 function Assert-WorkflowCachePath {
     param([Parameter(Mandatory)][string]$Path)
-    $ancestor = [IO.Path]::GetFullPath($Path)
-    while ($ancestor) {
-        if (Test-Path -LiteralPath $ancestor) {
-            if ((Get-Item -LiteralPath $ancestor -Force).Attributes -band [IO.FileAttributes]::ReparsePoint) {
-                throw 'Refusing linked build cache'
-            }
-        }
-        $ancestor = Split-Path $ancestor -Parent
+    if(-not ('WinBridgeCompilerSourcePinsV1' -as [type])) {
+        Add-Type -Path (Join-Path $PSScriptRoot 'build-cache-source-native.cs')
     }
+    [WinBridgeCompilerSourcePinsV1]::CheckPath($Path)
 }
 
 function Get-WorkflowBuildCacheSelection {

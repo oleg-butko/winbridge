@@ -199,3 +199,31 @@ artifact descriptor/query и source provenance. Это архитектурно�
 `tmp-main33-204-20261103-122619-c91db5eb` (0.941GiB) создан прежним runner и
 содержит сохранённый runtime archive/доказательства; префикс не разрешает его
 безусловное удаление. Future Main runs используют retained- и guide.
+
+
+## Новый compiler cache (2026-11-03)
+
+Для новых updater native runs compiler outputs вынесены в
+`K:\_proj-26\winbridge\cache\validation-v1`. Внутри `targets/tests`,
+`targets/runtime`, `targets/desktop` содержат пересоздаваемые результаты сборки.
+`locks` содержит leases; `workspaces` — сохраняющие timestamps compiler source
+mirrors с ownership marker. Они не являются установленным runtime или эталоном
+состояния updater. Исторические validation directories не перемещаются.
+
+Инвентаризация нового cache без удаления:
+
+```powershell
+& .\scripts\clear-validation-compiler-cache.ps1
+```
+
+Для освобождения места отдельный флаг `-Apply` очищает только три `targets`
+после проверки locks, отсутствия компиляторов/cache EXE и reparse entries.
+Это осознанное удаление воспроизводимых результатов: следующий прогон будет
+холодным. Сам рефакторинг эту операцию не выполняет. Не удалять locks во время
+работы и не применять очистку к runtime/state/reports. Старые смешанные каталоги
+по-прежнему требуют отдельной инвентаризации и проверки retained references.
+
+Раннеры `run-update-service-main-native.py` и `run-update-lifetime-spike-native.py`
+без `--cache-run` выбирают новый cache; `--cache-root` задаёт другую явно
+помеченную версию внутри `K:\_proj-26\winbridge\cache`. Явный legacy
+`--cache-run` сохраняет исторический layout/provenance, не усыновляет новые targets.
