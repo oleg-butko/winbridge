@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: prepared one-transaction bootstrap journal claim.**
+Incoming bootstrap uses current-schema/WAL-only `open_existing_owned`: one full
+history check inside actual native-lock/epoch transaction replaces separate
+full reads in open/acquire. No cached authority, creation/migration/fallback or
+deadline change; config/source/image/Ready guards remain.8 SQL regressions and
+mandatory native guard group added.405 updater tests/4 ignored, Linux/MSVC Clippy
+and25 Python reader tests pass. Prepared offline AB/BA/AB experiment uses disposable
+SQLite backups from completed Main32 archive, with independent reader/prefix counts;
+no current slot/runtime/network. Native tests/measurement pending; speedup and live
+Ready not claimed. [Design, archive and continuation](analysis/updater-journal-owner-startup-2026-11-03.md).
+Current70dcd425 reservation stays BLOCKED; no new Main33 or conservation authorized.
+
 **2026-11-03/.204: Main33 terminal FAILED; fresh-C creation proved, Ready expired.**
 Task b7c9dd26/run20261103-034735-6304cc8d ended failed1.306 preliminary executions/
 67groups passed, separate production refusal passed; first workflow reached

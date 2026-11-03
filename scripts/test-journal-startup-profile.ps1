@@ -1,5 +1,5 @@
-<# Readonly historical SQLite timing on a NEW cold copy. Never opens archived
-   SQLite or creates an owner/runtime/connection. No UI or network. #>
+<# Historical SQLite timing on a NEW cold copy. Never opens archived SQLite.
+   Optional owner comparison uses disposable backups only. No UI or network. #>
 param(
   [Parameter(Mandatory)][string]$SourceDirectory,
   [Parameter(Mandatory)][string]$SourceArchiveSha256,
@@ -8,7 +8,8 @@ param(
   [Parameter(Mandatory)][string]$UpdateId,
   [Parameter(Mandatory)][string]$LaunchId,
   [Parameter(Mandatory)][string]$ValidationCacheDirectory,
-  [Parameter(Mandatory)][string]$ReportDirectory
+  [Parameter(Mandatory)][string]$ReportDirectory,
+  [switch]$OwnerClaimComparison
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -22,6 +23,7 @@ if(Test-Path -LiteralPath $ReportDirectory){throw 'Existing report preserved'}
 New-Item -ItemType Directory -Path $ReportDirectory|Out-Null
 $source=[IO.Path]::GetFullPath($SourceDirectory);$work=Split-Path $source -Parent
 $report=[ordered]@{schemaVersion=1;kind='journal_startup_profile';passed=$false;sourceArchiveSha256=$SourceArchiveSha256;archiveDirectory=$ArchiveDirectory;archivePlanSha256=$ArchivePlanSha256;updateId=$UpdateId;launchId=$LaunchId;writerOpened=$false;ownerCreated=$false;runtimeApplied=$false;installedRuntimeApplied=$false;networkStarted=$false;windowsOpened=$false;error=$null;commands=@();copiedFiles=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace}}
+if($OwnerClaimComparison){$report.kind='disposable_journal_owner_profile';$report.originalWriterOpened=$false;$report.originalOwnerCreated=$false;$report.disposableCopiesOnly=$true}
 $pins=[Collections.Generic.List[IDisposable]]::new();$lease=$null;$chain=$null;$location=Get-Location
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_JOURNAL_STARTUP_PROFILE
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP
@@ -66,12 +68,21 @@ try{
   }
   $db=@($report.copiedFiles|Where-Object {$_.path -ceq 'updates.sqlite'})[0]
   $inputPath=Join-Path $work 'journal-startup-profile-input.json'
-  Write-NewJson $inputPath @{schemaVersion=1;directory=$copy;databaseSha256=$db.sha256;updateId=$UpdateId;launchId=$LaunchId;previousUpdateId=$previous;proof=(Join-Path $ReportDirectory 'journal-startup-proof.json')}
+  $proofName=if($OwnerClaimComparison){'journal-owner-proof.json'}else{'journal-startup-proof.json'}
+  Write-NewJson $inputPath @{schemaVersion=1;directory=$copy;databaseSha256=$db.sha256;updateId=$UpdateId;launchId=$LaunchId;previousUpdateId=$previous;proof=(Join-Path $ReportDirectory $proofName)}
   $env:WINBRIDGE_JOURNAL_STARTUP_PROFILE=$inputPath;$env:CARGO_TARGET_DIR=Join-Path $ValidationCacheDirectory 'test-build-cache';Assert-WorkflowCachePath $env:CARGO_TARGET_DIR
   $lease=[IO.File]::Open((Join-Path $env:CARGO_TARGET_DIR '.winbridge-build-cache.lock'),[IO.FileMode]::Open,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
   $env:CARGO_INCREMENTAL='0';$env:TEMP=Join-Path $work 'journal-profile-temp';$env:TMP=$env:TEMP;New-Item -ItemType Directory -Path $env:TEMP|Out-Null
   Set-Location -LiteralPath $source
-  $arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact','journal::native_startup_profile::historical_journal_reads_keep_validation_without_owner_or_effects','--ignored','--test-threads=1','--nocapture')
+  $testName=if($OwnerClaimComparison){'journal::native_owner_profile::existing_owner_comparison_preserves_history_on_disposable_backups'}else{'journal::native_startup_profile::historical_journal_reads_keep_validation_without_owner_or_effects'}
+  $arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',$testName,'--ignored','--test-threads=1','--nocapture')
+  if($OwnerClaimComparison){
+    $guards=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','journal::existing_owner::tests::','--locked','--offline','--','--test-threads=1','--nocapture')
+    $clock=[Diagnostics.Stopwatch]::StartNew();& cargo @guards 2>&1|Tee-Object -FilePath (Join-Path $ReportDirectory 'journal-owner-guards.log')|Out-Host
+    $code=$LASTEXITCODE;$clock.Stop();$report.commands+=@{executable='cargo';arguments=$guards;exitCode=$code;elapsedMs=$clock.ElapsedMilliseconds;log='journal-owner-guards.log'}
+    if($code -ne 0 -or (Get-Content -LiteralPath (Join-Path $ReportDirectory 'journal-owner-guards.log') -Raw) -notmatch 'test result: ok\. 8 passed; 0 failed; 0 ignored;'){throw 'Exact ownership guards failed or not selected'}
+  }
+  if($OwnerClaimComparison){$report.writerOpened=$true;$report.ownerCreated=$true}
   $clock=[Diagnostics.Stopwatch]::StartNew();& cargo @arguments 2>&1|Tee-Object -FilePath (Join-Path $ReportDirectory 'journal-startup.log')|Out-Host
   $code=$LASTEXITCODE;$clock.Stop();$report.commands+=@{executable='cargo';arguments=$arguments;exitCode=$code;elapsedMs=$clock.ElapsedMilliseconds;log='journal-startup.log'}
   if($code -ne 0 -or (Get-Content -LiteralPath (Join-Path $ReportDirectory 'journal-startup.log') -Raw) -notmatch 'test result: ok\. 1 passed; 0 failed; 0 ignored;'){throw 'Exact readonly profile failed or not selected'}

@@ -411,6 +411,7 @@ try {
     $commands=@(
       @{name='bootstrap-launch-guards';minimum=6;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','bootstrap::launch::tests::','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='bootstrap-diagnostics-retention';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','bootstrap::diagnostic_tests::','--locked','--offline','--','--test-threads=1','--nocapture')},
+      @{name='startup-existing-owner';minimum=8;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','journal::existing_owner::tests::','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='startup-coherent-snapshot';minimum=1;arguments=@('test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::coherent_startup_snapshot_','--locked','--offline','--','--test-threads=1','--nocapture')}
     )+$commands
   }

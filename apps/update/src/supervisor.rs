@@ -2106,19 +2106,44 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         return Err("Supervisor is not the pinned copied image".into());
     }
     let mut listener = ipc::Listener::bind(&r.spec.endpoint).map_err(error)?;
-    let mut journal = UpdateJournal::open(&directory, &installation_scope(&cfg)?).map_err(error)?;
-    checkpoint("listener_journal_opened");
-    let owner = loop {
-        if Instant::now() >= deadline {
-            return Err("Original supervisor startup budget expired before ownership".into());
-        }
-        match journal.acquire_owner() {
-            Ok(a) => break a,
-            Err(e) if e.code == JournalErrorCode::OwnerBusy && Instant::now() < deadline => {
-                tokio::time::sleep(Duration::from_millis(25)).await
+    checkpoint("listener_bound");
+    let scope = installation_scope(&cfg)?;
+    #[cfg(windows)]
+    let existing_bootstrap = incoming.is_some();
+    #[cfg(not(windows))]
+    let existing_bootstrap = false;
+    let (mut journal, owner) = if existing_bootstrap {
+        // Bootstrap already requires the current schema. Claim its existing
+        // journal with one full history validation in the ownership transaction;
+        // never initialize/migrate it or reuse the earlier readonly snapshot.
+        loop {
+            if Instant::now() >= deadline {
+                return Err("Original supervisor startup budget expired before ownership".into());
             }
-            Err(e) => return Err(error(e)),
+            match UpdateJournal::open_existing_owned(&directory, &scope) {
+                Ok(owned) => break owned,
+                Err(e) if e.code == JournalErrorCode::OwnerBusy && Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(25)).await
+                }
+                Err(e) => return Err(error(e)),
+            }
         }
+    } else {
+        let mut journal = UpdateJournal::open(&directory, &scope).map_err(error)?;
+        checkpoint("listener_journal_opened");
+        let owner = loop {
+            if Instant::now() >= deadline {
+                return Err("Original supervisor startup budget expired before ownership".into());
+            }
+            match journal.acquire_owner() {
+                Ok(a) => break a,
+                Err(e) if e.code == JournalErrorCode::OwnerBusy && Instant::now() < deadline => {
+                    tokio::time::sleep(Duration::from_millis(25)).await
+                }
+                Err(e) => return Err(error(e)),
+            }
+        };
+        (journal, owner)
     };
     checkpoint("owner_acquired");
     if Instant::now() >= deadline {

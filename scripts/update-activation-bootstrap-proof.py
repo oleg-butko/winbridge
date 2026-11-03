@@ -34,6 +34,15 @@ GUARD_TESTS={
         'prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early')),
     'bootstrap-diagnostics-retention': ('bootstrap::diagnostic_tests::', (
         'a_later_failure_keeps_original_completed_phase_timings_bounded',)),
+    'startup-existing-owner': ('journal::existing_owner::tests::', (
+        'existing_owner_claim_keeps_physical_lock_epoch_and_fencing',
+        'existing_owner_refuses_missing_blank_old_and_foreign_without_initialization',
+        'existing_owner_refuses_wrong_scope_without_claiming',
+        'existing_owner_rechecks_scope_and_schema_inside_claim_transaction',
+        'existing_owner_checks_finalization_history_before_changing_epoch',
+        'existing_owner_ignored_epoch_write_rolls_back_and_releases_lock',
+        'existing_owner_refuses_non_wal_without_converting_it',
+        'existing_owner_rechecks_wal_inside_claim_transaction')),
     'startup-coherent-snapshot': ('supervisor::tests::coherent_startup_snapshot_', (
         'keeps_current_file_checks_and_rejects_mixed_scope',)),
 }

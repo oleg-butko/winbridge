@@ -19,11 +19,8 @@ def need(value, message):
         raise ValueError(message)
 
 
-def validate(report, proof, files, meta, pin):
-    need(report['schemaVersion'] == 1 and report['kind'] == 'journal_startup_profile'
-         and report['passed'] is True and report['error'] is None, 'Profile incomplete')
-    for field in ('writerOpened', 'ownerCreated', 'runtimeApplied', 'installedRuntimeApplied', 'networkStarted', 'windowsOpened'):
-        need(report[field] is False, 'Unexpected effect')
+def validate_reference(report, files, meta, pin):
+    """Bind copied cold bytes to the retained archive and compiled source pins."""
     for field in ('archiveDirectory', 'archivePlanSha256', 'updateId', 'launchId'):
         need(report[field] == meta[field], 'Reference changed: ' + field)
     for field in ('sourceCommit', 'sourceManifestSha256', 'sourceArchiveSha256'):
@@ -43,6 +40,15 @@ def validate(report, proof, files, meta, pin):
         expected = selected[entry['path']]
         need(entry['bytes'] == expected['bytes'] and entry['sha256'] == expected['sha256']
              and entry['originalIdentity'] == expected['identity'], 'Cold input changed')
+    return selected
+
+
+def validate(report, proof, files, meta, pin):
+    need(report['schemaVersion'] == 1 and report['kind'] == 'journal_startup_profile'
+         and report['passed'] is True and report['error'] is None, 'Profile incomplete')
+    for field in ('writerOpened', 'ownerCreated', 'runtimeApplied', 'installedRuntimeApplied', 'networkStarted', 'windowsOpened'):
+        need(report[field] is False, 'Unexpected effect')
+    selected = validate_reference(report, files, meta, pin)
     need(proof['schemaVersion'] == 1 and proof['kind'] == 'historical_journal_read_profile'
          and proof['passed'] is True, 'Native proof incomplete')
     for field in ('writerOpened', 'ownerCreated', 'physicalGrantCreated', 'runtimeApplied', 'networkStarted'):

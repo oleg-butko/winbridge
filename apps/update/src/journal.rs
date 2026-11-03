@@ -46,6 +46,7 @@ mod close;
 pub use close::JournalCloseFailure;
 mod compatible_drain;
 mod drain;
+mod existing_owner;
 mod health;
 mod keeper;
 pub use keeper::{
@@ -777,13 +778,40 @@ impl UpdateJournal {
     }
 
     pub fn acquire_owner(&mut self) -> Result<UpdateAuthority> {
+        self.acquire_owner_for_scope(None)
+    }
+
+    fn acquire_owner_for_scope(&mut self, expected_scope: Option<&str>) -> Result<UpdateAuthority> {
         check_files(&self.directory)?;
         let lock = owner_lock(&self.directory)?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        if expected_scope.is_some() {
+            if schema(&tx)? != UPDATE_SCHEMA_VERSION {
+                return Err(fail(
+                    JournalErrorCode::UnsupportedSchema,
+                    "Bootstrap journal schema changed before ownership",
+                ));
+            }
+            let mode: String = tx
+                .query_row("PRAGMA journal_mode", [], |row| row.get(0))
+                .map_err(storage)?;
+            if !mode.eq_ignore_ascii_case("wal") {
+                return Err(fail(
+                    JournalErrorCode::PreconditionsChanged,
+                    "Bootstrap journal WAL mode changed before ownership",
+                ));
+            }
+        }
         let info = info(&tx)?;
+        if expected_scope.is_some_and(|scope| scope != info.scope_sha256) {
+            return Err(fail(
+                JournalErrorCode::ScopeMismatch,
+                "Journal belongs to different installation paths; preserve it",
+            ));
+        }
         let epoch = info
             .owner_epoch
             .checked_add(1)
@@ -1234,3 +1262,7 @@ mod path_checks_tests;
 #[cfg(all(test, windows))]
 #[path = "journal/native_startup_profile.rs"]
 mod native_startup_profile;
+
+#[cfg(all(test, windows))]
+#[path = "journal/native_owner_profile.rs"]
+mod native_owner_profile;
