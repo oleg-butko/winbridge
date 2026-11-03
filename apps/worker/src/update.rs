@@ -49,22 +49,41 @@ pub(crate) fn reject_start(state: &Path) -> Result<()> {
     }
     Store::reject_pending_update_start(&state.join("journal.sqlite"))
 }
-fn write_guard(state: &Path, spec: &WorkerUpdateSpec) -> Result<()> {
+fn write_guard(
+    state: &Path,
+    spec: &WorkerUpdateSpec,
+    previous: Option<&WorkerUpdateSpec>,
+) -> Result<()> {
     let value = StartupGuard {
         schema_version: 1,
         spec: spec.clone(),
     };
-    if let Some(existing) = read_guard(state)? {
-        if existing == value {
+    let existing = read_guard(state)?;
+    if let Some(existing) = &existing {
+        if existing == &value {
             return Ok(());
         }
-        return Err("Another update startup guard exists; preserve it and reconcile".into());
+        if previous != Some(&existing.spec) {
+            return Err("Another update startup guard exists; preserve it and reconcile".into());
+        }
     }
     let bytes = serde_json::to_vec(&value).map_err(|e| e.to_string())?;
     if bytes.len() as u64 > MAX_GUARD_BYTES {
         return Err("Update spec exceeds startup guard limit; no marker created".into());
     }
-    let path = state.join(UPDATE_STARTUP_GUARD);
+    let destination = state.join(UPDATE_STARTUP_GUARD);
+    // A finalized Active worker still has the previous barrier. Rotate it
+    // atomically: removing it before creating the next one would leave an
+    // unguarded crash window while the old SQL lease is already Released.
+    let path = if existing.is_some() {
+        state.join(format!(
+            "{UPDATE_STARTUP_GUARD}.pending-{}",
+            uuid::Uuid::new_v4()
+        ))
+    } else {
+        destination.clone()
+    };
+    winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
     let mut options = OpenOptions::new();
     options.write(true).create_new(true);
     #[cfg(unix)]
@@ -72,11 +91,20 @@ fn write_guard(state: &Path, spec: &WorkerUpdateSpec) -> Result<()> {
         use std::os::unix::fs::OpenOptionsExt;
         options.mode(0o600);
     }
-    let mut file = options.open(path).map_err(|e| e.to_string())?;
+    let mut file = options.open(&path).map_err(|e| e.to_string())?;
     file.write_all(&bytes)
         .and_then(|_| file.sync_all())
         .map_err(|e| e.to_string())?;
     drop(file);
+    if existing.is_some() {
+        if read_guard(state)? != existing {
+            return Err("Startup guard changed during staging; preserve both guards".into());
+        }
+        winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
+        fs::rename(&path, &destination).map_err(|e| {
+            format!("Atomic startup guard rotation failed; preserve both guards: {e}")
+        })?;
+    }
     if read_guard(state)? != Some(value) {
         return Err("Update guard readback failed; no lease acknowledged".into());
     }
@@ -188,7 +216,9 @@ impl Worker {
         }
         // Persist the startup barrier before acceptance. A crash/orphan blocks startup,
         // never authorizes source writes or a silent takeover of either journal.
-        write_guard(&self.config.state_directory, &spec)?;
+        let previous = self.finalized_startup_guard_spec(&store)?;
+        self._instance_lock.revalidate()?;
+        write_guard(&self.config.state_directory, &spec, previous.as_ref())?;
         store.begin_worker_update(spec)
     }
     pub fn advance_source_update(

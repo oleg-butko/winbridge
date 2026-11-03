@@ -1,6 +1,23 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
 
+**2026-11-03/.204: enlarged-budget Main33 FAILED at second workflow03-source.**
+Task1a66bebe/run20261103-122619-c91db5eb failed1 after37min0.699s;69 commands,
+68 successful, main failed101.111 files twice/report SHAba434b9c… . NEW20s
+bootstrap PASSED: Ready8.147s/Active10.630s (different events), original old timeout
+not repeated. Second baseline/preimages passed; source refused old startup guard
+from the already Released first lease. Guard was not deleted/replayed manually.
+Original native retirement confirmed and automatic archive10 entries/plan460a9a63…
+completed; reservation22ffb533. Installed source48/genfa49 unchanged/idle/connected.
+[Full timings, failure, archive and fix design](analysis/updater-main33-enlarged-budget-results-2026-11-03.md).
+Original Active-only atomic guard rotation:166 worker lib/5 coordination tests
+and Linux/MSVC Clippy passed;4 new regressions included. Native Windows group pending;
+no subsequent full run submitted yet. Existing task is terminal; no windows,
+keep normal worker running. Storage histogram confirms154 protocol release hashes
+(7.38GiB),47worker/63updater test variants; no Windows deletion. Full two-workflow
+success and public installation remain unproved/off.
+
+
 **2026-11-03/.204: approved conservation completed; enlarged-budget Main33 RUNNING.**
 User explicitly approved ten-entry transfer then full run. User's tmp cleanup
 removed local failed-run evidence/staging; exact original source inventory was

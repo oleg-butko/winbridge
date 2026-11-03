@@ -162,3 +162,30 @@ lease/process/reference scopes, сохранив reports/config/journals/referen
 Main25–33 теперь получают `retained-main…` и CreateNew README с назначением.
 Существующие пути/run-info/identity не переименовываются; текущий уже принятый
 Main33 остаётся в исходном tmp-пути до завершения и review retention.
+
+Дополнительный readonly histogram после прогона, task
+`de123c89-0065-4ce5-9e9e-639684053d19` succeeded0:
+
+- Test debug deps:22.651GiB прямых файлов;18.562GiB старше начала3ноября.
+  PDB10.776GiB, rlib9.568GiB. Worker47 hashes/6.37GiB, updater63 hashes/5.91GiB.
+- SDK desktop release deps:10.942GiB;10.369GiB старше начала3ноября.
+  Protocol154 hashes/7.38GiB, transport154/1.08GiB, core154/1.06GiB.
+- SDK debug deps:4.111GiB;2.586GiB старше начала3ноября.
+- В test deps также45 вложенных `.tmp…` каталогов, суммарно около20MiB;
+  они измерены отдельно, ссылки не обходились. Первый histogramd095879a
+  отказался при такой directory, ничего не меняя; второй явно учитывает их.
+
+Это подтверждает накопление поколений **воспроизводимых build artifacts**.
+Age/hash по отдельности не являются доказательством ненужности каждого файла.
+В `crates/protocol/build.rs` весь source manifest (или tracked Git inputs) участвует
+в rerun-if-changed, а WINBRIDGE_BUILD_ID получает текущее nanosecond time. Поэтому
+изменение manifest/docs/профиля при новом build script execution затрагивает общую
+protocol library и её dependents. Это видимая по коду причина cascade rebuilds;
+точную долю каждой причины в154 variants данным scan не устанавливаем.
+
+Перспективный отдельный эксперимент: вынести executable build/source identity
+из общей DTO library в границу конкретного binary, сохранив verified manifest,
+artifact descriptor/query и source provenance. Это архитектурное изменение,
+сейчас не выполнено. Оно может одновременно уменьшить повторные сборки и рост
+старых hashed deps. Текущий шаг — надёжность updater, затем конкретная согласованная
+очистка build caches с замером холодного/повторного прогона и защитой references.

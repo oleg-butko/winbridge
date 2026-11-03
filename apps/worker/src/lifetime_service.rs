@@ -73,6 +73,39 @@ impl LifetimeKeeper {
 }
 
 impl Worker {
+    /// Only the original in-process Active seal can authorize rotating its
+    /// completed startup barrier into a new one. SQL/history alone never does.
+    pub(crate) fn finalized_startup_guard_spec(
+        &self,
+        state: &store::Store,
+    ) -> Result<Option<WorkerUpdateSpec>> {
+        let Some(scope) = &self.local_activation else {
+            return Ok(None);
+        };
+        let mode = scope
+            .lifetime
+            .lock()
+            .map_err(|_| "Lifetime mode lock poisoned")?;
+        let ServiceLifetime::Active(active) = &*mode else {
+            return Ok(None);
+        };
+        let receipt = &active.receipt;
+        let lease = &receipt.released_lease;
+        if receipt.mode != WorkerFinalizationMode::Active
+            || receipt.compatibility.generation != self.generation
+            || receipt.compatibility.context.instance_id != self.config.instance_id
+            || receipt.compatibility.context.journal_incarnation
+                != state.journal_authority().incarnation
+            || lease.phase != WorkerUpdatePhase::Released
+            || state.worker_update_lease(&lease.spec.update_id)? != *lease
+            || state.state_backup_authority()? != receipt.authority
+        {
+            return Err("Startup guard rotation differs from the original Active release".into());
+        }
+        active.resident.keeper.require_live()?;
+        Ok(Some(lease.spec.clone()))
+    }
+
     /// Origin is immutable; permissions follow the sealed runtime mode. This
     /// short lock is released before callers acquire Store (Info already owns
     /// Store). Poisoning must never accidentally open command admission.
@@ -439,6 +472,10 @@ mod tests;
 #[cfg(test)]
 #[path = "lifetime_service/active_tests.rs"]
 mod active_tests;
+
+#[cfg(test)]
+#[path = "lifetime_service/startup_guard_tests.rs"]
+mod startup_guard_tests;
 
 #[cfg(test)]
 #[path = "lifetime_service/finalization_observation_tests.rs"]
