@@ -699,3 +699,12 @@ retain their original paths and proof contracts.
 leases, compilers, cache executables and linked entries. It preserves source
 buffers, reports and runtime. No historical Windows directory is implicitly
 removed or migrated by the refactor.
+
+
+Compiler-source ownership receipt v2 additionally records the timestamp policy:
+changed files get current host UTC mtime before atomic replacement; unchanged
+files retain identity/mtime. ZIP/source mtimes must not be copied onto changed
+buffers because Cargo could then reuse stale outputs. A v1 workspace receives
+one complete refresh of owned input files, remaining v1 if interrupted and
+upgrading only after full verification. This does not change cache layout marker
+v1 or grant removal of source snapshots/runtime/reports.

@@ -227,3 +227,11 @@ mirrors с ownership marker. Они не являются установленн
 без `--cache-run` выбирают новый cache; `--cache-root` задаёт другую явно
 помеченную версию внутри `K:\_proj-26\winbridge\cache`. Явный legacy
 `--cache-run` сохраняет исторический layout/provenance, не усыновляет новые targets.
+
+
+Проверка нового layout2026-11-03: targets/tests3632414487 bytes,
+targets/desktop1622625603 bytes, targets/runtime0 — всего4.8941GiB.
+Настоящий cache только прочитан (applied=false). Очистка Apply проверена на
+новой disposable fixture: занятый lease отказал, preview сохранил файлы,
+Apply очистил только три target и сохранил locks/source buffers. Installed runtime
+и старые validation directories не изменялись. Измерение — task579fe2f8.

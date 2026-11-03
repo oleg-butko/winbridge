@@ -77,3 +77,77 @@ measurement pending. Native full updater suite does not need to repeat merely to
 measure desktop: explicit `test-compiler-cache-native.ps1 -Phase build-cache-desktop`
 selects build/warm/identity/cache-regressions/desktop only and records its phase.
 `full` remains default and includes updater suite plus worker harness link.
+
+
+## Как читать затраты времени
+
+Windows updater unit stage source6fa:234.273s wall clock = Cargo0.91s,
+Rust harness230.73s, остальное запуск/сбор output.406 тестов passed,15 отдельных
+native cases ignored. Для этого последовательного прогона узкое место уже внутри
+тестов. Это наблюдение не доказывает, какой отдельный тест самый медленный;
+Поштучной профилировки здесь нет. Новый cache ускоряет подготовку
+бинарников; SQL/filesystem/process assertions не пропускаются ради времени.
+Первый запуск3 новых cache guards:84.216s, из них Cargo82s и tests0.63s.
+Поэтому смешивать "cargo test занял84s" с временем выполнения тестов нельзя.
+
+У `build-windows-update.ps1` каждая compiler/frontend команда теперь записывает
+`startedAt` и `elapsedMs`; health/Main runner сохраняет существующее разделение
+Cargo build/test execution. Source mirror сообщает sourceVerifyMs,
+workspaceSyncMs, finalVerificationAndPinsMs и copied/reused file counts.
+Direct .NET ancestor checks заменили тысячи PowerShell cmdlet pipelines,
+сохранив проверку reparse ancestors. Во втором native зеркалирование заняло7.213s:
+2.218s verification,3.008s workspace scan/sync,1.987s final hashes/pins (11 changed,
+919 reused). Это не чистое A/B сравнение с первым207s preparation: первая попытка
+включала распаковку/полное заполнение и прогрев файловой системы.
+
+Ограничения результата: полноценный Main33 после refactor не запускался;
+самообновление/установка runtime остаются отдельной задачей. Исторические
+Windows каталоги не очищались. Старые diagnostic runners с явным --cache-run
+сохраняют legacy contract; новый default подключён к updater Main/lifetime runners.
+
+
+## Финальный результат Windows
+
+Native resume `e6fd2809`/run`compiler-resume-ff3153b8` succeeded0. Компилируемые
+источники — frozen clean `b852cb421ce686731f9497d1fbee042666d7fe1a`; исправленный
+измерительный PS harness доставлен отдельно с SHA pins каждого файла. Повторно
+скопировано0/переиспользовано930 файлов. Worker/updater/desktop EXE source hash
+совпали с manifest; штатный `artifact-query` подтвердил cleanupVerified/readOnly
+для всех трёх ролей, включая GUI desktop. Raw ready files проверены полностью
+дважды, report SHA8bbec7fc595070a283aed3d564fa7d281bd1369fc254ac00a065e163c2e6abd9.
+
+| Этап | Wall, s | Cargo, s | Выполнение tests, s | Rebuilt |
+| --- | ---: | ---: | ---: | ---: |
+| Workspace, первый повтор |1.402|0.86|—|0|
+| Workspace, следующий повтор |1.225|0.71|—|0|
+| Cache regressions,4 tests |2.155|0.88|0.96|0|
+| Desktop, первый повтор |2.240|1.97|—|0|
+| Desktop, следующий повтор |2.143|1.89|—|0|
+
+Mirror verification/sync/pins:6.921s (2.215/2.508/2.198). Это дополнительная
+полная проверка исходников до Cargo; она не включена в строки compiler table.
+Initial actual desktop cold build в предыдущей попытке:130.856s,411 targets;
+первый warm21.628s/1 target, последующие два warm2.240/2.143s/0 targets.
+Постоянная повторная пересборка desktop не воспроизвелась. Cargo fingerprint
+info logs сохранены; cold и steady-state результаты не смешаны.
+
+Дефект последней diagnostic harness исправлен: прямой PowerShell запуск GUI
+EXE возвращался до завершения и закрывал stdout. Измерения теперь используют
+штатный bounded artifact-query, create-only независимую копию Cargo output,
+marker/source checks и подтверждение завершения Job/readers. Предыдущая задача
+fb51be49 закончилась failed именно на диагностике после успешной сборки и4 тестов;
+это не успешный full run и не установка desktop.
+
+Maintenance task579fe2f8 succeeded0. На НОВОЙ owned fixture busy lease отказал в
+очистке; inventory сохранил outputs; Apply очистил только3 target и сохранил
+locks/source buffers. Настоящий cache только инвентаризирован, applied=false:
+tests3632414487 bytes, desktop1622625603 bytes, runtime0 — суммарно4.8941GiB.
+Исторические validation directories/runtime/state/reports не удалялись.
+
+Итог проверок: Linux workspace1111 passed/17 ignored до последнего узкого
+cache repair; актуальные4 cache guards отдельно прошли Linux и Windows.
+Windows updater406 passed/15 ignored на предыдущем frozen source6fa; после repair
+повторены4 затронутых cache tests наb852. Clippy Linux/Windows all-targets,
+Windows update-validation feature, fmt, Rust/UI contracts, TypeScript, UI build,
+Python export/proof/cache regression suites и scaffold passed. Полный Main33
+после optimization не запускался; источник48 установленного worker не менялся.

@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204: requested build/cache optimization implemented and measured.
+Docs-only edits/commits cause0 compiles; identity is outside protocol/reusable
+runtimes. Explicit compiler cache, leases, source mirrors and timestamp repair
+validated on Windows; steady workspace1.225s/desktop2.143s, no rebuilt targets.
+Real-cache inventory4.8941GiB, no deletion. Full updater/Main33 still pending and
+runtime unchanged. [Results](plans/run-speed/build-identity-and-cache-layout.md).
+
 2026-11-03/.204: user prioritizes build/cache optimization before another full
 updater run. Documentation separated from executable inputs; metadata moved out
 of protocol; reusable runtime packages and versioned compiler caches prepared.

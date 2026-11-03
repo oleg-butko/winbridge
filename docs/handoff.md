@@ -1,5 +1,21 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: build/cache optimization validated; installed runtime unchanged.**
+Final nativee6fd2809 succeeded0: frozen sourceb852cb4, separately SHA-pinned
+corrected harness. Workspace warm1.225s/desktop2.143s with0 rebuilt targets;
+4 current cache guards passed0.96s execution. All3 EXE roles identified b852/source
+manifest and bounded query cleanup. All report files verified twice, SHA8bbec7fc… .
+Linux workspace1111 passed/17 ignored; later4 cache guards Linux+Windows passed;
+prior Windows406 updater passed/15 ignored. Clippy Linux/MSVC all-targets and
+update-validation, fmt, UI/contracts/export/proof checks passed. Maintenance579fe2f8
+validated busy/inventory/Apply on a NEW fixture only; real cache4.8941GiB inventory
+applied=false. No historical Windows cleanup or runtime update. Installed source48
+worker idle/connected; leave only it running, no windows. Updater implementation
+remains paused for optimization; next authorized updater step is a NEW full Main33
+with fresh code-distinct A/B/C, whose final workflow is still unproved.
+[Complete timings, repairs, limits and cache commands](plans/run-speed/build-identity-and-cache-layout.md).
+
+
 **2026-11-03/.204: native tests passed; stale EXE guard caught mirror timestamp defect.**
 Nativeccb32bc2 source6fa:406 updater passed/15 ignored (230.73s execution,
 Cargo0.91s),3 cache guards passed, worker harness linked. Final identity refused

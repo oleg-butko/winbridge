@@ -34,6 +34,22 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     if($code -ne 0){Get-Content -LiteralPath $stderr -Tail 35|Write-Output;Get-Content -LiteralPath $stdout -Tail 8|Write-Output;throw ('Compiler experiment failed: '+$Name)}
     if($Name -ceq 'warm-workspace-build' -and $rebuilt.Count){throw 'Unchanged source unexpectedly rebuilt'}
 }
+function Query-CompilerImage([string]$Role,[string]$Image) {
+    $directory=Join-Path (Split-Path $ReportDirectory -Parent) 'artifact-query'
+    [void][IO.Directory]::CreateDirectory($directory)
+    $copy=Join-Path $directory ($Role+'.exe')
+    $expected=(Get-FileHash -LiteralPath $Image -Algorithm SHA256).Hash.ToLowerInvariant()
+    # Cargo outputs may be hardlinks. Query an independent create-only copy,
+    # using the existing bounded Job/pipe reader for GUI and console images.
+    [IO.File]::Copy($Image,$copy,$false)
+    if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne $expected){throw 'Compiler image changed during query copy'}
+    $helper=Join-Path $layout.testTarget 'debug/winbridge-update.exe'
+    $text=& $helper artifact-query $copy $Role
+    if($LASTEXITCODE -ne 0){throw ('Artifact query failed: '+$Role)}
+    $query=($text -join "`n")|ConvertFrom-Json
+    if($query.cleanupVerified -ne $true -or $query.readOnly -ne $true -or $query.image.sha256 -cne $expected){throw 'Incomplete compiler image query/cleanup'}
+    return $query
+}
 try {
     if($env:OS -cne 'Windows_NT' -or $report.storage.availableBytesBefore -lt 6GB){throw 'Windows and 6 GiB free required'}
     $layout=Get-ValidationCompilerCacheLayout -Root $CacheRoot -Initialize
@@ -49,10 +65,10 @@ try {
     foreach($role in @('worker','updater')){
         $name=if($role -ceq 'worker'){'winbridge-worker.exe'}else{'winbridge-update.exe'}
         $image=Join-Path $layout.testTarget ('debug/'+$name)
-        $text=& $image --artifact-info;if($LASTEXITCODE -ne 0){throw 'Artifact query failed'}
-        $descriptor=($text -join "`n")|ConvertFrom-Json
+        $query=Query-CompilerImage $role $image
+        $descriptor=$query.descriptor
         $manifestHash=(Get-FileHash -LiteralPath (Join-Path $SourceDirectory 'winbridge-source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
-        $report.artifacts+=@{image=$image;descriptor=$descriptor;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+        $report.artifacts+=@{image=$image;descriptor=$descriptor;query=$query;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
         if($descriptor.role -cne $role -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Executable source identity differs'}
     }
     Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
@@ -65,10 +81,10 @@ try {
         Measure-Cargo 'desktop-build' $arguments
         Measure-Cargo 'desktop-warm-build' $arguments
         $image=Join-Path $layout.desktopTarget 'release/winbridge-desktop.exe'
-        $text=& $image --artifact-info;if($LASTEXITCODE -ne 0){throw 'Desktop artifact query failed'}
-        $descriptor=($text -join "`n")|ConvertFrom-Json
+        $query=Query-CompilerImage 'desktop' $image
+        $descriptor=$query.descriptor
         if($descriptor.role -cne 'desktop' -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Desktop source identity differs'}
-        $report.artifacts+=@{image=$image;descriptor=$descriptor;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+        $report.artifacts+=@{image=$image;descriptor=$descriptor;query=$query;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
     }
     $report.passed=$true
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}
