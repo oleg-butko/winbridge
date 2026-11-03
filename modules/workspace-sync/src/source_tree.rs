@@ -62,6 +62,15 @@ pub fn inventory(
     known: &SourceManifest,
     includes_built_ui: bool,
 ) -> Result<Vec<CurrentSourceEntry>> {
+    inventory_observed(root, known, includes_built_ui, &mut |_| {})
+}
+
+fn inventory_observed(
+    root: &Path,
+    known: &SourceManifest,
+    includes_built_ui: bool,
+    checkpoint: &mut impl FnMut(&'static str),
+) -> Result<Vec<CurrentSourceEntry>> {
     let known: BTreeSet<_> = known.files.iter().map(|f| f.path.as_str()).collect();
     let mut pending = vec![root.to_path_buf()];
     let mut files = Vec::new();
@@ -98,6 +107,7 @@ pub fn inventory(
             }
         }
     }
+    checkpoint("source_inventory_enumerated");
     // Enumerate and validate the same complete tree before hashing. Only known
     // regular files are read; unknown entries still reach the unchanged policy.
     let inputs: Vec<_> = files
@@ -109,19 +119,32 @@ pub fn inventory(
     for (index, digest) in hashing::files(&inputs)? {
         files[index].sha256 = Some(digest);
     }
+    checkpoint("source_files_hashed");
     Ok(files)
 }
 
 pub fn verify_source(root: &Path, expected_manifest_sha256: &str) -> Result<VerifiedSource> {
+    verify_source_observed(root, expected_manifest_sha256, &mut |_| {})
+}
+
+/// Bounded completed-stage observations. The callback cannot replace a file
+/// check, supply a digest or turn a partial/error result into verified source.
+pub fn verify_source_observed(
+    root: &Path,
+    expected_manifest_sha256: &str,
+    checkpoint: &mut impl FnMut(&'static str),
+) -> Result<VerifiedSource> {
     if !valid_hash(expected_manifest_sha256, &[64]) {
         return Err("Expected manifest SHA-256 must use 64 lowercase hex characters".into());
     }
     let root = local_directory(root)?;
+    checkpoint("source_local_directory_checked");
     let (manifest, digest) = read_manifest(&root)?;
     if digest != expected_manifest_sha256 {
         return Err("Pinned source manifest SHA-256 mismatch".into());
     }
-    let entries = inventory(&root, &manifest, manifest.includes_built_ui)?;
+    checkpoint("source_manifest_verified");
+    let entries = inventory_observed(&root, &manifest, manifest.includes_built_ui, checkpoint)?;
     let plan = plan_source_update(&manifest, &manifest, &entries)?;
     if !plan.can_apply {
         return Err(format!(
@@ -129,6 +152,7 @@ pub fn verify_source(root: &Path, expected_manifest_sha256: &str) -> Result<Veri
             serde_json::to_string(&plan.blockers).map_err(error)?
         ));
     }
+    checkpoint("source_policy_checked");
     Ok(VerifiedSource {
         schema_version: 1,
         kind: "source_verified",

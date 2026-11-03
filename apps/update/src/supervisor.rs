@@ -342,9 +342,10 @@ fn validate_inputs_with_snapshot(
     }
     checkpoint("scope_verified");
     if full_verification {
-        crate::verify_source(
+        winbridge_workspace_sync::source_tree::verify_source_observed(
             &cfg.source_directory,
             &update.request.expected.baseline_manifest_sha256,
+            checkpoint,
         )?;
     }
     checkpoint("source_verified");

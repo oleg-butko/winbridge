@@ -1,5 +1,15 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: source verification phase diagnostic prepared.**
+Same full verifier now emits5 bounded completed stages (root/manifest/inventory/
+full joined hashes/policy). Default verify-source JSON/checks unchanged; new readonly
+verify-source-timing reports partial failure honestly and does not open config/SQL/
+IPC/runtime. Startup stderr uses original clock.406 updater+4 source tests and5
+reader tests passed. Retained C image/sourceB full readonly preflight f9d672c9 passed;
+planned paired source timing+separate breakdown uses same1262 files/17.66MB. Actual
+candidate Windows timing pending. No current slot/conservation/Start authorized.
+[Design, guards and exact inputs](analysis/updater-source-breakdown-2026-11-03.md).
+
 **2026-11-03/.204: native disposable journal claim comparison PASSED.**
 Incoming bootstrap uses current-schema/WAL-only `open_existing_owned`: one full
 history check inside actual native-lock/epoch transaction replaces separate

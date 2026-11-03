@@ -8,7 +8,8 @@ param(
   [Parameter(Mandatory)][string]$ReferenceSource,
   [Parameter(Mandatory)][string]$ReferenceManifestSha256,
   [Parameter(Mandatory)][string]$ValidationCacheDirectory,
-  [Parameter(Mandatory)][string]$ReportDirectory
+  [Parameter(Mandatory)][string]$ReportDirectory,
+  [switch]$IncludeBreakdown
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -71,6 +72,15 @@ try{
     if($text -cne $referenceResult -or $result.manifestSha256 -cne $ReferenceManifestSha256 -or -not $result.readOnly){throw 'A/B verified contents differ'}
     $report.samples+=@{arm=$arm;warmup=($ordinal -lt 2);elapsedMs=$clock.ElapsedMilliseconds;executable=$exe;arguments=@('verify-source',$ReferenceSource,$ReferenceManifestSha256);result=$result}
     $ordinal++
+  }
+  if($IncludeBreakdown){
+    $arguments=@('verify-source-timing',$ReferenceSource,$ReferenceManifestSha256)
+    $text=@(& $candidate @arguments) -join "`n";$code=$LASTEXITCODE
+    $report.includeBreakdown=$true
+    $report.breakdownCommand=@{executable=$candidate;arguments=$arguments;exitCode=$code}
+    $breakdown=$text|ConvertFrom-Json
+    Write-NewJson (Join-Path $ReportDirectory 'source-breakdown.json') $breakdown
+    if($code -ne 0 -or -not $breakdown.passed -or $breakdown.error -or -not $breakdown.readOnly -or ($breakdown.verified|ConvertTo-Json -Depth 10 -Compress) -cne ($result|ConvertTo-Json -Depth 10 -Compress)){throw 'Source breakdown failed or changed verified contents'}
   }
   Assert-Hash $candidate $report.candidateSha256
   Assert-Hash $ReferenceUpdater $ReferenceUpdaterSha256

@@ -2,6 +2,7 @@
 """Negative audits for the source timing reader, never native execution proof."""
 import copy
 import importlib.util
+import json
 from pathlib import Path
 import unittest
 
@@ -59,6 +60,43 @@ class ReaderTests(unittest.TestCase):
             args = self.fixture(); args[1]['source-guards.log'] = log
             with self.assertRaises(ValueError):
                 proof.validate(*args)
+
+    def breakdown_fixture(self):
+        report, files, info, pin = self.fixture()
+        info['includeBreakdown'] = True
+        report['includeBreakdown'] = True
+        report['breakdownCommand'] = dict(executable=report['samples'][1]['executable'], exitCode=0,
+            arguments=['verify-source-timing', info['referenceSource'], info['referenceManifestSha256']])
+        diagnostic = dict(schemaVersion=1, kind='source_verification_breakdown', passed=True,
+            readOnly=True, error=None, verified=copy.deepcopy(info['expectedResult']), totalElapsedNs=6000,
+            checkpoints=[dict(checkpoint=stage, elapsedNs=1000 * (i + 1), sincePreviousNs=1000)
+                         for i, stage in enumerate(proof.STAGES)])
+        files['source-breakdown.json'] = json.dumps(diagnostic).encode()
+        return report, files, info, pin
+
+    def test_opt_in_breakdown_preserves_the_complete_verification_result(self):
+        result = proof.validate(*self.breakdown_fixture())
+        self.assertEqual(result['sourceBreakdownTotalMs'], 0.006)
+        self.assertEqual(len(result['sourceBreakdownMs']), 5)
+        self.assertFalse(result['authorityEvidence'])
+
+    def test_breakdown_rejects_missing_checks_bad_clocks_failed_or_different_contents(self):
+        for mutation in (
+            lambda d: d['checkpoints'].pop(),
+            lambda d: d['checkpoints'].reverse(),
+            lambda d: d['checkpoints'][1].update(elapsedNs=True),
+            lambda d: d['checkpoints'][1].update(sincePreviousNs=0),
+            lambda d: d.update(totalElapsedNs=4000),
+            lambda d: d.update(passed=False, error='failure'),
+            lambda d: d['verified'].update(bytes=1),
+        ):
+            args = self.breakdown_fixture(); d = json.loads(args[1]['source-breakdown.json']); mutation(d)
+            args[1]['source-breakdown.json'] = json.dumps(d).encode()
+            with self.assertRaises(ValueError):
+                proof.validate(*args)
+        args = self.breakdown_fixture(); args[2].pop('includeBreakdown')
+        with self.assertRaises(ValueError):
+            proof.validate(*args)
 
 
 if __name__ == '__main__':

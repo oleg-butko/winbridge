@@ -107,7 +107,7 @@ fn run() -> Result<bool, String> {
         return Ok(true);
     }
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
-        println!("WinBridge updater — preparation and update journal\n  check-worker-config IMAGE IMAGE_SHA CONFIG CONFIG_SHA (readonly candidate config compatibility)\n  rehearse-worker IMAGE SHA256 NEW_ABSOLUTE_DIRECTORY WORKER_SCHEMA UPDATER_SCHEMA (isolated diagnostic; creates fresh state, no install authority)\n  --build-info (readonly identity; no configuration required)\n  --runtime-support (readonly contracts/build flavor; no configuration or install authority)\n  inspect-candidate-files ABSOLUTE_SOURCE MANIFEST_SHA256 ABSOLUTE_STAGING REPORT_SHA256 (readonly files; no journal/install authority)\n  verify-source ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256\n  verify-archive ABSOLUTE_ZIP ARCHIVE_SHA256 MANIFEST_SHA256\n  [--config PATH] plan ABSOLUTE_INCOMING_DIRECTORY EXPECTED_MANIFEST_SHA256\n  [--config PATH] journal init\n  [--config PATH] journal status [UPDATE_ID]\n  [--config PATH] journal build-status UPDATE_ID_OR_ATTEMPT_ID\n  [--config PATH] journal supervisor-status UPDATE_ID_OR_LAUNCH_ID\n  [--config PATH] journal source-status UPDATE_ID [OFFSET] [LIMIT]\n  [--config PATH] journal source-inspect UPDATE_ID [OFFSET] [LIMIT]\nDefault config: winbridge-update.local.json beside this executable.\nSupervisor internal entry is gated by a durable launch and is not a user update command. Only journal init is a public metadata writer. Source apply, shutdown and experimental runtime replacement require trusted internal drivers. Public automatic installation remains disabled.");
+        println!("WinBridge updater — preparation and update journal\n  check-worker-config IMAGE IMAGE_SHA CONFIG CONFIG_SHA (readonly candidate config compatibility)\n  rehearse-worker IMAGE SHA256 NEW_ABSOLUTE_DIRECTORY WORKER_SCHEMA UPDATER_SCHEMA (isolated diagnostic; creates fresh state, no install authority)\n  --build-info (readonly identity; no configuration required)\n  --runtime-support (readonly contracts/build flavor; no configuration or install authority)\n  inspect-candidate-files ABSOLUTE_SOURCE MANIFEST_SHA256 ABSOLUTE_STAGING REPORT_SHA256 (readonly files; no journal/install authority)\n  verify-source ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256\n  verify-source-timing ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256 (readonly stage breakdown)\n  verify-archive ABSOLUTE_ZIP ARCHIVE_SHA256 MANIFEST_SHA256\n  [--config PATH] plan ABSOLUTE_INCOMING_DIRECTORY EXPECTED_MANIFEST_SHA256\n  [--config PATH] journal init\n  [--config PATH] journal status [UPDATE_ID]\n  [--config PATH] journal build-status UPDATE_ID_OR_ATTEMPT_ID\n  [--config PATH] journal supervisor-status UPDATE_ID_OR_LAUNCH_ID\n  [--config PATH] journal source-status UPDATE_ID [OFFSET] [LIMIT]\n  [--config PATH] journal source-inspect UPDATE_ID [OFFSET] [LIMIT]\nDefault config: winbridge-update.local.json beside this executable.\nSupervisor internal entry is gated by a durable launch and is not a user update command. Only journal init is a public metadata writer. Source apply, shutdown and experimental runtime replacement require trusted internal drivers. Public automatic installation remains disabled.");
         return Ok(true);
     }
     let config_path = if args.first().is_some_and(|a| a == "--config") {
@@ -225,6 +225,14 @@ fn run() -> Result<bool, String> {
                 serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
             );
             Ok(true)
+        }
+        [op, directory, hash] if op == "verify-source-timing" => {
+            let result = winbridge_update::source_diagnostics::inspect(Path::new(directory), hash);
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&result).map_err(|e| e.to_string())?
+            );
+            Ok(result.passed)
         }
         [op, directory, hash] if op == "verify-source" => {
             let result = winbridge_update::verify_source(Path::new(directory), hash)?;

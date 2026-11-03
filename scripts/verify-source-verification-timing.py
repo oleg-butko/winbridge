@@ -15,6 +15,36 @@ def need(value, message):
         raise ValueError(message)
 
 
+STAGES = ('source_local_directory_checked', 'source_manifest_verified',
+          'source_inventory_enumerated', 'source_files_hashed', 'source_policy_checked')
+
+
+def validate_breakdown(report, files, info):
+    need(report.get('includeBreakdown') is True, 'Requested breakdown missing')
+    command = report['breakdownCommand']
+    candidate = next(s['executable'] for s in report['samples'] if s['arm'] == 'B')
+    need(command['executable'] == candidate and type(command['exitCode']) is int and command['exitCode'] == 0
+         and command['arguments'] == ['verify-source-timing', info['referenceSource'], info['referenceManifestSha256']],
+         'Wrong breakdown command')
+    value = json.loads(files['source-breakdown.json'].decode('utf-8-sig'))
+    need(type(value['schemaVersion']) is int and value['schemaVersion'] == 1
+         and value['kind'] == 'source_verification_breakdown' and value['passed'] is True
+         and value['readOnly'] is True and value['error'] is None
+         and value['verified'] == info['expectedResult'], 'Incomplete or different source breakdown')
+    points = value['checkpoints']
+    need([p['checkpoint'] for p in points] == list(STAGES), 'Missing/repeated/reordered source stage')
+    previous = 0
+    for point in points:
+        at, delta = point['elapsedNs'], point['sincePreviousNs']
+        need(type(at) is int and type(delta) is int and at >= previous
+             and delta == at - previous, 'Invalid stage clock/duration')
+        previous = at
+    total = value['totalElapsedNs']
+    need(type(total) is int and total >= previous and total > 0, 'Invalid total duration')
+    return dict(sourceBreakdownMs={p['checkpoint']: p['sincePreviousNs'] / 1e6 for p in points},
+                sourceBreakdownTotalMs=total / 1e6)
+
+
 def validate(report, files, info, pin):
     need(report['schemaVersion'] == 1 and report['kind'] == 'source_verification_timing'
          and report['passed'] is True and report['error'] is None, 'Incomplete report')
@@ -62,8 +92,14 @@ def validate(report, files, info, pin):
             need(sample['executable'].lower().endswith('\\test-build-cache\\debug\\winbridge-update.exe'), 'Wrong candidate image')
     times = {arm: [s['elapsedMs'] for s in samples if s['arm'] == arm and not s['warmup']] for arm in 'AB'}
     medians = {arm: statistics.median(values) for arm, values in times.items()}
-    return dict(medianMs=medians, gainPercent=100 * (medians['A'] - medians['B']) / medians['A'],
-                samplesPerArm=3, startupProved=False, authorityEvidence=False)
+    result = dict(medianMs=medians, gainPercent=100 * (medians['A'] - medians['B']) / medians['A'],
+                  samplesPerArm=3, startupProved=False, authorityEvidence=False)
+    if info.get('includeBreakdown') is True:
+        result.update(validate_breakdown(report, files, info))
+    else:
+        need('includeBreakdown' not in report and 'source-breakdown.json' not in files,
+             'Unexpected unpinned breakdown mode')
+    return result
 
 
 def main():
@@ -84,7 +120,10 @@ def main():
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     files = module.verified_files(Path(info['reportDirectory']))
-    need(set(files) == {'report.json', 'source-guards.log', 'updater-build.log'}, 'Unexpected report files')
+    expected_files = {'report.json', 'source-guards.log', 'updater-build.log'}
+    if info.get('includeBreakdown') is True:
+        expected_files.add('source-breakdown.json')
+    need(set(files) == expected_files, 'Unexpected report files')
     result = validate(json.loads(files['report.json'].decode('utf-8-sig')), files, info, pin)
     print(json.dumps(dict(passed=True, filesVerifiedTwice=len(files), reportSha256=hashlib.sha256(files['report.json']).hexdigest(), **result), indent=2))
 

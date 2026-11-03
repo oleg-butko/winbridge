@@ -110,6 +110,35 @@ fn complete_streamed_inventory_matches_reference_and_rejects_changed_missing_unk
     }
     let first = root.path().join(&manifest.files[0].path);
     let original = fs::read(&first).unwrap();
+    let mut stages = Vec::new();
+    super::super::verify_source_observed(root.path(), &sha, &mut |stage| stages.push(stage))
+        .unwrap();
+    assert_eq!(
+        stages,
+        [
+            "source_local_directory_checked",
+            "source_manifest_verified",
+            "source_inventory_enumerated",
+            "source_files_hashed",
+            "source_policy_checked"
+        ]
+    );
+    stages.clear();
+    // A trace is no digest cache: an equal-size mutation after enumeration must
+    // still fail the complete hash/policy check, with no policy-complete event.
+    let mut mutation = original.clone();
+    mutation[65537] ^= 1;
+    assert!(
+        super::super::verify_source_observed(root.path(), &sha, &mut |stage| {
+            stages.push(stage);
+            if stage == "source_inventory_enumerated" {
+                fs::write(&first, &mutation).unwrap();
+            }
+        })
+        .is_err()
+    );
+    assert_eq!(stages.last().copied(), Some("source_files_hashed"));
+    fs::write(&first, &original).unwrap();
     let mut changed = original.clone();
     changed[65537] ^= 1; // Equal size; after the first streaming buffer.
     fs::write(&first, changed).unwrap();
