@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-03/.204: real Main33 crossed the fresh-C helper boundary, then the created
+coordinator exited at the original10s budget before Ready. First Active/keeper
+passed; two complete workflows remain unproved. Added narrow known-exit cleanup
+scope for future runs and late-stage/nested timing diagnostics. Current70dcd425
+slot remains blocked; no replay/TTL extension. Next: independent startup work
+profiling/guard-preserving optimization, then separately reviewed preservation
+and a NEW native run. [Evidence and continuation](analysis/updater-main33-startup-2026-11-03.md).
+
 2026-11-02/.204: Main33 first cycle reached Active/keeper but requested-C bootstrap
 correctly rejected the cached B helper. Fixed source preparation: build/query a
 fresh C helper before bounded bootstrap admission, retaining compiler Job/cache

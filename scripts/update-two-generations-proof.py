@@ -59,7 +59,9 @@ BOUNDARIES = (
     ('main33-bootstrap-retirement','update_bootstrap_retirement',(
         'failed_before_start_does_not_invent_a_second_activation_job',
         'missing_supervisor_cannot_hide_a_started_or_unknown_creation',
-        'malformed_or_foreign_report_is_not_a_no_start_fact')),
+        'malformed_or_foreign_report_is_not_a_no_start_fact',
+        'known_exit_before_ready_preserves_spawned_scope_without_inventing_active',
+        'foreign_or_unknown_exit_never_supplies_cleanup_scope')),
     ('main33-isolated-support-profile','update_native_support',(
         'isolated_report_keeps_all_production_blockers_without_a_permit',
         'isolated_report_rejects_wrong_source_schema_flavor_and_fabricated_readiness')),

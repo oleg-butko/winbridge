@@ -1,5 +1,23 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: Main33 terminal FAILED; fresh-C creation proved, Ready expired.**
+Task b7c9dd26/run20261103-034735-6304cc8d ended failed1.306 preliminary executions/
+67groups passed, separate production refusal passed; first workflow reached
+independent Active/keeper. Helper C clean build66s/query/known compiler cleanup
+passed. PID2900 Created/Spawned then exited before Ready: source3159ms, wait for
+Spawned2005ms, listener/journal+owner1233ms exhausted original10s by about0.3s
+BEFORE Ready. No TTL increase/replay.99 files twice/report SHA3dca60b9… .
+[Trace, review fixes, exact blocker and continuation](analysis/updater-main33-startup-2026-11-03.md).
+Future cleanup recognizes tightly bound known-exited Spawned metadata without
+turning it into Active/custody; readonly SQL spec/process and all original physical
+cleanup gates remain.5 regressions/targeted Linux+MSVC Clippy passed. Current
+frozen70dcd425 reservation still BLOCKED, no native retirement/archive; old06092
+manual approval is consumed and does not authorize this different run. Installed
+source48/genfa49 healthy/unchanged; aux35477/observer stopped. Keep worker running.
+Next independent work: reduce measured startup work without skipping guards or
+renewing10s, using offline profiling before another native slot/recovery decision.
+Earlier running status below is historical. Two full workflows remain unproved.
+
 **2026-11-02/.204: fresh-helper Main33 accepted/running (UTC2026-11-03).**
 Task b7c9dd26-a641-4fa0-a55f-465b717cae93, run20261103-034735-6304cc8d,
 A3a1aae8→B7c11d23→C3c7394c, exact19/25. Clean ZIPs include built UI and1077ce0

@@ -1828,6 +1828,7 @@ fn case(
                 };
             timing.mark("replacement_complete", None, None);
             if launch_process {
+                timing.mark("activation_entry_begin", None, None);
                 let result = if activate_service {
                     activation_state::execute_service(&root, &sup, &proof["runtimeReplacement"])
                 } else if activate_writer {
@@ -1837,28 +1838,36 @@ fn case(
                 } else {
                     activation_process::execute(&root, &sup, &proof["runtimeReplacement"])
                 };
+                timing.mark("activation_entry_complete", None, None);
                 let actual: SupervisorProcess =
                     serde_json::from_value(result["record"]["created"]["process"].clone()).unwrap();
                 activation_child =
                     Some(winbridge_platform::infrastructure::PinnedProcess::live(&actual).unwrap());
                 if connect_controller {
+                    timing.mark("controller_confirmation_begin", None, None);
                     proof["activationController"] =
                         activation_writer::controller::execute(&root, &sup, &result);
+                    timing.mark("controller_confirmation_complete", None, None);
                     if enter_lifetime {
+                        timing.mark("lifetime_begin", None, None);
                         proof["activationLifetime"] =
                             activation_writer::lifetime::execute(&root, &sup, ready_loss);
+                        timing.mark("lifetime_complete", None, None);
                         if resident_connection {
+                            timing.mark("resident_connection_begin", None, None);
                             proof["activationResident"] = activation_writer::resident::execute(
                                 &root,
                                 &sup,
                                 &proof["activationLifetime"],
                             );
+                            timing.mark("resident_connection_complete", None, None);
                         }
                         if finalize_activation {
                             let bootstrap_config =
                                 next_bootstrap_input.map(|_| fs::read(&config).unwrap());
                             // The next bootstrap verifies the installed source manifest.
                             // Keep task markers in its separate registered fixture project.
+                            timing.mark("finalization_begin", None, None);
                             proof["activationFinalization"] =
                                 activation_writer::finalization::execute(
                                     &root,
@@ -1867,18 +1876,22 @@ fn case(
                                     &config,
                                     next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
+                            timing.mark("finalization_complete", None, None);
                             if retire_keeper {
+                                timing.mark("keeper_begin", None, None);
                                 proof["activationKeeper"] = activation_writer::keeper::execute(
                                     &root,
                                     &sup,
                                     &proof["activationFinalization"],
                                     next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
+                                timing.mark("keeper_complete", None, None);
                                 if let Some(input) = next_bootstrap_input {
                                     // Main30 deliberately saved another nodeId
                                     // to prove pin retirement. A new update
                                     // needs the original loaded config again.
                                     fs::write(&config, bootstrap_config.as_ref().unwrap()).unwrap();
+                                    timing.mark("next_generation_begin", None, None);
                                     if input.second_target.is_some() {
                                         let completed = second_workflow::execute(
                                             input,
@@ -1898,6 +1911,7 @@ fn case(
                                             &main_job,
                                         );
                                     }
+                                    timing.mark("next_generation_complete", None, None);
                                 }
                             }
                         }
@@ -2355,6 +2369,18 @@ fn retire_runtime(
             let report: serde_json::Value =
                 serde_json::from_slice(&fs::read(bootstrap_path).unwrap()).unwrap();
             if let Some(sup) = bootstrap_retirement::supervisor(&report).unwrap() {
+                let (saved, _) = observe_after_owned_exit(|| {
+                    UpdateJournal::inspect_supervisor(
+                        &root.runtime().join("update-state"),
+                        &sup.spec.update_id,
+                    )
+                })
+                .unwrap();
+                assert_eq!(saved.spec, sup.spec, "Original bootstrap scope changed");
+                assert_eq!(
+                    saved.process, sup.process,
+                    "Original bootstrap process changed"
+                );
                 let (record, _) = observe_after_owned_exit(|| {
                     UpdateJournal::inspect_activation(
                         &root.runtime().join("update-state"),

@@ -417,7 +417,7 @@ try {
   if($TwoGenerationsGate){
     $report.migrationScope='Main33 two isolated native-v13 cycles; separate production-v19 refusal; no public installation'
     $commands=@(
-      @{name='main33-bootstrap-retirement';minimum=3;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_bootstrap_retirement','--locked','--offline','--','--test-threads=1','--nocapture')},
+      @{name='main33-bootstrap-retirement';minimum=5;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_bootstrap_retirement','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-isolated-support-profile';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_native_support','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-generation-binding';minimum=4;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_fixture_context','--locked','--offline','--','--test-threads=1','--nocapture')},
       @{name='main33-process-queue';minimum=2;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','fixture_gate','--locked','--offline','--','--test-threads=1','--nocapture')}
@@ -427,6 +427,7 @@ try {
   if($RuntimePreparationFaults -or $RuntimeReplacementFaults){
     $commands[0].arguments=@('build','-p','winbridge-update','--features','bundled-sqlite,update-validation','--locked','--offline')
   }
+  Write-Output 'Health native timing scope: reported Cargo/test durations include nested work and are not additive'
   foreach($command in $commands){
     $log=$command.name+'.log';$arguments=$command.arguments
     $commandStarted=[DateTime]::UtcNow
@@ -448,17 +449,20 @@ try {
     foreach($match in [regex]::Matches($text,'test result: [^\r\n]*?finished in ([0-9.]+)s')){
       $testExecutionMs+=1000*[double]::Parse($match.Groups[1].Value,[Globalization.CultureInfo]::InvariantCulture)
     }
-    $report.commands+=@{name=$command.name;arguments=$arguments;exitCode=$code;log=$log;startedAt=$commandStarted.ToString('o');elapsedMs=$commandTimer.ElapsedMilliseconds;cargoBuildMs=[long]$cargoBuildMs;testExecutionMs=[long]$testExecutionMs}
+    $report.commands+=@{name=$command.name;arguments=$arguments;exitCode=$code;log=$log;startedAt=$commandStarted.ToString('o');elapsedMs=$commandTimer.ElapsedMilliseconds;cargoBuildMs=[long]$cargoBuildMs;testExecutionMs=[long]$testExecutionMs;reportedDurationsIncludeNestedWork=$true;reportedDurationsAreAdditive=$false}
     Write-Output "Health native timing: $($command.name); total $($commandTimer.ElapsedMilliseconds)ms; Cargo build $([long]$cargoBuildMs)ms; test bodies $([long]$testExecutionMs)ms; exit $code"
+    $commandFailure=if($code -ne 0){"Health native command failed: $($command.name), exit $code; see $log"}else{$null}
     if($ActivationServiceGate -and $command.name -ceq 'shutdown-main-pipeline'){
-      $retirement=Join-Path $caseRoot 'runtime-retirement.json'
-      if(Test-Path -LiteralPath $retirement -PathType Leaf){
-        $retirementSha=(Get-FileHash -LiteralPath $retirement -Algorithm SHA256).Hash.ToLowerInvariant()
-        $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha
-        $report.runtimeArchive=$archive
-      }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}
+      try {
+        $retirement=Join-Path $caseRoot 'runtime-retirement.json'
+        if(Test-Path -LiteralPath $retirement -PathType Leaf){
+          $retirementSha=(Get-FileHash -LiteralPath $retirement -Algorithm SHA256).Hash.ToLowerInvariant()
+          $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha
+          $report.runtimeArchive=$archive
+        }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}
+      }catch{if($commandFailure){throw ($commandFailure+'; retirement/archive failure: '+$_.Exception.Message)};throw}
     }
-    if($code -ne 0){throw "Health native command failed: $($command.name); see $log"}
+    if($commandFailure){throw $commandFailure}
     if($TwoGenerationsGate -and $command.name -ceq 'main33-production-refusal'){
       Copy-Main33PublicEvidence -Path (Join-Path $refusalRoot 'proof.json') -ReportDirectory $ReportDirectory -Name 'main33-production-refusal-proof.json'
       $report.productionRefusalChecked=$true
