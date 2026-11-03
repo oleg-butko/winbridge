@@ -123,3 +123,13 @@ Evidence stays untracked under .winbridge/review-204-2026-11-02. This review sta
 with a clean tracked main; no user-modified/unversioned configuration was changed
 and no source backup was required. Prior actual Main32 readiness is retained;
 Main33 completion/public self-update readiness is NOT asserted.
+
+## Fresh-C Main33 retry: source A frozen
+
+Source A is clean commit 3a1aae87b3b04b5447f91238ca5912b89a595be2, archive
+winbridge-20261103T034355Z-3a1aae8-817727f1.zip (SHA 498898768e3f60b03d044394d1d24f910f784a65bc7cbf2682ae7ae47c9f1616,
+manifest SHA 25f2fa1e3346fd19da2e9a5bde67ec9edd9d167d97ef57386afb44d800d4e1ae). It includes1077ce0 helper/reader fixes and
+the approved manual-conservation completion. This doc-only successor is the
+distinct source B baseline, with the same19/25 SDK/code. C will be another
+doc-only successor, independently pinned; no same-source relabeling.
+Current installed worker/normal controller remain unchanged.
