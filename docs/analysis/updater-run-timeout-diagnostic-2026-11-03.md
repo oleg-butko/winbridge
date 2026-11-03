@@ -119,10 +119,10 @@ coordinator/verifier должны одинаково понимать новую
 Сохранение3/10/240 при прошлых микробенчмарках было выбранной контрольной
 методикой, **не** фиксированным требованием пользователя.
 
-## Новые6s/20s реализованы, Windows execution pending
+## Новые6s/20s реализованы
 
 Fresh keeper capture теперь6s и не заимствует3s transport IPC timeout. Native
-probe проверит, что original capture ещё жив после3.05s и истёк после6.05s;
+probe проверяет, что original capture ещё жив после3.05s и истёк после6.05s;
 проверки actual process/birth/Job и запрет восстановления capture из JSON прежние.
 
 Новый delegated bootstrap записывает absolute `startupDeadlineAtMs=preparedAt+20s`
@@ -146,7 +146,7 @@ test passed. Linux и Windows MSVC all-target Clippy passed. TypeScript contract
 перегенерированы/typecheck passed;7 bootstrap reader,10 two-generations reader,
 3 wiring и3 keeper-probe reader tests passed. Known-exit cleanup теперь также
 сверяет expiry со spec, поэтому согласованная подмена обеих status timestamps
-не расширяет cleanup scope. Native6s probe/Windows guard execution ещё pending;
+не расширяет cleanup scope. Native6s probe прошёл, результат приведён ниже;
 полный20s bootstrap/два workflow требуют нового Main33 и решения по retained70d.
 
 ## Windows6s probe подтверждён
@@ -167,7 +167,7 @@ desktop/окон/network не было. Оставить рабочий worker �
 
 ## Frozen inputs для нового Main33, до решения о переносе
 
-Никакого нового Windows Main33 пока не принято. Подготовлены clean A/B
+Никакого нового Windows Main33 пока не принято. Подготовлены clean A/B/C
 с одинаковым runtime кодом420a0ad и разными source identities; различаются docs.
 
 A: `420a0ad514a48d8a01a13fbfb27dac6c6ba9d8b3`, archive `winbridge-20261103T112541Z-420a0ad-f068f418.zip`,
@@ -178,6 +178,13 @@ B: `31cefb70985afe9aa86050383daede15acc8b7c9`, archive `winbridge-20261103T11435
 SHA `8a6238f47545c6581bcf666aa552dfc4df7daab71ec7eeaf38f0fb79f4baf297`,
 manifest `f8fab2391156f165344b5f02ce34a9b1ad7ca7dd2137d6914ce4539ad5b695bf`.
 
-C будет отдельным clean export после этого pin-only commit. До нового
-исполнения нужен одобренный перенос retained70dcd425 и проверка освобождённого
-слота. Original failed request/Start не повторять. Source archives неизменяемы.
+C: `cc4163eccdc47ee22054e04ebdbd57efcbcc4691`, archive `winbridge-20261103T114358Z-cc4163e-aa9c395e.zip`,
+SHA `047ad16918ff3935f048b0354217332043c425dd7d78985ba911b0a42d11cb39`,
+manifest `c56f01aeeb5fac4bb37f3546f4c6700f32e694af1bc74ef3aecaf692f811b947`.
+
+Все три архива проверены по SHA; `.rs/.toml/.ts/.tsx/.ps1/.cs/.js/.mjs` файлы
+совпадают побайтно. Разные clean commits нужны для двух переходов A→B→C;
+источники не подменяются одним архивом с переписанной identity. Built UI включён.
+До нового исполнения нужен одобренный перенос retained70dcd425 и проверка
+освобождённого слота. Original failed request/Start не повторять.
+Source archives неизменяемы.

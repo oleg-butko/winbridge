@@ -1,5 +1,12 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: clean A/B/C inputs frozen; full run awaits exact slot decision.**
+A420a0ad/B31cefb7/Ccc4163e clean archives include built UI and identical code;
+SHA/manifest pins are in the [timing diagnostic](analysis/updater-run-timeout-diagnostic-2026-11-03.md#frozen-inputs-для-нового-main33-до-решения-о-переносе).
+These are NEW6s/20s participants, worker19/updater25; no full Main33 submitted.
+Only unresolved prerequisite is the separate10-entry332.31MiB conservation decision
+for70dcd425, followed by verification. Keep installed worker running; no desktop.
+
 **2026-11-03/.204:6s native probe passed; new retained-slot decision prepared.**
 Source420a0ad. Windows task8727091c/runkeeper-probe-20261103-112546-8ff090b1 passed6.67s:
 actual capture survives3.05s/expires6.05s/native child exit/Job.empty/readers confirmed.
