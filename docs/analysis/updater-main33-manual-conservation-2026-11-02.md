@@ -1,6 +1,8 @@
 # Manual conservation proposal for failed Main33, 2026-11-02
 
-Status: **prepared and verified; NOT approved or applied**. This is a one-run
+Status: **explicitly approved and completed**. The user authorized the prepared
+10-entry move; successful conservation/verification is recorded below. Earlier
+sections preserve the proposal and its limits as reviewed before approval. This is a one-run
 operator decision, not a new recovery/activation API. Main33 is still incomplete.
 The installed worker remains unchanged and should stay running; desktop is not
 needed and no test windows remain.
@@ -19,8 +21,8 @@ runtime. Missing named Jobs remain unknown, not reconstructed native completion.
 подтверждено, не переиспользовать слот». Hence moving these files and permitting a
 fresh run needs an explicit user decision overriding that test-slot restriction
 for this exact failed attempt. Ordinary script/test repair authorization is not
-being treated as permission for that exception. No decision has been inferred
-from elapsed time or automatic goal continuation.
+being treated as permission for that exception. Approval was the later explicit user message «Разрешаю выполнить подготовленный
+перенос 10 записей (~312 МиБ) в архив», not elapsed time or goal continuation.
 
 ## Exact proposed action
 
@@ -140,3 +142,26 @@ If any current bytes/identities/code differ, stop for another review; the approv
 would apply only to this exact plan. A future restore would also require an
 explicit decision, exclusive maintenance lock, absent destinations and matching
 preserved identities/bytes; no automatic reverse moves are included.
+
+## Approved execution and verification
+
+User approval applied to the exact ten-entry plan3d5f8494… . Execution task
+1dade6cd-b761-46c7-86d7-90955e0316c3 succeeded0; verification task
+ae7da9d8-9adb-4453-8b53-4bf3f6f01980 succeeded0. All ten issued/done pairs and
+complete.json agree with the approved SHA. All1483 archived node identities,
+file bytes/SHA and base marker match the original plan. Runtime root ID remains
+2765797879:1835008:72775, only the base marker and lock remain, and the new
+maintenance lease was free. No deletion, overwrite, original actor resume or
+reconstructed native retirement occurred. This is the approved manual exception,
+not an upgrade of the old failed attempt to success. The installed worker stayed
+source48/genfa49/connected/idle0.
+
+Public metadata is under conservation-plan-204-a7f70925/applied in the same shared
+workflow-validation namespace:24 ready files verified twice. Existing config,
+SQLite and private test state are retained in preserved-runtime at their original
+bytes/identities, with serialized old paths unmodified. The old script has an
+apply-started marker and MUST NOT be replayed.
+
+Next authorized development action: a NEW clean A/B/C Main33 run with the fresh-C
+helper fix, newly acquired normal fixture Reservation and actual1144 connection.
+Preserve the old failed report and manual-conservation evidence independently.

@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-02/.204: approved failed-slot conservation COMPLETE.**
+User explicitly authorized the prepared10-entry move. Apply1dade6cd and verifier
+ae7da9d8 succeeded0:327078641 bytes/1483 node identities/SHA preserved;24 public
+metadata files verified twice. Runtime root ID2765797879:1835008:72775 unchanged,
+only base marker/lock remain, maintenance lease free. Installed source48/genfa49
+unchanged/connected/idle0. Old task remains failed; no native retirement or actor
+custody was reconstructed. Frozen Apply MUST NOT be replayed.
+[Completed manual exception and evidence](analysis/updater-main33-manual-conservation-2026-11-02.md#approved-execution-and-verification).
+Next: NEW clean A/B/C Main33 using1077ce0 fresh-C helper fix. Earlier pending
+approval/blocker notes below are historical. Source19/25/public install off.
+
 **2026-11-02/.204: manual failed-slot conservation prepared, approval pending.**
 Plan3d5f8494… covers10 exact entries/327078641 bytes/1483 nodes; no moves yet.
 Windows planning dfc2ca61 and VerifyOnly1ca8ae07 succeeded0; saved/current
