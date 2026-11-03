@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-03 user steering: prioritize successful complete fresh run with larger
+capture/bootstrap budget (6s/20s); old frozen deadlines never renewed. Diagnostic
+whole task39min1s, failure was local10s, not overall task timeout. Budget change
+pending explicit immutable/legacy-compatible implementation, then full Main33.
+[Evidence](analysis/updater-run-timeout-diagnostic-2026-11-03.md).
+
 2026-11-03/.204:4 joined full metadata inspections after guarded directory
 discovery, then4 complete hash readers; no cache/skipped checks. Type changes refuse
 unwalked subtrees.412 Linux tests/Linux+MSVC Clippy passed. Native3 guards and same

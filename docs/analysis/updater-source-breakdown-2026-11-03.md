@@ -144,5 +144,7 @@ genfa49 unchanged, connected/active0/error=null. Окон не было; worker 
 fallback/error/panic сохраняют join всех readers. Новых важных ошибок не найдено.
 Это доказательство readonly source path, **не** live Ready/two-workflow gate.
 Следующий этап — подготовить отдельное решение для текущих retained70dcd425 files,
-затем новый clean A/B/C Main33 с реальными первоначальными3s/10s/240s. Старый Start
+затем новый clean A/B/C Main33 с заранее закреплёнными бюджетами; последующее
+[уточнение пользователя](updater-run-timeout-diagnostic-2026-11-03.md) предпочитает
+больший запас новой попытки до дальнейшей оптимизации. Старый Start
 не повторять и отсутствие native retirement не подменять сохранёнными metadata.

@@ -97,8 +97,9 @@ reopen a closed Reservation or resubmit the old accepted request.
 Next independent work before another full Main33:
 
 1. Profile the remaining startup SQL/metadata work with the existing offline
-   journal/source benchmark infrastructure. Keep original3s/10s/240s and all full
-   content/path/current-owner checks. No network/activation slot is needed for
+   journal/source benchmark infrastructure. The initial comparison kept3s/10s/240s;
+   later [user steering](updater-run-timeout-diagnostic-2026-11-03.md) permits larger
+   NEW budgets. All full content/path/current-owner checks remain. No network/activation slot is needed for
    independent readonly/copy-based profiling; never write a retained live database.
 2. Review duplicate full reads during Intent polling and open/acquire-owner.
    A metadata-only wait could select WHEN to run one full coherent snapshot, but

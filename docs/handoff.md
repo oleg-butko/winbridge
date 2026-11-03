@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03 user steering: favor adequate NEW budgets before more optimization.**
+User asked why not double limits, then said continue. Diagnosis: full Main33 task
+39min1.121s (68 commands, including13min58 prelim/2min28 oldset/5min44 production
+refusal/16min22 body).10s bootstrap, not2h parent task or240s activation, failed.
+3s capture came from generic IPC timeout;10s is an engineering default, not user
+constraint. Earlier keep3/10/240 notes describe previous controlled measurements.
+Next implement NEW capture6s/bootstrap20s, with explicit frozen per-attempt budget/
+legacy10s preservation and client/keeper/coordinator/verifier agreement. Do not
+reinterpret old expiry or replay old Start.240s only needs changing if it fails.
+[Full timings, caveats and rationale](analysis/updater-run-timeout-diagnostic-2026-11-03.md).
+No defaults have been changed yet; current70dcd425 remains retained/blocked.
+
 **2026-11-03/.204: native parallel full source metadata comparison PASSED.**
 Sequential safe directory discovery→4 joined full path/link/type/size inspections→
 4 joined complete hashes→unchanged manifest policy. Shared bounded reader extracted;

@@ -2,6 +2,7 @@
 """Summarize verified terminal native logs; never submit, build or replay work."""
 import argparse
 from collections import defaultdict
+from datetime import datetime, timedelta
 import hashlib
 import json
 from pathlib import Path
@@ -34,12 +35,36 @@ def summarize(directory):
     commands = []
     for command in report['commands']:
         log = files[command['log']].decode('utf-8-sig', errors='replace')
-        builds = re.findall(r'Finished [^\r\n]*? in (?:(\d+)m )?([0-9.]+)s', log)
+        clean = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', log)
+        builds = list(re.finditer(r'Finished [^\r\n]*? in (?:(\d+)m )?([0-9.]+)s', clean))
+        first_test = re.search(r'^running \d+ tests?\s*$', clean, re.M)
+        before = [m for m in builds if first_test is None or m.start() < first_test.start()]
+        after = [m for m in builds if first_test is not None and m.start() >= first_test.start()]
+        def build_ms(matches):
+            return round(sum(60 * int(m[1] or 0) + float(m[2]) for m in matches) * 1000)
         bodies = re.findall(r'test result: [^\r\n]*?finished in ([0-9.]+)s', log)
         commands.append(dict(name=command['name'], exitCode=command['exitCode'],
                              elapsedMs=command.get('elapsedMs'),
-                             cargoReportedBuildMs=round(sum(60*int(m or 0)+float(s) for m, s in builds)*1000),
+                             cargoReportedBuildMs=build_ms(builds),
+                             cargoReportedBeforeFirstTestMs=build_ms(before),
+                             cargoReportedAfterFirstTestMs=build_ms(after),
                              reportedTestBodyMs=round(sum(map(float, bodies))*1000)))
+    complete_clocks = all(type(c.get('elapsedMs')) is int and c['elapsedMs'] >= 0
+                          and isinstance(c.get('startedAt'), str) for c in report['commands'])
+    window_ms = None
+    if complete_clocks and report['commands']:
+        starts = [datetime.fromisoformat(c['startedAt'].replace('Z', '+00:00')) for c in report['commands']]
+        if any(start.utcoffset() is None for start in starts):
+            raise ValueError('Command timestamps must include their timezone')
+        ends = [start + timedelta(milliseconds=c['elapsedMs']) for start, c in zip(starts, report['commands'])]
+        window_ms = round((max(ends) - min(starts)).total_seconds() * 1000)
+    totals = dict(commandWindowMs=window_ms,
+                  recordedCommandElapsedMs=sum(c['elapsedMs'] for c in commands) if complete_clocks else None,
+                  cargoReportedBuildMs=sum(c['cargoReportedBuildMs'] for c in commands),
+                  cargoReportedBeforeFirstTestMs=sum(c['cargoReportedBeforeFirstTestMs'] for c in commands),
+                  cargoReportedAfterFirstTestMs=sum(c['cargoReportedAfterFirstTestMs'] for c in commands),
+                  reportedTestBodyMs=sum(c['reportedTestBodyMs'] for c in commands),
+                  reportedDurationsAreAdditive=False)
     edges = defaultdict(lambda: dict(count=0, totalStepMs=0, maxStepMs=0, artifactHashBytes=None, artifactHashMs=None))
     spans = []
     for name, data in files.items():
@@ -83,8 +108,12 @@ def summarize(directory):
                                           outcome=build['outcome'], acceptedToLastUpdateMs=completed-accepted))
     return dict(run=directory.name, passed=report['passed'], filesVerifiedTwice=len(files),
                 reportSha256=hashlib.sha256(files['report.json']).hexdigest(), commands=commands,
+                durationTotals=totals,
                 completedSpans=spans, slowestEdges=ranked[:25], nestedCompilerIntervals=nested_builds,
                 interpretation='Command elapsed is wall time; reported build/test times and nested spans overlap. '
+                               'Before/after-first-test build times distinguish logged nested work; child builds '
+                               'whose output is captured elsewhere may be absent. Command window excludes '
+                               'preparation before the first command and cleanup after the last. '
                                'Do not add different timing operations or build and test-body totals as disjoint time. '
                                'Artifact counters cover artifact::pin in that process, not every platform hash. '
                                'Nested compiler intervals are durable wall-clock admission-to-completion observations, '
