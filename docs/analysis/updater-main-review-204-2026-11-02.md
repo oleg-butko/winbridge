@@ -133,3 +133,10 @@ the approved manual-conservation completion. This doc-only successor is the
 distinct source B baseline, with the same19/25 SDK/code. C will be another
 doc-only successor, independently pinned; no same-source relabeling.
 Current installed worker/normal controller remain unchanged.
+
+Source B is clean commit 7c11d23ec41ff04a49dc3387a553f878fa9c1ee7, archive
+winbridge-20261103T034441Z-7c11d23-fdbacf9a.zip (SHA 3741b6c33a6eda90af96893417a24658a14dbfa8755af2a92a4d4d1098a90743,
+manifest SHA a0138685e538ccd75c80681c78aa507a219bcdbb84ba5b7b7986b53fec4cebc0). This next doc-only successor is source C,
+whose fresh updater must be built BEFORE W1 bootstrap; W1/baseline remain B.
+Both full cycles remain isolated-native-v13 with a separate production-v19
+refusal case. No change to production policy/startup budgets/public install.
