@@ -16,7 +16,7 @@ def fixture():
     uid,launch,owner,child_owner=[str(uuid.uuid4()) for _ in range(4)];at=old['role']['updatedAtMs']+100
     request=dict(contractVersion=1,idempotencyKey='synthetic-next',source=target,expected=dict(installationId=old['before']['installationId'],scopeSha256=old['before']['scopeSha256'],workerBuildId=old['infoAfter']['build']['buildId'],workerConfigSha256=receipt['compatibility']['workerConfigSha256'],baselineManifestSha256=target['manifestSha256']))
     root=dict(updateId=uid,request=request,phase='requested',revision=0,acceptedAtMs=at,updatedAtMs=at,reason=None)
-    spec=dict(updateId=uid,launchId=launch,parent=copy.deepcopy(binding['worker']),imageSha256='b'*64,imageIdentity='runtime-image',excludedDomain='fixture-domain')
+    spec=dict(updateId=uid,launchId=launch,parent=copy.deepcopy(binding['worker']),imageSha256='b'*64,imageIdentity='runtime-image',excludedDomain='fixture-domain',acceptedAtMs=at,startupDeadlineAtMs=at+20000)
     process=dict(binding['worker'],processId=99999,birth='99999');epoch=old['newOwner']['ownerEpoch']+1
     def record(phase,revision,offset,owned=False):
         return dict(schemaVersion=1,spec=spec,phase=phase,revision=revision,process=process,ownerEpoch=epoch+1 if owned else None,ownerId=child_owner if owned else None,updatedAtMs=at+offset)
@@ -24,7 +24,7 @@ def fixture():
     ledger=dict(intent=intent,supervisor=dict(spec=spec))
     intent['updaterBuild']=dict(version='0.2.0',buildId='synthetic-B-helper',sourceDirty=False,
         sourceCommit=target['sourceCommit'],sourceManifestSha256=target['manifestSha256'])
-    start=dict(phase='created',process=process,launchId=launch,expiresAtMs=at+10000)
+    start=dict(phase='created',process=process,launchId=launch,expiresAtMs=at+20000)
     active=record('active',3,6,True)
     values=[dict(queried=True),dict(phase='files_prepared'),dict(knownOriginalCommit=True),start,record('spawned',1,2),dict(writerClosed=True,ownerReleased=True),record('ready',2,5,True),active]
     names=['fresh_updater','prepare','admit','start','spawned','release_owner','ready_confirmed','handoff']
@@ -34,6 +34,16 @@ def fixture():
     case['activationBootstrap']=dict(report=report,request=request,image=dict(sha256='b'*64,bytes=10),reservation=ledger,stopped=stopped,beforeStop=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],after=[dict(schemaVersion=25,ownerEpoch=epoch+1),after],originalKeeperAlive=True,actualChildExited=True,outsideOriginalJob=True,outsideTaskDomain=True,insideFixtureGuardian=True,bootstrapCreationProved=True,secondUpdaterWorkflowProved=False)
     return json.loads(json.dumps(proof)),source,target,reservation
 class Reader(unittest.TestCase):
+    def test_explicit_startup_deadline_is_typed_frozen_and_not_a_renewal(self):
+        for value in (None, True, '20000', 0):
+            args=fixture();case=args[0]['cases'][0]
+            case['activationBootstrap']['report']['supervisor']['spec']['startupDeadlineAtMs']=value
+            with self.subTest(value=value),self.assertRaises((ValueError,KeyError)):
+                p.verify(*args)
+        args=fixture();b=args[0]['cases'][0]['activationBootstrap']
+        b['report']['supervisor']['spec'].pop('startupDeadlineAtMs')
+        with self.assertRaises(ValueError):p.verify(*args)
+
     def test_fresh_helper_must_match_requested_source_and_be_clean(self):
         for corruption in ('missing','old_source','old_manifest','dirty','untyped_build'):
             proof,source,target,reservation=fixture()
@@ -54,6 +64,7 @@ class Reader(unittest.TestCase):
             log=f'running {len(required)} tests\n'+''.join('test '+selected+n+' ... diagnostic\nok\n' for n in required)+f'test result: ok. {len(required)} passed; 0 failed; 0 ignored;\n'
             files[name+'.log']=log.encode()
         p.verify_guard_tests(commands,files)
+        count=len(p.GUARD_TESTS[commands[0]['name']][1])
         for edit in ('duplicate','selector','missing_name','repeated_execution','ignored','count'):
             bad=copy.deepcopy(commands);logs=dict(files);name=commands[0]['log']
             if edit=='duplicate':bad.append(copy.deepcopy(bad[0]))
@@ -61,12 +72,12 @@ class Reader(unittest.TestCase):
             if edit=='missing_name':logs[name]=logs[name].replace(b'prepared_metadata_cannot_bypass_consuming_start_guards_or_sample_time_early',b'other')
             if edit=='repeated_execution':logs[name]*=2
             if edit=='ignored':logs[name]=logs[name].replace(b'0 ignored',b'1 ignored')
-            if edit=='count':logs[name]=logs[name].replace(b'6 passed',b'7 passed')
+            if edit=='count':logs[name]=logs[name].replace(f'{count} passed'.encode(),f'{count+1} passed'.encode())
             with self.assertRaises(ValueError):p.verify_guard_tests(bad,logs)
         # Additional tests under the same source-bound selector are included,
         # rather than turning a correct expanded suite into count drift.
         logs=dict(files);name=commands[0]['log'];selected=p.GUARD_TESTS[commands[0]['name']][0]
-        logs[name]=logs[name].replace(b'running 6 tests',b'running 7 tests').replace(b'test result:',('test '+selected+'future_extension ... ok\ntest result:').encode()).replace(b'6 passed',b'7 passed')
+        logs[name]=logs[name].replace(f'running {count} tests'.encode(),f'running {count+1} tests'.encode()).replace(b'test result:',('test '+selected+'future_extension ... ok\ntest result:').encode()).replace(f'{count} passed'.encode(),f'{count+1} passed'.encode())
         p.verify_guard_tests(commands,logs)
 
     def test_main32_finalization_count_is_explicit_without_changing_legacy_defaults(self):

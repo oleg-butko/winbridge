@@ -30,13 +30,13 @@ def verify(p,source,expected):
     parent,child=process(p['keeper']),process(p['worker'])
     need(parent[0]!=child[0] and int(parent[1])<int(child[1]) and parent[2:]==child[2:],'Invalid actual keeper/child identities')
     need(p['keeper']==expected['keeper'] and p['worker']==expected['worker'],'Proof processes detached from separately captured OS server trace')
-    client=p['client'];need(set(client)=={'keeper','worker','changedBindingRejected','duplicateFieldsRejected','exactCaptureObserved','captureExpired'},'Unknown client fields')
-    need(client['keeper']==p['keeper'] and client['worker']==p['worker'] and all(client[k] is True for k in ('changedBindingRejected','duplicateFieldsRejected','exactCaptureObserved','captureExpired')),'Actual client did not verify binding/strict decoder/exact handles/deadline')
+    client=p['client'];need(set(client)=={'keeper','worker','changedBindingRejected','duplicateFieldsRejected','exactCaptureObserved','captureOutlivesIpcTimeout','captureExpired'},'Unknown client fields')
+    need(client['keeper']==p['keeper'] and client['worker']==p['worker'] and all(client[k] is True for k in ('changedBindingRejected','duplicateFieldsRejected','exactCaptureObserved','captureOutlivesIpcTimeout','captureExpired')),'Actual client did not verify binding/strict decoder/exact handles/deadline')
 
 def audit(files,source,_base):
     log=files['keeper-probe.log'].decode('utf-8-sig');expected=trace(log)
     p=decode(files['keeper-probe-proof.json']);verify(p,source,expected)
-    changes=[('schemaVersion',True),('kind','keeper_runtime_proof'),('scope','complete updater'),('syntheticRoleHistory',False),('passed',False),('wrongPeerRejected',False),('observedResponses',True),('observedResponses',2),('childExitCode',True),('childExitCode',1),('originalJobEmpty',False),('readersFinished',False),('runtimeApplied',True),('installedRuntimeApplied',True),('networkUsed',True),('windowsOpened',True),('build/sourceDirty',True),('build/sourceCommit','0'*40),('keeper/birth','0'),('worker/hostId','0'*64),('client/captureExpired',False),('client/exactCaptureObserved',False),('client/duplicateFieldsRejected',False),('client/changedBindingRejected',False)]
+    changes=[('schemaVersion',True),('kind','keeper_runtime_proof'),('scope','complete updater'),('syntheticRoleHistory',False),('passed',False),('wrongPeerRejected',False),('observedResponses',True),('observedResponses',2),('childExitCode',True),('childExitCode',1),('originalJobEmpty',False),('readersFinished',False),('runtimeApplied',True),('installedRuntimeApplied',True),('networkUsed',True),('windowsOpened',True),('build/sourceDirty',True),('build/sourceCommit','0'*40),('keeper/birth','0'),('worker/hostId','0'*64),('client/captureExpired',False),('client/captureOutlivesIpcTimeout',False),('client/exactCaptureObserved',False),('client/duplicateFieldsRejected',False),('client/changedBindingRejected',False)]
     for path,value in changes:
         bad=copy.deepcopy(p);parts=path.split('/');n=bad
         for part in parts[:-1]:n=n[part]

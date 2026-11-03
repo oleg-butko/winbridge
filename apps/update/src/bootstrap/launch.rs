@@ -11,9 +11,12 @@ struct Exchange {
     status: Option<KeeperLaunchStatus>,
 }
 impl Exchange {
+    fn contract(&self) -> u16 {
+        crate::supervisor::keeper_launch::ticket_contract(&self.ticket)
+    }
     fn new(binding: KeeperBinding, ticket: KeeperLaunchTicket, at: u64) -> Result<Self> {
         crate::supervisor::keeper_launch::validate(&ticket, &binding)?;
-        startup_remaining(ticket.prepared_at_ms, at)?;
+        startup_remaining(ticket.prepared_at_ms, ticket.startup_deadline_at_ms, at)?;
         let fingerprint = ticket_sha(&ticket)?;
         Ok(Self {
             binding,
@@ -26,7 +29,7 @@ impl Exchange {
     }
     fn request(&self, command: KeeperLaunchCommand) -> KeeperLaunchRequest {
         KeeperLaunchRequest {
-            keeper_launch_version: KEEPER_LAUNCH_CONTRACT,
+            keeper_launch_version: self.contract(),
             request_id: uuid::Uuid::new_v4().to_string(),
             binding: self.binding.clone(),
             command,
@@ -38,7 +41,11 @@ impl Exchange {
                 "Original keeper Start already attempted; observe only, never resend".into(),
             );
         }
-        startup_remaining(self.ticket.prepared_at_ms, at)?;
+        startup_remaining(
+            self.ticket.prepared_at_ms,
+            self.ticket.startup_deadline_at_ms,
+            at,
+        )?;
         // Set BEFORE the first await/write. Dropping a borrowed send future does
         // not lose this flag or the caller's actual files/process resources.
         self.start_attempted = true;
@@ -100,8 +107,8 @@ impl Exchange {
     ) -> Result<KeeperLaunchStatus> {
         if !self.start_attempted
             || q.binding != self.binding
-            || q.keeper_launch_version != KEEPER_LAUNCH_CONTRACT
-            || reply.keeper_launch_version != KEEPER_LAUNCH_CONTRACT
+            || q.keeper_launch_version != self.contract()
+            || reply.keeper_launch_version != self.contract()
             || reply.request_id.as_ref() != Some(&q.request_id)
         {
             return Err(
@@ -116,7 +123,11 @@ impl Exchange {
         };
         if status.launch_id != self.ticket.launch_id
             || status.ticket_sha256 != self.fingerprint
-            || status.expires_at_ms != self.ticket.prepared_at_ms + KEEPER_LAUNCH_STARTUP_MS
+            || status.expires_at_ms
+                != winbridge_core::update::keeper_launch_deadline(
+                    self.ticket.prepared_at_ms,
+                    self.ticket.startup_deadline_at_ms,
+                )?
             || status
                 .reason
                 .as_ref()

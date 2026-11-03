@@ -26,6 +26,7 @@ def verify_main_selection(command,log):
 
 GUARD_TESTS={
     'bootstrap-launch-guards': ('bootstrap::launch::tests::', (
+        'extended_window_is_frozen_in_v2_start_status_and_rejects_late_or_legacy_replies',
         'lost_start_reply_consumes_start_but_not_late_readonly_observation',
         'malformed_foreign_and_changed_budget_replies_never_reach_physical_queries',
         'physical_failure_never_publishes_created_and_original_process_cannot_change',
@@ -87,7 +88,12 @@ def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
     need(sup['phase']=='active' and sup['revision']==3 and sup['spec']['parent']==binding['worker'] and process['processId'] not in (binding['worker']['processId'],binding['coordinator']['processId']) and process['hostId']==binding['worker']['hostId'] and process['sessionId']==binding['worker']['sessionId'],'Next coordinator process/role differs')
     need(b['image']['sha256']==intent['image']['sha256']==sup['spec']['imageSha256'] and b['image']['bytes']==intent['image']['bytes'] and intent['image']['fileIdentity']==sup['spec']['imageIdentity'],'Fresh helper image identity differs')
     start=values['start'];spawned=values['spawned'];ready=values['ready_confirmed']
-    need(start['phase']=='created' and start['process']==process and start['launchId']==sup['spec']['launchId'] and start['expiresAtMs']==intent['preparedAtMs']+10000,'Keeper creation not bound to original ticket/budget')
+    expiry=intent['preparedAtMs']+10000
+    if 'startupDeadlineAtMs' in sup['spec']:
+        expiry=sup['spec']['startupDeadlineAtMs']
+        need(type(expiry) is int and expiry==intent['preparedAtMs']+20000
+             and sup['spec']['acceptedAtMs']==intent['preparedAtMs'], 'Explicit fresh startup budget changed')
+    need(start['phase']=='created' and start['process']==process and start['launchId']==sup['spec']['launchId'] and start['expiresAtMs']==expiry,'Keeper creation not bound to original ticket/budget')
     need(spawned['phase']=='spawned' and spawned['revision']==1 and spawned['process']==process and spawned['spec']==sup['spec'] and ready['phase']=='ready' and ready['revision']==2 and ready['spec']==sup['spec'] and ready['process']==process and ready['updatedAtMs']<start['expiresAtMs'],'Spawned/Ready did not preserve original physical process/startup budget')
     need(values['admit']=={'knownOriginalCommit':True} and values['release_owner']=={'writerClosed':True,'ownerReleased':True} and values['handoff']==sup and ready['ownerEpoch']==sup['ownerEpoch']==intent['parentEpoch']+1 and ready['ownerId']==sup['ownerId']!=intent['parentOwnerId'],'Known commit/writer close/owner handoff differs')
     before=b[before_key]

@@ -78,6 +78,12 @@ fn exited_before_ready(report: &serde_json::Value) -> Result<SupervisorRecord, S
         || status["ticketSha256"].as_str().is_none()
         || start["ticketSha256"] != status["ticketSha256"]
         || status["expiresAtMs"].as_u64().is_none()
+        || winbridge_core::update::keeper_launch_deadline(
+            record.spec.accepted_at_ms,
+            record.spec.startup_deadline_at_ms,
+        )
+        .ok()
+            != status["expiresAtMs"].as_u64()
         || start["expiresAtMs"] != status["expiresAtMs"]
         || phases[2]["data"]["knownOriginalCommit"] != true
         || phases[5]["data"]["writerClosed"] != true

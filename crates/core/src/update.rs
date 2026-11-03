@@ -14,6 +14,26 @@ pub const MAX_SOURCE_FILES: usize = 10_000;
 pub const MAX_SOURCE_FILE_BYTES: u64 = 128 * 1024 * 1024;
 pub const MAX_SOURCE_BYTES: u64 = 1024 * 1024 * 1024;
 
+/// Interpret immutable launch metadata, never a grant or clock renewal. Legacy
+/// records omit the field and always retain the old10s, independently of default.
+pub fn keeper_launch_deadline(prepared: u64, explicit: Option<u64>) -> Result<u64, String> {
+    let expires = match explicit {
+        Some(expires) => expires,
+        None => prepared
+            .checked_add(LEGACY_KEEPER_LAUNCH_STARTUP_MS)
+            .ok_or("Invalid original launch startup deadline")?,
+    };
+    if prepared > MAX_UPDATE_COUNTER
+        || expires > MAX_UPDATE_COUNTER
+        || expires
+            .checked_sub(prepared)
+            .is_none_or(|window| !(1000..=KEEPER_LAUNCH_STARTUP_MS).contains(&window))
+    {
+        return Err("Invalid original launch startup deadline".into());
+    }
+    Ok(expires)
+}
+
 pub fn valid_hash(value: &str, lengths: &[usize]) -> bool {
     lengths.contains(&value.len())
         && value

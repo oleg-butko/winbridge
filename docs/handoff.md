@@ -10,7 +10,13 @@ Next implement NEW capture6s/bootstrap20s, with explicit frozen per-attempt budg
 legacy10s preservation and client/keeper/coordinator/verifier agreement. Do not
 reinterpret old expiry or replay old Start.240s only needs changing if it fails.
 [Full timings, caveats and rationale](analysis/updater-run-timeout-diagnostic-2026-11-03.md).
-No defaults have been changed yet; current70dcd425 remains retained/blocked.
+NEW defaults implemented: fresh capture6s; delegated bootstrap explicit absolute
+20s deadline in spec/ticket and V2 frame/hash. New keeper supports V1/legacy absent
+field10s; no silent replay/fallback/retiming. Readonly Ready observer uses original
+remaining window+2s tail rather than12s cap; actual Ready timestamp stays bounded.
+408 updater/5 retirement/targeted observer tests, Linux/MSVC Clippy, TS typecheck
+passed; native6s probe/Windows guard execution pending. Public install off; normal
+worker unchanged. Current70dcd425 remains retained/blocked; no old Start replay.
 
 **2026-11-03/.204: native parallel full source metadata comparison PASSED.**
 Sequential safe directory discovery→4 joined full path/link/type/size inspections→

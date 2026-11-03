@@ -524,6 +524,9 @@ pub struct SupervisorSpec {
     pub excluded_domain: Option<String>,
     pub endpoint: String,
     pub accepted_at_ms: u64,
+    /// Absent in legacy records: their original bootstrap window remains10s.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_deadline_at_ms: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub worker: Option<SupervisorWorkerBinding>,
 }

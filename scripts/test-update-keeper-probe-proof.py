@@ -9,14 +9,14 @@ def fixture():
     source=dict(sourceCommit='a'*40,manifestSha256='b'*64)
     keeper=dict(processId=10,birth='100',hostId='c'*64,sessionId=1)
     worker=dict(keeper,processId=11,birth='200')
-    client=dict(keeper=copy.deepcopy(keeper),worker=copy.deepcopy(worker),changedBindingRejected=True,duplicateFieldsRejected=True,exactCaptureObserved=True,captureExpired=True)
+    client=dict(keeper=copy.deepcopy(keeper),worker=copy.deepcopy(worker),changedBindingRejected=True,duplicateFieldsRejected=True,exactCaptureObserved=True,captureOutlivesIpcTimeout=True,captureExpired=True)
     proof=dict(schemaVersion=1,kind='keeper_probe_native_unit_proof',platform='windows',passed=True,build=dict(version='0.2.0',buildId='synthetic',sourceCommit=source['sourceCommit'],sourceManifestSha256=source['manifestSha256'],sourceDirty=False),scope=p.SCOPE,syntheticRoleHistory=True,keeper=keeper,worker=worker,client=client,wrongPeerRejected=True,observedResponses=1,childExitCode=0,originalJobEmpty=True,readersFinished=True,runtimeApplied=False,installedRuntimeApplied=False,windowsOpened=False,networkUsed=False)
     log=f'running 1 test\ntest {p.TEST} ... WINBRIDGE_PROBE_SERVER='+json.dumps(dict(keeper=keeper,worker=worker))+'\nok\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n'
     return proof,source,dict(keeper=copy.deepcopy(keeper),worker=copy.deepcopy(worker)),log
 class Reader(unittest.TestCase):
     def test_shape_and_25_mutations(self):
         proof,source,_,log=fixture()
-        self.assertEqual(p.audit({'keeper-probe.log':log.encode(),'keeper-probe-proof.json':json.dumps(proof).encode()},source,None)['negativeAudits'],25)
+        self.assertEqual(p.audit({'keeper-probe.log':log.encode(),'keeper-probe-proof.json':json.dumps(proof).encode()},source,None)['negativeAudits'],26)
     def test_correlated_process_rebinding_refused(self):
         proof,source,expected,_=fixture()
         proof['worker']['processId']=proof['client']['worker']['processId']=99

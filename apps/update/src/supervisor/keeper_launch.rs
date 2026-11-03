@@ -17,20 +17,43 @@ fn text(s: &str, n: usize) -> bool {
 pub(crate) fn ticket_sha(t: &KeeperLaunchTicket) -> Result<String> {
     let mut value = serde_json::to_value(t).map_err(error)?;
     value["token"] = sha256(t.token.as_bytes()).into();
-    let mut bytes = b"winbridge.keeper.launch.v1\n".to_vec();
+    let mut bytes = if t.startup_deadline_at_ms.is_some() {
+        b"winbridge.keeper.launch.v2\n".to_vec()
+    } else {
+        b"winbridge.keeper.launch.v1\n".to_vec()
+    };
     bytes.extend(winbridge_protocol::canonical_evidence_json(&value).map_err(error)?);
     Ok(sha256(&bytes))
 }
 #[cfg(any(windows, test))]
-pub(crate) fn startup_remaining(prepared: u64, at: u64) -> Result<Duration> {
-    let expires = prepared
-        .checked_add(KEEPER_LAUNCH_STARTUP_MS)
-        .filter(|v| *v <= winbridge_core::update::MAX_UPDATE_COUNTER)
-        .ok_or("Invalid original launch startup deadline")?;
+pub(crate) fn startup_remaining(prepared: u64, explicit: Option<u64>, at: u64) -> Result<Duration> {
+    let expires = winbridge_core::update::keeper_launch_deadline(prepared, explicit)?;
     if at < prepared || at >= expires {
         return Err("Original keeper launch startup budget expired".into());
     }
     Ok(Duration::from_millis(expires - at))
+}
+#[cfg(any(windows, test))]
+pub(crate) fn ticket_contract(t: &KeeperLaunchTicket) -> u16 {
+    if t.startup_deadline_at_ms.is_some() {
+        KEEPER_LAUNCH_CONTRACT
+    } else {
+        LEGACY_KEEPER_LAUNCH_CONTRACT
+    }
+}
+#[cfg(any(windows, test))]
+fn validate_request(q: &KeeperLaunchRequest, slot_contract: Option<u16>) -> Result<()> {
+    if ![LEGACY_KEEPER_LAUNCH_CONTRACT, KEEPER_LAUNCH_CONTRACT].contains(&q.keeper_launch_version)
+        || !uuid(&q.request_id)
+        || slot_contract.is_some_and(|v| v != q.keeper_launch_version)
+        || matches!(&q.command, KeeperLaunchCommand::Start { ticket }
+            if ticket_contract(ticket) != q.keeper_launch_version)
+    {
+        return Err(
+            "Invalid keeper launch version/correlation or changed original budget contract".into(),
+        );
+    }
+    Ok(())
 }
 #[cfg(any(windows, test))]
 pub(crate) fn validate(t: &KeeperLaunchTicket, b: &KeeperBinding) -> Result<()> {
@@ -54,7 +77,11 @@ pub(crate) fn validate(t: &KeeperLaunchTicket, b: &KeeperBinding) -> Result<()> 
         || !(1..=65536).contains(&t.config.bytes)
         || !text(&t.image.file_identity, 512)
         || !text(&t.config.file_identity, 512)
-        || t.prepared_at_ms > winbridge_core::update::MAX_UPDATE_COUNTER - KEEPER_LAUNCH_STARTUP_MS
+        || winbridge_core::update::keeper_launch_deadline(
+            t.prepared_at_ms,
+            t.startup_deadline_at_ms,
+        )
+        .is_err()
     {
         return Err("Invalid keeper launch scope/files/budget".into());
     }
@@ -78,6 +105,7 @@ struct CreationFailure {
 #[derive(Default)]
 struct Machine {
     slot: Option<KeeperLaunchStatus>,
+    slot_contract: Option<u16>,
     successor_confirmed: bool,
 }
 #[cfg(any(windows, test))]
@@ -97,13 +125,17 @@ impl Machine {
             }
             return Ok(s.clone());
         }
-        startup_remaining(t.prepared_at_ms, at)?;
+        startup_remaining(t.prepared_at_ms, t.startup_deadline_at_ms, at)?;
+        self.slot_contract = Some(ticket_contract(t));
         self.slot = Some(KeeperLaunchStatus {
             launch_id: t.launch_id.clone(),
             ticket_sha256: fingerprint,
             phase: KeeperLaunchPhase::Preparing,
             process: None,
-            expires_at_ms: t.prepared_at_ms + KEEPER_LAUNCH_STARTUP_MS,
+            expires_at_ms: winbridge_core::update::keeper_launch_deadline(
+                t.prepared_at_ms,
+                t.startup_deadline_at_ms,
+            )?,
             reason: None,
         });
         // Reserve BEFORE any OS create. Every error remains this same attempt.
@@ -161,8 +193,12 @@ pub(super) fn rejected(
     message: impl Into<String>,
 ) -> KeeperLaunchResponse {
     std::hint::black_box(KEEPER_LAUNCH_MARKER);
+    std::hint::black_box(LEGACY_KEEPER_LAUNCH_MARKER);
     KeeperLaunchResponse {
-        keeper_launch_version: 1,
+        keeper_launch_version: q
+            .map(|q| q.keeper_launch_version)
+            .filter(|v| [LEGACY_KEEPER_LAUNCH_CONTRACT, KEEPER_LAUNCH_CONTRACT].contains(v))
+            .unwrap_or(KEEPER_LAUNCH_CONTRACT),
         request_id: q
             .filter(|q| uuid(&q.request_id))
             .map(|q| q.request_id.clone()),
@@ -213,9 +249,7 @@ impl Actor {
     ) -> KeeperLaunchResponse {
         std::hint::black_box(KEEPER_LAUNCH_MARKER);
         let outcome = (|| {
-            if q.keeper_launch_version != 1 || !uuid(&q.request_id) {
-                return Err("Invalid keeper launch version/correlation".into());
-            }
+            validate_request(q, self.machine.slot_contract)?;
             c.require_bootstrap_peer(pid, &q.binding)?;
             if let Some(child) = self.child.as_mut() {
                 if child.exited().map_err(error)? {
@@ -277,7 +311,7 @@ impl Actor {
         })();
         match outcome {
             Ok(status) => KeeperLaunchResponse {
-                keeper_launch_version: 1,
+                keeper_launch_version: q.keeper_launch_version,
                 request_id: Some(q.request_id.clone()),
                 result: KeeperLaunchResult::Status {
                     status: Box::new(status),
@@ -332,7 +366,7 @@ fn create(
             output("stderr.log", &t.stderr_identity)?,
         ];
         let parent = infrastructure::PinnedProcess::live(&b.coordinator).map_err(error)?;
-        startup_remaining(t.prepared_at_ms, now()?)?;
+        startup_remaining(t.prepared_at_ms, t.startup_deadline_at_ms, now()?)?;
         c.require_bootstrap_peer(pid, b)?;
         c.require_predecessor_exited(t.predecessor.as_ref())?;
         Ok((runtime, image, config, outputs, parent))

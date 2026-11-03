@@ -206,6 +206,7 @@ async fn keeper_helper() {
         excluded_job: jobs[1].clone(),
         predecessor: None,
         prepared_at_ms: now().unwrap(),
+        startup_deadline_at_ms: None,
     };
     let actor = keeper_launch::Actor::exit_test_actor(child, binding, &ticket).unwrap();
     let endpoint = ipc::endpoint(&root, &binding.launch_id).unwrap();
@@ -228,6 +229,7 @@ async fn keeper_helper() {
             excluded_domain: Some(jobs[1].clone()),
             endpoint,
             accepted_at_ms: now().unwrap(),
+            startup_deadline_at_ms: None,
             worker: None,
         },
         phase: SupervisorPhase::Active,

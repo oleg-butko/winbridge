@@ -3,7 +3,9 @@
 2026-11-03 user steering: prioritize successful complete fresh run with larger
 capture/bootstrap budget (6s/20s); old frozen deadlines never renewed. Diagnostic
 whole task39min1s, failure was local10s, not overall task timeout. Budget change
-pending explicit immutable/legacy-compatible implementation, then full Main33.
+implemented with explicit immutable deadline/V2, legacy absent-field10s unchanged.
+408 updater/5 retirement/observer tests/Linux+MSVC Clippy/TS checks passed; native
+probe and full Main33 pending retained-slot decision.240s activation unchanged.
 [Evidence](analysis/updater-run-timeout-diagnostic-2026-11-03.md).
 
 2026-11-03/.204:4 joined full metadata inspections after guarded directory

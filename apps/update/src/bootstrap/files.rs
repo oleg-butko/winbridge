@@ -339,6 +339,7 @@ impl PreparedBootstrapFiles {
             excluded_job: i.excluded_domain.job_name.clone(),
             predecessor,
             prepared_at_ms: i.prepared_at_ms,
+            startup_deadline_at_ms: spec.startup_deadline_at_ms,
         })
     }
     pub(super) fn intent(
@@ -380,6 +381,11 @@ impl PreparedBootstrapFiles {
             endpoint: ipc::endpoint(&self.runtime.join("update-state"), &self.launch_id)
                 .map_err(error)?,
             accepted_at_ms: at,
+            startup_deadline_at_ms: Some(
+                at.checked_add(KEEPER_LAUNCH_STARTUP_MS)
+                    .filter(|at| *at <= MAX)
+                    .ok_or("Invalid new bootstrap startup deadline")?,
+            ),
             worker: Some(self.worker.clone()),
         };
         Ok((intent, spec))

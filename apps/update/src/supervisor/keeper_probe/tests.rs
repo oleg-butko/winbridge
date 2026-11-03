@@ -171,14 +171,20 @@ mod native {
         let capture = observe_original_keeper(&directory, &binding).await.unwrap();
         assert_eq!(capture.binding(), &binding);
         capture.require_current().unwrap();
-        tokio::time::sleep(ipc::TIMEOUT + Duration::from_millis(50)).await;
+        let short_window = ipc::TIMEOUT + Duration::from_millis(50);
+        tokio::time::sleep(short_window).await;
+        capture.require_current().unwrap();
+        tokio::time::sleep(
+            CAPTURE_TIMEOUT.saturating_sub(short_window) + Duration::from_millis(50),
+        )
+        .await;
         assert!(capture.require_current().is_err());
         // Expiry still forbids a NEW admission/Start. It must not prevent an
         // original attempt's readonly continuation using these exact handles.
         capture.require_original_processes().unwrap();
         eprintln!(
             "WINBRIDGE_PROBE_CLIENT={}",
-            serde_json::json!({"worker":binding.worker,"keeper":binding.coordinator,"changedBindingRejected":true,"duplicateFieldsRejected":true,"exactCaptureObserved":true,"captureExpired":true})
+            serde_json::json!({"worker":binding.worker,"keeper":binding.coordinator,"changedBindingRejected":true,"duplicateFieldsRejected":true,"exactCaptureObserved":true,"captureOutlivesIpcTimeout":true,"captureExpired":true})
         );
     }
     #[tokio::test]

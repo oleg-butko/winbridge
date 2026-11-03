@@ -363,6 +363,20 @@ fn validate_inputs_with_snapshot(
     checkpoint("image_verified");
     Ok(())
 }
+fn ready_observation_budget(spec: &SupervisorSpec, at: u64) -> Result<Duration> {
+    let Some(explicit) = spec.startup_deadline_at_ms else {
+        return Ok(Duration::from_secs(12));
+    };
+    let expires =
+        winbridge_core::update::keeper_launch_deadline(spec.accepted_at_ms, Some(explicit))?;
+    // This is a readonly observation tail, not extra execution time. Ready's
+    // durable timestamp must still precede the original explicit expiry.
+    Ok(
+        Duration::from_millis(expires.saturating_sub(at).min(KEEPER_LAUNCH_STARTUP_MS))
+            + Duration::from_secs(2),
+    )
+}
+
 pub struct PreparedSupervisor {
     record: SupervisorRecord,
     token: String,
@@ -488,6 +502,7 @@ fn prepare_bound(
         excluded_domain: domain.map(|d| d.identity().job_name.clone()),
         endpoint: ipc::endpoint(&runtime.join("update-state"), &launch_id).map_err(error)?,
         accepted_at_ms: now()?,
+        startup_deadline_at_ms: None,
         worker,
     };
     let record = journal.prepare_supervisor(owner, spec).map_err(error)?;
@@ -1843,7 +1858,7 @@ impl SupervisorHandle {
         }
     }
     pub async fn wait_ready(&mut self) -> Result<SupervisorRecord> {
-        let deadline = Instant::now() + Duration::from_secs(12);
+        let deadline = Instant::now() + ready_observation_budget(&self.record.spec, now()?)?;
         loop {
             if self.child.exited().map_err(error)? {
                 return Err(
@@ -2049,7 +2064,11 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     let incoming = UpdateJournal::inspect_bootstrap(&directory, id).map_err(error)?;
     #[cfg(windows)]
     let startup_remaining = match &incoming {
-        Some(b) => keeper_launch::startup_remaining(b.intent.prepared_at_ms, now()?)?,
+        Some(b) => keeper_launch::startup_remaining(
+            b.intent.prepared_at_ms,
+            b.supervisor.spec.startup_deadline_at_ms,
+            now()?,
+        )?,
         None => Duration::from_secs(10),
     };
     #[cfg(not(windows))]
@@ -5592,6 +5611,25 @@ mod tests {
             UpdateJournal::supervisor_snapshot(&directory, &prepared.record.spec.launch_id)
                 .unwrap();
         assert_eq!(record, prepared.record);
+        let at = record.spec.accepted_at_ms;
+        assert_eq!(
+            ready_observation_budget(&record.spec, at).unwrap(),
+            Duration::from_secs(12)
+        );
+        let mut extended = record.spec.clone();
+        extended.startup_deadline_at_ms = Some(at + 20_000);
+        assert_eq!(
+            ready_observation_budget(&extended, at).unwrap(),
+            Duration::from_secs(22)
+        );
+        assert_eq!(
+            ready_observation_budget(&extended, at + 15_000).unwrap(),
+            Duration::from_secs(7)
+        );
+        assert_eq!(
+            ready_observation_budget(&extended, at + 20_000).unwrap(),
+            Duration::from_secs(2)
+        );
         #[cfg(windows)]
         if f.state() != directory {
             let error = validate_inputs_with_snapshot(

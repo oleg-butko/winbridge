@@ -1,4 +1,43 @@
 use super::*;
+
+#[test]
+fn extended_window_is_frozen_in_v2_start_status_and_rejects_late_or_legacy_replies() {
+    let original = fixture();
+    let mut ticket = original.ticket.clone();
+    let at = ticket.prepared_at_ms;
+    ticket.startup_deadline_at_ms = Some(at + 20_000);
+    let mut e = Exchange::new(original.binding, ticket, at + 15_000).unwrap();
+    let q = e.checked_start(|| Ok(()), || Ok(at + 15_000)).unwrap();
+    assert_eq!(q.keeper_launch_version, KEEPER_LAUNCH_CONTRACT);
+    let s = status(&e, KeeperLaunchPhase::Created);
+    let mut wrong = reply(&q, s.clone());
+    wrong.keeper_launch_version = LEGACY_KEEPER_LAUNCH_CONTRACT;
+    assert!(e
+        .accept(&q, wrong, |_| panic!(
+            "Bad version before physical observation"
+        ))
+        .is_err());
+    let mut wrong = s.clone();
+    wrong.expires_at_ms += 1;
+    assert!(e
+        .accept(&q, reply(&q, wrong), |_| panic!("Changed budget"))
+        .is_err());
+    e.accept(&q, reply(&q, s.clone()), |_| Ok(())).unwrap();
+    let observe = e.observe().unwrap();
+    assert_eq!(observe.keeper_launch_version, KEEPER_LAUNCH_CONTRACT);
+    assert_eq!(
+        e.accept(&observe, reply(&observe, s), |_| Ok(()))
+            .unwrap()
+            .expires_at_ms,
+        at + 20_000
+    );
+    assert!(e.start(at + 20_001).is_err());
+    let mut unstarted = Exchange::new(e.binding.clone(), e.ticket.clone(), at).unwrap();
+    assert!(unstarted
+        .checked_start(|| Ok(()), || Ok(at + 20_000))
+        .is_err());
+    assert!(!unstarted.start_attempted);
+}
 fn fixture() -> Exchange {
     let i = crate::bootstrap::tests::fixture();
     let file = |f: BootstrapFile| KeeperLaunchFile {
@@ -17,6 +56,7 @@ fn fixture() -> Exchange {
         excluded_job: i.excluded_domain.job_name,
         predecessor: None,
         prepared_at_ms: i.prepared_at_ms,
+        startup_deadline_at_ms: None,
     };
     Exchange::new(i.previous, ticket, 11).unwrap()
 }
@@ -40,13 +80,17 @@ fn status(e: &Exchange, phase: KeeperLaunchPhase) -> KeeperLaunchStatus {
                 | KeeperLaunchPhase::Exited
         )
         .then(|| process(e)),
-        expires_at_ms: e.ticket.prepared_at_ms + KEEPER_LAUNCH_STARTUP_MS,
+        expires_at_ms: winbridge_core::update::keeper_launch_deadline(
+            e.ticket.prepared_at_ms,
+            e.ticket.startup_deadline_at_ms,
+        )
+        .unwrap(),
         reason: None,
     }
 }
 fn reply(q: &KeeperLaunchRequest, s: KeeperLaunchStatus) -> KeeperLaunchResponse {
     KeeperLaunchResponse {
-        keeper_launch_version: 1,
+        keeper_launch_version: q.keeper_launch_version,
         request_id: Some(q.request_id.clone()),
         result: KeeperLaunchResult::Status {
             status: Box::new(s),

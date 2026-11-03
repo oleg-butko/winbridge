@@ -36,6 +36,12 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<SupervisorRecord> {
         || Uuid::parse_str(&r.spec.launch_id).is_err()
         || Uuid::parse_str(&r.spec.update_id).is_err()
         || r.spec.parent_epoch >= MAX_UPDATE_COUNTER
+        || r.spec.startup_deadline_at_ms.is_some()
+            && winbridge_core::update::keeper_launch_deadline(
+                r.spec.accepted_at_ms,
+                r.spec.startup_deadline_at_ms,
+            )
+            .is_err()
         || Uuid::parse_str(&r.spec.parent_owner_id).is_err()
         || !valid_hash(&r.spec.image_sha256, &[64])
         || !valid_hash(&r.spec.config_sha256, &[64])

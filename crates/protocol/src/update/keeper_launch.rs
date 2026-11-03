@@ -1,9 +1,14 @@
 //! Frozen local delegation envelope. No journal Root, executable path or argv.
 use super::{KeeperBinding, SupervisorProcess};
 use serde::{Deserialize, Serialize};
-pub const KEEPER_LAUNCH_CONTRACT: u16 = 1;
-pub const KEEPER_LAUNCH_STARTUP_MS: u64 = 10_000;
-pub const KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V1";
+pub const LEGACY_KEEPER_LAUNCH_CONTRACT: u16 = 1;
+pub const KEEPER_LAUNCH_CONTRACT: u16 = 2;
+pub const LEGACY_KEEPER_LAUNCH_STARTUP_MS: u64 = 10_000;
+/// Default/maximum for newly prepared explicit windows. Existing deadlines are
+/// stored in the ticket/spec; changing this default never recalculates them.
+pub const KEEPER_LAUNCH_STARTUP_MS: u64 = 20_000;
+pub const KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V2";
+pub const LEGACY_KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V1";
 macro_rules! dto {($($i:item)*)=>{$(
  #[cfg_attr(feature="jsonschema",derive(schemars::JsonSchema))]
  #[cfg_attr(feature="typescript",derive(ts_rs::TS))]
@@ -52,6 +57,8 @@ pub struct KeeperLaunchTicket {
     pub excluded_job: String,
     pub predecessor: Option<SupervisorProcess>,
     pub prepared_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub startup_deadline_at_ms: Option<u64>,
 }
 impl std::fmt::Debug for KeeperLaunchTicket {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {

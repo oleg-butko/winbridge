@@ -285,7 +285,11 @@ impl BootstrapLaunchAttempt {
             own_state()?;
             j.require_known_bootstrap(a, &self.prepared.known)
                 .map_err(|e| e.to_string())?;
-            startup_remaining(self.exchange.ticket.prepared_at_ms, clock()?)?;
+            startup_remaining(
+                self.exchange.ticket.prepared_at_ms,
+                self.exchange.ticket.startup_deadline_at_ms,
+                clock()?,
+            )?;
             self.publish_attempted = true;
             let process = self
                 .process
@@ -297,7 +301,12 @@ impl BootstrapLaunchAttempt {
                 self.require_original()?;
                 self.require_created()?;
                 own_state()?;
-                startup_remaining(self.exchange.ticket.prepared_at_ms, clock()?).map(|_| ())
+                startup_remaining(
+                    self.exchange.ticket.prepared_at_ms,
+                    self.exchange.ticket.startup_deadline_at_ms,
+                    clock()?,
+                )
+                .map(|_| ())
             });
             let fact = match write {
                 Ok(fact) => fact,
@@ -338,7 +347,11 @@ impl BootstrapLaunchAttempt {
                 .ok_or("Original Spawned COMMIT not known; no owner release")?;
             j.require_bootstrap_spawned(&owner, &self.prepared.known, r)
                 .map_err(|e| e.to_string())?;
-            startup_remaining(self.exchange.ticket.prepared_at_ms, clock()?)?;
+            startup_remaining(
+                self.exchange.ticket.prepared_at_ms,
+                self.exchange.ticket.startup_deadline_at_ms,
+                clock()?,
+            )?;
             Ok(())
         })();
         if let Err(reason) = result {
@@ -375,7 +388,12 @@ impl BootstrapLaunchAttempt {
         // the original startup grant. A post-close refusal keeps the OS lock
         // and original attempt without reopening a writable connection.
         let final_check = self.require_created().and_then(|()| {
-            startup_remaining(self.exchange.ticket.prepared_at_ms, clock()?).map(|_| ())
+            startup_remaining(
+                self.exchange.ticket.prepared_at_ms,
+                self.exchange.ticket.startup_deadline_at_ms,
+                clock()?,
+            )
+            .map(|_| ())
         });
         if let Err(reason) = final_check {
             trace.finish(false);
@@ -436,7 +454,10 @@ impl BootstrapSession {
             if r.spec != self.attempt.prepared.reservation().supervisor.spec
                 || r.revision != 2
                 || r.updated_at_ms
-                    >= self.attempt.exchange.ticket.prepared_at_ms + KEEPER_LAUNCH_STARTUP_MS
+                    >= winbridge_core::update::keeper_launch_deadline(
+                        self.attempt.exchange.ticket.prepared_at_ms,
+                        self.attempt.exchange.ticket.startup_deadline_at_ms,
+                    )?
             {
                 return Err("Ready changed original bootstrap spec".into());
             }

@@ -118,3 +118,33 @@ coordinator/verifier должны одинаково понимать новую
 короткому bootstrap. Они не доказывают сопоставимого ускорения всех39 минут.
 Сохранение3/10/240 при прошлых микробенчмарках было выбранной контрольной
 методикой, **не** фиксированным требованием пользователя.
+
+## Новые6s/20s реализованы, Windows execution pending
+
+Fresh keeper capture теперь6s и не заимствует3s transport IPC timeout. Native
+probe проверит, что original capture ещё жив после3.05s и истёк после6.05s;
+проверки actual process/birth/Job и запрет восстановления capture из JSON прежние.
+
+Новый delegated bootstrap записывает absolute `startupDeadlineAtMs=preparedAt+20s`
+в immutable SupervisorSpec и приватный ticket. V2 frame/fingerprint связывает
+именно этот deadline; keeper помнит выбранную версию original slot. Несовпадение
+версии/expiry и повторный Start не создают новый процесс. V1 поддерживается
+новым keeper, отсутствующее поле всегда означает прежние10s. Legacy JSON поле
+не добавляется при повторной сериализации, SQLite schema25 не мигрируется.
+V2 запрос20s требует V2 peer; автоматического fallback/повторного Start нет.
+В новом isolated A/B/C комплекте все участники будут собраны из актуального кода;
+установленный рабочий worker, служащий bridge для запуска команд, не меняется.
+
+Child startup, pre-Create/pre-Resume checks, parent Ready timestamp и verifier
+используют одинаковый frozen deadline. Readonly `wait_ready` больше не ограничивает
+V2 старым12s: ждёт остаток исходного окна плюс2s на наблюдение. Эти2s не разрешают
+поздний Ready/новое создание. Отдельное12s ожидание handoff ПОСЛЕ Ready и240s
+activation остаются прежними. Истёкшие старые попытки не переинтерпретируются.
+
+Локально408 updater tests/4 ignored,5 worker retirement tests и targeted observer
+test passed. Linux и Windows MSVC all-target Clippy passed. TypeScript contracts
+перегенерированы/typecheck passed;7 bootstrap reader,10 two-generations reader,
+3 wiring и3 keeper-probe reader tests passed. Known-exit cleanup теперь также
+сверяет expiry со spec, поэтому согласованная подмена обеих status timestamps
+не расширяет cleanup scope. Native6s probe/Windows guard execution ещё pending;
+полный20s bootstrap/два workflow требуют нового Main33 и решения по retained70d.

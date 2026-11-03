@@ -39,6 +39,7 @@ fn setup() -> (Fixture, SupervisorRecord, KeeperSelectionPermit, u64) {
             excluded_domain: None,
             endpoint: "fixture".into(),
             accepted_at_ms: 1,
+            startup_deadline_at_ms: None,
             worker: Some(f.data.shutdown.intent.binding.worker.clone()),
         },
         phase: SupervisorPhase::Active,

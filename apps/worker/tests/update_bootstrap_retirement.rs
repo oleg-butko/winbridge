@@ -79,6 +79,19 @@ fn known_exit_before_ready_preserves_spawned_scope_without_inventing_active() {
     assert_eq!(record.spec.update_id, "update");
     assert_eq!(record.process.unwrap().process_id, 12);
     assert!(record.owner_id.is_none());
+    let mut explicit = known_exit();
+    explicit["phases"][4]["data"]["spec"]["startupDeadlineAtMs"] = json!(20100);
+    explicit["phases"][3]["data"]["expiresAtMs"] = json!(20100);
+    explicit["launchStatus"]["expiresAtMs"] = json!(20100);
+    let record = retirement::supervisor(&explicit).unwrap().unwrap();
+    assert_eq!(record.spec.startup_deadline_at_ms, Some(20100));
+    explicit["phases"][3]["data"]["expiresAtMs"] = json!(20101);
+    explicit["launchStatus"]["expiresAtMs"] = json!(20101);
+    assert!(retirement::supervisor(&explicit).is_err());
+    let mut changed_legacy = known_exit();
+    changed_legacy["phases"][3]["data"]["expiresAtMs"] = json!(10101);
+    changed_legacy["launchStatus"]["expiresAtMs"] = json!(10101);
+    assert!(retirement::supervisor(&changed_legacy).is_err());
 }
 
 #[test]

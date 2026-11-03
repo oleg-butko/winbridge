@@ -77,6 +77,7 @@ impl Fixture {
             excluded_domain: None,
             endpoint: "fixture-local".into(),
             accepted_at_ms: now_ms().unwrap(),
+            startup_deadline_at_ms: None,
             worker: Some(binding),
         };
         let s = journal.prepare_supervisor(&owner, spec).unwrap();

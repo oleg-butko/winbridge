@@ -1,5 +1,61 @@
 use super::*;
 use std::cell::Cell;
+
+#[test]
+fn explicit_twenty_second_window_keeps_legacy_ten_seconds_and_rejects_version_changes() {
+    let (b, legacy) = fixture();
+    let raw = serde_json::to_value(&legacy).unwrap();
+    assert!(raw.get("startupDeadlineAtMs").is_none());
+    let roundtrip: KeeperLaunchTicket = serde_json::from_value(raw).unwrap();
+    assert_eq!(roundtrip, legacy);
+    let at = legacy.prepared_at_ms;
+    assert!(startup_remaining(at, None, at + 10_000).is_err());
+    assert_eq!(
+        startup_remaining(at, None, at).unwrap(),
+        Duration::from_secs(10)
+    );
+
+    let mut fresh = legacy.clone();
+    fresh.startup_deadline_at_ms = Some(at + 20_000);
+    assert_ne!(ticket_sha(&fresh).unwrap(), ticket_sha(&legacy).unwrap());
+    assert_eq!(
+        startup_remaining(at, fresh.startup_deadline_at_ms, at + 15_000).unwrap(),
+        Duration::from_secs(5)
+    );
+    assert!(startup_remaining(at, fresh.startup_deadline_at_ms, at + 20_000).is_err());
+    let mut q = KeeperLaunchRequest {
+        keeper_launch_version: KEEPER_LAUNCH_CONTRACT,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        binding: b.clone(),
+        command: KeeperLaunchCommand::Start {
+            ticket: Box::new(fresh.clone()),
+        },
+    };
+    validate_request(&q, None).unwrap();
+    q.keeper_launch_version = LEGACY_KEEPER_LAUNCH_CONTRACT;
+    assert!(validate_request(&q, None).is_err());
+    q.keeper_launch_version = KEEPER_LAUNCH_CONTRACT;
+    assert!(validate_request(&q, Some(LEGACY_KEEPER_LAUNCH_CONTRACT)).is_err());
+    let mut m = Machine::default();
+    let p = b.coordinator.clone();
+    let s = m.start(&b, &fresh, at + 15_000, || Ok(p)).unwrap();
+    assert_eq!(s.expires_at_ms, at + 20_000);
+    assert_eq!(m.slot_contract, Some(KEEPER_LAUNCH_CONTRACT));
+    assert!(m
+        .start(&b, &legacy, at + 15_000, || panic!("No replay"))
+        .is_err());
+    let mut old = Machine::default();
+    assert!(old
+        .start(&b, &legacy, at + 15_000, || panic!("Expired legacy"))
+        .is_err());
+    for expiry in [at, at + 999, at + 20_001, u64::MAX] {
+        let mut changed = fresh.clone();
+        changed.startup_deadline_at_ms = Some(expiry);
+        assert!(Machine::default()
+            .start(&b, &changed, at, || panic!("Invalid window"))
+            .is_err());
+    }
+}
 fn fixture() -> (KeeperBinding, KeeperLaunchTicket) {
     let i = crate::bootstrap::tests::fixture();
     let file = |f: crate::bootstrap::BootstrapFile| KeeperLaunchFile {
@@ -18,6 +74,7 @@ fn fixture() -> (KeeperBinding, KeeperLaunchTicket) {
         excluded_job: i.excluded_domain.job_name,
         predecessor: None,
         prepared_at_ms: i.prepared_at_ms,
+        startup_deadline_at_ms: None,
     };
     (i.previous, t)
 }
@@ -157,18 +214,22 @@ fn invalid_scope_files_and_expired_budget_never_reach_create() {
     }
     for at in [
         t.prepared_at_ms - 1,
-        t.prepared_at_ms + KEEPER_LAUNCH_STARTUP_MS,
+        winbridge_core::update::keeper_launch_deadline(t.prepared_at_ms, t.startup_deadline_at_ms)
+            .unwrap(),
     ] {
         let mut m = Machine::default();
         assert!(m.start(&b, &t, at, || panic!()).is_err());
         assert!(m.slot.is_none());
     }
-    assert_eq!(startup_remaining(10, 10).unwrap(), Duration::from_secs(10));
     assert_eq!(
-        startup_remaining(10, 10009).unwrap(),
+        startup_remaining(10, None, 10).unwrap(),
+        Duration::from_secs(10)
+    );
+    assert_eq!(
+        startup_remaining(10, None, 10009).unwrap(),
         Duration::from_millis(1)
     );
-    assert!(startup_remaining(u64::MAX, 10).is_err());
+    assert!(startup_remaining(u64::MAX, None, 10).is_err());
 }
 #[test]
 fn private_ticket_debug_is_redacted_and_digest_binds_all_fields() {

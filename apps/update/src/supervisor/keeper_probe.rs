@@ -2,6 +2,10 @@
 use super::*;
 use infrastructure::PinnedProcess;
 
+// Fresh native observation budget, independent of the short IPC exchange. The
+// actual handles still revalidate worker/keeper birth and Job at every use.
+const CAPTURE_TIMEOUT: Duration = Duration::from_secs(6);
+
 fn canonical_uuid(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|v| v.to_string() == value)
 }
@@ -165,7 +169,7 @@ pub async fn observe_original_keeper(
     directory: &Path,
     binding: &KeeperBinding,
 ) -> Result<KeeperProbeCapture> {
-    let deadline = Instant::now() + ipc::TIMEOUT;
+    let deadline = Instant::now() + CAPTURE_TIMEOUT;
     let before = clock()?;
     let q = KeeperProbeRequest {
         keeper_probe_version: KEEPER_PROBE_CONTRACT,
