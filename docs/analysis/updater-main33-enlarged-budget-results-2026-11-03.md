@@ -79,7 +79,7 @@ Pending/сохранённый SQL receipt/foreign guard не дают тако�
 Проверки:166 worker lib tests passed/3 ignored (включая4 новые регрессии),
 5 coordination tests passed/2 native-reference-only ignored. Linux all-target
 Clippy (bundled-sqlite,update-validation) и Windows MSVC all-target Clippy
-(update-validation) passed. Actual Windows bundled guard regression pending.
+(update-validation) passed. Actual Windows bundled guard regression PASSED (см. ниже).
 Полный Main33 после исправления ещё не запускался.
 
 ## Завершение текущего native run
@@ -96,3 +96,23 @@ Missing later second-workflow exports честно отмечены в error; о
 Test windows не было; оставить только обычный worker запущенным.
 Windows available33084747776→30604169216bytes; Debian перед запуском8.07GiB.
 Старый Start не повторять; следующая проверка — новая attempt после fix review.
+
+
+## Native проверка исправления guard
+
+Clean source09f355d3726d8cb70393d55a08670bfd3aae2564,
+archive SHA60c219fd73666e8ea98ff3282a77dfb0a8a8134f62ce4a601a21e0f008ccdfde.
+Task19ef2919-c5ae-428c-9bd4-e60f4bbcb096 succeeded0,
+run guard-rotation-20261103-132349-038ef4cf.4 tests passed7.01s,
+Cargo86s/whole command94.764s. Реальные Windows rename/файлы/SQLite/local IPC,
+synthetic runtime/keeper metadata; это не новый full Main33 или actual V8 proof.
+2 ready files verified twice; report SHA
+96d8aac2bfd410e9ca10ab2e8743cac7a42337c4d3117f0c5148df023931dbdd.
+Два предыдущих wrapper tasks отказались до staging/build при обходе FileInfo/
+DirectoryInfo; исправлен только preflight script. Никакого Start повторно не было.
+Normal installed build/gen/context unchanged/connected/idle0; port1144 listener
+fixture закрыт, observer/controller завершились. Окон/network test не было.
+Слот source48 не обновлялся. Full Main33 после guard fix **ещё не повторён**.
+Следующий шаг — новый clean A/B/C Main33 из кода09f355d или новее; предыдущий
+архив сохранять. Разрешение на обычный повтор тестирования уже есть; новая
+ручная консервация не нужна: в этой попытке native retirement+archive прошли.

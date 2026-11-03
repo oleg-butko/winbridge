@@ -189,3 +189,13 @@ artifact descriptor/query и source provenance. Это архитектурно�
 сейчас не выполнено. Оно может одновременно уменьшить повторные сборки и рост
 старых hashed deps. Текущий шаг — надёжность updater, затем конкретная согласованная
 очистка build caches с замером холодного/повторного прогона и защитой references.
+
+
+Финальный readonly scan после full Main33 и guard probe, task
+`9e7f064d-e5d9-49d3-bf04-ea6248567812` succeeded0: **54.5488GiB**, ownerOct17
+40.664GiB, Windows free28.440GiB;0 errors/2 skipped junctions. Рост относительно
+первого scan1.6052GiB включает новые test artifacts, source/probe run и архив
+согласованного переноса. Старые каталоги Windows не удалялись. Текущий
+`tmp-main33-204-20261103-122619-c91db5eb` (0.941GiB) создан прежним runner и
+содержит сохранённый runtime archive/доказательства; префикс не разрешает его
+безусловное удаление. Future Main runs используют retained- и guide.

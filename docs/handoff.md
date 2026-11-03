@@ -1,6 +1,23 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
 
+**2026-11-03/.204: startup guard fix validated on Windows; full retry pending.**
+Code09f355d: original Active seal + exact Released lease/current context/authority/
+live original keeper authorizes atomic old→new startup guard rotation. No remove
+window; SQL failure preserves next barrier/exact retry.166 worker lib+5 coordination
+tests and Linux/MSVC Clippy passed. Native19ef2919/run guard-rotation-20261103-132349-038ef4cf
+passed4 tests7.01s/Cargo86s;2 files twice/report SHA96d8aac2… . Native FS/SQL/IPC,
+synthetic keeper metadata; no full workflow-success claim. No new full Main33 after
+fix. Previous full37min0.699s FAILED at second03-source;20s bootstrap itself passed
+Ready8.147s/Active10.630s. Native retirement+automatic archive completed, so no new
+manual-slot exception needed. Next: fresh clean A/B/C Main33 with09f355d or later,
+existing authorization permits normal retry. Keep installed worker only; no desktop.
+Final readonly storage9e7f064d:54.5488GiB after our runs, vs52.9436GiB before;
+40.664GiB in reused Oct17 owner. No old Windows directories deleted. See
+[full result](analysis/updater-main33-enlarged-budget-results-2026-11-03.md) and
+[storage breakdown](validation/validation-storage.md#повторное-измерение2026-11-03-после-удаления-пользователем-tmp-).
+
+
 **2026-11-03/.204: enlarged-budget Main33 FAILED at second workflow03-source.**
 Task1a66bebe/run20261103-122619-c91db5eb failed1 after37min0.699s;69 commands,
 68 successful, main failed101.111 files twice/report SHAba434b9c… . NEW20s
