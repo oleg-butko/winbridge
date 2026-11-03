@@ -71,6 +71,7 @@ try{
     if($null -eq $referenceResult){$referenceResult=$text}
     if($text -cne $referenceResult -or $result.manifestSha256 -cne $ReferenceManifestSha256 -or -not $result.readOnly){throw 'A/B verified contents differ'}
     $report.samples+=@{arm=$arm;warmup=($ordinal -lt 2);elapsedMs=$clock.ElapsedMilliseconds;executable=$exe;arguments=@('verify-source',$ReferenceSource,$ReferenceManifestSha256);result=$result}
+    Write-Output ('Source verification sample {0}/8: arm={1}, warmup={2}, elapsedMs={3}, files={4}' -f ($ordinal+1),$arm,($ordinal -lt 2),$clock.ElapsedMilliseconds,$result.fileCount)
     $ordinal++
   }
   if($IncludeBreakdown){

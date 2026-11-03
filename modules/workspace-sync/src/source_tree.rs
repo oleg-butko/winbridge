@@ -3,13 +3,15 @@ use crate::{error, sha256, Result};
 use serde::Serialize;
 use std::{
     collections::BTreeSet,
-    fs::{self, File},
+    fs::File,
     io::Read,
     path::{Path, PathBuf},
 };
 use winbridge_core::update::*;
 use winbridge_protocol::update::SourceManifest;
+mod enumeration;
 mod hashing;
+mod readers;
 
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -72,41 +74,8 @@ fn inventory_observed(
     checkpoint: &mut impl FnMut(&'static str),
 ) -> Result<Vec<CurrentSourceEntry>> {
     let known: BTreeSet<_> = known.files.iter().map(|f| f.path.as_str()).collect();
-    let mut pending = vec![root.to_path_buf()];
-    let mut files = Vec::new();
-    while let Some(directory) = pending.pop() {
-        winbridge_platform::require_safe_path(&directory).map_err(error)?;
-        for entry in fs::read_dir(&directory).map_err(error)? {
-            let path = entry.map_err(error)?.path();
-            let relative = path
-                .strip_prefix(root)
-                .map_err(error)?
-                .to_str()
-                .ok_or("Source path is not UTF-8")?
-                .replace(std::path::MAIN_SEPARATOR, "/");
-            if preserved_source_path(&relative, includes_built_ui) {
-                continue;
-            }
-            validate_source_path(&relative)?;
-            winbridge_platform::require_safe_path(&path).map_err(error)?;
-            let metadata = fs::symlink_metadata(&path).map_err(error)?;
-            if !metadata.is_file() && !metadata.is_dir() {
-                return Err("Special source entry refused".into());
-            }
-            if metadata.is_dir() {
-                pending.push(path);
-            }
-            files.push(CurrentSourceEntry {
-                path: relative,
-                directory: metadata.is_dir(),
-                bytes: metadata.len(),
-                sha256: None,
-            });
-            if files.len() > MAX_SOURCE_FILES * 2 {
-                return Err("Source inventory exceeds limit".into());
-            }
-        }
-    }
+    let paths = enumeration::paths(root, includes_built_ui)?;
+    let mut files = enumeration::inspect(root, &paths)?;
     checkpoint("source_inventory_enumerated");
     // Enumerate and validate the same complete tree before hashing. Only known
     // regular files are read; unknown entries still reach the unchanged policy.

@@ -84,3 +84,28 @@ report SHA `18adcf6ed33ad18eac881c7f97851860dd3a42443923e46b63e1f280688cbbbd`.
 Run-info `.winbridge/update-preparation/source-breakdown-204-20261103-055227-be28fe/run-info.json`.
 Windows свободно18,507,476,992→18,503,303,168bytes. Current reservation70dcd425
 не менялась; окон/сети/install/owner effects не было. Installed worker оставить.
+
+## Parallel metadata подготовлено
+
+Directory discovery сохраняет полные guards перед постановкой каталога в очередь
+и непосредственно перед `read_dir`. Все обнаруженные entries, включая unknown
+files и directories, затем проходят полный `require_safe_path`/single-link/type/
+size inspection в4 joined readers. Хэширование начинается только после полного
+завершения этой фазы и снова проверяет path/type перед чтением каждого файла.
+Хэши читаются полностью, policy/result прежние; metadata/digest cache не добавлен.
+
+Общий reader вынесен из hashing в private `readers`: metadata и hash phases идут
+последовательно, максимум4 потока. Spawn failure исполняет тот же chunk синхронно;
+ошибка/panic не возвращает частичный success и не оставляет detached threads.
+Порядок entries/результатов сохраняется.
+
+Файл, превратившийся в каталог после directory discovery, иначе мог скрыть новый
+непройденный subtree. Поэтому current `is_dir` обязательно совпадает с discovery
+classification; изменение в любую сторону отказывает. Регрессия проверяет
+file→directory с hidden child и directory→file. Existing bounded/join/fallback/
+panic/complete SHA/equal-size mutation/missing/unknown/symlink tests сохранены.
+
+412 Linux tests passed (406 updater/4 ignored +6 workspace-sync); Windows MSVC
+all-target Clippy passed. Native benchmark ещё не запускался, gain не заявляется.
+До сборки Debian8,929,710,080bytes. Следом тот же clean A/B на неизменённом
+sourceB и referenceC с отдельным phase breakdown. Current70dcd425 не использовать.

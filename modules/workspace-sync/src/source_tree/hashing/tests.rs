@@ -1,5 +1,7 @@
+use super::super::readers::inspect;
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use std::{fs, io, thread};
 use winbridge_protocol::update::SourceFile;
 
 #[test]
@@ -12,7 +14,7 @@ fn readers_are_bounded_joined_and_never_skip_errors_or_spawn_fallback() {
             let max = AtomicUsize::new(0);
             let result = inspect(
                 &inputs,
-                &|p| {
+                &|_, p| {
                     let count = active.fetch_add(1, Ordering::AcqRel) + 1;
                     max.fetch_max(count, Ordering::AcqRel);
                     let index: usize = p.to_str().unwrap().parse().unwrap();
@@ -53,20 +55,20 @@ fn panic_fails_closed_after_other_chunks_finish_and_empty_input_spawns_nothing()
     let done = AtomicUsize::new(0);
     assert!(inspect(
         &inputs,
-        &|p| {
+        &|_, p| {
             if p == Path::new("1") {
                 panic!("fixture reader panic");
             }
             thread::sleep(std::time::Duration::from_millis(5));
             done.fetch_add(1, Ordering::AcqRel);
-            Ok("ok".into())
+            Ok("ok".to_string())
         },
         |_| Ok(()),
     )
     .unwrap_err()
     .contains("panicked"));
     assert_eq!(done.load(Ordering::Acquire), 3);
-    assert!(inspect(&[], &|_| panic!(), |_| panic!())
+    assert!(inspect::<String>(&[], &|_, _| panic!(), |_| panic!())
         .unwrap()
         .is_empty());
 }
@@ -152,6 +154,25 @@ fn complete_streamed_inventory_matches_reference_and_rejects_changed_missing_unk
     fs::write(root.path().join("unmanaged.rs"), b"preserve").unwrap();
     assert!(verify_source(root.path(), &sha).is_err());
     fs::remove_file(root.path().join("unmanaged.rs")).unwrap();
+    let unmanaged = root.path().join("unmanaged.rs");
+    fs::write(&unmanaged, b"old file").unwrap();
+    let discovered = super::super::enumeration::paths(root.path(), false).unwrap();
+    fs::remove_file(&unmanaged).unwrap();
+    fs::create_dir(&unmanaged).unwrap();
+    fs::write(unmanaged.join("hidden.rs"), b"must not be silently omitted").unwrap();
+    assert!(super::super::enumeration::inspect(root.path(), &discovered)
+        .unwrap_err()
+        .contains("type changed"));
+    fs::remove_file(unmanaged.join("hidden.rs")).unwrap();
+    fs::remove_dir(&unmanaged).unwrap();
+    fs::create_dir(&unmanaged).unwrap();
+    let discovered = super::super::enumeration::paths(root.path(), false).unwrap();
+    fs::remove_dir(&unmanaged).unwrap();
+    fs::write(&unmanaged, b"new file").unwrap();
+    assert!(super::super::enumeration::inspect(root.path(), &discovered)
+        .unwrap_err()
+        .contains("type changed"));
+    fs::remove_file(&unmanaged).unwrap();
     assert!(verify_source(root.path(), &sha).is_ok());
     assert!(digest(root.path()).is_err());
 }

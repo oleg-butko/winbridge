@@ -1,5 +1,14 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-03/.204: parallel full source metadata checks prepared.**
+Sequential safe directory discovery→4 joined full path/link/type/size inspections→
+4 joined complete hashes→unchanged manifest policy. Shared bounded reader extracted;
+no cache/shortcut/detached work. File↔directory changes refuse, including a new hidden
+subtree; regression added to existing native source guard test.412 Linux tests
+(406 updater+6 sync;4 ignored) and MSVC Clippy passed. Native same-tree A/B/breakdown
+pending, no speedup claim. Current70dcd425/installed runtime untouched.
+[Exact behavior and test scope](analysis/updater-source-breakdown-2026-11-03.md#parallel-metadata-подготовлено).
+
 **2026-11-03/.204: native source phase diagnostic PASSED.**
 Same full verifier now emits5 bounded completed stages (root/manifest/inventory/
 full joined hashes/policy). Default verify-source JSON/checks unchanged; new readonly
