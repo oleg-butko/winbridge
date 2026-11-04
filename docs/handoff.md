@@ -6,8 +6,9 @@ legacy-env cleanup worked. B→C backup/files/replacement passed; W2 Ready72.473
 StateOwned91.539s/new controller connection confirmed. Second lifetime Ready-loss
 observer rejected the supervisor reply above32KiB. Server previously allowed1MiB;
 prepared symmetric64KiB replies, unchanged32KiB commands, header checks before
-allocation and size-only diagnostics. All7 transport Linux tests passed; broader
-and native checks pending. No full Main33 pass claimed.
+allocation and size-only diagnostics. Codeffc1ecc passed7 transport Linux tests,
+local updater-dev413/32/4 and Linux/MSVC Clippy. Nativee1906572 passed5 frame/pipe
+checks; two files twice/report808adb33… . No full Main33 pass claimed.
 140 files twice/report99a3397a…; original exit and automatic10-entry archive
 complete, plan230bec39… . Installed source48/genf0a8d843 unchanged; no windows.
 [Failure and bounded framing correction](analysis/updater-main33-response-bound-2026-11-04.md).

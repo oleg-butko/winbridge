@@ -36,7 +36,15 @@ reply growth beyond32KiB, oversized writes with no bytes sent, malicious headers
 without bodies, and no second command after an invalid reply. All7 transport
 Linux tests passed. Daily updater-dev also passed413 updater/32 control/4 startup
 tests (4+3 ignored), with stage wall26.807/93.429/45.459/49.196s including compile.
-Linux and Windows MSVC all-target Clippy passed; focused native checks pending.
+Linux and Windows MSVC all-target Clippy passed.
+
+Focused native task `e1906572-5328-4585-baef-a71134a8ff1c` passed all5 supervisor
+tests on clean ffc1ecc: four frame regressions plus the actual busy named-pipe
+case. Native logs show accepted32769/65536-byte replies, limit65536. Cargo/test
+wall7.658s, execution0.42s. Two ready files verified twice; report SHA
+`808adb332417eb36303949ac4f49b69e0f3068aae44da1d0a4aae3233fb41302`.
+Windows free66.447GB before/66.342GB after. No network, desktop, installed update
+or full workflow in this focused check.
 Full successful two-generation validation still needs a fresh frozen run.
 
 ## Retention
