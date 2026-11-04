@@ -1,0 +1,64 @@
+# Main33: final backup helper exhausted its ordinary Windows stack
+
+2026-11-04, Debian .204. Task `02764b60-ea8c-44fc-a317-f6bdfb115039`, run
+`20261104-084909-62bb7071`, A931da21/B1cfcb5b/Ccaf9546 (base63bdca1),
+worker19/updater25, explicit full mode. Result **failed1**, 2076.613s total.
+Full Main33 remains unproved; W2 was not created and B→C replacement did not start.
+
+The earlier fixes passed their actual boundaries. First A→B reached independent
+Active and keeper (732.417s from fixture start). Ready72.128s/StateOwned89.507s;
+first backup8.072s, preparation27.339s, replacement132.426s. Fresh C helper built
+in39.16s. Original bootstrap and second source/build/artifact/health/support/
+drain/shutdown passed. K0 exit was observed through its original handle, with
+empty original Job and joined readers; its event truthfully reported
+outputIncomplete=true/outputReadFailed=false. The next coordinator remained
+alive. These facts do not establish second activation readiness.
+
+The second backup helper exited with `thread 'main' has overflowed its stack`.
+The shared process-probe error incorrectly suggests an artifact identity query;
+it is also used for the actual `--export-update-state` operation. Keep its saved
+receipt unchanged and add operation/image/process/cleanup diagnostics at the
+backup driver boundary.
+
+## Read-only probes
+
+The archived exact B worker SHA is
+`4ed92c1242006c20e12d9e1290019b3fa15dc894927a162f9d05801d292b24b1`.
+PE32+ header records a1MiB main stack. Probe42adbbb4 confirmed ordinary artifact
+identity and bad-SHA export rejection without creating data. Probea7d4c2a2 copied
+the saved7010-byte intent into a foreign create-only location: typed parsing/
+validation succeeded, then exact old-image/runtime-derived input checks refused
+it before any backup could be created. Both original process exits confirmed;
+no attempt to resume the old accepted export, no original paths rewritten.
+
+These probes localize the crash beyond input decoding/physical identity checks;
+they do not yet identify a single failing journal frame or reproduce the full
+export. The debug exporter also traverses the full updater journal graph. Its
+ordinary1MiB stack is smaller than the8MiB owner boundary already used by the
+activation receiver and supervisor.
+
+## Prepared correction and validation
+
+Windows export is moved onto one named8MiB owner thread, before guard/SQL/backup
+work begins. Pins, connections, validation and copy remain on that same stack;
+no owner is reconstructed from history. Process timeout120s, admission and
+single-attempt rules are unchanged. Linux follows the same synchronous body.
+A narrow native read-only regression reads the retained real updater graph
+through this boundary from a1MiB caller, checking the database hash before/after.
+Successful actual export still requires a new full owned attempt, never replay.
+Local updater-dev passed:413 updater/32 control/4 startup tests (4+3 ignored).
+Stage wall times33.911/96.176/42.516/44.888s include compilation. Linux and Windows
+MSVC all-target Clippy passed; focused native regression is pending. The latter
+uses SQLite's backup API over an immutable read-only archived source and checks
+all DB/WAL/SHM hashes; only a private consistent copy is queried by the graph
+reader. It cannot authorize export or update the archived runtime.
+
+## Retention
+
+137 ready files verified twice; report SHA
+`a5be055820808f4e670d31e5a0bf2cf16ad3fa7d6f9750117b6d2e9de0b4546d`.
+Original retirement confirmed, executionBodyCompleted=false, archivalOnly=true.
+Automatic archive10 complete, oldPathsNotRewritten=true; plan SHA
+`fad0b220012bc252ff6137c9ee7bf5e408af5ea95cfc7c00317dca6b0fedc004`.
+No manual Windows cleanup. Fixture controller117343 stopped by original runner;
+installed source48/genfa49 unchanged, idle, no desktop/test windows.

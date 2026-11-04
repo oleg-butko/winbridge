@@ -188,6 +188,14 @@ fn capture(
         record: record.clone(),
     };
     let outcome = artifact::run_probe_observed(&image, &arguments, 120000, &job, &mut observer);
+    if let Err(reason) = &outcome {
+        // The shared probe's legacy error text says "Artifact query" for all
+        // commands. Preserve that receipt, but identify this actual operation.
+        eprintln!(
+            "WinBridge backup helper {}",
+            serde_json::json!({"event":"state_backup_export_failed","operation":"--export-update-state","attemptId":observer.record.intent.attempt_id,"image":image.evidence.path,"process":observer.record.process,"cleanup":observer.record.cleanup,"reason":reason})
+        );
+    }
     *record = observer.record;
     let (stdout, stderr, process) = outcome?;
     if !stderr.is_empty() || record.process.as_ref() != Some(&process) {

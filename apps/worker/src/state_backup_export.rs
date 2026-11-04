@@ -7,6 +7,32 @@ fn authority(store: &Store) -> Result<StateBackupAuthority> {
     store.state_backup_authority()
 }
 pub fn export(input_path: &Path, expected_sha256: &str) -> Result<WorkerStateBackupReport> {
+    #[cfg(windows)]
+    {
+        let (input_path, expected_sha256) = (input_path.to_owned(), expected_sha256.to_owned());
+        // Full updater-history validation must not borrow the ordinary Windows
+        // main stack (1MiB in the native debug SDK). Keep every physical guard,
+        // read-only connection and backup operation on this one owner thread.
+        on_export_stack(move || export_owned(&input_path, &expected_sha256))
+    }
+    #[cfg(not(windows))]
+    export_owned(input_path, expected_sha256)
+}
+
+#[cfg(windows)]
+fn on_export_stack<T: Send + 'static>(
+    run: impl FnOnce() -> Result<T> + Send + 'static,
+) -> Result<T> {
+    std::thread::Builder::new()
+        .name("state-backup-export".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(run)
+        .map_err(|e| format!("Backup export owner thread could not start: {e}"))?
+        .join()
+        .map_err(|_| "Backup export owner thread stopped; no retry".to_string())?
+}
+
+fn export_owned(input_path: &Path, expected_sha256: &str) -> Result<WorkerStateBackupReport> {
     std::hint::black_box(WORKER_STATE_BACKUP_MARKER);
     let guard = prepare_export(input_path, expected_sha256)?;
     let intent = guard.intent();
@@ -98,3 +124,7 @@ pub fn export(input_path: &Path, expected_sha256: &str) -> Result<WorkerStateBac
     report.validate_envelope()?;
     Ok(report)
 }
+
+#[cfg(all(test, windows))]
+#[path = "state_backup_export/tests.rs"]
+mod tests;
