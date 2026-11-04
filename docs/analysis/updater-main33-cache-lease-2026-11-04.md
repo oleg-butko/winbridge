@@ -48,5 +48,11 @@ archive complete passed, oldPathsNotRewritten=true. No manual Windows cleanup.
 Installed source48/genfa49 worker unchanged. Fixture controller111969 stopped
 through the original runner after terminal; no desktop/test windows.
 
+Review also found Main32's fallback helper path still assumed legacy
+`winbridge/target`. It now uses the same validated cache-layout resolver as
+Main33 helper preparation, so both legacy and validation-v1 layouts select the
+runtime target. The explicit prepared-C path and image provenance checks are
+unchanged. Native Main32 fallback execution is not newly claimed here.
+
 Next: finish broader updater-dev regression, then a new clean A/B/C full run. Preserve this failed run and its archive.
 Do not replay any Start from this attempt or renew its original deadlines.

@@ -27,9 +27,10 @@ pub(super) fn begin(
         .expect("Explicit native fixture guardian missing before bootstrap");
     let project = root.join("bootstrap-fixture");
     let image = project.join("winbridge-update.exe");
-    let cached = input
-        .validation_cache
-        .join("winbridge/target/debug/winbridge-update.exe");
+    let cached = winbridge_update::build_cache::validation_compiler_cache(&input.validation_cache)
+        .expect("Verified validation cache layout required")
+        .workspace_target
+        .join("debug/winbridge-update.exe");
     assert!(
         prepared_helper.is_some() || requested_source == &input.target,
         "A distinct requested snapshot requires its own prepared helper"
