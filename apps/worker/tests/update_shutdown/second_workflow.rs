@@ -424,7 +424,10 @@ pub(super) fn execute(
         assert_eq!(exited[key], true);
     }
     assert_eq!(exited["workerAlive"], false);
-    assert_eq!(exited["outputIncomplete"], false);
+    // The bounded diagnostic tail can be cropped after a completely drained
+    // stream. A read failure is separate and must never be silently accepted.
+    assert!(exited["outputIncomplete"].is_boolean());
+    assert_eq!(exited["outputReadFailed"], false);
     let first_activation = UpdateJournal::inspect_activation(&directory, &first.spec.update_id)
         .unwrap()
         .unwrap();

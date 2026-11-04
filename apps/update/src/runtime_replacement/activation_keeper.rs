@@ -405,6 +405,10 @@ impl ActivationKeeperCustody {
     pub(crate) fn worker_exit_pin(&self) -> Arc<infrastructure::PinnedProcess> {
         Arc::clone(&self.worker)
     }
+    #[cfg(windows)]
+    pub(crate) fn output_read_failed(&self) -> bool {
+        self.physical.output_read_failed()
+    }
     /// Original object/owned Job/readers only. No saved PID, SQL or new authority.
     #[cfg(windows)]
     pub(crate) fn retire_if_drained(&mut self) -> Result<bool> {

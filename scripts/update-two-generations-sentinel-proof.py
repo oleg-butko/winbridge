@@ -66,7 +66,8 @@ def verify(first, second, reservation, marker_sha256, retirement, files):
          and uint(exit_event['workerPid'], 2**32-1, 1) and exit_event['keeperPid'] == previous['coordinator']['processId']
          and exit_event['workerPid'] == previous['worker']['processId']
          and all(exit_event[key] is True for key in ('successorReadyKnown', 'jobTreeEmpty', 'readersFinished'))
-         and exit_event['workerAlive'] is False and exit_event['outputIncomplete'] is False,
+         and exit_event['workerAlive'] is False and type(exit_event['outputIncomplete']) is bool
+         and exit_event['outputReadFailed'] is False,
          'Original K0 did not finish its exact worker/Job/readers')
     events = []
     for line in read_text(files, 'None-supervisor-stderr.log').splitlines():

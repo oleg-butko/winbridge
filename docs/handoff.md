@@ -1,6 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**2026-11-04/.204: corrected full Main33 running; daily regression passed.**
+**2026-11-04/.204: corrected Main33 crossed cache/bootstrap; failed at diagnostic truncation.**
+Task8b13ef0d/run080044-de622dc7 failed1 after2066.692s. First Active/keeper passed;
+fresh C helper46.01s, bootstrap and second source/build/health/drain/shutdown
+passed. Exact W1/K0 exit/empty Job/readers confirmed. Before W2 creation the
+fixture wrongly required outputIncomplete=false, although that flag includes
+normal512-character tail cropping. Prepared explicit outputReadFailed event/
+reader guard; actual read errors still refuse proof. Native validation pending.
+136 ready files twice/reporta6160cc1… . Original retirement and automatic10-entry
+archive complete, plan dfecf196…; no manual cleanup. Installed source48 unchanged,
+idle; no windows. Full Main33 remains unproved.
+[Failure, correction and timings](analysis/updater-main33-output-diagnostics-2026-11-04.md).
+
+**2026-11-04/.204: historical corrected Main33 submission; terminal failure above.**
 Task `8b13ef0d-949a-40f7-a5af-797a7b4f44ff`, run `20261104-080044-de622dc7`;
 clean A03e9116 → B5e93537 → Ca04c8f2 from base1ef7d27 includes cache metadata
 fix608837d and Main32 helper layout correction. Explicit full, worker19/updater25,
@@ -12,7 +24,7 @@ report1d153beb… verified twice. Stages10.048/226.783/204.846/23.642s; test exe
 225.54/174.86/13.05s. No desktop or installed runtime changes. Observe SAME task via
 `.winbridge/main33-fixed-2026-11-04/run-observer.log` and durable context under
 `.winbridge/update-preparation/main33-204-20261104-080044-de622dc7`;
-never replay unknown Start. Installed worker only, no windows. Main33 result pending.
+never replay unknown Start. Installed worker only, no windows. Main33 terminal failure recorded above.
 
 **2026-11-04/.204: Main33 failed at cache metadata; first Active/keeper passed.**
 Taskd0ba7ef4/run070346-14b1995b failed1 after1851.290s; sourceA bcd94e3/B2c47fb9/

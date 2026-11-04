@@ -14,6 +14,8 @@ pub(super) struct Capture {
     pub(super) bytes: Vec<u8>,
     recent: Vec<u8>,
     pub(super) incomplete: bool,
+    // Prefix/tail truncation does not prevent EOF or a successful reader join.
+    read_failed: bool,
 }
 pub(super) fn drain(
     reader: OutputReader,
@@ -42,6 +44,7 @@ pub(super) fn drain(
                     }
                     Err(_) => {
                         state.incomplete = true;
+                        state.read_failed = true;
                         break;
                     }
                 }
@@ -59,6 +62,15 @@ pub(super) struct ProcessCustody {
     readers_joined: bool,
 }
 impl ProcessCustody {
+    #[cfg(any(windows, test))]
+    pub(super) fn output_read_failed(&self) -> bool {
+        self.captures.iter().any(|capture| {
+            capture
+                .lock()
+                .unwrap_or_else(|p| p.into_inner())
+                .read_failed
+        })
+    }
     pub(super) fn output(&self) -> (Vec<u8>, Vec<u8>, bool) {
         let stdout = self.captures[0].lock().unwrap_or_else(|p| p.into_inner());
         let stderr = self.captures[1].lock().unwrap_or_else(|p| p.into_inner());
@@ -101,7 +113,9 @@ impl ProcessCustody {
         for reader in self.readers.drain(..) {
             if reader.join().is_err() {
                 for capture in &self.captures {
-                    capture.lock().unwrap_or_else(|p| p.into_inner()).incomplete = true;
+                    let mut capture = capture.lock().unwrap_or_else(|p| p.into_inner());
+                    capture.incomplete = true;
+                    capture.read_failed = true;
                 }
                 eprintln!("WinBridge keeper: original output reader panicked; output incomplete");
             }
@@ -219,6 +233,10 @@ mod tests {
             cut,
             "The prefix was truncated even though latest diagnostics survived"
         );
+        assert!(
+            !moved.output_read_failed(),
+            "Bounded capture is not a read error"
+        );
     }
     #[test]
     fn read_error_retains_previous_bytes_and_never_reports_complete_output() {
@@ -241,6 +259,7 @@ mod tests {
         let data = capture.lock().unwrap();
         assert_eq!(data.bytes, b"abc");
         assert!(data.incomplete);
+        assert!(data.read_failed);
     }
     #[test]
     fn clean_eof_preserves_unicode_bytes_without_claiming_truncation() {
@@ -253,5 +272,6 @@ mod tests {
         let data = capture.lock().unwrap();
         assert_eq!(data.bytes, bytes);
         assert!(!data.incomplete);
+        assert!(!data.read_failed);
     }
 }

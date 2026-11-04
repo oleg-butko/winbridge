@@ -47,4 +47,13 @@ class Reader(unittest.TestCase):
         f,s,b=fixture();proof=p.decode(f['keeper-exit-proof.json']);proof['cases'][1]['idleSamples'][1]['cpuTicks100ns']=2**63
         f['keeper-exit-proof.json']=json.dumps(proof).encode()
         with self.assertRaises(ValueError):p.audit(f,s,b)
+    def test_reader_failure_is_separate_from_bounded_output_and_legacy_events(self):
+        for failed in (False,True,0,None):
+            f,s,b=fixture()
+            event=json.loads(f['confirmed-helper.stderr.log'].decode().removeprefix('WinBridge keeper '))
+            event.update(outputIncomplete=True,outputReadFailed=failed)
+            f['confirmed-helper.stderr.log']=('WinBridge keeper '+json.dumps(event)+'\n').encode()
+            if failed is False:self.assertTrue(p.audit(f,s,b)['passed'])
+            else:
+                with self.assertRaises(ValueError):p.audit(f,s,b)
 if __name__=='__main__':unittest.main()

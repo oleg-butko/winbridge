@@ -170,7 +170,7 @@ async fn run_state(
                         let status = custody.status();
                         eprintln!(
                             "WinBridge keeper {}",
-                            serde_json::json!({"event":"original_keeper_exit","keeperPid":std::process::id(),"workerPid":status.binding.as_ref().map(|b|b.worker.process_id),"successorReadyKnown":true,"workerAlive":status.worker_alive,"jobTreeEmpty":status.job_tree_empty,"readersFinished":status.readers_finished,"outputIncomplete":status.output_incomplete})
+                            serde_json::json!({"event":"original_keeper_exit","keeperPid":std::process::id(),"workerPid":status.binding.as_ref().map(|b|b.worker.process_id),"successorReadyKnown":true,"workerAlive":status.worker_alive,"jobTreeEmpty":status.job_tree_empty,"readersFinished":status.readers_finished,"outputIncomplete":status.output_incomplete,"outputReadFailed":custody.output_read_failed()})
                         );
                         return Ok(()); // Only this original owned Job is closed.
                     }

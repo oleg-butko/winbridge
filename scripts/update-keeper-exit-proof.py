@@ -65,7 +65,11 @@ def verify(p,source,base,files):
                 if e.get('event')=='original_keeper_exit':events.append(e)
         need(len(events)==int(confirmed),'Wrong production keeper-exit event count')
         if confirmed:
-            e=events[0];need(set(e)=={'event','keeperPid','workerPid','successorReadyKnown','workerAlive','jobTreeEmpty','readersFinished','outputIncomplete'},'Unknown exit event')
+            e=events[0];fields={'event','keeperPid','workerPid','successorReadyKnown','workerAlive','jobTreeEmpty','readersFinished','outputIncomplete'}
+            # Historical OS-only proofs predate the separate reader-error flag.
+            # Main33 requires it; this limited legacy reader preserves old reports.
+            need(set(e) in (fields,fields|{'outputReadFailed'}),'Unknown exit event')
+            if 'outputReadFailed' in e:need(e['outputReadFailed'] is False,'Original output reader failed')
             integer(e['keeperPid'],2**32-1,1);integer(e['workerPid'],2**32-1,1)
             need(e['keeperPid']==case['keeper']['processId'] and e['workerPid']==case['worker']['processId'] and e['successorReadyKnown'] is True and e['workerAlive'] is False and e['jobTreeEmpty'] is True and e['readersFinished'] is True and type(e['outputIncomplete']) is bool,'Exit event contradicts retained process/Job/readers')
             stdout=files[case['stdoutLog']].decode('utf-8-sig');need('test result: ok. 1 passed; 0 failed; 0 ignored;' in stdout,'Keeper helper did not exit normally')

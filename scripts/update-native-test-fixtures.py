@@ -239,7 +239,7 @@ def sentinel(first, second, reservation, old_image, files, marker_sha):
     files['None-sentinel-before-resume.json'] = encoded(dict(schemaVersion=1,image=image,identity=own,process=process,
         mainJob=guardian,outsideMainJob=True,command=dict(executable=image['path'],arguments=['long'],workingDirectory=directory,timeoutMs=5400000)))
     event = dict(event='original_keeper_exit',keeperPid=previous['coordinator']['processId'],workerPid=previous['worker']['processId'],
-        successorReadyKnown=True,workerAlive=False,jobTreeEmpty=True,readersFinished=True,outputIncomplete=False)
+        successorReadyKnown=True,workerAlive=False,jobTreeEmpty=True,readersFinished=True,outputIncomplete=False,outputReadFailed=False)
     files['None-supervisor-stderr.log'] = b'WinBridge keeper '+encoded(event)+b'\n'
     files['None-main33-sentinel-runs.log'] = b'444 long\r\n'
     files['None-sentinel-stdout.log'] = b'fixture pid=444 mode=long\nheartbeat pid=444\n'

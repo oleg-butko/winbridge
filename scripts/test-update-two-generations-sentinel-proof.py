@@ -49,7 +49,8 @@ def fixture():
                    command=dict(executable=image['path'], arguments=['long'], workingDirectory=directory, timeoutMs=5400000))
     files['None-sentinel-before-resume.json'] = encoded(initial)
     event = dict(event='original_keeper_exit', keeperPid=10, workerPid=11, successorReadyKnown=True,
-                 workerAlive=False, jobTreeEmpty=True, readersFinished=True, outputIncomplete=False)
+                 workerAlive=False, jobTreeEmpty=True, readersFinished=True, outputIncomplete=False,
+                 outputReadFailed=False)
     files['None-supervisor-stderr.log'] = b'WinBridge keeper '+encoded(event)+b'\n'
     files['None-main33-sentinel-runs.log'] = b'14 long\r\n'
     files['None-sentinel-stdout.log'] = b'fixture pid=14 mode=long\nheartbeat pid=14\n'
@@ -91,7 +92,8 @@ class SentinelReader(unittest.TestCase):
             ('coordinatorSurvivedPreviousKeeper', False), ('previousJob/processId', 100), ('previousJobEmptyReason', ''),
             ('previousKeeperExit/keeperPid', 99), ('previousKeeperExit/workerPid', True), ('previousKeeperExit/successorReadyKnown', False),
             ('previousKeeperExit/jobTreeEmpty', False), ('previousKeeperExit/readersFinished', False),
-            ('previousKeeperExit/workerAlive', True), ('previousKeeperExit/outputIncomplete', True),
+            ('previousKeeperExit/workerAlive', True), ('previousKeeperExit/outputIncomplete', None),
+            ('previousKeeperExit/outputReadFailed', True), ('previousKeeperExit/outputReadFailed', 0),
             ('bootstrap/report/supervisor/process/birth', '1'), ('sentinelRetirement/identity/creationTime', True),
             ('sentinelRetirement/processExited', 1), ('sentinelRetirement/jobEmpty', False), ('sentinelRetirement/readersFinished', False),
             ('sentinelRetirement/originalOwnerCleanupOnly', False), ('sentinelRetirement/survived/alive', False),
@@ -150,7 +152,7 @@ class SentinelReader(unittest.TestCase):
         args[-1]['None-sentinel-after-second-keeper.json'] = encoded(stage)
         with self.assertRaises(ValueError): p.verify(*args)
         args = fixture()
-        args[1]['previousKeeperExit']['outputIncomplete'] = True
+        args[1]['previousKeeperExit']['outputReadFailed'] = True
         args[-1]['None-supervisor-stderr.log'] = b'WinBridge keeper '+encoded(args[1]['previousKeeperExit'])+b'\n'
         with self.assertRaises(ValueError): p.verify(*args)
         for key, value in [('arguments', ['success']), ('workingDirectory', r'K:\foreign'), ('timeoutMs', 90000)]:
@@ -159,6 +161,14 @@ class SentinelReader(unittest.TestCase):
             initial['command'][key] = value
             args[-1]['None-sentinel-before-resume.json'] = encoded(initial)
             with self.assertRaises(ValueError, msg=key): p.verify(*args)
+
+    def test_bounded_tail_can_be_truncated_after_clean_reader_completion(self):
+        args = fixture()
+        args[1]['previousKeeperExit']['outputIncomplete'] = True
+        args[-1]['None-supervisor-stderr.log'] = b'WinBridge keeper '+encoded(args[1]['previousKeeperExit'])+b'\n'
+        self.assertTrue(p.verify(*args)['originalKeeperExited'])
+        del args[1]['previousKeeperExit']['outputReadFailed']
+        with self.assertRaises(KeyError): p.verify(*args)
 
 
 if __name__ == '__main__':

@@ -99,7 +99,7 @@ class Admission(unittest.TestCase):
         values[5]['optional-build-diagnostics.log'] = b'optional diagnostic\n'
         result = p.audit(*values)
         self.assertTrue(result['fullMain33'])
-        self.assertEqual(result['negativeAudits'],101)
+        self.assertEqual(result['negativeAudits'],102)
         self.assertEqual(len(set(result['finalizationCommandIds'])),2)
         self.assertTrue(result['production']['legacyFallbackRefused'])
         self.assertFalse(result['production']['productionAdmissionPassed'])

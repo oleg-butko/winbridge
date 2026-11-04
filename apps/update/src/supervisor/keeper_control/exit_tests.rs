@@ -106,6 +106,10 @@ async fn passive_helper() {
 #[allow(clippy::zombie_processes)]
 async fn worker_helper() {
     let root = std::env::current_dir().unwrap();
+    // Exceed the bounded prefix on both pipes. Natural keeper exit must depend
+    // on EOF/join, while truncation and real reader failure remain distinct.
+    println!("fixture stdout {}", "x".repeat(70 * 1024));
+    eprintln!("fixture stderr {}", "y".repeat(70 * 1024));
     let input: WorkerInput = read(&root.join("worker-input.json")).await;
     assert_eq!(
         input.binding.worker,
@@ -480,6 +484,8 @@ async fn keeper_exit_waits_for_known_successor_original_job_and_readers() {
             assert_eq!(event["jobTreeEmpty"], true);
             assert_eq!(event["readersFinished"], true);
             assert_eq!(event["workerAlive"], false);
+            assert_eq!(event["outputIncomplete"], true);
+            assert_eq!(event["outputReadFailed"], false);
         }
         cases.push(serde_json::json!({"mode":mode,"root":root,"keeper":keeper_pin.identity(),"worker":roles.binding.worker,"leaf":roles.leaf,"successor":roles.successor,"jobs":roles.jobs,"binding":roles.binding,"beforeRootExit":before,"afterRootExit":after_root,"unconfirmedAfterDrain":unconfirmed_after_drain,"idleSamples":idle_samples,"keeperExitSeen":true,"keeperExitedNaturally":confirm,"successorOutsideBothJobsBeforeExit":true,"successorSurvivedKeeper":true,"successorExitSeen":true,"workerExitSeen":true,"leafExitSeen":true,"stdoutLog":stdout_name,"stderrLog":stderr_name}));
     }
