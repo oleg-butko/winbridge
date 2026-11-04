@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: new Main33 after native keeper diagnostic regression, running.**
+Task `02764b60-ea8c-44fc-a317-f6bdfb115039`, run `20261104-084909-62bb7071`;
+A931da21 → B1cfcb5b → Ccaf9546, base63bdca1 (cache metadata + explicit reader-error
+flag + verified flood fixture). Explicit full, worker19/updater25, original6s/20s/
+240s unchanged. Preflight791f098d passed,39.915GB Windows/30.288GB Debian free,
+no prior slot process/reservation. Stable runtime-test-204; installed source48/
+genfa49 unchanged at1143. Fixture controller117343 at1144. No desktop/windows.
+Observe SAME task via `.winbridge/main33-verified-2026-11-04/run-observer.log` and
+`.winbridge/update-preparation/main33-204-20261104-084909-62bb7071`; never replay
+unknown Start. Native keeper regression and independent audit passed before
+submission; prior failures retained. Full Main33 result pending.
+
 **2026-11-04/.204: corrected Main33 crossed cache/bootstrap; failed at diagnostic truncation.**
 Task8b13ef0d/run080044-de622dc7 failed1 after2066.692s. First Active/keeper passed;
 fresh C helper46.01s, bootstrap and second source/build/health/drain/shutdown
