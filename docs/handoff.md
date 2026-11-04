@@ -1,5 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: Main33 with symmetric supervisor response bound running.**
+Task `59cc0fca-c714-4165-b12b-35aeca2d4af2`, run `20261104-144804-2a1f32ce`;
+Adae2c47 → Bcd70c8d → Cc965271, base64c2df8/codeffc1ecc. Original6s/20s/240s
+unchanged. Requests32KiB/replies64KiB, checked before allocation; size-only large
+reply diagnostics. Linux7 transport/413 updater/32 control/4 startup, both Clippy
+and native5 frame/pipe tests passed before submission. Preflight5f8316d9 passed,
+66.334GB Windows/28.855GB Debian free; no prior slot process/reservation. Fixture
+controller14759 at1144; installed source48/genf0a8d843 unchanged at1143.
+Normal worker only, no desktop/windows. Observe SAME task with
+`.winbridge/main33-frame-run-2026-11-04/run-observer.log` and durable context
+`.winbridge/update-preparation/main33-204-20261104-144804-2a1f32ce`;
+no replay/renewal after unknown effects. Full result pending.
+
 **2026-11-04/.204: second backup/replacement/Ready/controller passed; reply cap blocked lifetime observation.**
 Taskf521d937/run134606-79ee0a71 failed1 after2436.147s. Export8MiB and successor
 legacy-env cleanup worked. B→C backup/files/replacement passed; W2 Ready72.473s/
