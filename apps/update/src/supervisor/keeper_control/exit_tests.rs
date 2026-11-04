@@ -106,10 +106,6 @@ async fn passive_helper() {
 #[allow(clippy::zombie_processes)]
 async fn worker_helper() {
     let root = std::env::current_dir().unwrap();
-    // Exceed the bounded prefix on both pipes. Natural keeper exit must depend
-    // on EOF/join, while truncation and real reader failure remain distinct.
-    println!("fixture stdout {}", "x".repeat(70 * 1024));
-    eprintln!("fixture stderr {}", "y".repeat(70 * 1024));
     let input: WorkerInput = read(&root.join("worker-input.json")).await;
     assert_eq!(
         input.binding.worker,
@@ -124,6 +120,10 @@ async fn worker_helper() {
         .unwrap();
     let _: SupervisorProcess = read(&root.join("leaf-ready.json")).await;
     exists(&root.join("server-start")).await;
+    // This marker is published only after readers own both pipes. Exceed the
+    // bounded prefix without blocking the earlier fixture setup handshake.
+    println!("fixture stdout {}", "x".repeat(70 * 1024));
+    eprintln!("fixture stderr {}", "y".repeat(70 * 1024));
     if input.confirm {
         let q = KeeperLaunchRequest {
             keeper_launch_version: 1,

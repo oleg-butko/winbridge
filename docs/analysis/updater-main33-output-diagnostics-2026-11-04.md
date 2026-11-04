@@ -29,7 +29,13 @@ real stream tests distinguish a1MiB drained/truncated stream from injected read
 failure and clean Unicode EOF. Three portable stream tests passed; all33
 Main33 reader/wiring tests and5 keeper-exit reader tests passed, including102
 full-graph corruption audits. Linux all-target Clippy passed; Windows compilation
-and focused native keeper exit pending. Existing historical OS-only keeper
+passed. Focused native keeper exit initially failed in the added flood fixture:
+70KiB output was emitted before the fixture attached readers, blocking its own
+leaf-ready handshake. Output is now emitted only after server-start, which is
+published after both readers exist. Failed taskcab596dd remains failed; readonly
+inspection7a7c53bf confirmed no process for its exact test image remains,
+39.998GB free, no cleanup/kill/runtime change. Corrected native keeper validation
+is pending. Existing historical OS-only keeper
 reports remain readable; a new optional flag, if present, must be false. Main33
 requires the new flag and never grants a full proof from a legacy event.
 
