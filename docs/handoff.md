@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: Main33 after successor legacy-fault cleanup running.**
+Task `f521d937-fd9e-4e43-990d-d53673e38edd`, run `20261104-134606-79ee0a71`;
+Aaf553e9 → B04d7d1e → C2fcc49a, base60f510c. Export8MiB owner and authenticated
+successor-only legacy Main fault cleanup included. Windows Clippy/fmt passed;
+original6s/20s/240s unchanged. Preflight10562110 passed,68.439GB Windows/29.029GB
+Debian free. Stable runtime-test-204 empty except baseline marker/lease. Fixture
+controller9908 at1144; installed source48/genf0a8d843 unchanged at1143.
+Normal worker only, no desktop/windows. Observe SAME task using
+`.winbridge/main33-successor-2026-11-04/run-observer.log` and durable context
+`.winbridge/update-preparation/main33-204-20261104-134606-79ee0a71`; never replay
+unknown Start or renew frozen deadlines. Full result still pending.
+
 **2026-11-04/.204: export stack fixed; next failure was inherited initial-Main fault scope.**
 Taske229141c/run130643-579caad1 failed1 after2032.569s. First Active/keeper and
 second bootstrap/source/build/health/drain/shutdown passed. Second export crossed
