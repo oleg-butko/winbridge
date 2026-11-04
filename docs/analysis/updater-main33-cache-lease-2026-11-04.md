@@ -19,13 +19,23 @@ paths using `require_safe_path`, which checks hardlinks by opening each regular
 file with GENERIC_READ. That data read conflicts with the original legitimate
 lease. The independent runtime lease was not itself busy.
 
-Fix prepared: single-link path checks use a FILE_READ_ATTRIBUTES handle with
+Fix608837d: single-link path checks use a FILE_READ_ATTRIBUTES handle with
 OPEN_REPARSE_POINT. They retain rejection of reparse/non-regular/multi-link files
 and do not read contents, grant write authority, acquire a lease or weaken the
 original exclusive data lease. Actual runtime lease acquisition remains exclusive.
 New native regressions cover readable metadata/data access denied, locked hardlink
 rejection and layout/runtime acquisition while original test/runtime leases live.
-Lease-path errors additionally identify their path. Native validation pending.
+Lease-path errors additionally identify their path.
+
+Targeted native task `a8ab84ee-00f1-41dd-9d78-0e1d6adb3f13` passed0 on clean
+608837d/no-built-UI source. All4 platform file-link tests and5 cache tests passed,
+including all3 new regressions. Stages3.978s/79.531s include compilation;
+execution0.02s/0.99s. Three ready files checked twice, report SHA
+`af63bb9bc801960ee5575552e347a5ba20adcbcda3f46b125eb8f7e6aa5a0241`.
+Native root retained-lock-metadata-c64c3f85;43.005GB free afterwards.
+No network/desktop/runtime installation. Linux cache4/platform1 passed; all-target
+Clippy Linux and Windows MSVC with update-validation passed. Broader native
+updater-dev regression is in progress before a new full Main33 attempt.
 
 94 ready files verified twice; report SHA
 `4485c9d22747676282b5c95deebf6c9d49430e32c01c9c67fd14f6c914c8b270`.
@@ -38,6 +48,5 @@ archive complete passed, oldPathsNotRewritten=true. No manual Windows cleanup.
 Installed source48/genfa49 worker unchanged. Fixture controller111969 stopped
 through the original runner after terminal; no desktop/test windows.
 
-Next: targeted Windows metadata/cache-lock regressions with no network/desktop,
-then a new clean A/B/C full run. Preserve this failed run and its archive.
+Next: finish broader updater-dev regression, then a new clean A/B/C full run. Preserve this failed run and its archive.
 Do not replay any Start from this attempt or renew its original deadlines.

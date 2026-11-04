@@ -4,14 +4,16 @@
 Taskd0ba7ef4/run070346-14b1995b failed1 after1851.290s; sourceA bcd94e3/B2c47fb9/
 C3e733fa,19/25. First workflow reached Active/keeper. Before compiler C creation,
 layout lookup opened outer tests.lock for data and hit its FileShare.None lease.
-A metadata-only FILE_READ_ATTRIBUTES/reparse-safe fix and3 Windows regressions
-are prepared; targeted native validation pending. This attempt did not reach
+Fix608837d uses metadata-only FILE_READ_ATTRIBUTES with reparse/hardlink guards.
+Targeted nativea8ab84ee passed4 file-link and5 cache tests, including3 new
+regressions; reportaf63bb9b… verified twice. Linux/MSVC Clippy passed.
+Broader native updater-dev regression in progress before a new full attempt. This attempt did not reach
 second startup-guard rotation.94 ready files twice/report4485c9d2… . Original
 retirement confirmed and automatic10-entry archive completed (plan0d4610ef…);
 slot is reusable only after normal current ownership preflight, no manual moves.
 Installed source48 unchanged; no windows. [Failure/fix/evidence](analysis/updater-main33-cache-lease-2026-11-04.md).
 
-**2026-11-04/.204: full Main33 running in isolated stable slot.**
+**2026-11-04/.204: historical submission of failed Main33 above.**
 Taskd0ba7ef4-2ddf-4d56-9642-ca9660176605, run20261104-070346-14b1995b;
 A bcd94e3/B2c47fb9/C3e733fa, source19/25, basee673706, cache/validation-v1.
 Explicit --mode full escalation after updater-dev completion; no production
@@ -20,7 +22,7 @@ Debian controller PID111969 at.204:1144; installed worker source48/genfa49 at114
 Observer .winbridge/main33-2026-11-04/run-observer.log; durable context/request/
 run-info under .winbridge/update-preparation/main33-204-20261104-070346-14b1995b.
 Observe the SAME task on interruption, never resubmit unknown effects. Keep normal
-worker running, desktop not required/no windows. Terminal result pending.
+worker running, desktop not required/no windows. Terminal failure recorded above.
 
 **2026-11-04/.204: next milestone Main33 prepared; full run not yet submitted.**
 Daily updater-dev is complete. Main33 is the documented full-mode escalation for
