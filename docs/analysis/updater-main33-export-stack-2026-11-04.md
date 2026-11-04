@@ -49,9 +49,20 @@ Successful actual export still requires a new full owned attempt, never replay.
 Local updater-dev passed:413 updater/32 control/4 startup tests (4+3 ignored).
 Stage wall times33.911/96.176/42.516/44.888s include compilation. Linux and Windows
 MSVC all-target Clippy passed; focused native regression is pending. The latter
-uses SQLite's backup API over an immutable read-only archived source and checks
-all DB/WAL/SHM hashes; only a private consistent copy is queried by the graph
-reader. It cannot authorize export or update the archived runtime.
+uses a manifest-verified, closed native DB+WAL snapshot, materialized offline in
+a private directory, then SQLite's backup API to retain uncheckpointed state.
+All original DB/WAL/SHM hashes are checked before/after; the graph reader queries
+only the consistent private copy. It cannot authorize export or update the
+archived runtime.
+
+First focused task97333c5c passed2 CLI rejection tests, then its graph fixture
+correctly failed NotFound: immutable=1 had omitted uncheckpointed WAL when
+creating the private backup. The new fixture copies the frozen closed snapshot
+before opening a private SQLite connection, then takes the logical backup.
+No original export was replayed. After the interrupted session the Debian
+controller was restarted with the same frozen binary/config (PID8060); installed
+source48 remained unchanged, new generationf0a8d843 was admitted only through a
+fresh fencing context. Native retry pending.
 
 ## Retention
 

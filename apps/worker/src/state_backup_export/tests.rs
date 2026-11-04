@@ -32,15 +32,24 @@ fn retained_export_graph_is_read_on_owner_stack_from_a_one_mib_caller() {
             .unwrap();
     assert_eq!(wal.sha256, input.wal_sha256);
     assert_eq!(shm.sha256, input.shm_sha256);
-    // An immutable read-only source avoids changing archived WAL read marks.
-    // Use SQLite's backup API to obtain a consistent private copy, including WAL.
-    let path = database.to_str().unwrap().replace('\\', "/");
-    assert!(path
-        .bytes()
-        .all(|b| b.is_ascii_alphanumeric() || b"/:._-".contains(&b)));
+    // This explicit fixture accepts only a retained, closed native snapshot.
+    // Materialize its verified DB+WAL offline before opening SQLite, so archived
+    // SHM read marks stay untouched. immutable=1 can omit uncheckpointed WAL.
+    let materialized = tempfile::tempdir().unwrap();
+    for name in ["updates.sqlite", "updates.sqlite-wal"] {
+        let mut source = std::fs::File::open(input.directory.join(name)).unwrap();
+        let mut destination = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(materialized.path().join(name))
+            .unwrap();
+        std::io::copy(&mut source, &mut destination).unwrap();
+        destination.sync_all().unwrap();
+    }
+    // Read the private WAL snapshot and back up its consistent logical state.
     let source = rusqlite::Connection::open_with_flags(
-        format!("file:///{path}?mode=ro&immutable=1"),
-        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_URI,
+        materialized.path().join("updates.sqlite"),
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY | rusqlite::OpenFlags::SQLITE_OPEN_NO_MUTEX,
     )
     .unwrap();
     let copy = tempfile::tempdir().unwrap();
