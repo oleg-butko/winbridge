@@ -34,8 +34,10 @@ execution0.02s/0.99s. Three ready files checked twice, report SHA
 `af63bb9bc801960ee5575552e347a5ba20adcbcda3f46b125eb8f7e6aa5a0241`.
 Native root retained-lock-metadata-c64c3f85;43.005GB free afterwards.
 No network/desktop/runtime installation. Linux cache4/platform1 passed; all-target
-Clippy Linux and Windows MSVC with update-validation passed. Broader native
-updater-dev regression is in progress before a new full Main33 attempt.
+Clippy Linux and Windows MSVC with update-validation passed. Broader native updater-dev task61915dee then passed419 updater/33 control/4 startup
+(15+7 ignored). Stages10.048/226.783/204.846/23.642s; test execution225.54/174.86/
+13.05s. Nine ready files verified twice; report SHA
+`1d153beb5834a8240e963a017eff6fdf5136290fea53a3094bd2b7d68301a695`.
 
 94 ready files verified twice; report SHA
 `4485c9d22747676282b5c95deebf6c9d49430e32c01c9c67fd14f6c914c8b270`.
@@ -54,5 +56,7 @@ Main33 helper preparation, so both legacy and validation-v1 layouts select the
 runtime target. The explicit prepared-C path and image provenance checks are
 unchanged. Native Main32 fallback execution is not newly claimed here.
 
-Next: finish broader updater-dev regression, then a new clean A/B/C full run. Preserve this failed run and its archive.
+Corrected full retry accepted: task8b13ef0d/run20261104-080044-de622dc7,
+A03e9116/B5e93537/Ca04c8f2 from base1ef7d27. Includes actual fixes, not mutable
+script overrides. Readonly ownership preflight passed,42.68GB free; result pending. Preserve this failed run and its archive.
 Do not replay any Start from this attempt or renew its original deadlines.

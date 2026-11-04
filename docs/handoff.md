@@ -1,5 +1,19 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: corrected full Main33 running; daily regression passed.**
+Task `8b13ef0d-949a-40f7-a5af-797a7b4f44ff`, run `20261104-080044-de622dc7`;
+clean A03e9116 → B5e93537 → Ca04c8f2 from base1ef7d27 includes cache metadata
+fix608837d and Main32 helper layout correction. Explicit full, worker19/updater25,
+cache/validation-v1, stable runtime-test-204. Readonly preflightd7d7401e passed,
+42.68GB free, no original slot process/reservation. Fixture controller114692 at1144;
+installed source48/genfa49 at1143 unchanged. Original6s/20s/240s budgets unchanged.
+Daily native61915dee passed419 updater/33 control/4 startup,15+7 ignored;
+report1d153beb… verified twice. Stages10.048/226.783/204.846/23.642s; test execution
+225.54/174.86/13.05s. No desktop or installed runtime changes. Observe SAME task via
+`.winbridge/main33-fixed-2026-11-04/run-observer.log` and durable context under
+`.winbridge/update-preparation/main33-204-20261104-080044-de622dc7`;
+never replay unknown Start. Installed worker only, no windows. Main33 result pending.
+
 **2026-11-04/.204: Main33 failed at cache metadata; first Active/keeper passed.**
 Taskd0ba7ef4/run070346-14b1995b failed1 after1851.290s; sourceA bcd94e3/B2c47fb9/
 C3e733fa,19/25. First workflow reached Active/keeper. Before compiler C creation,
