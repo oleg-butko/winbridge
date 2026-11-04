@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-04/.204: Main33 crossed C bootstrap and second shutdown. Fixed cache
+lease metadata checks, legacy helper cache lookup and bounded-output/reader-error
+confusion; native regressions passed. Second final-backup helper hit its1MiB
+Windows main stack. Export now has its own8MiB owner thread; local updater-dev
+and native retained-journal/negative-entry checks passed. Full two-generation
+completion remains open. [Current evidence and next step](analysis/updater-main33-export-stack-2026-11-04.md).
+
 2026-11-03/.204: updater-dev daily default completed and validated. Native
 418 updater/33 control/4 startup passed without desktop/frontend/controller;
 local413/32/4 and Linux/MSVC Clippy passed. Full requires explicit selection;

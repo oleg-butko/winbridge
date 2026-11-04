@@ -7,7 +7,12 @@ Job/readers confirmed, outputIncomplete=true/outputReadFailed=false. Second
 `--export-update-state` helper overflowed main stack before B→C replacement.
 PE main stack1MiB; readonly42adbbb4/a7d4c2a2 confirmed identity/bad-SHA/foreign
 intent rejection without backup creation. Prepared8MiB export owner boundary and
-operation-specific failure diagnostics; native graph check pending, no full pass.
+operation-specific failure diagnostics implemented in51e3a60. Corrected WAL
+fixture9a0b481 passed native940f11e0:2 export CLI tests +1 actual retained SQL
+graph through8MiB owner from1MiB caller; DB/WAL/SHM unchanged. Three ready files
+twice/report6e4afd95… . Local updater-dev413/32/4 and Linux/MSVC Clippy passed.
+Full successful export/Main33 still unproved; next new full attempt. Controller
+restarted after session interruption, installed source48/new genf0a8d843 healthy.
 137 files twice/reporta5be0558… . Original retirement and automatic10-entry archive
 complete (planfad0b220…), installed source48 unchanged/idle; no windows.
 [Evidence, limits and next step](analysis/updater-main33-export-stack-2026-11-04.md).

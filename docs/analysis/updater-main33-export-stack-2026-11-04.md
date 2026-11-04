@@ -62,7 +62,18 @@ before opening a private SQLite connection, then takes the logical backup.
 No original export was replayed. After the interrupted session the Debian
 controller was restarted with the same frozen binary/config (PID8060); installed
 source48 remained unchanged, new generationf0a8d843 was admitted only through a
-fresh fencing context. Native retry pending.
+fresh fencing context.
+
+Corrected native task `940f11e0-0729-44d7-9a8a-853a775fbf9f` passed on clean
+9a0b481 source. Two actual export CLI rejection tests passed; one retained-graph
+test read schema25/update revision14 from a1MiB caller through the8MiB owner
+boundary. Source DB/WAL/SHM unchanged. Stage wall9.397/32.068s includes compile;
+graph execution1.14s. Three ready files verified twice; report SHA
+`6e4afd954027f03b534cfa890fed7f4d5c55443d17785a8050fae83f3f0e2fd4`.
+Native source/archive/compiled test identity matched. No network/desktop/runtime
+installation;75.316GB free after test. This proves the stack/read-only graph
+boundary and negative export entry, not a successful backup or full Main33.
+Next: new full A/B/C run after ownership preflight, same original budgets.
 
 ## Retention
 
