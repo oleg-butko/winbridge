@@ -1,6 +1,18 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**2026-11-04/.204: Main33 with dedicated export stack running.**
+**2026-11-04/.204: export stack fixed; next failure was inherited initial-Main fault scope.**
+Taske229141c/run130643-579caad1 failed1 after2032.569s. First Active/keeper and
+second bootstrap/source/build/health/drain/shutdown passed. Second export crossed
+the former stack-overflow path, then strict fixture_layout rejected inherited
+source-A fault input. Successor is spawned by K0, so W1's env cleanup did not
+clean its environment. Prepared validation-only cleanup after authenticated
+incoming/predecessor/image checks; initial Main hooks and strict bindings remain.
+137 files twice/reportb63b4d3a…; native retirement and automatic10-entry archive
+complete (planb5dec806…). Installed source48/genf0a8d843 unchanged. No full pass;
+next new native attempt after compile/ownership preflight.
+[Details](analysis/updater-main33-export-stack-2026-11-04.md#export-stack-attempt-reached-the-legacy-fixture-scope-check).
+
+**2026-11-04/.204: historical export-stack Main33 submission; failure above.**
 Task `e229141c-1ceb-47e6-a717-15270c960e3a`, run `20261104-130643-579caad1`;
 A16c075b → B0993a88 → C2bf4da7, base18a1bf2 (code51e3a60 + WAL fixture9a0b481).
 Explicit full, worker19/updater25, original6s/20s/240s unchanged. Native CLI/retained
@@ -10,7 +22,7 @@ reservation. Fixture controller8684 at1144. Installed source48/genf0a8d843
 at1143 unchanged; normal worker only, no desktop/windows. Observe SAME task via
 `.winbridge/main33-export-2026-11-04/run-observer.log` and durable context in
 `.winbridge/update-preparation/main33-204-20261104-130643-579caad1`; no replay or
-renewal after an unknown effect. Actual successful second backup/full result pending.
+renewal after an unknown effect. Terminal fixture-scope failure recorded above.
 
 **2026-11-04/.204: Main33 crossed keeper regression; second backup hit stack overflow.**
 Task02764b60/run084909-62bb7071 failed1 after2076.613s. First Active/keeper passed,

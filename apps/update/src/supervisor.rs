@@ -2125,6 +2125,22 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     if local(&std::env::current_exe().map_err(error)?)? != local(Path::new(&r.spec.image_path))? {
         return Err("Supervisor is not the pinned copied image".into());
     }
+    #[cfg(all(windows, feature = "update-validation"))]
+    if incoming.is_some() {
+        // These fault hooks describe only the initial native Main/source A.
+        // A keeper-spawned successor inherits the keeper's environment, even
+        // though W1 already cleared it. After validating the exact incoming
+        // process/predecessor, do not pass A's fault scope to B's backup helper.
+        // Generation-aware bootstrap/finalization hooks remain intact.
+        let input = std::env::var_os("WINBRIDGE_SHUTDOWN_MAIN_INPUT");
+        let digest = std::env::var_os("WINBRIDGE_SHUTDOWN_MAIN_INPUT_SHA256");
+        if input.is_some() != digest.is_some() {
+            return Err("Partial legacy Main validation environment; no successor effects".into());
+        }
+        std::env::remove_var("WINBRIDGE_SHUTDOWN_MAIN_INPUT");
+        std::env::remove_var("WINBRIDGE_SHUTDOWN_MAIN_INPUT_SHA256");
+        checkpoint("legacy_main_fault_scope_retired");
+    }
     let mut listener = ipc::Listener::bind(&r.spec.endpoint).map_err(error)?;
     checkpoint("listener_bound");
     let scope = installation_scope(&cfg)?;

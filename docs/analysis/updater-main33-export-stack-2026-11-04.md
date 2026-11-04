@@ -84,3 +84,33 @@ Automatic archive10 complete, oldPathsNotRewritten=true; plan SHA
 `fad0b220012bc252ff6137c9ee7bf5e408af5ea95cfc7c00317dca6b0fedc004`.
 No manual Windows cleanup. Fixture controller117343 stopped by original runner;
 installed source48/genfa49 unchanged, idle, no desktop/test windows.
+
+## Export-stack attempt reached the legacy fixture scope check
+
+New full task `e229141c-1ceb-47e6-a717-15270c960e3a`, run
+`20261104-130643-579caad1`, A16c075b/B0993a88/C2bf4da7, base18a1bf2,
+failed1 after2032.569s. The second export no longer overflowed: its full guard/
+SQL/source-receipt validation reached `export_before_copy`, which rejected the
+initial Main fixture's source/runtime binding. No B→C replacement or W2 creation.
+
+W1 clears legacy WINBRIDGE_SHUTDOWN_MAIN_INPUT and its SHA at activation, but
+its next coordinator is physically spawned by K0 and inherits K0's original
+source-A environment. That process then passed A's fault input to B's export.
+The strict fixture binding correctly refused; do not relax it or rewrite A's
+reservation/source metadata.
+
+Correction: only in Windows update-validation builds, after incoming bootstrap
+process/nonce/predecessor/input/image validation, a successor retires that pair
+of initial-Main fault variables before listener/owner/effects. Partial pairs are
+rejected. Initial coordinators preserve them; generation-aware bootstrap and
+finalization hooks stay intact. Ordinary builds are unaffected. Startup deadline
+is not renewed. Windows MSVC all-target Clippy and formatting passed; a new full
+native check is pending.
+
+137 ready files checked twice; report SHA
+`b63b4d3a9d4284f25709429c39ac0c81ea839d072cb69582d01f74ac52f13d11`.
+Native exit confirmed, executionBodyCompleted=false. Automatic archive10 passed,
+oldPathsNotRewritten=true; plan SHA
+`b5dec806d9c114aa5807942a55d37c0819d25d4969b565c3d11c6a2a38ae433f`.
+Installed source48/genf0a8d843 unchanged. Keep failed exports/attempts failed;
+never replay their accepted export or remove their guards.
