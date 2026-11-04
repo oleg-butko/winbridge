@@ -1,5 +1,17 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: Main33 with dedicated export stack running.**
+Task `e229141c-1ceb-47e6-a717-15270c960e3a`, run `20261104-130643-579caad1`;
+A16c075b → B0993a88 → C2bf4da7, base18a1bf2 (code51e3a60 + WAL fixture9a0b481).
+Explicit full, worker19/updater25, original6s/20s/240s unchanged. Native CLI/retained
+SQL graph regression passed before submission. Preflighte88064f2 passed,75.306GB
+Windows/29.055GB Debian free; slot runtime-test-204 has no original process or
+reservation. Fixture controller8684 at1144. Installed source48/genf0a8d843
+at1143 unchanged; normal worker only, no desktop/windows. Observe SAME task via
+`.winbridge/main33-export-2026-11-04/run-observer.log` and durable context in
+`.winbridge/update-preparation/main33-204-20261104-130643-579caad1`; no replay or
+renewal after an unknown effect. Actual successful second backup/full result pending.
+
 **2026-11-04/.204: Main33 crossed keeper regression; second backup hit stack overflow.**
 Task02764b60/run084909-62bb7071 failed1 after2076.613s. First Active/keeper passed,
 second coordinator/source/build/health/drain/shutdown passed. Exact K0 exit/empty
