@@ -24,9 +24,10 @@ SQL rows и архивы не используются для восстанов
    cleanup. Сохранять failed runs как failed. Original budgets3s/10s/240s не
    увеличивать; наблюдение того же RPC после потери ответа не повторяет эффект.
 2. Добавить opt-in Main33, сохранив Main32 и его explicit Stop как отдельную
-   регрессию. Ввести третий clean source pin C: A → B → C. Первый пилот может
-   менять только документацию между snapshots, но каждый build/source/manifest
-   связывается со своим pin. Не подменять C значением глобального target B.
+   регрессию. Ввести третий clean source pin C: A → B → C. После исключения документации из build identity snapshots должны различаться
+   реальным build input. Для изолированного пилота использовать versioned test
+   marker; docs-only/empty commits не создают новое поколение. Каждый
+   build/source/manifest связывается со своим pin. Не подменять C значением глобального target B.
 3. Выделить reusable fixture context: exact SupervisorRecord/private client,
    root/runtime/state paths, current update/request, baseline history и effects
    project. Current modules читают первый supervisor-control.private и требуют

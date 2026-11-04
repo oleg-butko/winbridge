@@ -1,5 +1,27 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: full Main33 running in isolated stable slot.**
+Taskd0ba7ef4-2ddf-4d56-9642-ca9660176605, run20261104-070346-14b1995b;
+A bcd94e3/B2c47fb9/C3e733fa, source19/25, basee673706, cache/validation-v1.
+Explicit --mode full escalation after updater-dev completion; no production
+runtime update. Capture6s/bootstrap20s and activation240s unchanged. Fixture
+Debian controller PID111969 at.204:1144; installed worker source48/genfa49 at1143.
+Observer .winbridge/main33-2026-11-04/run-observer.log; durable context/request/
+run-info under .winbridge/update-preparation/main33-204-20261104-070346-14b1995b.
+Observe the SAME task on interruption, never resubmit unknown effects. Keep normal
+worker running, desktop not required/no windows. Terminal result pending.
+
+**2026-11-04/.204: next milestone Main33 prepared; full run not yet submitted.**
+Daily updater-dev is complete. Main33 is the documented full-mode escalation for
+two real updates/keeper transfer. Readonly Windows preflight6726bfd7 passed:
+slot runtime-test-204 has only baseline marker+lease, no activation reservation or
+running slot process; worker17 retained hash matched,50.46GB free. No cleanup or
+installed runtime changes. Frozen A bcd94e3/B2c47fb9/C3e733fa from basee673706
+have real test-marker differences (docs no longer change identity), built UI and
+worker19/updater25. Exact pins in local .winbridge/main33-2026-11-04/generations.json;
+archives published under WinBridge/sources/main33-2026-11-04. Preparing explicit
+--mode full/Main33; installed worker only, no desktop/windows required.
+
 **2026-11-03/.204: updater-dev default validated on Debian and Windows.**
 Code76e0058: daily `python3 scripts/check-updater.py` selects worker/updater/fixture,
 updater/control/startup tests; no desktop/frontend/Windows controller build.
