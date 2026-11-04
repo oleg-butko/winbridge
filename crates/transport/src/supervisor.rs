@@ -1,8 +1,15 @@
 //! Separate bounded same-user channel. It does not extend legacy worker RPC.
 use serde::{de::DeserializeOwned, Serialize};
 use std::{io, path::Path, time::Duration};
-use tokio::io::{AsyncRead, AsyncWrite};
+use tokio::io::{AsyncRead, AsyncReadExt, AsyncWrite};
 pub const TIMEOUT: Duration = Duration::from_secs(3);
+const MAX_REQUEST_BYTES: usize = 32 * 1024;
+// Later activation views include the original controller/lifetime bindings.
+// Replies need a separate bound; a larger observation grants no larger command.
+const MAX_RESPONSE_BYTES: usize = 64 * 1024;
+const _: () = assert!(MAX_RESPONSE_BYTES <= super::MAX_FRAME_BYTES);
+static REPORTED_RESPONSE_BYTES: std::sync::atomic::AtomicUsize =
+    std::sync::atomic::AtomicUsize::new(0);
 /// Source verification/physical scans can exceed the short handoff deadline.
 pub const CONTROL_TIMEOUT: Duration = Duration::from_secs(45);
 #[cfg(unix)]
@@ -110,40 +117,70 @@ impl Listener {
 /// Bounded original frame for a dispatcher. Parse typed requests from THESE
 /// bytes; a routing Value may collapse duplicates and cannot validate a DTO.
 pub async fn read_bytes(stream: &mut Stream) -> io::Result<Vec<u8>> {
-    tokio::time::timeout(TIMEOUT, async {
-        let bytes = super::read_frame(stream).await?;
-        if bytes.len() > 32768 {
-            return Err(io::Error::other("Supervisor message exceeds 32 KiB"));
-        }
-        Ok(bytes)
-    })
-    .await
-    .map_err(|_| io::Error::other("Supervisor read timeout"))?
+    tokio::time::timeout(TIMEOUT, read_bounded(stream, MAX_REQUEST_BYTES, "request"))
+        .await
+        .map_err(|_| io::Error::other("Supervisor read timeout"))?
 }
 pub async fn read<Q: DeserializeOwned>(stream: &mut Stream) -> io::Result<Q> {
     serde_json::from_slice(&read_bytes(stream).await?).map_err(io::Error::other)
 }
 pub async fn write<R: Serialize>(stream: &mut Stream, response: &R) -> io::Result<()> {
-    tokio::time::timeout(
-        TIMEOUT,
-        super::write_frame(stream, &serde_json::to_vec(response)?),
-    )
-    .await
-    .map_err(|_| io::Error::other("Supervisor write timeout; acceptance unknown"))?
+    tokio::time::timeout(TIMEOUT, write_response(stream, response))
+        .await
+        .map_err(|_| io::Error::other("Supervisor write timeout; acceptance unknown"))?
+}
+async fn read_bounded<S: AsyncRead + Unpin>(
+    stream: &mut S,
+    limit: usize,
+    kind: &str,
+) -> io::Result<Vec<u8>> {
+    let length = stream.read_u32_le().await? as usize;
+    if length == 0 || length > limit {
+        return Err(io::Error::other(format!(
+            "Supervisor {kind} frame length {length} rejected; limit {limit} bytes"
+        )));
+    }
+    let mut bytes = vec![0; length];
+    stream.read_exact(&mut bytes).await?;
+    Ok(bytes)
+}
+async fn write_response<S: AsyncWrite + Unpin, R: Serialize>(
+    stream: &mut S,
+    response: &R,
+) -> io::Result<()> {
+    let bytes = serde_json::to_vec(response)?;
+    if bytes.len() > MAX_RESPONSE_BYTES {
+        return Err(io::Error::other(format!(
+            "Supervisor response frame length {} rejected; limit {MAX_RESPONSE_BYTES} bytes",
+            bytes.len()
+        )));
+    }
+    // Report only growing large replies, without tokens, paths or payload.
+    // This makes a size-bound failure distinguishable from a process timeout.
+    if bytes.len() > MAX_REQUEST_BYTES
+        && bytes.len()
+            > REPORTED_RESPONSE_BYTES.fetch_max(bytes.len(), std::sync::atomic::Ordering::Relaxed)
+    {
+        eprintln!(
+            "WinBridge supervisor frame {}",
+            serde_json::json!({"event":"large_response","bytes":bytes.len(),"limitBytes":MAX_RESPONSE_BYTES})
+        );
+    }
+    super::write_frame(stream, &bytes).await
 }
 async fn exchange<S: AsyncRead + AsyncWrite + Unpin, Q: Serialize, R: DeserializeOwned>(
     mut stream: S,
     request: &Q,
 ) -> io::Result<R> {
     let bytes = serde_json::to_vec(request)?;
-    if bytes.len() > 32768 {
-        return Err(io::Error::other("Supervisor request too large"));
+    if bytes.len() > MAX_REQUEST_BYTES {
+        return Err(io::Error::other(format!(
+            "Supervisor request frame length {} rejected; limit {MAX_REQUEST_BYTES} bytes",
+            bytes.len()
+        )));
     }
     super::write_frame(&mut stream, &bytes).await?;
-    let bytes = super::read_frame(&mut stream).await?;
-    if bytes.len() > 32768 {
-        return Err(io::Error::other("Supervisor response too large"));
-    }
+    let bytes = read_bounded(&mut stream, MAX_RESPONSE_BYTES, "response").await?;
     serde_json::from_slice(&bytes).map_err(io::Error::other)
 }
 /// Wait only for an available connection, before any request bytes are sent.
@@ -213,6 +250,10 @@ pub async fn call_with_timeout<Q: Serialize, R: DeserializeOwned>(
     .await
     .map_err(|_| io::Error::other("Supervisor IPC timeout; do not resend handoff or spawn"))?
 }
+
+#[cfg(test)]
+#[path = "supervisor_frames.rs"]
+mod frames;
 
 #[cfg(all(test, windows))]
 mod tests {
