@@ -6,7 +6,12 @@ fresh C helper46.01s, bootstrap and second source/build/health/drain/shutdown
 passed. Exact W1/K0 exit/empty Job/readers confirmed. Before W2 creation the
 fixture wrongly required outputIncomplete=false, although that flag includes
 normal512-character tail cropping. Prepared explicit outputReadFailed event/
-reader guard; actual read errors still refuse proof. Native validation pending.
+reader guard; actual read errors still refuse proof. Codeba0154a/flood barrier
+63bdca1 validated by nativeae0bca9b: both keeper modes with70KiB per stream passed,
+outputIncomplete=true/outputReadFailed=false. Eight files twice/40 negative audits,
+report2223ffcb… . Focused no-UI verifier admission fixed and same reports reread;
+no Windows replay. Linux3 stream tests,33 Main33 reader tests and5 keeper reader
+tests, Linux/MSVC Clippy passed. Full Main33 retry pending.
 136 ready files twice/reporta6160cc1… . Original retirement and automatic10-entry
 archive complete, plan dfecf196…; no manual cleanup. Installed source48 unchanged,
 idle; no windows. Full Main33 remains unproved.

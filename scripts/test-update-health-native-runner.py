@@ -43,6 +43,15 @@ class ArchiveTests(unittest.TestCase):
             bad=self.package(Path(d),'hash')
             with self.assertRaises(ValueError):health.archive_pin(bad,require_built_ui=False)
 
+    def test_focused_native_verifier_admits_no_ui_then_checks_saved_run(self):
+        spec=importlib.util.spec_from_file_location('focused_verifier',Path(__file__).with_name('verify-update-lifetime-spike-native.py'))
+        verifier=importlib.util.module_from_spec(spec);spec.loader.exec_module(verifier)
+        with tempfile.TemporaryDirectory() as d:
+            root=Path(d);archive=self.package(root,'no-ui');meta=root/'run-info.json'
+            meta.write_text(json.dumps(dict(keeperExit=True,source=health.archive_pin(archive,require_built_ui=False),run='invalid')))
+            with self.assertRaisesRegex(ValueError,'Saved source/run changed'):
+                verifier.verify(meta,archive,keeper_exit=True)
+
     def test_symlink_source_is_not_admitted_as_immutable_publication(self):
         with tempfile.TemporaryDirectory() as d:
             p=self.package(Path(d));link=Path(d)/'linked.zip';link.symlink_to(p)

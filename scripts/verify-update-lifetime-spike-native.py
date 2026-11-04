@@ -19,7 +19,7 @@ def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files
     c=load('keeper_proof',profile['reader'])
     health=load('keeper_pin','validate-update-health-actor-native.py')
     reader=load('keeper_ready','summarize-update-timings.py')
-    local=run_info.resolve().parent;meta=c.decode(run_info.read_bytes());source=health.archive_pin(archive)
+    local=run_info.resolve().parent;meta=c.decode(run_info.read_bytes());source=health.archive_pin(archive, require_built_ui=False)
     namespace=profile['namespace']
     if profile['meta']:c.need(meta.get(profile['meta']) is True,'Explicit '+namespace+' profile required')
     c.need(meta['source']==source and re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',meta['run']),'Saved source/run changed')

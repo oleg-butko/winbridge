@@ -34,8 +34,20 @@ passed. Focused native keeper exit initially failed in the added flood fixture:
 leaf-ready handshake. Output is now emitted only after server-start, which is
 published after both readers exist. Failed taskcab596dd remains failed; readonly
 inspection7a7c53bf confirmed no process for its exact test image remains,
-39.998GB free, no cleanup/kill/runtime change. Corrected native keeper validation
-is pending. Existing historical OS-only keeper
+39.998GB free, no cleanup/kill/runtime change. Corrected native task `ae0bca9b-592c-479b-9e6a-2a1fb0c5463c` passed0 on clean
+63bdca1: dual-Job guard0.16s and actual keeper exit3.75s execution. Both confirmed/
+unconfirmed modes exercised,70KiB on each original stream; natural exit emitted
+outputIncomplete=true/outputReadFailed=false. Eight ready files reread twice,
+40 corruption audits passed; report SHA
+`2223ffcb3a5c8e71d5fe0b90088a244b5133b5ec2d2c0d48c8d5ef1cd22f2b68`.
+No windows/network/runtime installation,39.916GB free afterwards.
+
+The first Debian audit of that successful native task refused the no-built-UI
+archive because the focused verifier had not received the runner's explicit
+require_built_ui=false admission. Fixed the verifier, added a real archive
+regression, and independently reread the SAME retained reports without Windows
+replay. Full package admission still requires built UI. Native results were not
+edited; the initial audit failure remains in its original local audit files. Existing historical OS-only keeper
 reports remain readable; a new optional flag, if present, must be false. Main33
 requires the new flag and never grants a full proof from a legacy event.
 
