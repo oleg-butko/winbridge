@@ -75,7 +75,8 @@ pub fn validation_compiler_cache(root: &Path) -> Result<ValidationCompilerCache,
         }
     }
     for path in [&layout.test_lock, &layout.candidate_lock] {
-        winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
+        winbridge_platform::require_safe_path(path)
+            .map_err(|e| format!("Compiler cache lease path {}: {e}", path.display()))?;
     }
     Ok(layout)
 }
@@ -123,6 +124,31 @@ mod tests {
         )
         .unwrap();
     }
+    #[cfg(windows)]
+    #[test]
+    fn compiler_cache_metadata_coexists_with_outer_test_and_runtime_leases() {
+        use std::os::windows::fs::OpenOptionsExt;
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let layout = validation_compiler_cache(temp.path()).unwrap();
+        let outer = fs::OpenOptions::new()
+            .read(true)
+            .write(true)
+            .create_new(true)
+            .share_mode(0)
+            .open(&layout.test_lock)
+            .unwrap();
+        assert!(fs::File::open(&layout.test_lock).is_err());
+        validation_compiler_cache(temp.path()).unwrap();
+        let runtime = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        validation_compiler_cache(temp.path()).unwrap();
+        assert!(RuntimeCompilerLease::acquire(temp.path()).is_err());
+        assert!(fs::File::open(&layout.test_lock).is_err());
+        drop(runtime);
+        RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        drop(outer);
+    }
+
     #[test]
     fn compiler_mirror_reuses_unchanged_file_identity_and_replaces_without_mutating_hardlinks() {
         let temp = tempfile::tempdir().unwrap();

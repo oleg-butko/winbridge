@@ -1,5 +1,16 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
+**2026-11-04/.204: Main33 failed at cache metadata; first Active/keeper passed.**
+Taskd0ba7ef4/run070346-14b1995b failed1 after1851.290s; sourceA bcd94e3/B2c47fb9/
+C3e733fa,19/25. First workflow reached Active/keeper. Before compiler C creation,
+layout lookup opened outer tests.lock for data and hit its FileShare.None lease.
+A metadata-only FILE_READ_ATTRIBUTES/reparse-safe fix and3 Windows regressions
+are prepared; targeted native validation pending. This attempt did not reach
+second startup-guard rotation.94 ready files twice/report4485c9d2… . Original
+retirement confirmed and automatic10-entry archive completed (plan0d4610ef…);
+slot is reusable only after normal current ownership preflight, no manual moves.
+Installed source48 unchanged; no windows. [Failure/fix/evidence](analysis/updater-main33-cache-lease-2026-11-04.md).
+
 **2026-11-04/.204: full Main33 running in isolated stable slot.**
 Taskd0ba7ef4-2ddf-4d56-9642-ca9660176605, run20261104-070346-14b1995b;
 A bcd94e3/B2c47fb9/C3e733fa, source19/25, basee673706, cache/validation-v1.

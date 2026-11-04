@@ -47,3 +47,44 @@ fn attributes_handle_inspects_exclusive_lease_without_data_access() {
     drop(lease);
     File::open(&path).unwrap();
 }
+
+#[cfg(windows)]
+#[test]
+fn exclusive_file_lease_allows_metadata_validation_but_still_denies_data_access() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("lease.lock");
+    let owner = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create_new(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    assert!(std::fs::File::open(&path).is_err());
+    winbridge_platform::require_safe_path(&path).unwrap();
+    winbridge_platform::require_single_link(&path).unwrap();
+    assert!(std::fs::OpenOptions::new().write(true).open(&path).is_err());
+    drop(owner);
+}
+
+#[cfg(windows)]
+#[test]
+fn exclusive_hardlinked_file_is_rejected_by_metadata_only_validation() {
+    use std::os::windows::fs::OpenOptionsExt;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("lease.lock");
+    std::fs::write(&path, b"preserve").unwrap();
+    let alias = temp.path().join("alias.lock");
+    std::fs::hard_link(&path, &alias).unwrap();
+    let owner = std::fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .share_mode(0)
+        .open(&path)
+        .unwrap();
+    assert!(winbridge_platform::require_safe_path(&path).is_err());
+    assert!(winbridge_platform::require_single_link(&alias).is_err());
+    drop(owner);
+    assert_eq!(std::fs::read(&alias).unwrap(), b"preserve");
+}

@@ -505,7 +505,22 @@ impl Drop for ManagedChild {
 pub fn require_single_link(path: &std::path::Path) -> io::Result<()> {
     #[cfg(windows)]
     {
-        let file = std::fs::File::open(path)?;
+        use std::os::windows::fs::{MetadataExt, OpenOptionsExt};
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_ATTRIBUTE_REPARSE_POINT, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+            FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        // Path classification needs metadata, not file data. GENERIC_READ would
+        // conflict with an otherwise legitimate FileShare::None cache lease.
+        let file = std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+            .open(path)?;
+        let metadata = file.metadata()?;
+        if !metadata.is_file() || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+            return Err(io::Error::other("Linked/reparse/non-file path refused"));
+        }
         require_single_link_handle(&file)?;
     }
     #[cfg(unix)]
