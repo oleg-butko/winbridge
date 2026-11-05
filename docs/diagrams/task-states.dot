@@ -1,0 +1,28 @@
+digraph TaskStates {
+  graph [rankdir=TB, bgcolor="white", pad=0.35, nodesep=0.6, ranksep=0.65,
+    fontname="DejaVu Sans", fontsize=20, labelloc=t,
+    label="WinBridge · состояния отдельной задачи\nМодель crates/core/src/task.rs"];
+  node [shape=box, style="rounded,filled", fillcolor="#eff6ff", color="#93b4d4",
+    fontname="DejaVu Sans", fontsize=12, margin="0.2,0.13"];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#51667c", arrowsize=0.7];
+  accepted [shape=point, width=0.14, label="", fillcolor="#334155"];
+  queued [label="Queued · в очереди\nstatus = queued"];
+  starting [label="Starting · намерение запуска сохранено\nstatus = running, PID отсутствует"];
+  running [label="Running · процесс наблюдается\nstatus = running, PID известен", fillcolor="#dbeafe"];
+  terminal [label="Terminal(outcome)\nРезультат сохранён в журнале", fillcolor="#e2e8f0", penwidth=2];
+  outcomes [shape=record, fillcolor="#f0fdf4", label="{Терминальные исходы|Succeeded · успех|Failed · ошибка|Cancelled · отменено|Interrupted · прервано|Indeterminate · исход неизвестен}"];
+  accepted -> queued [label="accepted_record · запись до ACK"];
+  queued -> starting [label="LaunchIntent\ncommit → ExecuteAcceptedCommand"];
+  starting -> running [label="ProcessStarted(PID)"];
+  queued -> terminal [label="CancellationRequested\n→ Cancelled", color="#b45309"];
+  queued -> terminal [label="Completed(outcome)\nнапример, отказ до запуска"];
+  starting -> terminal [label="Completed(outcome)\nнапример, ошибка создания процесса"];
+  running -> terminal [label="Completed(outcome)\nнаблюдение исполнителя"];
+  starting -> terminal [label="Recovered → Indeterminate", color="#b45309", style=dashed];
+  running -> terminal [label="Recovered → Indeterminate", color="#b45309", style=dashed];
+  starting -> starting [label="CancellationRequested\ncancel_requested = true"];
+  running -> running [label="CancellationRequested\nзапрос остановки дерева"];
+  terminal -> outcomes [arrowhead=none, style=dotted, label="один из"];
+  rules [shape=note, fillcolor="#fff8e8", label="Отмена — намерение до подтверждения исполнителя;\nотдельного статуса Cancelling нет.\nПовтор отмены / завершения terminal: без эффекта.\nRecovered не меняет Queued и Terminal.\nIndeterminate не запускается повторно автоматически.\nПотеря связи / закрытие UI не меняют состояние задачи."];
+  outcomes -> rules [style=invis];
+}
