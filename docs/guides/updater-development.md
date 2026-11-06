@@ -42,6 +42,18 @@ python3 scripts/check-updater.py --dry-run
 выбирать по изменяемой функции: например, custody/keeper/Job требуют соответствующего
 нативного lifetime-сценария, даже если обычный updater-dev прошёл.
 
+## Общий target и разные SDK
+
+При последовательной работе из SDK25/SDK26 с общим target runner задаёт
+`WINBRIDGE_BUILD_WORKSPACE` текущим абсолютным корнем. Runtime build scripts
+учитывают этот путь и внешние каталоги исходников apps. После сборки runner
+проверяет фактическую schema из stateless `--bootstrap-support` до запуска тестов
+и сохраняет ответ в `compiled-updater-support.json`. Build identity сама по себе
+не подтверждает schema встроенного runtime. Для прямых Cargo команд также
+задавать `WINBRIDGE_BUILD_WORKSPACE` абсолютным путём текущего checkout.
+Не запускать Cargo SDK25 и SDK26 одновременно над одним target.
+[Воспроизведение проблемы и границы проверки](../plans/worker-self-update/runtime-shared-cache-2026-11-06.md).
+
 ## Проверка на Windows
 
 Нужен только установленный подключённый worker. Desktop запускать не нужно.

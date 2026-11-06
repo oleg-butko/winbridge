@@ -53,6 +53,33 @@ def save(path, value):
         os.fsync(file.fileno())
 
 
+def verify_compiled_schema(support, expected):
+    if (type(support.get('updaterJournalSchema')) is not int
+            or support['updaterJournalSchema'] != expected
+            or type(support.get('schemaVersion')) is not int or support['schemaVersion'] != 1
+            or support.get('kind') != 'winbridge_updater_bootstrap_support'
+            or type(support.get('queryContract')) is not int or support['queryContract'] != 1
+            or support.get('descriptor', {}).get('role') != 'updater'):
+        raise ValueError('Compiled updater schema differs from source; stop before tests and inspect the runtime cache')
+
+
+def check_compiled_schema(output, env):
+    versions = re.findall(r'^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);$',
+                          (ROOT/'apps/update/src/journal.rs').read_text(), re.M)
+    if len(versions) != 1:
+        raise ValueError('Cannot determine the source updater schema')
+    metadata = subprocess.run(['cargo', 'metadata', '--format-version=1', '--no-deps', '--locked', '--offline'],
+                              cwd=ROOT, env=env, capture_output=True, text=True, check=True, timeout=30)
+    target = Path(json.loads(metadata.stdout)['target_directory'])
+    image = target/'debug'/('winbridge-update.exe' if os.name == 'nt' else 'winbridge-update')
+    result = subprocess.run([str(image), '--bootstrap-support'], cwd=ROOT, env=env,
+                            capture_output=True, text=True, check=True, timeout=10)
+    support = json.loads(result.stdout)
+    save(output/'compiled-updater-support.json', support)
+    verify_compiled_schema(support, int(versions[0]))
+    return support['updaterJournalSchema']
+
+
 def local_check(selected, output):
     free = shutil.disk_usage(ROOT).free
     if free < 6 * 1024**3:
@@ -60,7 +87,7 @@ def local_check(selected, output):
     output.mkdir(parents=True, exist_ok=False)
     report = dict(schemaVersion=1, kind='updater_development_checks', **selected,
                   availableBytesBefore=free, passed=False, results=[])
-    env = dict(os.environ, CARGO_INCREMENTAL='0')
+    env = dict(os.environ, CARGO_INCREMENTAL='0', WINBRIDGE_BUILD_WORKSPACE=str(ROOT))
     try:
         for command in selected['commands']:
             print(command['name']+': '+str([command['executable'], *command['arguments']]), flush=True)
@@ -77,6 +104,8 @@ def local_check(selected, output):
                     raise RuntimeError('No tests passed: '+command['name'])
             if result.returncode:
                 raise RuntimeError('Failed '+command['name']+'; see '+str(output))
+            if command['name'] == 'build':
+                report['compiledUpdaterJournalSchema'] = check_compiled_schema(output, env)
         report['passed'] = True
     finally:
         report['availableBytesAfter'] = shutil.disk_usage(ROOT).free
