@@ -14,8 +14,8 @@ def load(name,file):
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 
-def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False,bootstrap_support=False):
-    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support)
+def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False):
+    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support,session_configs=session_configs)
     c=load('keeper_proof',profile['reader'])
     health=load('keeper_pin','validate-update-health-actor-native.py')
     reader=load('keeper_ready','summarize-update-timings.py')

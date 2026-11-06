@@ -165,7 +165,7 @@ def required_files(scope):
         prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
 
 
-def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE):
+def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False):
     profile_schemas(profile)
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
@@ -180,6 +180,13 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     uid = second['activationKeeper']['first']['binding']['updateId']
     bootstrap.verify_creation(first, target, second_target, second['bootstrap'],
                               before_key='beforeEffects', keeper_alive_key='originalKeeperAliveAtHandoff')
+    session_report=second['bootstrap']['report']
+    session_data=session_report['phases'][0]['data'].get('originalSession')
+    session_result=None
+    if require_original_session or session_data is not None:
+        need(session_data is not None,'Pinned source requires an actual original-session probe')
+        session_result=bootstrap.original_session.audit(session_data, session_report['worker'],
+            session_report['generation'],session_report['context'],session_report['request'])
     helper_result = helper.verify(second, second_target, reservation, files)
     need('activationBootstrap' not in first and 'stopped' not in second['bootstrap']
          and 'remainingNativeAdmissionAndReaderChecks' not in second, 'Main32 explicit Stop/incomplete Main33 cannot pass as two workflows')
@@ -202,13 +209,15 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid})
     return dict(kind='main33_independent_proof', profile=profile, finalizationCommandIds=[command1, command2],
         pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result, helper=helper_result,
-        production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False)
+        production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False,
+        **({'originalSession':session_result} if session_result is not None else {}))
 
 
-def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE):
+def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False):
     """Re-run the entire graph after deliberate corruptions, never Windows RPC."""
     args = (proof,source,target,second_target,reservation,files,retirement,marker_sha256)
-    result = verify(*args,profile=profile)
+    options=dict(profile=profile,require_original_session=require_original_session)
+    result = verify(*args,**options)
     changes = [
         ('kind',bootstrap.KIND), ('installedRuntimeApplied',True), ('secondTarget/sourceCommit',source['sourceCommit']),
         ('cases/0/activationFinalization/taskEffect','ACTIVE\nACTIVE\n'),
@@ -253,7 +262,7 @@ def audit(proof, source, target, second_target, reservation, files, retirement, 
         node[key] = value
     def rejected(values,label):
         try:
-            verify(*values,profile=profile)
+            verify(*values,**options)
         except (ValueError,KeyError,TypeError,IndexError):
             return
         raise ValueError('Main33 reader accepted corruption: '+label)

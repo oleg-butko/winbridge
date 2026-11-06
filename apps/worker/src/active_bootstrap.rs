@@ -8,6 +8,31 @@ struct ActiveModeWitness {
     authority: store::JournalAuthority,
 }
 impl ActiveModeWitness {
+    fn request_pin(&self) -> Result<UpdateInstallationPin> {
+        let c = &self.active.receipt.compatibility;
+        Ok(UpdateInstallationPin {
+            installation_id: self.active.installation.0.clone(),
+            scope_sha256: self.active.installation.1.clone(),
+            worker_build_id: c.identity.descriptor.build.build_id.clone(),
+            worker_config_sha256: c.worker_config_sha256.clone(),
+            baseline_manifest_sha256: c
+                .identity
+                .descriptor
+                .build
+                .source_manifest_sha256
+                .clone()
+                .ok_or("Original Active worker has no clean source manifest pin")?,
+        })
+    }
+    fn require_request(&self, request: &UpdateRequest) -> Result<()> {
+        winbridge_core::update::validate_update_request(request)?;
+        if request.expected != self.request_pin()? {
+            return Err(
+                "Update request differs from the original Active installation/config/source".into(),
+            );
+        }
+        Ok(())
+    }
     fn capture(worker: &Worker) -> Result<Self> {
         let scope = worker
             .local_activation
@@ -125,6 +150,16 @@ impl Worker {
 }
 #[cfg(windows)]
 impl ActiveWorkerBootstrap {
+    /// Bind a requested next source to the actual loaded generation. No updater
+    /// journal is read, and a caller's expected pin is never adopted as truth.
+    pub fn require_request(&self, request: &UpdateRequest) -> Result<()> {
+        self.require_current()?;
+        self.mode.require_request(request)?;
+        self.runtime.require_installation(
+            &self.mode.active.installation.0,
+            &self.mode.active.installation.1,
+        )
+    }
     /// Immutable correlation only. The caller separately checks this scope's
     /// liveness and the current registration/configuration at each checkpoint.
     pub(crate) fn require_worker_binding(

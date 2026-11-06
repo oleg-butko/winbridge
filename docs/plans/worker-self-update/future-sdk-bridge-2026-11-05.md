@@ -13,6 +13,7 @@ audit102+10 negatives/143 files twice. Шаг1 bootstrap-support discovery та�
 
 | Путь | Зависимость от SDK updater внутри старого worker |
 | --- | --- |
+| `Worker::original_updater_session` (new source) | no updater SQLite in capture/checkpoint; legacy adapter still SQL-bound; native pending |
 | `update_control.rs::register` и launch | `UpdateJournal::inspect/open`, accept, installation/owner/expected pin |
 | `update_control/bootstrap.rs::historical` и preparation | find_request, inspect_supervisor, open/acquire_owner, Requested root |
 | `bootstrap/files.rs::prepare` и admission | typed UpdateRecord, keeper selection, atomic reservation/supervisor Intent |
@@ -100,3 +101,10 @@ drain production-v19 решением или перенести updater journal 
 как связанный vertical scenario. Actual full workflow с новым image query
 пока отдельно не выполнен. Их промежуточные
 DTO/tests не дают права заявлять готовность future-SDK update или установки.
+
+
+2026-11-06: [Original worker session source](original-worker-session-2026-11-05.md)
+подключён к existing bootstrap и verified locally. Новый native probe физически
+исключает SQLite reader во время original session capture/checkpoint; результат
+Windows pending. Existing registration выполняется до будущей migration; legacy
+admission/Ready/control readers остаются и должны быть заменены шагами3–5.

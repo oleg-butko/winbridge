@@ -16,6 +16,13 @@ def load(name, path):
     spec.loader.exec_module(module)
     return module
 
+def original_session_required(archive):
+    # This pinned worker B is the actual Active process performing bootstrap.
+    # Frozen pre-session sources keep their older contract; new instrumentation
+    # must not silently pass if its original-session proof is missing.
+    with zipfile.ZipFile(archive) as source:
+        return b'"original_updater_session_probe"' in source.read('winbridge/apps/worker/src/bootstrap_validation.rs')
+
 
 def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False):
     bootstrap = bootstrap or two_generations
@@ -45,7 +52,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         'validate-update-health-actor-native.py', 'validate-workflow-native.py', 'summarize-update-timings.py',
     ) if finalization else ()
     if bootstrap:
-        observer_names += ('verify-update-bootstrap-main-native.py', 'update-activation-bootstrap-proof.py',)
+        observer_names += ('verify-update-bootstrap-main-native.py', 'update-activation-bootstrap-proof.py','update-original-session-proof.py')
     if keeper:
         observer_names += ('verify-update-keeper-main-native.py', 'update-activation-keeper-proof.py',)
     if two_generations:
@@ -117,7 +124,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     'Main33 source/refusal/outer budget changed')
         retirement = checks.verify_archive(report,files)
         result = checks.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,
-                              report['activationMarkerSha256'],profile=args.profile)
+                              report['activationMarkerSha256'],profile=args.profile,
+                              require_original_session=original_session_required(args.target_archive))
     else:
         result = checks.audit(proof, source, target, report['activationReservation'], profile=args.profile)
     result.update(checks.audit_auxiliary(files, proof, source))

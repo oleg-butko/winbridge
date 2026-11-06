@@ -5,7 +5,9 @@ use crate::{Result, Worker};
 mod bootstrap;
 mod shutdown;
 #[cfg(windows)]
-pub use bootstrap::{WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation};
+pub use bootstrap::{
+    OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
+};
 #[cfg(feature = "update-validation")]
 pub mod validation;
 use std::{

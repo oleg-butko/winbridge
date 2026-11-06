@@ -6,6 +6,8 @@ use winbridge_platform::execution_domain::DomainIdentity;
 use winbridge_protocol::{update::*, BuildIdentity};
 
 type Result<T> = std::result::Result<T, String>;
+mod configs;
+pub use configs::BootstrapConfigPins;
 const MAX: u64 = winbridge_core::update::MAX_UPDATE_COUNTER;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

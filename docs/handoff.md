@@ -1,5 +1,20 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original worker session source verified locally; native pending.**
+`original_updater_session` binds sealed Active/runtime/process/Job, exact request
+and both configuration pins without updater SQLite. Shared slot/cold/future-schema
+refusals preserved; legacy same-schema adapter consumes the same original session.
+Validation-only Main33 probe excludes actual SQLite reader during capture/recheck,
+checks duplicate/config write refusal, then releases DB before legacy admission.
+New-source independent audit requires proof from pinned B source;15 negatives.
+Portable configs3/Active5, reader154/33 suites, profile3/daily selector6 passed.
+Full1150/17 ignored/138 groups/contracts/typecheck/UI passed at
+`.winbridge/updater-dev/local-20261105-204915-8290433c`; final configs3 and
+Linux/MSVC all-target Clippy/-D warnings passed. Preflight9c36724a succeeded0
+(slot marker/lease only, Windows65,152,868,352 bytes); recheck before Main33 reuse.
+No new Windows run for this source yet. Keep normal worker/controller.205:1143.
+[Session contract/tests/remaining scope](plans/worker-self-update/original-worker-session-2026-11-05.md).
+
 **2026-11-05/.205: discovery-path Main33 and bootstrap-query/files native PASSED.**
 Main33 taska5561570/run20261106-004736-11a0583b succeeded0, code1534cd4,
 A67c1af0/B2399bf6/C5b8ae1e. Independent clean observer6f957f1:102 negatives+

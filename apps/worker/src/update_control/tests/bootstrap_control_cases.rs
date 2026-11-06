@@ -64,6 +64,8 @@ async fn bootstrap_registration_rejects_config_bytes_and_slot_replacement_withou
 #[cfg(windows)]
 #[test]
 fn resident_bootstrap_async_operations_are_send() {
+    fn original_session_is_send_sync<T: Send + Sync>() {}
+    original_session_is_send_sync::<crate::OriginalUpdaterSession>();
     fn check(original: &mut crate::WorkerBootstrap) {
         fn require_send(_: impl std::future::Future + Send) {}
         require_send(original.admit());

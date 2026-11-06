@@ -23,6 +23,48 @@ async fn active(root: &Path) -> (RunningLocalService, Arc<AtomicBool>) {
 }
 
 #[tokio::test]
+async fn original_session_request_uses_sealed_active_installation_config_and_loaded_source() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, _) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    let request = UpdateRequest {
+        contract_version: 1,
+        idempotency_key: "original-session-next-source".into(),
+        source: UpdateSourcePin {
+            archive_name: "future-updater.zip".into(),
+            archive_sha256: "1".repeat(64),
+            manifest_sha256: "2".repeat(64),
+            source_commit: "3".repeat(40),
+        },
+        expected: witness.request_pin().unwrap(),
+    };
+    witness.require_request(&request).unwrap();
+    let before = worker.store().unwrap().state_backup_authority().unwrap();
+    for fault in 0..9 {
+        let mut changed = request.clone();
+        match fault {
+            0 => changed.expected.installation_id = uuid::Uuid::new_v4().to_string(),
+            1 => changed.expected.scope_sha256 = "4".repeat(64),
+            2 => changed.expected.worker_build_id.push('x'),
+            3 => changed.expected.worker_config_sha256 = "5".repeat(64),
+            4 => changed.expected.baseline_manifest_sha256 = "6".repeat(64),
+            5 => changed.contract_version = 2,
+            6 => changed.source.archive_name = "../foreign.zip".into(),
+            7 => changed.source.source_commit = "unknown".into(),
+            _ => changed.idempotency_key.clear(),
+        }
+        assert!(witness.require_request(&changed).is_err(), "fault {fault}");
+    }
+    witness.require_request(&request).unwrap();
+    assert_eq!(
+        worker.store().unwrap().state_backup_authority().unwrap(),
+        before
+    );
+    running.close().await.unwrap();
+}
+
+#[tokio::test]
 async fn bootstrap_rejects_verification_pending_and_saved_release_without_active_seal() {
     let root = tempfile::tempdir().unwrap();
     let service = super::super::tests::fixture(root.path());

@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-05/.205: [original worker session](plans/worker-self-update/original-worker-session-2026-11-05.md)
+source integrated into bootstrap without updater SQL reads in capture/checkpoint.
+Full local1150/17 ignored/138 groups and Linux/MSVC Clippy passed; reader154/33.
+Exact Active/loaded request/config/process ownership remains; legacy adapter still
+uses same-schema SQL. Native config/actual session probe prepared; full result pending.
+Future migration/Ready/control bridge and U2–U4 remain open.
+
 2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
 consumed before FreshUpdater admission, marker-negative no execution and exact
 same-schema guard. Full1146/17 ignored/138 groups/contracts/UI/Linux+MSVC Clippy

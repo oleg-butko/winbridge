@@ -4,11 +4,11 @@ from pathlib import Path
 s=importlib.util.spec_from_file_location('profiles',Path(__file__).with_name('update-lifetime-native-profiles.py'));p=importlib.util.module_from_spec(s);s.loader.exec_module(p)
 class Profiles(unittest.TestCase):
     def test_existing_wrapper_names_and_command_counts_are_frozen(self):
-        for args,namespace,count in [({},'lifetime-spike',2),({'bootstrap_support':True},'bootstrap-support',3),({'keeper_discovery':True},'keeper-discovery',1),({'bootstrap':True},'bootstrap-exclusion',3),({'keeper_probe':True},'keeper-probe',1),({'bootstrap_files':True},'bootstrap-files',2),({'keeper_launch':True},'keeper-launch-primitives',2),({'keeper_exit':True},'keeper-exit',2),({'bootstrap_sql':True},'bootstrap-sql',1),({'startup_guards':True},'startup-guards',2)]:
+        for args,namespace,count in [({'session_configs':True},'session-configs',1),({},'lifetime-spike',2),({'bootstrap_support':True},'bootstrap-support',3),({'keeper_discovery':True},'keeper-discovery',1),({'bootstrap':True},'bootstrap-exclusion',3),({'keeper_probe':True},'keeper-probe',1),({'bootstrap_files':True},'bootstrap-files',2),({'keeper_launch':True},'keeper-launch-primitives',2),({'keeper_exit':True},'keeper-exit',2),({'bootstrap_sql':True},'bootstrap-sql',1),({'startup_guards':True},'startup-guards',2)]:
             selected=p.select(**args);self.assertEqual(selected['namespace'],namespace);self.assertEqual(selected['commands'],count)
             self.assertEqual(selected['verify'],'verify-update-'+namespace+'-native.py')
     def test_every_mixed_profile_is_rejected_before_rpc(self):
-        for first,second in itertools.combinations(('bootstrap_support','keeper_discovery','bootstrap','keeper_probe','bootstrap_files','keeper_launch','keeper_exit','bootstrap_sql','startup_guards'),2):
+        for first,second in itertools.combinations(('session_configs','bootstrap_support','keeper_discovery','bootstrap','keeper_probe','bootstrap_files','keeper_launch','keeper_exit','bootstrap_sql','startup_guards'),2):
             with self.assertRaises(ValueError):p.select(**{first:True,second:True})
     def test_selected_metadata_cannot_change_later_calls(self):
         old=p.select();old['commands']=999;self.assertEqual(p.select()['commands'],2)
