@@ -82,3 +82,23 @@ contracts/typecheck/UI, report `.winbridge/updater-dev/local-20261106-112534-801
 Debian free22,637,375,488→22,749,184,000 bytes.
 Both updater and worker all-target Clippy passed for Linux and MSVC.
 Native client execution is the next proof; actual Active server/mixed remains open.
+
+## Native opaque client passed
+
+Clean88568db738550328b14603a296d9becedea41336, archive
+`winbridge-20261106T163332Z-88568db-a7314c6c.zip`, SHA
+`e51d74aa9dd72bfb7f3e34559b9c8b093d3f0092583c2ba77ccd9bad8ef0858f`.
+Taskeeab0f75/run20261106-163354-1f7a9708 succeeded0: actual client/pipe peers,
+origin/pins/four same-nonce exchanges, lost reply/changed owner refusal and known
+children/Jobs cleanup passed without updater SQL. Reader48 negative audits/3 files
+twice; reportbeba22762c2caffced64a651154f47b0ac22b9625ce0d5cf9237a9e412d8525d,
+prooff74bad6de3b409321803407d7904464e871d9c40585f18373836312ddec291b7.
+Windows free60,386,189,312→60,191,002,624 bytes; installed worker unchanged.
+Actual Active authorization server and production bridge Start remain unproved;
+synthetic authorization server scope is explicit, including a negative audit that
+refuses upgrading that claim. Log main `.winbridge/bridge-admission-205/sdk25-authorization-native.log`.
+
+SDK25 full Windows on the same snapshot is running, saved context
+`.winbridge/updater-dev/20261106-163656-843dec9b/accepted-run-info.json`.
+Observe the original task; no new submission after a lost observation.
+Reader162/36 files and profile3 tests passed locally; daily test selectors unchanged.

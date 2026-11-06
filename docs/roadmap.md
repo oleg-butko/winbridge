@@ -7,7 +7,10 @@ session checks precede one immutable nonce reservation/reply. Fresh opaque attem
 retains original pins and same nonce across lost ACK/cancellation; no updater SQL.
 Bridge11/worker correlation1 and Linux/MSVC updater+worker Clippy passed. Strict
 reader fixtures/48 evidence mutations passed; full local1171/17 ignored/138
-groups/contracts/typecheck/UI passed. Native execution pending.
+groups/contracts/typecheck/UI passed. Native opaque clienteeab0f75 PASSED48
+negative audits/3 files twice on88568db; synthetic authorization server scope
+retained, no actual Active server claim. Full Windows running on same snapshot:
+`.winbridge/updater-dev/20261106-163656-843dec9b/accepted-run-info.json`.
 Native client fixture uses real IPC/pins but synthetic authorization server;
 actual OriginalUpdaterSession server/production Start/mixed workflow still open.
 [Ownership/contract/tests/next](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
