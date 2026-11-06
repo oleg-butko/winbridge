@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-06/.205: SDK25 forward preparation/consuming client69b51fa (separate branch,
+not merged) full local1164/17 ignored/138 groups/contracts/UI passed. Eight real
+file/model tests; original session/capture retained, no updater SQL in new client.
+Windows full1513b8cd/run20261106-115225-829b1208 RUNNING, updater phase passed.
+Fresh origin attestation/current worker authorization before SQL, SDK26 CLI,
+Ready/Handoff/live control and actual mixed-SDK workflow remain open; future
+capabilityNone/public install off. [Current handoff](handoff.md).
+
 2026-11-06/.205: [original session Main33 PASSED](analysis/updater-main33-original-session-205-2026-11-06.md):
 both actual SDK25 workflows, excluded SQLite reader/session capture,102+10 negatives,
 15 session mutations/143 files twice, original cleanup/archive10. Installed unchanged.

@@ -1,5 +1,41 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: SDK25 forward client69b51fa full local PASSED; Windows full RUNNING.**
+Separate worktree `/home/user1/winbridge-sdk25-205`, branch `feat/bridge-client-sdk25-205`
+(not merged into this SDK26 source). Same original Active/session/config/slot
+now prepares create-new helper/input and consumes real keeper capture without
+updater SQL. Probe supplies retained predecessor identity; same-attempt Start/
+Observe preserve pins after cancellation/unknown ACK. Bundle=None/install off.
+Full local1164/17 ignored/138 groups/contracts/typecheck/UI and updater-dev438/32/
+4/2 passed; Linux/MSVC updater all-target Clippy passed. Eight portable forward
+file/correlation/fence tests; metadata synthetic, no actual new keeper/admission.
+[Code/guards/next](</home/user1/winbridge-sdk25-205/docs/plans/worker-self-update/forward-bootstrap-2026-11-06.md>).
+
+Windows task1513b8cd-3fd4-4a05-a5cb-5d271882d100, run20261106-115225-829b1208,
+explicit full/SDK25/source69b51fa, normal worker source48/gen47d2d8e3 unchanged.
+Workspace build74389ms/warm3995ms0 rebuilt/updater tests309438ms succeeded;
+worker-update-control phase RUNNING. Observe same task, no replay/cache reuse:
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261106-115225-829b1208/accepted-run-info.json`.
+Log `.winbridge/bridge-admission-205/sdk25-forward-native-full.log`. Archive
+`WinBridge/sources/forward-bootstrap-205-2026-11-06/winbridge-20261106T115117Z-69b51fa-8ffeb015.zip`,
+SHA57bd53b6e9a302b94d6c550f93796552684f010932d162a56769c949c264995e.
+Only normal worker/controller8403/.205:1143 needed; no desktop/windows/listeners.
+No new keeper Start/flat Ready/control/mixed-SDK success claim from this full gate.
+
+Before that full build, the already-replaced mapped controller image was rescued
+from `/proc/8403/exe` to `.winbridge/controller-rescue-205-20261106-8403/winbridge-controller`,
+SHA2e45d77175b12d04ed192bb6ba73cd876a476aa0c5903094fa62a5c1325543b4;
+exact bytes/--describe verified, version0.2.0, --build-info unsupported.
+PID8403 and connection were not restarted. If it later exits, preserved-image run:
+`/home/user1/winbridge/.winbridge/controller-rescue-205-20261106-8403/winbridge-controller --config /home/user1/winbridge/.winbridge/controller-snapshot.local.json serve`.
+Do not run a second controller while8403 is alive. Config was not changed.
+
+Next: original keeper retained-created-child attestation + current original
+worker authorization before any fresh migration/admission; parent PID or saved
+JSON alone is insufficient. Then fresh SDK26 CLI, flat Ready/Handoff/control
+interlock/abort and genuine mixed-SDK workflow; keep bridge capabilityNone.
+Older checkpoint statuses below are historical.
+
 **2026-11-06/.205: Main33 original session PASSED; fresh admission source19/26 local PASSED.**
 Task40460000/run20261106-091547-06e99520 succeeded0: Afd0af5c→B2281a63→Cddc4c3c,
 clean15fef76/SDK25/full. Both actual workflows/Active/keepers/next helper,
