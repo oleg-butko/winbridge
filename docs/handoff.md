@@ -1,5 +1,14 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: SDK25 original Handoff client source verified locally.**
+Shared frozen protocol/client only, updater schema25/worker19 retained. One
+original nonce after actual Ready/keeper confirmation; unknown ACK only observes
+the same process/context, late timely commit does not renew startup. No future
+updater SQL/Root DTO. Full local1178/17 ignored/138 groups/contracts/UI and
+Linux/MSVC Clippy passed. New full Windows pending; no live interlock/actual
+mixed proof or effect permission, capability=None/install off.
+[Source, scope and remaining](plans/worker-self-update/bridge-handoff-2026-11-06.md).
+
 **2026-11-06/.205: SDK25 Ready client/keeper confirmation source verified locally.**
 Selective shared protocol/client/deadline backport; updater journal stays25,
 worker19. No SDK26 journal/coordinator copied, no updater SQL in Ready client.

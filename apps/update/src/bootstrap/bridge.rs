@@ -429,7 +429,9 @@ impl PreparedBridgeFiles {
 }
 
 mod creation;
+mod handoff;
 mod ready;
+pub use handoff::validate_bridge_handoff_binding;
 pub use ready::validate_bridge_ready;
 mod worker_authorization;
 pub use worker_authorization::validate_worker_bridge_authorization;
