@@ -1,5 +1,19 @@
 # Архитектура WinBridge
 
+2026-11-06/.205: SDK26 включает клиент из genuine SDK25 и отдельный readonly
+`KeeperCreation1`. Original keeper сопоставляет actual IPC peer с сохранённым
+`Actor.child`, bridge slot и ticket; другой ребёнок того же родителя отвергается.
+Fresh `OriginalKeeperCreation` удерживает exact process/file/input pins и исходный
+20s deadline без SQL. Это наблюдение: DTO и сам opaque object не дают admission
+или Handoff. До миграции ещё нужны actual current original-worker authorization
+и проверка exact parent/old owner под тем же OS lock; текущий общий migration API
+проверяет installation/scope/schema, но не заменяет будущую bridge preflight.
+SDK25 native origin7f711a69 passed30 negative audits/3 files twice; original Start
+history/role в этой fixture синтетические. Production bridge Start, fresh CLI,
+Ready/Handoff/control/abort и mixed-SDK workflow остаются открыты. Genuine SDK25
+сохранён отдельно; future bridge=None/public install off.
+[Контракт и границы доказательства](plans/worker-self-update/keeper-creation-2026-11-06.md).
+
 2026-11-06/.205: development updater SDK26 создаёт immutable bridge admission;
 fresh-only migration25→26/consistent backup/owner acquisition удерживают один
 original OS-lock. Requested root и session записываются атомарно; Existing data

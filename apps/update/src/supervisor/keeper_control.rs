@@ -251,6 +251,30 @@ async fn run_state(
             let _ = ipc::write(&mut stream, &reply).await;
             continue;
         }
+        if routing.get("keeperCreationVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperCreationRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_creation(c, q, pid),
+                _ => keeper_launch::creation::rejected(
+                    q.as_ref(),
+                    "Original closed keeper/creation unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
+        if routing.get("keeperBridgeLaunchVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeLaunchRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_bridge(&r, c, q, pid),
+                _ => keeper_launch::bridge::rejected(
+                    q.as_ref(),
+                    "Original keeper retirement incomplete or invalid bridge launch frame",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if routing.get("keeperLaunchVersion").is_some() {
             let q = serde_json::from_slice::<KeeperLaunchRequest>(&bytes).ok();
             let reply = match (&state, q.as_ref()) {

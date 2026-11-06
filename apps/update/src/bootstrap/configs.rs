@@ -28,6 +28,12 @@ fn pin(path: &Path, hash: &str) -> super::Result<Pinned> {
 }
 
 impl BootstrapConfigPins {
+    pub fn updater_evidence(&self) -> &crate::artifact::ImageEvidence {
+        &self.updater.evidence
+    }
+    pub fn worker_evidence(&self) -> &crate::artifact::ImageEvidence {
+        &self.worker.evidence
+    }
     pub fn acquire(
         updater: &Path,
         updater_sha256: &str,

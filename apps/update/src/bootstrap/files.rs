@@ -17,7 +17,7 @@ use winbridge_transport::supervisor as ipc;
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-fn local(path: &Path) -> Result<PathBuf> {
+pub(super) fn local(path: &Path) -> Result<PathBuf> {
     winbridge_platform::require_local_path_prefix(path).map_err(error)?;
     winbridge_platform::require_safe_path(path).map_err(error)?;
     winbridge_platform::require_local_disk(path).map_err(error)?;
@@ -47,7 +47,10 @@ fn current(pin: &artifact::Pinned) -> Result<()> {
     }
     winbridge_platform::require_single_link_handle(&now.file).map_err(error)
 }
-fn verify_build(descriptor: &ArtifactDescriptor, source: &UpdateSourcePin) -> Result<()> {
+pub(super) fn verify_build(
+    descriptor: &ArtifactDescriptor,
+    source: &UpdateSourcePin,
+) -> Result<()> {
     let b = &descriptor.build;
     if descriptor.schema_version != 1
         || descriptor.query_contract != 1
@@ -106,13 +109,13 @@ impl FreshUpdater {
 }
 /// Output pins deny replacement but intentionally allow the keeper's writer.
 /// No writable config/image handle survives preparation.
-struct OutputPin {
+pub(super) struct OutputPin {
     file: File,
     path: PathBuf,
-    identity: String,
+    pub(super) identity: String,
 }
 impl OutputPin {
-    fn create(path: &Path) -> Result<Self> {
+    pub(super) fn create(path: &Path) -> Result<Self> {
         winbridge_platform::require_safe_path(path).map_err(error)?;
         let mut f = OpenOptions::new()
             .write(true)
@@ -144,7 +147,7 @@ impl OutputPin {
         }
         o.open(path).map_err(error)
     }
-    fn current(&self) -> Result<()> {
+    pub(super) fn current(&self) -> Result<()> {
         let now = Self::open(&self.path)?;
         if winbridge_platform::file_identity(&now).map_err(error)? != self.identity
             || winbridge_platform::file_identity(&self.file).map_err(error)? != self.identity

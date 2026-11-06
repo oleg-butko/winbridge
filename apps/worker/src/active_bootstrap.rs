@@ -150,6 +150,42 @@ impl Worker {
 }
 #[cfg(windows)]
 impl ActiveWorkerBootstrap {
+    /// Per-chunk staging fence only. Full process/image/content checks remain
+    /// mandatory before/after copying and before any capture/Start.
+    pub(crate) fn require_copy_guard(&self) -> Result<()> {
+        self.mode.require_current(&self.worker)?;
+        let runtime = self
+            .worker
+            .runtime_guard
+            .try_lock()
+            .map_err(|_| "Forward copy runtime guard busy/poisoned")?;
+        if !runtime
+            .as_ref()
+            .is_some_and(|r| Arc::ptr_eq(r, &self.runtime))
+        {
+            return Err("Forward copy lost original runtime owner".into());
+        }
+        let domain = self
+            .worker
+            .execution_domain
+            .try_lock()
+            .map_err(|_| "Forward copy domain busy/poisoned")?;
+        if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
+            return Err("Forward copy execution domain changed".into());
+        }
+        self.mode.require_current(&self.worker)
+    }
+    /// Immutable data from the sealed original lifetime, never updater SQL.
+    pub(crate) fn bridge_origin(
+        &self,
+    ) -> (
+        &winbridge_platform::execution_domain::DomainIdentity,
+        &str,
+        u64,
+    ) {
+        let b = &self.mode.active.resident.command.binding;
+        (&self.domain, &b.updater_owner_id, b.updater_epoch)
+    }
     /// Bind a requested next source to the actual loaded generation. No updater
     /// journal is read, and a caller's expected pin is never adopted as truth.
     pub fn require_request(&self, request: &UpdateRequest) -> Result<()> {

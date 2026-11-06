@@ -256,6 +256,16 @@ pub(crate) mod tests;
 mod files;
 #[cfg(any(windows, test))]
 pub use files::{FreshUpdater, PreparedBootstrapFiles};
+#[cfg(any(windows, test))]
+mod bridge;
+#[cfg(windows)]
+pub use bridge::{attest_current_bridge_creation, OriginalKeeperCreation};
+#[cfg(any(windows, test))]
+pub use bridge::{
+    validate_bridge_bootstrap, BridgeFileContext, ForwardUpdater, PreparedBridgeFiles,
+};
+#[cfg(windows)]
+pub use bridge::{BridgeLaunchAttempt, BridgeLaunchFailure};
 
 #[cfg(windows)]
 mod admission;
