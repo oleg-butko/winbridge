@@ -128,3 +128,31 @@ platform/updater/worker all-target Linux/MSVC Clippy passed. Logs main
 `.winbridge/bridge-admission-205/{zero-link-probe-1,sdk25-wal-zero-before,sdk25-wal-zero-after}.log`.
 Full local and native checks on the new clean fix are pending; old failed full
 is never counted as success. Native whole-session authorization/mixed remains open.
+
+## Corrected SDK25 full verification passed
+
+Clean17c51e8b8427c3e24faf5fd47fd8992c7d863a0c, archive
+`winbridge-20261106T170418Z-17c51e8-0e1f7874.zip`, SHA
+`c2e51deae2496948134facd7bd97f5606e26ef60dbe781f5516e287430335219`.
+Full local1172/17 ignored/138 groups/contracts/typecheck/UI passed; report
+`.winbridge/updater-dev/local-20261106-120445-5d95641f/report.json`;
+Debian22,714,912,768→22,740,361,216 free. Linux/MSVC platform/updater/worker
+all-target Clippy passed. Reader162/36 files, profile3 passed.
+
+Full Windows67a6c22f-661d-48f5-b534-0323a04cd83a,
+run20261106-170500-492ba40f succeeded0:451 updater/22 ignored,34 control/7 ignored,
+4 startup/2 CLI. Exact original abort test, zero-link handle/hardlink replacement,
+classic delete-pending boundary and authorization metadata/nonce tests ran once.
+Four clean worker/updater/fixture/desktop identities and desktop build passed;
+warm workspace/desktop rebuilt0. Timings ms build54987/warm3349,
+updater301533/control206176/startup20701/link945/CLI13330,
+desktop45047/warm2097. Windows59,948,363,776→60,112,207,872 free.
+
+Independent19 files twice/8 required-coverage mutation refusals, report SHA
+`b0cf2b1be94395377def52d7ac9b938ecab165a53b6d892d48d6dbf34a611a84`.
+Audit main `.winbridge/bridge-admission-205/sdk25-wal-zero-full-independent.json`.
+Source48/gen47d2d8e3 normal worker unchanged/connected/idle0/errors=null. No windows,
+network listeners or installation; normal worker/controller8403 remain running.
+Old05cf407e remains failed; no original abort replay/Windows directory cleanup.
+This closes SDK25 component/client/guard checks, not real Active server or mixed
+update. SDK26 source has its own verification; capability staysNone/install off.

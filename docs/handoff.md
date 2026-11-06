@@ -13,7 +13,10 @@ retained, no actual Active server claim. Full Windows05cf407e FAILED in existing
 abort WAL result inspection; original abort not replayed. Processes absent checked.
 Opened-file deletion probe88dcd29a proves zero-link case; classify0 as missing
 (still refused), never as a hard link. Real regression red→green;8 path guards
-and platform/updater/worker Linux/MSVC Clippy passed. Full repair checks pending.
+and platform/updater/worker Linux/MSVC Clippy passed. Repair on17c51e8 passed
+full local1172/17 ignored/138 groups/contracts/UI; Windows67a6c22f succeeded0:
+451/34/4/2,19 files twice/8 selector negatives, reportb0cf2b1b… . Normal worker
+source48/gen47d2d8e3 unchanged/idle0. Actual Active server/mixed proof still open.
 Old failed context:
 `.winbridge/updater-dev/20261106-163656-843dec9b/accepted-run-info.json`.
 Native client fixture uses real IPC/pins but synthetic authorization server;
