@@ -5,7 +5,7 @@ Selective shared protocol/client/deadline backport; updater journal stays25,
 worker19. No SDK26 journal/coordinator copied, no updater SQL in Ready client.
 Full local1176/17 ignored/138 groups/contracts/UI and Linux/MSVC updater+worker
 Clippy passed. Unknown confirmation ACK observes same original slot/child only;
-bridge keeper refuses expired original20s. New native/full Windows pending;
+bridge keeper refuses expired original20s. Full Windowse96700f/272081b6 PASSED455/34/4/2,19 files twice/8 coverage refusals;
 Handoff/control/mixed-SDK incomplete, capability=None/install off.
 [Source, scope and next](plans/worker-self-update/bridge-ready-2026-11-06.md).
 

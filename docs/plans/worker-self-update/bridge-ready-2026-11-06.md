@@ -47,3 +47,19 @@ from the real old worker/keeper BEFORE that probe, not normalize the final cold
 archive (current6/parent5) or reconstruct live custody from a snapshot. Existing
 Main33 ownership checks,6s/20s/240s budgets and actual SDK25→26 migration/refusal
 proof requirements remain intact.
+
+
+## SDK25 full Windows completed, frozene96700f
+
+Task `272081b6-274b-4449-bab5-8152a48ef7c3`, run
+`20261106-210433-e0444234`, succeeded0. Exact455 updater/22 ignored,34 worker
+control/7 ignored,4 startup/2 CLI passed; desktop and four clean artifact identities
+verified. Independent19 files twice/8 selection mutation refusals covers all four
+shared Ready/deadline tests and authorization/WAL/abort regressions. Report SHA
+`a0538d46e94f7cf8fe7113320fe7f78e1974c73ef5312d4733f5bf898da67dc4`.
+Manifest SHA `5310ab4d4aa3d2c3042067d54ed3138ebccf26f065ebb6313c5a0c52c31f98c0`;
+Windows free59,168,030,720→59,551,977,472 bytes. Normal installed source48/
+gen47d2d8e3 unchanged; no windows/network/runtime installation. Keep normal
+worker/controller running. Existing SDK25 reader refuses future schema unchanged.
+This proves shared Ready source regressions, not actual positive Ready/Handoff or
+mixed generations. Subsequent Handoff changes need their own frozen-source checks.
