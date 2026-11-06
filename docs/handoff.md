@@ -5,6 +5,9 @@ Three exact commands: updater build,4 model tests,2 CLI/actual inspector tests.
 Strict trace independently checks source/created PID/readonly cleanup; source schema
 read from archive.23 negative mutations, missing/duplicate traces/JSON and selectors
 covered by3 reader tests; profile3/discovery3 and local CLI2/MSVC Clippy passed.
+Expanded150 tests/31 reader suites passed after correcting synthetic Main33 fresh
+helper source binding (strict production reader unchanged). Clean gate source cbbd762,
+archive metadata `.winbridge/bootstrap-support-205/native-source-export.json`.
 Wait for same Main33 a5561570 and cache release; no new Windows task yet.
 Second W2 reached Ready76.325s/StateOwned97.016s; final checks still running.
 

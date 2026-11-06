@@ -79,3 +79,12 @@ trace, duplicate JSON fields и подмена test selection отвергают
 3 profile tests и3 discovery-reader tests passed; CLI2 local/MSVC Clippy passed.
 Этот профиль не открывает сеть/окна и не утверждает admission/future-schema bridge.
 Запуск ждёт terminal результата и release lease текущего a5561570.
+
+
+Подготовленный3-command native source: `cbbd762d737aacec61a4bb0aeb904a08592ae8bc`,
+`WinBridge/sources/bootstrap-support-native-205-2026-11-05/winbridge-20261106T012841Z-cbbd762-8c27597e.zip`,
+SHA `bc39a50a1e5a40a8ba63657f0cbb97ca59af328e69656baca3b7bab4d99f5d2e`.
+150 tests/31 independent reader suites passed. Расширенный запуск обнаружил
+устаревшую synthetic Main33 fixture: `intent.updaterBuild` оставался baseline,
+хотя requested source уже C. Fixture исправлена, добавлены отрицательные случаи
+для source commit/manifest helper; production reader/authority не изменены.
