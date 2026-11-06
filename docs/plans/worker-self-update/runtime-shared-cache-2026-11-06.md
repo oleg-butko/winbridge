@@ -15,7 +15,7 @@ a claim that Cargo always ignores source outside a package.
 
 Both reusable runtime packages now have build scripts watching their actual
 external app source directory and WINBRIDGE_BUILD_WORKSPACE. check-updater.py
-sets that variable to its own absolute root. It queries the actual compiled
+sets that variable in local_check to its own absolute root. The local runner queries the actual compiled
 updater's stateless --bootstrap-support after build, before tests, compares its
 integer schema against the current source constant, saves the reply, and fails
 closed on a mismatch. It uses Cargo metadata for the actual target directory.
@@ -52,3 +52,9 @@ Final Linux updater/worker all-target Clippy passed with bundled SQLite and
 update-validation; MSVC all-target Clippy passed with update-validation and
 external SQLite (the initial bundled cross request failed for missing lib.exe).
 This cross-check is not Windows execution; actual new-source native gate pending.
+
+Native full of combined cache+reservation source6f8354c passed taskf2f95ae6:
+477/34/4/2,19 files twice/8 selector refusals. All new Windows lease tests ran;
+[exact source, scope and evidence](bridge-action-reservation-2026-11-06.md).
+SDK25 selectiveb47b8dc full local1178/schema25/Clippy passed separately; its new
+full Windows is running after the main task completed/normal worker idle0.

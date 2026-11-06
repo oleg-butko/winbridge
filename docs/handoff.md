@@ -6,7 +6,9 @@ same-owner authority callbacks are fenced while unknown outcomes retain original
 binding and SAME OS File via Arc; caller loss never unlocks or reissues. No worker
 decision/callback/effect permission yet.8 targeted tests passed (real SQLite/lease,
 synthetic causal/process prefix). Corrected full local1199/18 ignored/138 groups/
-contracts/UI and Linux/MSVC all-target Clippy passed; new native gate pending.
+contracts/UI and Linux/MSVC all-target Clippy passed. Frozen6f8354c Windows
+fullf2f95ae6 PASSED477/34/4/2,19 files twice/8 coverage refusals; all3 new
+Windows lease tests ran (synthetic causal/process prefix, no actual mixed claim).
 Shared-target wrong-runtime
 reuse was reproduced and fixed separately; actual binary schema26 verified.
 Frozen Handoff e4e713d Windows full366dd1fe PASSED474/34/4/2,19 files twice/8
