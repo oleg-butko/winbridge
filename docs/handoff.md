@@ -5,9 +5,13 @@ Exact old owner/epoch and selected Confirmed Active/worker config are checked
 before backup/migration. New opaque fresh coordinator retains original pins/nonce,
 SQL failure/lease and only a positively acknowledged new COMMIT.3 portable tests
 passed; full local1186/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
-passed. Native checks pending. Real Main33 SDK25 cold export has owner6
+passed. Native clientac07875f passed58 negatives/3 files twice with synthetic
+authorization server; genuine SDK25 graph/refusal9aab7d64 passed on Windows.
+Full Windows run20261106-201651-a975defb running on frozen2a08d73.
+Real Main33 SDK25 cold export has owner6
 versus retained parent5: required refusal, never rewritten as a positive fixture.
-Full historical validation is Windows-specific; native test pending. No provider/
+Full historical validation passed on Windows: both old parents refused before
+backup/migration/epoch change, same lease retained. Positive live admission pending. No provider/
 Ready/Handoff/control/mixed-SDK completion; capability=None/install off.
 [Implementation, evidence and next](plans/worker-self-update/bridge-parent-preflight-2026-11-06.md).
 

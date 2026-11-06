@@ -53,7 +53,7 @@ external abort commands are automatically retried.
   into FreshBridgeAdmission. Exchanges5/6 lose ACK/change owner; no SQL/owner lock/
   COMMIT/Ready/Handoff is allowed, same six-exchange nonce and actual peer retained.
   Its authorization server and role/Start history remain synthetic. Reader has58
-  negative mutations;4 reader unit tests passed. Native execution pending.
+  negative mutations;4 reader unit tests passed. Native execution PASSED on clean2a08d73; details below.
 
 ## Genuine SDK25 cold history
 
@@ -75,8 +75,7 @@ not a valid original owner for a new bridge. It is not rewritten to make a posit
 case. New explicit Windows-only ignored test
 `journal::bridge_preflight::retained_tests::genuine_sdk25_history_refuses_retired_parent_owner_before_backup_or_migration`
 will use consistent VACUUM copies, validate the full historical graph/parent and
-require stale-owner refusal before backup/migration/new epoch. It has not yet
-passed on Windows. A first Linux diagnostic refused Windows path scope while
+require stale-owner refusal before backup/migration/new epoch. It subsequently PASSED on Windows (details below). A first Linux diagnostic refused Windows path scope while
 validating the full graph; those platform checks remain unchanged, and the test
 is correctly Windows-only. No cross-platform success claim from raw SQL metadata.
 
@@ -95,3 +94,42 @@ versioned Ready/Handoff, root/action/owner control interlock, exact abort cleanu
 then mixed SDK generations and release gates. Preserve original6s/20s/240s budgets,
 owner locks, single launch slot and unknown-outcome observation. Current partial
 SQL/native component checks do not close any of these whole-session requirements.
+
+
+## Native component results, clean2a08d73
+
+Frozen source `2a08d7307ba0c438dc3bcf39cab223843157e256`; archive
+`winbridge-20261106T201310Z-2a08d73-a1bef054.zip`, SHA
+`0b1a46658f461b70e4904ef09378969f21f2886088f887796a4c9af051af2391`;
+manifest SHA `d80dcbfc6a281d0e3e455eec51bba5d34a2be75f49df46240fbfecfdee84be12`.
+
+Opaque native client task `ac07875f-8c4b-4917-a982-33387cb84bc0`, run
+`20261106-201319-58bd90de`, succeeded0: six same-nonce/actual-peer exchanges,
+FreshBridgeAdmission retains the original object and refuses SQL after lost or
+changed refresh. Reader58 negative audits/3 files twice; all owned child exits
+and Jobs known empty. Report SHA
+`3a2138789c50570b7622ffaf5693d30c128b8b341475550a693be99b15d82a06`,
+proof SHA `18d64e245cfd72c8c4652f91ce2318687723a6c581bffbc70e1ff78eb64733fa`.
+Windows free60,289,695,744→60,256,739,328 bytes. Authorization server/role/Start
+history remain synthetic, actual original worker Active is NOT proved.
+
+Genuine SDK25 historical graph test task `9aab7d64-05d2-42eb-abb8-4f4bf86399cc`
+succeeded0: exact ignored selector1 passed/0 ignored in10.27s on the same clean
+source. Test validates full real two-generation SDK25 history, makes consistent
+VACUUM copies on LOCAL Windows disk, requires refusal of both parent2/5 against
+current6 before backup/migration/new owner, and holds its original lock until
+close. Export files pinned/unchanged, original archived database never opened.
+Native proof SHA `0e9a5611098bc14ac226bd50d0c647dd8b99cf6ee965cf09c06087695caf2387`;
+new generated proof `/mnt/hgfs/shared/WinBridge/bridge-parent-205-20261106/genuine-parent-native-2a08d73.json`.
+Windows free60,257,062,912→60,253,245,440 bytes. Saved request/acceptance/terminal/
+output and independent audit under `.winbridge/bridge-admission-205/genuine-parent-native-1`.
+No actual live worker authorization, positive migration/admission or mixed claim.
+Normal installed source48/gen47d2d8e3 unchanged; no windows/network/installation.
+
+Full Windows checks on this SAME frozen source are running, run
+`20261106-201651-a975defb`, saved context
+`.winbridge/updater-dev/20261106-201651-a975defb/accepted-run-info.json`.
+Observe the original task/session; never submit a new command after observation
+loss. Log `.winbridge/bridge-admission-205/sdk26-parent-native-full.log`.
+Independent coverage audit after completion:
+`python3 .winbridge/bridge-admission-205/audit-parent-full.py --root /home/user1/winbridge --meta .winbridge/updater-dev/20261106-201651-a975defb/accepted-run-info.json --source 2a08d7307ba0c438dc3bcf39cab223843157e256 --output .winbridge/bridge-admission-205/sdk26-parent-full-independent.json`.
