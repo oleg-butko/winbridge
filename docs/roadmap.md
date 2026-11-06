@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-06/.205: SDK25 original-session preparation/consuming forward launch source
+connected without updater SQL. Fixed pinned input/helper, original keeper capture/
+predecessor observation, one Start and same-attempt Observe. Full local1164/17
+ignored/138 groups/contracts/typecheck/UI and updater-dev438/32/4/2 passed.
+[Boundary/evidence](plans/worker-self-update/forward-bootstrap-2026-11-06.md).
+Native Windows full next. Fresh admission authorization/CLI, flat Ready/Handoff/
+control interlock and mixed-SDK workflow remain open; future bundle=None/install off.
+
 2026-11-06/.205: SDK25 forward-launch branch adds keeper bridge1 ticket/dispatcher
 and one shared slot with legacy1/2. Launch12 portable tests, updater all-target
 Linux/MSVC Clippy and strict generated TypeScript passed; updater-dev430/32/4/2

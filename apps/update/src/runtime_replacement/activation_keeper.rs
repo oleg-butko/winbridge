@@ -371,6 +371,12 @@ impl ActivationKeeperCustody {
     ) -> Result<()> {
         self.predecessor.require_exited(expected)
     }
+    /// Data from the original retained handle only. This is not exit proof;
+    /// Start independently requires that same predecessor to have exited.
+    #[cfg(windows)]
+    pub(crate) fn bootstrap_predecessor(&self) -> Option<SupervisorProcess> {
+        self.predecessor.0.as_ref().map(|p| p.identity().clone())
+    }
     #[cfg(windows)]
     pub(crate) fn bootstrap_binding(&self) -> &KeeperBinding {
         &self.binding

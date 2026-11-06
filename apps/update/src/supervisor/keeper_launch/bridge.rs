@@ -30,7 +30,7 @@ fn validate_request(q: &KeeperBridgeLaunchRequest, slot: Option<LaunchProtocol>)
 }
 
 #[cfg(any(windows, test))]
-fn validate(t: &KeeperBridgeLaunchTicket, b: &KeeperBinding) -> Result<()> {
+pub(crate) fn validate(t: &KeeperBridgeLaunchTicket, b: &KeeperBinding) -> Result<()> {
     let ids = [
         &t.session_id,
         &t.launch_id,
@@ -123,7 +123,9 @@ impl Actor {
             c.require_bootstrap_peer(pid, &q.binding)?;
             // Probe/invalid observation cannot create or replace a slot/child.
             if matches!(q.command, KeeperBridgeLaunchCommand::Probe {}) {
-                return Ok(KeeperBridgeLaunchResult::Available {});
+                return Ok(KeeperBridgeLaunchResult::Available {
+                    predecessor: c.bootstrap_predecessor(),
+                });
             }
             if let Some(child) = self.child.as_mut() {
                 if child.exited().map_err(error)? {

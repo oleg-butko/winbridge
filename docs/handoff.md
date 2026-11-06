@@ -1,5 +1,28 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original-session forward preparation/consuming client source ready.**
+Genuine SDK25 retained. New `prepare_next_update_bridge` / consuming original
+session entry stages pinned helper/config/input/output without updater SQL.
+Actual keeper capture +readonly bridge Probe supplies retained predecessor identity;
+write-once envelope/one Start share original slot/deadline. Borrowed async calls
+retain session/pins after cancellation or unknown ACK; only same-attempt Observe.
+Current future bundle=None/public install off; no fresh provider/Ready/control claim.
+Full local1164/17 ignored/138 groups/contracts/typecheck/UI passed; report
+`.winbridge/updater-dev/local-20261106-063551-1bf72b39/report.json`, free
+22,843,985,920→22,792,540,160. Updater-dev438/32/4/2 (7 ignored), eight targeted
+forward tests and Linux/MSVC updater all-target Clippy passed. Final endpoint
+MSVC check passed; clean-source Windows full is next; no new native result yet.
+[Guards/evidence/remaining work](plans/worker-self-update/forward-bootstrap-2026-11-06.md).
+Fresh CLI must authenticate actual original-worker authorization before SQL;
+then migration/admission, flat Ready/Handoff/live control interlock/abort remain.
+Old `RuntimeGuard::revalidate` content checks preserved at boundaries/Start;
+per-chunk staging checks own state/configs without rehashing four EXEs per64KiB.
+Full workspace rebuilds controller, so main PID8403 mapped image was copied and
+verified before the check: `/home/user1/winbridge/.winbridge/controller-rescue-205-20261106-8403/winbridge-controller`.
+Original PID/connection stay running. Snapshot supports --describe; --build-info
+is unsupported. Node dependencies were copied from matching package-lock cache;
+no dependency on another repo was added. Below are earlier checkpoints.
+
 **2026-11-06/.205, branch SDK25: keeper forward-launch source/model implemented.**
 This checkout `/home/user1/winbridge-sdk25-205`, `feat/bridge-client-sdk25-205`,
 base15fef76, retains real worker19/updater25 and exact legacy schema guards.

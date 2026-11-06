@@ -1,6 +1,8 @@
 //! One original-child delegation attempt. This host never opens an updater DB.
 use super::*;
 pub(super) mod bridge;
+#[cfg(any(windows, test))]
+pub(crate) use bridge::{ticket_sha as bridge_ticket_sha, validate as validate_bridge_ticket};
 fn uuid(s: &str) -> bool {
     uuid::Uuid::parse_str(s).is_ok_and(|v| v.to_string() == s)
 }

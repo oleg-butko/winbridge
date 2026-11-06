@@ -52,3 +52,9 @@ request/response fields and duplicate version rejection; final12 passed, updated
 MSVC Clippy and strict generated TypeScript/check passed. Initial failed test and
 all logs retained under main `.winbridge/bridge-admission-205/sdk25-*`.
 No new Windows test run or installed runtime/config modification in this branch.
+
+Next source checkpoint implements [original-session preparation/consuming client](forward-bootstrap-2026-11-06.md).
+Bridge Probe now includes predecessor identity from original retained handle;
+Start still requires that same predecessor exited, no SQL/cold PID adoption.
+Full local1164/17 ignored/138 groups/contracts/UI passed; native new file sharing
+and actual mixed-SDK workflow remain separate.

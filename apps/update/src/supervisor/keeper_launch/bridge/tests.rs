@@ -244,7 +244,7 @@ fn bridge_wire_rejects_future_root_paths_argv_and_redacts_private_token() {
     let mut response = serde_json::to_value(KeeperBridgeLaunchResponse {
         keeper_bridge_launch_version: 1,
         request_id: Some(q.request_id.clone()),
-        result: KeeperBridgeLaunchResult::Available {},
+        result: KeeperBridgeLaunchResult::Available { predecessor: None },
     })
     .unwrap();
     response["result"]["root"] = "foreign".into();

@@ -1,0 +1,452 @@
+//! Real file/pin/rollback checks with synthetic worker/build metadata. No live
+//! original session, managed image query, keeper Start or admission is proved.
+use super::*;
+
+struct Fixture {
+    runtime: PathBuf,
+    config: BootstrapConfigPins,
+    request: UpdateRequest,
+    worker: SupervisorWorkerBinding,
+    domain: DomainIdentity,
+    keeper: KeeperBinding,
+    owner: String,
+    session: String,
+    launch: String,
+    candidate: PathBuf,
+    // Drop read pins before TempDir removes the owned Windows fixture files.
+    _root: tempfile::TempDir,
+}
+impl Fixture {
+    fn new() -> Self {
+        let root = tempfile::tempdir().unwrap();
+        let source = root.path().join("source");
+        let runtime = root.path().join("runtime");
+        fs::create_dir(&source).unwrap();
+        fs::create_dir(&runtime).unwrap();
+        fs::write(source.join("Cargo.toml"), b"fixture").unwrap();
+        let manifest = SourceManifest {
+            schema_version: 1,
+            source_commit: "a".repeat(40),
+            dirty: false,
+            created_at: "2026-11-06T00:00:00Z".into(),
+            includes_built_ui: false,
+            files: vec![SourceFile {
+                path: "Cargo.toml".into(),
+                bytes: 7,
+                sha256: crate::sha256(b"fixture"),
+            }],
+        };
+        let baseline = serde_json::to_vec(&manifest).unwrap();
+        fs::write(source.join("winbridge-source-manifest.json"), &baseline).unwrap();
+        let wk = runtime.join("worker.local.json");
+        let cfg = runtime.join("winbridge-update.local.json");
+        fs::write(&wk, b"{}").unwrap();
+        let bytes=serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"sourceDirectory":source,"runtimeDirectory":runtime,"workerConfigPath":wk})).unwrap();
+        fs::write(&cfg, &bytes).unwrap();
+        fs::write(
+            runtime.join("winbridge-update.exe"),
+            b"installed updater sentinel",
+        )
+        .unwrap();
+        fs::create_dir(runtime.join("update-state")).unwrap();
+        fs::write(
+            runtime.join("update-state/updates.sqlite"),
+            b"future SQLite sentinel; must never open",
+        )
+        .unwrap();
+        let config =
+            BootstrapConfigPins::acquire(&cfg, &crate::sha256(&bytes), &wk, &crate::sha256(b"{}"))
+                .unwrap();
+        let model = crate::bootstrap::tests::fixture();
+        let mut request = model.update.request;
+        request.expected.scope_sha256 =
+            crate::installation_scope(&crate::load_config(&cfg).unwrap()).unwrap();
+        request.expected.worker_config_sha256 = crate::sha256(b"{}");
+        request.expected.baseline_manifest_sha256 = crate::sha256(&baseline);
+        let actual = winbridge_platform::infrastructure::stamp(std::process::id()).unwrap();
+        let mut keeper = model.previous;
+        keeper.worker = actual.clone();
+        keeper.coordinator = SupervisorProcess {
+            process_id: actual.process_id + 50_000,
+            birth: "123456".into(),
+            host_id: actual.host_id.clone(),
+            session_id: actual.session_id,
+        };
+        let worker = SupervisorWorkerBinding {
+            endpoint: if cfg!(windows) {
+                winbridge_transport::supervisor::endpoint(Path::new("."), &keeper.generation)
+                    .unwrap()
+            } else {
+                "synthetic-worker-channel".into()
+            },
+            context: keeper.context.clone(),
+            generation: keeper.generation.clone(),
+            process: actual.clone(),
+            build: winbridge_protocol::BuildIdentity {
+                version: "0.2.0".into(),
+                source_commit: Some("a".repeat(40)),
+                source_dirty: false,
+                source_manifest_sha256: Some(request.expected.baseline_manifest_sha256.clone()),
+                build_id: request.expected.worker_build_id.clone(),
+            },
+            config_sha256: request.expected.worker_config_sha256.clone(),
+        };
+        let domain = DomainIdentity {
+            host_id: actual.host_id,
+            session_id: actual.session_id,
+            ..model.excluded_domain
+        };
+        let candidate = root.path().join("managed-updater.exe");
+        fs::write(
+            &candidate,
+            b"synthetic clean image; query deliberately not claimed",
+        )
+        .unwrap();
+        Self {
+            _root: root,
+            runtime,
+            config,
+            request,
+            worker,
+            domain,
+            keeper,
+            owner: model.parent_owner_id,
+            session: uuid::Uuid::new_v4().to_string(),
+            launch: uuid::Uuid::new_v4().to_string(),
+            candidate,
+        }
+    }
+    fn fresh(&self) -> ForwardUpdater {
+        ForwardUpdater {
+            image: artifact::pin(&self.candidate).unwrap(),
+            descriptor: ArtifactDescriptor {
+                schema_version: 1,
+                kind: "winbridge_artifact".into(),
+                query_contract: 1,
+                role: ArtifactRole::Updater,
+                target_os: std::env::consts::OS.into(),
+                target_arch: std::env::consts::ARCH.into(),
+                build: winbridge_protocol::BuildIdentity {
+                    version: "0.2.0".into(),
+                    build_id: "synthetic-forward-build".into(),
+                    source_commit: Some(self.request.source.source_commit.clone()),
+                    source_manifest_sha256: Some(self.request.source.manifest_sha256.clone()),
+                    source_dirty: false,
+                },
+            },
+            source: self.request.source.clone(),
+            schema: 26,
+            flavor: UpdaterBuildFlavor::Standard,
+        }
+    }
+    fn input(&self) -> BridgeFileContext<'_> {
+        BridgeFileContext {
+            session_id: &self.session,
+            launch_id: &self.launch,
+            request: &self.request,
+            worker: &self.worker,
+            configurations: &self.config,
+            domain: &self.domain,
+            keeper_owner_id: &self.owner,
+            keeper_owner_epoch: 3,
+        }
+    }
+    fn prepare(&self) -> PreparedBridgeFiles {
+        PreparedBridgeFiles::prepare(self.input(), self.fresh(), || Ok(()), || Ok(())).unwrap()
+    }
+    fn unchanged(&self) {
+        assert_eq!(
+            fs::read(self.runtime.join("update-state/updates.sqlite")).unwrap(),
+            b"future SQLite sentinel; must never open"
+        );
+        assert!(!self.runtime.join("update-state/owner.lock").exists());
+        assert_eq!(
+            fs::read(self.runtime.join("winbridge-update.exe")).unwrap(),
+            b"installed updater sentinel"
+        );
+    }
+}
+
+#[test]
+fn forward_preparation_and_write_once_input_never_open_updater_sqlite() {
+    let f = Fixture::new();
+    let mut calls = 0;
+    let mut p = PreparedBridgeFiles::prepare(
+        f.input(),
+        f.fresh(),
+        || {
+            calls += 1;
+            Ok(())
+        },
+        || Ok(()),
+    )
+    .unwrap();
+    assert!(calls >= 3);
+    assert!(!p.bind_attempted);
+    assert!(p.envelope.is_none());
+    let ticket = p.write_bootstrap(&f.keeper, None, 1000, || Ok(())).unwrap();
+    assert_eq!(
+        (ticket.prepared_at_ms, ticket.startup_deadline_at_ms),
+        (1000, 21000)
+    );
+    let raw = fs::read(p.helper.join("bootstrap.json")).unwrap();
+    let e: UpdaterBridgeBootstrap = serde_json::from_slice(&raw).unwrap();
+    validate_bridge_bootstrap(&e).unwrap();
+    assert_eq!(
+        e.original_journal_schema,
+        crate::journal::UPDATE_SCHEMA_VERSION
+    );
+    assert_eq!(e.updater_journal_schema, 26);
+    assert_eq!(e.token_sha256, crate::sha256(ticket.token.as_bytes()));
+    assert_eq!(ticket.envelope.sha256, crate::sha256(&raw));
+    assert!(!String::from_utf8(raw.clone())
+        .unwrap()
+        .contains(&ticket.token));
+    assert!(p.write_bootstrap(&f.keeper, None, 1001, || Ok(())).is_err());
+    assert_eq!(fs::read(p.helper.join("bootstrap.json")).unwrap(), raw);
+    p.require_current().unwrap();
+    f.unchanged();
+}
+
+#[test]
+fn forward_scope_source_config_domain_and_schema_refuse_before_any_staging() {
+    for fault in 0..9 {
+        let mut f = Fixture::new();
+        let mut fresh = f.fresh();
+        match fault {
+            0 => f.request.expected.scope_sha256 = "0".repeat(64),
+            1 => f.request.expected.worker_build_id = "wrong".into(),
+            2 => f.request.expected.worker_config_sha256 = "0".repeat(64),
+            3 => f.session = "../escape".into(),
+            4 => f.domain.session_id += 1,
+            5 => fresh.schema = 24,
+            6 => fresh.descriptor.build.source_dirty = true,
+            7 => f.worker.process.birth = "999".into(),
+            _ => fs::write(
+                f.runtime.parent().unwrap().join("source/Cargo.toml"),
+                b"changed",
+            )
+            .unwrap(),
+        }
+        assert!(
+            PreparedBridgeFiles::prepare(f.input(), fresh, || Ok(()), || Ok(())).is_err(),
+            "{fault}"
+        );
+        assert!(!f.runtime.join("update-bridge").exists(), "{fault}");
+        f.unchanged();
+    }
+}
+
+#[test]
+fn forward_partial_preparation_and_binding_never_retry_or_overwrite_original_files() {
+    let f = Fixture::new();
+    let mut p = f.prepare();
+    assert!(PreparedBridgeFiles::prepare(f.input(), f.fresh(), || Ok(()), || Ok(())).is_err());
+    assert!(p
+        .write_bootstrap(&f.keeper, None, 1000, || Err(
+            "Injected original session loss".into()
+        ))
+        .is_err());
+    assert!(p.write_bootstrap(&f.keeper, None, 2000, || Ok(())).is_err());
+    assert!(p.bind_attempted && p.envelope.is_none() && p.ticket.is_none());
+    p.require_current().unwrap();
+    f.unchanged();
+}
+
+#[test]
+fn forward_envelope_rejects_future_rows_aliases_stale_identity_and_budget() {
+    let f = Fixture::new();
+    let mut p = f.prepare();
+    p.write_bootstrap(&f.keeper, None, 1000, || Ok(())).unwrap();
+    let e: UpdaterBridgeBootstrap =
+        serde_json::from_slice(&fs::read(p.helper.join("bootstrap.json")).unwrap()).unwrap();
+    for fault in 0..16 {
+        let mut e = e.clone();
+        match fault {
+            0 => e.contract_version = 2,
+            1 => e.session_id = e.launch_id.clone(),
+            2 => e.worker.process.birth = "99".into(),
+            3 => e.keeper.selection_sha256 = None,
+            4 => e.keeper_owner_epoch = 0,
+            5 => e.original_journal_schema = 27,
+            6 => e.updater_descriptor.build.source_dirty = true,
+            7 => e.worker.config_sha256 = "0".repeat(64),
+            8 => e.worker_config.file_identity = e.image.file_identity.clone(),
+            9 => e.token_sha256 = "bad".into(),
+            10 => e.startup_deadline_at_ms += 1,
+            11 => e.startup_deadline_at_ms -= 1,
+            12 => e.excluded_job = e.keeper.job_name.clone(),
+            13 => e.worker.build.source_manifest_sha256 = None,
+            14 => e.predecessor = Some(e.keeper.coordinator.clone()),
+            _ => e.keeper_owner_id = "wrong".into(),
+        }
+        assert!(validate_bridge_bootstrap(&e).is_err(), "{fault}");
+    }
+    for key in ["root", "supervisor", "argv", "imagePath"] {
+        let mut raw = serde_json::to_value(&e).unwrap();
+        raw[key] = "future".into();
+        assert!(serde_json::from_value::<UpdaterBridgeBootstrap>(raw).is_err());
+    }
+    f.unchanged();
+}
+
+#[test]
+fn lost_copy_guard_leaves_partial_staging_without_a_ticket_or_sql_effect() {
+    let f = Fixture::new();
+    let mut blocks = 0;
+    let result = PreparedBridgeFiles::prepare(
+        f.input(),
+        f.fresh(),
+        || Ok(()),
+        || {
+            blocks += 1;
+            if blocks == 2 {
+                Err("Injected original copy guard loss".into())
+            } else {
+                Ok(())
+            }
+        },
+    );
+    assert!(result.is_err());
+    assert_eq!(blocks, 2);
+    let helper = f
+        .runtime
+        .join("update-bridge")
+        .join(&f.session)
+        .join("supervisor");
+    assert!(helper.join("winbridge-update.exe").exists());
+    assert!(!helper.join("bootstrap.json").exists());
+    assert!(PreparedBridgeFiles::prepare(f.input(), f.fresh(), || Ok(()), || Ok(())).is_err());
+    f.unchanged();
+}
+
+fn exchange_fixture() -> (Fixture, exchange::Exchange) {
+    let f = Fixture::new();
+    let mut files = f.prepare();
+    let t = files
+        .write_bootstrap(&f.keeper, None, 1000, || Ok(()))
+        .unwrap();
+    let x = exchange::Exchange::new(f.keeper.clone(), t).unwrap();
+    (f, x)
+}
+fn reply(x: &exchange::Exchange, q: &KeeperBridgeLaunchRequest) -> KeeperBridgeLaunchResponse {
+    let KeeperBridgeLaunchCommand::Observe { ticket_sha256, .. } = x.observe().unwrap().command
+    else {
+        unreachable!()
+    };
+    let p = SupervisorProcess {
+        process_id: x.binding.worker.process_id + 50_001,
+        birth: "999999".into(),
+        host_id: x.binding.worker.host_id.clone(),
+        session_id: x.binding.worker.session_id,
+    };
+    KeeperBridgeLaunchResponse {
+        keeper_bridge_launch_version: 1,
+        request_id: Some(q.request_id.clone()),
+        result: KeeperBridgeLaunchResult::Status {
+            status: Box::new(KeeperLaunchStatus {
+                launch_id: x.ticket.launch_id.clone(),
+                ticket_sha256,
+                phase: KeeperLaunchPhase::Created,
+                process: Some(p),
+                expires_at_ms: x.ticket.startup_deadline_at_ms,
+                reason: None,
+            }),
+        },
+    }
+}
+#[test]
+fn forward_exchange_lost_reply_only_observes_same_attempt_and_does_not_renew_budget() {
+    let (_f, mut x) = exchange_fixture();
+    assert!(x.observe().is_err());
+    let q = x.start(1000).unwrap();
+    assert!(x.start(1001).is_err());
+    assert!(x.status.is_none());
+    let observe = x.observe().unwrap();
+    let r = reply(&x, &observe);
+    let s = x.accept(&observe, r, |_| Ok(())).unwrap();
+    let r = reply(&x, &q);
+    assert_eq!(x.accept(&q, r, |_| Ok(())).unwrap(), s);
+    assert!(x.start(21000).is_err());
+    let (_f, mut expired) = exchange_fixture();
+    assert!(expired.start(21000).is_err());
+    assert!(!expired.start_attempted);
+}
+#[test]
+fn forward_exchange_rejects_foreign_or_premature_ready_before_physical_checks() {
+    for fault in 0..9 {
+        let (_f, mut x) = exchange_fixture();
+        let q = x.start(1000).unwrap();
+        let mut r = reply(&x, &q);
+        if fault == 0 {
+            r.keeper_bridge_launch_version = 2;
+        } else if fault == 1 {
+            r.request_id = Some(uuid::Uuid::new_v4().to_string());
+        } else {
+            let KeeperBridgeLaunchResult::Status { status } = &mut r.result else {
+                unreachable!()
+            };
+            match fault {
+                2 => status.launch_id = uuid::Uuid::new_v4().to_string(),
+                3 => status.ticket_sha256 = "0".repeat(64),
+                4 => status.expires_at_ms += 1,
+                5 => status.phase = KeeperLaunchPhase::ReadyConfirmed,
+                6 => status.process = Some(x.binding.worker.clone()),
+                7 => status.process.as_mut().unwrap().host_id = "0".repeat(64),
+                _ => status.process = None,
+            }
+        }
+        assert!(
+            x.accept(&q, r, |_| panic!(
+                "Invalid metadata reached physical process query"
+            ))
+            .is_err(),
+            "{fault}"
+        );
+        assert!(x.status.is_none());
+    }
+    let (_f, mut x) = exchange_fixture();
+    let q = x.start(1000).unwrap();
+    let r = reply(&x, &q);
+    assert!(x
+        .accept(&q, r, |_| Err("Actual process query failed".into()))
+        .is_err());
+    assert!(x.status.is_none());
+    assert!(x.start_attempted);
+}
+#[cfg(unix)]
+#[test]
+fn forward_file_pins_detect_same_bytes_rebound_helper_identity() {
+    let f = Fixture::new();
+    let p = f.prepare();
+    let path = p.helper.join("winbridge-update.exe");
+    let bytes = fs::read(&path).unwrap();
+    fs::rename(&path, p.helper.join("original-retained.exe")).unwrap();
+    fs::write(path, bytes).unwrap();
+    assert!(p.require_current().is_err());
+    f.unchanged();
+}
+#[cfg(windows)]
+#[test]
+fn forward_windows_input_image_config_pins_deny_write_delete_and_allow_output_writer() {
+    let f = Fixture::new();
+    let mut p = f.prepare();
+    p.write_bootstrap(&f.keeper, None, 1000, || Ok(())).unwrap();
+    for path in [
+        &p.image.evidence.path,
+        &p.config.evidence.path,
+        &p.worker_config.evidence.path,
+        &p.envelope.as_ref().unwrap().evidence.path,
+    ] {
+        assert!(OpenOptions::new().write(true).open(path).is_err());
+        assert!(fs::remove_file(path).is_err());
+        assert!(fs::rename(path, p.helper.join("rebound")).is_err());
+    }
+    let mut output = OpenOptions::new()
+        .append(true)
+        .open(p.helper.join("stdout.log"))
+        .unwrap();
+    output.write_all(b"actual output writer").unwrap();
+    p.require_current().unwrap();
+    f.unchanged();
+}

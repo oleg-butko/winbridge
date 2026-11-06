@@ -1182,6 +1182,8 @@ mod keeper_launch;
 pub use keeper_launch::*;
 mod keeper_bridge_launch;
 pub use keeper_bridge_launch::*;
+mod updater_bridge_bootstrap;
+pub use updater_bridge_bootstrap::*;
 mod keeper_discovery;
 pub use keeper_discovery::*;
 mod bootstrap_support;

@@ -63,6 +63,8 @@ mod native {
         bootstrap::*,
         journal::{BootstrapReservation, UpdateAuthority},
     };
+    mod forward;
+    pub use forward::{WorkerUpdateBridge, WorkerUpdateBridgeFailure};
 
     /// Original in-memory worker/Active/config/request custody. It grants no
     /// updater owner, admission or Start; no saved rows can reconstruct it.
@@ -77,6 +79,11 @@ mod native {
         registration: RegistrationLease,
     }
     impl OriginalUpdaterSession {
+        fn require_copy_guard(&self) -> Result<()> {
+            self.active.require_copy_guard()?;
+            self.registration.require_current(&self.worker)?;
+            self.configurations.require_current()
+        }
         pub fn request(&self) -> &UpdateRequest {
             &self.request
         }
@@ -583,4 +590,5 @@ mod native {
 #[cfg(windows)]
 pub use native::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
+    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
