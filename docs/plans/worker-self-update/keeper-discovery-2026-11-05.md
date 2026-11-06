@@ -65,8 +65,12 @@ audits и дважды сверяет ready files. Native role history здес�
 
 ## Что остаётся
 
-Native discovery execution и Main33 с новым actual Active-worker path ещё
-не выполнены. После них остаются fresh updater descriptor/worker bridge для
+Native discovery task `b186dadd-8b98-4cd7-8520-56101ec4c978` запущен из
+clean1534cd4, run `20261106-004340-9213bc66`. Наблюдать ту же попытку через
+`.winbridge/keeper-discovery-205/native-observer.log`; context сохранён в
+`.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`.
+Native result ещё не получен; Main33 с новым actual Active-worker path ещё
+не выполнен. После них остаются fresh updater descriptor/worker bridge для
 admission/Ready/Handoff, migration/epoch negotiation и native mixed-version gate.
 Этот блок устраняет одну реальную зависимость от updater schema, но не объявляет
 совместимость с будущей schema и не включает production admission/public install.
