@@ -9,7 +9,12 @@ Bridge11/worker correlation1 and Linux/MSVC updater+worker Clippy passed. Strict
 reader fixtures/48 evidence mutations passed; full local1171/17 ignored/138
 groups/contracts/typecheck/UI passed. Native opaque clienteeab0f75 PASSED48
 negative audits/3 files twice on88568db; synthetic authorization server scope
-retained, no actual Active server claim. Full Windows running on same snapshot:
+retained, no actual Active server claim. Full Windows05cf407e FAILED in existing
+abort WAL result inspection; original abort not replayed. Processes absent checked.
+Opened-file deletion probe88dcd29a proves zero-link case; classify0 as missing
+(still refused), never as a hard link. Real regression red→green;8 path guards
+and platform/updater/worker Linux/MSVC Clippy passed. Full repair checks pending.
+Old failed context:
 `.winbridge/updater-dev/20261106-163656-843dec9b/accepted-run-info.json`.
 Native client fixture uses real IPC/pins but synthetic authorization server;
 actual OriginalUpdaterSession server/production Start/mixed workflow still open.

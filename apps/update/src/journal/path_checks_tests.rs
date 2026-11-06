@@ -203,3 +203,43 @@ fn actual_delete_pending_sidecar_is_revalidated_after_last_handle_closes() {
     assert_eq!(calls, 2);
     assert!(!path.exists());
 }
+
+#[test]
+fn opened_unlinked_sidecar_handle_is_missing_and_revalidation_rejects_a_hardlinked_replacement() {
+    for replacement in [false, true] {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("updates.sqlite-wal");
+        let target = root.path().join("canary");
+        fs::write(&path, b"old-wal").unwrap();
+        fs::write(&target, b"preserve").unwrap();
+        // The guard opened its attribute handle before SQLite unlinked the WAL.
+        // Path-open failures alone do not exercise this later race boundary.
+        let mut held = Some(File::open(&path).unwrap());
+        let mut calls = 0;
+        let result = safe_with(&path, |p| {
+            calls += 1;
+            if calls == 1 {
+                fs::remove_file(p)?;
+                let error = winbridge_platform::require_single_link_handle(held.as_ref().unwrap())
+                    .expect_err("An unlinked handle must not satisfy single-link custody");
+                assert_eq!(error.kind(), std::io::ErrorKind::NotFound);
+                drop(held.take());
+                if replacement {
+                    fs::hard_link(&target, p)?;
+                }
+                Err(error)
+            } else {
+                winbridge_platform::require_safe_path(p)
+            }
+        });
+        assert_eq!(calls, 2);
+        if replacement {
+            let error = result.unwrap_err();
+            assert!(error.message.contains("Hard-linked"));
+        } else {
+            result.unwrap();
+            assert!(!path.exists());
+        }
+        assert_eq!(fs::read(&target).unwrap(), b"preserve");
+    }
+}

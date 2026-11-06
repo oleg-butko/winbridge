@@ -102,3 +102,29 @@ SDK25 full Windows on the same snapshot is running, saved context
 `.winbridge/updater-dev/20261106-163656-843dec9b/accepted-run-info.json`.
 Observe the original task; no new submission after a lost observation.
 Reader162/36 files and profile3 tests passed locally; daily test selectors unchanged.
+
+## Full gate failure and zero-link file repair
+
+SDK25 full task05cf407e/run20261106-163656-843dec9b failed in the existing
+abort_without_file_effects_releases_only_its_pending_lease result observer.
+Updater group passed; worker group33 passed/1 failed/7 ignored. Error was a
+hard-linked WAL refusal while reading the abort receipt. Original abort outcome
+may already be durable; it was not replayed. Readonlydb0f9c4f confirmed old test
+PID13716 absent and no remaining test executables; fixture already absent from
+its own TempDir lifecycle, no manual cleanup. Failed logs/context remain saved.
+
+Actual Windows probe88dcd29a observed1→0 links through an already opened handle
+for both classic DeleteFile and POSIX-style unlink, without runtime/network/UI
+changes. Zero links are not multiple directory aliases. Old platform code refused
+all links!=1 as Other/hard-linked, bypassing the existing complete readonly path
+revalidation for optional WAL/SHM. New classification still REFUSES0, as NotFound;
+1 alone succeeds; links>1 remain refused with the actual count in diagnostics.
+It does not retry DB/file effects or accept an unlinked file as a valid pin.
+
+New real filesystem regression failed against old code (Other vs NotFound) and
+passed after fix, including hard-linked replacement on the second complete path
+validation and unchanged canary bytes. All8 path guard cases passed on Linux;
+platform/updater/worker all-target Linux/MSVC Clippy passed. Logs main
+`.winbridge/bridge-admission-205/{zero-link-probe-1,sdk25-wal-zero-before,sdk25-wal-zero-after}.log`.
+Full local and native checks on the new clean fix are pending; old failed full
+is never counted as success. Native whole-session authorization/mixed remains open.
