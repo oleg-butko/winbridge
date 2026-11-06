@@ -244,25 +244,29 @@ impl ActiveWorkerBootstrap {
         self.require_current()?;
         Ok(nomination)
     }
-    /// Resolve historical correlation from the fixed installed journal, then
-    /// ask the actual original keeper. Only the latter creates the bounded
-    /// capture; neither this scope nor a successful readonly SQL query does.
+    /// Ask original live custody using this worker's sealed Active receipt.
+    /// No updater SQLite schema is interpreted by this discovery exchange.
     pub async fn observe_keeper(&self) -> Result<winbridge_update::supervisor::KeeperProbeCapture> {
         self.require_current()?;
+        self.runtime.require_installation(
+            &self.mode.active.installation.0,
+            &self.mode.active.installation.1,
+        )?;
         let directory = Path::new(&self.runtime.identity().image.path)
             .parent()
             .ok_or("Bootstrap runtime directory missing")?
             .join("update-state");
         let original = &self.mode.active.resident.command.binding;
-        let selection = winbridge_update::journal::UpdateJournal::inspect_keeper_selection(
-            &directory,
-            &original.launch_id,
-        )
-        .map_err(|e| e.to_string())?
-        .ok_or("Original keeper selection not committed; observe without creating a coordinator")?;
-        let binding = self.nominate_keeper(&selection)?;
+        let binding = keeper_binding_from_receipt(
+            original.update_id.clone(),
+            original.launch_id.clone(),
+            original.keeper.clone(),
+            original.job_name.clone(),
+            &self.mode.active.receipt,
+            None,
+        );
         let capture =
-            winbridge_update::supervisor::observe_original_keeper(&directory, &binding).await?;
+            winbridge_update::supervisor::discover_original_keeper(&directory, &binding).await?;
         self.require_current()?;
         capture.require_current()?;
         Ok(capture)

@@ -167,7 +167,7 @@ mod finalization_control;
 mod keeper_control;
 pub(crate) mod keeper_launch;
 mod keeper_probe;
-pub use keeper_probe::{observe_original_keeper, KeeperProbeCapture};
+pub use keeper_probe::{discover_original_keeper, observe_original_keeper, KeeperProbeCapture};
 mod resident_control;
 
 fn local(path: &Path) -> Result<PathBuf> {
@@ -2986,6 +2986,14 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             Ok(v) => v,
             Err(_) => continue,
         };
+        if value.get("keeperDiscoveryVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperDiscoveryRequest>(&bytes).ok();
+            let reply = keeper_probe::discovery::respond(None, q.as_ref(), pid, |_, _| {
+                Err("Original keeper custody unavailable".into())
+            });
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if value.get("keeperLaunchVersion").is_some() {
             let q = serde_json::from_slice::<KeeperLaunchRequest>(&bytes).ok();
             let reply = keeper_launch::rejected(

@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-05/.205: [live keeper discovery](plans/worker-self-update/keeper-discovery-2026-11-05.md)
+removes Active-worker SQLite reads from the first future-SDK bootstrap boundary.
+Portable guards passed; full/native checks pending. Same-SDK Main33 remains closed
+for the prior source; new-path Main33 and mixed-version bridge still required.
+
 2026-11-05/.205: **Main33 closed**. Saved native task59cc0fca succeeded0;
 both update generations/Active/keepers/queue/history/sentinel passed. Corrected
 three independent-reader assumptions without changing native evidence or replaying

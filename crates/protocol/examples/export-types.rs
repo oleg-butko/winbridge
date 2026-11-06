@@ -18,6 +18,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         KeeperLaunchStatus::decl(&config),
         KeeperLaunchPhase::decl(&config),
         KeeperProbeRequest::decl(&config),
+        KeeperDiscoveryRequest::decl(&config),
+        KeeperDiscoveryResponse::decl(&config),
         KeeperProbeResponse::decl(&config),
         KeeperProbeResult::decl(&config),
         KeeperControlRequest::decl(&config),

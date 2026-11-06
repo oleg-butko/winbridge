@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-05/.205: live keeper discovery prepared; native validation NEXT.**
+Active worker now nominates keeper from sealed receipt and installation binding,
+without reading updater SQLite. New strict discovery1 authenticates actual child
+peer and original Job/handles, returns only original in-memory selection; old
+probe/launch/control unchanged. Original6s capture/no replay preserved. Portable
+7 probe/discovery tests and full1140/17 ignored/137 groups passed; Linux/MSVC
+all-target Clippy/-D warnings and contracts/typecheck/UI build passed. Separate
+no-network native discovery runner/reader prepared (28 negatives); no Windows
+submission yet. Native discovery then new-path Main33 required before readiness.
+Future-schema admission/Ready/migration bridge and U2–U4 remain open; install off.
+[Contract, guards and next checks](plans/worker-self-update/keeper-discovery-2026-11-05.md).
+
 **2026-11-05/.205: Main33 closed by independent audit of the saved native run.**
 Task59cc0fca/run20261104-144804-2a1f32ce actually succeeded0 on2026-11-04;
 the checkpoint below had not observed its terminal result. Both A→B→C cycles,

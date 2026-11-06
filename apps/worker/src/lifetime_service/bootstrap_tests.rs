@@ -62,6 +62,7 @@ async fn bootstrap_retains_exact_active_owner_and_allows_work_after_original_dea
     *scope.lifetime.lock().unwrap() = ServiceLifetime::Active(Arc::new(ActiveLifetime {
         resident: Arc::clone(&witness.active.resident),
         receipt: witness.active.receipt.clone(),
+        installation: witness.active.installation.clone(),
     }));
     assert!(
         witness.require_current(worker).is_err(),

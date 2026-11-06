@@ -233,6 +233,24 @@ async fn run_state(
             Ok(v) => v,
             Err(_) => continue,
         };
+        if routing.get("keeperDiscoveryVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperDiscoveryRequest>(&bytes).ok();
+            let reply = match &state {
+                State::Keeper(v) => keeper_probe::discovery::respond(
+                    Some(v.bootstrap_binding()),
+                    q.as_ref(),
+                    pid,
+                    |pid, binding| v.require_bootstrap_peer(pid, binding),
+                ),
+                State::Retiring(_) => {
+                    keeper_probe::discovery::respond(None, q.as_ref(), pid, |_, _| {
+                        Err("Original keeper retirement incomplete".into())
+                    })
+                }
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if routing.get("keeperLaunchVersion").is_some() {
             let q = serde_json::from_slice::<KeeperLaunchRequest>(&bytes).ok();
             let reply = match (&state, q.as_ref()) {

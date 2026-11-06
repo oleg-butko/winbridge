@@ -197,3 +197,6 @@ pub async fn observe_original_keeper(
 }
 #[cfg(test)]
 mod tests;
+
+pub(super) mod discovery;
+pub use discovery::discover_original_keeper;

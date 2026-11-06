@@ -244,6 +244,10 @@ impl RunningLocalService {
         let active = Arc::new(ActiveLifetime {
             resident: Arc::clone(&pending.resident),
             receipt: receipt.clone(),
+            installation: (
+                pending.command.binding.installation_id.clone(),
+                pending.command.binding.scope_sha256.clone(),
+            ),
         });
         // All fallible checks precede pin retirement. The same Store and mode
         // locks keep Info/watchdog/admissions from seeing a partial transition.
