@@ -14,8 +14,8 @@ def load(name,file):
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 
-def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False):
-    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery)
+def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False,bootstrap_support=False):
+    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support)
     c=load('keeper_proof',profile['reader'])
     health=load('keeper_pin','validate-update-health-actor-native.py')
     reader=load('keeper_ready','summarize-update-timings.py')
@@ -52,7 +52,13 @@ def verify(run_info,archive,*,bootstrap=False,keeper_probe=False,bootstrap_files
     for command,mode in zip(report['commands'][1:] if bootstrap else report['commands'],c.MODES if profile['selection']=='legacy' else ()):
         c.need(command['name']==mode and command['log']==mode+'.log','Wrong command order/log')
         c.selection(command,files[command['log']].decode('utf-8-sig'),mode)
-    result=c.audit(files,source,base)
+    if bootstrap_support:
+        import zipfile
+        with zipfile.ZipFile(archive) as z:
+            schema=health.native.updater_schema_from_source(z.read('winbridge/apps/update/src/journal.rs'))
+        result=c.audit(files,source,base,updater_schema=schema)
+    else:
+        result=c.audit(files,source,base)
     if bootstrap:result.update(bootstrapExclusionProved=True,keeperRuntimeProved=False)
     for info in (before,after):c.integer(info['activeTaskCount'])
     c.need(before['build']==after['build'] and before['generation']==after['generation']

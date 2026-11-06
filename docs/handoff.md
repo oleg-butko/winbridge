@@ -1,5 +1,13 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-05/.205: focused Windows bootstrap-query gate prepared; not submitted.**
+Three exact commands: updater build,4 model tests,2 CLI/actual inspector tests.
+Strict trace independently checks source/created PID/readonly cleanup; source schema
+read from archive.23 negative mutations, missing/duplicate traces/JSON and selectors
+covered by3 reader tests; profile3/discovery3 and local CLI2/MSVC Clippy passed.
+Wait for same Main33 a5561570 and cache release; no new Windows task yet.
+Second W2 reached Ready76.325s/StateOwned97.016s; final checks still running.
+
 **2026-11-05/.205: bootstrap-support query committed e1a8e54; native pending.**
 New stateless --bootstrap-support/image-bound inspector is consumed by FreshUpdater
 before admission. Missing marker never executes a new flag on old EXE; exact

@@ -67,3 +67,15 @@ SHA `261a957f7f6ffec8a79fe6d962c211f9056bd978afdee36e0ea9ca1334abb4a5`.
 Точная export metadata: `.winbridge/bootstrap-support-205/source-export.json`.
 Новых Windows tasks этого query пока нет: текущий a5561570 удерживает общий
 compiler lease; он уже подтвердил first Active/keeper и готовит helper C.
+
+
+Подготовлен отдельный native профиль `run-update-bootstrap-support-native.py`:
+ровно build updater +4 model/marker tests +2 actual CLI/inspector tests.
+Test-only trace содержит созданный query PID, strict report и independent
+image-bound inspection; reader сверяет Windows/standard/source descriptor,
+различные process stamps, cleanup/no journal/no state effects. Schema берётся
+из pinned source archive, не из report.23 deliberate mutations, missing/repeated
+trace, duplicate JSON fields и подмена test selection отвергаются.3 reader tests,
+3 profile tests и3 discovery-reader tests passed; CLI2 local/MSVC Clippy passed.
+Этот профиль не открывает сеть/окна и не утверждает admission/future-schema bridge.
+Запуск ждёт terminal результата и release lease текущего a5561570.

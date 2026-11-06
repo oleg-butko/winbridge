@@ -45,6 +45,13 @@ fn actual_bootstrap_query_never_loads_config_or_creates_state() {
     assert!(!inspected.journal_bound);
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
     assert_eq!(std::fs::read_dir(images.path()).unwrap().count(), 1);
+    eprintln!(
+        "WinBridge bootstrap support trace {}",
+        serde_json::json!({
+            "schemaVersion":1,"createdQueryPid":pid,"queryExitCode":out.status.code(),
+            "query":report,"inspection":inspected,"cwdEntries":0,"imageEntries":1
+        })
+    );
 }
 
 #[test]
