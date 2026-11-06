@@ -12,7 +12,9 @@ all owned exits/Jobs confirmed; installed source48/gen47d2d8e3 unchanged. SDK25
 full Windows9dfa39ef PASSED448/33/4/2 (28 ignored),19 files twice/4 selector
 negatives, report7966c1aa…; normal source48/gen47d2d8e3 idle0 unchanged. Source26
 full local1178/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
-passed. Source26 native checks pending; SQL migration/admission profile and
+passed. Source26 native origin9a8b6247 PASSED30 negative audits/3 files twice
+on clean799c95a; full Windowsbb11c98a running, saved context
+`.winbridge/updater-dev/20261106-155003-522b6285/accepted-run-info.json`; SQL migration/admission profile and
 actual retained SDK25 refusal guard are preserved alongside new creation profile.
 [Origin scope/evidence](plans/worker-self-update/keeper-creation-2026-11-06.md).
 Next: current original-worker authorization and exact old parent/owner preflight

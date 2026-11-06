@@ -147,3 +147,20 @@ local source26 proof; SDK25 native evidence above does not substitute for a nati
 source26 check. Source26 native origin/full checks remain pending.
 Actual current original-worker authorization and exact old parent/owner preflight
 before migration, then CLI/Ready/Handoff/control/abort/mixed-SDK remain open.
+
+## Merged SDK26 native origin passed
+
+Clean source799c95a5ffc53440f2c94456d280564e2aab60de, archive
+`winbridge-20261106T154717Z-799c95a-2dba588c.zip`, SHA
+`1beac41d6b75182c2d7ac8d84579801d5103edb459bc433a5e32df1dd17b8a2e`.
+Task9a8b6247/run20261106-154735-e2826319 succeeded0 on real SDK26.
+Origin fixture/known owned exits/Jobs,30 negative audits/3 files twice passed;
+report548327f950bc85ce17351bc31250bc3fba3fcb7fc6c9a0efa985d48bc538ab73,
+proof4320d31d803060f98c7bf90149b95f73e930f4f6dec1d31254c86cf85675786f.
+Windows free60,325,261,312→60,376,248,320 bytes; installed worker unchanged.
+Original role/Start metadata remains synthetic, production/mixed proof still false.
+
+Full SDK26 Windows task `bb11c98a-17db-496c-94a8-4ff218943126`, run
+`20261106-155003-522b6285` is running on the same frozen799c95a snapshot.
+Saved `.winbridge/updater-dev/20261106-155003-522b6285/accepted-run-info.json`;
+observe this task on interruption, never submit another full run blindly.
