@@ -89,6 +89,30 @@ pub(crate) fn ticket_sha(t: &KeeperBridgeLaunchTicket) -> Result<String> {
 
 #[cfg(any(windows, test))]
 impl Machine {
+    fn require_bridge_ready_time(&self, at: u64) -> Result<()> {
+        let s = self.slot.as_ref().ok_or("Original bridge launch missing")?;
+        let prepared = s
+            .expires_at_ms
+            .checked_sub(KEEPER_BRIDGE_LAUNCH_STARTUP_MS)
+            .ok_or("Original bridge startup counter invalid")?;
+        if self.slot_contract != Some(LaunchProtocol::Bridge(KEEPER_BRIDGE_LAUNCH_CONTRACT))
+            || at < prepared
+            || at >= s.expires_at_ms
+        {
+            return Err("Original bridge Ready confirmation deadline expired; no renewal".into());
+        }
+        Ok(())
+    }
+    fn ready_bridge(
+        &mut self,
+        id: &str,
+        fingerprint: &str,
+        process: &SupervisorProcess,
+        at: u64,
+    ) -> Result<KeeperLaunchStatus> {
+        self.require_bridge_ready_time(at)?;
+        self.ready(id, fingerprint, process)
+    }
     fn start_bridge(
         &mut self,
         b: &KeeperBinding,
@@ -174,6 +198,7 @@ impl Actor {
                     ticket_sha256,
                     process,
                 } => {
+                    self.machine.require_bridge_ready_time(now()?)?;
                     let saved = self.machine.observe(launch_id, ticket_sha256)?;
                     if saved.process.as_ref() != Some(process)
                         || self.child.as_ref().map(|c| &c.identity) != Some(process)
@@ -189,7 +214,8 @@ impl Actor {
                             .ok_or("Original excluded domain missing")?,
                     )
                     .map_err(error)?;
-                    self.machine.ready(launch_id, ticket_sha256, process)?
+                    self.machine
+                        .ready_bridge(launch_id, ticket_sha256, process, now()?)?
                 }
             };
             Ok(KeeperBridgeLaunchResult::Status {

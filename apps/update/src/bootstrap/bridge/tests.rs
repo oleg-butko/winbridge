@@ -655,3 +655,162 @@ fn worker_authorization_response_cannot_rebind_old_owner_or_turn_a_reply_into_ha
     assert!(serde_json::from_str::<WorkerBridgeAuthorizationRequest>(&raw).is_err());
     f.unchanged();
 }
+
+fn ready_data(e: &UpdaterBridgeBootstrap, creation: &KeeperCreationEvidence) -> UpdaterBridgeReady {
+    UpdaterBridgeReady {
+        bridge_ready_version: 1,
+        creation: creation.clone(),
+        worker: e.worker.clone(),
+        request: e.request.clone(),
+        original_owner_id: e.keeper_owner_id.clone(),
+        original_owner_epoch: e.keeper_owner_epoch,
+        from_schema: e.original_journal_schema,
+        to_schema: e.updater_journal_schema,
+        owner_id: uuid::Uuid::new_v4().to_string(),
+        owner_epoch: e.keeper_owner_epoch
+            + if e.original_journal_schema == e.updater_journal_schema {
+                1
+            } else {
+                2
+            },
+        update_id: uuid::Uuid::new_v4().to_string(),
+        admitted_at_ms: 1001,
+    }
+}
+#[test]
+fn bridge_ready_binds_actual_creation_owner_migration_request_and_unrenewed_budget_without_sql() {
+    let f = Fixture::new();
+    let (mut e, c, _) = authorization_data(&f);
+    for from in [25, 26] {
+        e.original_journal_schema = from;
+        let ready = ready_data(&e, &c);
+        validate_bridge_ready(&e, &c, &ready, 1002).unwrap();
+        for fault in 0..19 {
+            let mut changed = ready.clone();
+            let mut at = 1002;
+            match fault {
+                0 => changed.bridge_ready_version = 2,
+                1 => changed.creation.process.birth = "999".into(),
+                2 => changed.creation.ticket_sha256 = "1".repeat(64),
+                3 => changed.creation.envelope_sha256 = "1".repeat(64),
+                4 => changed.worker.config_sha256 = "2".repeat(64),
+                5 => changed.request.source.source_commit = "3".repeat(40),
+                6 => changed.original_owner_id = uuid::Uuid::new_v4().to_string(),
+                7 => changed.original_owner_epoch += 1,
+                8 => changed.from_schema += 1,
+                9 => changed.to_schema += 1,
+                10 => changed.owner_id = e.keeper_owner_id.clone(),
+                11 => changed.owner_epoch += 1,
+                12 => changed.owner_epoch -= 1,
+                13 => changed.update_id = e.launch_id.clone(),
+                14 => changed.admitted_at_ms = e.prepared_at_ms - 1,
+                15 => changed.admitted_at_ms = at + 1,
+                16 => at = e.startup_deadline_at_ms,
+                17 => changed.creation.expires_at_ms += 1,
+                _ => changed.creation.excluded_job = "foreign".into(),
+            }
+            assert!(
+                validate_bridge_ready(&e, &c, &changed, at).is_err(),
+                "{from}/{fault}"
+            );
+        }
+    }
+    f.unchanged();
+}
+#[test]
+fn bridge_ready_reply_cannot_rebind_nonce_or_deserialize_a_future_root_or_handoff() {
+    let f = Fixture::new();
+    let (e, c, _) = authorization_data(&f);
+    let q = UpdaterBridgeReadyRequest {
+        bridge_ready_version: 1,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        session_id: e.session_id.clone(),
+        launch_id: e.launch_id.clone(),
+        token_sha256: e.token_sha256.clone(),
+    };
+    let response = UpdaterBridgeReadyResponse {
+        bridge_ready_version: 1,
+        request_id: Some(q.request_id.clone()),
+        result: UpdaterBridgeReadyResult::Ready {
+            evidence: Box::new(ready_data(&e, &c)),
+        },
+    };
+    ready::accept_ready(&e, &c, &q, response.clone(), 1002).unwrap();
+    for fault in 0..8 {
+        let (mut query, mut r) = (q.clone(), response.clone());
+        match fault {
+            0 => query.bridge_ready_version = 2,
+            1 => query.session_id = uuid::Uuid::new_v4().to_string(),
+            2 => query.launch_id = uuid::Uuid::new_v4().to_string(),
+            3 => query.token_sha256 = "0".repeat(64),
+            4 => r.bridge_ready_version = 2,
+            5 => r.request_id = None,
+            6 => {
+                query.request_id = "bad".into();
+                r.request_id = Some("bad".into());
+            }
+            _ => {
+                r.result = UpdaterBridgeReadyResult::Rejected {
+                    message: "not admitted".into(),
+                }
+            }
+        }
+        assert!(
+            ready::accept_ready(&e, &c, &query, r, 1002).is_err(),
+            "{fault}"
+        );
+    }
+    let mut raw = serde_json::to_value(&response).unwrap();
+    raw["result"]["evidence"]["root"] = serde_json::json!({"phase":"ready"});
+    assert!(serde_json::from_value::<UpdaterBridgeReadyResponse>(raw).is_err());
+    let mut raw = serde_json::to_value(&q).unwrap();
+    raw["handoff"] = true.into();
+    assert!(serde_json::from_value::<UpdaterBridgeReadyRequest>(raw).is_err());
+    let raw = serde_json::to_string(&q)
+        .unwrap()
+        .replacen("{", "{\"bridgeReadyVersion\":1,", 1);
+    assert!(serde_json::from_str::<UpdaterBridgeReadyRequest>(&raw).is_err());
+    f.unchanged();
+}
+#[test]
+fn bridge_ready_confirmation_unknown_ack_only_observes_same_child_without_regression_or_new_start()
+{
+    let (_f, mut x) = exchange_fixture();
+    let start = x.start(1000).unwrap();
+    let r = reply(&x, &start);
+    let status = x.accept(&start, r, |_| Ok(())).unwrap();
+    let process = status.process.as_ref().unwrap();
+    let confirm = x.confirm(process, 1002).unwrap(); // Its ACK is deliberately not accepted.
+    assert!(x.confirm(process, 1003).is_err());
+    assert!(x.start(1003).is_err());
+    let observe = x.observe().unwrap();
+    let mut r = reply(&x, &observe);
+    let KeeperBridgeLaunchResult::Status { status } = &mut r.result else {
+        unreachable!()
+    };
+    status.phase = KeeperLaunchPhase::ReadyConfirmed;
+    let mut physical_checks = 0;
+    let ready = x
+        .accept(&observe, r, |p| {
+            assert_eq!(p, process);
+            physical_checks += 1;
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(physical_checks, 1);
+    assert_eq!(ready.phase, KeeperLaunchPhase::ReadyConfirmed);
+    let stale = reply(&x, &start);
+    assert!(x
+        .accept(&start, stale, |_| panic!(
+            "Regression reached physical check"
+        ))
+        .is_err());
+    let stale = reply(&x, &confirm);
+    assert!(x
+        .accept(&confirm, stale, |_| panic!(
+            "Regression reached physical check"
+        ))
+        .is_err());
+    assert_eq!(x.status, Some(ready));
+    assert!(x.confirm(process, 21000).is_err());
+}

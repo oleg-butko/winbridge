@@ -113,9 +113,62 @@ fn bridge_retries_observe_original_outcome_without_renewing_budget_or_creation()
         .is_err());
     let process = first.process.as_ref().unwrap();
     machine
-        .ready(&t.launch_id, &first.ticket_sha256, process)
+        .ready_bridge(
+            &t.launch_id,
+            &first.ticket_sha256,
+            process,
+            t.prepared_at_ms + 1,
+        )
         .unwrap();
     assert!(machine.successor_confirmed);
+}
+
+#[test]
+fn bridge_ready_confirmation_rejects_expiry_without_releasing_original_successor_custody() {
+    let (binding, _, ticket) = fixture();
+    let mut machine = Machine::default();
+    let created = machine
+        .start_bridge(&binding, &ticket, ticket.prepared_at_ms, || {
+            Ok(super::super::tests::process())
+        })
+        .unwrap();
+    let process = created.process.as_ref().unwrap();
+    for at in [
+        ticket.prepared_at_ms - 1,
+        ticket.startup_deadline_at_ms,
+        ticket.startup_deadline_at_ms + 1,
+    ] {
+        assert!(machine
+            .ready_bridge(&ticket.launch_id, &created.ticket_sha256, process, at)
+            .is_err());
+        assert_eq!(machine.slot.as_ref(), Some(&created));
+        assert!(!machine.successor_confirmed);
+    }
+    let confirmed = machine
+        .ready_bridge(
+            &ticket.launch_id,
+            &created.ticket_sha256,
+            process,
+            ticket.startup_deadline_at_ms - 1,
+        )
+        .unwrap();
+    assert_eq!(confirmed.phase, KeeperLaunchPhase::ReadyConfirmed);
+    assert!(machine.successor_confirmed);
+    assert!(machine
+        .ready_bridge(
+            &ticket.launch_id,
+            &created.ticket_sha256,
+            process,
+            ticket.startup_deadline_at_ms
+        )
+        .is_err());
+    assert_eq!(
+        machine
+            .observe(&ticket.launch_id, &created.ticket_sha256)
+            .unwrap(),
+        confirmed
+    );
+    assert_eq!(confirmed.expires_at_ms, ticket.startup_deadline_at_ms);
 }
 
 #[test]

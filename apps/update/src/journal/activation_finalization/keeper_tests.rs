@@ -1493,3 +1493,55 @@ fn bridge_parent_missing_or_stale_preflight_cannot_backup_migrate_or_claim_a_new
         assert!(owner_lock(target.path()).is_ok());
     }
 }
+
+#[test]
+fn original_bridge_ready_check_requires_same_known_commit_owner_and_requested_root_without_effects()
+{
+    for changed in [false, true] {
+        let (_root, mut j, a, spec, fresh) = bridge_fixture();
+        let crate::journal::BridgeAdmissionOutcome::Committed(commit) = j
+            .accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, admitted_at)
+            .unwrap()
+        else {
+            panic!("New COMMIT required")
+        };
+        j.require_original_bridge_admission(&a, &commit).unwrap();
+        let record = commit.record().update.clone();
+        let error = j
+            .advance(
+                &a,
+                &record.update_id,
+                &UpdateCommand {
+                    idempotency_key: "no-bridge-handoff".into(),
+                    expected_revision: 0,
+                    event: winbridge_protocol::update::UpdateEvent::Fail,
+                    reason: "No lifecycle grant from Ready".into(),
+                },
+            )
+            .unwrap_err();
+        assert_eq!(error.code, JournalErrorCode::InstallationBusy);
+        if changed {
+            j.connection
+                .execute("UPDATE installation SET epoch=epoch+1", [])
+                .unwrap();
+        } else {
+            j.connection
+                .execute(
+                    "UPDATE installation SET owner=?1",
+                    [Uuid::new_v4().to_string()],
+                )
+                .unwrap();
+        }
+        assert_eq!(
+            j.require_original_bridge_admission(&a, &commit)
+                .unwrap_err()
+                .code,
+            JournalErrorCode::StaleOwner
+        );
+        assert_eq!(j.get(&record.update_id).unwrap(), record);
+        assert_eq!(
+            owner_lock(&j.directory).unwrap_err().code,
+            JournalErrorCode::OwnerBusy
+        );
+    }
+}

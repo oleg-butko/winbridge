@@ -47,14 +47,15 @@ def verify(p,source,expected):
     need(set(server)=={'observations','sameNonce','syntheticAuthorizationServer'}
          and server['sameNonce'] is True and server['syntheticAuthorizationServer'] is True,'Wrong server scope')
     preflight=client['admissionPreflight']
-    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject'}
-         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject')),
+    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization'}
+         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization')),
          'Fresh admission requires the same original object and no SQL without refreshed authorization')
     for key in ('lostReply','changedReply'):
         state=preflight[key]
         need(set(state)=={'sessionId','originalAuthorization','sqlAttempted','migration','openLeaseRetained',
-                         'ownerRetained','newCommitObserved','existingObserved','reason','readySent','handoffSent'}
+                         'ownerRetained','newCommitObserved','existingObserved','reason','readySent','handoffSent','readyBindAttempted','readyEndpointBound'}
              and state['sessionId']==e['sessionId'] and state['migration'] is None
+             and state['readyBindAttempted'] is True and state['readyEndpointBound'] is True
              and all(state[k] is False for k in ('sqlAttempted','openLeaseRetained','ownerRetained',
                                                'newCommitObserved','existingObserved','readySent','handoffSent'))
              and type(state['reason']) is str and 0<len(state['reason'])<=1000,
@@ -92,7 +93,10 @@ def audit(files,source,_base):
         ('authorizationClient/admissionPreflight/lostReply/newCommitObserved',True),
         ('authorizationClient/admissionPreflight/changedReply/ownerRetained',True),
         ('authorizationClient/admissionPreflight/changedReply/readySent',True),
-        ('authorizationClient/admissionPreflight/changedReply/handoffSent',True)]:
+        ('authorizationClient/admissionPreflight/changedReply/handoffSent',True),
+        ('authorizationClient/admissionPreflight/lostReply/readyBindAttempted',False),
+        ('authorizationClient/admissionPreflight/changedReply/readyEndpointBound',False),
+        ('authorizationClient/admissionPreflight/noReadyFromCachedAuthorization',False)]:
         bad=copy.deepcopy(p);parts=path.split('/');node=bad
         for part in parts[:-1]:node=node[part]
         need(node[parts[-1]]!=value or type(node[parts[-1]]) is not type(value),'No-op authorization mutation '+path)

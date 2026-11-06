@@ -209,6 +209,31 @@ pub(super) fn pending(c: &Connection, id: &str) -> Result<bool> {
 }
 
 impl UpdateJournal {
+    /// Revalidate the original known COMMIT under this same actual owner. A
+    /// saved row cannot construct the typed argument or replace its owner.
+    pub fn require_original_bridge_admission(
+        &mut self,
+        owner: &UpdateAuthority,
+        committed: &BridgeAdmissionCommit,
+    ) -> Result<()> {
+        self.check_directory(owner)?;
+        let tx = self.connection.transaction().map_err(storage)?;
+        check_authority(&tx, owner)?;
+        let expected = committed.record();
+        if expected.owner_id != owner.owner_id
+            || expected.owner_epoch != owner.epoch
+            || read(&tx, &expected.spec.session_id)?.as_ref() != Some(expected)
+            || record(&tx, &expected.update.update_id)? != expected.update
+            || expected.update.phase != UpdatePhase::Requested
+        {
+            return Err(fail(
+                JournalErrorCode::StaleOwner,
+                "Original bridge admission/owner/root changed",
+            ));
+        }
+        expected.spec.require_parent(&tx)?;
+        tx.commit().map_err(storage)
+    }
     /// Trusted fresh-updater side only. Physical session/peer/image/config
     /// authentication precedes this method; this SQL fact alone never grants it.
     pub fn accept_bridge(

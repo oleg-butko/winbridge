@@ -84,6 +84,17 @@ mod native {
         deadline: Instant,
     }
     impl OriginalKeeperCreation {
+        pub(in crate::bootstrap::bridge) fn require_actual_worker_peer(
+            &self,
+            pid: u32,
+        ) -> Result<()> {
+            self.require_current()?;
+            need(
+                pid == self.worker.identity().process_id,
+                "Ready requires the original actual worker peer",
+            )?;
+            self.worker.require_live().map_err(|e| e.to_string())
+        }
         pub(in crate::bootstrap::bridge) fn runtime_directory(&self) -> &Path {
             &self.runtime
         }

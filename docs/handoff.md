@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original Ready observation/keeper confirmation source in progress.**
+SDK26 producer binds Ready pipe before SQL and requires same known new COMMIT/
+owner/Requested root; SDK25/26 clients use original held process/actual peer and
+sealed worker scope without updater SQL. Unknown confirm ACK only observes the
+same slot; keeper rejects expired original20s before changing custody.4 initial
+portable tests passed; SDK26 full local1191/18 ignored/138 groups/contracts/UI
+and Linux/MSVC Clippy passed. SDK25 full local running separately; new native
+checks pending. Handoff/control/effect
+permissions remain unimplemented; capability=None/install off.
+[Current source, tests and live fixture constraint](plans/worker-self-update/bridge-ready-2026-11-06.md).
+
 **2026-11-06/.205: bridge parent preflight + retained fresh SQL coordinator in progress.**
 Exact old owner/epoch and selected Confirmed Active/worker config are checked
 before backup/migration. New opaque fresh coordinator retains original pins/nonce,
@@ -7,7 +18,8 @@ SQL failure/lease and only a positively acknowledged new COMMIT.3 portable tests
 passed; full local1186/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
 passed. Native clientac07875f passed58 negatives/3 files twice with synthetic
 authorization server; genuine SDK25 graph/refusal9aab7d64 passed on Windows.
-Full Windows run20261106-201651-a975defb running on frozen2a08d73.
+Full Windows ffdf9391/run20261106-201651-a975defb PASSED464/34/4/2 on frozen2a08d73,
+19 files twice/8 coverage mutation refusals; normal source48/gen47d2d8e3 idle0 unchanged.
 Real Main33 SDK25 cold export has owner6
 versus retained parent5: required refusal, never rewritten as a positive fixture.
 Full historical validation passed on Windows: both old parents refused before

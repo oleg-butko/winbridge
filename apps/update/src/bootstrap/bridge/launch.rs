@@ -26,6 +26,8 @@ pub struct BridgeLaunchAttempt {
     probe_attempted: bool,
     exchange: Option<exchange::Exchange>,
     process: Option<PinnedProcess>,
+    ready: Option<UpdaterBridgeReady>,
+    ready_observed_current: bool,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -95,6 +97,8 @@ impl PreparedBridgeFiles {
                 probe_attempted: false,
                 exchange: None,
                 process: None,
+                ready: None,
+                ready_observed_current: false,
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -132,7 +136,10 @@ impl BridgeLaunchAttempt {
         let t = &exchange.ticket;
         need(
             exchange.start_attempted
-                && s.phase == KeeperLaunchPhase::Created
+                && (s.phase == KeeperLaunchPhase::Created
+                    || (s.phase == KeeperLaunchPhase::ReadyConfirmed
+                        && exchange.confirm_attempted
+                        && self.ready.is_some()))
                 && s.process.as_ref() == Some(held.identity())
                 && s.launch_id == t.launch_id
                 && self.files.ticket.as_ref() == Some(t)
@@ -163,6 +170,77 @@ impl BridgeLaunchAttempt {
     pub fn start_attempted(&self) -> bool {
         self.exchange.as_ref().is_some_and(|e| e.start_attempted)
     }
+    /// Data observation only, never an original process or Handoff permit.
+    pub fn ready_evidence(&self) -> Option<&UpdaterBridgeReady> {
+        self.ready.as_ref()
+    }
+    pub async fn observe_ready(
+        &mut self,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<UpdaterBridgeReady> {
+        self.ready_observed_current = false;
+        let result = async {
+            original()?;
+            let view = self.original_authorization_view()?;
+            let e = view.input().clone();
+            let creation = view.creation().clone();
+            let remaining = view.remaining_startup()?;
+            let endpoint = ipc::endpoint(&self.files.runtime.join("update-state"), &e.launch_id)
+                .map_err(|e| e.to_string())?;
+            let q = UpdaterBridgeReadyRequest {
+                bridge_ready_version: UPDATER_BRIDGE_READY_CONTRACT,
+                request_id: uuid::Uuid::new_v4().to_string(),
+                session_id: e.session_id.clone(),
+                launch_id: e.launch_id.clone(),
+                token_sha256: e.token_sha256.clone(),
+            };
+            self.reason = Some("Fresh Ready reply unconfirmed; retain original launch/pins".into());
+            let r = ipc::call_with_timeout(&endpoint, creation.process.process_id, &q, remaining)
+                .await
+                .map_err(|e| e.to_string())?;
+            original()?;
+            self.original_authorization_view()?
+                .require_actual_peer(creation.process.process_id)?;
+            let ready = super::ready::accept_ready(&e, &creation, &q, r, clock()?)?;
+            if let Some(first) = &self.ready {
+                need(first == &ready, "Original fresh Ready observation changed")?;
+            }
+            self.ready = Some(ready.clone());
+            self.ready_observed_current = true;
+            Ok(ready)
+        }
+        .await;
+        self.retain(result)
+    }
+    /// Only the internally retained actual Ready reply can reach this method.
+    /// A lost confirmation ACK is resolved by observe(), never another mutation.
+    pub async fn confirm_ready(
+        &mut self,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<KeeperLaunchStatus> {
+        let result = async {
+            original()?;
+            need(
+                self.ready_observed_current,
+                "Current original Ready reply required before keeper confirmation",
+            )?;
+            let view = self.original_authorization_view()?;
+            let ready = self.ready.as_ref().ok_or("Original Ready reply missing")?;
+            validate_bridge_ready(view.input(), view.creation(), ready, clock()?)?;
+            let process = ready.creation.process.clone();
+            original()?;
+            let q = self
+                .exchange
+                .as_mut()
+                .ok_or("Original exchange missing")?
+                .confirm(&process, clock()?)?;
+            self.reason =
+                Some("Original keeper Ready confirmation unknown; Observe same attempt".into());
+            self.exchange(q).await
+        }
+        .await;
+        self.retain(result)
+    }
     pub fn status(&self) -> Option<&KeeperLaunchStatus> {
         self.exchange.as_ref().and_then(|e| e.status.as_ref())
     }
@@ -171,7 +249,9 @@ impl BridgeLaunchAttempt {
     }
     pub fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"files":self.files.diagnostics(),"probeAttempted":self.probe_attempted,
-            "startAttempted":self.start_attempted(),"status":self.status(),"reason":self.reason,"updaterJournalRead":false})
+            "startAttempted":self.start_attempted(),"status":self.status(),"reason":self.reason,"updaterJournalRead":false,
+            "readyObservedCurrent":self.ready_observed_current,"ready":self.ready,
+            "readyConfirmAttempted":self.exchange.as_ref().is_some_and(|e|e.confirm_attempted)})
     }
     fn retain<T>(&mut self, result: Result<T>) -> Result<T> {
         self.reason = result

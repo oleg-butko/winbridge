@@ -222,4 +222,40 @@ impl WorkerUpdateBridge {
         };
         self.retain(result)
     }
+    pub async fn observe_ready(
+        &mut self,
+    ) -> Result<winbridge_protocol::update::UpdaterBridgeReady> {
+        self.context.require_current()?;
+        if !self
+            .authorization
+            .as_ref()
+            .is_some_and(|s| s.grant_reserved())
+        {
+            return Err(
+                "Original worker must authorize the same fresh process before Ready".into(),
+            );
+        }
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.observe_ready(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
+    pub async fn confirm_ready(&mut self) -> Result<KeeperLaunchStatus> {
+        self.context.require_current()?;
+        if !self
+            .authorization
+            .as_ref()
+            .is_some_and(|s| s.grant_reserved())
+        {
+            return Err("Original worker authorization missing before Ready confirmation".into());
+        }
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.confirm_ready(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
 }

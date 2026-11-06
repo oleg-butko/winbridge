@@ -118,6 +118,21 @@ mod native {
         }
     }
     impl OriginalWorkerAuthorizationAttempt {
+        pub(in crate::bootstrap::bridge) fn require_original_creation(&self) -> Result<()> {
+            self.origin.require_current()
+        }
+        pub(in crate::bootstrap::bridge) fn remaining_startup(
+            &self,
+        ) -> Result<std::time::Duration> {
+            self.origin.remaining_startup()
+        }
+        pub(in crate::bootstrap::bridge) fn require_actual_worker_peer(
+            &self,
+            pid: u32,
+        ) -> Result<()> {
+            self.require_authorized_current()?;
+            self.origin.require_actual_worker_peer(pid)
+        }
         pub(in crate::bootstrap::bridge) fn runtime_directory(&self) -> &std::path::Path {
             self.origin.runtime_directory()
         }

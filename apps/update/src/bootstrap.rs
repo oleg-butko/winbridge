@@ -262,8 +262,8 @@ mod bridge;
 pub use bridge::{attest_current_bridge_creation, OriginalKeeperCreation};
 #[cfg(any(windows, test))]
 pub use bridge::{
-    validate_bridge_bootstrap, validate_worker_bridge_authorization, BridgeFileContext,
-    ForwardUpdater, PreparedBridgeFiles,
+    validate_bridge_bootstrap, validate_bridge_ready, validate_worker_bridge_authorization,
+    BridgeFileContext, ForwardUpdater, PreparedBridgeFiles,
 };
 #[cfg(windows)]
 pub use bridge::{
