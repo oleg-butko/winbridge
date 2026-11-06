@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
+prepared and consumed before FreshUpdater admission: marker-negative no execution,
+actual image/process binding, exact same-schema contracts.4+2 local tests/MSVC
+Clippy and full1146/17 ignored/138 groups/contracts/UI checks passed. Actual CLI
+inspector passed with owned copy; native pending. Existing Main33 a5561570 stays on1534cd4.
+
 2026-11-05/.205: [live keeper discovery](plans/worker-self-update/keeper-discovery-2026-11-05.md)
 removes Active-worker SQLite reads from the first future-SDK bootstrap boundary.
 Full1140/17 ignored and Linux/MSVC Clippy passed; actual native discovery/legacy

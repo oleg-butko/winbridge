@@ -10,6 +10,11 @@ export type KeeperLaunchPhase = "preparing" | "created" | "ready_confirmed" | "f
 export type KeeperProbeRequest = { keeperProbeVersion: number, requestId: string, binding: KeeperBinding, };
 export type KeeperDiscoveryRequest = { keeperDiscoveryVersion: number, requestId: string, binding: KeeperBinding, };
 export type KeeperDiscoveryResponse = { keeperDiscoveryVersion: number, requestId: string | null, result: KeeperProbeResult, };
+export type UpdaterBootstrapSupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess, buildFlavor: UpdaterBuildFlavor, updaterJournalSchema: number, keeperLaunchContract: number | null,
+/**
+ * Original same-SDK admission/Ready/Handoff; not a migration bridge.
+ */
+sameSchemaBootstrapContract: number | null, futureSchemaBridgeContract: number | null, };
 export type KeeperProbeResponse = { keeperProbeVersion: number, requestId: string | null, result: KeeperProbeResult, };
 export type KeeperProbeResult = { "kind": "observed", binding: KeeperBinding, observedAtMs: number, } | { "kind": "rejected", message: string, };
 export type KeeperControlRequest = { keeperControlVersion: number, updateId: string, launchId: string, requestId: string, expectedCoordinatorRevision: number, token: string, command: KeeperControlCommand, };

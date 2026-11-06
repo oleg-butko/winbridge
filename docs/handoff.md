@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-05/.205: bootstrap-support query source prepared while frozen Main33 runs.**
+New stateless --bootstrap-support/image-bound inspector is consumed by FreshUpdater
+before admission. Missing marker never executes a new flag on old EXE; exact
+same-schema guard remains even if a future contract is claimed. Future bridge=null,
+production policy unchanged.4 unit/marker tests+2 actual CLI tests and MSVC all-target
+Clippy passed. Full1146/17 ignored/138 groups, contracts/typecheck/UI build and
+Linux Clippy passed; supplemental actual inspector CLI2 tests/MSVC Clippy passed
+after using an independent copy instead of Cargo hard link (guard preserved).
+Native NOT yet executed for this
+query; a5561570 below contains only code1534cd4 and cannot validate the later change.
+[Query/guards/next checks](plans/worker-self-update/bootstrap-support-2026-11-05.md).
+[Remaining SQL dependencies and implementation order](plans/worker-self-update/future-sdk-bridge-2026-11-05.md).
+
 **2026-11-05/.205: new discovery-path Main33 RUNNING; observe same task.**
 Task `a5561570-b5e6-4ce6-bb2c-61227633d005`, run `20261106-004736-11a0583b`;
 A67c1af0 → B2399bf6 → C5b8ae1e from code1534cd4, worker19/updater25, explicit full.

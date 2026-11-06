@@ -89,6 +89,14 @@ impl FreshUpdater {
         if report.image != image.evidence || !report.cleanup_verified {
             return Err("Fresh updater query changed image identity or left a process tree".into());
         }
+        let support = crate::bootstrap_support::inspect(&image.evidence, &report.descriptor)?
+            .ok_or(
+                "Fresh updater lacks bootstrap discovery; no legacy flag fallback or admission",
+            )?;
+        crate::bootstrap_support::require_same_schema(
+            &support.support,
+            crate::journal::UPDATE_SCHEMA_VERSION,
+        )?;
         Ok(Self {
             image,
             descriptor: report.descriptor,
