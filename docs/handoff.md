@@ -1,5 +1,15 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: zero-link path-race repair carried into SDK26, verification pending.**
+Windows probe88dcd29a proves opened/deleted files report link count0. Platform still
+refuses0, now as missing so existing bounded whole-path WAL/SHM validation runs;
+links>1 remain refused with count diagnostics. No SQLite effect/abort replay.
+Real regression red→green;8 portable guards and Linux/MSVC platform/updater/worker
+Clippy passed in genuine SDK25. Full local/native repair runs on clean17c51e8,
+original05cf407e stays failed. Main SDK26 now carries the same two code changes;
+its checks pending. Only own temporary probe files touched; normal worker unchanged.
+[Failure/evidence/repair](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
+
 **2026-11-06/.205: original-worker startup authorization integrated into SDK26; native full repair in progress.**
 Genuine worker19/updater26 remains; SDK25 client source88568db is retained separately.
 Same resident WorkerUpdateBridge owns a session pipe before Start, outside Worker/
