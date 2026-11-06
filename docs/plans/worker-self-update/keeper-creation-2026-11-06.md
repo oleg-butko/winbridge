@@ -80,3 +80,30 @@ both original named Jobs absent, no Cargo test processes. Fixture files preserve
 no cleanup/runtime mutation performed; Windows free60,851,740,672 bytes.
 Saved context/output under main `.winbridge/bridge-admission-205/creation-owned-observation-1`.
 New source must get a separate native attempt; old failed evidence stays failed.
+
+## Native origin observation passed
+
+Clean source `60ddea5865975104e7e6755a61bcf5c38a6d1a55`, archive
+`winbridge-20261106T153137Z-60ddea5-afeaa233.zip`, SHA
+`1177274944e055ad63982bf12ef068d9ddab5ddbf28aa266a0d414c7337f70da`.
+Task `7f711a69-ff9b-4019-b115-930e7b53ef0e`, run
+`20261106-153158-16377084` succeeded0. One exact ignored Windows origin fixture
+passed; the real opaque receiver object was constructed before any updater SQL,
+five actual IPC replies were checked, and all retained children/Jobs had known
+exit/empty observations. The same-parent unrecorded sibling was rejected.
+
+Independent readonly audit passed30 negative mutations and verified3 files twice;
+installed worker/source/context unchanged. Report SHA
+`e44b2320de644bd01a5b6033e364aa30a399e4d8255dc50920e9a211b7c46b99`,
+proof SHA `890998a5e2bc32c3f7c43f357ccfaa6aa94d5d51685ecc542332c1e361a61f82`.
+Windows free60,769,710,080→60,741,009,408 bytes. Normal source48/gen47d2d8e3
+remains connected/idle0/errors=null; no test windows/listeners/runtime applied.
+Context `.winbridge/update-preparation/keeper-creation-20261106-153158-16377084`;
+log main `.winbridge/bridge-admission-205/sdk25-creation-native-drain.log`.
+Synthetic role/Start metadata scope remains explicit; production bridge Start,
+actual current worker authorization, fresh SDK26 admission and mixed workflow
+are still unproved. This result does not advertise future bridge1.
+
+Mandatory full Windows protocol check on the same clean60ddea5 snapshot is now
+running. Saved context `.winbridge/updater-dev/20261106-153359-4a08c9e9/accepted-run-info.json`;
+continue that same task, never submit a second full run on unknown outcome.
