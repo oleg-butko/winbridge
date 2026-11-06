@@ -1188,6 +1188,8 @@ mod worker_bridge_authorization;
 pub use worker_bridge_authorization::*;
 mod updater_bridge_bootstrap;
 pub use updater_bridge_bootstrap::*;
+mod updater_bridge_ready;
+pub use updater_bridge_ready::*;
 mod keeper_discovery;
 pub use keeper_discovery::*;
 mod bootstrap_support;

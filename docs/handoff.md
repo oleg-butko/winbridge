@@ -1,5 +1,14 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: SDK25 Ready client/keeper confirmation source verified locally.**
+Selective shared protocol/client/deadline backport; updater journal stays25,
+worker19. No SDK26 journal/coordinator copied, no updater SQL in Ready client.
+Full local1176/17 ignored/138 groups/contracts/UI and Linux/MSVC updater+worker
+Clippy passed. Unknown confirmation ACK observes same original slot/child only;
+bridge keeper refuses expired original20s. New native/full Windows pending;
+Handoff/control/mixed-SDK incomplete, capability=None/install off.
+[Source, scope and next](plans/worker-self-update/bridge-ready-2026-11-06.md).
+
 **2026-11-06/.205: original-worker authorization source connected on genuine SDK25.**
 Same WorkerUpdateBridge owns a fixed session IPC listener before Start, avoiding
 Worker/Registration Arc cycles. Borrowed original child view + same actual Active/

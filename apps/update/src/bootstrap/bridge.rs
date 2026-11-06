@@ -429,6 +429,8 @@ impl PreparedBridgeFiles {
 }
 
 mod creation;
+mod ready;
+pub use ready::validate_bridge_ready;
 mod worker_authorization;
 pub use worker_authorization::validate_worker_bridge_authorization;
 #[cfg(windows)]

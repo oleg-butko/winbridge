@@ -8,6 +8,9 @@ pub(super) struct AuthorizationListener {
     grant: AuthorizationCorrelation,
 }
 impl AuthorizationListener {
+    pub(super) fn grant_reserved(&self) -> bool {
+        self.grant.is_reserved()
+    }
     pub(super) fn bind(directory: &Path, session: &str) -> Result<Self> {
         let endpoint = ipc::endpoint(directory, session).map_err(|e| e.to_string())?;
         let listener = ipc::Listener::bind(&endpoint).map_err(|e| e.to_string())?;
