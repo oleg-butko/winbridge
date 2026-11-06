@@ -52,6 +52,17 @@ Debian retained image — development build source283a661/sourceDirty=true, бе
 source manifest; это честный old-reader refusal, не clean native candidate proof.
 Windows проверка нового DB pin/lease и clean SDK25 image готовится отдельно.
 
+Подготовлен `scripts/run-update-fresh-admission-native.py`:7 Windows migration/
+lease/DB-pin tests (old-reader test отдельно ignored),3 atomic admission tests,
+затем exact explicit actual SDK25 refusal test. `--sdk25-reference` задаёт JSON
+с retained EXE path/SHA/sourceCommit/sourceManifestSha256; native script удерживает
+readonly image pin и сверяет SHA до исполнения. Old executable сначала обязан
+успешно прочитать25 с теми же configuration paths, затем отказать26. Trace связывает
+actual query PID/image/build и migration/epoch/history/cleanup. Independent reader
+проверяет exact argv/test names/counts/ignored selection и23 negative mutations;
+three reader regressions и frozen profile selections прошли. Ни test network,
+ни desktop/windows, ни замена установленного worker этому gate не нужны.
+
 Следующий сценарий: Windows migration/admission SQL и actual SDK25 refusal;
 затем frozen keeper Start и fresh CLI, flat Ready/Handoff и live control interlock.
 Для настоящего mixed-SDK gate старый worker/keeper должен быть собран с SDK25,

@@ -10,6 +10,9 @@ param(
   [switch]$BootstrapFiles,
   [switch]$BootstrapSupport,
   [switch]$SessionConfigs,
+  [switch]$FreshAdmission,
+  [string]$Sdk25Updater,
+  [string]$Sdk25Sha256,
   [switch]$BootstrapSql,
   [switch]$StartupGuards,
   [switch]$KeeperLaunchPrimitives,
@@ -18,7 +21,7 @@ param(
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
-if(([int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
+if(([int][bool]$FreshAdmission+[int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 foreach($path in @($SourceDirectory,$ValidationCacheDirectory,$ReportDirectory)){Assert-SessionDirectory $path}
@@ -33,10 +36,12 @@ if($KeeperDiscovery){$spikeReport.kind='keeper_discovery_native_gate'}
 if($BootstrapFiles){$spikeReport.kind='bootstrap_files_native_gate'}
 if($BootstrapSupport){$spikeReport.kind='bootstrap_support_native_gate'}
 if($SessionConfigs){$spikeReport.kind='original_session_configs_native_gate'}
+if($FreshAdmission){$spikeReport.kind='fresh_admission_sql_native_gate'}
 if($BootstrapSql){$spikeReport.kind='bootstrap_sql_timing_native_gate'}
 if($StartupGuards){$spikeReport.kind='startup_file_guards_native_gate'}
 if($KeeperLaunchPrimitives){$spikeReport.kind='keeper_launch_primitives_native_gate'}
 if($KeeperExit){$spikeReport.kind='keeper_exit_native_gate'}
+$sdk25Pin=$null;$oldSdk25=$env:WINBRIDGE_SDK25_UPDATER
 $lease=$null;$compilerSourcePins=@();$location=Get-Location
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_LIFETIME_SPIKE_INPUT
 $oldDiscoveryProof=$env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF
@@ -83,6 +88,18 @@ try {
   if($SessionConfigs){
     $spikeCases=@(@{name='session-configs';sessionConfigs=$true;expectedTests=3})
   }
+  if($FreshAdmission){
+    Assert-SessionFile $Sdk25Updater
+    if($Sdk25Sha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Explicit SDK25 image SHA required'}
+    $sdk25Pin=[IO.File]::Open($Sdk25Updater,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
+    if((Get-FileHash -LiteralPath $Sdk25Updater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Sdk25Sha256){throw 'Retained SDK25 image changed'}
+    $env:WINBRIDGE_SDK25_UPDATER=$Sdk25Updater
+    $spikeCases=@(
+      @{name='fresh-migration';migration=$true;expectedTests=7;expectedIgnored=1},
+      @{name='fresh-admission';admission=$true;expectedTests=3},
+      @{name='sdk25-refusal';updaterIgnored='journal::migrating_owner::tests::actual_sdk25_reader_refuses_the_migrated_schema_without_changing_it'}
+    )
+  }
   if($BootstrapSupport){
     $spikeCases=@(@{name='bootstrap-support-build';build=$true},@{name='bootstrap-support-model';supportModel=$true;expectedTests=4},@{name='bootstrap-support-cli';integration='bootstrap_support_cli';expectedTests=2})
   }
@@ -115,7 +132,7 @@ try {
   }
   foreach($spikeCase in $spikeCases){
     $arguments=@()
-    if(-not $spikeCase.ContainsKey('exact') -and -not $spikeCase.ContainsKey('updaterExact') -and -not $spikeCase.ContainsKey('keeperExit') -and -not $spikeCase.ContainsKey('probe') -and -not $BootstrapFiles -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs){$arguments=@('test','-p','winbridge-platform','--lib','--locked','--offline','--','--exact',('lifetime_spike::'+$spikeCase.test),'--ignored','--test-threads=1','--nocapture')}
+    if(-not $spikeCase.ContainsKey('exact') -and -not $spikeCase.ContainsKey('updaterExact') -and -not $spikeCase.ContainsKey('keeperExit') -and -not $spikeCase.ContainsKey('probe') -and -not $BootstrapFiles -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs -and -not $FreshAdmission){$arguments=@('test','-p','winbridge-platform','--lib','--locked','--offline','--','--exact',('lifetime_spike::'+$spikeCase.test),'--ignored','--test-threads=1','--nocapture')}
     if($spikeCase.ContainsKey('exact')){$arguments=@('test','-p','winbridge-platform','--lib','--locked','--offline','--','--exact',$spikeCase.exact,'--test-threads=1','--nocapture')}
     if($spikeCase.ContainsKey('updaterExact')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',$spikeCase.updaterExact,'--test-threads=1','--nocapture')}
     if($spikeCase.ContainsKey('keeperExit')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',$spikeCase.keeperExit,'--ignored','--test-threads=1','--nocapture')}
@@ -125,6 +142,9 @@ try {
     if($spikeCase.ContainsKey('integration')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--test',$spikeCase.integration,'--locked','--offline','--','--test-threads=1','--nocapture')}
     if($spikeCase.ContainsKey('build')){$arguments=@('build','-p','winbridge-update','--features','bundled-sqlite','--bin','winbridge-update','--locked','--offline')}
     if($spikeCase.ContainsKey('files')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',$spikeCase.files,'--ignored','--test-threads=1','--nocapture')}
+    if($spikeCase.ContainsKey('migration')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','journal::migrating_owner::tests::','--locked','--offline','--','--test-threads=1','--nocapture')}
+    if($spikeCase.ContainsKey('admission')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','journal::activation_finalization::tests::keeper_tests::bridge_admission_','--locked','--offline','--','--test-threads=1','--nocapture')}
+    if($spikeCase.ContainsKey('updaterIgnored')){$arguments=@('test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',$spikeCase.updaterIgnored,'--ignored','--test-threads=1','--nocapture')}
     $started=[DateTimeOffset]::UtcNow;$log=$spikeCase.name+'.log'
     Write-Output ("Lifetime OS experiment: "+$spikeCase.name+"; installed worker stays active; no windows or networking")
     & cargo @arguments 2>&1|Tee-Object -FilePath (Join-Path $ReportDirectory $log)|Out-Host
@@ -133,18 +153,21 @@ try {
     if($code -ne 0){throw ('Lifetime experiment failed: '+$spikeCase.name+'; preserve original cases')}
     $text=Get-Content -LiteralPath (Join-Path $ReportDirectory $log) -Raw
     $expectedTests=if($spikeCase.ContainsKey('expectedTests')){[int]$spikeCase.expectedTests}else{1}
-    if(-not $spikeCase.ContainsKey('build') -and $text -notmatch ('test result: ok\. '+$expectedTests+' passed; 0 failed; 0 ignored;')){throw 'Exact native experiment was not selected'}
+    $expectedIgnored=if($spikeCase.ContainsKey('expectedIgnored')){[int]$spikeCase.expectedIgnored}else{0}
+    if(-not $spikeCase.ContainsKey('build') -and $text -notmatch ('test result: ok\. '+$expectedTests+' passed; 0 failed; '+$expectedIgnored+' ignored;')){throw 'Exact native experiment was not selected'}
     if($BootstrapFiles -and $spikeCase.ContainsKey('files')){Assert-SessionFile (Join-Path $ReportDirectory 'bootstrap-files-proof.json')}
     if($spikeCase.ContainsKey('keeperExit')){Assert-SessionFile (Join-Path $ReportDirectory 'keeper-exit-proof.json')}
     if($KeeperProbe){Assert-SessionFile $env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF}
     if($KeeperDiscovery){Assert-SessionFile $env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF}
-    if(-not $spikeCase.ContainsKey('exact') -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
+    if(-not $spikeCase.ContainsKey('exact') -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs -and -not $FreshAdmission){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
   }
   $spikeReport.passed=$true
 } catch {$spikeReport.error=$_.Exception.Message}
 finally {
   Set-Location -LiteralPath $location
   foreach($pin in $compilerSourcePins){$pin.Dispose()}
+  if($sdk25Pin){$sdk25Pin.Dispose()}
+  $env:WINBRIDGE_SDK25_UPDATER=$oldSdk25
   if($lease){$lease.Dispose()}
   $env:CARGO_TARGET_DIR=$oldTarget;$env:CARGO_INCREMENTAL=$oldIncremental;$env:WINBRIDGE_LIFETIME_SPIKE_INPUT=$oldInput
   $env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF=$oldDiscoveryProof
