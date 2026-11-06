@@ -11,7 +11,13 @@ Full local1164/17 ignored/138 groups/contracts/typecheck/UI passed; report
 `.winbridge/updater-dev/local-20261106-063551-1bf72b39/report.json`, free
 22,843,985,920→22,792,540,160. Updater-dev438/32/4/2 (7 ignored), eight targeted
 forward tests and Linux/MSVC updater all-target Clippy passed. Final endpoint
-MSVC check passed; clean-source Windows full is next; no new native result yet.
+MSVC check passed. Native Windows full1513b8cd/run20261106-115225-829b1208
+succeeded0 on clean69b51fa:444 updater/33 control/4 startup/2 CLI,24 ignored.
+All8 forward file/model tests and12 shared launch tests ran; actual Windows
+input/image/config sharing passed.19 files twice/4 negative selector audits,
+reportc504b85c… . Four clean artifact identities/desktop build and0-rebuilt warm
+workspace/desktop builds passed. Installed source48/gen47d2d8e3 idle0/errors=null
+unchanged, normal controller8403 remains. No windows/listeners/installation.
 [Guards/evidence/remaining work](plans/worker-self-update/forward-bootstrap-2026-11-06.md).
 Fresh CLI must authenticate actual original-worker authorization before SQL;
 then migration/admission, flat Ready/Handoff/live control interlock/abort remain.

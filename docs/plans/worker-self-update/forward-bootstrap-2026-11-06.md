@@ -87,3 +87,29 @@ A flat attestation from the original keeper launch slot plus current original
 worker-session authorization must be connected in the next protocol/receiver
 step. Neither saved bootstrap JSON nor parent-PID matching is sufficient.
 Do not advertise bridge1 while those source/admission/control paths are absent.
+
+## Native Windows full
+
+Clean69b51fa91d66bb50767a30a920f7af55a9d00509, archive
+`winbridge-20261106T115117Z-69b51fa-8ffeb015.zip`, SHA
+`57bd53b6e9a302b94d6c550f93796552684f010932d162a56769c949c264995e`, manifest
+`b8fe88849ff58b8bd3c4aa39c38581caf9d1c2119c5eb7a3bbb9812b10374a92`.
+Task1513b8cd-3fd4-4a05-a5cb-5d271882d100/run20261106-115225-829b1208 succeeded0:
+444 updater/33 control/4 startup/2 CLI,24 ignored. All8 forward units ran, including
+actual Windows write/delete denial for image/config/input and output writer access;
+12 shared keeper launch model units also ran. Four clean worker/updater/fixture/
+desktop artifact identities verified; workspace74389ms, warm3995ms/0 rebuilt,
+updater309438ms, control215041ms, startup21026ms, CLI13391ms, desktop45464ms,
+warm2452ms/0 rebuilt. Explicit full; no Main33/installation/GUI/network listeners.
+
+Independent read:19 files twice,4 negative selector mutations, report SHA
+`c504b85cab012d64d0813878bb2695b1d5f7e5a6b41d6a7eaa32da9b3227cf3a`.
+Main audit `.winbridge/bridge-admission-205/sdk25-forward-native-independent.json`;
+log `.winbridge/bridge-admission-205/sdk25-forward-native-full.log`.
+Windows62,879,014,912→61,163,495,424 free. Installed source48/gen47d2d8e3 unchanged,
+active0/errors=null; controller8403/.205:1143 connected. No windows to close; leave
+normal worker/controller running.
+
+These are file/model/build proofs with synthetic worker metadata. They do not
+prove actual new original session/ForwardUpdater query/keeper-created coordinator,
+flat Ready/control or mixed-SDK workflow. Those remain the next implementation.

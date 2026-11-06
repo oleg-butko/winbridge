@@ -5,7 +5,9 @@ connected without updater SQL. Fixed pinned input/helper, original keeper captur
 predecessor observation, one Start and same-attempt Observe. Full local1164/17
 ignored/138 groups/contracts/typecheck/UI and updater-dev438/32/4/2 passed.
 [Boundary/evidence](plans/worker-self-update/forward-bootstrap-2026-11-06.md).
-Native Windows full next. Fresh admission authorization/CLI, flat Ready/Handoff/
+Native Windows full1513b8cd PASSED444/33/4/2:8 new forward tests,19 files twice/
+4 negative selector audits, four clean EXE identities/desktop build, runtime unchanged.
+Fresh admission authorization/CLI, flat Ready/Handoff/
 control interlock and mixed-SDK workflow remain open; future bundle=None/install off.
 
 2026-11-06/.205: SDK25 forward-launch branch adds keeper bridge1 ticket/dispatcher
