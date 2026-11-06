@@ -107,3 +107,26 @@ are still unproved. This result does not advertise future bridge1.
 Mandatory full Windows protocol check on the same clean60ddea5 snapshot is now
 running. Saved context `.winbridge/updater-dev/20261106-153359-4a08c9e9/accepted-run-info.json`;
 continue that same task, never submit a second full run on unknown outcome.
+
+## Full Windows protocol gate passed (SDK25)
+
+Task `9dfa39ef-01b2-4e5c-b2cb-4d5e4280685f`, run
+`20261106-153359-4a08c9e9` succeeded0, same clean60ddea5 archive/SDK25/full.
+448 updater/21 ignored,33 worker control/7 ignored,4 startup/2 actual CLI tests
+passed. All four new portable creation/receiver tests ran exactly once. Four
+clean worker/updater/fixture/desktop query identities and desktop build passed;
+warm workspace/desktop each rebuilt0. Timings ms: build48013/warm1401,
+updater310990/control199448/startup18960/link1027/CLI13094,
+desktop44179/warm2124. Windows free60,662,710,272→60,402,274,304 bytes.
+
+Independent audit verified19 files twice and four replaced/missing/duplicate/
+ignored/failure coverage mutations (four negative selector cases); report SHA
+`7966c1aabe6a1f0611dcd7c29dc5facdfaa1d682524b460a518169d265f0498c`.
+Audit main `.winbridge/bridge-admission-205/sdk25-creation-full-independent.json`;
+log `.winbridge/bridge-admission-205/sdk25-creation-native-full.log`.
+Normal worker source48/gen47d2d8e3 remained connected/idle0/errors=null; no windows
+or network listeners remain and no runtime was installed. Only normal worker and
+controller8403/.205:1143 remain required. This closes SDK25 protocol/file/model
+checks together with the separate actual creation-origin fixture; production
+Start/current worker authorization/SDK26 migration/Handoff/mixed workflow remain
+open. The merged SDK26 source requires its own source-bound checks.

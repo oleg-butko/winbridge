@@ -8,8 +8,9 @@ Worker capability Probe precedes input/Start. Nine bridge tests and strict reade
 fixtures/30 negative mutations passed. Full local1168/17 ignored/138 groups/
 contracts/typecheck/UI and Linux/MSVC Clippy passed. Native origin task7f711a69
 succeeded0 on60ddea5: same-parent rogue refused, all children/Jobs drained,
-30 negative audits/3 files twice; reporte44b2320… . Full Windows on same snapshot
-is running: `.winbridge/updater-dev/20261106-153359-4a08c9e9/accepted-run-info.json`.
+30 negative audits/3 files twice; reporte44b2320… . Full Windows9dfa39ef
+PASSED448/33/4/2 (28 ignored),19 files twice/4 selector negatives, desktop and
+4 actual query identities passed; report7966c1aa… . Source-bound terminal context: `.winbridge/updater-dev/20261106-153359-4a08c9e9/accepted-run-info.json`.
 Actual current original-worker authorization before migration and Ready/Handoff/
 control/mixed-SDK remain open; future bridge=None/public install off.
 [Guards, native fixture scope and remaining work](plans/worker-self-update/keeper-creation-2026-11-06.md).
