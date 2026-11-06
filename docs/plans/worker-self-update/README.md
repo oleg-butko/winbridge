@@ -6,7 +6,10 @@
 negatives,143 files twice, original exit/archive10 подтверждены. Reader fixes
 проверены47 Python tests; нового Windows запуска не было.
 [Результат и продолжение](../../analysis/updater-main33-completed-205-2026-11-05.md).
-Следующий пакет — remaining U2 production admission/management/fault review;
+Новый Main33 c live discovery также прошёл: taska5561570/run20261106-004736-11a0583b,
+102+10 negatives/143 files twice, обе actual генерации и original exit/archive10.
+[Proof](../../analysis/updater-main33-discovery-205-2026-11-05.md).
+Следующий пакет — future-SDK bridge и remaining U2 production admission/management/fault review;
 U3/U4/public install открыты. [Handoff](../../handoff.md) — текущая точка входа.
 
 Ниже — исторические checkpoint2026-11-01 и более ранние; их pending/running

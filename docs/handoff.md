@@ -1,51 +1,34 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-05/.205: focused Windows bootstrap-query gate prepared; not submitted.**
-Three exact commands: updater build,4 model tests,2 CLI/actual inspector tests.
-Strict trace independently checks source/created PID/readonly cleanup; source schema
-read from archive.23 negative mutations, missing/duplicate traces/JSON and selectors
-covered by3 reader tests; profile3/discovery3 and local CLI2/MSVC Clippy passed.
-Expanded150 tests/31 reader suites passed after correcting synthetic Main33 fresh
-helper source binding (strict production reader unchanged). Clean gate source cbbd762,
-archive metadata `.winbridge/bootstrap-support-205/native-source-export.json`.
-Wait for same Main33 a5561570 and cache release; no new Windows task yet.
-Second W2 reached Ready76.325s/StateOwned97.016s and independent Active;
-final keeper/retirement checks still running. Daily updater-dev and Windows full
-profiles now include actual bootstrap-support CLI2; selector tests5/local CLI2 passed.
+**2026-11-05/.205: discovery-path Main33 PASSED; bootstrap-query native RUNNING.**
+Main33 taska5561570/run20261106-004736-11a0583b succeeded0, code1534cd4,
+A67c1af0/B2399bf6/C5b8ae1e. Independent clean observer6f957f1:102 negatives+
+10 marker negatives/143 files twice. Both actual workflows/Active/keepers,
+source-C helper, history/queue/sentinel and original exit/archive10 passed.
+W1 Ready67.575s/Owned83.771s; W2 Ready76.325s/Owned97.016s. Fixture27238 exited0;
+installed source48/gen47d2d8e3 idle0/errors=null unchanged. Windows72.961→65.576GB.
+[Proof/hashes/limits](analysis/updater-main33-discovery-205-2026-11-05.md).
 
-**2026-11-05/.205: bootstrap-support query committed e1a8e54; native pending.**
-New stateless --bootstrap-support/image-bound inspector is consumed by FreshUpdater
-before admission. Missing marker never executes a new flag on old EXE; exact
-same-schema guard remains even if a future contract is claimed. Future bridge=null,
-production policy unchanged.4 unit/marker tests+2 actual CLI tests and MSVC all-target
-Clippy passed. Full1146/17 ignored/138 groups, contracts/typecheck/UI build and
-Linux Clippy passed; supplemental actual inspector CLI2 tests/MSVC Clippy passed
-after using an independent copy instead of Cargo hard link (guard preserved).
-Native NOT yet executed for this
-query; a5561570 below contains only code1534cd4 and cannot validate the later change.
-Clean archive `.winbridge/bootstrap-support-205/source-export.json` points to
-`WinBridge/sources/bootstrap-support-205-2026-11-05/winbridge-20261106T011414Z-e1a8e54-1b2cb04f.zip`.
-Wait for a5561570 original exit/cache lease before new Windows query/BootstrapFiles gate.
-[Query/guards/next checks](plans/worker-self-update/bootstrap-support-2026-11-05.md).
-[Remaining SQL dependencies and implementation order](plans/worker-self-update/future-sdk-bridge-2026-11-05.md).
+Next actual bootstrap query task `03d6bd54-71f6-4e05-9bb2-a46699eff6af`,
+run `20261106-013427-c39a6c23`, clean cbbd762.3 exact commands: build updater,
+4 model/marker tests,2 actual CLI/inspector tests. Strict independent source/PID/
+image/readonly/cleanup trace,23 negative mutations; source schema from archive.
+Context `.winbridge/update-preparation/bootstrap-support-20261106-013427-c39a6c23`;
+log `.winbridge/bootstrap-support-205/native-query-observer.log`.
+Observe SAME task, no replay; cache lease retained during run. Only normal worker
+and controller.205:1143 required; no desktop/windows/network listeners.
+Archive metadata `.winbridge/bootstrap-support-205/native-source-export.json`.
 
-**2026-11-05/.205: new discovery-path Main33 RUNNING; observe same task.**
-Task `a5561570-b5e6-4ce6-bb2c-61227633d005`, run `20261106-004736-11a0583b`;
-A67c1af0 → B2399bf6 → C5b8ae1e from code1534cd4, worker19/updater25, explicit full.
-Native discovery b186dadd passed first (28 negatives/3 files twice). Readonly
-preflight006ec982 passed: stable runtime-test-204 has only baseline marker/lease,
-no slot process/reservation; worker17 reference matched. Windows73,051,332,608/
-Debian24,368,021,504 bytes free. Original6s/20s/240s unchanged; no production update.
-Fixture controller27238 on.205:1144; normal worker source48/gen47d2d8e3 at1143.
-No desktop/windows. Observe SAME task using
-`.winbridge/main33-discovery-205-2026-11-05/run-observer.log`; durable context
-`.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`.
-Latest observed prefix: first W1 Ready67.575s/StateOwned83.771s, actual controller,
-lifetime/resident, independent Active and keeper passed; fresh C helper compiler
-started. Same original task/process9880; no second admission or replay.
-Never replay unknown Start or renew frozen deadlines. Native full result pending;
-keep both controllers/normal worker while accepted task runs. Future-SDK migration/
-Ready/Handoff bridge and remaining U2–U4 stay open; public install off.
+Query implementation e1a8e54: no config/journal, marker-negative never executes
+new flag on old image; exact same-schema guard and future bridge=null preserved.
+Full1146/17 ignored/138 groups, contracts/UI, Linux/MSVC Clippy passed;
+CLI2/inspector and150 tests/31 reader suites passed. Daily updater-dev and Windows
+full now include actual query CLI2 (6f957f1); selector5/exact CLI2 passed.
+BootstrapFiles consumer native still next after query. Main33 above does NOT
+include this query; future admission/migration/Ready/control bridge and remaining
+U2/U3/U4/public install stay open.
+[Query/guards/checks](plans/worker-self-update/bootstrap-support-2026-11-05.md).
+[Remaining SQL dependencies/implementation order](plans/worker-self-update/future-sdk-bridge-2026-11-05.md).
 
 **2026-11-05/.205: live keeper discovery native gate PASSED; new-path Main33 NEXT.**
 Active worker now nominates keeper from sealed receipt and installation binding,

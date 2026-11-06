@@ -78,7 +78,10 @@ task `a5561570-b5e6-4ce6-bb2c-61227633d005`, run `20261106-004736-11a0583b`,
 A67c1af0/B2399bf6/C5b8ae1e из1534cd4. Slot.204 свободен, controller.205:1144,
 Windows73,051,332,608/Debian24,368,021,504 bytes free. Сохранять ту же попытку:
 `.winbridge/main33-discovery-205-2026-11-05/run-observer.log`, context
-`.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`. Full result pending.
+`.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`.
+**Full result PASSED**: succeeded0,102 negatives+10 marker negatives/143 files twice;
+both workflows/Active/keepers/history/queue/sentinel/original cleanup/archive10.
+[Final proof, hashes and remaining scope](../../analysis/updater-main33-discovery-205-2026-11-05.md).
 После них остаются fresh updater descriptor/worker bridge для
 admission/Ready/Handoff, migration/epoch negotiation и native mixed-version gate.
 Этот блок устраняет одну реальную зависимость от updater schema, но не объявляет

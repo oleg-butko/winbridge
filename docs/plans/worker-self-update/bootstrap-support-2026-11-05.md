@@ -94,3 +94,11 @@ SHA `bc39a50a1e5a40a8ba63657f0cbb97ca59af328e69656baca3b7bab4d99f5d2e`.
 `bootstrap_support_cli` (2 tests). Local full уже покрывает его через workspace.
 Selector tests5 passed, exact daily CLI2 passed с согласованным feature set;
 production components и end-to-end readiness от этого не меняются.
+
+
+Main33a5561570 завершился succeeded0/independent audit passed (code1534cd4;
+нового query в нём нет), Job/cache released и fixture controller exited0.
+После этого единожды принят actual query task03d6bd54-71f6-4e05-9bb2-a46699eff6af,
+run20261106-013427-c39a6c23 из cbbd762. Result пока pending; наблюдать original
+context `.winbridge/update-preparation/bootstrap-support-20261106-013427-c39a6c23`.
+Обычный worker/controller.205:1143, desktop/windows/network не нужны.
