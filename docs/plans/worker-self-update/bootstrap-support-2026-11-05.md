@@ -59,3 +59,11 @@ CLI checks из нового clean source под обычным cache lease, к�
 Новый same-schema workflow с этим inspector, затем migration/epoch negotiation,
 stable control authority/abort proof и mixed-version native gate остаются открытыми.
 Public install выключен.
+
+Implementation commit: `e1a8e541c5e038c954b4003b0a57081f14b78823`.
+Чистый source archive с built UI опубликован:
+`WinBridge/sources/bootstrap-support-205-2026-11-05/winbridge-20261106T011414Z-e1a8e54-1b2cb04f.zip`,
+SHA `261a957f7f6ffec8a79fe6d962c211f9056bd978afdee36e0ea9ca1334abb4a5`.
+Точная export metadata: `.winbridge/bootstrap-support-205/source-export.json`.
+Новых Windows tasks этого query пока нет: текущий a5561570 удерживает общий
+compiler lease; он уже подтвердил first Active/keeper и готовит helper C.

@@ -1,6 +1,6 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-05/.205: bootstrap-support query source prepared while frozen Main33 runs.**
+**2026-11-05/.205: bootstrap-support query committed e1a8e54; native pending.**
 New stateless --bootstrap-support/image-bound inspector is consumed by FreshUpdater
 before admission. Missing marker never executes a new flag on old EXE; exact
 same-schema guard remains even if a future contract is claimed. Future bridge=null,
@@ -10,6 +10,9 @@ Linux Clippy passed; supplemental actual inspector CLI2 tests/MSVC Clippy passed
 after using an independent copy instead of Cargo hard link (guard preserved).
 Native NOT yet executed for this
 query; a5561570 below contains only code1534cd4 and cannot validate the later change.
+Clean archive `.winbridge/bootstrap-support-205/source-export.json` points to
+`WinBridge/sources/bootstrap-support-205-2026-11-05/winbridge-20261106T011414Z-e1a8e54-1b2cb04f.zip`.
+Wait for a5561570 original exit/cache lease before new Windows query/BootstrapFiles gate.
 [Query/guards/next checks](plans/worker-self-update/bootstrap-support-2026-11-05.md).
 [Remaining SQL dependencies and implementation order](plans/worker-self-update/future-sdk-bridge-2026-11-05.md).
 
@@ -24,6 +27,9 @@ Fixture controller27238 on.205:1144; normal worker source48/gen47d2d8e3 at1143.
 No desktop/windows. Observe SAME task using
 `.winbridge/main33-discovery-205-2026-11-05/run-observer.log`; durable context
 `.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`.
+Latest observed prefix: first W1 Ready67.575s/StateOwned83.771s, actual controller,
+lifetime/resident, independent Active and keeper passed; fresh C helper compiler
+started. Same original task/process9880; no second admission or replay.
 Never replay unknown Start or renew frozen deadlines. Native full result pending;
 keep both controllers/normal worker while accepted task runs. Future-SDK migration/
 Ready/Handoff bridge and remaining U2–U4 stay open; public install off.
