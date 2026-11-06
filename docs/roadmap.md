@@ -1,21 +1,20 @@
 # Постепенная реализация и расширение
 
 2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
-prepared and consumed before FreshUpdater admission: marker-negative no execution,
-actual image/process binding, exact same-schema contracts.4+2 local tests/MSVC
-Clippy and full1146/17 ignored/138 groups/contracts/UI checks passed. Actual CLI
-inspector passed with owned copy; native pending. Focused3-command Windows gate
-prepared with strict source/PID trace and23 negative audits,3 reader tests passed.
-Actual query03d6bd54/run20261106-013427-c39a6c23 RUNNING on clean cbbd762;
-BootstrapFiles consumer follows after lease release. Main33 a5561570 on1534cd4
-PASSED:102+10 negatives/143 files twice, both cycles/keepers/original cleanup.
-[New-path proof](analysis/updater-main33-discovery-205-2026-11-05.md).
+consumed before FreshUpdater admission, marker-negative no execution and exact
+same-schema guard. Full1146/17 ignored/138 groups/contracts/UI/Linux+MSVC Clippy
+passed. Actual Windows query03d6bd54:4+2 tests/23 negative audits/4 files twice;
+BootstrapFiles fedc2096:1 native file-sharing test/24 negatives/4 files twice.
+Daily checks include CLI2; exact-selector reader6 tests and150 tests/31 reader
+suites passed. Same-schema workflow with query and future migration/Ready/control
+bridge remain open; future contract=null/public install off.
 
 2026-11-05/.205: [live keeper discovery](plans/worker-self-update/keeper-discovery-2026-11-05.md)
-removes Active-worker SQLite reads from the first future-SDK bootstrap boundary.
-Full1140/17 ignored and Linux/MSVC Clippy passed; actual native discovery/legacy
-probe/capture passed with28 negative audits/3 files twice. Same-SDK Main33 remains closed
-for the prior source; new-path Main33 now also passed; mixed-version bridge still required.
+removes one Active-worker SQLite dependency. Native discovery28 negatives/3 files
+twice, then new-path full Main33 a5561570 PASSED:102+10 negatives/143 files twice,
+both A→B→C cycles/keepers/history/queue/sentinel/original cleanup/archive10.
+[Proof/limits](analysis/updater-main33-discovery-205-2026-11-05.md). Mixed-version
+bridge and remaining U2/U3/U4 still required; installed runtime unchanged.
 
 2026-11-05/.205: **Main33 closed**. Saved native task59cc0fca succeeded0;
 both update generations/Active/keepers/queue/history/sentinel passed. Corrected

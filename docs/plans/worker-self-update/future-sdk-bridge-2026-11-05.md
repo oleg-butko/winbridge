@@ -2,7 +2,10 @@
 
 2026-11-05/.205. Это продолжение [keeper discovery](keeper-discovery-2026-11-05.md),
 а не заявление о поддержке будущей schema. Native discovery прошёл; Main33 нового
-пути выполняется taska5561570/run20261106-004736-11a0583b. Его frozen source не меняется.
+пути taska5561570/run20261106-004736-11a0583b завершился succeeded0/independent
+audit102+10 negatives/143 files twice. Шаг1 bootstrap-support discovery также
+подтверждён отдельными actual query/BootstrapFiles native gates; future contract
+остаётся null. Их frozen source не меняется.
 
 ## Почему discovery и Ready недостаточно
 
@@ -93,6 +96,7 @@ drain production-v19 решением или перенести updater journal 
   и U4 manual bootstrap/actual installed update. Main33 same-SDK остаётся отдельным
   proof, включая новый discovery-path run; текущий success не предсказывается.
 
-Следующая реализация после текущего Main33: шаг1 с actual image query и negative
-admission checks, затем шаги2–5 как связанный vertical scenario. Их промежуточные
+Следующая реализация после завершённого Main33 и проверенного шага1: шаги2–5
+как связанный vertical scenario. Actual full workflow с новым image query
+пока отдельно не выполнен. Их промежуточные
 DTO/tests не дают права заявлять готовность future-SDK update или установки.

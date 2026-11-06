@@ -1,6 +1,6 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-05/.205: discovery-path Main33 PASSED; bootstrap-query native RUNNING.**
+**2026-11-05/.205: discovery-path Main33 and bootstrap-query/files native PASSED.**
 Main33 taska5561570/run20261106-004736-11a0583b succeeded0, code1534cd4,
 A67c1af0/B2399bf6/C5b8ae1e. Independent clean observer6f957f1:102 negatives+
 10 marker negatives/143 files twice. Both actual workflows/Active/keepers,
@@ -9,15 +9,18 @@ W1 Ready67.575s/Owned83.771s; W2 Ready76.325s/Owned97.016s. Fixture27238 exited0
 installed source48/gen47d2d8e3 idle0/errors=null unchanged. Windows72.961→65.576GB.
 [Proof/hashes/limits](analysis/updater-main33-discovery-205-2026-11-05.md).
 
-Next actual bootstrap query task `03d6bd54-71f6-4e05-9bb2-a46699eff6af`,
-run `20261106-013427-c39a6c23`, clean cbbd762.3 exact commands: build updater,
-4 model/marker tests,2 actual CLI/inspector tests. Strict independent source/PID/
-image/readonly/cleanup trace,23 negative mutations; source schema from archive.
-Context `.winbridge/update-preparation/bootstrap-support-20261106-013427-c39a6c23`;
-log `.winbridge/bootstrap-support-205/native-query-observer.log`.
-Observe SAME task, no replay; cache lease retained during run. Only normal worker
-and controller.205:1143 required; no desktop/windows/network listeners.
-Archive metadata `.winbridge/bootstrap-support-205/native-source-export.json`.
+Actual bootstrap query task03d6bd54/run20261106-013427-c39a6c23 and files consumer
+fedc2096/run20261106-013730-6e66d5ba both succeeded0 on clean cbbd762.
+Query: build+4 model+2 CLI,23 negative audits/4 files twice, reportd3ce222d… .
+Actual created PID/image/independent inspector/readonly/no journal/cleanup proved.
+Files: build+1 native file-sharing test,24 negatives/4 files twice,
+reportb693cdee… . FreshUpdater consumes query; original root/images/pins preserved.
+No coordinator/live admission claim from files fixture. Both leases released;
+installed source48/gen47d2d8e3 idle0/errors=null unchanged. Windows65.085GB free.
+Contexts `.winbridge/update-preparation/bootstrap-support-20261106-013427-c39a6c23`
+and `bootstrap-files-20261106-013730-6e66d5ba`; logs under
+`.winbridge/bootstrap-support-205/native-{query,files}-observer.log`.
+Only normal worker/controller.205:1143 remains; no desktop/windows/network listeners.
 
 Query implementation e1a8e54: no config/journal, marker-negative never executes
 new flag on old image; exact same-schema guard and future bridge=null preserved.
@@ -26,8 +29,8 @@ CLI2/inspector and150 tests/31 reader suites passed. Daily updater-dev and Windo
 full now include actual query CLI2 (6f957f1); exact CLI2 passed. Reader now
 checks each exact test argv/unique invocation/integer exit0; selector tests6
 include missing/duplicate/ignored/foreign filter/failure/bool-exit refusals.
-BootstrapFiles consumer native still next after query. Main33 above does NOT
-include this query; future admission/migration/Ready/control bridge and remaining
+Query/files implementation block is native proved. Main33 above does NOT
+include this query; same-schema workflow with it is still unproved; future admission/migration/Ready/control bridge and remaining
 U2/U3/U4/public install stay open.
 [Query/guards/checks](plans/worker-self-update/bootstrap-support-2026-11-05.md).
 [Remaining SQL dependencies/implementation order](plans/worker-self-update/future-sdk-bridge-2026-11-05.md).
