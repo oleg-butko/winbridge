@@ -1,6 +1,6 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-06/.205: SDK25 forward client69b51fa full local PASSED; Windows full RUNNING.**
+**2026-11-06/.205: SDK25 forward client69b51fa full local and Windows full PASSED.**
 Separate worktree `/home/user1/winbridge-sdk25-205`, branch `feat/bridge-client-sdk25-205`
 (not merged into this SDK26 source). Same original Active/session/config/slot
 now prepares create-new helper/input and consumes real keeper capture without
@@ -13,8 +13,12 @@ file/correlation/fence tests; metadata synthetic, no actual new keeper/admission
 
 Windows task1513b8cd-3fd4-4a05-a5cb-5d271882d100, run20261106-115225-829b1208,
 explicit full/SDK25/source69b51fa, normal worker source48/gen47d2d8e3 unchanged.
-Workspace build74389ms/warm3995ms0 rebuilt/updater tests309438ms succeeded;
-worker-update-control phase RUNNING. Observe same task, no replay/cache reuse:
+Succeeded0:444 updater/33 control/4 startup/2 CLI,24 ignored; all8 forward file/
+model tests and12 launch model tests ran. Four clean EXE identities/desktop build,
+0-rebuilt warm workspace/desktop passed. Independent19 files twice/4 selector
+negatives; reportc504b85c… . Windows62,879,014,912→61,163,495,424 free.
+Installed source48/gen47d2d8e3 unchanged/idle0/errors=null after task; .205 connected.
+Context (terminal, no replay):
 `/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261106-115225-829b1208/accepted-run-info.json`.
 Log `.winbridge/bridge-admission-205/sdk25-forward-native-full.log`. Archive
 `WinBridge/sources/forward-bootstrap-205-2026-11-06/winbridge-20261106T115117Z-69b51fa-8ffeb015.zip`,

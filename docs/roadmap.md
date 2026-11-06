@@ -3,7 +3,9 @@
 2026-11-06/.205: SDK25 forward preparation/consuming client69b51fa (separate branch,
 not merged) full local1164/17 ignored/138 groups/contracts/UI passed. Eight real
 file/model tests; original session/capture retained, no updater SQL in new client.
-Windows full1513b8cd/run20261106-115225-829b1208 RUNNING, updater phase passed.
+Windows full1513b8cd/run20261106-115225-829b1208 PASSED444/33/4/2,24 ignored,
+8 new units/19 files twice/4 selector negatives; four clean artifacts/desktop,
+0-rebuilt warm builds, installed runtime unchanged.
 Fresh origin attestation/current worker authorization before SQL, SDK26 CLI,
 Ready/Handoff/live control and actual mixed-SDK workflow remain open; future
 capabilityNone/public install off. [Current handoff](handoff.md).
