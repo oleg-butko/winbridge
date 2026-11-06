@@ -15,6 +15,24 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_actual_compiled_schema_guard_refuses_mixed_sdk_and_malformed_queries(self):
+        good = dict(schemaVersion=1, kind='winbridge_updater_bootstrap_support',
+                    queryContract=1, updaterJournalSchema=26, descriptor={'role':'updater'})
+        check.verify_compiled_schema(good, 26)
+        old = copy.deepcopy(good)
+        old['updaterJournalSchema'] = 25
+        check.verify_compiled_schema(old, 25)
+        with self.assertRaises(ValueError):
+            check.verify_compiled_schema(old, 26)
+        for field, value in [('updaterJournalSchema', True), ('updaterJournalSchema', '26'),
+                             ('updaterJournalSchema', None), ('updaterJournalSchema', 27),
+                             ('kind', 'foreign'), ('queryContract', 2), ('queryContract', True),
+                             ('schemaVersion', 2), ('schemaVersion', True), ('descriptor', {'role':'worker'})]:
+            bad = copy.deepcopy(good)
+            bad[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                check.verify_compiled_schema(bad, 26)
+
     def test_default_command_selects_only_worker_updater_and_helpers(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/check-updater.py'), '--dry-run'],
                                 check=True, capture_output=True, text=True)
