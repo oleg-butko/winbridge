@@ -95,3 +95,46 @@ Clippy passed. Logs `.winbridge/bridge-admission-205/bridge-ready-final-clippy-{
 Reader4 tests/61 negative evidence mutations passed. Full SDK25 checks are running
 separately using the same target AFTER the SDK26 processes finished; no simultaneous
 SDK25/26 Cargo builds. No native new Ready source or full Windows claim yet.
+
+
+## SDK25 backport and SDK26 native guard
+
+SDK25 clean `e96700fe97f5d15461edb7b5dd1406d737d6cb73` preserves actual schema25.
+Full local1176/17 ignored/138 groups/contracts/typecheck/UI and Linux/MSVC updater+
+worker Clippy passed; report sibling
+`.winbridge/updater-dev/local-20261106-153854-e7f1d420/report.json`, Debian free
+22,701,711,360→22,710,251,520 bytes. Its Ready client/keeper guard is shared;
+SDK26 migration/coordinator/Ready producer remain ONLY in main26. SDK25 source
+archive prepared for subsequent full Windows checks:
+`winbridge-20261106T205036Z-e96700f-2bea50d6.zip`, SHA
+`93068e8533c3191315dea7da16424ac788d53a58866c2dbea04473a61abfcc5a`.
+New SDK25 native/full verification pending; its old48-reader fixture is distinct.
+
+SDK26 clean `4c1fac1729952d28d4003de9ebd69a44d5dde283`, archive
+`winbridge-20261106T204009Z-4c1fac1-f67e05a1.zip`, SHA
+`5a7f75454dea0a28b0e5b5c3debeb0c6c2f04caee362271d8ff4b30d7bc208f8`.
+Native task `273e7b16-63d8-4655-ae8d-0665cf5e3340`, run
+`20261106-204013-2d3407c1`, succeeded0. Actual original fresh object binds Ready
+pipe before SQL and serve_ready_once refuses cached authorization without new
+COMMIT, before accept/SQL; six same-nonce actual-peer exchanges, lost/changed
+reply handling and known owned exits/Jobs passed. Reader61 negative mutations/
+3 files verified twice; installed worker unchanged. Report SHA
+`5c2ae0c8b395f074721ae9c44fcad23d7783cef2511940411e79c5af4834c140`;
+proof SHA `30d9eda3409b46b5b82a4c395baa428038b6c2027156503be239879dbe7161ce`.
+Windows free59,766,431,744→59,559,411,712 bytes. AUTHORIZATION SERVER/ROLE/START
+HISTORY ARE SYNTHETIC; no actual old Active provider, positive migration/admission,
+positive Ready producer/client or mixed-SDK claim. Proof reader is from this frozen
+source, older58-reader proofs retain their older scope.
+
+Full Windows on the SAME4c1fac1 snapshot is running, context
+`.winbridge/updater-dev/20261106-204707-c102d309/accepted-run-info.json`, live tool
+session51633; observe that task, do not resubmit on observation loss. Log
+`.winbridge/bridge-admission-205/bridge-ready-sdk26-native-full.log`.
+After terminal success use `audit-ready-full-sdk26.py` under that directory,
+`--root /home/user1/winbridge --meta <accepted-run-info> --source 4c1fac1729952d28d4003de9ebd69a44d5dde283 --output <new-audit.json>`.
+It verifies19 files twice, all five exact new Ready/deadline tests plus parent/
+authorization/WAL/abort guards, and8 selector mutation refusals. A corresponding
+SDK25 audit helper `audit-ready-full-sdk25.py` requires its four shared Ready/
+deadline tests; SDK25 Windows full can start only AFTER the current main run is
+terminal and its owned cleanup is known. No new test windows/network/installation;
+leave the normal worker/controller running.

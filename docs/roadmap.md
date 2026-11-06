@@ -6,8 +6,11 @@ owner/Requested root; SDK25/26 clients use original held process/actual peer and
 sealed worker scope without updater SQL. Unknown confirm ACK only observes the
 same slot; keeper rejects expired original20s before changing custody.4 initial
 portable tests passed; SDK26 full local1191/18 ignored/138 groups/contracts/UI
-and Linux/MSVC Clippy passed. SDK25 full local running separately; new native
-checks pending. Handoff/control/effect
+and Linux/MSVC Clippy passed. SDK25 backporte96700f full local1176/17 ignored/
+138 groups/contracts/UI and Linux/MSVC Clippy passed, schema25 retained.
+SDK26 native273e7b16 passed61 negatives/3 files twice, synthetic authorization
+server/role/Start and no positive Ready/mixed claim. Full Windows source4c1fac1
+run20261106-204707-c102d309 running; SDK25 full Windows pending. Handoff/control/effect
 permissions remain unimplemented; capability=None/install off.
 [Current source, tests and live fixture constraint](plans/worker-self-update/bridge-ready-2026-11-06.md).
 
