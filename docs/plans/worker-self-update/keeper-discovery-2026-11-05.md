@@ -73,8 +73,12 @@ Report SHA `2c18da80bd8e2ca3b982c3474e83322d915559b5d1422ab4fbadb4b39d1c5bda`;
 proof SHA `0a55e62f0caa4e2ff4153c436409dce711687c604a7c60309632bb8204695ca1`.
 Windows available73,823,174,656 →73,051,938,816 bytes.
 Context `.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`.
-Main33 с новым actual Active-worker path ещё не выполнен: A67c1af0/B2399bf6/
-C5b8ae1e подготовлены из1534cd4; сначала current ownership preflight слота.204.
+Main33 с новым actual Active-worker path запущен после readonly preflight006ec982:
+task `a5561570-b5e6-4ce6-bb2c-61227633d005`, run `20261106-004736-11a0583b`,
+A67c1af0/B2399bf6/C5b8ae1e из1534cd4. Slot.204 свободен, controller.205:1144,
+Windows73,051,332,608/Debian24,368,021,504 bytes free. Сохранять ту же попытку:
+`.winbridge/main33-discovery-205-2026-11-05/run-observer.log`, context
+`.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`. Full result pending.
 После них остаются fresh updater descriptor/worker bridge для
 admission/Ready/Handoff, migration/epoch negotiation и native mixed-version gate.
 Этот блок устраняет одну реальную зависимость от updater schema, но не объявляет

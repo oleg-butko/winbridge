@@ -1,5 +1,20 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-05/.205: new discovery-path Main33 RUNNING; observe same task.**
+Task `a5561570-b5e6-4ce6-bb2c-61227633d005`, run `20261106-004736-11a0583b`;
+A67c1af0 → B2399bf6 → C5b8ae1e from code1534cd4, worker19/updater25, explicit full.
+Native discovery b186dadd passed first (28 negatives/3 files twice). Readonly
+preflight006ec982 passed: stable runtime-test-204 has only baseline marker/lease,
+no slot process/reservation; worker17 reference matched. Windows73,051,332,608/
+Debian24,368,021,504 bytes free. Original6s/20s/240s unchanged; no production update.
+Fixture controller27238 on.205:1144; normal worker source48/gen47d2d8e3 at1143.
+No desktop/windows. Observe SAME task using
+`.winbridge/main33-discovery-205-2026-11-05/run-observer.log`; durable context
+`.winbridge/update-preparation/main33-204-20261106-004736-11a0583b`.
+Never replay unknown Start or renew frozen deadlines. Native full result pending;
+keep both controllers/normal worker while accepted task runs. Future-SDK migration/
+Ready/Handoff bridge and remaining U2–U4 stay open; public install off.
+
 **2026-11-05/.205: live keeper discovery native gate PASSED; new-path Main33 NEXT.**
 Active worker now nominates keeper from sealed receipt and installation binding,
 without reading updater SQLite. New strict discovery1 authenticates actual child
