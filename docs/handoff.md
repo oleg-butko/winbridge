@@ -1,36 +1,26 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-06/.205: original session code15fef76; config pins native PASSED, Main33 RUNNING.**
-Full local1150/17 ignored/138 groups/contracts/typecheck/UI, Linux/MSVC all-target
-Clippy/-D warnings passed; final config3, reader154/33, profiles3/daily6 passed.
-Original session binds sealed Active/runtime/process/Job/request and both config
-pins without updater SQL in capture/checkpoint. Legacy adapter still same-schema.
+**2026-11-06/.205: Main33 original session PASSED; fresh admission source19/26 local PASSED.**
+Task40460000/run20261106-091547-06e99520 succeeded0: Afd0af5c→B2281a63→Cddc4c3c,
+clean15fef76/SDK25/full. Both actual workflows/Active/keepers/next helper,
+original session under excluded SQLite reader, connections/history/queue/sentinel,
+original exit/archive10 passed. Independent audit143 files twice,102+10 negatives,
+15 session mutations; observerbc59de9 clean. Report919cb02b…/proof7f15f52e… .
+Installed source48/gen47d2d8e3 unchanged/idle0/errors=null. Windows64.909→62.912GB.
+Fixture65662 exited0; normal controller8403/.205:1143 and worker remain. No windows.
+[Evidence/hashes/context](analysis/updater-main33-original-session-205-2026-11-06.md).
 
-Native config task061c6ac4/run20261106-091258-993d69a4 succeeded0 on clean15fef76:
-3 actual Windows sharing/hardlink/explicit release tests;6 negatives/2 files twice,
-reportc33ff1c4… . Installed source48/gen47d2d8e3 unchanged/idle0/errors=null.
-Readonly preflight9ef3ba17 succeeded0 afterward: slot marker+lease only, no process,
-worker17 reference exact, Windows64,984,600,576 bytes free. Debian23,619,878,912 free.
-
-Full Main33 task `40460000-7916-4523-aea2-bd4c4b60ebd9`,
-run `20261106-091547-06e99520`, worker19/updater25/explicit full,
-Afd0af5c → B2281a63 → Cddc4c3c from15fef76. Original6s/20s/240s unchanged.
-New fixture proof excludes actual SQLite reader during session capture/recheck,
-checks second capture/config write refusal, then releases DB before admission.
-Independent reader requires this proof from pinned worker B source;15 negatives.
-Actual session/full result pending; do not infer it from the config-only test.
-
-Observe SAME task, never replay unknown Start or renew budgets. Context
-`.winbridge/update-preparation/main33-204-20261106-091547-06e99520`;
-log `.winbridge/main33-original-session-205-2026-11-06/run-observer.log`.
-Fixture controller PID65662 on.205:1144; normal controller8403 on1143.
-Keep both and normal worker running; desktop/test windows not needed. Actual
-connection1144 must be verified again for new test image. Cache/runtime slot
-cannot be reused before original owned exit/lease release is confirmed.
-Frozen generations `.winbridge/main33-original-session-205-2026-11-06/generations.json`.
-Next local work: fresh-updater admission/migration and flat Ready/control bridge;
-new Windows work waits for current lease. Public install/future bridge off.
-[Session/guards/tests](plans/worker-self-update/original-worker-session-2026-11-05.md).
+Next source worker19/updater26 adds real25→26 migration and immutable bridge
+admission. Same original OS owner lock spans backup/migration/owner acquisition;
+uncertainty retains lock/journal. Requested root+session share one transaction;
+Existing reads create no grant. Pending bridge roots cannot use legacy effects.
+Full local1160/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed.
+Report `.winbridge/updater-dev/local-20261106-045359-123fc0ec/report.json`;
+Debian23,362,203,648→23,361,474,560 free. Actual retained SDK25 dev reader refuses26.
+Native SQL/Windows DB pin verification next; current source26 is not installed.
+Actual fresh CLI/keeper Start, flat Ready/Handoff/control and mixed-SDK remain
+open; `futureSchemaBridgeContract=None`, public install off. Legacy schema guards
+unchanged. [Implementation/limits/next](plans/worker-self-update/fresh-admission-2026-11-06.md).
 
 **2026-11-05/.205: discovery-path Main33 and bootstrap-query/files native PASSED.**
 Main33 taska5561570/run20261106-004736-11a0583b succeeded0, code1534cd4,

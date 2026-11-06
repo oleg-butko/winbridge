@@ -1,13 +1,14 @@
 # Постепенная реализация и расширение
 
-2026-11-05/.205: [original worker session](plans/worker-self-update/original-worker-session-2026-11-05.md)
-source integrated into bootstrap without updater SQL reads in capture/checkpoint.
-Full local1150/17 ignored/138 groups and Linux/MSVC Clippy passed; reader154/33.
-Exact Active/loaded request/config/process ownership remains; legacy adapter still
-uses same-schema SQL. Source15fef76 config native061c6ac4 passed3 tests/6 negatives/
-2 files twice; actual session/full Main33 task40460000 RUNNING on new A/B/C.
-No actual-session/future-schema completion claim before terminal audit.
-Future migration/Ready/control bridge and U2–U4 remain open.
+2026-11-06/.205: [original session Main33 PASSED](analysis/updater-main33-original-session-205-2026-11-06.md):
+both actual SDK25 workflows, excluded SQLite reader/session capture,102+10 negatives,
+15 session mutations/143 files twice, original cleanup/archive10. Installed unchanged.
+[Fresh admission source19/26](plans/worker-self-update/fresh-admission-2026-11-06.md)
+adds genuine25→26 backup/migration/owner acquisition under one OS-lock and atomic
+Requested root/session. Full local1160/18 ignored/138 groups/contracts/UI and
+Linux/MSVC Clippy passed; actual dev SDK25 readonly refusal passed separately.
+Windows migration/admission verification next. Fresh CLI/keeper Start/Ready/Handoff/
+control interlock, genuine mixed-SDK workflow, U2–U4 and public install remain open.
 
 2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
 consumed before FreshUpdater admission, marker-negative no execution and exact

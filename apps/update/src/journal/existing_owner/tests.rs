@@ -59,7 +59,12 @@ fn existing_owner_refuses_missing_blank_old_and_foreign_without_initialization()
         JournalErrorCode::InvalidRequest
     );
     assert!(!root.path().join("updates.sqlite").exists());
-    for (version, app) in [(0, 0), (24, APPLICATION_ID), (26, APPLICATION_ID), (25, 42)] {
+    for (version, app) in [
+        (0, 0),
+        (24, APPLICATION_ID),
+        (UPDATE_SCHEMA_VERSION + 1, APPLICATION_ID),
+        (25, 42),
+    ] {
         let child = root.path().join(format!("v{version}-{app}"));
         fs::create_dir(&child).unwrap();
         let path = child.join("updates.sqlite");

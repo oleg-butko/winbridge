@@ -98,7 +98,9 @@ Windows64,984,600,576/Debian23,619,878,912 free before run.
 Fixture controller65662 at.205:1144; normal8403 at1143 remains.
 Context `.winbridge/update-preparation/main33-204-20261106-091547-06e99520`,
 log `.winbridge/main33-original-session-205-2026-11-06/run-observer.log`.
-**Result pending.** Observe same task; no replay/slot reuse/other Windows cache
-validation until original exit and leases are known. Actual connection1144 must
-be confirmed anew. Config-only native success does not prove actual session,
-full bootstrap-support workflow, future admission/migration or public install.
+**PASSED.** Same task succeeded0; original exit/leases and fixture controller exit0
+confirmed. Independent audit143 files twice/102+10 negatives/15 session mutations;
+actual original session under excluded reader proved. Installed worker unchanged.
+[Final evidence/hashes/limits](../../analysis/updater-main33-original-session-205-2026-11-06.md).
+Only normal worker/controller8403 remains; no windows. Next is fresh-owned migration/
+admission and live Ready/Handoff/control; mixed-SDK/public install still unproved.

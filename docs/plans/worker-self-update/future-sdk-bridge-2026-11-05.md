@@ -108,3 +108,10 @@ DTO/tests не дают права заявлять готовность future-
 исключает SQLite reader во время original session capture/checkpoint; результат
 Windows pending. Existing registration выполняется до будущей migration; legacy
 admission/Ready/control readers остаются и должны быть заменены шагами3–5.
+
+2026-11-06: original session Main33 passed (both actual SDK25 workflows,15 session
+mutations/143 files twice). [Fresh-owned migration/admission source26](fresh-admission-2026-11-06.md)
+has full local/Clippy proofs. Genuine25→26 migration keeps one OS-lock; atomic
+Requested/session is still gated before effects. Native SQL verification next,
+then actual keeper-created child/flat Ready/Handoff/live control interlock.
+No mixed-SDK workflow or public install claim; future bridge contract remainsNone.

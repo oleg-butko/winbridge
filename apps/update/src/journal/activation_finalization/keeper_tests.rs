@@ -306,7 +306,7 @@ fn schema23_copy_migration_preserves_root_epoch_backup_and_invents_no_keeper() {
     let saved = old.accept(&a, &request, &request.expected).unwrap();
     old.connection
         .execute_batch(
-            "DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;PRAGMA user_version=23;PRAGMA wal_checkpoint(TRUNCATE);",
+            "DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;PRAGMA user_version=23;PRAGMA wal_checkpoint(TRUNCATE);",
         )
         .unwrap();
     let before = old.info().unwrap();
@@ -651,6 +651,7 @@ fn known_bootstrap_commit_is_not_recreated_after_caller_loss_or_owner_change() {
     use crate::journal::bootstrap::BootstrapReservationAdmission;
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
+        database_pin: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -697,6 +698,7 @@ fn known_bootstrap_commit_is_not_recreated_after_caller_loss_or_owner_change() {
 fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() {
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
+        database_pin: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -741,6 +743,7 @@ fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() 
 fn bootstrap_post_commit_directory_failure_retains_the_original_known_sql_fact() {
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
+        database_pin: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -802,6 +805,7 @@ fn known_bootstrap_fact_requires_original_owner_root_and_unstarted_supervisor() 
     for fault in 0..3 {
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
+            database_pin: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -880,6 +884,7 @@ fn known_spawned_guard_requires_the_original_commit_directory_owner_and_exact_re
     for fault in 0..3 {
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
+            database_pin: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -948,6 +953,7 @@ fn spawned_post_commit_directory_failure_preserves_the_original_fact_without_rep
     use crate::journal::BootstrapReservationAdmission;
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
+        database_pin: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -1008,6 +1014,7 @@ fn failed_original_spawned_commit_keeps_bootstrap_intent_without_a_fact() {
     use crate::journal::BootstrapReservationAdmission;
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
+        database_pin: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -1052,6 +1059,7 @@ fn original_spawned_checkpoints_rollback_the_bootstrap_receipt_on_either_failure
     for failure in 1..=2 {
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
+            database_pin: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -1079,4 +1087,234 @@ fn original_spawned_checkpoints_rollback_the_bootstrap_receipt_on_either_failure
             known.reservation().supervisor
         );
     }
+}
+
+// New SDK admission owns real SQLite/lock; process metadata here remains synthetic.
+fn bridge_fixture() -> (
+    tempfile::TempDir,
+    UpdateJournal,
+    UpdateAuthority,
+    crate::journal::BridgeAdmissionSpec,
+    SupervisorProcess,
+) {
+    let (mut f, s, p, at) = setup();
+    let role = selected(&mut f, &s, &p, at).unwrap();
+    let ActivationFinalizationState::Confirmed { receipt } = &role.finalization.state else {
+        unreachable!()
+    };
+    let b = &role.finalization.command.binding;
+    let old = &b.lifetime_command.binding;
+    let keeper = keeper_binding_from_receipt(
+        old.update_id.clone(),
+        old.launch_id.clone(),
+        old.keeper.clone(),
+        old.job_name.clone(),
+        receipt,
+        Some(role.sha256().unwrap()),
+    );
+    let worker = SupervisorWorkerBinding {
+        context: keeper.context.clone(),
+        generation: keeper.generation.clone(),
+        build: receipt.compatibility.identity.descriptor.build.clone(),
+        process: keeper.worker.clone(),
+        config_sha256: receipt.compatibility.worker_config_sha256.clone(),
+        endpoint: "fixture-original-worker".into(),
+    };
+    let prepared = now_ms().unwrap();
+    let request = UpdateRequest {
+        contract_version: 1,
+        idempotency_key: "bridge-next".into(),
+        source: winbridge_protocol::update::UpdateSourcePin {
+            archive_name: "next.zip".into(),
+            archive_sha256: "d".repeat(64),
+            manifest_sha256: "e".repeat(64),
+            source_commit: "f".repeat(40),
+        },
+        expected: UpdateInstallationPin {
+            installation_id: b.installation_id.clone(),
+            scope_sha256: b.scope_sha256.clone(),
+            worker_build_id: worker.build.build_id.clone(),
+            worker_config_sha256: worker.config_sha256.clone(),
+            baseline_manifest_sha256: b.source_manifest_sha256.clone(),
+        },
+    };
+    let mut fresh = keeper.coordinator.clone();
+    fresh.process_id += 100;
+    fresh.birth = "999999999".into();
+    let spec = crate::journal::BridgeAdmissionSpec {
+        session_id: Uuid::new_v4().to_string(),
+        launch_id: Uuid::new_v4().to_string(),
+        envelope_sha256: "a".repeat(64),
+        request,
+        worker,
+        keeper,
+        prepared_at_ms: prepared,
+        startup_deadline_at_ms: prepared + 20_000,
+    };
+    let directory = f.a.directory.clone();
+    let epoch = f.a.epoch + 1;
+    let owner_id = Uuid::new_v4().to_string();
+    let installation_id = f.a.installation_id.clone();
+    let scope_sha256 = f.a.scope_sha256.clone();
+    f.c.execute(
+        "UPDATE installation SET epoch=?1,owner=?2",
+        params![epoch as i64, owner_id],
+    )
+    .unwrap();
+    drop(f.a);
+    // This component fixture retains synthetic causal prefix data. The owner
+    // lock is real; full prefix verification is exercised by integration gates.
+    let owner = UpdateAuthority {
+        lock: owner_lock(&directory).unwrap(),
+        directory: directory.clone(),
+        installation_id,
+        scope_sha256,
+        epoch,
+        owner_id,
+    };
+    let journal = UpdateJournal {
+        connection: f.c,
+        directory,
+        database_pin: None,
+    };
+    (f._directory, journal, owner, spec, fresh)
+}
+fn admitted_at() -> Result<u64> {
+    Ok(now_ms()? + 1000)
+}
+#[test]
+fn bridge_admission_atomically_binds_root_and_original_session_without_a_handoff_grant() {
+    let (_root, mut j, a, spec, fresh) = bridge_fixture();
+    let crate::journal::BridgeAdmissionOutcome::Committed(commit) = j
+        .accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, admitted_at)
+        .unwrap()
+    else {
+        panic!("New original SQL commit required")
+    };
+    let saved = commit.record().clone();
+    assert_eq!(saved.owner_epoch, a.epoch());
+    assert_eq!(saved.spec, spec);
+    assert_eq!(j.get(&saved.update.update_id).unwrap(), saved.update);
+    let crate::journal::BridgeAdmissionOutcome::Existing(old) = j
+        .accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, admitted_at)
+        .unwrap()
+    else {
+        panic!("Historical rows must not mint a new commit fact")
+    };
+    assert_eq!(*old, saved);
+    let command = UpdateCommand {
+        idempotency_key: "no-legacy-effects".into(),
+        expected_revision: 0,
+        event: winbridge_protocol::update::UpdateEvent::Fail,
+        reason: "No original Handoff".into(),
+    };
+    assert_eq!(
+        j.advance(&a, &saved.update.update_id, &command)
+            .err()
+            .unwrap()
+            .code,
+        JournalErrorCode::InstallationBusy
+    );
+    let mut changed = spec.clone();
+    changed.request.idempotency_key.push('x');
+    assert_eq!(
+        j.accept_bridge_fixture(&a, &changed, &changed.request.expected, &fresh, admitted_at)
+            .err()
+            .unwrap()
+            .code,
+        JournalErrorCode::KeyConflict
+    );
+    assert!(j
+        .connection
+        .execute("DELETE FROM bridge_admissions", [])
+        .is_err());
+    assert!(j
+        .connection
+        .execute("UPDATE bridge_admissions SET record_sha256='changed'", [])
+        .is_err());
+    assert_eq!(j.get(&saved.update.update_id).unwrap(), saved.update);
+}
+#[test]
+fn bridge_admission_failures_roll_back_both_root_and_session_and_keep_the_owner() {
+    for mode in ["ignore", "deferred"] {
+        let (root, mut j, a, spec, fresh) = bridge_fixture();
+        let before: (i64, i64) = j
+            .connection
+            .query_row(
+                "SELECT (SELECT count(*) FROM updates),(SELECT count(*) FROM transitions)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        if mode == "ignore" {
+            j.connection.execute_batch("CREATE TRIGGER ignore_bridge BEFORE INSERT ON bridge_admissions BEGIN SELECT RAISE(IGNORE);END;").unwrap();
+        } else {
+            j.connection.execute_batch("CREATE TABLE bridge_commit_fault(id TEXT REFERENCES updates(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER deferred_bridge AFTER INSERT ON bridge_admissions BEGIN INSERT INTO bridge_commit_fault VALUES('missing-root');END;").unwrap();
+        }
+        assert!(
+            j.accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, admitted_at)
+                .is_err(),
+            "{mode}"
+        );
+        assert!(j.connection.is_autocommit());
+        let after: (i64, i64) = j
+            .connection
+            .query_row(
+                "SELECT (SELECT count(*) FROM updates),(SELECT count(*) FROM transitions)",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .unwrap();
+        assert_eq!(before, after);
+        let count: i64 = j
+            .connection
+            .query_row("SELECT count(*) FROM bridge_admissions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+    }
+}
+#[test]
+fn bridge_admission_rejects_wrong_original_bindings_and_expiry_before_root_effects() {
+    let (_root, mut j, a, spec, fresh) = bridge_fixture();
+    for fault in 0..11 {
+        let mut bad = spec.clone();
+        let mut process = fresh.clone();
+        match fault {
+            0 => bad.worker.config_sha256 = "1".repeat(64),
+            1 => bad.keeper.selection_sha256 = Some("2".repeat(64)),
+            2 => bad.request.expected.baseline_manifest_sha256 = "3".repeat(64),
+            3 => bad.worker.generation = Uuid::new_v4().to_string(),
+            4 => bad.envelope_sha256 = "broken".into(),
+            5 => bad.launch_id = bad.session_id.clone(),
+            6 => bad.worker.build.source_dirty = true,
+            7 => bad.request.source.archive_name = "../foreign.zip".into(),
+            8 => process = bad.worker.process.clone(),
+            9 => process.host_id = "4".repeat(64),
+            _ => bad.startup_deadline_at_ms = bad.prepared_at_ms + 20_001,
+        }
+        assert!(
+            j.accept_bridge_fixture(&a, &bad, &bad.request.expected, &process, admitted_at)
+                .is_err(),
+            "fault {fault}"
+        );
+        let count: i64 = j
+            .connection
+            .query_row("SELECT count(*) FROM bridge_admissions", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(count, 0);
+    }
+    assert!(j
+        .accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, || Ok(
+            spec.startup_deadline_at_ms
+        ))
+        .is_err());
+    assert!(matches!(
+        j.accept_bridge_fixture(&a, &spec, &spec.request.expected, &fresh, admitted_at)
+            .unwrap(),
+        crate::journal::BridgeAdmissionOutcome::Committed(_)
+    ));
 }

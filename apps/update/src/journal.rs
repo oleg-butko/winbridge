@@ -33,11 +33,17 @@ mod activation_local;
 mod activation_service;
 mod activation_writer;
 mod bootstrap;
+mod bridge_admission;
+pub use bridge_admission::{
+    BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
+};
+mod migrating_owner;
 pub use bootstrap::BootstrapReservation;
 #[cfg(windows)]
 pub(crate) use bootstrap::BootstrapSpawnedCommit;
 #[cfg(any(windows, test))]
 pub use bootstrap::{BootstrapReservationAdmission, BootstrapReservationCommit};
+pub use migrating_owner::{MigratingOwnerFailure, MigrationOwnership};
 mod build;
 mod build_report;
 mod candidate;
@@ -62,7 +68,7 @@ mod shutdown;
 mod source;
 mod state_backup;
 mod supervisor;
-pub const UPDATE_SCHEMA_VERSION: u32 = 25;
+pub const UPDATE_SCHEMA_VERSION: u32 = 26;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Driver {
     Lifecycle,
@@ -230,6 +236,7 @@ impl UpdateAuthority {
 pub struct UpdateJournal {
     connection: Connection,
     directory: PathBuf,
+    database_pin: Option<File>,
 }
 
 fn schema(connection: &Connection) -> Result<u32> {
@@ -447,6 +454,15 @@ fn owner_lock(directory: &Path) -> Result<File> {
 impl UpdateJournal {
     /// Initializes only a blank, local, updater-owned DB, never an existing unknown DB.
     pub fn open(directory: &Path, scope_sha256: &str) -> Result<Self> {
+        Self::open_under_lock(directory, scope_sha256, None, &mut None, None)
+    }
+    fn open_under_lock(
+        directory: &Path,
+        scope_sha256: &str,
+        original_lock: Option<&File>,
+        migration_backup: &mut Option<PathBuf>,
+        expected_installation: Option<&str>,
+    ) -> Result<Self> {
         if !valid_hash(scope_sha256, &[64]) {
             return Err(fail(
                 JournalErrorCode::InvalidRequest,
@@ -455,30 +471,54 @@ impl UpdateJournal {
         }
         safe(directory)?;
         winbridge_platform::require_local_disk(directory).map_err(storage)?;
-        fs::create_dir_all(directory).map_err(storage)?;
+        if original_lock.is_none() {
+            fs::create_dir_all(directory).map_err(storage)?;
+        }
         check_files(directory)?;
         let directory = directory.canonicalize().map_err(storage)?;
         let path = directory.join("updates.sqlite");
-        match OpenOptions::new().write(true).create_new(true).open(&path) {
-            Ok(file) => file.sync_all().map_err(storage)?,
-            Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
-            Err(e) => return Err(storage(e)),
+        if original_lock.is_none() {
+            match OpenOptions::new().write(true).create_new(true).open(&path) {
+                Ok(file) => file.sync_all().map_err(storage)?,
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => {}
+                Err(e) => return Err(storage(e)),
+            }
         }
         // Refuse newer/foreign databases before WAL/synchronous/migration writes.
         let inspector = connection(&path, true)?;
         let initial_schema = schema(&inspector)?;
+        if original_lock.is_some() {
+            if initial_schema == 0 {
+                return Err(fail(
+                    JournalErrorCode::UnsupportedSchema,
+                    "Existing admission DB cannot be blank",
+                ));
+            }
+            let seen = info(&inspector)?;
+            if seen.scope_sha256 != scope_sha256
+                || expected_installation.is_some_and(|id| id != seen.installation_id)
+            {
+                return Err(fail(
+                    JournalErrorCode::ScopeMismatch,
+                    "Existing admission journal installation changed",
+                ));
+            }
+        }
         drop(inspector);
-        let migration_lock = if (1..UPDATE_SCHEMA_VERSION).contains(&initial_schema) {
-            Some(owner_lock(&directory)?)
-        } else {
-            None
-        };
+        let migration_lock =
+            if original_lock.is_none() && (1..UPDATE_SCHEMA_VERSION).contains(&initial_schema) {
+                Some(owner_lock(&directory)?)
+            } else {
+                None
+            };
         let mut connection = connection(&path, false)?;
         if (1..UPDATE_SCHEMA_VERSION).contains(&initial_schema)
             && schema(&connection)? == initial_schema
         {
             let before = info(&connection)?;
-            if before.scope_sha256 != scope_sha256 {
+            if before.scope_sha256 != scope_sha256
+                || expected_installation.is_some_and(|id| id != before.installation_id)
+            {
                 return Err(fail(
                     JournalErrorCode::ScopeMismatch,
                     "Migration belongs to another installation",
@@ -490,6 +530,7 @@ impl UpdateJournal {
                 now_ms()?,
                 Uuid::new_v4()
             ));
+            *migration_backup = Some(backup.clone());
             connection
                 .execute("VACUUM INTO ?1", [backup.to_string_lossy().as_ref()])
                 .map_err(storage)?;
@@ -554,14 +595,23 @@ impl UpdateJournal {
             activation_finalization::migrate(&tx)?;
             keeper::migrate(&tx)?;
             bootstrap::migrate(&tx)?;
+            bridge_admission::migrate(&tx)?;
         } else if (1..UPDATE_SCHEMA_VERSION).contains(&schema(&tx)?) {
-            if migration_lock.is_none() {
+            if migration_lock.is_none() && original_lock.is_none() {
                 return Err(fail(
                     JournalErrorCode::OwnerBusy,
                     "Journal initialized concurrently; reopen before migration",
                 ));
             }
             let previous = info(&tx)?;
+            if previous.scope_sha256 != scope_sha256
+                || expected_installation.is_some_and(|id| id != previous.installation_id)
+            {
+                return Err(fail(
+                    JournalErrorCode::ScopeMismatch,
+                    "Original migration installation changed before transaction",
+                ));
+            }
             let epoch = previous
                 .owner_epoch
                 .checked_add(1)
@@ -646,6 +696,9 @@ impl UpdateJournal {
             if schema(&tx)? == 24 {
                 bootstrap::migrate(&tx)?;
             }
+            if schema(&tx)? == 25 {
+                bridge_admission::migrate(&tx)?;
+            }
             if info(&tx)?.owner_epoch != epoch {
                 return Err(fail(
                     JournalErrorCode::Corrupt,
@@ -666,6 +719,7 @@ impl UpdateJournal {
         Ok(Self {
             connection,
             directory,
+            database_pin: None,
         })
     }
 
@@ -763,6 +817,19 @@ impl UpdateJournal {
                 "Authority belongs to another journal directory",
             ));
         }
+        if let Some(pin) = &self.database_pin {
+            if winbridge_platform::file_identity(pin).map_err(storage)?
+                != winbridge_platform::file_identity(
+                    &File::open(self.directory.join("updates.sqlite")).map_err(storage)?,
+                )
+                .map_err(storage)?
+            {
+                return Err(fail(
+                    JournalErrorCode::StaleOwner,
+                    "Original admission database was replaced",
+                ));
+            }
+        }
         let path = self.directory.join("owner.lock");
         safe(&path)?;
         let current = File::open(path).map_err(storage)?;
@@ -784,10 +851,35 @@ impl UpdateJournal {
     fn acquire_owner_for_scope(&mut self, expected_scope: Option<&str>) -> Result<UpdateAuthority> {
         check_files(&self.directory)?;
         let lock = owner_lock(&self.directory)?;
+        let (installation_id, scope_sha256, epoch, owner_id) =
+            self.claim_owner_under_lock(&lock, expected_scope, None)?;
+        Ok(UpdateAuthority {
+            lock,
+            directory: self.directory.clone(),
+            installation_id,
+            scope_sha256,
+            epoch,
+            owner_id,
+        })
+    }
+    fn claim_owner_under_lock(
+        &mut self,
+        lock: &File,
+        expected_scope: Option<&str>,
+        expected_installation: Option<&str>,
+    ) -> Result<(String, String, u64, String)> {
+        migrating_owner::require_lock(&self.directory, lock)?;
+        migrating_owner::require_database(&self.directory, self.database_pin.as_ref())?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
+        if schema(&tx)? != UPDATE_SCHEMA_VERSION {
+            return Err(fail(
+                JournalErrorCode::UnsupportedSchema,
+                "Owner claim requires the current updater schema",
+            ));
+        }
         if expected_scope.is_some() {
             if schema(&tx)? != UPDATE_SCHEMA_VERSION {
                 return Err(fail(
@@ -806,7 +898,9 @@ impl UpdateJournal {
             }
         }
         let info = info(&tx)?;
-        if expected_scope.is_some_and(|scope| scope != info.scope_sha256) {
+        if expected_scope.is_some_and(|scope| scope != info.scope_sha256)
+            || expected_installation.is_some_and(|id| id != info.installation_id)
+        {
             return Err(fail(
                 JournalErrorCode::ScopeMismatch,
                 "Journal belongs to different installation paths; preserve it",
@@ -824,17 +918,30 @@ impl UpdateJournal {
                 params![epoch as i64, owner_id],
             )
             .map_err(storage)?)?;
-        let authority = UpdateAuthority {
-            lock,
-            directory: self.directory.clone(),
-            installation_id: info.installation_id,
-            scope_sha256: info.scope_sha256,
-            epoch,
-            owner_id,
-        };
-        check_authority(&tx, &authority)?;
+        let current: (String, String, i64, String) = tx
+            .query_row(
+                "SELECT installation,scope,epoch,owner FROM installation WHERE singleton=1",
+                [],
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?)),
+            )
+            .map_err(storage)?;
+        if current
+            != (
+                info.installation_id.clone(),
+                info.scope_sha256.clone(),
+                epoch as i64,
+                owner_id.clone(),
+            )
+        {
+            return Err(fail(
+                JournalErrorCode::StaleOwner,
+                "Owner claim readback mismatch",
+            ));
+        }
+        migrating_owner::require_lock(&self.directory, lock)?;
+        migrating_owner::require_database(&self.directory, self.database_pin.as_ref())?;
         tx.commit().map_err(storage)?;
-        Ok(authority)
+        Ok((info.installation_id, info.scope_sha256, epoch, owner_id))
     }
 
     /// Duplicate lookup is before current preconditions/admission, but after fencing.
@@ -846,106 +953,13 @@ impl UpdateJournal {
         observed: &UpdateInstallationPin,
     ) -> Result<UpdateRecord> {
         self.check_directory(authority)?;
-        let payload = encode(request)?;
-        if payload.len() > MAX_RECORD_BYTES / 2 {
-            return Err(fail(
-                JournalErrorCode::InvalidRequest,
-                "Oversized update request",
-            ));
-        }
-        validate_update_key(&request.idempotency_key)
-            .map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        check_authority(&tx, authority)?;
-        let duplicate: Option<(String, String)> = tx
-            .query_row(
-                "SELECT id,payload FROM updates WHERE key=?1",
-                [&request.idempotency_key],
-                |r| Ok((r.get(0)?, r.get(1)?)),
-            )
-            .optional()
-            .map_err(storage)?;
-        if let Some((id, previous)) = duplicate {
-            if payload != previous {
-                return Err(fail(
-                    JournalErrorCode::KeyConflict,
-                    "Update key was already used with a different payload",
-                ));
-            }
-            return record(&tx, &id);
-        }
-        if supervisor::active(&tx)? {
-            return Err(fail(JournalErrorCode::InstallationBusy,"A supervisor launch still owns this installation; inspect it, never spawn a duplicate"));
-        }
-        validate_update_request(request).map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
-        let installed = info(&tx)?;
-        if request.expected.installation_id != installed.installation_id
-            || request.expected.scope_sha256 != installed.scope_sha256
-        {
-            return Err(fail(
-                JournalErrorCode::ScopeMismatch,
-                "Request is for a different installation",
-            ));
-        }
-        if &request.expected != observed {
-            return Err(fail(
-                JournalErrorCode::PreconditionsChanged,
-                "Worker build/config/source baseline changed; inspect before making a new request",
-            ));
-        }
-        if installed.active_update_id.is_some() {
-            return Err(fail(
-                JournalErrorCode::InstallationBusy,
-                "Another update or manual recovery blocks this installation",
-            ));
-        }
-        let now = now_ms()?;
-        let record = UpdateRecord {
-            update_id: Uuid::new_v4().to_string(),
-            revision: 0,
-            phase: UpdatePhase::Requested,
-            request: request.clone(),
-            accepted_at_ms: now,
-            updated_at_ms: now,
-            reason: None,
-        };
-        let json = encode(&record)?;
-        one(tx
-            .execute(
-                "INSERT INTO updates VALUES(?1,?2,?3,?4,?5,0,1,?6)",
-                params![
-                    record.update_id,
-                    request.idempotency_key,
-                    payload,
-                    crate::sha256(payload.as_bytes()),
-                    encode(&record.phase)?,
-                    json
-                ],
-            )
-            .map_err(storage)?)?;
-        let transition = UpdateTransition {
-            sequence: 0,
-            update_id: record.update_id.clone(),
-            revision: 0,
-            previous_phase: None,
-            phase: record.phase,
-            occurred_at_ms: now,
-            owner_epoch: authority.epoch,
-            owner_id: authority.owner_id.clone(),
-            command: None,
-        };
-        append_transition(&tx, &transition, None, &json)?;
-        if crate::journal::record(&tx, &record.update_id)? != record {
-            return Err(fail(
-                JournalErrorCode::Corrupt,
-                "Accepted update readback mismatch",
-            ));
-        }
-        tx.commit().map_err(storage)?; // ACK is only allowed after this commit.
-        Ok(record)
+        let value = accept_record(&tx, authority, request, observed)?;
+        tx.commit().map_err(storage)?;
+        Ok(value)
     }
 
     /// Idempotent receipt returns its original snapshot, even after subsequent transitions.
@@ -1042,6 +1056,12 @@ impl UpdateJournal {
             return Err(fail(
                 JournalErrorCode::InvalidRequest,
                 "Lifecycle reason must contain 1–4096 bytes of readable text",
+            ));
+        }
+        if bridge_admission::pending(&tx, id)? {
+            return Err(fail(
+                JournalErrorCode::InstallationBusy,
+                "Fresh bridge admission awaits original Ready/Handoff; no legacy effect driver",
             ));
         }
         supervisor::require_driver(&tx, authority, id, command.event)?;
@@ -1213,6 +1233,121 @@ impl UpdateJournal {
         tx.commit().map_err(storage)?;
         Ok(values)
     }
+}
+
+fn accept_record(
+    c: &Connection,
+    authority: &UpdateAuthority,
+    request: &UpdateRequest,
+    observed: &UpdateInstallationPin,
+) -> Result<UpdateRecord> {
+    accept_record_using(c, authority, request, observed, info)
+}
+fn accept_record_using(
+    c: &Connection,
+    authority: &UpdateAuthority,
+    request: &UpdateRequest,
+    observed: &UpdateInstallationPin,
+    installed: impl FnOnce(&Connection) -> Result<UpdateJournalInfo>,
+) -> Result<UpdateRecord> {
+    let payload = encode(request)?;
+    if payload.len() > MAX_RECORD_BYTES / 2 {
+        return Err(fail(
+            JournalErrorCode::InvalidRequest,
+            "Oversized update request",
+        ));
+    }
+    validate_update_key(&request.idempotency_key)
+        .map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
+    check_authority(c, authority)?;
+    let duplicate: Option<(String, String)> = c
+        .query_row(
+            "SELECT id,payload FROM updates WHERE key=?1",
+            [&request.idempotency_key],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .optional()
+        .map_err(storage)?;
+    if let Some((id, previous)) = duplicate {
+        if payload != previous {
+            return Err(fail(
+                JournalErrorCode::KeyConflict,
+                "Update key was already used with a different payload",
+            ));
+        }
+        return record(c, &id);
+    }
+    if supervisor::active(c)? {
+        return Err(fail(
+            JournalErrorCode::InstallationBusy,
+            "A supervisor launch still owns this installation; inspect it, never spawn a duplicate",
+        ));
+    }
+    validate_update_request(request).map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
+    let installed = installed(c)?;
+    if request.expected.installation_id != installed.installation_id
+        || request.expected.scope_sha256 != installed.scope_sha256
+    {
+        return Err(fail(
+            JournalErrorCode::ScopeMismatch,
+            "Request is for a different installation",
+        ));
+    }
+    if &request.expected != observed {
+        return Err(fail(
+            JournalErrorCode::PreconditionsChanged,
+            "Worker build/config/source baseline changed; inspect before making a new request",
+        ));
+    }
+    if installed.active_update_id.is_some() {
+        return Err(fail(
+            JournalErrorCode::InstallationBusy,
+            "Another update or manual recovery blocks this installation",
+        ));
+    }
+    let now = now_ms()?;
+    let record = UpdateRecord {
+        update_id: Uuid::new_v4().to_string(),
+        revision: 0,
+        phase: UpdatePhase::Requested,
+        request: request.clone(),
+        accepted_at_ms: now,
+        updated_at_ms: now,
+        reason: None,
+    };
+    let json = encode(&record)?;
+    one(c
+        .execute(
+            "INSERT INTO updates VALUES(?1,?2,?3,?4,?5,0,1,?6)",
+            params![
+                record.update_id,
+                request.idempotency_key,
+                payload,
+                crate::sha256(payload.as_bytes()),
+                encode(&record.phase)?,
+                json
+            ],
+        )
+        .map_err(storage)?)?;
+    let transition = UpdateTransition {
+        sequence: 0,
+        update_id: record.update_id.clone(),
+        revision: 0,
+        previous_phase: None,
+        phase: record.phase,
+        occurred_at_ms: now,
+        owner_epoch: authority.epoch,
+        owner_id: authority.owner_id.clone(),
+        command: None,
+    };
+    append_transition(c, &transition, None, &json)?;
+    if crate::journal::record(c, &record.update_id)? != record {
+        return Err(fail(
+            JournalErrorCode::Corrupt,
+            "Accepted update readback mismatch",
+        ));
+    }
+    Ok(record)
 }
 
 fn append_transition(

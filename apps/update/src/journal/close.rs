@@ -61,6 +61,7 @@ impl UpdateJournal {
         let Self {
             connection,
             directory,
+            database_pin,
         } = self;
         connection
             .close()
@@ -68,6 +69,7 @@ impl UpdateJournal {
                 journal: Box::new(Self {
                     connection,
                     directory,
+                    database_pin,
                 }),
                 error: storage(error),
             })

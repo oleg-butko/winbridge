@@ -1,0 +1,387 @@
+//! Real migration/lock/history with synthetic worker metadata, not a live bridge.
+use super::*;
+use winbridge_protocol::update::{UpdateEvent, UpdateSourcePin};
+
+fn setup(version: u32) -> (tempfile::TempDir, UpdateInstallationPin, UpdateRecord) {
+    setup_with_scope(version, &"a".repeat(64))
+}
+
+fn setup_with_scope(
+    version: u32,
+    scope: &str,
+) -> (tempfile::TempDir, UpdateInstallationPin, UpdateRecord) {
+    let root = tempfile::tempdir().unwrap();
+    let mut j = UpdateJournal::open(root.path(), scope).unwrap();
+    let a = j.acquire_owner().unwrap();
+    let info = j.info().unwrap();
+    let expected = UpdateInstallationPin {
+        installation_id: info.installation_id,
+        scope_sha256: info.scope_sha256,
+        worker_build_id: "model-worker".into(),
+        worker_config_sha256: "b".repeat(64),
+        baseline_manifest_sha256: "c".repeat(64),
+    };
+    let request = UpdateRequest {
+        contract_version: 1,
+        idempotency_key: "retained-history".into(),
+        expected: expected.clone(),
+        source: UpdateSourcePin {
+            archive_name: "source.zip".into(),
+            archive_sha256: "d".repeat(64),
+            manifest_sha256: "e".repeat(64),
+            source_commit: "f".repeat(40),
+        },
+    };
+    let update = j.accept(&a, &request, &expected).unwrap();
+    let saved = j
+        .advance(
+            &a,
+            &update.update_id,
+            &UpdateCommand {
+                idempotency_key: "known failure".into(),
+                expected_revision: 0,
+                event: UpdateEvent::Fail,
+                reason: "Metadata-only fixture finished".into(),
+            },
+        )
+        .unwrap();
+    drop(j);
+    drop(a);
+    if version == 25 {
+        let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+        c.execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
+            .unwrap();
+    }
+    (root, expected, saved)
+}
+
+#[test]
+fn migration_and_acquisition_keep_one_os_lease_and_exact_retained_history() {
+    let (root, expected, saved) = setup(25);
+    let before = UpdateJournal::inspect(root.path()).unwrap();
+    let mut checkpoints = Vec::new();
+    let (mut j, a, report) =
+        UpdateJournal::open_existing_for_admission_checked(root.path(), &expected, 25, |stage| {
+            assert_eq!(
+                owner_lock(root.path()).err().unwrap().code,
+                JournalErrorCode::OwnerBusy
+            );
+            checkpoints.push(stage);
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(
+        checkpoints,
+        vec!["before_migration", "after_migration", "owner_claimed"]
+    );
+    assert_eq!((report.from_schema, report.to_schema), (25, 26));
+    assert_eq!(report.previous_owner_epoch, before.owner_epoch);
+    assert_eq!(report.owner_epoch, before.owner_epoch + 2);
+    assert_eq!(j.get(&saved.update_id).unwrap(), saved);
+    let backup = connection(report.backup_path.as_ref().unwrap(), true).unwrap();
+    assert_eq!(info(&backup).unwrap(), before);
+    assert_eq!(record(&backup, &saved.update_id).unwrap(), saved);
+    assert_eq!(
+        owner_lock(root.path()).err().unwrap().code,
+        JournalErrorCode::OwnerBusy
+    );
+    j.close_owned(&a).unwrap();
+    assert!(owner_lock(root.path()).is_err());
+    drop(a);
+    assert!(owner_lock(root.path()).is_ok());
+}
+
+#[test]
+fn current_schema_has_no_backup_or_migration_epoch_and_refuses_scope_schema_changes() {
+    let (root, expected, _) = setup(26);
+    let before = UpdateJournal::inspect(root.path()).unwrap();
+    for (expected, version) in [
+        (
+            UpdateInstallationPin {
+                scope_sha256: "f".repeat(64),
+                ..expected.clone()
+            },
+            26,
+        ),
+        (expected.clone(), 25),
+    ] {
+        let e = UpdateJournal::open_existing_for_admission(root.path(), &expected, version)
+            .err()
+            .unwrap();
+        assert!(!e.lease_retained());
+        assert_eq!(UpdateJournal::inspect(root.path()).unwrap(), before);
+    }
+    let (_, a, report) =
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+    assert!(report.backup_path.is_none());
+    assert_eq!(a.epoch(), before.owner_epoch + 1);
+}
+
+#[test]
+fn post_migration_and_owner_uncertainty_retain_the_original_barrier() {
+    for failure_stage in ["after_migration", "owner_claimed"] {
+        let (root, expected, saved) = setup(25);
+        let failure = UpdateJournal::open_existing_for_admission_checked(
+            root.path(),
+            &expected,
+            25,
+            |stage| {
+                if stage == failure_stage {
+                    Err(storage("Injected uncertainty; observe original attempt"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(failure.lease_retained());
+        assert!(failure.possible_backup().is_some());
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        let current = UpdateJournal::read_snapshot(root.path(), Some(&saved.update_id)).unwrap();
+        assert_eq!(current.1, Some(saved));
+        assert_eq!(current.0.schema_version, 26);
+        drop(failure);
+        assert!(owner_lock(root.path()).is_ok());
+    }
+}
+
+#[test]
+fn original_installation_is_rechecked_before_migration_and_before_owner_claim() {
+    for (version, stage) in [(25, "before_migration"), (26, "after_migration")] {
+        let (root, expected, _) = setup(version);
+        let before = UpdateJournal::inspect(root.path()).unwrap();
+        let failure = UpdateJournal::open_existing_for_admission_checked(
+            root.path(),
+            &expected,
+            version,
+            |here| {
+                if here == stage {
+                    let c = connection(&root.path().join("updates.sqlite"), false)?;
+                    c.execute(
+                        "UPDATE installation SET installation=?1",
+                        [Uuid::new_v4().to_string()],
+                    )
+                    .map_err(storage)?;
+                }
+                Ok(())
+            },
+        )
+        .err()
+        .unwrap();
+        assert_eq!(failure.error().code, JournalErrorCode::ScopeMismatch);
+        assert!(failure.lease_retained());
+        assert!(failure.possible_backup().is_none());
+        let after = UpdateJournal::inspect(root.path()).unwrap();
+        assert_eq!(after.owner_epoch, before.owner_epoch);
+        assert_eq!(after.schema_version, version);
+        assert!(owner_lock(root.path()).is_err());
+    }
+}
+
+#[cfg(unix)]
+#[test]
+fn replaced_database_cannot_receive_owner_ack_after_migration() {
+    let (root, expected, _) = setup(25);
+    let failure =
+        UpdateJournal::open_existing_for_admission_checked(root.path(), &expected, 25, |stage| {
+            if stage == "after_migration" {
+                fs::rename(
+                    root.path().join("updates.sqlite"),
+                    root.path().join("original-retained.sqlite"),
+                )
+                .map_err(storage)?;
+                fs::write(root.path().join("updates.sqlite"), b"foreign replacement")
+                    .map_err(storage)?;
+            }
+            Ok(())
+        })
+        .err()
+        .unwrap();
+    assert_eq!(failure.error().code, JournalErrorCode::StaleOwner);
+    assert!(failure.lease_retained());
+    assert!(owner_lock(root.path()).is_err());
+}
+
+#[test]
+fn legacy_owner_claim_still_refuses_an_old_schema_without_epoch_mutation() {
+    let root = tempfile::tempdir().unwrap();
+    let mut j = UpdateJournal::open(root.path(), &"a".repeat(64)).unwrap();
+    let before = j.info().unwrap();
+    j.connection
+        .pragma_update(None, "user_version", 25)
+        .unwrap();
+    assert_eq!(
+        j.acquire_owner().err().unwrap().code,
+        JournalErrorCode::UnsupportedSchema
+    );
+    assert_eq!(
+        installation_info(&j.connection).unwrap().owner_epoch,
+        before.owner_epoch
+    );
+}
+
+#[test]
+fn blank_missing_future_and_live_owner_never_migrate_or_initialize() {
+    let (root, expected, _) = setup(25);
+    let before = UpdateJournal::inspect(root.path()).unwrap();
+    let lock = owner_lock(root.path()).unwrap();
+    let failure = UpdateJournal::open_existing_for_admission(root.path(), &expected, 25)
+        .err()
+        .unwrap();
+    assert_eq!(failure.error().code, JournalErrorCode::OwnerBusy);
+    assert!(!failure.lease_retained());
+    assert_eq!(UpdateJournal::inspect(root.path()).unwrap(), before);
+    drop(lock);
+    let missing = root.path().join("missing");
+    assert!(UpdateJournal::open_existing_for_admission(&missing, &expected, 25).is_err());
+    assert!(!missing.exists());
+    let empty = tempfile::tempdir().unwrap();
+    fs::write(empty.path().join("updates.sqlite"), b"").unwrap();
+    assert!(UpdateJournal::open_existing_for_admission(empty.path(), &expected, 25).is_err());
+    assert!(!empty.path().join("owner.lock").exists());
+    assert_eq!(
+        fs::metadata(empty.path().join("updates.sqlite"))
+            .unwrap()
+            .len(),
+        0
+    );
+    let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+    c.pragma_update(None, "user_version", 27).unwrap();
+    drop(c);
+    let bytes = fs::read(root.path().join("updates.sqlite")).unwrap();
+    assert!(UpdateJournal::open_existing_for_admission(root.path(), &expected, 25).is_err());
+    assert_eq!(fs::read(root.path().join("updates.sqlite")).unwrap(), bytes);
+}
+
+#[cfg(windows)]
+#[test]
+fn original_database_handle_denies_windows_replacement_until_owned_close() {
+    let (root, expected, saved) = setup(25);
+    let database = root.path().join("updates.sqlite");
+    let replacement = root.path().join("replacement.sqlite");
+    let (mut j, a, _) =
+        UpdateJournal::open_existing_for_admission_checked(root.path(), &expected, 25, |stage| {
+            assert!(fs::rename(&database, &replacement).is_err(), "{stage}");
+            assert!(fs::remove_file(&database).is_err(), "{stage}");
+            Ok(())
+        })
+        .unwrap();
+    assert_eq!(j.get(&saved.update_id).unwrap(), saved);
+    j.close_owned(&a).unwrap();
+    // The authority still owns owner.lock, but successful close releases DB pin.
+    fs::rename(&database, &replacement).unwrap();
+    assert!(owner_lock(root.path()).is_err());
+}
+
+fn old_command(binary: &Path) -> std::process::Command {
+    let command = std::process::Command::new(binary);
+    #[cfg(windows)]
+    {
+        use std::os::windows::process::CommandExt;
+        let mut command = command;
+        command.creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW);
+        command
+    }
+    #[cfg(not(windows))]
+    command
+}
+
+#[test]
+#[ignore = "Requires an explicitly retained actual SDK25 updater executable; readonly process probe only"]
+fn actual_sdk25_reader_refuses_the_migrated_schema_without_changing_it() {
+    let binary = PathBuf::from(
+        std::env::var_os("WINBRIDGE_SDK25_UPDATER").expect("Explicit actual old updater required"),
+    );
+    let binary = binary.canonicalize().unwrap();
+    let mut options = OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        options.share_mode(windows_sys::Win32::Storage::FileSystem::FILE_SHARE_READ);
+    }
+    let image_pin = options.open(&binary).unwrap();
+    winbridge_platform::require_single_link_handle(&image_pin).unwrap();
+    let image_sha = crate::sha256(&fs::read(&binary).unwrap());
+    let query_child = old_command(&binary)
+        .arg("--bootstrap-support")
+        .stdout(std::process::Stdio::piped())
+        .stderr(std::process::Stdio::piped())
+        .spawn()
+        .unwrap();
+    let query_pid = query_child.id();
+    let query = query_child.wait_with_output().unwrap();
+    assert!(query.status.success());
+    let support: serde_json::Value = serde_json::from_slice(&query.stdout).unwrap();
+    assert_eq!(support["updaterJournalSchema"], 25);
+    assert_eq!(support["process"]["processId"], query_pid);
+    let runtime = tempfile::tempdir().unwrap();
+    let source = tempfile::tempdir().unwrap();
+    let worker = runtime.path().join("worker.json");
+    fs::write(&worker, b"{}").unwrap();
+    let config = runtime.path().join("updater.json");
+    fs::write(&config,serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"sourceDirectory":source.path(),"runtimeDirectory":runtime.path(),"workerConfigPath":worker})).unwrap()).unwrap();
+    let scope = crate::installation_scope(&crate::load_config(&config).unwrap()).unwrap();
+    let (root, expected, saved) = setup_with_scope(25, &scope);
+    let state = runtime.path().join("update-state");
+    fs::rename(root.path(), &state).unwrap();
+    let old = old_command(&binary)
+        .arg("--config")
+        .arg(&config)
+        .args(["journal", "status"])
+        .output()
+        .unwrap();
+    assert!(
+        old.status.success(),
+        "{}",
+        String::from_utf8_lossy(&old.stderr)
+    );
+    let old: serde_json::Value = serde_json::from_slice(&old.stdout).unwrap();
+    assert_eq!(old["info"]["schemaVersion"], 25);
+    assert_eq!(old["readOnly"], true);
+    let (mut j, a, migration) =
+        UpdateJournal::open_existing_for_admission(state.as_path(), &expected, 25).unwrap();
+    let before = j.info().unwrap();
+    let data = fs::read(state.as_path().join("updates.sqlite")).unwrap();
+    let out = old_command(&binary)
+        .args(["--config"])
+        .arg(&config)
+        .args(["journal", "status"])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let reason = String::from_utf8(out.stderr).unwrap();
+    assert!(
+        reason.contains("schema 26") && reason.contains("Unsupported"),
+        "{reason}"
+    );
+    assert_eq!(j.info().unwrap(), before);
+    assert_eq!(j.get(&saved.update_id).unwrap(), saved);
+    assert_eq!(
+        fs::read(state.as_path().join("updates.sqlite")).unwrap(),
+        data
+    );
+    assert_eq!(crate::sha256(&fs::read(&binary).unwrap()), image_sha);
+    assert_eq!(
+        winbridge_platform::file_identity(&image_pin).unwrap(),
+        winbridge_platform::file_identity(&File::open(&binary).unwrap()).unwrap()
+    );
+    j.close_owned(&a).unwrap();
+    drop(a);
+    assert!(owner_lock(&state).is_ok());
+    println!(
+        "WinBridge SDK25 refusal trace {}",
+        serde_json::json!({
+            "schemaVersion":1,"imagePath":binary,"imageSha256":image_sha,"queryPid":query_pid,
+            "query":support,"oldStatus":old,"migration":migration,"current":before,
+            "refusalExitCode":out.status.code(),"refusal":reason,"refusalStdoutEmpty":true,
+            "retainedHistoryUnchanged":true,"databaseBytesUnchanged":true,"imageUnchanged":true,
+            "ownedCloseVerified":true,"ownerReleased":true,"mixedSdkWorkflowProved":false
+        })
+    );
+}
