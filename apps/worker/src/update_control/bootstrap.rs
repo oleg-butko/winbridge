@@ -1,6 +1,8 @@
 //! Resident original bootstrap driver. Public entry is trusted Rust only: a
 //! verified managed-build result, never a command-supplied path or argv.
 use super::*;
+#[cfg(any(windows, test))]
+pub(in crate::update_control) mod authorization_correlation;
 
 /// The slot survives cancelled futures and retained errors, until the original
 /// attempt is explicitly retired. It must never be minted from a saved launch.

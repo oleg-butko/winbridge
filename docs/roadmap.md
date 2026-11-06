@@ -1,5 +1,18 @@
 # Постепенная реализация и расширение
 
+**2026-11-06/.205: original-worker authorization source connected on genuine SDK25.**
+Same WorkerUpdateBridge owns a fixed session IPC listener before Start, avoiding
+Worker/Registration Arc cycles. Borrowed original child view + same actual Active/
+session checks precede one immutable nonce reservation/reply. Fresh opaque attempt
+retains original pins and same nonce across lost ACK/cancellation; no updater SQL.
+Bridge11/worker correlation1 and Linux/MSVC updater+worker Clippy passed. Strict
+reader fixtures/48 evidence mutations passed; full local1171/17 ignored/138
+groups/contracts/typecheck/UI passed. Native execution pending.
+Native client fixture uses real IPC/pins but synthetic authorization server;
+actual OriginalUpdaterSession server/production Start/mixed workflow still open.
+[Ownership/contract/tests/next](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
+Future bridge=None/public install off. Main SDK26 source is separate until merge.
+
 **2026-11-06/.205: original keeper creation observation source added (SDK25).**
 Separate KeeperCreation1 checks the actual retained Actor child/bridge slot and
 actual IPC peer before any updater SQL. Fresh opaque object retains actual process,

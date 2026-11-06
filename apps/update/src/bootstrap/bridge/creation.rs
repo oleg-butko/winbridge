@@ -71,6 +71,7 @@ mod native {
     }
     #[must_use = "Retain original live origin and file/process pins; serialized evidence cannot reconstruct them"]
     pub struct OriginalKeeperCreation {
+        runtime: PathBuf,
         envelope: UpdaterBridgeBootstrap,
         evidence: KeeperCreationEvidence,
         image: Pinned,
@@ -83,6 +84,27 @@ mod native {
         deadline: Instant,
     }
     impl OriginalKeeperCreation {
+        pub(in crate::bootstrap::bridge) fn worker_authorization_endpoint(&self) -> Result<String> {
+            ipc::endpoint(
+                &self.runtime.join("update-state"),
+                &self.envelope.session_id,
+            )
+            .map_err(|e| e.to_string())
+        }
+        pub(in crate::bootstrap::bridge) fn remaining_startup(&self) -> Result<Duration> {
+            self.require_current()?;
+            let wall = self
+                .envelope
+                .startup_deadline_at_ms
+                .checked_sub(clock()?)
+                .filter(|n| *n > 0)
+                .ok_or("Original startup expired")?;
+            let monotonic = self
+                .deadline
+                .checked_duration_since(Instant::now())
+                .ok_or("Original monotonic startup expired")?;
+            Ok(Duration::from_millis(wall).min(monotonic))
+        }
         /// Observation only; this reference is not an admission/Handoff permit.
         pub fn evidence(&self) -> &KeeperCreationEvidence {
             &self.evidence
@@ -211,6 +233,7 @@ mod native {
             .map_err(|e| e.to_string())?;
         let evidence = accept(&q, r, e, &actual)?;
         let value = OriginalKeeperCreation {
+            runtime,
             envelope: e.clone(),
             evidence,
             image,

@@ -77,3 +77,8 @@ fn resident_bootstrap_async_operations_are_send() {
     }
     let _: fn(&mut crate::WorkerBootstrap) = check;
 }
+
+#[test]
+fn lost_authorization_ack_keeps_original_nonce_peer_owner_and_input() {
+    crate::update_control::bootstrap::authorization_correlation::tests::check_correlation_reservation();
+}

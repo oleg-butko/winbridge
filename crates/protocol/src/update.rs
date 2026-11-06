@@ -1184,6 +1184,8 @@ mod keeper_bridge_launch;
 pub use keeper_bridge_launch::*;
 mod keeper_creation;
 pub use keeper_creation::*;
+mod worker_bridge_authorization;
+pub use worker_bridge_authorization::*;
 mod updater_bridge_bootstrap;
 pub use updater_bridge_bootstrap::*;
 mod keeper_discovery;

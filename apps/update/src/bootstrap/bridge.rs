@@ -194,6 +194,7 @@ pub struct PreparedBridgeFiles {
     token: String,
     bind_attempted: bool,
     envelope: Option<Pinned>,
+    input: Option<UpdaterBridgeBootstrap>,
     ticket: Option<KeeperBridgeLaunchTicket>,
 }
 impl PreparedBridgeFiles {
@@ -307,6 +308,7 @@ impl PreparedBridgeFiles {
             ),
             bind_attempted: false,
             envelope: None,
+            input: None,
             ticket: None,
         };
         value.require_current()?;
@@ -380,6 +382,7 @@ impl PreparedBridgeFiles {
             startup_deadline_at_ms: deadline,
         };
         validate_bridge_bootstrap(&e)?;
+        self.input = Some(e.clone());
         let bytes = serde_json::to_vec(&e).map_err(|e| e.to_string())?;
         let path = self.helper.join("bootstrap.json");
         winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
@@ -426,12 +429,16 @@ impl PreparedBridgeFiles {
 }
 
 mod creation;
+mod worker_authorization;
+pub use worker_authorization::validate_worker_bridge_authorization;
+#[cfg(windows)]
+pub use worker_authorization::OriginalWorkerAuthorizationAttempt;
 mod exchange;
 #[cfg(windows)]
 pub use self::creation::{attest_current_bridge_creation, OriginalKeeperCreation};
 #[cfg(windows)]
 mod launch;
 #[cfg(windows)]
-pub use self::launch::{BridgeLaunchAttempt, BridgeLaunchFailure};
+pub use self::launch::{BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure};
 #[cfg(test)]
 mod tests;

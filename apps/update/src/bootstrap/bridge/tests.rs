@@ -524,3 +524,134 @@ fn forward_windows_input_image_config_pins_deny_write_delete_and_allow_output_wr
     p.require_current().unwrap();
     f.unchanged();
 }
+
+fn authorization_data(
+    f: &Fixture,
+) -> (
+    UpdaterBridgeBootstrap,
+    KeeperCreationEvidence,
+    WorkerBridgeAuthorizationRequest,
+) {
+    let mut files = f.prepare();
+    let ticket = files
+        .write_bootstrap(&f.keeper, None, 1000, || Ok(()))
+        .unwrap();
+    let input = files.input.as_ref().unwrap().clone();
+    let creation = KeeperCreationEvidence {
+        session_id: input.session_id.clone(),
+        launch_id: input.launch_id.clone(),
+        ticket_sha256: crate::supervisor::keeper_launch::bridge_ticket_sha(&ticket).unwrap(),
+        envelope_sha256: ticket.envelope.sha256,
+        process: SupervisorProcess {
+            process_id: f.worker.process.process_id + 50_001,
+            birth: "123456".into(),
+            host_id: f.worker.process.host_id.clone(),
+            session_id: f.worker.process.session_id,
+        },
+        expires_at_ms: input.startup_deadline_at_ms,
+        image: input.image.clone(),
+        config: input.updater_config.clone(),
+        excluded_job: input.excluded_job.clone(),
+        predecessor: input.predecessor.clone(),
+    };
+    let q = WorkerBridgeAuthorizationRequest {
+        worker_bridge_authorization_version: 1,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        binding: input.worker.clone(),
+        creation: creation.clone(),
+        token_sha256: input.token_sha256.clone(),
+    };
+    (input, creation, q)
+}
+#[test]
+fn worker_authorization_binds_original_input_peer_token_and_unrenewed_deadline_without_sql() {
+    let f = Fixture::new();
+    let (e, c, q) = authorization_data(&f);
+    let original =
+        validate_worker_bridge_authorization(&e, &c, &q, c.process.process_id, 1000).unwrap();
+    assert_eq!(original.keeper_owner_id, e.keeper_owner_id);
+    assert_eq!(original.keeper_owner_epoch, e.keeper_owner_epoch);
+    assert_eq!(original.original_journal_schema, e.original_journal_schema);
+    for fault in 0..12 {
+        let mut changed = q.clone();
+        let mut peer = c.process.process_id;
+        let mut at = 1000;
+        match fault {
+            0 => changed.worker_bridge_authorization_version = 2,
+            1 => changed.request_id = "bad".into(),
+            2 => changed.binding.generation = uuid::Uuid::new_v4().to_string(),
+            3 => changed.creation.process.birth = "999".into(),
+            4 => changed.creation.ticket_sha256 = "f".repeat(64),
+            5 => changed.creation.envelope_sha256 = "f".repeat(64),
+            6 => changed.token_sha256 = "0".repeat(64),
+            7 => peer = e.worker.process.process_id,
+            8 => peer = e.keeper.coordinator.process_id,
+            9 => at = e.prepared_at_ms - 1,
+            10 => at = e.startup_deadline_at_ms,
+            _ => changed.creation.expires_at_ms += 1,
+        }
+        assert!(
+            validate_worker_bridge_authorization(&e, &c, &changed, peer, at).is_err(),
+            "{fault}"
+        );
+    }
+    f.unchanged();
+}
+#[test]
+fn worker_authorization_response_cannot_rebind_old_owner_or_turn_a_reply_into_handoff() {
+    let f = Fixture::new();
+    let (e, c, q) = authorization_data(&f);
+    let evidence =
+        validate_worker_bridge_authorization(&e, &c, &q, c.process.process_id, 1000).unwrap();
+    let reply = WorkerBridgeAuthorizationResponse {
+        worker_bridge_authorization_version: 1,
+        request_id: Some(q.request_id.clone()),
+        result: WorkerBridgeAuthorizationResult::Authorized {
+            evidence: Box::new(evidence.clone()),
+        },
+    };
+    assert_eq!(
+        worker_authorization::accept_response(&e, &c, &q, reply.clone(), 1000).unwrap(),
+        evidence
+    );
+    for fault in 0..9 {
+        let mut bad = reply.clone();
+        if fault == 0 {
+            bad.request_id = Some(uuid::Uuid::new_v4().to_string());
+        } else if fault == 1 {
+            bad.worker_bridge_authorization_version = 2;
+        } else if fault == 2 {
+            bad.result = WorkerBridgeAuthorizationResult::Rejected {
+                message: "lost original mode".into(),
+            };
+        } else {
+            let WorkerBridgeAuthorizationResult::Authorized { evidence } = &mut bad.result else {
+                unreachable!()
+            };
+            match fault {
+                3 => evidence.keeper_owner_id = uuid::Uuid::new_v4().to_string(),
+                4 => evidence.keeper_owner_epoch += 1,
+                5 => evidence.original_journal_schema += 1,
+                6 => evidence.worker.process.birth = "999".into(),
+                7 => evidence.creation.image.sha256 = "f".repeat(64),
+                _ => evidence.creation.expires_at_ms += 1,
+            }
+        }
+        assert!(
+            worker_authorization::accept_response(&e, &c, &q, bad, 1000).is_err(),
+            "{fault}"
+        );
+    }
+    let mut raw = serde_json::to_value(&reply).unwrap();
+    raw["result"]["handoff"] = true.into();
+    assert!(serde_json::from_value::<WorkerBridgeAuthorizationResponse>(raw).is_err());
+    let mut raw = serde_json::to_value(&q).unwrap();
+    raw["root"] = serde_json::json!({"authority":"saved"});
+    assert!(serde_json::from_value::<WorkerBridgeAuthorizationRequest>(raw).is_err());
+    let raw = serde_json::to_string(&q).unwrap().replace(
+        "\"workerBridgeAuthorizationVersion\":1",
+        "\"workerBridgeAuthorizationVersion\":1,\"workerBridgeAuthorizationVersion\":1",
+    );
+    assert!(serde_json::from_str::<WorkerBridgeAuthorizationRequest>(&raw).is_err());
+    f.unchanged();
+}
