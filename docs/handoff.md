@@ -17,7 +17,13 @@ Existing reads create no grant. Pending bridge roots cannot use legacy effects.
 Full local1160/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed.
 Report `.winbridge/updater-dev/local-20261106-045359-123fc0ec/report.json`;
 Debian23,362,203,648→23,361,474,560 free. Actual retained SDK25 dev reader refuses26.
-Native SQL/Windows DB pin verification next; current source26 is not installed.
+Native fresh SQL taska5f1dc69/run20261106-102448-0a640eb1 succeeded0 on8ba93ba:
+7 migration/Windows DB-pin +3 atomic SQL +1 actual clean SDK25 refusal passed.
+Independent audit4 files twice/26 negatives, report24165f87… . Reader Windows
+capability expectation corrected and saved evidence reread; no Windows replay.
+Windows62.824GB free. Installed source48/gen47d2d8e3 idle0/errors=null unchanged.
+Current source26 is not installed. Next client worktree `/home/user1/winbridge-sdk25-205`,
+branch `feat/bridge-client-sdk25-205`, base15fef76/real SDK25; no client changes yet.
 Actual fresh CLI/keeper Start, flat Ready/Handoff/control and mixed-SDK remain
 open; `futureSchemaBridgeContract=None`, public install off. Legacy schema guards
 unchanged. [Implementation/limits/next](plans/worker-self-update/fresh-admission-2026-11-06.md).

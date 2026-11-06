@@ -7,7 +7,9 @@ both actual SDK25 workflows, excluded SQLite reader/session capture,102+10 negat
 adds genuine25→26 backup/migration/owner acquisition under one OS-lock and atomic
 Requested root/session. Full local1160/18 ignored/138 groups/contracts/UI and
 Linux/MSVC Clippy passed; actual dev SDK25 readonly refusal passed separately.
-Windows migration/admission verification next. Fresh CLI/keeper Start/Ready/Handoff/
+Native Windows SQL gatea5f1dc69 PASSED:7 migration/DB-pin+3 atomic+1 actual clean
+SDK25 refusal,26 negative audits/4 files twice; installed unchanged.
+Fresh CLI/keeper Start/Ready/Handoff/
 control interlock, genuine mixed-SDK workflow, U2–U4 and public install remain open.
 
 2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)

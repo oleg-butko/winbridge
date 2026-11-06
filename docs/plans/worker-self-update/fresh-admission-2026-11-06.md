@@ -59,7 +59,7 @@ lease/DB-pin tests (old-reader test отдельно ignored),3 atomic admission
 readonly image pin и сверяет SHA до исполнения. Old executable сначала обязан
 успешно прочитать25 с теми же configuration paths, затем отказать26. Trace связывает
 actual query PID/image/build и migration/epoch/history/cleanup. Independent reader
-проверяет exact argv/test names/counts/ignored selection и23 negative mutations;
+проверяет exact argv/test names/counts/ignored selection и26 negative mutations;
 three reader regressions и frozen profile selections прошли. Ни test network,
 ни desktop/windows, ни замена установленного worker этому gate не нужны.
 
@@ -67,3 +67,38 @@ three reader regressions и frozen profile selections прошли. Ни test ne
 затем frozen keeper Start и fresh CLI, flat Ready/Handoff и live control interlock.
 Для настоящего mixed-SDK gate старый worker/keeper должен быть собран с SDK25,
 а fresh coordinator — с SDK26. Замена номера schema в SDK26 worker этим не является.
+
+## Native Windows result
+
+Task `a5f1dc69-323c-4e86-a1ad-e3cf6405ebc8`, run `20261106-102448-0a640eb1`,
+succeeded0. Clean source8ba93ba, archive SHA
+`ade764d135d76226c6629fcd6ec7bf49f22f0ad7f456d75180013da70064c6da`, manifest
+`ef709fa5e7e3a6f4b04ae84dab1525e7a42b2afea2c478c81d726335b90d9c92`.
+All7 migration/lease/Windows DB-pin tests,3 atomic admission SQL tests and1 actual
+SDK25 refusal passed. Clean actual old SDK25 C ddc4c3c/manifest5fba3934, image SHA
+`897b08804a6edf043dd89fa096e44655eb6c57ee092c1cf5307e4a538d218016`.
+It successfully read25 before migration; its actual PID14932/build/image were
+queried, then26 refused with exit1/empty stdout and no DB/history/image changes.
+Epoch1→3 and same installation/scope/history, owned close/release verified.
+
+Independent audit:4 files twice/26 negatives, report SHA
+`24165f8707a186dba307bdbed73ec8e62b9074d0c2f05881bf0cb1528cb4deb4`, trace SHA
+`5e255234b55770d97d631bdd76e8965af66b81a0fef16e85be48b3b35ff43faa`.
+Initial reader incorrectly expected Linux-only null launch/bootstrap capabilities
+from the Windows validation image. Corrected to exact Windows2/1 and future=None,
+added three mutations,3 regressions passed and reread original artifacts; no
+Windows replay. All166 reader/profile/daily tests36 suites had passed before this
+reader correction; its3 updated tests then passed.
+
+Windows62,823,501,824→62,824,370,176 free; Debian23,456,923,648 before export.
+Context `.winbridge/update-preparation/fresh-admission-20261106-102448-0a640eb1`,
+log `.winbridge/bridge-admission-205/native-observer.log`, final readonly audit
+`.winbridge/bridge-admission-205/native-independent-audit-fixed.json`.
+Installed source48/gen47d2d8e3 unchanged/idle0/errors=null. No windows/network
+listeners created; normal worker/controller8403/.205:1143 remain.
+
+This proves SQL/OS lease boundaries with synthetic worker metadata, not live
+keeper-created bootstrap/Ready/control or a mixed-SDK update. Next implementation
+uses `/home/user1/winbridge-sdk25-205`, branch `feat/bridge-client-sdk25-205`, base15fef76
+with real SDK25, for a stable forward client/keeper. Merge that client into source26
+for the new coordinator; do not fake an old SDK by changing a number in source26.

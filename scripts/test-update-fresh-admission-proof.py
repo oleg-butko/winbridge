@@ -15,7 +15,7 @@ class FreshAdmission(unittest.TestCase):
         old=dict(schemaVersion=25,installationId='00000000-0000-4000-8000-000000000001',scopeSha256='d'*64,
                  ownerEpoch=1,activeUpdateId=None,lastSequence=2)
         query=dict(schemaVersion=1,kind='winbridge_updater_bootstrap_support',queryContract=1,updaterJournalSchema=25,
-                   buildFlavor='validation',keeperLaunchContract=None,sameSchemaBootstrapContract=None,futureSchemaBridgeContract=None,
+                   buildFlavor='validation',keeperLaunchContract=2,sameSchemaBootstrapContract=1,futureSchemaBridgeContract=None,
                    process=dict(processId=123,birth='123456',hostId='e'*64,sessionId=1),
                    descriptor=dict(schemaVersion=1,kind='winbridge_artifact',queryContract=1,role='updater',targetOs='windows',targetArch='x86_64',
                                    build=dict(version='0.2.0',buildId='old',sourceCommit='b'*40,sourceManifestSha256='c'*64,sourceDirty=False)))
@@ -39,7 +39,7 @@ class FreshAdmission(unittest.TestCase):
 
     def test_exact_windows_selection_trace_and_negative_audits(self):
         base,r,t,c,f=self.fixture();result=p.audit(f,None,base,updater_schema=26,sdk25_reference=r)
-        self.assertEqual(result['negativeAudits'],23)
+        self.assertEqual(result['negativeAudits'],26)
         self.assertTrue(result['actualSdk25RefusalProved']);self.assertFalse(result['mixedSdkWorkflowProved'])
         for bad in [dict(t,schemaVersion=True),dict(t,extra=True),dict(t,queryPid=999)]:
             with self.assertRaises(ValueError):p.verify(bad,r,base,26)

@@ -76,7 +76,8 @@ def verify(t,r,base,schema):
                  'keeperLaunchContract','sameSchemaBootstrapContract','futureSchemaBridgeContract'},'Unknown old support fields')
     for k,n in [('schemaVersion',1),('queryContract',1),('updaterJournalSchema',25)]:integer(q[k],n,n)
     need(q['kind']=='winbridge_updater_bootstrap_support' and q['buildFlavor']=='validation'
-         and all(q[k]is None for k in ('keeperLaunchContract','sameSchemaBootstrapContract','futureSchemaBridgeContract')),'Old SDK25 validation contracts changed')
+         and q['futureSchemaBridgeContract']is None,'Old SDK25 validation contracts changed')
+    integer(q['keeperLaunchContract'],2,2);integer(q['sameSchemaBootstrapContract'],1,1)
     process=b.process(q['process'])
     need(q['process']['processId']==t['queryPid'] and process,'Actual query PID missing')
     d=q['descriptor'];build=d['build']
@@ -120,6 +121,7 @@ def audit(files,_source,base,*,updater_schema,sdk25_reference):
     t=decode(rows[0]);verify(t,sdk25_reference,base,updater_schema)
     changes=[('queryPid',0),('refusalExitCode',True),('imageSha256','0'*64),('imagePath','K:/foreign/winbridge-update.exe'),
              ('query/updaterJournalSchema',26),('query/descriptor/build/sourceDirty',True),('query/descriptor/build/sourceCommit','0'*40),
+             ('query/keeperLaunchContract',None),('query/sameSchemaBootstrapContract',None),('query/futureSchemaBridgeContract',1),
              ('query/descriptor/targetOs','linux'),('query/process/processId',1),('oldStatus/readOnly',False),
              ('oldStatus/info/schemaVersion',26),('current/schemaVersion',25),('current/ownerEpoch',0),
              ('migration/ownerEpoch',0),('migration/backupPath','K:/foreign/updates.sqlite'),('refusal','{}'),
