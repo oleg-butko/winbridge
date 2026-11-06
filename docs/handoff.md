@@ -1,6 +1,22 @@
 # Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
 
-**2026-11-04/.204: Main33 with symmetric supervisor response bound running.**
+**2026-11-05/.205: Main33 closed by independent audit of the saved native run.**
+Task59cc0fca/run20261104-144804-2a1f32ce actually succeeded0 on2026-11-04;
+the checkpoint below had not observed its terminal result. Both A→B→C cycles,
+Active/keepers/K0 exit/history/queue/sentinel/production refusal passed.
+Fixed three reader assumptions: Main33 finalization42/1 (frozen Main32 stays41/1),
+worker success reason, exact test-only keeper hold diagnostic versus JSON events.
+47 Python reader tests/9 files passed. Full audit102 negative+10 marker negatives,
+143 files twice/report285fe583…; native319 test executions/69 commands,
+automatic archive10 and original exit confirmed. No Windows replay/build/update.
+Saved source48/genf0a8d843 unchanged; current readonly source48/gen47d2d8e3/idle0
+connected to new controller.205 at1143/PID8403, node debian-205, separate
+state `.winbridge/controller-session-205`. Keep normal worker/controller running;
+no test windows. Next: remaining U2 admission/management/fault review, then U3/U4;
+public install off. Runtime-test-204 still requires current ownership preflight
+before any reuse. [Evidence, reader fixes and continuation](analysis/updater-main33-completed-205-2026-11-05.md).
+
+**2026-11-04/.204: historical Main33 submission; completed and audited above.**
 Task `59cc0fca-c714-4165-b12b-35aeca2d4af2`, run `20261104-144804-2a1f32ce`;
 Adae2c47 → Bcd70c8d → Cc965271, base64c2df8/codeffc1ecc. Original6s/20s/240s
 unchanged. Requests32KiB/replies64KiB, checked before allocation; size-only large

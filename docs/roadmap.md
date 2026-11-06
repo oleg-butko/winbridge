@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-05/.205: **Main33 closed**. Saved native task59cc0fca succeeded0;
+both update generations/Active/keepers/queue/history/sentinel passed. Corrected
+three independent-reader assumptions without changing native evidence or replaying
+Windows work. Audit102 negatives+10 marker negatives,143 files twice;47 Python
+reader tests passed. Production admission/management, remaining U2 faults/rollback,
+U3/U4 and public install remain open. [Evidence and next scope](analysis/updater-main33-completed-205-2026-11-05.md).
+
 2026-11-04/.204: Main33 crossed C bootstrap and second shutdown. Fixed cache
 lease metadata checks, legacy helper cache lookup and bounded-output/reader-error
 confusion; native regressions passed. Second final-backup helper hit its1MiB

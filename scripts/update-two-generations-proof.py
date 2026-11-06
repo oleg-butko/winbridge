@@ -51,7 +51,9 @@ def verify_main_selection(command, log):
 
 
 def verify_boundaries(commands, files):
-    bootstrap.verify_boundaries(commands, files)
+    # Main33 includes the existing-owner finalization-history regression added
+    # in 3cd19c3. Frozen Main32 keeps its original 41-test expectation.
+    bootstrap.verify_boundaries(commands, files, finalization_model_count=42)
     verify_two_generation_boundaries(commands,files)
 
 

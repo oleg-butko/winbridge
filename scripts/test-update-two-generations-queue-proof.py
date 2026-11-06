@@ -24,7 +24,8 @@ def fixture(*, scope='11111111-1111-4111-8111-111111111111', previous=None, buil
                   acceptedAtMs=20, startedAtMs=None, finishedAtMs=None, processId=None, exitCode=None,
                   status='queued', cancelRequested=False, reason=None, events=[])
     running = dict(copy.deepcopy(queued), status='running', processId=100, startedAtMs=40)
-    done = dict(copy.deepcopy(running), status='succeeded', exitCode=0, finishedAtMs=60)
+    done = dict(copy.deepcopy(running), status='succeeded', exitCode=0, finishedAtMs=60,
+                reason='Команда завершилась с кодом 0')
     def response(task):
         return dict(requestContractVersion=2, context=context, outcome='responded', response=dict(kind='task', task=copy.deepcopy(task)))
     def control(mode, key, before, at):
@@ -66,6 +67,18 @@ class QueueReader(unittest.TestCase):
         self.assertTrue(result['singleEffect'])
         self.assertTrue(result['fullRecordPreserved'])
         self.assertFalse(result['fullMain33'])
+
+    def test_terminal_reason_matches_worker_success_and_survives_dedup(self):
+        for reason in (None, '', 'Команда завершилась с кодом 1', True):
+            values = fixture(); q = values[0]['queue']
+            q['doneBeforeCutover']['reason'] = reason
+            q['duplicateAfterW2']['response']['task']['reason'] = reason
+            with self.subTest(reason=reason), self.assertRaises(ValueError):
+                p.verify(*values)
+        for key in ('queued', 'running'):
+            values = fixture(); values[0]['queue'][key]['reason'] = 'unexpected'
+            with self.subTest(state=key), self.assertRaises(ValueError):
+                p.verify(*values)
 
     def test_incomplete_foreign_resumed_cancelled_and_replayed_work_is_rejected(self):
         faults = [

@@ -71,6 +71,10 @@ def verify(first, second, reservation, marker_sha256, retirement, files):
          'Original K0 did not finish its exact worker/Job/readers')
     events = []
     for line in read_text(files, 'None-supervisor-stderr.log').splitlines():
+        if line == 'WinBridge keeper validation: hold known role before driver completion':
+            # Test-only hold diagnostic from activation_keeper.rs, not a JSON
+            # observation. All other keeper lines still require strict JSON.
+            continue
         if line.startswith('WinBridge keeper '):
             event = parse_json(line[len('WinBridge keeper '):].encode())
             need(event['event'] != 'original_keeper_exit_observation_unknown', 'K0 exit observation became unknown')

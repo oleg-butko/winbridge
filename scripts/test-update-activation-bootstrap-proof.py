@@ -92,6 +92,10 @@ class Reader(unittest.TestCase):
         with mock.patch.object(f.resident,'verify_boundaries'):
             f.verify_boundaries(commands,files,finalization_model_count=41,finalization_model_ignored=1)
             with self.assertRaises(ValueError):f.verify_boundaries(commands,files)
+            expanded=dict(files);expanded['finalization-model-ledger.log']=expanded['finalization-model-ledger.log'].replace(b'41 passed',b'42 passed')
+            f.verify_boundaries(commands,expanded,finalization_model_count=42,finalization_model_ignored=1)
+            with self.assertRaises(ValueError):f.verify_boundaries(commands,expanded,finalization_model_count=41,finalization_model_ignored=1)
+            with self.assertRaises(ValueError):f.verify_boundaries(commands,files,finalization_model_count=42,finalization_model_ignored=1)
             logs=dict(files);logs['finalization-model-ledger.log']=logs['finalization-model-ledger.log'].replace(helper.encode(),b'unknown_helper')
             with self.assertRaises(ValueError):f.verify_boundaries(commands,logs,finalization_model_count=41,finalization_model_ignored=1)
 
