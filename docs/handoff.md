@@ -1,17 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-05/.205: live keeper discovery native gate RUNNING.**
+**2026-11-05/.205: live keeper discovery native gate PASSED; new-path Main33 NEXT.**
 Active worker now nominates keeper from sealed receipt and installation binding,
 without reading updater SQLite. New strict discovery1 authenticates actual child
 peer and original Job/handles, returns only original in-memory selection; old
 probe/launch/control unchanged. Original6s capture/no replay preserved. Portable
 7 probe/discovery tests and full1140/17 ignored/137 groups passed; Linux/MSVC
 all-target Clippy/-D warnings and contracts/typecheck/UI build passed. Separate
-no-network native discovery task b186dadd-8b98-4cd7-8520-56101ec4c978 is running
-from clean1534cd4, run20261106-004340-9213bc66. Observe SAME task using
-`.winbridge/keeper-discovery-205/native-observer.log` and context
-`.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`.
-No replay. Frozen new-path Main33 A67c1af0/B2399bf6/C5b8ae1e prepared under
+native b186dadd/run20261106-004340-9213bc66 succeeded0 from clean1534cd4.
+Actual peer/Job/no-SQL discovery, frozen probe and capture expiry passed;28
+negative audits/3 files twice, report2c18da80… . Windows73.823→73.052GB free.
+Context `.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`;
+no replay, normal worker unchanged, no windows. Readonly slot preflight006ec982
+accepted next; observe same task via main33-discovery-205 local preflight observer. Frozen new-path Main33 A67c1af0/B2399bf6/C5b8ae1e prepared under
 `.winbridge/main33-discovery-205-2026-11-05`; full run NOT submitted. Native
 discovery then current slot ownership preflight/Main33 required before readiness.
 Future-schema admission/Ready/migration bridge and U2–U4 remain open; install off.

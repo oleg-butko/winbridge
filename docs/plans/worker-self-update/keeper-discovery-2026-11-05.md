@@ -65,12 +65,17 @@ audits и дважды сверяет ready files. Native role history здес�
 
 ## Что остаётся
 
-Native discovery task `b186dadd-8b98-4cd7-8520-56101ec4c978` запущен из
-clean1534cd4, run `20261106-004340-9213bc66`. Наблюдать ту же попытку через
-`.winbridge/keeper-discovery-205/native-observer.log`; context сохранён в
-`.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`.
-Native result ещё не получен; Main33 с новым actual Active-worker path ещё
-не выполнен. После них остаются fresh updater descriptor/worker bridge для
+Native discovery **passed**: task `b186dadd-8b98-4cd7-8520-56101ec4c978`,
+run `20261106-004340-9213bc66`, clean1534cd4, succeeded0/161.456s including build.
+Actual child/Job/peer/no-SQL discovery, legacy probe и6s capture expiry прошли;
+28 negative audits,3 ready files twice. Installed worker unchanged; windows0.
+Report SHA `2c18da80bd8e2ca3b982c3474e83322d915559b5d1422ab4fbadb4b39d1c5bda`;
+proof SHA `0a55e62f0caa4e2ff4153c436409dce711687c604a7c60309632bb8204695ca1`.
+Windows available73,823,174,656 →73,051,938,816 bytes.
+Context `.winbridge/update-preparation/keeper-discovery-20261106-004340-9213bc66`.
+Main33 с новым actual Active-worker path ещё не выполнен: A67c1af0/B2399bf6/
+C5b8ae1e подготовлены из1534cd4; сначала current ownership preflight слота.204.
+После них остаются fresh updater descriptor/worker bridge для
 admission/Ready/Handoff, migration/epoch negotiation и native mixed-version gate.
 Этот блок устраняет одну реальную зависимость от updater schema, но не объявляет
 совместимость с будущей schema и не включает production admission/public install.
