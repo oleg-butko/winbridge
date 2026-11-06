@@ -1,6 +1,6 @@
 # WinBridge
 
-**Текущая ветка — main.** Multi-controller слит после [ревью](docs/analysis/multi-controller-merge-review-2026-10-27.md).
+**Основная ветка — main.** Multi-controller слит после [ревью](docs/analysis/multi-controller-merge-review-2026-10-27.md).
 Реализованы
 [прямые сессии до четырёх Debian controller к одному worker](docs/plans/multi-controller-runtime.md).
 Worker0.2.0 установлен пользователем; [оба Debian одновременно подключены](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
@@ -110,7 +110,11 @@ Windows worker **0.1.1 выпущен**: снижена нагрузка CPU в 
 Актуальная точка updater: [bootstrap следующего координатора](docs/plans/worker-self-update/next-keeper-bootstrap-2026-10-30.md),
 [keeper retirement/Main31](docs/plans/worker-self-update/keeper-runtime-2026-10-30.md)
 и [план U0–U4](docs/plans/worker-self-update/README.md).
-Source worker19/updater25. Finalization/release/Active и продолжение исходного keeper
+Development source worker19/updater26: [fresh migration/admission SQL](docs/plans/worker-self-update/fresh-admission-2026-11-06.md)
+проверены на Windows вместе с actual SDK25 refusal. Frozen Main33 остаётся SDK25;
+[original-session Main33](docs/analysis/updater-main33-original-session-205-2026-11-06.md)
+также прошёл. Actual mixed-SDK bridge ещё не подключён.
+Finalization/release/Active и продолжение исходного keeper
 после закрытия SQLite writer подтверждены на Windows. Keeper сохраняет тот же
 child/Job/readers; новый owner действительно получает OS-lock при живом worker.
 Main32 подтвердил actual следующий bootstrap/Ready/Handoff и explicit Stop на

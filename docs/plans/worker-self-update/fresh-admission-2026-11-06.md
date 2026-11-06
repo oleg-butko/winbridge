@@ -102,3 +102,14 @@ keeper-created bootstrap/Ready/control or a mixed-SDK update. Next implementatio
 uses `/home/user1/winbridge-sdk25-205`, branch `feat/bridge-client-sdk25-205`, base15fef76
 with real SDK25, for a stable forward client/keeper. Merge that client into source26
 for the new coordinator; do not fake an old SDK by changing a number in source26.
+
+SDK25 keeper launch checkpoint32340b2 (separate branch, not merged):
+`/home/user1/winbridge-sdk25-205/docs/plans/worker-self-update/keeper-bridge-launch-2026-11-06.md`.
+New namespace/ticket and actual keeper dispatch/create code share the original
+legacy1/2 launch slot/child; fixed args/files, original20s, actual image support
+required. Source25 retained. Launch12 passed including both legacy versions,
+all outcomes, strict extra/duplicate-field refusal; updater-dev430/32/4/2 passed
+(7 ignored), Linux/MSVC updater all-target Clippy and strict generated TS/check.
+Native new keeper Start has not run. Next: trusted original-session file
+preparation/consuming client in SDK25, merge client into SDK26, implement actual
+fresh CLI/admission and flat Ready/Handoff/control interlock. No full bridge claim.

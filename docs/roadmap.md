@@ -9,6 +9,9 @@ Requested root/session. Full local1160/18 ignored/138 groups/contracts/UI and
 Linux/MSVC Clippy passed; actual dev SDK25 readonly refusal passed separately.
 Native Windows SQL gatea5f1dc69 PASSED:7 migration/DB-pin+3 atomic+1 actual clean
 SDK25 refusal,26 negative audits/4 files twice; installed unchanged.
+SDK25 side branch32340b2 adds keeper bridge1 and shared legacy1/2 slot (not merged):
+launch12/updater-dev430+32+4+2 and Linux/MSVC Clippy/strict TS passed. Trusted worker
+preparation/consuming client and actual new keeper execution remain next.
 Fresh CLI/keeper Start/Ready/Handoff/
 control interlock, genuine mixed-SDK workflow, U2–U4 and public install remain open.
 

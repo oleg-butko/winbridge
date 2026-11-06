@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+2026-11-06/.205: development updater SDK26 создаёт immutable bridge admission;
+fresh-only migration25→26/consistent backup/owner acquisition удерживают один
+original OS-lock. Requested root и session записываются атомарно; Existing data
+не дают live permission. Legacy lifecycle advance для pending bridge root запрещён.
+Native SQL7+3+1, actual clean SDK25 refusal и independent26 negative audits passed.
+Original-session SDK25 Main33 прошёл отдельно. Новый keeper Start на реальном
+SDK25, fresh CLI/flat Ready/Handoff/control interlock ещё разрабатываются;
+future bridge contract=None/public install off. [Граница и evidence](plans/worker-self-update/fresh-admission-2026-11-06.md).
+
 2026-10-30/.204: trusted `Worker::prepare_next_update_supervisor` соединяет original
 Active scope, pinned Registration/config/installation, updater owner и files с
 consuming bootstrap client. Borrowed I/O сохраняет original object/launch slot при

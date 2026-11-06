@@ -13,7 +13,7 @@ Fixture65662 exited0; normal controller8403/.205:1143 and worker remain. No wind
 Next source worker19/updater26 adds real25→26 migration and immutable bridge
 admission. Same original OS owner lock spans backup/migration/owner acquisition;
 uncertainty retains lock/journal. Requested root+session share one transaction;
-Existing reads create no grant. Pending bridge roots cannot use legacy effects.
+Existing reads create no grant. Legacy lifecycle advance refuses pending bridge roots.
 Full local1160/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed.
 Report `.winbridge/updater-dev/local-20261106-045359-123fc0ec/report.json`;
 Debian23,362,203,648→23,361,474,560 free. Actual retained SDK25 dev reader refuses26.
@@ -23,7 +23,16 @@ Independent audit4 files twice/26 negatives, report24165f87… . Reader Windows
 capability expectation corrected and saved evidence reread; no Windows replay.
 Windows62.824GB free. Installed source48/gen47d2d8e3 idle0/errors=null unchanged.
 Current source26 is not installed. Next client worktree `/home/user1/winbridge-sdk25-205`,
-branch `feat/bridge-client-sdk25-205`, base15fef76/real SDK25; no client changes yet.
+branch `feat/bridge-client-sdk25-205`, real SDK25, now32340b2 (not merged).
+Keeper bridge1 dispatcher/ticket shares the same original legacy1/2 slot/child.
+Launch12, updater-dev430/32/4/2 (7 ignored), Linux/MSVC updater all-target Clippy
+and strict generated TypeScript/check passed. Probe/Available use empty struct
+variants so extra fields fail; duplicate versions/cross-protocol reuse rejected.
+Trusted worker preparation/consuming client and actual keeper bridge Start remain
+unproved. [SDK25 implementation/next](</home/user1/winbridge-sdk25-205/docs/plans/worker-self-update/keeper-bridge-launch-2026-11-06.md>).
+Main target was reused; last built worker/updater are SDK25. Use check-updater.py
+on the selected branch before checks that spawn binaries; running controller8403
+was not rebuilt/replaced. No active Windows tasks/windows; worker remains normal.
 Actual fresh CLI/keeper Start, flat Ready/Handoff/control and mixed-SDK remain
 open; `futureSchemaBridgeContract=None`, public install off. Legacy schema guards
 unchanged. [Implementation/limits/next](plans/worker-self-update/fresh-admission-2026-11-06.md).
