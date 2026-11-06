@@ -4,7 +4,9 @@
 source integrated into bootstrap without updater SQL reads in capture/checkpoint.
 Full local1150/17 ignored/138 groups and Linux/MSVC Clippy passed; reader154/33.
 Exact Active/loaded request/config/process ownership remains; legacy adapter still
-uses same-schema SQL. Native config/actual session probe prepared; full result pending.
+uses same-schema SQL. Source15fef76 config native061c6ac4 passed3 tests/6 negatives/
+2 files twice; actual session/full Main33 task40460000 RUNNING on new A/B/C.
+No actual-session/future-schema completion claim before terminal audit.
 Future migration/Ready/control bridge and U2–U4 remain open.
 
 2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
