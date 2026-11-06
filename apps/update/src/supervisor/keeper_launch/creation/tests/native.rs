@@ -72,10 +72,72 @@ async fn original_worker_helper() {
         .await
         .unwrap();
     assert!(matches!(r.result, KeeperCreationResult::Rejected { .. }));
+    // Optional client test: actual pipe server/PID, synthetic authorization
+    // role/history. This is not the real OriginalUpdaterSession server factory.
+    let auth_input = root.join("authorization-input.json");
+    let mut auth = if auth_input.exists() {
+        let (input, creation): (UpdaterBridgeBootstrap, KeeperCreationEvidence) =
+            serde_json::from_slice(&fs::read(&auth_input).unwrap()).unwrap();
+        assert_eq!(
+            input.worker.process,
+            infrastructure::stamp(std::process::id()).unwrap()
+        );
+        let endpoint = ipc::endpoint(&runtime.join("update-state"), &input.session_id).unwrap();
+        Some((ipc::Listener::bind(&endpoint).unwrap(), input, creation))
+    } else {
+        None
+    };
     publish(
         &root.join("worker-checked.json"),
         &serde_json::json!({"worker":q.binding.worker,"probeAvailable":true,"cannotAttestCreatedChild":true}),
     );
+    if let Some((listener, input, creation)) = &mut auth {
+        let mut original = None;
+        let mut observations = Vec::new();
+        for step in 0..4 {
+            let (mut stream, pid) = listener.accept().await.unwrap();
+            let q: WorkerBridgeAuthorizationRequest = ipc::read(&mut stream).await.unwrap();
+            let evidence = crate::bootstrap::validate_worker_bridge_authorization(
+                input,
+                creation,
+                &q,
+                pid,
+                now().unwrap(),
+            )
+            .unwrap();
+            if let Some(first) = &original {
+                assert_eq!(first, &q);
+            } else {
+                original = Some(q.clone());
+            }
+            observations
+                .push(serde_json::json!({"peerPid":pid,"requestId":q.request_id,"step":step}));
+            if step == 0 {
+                drop(stream);
+                continue;
+            } // Grant observed, ACK lost.
+            let mut response = evidence;
+            if step == 2 {
+                response.keeper_owner_epoch += 1;
+            } // Wrong reply, not a new input.
+            ipc::write(
+                &mut stream,
+                &WorkerBridgeAuthorizationResponse {
+                    worker_bridge_authorization_version: 1,
+                    request_id: Some(q.request_id),
+                    result: WorkerBridgeAuthorizationResult::Authorized {
+                        evidence: Box::new(response),
+                    },
+                },
+            )
+            .await
+            .unwrap();
+        }
+        publish(
+            &root.join("authorization-server-checked.json"),
+            &serde_json::json!({"observations":observations,"sameNonce":true,"syntheticAuthorizationServer":true}),
+        );
+    }
     marker(&root.join("stop-worker")).await;
 }
 #[tokio::test]
@@ -122,6 +184,29 @@ async fn created_receiver_helper() {
             "originObjectCurrent":true,"updaterJournalRead":false
         }),
     );
+    let root = runtime.parent().unwrap();
+    if root.join("authorization-input.json").exists() {
+        marker(&root.join("worker-checked.json")).await;
+        let mut attempt = original.begin_worker_authorization().unwrap();
+        assert!(attempt.require_authorized_current().is_err());
+        assert!(attempt.refresh().await.is_err());
+        assert!(attempt.require_authorized_current().is_err());
+        attempt.refresh().await.unwrap();
+        attempt.require_authorized_current().unwrap();
+        let first = attempt.evidence().unwrap().clone();
+        assert!(attempt.refresh().await.is_err());
+        assert!(attempt.require_authorized_current().is_err());
+        attempt.refresh().await.unwrap();
+        attempt.require_authorized_current().unwrap();
+        assert_eq!(attempt.evidence(), Some(&first));
+        publish(
+            &root.join("authorization-client-checked.json"),
+            &serde_json::json!({
+                "diagnostics":attempt.diagnostics(),"evidence":attempt.evidence(),"lostAckRefused":true,
+                "changedOwnerReplyRefused":true,"sameOriginalObservation":true,"noUpdaterSql":true,
+            }),
+        );
+    }
 }
 fn command(exe: &Path, cwd: &Path, role: &str) -> winbridge_protocol::ResolvedCommand {
     winbridge_protocol::ResolvedCommand {
@@ -155,6 +240,18 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         std::env::var_os("WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF")
             .expect("Explicit native proof required"),
     );
+    origin_fixture(proof, false).await;
+}
+#[tokio::test]
+#[ignore = "Actual pipe/client/pins; synthetic worker authorization server, no network or SQL"]
+async fn original_worker_authorization_preserves_nonce_pins_after_lost_or_changed_reply() {
+    let proof = PathBuf::from(
+        std::env::var_os("WINBRIDGE_WORKER_AUTHORIZATION_NATIVE_PROOF")
+            .expect("Explicit authorization proof required"),
+    );
+    origin_fixture(proof, true).await;
+}
+async fn origin_fixture(proof: PathBuf, authorization: bool) {
     assert!(
         !crate::build_identity().source_dirty,
         "Clean native source required"
@@ -329,6 +426,24 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         expires_at_ms: ticket.startup_deadline_at_ms,
         reason: None,
     };
+    if authorization {
+        let creation = KeeperCreationEvidence {
+            session_id: ticket.session_id.clone(),
+            launch_id: ticket.launch_id.clone(),
+            ticket_sha256: status.ticket_sha256.clone(),
+            envelope_sha256: ticket.envelope.sha256.clone(),
+            process: created_stamp.clone(),
+            expires_at_ms: ticket.startup_deadline_at_ms,
+            image: ticket.image.clone(),
+            config: ticket.config.clone(),
+            excluded_job: ticket.excluded_job.clone(),
+            predecessor: ticket.predecessor.clone(),
+        };
+        publish(
+            &root.join("authorization-input.json"),
+            &(e.clone(), creation),
+        );
+    }
     // Real child and OS custody, synthetic role/Start history only.
     let actor = Actor {
         machine: Machine {
@@ -462,9 +577,20 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         client["actualProcess"],
         serde_json::to_value(&created_stamp).unwrap()
     );
-    let proof_value = serde_json::json!({"schemaVersion":1,"kind":"keeper_creation_native_unit_proof","platform":"windows","passed":true,"build":crate::build_identity(),
+    let mut proof_value = serde_json::json!({"schemaVersion":1,"kind":"keeper_creation_native_unit_proof","platform":"windows","passed":true,"build":crate::build_identity(),
         "syntheticRoleHistory":true,"actualBridgeStartProved":false,"mixedSdkWorkflowProved":false,"keeper":keeper,"worker":worker_stamp,"created":created_stamp,"rogue":rogue_stamp,
         "client":client,"replies":replies,"workerExitCode":worker_exit.code(),"createdExited":true,"rogueExited":true,"originalJobEmpty":true,"domainJobEmpty":true,
         "noUpdaterSql":true,"windowsOpened":false,"networkStarted":false,"runtimeApplied":false,"installedRuntimeApplied":false});
+    if authorization {
+        proof_value["kind"] = "worker_bridge_authorization_client_native_unit_proof".into();
+        proof_value["syntheticAuthorizationServer"] = true.into();
+        proof_value["actualOriginalWorkerSessionAuthorized"] = false.into();
+        for (key, name) in [
+            ("authorizationClient", "authorization-client-checked.json"),
+            ("authorizationServer", "authorization-server-checked.json"),
+        ] {
+            proof_value[key] = serde_json::from_slice(&fs::read(root.join(name)).unwrap()).unwrap();
+        }
+    }
     publish(&proof, &proof_value);
 }

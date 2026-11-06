@@ -20,8 +20,8 @@ def load(name,file):
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 
-def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_launch=False, keeper_exit=False, bootstrap_sql=False, startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False,fresh_admission=False,keeper_creation=False):
-    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support,session_configs=session_configs,fresh_admission=fresh_admission,keeper_creation=keeper_creation)
+def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_launch=False, keeper_exit=False, bootstrap_sql=False, startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False,fresh_admission=False,keeper_creation=False,worker_authorization=False):
+    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support,session_configs=session_configs,fresh_admission=fresh_admission,keeper_creation=keeper_creation,worker_authorization=worker_authorization)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-archive',required=True,type=Path)
     cache_args=parser.add_mutually_exclusive_group()

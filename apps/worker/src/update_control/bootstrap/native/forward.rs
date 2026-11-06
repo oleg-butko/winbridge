@@ -1,5 +1,7 @@
 //! Forward client keeps the same original session. No updater SQL calls here.
 use super::*;
+mod authorization;
+use authorization::AuthorizationListener;
 
 enum Stage {
     Unavailable,
@@ -16,6 +18,7 @@ pub struct WorkerUpdateBridge {
     launch_id: String,
     stage: Stage,
     reason: Option<String>,
+    authorization: Option<AuthorizationListener>,
     // Last: release original launch slot after files/capture/process handles.
     context: OriginalUpdaterSession,
 }
@@ -72,6 +75,7 @@ impl Worker {
             launch_id: uuid::Uuid::new_v4().to_string(),
             stage: Stage::Unavailable,
             reason: None,
+            authorization: None,
             context,
         });
         let result = (|| -> Result<_> {
@@ -140,7 +144,7 @@ impl WorkerUpdateBridge {
             ),
         };
         serde_json::json!({"sessionId":self.session_id,"launchId":self.launch_id,"phase":phase,"details":details,
-            "reason":self.reason,"updaterJournalRead":false,"startAttempted":self.start_attempted()})
+            "reason":self.reason,"authorization":self.authorization.as_ref().map(|s|s.diagnostics()),"updaterJournalRead":false,"startAttempted":self.start_attempted()})
     }
     pub fn start_attempted(&self) -> bool {
         matches!(&self.stage,Stage::Attempt(a) if a.start_attempted())
@@ -174,6 +178,12 @@ impl WorkerUpdateBridge {
         self.reason = Some(
             "Original keeper discovery unconfirmed; retain session/files, no fresh capture".into(),
         );
+        // Fixed per-session local IPC only, before input/Start. The original
+        // object owns this listener across every borrowed/cancelled future.
+        self.authorization = Some(AuthorizationListener::bind(
+            &self.context.registration.guard.0.directory,
+            &self.session_id,
+        )?);
         let capture = match self.context.active.observe_keeper().await {
             Ok(c) => c,
             Err(e) => return self.retain(Err(e)),

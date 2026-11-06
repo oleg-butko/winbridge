@@ -1,4 +1,8 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type WorkerBridgeAuthorizationRequest = { workerBridgeAuthorizationVersion: number, requestId: string, binding: SupervisorWorkerBinding, creation: KeeperCreationEvidence, tokenSha256: string, };
+export type WorkerBridgeAuthorizationEvidence = { worker: SupervisorWorkerBinding, creation: KeeperCreationEvidence, keeperOwnerId: string, keeperOwnerEpoch: number, originalJournalSchema: number, };
+export type WorkerBridgeAuthorizationResponse = { workerBridgeAuthorizationVersion: number, requestId: string | null, result: WorkerBridgeAuthorizationResult, };
+export type WorkerBridgeAuthorizationResult = { "kind": "authorized", evidence: WorkerBridgeAuthorizationEvidence, } | { "kind": "rejected", message: string, };
 export type KeeperCreationRequest = { keeperCreationVersion: number, requestId: string, binding: KeeperBinding, command: KeeperCreationCommand, };
 export type KeeperCreationResponse = { keeperCreationVersion: number, requestId: string | null, result: KeeperCreationResult, };
 export type KeeperCreationEvidence = { sessionId: string, launchId: string, ticketSha256: string, envelopeSha256: string, process: SupervisorProcess, expiresAtMs: number, image: KeeperLaunchFile, config: KeeperLaunchFile, excludedJob: string, predecessor: SupervisorProcess | null, };

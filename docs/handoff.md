@@ -1,5 +1,24 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original-worker startup authorization integrated into SDK26; native full repair in progress.**
+Genuine worker19/updater26 remains; SDK25 client source88568db is retained separately.
+Same resident WorkerUpdateBridge owns a session pipe before Start, outside Worker/
+Registration, avoiding Arc cycles. Original borrowed child view + actual original
+Active/session checks precede a write-once nonce reservation; old worker reads no
+future updater SQL. Fresh opaque refresh retains pins/nonce after cancellation or
+lost reply and rejects changed old owner/budget/input. Capability=None/install off.
+SDK25 full local1171/17 ignored/138 groups/contracts/UI and Linux/MSVC updater+worker
+Clippy passed. Native clienteeab0f75 passed48 negatives/3 files twice; its authorization
+server/role/Start history are synthetic, actual Active server remains unproved.
+SDK25 full05cf407e FAILED in existing abort WAL-path inspection; no abort replay.
+Original process13716 absent/no test processes confirmed by readonlydb0f9c4f.
+Potential opened zero-link/deleted WAL classification is under investigation.
+Main source26 full local1181/18 ignored/138 groups/contracts/UI and Linux/MSVC
+Clippy passed; native checks pending. Both migration/SDK25 refusal and new client profiles
+are preserved. [Implementation/scope/remaining](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
+Next exact old parent/owner preflight before migration, fresh CLI/Ready/Handoff/
+control interlock/abort and actual old Active/future-provider/mixed workflow proofs.
+
 **2026-11-06/.205: SDK25 forward client/creation integrated into SDK26; component/native checks PASSED.**
 Current main source remains genuine worker19/updater26. SDK25 branch/source60ddea5
 is retained in `/home/user1/winbridge-sdk25-205` for old-generation compatibility.

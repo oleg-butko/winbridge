@@ -4,7 +4,7 @@ use crate::supervisor::KeeperProbeCapture;
 use winbridge_platform::infrastructure::PinnedProcess;
 use winbridge_transport::supervisor as ipc;
 
-fn clock() -> Result<u64> {
+pub(super) fn clock() -> Result<u64> {
     let at = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -27,6 +27,44 @@ pub struct BridgeLaunchAttempt {
     exchange: Option<exchange::Exchange>,
     process: Option<PinnedProcess>,
     reason: Option<String>,
+}
+/// Borrowed original process/input custody, not a worker-mode authorization.
+/// No constructor from a status, input, PID, serialization or previous reply.
+pub struct BridgeAuthorizationView<'a> {
+    input: &'a UpdaterBridgeBootstrap,
+    creation: KeeperCreationEvidence,
+    held: &'a PinnedProcess,
+}
+impl BridgeAuthorizationView<'_> {
+    pub fn input(&self) -> &UpdaterBridgeBootstrap {
+        self.input
+    }
+    pub fn creation(&self) -> &KeeperCreationEvidence {
+        &self.creation
+    }
+    pub fn require_actual_peer(&self, pid: u32) -> Result<()> {
+        need(
+            pid == self.held.identity().process_id,
+            "Authorization requires the original created IPC peer",
+        )?;
+        self.held.require_live().map_err(|e| e.to_string())?;
+        self.held
+            .require_outside_job(&self.input.keeper.job_name)
+            .map_err(|e| e.to_string())?;
+        self.held
+            .require_outside_job(&self.input.excluded_job)
+            .map_err(|e| e.to_string())
+    }
+    pub fn remaining_startup(&self) -> Result<std::time::Duration> {
+        let at = clock()?;
+        need(
+            at >= self.input.prepared_at_ms && at < self.input.startup_deadline_at_ms,
+            "Original authorization startup deadline expired",
+        )?;
+        Ok(std::time::Duration::from_millis(
+            self.input.startup_deadline_at_ms - at,
+        ))
+    }
 }
 impl PreparedBridgeFiles {
     /// Only original capture handles can construct this live attempt. No SQL.
@@ -68,6 +106,60 @@ impl PreparedBridgeFiles {
     }
 }
 impl BridgeLaunchAttempt {
+    pub fn original_authorization_view(&self) -> Result<BridgeAuthorizationView<'_>> {
+        self.capture.require_original_processes()?;
+        self.files.require_current()?;
+        let e = self
+            .files
+            .input
+            .as_ref()
+            .ok_or("Original forward input missing")?;
+        need(
+            winbridge_platform::infrastructure::stamp(std::process::id())
+                .map_err(|e| e.to_string())?
+                == e.worker.process,
+            "Authorization listener must be the original actual worker",
+        )?;
+        let exchange = self.exchange.as_ref().ok_or("Original exchange missing")?;
+        let s = exchange
+            .status
+            .as_ref()
+            .ok_or("Original creation reply unknown; observe same Start first")?;
+        let held = self
+            .process
+            .as_ref()
+            .ok_or("Original created process pin missing")?;
+        let t = &exchange.ticket;
+        need(
+            exchange.start_attempted
+                && s.phase == KeeperLaunchPhase::Created
+                && s.process.as_ref() == Some(held.identity())
+                && s.launch_id == t.launch_id
+                && self.files.ticket.as_ref() == Some(t)
+                && s.ticket_sha256 == crate::supervisor::keeper_launch::bridge_ticket_sha(t)?,
+            "Authorization requires the same original known Created outcome",
+        )?;
+        let creation = KeeperCreationEvidence {
+            session_id: t.session_id.clone(),
+            launch_id: t.launch_id.clone(),
+            ticket_sha256: s.ticket_sha256.clone(),
+            envelope_sha256: t.envelope.sha256.clone(),
+            process: held.identity().clone(),
+            expires_at_ms: t.startup_deadline_at_ms,
+            image: t.image.clone(),
+            config: t.config.clone(),
+            excluded_job: t.excluded_job.clone(),
+            predecessor: t.predecessor.clone(),
+        };
+        let value = BridgeAuthorizationView {
+            input: e,
+            creation,
+            held,
+        };
+        value.remaining_startup()?;
+        value.require_actual_peer(held.identity().process_id)?;
+        Ok(value)
+    }
     pub fn start_attempted(&self) -> bool {
         self.exchange.as_ref().is_some_and(|e| e.start_attempted)
     }

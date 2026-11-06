@@ -9,6 +9,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("TS_RS_LARGE_INT", "number");
     let config = Config::from_env();
     let declarations = [
+        WorkerBridgeAuthorizationRequest::decl(&config),
+        WorkerBridgeAuthorizationEvidence::decl(&config),
+        WorkerBridgeAuthorizationResponse::decl(&config),
+        WorkerBridgeAuthorizationResult::decl(&config),
         KeeperCreationRequest::decl(&config),
         KeeperCreationResponse::decl(&config),
         KeeperCreationEvidence::decl(&config),
