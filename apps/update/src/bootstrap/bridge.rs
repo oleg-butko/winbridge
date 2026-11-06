@@ -431,6 +431,8 @@ impl PreparedBridgeFiles {
 mod creation;
 mod ready;
 pub use ready::validate_bridge_ready;
+mod handoff;
+pub use handoff::validate_bridge_handoff_binding;
 #[cfg(windows)]
 mod sql_admission;
 mod worker_authorization;

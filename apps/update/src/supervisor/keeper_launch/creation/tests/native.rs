@@ -209,6 +209,7 @@ async fn created_receiver_helper() {
         admission.bind_ready_endpoint().unwrap();
         assert!(admission.new_commit_current().is_err());
         assert!(admission.serve_ready_once().await.is_err());
+        assert!(admission.serve_handoff_once().await.is_err());
         assert!(admission.admit().await.is_err());
         let lost = admission.diagnostics();
         assert_eq!(lost["sqlAttempted"], false);
@@ -221,6 +222,7 @@ async fn created_receiver_helper() {
             "lostReply":lost,"changedReply":changed,"newCommitUnavailable":true,
             "ownerLockAbsent":true,"sameOriginalObject":true,
             "noReadyFromCachedAuthorization":true,
+            "noHandoffFromCachedAuthorization":true,
         });
         publish(&root.join("authorization-client-checked.json"), &client);
     }

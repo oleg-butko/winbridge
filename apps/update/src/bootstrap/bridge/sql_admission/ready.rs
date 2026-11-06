@@ -15,9 +15,15 @@ impl FreshBridgeAdmission {
         .map_err(|e| e.to_string())?;
         self.ready_bind_attempted = true;
         self.ready_listener = Some(ipc::Listener::bind(&endpoint).map_err(|e| e.to_string())?);
+        let endpoint = ipc::endpoint(
+            &self.original.runtime_directory().join("update-state"),
+            &updater_bridge_handoff_endpoint_id(&self.original.bootstrap().launch_id),
+        )
+        .map_err(|e| e.to_string())?;
+        self.handoff_listener = Some(ipc::Listener::bind(&endpoint).map_err(|e| e.to_string())?);
         self.original.require_original_creation()
     }
-    fn current_ready(&mut self) -> Result<UpdaterBridgeReady> {
+    pub(super) fn current_ready(&mut self) -> Result<UpdaterBridgeReady> {
         self.original.require_authorized_current()?;
         let committed = self
             .commit

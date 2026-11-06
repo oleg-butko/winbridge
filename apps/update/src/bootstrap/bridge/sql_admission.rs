@@ -7,6 +7,7 @@ use crate::journal::{
     MigrationOwnership, UpdateAuthority, UpdateJournal, UPDATE_SCHEMA_VERSION,
 };
 use winbridge_transport::supervisor as ipc;
+mod handoff;
 mod ready;
 
 #[must_use = "Retain the same original authorization, journal and lease after uncertain SQL; never reopen or replay admission"]
@@ -23,6 +24,9 @@ pub struct FreshBridgeAdmission {
     ready_listener: Option<ipc::Listener>,
     ready: Option<UpdaterBridgeReady>,
     ready_reply_sent: bool,
+    handoff_listener: Option<ipc::Listener>,
+    handoff: Option<handoff::OriginalFreshHandoff>,
+    handoff_reply_sent: bool,
     // Drop the original process/file scope last, after all SQL ownership.
     original: OriginalWorkerAuthorizationAttempt,
 }
@@ -42,6 +46,9 @@ impl OriginalWorkerAuthorizationAttempt {
             ready_listener: None,
             ready: None,
             ready_reply_sent: false,
+            handoff_listener: None,
+            handoff: None,
+            handoff_reply_sent: false,
             original: self,
         }
     }
@@ -61,8 +68,8 @@ impl FreshBridgeAdmission {
     /// thread, never a UI thread. No foreign IPC runs under its SQLite lease.
     pub async fn admit(&mut self) -> Result<()> {
         need(
-            self.ready_listener.is_some(),
-            "Original Ready endpoint must be bound before SQL",
+            self.ready_listener.is_some() && self.handoff_listener.is_some(),
+            "Original Ready/Handoff endpoints must be bound before SQL",
         )?;
         need(
             !self.sql_attempted,
@@ -170,7 +177,8 @@ impl FreshBridgeAdmission {
             "newCommitObserved": self.commit.is_some(),
             "existingObserved": self.existing.is_some(),
             "reason": self.reason,
-            "readySent": self.ready_reply_sent, "handoffSent": false
+            "readySent": self.ready_reply_sent, "handoffSent": self.handoff_reply_sent,
+            "handoff":self.handoff.as_ref().map(|h|h.diagnostics())
             ,"readyBindAttempted":self.ready_bind_attempted,"readyEndpointBound":self.ready_listener.is_some()
         })
     }

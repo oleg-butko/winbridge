@@ -123,6 +123,35 @@ impl Worker {
     }
 }
 impl WorkerUpdateBridge {
+    pub async fn send_handoff(
+        &mut self,
+    ) -> Result<Option<winbridge_protocol::update::UpdaterBridgeHandoffReceipt>> {
+        self.context.require_current()?;
+        if !self
+            .authorization
+            .as_ref()
+            .is_some_and(|s| s.grant_reserved())
+        {
+            return Err("Original worker authorization required before Handoff".into());
+        }
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.send_handoff(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
+    pub async fn observe_handoff(
+        &mut self,
+    ) -> Result<Option<winbridge_protocol::update::UpdaterBridgeHandoffReceipt>> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.observe_handoff(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
     pub fn diagnostics(&self) -> serde_json::Value {
         let (phase, details) = match &self.stage {
             Stage::Unavailable => ("preparation_unconfirmed", None),

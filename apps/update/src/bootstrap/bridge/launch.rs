@@ -28,6 +28,8 @@ pub struct BridgeLaunchAttempt {
     process: Option<PinnedProcess>,
     ready: Option<UpdaterBridgeReady>,
     ready_observed_current: bool,
+    handoff_request: Option<UpdaterBridgeHandoffRequest>,
+    handoff_receipt: Option<UpdaterBridgeHandoffReceipt>,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -99,6 +101,8 @@ impl PreparedBridgeFiles {
                 process: None,
                 ready: None,
                 ready_observed_current: false,
+                handoff_request: None,
+                handoff_receipt: None,
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -111,6 +115,13 @@ impl PreparedBridgeFiles {
 }
 impl BridgeLaunchAttempt {
     pub fn original_authorization_view(&self) -> Result<BridgeAuthorizationView<'_>> {
+        self.original_view(true)
+    }
+    fn original_view(&self, startup: bool) -> Result<BridgeAuthorizationView<'_>> {
+        need(
+            startup || self.handoff_request.is_some(),
+            "Late observation cannot reconstruct an original Handoff",
+        )?;
         self.capture.require_original_processes()?;
         self.files.require_current()?;
         let e = self
@@ -163,7 +174,9 @@ impl BridgeLaunchAttempt {
             creation,
             held,
         };
-        value.remaining_startup()?;
+        if startup {
+            value.remaining_startup()?;
+        }
         value.require_actual_peer(held.identity().process_id)?;
         Ok(value)
     }
@@ -173,6 +186,112 @@ impl BridgeLaunchAttempt {
     /// Data observation only, never an original process or Handoff permit.
     pub fn ready_evidence(&self) -> Option<&UpdaterBridgeReady> {
         self.ready.as_ref()
+    }
+    /// Immutable observation, not a current owner/action or process permit.
+    pub fn handoff_receipt(&self) -> Option<&UpdaterBridgeHandoffReceipt> {
+        self.handoff_receipt.as_ref()
+    }
+    pub async fn send_handoff(
+        &mut self,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<Option<UpdaterBridgeHandoffReceipt>> {
+        let result = async {
+            original()?;
+            need(
+                self.handoff_request.is_none() && self.ready_observed_current,
+                "Handoff requires current original Ready and can be issued once",
+            )?;
+            need(
+                self.status()
+                    .is_some_and(|s| s.phase == KeeperLaunchPhase::ReadyConfirmed),
+                "Original keeper Ready confirmation required before Handoff",
+            )?;
+            let view = self.original_authorization_view()?;
+            let ready = self.ready.as_ref().ok_or("Original Ready missing")?;
+            let binding = UpdaterBridgeHandoffBinding {
+                request_id: uuid::Uuid::new_v4().to_string(),
+                session_id: view.input().session_id.clone(),
+                launch_id: view.input().launch_id.clone(),
+                ready_sha256: updater_bridge_ready_sha256(ready)?,
+                token_sha256: view.input().token_sha256.clone(),
+                keeper: self.status().unwrap().clone(),
+            };
+            validate_bridge_handoff_binding(
+                view.input(),
+                view.creation(),
+                ready,
+                &binding,
+                clock()?,
+            )?;
+            let q = UpdaterBridgeHandoffRequest {
+                bridge_handoff_version: UPDATER_BRIDGE_HANDOFF_CONTRACT,
+                binding,
+                command: UpdaterBridgeHandoffCommand::Commit,
+            };
+            self.handoff_request = Some(q.clone());
+            self.reason = Some(
+                "Handoff outcome unknown; Observe this same nonce/process, never resend".into(),
+            );
+            self.exchange_handoff(q, &mut original).await
+        }
+        .await;
+        self.retain(result)
+    }
+    pub async fn observe_handoff(
+        &mut self,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<Option<UpdaterBridgeHandoffReceipt>> {
+        let result = async {
+            let mut q = self
+                .handoff_request
+                .clone()
+                .ok_or("No original Handoff attempt to observe")?;
+            q.command = UpdaterBridgeHandoffCommand::Observe;
+            self.exchange_handoff(q, &mut original).await
+        }
+        .await;
+        self.retain(result)
+    }
+    async fn exchange_handoff(
+        &mut self,
+        q: UpdaterBridgeHandoffRequest,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<Option<UpdaterBridgeHandoffReceipt>> {
+        original()?;
+        let view = self.original_view(false)?;
+        let e = view.input().clone();
+        let creation = view.creation().clone();
+        let budget = if q.command == UpdaterBridgeHandoffCommand::Commit {
+            view.remaining_startup()?
+        } else {
+            ipc::TIMEOUT
+        };
+        let endpoint = ipc::endpoint(
+            &self.files.runtime.join("update-state"),
+            &updater_bridge_handoff_endpoint_id(&e.launch_id),
+        )
+        .map_err(|e| e.to_string())?;
+        let response = ipc::call_with_timeout(&endpoint, creation.process.process_id, &q, budget)
+            .await
+            .map_err(|e| e.to_string())?;
+        original()?;
+        self.original_view(false)?
+            .require_actual_peer(creation.process.process_id)?;
+        let ready = self
+            .ready
+            .as_ref()
+            .ok_or("Original Ready missing after Handoff")?;
+        let receipt = super::handoff::accept_handoff(&q, response, &e, &creation, ready, clock()?)?;
+        if let Some(first) = &self.handoff_receipt {
+            need(
+                receipt.as_ref() == Some(first),
+                "Original Handoff observation regressed or changed",
+            )?;
+        }
+        if let Some(r) = &receipt {
+            self.handoff_receipt = Some(r.clone());
+        }
+        Ok(receipt)
     }
     pub async fn observe_ready(
         &mut self,
@@ -251,7 +370,9 @@ impl BridgeLaunchAttempt {
         serde_json::json!({"files":self.files.diagnostics(),"probeAttempted":self.probe_attempted,
             "startAttempted":self.start_attempted(),"status":self.status(),"reason":self.reason,"updaterJournalRead":false,
             "readyObservedCurrent":self.ready_observed_current,"ready":self.ready,
-            "readyConfirmAttempted":self.exchange.as_ref().is_some_and(|e|e.confirm_attempted)})
+            "readyConfirmAttempted":self.exchange.as_ref().is_some_and(|e|e.confirm_attempted),
+            "handoffRequestId":self.handoff_request.as_ref().map(|q|&q.binding.request_id),
+            "handoffKnown":self.handoff_receipt.is_some()})
     }
     fn retain<T>(&mut self, result: Result<T>) -> Result<T> {
         self.reason = result

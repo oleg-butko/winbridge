@@ -134,6 +134,9 @@ mod native {
                     && Instant::now() < self.deadline,
                 "Original creation startup deadline expired",
             )?;
+            self.require_original_pins()
+        }
+        pub(in crate::bootstrap::bridge) fn require_original_pins(&self) -> Result<()> {
             for pin in [&self.image, &self.config, &self.worker_config, &self.input] {
                 same_file(pin)?;
             }

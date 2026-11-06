@@ -118,6 +118,18 @@ mod native {
         }
     }
     impl OriginalWorkerAuthorizationAttempt {
+        pub(in crate::bootstrap::bridge) fn require_handoff_observation_scope(
+            &self,
+            pid: u32,
+        ) -> Result<()> {
+            self.origin.require_original_pins()?;
+            need(
+                self.confirmed_current
+                    && self.response.is_some()
+                    && pid == self.origin.bootstrap().worker.process.process_id,
+                "Handoff observation requires the same original authorized worker peer",
+            )
+        }
         pub(in crate::bootstrap::bridge) fn require_original_creation(&self) -> Result<()> {
             self.origin.require_current()
         }

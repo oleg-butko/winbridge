@@ -34,6 +34,8 @@ mod activation_service;
 mod activation_writer;
 mod bootstrap;
 mod bridge_admission;
+mod bridge_handoff;
+pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
 mod bridge_preflight;
 pub use bridge_admission::{
     BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,

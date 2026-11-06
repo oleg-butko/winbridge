@@ -156,7 +156,7 @@ CREATE TRIGGER bridge_admission_retained BEFORE DELETE ON bridge_admissions BEGI
 PRAGMA user_version=26;
 "#).map_err(storage)
 }
-fn read(c: &Connection, id: &str) -> Result<Option<BridgeAdmission>> {
+pub(super) fn read(c: &Connection, id: &str) -> Result<Option<BridgeAdmission>> {
     if schema(c)? < 26 {
         return Ok(None);
     }

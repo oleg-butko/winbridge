@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original Handoff source and retained COMMIT observation in progress.**
+Known Ready/keeper confirmation precedes one Handoff nonce; old client observes
+same actual child after lost ACK without future SQLite. Fresh actor retains
+control listener/journal/owner and original core attempt; late Observe can confirm
+its own timely COMMIT, never attach from cold rows. Active0 receipt preserves
+real old parent and actual migration owner; legacy parent+1 unchanged. Effects
+still blocked pending live control interlock.5 portable tests, SDK26 full local
+1196/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed. SDK25 checks
+running separately; new native/full Windows pending. Future=None/install off.
+[Behavior, proof scope and remaining](plans/worker-self-update/bridge-handoff-2026-11-06.md).
+
 **2026-11-06/.205: original Ready observation/keeper confirmation source in progress.**
 SDK26 producer binds Ready pipe before SQL and requires same known new COMMIT/
 owner/Requested root; SDK25/26 clients use original held process/actual peer and
@@ -9,8 +20,9 @@ portable tests passed; SDK26 full local1191/18 ignored/138 groups/contracts/UI
 and Linux/MSVC Clippy passed. SDK25 backporte96700f full local1176/17 ignored/
 138 groups/contracts/UI and Linux/MSVC Clippy passed, schema25 retained.
 SDK26 native273e7b16 passed61 negatives/3 files twice, synthetic authorization
-server/role/Start and no positive Ready/mixed claim. Full Windows source4c1fac1
-run20261106-204707-c102d309 running; SDK25 full Windows pending. Handoff/control/effect
+server/role/Start and no positive Ready/mixed claim. Full Windows4c1fac1/614fe0a3
+PASSED469/34/4/2; SDK25e96700f/272081b6 PASSED455/34/4/2. Each19 files twice/8
+coverage refusals, normal source48/gen47d2d8e3 unchanged/idle0. Handoff/control/effect
 permissions remain unimplemented; capability=None/install off.
 [Current source, tests and live fixture constraint](plans/worker-self-update/bridge-ready-2026-11-06.md).
 

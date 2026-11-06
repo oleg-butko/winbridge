@@ -138,3 +138,27 @@ SDK25 audit helper `audit-ready-full-sdk25.py` requires its four shared Ready/
 deadline tests; SDK25 Windows full can start only AFTER the current main run is
 terminal and its owned cleanup is known. No new test windows/network/installation;
 leave the normal worker/controller running.
+
+
+## Completed Ready full gates (before Handoff source)
+
+SDK26 source4c1fac1 task `614fe0a3-3bff-4ecf-b8f3-a6114fd3193b`, run
+`20261106-204707-c102d309`, succeeded0:469 updater/24 ignored,34 control/7 ignored,
+4 startup/2 CLI, desktop/four clean artifact identities. Independent19 files twice/
+8 selection mutation refusals includes all five Ready/deadline cases plus parent/
+authorization/WAL/abort guards. Report SHA
+`717166fd0e6ea78746c22dc94ab190297c01a388cfbb441215da5a2aa0ee9a28`;
+Windows free59,480,248,320→59,291,615,232 bytes.
+
+SDK25 sourcee96700f task `272081b6-274b-4449-bab5-8152a48ef7c3`, run
+`20261106-210433-e0444234`, succeeded0:455 updater/22 ignored,34 control/7 ignored,
+4 startup/2 CLI, desktop/four clean artifact identities. Independent19 files twice/
+8 coverage mutation refusals. Report SHA
+`a0538d46e94f7cf8fe7113320fe7f78e1974c73ef5312d4733f5bf898da67dc4`;
+Windows free59,168,030,720→59,551,977,472 bytes. Normal source48/gen47d2d8e3
+unchanged; controller.205 connected/idle0/maintenance and recovery errors null.
+No windows to close; keep normal worker/controller running.
+
+These two full gates prove Ready source regressions, not actual positive live
+Ready or mixed generations. Subsequent Handoff implementation is separate and
+requires its own checks; no future1/public install marker was enabled.

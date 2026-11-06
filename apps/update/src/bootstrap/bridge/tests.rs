@@ -1,6 +1,8 @@
 //! Real file/pin/rollback checks with synthetic worker/build metadata. No live
 //! original session, managed image query, keeper Start or admission is proved.
 use super::*;
+#[path = "handoff_tests.rs"]
+mod handoff_tests;
 
 struct Fixture {
     runtime: PathBuf,
