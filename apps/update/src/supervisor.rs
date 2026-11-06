@@ -2994,6 +2994,15 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             let _ = ipc::write(&mut stream, &reply).await;
             continue;
         }
+        if value.get("keeperBridgeLaunchVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeLaunchRequest>(&bytes).ok();
+            let reply = keeper_launch::bridge::rejected(
+                q.as_ref(),
+                "Original keeper custody unavailable; no coordinator creation",
+            );
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if value.get("keeperLaunchVersion").is_some() {
             let q = serde_json::from_slice::<KeeperLaunchRequest>(&bytes).ok();
             let reply = keeper_launch::rejected(

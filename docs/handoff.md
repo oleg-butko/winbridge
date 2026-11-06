@@ -1,5 +1,28 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205, branch SDK25: keeper forward-launch source/model implemented.**
+This checkout `/home/user1/winbridge-sdk25-205`, `feat/bridge-client-sdk25-205`,
+base15fef76, retains real worker19/updater25 and exact legacy schema guards.
+New keeper bridge1 ticket has no future Root/SQL/path/argv; legacy1/2 and bridge1
+share the same original launch slot/child. Authenticated Probe does not reserve;
+unknown Start remains original attempt. Fixed helper/CLI is gated by actual pinned
+image bootstrap-support bridge1, still unadvertised by current updater.
+Launch12 portable tests, updater all-target Linux/MSVC Clippy and strict generated
+TypeScript passed. Daily updater-dev passed430 updater/32 control/4 startup/2 CLI,
+7 ignored total. Final strict Probe/Available wire tests and both legacy launch
+versions rechecked12 passed; updated MSVC Clippy and strict TS/check passed. Native new keeper path,
+trusted worker preparation/client, fresh CLI, Ready/Handoff/control remain open.
+[Implementation and next](plans/worker-self-update/keeper-bridge-launch-2026-11-06.md).
+
+Main root `/home/user1/winbridge`, `feat/keeper-discovery-205`, separately contains
+source26 migration/atomic SQL admission (ca0070d) and native SQL gate8ba93ba/88539b5:
+Windows7+3+1 tests/26 negatives/4 files twice passed; actual clean SDK25 C refuses26.
+Original-session Main33 also passed143 files twice,102+10+15 negatives. Those
+results do not prove this new bridge keeper path or mixed-SDK workflow.
+Installed worker source48/gen47d2d8e3 and controller8403/.205:1143 unchanged;
+no Windows tasks/windows active. Public install/future bridge off. Older pending
+entries below are historical snapshots from base15fef76.
+
 **2026-11-06/.205: original worker session source verified locally; native pending.**
 `original_updater_session` binds sealed Active/runtime/process/Job, exact request
 and both configuration pins without updater SQLite. Shared slot/cold/future-schema

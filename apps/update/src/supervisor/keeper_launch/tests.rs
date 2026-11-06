@@ -35,12 +35,19 @@ fn explicit_twenty_second_window_keeps_legacy_ten_seconds_and_rejects_version_ch
     q.keeper_launch_version = LEGACY_KEEPER_LAUNCH_CONTRACT;
     assert!(validate_request(&q, None).is_err());
     q.keeper_launch_version = KEEPER_LAUNCH_CONTRACT;
-    assert!(validate_request(&q, Some(LEGACY_KEEPER_LAUNCH_CONTRACT)).is_err());
+    assert!(validate_request(
+        &q,
+        Some(LaunchProtocol::Legacy(LEGACY_KEEPER_LAUNCH_CONTRACT))
+    )
+    .is_err());
     let mut m = Machine::default();
     let p = b.coordinator.clone();
     let s = m.start(&b, &fresh, at + 15_000, || Ok(p)).unwrap();
     assert_eq!(s.expires_at_ms, at + 20_000);
-    assert_eq!(m.slot_contract, Some(KEEPER_LAUNCH_CONTRACT));
+    assert_eq!(
+        m.slot_contract,
+        Some(LaunchProtocol::Legacy(KEEPER_LAUNCH_CONTRACT))
+    );
     assert!(m
         .start(&b, &legacy, at + 15_000, || panic!("No replay"))
         .is_err());
@@ -56,7 +63,7 @@ fn explicit_twenty_second_window_keeps_legacy_ten_seconds_and_rejects_version_ch
             .is_err());
     }
 }
-fn fixture() -> (KeeperBinding, KeeperLaunchTicket) {
+pub(super) fn fixture() -> (KeeperBinding, KeeperLaunchTicket) {
     let i = crate::bootstrap::tests::fixture();
     let file = |f: crate::bootstrap::BootstrapFile| KeeperLaunchFile {
         sha256: f.sha256,
@@ -78,7 +85,7 @@ fn fixture() -> (KeeperBinding, KeeperLaunchTicket) {
     };
     (i.previous, t)
 }
-fn process() -> SupervisorProcess {
+pub(super) fn process() -> SupervisorProcess {
     SupervisorProcess {
         process_id: 99,
         birth: "999".into(),

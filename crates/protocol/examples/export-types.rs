@@ -9,6 +9,11 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("TS_RS_LARGE_INT", "number");
     let config = Config::from_env();
     let declarations = [
+        KeeperBridgeLaunchTicket::decl(&config),
+        KeeperBridgeLaunchRequest::decl(&config),
+        KeeperBridgeLaunchCommand::decl(&config),
+        KeeperBridgeLaunchResponse::decl(&config),
+        KeeperBridgeLaunchResult::decl(&config),
         KeeperLaunchFile::decl(&config),
         KeeperLaunchTicket::decl(&config),
         KeeperLaunchRequest::decl(&config),

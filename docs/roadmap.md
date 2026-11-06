@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+2026-11-06/.205: SDK25 forward-launch branch adds keeper bridge1 ticket/dispatcher
+and one shared slot with legacy1/2. Launch12 portable tests, updater all-target
+Linux/MSVC Clippy and strict generated TypeScript passed; updater-dev430/32/4/2
+passed (7 ignored). Final launch12 and strict Probe/Available unknown-field/
+duplicate/version guards passed; no actual new keeper execution yet.
+Actual new keeper Start/Ready/Handoff/control/mixed-SDK remain open; future support
+stillNone/public install off. [Current implementation](plans/worker-self-update/keeper-bridge-launch-2026-11-06.md).
+Main root source26 migration/admission native SQL gate independently passed7+3+1
+Windows tests/26 negative audits; it is a different proof from this launch path.
+
 2026-11-05/.205: [original worker session](plans/worker-self-update/original-worker-session-2026-11-05.md)
 source integrated into bootstrap without updater SQL reads in capture/checkpoint.
 Full local1150/17 ignored/138 groups and Linux/MSVC Clippy passed; reader154/33.
