@@ -64,3 +64,19 @@ contracts/typecheck/UI; Linux and MSVC updater all-target Clippy/-D warnings pas
 Report `.winbridge/updater-dev/local-20261106-102012-94ab3958/report.json`; Debian free
 22,672,113,664→22,769,799,168 bytes. Reader158 tests/35 files,
 profile3 and daily-selector6 tests passed. Native execution remains pending.
+
+## First native attempt and owned cleanup observation
+
+Source0cfbb1b task `0d99b5d3-d610-422d-9fee-84ca4a429c54`, run
+`20261106-152640-7a6955b8` failed after the real receiver/peer assertions at an
+immediate Job-empty assertion following known worker exit0. This is not a passed
+native proof. Source fixture now polls the same original Jobs within the existing
+cleanup deadline; the original startup20s and all custody guards remain intact.
+Initial suspended domain-holder identity is also traced before preparation.
+
+Before any retry, readonly task `ea44ca93-de31-40c9-87df-f134063af3c3` checked this
+exact attempt: keeper9204/worker14516/created19196/rogue5128 no longer present,
+both original named Jobs absent, no Cargo test processes. Fixture files preserved,
+no cleanup/runtime mutation performed; Windows free60,851,740,672 bytes.
+Saved context/output under main `.winbridge/bridge-admission-205/creation-owned-observation-1`.
+New source must get a separate native attempt; old failed evidence stays failed.

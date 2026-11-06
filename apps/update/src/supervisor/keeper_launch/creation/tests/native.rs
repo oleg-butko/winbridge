@@ -176,6 +176,10 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
     let worker_stamp = infrastructure::stamp(worker.id()).unwrap();
     let (mut domain, dout, derr) =
         ManagedChild::prepare(&command(&exe, root.as_path(), WORKER), Some(&domain_job)).unwrap();
+    println!(
+        "WINBRIDGE_CREATION_PREPARED={}",
+        serde_json::json!({"worker":worker_stamp,"domainHolder":infrastructure::stamp(domain.id()).unwrap(),"originalJob":original_job,"domainJob":domain_job})
+    );
     drop(dout);
     drop(derr); // Suspended domain holder never executes helper code.
     let keeper = infrastructure::stamp(std::process::id()).unwrap();
@@ -422,7 +426,15 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         tokio::time::sleep(Duration::from_millis(20)).await;
     };
     assert!(worker_exit.success());
-    assert!(custody.physical_test_child().tree_is_empty().unwrap());
+    // A signalled root process can precede the Job's active-process accounting.
+    // Observe this same owned Job until it is empty; exit alone is insufficient.
+    while !custody.physical_test_child().tree_is_empty().unwrap() {
+        assert!(
+            Instant::now() < deadline,
+            "Original worker Job drain unknown"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     for reader in wr {
         let _ = reader.join().unwrap();
     }
@@ -431,7 +443,13 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         assert!(Instant::now() < deadline, "Domain holder exit unknown");
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    assert!(domain.tree_is_empty().unwrap());
+    while !domain.tree_is_empty().unwrap() {
+        assert!(
+            Instant::now() < deadline,
+            "Original domain Job drain unknown"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
     assert_eq!(
         fs::read(runtime.join("update-state/updates.sqlite")).unwrap(),
         sentinel
