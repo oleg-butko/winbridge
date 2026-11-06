@@ -1,4 +1,5 @@
 """Check effective CLI selection and fail-closed full-scenario admission."""
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -41,6 +42,27 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 self.assertEqual(args[5:],['--test','bootstrap_support_cli','--locked','--offline'])
                 self.assertNotIn('--ignored',args)
                 self.assertNotIn('--no-run',args)
+
+    def test_report_rejects_missing_duplicate_failed_or_replaced_test_selection(self):
+        for mode in ('updater-dev','full'):
+            profile=json.loads(check.PROFILES.read_text())['modes'][mode]
+            commands=[]
+            for spec in profile['tests']:
+                args=spec['arguments']+['--message-format=json']
+                if '--no-run' not in args:args+=['--','--test-threads=1']
+                commands.append(dict(name=spec['name'],arguments=args,exitCode=0))
+            check.verify_test_selections(commands,profile)
+            for index in range(len(commands)):
+                for fault in ('missing','duplicate','ignored','filter','failed','bool-exit'):
+                    bad=copy.deepcopy(commands)
+                    if fault=='missing':bad.pop(index)
+                    elif fault=='duplicate':bad.append(copy.deepcopy(bad[index]))
+                    elif fault=='ignored':bad[index]['arguments'].append('--ignored')
+                    elif fault=='filter':bad[index]['arguments'].append('nonexistent_test')
+                    elif fault=='failed':bad[index]['exitCode']=1
+                    else:bad[index]['exitCode']=False
+                    with self.subTest(mode=mode,index=index,fault=fault),self.assertRaises(ValueError):
+                        check.verify_test_selections(bad,profile)
 
     def test_full_is_explicit_and_adds_whole_workspace_and_ui(self):
         plan = check.plan('full','local')

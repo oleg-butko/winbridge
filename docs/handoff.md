@@ -23,7 +23,9 @@ Query implementation e1a8e54: no config/journal, marker-negative never executes
 new flag on old image; exact same-schema guard and future bridge=null preserved.
 Full1146/17 ignored/138 groups, contracts/UI, Linux/MSVC Clippy passed;
 CLI2/inspector and150 tests/31 reader suites passed. Daily updater-dev and Windows
-full now include actual query CLI2 (6f957f1); selector5/exact CLI2 passed.
+full now include actual query CLI2 (6f957f1); exact CLI2 passed. Reader now
+checks each exact test argv/unique invocation/integer exit0; selector tests6
+include missing/duplicate/ignored/foreign filter/failure/bool-exit refusals.
 BootstrapFiles consumer native still next after query. Main33 above does NOT
 include this query; future admission/migration/Ready/control bridge and remaining
 U2/U3/U4/public install stay open.

@@ -84,9 +84,21 @@ def local_check(selected, output):
     print('Selected checks passed. Full Main33 was not executed. Report: '+str(output/'report.json'))
 
 
+def verify_test_selections(commands, profile):
+    for spec in profile['tests']:
+        rows=[row for row in commands if row['name']==spec['name']]
+        expected=spec['arguments']+['--message-format=json']
+        if '--no-run' not in expected:
+            expected+=['--','--test-threads=1']
+        if (len(rows)!=1 or rows[0]['arguments']!=expected
+                or type(rows[0]['exitCode']) is not int or rows[0]['exitCode']!=0):
+            raise ValueError('Test selection differs from selected mode: '+spec['name'])
+
+
 def verify_report(report, meta):
     profile = json.loads(PROFILES.read_text())['modes'][meta['mode']]
     commands = report['commands']
+    verify_test_selections(commands, profile)
     names = {r['name'] for r in commands if r['exitCode'] == 0}
     expected_tests = {t['name'] for t in profile['tests']}
     if (report.get('validationMode') != meta['mode'] or report.get('passed') is not True
