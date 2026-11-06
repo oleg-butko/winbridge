@@ -343,7 +343,7 @@ fn updater_twenty_to_current_backs_up_retains_root_dedup_and_fences_old_owner() 
             .code,
         JournalErrorCode::OwnerBusy
     );
-    fs2::FileExt::unlock(&owner.lock).unwrap();
+    fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(directory.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(after.schema_version, UPDATE_SCHEMA_VERSION);

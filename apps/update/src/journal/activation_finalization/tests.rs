@@ -42,7 +42,8 @@ CREATE TABLE activation_lifetime_records(id TEXT PRIMARY KEY);").unwrap();
     )
     .unwrap();
     let a = UpdateAuthority {
-        lock: owner_lock(directory.path()).unwrap(),
+        lock: Arc::new(owner_lock(directory.path()).unwrap()),
+        bridge_action: Arc::default(),
         directory: directory.path().canonicalize().unwrap(),
         installation_id: data.command.binding.installation_id.clone(),
         scope_sha256: data.command.binding.scope_sha256.clone(),

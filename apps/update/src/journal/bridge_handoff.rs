@@ -366,7 +366,7 @@ impl UpdateJournal {
             return Err(invalid("Observation cannot issue an original Handoff"));
         }
         let tx = self.connection.transaction().map_err(storage)?;
-        check_authority(&tx, a)?;
+        check_owner_identity(&tx, a)?;
         let known = confirmed(&tx, a, attempt)?;
         tx.commit().map_err(storage)?;
         Ok(known)

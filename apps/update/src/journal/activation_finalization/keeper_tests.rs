@@ -317,7 +317,7 @@ fn schema23_copy_migration_preserves_root_epoch_backup_and_invents_no_keeper() {
         JournalErrorCode::OwnerBusy
     );
     assert_eq!(old.info().unwrap(), before);
-    fs2::FileExt::unlock(&a.lock).unwrap();
+    fs2::FileExt::unlock(a.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(root.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(after.schema_version, UPDATE_SCHEMA_VERSION);
@@ -1167,7 +1167,8 @@ fn bridge_fixture() -> (
     // This component fixture retains synthetic causal prefix data. The owner
     // lock is real; full prefix verification is exercised by integration gates.
     let owner = UpdateAuthority {
-        lock: owner_lock(&directory).unwrap(),
+        lock: Arc::new(owner_lock(&directory).unwrap()),
+        bridge_action: Arc::default(),
         directory: directory.clone(),
         installation_id,
         scope_sha256,

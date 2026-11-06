@@ -1,5 +1,22 @@
 # Постепенная реализация и расширение
 
+**2026-11-06/.205: first action reservation source in progress.**
+Original known Handoff reserves one baseline action/root0/input hash. Ordinary
+same-owner authority callbacks are fenced while unknown outcomes retain original
+binding and SAME OS File via Arc; caller loss never unlocks or reissues. No worker
+decision/callback/effect permission yet.8 targeted tests passed (real SQLite/lease,
+synthetic causal/process prefix). Corrected full local1199/18 ignored/138 groups/
+contracts/UI and Linux/MSVC all-target Clippy passed; new native gate pending.
+Shared-target wrong-runtime
+reuse was reproduced and fixed separately; actual binary schema26 verified.
+Frozen Handoff e4e713d Windows full366dd1fe PASSED474/34/4/2,19 files twice/8
+coverage refusals; authorization7c032a63 passed63 negatives/3 files twice with
+synthetic authorization server/role/Start. SDK25 a27e031 local1178/Clippy passed,
+full Windows b24a2046 PASSED457/34/4/2,19 files twice/8 coverage refusals.
+Future=None/install off; installed unchanged.
+[Reservation scope/next](plans/worker-self-update/bridge-action-reservation-2026-11-06.md),
+[Handoff source-bound evidence](plans/worker-self-update/bridge-handoff-2026-11-06.md).
+
 **2026-11-06/.205: original Handoff source and retained COMMIT observation in progress.**
 Known Ready/keeper confirmation precedes one Handoff nonce; old client observes
 same actual child after lost ACK without future SQLite. Fresh actor retains

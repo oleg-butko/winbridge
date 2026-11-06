@@ -36,7 +36,8 @@ fn handoff_sql_fixture(
         database_pin: None,
     };
     let mut a = UpdateAuthority {
-        lock: owner_lock(&directory).unwrap(),
+        lock: Arc::new(owner_lock(&directory).unwrap()),
+        bridge_action: Arc::default(),
         directory: j.directory.clone(),
         installation_id: installation,
         scope_sha256: scope,
@@ -160,6 +161,162 @@ fn handoff_sql_fixture(
         },
         fresh,
     )
+}
+
+#[test]
+fn bridge_action_reservation_fences_same_owner_callbacks_and_preserves_original_observation() {
+    let (_root, mut j, a, admission, spec, fresh) = handoff_sql_fixture(false);
+    let mut attempt = j
+        .begin_bridge_handoff_fixture(&a, &admission, spec.clone(), fresh.clone())
+        .unwrap();
+    let known = j
+        .commit_bridge_handoff_fixture(
+            &a,
+            &mut attempt,
+            &fresh,
+            spec.ready.admitted_at_ms + 1,
+            || Ok(()),
+        )
+        .unwrap();
+    let before = j.connection.total_changes();
+    let mut action = j
+        .reserve_bridge_baseline_fixture(&a, &known, &"e".repeat(64), fresh.clone())
+        .unwrap();
+    assert_eq!(action.binding().update_id, spec.ready.update_id);
+    assert_eq!(action.binding().handoff_request_id, spec.binding.request_id);
+    assert!(!action.issued());
+    assert_eq!(
+        check_authority(&j.connection, &a).unwrap_err().code,
+        JournalErrorCode::InstallationBusy
+    );
+    assert!(j
+        .accept(&a, &spec.ready.request, &spec.ready.request.expected)
+        .is_err());
+    assert!(j
+        .advance(
+            &a,
+            &spec.ready.update_id,
+            &UpdateCommand {
+                idempotency_key: "reserved-action-callback".into(),
+                expected_revision: 0,
+                event: UpdateEvent::Fail,
+                reason: "unrelated same-owner callback".into(),
+            }
+        )
+        .is_err());
+    assert!(j.check_source_authority(&a).is_err());
+    assert!(j
+        .reserve_bridge_baseline_fixture(&a, &known, &"f".repeat(64), fresh.clone())
+        .is_err());
+    j.issue_bridge_baseline_fixture(&a, &mut action, &fresh)
+        .unwrap();
+    assert!(action.issued());
+    assert!(j
+        .issue_bridge_baseline_fixture(&a, &mut action, &fresh)
+        .is_err());
+    let observed = j
+        .observe_bridge_handoff_fixture(&a, &attempt, &fresh)
+        .unwrap()
+        .unwrap();
+    assert_eq!(observed.receipt(), known.receipt());
+    assert_eq!(
+        j.connection.total_changes(),
+        before,
+        "Reservation/issue/observation create no SQL effects"
+    );
+    let failure = j.close_owned(&a).unwrap_err();
+    assert_eq!(failure.error().code, JournalErrorCode::InstallationBusy);
+    let (j, _) = failure.into_parts();
+    drop(action);
+    assert_eq!(
+        check_authority(&j.connection, &a).unwrap_err().code,
+        JournalErrorCode::InstallationBusy,
+        "Caller loss must not clear an unknown action or permit another callback"
+    );
+}
+
+#[test]
+fn bridge_action_reservation_retains_same_os_lease_after_authority_drop_without_claiming_epoch() {
+    let (_root, mut j, a, admission, spec, fresh) = handoff_sql_fixture(true);
+    let mut attempt = j
+        .begin_bridge_handoff_fixture(&a, &admission, spec.clone(), fresh.clone())
+        .unwrap();
+    let known = j
+        .commit_bridge_handoff_fixture(
+            &a,
+            &mut attempt,
+            &fresh,
+            spec.ready.admitted_at_ms + 1,
+            || Ok(()),
+        )
+        .unwrap();
+    let before = installation_info(&j.connection).unwrap();
+    let original_identity = winbridge_platform::file_identity(&a.lock).unwrap();
+    let action = j
+        .reserve_bridge_baseline_fixture(&a, &known, &"e".repeat(64), fresh)
+        .unwrap();
+    assert_eq!(installation_info(&j.connection).unwrap(), before);
+    assert_eq!(
+        winbridge_platform::file_identity(&a.lock).unwrap(),
+        original_identity
+    );
+    drop(a);
+    assert_eq!(
+        owner_lock(&j.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+    assert_eq!(installation_info(&j.connection).unwrap(), before);
+    drop(action);
+    let _next_lock = owner_lock(&j.directory).unwrap();
+    assert_eq!(installation_info(&j.connection).unwrap(), before);
+}
+
+#[test]
+fn bridge_action_reservation_refuses_foreign_process_input_or_stale_owner_without_new_attempt() {
+    let (_root, mut j, a, admission, spec, fresh) = handoff_sql_fixture(false);
+    let mut attempt = j
+        .begin_bridge_handoff_fixture(&a, &admission, spec.clone(), fresh.clone())
+        .unwrap();
+    let known = j
+        .commit_bridge_handoff_fixture(
+            &a,
+            &mut attempt,
+            &fresh,
+            spec.ready.admitted_at_ms + 1,
+            || Ok(()),
+        )
+        .unwrap();
+    assert!(j
+        .reserve_bridge_baseline_fixture(&a, &known, "bad", fresh.clone())
+        .is_err());
+    let mut foreign = fresh.clone();
+    foreign.process_id += 1;
+    assert!(j
+        .reserve_bridge_baseline_fixture(&a, &known, &"e".repeat(64), foreign.clone())
+        .is_err());
+    check_authority(&j.connection, &a).unwrap();
+    let mut action = j
+        .reserve_bridge_baseline_fixture(&a, &known, &"e".repeat(64), fresh.clone())
+        .unwrap();
+    assert!(j
+        .issue_bridge_baseline_fixture(&a, &mut action, &foreign)
+        .is_err());
+    assert!(!action.issued());
+    j.connection
+        .execute("UPDATE installation SET epoch=epoch+1", [])
+        .unwrap();
+    assert!(j
+        .issue_bridge_baseline_fixture(&a, &mut action, &fresh)
+        .is_err());
+    assert!(!action.issued());
+    assert!(
+        a.bridge_action.lock().unwrap().is_some(),
+        "Refusal retains the same reservation"
+    );
+    assert_eq!(
+        owner_lock(&j.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
 }
 #[test]
 fn bridge_handoff_records_actual_migration_owner_once_without_fabricating_parent_or_unlocking_effects(

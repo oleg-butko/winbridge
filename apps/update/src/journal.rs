@@ -8,6 +8,7 @@ use std::{
     fmt,
     fs::{self, File, OpenOptions},
     path::{Path, PathBuf},
+    sync::{Arc, Mutex},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 use uuid::Uuid;
@@ -36,6 +37,8 @@ mod bootstrap;
 mod bridge_admission;
 mod bridge_handoff;
 pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
+mod bridge_action;
+pub use bridge_action::{BridgeActionBinding, BridgeActionReservation};
 mod bridge_preflight;
 pub use bridge_admission::{
     BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
@@ -218,10 +221,12 @@ pub struct UpdateJournalInfo {
     pub last_sequence: u64,
 }
 
-/// Cannot be constructed from an agent-supplied token. Dropping releases the OS lock.
+/// Cannot be constructed from an agent-supplied token. The OS lock is released
+/// only after the authority and every original action reservation are dropped.
 /// Every mutation also checks the durable installation, epoch and owner ID.
 pub struct UpdateAuthority {
-    lock: File,
+    lock: Arc<File>,
+    bridge_action: Arc<Mutex<Option<Arc<BridgeActionBinding>>>>,
     directory: PathBuf,
     installation_id: String,
     scope_sha256: String,
@@ -397,6 +402,18 @@ fn record(connection: &Connection, id: &str) -> Result<UpdateRecord> {
     Ok(record)
 }
 fn check_authority(connection: &Connection, authority: &UpdateAuthority) -> Result<()> {
+    check_owner_identity(connection, authority)?;
+    if authority.bridge_action.lock().map_err(storage)?.is_some() {
+        return Err(fail(
+            JournalErrorCode::InstallationBusy,
+            "Original bridge action is reserved; retain its outcome and block unrelated owner callbacks",
+        ));
+    }
+    Ok(())
+}
+// Observation of an already issued original attempt may continue while all
+// ordinary owner callbacks are fenced. This never authorizes a mutation.
+fn check_owner_identity(connection: &Connection, authority: &UpdateAuthority) -> Result<()> {
     if schema(connection)? != UPDATE_SCHEMA_VERSION {
         return Err(fail(
             JournalErrorCode::UnsupportedSchema,
@@ -858,7 +875,8 @@ impl UpdateJournal {
         let (installation_id, scope_sha256, epoch, owner_id) =
             self.claim_owner_under_lock(&lock, expected_scope, None)?;
         Ok(UpdateAuthority {
-            lock,
+            lock: Arc::new(lock),
+            bridge_action: Arc::default(),
             directory: self.directory.clone(),
             installation_id,
             scope_sha256,

@@ -95,7 +95,7 @@ impl Fixture {
         // a reference to this same lock description until exec, so close alone
         // need not release it synchronously. This synthetic fixture launches no
         // supervisor; explicitly finish its handoff before the next owner.
-        fs2::FileExt::unlock(&owner.lock).unwrap();
+        fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
         drop(owner);
         let owner = journal.acquire_owner().unwrap();
         let s = journal

@@ -103,7 +103,7 @@ fn schema_sixteen_migration_backs_up_and_fences_without_creating_decisions() {
         .execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records;PRAGMA user_version=16;")
         .unwrap();
     let before = old.info().unwrap();
-    fs2::FileExt::unlock(&owner.lock).unwrap();
+    fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(temp.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(after.schema_version, UPDATE_SCHEMA_VERSION);

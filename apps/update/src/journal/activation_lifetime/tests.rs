@@ -429,7 +429,7 @@ fn lifetime_schema_twenty_one_migration_keeps_backup_root_key_history_and_fences
             .code,
         JournalErrorCode::OwnerBusy
     );
-    fs2::FileExt::unlock(&owner.lock).unwrap();
+    fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(directory.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(

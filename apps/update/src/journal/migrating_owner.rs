@@ -236,7 +236,8 @@ impl UpdateJournal {
                 backup_path: retained.backup.clone(),
             };
             let authority = UpdateAuthority {
-                lock: retained.lock.take().unwrap(),
+                lock: Arc::new(retained.lock.take().unwrap()),
+                bridge_action: Arc::default(),
                 directory,
                 installation_id,
                 scope_sha256,

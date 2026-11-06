@@ -354,7 +354,7 @@ fn updater_nineteen_to_current_backs_up_fences_owner_and_retains_root_dedup() {
             .unwrap()
             .is_none()
     );
-    fs2::FileExt::unlock(&owner.lock).unwrap();
+    fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(directory.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(after.schema_version, UPDATE_SCHEMA_VERSION);

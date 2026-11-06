@@ -126,7 +126,7 @@ fn schema_fifteen_migration_preserves_root_backs_up_and_fences_stale_callbacks()
     let before = old.info().unwrap();
     // No real supervisor was spawned. Release the synthetic OS lease explicitly;
     // retain the old value to exercise the independent persistent epoch fence.
-    fs2::FileExt::unlock(&owner.lock).unwrap();
+    fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
     let mut new = UpdateJournal::open(root.path(), &scope).unwrap();
     let after = new.info().unwrap();
     assert_eq!(after.schema_version, UPDATE_SCHEMA_VERSION);

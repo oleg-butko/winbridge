@@ -103,3 +103,49 @@ carry the exact issued action capability; new/cold authority must not reconstruc
 it. Existing UpdateAuthority owns one File; sharing the SAME original handle by
 Arc for owned callbacks is an implementation option, never opening a second owner
 lock or claiming an extra epoch. This interlock is NOT implemented by Handoff.
+
+## Frozen Handoff SDK26 native closure
+
+Clean source e4e713d1ede543b63d6f25c7db7c3dcd8ac7aa6c, archive SHA256
+9104bbbbc23f62de92fdb60c3d3432482ef83213f9f7fd41b5a0c489b4a5c6d9.
+Native authorization guard task7c032a63-c87c-4c6d-be10-6105a769290c,
+run20261106-213344-8a5494b2 passed63 negative audits/3 files twice. No Ready or
+Handoff from cached authorization; actual original process/peer/file pins and
+owned exits/Jobs checked, but authorization server/role/Start history synthetic.
+Report02be38f9d9f6bf54d8c7a27c45a31d8a52840f9250c8b760d39bc046c526b8bf,
+proof644d9e976e8a9efa7814d95cf4267790dadd473a49930976bad142bbf0fa8e64.
+
+Explicit Windows full task366dd1fe-1953-46e7-bbad-db078b62996f,
+run20261106-213742-06a1db36 succeeded0:474 updater/24 ignored,
+34 worker control/7 ignored,4 startup/2 CLI, desktop and four clean EXE roles.
+Independent19 files verified twice/8 coverage selector mutation refusals;
+all five Handoff tests ran once. Report SHA256
+981c5107851c72028858712b302944dc7640d51ed57269df3701642d274ca47f.
+Windows free60,835,176,448→61,279,072,256 bytes. Normal installed source48c834c/
+generation47d2d8e3 unchanged, .205 connected/active0/maintenance=null/recovery=null.
+No test windows opened; leave ordinary worker/controller running.
+Context `.winbridge/updater-dev/20261106-213742-06a1db36/accepted-run-info.json`;
+audit `.winbridge/bridge-admission-205/bridge-handoff-sdk26-full-independent.json`.
+
+SDK25 selective shared client a27e0312890db7343764c2ffd38db61f09125f1f:
+full local1178/17 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed.
+Genuine schema25 retained; no SDK26 SQL/coordinator copied. Its new Windows full
+is running separately, context in SDK25 worktree
+`.winbridge/updater-dev/20261106-214957-e92942a4/accepted-run-info.json`.
+Observe that same task; never resubmit after an unknown return.
+
+These frozen gates do not cover the subsequent first-action reservation changes,
+and do not prove live original Active admission/Handoff/control or mixed SDK.
+
+## Frozen SDK25 Handoff native closure
+
+Clean a27e0312890db7343764c2ffd38db61f09125f1f, Windows full
+b24a2046-90fb-4c49-9e2c-f6aec6f40a15/run20261106-214957-e92942a4 succeeded0:
+457 updater/22 ignored,34 worker control/7 ignored,4 startup/2 CLI,
+desktop/four clean roles;19 files twice/8 coverage selector mutation refusals.
+Both new shared Handoff wire tests ran once; report SHA256
+7d0f7643be914c08441362648f2029ec060130f9b0033bd35f4f05db1fe9c69b.
+Windows free61,196,959,744→61,401,899,008 bytes. Installed source48c834c and
+generation47d2d8e3 unchanged, .205 connected/idle0/maintenance/recovery null.
+No windows to close; keep normal worker/controller running. SDK25 remains25.
+This closes the frozen shared client gate, not positive original Handoff/control.
