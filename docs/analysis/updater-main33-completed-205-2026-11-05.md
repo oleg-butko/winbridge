@@ -61,6 +61,10 @@ context/request/terminal/controller evidence — в
 `.winbridge/main33-audit-205-20261106T001655Z`; исходные файлы не перезаписывались.
 47 Python reader tests/9 files прошли, включая Main32/keeper/finalization
 regressions и новые reason/diagnostic negative cases. Rust/runtime не менялись.
+После commit `99f5d2853fc51e12ed593180a5a59e15cf9a9d1e` полный readonly audit
+повторён: `observerDirty=false`, factual result и hashes всех reader sources
+совпали с первым успешным audit. Результат сохранён рядом в `audit-clean.json`;
+оба раза102 negative audits/10 marker negatives и143 files twice.
 
 Windows report зафиксировал66,259,185,664 →63,987,159,040 bytes свободного места.
 Новых тяжёлых сборок на.205 не было. Сохранённая installed pair осталась source48/

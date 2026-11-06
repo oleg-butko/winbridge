@@ -1,4 +1,4 @@
-# Продолжение апдейтера — worker0.2.0 установлен, два Debian подключены
+# Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
 **2026-11-05/.205: Main33 closed by independent audit of the saved native run.**
 Task59cc0fca/run20261104-144804-2a1f32ce actually succeeded0 on2026-11-04;
@@ -6,7 +6,8 @@ the checkpoint below had not observed its terminal result. Both A→B→C cycles
 Active/keepers/K0 exit/history/queue/sentinel/production refusal passed.
 Fixed three reader assumptions: Main33 finalization42/1 (frozen Main32 stays41/1),
 worker success reason, exact test-only keeper hold diagnostic versus JSON events.
-47 Python reader tests/9 files passed. Full audit102 negative+10 marker negatives,
+47 Python reader tests/9 files passed. Clean99f5d28 audit/reread matched all factual
+results/reader hashes, observerDirty=false. Full audit102 negative+10 marker negatives,
 143 files twice/report285fe583…; native319 test executions/69 commands,
 automatic archive10 and original exit confirmed. No Windows replay/build/update.
 Saved source48/genf0a8d843 unchanged; current readonly source48/gen47d2d8e3/idle0
