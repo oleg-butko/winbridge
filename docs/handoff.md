@@ -9,7 +9,9 @@ Expanded150 tests/31 reader suites passed after correcting synthetic Main33 fres
 helper source binding (strict production reader unchanged). Clean gate source cbbd762,
 archive metadata `.winbridge/bootstrap-support-205/native-source-export.json`.
 Wait for same Main33 a5561570 and cache release; no new Windows task yet.
-Second W2 reached Ready76.325s/StateOwned97.016s; final checks still running.
+Second W2 reached Ready76.325s/StateOwned97.016s and independent Active;
+final keeper/retirement checks still running. Daily updater-dev and Windows full
+profiles now include actual bootstrap-support CLI2; selector tests5/local CLI2 passed.
 
 **2026-11-05/.205: bootstrap-support query committed e1a8e54; native pending.**
 New stateless --bootstrap-support/image-bound inspector is consumed by FreshUpdater

@@ -28,7 +28,19 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-runtime-startup'})
+                         {'build','updater-unit-tests','worker-update-control','worker-runtime-startup','updater-bootstrap-support-cli'})
+
+    def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
+        for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
+            with self.subTest(mode=mode,platform=platform):
+                plan=check.plan(mode,platform)
+                query,=[row for row in plan['commands'] if row['name']=='updater-bootstrap-support-cli']
+                args=query['arguments']
+                self.assertEqual(query['executable'],'cargo')
+                self.assertEqual(args[:3],['test','-p','winbridge-update'])
+                self.assertEqual(args[5:],['--test','bootstrap_support_cli','--locked','--offline'])
+                self.assertNotIn('--ignored',args)
+                self.assertNotIn('--no-run',args)
 
     def test_full_is_explicit_and_adds_whole_workspace_and_ui(self):
         plan = check.plan('full','local')

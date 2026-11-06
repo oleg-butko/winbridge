@@ -27,7 +27,9 @@ python3 scripts/check-updater.py --dry-run
 - unit-тесты updater;
 - worker unit-тесты `update_control::tests`;
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
-  неверных runtime/guard данных).
+  неверных runtime/guard данных);
+- actual CLI/inspector `bootstrap_support_cli`: readonly query до config loading,
+  marker/process/image binding и отказ лишним аргументам без state effects.
 
 Результаты, команды, exit codes и время сохраняются в новом каталоге
 `.winbridge/updater-dev/…`. Ноль выбранных тестов считается ошибкой.

@@ -88,3 +88,9 @@ SHA `bc39a50a1e5a40a8ba63657f0cbb97ca59af328e69656baca3b7bab4d99f5d2e`.
 устаревшую synthetic Main33 fixture: `intent.updaterBuild` оставался baseline,
 хотя requested source уже C. Fixture исправлена, добавлены отрицательные случаи
 для source commit/manifest helper; production reader/authority не изменены.
+
+
+Ежедневный updater-dev и Windows full profiles теперь включают actual
+`bootstrap_support_cli` (2 tests). Local full уже покрывает его через workspace.
+Selector tests5 passed, exact daily CLI2 passed с согласованным feature set;
+production components и end-to-end readiness от этого не меняются.
