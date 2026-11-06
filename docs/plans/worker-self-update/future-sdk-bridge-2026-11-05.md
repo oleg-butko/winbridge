@@ -115,3 +115,41 @@ has full local/Clippy proofs. Genuine25→26 migration keeps one OS-lock; atomic
 Requested/session is still gated before effects. Native SQL verification next,
 then actual keeper-created child/flat Ready/Handoff/live control interlock.
 No mixed-SDK workflow or public install claim; future bridge contract remainsNone.
+
+2026-11-06/.205: шаги image query/original session/file preparation и shared
+legacy/bridge launch slot соединены в SDK25 и перенесены в SDK26 (799c95a).
+KeeperCreation1 подтверждён native отдельно на25 и26: actual retained child/IPC
+peer/Jobs, same-parent rogue refusal,30 negative audits/3 files twice в каждом.
+Role/Start history fixtures синтетические; production Start не доказан. SDK25
+полный native gate passed448/33/4/2; SDK26 full local1178/18 ignored/138 groups и
+Linux/MSVC Clippy passed, SDK26 full Windowsbb11c98a исполняется. Future=None.
+[Точные source/task/report pins](keeper-creation-2026-11-06.md).
+
+Следующий источник разрешения — живой original-worker gate перед любым fresh SQL.
+Его создаёт consuming `WorkerUpdateBridge` из того же `OriginalUpdaterSession`,
+не registration lookup/history. Реальный Start/Observe должен передать gate тот
+же удерживаемый `PinnedProcess` через закрытый typed witness: копия status/PID не
+создаёт разрешение. До known Created входящему fresh запросу разрешён лишь pending
+на том же attempt; он не должен сам назначать peer процессом этого attempt.
+После Created сверяются actual IPC peer/birth, session/launch/ticket/input hashes,
+request/source/config, old owner и исходный20s deadline; повтор не создаёт grant.
+
+Owner gate и исходный launch lease должны переживать cancelled futures/lost ACK
+и оставаться до known cleanup/retirement. При встраивании в Registration заранее
+проверить цепочку Worker→Registration→gate→OriginalSession: текущая сессия держит
+сильные Arc Worker и RegistrationLease, поэтому простая strong регистрация создаст
+цикл. Нужен явно удерживаемый resident owner и проверяемые слабые ссылки обратно,
+либо отдельный sealed forward context с теми же original witnesses и отдельным
+lease lifetime; слабая ссылка/JSON сами по себе не дают authority. Legacy путь
+не ослаблять и не менять срок жизни его pinned session ради этого интерфейса.
+Running tasks допустимы для admission; drain остаётся более поздним действием.
+
+Fresh получает opaque current-worker authorization вместе с уже существующим
+OriginalKeeperCreation; ни один DTO не восстанавливает их. До VACUUM/migration
+под тем же owner lock сверить exact original parent/Confirmed Active/selected role
+и **old** owner id/epoch, installation/scope/schema. Общий существующий
+open_existing_for_admission проверяет installation/scope/schema, поэтому сам по
+себе не является этим bridge preflight. После migration acquisition epoch может
+быть old+2; не подменять его предположением old+1. No Store/mode/runtime/domain
+mutex across foreign SQL/IPC. Затем подключать Ready/Handoff и фазовый interlock
+из шага5; до них не объявлять bridge1 и не интерпретировать Requested row как permit.
