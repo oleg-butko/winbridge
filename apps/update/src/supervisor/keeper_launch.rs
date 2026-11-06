@@ -1,6 +1,7 @@
 //! One original-child delegation attempt. This host never opens an updater DB.
 use super::*;
 pub(super) mod bridge;
+pub(crate) mod creation;
 #[cfg(any(windows, test))]
 pub(crate) use bridge::{ticket_sha as bridge_ticket_sha, validate as validate_bridge_ticket};
 fn uuid(s: &str) -> bool {
@@ -248,6 +249,7 @@ pub(super) struct Actor {
     machine: Machine,
     child: Option<InfrastructureChild>,
     excluded_job: Option<String>,
+    bridge_ticket: Option<Box<KeeperBridgeLaunchTicket>>,
 }
 #[cfg(windows)]
 impl Actor {
@@ -270,6 +272,7 @@ impl Actor {
             machine,
             child: Some(child),
             excluded_job: Some(t.excluded_job.clone()),
+            bridge_ticket: None,
         })
     }
     pub(super) fn successor_confirmed(&self) -> bool {

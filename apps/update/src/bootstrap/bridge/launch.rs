@@ -121,6 +121,28 @@ impl BridgeLaunchAttempt {
             let KeeperBridgeLaunchResult::Available { predecessor } = r.result else {
                 return Err("Original keeper does not support forward launch; no fallback".into());
             };
+            // A keeper that only supports Start cannot authenticate a fresh
+            // receiver before SQL. Negotiate the separate readonly origin
+            // contract before writing input or consuming the launch slot.
+            let origin = KeeperCreationRequest {
+                keeper_creation_version: KEEPER_CREATION_CONTRACT,
+                request_id: uuid::Uuid::new_v4().to_string(),
+                binding: self.capture.binding().clone(),
+                command: KeeperCreationCommand::Probe {},
+            };
+            let supported: KeeperCreationResponse = ipc::call(
+                &self.endpoint,
+                origin.binding.coordinator.process_id,
+                &origin,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
+            need(
+                supported.keeper_creation_version == KEEPER_CREATION_CONTRACT
+                    && supported.request_id.as_ref() == Some(&origin.request_id)
+                    && matches!(supported.result, KeeperCreationResult::Available {}),
+                "Original keeper lacks creation attestation; no Start/fallback",
+            )?;
             self.capture.require_current()?;
             let ticket = self.files.write_bootstrap(
                 self.capture.binding(),

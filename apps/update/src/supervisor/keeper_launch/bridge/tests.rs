@@ -1,7 +1,8 @@
 //! Shared in-memory state machine; synthetic creation, not native Start proof.
 use super::*;
 
-fn fixture() -> (KeeperBinding, KeeperLaunchTicket, KeeperBridgeLaunchTicket) {
+pub(in crate::supervisor::keeper_launch) fn fixture(
+) -> (KeeperBinding, KeeperLaunchTicket, KeeperBridgeLaunchTicket) {
     let (binding, legacy) = super::super::tests::fixture();
     let ticket = KeeperBridgeLaunchTicket {
         session_id: uuid::Uuid::new_v4().to_string(),

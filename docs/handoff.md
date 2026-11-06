@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original keeper creation observation source added (SDK25).**
+Separate KeeperCreation1 checks the actual retained Actor child/bridge slot and
+actual IPC peer before any updater SQL. Fresh opaque object retains actual process,
+image/config/input pins and original20s deadline; DTOs do not grant admission.
+Worker capability Probe precedes input/Start. Nine bridge tests and strict reader
+fixtures/30 negative mutations passed. Full local1168/17 ignored/138 groups/
+contracts/typecheck/UI and Linux/MSVC Clippy passed. Native execution pending.
+Actual current original-worker authorization before migration and Ready/Handoff/
+control/mixed-SDK remain open; future bridge=None/public install off.
+[Guards, native fixture scope and remaining work](plans/worker-self-update/keeper-creation-2026-11-06.md).
+
 **2026-11-06/.205: original-session forward preparation/consuming client source ready.**
 Genuine SDK25 retained. New `prepare_next_update_bridge` / consuming original
 session entry stages pinned helper/config/input/output without updater SQL.

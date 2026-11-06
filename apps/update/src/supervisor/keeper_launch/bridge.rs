@@ -141,7 +141,11 @@ impl Actor {
                     let original = self.machine.slot.is_none();
                     let child = &mut self.child;
                     let excluded = &mut self.excluded_job;
+                    let retained_ticket = &mut self.bridge_ticket;
                     let status = self.machine.start_bridge(&q.binding, ticket, now()?, || {
+                        // Same slot, before any create/query. A failed/unknown
+                        // create keeps this ticket but cannot attest a child.
+                        *retained_ticket = Some(ticket.clone());
                         let made = create(r, c, &q.binding, ticket, pid)?;
                         let p = made.identity.clone();
                         *child = Some(made);
@@ -302,4 +306,4 @@ fn create(
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

@@ -426,6 +426,80 @@ fn forward_file_pins_detect_same_bytes_rebound_helper_identity() {
     assert!(p.require_current().is_err());
     f.unchanged();
 }
+
+#[test]
+fn creator_reply_binds_actual_self_input_images_context_and_original_deadline() {
+    let f = Fixture::new();
+    let mut p = f.prepare();
+    let t = p.write_bootstrap(&f.keeper, None, 1000, || Ok(())).unwrap();
+    let e: UpdaterBridgeBootstrap =
+        serde_json::from_slice(&fs::read(p.helper.join("bootstrap.json")).unwrap()).unwrap();
+    let actual = SupervisorProcess {
+        process_id: f.worker.process.process_id + 50_001,
+        birth: "123456".into(),
+        host_id: f.worker.process.host_id.clone(),
+        session_id: f.worker.process.session_id,
+    };
+    let q = KeeperCreationRequest {
+        keeper_creation_version: 1,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        binding: e.keeper.clone(),
+        command: KeeperCreationCommand::Attest {
+            session_id: e.session_id.clone(),
+            launch_id: e.launch_id.clone(),
+            envelope_sha256: t.envelope.sha256.clone(),
+            token_sha256: e.token_sha256.clone(),
+        },
+    };
+    let evidence = KeeperCreationEvidence {
+        session_id: e.session_id.clone(),
+        launch_id: e.launch_id.clone(),
+        ticket_sha256: crate::supervisor::keeper_launch::bridge_ticket_sha(&t).unwrap(),
+        envelope_sha256: t.envelope.sha256,
+        process: actual.clone(),
+        expires_at_ms: e.startup_deadline_at_ms,
+        image: e.image.clone(),
+        config: e.updater_config.clone(),
+        excluded_job: e.excluded_job.clone(),
+        predecessor: e.predecessor.clone(),
+    };
+    let reply = KeeperCreationResponse {
+        keeper_creation_version: 1,
+        request_id: Some(q.request_id.clone()),
+        result: KeeperCreationResult::Attested {
+            evidence: Box::new(evidence.clone()),
+        },
+    };
+    assert_eq!(
+        creation::accept(&q, reply.clone(), &e, &actual).unwrap(),
+        evidence
+    );
+    for fault in 0..11 {
+        let mut r = reply.clone();
+        if fault == 0 {
+            r.request_id = None;
+        } else if fault == 1 {
+            r.keeper_creation_version = 2;
+        } else {
+            let KeeperCreationResult::Attested { evidence } = &mut r.result else {
+                unreachable!()
+            };
+            match fault {
+                2 => evidence.process.birth = "999".into(),
+                3 => evidence.envelope_sha256 = "f".repeat(64),
+                4 => evidence.ticket_sha256 = "bad".into(),
+                5 => evidence.expires_at_ms += 1,
+                6 => evidence.image.sha256 = "f".repeat(64),
+                7 => evidence.config.file_identity = "foreign".into(),
+                8 => evidence.excluded_job = "foreign".into(),
+                9 => evidence.session_id = uuid::Uuid::new_v4().to_string(),
+                _ => evidence.predecessor = Some(actual.clone()),
+            }
+        }
+        assert!(creation::accept(&q, r, &e, &actual).is_err(), "{fault}");
+    }
+    f.unchanged();
+}
 #[cfg(windows)]
 #[test]
 fn forward_windows_input_image_config_pins_deny_write_delete_and_allow_output_writer() {

@@ -425,7 +425,10 @@ impl PreparedBridgeFiles {
     }
 }
 
+mod creation;
 mod exchange;
+#[cfg(windows)]
+pub use self::creation::{attest_current_bridge_creation, OriginalKeeperCreation};
 #[cfg(windows)]
 mod launch;
 #[cfg(windows)]

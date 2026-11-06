@@ -1,0 +1,452 @@
+//! Real IPC peer/retained child/Jobs; synthetic role and original Start history.
+//! Does not execute production bridge Start, migration, Ready or Handoff.
+use super::*;
+use serde::Serialize;
+use std::{
+    fs,
+    io::{Read, Write},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+use winbridge_platform::{
+    infrastructure::{self, PinnedProcess},
+    ManagedChild,
+};
+use winbridge_transport::supervisor as ipc;
+
+const WORKER: &str = "supervisor::keeper_launch::creation::tests::native::original_worker_helper";
+const CREATED: &str = "supervisor::keeper_launch::creation::tests::native::created_receiver_helper";
+const ROGUE: &str = "supervisor::keeper_launch::creation::tests::native::unrecorded_child_helper";
+const TOKEN: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+fn args(name: &str) -> Vec<String> {
+    vec![
+        "--exact".into(),
+        name.into(),
+        "--ignored".into(),
+        "--test-threads=1".into(),
+        "--nocapture".into(),
+    ]
+}
+fn publish(path: &Path, value: &impl Serialize) {
+    let bytes = serde_json::to_vec(value).unwrap();
+    let mut f = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path)
+        .unwrap();
+    f.write_all(&bytes).unwrap();
+    f.sync_all().unwrap();
+}
+async fn marker(path: &Path) {
+    let deadline = Instant::now() + Duration::from_secs(15);
+    while !path.exists() {
+        assert!(
+            Instant::now() < deadline,
+            "Missing owned fixture marker {}",
+            path.display()
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+}
+#[tokio::test]
+#[ignore = "Owned actual worker peer, launched only by creation origin fixture"]
+async fn original_worker_helper() {
+    let root = std::env::current_dir().unwrap();
+    let (runtime, q): (PathBuf, KeeperCreationRequest) =
+        serde_json::from_slice(&fs::read(root.join("request.json")).unwrap()).unwrap();
+    assert_eq!(
+        q.binding.worker,
+        infrastructure::stamp(std::process::id()).unwrap()
+    );
+    let endpoint = ipc::endpoint(&runtime.join("update-state"), &q.binding.launch_id).unwrap();
+    let probe = KeeperCreationRequest {
+        request_id: uuid::Uuid::new_v4().to_string(),
+        command: KeeperCreationCommand::Probe {},
+        ..q.clone()
+    };
+    let r: KeeperCreationResponse = ipc::call(&endpoint, q.binding.coordinator.process_id, &probe)
+        .await
+        .unwrap();
+    assert!(matches!(r.result, KeeperCreationResult::Available {}));
+    let r: KeeperCreationResponse = ipc::call(&endpoint, q.binding.coordinator.process_id, &q)
+        .await
+        .unwrap();
+    assert!(matches!(r.result, KeeperCreationResult::Rejected { .. }));
+    publish(
+        &root.join("worker-checked.json"),
+        &serde_json::json!({"worker":q.binding.worker,"probeAvailable":true,"cannotAttestCreatedChild":true}),
+    );
+    marker(&root.join("stop-worker")).await;
+}
+#[tokio::test]
+#[ignore = "Unrecorded child of the same actual creator, launched only by origin fixture"]
+async fn unrecorded_child_helper() {
+    let root = std::env::current_dir().unwrap();
+    let (runtime, q): (PathBuf, KeeperCreationRequest) =
+        serde_json::from_slice(&fs::read(root.join("request.json")).unwrap()).unwrap();
+    let endpoint = ipc::endpoint(&runtime.join("update-state"), &q.binding.launch_id).unwrap();
+    let r: KeeperCreationResponse = ipc::call(&endpoint, q.binding.coordinator.process_id, &q)
+        .await
+        .unwrap();
+    assert!(matches!(r.result, KeeperCreationResult::Rejected { .. }));
+    publish(
+        &root.join("rogue-checked.json"),
+        &serde_json::json!({"process":infrastructure::stamp(std::process::id()).unwrap(),"sameCreatorRejected":true}),
+    );
+}
+#[tokio::test]
+#[ignore = "Actual fixed-path receiver; only the original creation fixture may invoke it"]
+async fn created_receiver_helper() {
+    let helper = std::env::current_dir().unwrap();
+    let runtime = helper.parent().unwrap().parent().unwrap().parent().unwrap();
+    let path = helper.join("bootstrap.json");
+    let bytes = fs::read(&path).unwrap();
+    let e: UpdaterBridgeBootstrap = serde_json::from_slice(&bytes).unwrap();
+    let original = crate::bootstrap::attest_current_bridge_creation(
+        runtime,
+        &e,
+        &crate::sha256(&bytes),
+        TOKEN,
+    )
+    .await
+    .unwrap();
+    original.require_current().unwrap();
+    assert_eq!(
+        original.evidence().process,
+        infrastructure::stamp(std::process::id()).unwrap()
+    );
+    publish(
+        &runtime.parent().unwrap().join("created-checked.json"),
+        &serde_json::json!({
+            "evidence":original.evidence(),"actualProcess":infrastructure::stamp(std::process::id()).unwrap(),
+            "originObjectCurrent":true,"updaterJournalRead":false
+        }),
+    );
+}
+fn command(exe: &Path, cwd: &Path, role: &str) -> winbridge_protocol::ResolvedCommand {
+    winbridge_protocol::ResolvedCommand {
+        executable: exe.to_string_lossy().into_owned(),
+        arguments: args(role),
+        working_directory: cwd.to_string_lossy().into_owned(),
+        timeout_ms: 20000,
+    }
+}
+fn readers(
+    mut out: impl Read + Send + 'static,
+    mut err: impl Read + Send + 'static,
+) -> [std::thread::JoinHandle<Vec<u8>>; 2] {
+    [
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            out.read_to_end(&mut b).unwrap();
+            b
+        }),
+        std::thread::spawn(move || {
+            let mut b = Vec::new();
+            err.read_to_end(&mut b).unwrap();
+            b
+        }),
+    ]
+}
+#[tokio::test]
+#[ignore = "Real Windows creation-peer/Job origin check; explicit proof path, no network"]
+async fn only_the_retained_created_child_can_attest_before_sql() {
+    let proof = PathBuf::from(
+        std::env::var_os("WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF")
+            .expect("Explicit native proof required"),
+    );
+    assert!(
+        !crate::build_identity().source_dirty,
+        "Clean native source required"
+    );
+    let root = tempfile::tempdir().unwrap().keep();
+    println!("WINBRIDGE_CREATION_ROOT={}", root.display());
+    let runtime = root.as_path().join("runtime");
+    let source = root.as_path().join("source");
+    fs::create_dir(&runtime).unwrap();
+    fs::create_dir(&source).unwrap();
+    fs::create_dir(runtime.join("update-state")).unwrap();
+    let sentinel = b"future unsupported SQLite sentinel; origin must not open";
+    fs::write(runtime.join("update-state/updates.sqlite"), sentinel).unwrap();
+    let exe = std::env::current_exe().unwrap();
+    let original_job = format!("Local\\WinBridge-Creation-{}", uuid::Uuid::new_v4());
+    let domain_job = format!("Local\\WinBridge-CreationDomain-{}", uuid::Uuid::new_v4());
+    let (mut worker, wout, werr) =
+        ManagedChild::prepare(&command(&exe, root.as_path(), WORKER), Some(&original_job)).unwrap();
+    let worker_stamp = infrastructure::stamp(worker.id()).unwrap();
+    let (mut domain, dout, derr) =
+        ManagedChild::prepare(&command(&exe, root.as_path(), WORKER), Some(&domain_job)).unwrap();
+    drop(dout);
+    drop(derr); // Suspended domain holder never executes helper code.
+    let keeper = infrastructure::stamp(std::process::id()).unwrap();
+    let parent = PinnedProcess::live(&keeper).unwrap();
+    let (mut binding, _, mut ticket) = crate::supervisor::keeper_launch::bridge::tests::fixture();
+    binding.update_id = uuid::Uuid::new_v4().to_string();
+    binding.launch_id = uuid::Uuid::new_v4().to_string();
+    binding.generation = uuid::Uuid::new_v4().to_string();
+    binding.context.journal_incarnation = uuid::Uuid::new_v4().to_string();
+    binding.coordinator = keeper.clone();
+    binding.worker = worker_stamp.clone();
+    binding.job_name = original_job.clone();
+    ticket.excluded_job = domain_job.clone();
+    ticket.session_id = uuid::Uuid::new_v4().to_string();
+    ticket.launch_id = uuid::Uuid::new_v4().to_string();
+    ticket.token = TOKEN.into();
+    let helper = runtime
+        .join("update-bridge")
+        .join(&ticket.session_id)
+        .join("supervisor");
+    fs::create_dir_all(&helper).unwrap();
+    let image = helper.join("winbridge-update.exe");
+    fs::copy(&exe, &image).unwrap();
+    let worker_config = runtime.join("worker.local.json");
+    fs::write(&worker_config, b"{}").unwrap();
+    let config = runtime.join("winbridge-update.local.json");
+    publish(
+        &config,
+        &serde_json::json!({"schemaVersion":1,"sourceDirectory":source,"runtimeDirectory":runtime,"workerConfigPath":worker_config}),
+    );
+    let pin = |path: &Path| {
+        let p = crate::artifact::pin(path).unwrap();
+        KeeperLaunchFile {
+            sha256: p.evidence.sha256,
+            bytes: p.evidence.bytes,
+            file_identity: p.evidence.file_identity,
+        }
+    };
+    ticket.image = pin(&image);
+    ticket.config = pin(&config);
+    let descriptor = crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Updater);
+    let build = descriptor.build.clone();
+    let at = now().unwrap();
+    ticket.prepared_at_ms = at;
+    ticket.startup_deadline_at_ms = at + KEEPER_BRIDGE_LAUNCH_STARTUP_MS;
+    let e = UpdaterBridgeBootstrap {
+        contract_version: 1,
+        session_id: ticket.session_id.clone(),
+        launch_id: ticket.launch_id.clone(),
+        request: UpdateRequest {
+            contract_version: 1,
+            idempotency_key: "origin-native-model".into(),
+            expected: UpdateInstallationPin {
+                installation_id: uuid::Uuid::new_v4().to_string(),
+                scope_sha256: crate::installation_scope(&crate::load_config(&config).unwrap())
+                    .unwrap(),
+                worker_build_id: build.build_id.clone(),
+                worker_config_sha256: crate::sha256(b"{}"),
+                baseline_manifest_sha256: build.source_manifest_sha256.clone().unwrap(),
+            },
+            source: UpdateSourcePin {
+                archive_name: "source.zip".into(),
+                archive_sha256: "a".repeat(64),
+                manifest_sha256: build.source_manifest_sha256.clone().unwrap(),
+                source_commit: build.source_commit.clone().unwrap(),
+            },
+        },
+        worker: SupervisorWorkerBinding {
+            process: worker_stamp.clone(),
+            context: binding.context.clone(),
+            generation: binding.generation.clone(),
+            build: build.clone(),
+            config_sha256: crate::sha256(b"{}"),
+            endpoint: ipc::endpoint(Path::new("."), &binding.generation).unwrap(),
+        },
+        keeper: binding.clone(),
+        keeper_owner_id: uuid::Uuid::new_v4().to_string(),
+        keeper_owner_epoch: 3,
+        predecessor: None,
+        original_journal_schema: crate::journal::UPDATE_SCHEMA_VERSION,
+        updater_journal_schema: crate::journal::UPDATE_SCHEMA_VERSION,
+        updater_descriptor: descriptor,
+        updater_build_flavor: crate::bootstrap_support::current().unwrap().build_flavor,
+        image: ticket.image.clone(),
+        updater_config: ticket.config.clone(),
+        worker_config: pin(&worker_config),
+        excluded_job: domain_job.clone(),
+        token_sha256: sha256(TOKEN.as_bytes()),
+        prepared_at_ms: at,
+        startup_deadline_at_ms: ticket.startup_deadline_at_ms,
+    };
+    crate::bootstrap::validate_bridge_bootstrap(&e).unwrap();
+    publish(&helper.join("bootstrap.json"), &e);
+    ticket.envelope = pin(&helper.join("bootstrap.json"));
+    let outputs = [
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(helper.join("stdout.log"))
+            .unwrap(),
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(helper.join("stderr.log"))
+            .unwrap(),
+    ];
+    ticket.stdout_identity = winbridge_platform::file_identity(&outputs[0]).unwrap();
+    ticket.stderr_identity = winbridge_platform::file_identity(&outputs[1]).unwrap();
+    let q = KeeperCreationRequest {
+        keeper_creation_version: 1,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        binding: binding.clone(),
+        command: KeeperCreationCommand::Attest {
+            session_id: ticket.session_id.clone(),
+            launch_id: ticket.launch_id.clone(),
+            envelope_sha256: ticket.envelope.sha256.clone(),
+            token_sha256: e.token_sha256.clone(),
+        },
+    };
+    publish(
+        &root.as_path().join("request.json"),
+        &(runtime.clone(), q.clone()),
+    );
+    let endpoint = ipc::endpoint(&runtime.join("update-state"), &binding.launch_id).unwrap();
+    let mut listener = ipc::Listener::bind(&endpoint).unwrap();
+    let mut created = InfrastructureChild::spawn_excluding_jobs(
+        &parent,
+        [&original_job, &domain_job],
+        &image,
+        &args(CREATED),
+        &helper,
+        outputs,
+    )
+    .unwrap();
+    created.detached();
+    let created_stamp = created.identity.clone();
+    println!(
+        "WINBRIDGE_CREATION_OWNED={}",
+        serde_json::json!({"keeper":keeper,"worker":worker_stamp,"created":created_stamp})
+    );
+    let ticket_sha = bridge::ticket_sha(&ticket).unwrap();
+    let status = KeeperLaunchStatus {
+        launch_id: ticket.launch_id.clone(),
+        ticket_sha256: bridge::ticket_sha(&ticket).unwrap(),
+        phase: KeeperLaunchPhase::Created,
+        process: Some(created_stamp.clone()),
+        expires_at_ms: ticket.startup_deadline_at_ms,
+        reason: None,
+    };
+    // Real child and OS custody, synthetic role/Start history only.
+    let actor = Actor {
+        machine: Machine {
+            slot: Some(status),
+            slot_contract: Some(LaunchProtocol::Bridge(1)),
+            successor_confirmed: false,
+        },
+        child: Some(created),
+        excluded_job: Some(domain_job.clone()),
+        bridge_ticket: Some(Box::new(ticket)),
+    };
+    let wr = readers(wout, werr);
+    worker.resume().unwrap();
+    let custody =
+        crate::activation::ActivationKeeperCustody::probe_test_custody(worker, binding.clone())
+            .unwrap();
+    let server = tokio::spawn(async move {
+        let mut replies = Vec::new();
+        for _ in 0..5 {
+            let (mut stream, pid) =
+                tokio::time::timeout(Duration::from_secs(12), listener.accept())
+                    .await
+                    .unwrap()
+                    .unwrap();
+            let bytes = ipc::read_bytes(&mut stream).await.unwrap();
+            let request: KeeperCreationRequest = serde_json::from_slice(&bytes).unwrap();
+            let reply = actor.handle_creation(&custody, &request, pid);
+            replies.push(
+                serde_json::json!({"peerPid":pid,"command":request.command,"result":reply.result}),
+            );
+            ipc::write(&mut stream, &reply).await.unwrap();
+        }
+        (actor, custody, replies)
+    });
+    let rejected: KeeperCreationResponse =
+        ipc::call(&endpoint, keeper.process_id, &q).await.unwrap();
+    assert!(matches!(
+        rejected.result,
+        KeeperCreationResult::Rejected { .. }
+    ));
+    let rogue_outputs = [
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(root.as_path().join("rogue.stdout"))
+            .unwrap(),
+        OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(root.as_path().join("rogue.stderr"))
+            .unwrap(),
+    ];
+    let mut rogue = InfrastructureChild::spawn_excluding_jobs(
+        &parent,
+        [&original_job, &domain_job],
+        &exe,
+        &args(ROGUE),
+        root.as_path(),
+        rogue_outputs,
+    )
+    .unwrap();
+    let rogue_stamp = rogue.identity.clone();
+    println!(
+        "WINBRIDGE_CREATION_SERVER={}",
+        serde_json::json!({"keeper":keeper,"worker":worker_stamp,"created":created_stamp,"rogue":rogue_stamp,"bootstrap":e,"command":q.command.clone(),"ticketSha256":ticket_sha})
+    );
+    let (mut actor, mut custody, replies) = server.await.unwrap();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    while !actor.child.as_mut().unwrap().exited().unwrap() || !rogue.exited().unwrap() {
+        assert!(
+            Instant::now() < deadline,
+            "Original created/rogue child exit unknown"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    marker(&root.as_path().join("created-checked.json")).await;
+    marker(&root.as_path().join("worker-checked.json")).await;
+    marker(&root.as_path().join("rogue-checked.json")).await;
+    let created_stdout = fs::read_to_string(helper.join("stdout.log")).unwrap();
+    let rogue_stdout = fs::read_to_string(root.as_path().join("rogue.stdout")).unwrap();
+    assert!(
+        created_stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+        "{created_stdout}"
+    );
+    assert!(
+        rogue_stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+        "{rogue_stdout}"
+    );
+    publish(&root.as_path().join("stop-worker"), &true);
+    let worker_exit = loop {
+        if let Some(s) = custody.physical_test_child().try_wait().unwrap() {
+            break s;
+        }
+        assert!(Instant::now() < deadline, "Original worker exit unknown");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert!(worker_exit.success());
+    assert!(custody.physical_test_child().tree_is_empty().unwrap());
+    for reader in wr {
+        let _ = reader.join().unwrap();
+    }
+    domain.terminate_tree().unwrap();
+    while domain.try_wait().unwrap().is_none() {
+        assert!(Instant::now() < deadline, "Domain holder exit unknown");
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert!(domain.tree_is_empty().unwrap());
+    assert_eq!(
+        fs::read(runtime.join("update-state/updates.sqlite")).unwrap(),
+        sentinel
+    );
+    assert!(!runtime.join("update-state/owner.lock").exists());
+    let client: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.as_path().join("created-checked.json")).unwrap())
+            .unwrap();
+    assert_eq!(
+        client["actualProcess"],
+        serde_json::to_value(&created_stamp).unwrap()
+    );
+    let proof_value = serde_json::json!({"schemaVersion":1,"kind":"keeper_creation_native_unit_proof","platform":"windows","passed":true,"build":crate::build_identity(),
+        "syntheticRoleHistory":true,"actualBridgeStartProved":false,"mixedSdkWorkflowProved":false,"keeper":keeper,"worker":worker_stamp,"created":created_stamp,"rogue":rogue_stamp,
+        "client":client,"replies":replies,"workerExitCode":worker_exit.code(),"createdExited":true,"rogueExited":true,"originalJobEmpty":true,"domainJobEmpty":true,
+        "noUpdaterSql":true,"windowsOpened":false,"networkStarted":false,"runtimeApplied":false,"installedRuntimeApplied":false});
+    publish(&proof, &proof_value);
+}

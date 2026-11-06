@@ -6,6 +6,7 @@ param(
   [Parameter(Mandatory)][string]$ReportDirectory,
   [switch]$BootstrapExclusion,
   [switch]$KeeperProbe,
+  [switch]$KeeperCreation,
   [switch]$KeeperDiscovery,
   [switch]$BootstrapFiles,
   [switch]$BootstrapSupport,
@@ -18,7 +19,7 @@ param(
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
-if(([int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
+if(([int][bool]$KeeperCreation+[int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 foreach($path in @($SourceDirectory,$ValidationCacheDirectory,$ReportDirectory)){Assert-SessionDirectory $path}
@@ -29,6 +30,7 @@ New-Item -ItemType Directory -Path $ReportDirectory|Out-Null
 $spikeReport=[ordered]@{schemaVersion=1;kind='activation_lifetime_keeper_native_gate';platform='windows';passed=$false;sourceArchiveSha256=$SourceArchiveSha256;runtimeApplied=$false;installedRuntimeApplied=$false;windowsOpened=$false;networkStarted=$false;error=$null;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace}}
 if($BootstrapExclusion){$spikeReport.kind='activation_bootstrap_exclusion_native_gate'}
 if($KeeperProbe){$spikeReport.kind='keeper_probe_native_gate'}
+if($KeeperCreation){$spikeReport.kind='keeper_creation_native_gate'}
 if($KeeperDiscovery){$spikeReport.kind='keeper_discovery_native_gate'}
 if($BootstrapFiles){$spikeReport.kind='bootstrap_files_native_gate'}
 if($BootstrapSupport){$spikeReport.kind='bootstrap_support_native_gate'}
@@ -39,6 +41,7 @@ if($KeeperLaunchPrimitives){$spikeReport.kind='keeper_launch_primitives_native_g
 if($KeeperExit){$spikeReport.kind='keeper_exit_native_gate'}
 $lease=$null;$compilerSourcePins=@();$location=Get-Location
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_LIFETIME_SPIKE_INPUT
+$oldCreationProof=$env:WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF
 $oldDiscoveryProof=$env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF
 $oldProbeProof=$env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF;$oldFilesInput=$env:WINBRIDGE_BOOTSTRAP_FILES_INPUT;$oldExitInput=$env:WINBRIDGE_KEEPER_EXIT_NATIVE_INPUT
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP
@@ -72,6 +75,10 @@ try {
     @{name='keeper-loss';test='keeper_process_loss_kills_waiting_worker_without_recovery_or_limit_changes'}
   )
   if($BootstrapExclusion){$spikeCases=@(@{name='pinned-process-exclusion';exact='infrastructure::tests::pinned_process_requires_exact_live_identity_and_observes_owned_exit'})+$spikeCases}
+  if($KeeperCreation){
+    $spikeCases=@(@{name='keeper-creation';probe='supervisor::keeper_launch::creation::tests::native::only_the_retained_created_child_can_attest_before_sql'})
+    $env:WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF=Join-Path $ReportDirectory 'keeper-creation-proof.json'
+  }
   if($KeeperProbe){
     $spikeCases=@(@{name='keeper-probe';probe='supervisor::keeper_probe::tests::native::original_child_probe_uses_real_peer_and_exact_handles'})
     $env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF=Join-Path $ReportDirectory 'keeper-probe-proof.json'
@@ -136,9 +143,10 @@ try {
     if(-not $spikeCase.ContainsKey('build') -and $text -notmatch ('test result: ok\. '+$expectedTests+' passed; 0 failed; 0 ignored;')){throw 'Exact native experiment was not selected'}
     if($BootstrapFiles -and $spikeCase.ContainsKey('files')){Assert-SessionFile (Join-Path $ReportDirectory 'bootstrap-files-proof.json')}
     if($spikeCase.ContainsKey('keeperExit')){Assert-SessionFile (Join-Path $ReportDirectory 'keeper-exit-proof.json')}
+    if($KeeperCreation){Assert-SessionFile $env:WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF}
     if($KeeperProbe){Assert-SessionFile $env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF}
     if($KeeperDiscovery){Assert-SessionFile $env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF}
-    if(-not $spikeCase.ContainsKey('exact') -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
+    if(-not $spikeCase.ContainsKey('exact') -and -not $KeeperCreation -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
   }
   $spikeReport.passed=$true
 } catch {$spikeReport.error=$_.Exception.Message}
@@ -147,6 +155,7 @@ finally {
   foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if($lease){$lease.Dispose()}
   $env:CARGO_TARGET_DIR=$oldTarget;$env:CARGO_INCREMENTAL=$oldIncremental;$env:WINBRIDGE_LIFETIME_SPIKE_INPUT=$oldInput
+  $env:WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF=$oldCreationProof
   $env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF=$oldDiscoveryProof
   $env:TEMP=$oldTemp;$env:TMP=$oldTmp;$env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF=$oldProbeProof;$env:WINBRIDGE_BOOTSTRAP_FILES_INPUT=$oldFilesInput;$env:WINBRIDGE_KEEPER_EXIT_NATIVE_INPUT=$oldExitInput
   [Console]::OutputEncoding=$oldEncoding;$OutputEncoding=$oldPipelineEncoding
