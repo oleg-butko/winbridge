@@ -34,9 +34,11 @@ mod activation_service;
 mod activation_writer;
 mod bootstrap;
 mod bridge_admission;
+mod bridge_preflight;
 pub use bridge_admission::{
     BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
 };
+pub use bridge_preflight::BridgeParentExpectation;
 mod migrating_owner;
 pub use bootstrap::BootstrapReservation;
 #[cfg(windows)]

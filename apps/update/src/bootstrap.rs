@@ -267,7 +267,7 @@ pub use bridge::{
 };
 #[cfg(windows)]
 pub use bridge::{
-    BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure,
+    BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure, FreshBridgeAdmission,
     OriginalWorkerAuthorizationAttempt,
 };
 

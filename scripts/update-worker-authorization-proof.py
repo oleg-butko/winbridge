@@ -33,7 +33,7 @@ def verify(p,source,expected):
     origin.verify(base,source,expected)
     e=expected['bootstrap'];integer(e['keeperOwnerEpoch'],minimum=1);integer(e['originalJournalSchema'],2**31-1,1)
     client=p['authorizationClient'];server=p['authorizationServer']
-    need(set(client)=={'diagnostics','evidence','lostAckRefused','changedOwnerReplyRefused','sameOriginalObservation','noUpdaterSql'}
+    need(set(client)=={'diagnostics','evidence','lostAckRefused','changedOwnerReplyRefused','sameOriginalObservation','noUpdaterSql','admissionPreflight'}
          and all(client[k] is True for k in ('lostAckRefused','changedOwnerReplyRefused','sameOriginalObservation','noUpdaterSql')),
          'Opaque client did not reject unknown/foreign replies')
     d=client['diagnostics']
@@ -46,10 +46,28 @@ def verify(p,source,expected):
     need(client['evidence']==evidence,'Authorization reply changed original owner/input/process')
     need(set(server)=={'observations','sameNonce','syntheticAuthorizationServer'}
          and server['sameNonce'] is True and server['syntheticAuthorizationServer'] is True,'Wrong server scope')
-    rows=server['observations'];need(type(rows) is list and len(rows)==4,'Four original client exchanges required')
+    preflight=client['admissionPreflight']
+    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject'}
+         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject')),
+         'Fresh admission requires the same original object and no SQL without refreshed authorization')
+    for key in ('lostReply','changedReply'):
+        state=preflight[key]
+        need(set(state)=={'sessionId','originalAuthorization','sqlAttempted','migration','openLeaseRetained',
+                         'ownerRetained','newCommitObserved','existingObserved','reason','readySent','handoffSent'}
+             and state['sessionId']==e['sessionId'] and state['migration'] is None
+             and all(state[k] is False for k in ('sqlAttempted','openLeaseRetained','ownerRetained',
+                                               'newCommitObserved','existingObserved','readySent','handoffSent'))
+             and type(state['reason']) is str and 0<len(state['reason'])<=1000,
+             'Fresh admission read SQL or granted effects after unconfirmed authorization')
+        auth=state['originalAuthorization']
+        need(set(auth)==set(d) and auth['requestId']==d['requestId'] and auth['sessionId']==e['sessionId']
+             and auth['attempted'] is True and auth['confirmedCurrent'] is False and auth['updaterJournalRead'] is False
+             and type(auth['reason']) is str and 0<len(auth['reason'])<=1000,
+             'Fresh admission reconstructed/rebound its original authorization')
+    rows=server['observations'];need(type(rows) is list and len(rows)==6,'Six original client exchanges required')
     for step,row in enumerate(rows):
         need(set(row)=={'peerPid','requestId','step'},'Unknown authorization trace fields')
-        integer(row['peerPid'],2**32-1,1);integer(row['step'],3)
+        integer(row['peerPid'],2**32-1,1);integer(row['step'],5)
         need(row['peerPid']==p['created']['processId'] and row['requestId']==d['requestId'] and row['step']==step,
              'Actual peer/nonce/order changed after unknown or changed reply')
 
@@ -64,7 +82,17 @@ def audit(files,source,_base):
         ('authorizationClient/diagnostics/attempted',False),('authorizationClient/diagnostics/confirmedCurrent',False),
         ('authorizationClient/diagnostics/updaterJournalRead',True),('authorizationClient/diagnostics/requestId','bad'),
         ('authorizationClient/evidence/keeperOwnerEpoch',1),('authorizationClient/evidence/originalJournalSchema',999),
-        ('authorizationServer/sameNonce',False),('authorizationServer/syntheticAuthorizationServer',False)]:
+        ('authorizationServer/sameNonce',False),('authorizationServer/syntheticAuthorizationServer',False),
+        ('authorizationClient/admissionPreflight/ownerLockAbsent',False),
+        ('authorizationClient/admissionPreflight/sameOriginalObject',False),
+        ('authorizationClient/admissionPreflight/newCommitUnavailable',False),
+        ('authorizationClient/admissionPreflight/lostReply/sqlAttempted',True),
+        ('authorizationClient/admissionPreflight/changedReply/originalAuthorization/confirmedCurrent',True),
+        ('authorizationClient/admissionPreflight/changedReply/originalAuthorization/requestId',str(uuid.uuid4())),
+        ('authorizationClient/admissionPreflight/lostReply/newCommitObserved',True),
+        ('authorizationClient/admissionPreflight/changedReply/ownerRetained',True),
+        ('authorizationClient/admissionPreflight/changedReply/readySent',True),
+        ('authorizationClient/admissionPreflight/changedReply/handoffSent',True)]:
         bad=copy.deepcopy(p);parts=path.split('/');node=bad
         for part in parts[:-1]:node=node[part]
         need(node[parts[-1]]!=value or type(node[parts[-1]]) is not type(value),'No-op authorization mutation '+path)
@@ -81,4 +109,5 @@ def audit(files,source,_base):
         except (ValueError,KeyError,TypeError):continue
         raise ValueError('Authorization client reader accepted '+name)
     return dict(passed=True,scope=SCOPE,negativeAudits=len(cases),opaqueAuthorizationClientProved=True,
+                freshAdmissionAuthorizationRefusalProved=True,
                 originalWorkerActiveAuthorizationProved=False,productionBridgeStartProved=False,mixedSdkWorkflowProved=False)

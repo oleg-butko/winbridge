@@ -94,7 +94,7 @@ async fn original_worker_helper() {
     if let Some((listener, input, creation)) = &mut auth {
         let mut original = None;
         let mut observations = Vec::new();
-        for step in 0..4 {
+        for step in 0..6 {
             let (mut stream, pid) = listener.accept().await.unwrap();
             let q: WorkerBridgeAuthorizationRequest = ipc::read(&mut stream).await.unwrap();
             let evidence = crate::bootstrap::validate_worker_bridge_authorization(
@@ -112,12 +112,12 @@ async fn original_worker_helper() {
             }
             observations
                 .push(serde_json::json!({"peerPid":pid,"requestId":q.request_id,"step":step}));
-            if step == 0 {
+            if step == 0 || step == 4 {
                 drop(stream);
                 continue;
             } // Grant observed, ACK lost.
             let mut response = evidence;
-            if step == 2 {
+            if step == 2 || step == 5 {
                 response.keeper_owner_epoch += 1;
             } // Wrong reply, not a new input.
             ipc::write(
@@ -199,13 +199,27 @@ async fn created_receiver_helper() {
         attempt.refresh().await.unwrap();
         attempt.require_authorized_current().unwrap();
         assert_eq!(attempt.evidence(), Some(&first));
-        publish(
-            &root.join("authorization-client-checked.json"),
-            &serde_json::json!({
-                "diagnostics":attempt.diagnostics(),"evidence":attempt.evidence(),"lostAckRefused":true,
-                "changedOwnerReplyRefused":true,"sameOriginalObservation":true,"noUpdaterSql":true,
-            }),
-        );
+        let mut client = serde_json::json!({
+            "diagnostics":attempt.diagnostics(),"evidence":attempt.evidence(),"lostAckRefused":true,
+            "changedOwnerReplyRefused":true,"sameOriginalObservation":true,"noUpdaterSql":true,
+        });
+        // Move the real original object before awaiting fresh-side admission.
+        // Lost/foreign refreshes must never inspect the sentinel SQLite file.
+        let mut admission = attempt.begin_bridge_admission();
+        assert!(admission.new_commit_current().is_err());
+        assert!(admission.admit().await.is_err());
+        let lost = admission.diagnostics();
+        assert_eq!(lost["sqlAttempted"], false);
+        assert!(admission.admit().await.is_err());
+        let changed = admission.diagnostics();
+        assert_eq!(changed["sqlAttempted"], false);
+        assert!(admission.new_commit_current().is_err());
+        assert!(!runtime.join("update-state/owner.lock").exists());
+        client["admissionPreflight"] = serde_json::json!({
+            "lostReply":lost,"changedReply":changed,"newCommitUnavailable":true,
+            "ownerLockAbsent":true,"sameOriginalObject":true,
+        });
+        publish(&root.join("authorization-client-checked.json"), &client);
     }
 }
 fn command(exe: &Path, cwd: &Path, role: &str) -> winbridge_protocol::ResolvedCommand {

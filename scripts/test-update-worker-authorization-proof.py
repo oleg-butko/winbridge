@@ -16,13 +16,18 @@ def fixture():
   authorizationClient=dict(diagnostics=dict(requestId=nonce,attempted=True,confirmedCurrent=True,sessionId=e['sessionId'],reason=None,updaterJournalRead=False),
     evidence=dict(worker=e['worker'],creation=proof['client']['evidence'],keeperOwnerId=e['keeperOwnerId'],keeperOwnerEpoch=3,originalJournalSchema=25),
     lostAckRefused=True,changedOwnerReplyRefused=True,sameOriginalObservation=True,noUpdaterSql=True),
-  authorizationServer=dict(observations=[dict(step=n,requestId=nonce,peerPid=proof['created']['processId']) for n in range(4)],sameNonce=True,syntheticAuthorizationServer=True))
+  authorizationServer=dict(observations=[dict(step=n,requestId=nonce,peerPid=proof['created']['processId']) for n in range(6)],sameNonce=True,syntheticAuthorizationServer=True))
+ auth=dict(proof['authorizationClient']['diagnostics'],confirmedCurrent=False,reason='Unconfirmed original reply')
+ state=dict(sessionId=e['sessionId'],originalAuthorization=auth,sqlAttempted=False,migration=None,openLeaseRetained=False,
+            ownerRetained=False,newCommitObserved=False,existingObserved=False,reason='Authorization unconfirmed',readySent=False,handoffSent=False)
+ proof['authorizationClient']['admissionPreflight']=dict(lostReply=copy.deepcopy(state),changedReply=copy.deepcopy(state),
+   newCommitUnavailable=True,ownerLockAbsent=True,sameOriginalObject=True)
  log=f'running 1 test\ntest {p.TEST} ... WINBRIDGE_CREATION_SERVER='+json.dumps(expected)+'\nok\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n'
  return proof,source,expected,log
 class Reader(unittest.TestCase):
- def test_exact_scope_and_48_negative_evidence_mutations(self):
+ def test_exact_scope_and_58_negative_evidence_mutations(self):
   proof,source,_,log=fixture();r=p.audit({'report.json':b'{}','worker-authorization.log':log.encode(),'worker-authorization-proof.json':json.dumps(proof).encode()},source,None)
-  self.assertEqual(r['negativeAudits'],48);self.assertTrue(r['opaqueAuthorizationClientProved']);self.assertFalse(r['originalWorkerActiveAuthorizationProved'])
+  self.assertEqual(r['negativeAudits'],58);self.assertTrue(r['opaqueAuthorizationClientProved']);self.assertFalse(r['originalWorkerActiveAuthorizationProved'])
  def test_new_nonce_cannot_be_hidden_by_correlated_client_fields(self):
   proof,source,expected,_=fixture();proof['authorizationClient']['diagnostics']['requestId']='00000000-0000-4000-8000-000000000003'
   with self.assertRaises(ValueError):p.verify(proof,source,expected)

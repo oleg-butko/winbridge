@@ -15,9 +15,11 @@ pub struct MigrationOwnership {
 #[must_use = "Retain the original OS lease after uncertain migration/owner COMMIT; do not reopen or retry"]
 pub struct MigratingOwnerFailure {
     error: JournalError,
-    lock: Option<File>,
-    database: Option<File>,
+    // Rust drops fields in declaration order: close the writer and DB pin
+    // before releasing its original OS ownership barrier.
     journal: Option<UpdateJournal>,
+    database: Option<File>,
+    lock: Option<File>,
     backup: Option<PathBuf>,
 }
 impl fmt::Debug for MigratingOwnerFailure {
@@ -35,6 +37,15 @@ impl fmt::Display for MigratingOwnerFailure {
 }
 impl std::error::Error for MigratingOwnerFailure {}
 impl MigratingOwnerFailure {
+    pub(super) fn before_open(error: JournalError) -> Box<Self> {
+        Box::new(Self {
+            error,
+            lock: None,
+            database: None,
+            journal: None,
+            backup: None,
+        })
+    }
     pub fn error(&self) -> &JournalError {
         &self.error
     }
@@ -158,7 +169,7 @@ impl UpdateJournal {
     {
         Self::open_existing_for_admission_checked(directory, expected, from_schema, |_| Ok(()))
     }
-    fn open_existing_for_admission_checked(
+    pub(super) fn open_existing_for_admission_checked(
         directory: &Path,
         expected: &UpdateInstallationPin,
         from_schema: u32,
@@ -200,6 +211,7 @@ impl UpdateJournal {
             )?;
             checkpoint("before_migration")?;
             require_lock(&directory, retained.lock.as_ref().unwrap())?;
+            require_database(&directory, retained.database.as_ref())?;
             retained.journal = Some(Self::open_under_lock(
                 &directory,
                 &expected.scope_sha256,

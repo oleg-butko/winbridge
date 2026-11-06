@@ -1318,3 +1318,178 @@ fn bridge_admission_rejects_wrong_original_bindings_and_expiry_before_root_effec
         crate::journal::BridgeAdmissionOutcome::Committed(_)
     ));
 }
+
+fn original_bridge_parent_fixture() -> (
+    tempfile::TempDir,
+    UpdateJournal,
+    UpdateAuthority,
+    crate::journal::BridgeAdmissionSpec,
+    crate::journal::BridgeParentExpectation,
+) {
+    let (root, j, a, spec, _) = bridge_fixture();
+    let parent = keeper::read(&j.connection, &spec.keeper.launch_id)
+        .unwrap()
+        .unwrap();
+    let original = crate::journal::BridgeParentExpectation {
+        owner_id: parent.selected.owner_id.clone().unwrap(),
+        owner_epoch: parent.selected.owner_epoch.unwrap(),
+    };
+    j.connection
+        .execute(
+            "UPDATE installation SET owner=?1,epoch=?2",
+            params![original.owner_id, original.owner_epoch as i64],
+        )
+        .unwrap();
+    (root, j, a, spec, original)
+}
+#[test]
+fn bridge_parent_preflight_validates_retained_role_and_exact_old_owner_before_migration() {
+    // Synthetic causal prefix, real SQL, no process/session or migration claim.
+    for version in [25, 26] {
+        let (_root, mut j, _a, spec, original) = original_bridge_parent_fixture();
+        if version == 25 {
+            j.connection
+                .execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
+                .unwrap();
+        }
+        crate::journal::bridge_preflight::validate_parent_snapshot(
+            &mut j.connection,
+            &spec,
+            &original,
+            version,
+        )
+        .unwrap();
+        for fault in 0..7 {
+            let (mut changed, mut old) = (spec.clone(), original.clone());
+            match fault {
+                0 => old.owner_id = Uuid::new_v4().to_string(),
+                1 => old.owner_epoch += 1,
+                2 => changed.keeper.launch_id = Uuid::new_v4().to_string(),
+                3 => changed.keeper.selection_sha256 = Some("0".repeat(64)),
+                4 => {
+                    changed.worker.build.build_id = "foreign".into();
+                    changed.request.expected.worker_build_id = "foreign".into();
+                }
+                5 => {
+                    changed.worker.process.birth = "777".into();
+                    changed.keeper.worker.birth = "777".into();
+                }
+                _ => {
+                    changed.worker.config_sha256 = "1".repeat(64);
+                    changed.request.expected.worker_config_sha256 = "1".repeat(64);
+                }
+            }
+            assert!(
+                crate::journal::bridge_preflight::validate_parent_snapshot(
+                    &mut j.connection,
+                    &changed,
+                    &old,
+                    version
+                )
+                .is_err(),
+                "{version}/{fault}"
+            );
+        }
+        assert_eq!(schema(&j.connection).unwrap(), version);
+        crate::journal::bridge_preflight::validate_parent_snapshot(
+            &mut j.connection,
+            &spec,
+            &original,
+            version,
+        )
+        .unwrap();
+    }
+}
+#[test]
+fn bridge_parent_live_scope_refusal_precedes_every_sql_open_or_owner_lock() {
+    let (_root, _j, _a, spec, original) = original_bridge_parent_fixture();
+    let target = tempfile::tempdir().unwrap();
+    let path = target.path().join("updates.sqlite");
+    fs::write(&path, b"not SQLite: caller must refuse before opening").unwrap();
+    let mut checks = 0;
+    let failure = UpdateJournal::open_existing_for_bridge_admission(
+        target.path(),
+        &spec,
+        &original,
+        25,
+        || {
+            checks += 1;
+            Err(fail(
+                JournalErrorCode::PreconditionsChanged,
+                "Original live authorization lost",
+            ))
+        },
+    )
+    .err()
+    .unwrap();
+    assert_eq!(checks, 1);
+    assert_eq!(failure.error().code, JournalErrorCode::PreconditionsChanged);
+    assert!(!failure.lease_retained());
+    assert!(failure.possible_backup().is_none());
+    assert_eq!(
+        fs::read(path).unwrap(),
+        b"not SQLite: caller must refuse before opening"
+    );
+    assert!(!target.path().join("owner.lock").exists());
+}
+#[test]
+fn bridge_parent_missing_or_stale_preflight_cannot_backup_migrate_or_claim_a_new_owner() {
+    for fault in 0..3 {
+        let (_root, _j, _a, mut spec, _) = original_bridge_parent_fixture();
+        let target = tempfile::tempdir().unwrap();
+        let j = UpdateJournal::open(target.path(), &"a".repeat(64)).unwrap();
+        let mut j = j;
+        let a = j.acquire_owner().unwrap();
+        let before = j.info().unwrap();
+        let original = crate::journal::BridgeParentExpectation {
+            owner_id: a.owner_id.clone(),
+            owner_epoch: a.epoch,
+        };
+        drop(j);
+        drop(a);
+        let c = connection(&target.path().join("updates.sqlite"), false).unwrap();
+        c.execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
+            .unwrap();
+        drop(c);
+        spec.request.expected.installation_id = before.installation_id;
+        spec.request.expected.scope_sha256 = before.scope_sha256;
+        let mut old = original.clone();
+        if fault == 1 {
+            old.owner_id = Uuid::new_v4().to_string();
+        } else if fault == 2 {
+            old.owner_epoch += 1;
+        }
+        let failure = UpdateJournal::open_existing_for_bridge_admission(
+            target.path(),
+            &spec,
+            &old,
+            25,
+            || Ok(()),
+        )
+        .err()
+        .unwrap();
+        assert!(failure.lease_retained());
+        assert!(failure.possible_backup().is_none());
+        assert_eq!(
+            owner_lock(target.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        let c = connection(&target.path().join("updates.sqlite"), true).unwrap();
+        assert_eq!(schema(&c).unwrap(), 25);
+        let (owner, epoch): (String, i64) = c
+            .query_row("SELECT owner,epoch FROM installation", [], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })
+            .unwrap();
+        assert_eq!(owner, original.owner_id);
+        assert_eq!(epoch as u64, original.owner_epoch);
+        assert_eq!(
+            c.query_row("SELECT count(*) FROM updates", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        drop(c);
+        drop(failure);
+        assert!(owner_lock(target.path()).is_ok());
+    }
+}

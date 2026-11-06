@@ -118,6 +118,9 @@ mod native {
         }
     }
     impl OriginalWorkerAuthorizationAttempt {
+        pub(in crate::bootstrap::bridge) fn runtime_directory(&self) -> &std::path::Path {
+            self.origin.runtime_directory()
+        }
         pub fn bootstrap(&self) -> &UpdaterBridgeBootstrap {
             self.origin.bootstrap()
         }

@@ -429,7 +429,11 @@ impl PreparedBridgeFiles {
 }
 
 mod creation;
+#[cfg(windows)]
+mod sql_admission;
 mod worker_authorization;
+#[cfg(windows)]
+pub use sql_admission::FreshBridgeAdmission;
 pub use worker_authorization::validate_worker_bridge_authorization;
 #[cfg(windows)]
 pub use worker_authorization::OriginalWorkerAuthorizationAttempt;

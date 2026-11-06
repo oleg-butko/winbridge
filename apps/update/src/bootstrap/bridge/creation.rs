@@ -84,6 +84,9 @@ mod native {
         deadline: Instant,
     }
     impl OriginalKeeperCreation {
+        pub(in crate::bootstrap::bridge) fn runtime_directory(&self) -> &Path {
+            &self.runtime
+        }
         pub(in crate::bootstrap::bridge) fn worker_authorization_endpoint(&self) -> Result<String> {
             ipc::endpoint(
                 &self.runtime.join("update-state"),

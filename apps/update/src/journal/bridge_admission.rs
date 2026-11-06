@@ -55,7 +55,7 @@ fn invalid(message: &str) -> JournalError {
     fail(JournalErrorCode::InvalidRequest, message)
 }
 impl BridgeAdmissionSpec {
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         validate_update_request(&self.request).map_err(invalid_string)?;
         let b = &self.keeper;
         let w = &self.worker;
@@ -103,7 +103,7 @@ impl BridgeAdmissionSpec {
         }
         Ok(())
     }
-    fn require_parent(&self, c: &Connection) -> Result<KeeperSelection> {
+    pub(super) fn require_parent(&self, c: &Connection) -> Result<KeeperSelection> {
         let parent = keeper::read(c, &self.keeper.launch_id)?
             .ok_or_else(|| invalid("Original keeper selection missing"))?;
         keeper::require_selected_role(c, &parent.selected)?;
@@ -124,6 +124,7 @@ impl BridgeAdmissionSpec {
         );
         if self.keeper != expected
             || self.worker.build != receipt.compatibility.identity.descriptor.build
+            || self.worker.config_sha256 != receipt.compatibility.worker_config_sha256
             || self.request.expected.installation_id != b.installation_id
             || self.request.expected.scope_sha256 != b.scope_sha256
             || self.request.expected.baseline_manifest_sha256 != b.source_manifest_sha256

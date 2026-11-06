@@ -1,0 +1,162 @@
+//! One original fresh process owns authorization, migration and admission.
+//! Neither saved evidence nor an existing row reconstructs this live scope.
+use super::*;
+use crate::journal::{
+    BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
+    BridgeParentExpectation, JournalError, JournalErrorCode, MigratingOwnerFailure,
+    MigrationOwnership, UpdateAuthority, UpdateJournal, UPDATE_SCHEMA_VERSION,
+};
+
+#[must_use = "Retain the same original authorization, journal and lease after uncertain SQL; never reopen or replay admission"]
+pub struct FreshBridgeAdmission {
+    journal: Option<UpdateJournal>,
+    owner: Option<UpdateAuthority>,
+    migration: Option<MigrationOwnership>,
+    open_failure: Option<Box<MigratingOwnerFailure>>,
+    commit: Option<Box<BridgeAdmissionCommit>>,
+    existing: Option<Box<BridgeAdmission>>,
+    sql_attempted: bool,
+    reason: Option<String>,
+    // Drop the original process/file scope last, after all SQL ownership.
+    original: OriginalWorkerAuthorizationAttempt,
+}
+impl OriginalWorkerAuthorizationAttempt {
+    /// Transfer synchronously before any await. No SQL, refresh or new nonce.
+    pub fn begin_bridge_admission(self) -> FreshBridgeAdmission {
+        FreshBridgeAdmission {
+            journal: None,
+            owner: None,
+            migration: None,
+            open_failure: None,
+            commit: None,
+            existing: None,
+            sql_attempted: false,
+            reason: None,
+            original: self,
+        }
+    }
+}
+fn current(original: &OriginalWorkerAuthorizationAttempt) -> std::result::Result<(), JournalError> {
+    original
+        .require_authorized_current()
+        .map_err(|message| JournalError {
+            code: JournalErrorCode::PreconditionsChanged,
+            message,
+        })
+}
+impl FreshBridgeAdmission {
+    /// Refreshes the SAME worker nonce before any SQLite inspection. Once SQL
+    /// starts, every error is retained on this object and forbids another call.
+    /// Synchronous SQL must run on the fresh coordinator's dedicated owner
+    /// thread, never a UI thread. No foreign IPC runs under its SQLite lease.
+    pub async fn admit(&mut self) -> Result<()> {
+        need(
+            !self.sql_attempted,
+            "Original SQL admission already attempted; retain and observe it",
+        )?;
+        self.reason = Some("Original authorization refresh unconfirmed; no SQL".into());
+        self.original.refresh().await?;
+        self.original.require_authorized_current()?;
+        let e = self.original.bootstrap();
+        need(
+            e.updater_journal_schema == UPDATE_SCHEMA_VERSION,
+            "Fresh executable does not implement the original requested schema; no SQL",
+        )?;
+        let evidence = self
+            .original
+            .evidence()
+            .ok_or("Original authorization missing; no SQL")?;
+        let spec = BridgeAdmissionSpec {
+            session_id: e.session_id.clone(),
+            launch_id: e.launch_id.clone(),
+            envelope_sha256: evidence.creation.envelope_sha256.clone(),
+            request: e.request.clone(),
+            worker: e.worker.clone(),
+            keeper: e.keeper.clone(),
+            prepared_at_ms: e.prepared_at_ms,
+            startup_deadline_at_ms: e.startup_deadline_at_ms,
+        };
+        let original_owner = BridgeParentExpectation {
+            owner_id: evidence.keeper_owner_id.clone(),
+            owner_epoch: evidence.keeper_owner_epoch,
+        };
+        let from_schema = evidence.original_journal_schema;
+        let directory = self.original.runtime_directory().join("update-state");
+        // No await from this fence through ownership and COMMIT capture. Even
+        // a known preflight refusal cannot reset it or create a new owner.
+        self.sql_attempted = true;
+        self.reason = Some("Original migration/admission outcome unconfirmed; retain lease".into());
+        let result = self.admit_once(&directory, &spec, &original_owner, from_schema);
+        match &result {
+            Ok(()) => self.reason = None,
+            Err(e) => self.reason = Some(e.chars().take(1000).collect()),
+        }
+        result
+    }
+    fn admit_once(
+        &mut self,
+        directory: &Path,
+        spec: &BridgeAdmissionSpec,
+        original_owner: &BridgeParentExpectation,
+        from_schema: u32,
+    ) -> Result<()> {
+        match UpdateJournal::open_existing_for_bridge_admission(
+            directory,
+            spec,
+            original_owner,
+            from_schema,
+            || current(&self.original),
+        ) {
+            Ok((journal, owner, migration)) => {
+                self.journal = Some(journal);
+                self.owner = Some(owner);
+                self.migration = Some(migration);
+            }
+            Err(failure) => {
+                let reason = failure.to_string();
+                self.open_failure = Some(failure);
+                return Err(reason);
+            }
+        }
+        self.original.require_authorized_current()?;
+        match self
+            .journal
+            .as_mut()
+            .unwrap()
+            .accept_bridge(self.owner.as_ref().unwrap(), spec, &spec.request.expected)
+            .map_err(|e| e.to_string())?
+        {
+            BridgeAdmissionOutcome::Committed(commit) => self.commit = Some(commit),
+            BridgeAdmissionOutcome::Existing(record) => {
+                self.existing = Some(record);
+                return Err(
+                    "Existing bridge row is observation only; no new COMMIT or Handoff".into(),
+                );
+            }
+        }
+        // Store the actual COMMIT before a subsequent scope check can fail.
+        self.original.require_authorized_current()
+    }
+    /// A known new COMMIT in this original process only. This does not send
+    /// Ready/Handoff or authorize any lifecycle effects by itself.
+    pub fn new_commit_current(&self) -> Result<&BridgeAdmissionCommit> {
+        self.original.require_authorized_current()?;
+        self.commit
+            .as_deref()
+            .ok_or("No positively acknowledged new admission COMMIT".into())
+    }
+    pub fn diagnostics(&self) -> serde_json::Value {
+        serde_json::json!({
+            "sessionId": self.original.bootstrap().session_id,
+            "originalAuthorization": self.original.diagnostics(),
+            "sqlAttempted": self.sql_attempted,
+            "migration": self.migration,
+            "openLeaseRetained": self.open_failure.as_ref().is_some_and(|f| f.lease_retained()),
+            "ownerRetained": self.owner.is_some(),
+            "newCommitObserved": self.commit.is_some(),
+            "existingObserved": self.existing.is_some(),
+            "reason": self.reason,
+            "readySent": false, "handoffSent": false
+        })
+    }
+}

@@ -151,3 +151,37 @@ is never counted as success. Native whole-session authorization/mixed remains op
 
 The identical platform/path regression repair is carried into main SDK26.
 Source26 full verification will follow; SQL schema and command replay unchanged.
+
+
+## Completed foundation checks (source-bound; before bridge parent integration)
+
+SDK25 corrected full task `67a6c22f-661d-48f5-b534-0323a04cd83a`, run
+`20261106-170500-492ba40f`, clean `17c51e8`, PASSED:451 updater/34 control/4
+startup/2 CLI; desktop and four clean artifact roles checked. Independent reader
+verified19 files twice and8 coverage mutations. Report SHA
+`b0cf2b1be94395377def52d7ac9b938ecab165a53b6d892d48d6dbf34a611a84`.
+Windows free59,948,363,776→60,112,207,872 bytes. Full local1172/17 ignored/
+138 groups/contracts/UI and Linux/MSVC Clippy passed. Failed05cf407e remains failed.
+
+SDK26 clean `2a134c730d86e4d317e6b97ed88017aece5d4d2c` full local1182/
+18 ignored/138 groups/contracts/UI and Linux/MSVC platform/updater/worker Clippy
+passed; local report `local-20261106-121206-79c74b64/report.json`.
+Actual opaque client task `79a6dca9-58a0-4a6b-bbde-534f851fea8c`, run
+`20261106-171709-f22db24b`, PASSED48 negatives/3 files twice; synthetic
+original authorization server remains explicit. Report SHA
+`bee54c2bf6cbaf970d12aea4f294a1106e48b08b10c440a5c19589711be39a90`.
+
+SDK26 full task `e4896ab0-1e58-4048-8d95-6fdd5e62b53d`, run
+`20261106-172001-4858f11b`, same2a134c7 archive, PASSED461 updater/34 control/
+4 startup/2 CLI and desktop/clean role checks. Required authorization, actual
+unlink, classic delete-pending, hard-link refusal, cache and earlier abort tests
+all ran exactly once. Independent19 files twice/8 coverage mutation refusals.
+Report SHA `e71e1411b9254569af140866b8b8aece973baf244e0c23f9383e35136cc2d3d7`.
+Archive SHA `9f677021269fa2fdec1c8446b43c8440014e48b9e7105581f2633af7f5cbeac3`;
+manifest SHA `d9e8f8bde73cf097f280664a15924d9b90d1269d812e0c35a6fb74d42049b2e0`.
+Windows free60,265,758,720→60,223,963,136 bytes. Normal installed source48/gen47d2d8e3
+unchanged, controller.205 connected/idle0/errors null. No test windows/network;
+keep the normal worker/controller running. Logs/audits under
+`.winbridge/bridge-admission-205/sdk26-wal-zero-{native-full.log,full-independent.json}`.
+These checks do not cover the subsequent parent preflight/typed SQL coordinator;
+no actual original Active provider, production Start or mixed-SDK completion claim.

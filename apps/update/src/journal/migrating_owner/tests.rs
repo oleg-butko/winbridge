@@ -184,6 +184,38 @@ fn original_installation_is_rechecked_before_migration_and_before_owner_claim() 
 
 #[cfg(unix)]
 #[test]
+fn replaced_database_before_migration_cannot_create_a_backup_or_claim_an_owner() {
+    let (root, expected, saved) = setup(25);
+    let failure =
+        UpdateJournal::open_existing_for_admission_checked(root.path(), &expected, 25, |stage| {
+            assert_eq!(stage, "before_migration");
+            fs::rename(
+                root.path().join("updates.sqlite"),
+                root.path().join("retained.sqlite"),
+            )
+            .map_err(storage)?;
+            fs::write(root.path().join("updates.sqlite"), b"foreign replacement").map_err(storage)
+        })
+        .err()
+        .unwrap();
+    assert_eq!(failure.error().code, JournalErrorCode::StaleOwner);
+    assert!(failure.lease_retained());
+    assert!(failure.possible_backup().is_none());
+    assert_eq!(
+        fs::read(root.path().join("updates.sqlite")).unwrap(),
+        b"foreign replacement"
+    );
+    let c = connection(&root.path().join("retained.sqlite"), true).unwrap();
+    assert_eq!(schema(&c).unwrap(), 25);
+    assert_eq!(record(&c, &saved.update_id).unwrap(), saved);
+    assert_eq!(
+        owner_lock(root.path()).err().unwrap().code,
+        JournalErrorCode::OwnerBusy
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn replaced_database_cannot_receive_owner_ack_after_migration() {
     let (root, expected, _) = setup(25);
     let failure =

@@ -1,33 +1,26 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-06/.205: zero-link path-race repair carried into SDK26, verification pending.**
-Windows probe88dcd29a proves opened/deleted files report link count0. Platform still
-refuses0, now as missing so existing bounded whole-path WAL/SHM validation runs;
-links>1 remain refused with count diagnostics. No SQLite effect/abort replay.
-Real regression red→green;8 portable guards and Linux/MSVC platform/updater/worker
-Clippy passed in genuine SDK25. Full local/native repair runs on clean17c51e8,
-original05cf407e stays failed. Main SDK26 now carries the same two code changes;
-its checks pending. Only own temporary probe files touched; normal worker unchanged.
-[Failure/evidence/repair](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
+**2026-11-06/.205: bridge parent preflight + retained fresh SQL coordinator in progress.**
+Exact old owner/epoch and selected Confirmed Active/worker config are checked
+before backup/migration. New opaque fresh coordinator retains original pins/nonce,
+SQL failure/lease and only a positively acknowledged new COMMIT.3 portable tests
+passed; full local1186/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
+passed. Native checks pending. Real Main33 SDK25 cold export has owner6
+versus retained parent5: required refusal, never rewritten as a positive fixture.
+Full historical validation is Windows-specific; native test pending. No provider/
+Ready/Handoff/control/mixed-SDK completion; capability=None/install off.
+[Implementation, evidence and next](plans/worker-self-update/bridge-parent-preflight-2026-11-06.md).
 
-**2026-11-06/.205: original-worker startup authorization integrated into SDK26; native full repair in progress.**
-Genuine worker19/updater26 remains; SDK25 client source88568db is retained separately.
-Same resident WorkerUpdateBridge owns a session pipe before Start, outside Worker/
-Registration, avoiding Arc cycles. Original borrowed child view + actual original
-Active/session checks precede a write-once nonce reservation; old worker reads no
-future updater SQL. Fresh opaque refresh retains pins/nonce after cancellation or
-lost reply and rejects changed old owner/budget/input. Capability=None/install off.
-SDK25 full local1171/17 ignored/138 groups/contracts/UI and Linux/MSVC updater+worker
-Clippy passed. Native clienteeab0f75 passed48 negatives/3 files twice; its authorization
-server/role/Start history are synthetic, actual Active server remains unproved.
-SDK25 full05cf407e FAILED in existing abort WAL-path inspection; no abort replay.
-Original process13716 absent/no test processes confirmed by readonlydb0f9c4f.
-Potential opened zero-link/deleted WAL classification is under investigation.
-Main source26 full local1181/18 ignored/138 groups/contracts/UI and Linux/MSVC
-Clippy passed; native checks pending. Both migration/SDK25 refusal and new client profiles
-are preserved. [Implementation/scope/remaining](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
-Next exact old parent/owner preflight before migration, fresh CLI/Ready/Handoff/
-control interlock/abort and actual old Active/future-provider/mixed workflow proofs.
+**2026-11-06/.205: authorization + WAL foundation verified in SDK25 and SDK26.**
+Corrected SDK25 full67a6c22f (clean17c51e8) passed451/34/4/2; SDK26 fulle4896ab0
+(clean2a134c7) passed461/34/4/2, desktop/clean artifacts,19 files twice/8 selector
+mutation refusals. Actual opaque SDK26 client79a6dca9 passed48 negatives/3 files
+twice; original authorization server/role/Start in that fixture remain synthetic.
+Both full local checks/contracts/UI and Linux/MSVC Clippy passed. Failed05cf407e
+is retained as failed, never replayed. Normal worker source48/gen47d2d8e3 unchanged,
+controller.205 connected/idle0; no windows to close. Future capability=None/install off.
+New parent preflight/opaque SQL coordinator is separate work in progress; these
+completed checks do not cover it. [Evidence/scope](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
 
 **2026-11-06/.205: SDK25 forward client/creation integrated into SDK26; component/native checks PASSED.**
 Current main source remains genuine worker19/updater26. SDK25 branch/source60ddea5
