@@ -122,7 +122,8 @@ KeeperCreation1 подтверждён native отдельно на25 и26: actu
 peer/Jobs, same-parent rogue refusal,30 negative audits/3 files twice в каждом.
 Role/Start history fixtures синтетические; production Start не доказан. SDK25
 полный native gate passed448/33/4/2; SDK26 full local1178/18 ignored/138 groups и
-Linux/MSVC Clippy passed, SDK26 full Windowsbb11c98a исполняется. Future=None.
+Linux/MSVC Clippy passed, SDK26 full Windowsbb11c98a passed458/33/4/2,19 files twice/4 selector negatives,
+reportebe9cf47…; normal worker unchanged/idle0. Future=None.
 [Точные source/task/report pins](keeper-creation-2026-11-06.md).
 
 Следующий источник разрешения — живой original-worker gate перед любым fresh SQL.

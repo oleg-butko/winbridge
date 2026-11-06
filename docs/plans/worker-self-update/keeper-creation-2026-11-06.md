@@ -164,3 +164,26 @@ Full SDK26 Windows task `bb11c98a-17db-496c-94a8-4ff218943126`, run
 `20261106-155003-522b6285` is running on the same frozen799c95a snapshot.
 Saved `.winbridge/updater-dev/20261106-155003-522b6285/accepted-run-info.json`;
 observe this task on interruption, never submit another full run blindly.
+
+## Full merged SDK26 Windows gate passed
+
+Taskbb11c98a/run20261106-155003-522b6285 succeeded0 on clean799c95a,
+explicit full/real worker19/updater26.458 updater/22 ignored,33 control/7 ignored,
+4 startup/2 CLI tests passed. All four new creation/receiver tests ran once.
+Four clean worker/updater/fixture/desktop query identities and desktop build passed;
+warm workspace/desktop rebuilt0. Timings ms: build50484/warm3806,
+updater327040/control218987/startup21654/link1214/CLI13061,
+desktop22438/warm2091. Windows free60,296,863,744→60,477,853,696 bytes.
+
+Independent report reader verified19 files twice and four negative exact-selector
+mutations; report SHA
+`ebe9cf4774b9bafadb16ed40cca09bc942ba83f93ccb6f707c78ad963b111a1c`.
+Audit `.winbridge/bridge-admission-205/sdk26-creation-full-independent.json`;
+log `.winbridge/bridge-admission-205/sdk26-creation-native-full.log`.
+After info saved at `sdk26-creation-full-info-after.json` in that log directory:
+source48/gen47d2d8e3, connected/idle0/errors=null, controller8403 remains running.
+No active Windows tasks, test windows/listeners or installed runtime changes.
+SDK25 and SDK26 source-bound component/origin checks are closed; production Start,
+current original-worker authorization, exact old owner/parent preflight before
+migration, Ready/Handoff/control/abort and actual mixed workflow remain open.
+No future bridge1/public install is advertised. Broader updater goal remains active.

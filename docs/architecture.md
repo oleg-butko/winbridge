@@ -11,7 +11,8 @@ Fresh `OriginalKeeperCreation` удерживает exact process/file/input pin
 SDK25 native origin7f711a69 passed30 negative audits/3 files twice; original Start
 history/role в этой fixture синтетические. Production bridge Start, fresh CLI,
 Ready/Handoff/control/abort и mixed-SDK workflow остаются открыты. Genuine SDK25
-сохранён отдельно; future bridge=None/public install off.
+сохранён отдельно. SDK26 full local1178 и native458/33/4/2 прошли;
+это component/origin proof, не mixed workflow. Future bridge=None/install off.
 [Контракт и границы доказательства](plans/worker-self-update/keeper-creation-2026-11-06.md).
 
 2026-11-06/.205: development updater SDK26 создаёт immutable bridge admission;

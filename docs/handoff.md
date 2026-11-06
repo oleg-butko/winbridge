@@ -1,6 +1,6 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
-**2026-11-06/.205: SDK25 forward client/creation source integrated into SDK26; checks pending.**
+**2026-11-06/.205: SDK25 forward client/creation integrated into SDK26; component/native checks PASSED.**
 Current main source remains genuine worker19/updater26. SDK25 branch/source60ddea5
 is retained in `/home/user1/winbridge-sdk25-205` for old-generation compatibility.
 KeeperCreation1 observes the original retained Actor child/actual IPC peer before
@@ -13,7 +13,10 @@ full Windows9dfa39ef PASSED448/33/4/2 (28 ignored),19 files twice/4 selector
 negatives, report7966c1aa…; normal source48/gen47d2d8e3 idle0 unchanged. Source26
 full local1178/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
 passed. Source26 native origin9a8b6247 PASSED30 negative audits/3 files twice
-on clean799c95a; full Windowsbb11c98a running, saved context
+on clean799c95a; full Windowsbb11c98a PASSED458/33/4/2 (29 ignored),
+19 files twice/4 selector negatives, desktop/4 query identities, reportebe9cf47… .
+Normal worker/controller.205 connected/idle0/errors=null unchanged; no windows.
+Terminal source-bound context
 `.winbridge/updater-dev/20261106-155003-522b6285/accepted-run-info.json`; SQL migration/admission profile and
 actual retained SDK25 refusal guard are preserved alongside new creation profile.
 [Origin scope/evidence](plans/worker-self-update/keeper-creation-2026-11-06.md).
