@@ -38,3 +38,16 @@ final cold6/parent5 into a positive case or reconstruct Active from snapshots.
 Preserve6s/20s/240s budgets, actual25→26 migration/old-reader refusal, same-attempt
 unknown-outcome observation, owned process cleanup/max2 keeper proof and full
 U2/U3/U4/install requirements. These component checks do not replace them.
+
+## Frozen native client closure
+
+Clean a27e0312890db7343764c2ffd38db61f09125f1f, full Windows task
+b24a2046-90fb-4c49-9e2c-f6aec6f40a15/run20261106-214957-e92942a4 succeeded0:
+457 updater/22 ignored,34 control/7 ignored,4 startup/2 CLI,desktop/four clean roles.
+Independent19 files twice/8 coverage mutation refusals; both new Handoff wire
+tests ran once. Report7d0f7643be914c08441362648f2029ec060130f9b0033bd35f4f05db1fe9c69b.
+Windows free61,196,959,744→61,401,899,008 bytes. Installed source48/gen47d2d8e3
+unchanged, .205 connected/active0/maintenance/recovery null. Leave ordinary worker/
+controller running; no test windows opened. Main e4e713d full366dd1fe also passed
+474/34/4/2 separately. Neither gate proves positive live Handoff/control/mixed SDK.
+The subsequent b47b8dc cache-only backport has its own pending native gate.

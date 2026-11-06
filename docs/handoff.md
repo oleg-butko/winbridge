@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: SDK25 shared-target cache guard backported as b47b8dc.**
+Only reusable build scripts/local runner/schema check/regression changed; worker19/
+updater25 retained, no SDK26 SQL/action reservation copied. Full local1178/17
+ignored/138 groups/contracts/UI PASSED and actual compiled schema25 verified.
+Seven Python guard tests and actual two-runtime/four-SDK-switch regression passed;
+Linux/MSVC all-target Clippy PASSED, new native full pending. Frozen Handoff a27e031 full
+Windows b24a2046 PASSED457/34/4/2,19 files twice/8 coverage refusals. Installed
+source48/gen47d2d8e3 unchanged, .205 connected/idle0 after that task. Capability=None/
+install off; actual original Active/Handoff/control/mixed workflow remain open.
+[Local guard, scope and evidence](plans/worker-self-update/runtime-shared-cache-2026-11-06.md).
+
 **2026-11-06/.205: SDK25 original Handoff client source verified locally.**
 Shared frozen protocol/client only, updater schema25/worker19 retained. One
 original nonce after actual Ready/keeper confirmation; unknown ACK only observes

@@ -15,7 +15,7 @@ a claim that Cargo always ignores source outside a package.
 
 Both reusable runtime packages now have build scripts watching their actual
 external app source directory and WINBRIDGE_BUILD_WORKSPACE. check-updater.py
-sets that variable to its own absolute root. It queries the actual compiled
+sets that variable in local_check to its own absolute root. The local runner queries the actual compiled
 updater's stateless --bootstrap-support after build, before tests, compares its
 integer schema against the current source constant, saves the reply, and fails
 closed on a mismatch. It uses Cargo metadata for the actual target directory.
@@ -52,3 +52,21 @@ Final Linux updater/worker all-target Clippy passed with bundled SQLite and
 update-validation; MSVC all-target Clippy passed with update-validation and
 external SQLite (the initial bundled cross request failed for missing lib.exe).
 This cross-check is not Windows execution; actual new-source native gate pending.
+
+## Selective SDK25 backport
+
+This worktree is genuine SDK25, source b47b8dc (selective f82b2b3), worker19.
+The SDK26 failure/reproduction/1199 evidence above belongs to main; it is not an
+SDK25 result. No SDK26 journal/Active receipt/action reservation is copied.
+SDK25 corrected full local1178/17 ignored/138 groups/contracts/typecheck/UI passed;
+actual compiled schema25, report
+`.winbridge/updater-dev/local-20261106-170348-5a470898/report.json`.
+Free14,004,441,088→14,028,357,632 bytes. Seven guard tests and actual runtime
+build-script four-switch regression passed. Linux/MSVC Clippy/new native full
+for this build-script backport remain pending. Frozen a27e031 Handoff Windows
+b24a2046 succeeded0 on its own earlier snapshot, independently19 files twice/8
+selection refusals; it does not cover this subsequent build-script source.
+
+SDK25 Linux bundled/validation and MSVC external-SQLite/validation updater+worker
+all-target Clippy PASSED. No simultaneous SDK25/26 Cargo checks used the shared
+target; after SDK25 full the actual runtime remained25. New native full pending.
