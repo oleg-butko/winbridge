@@ -84,3 +84,7 @@ admission/Ready/Handoff, migration/epoch negotiation и native mixed-version gat
 Этот блок устраняет одну реальную зависимость от updater schema, но не объявляет
 совместимость с будущей schema и не включает production admission/public install.
 U2 management/fault/rollback, U3 и U4 остаются открытыми.
+
+[Ревью остальных SQL-зависимостей и порядок future-SDK bridge](future-sdk-bridge-2026-11-05.md)
+фиксирует следующий implementation block. Один Ready-query не заменяет существующую
+coherent worker control authority и durable abort-release проверку.
