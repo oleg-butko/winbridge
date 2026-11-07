@@ -31,3 +31,22 @@ Active/session to the new abort server after its native proof. Actual cleanup,
 COMMIT observation, direct keeper closing report/normal exit and live next-owner
 fence are separate unimplemented work. No mixed workflow or production abort
 claim follows from a component/client pass.
+
+## Frozen427f9b8 Windows compatibility gate
+
+Full taskaae87880-77e7-4ca1-ae6c-a5a9b40372e1/run20261107-112002-91adeb92
+PASSED463 updater/22 ignored,34 control/7 ignored,4 startup/2 CLI, desktop/four
+artifact identities. Independent19 report files verified twice/8 selector
+negative audits; both new client data tests plus prior required client/path/
+owner guards ran. Report SHA256
+08c8db0f42a4e05333dedb7d04546b96f4823e4bc4e2c0d1f393f14bc91eee46;
+Windows free57,803,800,576→57,721,278,464 bytes. Installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null on subsequent preflight; no windows to close.
+Original accepted context `.winbridge/updater-dev/20261107-112002-91adeb92/accepted-run-info.json`
+is terminal; observer56600 closed0, never resubmit. Source archive
+`WinBridge/sources/bridge-abort-client-sdk25-205-2026-11-07/winbridge-20261107T111905Z-427f9b8-bc14a6b5.zip`,
+SHA256316e71da8f3d3033a6895b3e0709fea70402299968cd8233b460dc76cfb4acc8.
+This is client/component compatibility, NOT original Active/session/peer,
+application abort/lease release/normal exit/closing fence or genuine mixed proof.
+Older pending statements are historical. Future=None/install off; normal
+worker/controller remain running. Main's newer SQL abort-intent code is not ported.

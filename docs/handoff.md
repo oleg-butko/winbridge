@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: SDK25 abort client427f9b8 full Windows PASSED.**
+463 updater/34 control/4 startup/2 CLI, desktop/four artifact identities;
+19 report files twice/8 coverage selector refusals, both client tests selected.
+Full local1184/schema25/contracts/UI/Linux+MSVC Clippy passed. No original Active/
+peer/app abort/mixed claim from compatibility tests. Installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null after terminal, no windows to close. Genuine
+SDK25 preserved: no SQL26/entry/coordinator/server port. Main's newer SQL intent
+scope is separate. Future=None/install off; actual cleanup/release/closing-owner
+fence/provider/mixed and later families/phase custody/U2–U4 remain open.
+[Source-bound closure](plans/worker-self-update/bridge-abort-client-2026-11-07.md).
+
+
 **2026-11-07/.205: SDK25 original abort client verified locally.**
 Selective main5e23f55 client/DTO port passed full local1184/17 ignored/138 groups,
 actual compiled schema25 query/contracts/UI and Linux/MSVC Clippy. No SQL26,
