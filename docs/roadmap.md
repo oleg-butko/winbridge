@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: интеграция трёх веток .205 в main.**
+Main33 audit, SDK26 retained bridge и SDK25 client объединены. Main сохраняет
+schema26/server/SQL и более полные общие client-тесты; отдельная ветка
+`feat/bridge-client-sdk25-205` остаётся воспроизводимым настоящим SDK25, а не
+заменой schema26. Её история и source-bound результаты сохранены.
+[SDK25 abort intent](plans/worker-self-update/bridge-abort-client-2026-11-07.md)
+и [SDK25 worker confirmation](plans/worker-self-update/bridge-abort-worker-client-2026-11-07.md).
+Незавершённый SQL-finalization из5141622 перенесён для ревью и продолжения;
+новые проверки объединённого состояния ещё не завершены.
+
+
 **2026-11-07/.205: original abort own-worker confirmation799b877 Windows closed.**
 Full local1237/schema26/contracts/UI/Linux+MSVC Clippy and full Windows508 updater/
 34 control/6 own-worker/4 startup/3 CLI passed. Independent21 files twice/16
