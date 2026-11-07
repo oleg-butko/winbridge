@@ -1,5 +1,6 @@
 """Frozen profile metadata shared by the native runner and readonly verifier."""
 PROFILES = {
+    'bridge-entry': dict(kind='bridge_owner_entry_retention_native_gate',meta='bridgeEntry',reader='update-bridge-entry-proof.py',verify='verify-update-bridge-entry-native.py',switch='-BridgeEntry',commands=1,selection='single'),
     'worker-authorization': dict(kind='worker_bridge_authorization_client_native_gate',meta='workerAuthorization',reader='update-worker-authorization-proof.py',verify='verify-update-worker-authorization-native.py',switch='-WorkerAuthorization',commands=1,selection='single'),
     'keeper-creation': dict(kind='keeper_creation_native_gate',meta='keeperCreation',reader='update-keeper-creation-proof.py',verify='verify-update-keeper-creation-native.py',switch='-KeeperCreation',commands=1,selection='single'),
     'fresh-admission': dict(kind='fresh_admission_sql_native_gate',meta='freshAdmission',reader='update-fresh-admission-proof.py',verify='verify-update-fresh-admission-native.py',switch='-FreshAdmission',commands=3,selection='batch'),
@@ -15,8 +16,8 @@ PROFILES = {
     'keeper-launch-primitives': dict(kind='keeper_launch_primitives_native_gate',meta='keeperLaunchPrimitives',reader='update-keeper-launch-primitives-proof.py',verify='verify-update-keeper-launch-primitives-native.py',switch='-KeeperLaunchPrimitives',commands=2,selection='batch'),
     'keeper-exit': dict(kind='keeper_exit_native_gate',meta='keeperExit',reader='update-keeper-exit-proof.py',verify='verify-update-keeper-exit-native.py',switch='-KeeperExit',commands=2,selection='batch'),
 }
-def select(*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False,fresh_admission=False,keeper_creation=False,worker_authorization=False):
-    choices=[name for flag,name in ((worker_authorization,'worker-authorization'),(keeper_creation,'keeper-creation'),(fresh_admission,'fresh-admission'),(session_configs,'session-configs'),(bootstrap_support,'bootstrap-support'),(keeper_discovery,'keeper-discovery'),(bootstrap,'bootstrap-exclusion'),(keeper_probe,'keeper-probe'),(bootstrap_files,'bootstrap-files'),(keeper_launch,'keeper-launch-primitives'),(keeper_exit,'keeper-exit'),(bootstrap_sql,'bootstrap-sql'),(startup_guards,'startup-guards')) if flag]
+def select(*,bootstrap=False,keeper_probe=False,bootstrap_files=False,keeper_launch=False,keeper_exit=False,bootstrap_sql=False,startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False,fresh_admission=False,keeper_creation=False,worker_authorization=False,bridge_entry=False):
+    choices=[name for flag,name in ((bridge_entry,'bridge-entry'),(worker_authorization,'worker-authorization'),(keeper_creation,'keeper-creation'),(fresh_admission,'fresh-admission'),(session_configs,'session-configs'),(bootstrap_support,'bootstrap-support'),(keeper_discovery,'keeper-discovery'),(bootstrap,'bootstrap-exclusion'),(keeper_probe,'keeper-probe'),(bootstrap_files,'bootstrap-files'),(keeper_launch,'keeper-launch-primitives'),(keeper_exit,'keeper-exit'),(bootstrap_sql,'bootstrap-sql'),(startup_guards,'startup-guards')) if flag]
     if len(choices)>1:raise ValueError('Choose one explicit native profile')
     name=choices[0] if choices else 'lifetime-spike'
     return dict(PROFILES[name],namespace=name)

@@ -93,3 +93,13 @@ is in bridge-live-control. No dispatcher/SQL26 port. Its terminal context must
 not be replayed. Normal worker source48/gen47d2d8e3 stays installed.
 Next remains dedicated8MiB actual fresh owner entry/provider/Start/abort and
 phase-specific custody, then genuine mixed-SDK/U2–U4; future=None/install off.
+
+
+Frozen00ddaeb full Windows5f1c8a00/run20261107-030051-e6c79926 is terminal:
+PASSED489 updater/24 ignored,34 control/7 ignored,4 startup/2 CLI, desktop and
+four artifact identities. Independent19 files twice/8 coverage mutation refusals;
+all3 actual Windows named-pipe dispatcher tests and9 control tests ran. Report
+SHA256a97149993157644e82f648781a860ff35fcce87f5f225afb0deeb9df6da5b052,
+free57,845,198,848→57,429,975,040 bytes. Installed source48/gen47d2d8e3 unchanged,
+.205 connected/idle0/errors=null, no windows to close. Never replay that context.
+New owner entry is separate work: [source/tests/next](bridge-entry-2026-11-07.md).

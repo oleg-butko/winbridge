@@ -37,6 +37,12 @@ impl FreshBridgeAdmission {
             .and_then(|p| p.execution.as_ref())
             .is_some_and(|e| e.capture_issued())
     }
+    pub(in crate::bootstrap) fn baseline_capture_pending(&self) -> bool {
+        self.action
+            .as_ref()
+            .and_then(|p| p.execution.as_ref())
+            .is_some_and(|e| !e.capture_issued())
+    }
     fn control_handoff(&mut self) -> Result<UpdaterBridgeHandoffReceipt> {
         need(
             self.handoff_reply_sent,

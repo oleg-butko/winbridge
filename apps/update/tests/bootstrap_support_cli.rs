@@ -2,6 +2,35 @@
 use std::process::{Command, Stdio};
 
 #[test]
+fn bridge_internal_cli_refuses_untrusted_arguments_without_config_sql_or_token_disclosure() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-config.json");
+    let session = "00000000-0000-4000-8000-000000000001";
+    let launch = "00000000-0000-4000-8000-000000000002";
+    let secret = "a".repeat(64);
+    for args in [
+        vec!["bridge-internal", "../escape", launch, &secret],
+        vec!["bridge-internal", session, session, &secret],
+        vec!["bridge-internal", session, launch, "UNTRUSTED-RAW-TOKEN"],
+        vec!["bridge-internal", session, launch, &secret, "extra"],
+        vec!["bridge-internal", session, launch, &secret],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+            .current_dir(dir.path())
+            .arg("--config")
+            .arg(&missing)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(!error.contains(&secret) && !error.contains("UNTRUSTED-RAW-TOKEN"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+#[test]
 fn actual_bootstrap_query_never_loads_config_or_creates_state() {
     let dir = tempfile::tempdir().unwrap();
     // Cargo can hard-link its top-level binary to deps. Trusted image pins

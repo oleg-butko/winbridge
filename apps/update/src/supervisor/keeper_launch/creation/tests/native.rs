@@ -94,7 +94,8 @@ async fn original_worker_helper() {
     if let Some((listener, input, creation)) = &mut auth {
         let mut original = None;
         let mut observations = Vec::new();
-        for step in 0..6 {
+        let entry = root.join("entry-mode.json").exists();
+        for step in 0..if entry { 1 } else { 6 } {
             let (mut stream, pid) = listener.accept().await.unwrap();
             let q: WorkerBridgeAuthorizationRequest = ipc::read(&mut stream).await.unwrap();
             let evidence = crate::bootstrap::validate_worker_bridge_authorization(
@@ -133,10 +134,17 @@ async fn original_worker_helper() {
             .await
             .unwrap();
         }
-        publish(
-            &root.join("authorization-server-checked.json"),
-            &serde_json::json!({"observations":observations,"sameNonce":true,"syntheticAuthorizationServer":true}),
-        );
+        let mut server = serde_json::json!({"observations":observations,"sameNonce":true,"syntheticAuthorizationServer":true});
+        if entry {
+            assert!(
+                tokio::time::timeout(Duration::from_millis(600), listener.accept())
+                    .await
+                    .is_err(),
+                "Owner entry repeated its original authorization after unknown ACK"
+            );
+            server["noRepeatObserved"] = true.into();
+        }
+        publish(&root.join("authorization-server-checked.json"), &server);
     }
     marker(&root.join("stop-worker")).await;
 }
@@ -164,6 +172,17 @@ async fn created_receiver_helper() {
     let path = helper.join("bootstrap.json");
     let bytes = fs::read(&path).unwrap();
     let e: UpdaterBridgeBootstrap = serde_json::from_slice(&bytes).unwrap();
+    if runtime.parent().unwrap().join("entry-mode.json").exists() {
+        marker(&runtime.parent().unwrap().join("worker-checked.json")).await;
+        crate::bootstrap::run_bridge_internal(
+            &runtime.join("winbridge-update.local.json"),
+            &e.session_id,
+            &e.launch_id,
+            TOKEN,
+        )
+        .unwrap();
+        panic!("Entry must retain its original actor after unknown admission");
+    }
     let original = crate::bootstrap::attest_current_bridge_creation(
         runtime,
         &e,
@@ -263,7 +282,7 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         std::env::var_os("WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF")
             .expect("Explicit native proof required"),
     );
-    origin_fixture(proof, false).await;
+    origin_fixture(proof, false, false).await;
 }
 #[tokio::test]
 #[ignore = "Actual pipe/client/pins; synthetic worker authorization server, no network or SQL"]
@@ -272,15 +291,27 @@ async fn original_worker_authorization_preserves_nonce_pins_after_lost_or_change
         std::env::var_os("WINBRIDGE_WORKER_AUTHORIZATION_NATIVE_PROOF")
             .expect("Explicit authorization proof required"),
     );
-    origin_fixture(proof, true).await;
+    origin_fixture(proof, true, false).await;
 }
-async fn origin_fixture(proof: PathBuf, authorization: bool) {
+#[tokio::test]
+#[ignore = "Owned actual entry thread; synthetic authorization/role/Start, forced fixture cleanup only"]
+async fn bridge_owner_entry_retains_original_pins_after_unknown_authorization_without_replay() {
+    let proof = PathBuf::from(
+        std::env::var_os("WINBRIDGE_BRIDGE_ENTRY_NATIVE_PROOF")
+            .expect("Explicit native entry retention proof required"),
+    );
+    origin_fixture(proof, true, true).await;
+}
+async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool) {
     assert!(
         !crate::build_identity().source_dirty,
         "Clean native source required"
     );
     let root = tempfile::tempdir().unwrap().keep();
     println!("WINBRIDGE_CREATION_ROOT={}", root.display());
+    if entry {
+        publish(&root.join("entry-mode.json"), &true);
+    }
     let runtime = root.as_path().join("runtime");
     let source = root.as_path().join("source");
     fs::create_dir(&runtime).unwrap();
@@ -434,7 +465,9 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
         outputs,
     )
     .unwrap();
-    created.detached();
+    if !entry {
+        created.detached();
+    }
     let created_stamp = created.identity.clone();
     println!(
         "WINBRIDGE_CREATION_OWNED={}",
@@ -535,22 +568,68 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
     );
     let (mut actor, mut custody, replies) = server.await.unwrap();
     let deadline = Instant::now() + Duration::from_secs(10);
-    while !actor.child.as_mut().unwrap().exited().unwrap() || !rogue.exited().unwrap() {
+    let entry_observation = if entry {
+        let observed = loop {
+            let lines = fs::read_to_string(helper.join("stderr.log")).unwrap();
+            assert!(
+                !lines.contains(TOKEN),
+                "Private token leaked to entry diagnostics"
+            );
+            if let Some(value) = lines
+                .lines()
+                .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+                .find(|value| {
+                    value["kind"] == "winbridge_bridge_owner"
+                        && value["phase"] == "admission_unconfirmed"
+                })
+            {
+                break value;
+            }
+            assert!(Instant::now() < deadline, "Entry retention not observed");
+            assert!(
+                !actor.child.as_mut().unwrap().exited().unwrap(),
+                "Entry lost its original resources"
+            );
+            tokio::time::sleep(Duration::from_millis(20)).await;
+        };
+        assert_eq!(observed["ownerThreadName"], "winbridge-bridge-owner");
+        assert_eq!(observed["state"]["sqlAttempted"], false);
+        assert_eq!(observed["state"]["ownerRetained"], false);
+        for path in [&config, &helper.join("bootstrap.json")] {
+            assert!(OpenOptions::new().write(true).open(path).is_err());
+            assert!(fs::remove_file(path).is_err());
+        }
+        marker(&root.join("authorization-server-checked.json")).await;
+        let pin = PinnedProcess::live(&created_stamp).unwrap();
+        pin.require_live().unwrap();
+        // Only this isolated no-SQL fixture: owned root Drop kills/waits. This
+        // is NOT application abort cleanup or permission to release a workflow.
+        drop(actor.child.take());
+        pin.wait_for_exit().unwrap();
+        Some(observed)
+    } else {
+        None
+    };
+    while (!entry && !actor.child.as_mut().unwrap().exited().unwrap()) || !rogue.exited().unwrap() {
         assert!(
             Instant::now() < deadline,
             "Original created/rogue child exit unknown"
         );
         tokio::time::sleep(Duration::from_millis(20)).await;
     }
-    marker(&root.as_path().join("created-checked.json")).await;
+    if !entry {
+        marker(&root.as_path().join("created-checked.json")).await;
+    }
     marker(&root.as_path().join("worker-checked.json")).await;
     marker(&root.as_path().join("rogue-checked.json")).await;
     let created_stdout = fs::read_to_string(helper.join("stdout.log")).unwrap();
     let rogue_stdout = fs::read_to_string(root.as_path().join("rogue.stdout")).unwrap();
-    assert!(
-        created_stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
-        "{created_stdout}"
-    );
+    if !entry {
+        assert!(
+            created_stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
+            "{created_stdout}"
+        );
+    }
     assert!(
         rogue_stdout.contains("test result: ok. 1 passed; 0 failed; 0 ignored;"),
         "{rogue_stdout}"
@@ -593,9 +672,14 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
         sentinel
     );
     assert!(!runtime.join("update-state/owner.lock").exists());
-    let client: serde_json::Value =
+    let client: serde_json::Value = if let Some(observation) = entry_observation {
+        serde_json::json!({"actualProcess":created_stamp,"entryState":observation,
+            "liveBeforeFixtureTermination":true,"inputPinsDenyWriteDelete":true,
+            "termination":"owned_fixture_drop_only_not_application_abort"})
+    } else {
         serde_json::from_slice(&fs::read(root.as_path().join("created-checked.json")).unwrap())
-            .unwrap();
+            .unwrap()
+    };
     assert_eq!(
         client["actualProcess"],
         serde_json::to_value(&created_stamp).unwrap()
@@ -604,7 +688,17 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
         "syntheticRoleHistory":true,"actualBridgeStartProved":false,"mixedSdkWorkflowProved":false,"keeper":keeper,"worker":worker_stamp,"created":created_stamp,"rogue":rogue_stamp,
         "client":client,"replies":replies,"workerExitCode":worker_exit.code(),"createdExited":true,"rogueExited":true,"originalJobEmpty":true,"domainJobEmpty":true,
         "noUpdaterSql":true,"windowsOpened":false,"networkStarted":false,"runtimeApplied":false,"installedRuntimeApplied":false});
-    if authorization {
+    if entry {
+        proof_value["kind"] = "bridge_owner_entry_retention_native_unit_proof".into();
+        proof_value["syntheticAuthorizationServer"] = true.into();
+        proof_value["actualOriginalWorkerSessionAuthorized"] = false.into();
+        proof_value["applicationAbortProved"] = false.into();
+        proof_value["actualCliBinaryLaunched"] = false.into();
+        proof_value["authorizationServer"] = serde_json::from_slice(
+            &fs::read(root.join("authorization-server-checked.json")).unwrap(),
+        )
+        .unwrap();
+    } else if authorization {
         proof_value["kind"] = "worker_bridge_authorization_client_native_unit_proof".into();
         proof_value["syntheticAuthorizationServer"] = true.into();
         proof_value["actualOriginalWorkerSessionAuthorized"] = false.into();

@@ -1,5 +1,19 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: fresh bridge owner entry source verified locally.**
+Fixed CLI/input/config loader precedes actual creator/worker authorization. A
+separate8MiB owner thread retains the same pins/journal/lease on unknown admission
+and marks baseline dispatch before effects. No replay/implicit barrier release.
+Full local1215/schema26/contracts/UI and Linux/MSVC Clippy PASSED; new native
+retention/CLI/full Windows pending. Reader50 mutations/4 tests and profile/legacy
+reader regressions passed, synthetic data only. Entry-native fixture scopes out
+actual CLI binary/OriginalWorkerSession/production Start/app abort/mixed workflow.
+Frozen dispatcher00ddaeb full Windows5f1c8a00 PASSED489/34/4/2,19 files twice/
+8 coverage refusals/all3 named-pipe tests. Installed worker unchanged/idle0 and
+controller.205 connected on recheck. Future=None/install off; abort/provider,
+other families/phase custody/mixed/U2–U4 remain.
+[Implementation and next](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
 **2026-11-06/.205: dispatcher00ddaeb native refusal guard PASSED.**
 66 negatives/3 files twice; actual original opaque object refuses dispatch before
 its own admission COMMIT. Synthetic authorization server/role/Start scope retained,

@@ -136,6 +136,10 @@ fn run() -> Result<bool, String> {
             .with_file_name("winbridge-update.local.json")
     };
     match args.as_slice() {
+        [op, session, launch, token] if op == "bridge-internal" => {
+            winbridge_update::bootstrap::run_bridge_internal(&config_path, session, launch, token)?;
+            Ok(true)
+        }
         [op, action, id] if op == "journal" && action == "build-status" => {
             let config = winbridge_update::load_config(&config_path)?;
             let dir = config.runtime_directory.join("update-state");
