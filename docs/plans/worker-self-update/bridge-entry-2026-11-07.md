@@ -95,3 +95,18 @@ fence and verified process/lease retirement for the next admission, or retain th
 same unresolved actor. Cold owner6/parent5 still MUST refuse; saved rows or DTOs
 cannot manufacture such a live witness. This remains implementation work, not an
 advertised abort/retry path. Future=None/install off; U2–U4 remain open.
+
+## Closure of the frozen2eacf6e full Windows gate
+
+Task8b1d2877/run20261107-101117-784dd21d is now terminal PASSED492 updater/
+25 ignored,34 control/7 ignored,4 startup/3 actual CLI cases, desktop/four
+artifact identities. Independent19 files twice/12 selector refusals, all3 entry,
+3 dispatcher and9 control units selected. Report SHA256
+ e3603ff8ff3c2872b3b583c28b5c20070adf112ef0d20487b33432bfe3d8ae0f.
+Windows free58,492,219,392→58,183,299,072; installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null. Context is terminal; observer98701 closed0.
+No windows to close; normal worker/controller remain. Earlier running statements
+in this document are historical. This is a component gate, not positive original
+Active authorization, production Start, application abort or mixed workflow.
+New source and current work are in
+[admission observation](bridge-admission-observation-2026-11-07.md).

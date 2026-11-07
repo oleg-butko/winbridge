@@ -1,5 +1,19 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: admission observation fe07754 native retention PASSED.**
+Full local1220/schema26/contracts/UI/Linux+MSVC Clippy passed. Frozen retention
+9bfd3873 passed50 negatives/3 files twice; synthetic server/role/Start and forced
+fixture termination remain explicit, no positive SQL/original Active/mixed/abort
+claim. Full Windows4f2f4ae3/run20261107-104148-843e3b92 is running; observe the SAME
+accepted task, no resubmit. Independent full reader requires all5 new attempt
+tests plus prior guards and3 CLI cases. Installed source48/gen47d2d8e3 unchanged,
+connected/idle0/errors=null after retention; normal worker/controller remain,
+no windows to close. Original abort/closing-owner fence has a concrete plan but
+is unimplemented; future=None/install off. Cold owner6/parent5 refusal stays.
+[Evidence and task context](plans/worker-self-update/bridge-admission-observation-2026-11-07.md),
+[abort implementation order](plans/worker-self-update/bridge-abort-closure-2026-11-07.md).
+
+
 **2026-11-07/.205: original admission COMMIT observation verified locally.**
 An opaque live attempt retains the SAME process/Arc<File>/owner and exact receipt
 before COMMIT. Lost return can only observe its own issue; cold/external rows,
