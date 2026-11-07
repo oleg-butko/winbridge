@@ -1,6 +1,7 @@
 # Original bridge SQL abort intent
 
-2026-11-07/.205. Source in progress; future=None/public install off. This is
+2026-11-07/.205. Frozen source cfe8f597f86412131f9832f4fe339bdf31e8becd;
+future=None/public install off. This is
 BeginAbort intent ONLY, not physical cleanup, worker release, final abort,
 process/lease retirement or a next-owner fence. Schema26 DDL is unchanged.
 No SQL/coordinator/authority code from this change is ported to genuine SDK25.
@@ -78,3 +79,34 @@ Next: complete source-bound checks, then actual original cleanup/worker lease
 confirmation WITHOUT future SQLite reads in SDK25, followed by the direct
 keeper closing report/normal exit/current-owner witness. Source/family/phase
 custody, provider/Start/mixed and U2–U4 remain open. Preserve cold owner6/parent5.
+
+## Frozen cfe8f59 checkpoint
+
+Export `WinBridge/sources/bridge-abort-sql-intent-205-2026-11-07/winbridge-20261107T113114Z-cfe8f59-67f49540.zip`,
+SHA2568c34938f462a6102a1515faff4d340a009ce892534e33e4a3664898eb33702a7.
+All local checks/Clippy are terminal PASSED; observer69376 closed0. No Debian
+Cargo check is active. Full local includes all6 new abort-intent tests.
+Source-bound no-SQL original-peer guard is running task976d3948-73dc-4b5e-a60d-9317d2551885,
+run20261107-113208-52cafe96; original context
+`.winbridge/update-preparation/bridge-abort-20261107-113208-52cafe96/run-info.json`.
+Observer16616 is live. Never resubmit because an observation expires. Same guard
+has synthetic role/Start/server and forced fixture termination, so even a pass
+will not prove actual SQL/original Active/application cleanup or mixed workflow.
+After known terminal cleanup and healthy installed-worker preflight, run full
+Windows on SAME archive. Independent helper
+`.winbridge/bridge-admission-205/audit-abort-sql-intent-full-sdk26.py` requires all6
+new intent units plus previous guards,19 files twice/12 coverage selector
+negatives. New full Windows has NOT been submitted at this checkpoint.
+
+SDK25 client427f9b8 full Windowsaae87880/run20261107-112002-91adeb92 is now
+terminal PASSED463 updater/22 ignored,34 control/7 ignored,4 startup/2 CLI,
+desktop/four identities. Independent19 files twice/8 selector negatives; both
+client data tests and prior guards selected. Report SHA256
+08c8db0f42a4e05333dedb7d04546b96f4823e4bc4e2c0d1f393f14bc91eee46;
+Windows free57,803,800,576→57,721,278,464 bytes. Observer56600 closed0, never
+replay. Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null before
+new cfe8f59 guard; no windows. SDK25 HEAD226d12d docs, code427f9b8, clean.
+Only client/DTO port; no new SQL intent/server/coordinator code. Future=None/
+install off. Normal worker/controller remain. Earlier running statements above
+are historical. Actual cleanup/own-worker confirmation without future SQL and
+keeper closing/current-owner witness remain the implementation work next.

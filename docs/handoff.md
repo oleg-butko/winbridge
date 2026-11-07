@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: SQL intentcfe8f59 frozen, native guard running.**
+Full local1228/schema26/contracts/UI/Linux+MSVC Clippy passed, all6 intent tests.
+Exact same-owner BeginAbort callback only; no cleanup/release/finish grant.
+Guard976d3948/run20261107-113208-52cafe96 is running on SAME archive; observe that
+same task. New full Windows not yet submitted. SDK25 client427f9b8 Windowsaae87880
+PASSED463/34/4/2,19 files twice/8 selector negatives; client remains genuine25,
+no SQL26/server/entry/intent port. Installed source48/gen47d2d8e3 unchanged/
+connected/idle0/errors=null before guard; no windows. Future=None/install off.
+Actual cleanup/own-worker confirmation without future SQL, keeper closing fence,
+provider/mixed/families/phase custody/U2–U4 remain. Preserve cold owner6/parent5.
+[Evidence and original live context](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
 **2026-11-07/.205: SQL abort-intent callback verified locally.**
 Exact original admission/peer approval/process/owner/physical File reserves only
 BeginAbort; shared gate blocks ordinary/derived baseline effects. Same issued
