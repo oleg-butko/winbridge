@@ -31,6 +31,7 @@ pub struct BridgeLaunchAttempt {
     handoff_request: Option<UpdaterBridgeHandoffRequest>,
     handoff_receipt: Option<UpdaterBridgeHandoffReceipt>,
     control: super::control::ControlClient,
+    abort: super::abort::AbortClient,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -105,6 +106,7 @@ impl PreparedBridgeFiles {
                 handoff_request: None,
                 handoff_receipt: None,
                 control: super::control::ControlClient::default(),
+                abort: super::abort::AbortClient::default(),
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -116,11 +118,18 @@ impl PreparedBridgeFiles {
     }
 }
 impl BridgeLaunchAttempt {
+    fn require_no_abort(&self) -> Result<()> {
+        need(
+            !self.abort.issued(),
+            "Original abort issued; no new launch/Handoff/action work",
+        )
+    }
     /// Retained data only; no callback, process or future journal permission.
     pub fn control_observation(&self) -> Option<UpdaterBridgeControlResult> {
         self.control.observation()
     }
     pub async fn propose_control(&mut self, original: impl FnMut() -> Result<()>) -> Result<()> {
+        self.require_no_abort()?;
         self.exchange_control(UpdaterBridgeControlCommand::Propose {}, original)
             .await
     }
@@ -129,6 +138,7 @@ impl BridgeLaunchAttempt {
         loaded: winbridge_protocol::LoadedWorkerIdentity,
         mut original: impl FnMut() -> Result<()>,
     ) -> Result<()> {
+        self.require_no_abort()?;
         original()?;
         self.original_view(false)?;
         let handoff = self
@@ -180,11 +190,19 @@ impl BridgeLaunchAttempt {
         self.retain(result)
     }
     pub fn original_authorization_view(&self) -> Result<BridgeAuthorizationView<'_>> {
+        self.require_no_abort()?;
         self.original_view(true)
     }
     fn original_view(&self, startup: bool) -> Result<BridgeAuthorizationView<'_>> {
+        self.original_view_mode(startup, true)
+    }
+    fn original_view_mode(
+        &self,
+        startup: bool,
+        require_handoff: bool,
+    ) -> Result<BridgeAuthorizationView<'_>> {
         need(
-            startup || self.handoff_request.is_some(),
+            !require_handoff || startup || self.handoff_request.is_some(),
             "Late observation cannot reconstruct an original Handoff",
         )?;
         self.capture.require_original_processes()?;
@@ -260,6 +278,7 @@ impl BridgeLaunchAttempt {
         &mut self,
         mut original: impl FnMut() -> Result<()>,
     ) -> Result<Option<UpdaterBridgeHandoffReceipt>> {
+        self.require_no_abort()?;
         let result = async {
             original()?;
             need(
@@ -402,6 +421,7 @@ impl BridgeLaunchAttempt {
         &mut self,
         mut original: impl FnMut() -> Result<()>,
     ) -> Result<KeeperLaunchStatus> {
+        self.require_no_abort()?;
         let result = async {
             original()?;
             need(
@@ -522,6 +542,7 @@ impl BridgeLaunchAttempt {
         &mut self,
         mut original: impl FnMut() -> Result<()>,
     ) -> Result<KeeperLaunchStatus> {
+        self.require_no_abort()?;
         let result = async {
             self.capture.require_current()?;
             self.files.require_current()?;
@@ -593,3 +614,6 @@ impl BridgeLaunchAttempt {
         result
     }
 }
+
+#[path = "launch_abort.rs"]
+mod launch_abort;

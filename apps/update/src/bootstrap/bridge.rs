@@ -432,6 +432,8 @@ mod creation;
 mod handoff;
 mod ready;
 pub use handoff::validate_bridge_handoff_binding;
+#[cfg(any(windows, test))]
+mod abort;
 mod control;
 pub use control::{validate_bridge_action, validate_bridge_loaded_worker};
 pub use ready::validate_bridge_ready;

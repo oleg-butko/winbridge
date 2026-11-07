@@ -123,6 +123,32 @@ impl Worker {
     }
 }
 impl WorkerUpdateBridge {
+    pub fn abort_observation(
+        &self,
+    ) -> Option<winbridge_protocol::update::UpdaterBridgeAbortResult> {
+        match &self.stage {
+            Stage::Attempt(a) => a.abort_observation(),
+            _ => None,
+        }
+    }
+    pub async fn request_abort(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.request_abort(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing; no abort replay".into()),
+        };
+        self.retain(result)
+    }
+    pub async fn observe_abort(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.observe_abort(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing; no abort replay".into()),
+        };
+        self.retain(result)
+    }
     pub fn control_observation(
         &self,
     ) -> Option<winbridge_protocol::update::UpdaterBridgeControlResult> {

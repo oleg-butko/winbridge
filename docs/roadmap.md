@@ -1,5 +1,25 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: SDK25 original abort client verified locally.**
+Selective main5e23f55 client/DTO port passed full local1184/17 ignored/138 groups,
+actual compiled schema25 query/contracts/UI and Linux/MSVC Clippy. No SQL26,
+coordinator/entry/server latch port; same original request/child/pins, lost ACK only
+Observe and no new Start/Handoff/approval. Pending is not cleanup or release.
+Source-bound full Windows compatibility pending. Main5e23f55 original-peer native
+intent guard passed43 negatives; full Windows499/34/4/3 also passed. Those component
+results do not prove genuine old Active or mixed workflow. Future=None/install off.
+[Scope and checks](plans/worker-self-update/bridge-abort-client-2026-11-07.md).
+
+
+**2026-11-07/.205: selective original abort intent client port in progress.**
+From main5e23f55: same original request saved before await, lost ACK only Observe,
+actual original held child, no new Start/Handoff/approval after issue. Pending is
+never cleanup/release/exit/next-owner permission. Schema25 and future=None/install
+off retained; no SQL26, coordinator, entry/server or server latch port. Two new
+synthetic-data tests/formatting ready, full/schema query/Clippy/native pending.
+[Scope and next](plans/worker-self-update/bridge-abort-client-2026-11-07.md).
+
+
 **2026-11-06/.205: frozen uncertainty client8edf0a1 Windows PASSED.**
 Task6d44652e/run20261107-024642-74666255 passed461 updater/34 control/4 startup/
 2 CLI, desktop and artifact identities;19 files twice/8 coverage refusals/all4

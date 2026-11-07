@@ -1,6 +1,8 @@
 //! Real file/pin/rollback checks with synthetic worker/build metadata. No live
 //! original session, managed image query, keeper Start or admission is proved.
 use super::*;
+#[path = "abort_tests.rs"]
+mod abort_tests;
 #[path = "control_tests.rs"]
 mod control_tests;
 #[path = "handoff_tests.rs"]
