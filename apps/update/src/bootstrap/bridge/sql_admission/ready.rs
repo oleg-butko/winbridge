@@ -3,6 +3,8 @@ use super::*;
 
 impl FreshBridgeAdmission {
     pub fn bind_ready_endpoint(&mut self) -> Result<()> {
+        self.require_no_abort()?;
+        self.bind_abort_if_unattempted()?;
         need(
             !self.ready_bind_attempted && !self.sql_attempted,
             "Ready bind already attempted or SQL started; retain original scope",
@@ -24,6 +26,7 @@ impl FreshBridgeAdmission {
         self.original.require_original_creation()
     }
     pub(super) fn current_ready(&mut self) -> Result<UpdaterBridgeReady> {
+        self.require_no_abort()?;
         self.original.require_authorized_current()?;
         let committed = self
             .commit

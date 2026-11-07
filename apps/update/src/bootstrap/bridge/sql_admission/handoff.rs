@@ -82,6 +82,7 @@ impl FreshBridgeAdmission {
         })
     }
     fn issue_original_handoff(&mut self, binding: &UpdaterBridgeHandoffBinding) -> Result<()> {
+        self.require_no_abort()?;
         need(
             self.handoff.is_none(),
             "Original Handoff already attempted; Observe, never reissue",

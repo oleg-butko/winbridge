@@ -13,23 +13,24 @@ TEST='supervisor::keeper_launch::creation::tests::native::bridge_owner_entry_ret
 KIND='bridge_owner_entry_retention_native_unit_proof'
 SCOPE='actual owner function/thread/pins/IPC retention; synthetic server/role/Start; forced owned fixture termination, not application abort or actual CLI launch'
 
-def selection(command,log):
-    expected=['test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',TEST,'--ignored','--test-threads=1','--nocapture']
-    need(command['name']=='bridge-entry' and command['log']=='bridge-entry.log' and command['executable']=='cargo'
+def selection(command,log,*,name='bridge-entry',test=TEST):
+    expected=['test','-p','winbridge-update','--features','bundled-sqlite','--lib','--locked','--offline','--','--exact',test,'--ignored','--test-threads=1','--nocapture']
+    need(command['name']==name and command['log']==name+'.log' and command['executable']=='cargo'
          and type(command['exitCode']) is int and command['exitCode']==0 and command['arguments']==expected,'Wrong entry fixture selection')
     summaries=re.findall(r'^test result: ([^\r\n]+)',log,re.M)
     need(len(summaries)==1 and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;')
-         and len(re.findall(r'^test '+re.escape(TEST)+r' \.\.\.',log,re.M))==1
+         and len(re.findall(r'^test '+re.escape(test)+r' \.\.\.',log,re.M))==1
          and re.search(r'^running 1 test\s*$',log,re.M),'Entry fixture must run exactly once')
 
-def verify(p,source,expected):
+def verify(p,source,expected,*,abort_intent=False):
     fields={'schemaVersion','kind','platform','passed','build','syntheticRoleHistory','actualBridgeStartProved','mixedSdkWorkflowProved',
             'keeper','worker','created','rogue','client','replies','workerExitCode','createdExited','rogueExited','originalJobEmpty','domainJobEmpty',
             'noUpdaterSql','windowsOpened','networkStarted','runtimeApplied','installedRuntimeApplied',
             'syntheticAuthorizationServer','actualOriginalWorkerSessionAuthorized','applicationAbortProved','actualCliBinaryLaunched','authorizationServer'}
+    if abort_intent:fields.add('abortIntent')
     need(set(p)==fields,'Unknown/missing entry proof fields')
     integer(p['schemaVersion'],1,1);integer(p['workerExitCode'],0,0)
-    need(p['kind']==KIND and p['platform']=='windows','Wrong entry proof kind/platform')
+    need(p['kind']==('bridge_abort_intent_native_unit_proof' if abort_intent else KIND) and p['platform']=='windows','Wrong entry proof kind/platform')
     need(all(p[k] is True for k in ('passed','syntheticRoleHistory','syntheticAuthorizationServer','createdExited','rogueExited','originalJobEmpty','domainJobEmpty','noUpdaterSql'))
          and all(p[k] is False for k in ('actualBridgeStartProved','mixedSdkWorkflowProved','windowsOpened','networkStarted','runtimeApplied','installedRuntimeApplied',
                                          'actualOriginalWorkerSessionAuthorized','applicationAbortProved','actualCliBinaryLaunched')),'Unsupported entry scope/effects or unknown cleanup')
@@ -66,11 +67,16 @@ def verify(p,source,expected):
         and client['termination']=='owned_fixture_drop_only_not_application_abort','Entry retention/fixture termination missing')
     event=client['entryState'];need(set(event)=={'schemaVersion','kind','phase','message','state','ownerThreadName','baselineDispatchAttempted','originalResourcesRetained','runtimeApplied','publicInstallEnabled'},'Unknown entry event')
     integer(event['schemaVersion'],1,1)
-    need(event['kind']=='winbridge_bridge_owner' and event['phase']=='admission_unconfirmed' and event['ownerThreadName']=='winbridge-bridge-owner'
+    need(event['kind']=='winbridge_bridge_owner' and event['phase']==('abort_pending' if abort_intent else 'admission_unconfirmed') and event['ownerThreadName']=='winbridge-bridge-owner'
          and type(event['message'])is str and 0<len(event['message'])<=1000 and event['baselineDispatchAttempted']is False
          and event['originalResourcesRetained']is True and event['runtimeApplied']is False and event['publicInstallEnabled']is False,'Wrong actual owner event')
-    state=event['state'];need(set(state)=={'sessionId','originalAuthorization','sqlAttempted','migration','openLeaseRetained','ownerRetained','newCommitObserved','existingObserved','reason',
-                                       'readySent','handoffSent','handoff','action','readyBindAttempted','readyEndpointBound'},'Unknown actor state')
+    state=event['state'];state_fields={'sessionId','originalAuthorization','sqlAttempted','migration','openLeaseRetained','ownerRetained','newCommitObserved','existingObserved','reason',
+                                       'readySent','handoffSent','handoff','action','readyBindAttempted','readyEndpointBound'}
+    if abort_intent:
+        state_fields.add('abort')
+        need(state['abort']==dict(pending=True,resourcesRetained=True,cleanupConfirmed=False)
+             and all(type(v)is bool for v in state['abort'].values()),'Abort intent lost its retained barrier')
+    need(set(state)==state_fields,'Unknown actor state')
     need(state['sessionId']==e['sessionId'] and all(state[k] is None for k in ('migration','handoff','action'))
          and all(state[k] is False for k in ('sqlAttempted','openLeaseRetained','ownerRetained','newCommitObserved','existingObserved','readySent','handoffSent'))
          and state['readyBindAttempted']is True and state['readyEndpointBound']is True and type(state['reason'])is str and state['reason'],'Entry performed SQL or lost original phase')

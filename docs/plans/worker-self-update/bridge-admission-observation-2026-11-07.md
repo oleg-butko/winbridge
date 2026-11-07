@@ -86,3 +86,17 @@ mutation refusals. Final full Windows result remains pending.
 
 [Recommended abort/closing-owner implementation order](bridge-abort-closure-2026-11-07.md)
 is a plan only. No wire capability or production abort was added by that design.
+
+## Closure of frozen fe07754 full Windows
+
+Task4f2f4ae3/run20261107-104148-843e3b92 is terminal PASSED497 updater/
+25 ignored,34 control/7 ignored,4 startup/3 CLI, desktop/four artifact identities.
+Independent19 report files twice/12 selector negative audits, all5 new admission
+attempt units and prior required ownership/Ready/Handoff/control/dispatcher/entry/
+CLI guards. Report SHA2562a7e6669e49b355fe3c756b4fd100335b1f61aa31023daf80b0b4199f9b66750;
+Windows free58,106,241,024→57,891,336,192. Observer75298 closed0; accepted context
+is terminal. Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+No windows to close; normal worker/controller remain. Earlier running statements
+are historical. This component result is NOT positive original Active/SQL bridge,
+production Start, application abort or mixed workflow proof. New work is
+[abort intent](bridge-abort-intent-2026-11-07.md).

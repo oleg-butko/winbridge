@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+2026-11-07/.205: separate abort intent IPC binds before authorization/SQL.
+The actual original peer and pinned input/token alone can latch an intent before
+ACK. It interrupts one retained authorization future without reissue; invalid
+frames preserve that same future. Connection selection never cancels frame reads.
+Pending fences new work and retains all resources, not cleanup/release/transfer.
+Full local/new native pending; future=None/install off. Admission observerfe07754
+full Windows497/34/4/3 passed.
+[Scope](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
 2026-11-07/.205: original admission stores an opaque live attempt before SQL,
 retaining the same physical owner handle/process and expected receipt before
 COMMIT. Unknown return only observes that issue in a read-only snapshot with

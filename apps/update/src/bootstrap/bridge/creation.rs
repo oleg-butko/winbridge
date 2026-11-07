@@ -84,6 +84,14 @@ mod native {
         deadline: Instant,
     }
     impl OriginalKeeperCreation {
+        pub(in crate::bootstrap::bridge) fn require_abort_peer(&self, pid: u32) -> Result<()> {
+            self.require_original_pins()?;
+            need(
+                pid == self.worker.identity().process_id,
+                "Abort requires the original actual worker peer",
+            )?;
+            self.worker.require_live().map_err(|e| e.to_string())
+        }
         pub(in crate::bootstrap::bridge) fn require_actual_worker_peer(
             &self,
             pid: u32,

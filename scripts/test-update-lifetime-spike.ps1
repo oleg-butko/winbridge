@@ -9,6 +9,7 @@ param(
   [switch]$KeeperCreation,
   [switch]$WorkerAuthorization,
   [switch]$BridgeEntry,
+  [switch]$BridgeAbort,
   [switch]$KeeperDiscovery,
   [switch]$BootstrapFiles,
   [switch]$BootstrapSupport,
@@ -24,7 +25,7 @@ param(
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
-if(([int][bool]$BridgeEntry+[int][bool]$WorkerAuthorization+[int][bool]$KeeperCreation+[int][bool]$FreshAdmission+[int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
+if(([int][bool]$BridgeAbort+[int][bool]$BridgeEntry+[int][bool]$WorkerAuthorization+[int][bool]$KeeperCreation+[int][bool]$FreshAdmission+[int][bool]$SessionConfigs+[int][bool]$BootstrapSupport+[int][bool]$KeeperDiscovery+[int][bool]$BootstrapExclusion+[int][bool]$KeeperProbe+[int][bool]$BootstrapFiles+[int][bool]$KeeperLaunchPrimitives+[int][bool]$KeeperExit+[int][bool]$BootstrapSql+[int][bool]$StartupGuards) -gt 1){throw 'Choose one native profile'}
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 foreach($path in @($SourceDirectory,$ValidationCacheDirectory,$ReportDirectory)){Assert-SessionDirectory $path}
@@ -37,6 +38,7 @@ if($BootstrapExclusion){$spikeReport.kind='activation_bootstrap_exclusion_native
 if($KeeperProbe){$spikeReport.kind='keeper_probe_native_gate'}
 if($KeeperCreation){$spikeReport.kind='keeper_creation_native_gate'}
 if($BridgeEntry){$spikeReport.kind='bridge_owner_entry_retention_native_gate'}
+if($BridgeAbort){$spikeReport.kind='bridge_abort_intent_native_gate'}
 if($WorkerAuthorization){$spikeReport.kind='worker_bridge_authorization_client_native_gate'}
 if($KeeperDiscovery){$spikeReport.kind='keeper_discovery_native_gate'}
 if($BootstrapFiles){$spikeReport.kind='bootstrap_files_native_gate'}
@@ -85,7 +87,10 @@ try {
     @{name='keeper-loss';test='keeper_process_loss_kills_waiting_worker_without_recovery_or_limit_changes'}
   )
   if($BootstrapExclusion){$spikeCases=@(@{name='pinned-process-exclusion';exact='infrastructure::tests::pinned_process_requires_exact_live_identity_and_observes_owned_exit'})+$spikeCases}
-  if($BridgeEntry){
+  if($BridgeAbort){
+    $spikeCases=@(@{name='bridge-abort';probe='supervisor::keeper_launch::creation::tests::native::bridge_abort_intent_latches_only_original_peer_before_sql_without_replaying_authorization'})
+    $env:WINBRIDGE_BRIDGE_ABORT_NATIVE_PROOF=Join-Path $ReportDirectory 'bridge-abort-proof.json'
+  }elseif($BridgeEntry){
     $spikeCases=@(@{name='bridge-entry';probe='supervisor::keeper_launch::creation::tests::native::bridge_owner_entry_retains_original_pins_after_unknown_authorization_without_replay'})
     $env:WINBRIDGE_BRIDGE_ENTRY_NATIVE_PROOF=Join-Path $ReportDirectory 'bridge-entry-proof.json'
   }elseif($WorkerAuthorization){
@@ -177,11 +182,12 @@ try {
     if($BootstrapFiles -and $spikeCase.ContainsKey('files')){Assert-SessionFile (Join-Path $ReportDirectory 'bootstrap-files-proof.json')}
     if($spikeCase.ContainsKey('keeperExit')){Assert-SessionFile (Join-Path $ReportDirectory 'keeper-exit-proof.json')}
     if($BridgeEntry){Assert-SessionFile $env:WINBRIDGE_BRIDGE_ENTRY_NATIVE_PROOF}
+    if($BridgeAbort){Assert-SessionFile $env:WINBRIDGE_BRIDGE_ABORT_NATIVE_PROOF}
     if($WorkerAuthorization){Assert-SessionFile $env:WINBRIDGE_WORKER_AUTHORIZATION_NATIVE_PROOF}
     if($KeeperCreation){Assert-SessionFile $env:WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF}
     if($KeeperProbe){Assert-SessionFile $env:WINBRIDGE_KEEPER_PROBE_NATIVE_PROOF}
     if($KeeperDiscovery){Assert-SessionFile $env:WINBRIDGE_KEEPER_DISCOVERY_NATIVE_PROOF}
-    if(-not $spikeCase.ContainsKey('exact') -and -not $BridgeEntry -and -not $WorkerAuthorization -and -not $KeeperCreation -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs -and -not $FreshAdmission){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
+    if(-not $spikeCase.ContainsKey('exact') -and -not $BridgeAbort -and -not $BridgeEntry -and -not $WorkerAuthorization -and -not $KeeperCreation -and -not $KeeperProbe -and -not $KeeperDiscovery -and -not $BootstrapFiles -and -not $KeeperLaunchPrimitives -and -not $KeeperExit -and -not $BootstrapSql -and -not $StartupGuards -and -not $BootstrapSupport -and -not $SessionConfigs -and -not $FreshAdmission){Assert-SessionFile (Join-Path $casesRoot ($spikeCase.name+'/proof.json'))}
   }
   $spikeReport.passed=$true
 } catch {$spikeReport.error=$_.Exception.Message}

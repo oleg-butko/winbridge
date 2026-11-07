@@ -1,5 +1,20 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: authenticated abort intent source in progress.**
+Separate pre-SQL endpoint verifies original peer/pins/input/token and latches
+before ACK. Valid Request interrupts the SAME pending authorization RPC; invalid
+frames/Observe keep it pending without reissue. Latched intent fences new work,
+retains resources and reports pending, never cleanup/release. Two synthetic-data
+latch tests/latest all-target MSVC check/new reader regressions passed. Full local/
+Linux+MSVC Clippy running; new original-peer native fixture/full Windows pending.
+No SDK25 abort-client port yet; future=None/install off. Genuine abort cleanup/
+closing-owner fence/provider/mixed/families/phase custody/U2–U4 remain open.
+Frozen admission observerfe07754 full Windows4f2f4ae3 PASSED497/34/4/3,
+19 files twice/12 coverage refusals/all5 new admission tests. Installed source48/
+gen47d2d8e3 unchanged/connected/idle0/errors=null; no windows to close.
+[Current implementation and next](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
+
 **2026-11-07/.205: admission observation fe07754 native retention PASSED.**
 Full local1220/schema26/contracts/UI/Linux+MSVC Clippy passed. Frozen retention
 9bfd3873 passed50 negatives/3 files twice; synthetic server/role/Start and forced

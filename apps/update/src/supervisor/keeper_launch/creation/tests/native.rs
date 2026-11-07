@@ -18,6 +18,120 @@ const WORKER: &str = "supervisor::keeper_launch::creation::tests::native::origin
 const CREATED: &str = "supervisor::keeper_launch::creation::tests::native::created_receiver_helper";
 const ROGUE: &str = "supervisor::keeper_launch::creation::tests::native::unrecorded_child_helper";
 const TOKEN: &str = "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee";
+async fn exercise_abort_intent(
+    root: &Path,
+    input: &UpdaterBridgeBootstrap,
+    creation: &KeeperCreationEvidence,
+    authorization_stream: &mut ipc::Stream,
+) -> serde_json::Value {
+    let endpoint = ipc::endpoint(
+        &root.join("runtime/update-state"),
+        &updater_bridge_abort_endpoint_id(&input.launch_id),
+    )
+    .unwrap();
+    let q = UpdaterBridgeAbortRequest {
+        bridge_abort_version: UPDATER_BRIDGE_ABORT_CONTRACT,
+        binding: UpdaterBridgeAbortBinding {
+            request_id: uuid::Uuid::new_v4().to_string(),
+            session_id: input.session_id.clone(),
+            launch_id: input.launch_id.clone(),
+            envelope_sha256: creation.envelope_sha256.clone(),
+        },
+        token: TOKEN.into(),
+        command: UpdaterBridgeAbortCommand::Request {},
+    };
+    publish(
+        &root.join("abort-peer-request.json"),
+        &(endpoint.clone(), creation.process.process_id, q.clone()),
+    );
+    marker(&root.join("abort-rogue-checked.json")).await;
+    let foreign: serde_json::Value =
+        serde_json::from_slice(&fs::read(root.join("abort-rogue-checked.json")).unwrap()).unwrap();
+    let mut negatives = Vec::new();
+    for case in ["observe_before_request", "foreign_token", "foreign_input"] {
+        let mut bad = q.clone();
+        match case {
+            "observe_before_request" => bad.command = UpdaterBridgeAbortCommand::Observe {},
+            "foreign_token" => bad.token = "0".repeat(64),
+            _ => bad.binding.envelope_sha256 = "0".repeat(64),
+        }
+        let r: UpdaterBridgeAbortResponse = ipc::call(&endpoint, creation.process.process_id, &bad)
+            .await
+            .unwrap();
+        assert!(matches!(
+            r.result,
+            UpdaterBridgeAbortResult::Rejected { .. }
+        ));
+        assert!(
+            tokio::time::timeout(
+                Duration::from_millis(30),
+                ipc::read::<serde_json::Value>(authorization_stream)
+            )
+            .await
+            .is_err(),
+            "Invalid abort cancelled the same pending authorization RPC"
+        );
+        negatives.push(serde_json::json!({"case":case,"rejected":true,"originalAuthorizationStillPending":true}));
+    }
+    // Write once and deliberately lose the ACK. No second Request is sent.
+    let mut lost = ipc::connect(&endpoint, creation.process.process_id)
+        .await
+        .unwrap();
+    winbridge_transport::write_frame(&mut lost, &serde_json::to_vec(&q).unwrap())
+        .await
+        .unwrap();
+    drop(lost);
+    let mut observe = q.clone();
+    observe.command = UpdaterBridgeAbortCommand::Observe {};
+    let deadline = Instant::now() + Duration::from_secs(5);
+    let pending = loop {
+        let r: UpdaterBridgeAbortResponse =
+            ipc::call(&endpoint, creation.process.process_id, &observe)
+                .await
+                .unwrap();
+        if r.result
+            == (UpdaterBridgeAbortResult::Pending {
+                binding: q.binding.clone(),
+            })
+        {
+            break r;
+        }
+        assert!(
+            Instant::now() < deadline,
+            "Original abort latch not observed after lost ACK"
+        );
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    };
+    assert_eq!(pending.request_id.as_ref(), Some(&q.binding.request_id));
+    let mut changed = q.clone();
+    changed.binding.request_id = uuid::Uuid::new_v4().to_string();
+    let r: UpdaterBridgeAbortResponse = ipc::call(&endpoint, creation.process.process_id, &changed)
+        .await
+        .unwrap();
+    assert!(matches!(
+        r.result,
+        UpdaterBridgeAbortResult::Rejected { .. }
+    ));
+    let repeated: UpdaterBridgeAbortResponse =
+        ipc::call(&endpoint, creation.process.process_id, &observe)
+            .await
+            .unwrap();
+    assert_eq!(pending, repeated);
+    assert!(
+        tokio::time::timeout(
+            Duration::from_secs(2),
+            ipc::read::<serde_json::Value>(authorization_stream)
+        )
+        .await
+        .unwrap()
+        .is_err(),
+        "Original pending authorization was not interrupted by valid abort"
+    );
+    serde_json::json!({"binding":q.binding,"requestWrites":1,"firstAckObserved":false,
+        "pending":pending,"repeated":repeated,"foreignPeer":foreign,"negatives":negatives,
+        "changedCorrelationRejected":true,"originalAuthorizationInterrupted":true,
+        "cleanupConfirmed":false,"leaseReleaseConfirmed":false,"closingOwnerFenceProved":false})
+}
 fn args(name: &str) -> Vec<String> {
     vec![
         "--exact".into(),
@@ -113,6 +227,11 @@ async fn original_worker_helper() {
             }
             observations
                 .push(serde_json::json!({"peerPid":pid,"requestId":q.request_id,"step":step}));
+            if root.join("abort-mode.json").exists() {
+                let proof = exercise_abort_intent(&root, input, creation, &mut stream).await;
+                publish(&root.join("abort-intent-checked.json"), &proof);
+                break;
+            }
             if step == 0 || step == 4 {
                 drop(stream);
                 continue;
@@ -163,7 +282,26 @@ async fn unrecorded_child_helper() {
         &root.join("rogue-checked.json"),
         &serde_json::json!({"process":infrastructure::stamp(std::process::id()).unwrap(),"sameCreatorRejected":true}),
     );
+    if root.join("abort-mode.json").exists() {
+        marker(&root.join("abort-peer-request.json")).await;
+        let (endpoint, pid, request): (String, u32, UpdaterBridgeAbortRequest) =
+            serde_json::from_slice(&fs::read(root.join("abort-peer-request.json")).unwrap())
+                .unwrap();
+        let response: UpdaterBridgeAbortResponse =
+            ipc::call(&endpoint, pid, &request).await.unwrap();
+        assert!(matches!(
+            response.result,
+            UpdaterBridgeAbortResult::Rejected { .. }
+        ));
+        publish(
+            &root.join("abort-rogue-checked.json"),
+            &serde_json::json!({
+                "process":infrastructure::stamp(std::process::id()).unwrap(),"rejected":true
+            }),
+        );
+    }
 }
+
 #[tokio::test]
 #[ignore = "Actual fixed-path receiver; only the original creation fixture may invoke it"]
 async fn created_receiver_helper() {
@@ -282,7 +420,7 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         std::env::var_os("WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF")
             .expect("Explicit native proof required"),
     );
-    origin_fixture(proof, false, false).await;
+    origin_fixture(proof, false, false, false).await;
 }
 #[tokio::test]
 #[ignore = "Actual pipe/client/pins; synthetic worker authorization server, no network or SQL"]
@@ -291,7 +429,7 @@ async fn original_worker_authorization_preserves_nonce_pins_after_lost_or_change
         std::env::var_os("WINBRIDGE_WORKER_AUTHORIZATION_NATIVE_PROOF")
             .expect("Explicit authorization proof required"),
     );
-    origin_fixture(proof, true, false).await;
+    origin_fixture(proof, true, false, false).await;
 }
 #[tokio::test]
 #[ignore = "Owned actual entry thread; synthetic authorization/role/Start, forced fixture cleanup only"]
@@ -300,9 +438,19 @@ async fn bridge_owner_entry_retains_original_pins_after_unknown_authorization_wi
         std::env::var_os("WINBRIDGE_BRIDGE_ENTRY_NATIVE_PROOF")
             .expect("Explicit native entry retention proof required"),
     );
-    origin_fixture(proof, true, true).await;
+    origin_fixture(proof, true, true, false).await;
 }
-async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool) {
+#[tokio::test]
+#[ignore = "Actual abort intent interrupts pending authorization; synthetic role/Start, no cleanup grant"]
+async fn bridge_abort_intent_latches_only_original_peer_before_sql_without_replaying_authorization()
+{
+    let proof = PathBuf::from(
+        std::env::var_os("WINBRIDGE_BRIDGE_ABORT_NATIVE_PROOF")
+            .expect("Explicit native abort intent proof required"),
+    );
+    origin_fixture(proof, true, true, true).await;
+}
+async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort: bool) {
     assert!(
         !crate::build_identity().source_dirty,
         "Clean native source required"
@@ -311,6 +459,9 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool) {
     println!("WINBRIDGE_CREATION_ROOT={}", root.display());
     if entry {
         publish(&root.join("entry-mode.json"), &true);
+    }
+    if abort {
+        publish(&root.join("abort-mode.json"), &true);
     }
     let runtime = root.as_path().join("runtime");
     let source = root.as_path().join("source");
@@ -580,7 +731,12 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool) {
                 .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
                 .find(|value| {
                     value["kind"] == "winbridge_bridge_owner"
-                        && value["phase"] == "admission_unconfirmed"
+                        && value["phase"]
+                            == if abort {
+                                "abort_pending"
+                            } else {
+                                "admission_unconfirmed"
+                            }
                 })
             {
                 break value;
@@ -689,7 +845,17 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool) {
         "client":client,"replies":replies,"workerExitCode":worker_exit.code(),"createdExited":true,"rogueExited":true,"originalJobEmpty":true,"domainJobEmpty":true,
         "noUpdaterSql":true,"windowsOpened":false,"networkStarted":false,"runtimeApplied":false,"installedRuntimeApplied":false});
     if entry {
-        proof_value["kind"] = "bridge_owner_entry_retention_native_unit_proof".into();
+        proof_value["kind"] = if abort {
+            "bridge_abort_intent_native_unit_proof"
+        } else {
+            "bridge_owner_entry_retention_native_unit_proof"
+        }
+        .into();
+        if abort {
+            proof_value["abortIntent"] =
+                serde_json::from_slice(&fs::read(root.join("abort-intent-checked.json")).unwrap())
+                    .unwrap();
+        }
         proof_value["syntheticAuthorizationServer"] = true.into();
         proof_value["actualOriginalWorkerSessionAuthorized"] = false.into();
         proof_value["applicationAbortProved"] = false.into();

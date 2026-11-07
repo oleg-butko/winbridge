@@ -62,8 +62,17 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
         // SQL may have committed. Do not return/drop the original actor or
         // automatically refresh/reopen/reissue migration or admission.
         loop {
-            reporter.state("admission_unconfirmed", &owner, Some(&message), false);
-            if owner.admission_observation_pending() {
+            reporter.state(
+                if owner.abort_pending() {
+                    "abort_pending"
+                } else {
+                    "admission_unconfirmed"
+                },
+                &owner,
+                Some(&message),
+                false,
+            );
+            if !owner.abort_pending() && owner.admission_observation_pending() {
                 match owner.observe_original_admission() {
                     Ok(true) => {
                         reporter.state("original_admission_observed", &owner, None, false);
@@ -78,7 +87,18 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
                     ),
                 }
             }
-            tokio::time::sleep(Duration::from_secs(1)).await;
+            let abort = owner.serve_abort_once().await;
+            if owner.abort_pending() {
+                reporter.state(
+                    "abort_pending",
+                    &owner,
+                    abort.as_ref().err().map(String::as_str),
+                    false,
+                );
+            }
+            if abort.is_err() {
+                tokio::time::sleep(Duration::from_millis(250)).await;
+            }
         }
     }
     let mut capture_attempted = false;
@@ -91,7 +111,11 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
             Err(message) => Err(message),
         };
         reporter.state(
-            "serving",
+            if owner.abort_pending() {
+                "abort_pending"
+            } else {
+                "serving"
+            },
             &owner,
             result.as_ref().err().map(String::as_str),
             capture_attempted,

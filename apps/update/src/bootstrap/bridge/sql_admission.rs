@@ -8,6 +8,7 @@ use crate::journal::{
     UPDATE_SCHEMA_VERSION,
 };
 use winbridge_transport::supervisor as ipc;
+mod abort;
 mod control;
 mod dispatcher;
 mod handoff;
@@ -33,6 +34,7 @@ pub struct FreshBridgeAdmission {
     handoff: Option<handoff::OriginalFreshHandoff>,
     handoff_reply_sent: bool,
     action: Option<self::control::FreshAction>,
+    abort: abort::FreshAbort,
     // Drop the original process/file scope last, after all SQL ownership.
     original: OriginalWorkerAuthorizationAttempt,
 }
@@ -57,6 +59,7 @@ impl OriginalWorkerAuthorizationAttempt {
             handoff: None,
             handoff_reply_sent: false,
             action: None,
+            abort: abort::FreshAbort::default(),
             original: self,
         }
     }
@@ -75,6 +78,7 @@ impl FreshBridgeAdmission {
     /// Synchronous SQL must run on the fresh coordinator's dedicated owner
     /// thread, never a UI thread. No foreign IPC runs under its SQLite lease.
     pub async fn admit(&mut self) -> Result<()> {
+        self.require_no_abort()?;
         need(
             self.ready_listener.is_some() && self.handoff_listener.is_some(),
             "Original Ready/Handoff endpoints must be bound before SQL",
@@ -84,7 +88,20 @@ impl FreshBridgeAdmission {
             "Original SQL admission already attempted; retain and observe it",
         )?;
         self.reason = Some("Original authorization refresh unconfirmed; no SQL".into());
-        self.original.refresh().await?;
+        let interrupted = self
+            .original
+            .refresh_with_abort(
+                self.abort
+                    .listener
+                    .as_mut()
+                    .ok_or("Original abort endpoint must be bound before authorization/SQL")?,
+            )
+            .await?;
+        if let Some(request) = interrupted {
+            self.latch_original_abort(request).await?;
+            return Err("Original abort latched before SQL; resources retained".into());
+        }
+        self.require_no_abort()?;
         self.original.require_authorized_current()?;
         let e = self.original.bootstrap();
         need(
@@ -206,6 +223,9 @@ impl FreshBridgeAdmission {
         });
         if let Some(attempt) = &self.admission_attempt {
             value["admissionAttempt"] = attempt.diagnostics();
+        }
+        if self.abort_pending() {
+            value["abort"] = serde_json::json!({"pending":true,"resourcesRetained":true,"cleanupConfirmed":false});
         }
         value
     }

@@ -38,6 +38,9 @@ impl FreshBridgeAdmission {
             .is_some_and(|e| e.capture_issued())
     }
     pub(in crate::bootstrap) fn baseline_capture_pending(&self) -> bool {
+        if self.abort_pending() {
+            return false;
+        }
         self.action
             .as_ref()
             .and_then(|p| p.execution.as_ref())
@@ -116,6 +119,7 @@ impl FreshBridgeAdmission {
         q: &UpdaterBridgeControlRequest,
         pid: u32,
     ) -> Result<UpdaterBridgeControlResult> {
+        self.require_no_abort()?;
         self.original.require_handoff_observation_scope(pid)?;
         let handoff = self.control_handoff()?;
         need(
@@ -265,6 +269,7 @@ impl FreshBridgeAdmission {
         result
     }
     fn capture_authorized_baseline_inner(&mut self) -> Result<()> {
+        self.require_no_abort()?;
         let pid = self.original.bootstrap().worker.process.process_id;
         self.original.require_handoff_observation_scope(pid)?;
         let supervisor = self

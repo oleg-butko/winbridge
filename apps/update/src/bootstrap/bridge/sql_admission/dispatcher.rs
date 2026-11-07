@@ -8,6 +8,9 @@ impl FreshBridgeAdmission {
     /// A channel is only routing. In particular, control acceptance before a
     /// known Handoff cannot construct an action or a callback capability.
     pub async fn serve_next(&mut self) -> Result<()> {
+        if self.abort_pending() {
+            return self.serve_abort_once().await;
+        }
         let result = async {
             need(
                 self.commit.is_some() && self.owner.is_some() && self.journal.is_some(),
@@ -19,7 +22,10 @@ impl FreshBridgeAdmission {
                 )?;
                 ipc::TIMEOUT
             } else {
-                self.original.remaining_startup()?
+                match self.original.remaining_startup() {
+                    Ok(budget) => budget,
+                    Err(_) => return self.serve_abort_once().await,
+                }
             };
             self.reason =
                 Some("Original bridge IPC unconfirmed; retain same listeners/attempts".into());
@@ -35,11 +41,20 @@ impl FreshBridgeAdmission {
                 .handoff
                 .as_mut()
                 .and_then(|h| h.control_listener_if_bound());
-            let (channel, stream, pid) =
-                tokio::time::timeout(budget, accept_next(ready, handoff, control))
-                    .await
-                    .map_err(|_| "Original bridge accept timeout; retain same listeners/attempts")?
-                    .map_err(|e| e.to_string())?;
+            let ordinary = tokio::time::timeout(budget, accept_next(ready, handoff, control));
+            let (channel, stream, pid) = tokio::select! {
+                ordinary = ordinary => {
+                    let (channel, stream, pid) = ordinary
+                        .map_err(|_| "Original bridge accept timeout; retain same listeners/attempts")?
+                        .map_err(|e| e.to_string())?;
+                    (Some(channel), stream, pid)
+                },
+                abort = self.abort.listener.as_mut().ok_or("Original abort listener missing")?.accept() => {
+                    let (stream, pid) = abort.map_err(|e|e.to_string())?;
+                    (None, stream, pid)
+                },
+            };
+            let Some(channel) = channel else { return self.handle_abort_stream(stream, pid).await; };
             match channel {
                 Channel::Ready => self.handle_ready_stream(stream, pid).await,
                 Channel::Handoff => self.handle_handoff_stream(stream, pid).await,

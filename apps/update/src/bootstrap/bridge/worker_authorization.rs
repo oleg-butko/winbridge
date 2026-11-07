@@ -168,22 +168,55 @@ mod native {
         /// Always refreshes the same nonce. A cancelled refresh invalidates the
         /// local usable observation before its first await. No new grant/Start.
         pub async fn refresh(&mut self) -> Result<()> {
+            self.refresh_using(None).await.map(|_| ())
+        }
+        pub(in crate::bootstrap::bridge) fn original_creation(&self) -> &OriginalKeeperCreation {
+            &self.origin
+        }
+        pub(in crate::bootstrap::bridge) async fn refresh_with_abort(
+            &mut self,
+            listener: &mut ipc::Listener,
+        ) -> Result<Option<super::super::abort::native::OriginalAbortRequest>> {
+            self.refresh_using(Some(listener)).await
+        }
+        async fn refresh_using(
+            &mut self,
+            listener: Option<&mut ipc::Listener>,
+        ) -> Result<Option<super::super::abort::native::OriginalAbortRequest>> {
             self.confirmed_current = false;
             self.attempted = true;
             self.reason =
                 Some("Original worker reply unconfirmed; retain same nonce/origin".into());
-            let result: Result<()> = async {
+            let result: Result<Option<super::super::abort::native::OriginalAbortRequest>> = async {
                 self.origin.require_current()?;
                 let endpoint = self.origin.worker_authorization_endpoint()?;
                 let remaining = self.origin.remaining_startup()?;
-                let r: WorkerBridgeAuthorizationResponse = ipc::call_with_timeout(
+                let response = ipc::call_with_timeout(
                     &endpoint,
                     self.request.binding.process.process_id,
                     &self.request,
                     remaining,
-                )
-                .await
-                .map_err(|e| e.to_string())?;
+                );
+                let r: WorkerBridgeAuthorizationResponse = match listener {
+                    None => response.await.map_err(|e| e.to_string())?,
+                    Some(listener) => {
+                        tokio::pin!(response);
+                        loop {
+                            tokio::select! {
+                                response = &mut response => break response.map_err(|e| e.to_string())?,
+                                accepted = listener.accept() => {
+                                    let (stream, pid) = accepted.map_err(|e| e.to_string())?;
+                                    if let Some(request) = super::super::abort::native::receive_original(
+                                        &self.origin, stream, pid, true,
+                                    ).await {
+                                        return Ok(Some(request));
+                                    }
+                                    // Same future/nonce, never another request.
+                                }
+                            }
+                        }
+                    },
+                };
                 self.origin.require_current()?;
                 let expected = accept_response(
                     self.origin.bootstrap(),
@@ -201,15 +234,16 @@ mod native {
                 self.origin.require_current()?;
                 self.response = Some(expected);
                 self.confirmed_current = true;
-                Ok(())
+                Ok(None)
             }
             .await;
-            if let Err(e) = &result {
-                self.confirmed_current = false;
-                self.reason = Some(e.chars().take(1000).collect());
-            } else {
-                self.reason = None;
-            }
+            self.reason = match &result {
+                Err(e) => Some(e.chars().take(1000).collect()),
+                Ok(Some(_)) => {
+                    Some("Original abort interrupted authorization; SQL not issued".into())
+                }
+                Ok(None) => None,
+            };
             result
         }
     }
