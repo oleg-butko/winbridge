@@ -1,5 +1,6 @@
 """Check effective CLI selection and fail-closed full-scenario admission."""
 import copy
+import hashlib
 import importlib.util
 import json
 from pathlib import Path
@@ -7,6 +8,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
+from types import SimpleNamespace
 
 ROOT = Path(__file__).resolve().parents[1]
 loader = importlib.util.spec_from_file_location('updater_check', ROOT/'scripts/check-updater.py')
@@ -47,7 +50,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-runtime-startup','updater-bootstrap-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-runtime-startup','updater-bootstrap-support-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
@@ -61,13 +64,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 self.assertNotIn('--ignored',args)
                 self.assertNotIn('--no-run',args)
 
-    def test_full_windows_runs_original_worker_abort_journal_and_guard_tests(self):
+    def test_daily_and_full_windows_run_original_worker_abort_journal_and_guard_tests(self):
         rows=[r for r in check.plan('full','windows')['commands'] if r['name']=='worker-original-abort']
         self.assertEqual(len(rows),1)
         self.assertIn('update::bridge_abort::tests',rows[0]['arguments'])
         self.assertNotIn('--ignored',rows[0]['arguments'])
         self.assertNotIn('--no-run',rows[0]['arguments'])
-        self.assertNotIn('worker-original-abort',[r['name'] for r in check.plan('updater-dev','windows')['commands']])
+        for platform in ('local', 'windows'):
+            daily, = [r for r in check.plan('updater-dev', platform)['commands'] if r['name'] == 'worker-original-abort']
+            self.assertEqual(daily, rows[0])
 
     def test_report_rejects_missing_duplicate_failed_or_replaced_test_selection(self):
         for mode in ('updater-dev','full'):
@@ -106,6 +111,37 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual(result.returncode,2)
         self.assertIn('requires --mode full', result.stderr)
         self.assertNotIn('FileNotFoundError', result.stderr)
+
+    def test_report_reader_parses_verified_snapshot_even_if_path_changes_after_verification(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            verified = b'{"passed":false}'
+            def read_snapshot(path):
+                self.assertEqual(path, directory)
+                (directory/'report.json').write_text('{"passed":true}')
+                return {'report.json': verified}
+            with mock.patch.object(check, 'load', return_value=SimpleNamespace(verified_files=read_snapshot)):
+                self.assertEqual(check.read_verified_report(directory), {'passed': False})
+
+    def test_report_reader_rejects_changed_missing_or_unsafe_report_bytes(self):
+        with tempfile.TemporaryDirectory() as d:
+            directory = Path(d)
+            raw = b'{"passed":false}'
+            report = directory/'report.json'
+            report.write_bytes(raw)
+            entry = dict(path='report.json', bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
+            marker = directory/'report.ready.json'
+            marker.write_text(json.dumps(dict(schemaVersion=1, files=[entry])))
+            self.assertEqual(check.read_verified_report(directory), {'passed': False})
+            report.write_text('{"passed":true}')
+            with self.assertRaisesRegex(ValueError, 'Report bytes changed'):
+                check.read_verified_report(directory)
+            marker.write_text(json.dumps(dict(schemaVersion=1, files=[])))
+            with self.assertRaisesRegex(ValueError, 'Missing measurement report'):
+                check.read_verified_report(directory)
+            marker.write_text(json.dumps(dict(schemaVersion=1, files=[dict(entry, path='../report.json')])))
+            with self.assertRaisesRegex(ValueError, 'Unsafe or duplicate'):
+                check.read_verified_report(directory)
 
     def test_unknown_acceptance_cannot_trigger_a_second_submission(self):
         with tempfile.TemporaryDirectory() as d:

@@ -1,5 +1,7 @@
 # Самообновление: план реализации U0–U4
 
+Текущий этап .204: [SQL-завершение original bridge abort](bridge-abort-sql-finalization-2026-11-07.md).
+
 [Два последовательных обновления](two-generations-native-plan-2026-11-01.md)
 прошли actual Windows Main33. **2026-11-05/.205: Main33 closed** независимым
 аудитом saved run20261104-144804-2a1f32ce/task59cc0fca:102 negatives+10 marker

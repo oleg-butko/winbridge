@@ -180,8 +180,10 @@ struct BaselineControlFixture {
     receipt: crate::runtime_baseline::RuntimeBaselineReceipt,
     _root: tempfile::TempDir,
 }
-fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
-    let (root, mut journal, owner, admission, mut spec, process) = handoff_sql_fixture(true);
+#[path = "abort_cleanup_sql_tests.rs"]
+mod abort_cleanup_sql_tests;
+
+fn complete_bridge_schema(journal: &mut UpdateJournal) {
     // Keep the synthetic causal prefix untouched. Supply missing layout
     // objects from a real production-created schema26, never hand-written
     // empty stand-ins or relaxed production readers.
@@ -205,6 +207,10 @@ fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
         }
     }
     drop(template);
+}
+fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
+    let (root, mut journal, owner, admission, mut spec, process) = handoff_sql_fixture(true);
+    complete_bridge_schema(&mut journal);
     // Real owned configuration/read paths, while causal worker/process metadata
     // remains explicitly synthetic. No marker fixture image is executed.
     let runtime = PathBuf::from(&spec.supervisor.runtime_directory);

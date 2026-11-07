@@ -1,6 +1,8 @@
 //! Separate typed cleanup custody. Never elevates the shared intent authority.
 use super::*;
-use crate::abort::{AbortPhase, AbortRecord};
+#[cfg(any(windows, test))]
+use crate::abort::AbortPhase;
+use crate::abort::AbortRecord;
 use winbridge_protocol::update::*;
 
 #[derive(Clone, PartialEq, Eq)]
@@ -9,6 +11,7 @@ struct Snapshot {
     root: UpdateRecord,
     supervisor: Option<SupervisorRecord>,
 }
+#[cfg(any(windows, test))]
 fn supervisor_snapshot(c: &Connection, id: &str) -> Result<Option<SupervisorRecord>> {
     match supervisor::read(c, id) {
         Ok(r) => Ok(Some(r)),
@@ -16,6 +19,7 @@ fn supervisor_snapshot(c: &Connection, id: &str) -> Result<Option<SupervisorReco
         Err(e) => Err(e),
     }
 }
+#[cfg(any(windows, test))]
 impl Snapshot {
     fn read(c: &Connection, id: &str) -> Result<Self> {
         Ok(Self {
@@ -62,7 +66,7 @@ impl CleanupAuthority {
                 != updater_bridge_abort_cleanup_sha256(&self.challenge).map_err(storage)?
             || root.request != self.initial.root.request
             || root.accepted_at_ms != self.initial.root.accepted_at_ms
-            || !(root.phase == UpdatePhase::Aborting && root.revision == self.initial.root.revision
+            || !(root == self.initial.root
                 || root.phase == UpdatePhase::FailedBeforeCutover
                     && root.revision == self.initial.root.revision + 1)
         {
@@ -164,6 +168,31 @@ impl BridgeAbortCleanupExecution {
 
 #[cfg(any(windows, test))]
 impl UpdateJournal {
+    #[cfg(test)]
+    pub(in crate::journal) fn reserve_bridge_abort_cleanup_fixture(
+        &mut self,
+        intent: &mut BridgeAbortIntentExecution,
+        challenge: UpdaterBridgeAbortCleanupChallenge,
+        confirmation: UpdaterBridgeAbortWorkerConfirmation,
+    ) -> Result<BridgeAbortCleanupExecution> {
+        self.reserve_bridge_abort_cleanup(intent, challenge, confirmation)
+    }
+    #[cfg(test)]
+    pub(in crate::journal) fn issue_bridge_abort_cleanup_fixture(
+        &mut self,
+        execution: &mut BridgeAbortCleanupExecution,
+        lose_return: bool,
+    ) -> Result<()> {
+        self.issue_bridge_abort_cleanup_using(execution, || {
+            if lose_return {
+                Err(storage(
+                    "Injected original cleanup return loss after real COMMIT",
+                ))
+            } else {
+                Ok(())
+            }
+        })
+    }
     #[cfg(windows)]
     pub(crate) fn authorize_original_bridge_abort_cleanup(
         &mut self,

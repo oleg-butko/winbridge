@@ -1,4 +1,4 @@
-//! Native intent latch only. No cleanup, release, cold attach or owner transfer.
+//! Native abort latch and separately approved cleanup; no cold attach or owner transfer.
 use super::super::abort::{
     native::{receive_original, OriginalAbortRequest},
     AbortLatch,

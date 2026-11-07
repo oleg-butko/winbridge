@@ -25,7 +25,8 @@ python3 scripts/check-updater.py --dry-run
 
 - сборку binaries пакетов `winbridge-worker` и `winbridge-update`, включая fixture;
 - unit-тесты updater;
-- worker unit-тесты `update_control::tests`;
+- worker unit-тесты `update_control::tests` и `update::bridge_abort::tests`
+  (собственный журнал worker, однократное освобождение lease и восстановление guard);
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
   неверных runtime/guard данных);
 - actual CLI/inspector `bootstrap_support_cli`: readonly query до config loading,

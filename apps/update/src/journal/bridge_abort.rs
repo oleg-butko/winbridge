@@ -1,4 +1,4 @@
-//! Original abort-intent callback only. No cleanup, lease release or cold grant.
+//! Original intent callback and separate cleanup custody. No cold grants.
 use super::*;
 #[cfg(any(windows, test))]
 use crate::abort::{AbortPhase, AbortRecord, AbortSpec};

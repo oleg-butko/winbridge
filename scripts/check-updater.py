@@ -151,6 +151,16 @@ def verify_report(report, meta):
             raise ValueError('Executable provenance/cleanup differs')
 
 
+def read_verified_report(directory):
+    # Parse the bytes that were actually verified. A fresh read after hashing
+    # could race a changed shared-folder report and silently use unverified data.
+    reader = load('updater_report_reader', 'summarize-update-timings.py')
+    files = reader.verified_files(directory)
+    if 'report.json' not in files:
+        raise ValueError('Missing measurement report')
+    return json.loads(files['report.json'].decode('utf-8-sig'))
+
+
 def observe(meta_path):
     native = load('updater_rpc', 'validate-workflow-native.py')
     meta = json.loads(meta_path.read_text())
@@ -177,20 +187,7 @@ def observe(meta_path):
     if task['status'] != 'succeeded' or task['exitCode'] != 0:
         raise RuntimeError('Windows task '+task['status']+'; inspect '+str(meta_path))
     report_root = Path(meta['reportDirectory'])
-    ready = json.loads((report_root/'report.ready.json').read_text(encoding='utf-8-sig'))
-    for _ in range(2):
-        seen = set()
-        for entry in ready['files']:
-            name = entry['path']
-            if Path(name).name != name or '\\' in name or name in seen or (report_root/name).is_symlink():
-                raise ValueError('Unsafe report entry')
-            seen.add(name)
-            body = (report_root/name).read_bytes()
-            if len(body) != entry['bytes'] or hashlib.sha256(body).hexdigest() != entry['sha256']:
-                raise ValueError('Report readback differs')
-    if 'report.json' not in seen:
-        raise ValueError('Missing measurement report')
-    report = json.loads((report_root/'report.json').read_text(encoding='utf-8-sig'))
+    report = read_verified_report(report_root)
     verify_report(report, meta)
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
 

@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.204: merge/review .205, SQL abort finalization.**
+Все три ветки объединены; main остаётся schema26, SDK25 source/history сохранены.
+Исправлено принятие изменённой root перед terminal abort COMMIT; добавлены7
+реальных SQLite/OS-lock тестов (включая lost COMMIT returns и pre-Handoff absence).
+Linux1244/18 ignored/138 groups, compiled schema26/contracts/UI и Linux/MSVC
+Clippy passed; целевые SQL7 passed. Windows нового снимка ещё не запускался.
+Main33 readonly audit повторён:fullMain33=true/102 negatives. SDK25 Windows
+28adffa0 terminal PASSED466/34/6/4/2,21 files verified twice; без нового запуска.
+Контроллер .204 восстановлен прежним binary48, установленный worker48/gen47d2d8e3
+подключён/idle0/errors=null. SQL finalization не даёт closing-owner/exit разрешения.
+[Изменения, проверки и продолжение](plans/worker-self-update/bridge-abort-sql-finalization-2026-11-07.md).
+
+
 **2026-11-07/.204: интеграция трёх веток .205 в main.**
 Main33 audit, SDK26 retained bridge и SDK25 client объединены. Main сохраняет
 schema26/server/SQL и более полные общие client-тесты; отдельная ветка
