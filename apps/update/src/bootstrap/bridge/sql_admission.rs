@@ -2,9 +2,10 @@
 //! Neither saved evidence nor an existing row reconstructs this live scope.
 use super::*;
 use crate::journal::{
-    BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
-    BridgeParentExpectation, JournalError, JournalErrorCode, MigratingOwnerFailure,
-    MigrationOwnership, UpdateAuthority, UpdateJournal, UPDATE_SCHEMA_VERSION,
+    BridgeAdmission, BridgeAdmissionAttempt, BridgeAdmissionCommit, BridgeAdmissionOutcome,
+    BridgeAdmissionSpec, BridgeParentExpectation, JournalError, JournalErrorCode,
+    MigratingOwnerFailure, MigrationOwnership, UpdateAuthority, UpdateJournal,
+    UPDATE_SCHEMA_VERSION,
 };
 use winbridge_transport::supervisor as ipc;
 mod control;
@@ -20,6 +21,7 @@ pub struct FreshBridgeAdmission {
     migration: Option<MigrationOwnership>,
     open_failure: Option<Box<MigratingOwnerFailure>>,
     commit: Option<Box<BridgeAdmissionCommit>>,
+    admission_attempt: Option<BridgeAdmissionAttempt>,
     existing: Option<Box<BridgeAdmission>>,
     sql_attempted: bool,
     reason: Option<String>,
@@ -43,6 +45,7 @@ impl OriginalWorkerAuthorizationAttempt {
             migration: None,
             open_failure: None,
             commit: None,
+            admission_attempt: None,
             existing: None,
             sql_attempted: false,
             reason: None,
@@ -145,11 +148,25 @@ impl FreshBridgeAdmission {
             }
         }
         self.original.require_authorized_current()?;
+        self.admission_attempt = Some(
+            self.journal
+                .as_mut()
+                .unwrap()
+                .begin_bridge_admission_attempt(
+                    self.owner.as_ref().unwrap(),
+                    spec,
+                    &spec.request.expected,
+                )
+                .map_err(|e| e.to_string())?,
+        );
         match self
             .journal
             .as_mut()
             .unwrap()
-            .accept_bridge(self.owner.as_ref().unwrap(), spec, &spec.request.expected)
+            .issue_bridge_admission(
+                self.owner.as_ref().unwrap(),
+                self.admission_attempt.as_mut().unwrap(),
+            )
             .map_err(|e| e.to_string())?
         {
             BridgeAdmissionOutcome::Committed(commit) => self.commit = Some(commit),
@@ -172,7 +189,7 @@ impl FreshBridgeAdmission {
             .ok_or("No positively acknowledged new admission COMMIT".into())
     }
     pub fn diagnostics(&self) -> serde_json::Value {
-        serde_json::json!({
+        let mut value = serde_json::json!({
             "sessionId": self.original.bootstrap().session_id,
             "originalAuthorization": self.original.diagnostics(),
             "sqlAttempted": self.sql_attempted,
@@ -186,6 +203,48 @@ impl FreshBridgeAdmission {
             "handoff":self.handoff.as_ref().map(|h|h.diagnostics())
             ,"action":self.action.as_ref().map(|a|a.diagnostics())
             ,"readyBindAttempted":self.ready_bind_attempted,"readyEndpointBound":self.ready_listener.is_some()
-        })
+        });
+        if let Some(attempt) = &self.admission_attempt {
+            value["admissionAttempt"] = attempt.diagnostics();
+        }
+        value
+    }
+    pub(in crate::bootstrap) fn admission_observation_pending(&self) -> bool {
+        self.admission_attempt
+            .as_ref()
+            .is_some_and(|a| a.commit_observation_pending())
+    }
+    /// Same live process/lease/expected receipt only, never a cold-row attach.
+    /// Late observation does not renew startup or permit another admission.
+    pub fn observe_original_admission(&mut self) -> Result<bool> {
+        let pid = self.original.bootstrap().worker.process.process_id;
+        self.original.require_handoff_observation_scope(pid)?;
+        let Some(attempt) = self.admission_attempt.as_mut() else {
+            need(
+                self.commit.is_none(),
+                "Original admission attempt missing; no cached grant",
+            )?;
+            return Ok(false);
+        };
+        let observed = self
+            .journal
+            .as_mut()
+            .ok_or("Original admission journal missing")?
+            .observe_original_bridge_admission(
+                self.owner
+                    .as_ref()
+                    .ok_or("Original admission owner missing")?,
+                attempt,
+            )
+            .map_err(|e| e.to_string())?;
+        match observed {
+            Some(commit) => self.commit = Some(commit),
+            None if self.commit.is_some() => {
+                return Err("Original admission COMMIT regressed; retain barrier".into())
+            }
+            None => return Ok(false),
+        }
+        self.original.require_handoff_observation_scope(pid)?;
+        Ok(true)
     }
 }

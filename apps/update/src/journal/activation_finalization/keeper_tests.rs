@@ -1,6 +1,8 @@
 //! Real SQLite selection/rollback with synthetic process metadata; not custody.
 use super::*;
 use crate::journal::keeper::{self, KeeperSelectionPermit};
+#[path = "keeper_tests/admission_attempt_tests.rs"]
+mod admission_attempt_tests;
 #[path = "keeper_tests/handoff_tests.rs"]
 mod handoff_tests;
 fn setup() -> (Fixture, SupervisorRecord, KeeperSelectionPermit, u64) {

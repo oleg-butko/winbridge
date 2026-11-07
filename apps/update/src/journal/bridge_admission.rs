@@ -3,6 +3,8 @@ use super::*;
 use winbridge_protocol::update::{
     keeper_binding_from_receipt, KeeperBinding, SupervisorProcess, SupervisorWorkerBinding,
 };
+mod attempt;
+pub use attempt::BridgeAdmissionAttempt;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -27,8 +29,8 @@ pub struct BridgeAdmission {
     pub owner_epoch: u64,
     pub admitted_at_ms: u64,
 }
-/// Only a new, positively acknowledged COMMIT constructs this fact. Existing
-/// rows are observations and never reconstruct process/owner/Handoff permits.
+/// A new acknowledged COMMIT, or observation of that SAME issued live attempt.
+/// Existing/cold rows never reconstruct process/owner/Handoff permits.
 pub struct BridgeAdmissionCommit {
     record: BridgeAdmission,
 }
@@ -208,6 +210,12 @@ pub(super) fn pending(c: &Connection, id: &str) -> Result<bool> {
     Ok(read(c, id)?.is_some())
 }
 
+struct AdmissionSqlHooks<C, I, R, A> {
+    clock: C,
+    installed: I,
+    remember: R,
+    acknowledge: A,
+}
 impl UpdateJournal {
     /// Revalidate the original known COMMIT under this same actual owner. A
     /// saved row cannot construct the typed argument or replace its owner.
@@ -244,7 +252,18 @@ impl UpdateJournal {
     ) -> Result<BridgeAdmissionOutcome> {
         let process =
             winbridge_platform::infrastructure::stamp(std::process::id()).map_err(storage)?;
-        self.accept_bridge_using(owner, spec, observed, &process, now_ms, info)
+        self.accept_bridge_using(
+            owner,
+            spec,
+            observed,
+            &process,
+            AdmissionSqlHooks {
+                clock: now_ms,
+                installed: info,
+                remember: |_: &BridgeAdmission| {},
+                acknowledge: || Ok(()),
+            },
+        )
     }
     #[cfg(test)]
     pub(in crate::journal) fn accept_bridge_fixture(
@@ -255,7 +274,18 @@ impl UpdateJournal {
         process: &SupervisorProcess,
         clock: impl FnOnce() -> Result<u64>,
     ) -> Result<BridgeAdmissionOutcome> {
-        self.accept_bridge_using(owner, spec, observed, process, clock, installation_info)
+        self.accept_bridge_using(
+            owner,
+            spec,
+            observed,
+            process,
+            AdmissionSqlHooks {
+                clock,
+                installed: installation_info,
+                remember: |_: &BridgeAdmission| {},
+                acknowledge: || Ok(()),
+            },
+        )
     }
     fn accept_bridge_using(
         &mut self,
@@ -263,8 +293,12 @@ impl UpdateJournal {
         spec: &BridgeAdmissionSpec,
         observed: &UpdateInstallationPin,
         process: &SupervisorProcess,
-        clock: impl FnOnce() -> Result<u64>,
-        installed: impl FnOnce(&Connection) -> Result<UpdateJournalInfo>,
+        hooks: AdmissionSqlHooks<
+            impl FnOnce() -> Result<u64>,
+            impl FnOnce(&Connection) -> Result<UpdateJournalInfo>,
+            impl FnOnce(&BridgeAdmission),
+            impl FnOnce() -> Result<()>,
+        >,
     ) -> Result<BridgeAdmissionOutcome> {
         self.check_directory(owner)?;
         let tx = self
@@ -314,8 +348,8 @@ impl UpdateJournal {
                 "Existing root cannot become a new original bridge admission",
             ));
         }
-        let update = accept_record_using(&tx, owner, &spec.request, observed, installed)?;
-        let at = clock()?;
+        let update = accept_record_using(&tx, owner, &spec.request, observed, hooks.installed)?;
+        let at = (hooks.clock)()?;
         if at < spec.prepared_at_ms
             || at >= spec.startup_deadline_at_ms
             || at < update.accepted_at_ms
@@ -351,7 +385,9 @@ impl UpdateJournal {
                 "Bridge admission readback mismatch",
             ));
         }
+        (hooks.remember)(&record);
         tx.commit().map_err(storage)?;
+        (hooks.acknowledge)()?;
         Ok(BridgeAdmissionOutcome::Committed(Box::new(
             BridgeAdmissionCommit { record },
         )))

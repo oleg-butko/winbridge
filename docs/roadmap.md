@@ -1,5 +1,19 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: original admission COMMIT observation verified locally.**
+An opaque live attempt retains the SAME process/Arc<File>/owner and exact receipt
+before COMMIT. Lost return can only observe its own issue; cold/external rows,
+open transactions and reissue are refused. Five new SQLite/OS-lock tests passed;
+full local1220/18 ignored/138 groups/contracts/UI/schema26 and Linux/MSVC Clippy
+PASSED. New source-bound native/full Windows checks pending. This is not abort,
+cleanup permission or a next-owner fence; future=None/install off.
+Frozen entry2eacf6e full Windows8b1d2877 PASSED492/34/4/3,19 files twice/
+12 selector refusals. Installed source48/gen47d2d8e3 unchanged/idle0, no windows.
+Original Active/production Start/mixed workflow, authenticated abort, other
+families/phase custody and U2–U4 remain. Preserve cold owner6/parent5 refusal.
+[Evidence and next](plans/worker-self-update/bridge-admission-observation-2026-11-07.md).
+
+
 **2026-11-07/.205: owner entry2eacf6e native retention PASSED.**
 Actual owner function/thread/pins survives unknown authorization ACK without
 SQL or retry;50 evidence negatives/3 files twice. Synthetic server/role/Start,

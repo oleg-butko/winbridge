@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+2026-11-07/.205: original admission stores an opaque live attempt before SQL,
+retaining the same physical owner handle/process and expected receipt before
+COMMIT. Unknown return only observes that issue in a read-only snapshot with
+no open prior transaction; no cold row grant, replay, lease release or epoch
+normalization. Full local1220/schema26/Linux+MSVC Clippy passed; new native/full
+Windows pending. Earlier entry2eacf6e full Windows492/34/4/3 passed. Abort and
+its live closing-owner witness remain open; future=None/install off.
+[Scope](plans/worker-self-update/bridge-admission-observation-2026-11-07.md).
+
 2026-11-07/.205: fixed bridge-internal entry runs on a dedicated8MiB owner
 thread. Actual creator/worker authorization precedes SQL; unknown admission
 retains the same object/pins/lease, never replays. Native retention2eacf6e passed

@@ -63,6 +63,21 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
         // automatically refresh/reopen/reissue migration or admission.
         loop {
             reporter.state("admission_unconfirmed", &owner, Some(&message), false);
+            if owner.admission_observation_pending() {
+                match owner.observe_original_admission() {
+                    Ok(true) => {
+                        reporter.state("original_admission_observed", &owner, None, false);
+                        break;
+                    }
+                    Ok(false) => {}
+                    Err(error) => reporter.state(
+                        "admission_observation_unconfirmed",
+                        &owner,
+                        Some(&error),
+                        false,
+                    ),
+                }
+            }
             tokio::time::sleep(Duration::from_secs(1)).await;
         }
     }

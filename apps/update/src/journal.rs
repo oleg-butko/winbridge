@@ -43,7 +43,8 @@ pub use bridge_action::BridgeBaselineExecution;
 pub use bridge_action::{BridgeActionBinding, BridgeActionReservation};
 mod bridge_preflight;
 pub use bridge_admission::{
-    BridgeAdmission, BridgeAdmissionCommit, BridgeAdmissionOutcome, BridgeAdmissionSpec,
+    BridgeAdmission, BridgeAdmissionAttempt, BridgeAdmissionCommit, BridgeAdmissionOutcome,
+    BridgeAdmissionSpec,
 };
 pub use bridge_preflight::BridgeParentExpectation;
 mod migrating_owner;
