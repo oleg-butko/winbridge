@@ -1,5 +1,19 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: original abort own-worker confirmation799b877 Windows closed.**
+Full local1237/schema26/contracts/UI/Linux+MSVC Clippy and full Windows508 updater/
+34 control/6 own-worker/4 startup/3 CLI passed. Independent21 files twice/16
+selection refusals. SDK25 client83c4a92 local1193/compiled schema25/Clippy passed;
+its full Windows task28adffa0/run20261107-155255-69595b48 is running.
+Observe SAME accepted context in SDK25 worktree, no replay. Installed source48/
+gen47d2d8e3 freshly unchanged/connected/idle0/errors=null after main closure;
+no windows, ordinary worker/controller remain. WorkerConfirmed is NOT fresh SQL
+final abort/normal exit/closing-owner or original Active/mixed proof. Next: fresh
+separate finalization authority, including pre-Handoff absent supervisor; never
+elevate old intent capabilities or weaken legacy checks. Future=None/install off.
+[Evidence and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
+
 **2026-11-07/.205: original abort own-worker confirmation verified locally.**
 Opt-in original-peer challenge plus opaque original session/view can inspect only
 the worker's OWN journal, CAS-release its matching SourcePending lease once and

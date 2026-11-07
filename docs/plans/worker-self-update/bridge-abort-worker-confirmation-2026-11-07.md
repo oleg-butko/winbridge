@@ -224,3 +224,31 @@ exact owner/record checks. Expected snapshots/COMMIT observers must include any
 original supervisor retirement as well as root and abort record; test both
 pre-Handoff absence and post-Handoff Active/Stopped, unknown commit and outside
 row/regression refusal. Missing supervisor is never generic cleanup permission.
+
+
+## 799b877 full Windows closure
+
+Original task41d773d1-5a4a-4ff2-98cf-2f7e7e27677f/run20261107-153917-ed7d7317
+is terminal PASSED508 updater/26 ignored,34 control/7 ignored,6 own-worker abort,
+4 startup/3 CLI, desktop/four executable identities. Independent21 report files
+verified twice,16 selection mutations refused, all3 new client/6 own-worker and
+prior required guards selected. Report SHA256
+b31e2f1f9c112eb5063c863df49fa2a77d5e3c01b0fb15dedea13f50df681b03;
+Windows free57,331,359,744→57,120,391,168 bytes. Observer2936 closed0, never replay.
+Audit `.winbridge/bridge-admission-205/bridge-abort-worker-confirmation-sdk26-full-independent.json`.
+These remain component tests with synthetic original Active/grant origin; they do
+not prove production session authorization/fresh final abort/normal exit/closing
+owner or a mixed workflow. Installed source48/gen47d2d8e3 freshly unchanged/
+connected/idle0/errors=null after closure; no windows to close, ordinary worker/
+controller remain. No Debian Cargo is active; last target build is SDK25.
+
+SDK25 source83c4a92 full Windows is now running task28adffa0-864f-45af-baa7-2265bce4fd1c,
+run20261107-155255-69595b48. Original accepted context:
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-155255-69595b48/accepted-run-info.json`.
+Observer66544 owns the current observation. Observe SAME task, never resubmit
+because an observer expires. Prepared independent helper
+`.winbridge/bridge-admission-205/audit-abort-cleanup-full-sdk25.py` requires all3
+client/6 own-worker/prior guards and12 selection mutations, no SQL26/server units.
+Earlier running/unsubmitted statements are historical. Future=None/install off;
+complete fresh SQL finalization/keeper closing/provider/mixed/families/phase
+custody/U2–U4 remain open.
