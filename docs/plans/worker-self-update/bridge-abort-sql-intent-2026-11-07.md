@@ -136,3 +136,21 @@ main/SDK25 worktrees are clean. SDK25 code427f9b8/docs226d12d remains genuine25
 and its full compatibility gate is closed. Actual cleanup/own-worker challenge
 without future SQL, keeper close/verified exit/current-owner witness and complete
 provider/mixed workflow remain next; future=None/install off.
+
+
+## cfe8f59 full Windows closure
+
+The original task44eb03b5-b7f1-4655-af31-c7a0cace8b2a/run20261107-113503-481ad01a
+is terminal PASSED505 updater/26 ignored,34 control/7 ignored,4 startup/3 CLI,
+desktop/four executable identities. Independent19 files verified twice and12
+selection mutations refused; all6 intent tests and previous guards selected.
+Report SHA2561ad8cf3476768e00e5d4101376972c72c49f30c003044f3a892224bc05ea9af9;
+Windows free57,554,853,888→57,690,103,808 bytes. Independent audit:
+`.winbridge/bridge-admission-205/bridge-abort-sql-intent-sdk26-full-independent.json`.
+Observer31061 is closed0; never resubmit this accepted task. Earlier running
+statements are historical. This is a component gate, not original Active,
+application abort, keeper closing or mixed-SDK workflow proof. Ordinary installed
+worker/controller remain; no test windows to close. Worker source48/generation
+47d2d8e3 was freshly rechecked connected/idle0/errors=null at15:16 UTC.
+The next own-worker cleanup challenge is tracked separately in
+[worker confirmation](bridge-abort-worker-confirmation-2026-11-07.md).

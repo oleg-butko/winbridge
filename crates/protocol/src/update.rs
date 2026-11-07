@@ -1196,6 +1196,8 @@ mod updater_bridge_control;
 pub use updater_bridge_control::*;
 mod updater_bridge_abort;
 pub use updater_bridge_abort::*;
+mod updater_bridge_abort_cleanup;
+pub use updater_bridge_abort_cleanup::*;
 mod keeper_discovery;
 pub use keeper_discovery::*;
 mod bootstrap_support;

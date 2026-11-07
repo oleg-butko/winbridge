@@ -1,5 +1,19 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: original abort own-worker confirmation verified locally.**
+Opt-in original-peer challenge plus opaque original session/view can inspect only
+the worker's OWN journal, CAS-release its matching SourcePending lease once and
+atomically restore the sealed original Active startup guard. Unknown outcomes
+retain the same snapshot/receipt/publication; no future updater SQLite in SDK25.
+Full local1237/18 ignored/138 groups/schema26/contracts/UI and Linux/MSVC
+Clippy passed, including all3 client and6 worker tests. Clean native/full Windows
+pending. WorkerConfirmed is NOT fresh
+SQL cleanup/final abort/normal exit/closing-owner permission. cfe8f59 full Windows
+closed505/34/4/3,19 files twice/12 selector refusals. Fresh installed-worker check:
+source48/gen47d2d8e3 connected to.205/idle0/errors=null. Future=None/install off.
+[Scope, checks and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
+
 **2026-11-07/.205: SQL intentcfe8f59 native no-SQL guard PASSED.**
 43 negatives/3 files twice, same original peer/ACK/pins with synthetic role/Start/
 server and forced fixture termination; NOT SQL/cleanup/original Active/mixed proof.

@@ -5,6 +5,7 @@ use super::super::abort::{
 };
 use super::*;
 use crate::journal::BridgeAbortIntentExecution;
+mod cleanup;
 
 /// Only this actual original peer handler can mint it. No DTO constructor.
 pub(crate) struct OriginalBridgeAbortApproval {
@@ -26,6 +27,7 @@ pub(super) struct FreshAbort {
     intent: Option<BridgeAbortIntentExecution>,
     intent_bind_attempted: bool,
     first_intent_error: Option<String>,
+    cleanup: Option<cleanup::OriginalCleanup>,
 }
 impl FreshBridgeAdmission {
     pub fn abort_pending(&self) -> bool {
@@ -155,6 +157,15 @@ impl FreshBridgeAdmission {
         &mut self,
         request: OriginalAbortRequest,
     ) -> Result<()> {
+        if !matches!(
+            request.request().command,
+            UpdaterBridgeAbortCommand::Request {} | UpdaterBridgeAbortCommand::Observe {}
+        ) {
+            let result = self
+                .handle_original_cleanup(request.request())
+                .unwrap_or_else(|message| UpdaterBridgeAbortResult::Rejected { message });
+            return request.reply(result).await;
+        }
         // The opaque argument came only from actual original peer/input checks.
         // The latch is stored on self BEFORE any reply; lost ACK never releases.
         let result = self

@@ -1,4 +1,5 @@
 //! Original-session abort intent. Pending never proves cleanup or lease release.
+use super::{UpdaterBridgeAbortCleanupChallenge, UpdaterBridgeAbortWorkerConfirmation};
 use serde::{Deserialize, Serialize};
 
 pub const UPDATER_BRIDGE_ABORT_CONTRACT: u16 = 1;
@@ -43,11 +44,16 @@ impl std::fmt::Debug for UpdaterBridgeAbortRequest {
 }
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum UpdaterBridgeAbortCommand {
     Request {},
     Observe {},
+    PrepareCleanup {},
+    ObserveCleanup {},
+    ConfirmWorker {
+        confirmation: Box<UpdaterBridgeAbortWorkerConfirmation>,
+    },
 }
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
@@ -57,6 +63,12 @@ pub enum UpdaterBridgeAbortResult {
     /// Original intent is latched. Physical resources/barriers remain retained.
     Pending {
         binding: UpdaterBridgeAbortBinding,
+    },
+    CleanupPrepared {
+        challenge: Box<UpdaterBridgeAbortCleanupChallenge>,
+    },
+    WorkerConfirmed {
+        confirmation: Box<UpdaterBridgeAbortWorkerConfirmation>,
     },
     Rejected {
         message: String,

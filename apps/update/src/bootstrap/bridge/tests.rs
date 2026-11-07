@@ -10,6 +10,9 @@ mod entry_tests;
 #[path = "handoff_tests.rs"]
 mod handoff_tests;
 
+#[path = "abort_cleanup_tests.rs"]
+mod abort_cleanup_tests;
+
 struct Fixture {
     runtime: PathBuf,
     config: BootstrapConfigPins,

@@ -5,6 +5,10 @@ install stays off and future bridge capability stays None. SQL-attempt
 observation fe07754 is a prerequisite only. No existing frozen wire contract,
 Main33 ownership check or cold owner6/selected-parent5 refusal is relaxed.
 
+Partial implementation now includes intent and the opt-in own-worker challenge/
+confirmation; [current scope and checks](bridge-abort-worker-confirmation-2026-11-07.md).
+WorkerConfirmed is not complete application abort or the closing-owner fence.
+
 ## Why releasing the lease is insufficient
 
 The selected Active/keeper parent keeps its historical owner5. A fresh25→26

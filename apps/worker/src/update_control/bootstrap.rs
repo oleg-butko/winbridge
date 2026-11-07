@@ -594,3 +594,43 @@ pub use native::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
     WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
+
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalBridgeAbortWorkerGrant {
+    scope: OriginalBridgeAbortWorkerScope,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalBridgeAbortWorkerScope {
+    pub(crate) worker: Arc<Worker>,
+    pub(crate) challenge: UpdaterBridgeAbortCleanupChallenge,
+    pub(crate) expected: Option<WorkerUpdateSpec>,
+    pub(crate) previous: Option<WorkerUpdateSpec>,
+    pub(crate) authority: crate::store::JournalAuthority,
+    #[cfg(test)]
+    pub(crate) fixture_origin: bool,
+}
+#[cfg(any(windows, test))]
+impl OriginalBridgeAbortWorkerGrant {
+    #[cfg(test)]
+    pub(crate) fn fixture(scope: OriginalBridgeAbortWorkerScope) -> Self {
+        Self { scope }
+    }
+    pub(crate) fn into_scope(self) -> OriginalBridgeAbortWorkerScope {
+        self.scope
+    }
+}
+#[cfg(any(windows, test))]
+impl OriginalBridgeAbortWorkerScope {
+    pub(crate) fn require_origin(&self, state: &crate::store::Store) -> Result<()> {
+        #[cfg(test)]
+        if self.fixture_origin {
+            return Ok(());
+        }
+        if self.worker.finalized_startup_guard_spec(state)? != self.previous
+            || self.previous.is_none()
+        {
+            return Err("Original sealed Active startup guard changed; preserve cleanup".into());
+        }
+        Ok(())
+    }
+}

@@ -33,6 +33,13 @@ impl AbortLatch {
         &mut self,
         q: &UpdaterBridgeAbortRequest,
     ) -> Result<UpdaterBridgeAbortResult> {
+        need(
+            matches!(
+                q.command,
+                UpdaterBridgeAbortCommand::Request {} | UpdaterBridgeAbortCommand::Observe {}
+            ),
+            "Cleanup requires its own original challenge, not a new abort latch",
+        )?;
         if let Some(binding) = &self.binding {
             need(
                 binding == &q.binding,
@@ -120,11 +127,25 @@ impl AbortClient {
             UpdaterBridgeAbortResult::Rejected { message } => {
                 Err(message.chars().take(1000).collect())
             }
+            _ => {
+                Err("Unsolicited cleanup response cannot replace the original pending abort".into())
+            }
         }
     }
     pub(super) fn observation(&self) -> Option<UpdaterBridgeAbortResult> {
         self.pending.then(|| UpdaterBridgeAbortResult::Pending {
             binding: self.request.as_ref().unwrap().binding.clone(),
         })
+    }
+}
+
+impl AbortClient {
+    pub(super) fn binding(&self) -> Option<&UpdaterBridgeAbortBinding> {
+        self.request.as_ref().map(|q| &q.binding)
+    }
+}
+impl AbortLatch {
+    pub(super) fn binding(&self) -> Option<&UpdaterBridgeAbortBinding> {
+        self.binding.as_ref()
     }
 }

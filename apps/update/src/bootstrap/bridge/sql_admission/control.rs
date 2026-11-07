@@ -17,6 +17,13 @@ pub(super) struct FreshAction {
     execution: Option<BridgeBaselineExecution>,
 }
 impl FreshAction {
+    pub(super) fn require_abort_before_source(&self) -> Result<()> {
+        // Exhaustive typed family: adding an effectful driver must add its real
+        // physical cleanup, not inherit the baseline's synchronous read proof.
+        match self.reservation.wire_binding().family {
+            UpdaterBridgeActionFamily::RuntimeBaseline => Ok(()),
+        }
+    }
     pub(super) fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"actionId":self.reservation.binding().action_id,
             "proposalIssued":self.reservation.issued(),"baselineApprovalHeld":self.execution.is_some(),

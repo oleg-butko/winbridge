@@ -61,6 +61,14 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 self.assertNotIn('--ignored',args)
                 self.assertNotIn('--no-run',args)
 
+    def test_full_windows_runs_original_worker_abort_journal_and_guard_tests(self):
+        rows=[r for r in check.plan('full','windows')['commands'] if r['name']=='worker-original-abort']
+        self.assertEqual(len(rows),1)
+        self.assertIn('update::bridge_abort::tests',rows[0]['arguments'])
+        self.assertNotIn('--ignored',rows[0]['arguments'])
+        self.assertNotIn('--no-run',rows[0]['arguments'])
+        self.assertNotIn('worker-original-abort',[r['name'] for r in check.plan('updater-dev','windows')['commands']])
+
     def test_report_rejects_missing_duplicate_failed_or_replaced_test_selection(self):
         for mode in ('updater-dev','full'):
             profile=json.loads(check.PROFILES.read_text())['modes'][mode]

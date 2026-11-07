@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+
+2026-11-07/.205: abort cleanup has an opt-in original-peer challenge and opaque
+original-worker session/view. Worker release reads OWN journal only and restores
+its original Active guard atomically, with one retained issue/receipt/publication
+through unknown returns. No-SQL carries no current owner claim. WorkerConfirmed
+is not fresh SQL cleanup/final abort/lease retirement/keeper closing. Full local1237/schema26 and Linux/MSVC Clippy passed; new native/full Windows
+pending. Future=None/install off.
+[Scope and next](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
 2026-11-07/.205: original known admission + native peer abort approval reserves
 one BeginAbort-only callback and SAME physical lock. A shared abort gate fences
 ordinary and derived baseline callbacks. Unknown COMMIT observes only its same

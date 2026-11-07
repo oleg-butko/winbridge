@@ -1,6 +1,7 @@
 //! Forward client keeps the same original session. No updater SQL calls here.
 use super::*;
 mod authorization;
+mod cleanup;
 use authorization::AuthorizationListener;
 
 enum Stage {
@@ -19,6 +20,7 @@ pub struct WorkerUpdateBridge {
     stage: Stage,
     reason: Option<String>,
     authorization: Option<AuthorizationListener>,
+    abort_worker: Option<crate::update::BridgeAbortWorkerAttempt>,
     // Last: release original launch slot after files/capture/process handles.
     context: OriginalUpdaterSession,
 }
@@ -76,6 +78,7 @@ impl Worker {
             stage: Stage::Unavailable,
             reason: None,
             authorization: None,
+            abort_worker: None,
             context,
         });
         let result = (|| -> Result<_> {
@@ -238,7 +241,7 @@ impl WorkerUpdateBridge {
             ),
         };
         serde_json::json!({"sessionId":self.session_id,"launchId":self.launch_id,"phase":phase,"details":details,
-            "reason":self.reason,"authorization":self.authorization.as_ref().map(|s|s.diagnostics()),"updaterJournalRead":false,"startAttempted":self.start_attempted()})
+            "reason":self.reason,"authorization":self.authorization.as_ref().map(|s|s.diagnostics()),"abortWorker":self.abort_worker.as_ref().map(|a|a.diagnostics()),"updaterJournalRead":false,"startAttempted":self.start_attempted()})
     }
     pub fn start_attempted(&self) -> bool {
         matches!(&self.stage,Stage::Attempt(a) if a.start_attempted())
