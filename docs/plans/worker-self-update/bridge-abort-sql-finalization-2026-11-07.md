@@ -95,3 +95,20 @@ phase custody и U2–U4 остаются открытыми.
 наборов passed; после исправления report reader его набор повторён:10 passed.
 Реальная проверка переключений SDK25/26 обоих runtime в общем target:1 passed.
 Scaffold393 Markdown files/local links/config examples passed.
+
+## Запущенный Windows gate27b5495
+
+Чистый source27b549533e92d398e6bc6200f41aa61c324f2a63, archive SHA-256
+90be1e4e7073e6ff721e131473b392976927e894254c68cb860d3c3d1797a7ca.
+Explicit full принят task `d4a94604-4210-4eac-8933-2bc05833c2e9`, run
+`20261107-220520-2c11d7ea`. Наблюдать ТУ ЖЕ задачу:
+
+```bash
+python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261107-220520-2c11d7ea/accepted-run-info.json
+```
+
+При разрыве observer не подавать новую задачу и не переиспользовать слот без
+известного owned cleanup. Лог `.winbridge/review-205-2026-11-07/windows-full.log`.
+Перед acceptance установленный worker48/gen47d2d8e3 подключён к .204, idle0,
+errors=null; не обновлялся. Никаких desktop/test windows/network listeners.
+После окончания оставить обычный worker/controller запущенными.

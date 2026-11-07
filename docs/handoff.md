@@ -1,5 +1,14 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.204: Windows full27b5495 запущен.**
+Linux1244/18 ignored/138 groups/contracts/UI/Linux+MSVC Clippy passed;10 profile/
+report-reader tests passed. Task `d4a94604-4210-4eac-8933-2bc05833c2e9`, run
+`20261107-220520-2c11d7ea`, original context
+`.winbridge/updater-dev/20261107-220520-2c11d7ea/accepted-run-info.json`.
+Наблюдать SAME task, без повторной выдачи. Рабочий worker48/gen47d2d8e3 не менялся;
+новых окон нет. SQL Completed не даёт normal-exit/closing-owner разрешения.
+[Scope и точная команда наблюдения](plans/worker-self-update/bridge-abort-sql-finalization-2026-11-07.md).
+
 **2026-11-07/.204: merge/review .205, SQL abort finalization.**
 Все три ветки объединены; main остаётся schema26, SDK25 source/history сохранены.
 Исправлено принятие изменённой root перед terminal abort COMMIT; добавлены7
