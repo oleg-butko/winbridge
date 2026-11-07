@@ -6,7 +6,8 @@ selection are ported. Only live original session/view grants own-journal lease
 release and atomic original Active guard restore; no future updater SQLite,
 SQL26/server/entry/coordinator port. Unknown outcomes retain the SAME attempt.
 Full local1193/17 ignored/138 groups/compiled schema25/contracts/UI/Linux+MSVC
-Clippy/fmt/scaffold381 and8 profile tests passed. Clean full Windows pending.
+Clippy/fmt/scaffold381 and8 profile tests passed. Full Windows task28adffa0/
+run20261107-155255-69595b48 running; observe SAME original context, no replay.
 WorkerConfirmed is NOT fresh SQL cleanup/final abort/normal exit/closing fence.
 Predecessor427f9b8 full Windows463/34/4/2 passed. Future=None/install off.
 [Scope and next](plans/worker-self-update/bridge-abort-worker-client-2026-11-07.md).

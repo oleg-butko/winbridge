@@ -84,3 +84,16 @@ Windows41d773d1/run20261107-153917-ed7d7317 remains running; observe that SAME
 accepted context in main first. New SDK25 full uses its OWN frozen archive only
 after terminal cleanup and healthy installed-worker preflight. Future=None/install
 off; no source/runtime replacement or installed configuration changes.
+
+
+Main799b877 full Windows41d773d1 is terminal PASSED508 updater/34 control/6 own
+worker/4 startup/3 CLI,21 files twice/16 selection refusals. Normal source48/
+gen47d2d8e3 freshly unchanged/connected/idle0/errors=null before SDK25 submission.
+SDK25 SAME83c4a92 archive full Windows is now running task28adffa0-864f-45af-baa7-2265bce4fd1c,
+run20261107-155255-69595b48. Original context
+`.winbridge/updater-dev/20261107-155255-69595b48/accepted-run-info.json`;
+observer66544 live. After timeout observe the SAME context, never resubmit. Main
+independent helper audit-abort-cleanup-full-sdk25.py requires3 client/6 own-worker/
+previous guards and12 coverage selector refusals, no SQL26/server units. Earlier
+unsubmitted statements are historical. Future=None/install off; no desktop/windows/
+network listeners, ordinary installed worker/controller remain.
