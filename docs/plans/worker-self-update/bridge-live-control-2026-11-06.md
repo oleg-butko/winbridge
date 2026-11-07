@@ -59,3 +59,18 @@ failure observations, approval regression and new approval after unknown result;
 keeps the error across repeated observation/rejection and accepts late original
 completion. Synthetic causal/process metadata, no original Active/peer proof.
 New frozen full Windows pending; old467b464 gate remains source-bound.
+
+
+Frozen SDK25 uncertainty client8edf0a1108058f02d70c24e016ff0ab82d0a543c
+full Windows task6d44652e-0b10-4355-ac61-aeb7ae97d4fc,
+run20261107-024642-74666255 PASSED461 updater/22 ignored,34 control/7 ignored,
+4 startup/2 CLI, desktop and four artifact identities. Independent19 files
+verified twice/8 coverage mutation refusals; all4 pure control tests ran.
+Report SHA2567c8f37a84b443e741a91e0c3b8748df984c016471853fb8ae56dc8cefa78fd76.
+Windows free58,227,425,280→57,984,692,224 bytes. Installed source48/
+generation47d2d8e3 unchanged, .205 connected/idle0/errors=null afterward; no
+windows to close. Original context
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-024642-74666255/accepted-run-info.json`
+is terminal and must never be resubmitted. Schema25 retained; no SQL26 capture/
+callback/dispatcher port. Real original Active/peer positive, production bridge
+Start/entry/abort and mixed workflow remain unproved; future=None/install off.

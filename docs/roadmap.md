@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+**2026-11-06/.205: frozen uncertainty client8edf0a1 Windows PASSED.**
+Task6d44652e/run20261107-024642-74666255 passed461 updater/34 control/4 startup/
+2 CLI, desktop and artifact identities;19 files twice/8 coverage refusals/all4
+pure control tests. Full local1182/schema25 and Linux/MSVC Clippy passed. Normal
+installed source48/gen47d2d8e3 unchanged/.205 connected/idle0/errors=null; no windows.
+No SDK26 SQL/capture/callback/dispatcher port; actual original Active/peer positive,
+entry/abort and mixed workflow remain open. Future=None/install off.
+[Exact source-bound scope](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: capture-uncertainty client verified locally (SDK25).**
 Frozen baseline_unconfirmed response preserves the original bounded error and
 approval/action. Unknown ACK/failed capture never permits a second approval or
