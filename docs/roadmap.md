@@ -1,5 +1,20 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: original-peer abort intent5e23f55 native PASSED.**
+Actual peer/entry pins and pending authorization: invalid sibling/token/input/
+premature Observe refused; one Request/lost ACK/same binding observation, no SQL
+or authorization replay.43 negatives/3 files twice. Synthetic role/Start/server
+and forced fixture termination remain explicit; no app cleanup/release/closing
+owner/OriginalUpdaterSession/CLI/mixed claim. Full local1222/schema26/contracts/
+UI/Linux+MSVC Clippy passed. Full Windowsa7b1313c/run20261107-110612-acf7508f is
+running; keep the same accepted context. SDK25 selective client port is dirty,
+its sequential full/schema25/Clippy checks running; no parallel Debian Cargo.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null after native
+intent guard; no windows. Real cleanup/closing fence/provider/families/phase
+custody/mixed/U2–U4 remain; future=None/install off. Cold owner6/parent5 stays.
+[Evidence, live contexts and next](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
+
 **2026-11-07/.205: authenticated abort intent source in progress.**
 Separate pre-SQL endpoint verifies original peer/pins/input/token and latches
 before ACK. Valid Request interrupts the SAME pending authorization RPC; invalid

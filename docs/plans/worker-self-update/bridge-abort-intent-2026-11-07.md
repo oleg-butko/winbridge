@@ -1,8 +1,8 @@
 # Original authenticated bridge abort intent
 
-2026-11-07/.205. Implementation in progress. This adds the original intent,
+2026-11-07/.205. Frozen source5e23f55e83a20222077c22b153ef1386b7ef8f05. This adds the original intent,
 NOT application cleanup, lease release, normal child exit or next-owner transfer.
-Future capability=None/public install off. SDK25 selective client port pending;
+Future capability=None/public install off. SDK25 selective client source is ported but its checks are running;
 no SQL26/coordinator code is to be ported to that old SDK.
 
 A distinct abort endpoint is bound before Ready/Handoff and before authorization,
@@ -35,7 +35,10 @@ Two data/latch tests PASSED with synthetic causal metadata, real unchanged SQLit
 sentinel/config files: lost ACK, exact same observation, cold Observe refusal,
 foreign bindings/replies/version/correlation/token, duplicate JSON/unknown fields,
 endpoint separation and token redaction. Actual kernel peer authentication is
-NOT proved by these tests. Full local/contracts/UI/Linux+MSVC Clippy running.
+NOT proved by these tests. Full local1222/18 ignored/138 groups/contracts/TypeScript/UI/schema26 and
+Linux bundled/validation plus MSVC external-SQLite/validation all-target Clippy
+PASSED. Report `.winbridge/updater-dev/local-20261107-055906-89a27395/report.json`;
+Debian free13,436,223,488→13,534,068,736 bytes.
 Initial Windows-target check passed; after select refactor a missing Result error
 type annotation was fixed, and latest all-target MSVC check including the new
 native fixture passed. No production boundary weakened. Reader3 tests/43 evidence
@@ -52,7 +55,7 @@ without a second query. Actual SQL is never opened. The fixture confirms live
 resource retention and input WRITE/DELETE denial before forced OWNED fixture
 termination/drain. This is explicitly NOT application abort, normal exit/lease
 retirement, original Active authorization, actual CLI launch or mixed workflow.
-New native execution and clean full Windows component checks are pending.
+New native execution PASSED as recorded below; clean full Windows is running.
 
 The dedicated reader binds the actual source/processes/creation trace, request,
 responses and negative observations, and refuses cleanup/lease/closing-witness
@@ -67,3 +70,39 @@ keeper closing report/verified exit/current-owner witness described in
 [abort closure plan](bridge-abort-closure-2026-11-07.md). Only the complete
 provider/Start/control/abort and genuine mixed workflow can unlock advertisement.
 Remaining families/phase custody/U2–U4 remain open. Preserve cold owner6/parent5.
+
+## Source-bound native intent proof
+
+Archive `WinBridge/sources/bridge-abort-intent-205-2026-11-07/winbridge-20261107T110236Z-5e23f55-aebac803.zip`,
+SHA256ab2cfd9308f0f19e079da379c0b0992cbd7688698f2ad4b0d804ee4877c02175.
+Taskc2595180-d5a1-4bef-b4ad-5cdbc2bf5065/run20261107-110238-552407fb PASSED.
+Independent43 evidence mutations/3 files twice; same result on independent repeat.
+Report SHA256258c0c402ff31be32c64b3cb3c3add6f7eb8ab9b0180cb2dc77f2dfed686b4ef;
+proof SHA256008679f8bfa535d8293f027aaec7b2fdc1dd6a6b6f47243b2620e6a5e952b304.
+Windows free57,809,788,928→57,647,423,488 bytes. Actual original IPC peer intent,
+invalid-peer/frame refusals, one Request write/lost ACK/same observation and SAME
+authorization interruption before SQL were observed. Synthetic role/Start/server
+and forced owned fixture termination scope remains; no real OriginalUpdaterSession,
+application cleanup/lease release/closing-owner fence/actual CLI/mixed proof.
+Context `.winbridge/update-preparation/bridge-abort-20261107-110238-552407fb/run-info.json`
+is terminal; observer39344 closed0, never resubmit. Installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null afterward; no windows to close.
+
+Full Windows SAME archive is running taska7b1313c-9c4e-4858-9031-861db889297f,
+run20261107-110612-acf7508f. Original accepted context:
+`.winbridge/updater-dev/20261107-110612-acf7508f/accepted-run-info.json`.
+Observer24392 is live; observe the SAME task if interrupted, never reissue because
+of an observation timeout. Independent helper
+`.winbridge/bridge-admission-205/audit-bridge-abort-full-sdk26.py` requires both
+new abort data units plus all previous admission/parent/owner/path/Ready/Handoff/
+control/dispatcher/entry/CLI guards,19 files twice/12 coverage selector negatives.
+Full Windows remains pending; no new SDK26 source changes since frozen5e23f55.
+
+Selective genuine SDK25 client is dirty in `/home/user1/winbridge-sdk25-205`,
+based on1fb3983. No server/latch, entry or SQL26/admission code was ported.
+Sequential full/schema query/Linux+MSVC Clippy started only AFTER main Cargo
+observer79001 closed0. SDK25 observer62590 is running; do not start another
+Debian Cargo build over the shared `/home/user1/winbridge/target`. Logs are
+`.winbridge/bridge-admission-205/bridge-abort-sdk25-*.log` in the main workspace.
+Client checks, source commit/export and source-bound full Windows remain pending;
+wait for the running SDK26 Windows task before another Windows gate.
