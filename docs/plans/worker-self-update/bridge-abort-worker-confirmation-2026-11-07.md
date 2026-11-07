@@ -164,3 +164,28 @@ cleanup execution, without weakening old intent observation. Likewise no-SQL
 has no owner/root to finalize in SQL and cannot invent one for its closing report.
 SQL Completed still does not release the OS lease or prove normal child exit;
 only the separate original keeper closing protocol can authorize that retirement.
+
+
+## 799b877 no-SQL original-peer regression closed; full Windows running
+
+Original task1e03a652/run20261107-153520-3345b39d is terminal PASSED43 evidence
+negatives/3 files twice, independently repeated. Report SHA256
+abe1de7655a94c0881e7a708c3e66a6fe844657d83940c4d36fef4002479dc75;
+proof f0c74d75efe83f7e09b4441eca8600ab72f934c676c879062ec2c2bcc05c3b35.
+Windows free57,635,971,072→57,415,737,344 bytes. Observer53951 closed0;
+never replay. Same original peer/intent/unknown ACK regression only, synthetic
+role/Start/server/forced fixture termination, not new cleanup/SQL/actual original
+Active/application abort/mixed proof. Installed runtime unchanged; no windows to
+close, ordinary worker/controller remain.
+
+Full Windows on the SAME799b877 archive is running task41d773d1-5a4a-4ff2-98cf-2f7e7e27677f,
+run20261107-153917-ed7d7317. Original accepted context:
+`.winbridge/updater-dev/20261107-153917-ed7d7317/accepted-run-info.json`.
+Observer2936 owns this observation; after timeout observe the SAME task and never
+resubmit. Independent helper `audit-abort-cleanup-full-sdk26.py` in
+`.winbridge/bridge-admission-205` requires all3 client/6 own-worker tests, previous
+ownership/intent/CLI guards and16 selection mutations. Full profile explicitly
+executes worker-original-abort; success is still not a positive original Active/
+complete application abort/mixed workflow. Earlier pending statements are
+historical. SDK25 final full local is still running, actual compiled schema25
+confirmed before its tests; no concurrent Debian Cargo.
