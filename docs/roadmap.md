@@ -1,5 +1,382 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: original abort own-worker confirmation799b877 Windows closed.**
+Full local1237/schema26/contracts/UI/Linux+MSVC Clippy and full Windows508 updater/
+34 control/6 own-worker/4 startup/3 CLI passed. Independent21 files twice/16
+selection refusals. SDK25 client83c4a92 local1193/compiled schema25/Clippy passed;
+its full Windows task28adffa0/run20261107-155255-69595b48 is running.
+Observe SAME accepted context in SDK25 worktree, no replay. Installed source48/
+gen47d2d8e3 freshly unchanged/connected/idle0/errors=null after main closure;
+no windows, ordinary worker/controller remain. WorkerConfirmed is NOT fresh SQL
+final abort/normal exit/closing-owner or original Active/mixed proof. Next: fresh
+separate finalization authority, including pre-Handoff absent supervisor; never
+elevate old intent capabilities or weaken legacy checks. Future=None/install off.
+[Evidence and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
+
+**2026-11-07/.205: original abort own-worker confirmation verified locally.**
+Opt-in original-peer challenge plus opaque original session/view can inspect only
+the worker's OWN journal, CAS-release its matching SourcePending lease once and
+atomically restore the sealed original Active startup guard. Unknown outcomes
+retain the same snapshot/receipt/publication; no future updater SQLite in SDK25.
+Full local1237/18 ignored/138 groups/schema26/contracts/UI and Linux/MSVC
+Clippy passed, including all3 client and6 worker tests. Clean native/full Windows
+pending. WorkerConfirmed is NOT fresh
+SQL cleanup/final abort/normal exit/closing-owner permission. cfe8f59 full Windows
+closed505/34/4/3,19 files twice/12 selector refusals. Fresh installed-worker check:
+source48/gen47d2d8e3 connected to.205/idle0/errors=null. Future=None/install off.
+Code799b877 native guard PASSED43/3 files twice; synthetic role/Start/server,
+no app cleanup/Active/mixed proof. Full Windows task41d773d1/
+run20261107-153917-ed7d7317 now running; observe SAME context, no replay.
+SDK25 code83c4a92 full local1193/schema25/contracts/UI/Linux+MSVC Clippy passed;
+clean archive ready, Windows not submitted until main full terminates.
+[Scope, checks and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
+
+**2026-11-07/.205: SQL intentcfe8f59 native no-SQL guard PASSED.**
+43 negatives/3 files twice, same original peer/ACK/pins with synthetic role/Start/
+server and forced fixture termination; NOT SQL/cleanup/original Active/mixed proof.
+Full local1228/schema26/contracts/UI/Linux+MSVC Clippy passed, all6 intent units.
+Full Windows44eb03b5/run20261107-113503-481ad01a now running on SAME archive;
+observe that accepted context, no resubmit. SDK25 client427f9b8 full Windows463/
+34/4/2 passed,19 files twice/8 selector negatives; no SQL26/coordinator port.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null after guard;
+no windows. Complete abort cleanup/own-worker confirmation/keeper closing fence/
+provider/mixed/families/phase custody/U2–U4 remain. Future=None/install off.
+[Source-bound evidence and original full context](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: SQL intentcfe8f59 frozen, native guard running.**
+Full local1228/schema26/contracts/UI/Linux+MSVC Clippy passed, all6 intent tests.
+Exact same-owner BeginAbort callback only; no cleanup/release/finish grant.
+Guard976d3948/run20261107-113208-52cafe96 is running on SAME archive; observe that
+same task. New full Windows not yet submitted. SDK25 client427f9b8 Windowsaae87880
+PASSED463/34/4/2,19 files twice/8 selector negatives; client remains genuine25,
+no SQL26/server/entry/intent port. Installed source48/gen47d2d8e3 unchanged/
+connected/idle0/errors=null before guard; no windows. Future=None/install off.
+Actual cleanup/own-worker confirmation without future SQL, keeper closing fence,
+provider/mixed/families/phase custody/U2–U4 remain. Preserve cold owner6/parent5.
+[Evidence and original live context](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: SQL abort-intent callback verified locally.**
+Exact original admission/peer approval/process/owner/physical File reserves only
+BeginAbort; shared gate blocks ordinary/derived baseline effects. Same issued
+intent/root remembered before COMMIT and observed after unknown return, never
+cold attachment/retry. Full local1228/18 ignored/138 groups/contracts/UI/schema26
+and Linux/MSVC Clippy passed, including all6 SQLite/OS-lock tests. New source-bound
+native/full Windows pending. No cleanup/release/finish/next-owner permission.
+SDK25 client427f9b8 full Windowsaae87880 remains running; its local1184/schema25/
+Clippy passed. Main5e23f55 full Windows499/34/4/3 passed. Future=None/install off;
+actual cleanup/own-worker confirmation/keeper closing fence/provider/mixed/
+families/phase custody/U2–U4 remain. No SDK25 SQL/coordinator port.
+[Source, checks and next](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: original SQL abort-intent scope in progress.**
+One native original-peer proof + known admission reserves a BeginAbort-only
+callback over the SAME physical lease. Shared abort gate fences ordinary and
+derived baseline callbacks; no cleanup/release/finish permission. Exact intent/
+root pair captured before COMMIT; lost return observes the SAME issue, no cold
+attach or retry. Five SQLite/OS-lock tests passed; constructor negative test and
+full local/Linux+MSVC Clippy running, new clean native/full Windows pending.
+No SDK25 SQL/coordinator port. SDK25 client427f9b8 local1184/schema25/Clippy passed;
+its full Windowsaae87880/run20261107-112002-91adeb92 is running. Frozen main5e23f55
+full Windowsa7b1313c PASSED499/34/4/3,19 files twice/12 selector negatives.
+Physical cleanup/worker confirmation without future SQL/keeper closing witness/
+provider/mixed/families/phase custody/U2–U4 remain. Future=None/install off;
+preserve cold owner6/parent5. Normal worker/controller remain; no windows to close.
+[Implementation, evidence and live contexts](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: original-peer abort intent5e23f55 native PASSED.**
+Actual peer/entry pins and pending authorization: invalid sibling/token/input/
+premature Observe refused; one Request/lost ACK/same binding observation, no SQL
+or authorization replay.43 negatives/3 files twice. Synthetic role/Start/server
+and forced fixture termination remain explicit; no app cleanup/release/closing
+owner/OriginalUpdaterSession/CLI/mixed claim. Full local1222/schema26/contracts/
+UI/Linux+MSVC Clippy passed. Full Windowsa7b1313c/run20261107-110612-acf7508f is
+running; keep the same accepted context. SDK25 selective client port is dirty,
+its sequential full/schema25/Clippy checks running; no parallel Debian Cargo.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null after native
+intent guard; no windows. Real cleanup/closing fence/provider/families/phase
+custody/mixed/U2–U4 remain; future=None/install off. Cold owner6/parent5 stays.
+[Evidence, live contexts and next](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: authenticated abort intent source in progress.**
+Separate pre-SQL endpoint verifies original peer/pins/input/token and latches
+before ACK. Valid Request interrupts the SAME pending authorization RPC; invalid
+frames/Observe keep it pending without reissue. Latched intent fences new work,
+retains resources and reports pending, never cleanup/release. Two synthetic-data
+latch tests/latest all-target MSVC check/new reader regressions passed. Full local/
+Linux+MSVC Clippy running; new original-peer native fixture/full Windows pending.
+No SDK25 abort-client port yet; future=None/install off. Genuine abort cleanup/
+closing-owner fence/provider/mixed/families/phase custody/U2–U4 remain open.
+Frozen admission observerfe07754 full Windows4f2f4ae3 PASSED497/34/4/3,
+19 files twice/12 coverage refusals/all5 new admission tests. Installed source48/
+gen47d2d8e3 unchanged/connected/idle0/errors=null; no windows to close.
+[Current implementation and next](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: admission observation fe07754 native retention PASSED.**
+Full local1220/schema26/contracts/UI/Linux+MSVC Clippy passed. Frozen retention
+9bfd3873 passed50 negatives/3 files twice; synthetic server/role/Start and forced
+fixture termination remain explicit, no positive SQL/original Active/mixed/abort
+claim. Full Windows4f2f4ae3/run20261107-104148-843e3b92 is running; observe the SAME
+accepted task, no resubmit. Independent full reader requires all5 new attempt
+tests plus prior guards and3 CLI cases. Installed source48/gen47d2d8e3 unchanged,
+connected/idle0/errors=null after retention; normal worker/controller remain,
+no windows to close. Original abort/closing-owner fence has a concrete plan but
+is unimplemented; future=None/install off. Cold owner6/parent5 refusal stays.
+[Evidence and task context](plans/worker-self-update/bridge-admission-observation-2026-11-07.md),
+[abort implementation order](plans/worker-self-update/bridge-abort-closure-2026-11-07.md).
+
+
+**2026-11-07/.205: original admission COMMIT observation verified locally.**
+An opaque live attempt retains the SAME process/Arc<File>/owner and exact receipt
+before COMMIT. Lost return can only observe its own issue; cold/external rows,
+open transactions and reissue are refused. Five new SQLite/OS-lock tests passed;
+full local1220/18 ignored/138 groups/contracts/UI/schema26 and Linux/MSVC Clippy
+PASSED. New source-bound native/full Windows checks pending. This is not abort,
+cleanup permission or a next-owner fence; future=None/install off.
+Frozen entry2eacf6e full Windows8b1d2877 PASSED492/34/4/3,19 files twice/
+12 selector refusals. Installed source48/gen47d2d8e3 unchanged/idle0, no windows.
+Original Active/production Start/mixed workflow, authenticated abort, other
+families/phase custody and U2–U4 remain. Preserve cold owner6/parent5 refusal.
+[Evidence and next](plans/worker-self-update/bridge-admission-observation-2026-11-07.md).
+
+
+**2026-11-07/.205: owner entry2eacf6e native retention PASSED.**
+Actual owner function/thread/pins survives unknown authorization ACK without
+SQL or retry;50 evidence negatives/3 files twice. Synthetic server/role/Start,
+forced owned fixture termination: no actual CLI binary, OriginalWorkerSession,
+production Start, mixed workflow or application abort proof. Full local1215/
+schema26/contracts/UI/Linux+MSVC Clippy passed. Full Windows task8b1d2877-017a-4cfe-8740-0f71ce7497c9
+is running; new actual CLI negative case/remaining component gate pending.
+Installed source48/gen47d2d8e3 unchanged/idle0/errors=null after retention guard;
+no windows to close. Abort/provider/other families/phase custody/mixed/U2–U4
+remain; future=None/install off. Preserve cold owner6/parent5 refusal.
+[Source-bound evidence and next](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
+**2026-11-07/.205: fresh bridge owner entry source verified locally.**
+Fixed CLI/input/config loader precedes actual creator/worker authorization. A
+separate8MiB owner thread retains the same pins/journal/lease on unknown admission
+and marks baseline dispatch before effects. No replay/implicit barrier release.
+Full local1215/schema26/contracts/UI and Linux/MSVC Clippy PASSED; new native
+retention/CLI/full Windows pending. Reader50 mutations/4 tests and profile/legacy
+reader regressions passed, synthetic data only. Entry-native fixture scopes out
+actual CLI binary/OriginalWorkerSession/production Start/app abort/mixed workflow.
+Frozen dispatcher00ddaeb full Windows5f1c8a00 PASSED489/34/4/2,19 files twice/
+8 coverage refusals/all3 named-pipe tests. Installed worker unchanged/idle0 and
+controller.205 connected on recheck. Future=None/install off; abort/provider,
+other families/phase custody/mixed/U2–U4 remain.
+[Implementation and next](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
+**2026-11-06/.205: dispatcher00ddaeb native refusal guard PASSED.**
+66 negatives/3 files twice; actual original opaque object refuses dispatch before
+its own admission COMMIT. Synthetic authorization server/role/Start scope retained,
+no original Active/peer positive or mixed claim. Full local1211/schema26/contracts/
+UI/Linux+MSVC Clippy passed. Full Windows task5f1c8a00-b65e-4e5b-8c00-2e29017647fa is
+running; its3 actual named-pipe routing/cancellation tests are still pending.
+SDK25 source8edf0a1 full6d44652e PASSED461/34/4/2,19 files twice/8 coverage
+refusals/all4 client tests. Installed source48/gen47d2d8e3 unchanged/idle0 after
+terminal guard; normal worker/controller remain, no windows to close. Entry/
+provider/Start/abort/phase custody/mixed/U2–U4 remain; future=None/install off.
+[Source-bound evidence and next](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+
+**2026-11-06/.205: retained bridge request dispatcher verified locally.**
+One actor accepts Ready/Handoff/control from its same listeners and invokes the
+original typed peer/owner/phase handlers. Cancelled accepts retain listeners;
+disabled control cannot fall back to another channel. Dispatch refuses before
+this process's own admission COMMIT. Three real local IPC tests, full local1211/
+18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy PASSED; schema26 verified.
+Reader66 mutations/4 synthetic tests passed; new native guard/full pending.
+Fresh owner entry/provider/Start/abort and mixed-SDK remain open; future=None/
+install off. Frozenb7e52ef full Windows92239cd3 PASSED486/34/4/2,19 files twice/
+8 coverage refusals; SDK25 uncertainty client8edf0a1 full Windows6d44652e is
+running. Installed source48/gen47d2d8e3 unchanged after b7e52ef/idle0; no windows.
+[Scope, checks and next](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+Older checkpoint statuses below are historical.
+
+**2026-11-06/.205: baseline capture uncertainty source in progress.**
+Original execution retains its first bounded physical-read/COMMIT-return error.
+`baseline_unconfirmed` is bound to the same approval/action; success of a later
+control RPC cannot erase it. No repeat capture or generic callback is permitted.
+Late same-attempt receipt can confirm completion while diagnostics retain history.
+Nine targeted tests and full local1208/18 ignored/138 groups/contracts/UI PASSED;
+compiled schema26 verified; Linux/MSVC all-target Clippy PASSED. New frozen
+native task92239cd3/run20261107-023310-55c24b6d on frozenb7e52ef is running.
+SDK25 selective response/client8edf0a1 passed full local1182/schema25 and
+Linux/MSVC Clippy; exported clean, its new full Windows has not started. Frozen SDK25 client467b464
+Windows46a98f22 PASSED460/34/4/2,19 files twice/8 coverage refusals; installed
+unchanged/idle0. Fresh entry/provider/Start/abort, other families/phase pin retirement
+and actual mixed25→26 remain open; future=None/install off.
+[Behavior, source-bound evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
+**2026-11-06/.205: baseline live control source9e712d2 component gates PASSED.**
+Full Windows bc375329/run20261107-020543-d732497d passed485 updater/34 control/
+4 startup/2 CLI, desktop and artifact identities;19 files verified twice/8 coverage
+mutation refusals, all8 new control tests ran. Native authorization6952edbb passed
+65 negatives/3 files twice, synthetic server/role/Start scope retained. Full local
+1207/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed. Installed
+source48/gen47d2d8e3 unchanged, .205 connected/idle0 after main terminal; no windows.
+SDK25 selective client467b464 passed full local1181/schema25/Clippy and its own
+full Windows task46a98f22-621c-4072-be91-91915874dfeb is running. Actual original Active/
+peer positive bridge, fresh CLI/provider/Start/abort, other families/phase pin
+retirement and mixed25→26 remain open; future=None/install off.
+[Source-bound evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
+**2026-11-06/.205: original control + scoped baseline callbacks in progress.**
+Frozen proposal/approval/observation use known Handoff, original held process and
+actual Active/runtime identity without future SQL. Native proof alone can mint
+a baseline-only callback sharing the same File/owner/epoch; all generic callbacks
+remain fenced. Exact read receipt precedes COMMIT; lost return only observes the
+original capture.8 data/SQLite/file/lease tests and full local1207/18 ignored/
+138 groups/contracts/UI/Linux+MSVC Clippy PASSED with synthetic causal/process
+metadata; new native pending. SDK25 selective client full local running. Reader65
+negative mutations/4 tests passed; new native guard pending. Future=None/install off.
+SDK25 previous cache sourceb47b8dc Windows bf153ffa PASSED457/34/4/2,
+19 files twice/8 coverage refusals, installed unchanged/idle0.
+[Implementation, scope and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
+**2026-11-06/.205: first action reservation source in progress.**
+Original known Handoff reserves one baseline action/root0/input hash. Ordinary
+same-owner authority callbacks are fenced while unknown outcomes retain original
+binding and SAME OS File via Arc; caller loss never unlocks or reissues. No worker
+decision/callback/effect permission yet.8 targeted tests passed (real SQLite/lease,
+synthetic causal/process prefix). Corrected full local1199/18 ignored/138 groups/
+contracts/UI and Linux/MSVC all-target Clippy passed. Frozen6f8354c Windows
+fullf2f95ae6 PASSED477/34/4/2,19 files twice/8 coverage refusals; all3 new
+Windows lease tests ran (synthetic causal/process prefix, no actual mixed claim).
+Shared-target wrong-runtime
+reuse was reproduced and fixed separately; actual binary schema26 verified.
+Frozen Handoff e4e713d Windows full366dd1fe PASSED474/34/4/2,19 files twice/8
+coverage refusals; authorization7c032a63 passed63 negatives/3 files twice with
+synthetic authorization server/role/Start. SDK25 a27e031 local1178/Clippy passed,
+full Windows b24a2046 PASSED457/34/4/2,19 files twice/8 coverage refusals.
+Future=None/install off; installed unchanged.
+[Reservation scope/next](plans/worker-self-update/bridge-action-reservation-2026-11-06.md),
+[Handoff source-bound evidence](plans/worker-self-update/bridge-handoff-2026-11-06.md).
+
+**2026-11-06/.205: original Handoff source and retained COMMIT observation in progress.**
+Known Ready/keeper confirmation precedes one Handoff nonce; old client observes
+same actual child after lost ACK without future SQLite. Fresh actor retains
+control listener/journal/owner and original core attempt; late Observe can confirm
+its own timely COMMIT, never attach from cold rows. Active0 receipt preserves
+real old parent and actual migration owner; legacy parent+1 unchanged. Effects
+still blocked pending live control interlock.5 portable tests, SDK26 full local
+1196/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed. SDK25 checks
+running separately; new native/full Windows pending. Future=None/install off.
+[Behavior, proof scope and remaining](plans/worker-self-update/bridge-handoff-2026-11-06.md).
+
+**2026-11-06/.205: original Ready observation/keeper confirmation source in progress.**
+SDK26 producer binds Ready pipe before SQL and requires same known new COMMIT/
+owner/Requested root; SDK25/26 clients use original held process/actual peer and
+sealed worker scope without updater SQL. Unknown confirm ACK only observes the
+same slot; keeper rejects expired original20s before changing custody.4 initial
+portable tests passed; SDK26 full local1191/18 ignored/138 groups/contracts/UI
+and Linux/MSVC Clippy passed. SDK25 backporte96700f full local1176/17 ignored/
+138 groups/contracts/UI and Linux/MSVC Clippy passed, schema25 retained.
+SDK26 native273e7b16 passed61 negatives/3 files twice, synthetic authorization
+server/role/Start and no positive Ready/mixed claim. Full Windows4c1fac1/614fe0a3
+PASSED469/34/4/2; SDK25e96700f/272081b6 PASSED455/34/4/2. Each19 files twice/8
+coverage refusals, normal source48/gen47d2d8e3 unchanged/idle0. Handoff/control/effect
+permissions remain unimplemented; capability=None/install off.
+[Current source, tests and live fixture constraint](plans/worker-self-update/bridge-ready-2026-11-06.md).
+
+**2026-11-06/.205: bridge parent preflight + retained fresh SQL coordinator in progress.**
+Exact old owner/epoch and selected Confirmed Active/worker config are checked
+before backup/migration. New opaque fresh coordinator retains original pins/nonce,
+SQL failure/lease and only a positively acknowledged new COMMIT.3 portable tests
+passed; full local1186/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
+passed. Native clientac07875f passed58 negatives/3 files twice with synthetic
+authorization server; genuine SDK25 graph/refusal9aab7d64 passed on Windows.
+Full Windows ffdf9391/run20261106-201651-a975defb PASSED464/34/4/2 on frozen2a08d73,
+19 files twice/8 coverage mutation refusals; normal source48/gen47d2d8e3 idle0 unchanged.
+Real Main33 SDK25 cold export has owner6
+versus retained parent5: required refusal, never rewritten as a positive fixture.
+Full historical validation passed on Windows: both old parents refused before
+backup/migration/epoch change, same lease retained. Positive live admission pending. No provider/
+Ready/Handoff/control/mixed-SDK completion; capability=None/install off.
+[Implementation, evidence and next](plans/worker-self-update/bridge-parent-preflight-2026-11-06.md).
+
+**2026-11-06/.205: authorization + WAL foundation verified in SDK25 and SDK26.**
+Corrected SDK25 full67a6c22f (clean17c51e8) passed451/34/4/2; SDK26 fulle4896ab0
+(clean2a134c7) passed461/34/4/2, desktop/clean artifacts,19 files twice/8 selector
+mutation refusals. Actual opaque SDK26 client79a6dca9 passed48 negatives/3 files
+twice; original authorization server/role/Start in that fixture remain synthetic.
+Both full local checks/contracts/UI and Linux/MSVC Clippy passed. Failed05cf407e
+is retained as failed, never replayed. Normal worker source48/gen47d2d8e3 unchanged,
+controller.205 connected/idle0; no windows to close. Future capability=None/install off.
+New parent preflight/opaque SQL coordinator is separate work in progress; these
+completed checks do not cover it. [Evidence/scope](plans/worker-self-update/original-worker-authorization-2026-11-06.md).
+
+**2026-11-06/.205: SDK25 forward client/creation integrated into SDK26; component/native checks PASSED.**
+Current main source remains genuine worker19/updater26. SDK25 branch/source60ddea5
+is retained in `/home/user1/winbridge-sdk25-205` for old-generation compatibility.
+KeeperCreation1 observes the original retained Actor child/actual IPC peer before
+updater SQL; opaque fresh-side object keeps process/file/input pins and original20s.
+Same-parent unrecorded child is refused. No admission/Handoff grant from DTOs.
+SDK25 full local1168/17 ignored/138 groups/contracts/UI/Clippy passed. Native origin
+7f711a69/run20261106-153158-16377084 succeeded0:30 negative audits/3 files twice,
+all owned exits/Jobs confirmed; installed source48/gen47d2d8e3 unchanged. SDK25
+full Windows9dfa39ef PASSED448/33/4/2 (28 ignored),19 files twice/4 selector
+negatives, report7966c1aa…; normal source48/gen47d2d8e3 idle0 unchanged. Source26
+full local1178/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy
+passed. Source26 native origin9a8b6247 PASSED30 negative audits/3 files twice
+on clean799c95a; full Windowsbb11c98a PASSED458/33/4/2 (29 ignored),
+19 files twice/4 selector negatives, desktop/4 query identities, reportebe9cf47… .
+Normal worker/controller.205 connected/idle0/errors=null unchanged; no windows.
+Terminal source-bound context
+`.winbridge/updater-dev/20261106-155003-522b6285/accepted-run-info.json`; SQL migration/admission profile and
+actual retained SDK25 refusal guard are preserved alongside new creation profile.
+[Origin scope/evidence](plans/worker-self-update/keeper-creation-2026-11-06.md).
+Next: current original-worker authorization and exact old parent/owner preflight
+before any migration, then fresh SDK26 CLI/Ready/Handoff/control/abort/mixed SDK.
+Future bridge capability=None/public install off. Older statuses below are history.
+
+2026-11-06/.205: SDK25 forward preparation/consuming client69b51fa (separate branch,
+not merged) full local1164/17 ignored/138 groups/contracts/UI passed. Eight real
+file/model tests; original session/capture retained, no updater SQL in new client.
+Windows full1513b8cd/run20261106-115225-829b1208 PASSED444/33/4/2,24 ignored,
+8 new units/19 files twice/4 selector negatives; four clean artifacts/desktop,
+0-rebuilt warm builds, installed runtime unchanged.
+Fresh origin attestation/current worker authorization before SQL, SDK26 CLI,
+Ready/Handoff/live control and actual mixed-SDK workflow remain open; future
+capabilityNone/public install off. [Current handoff](handoff.md).
+
+2026-11-06/.205: [original session Main33 PASSED](analysis/updater-main33-original-session-205-2026-11-06.md):
+both actual SDK25 workflows, excluded SQLite reader/session capture,102+10 negatives,
+15 session mutations/143 files twice, original cleanup/archive10. Installed unchanged.
+[Fresh admission source19/26](plans/worker-self-update/fresh-admission-2026-11-06.md)
+adds genuine25→26 backup/migration/owner acquisition under one OS-lock and atomic
+Requested root/session. Full local1160/18 ignored/138 groups/contracts/UI and
+Linux/MSVC Clippy passed; actual dev SDK25 readonly refusal passed separately.
+Native Windows SQL gatea5f1dc69 PASSED:7 migration/DB-pin+3 atomic+1 actual clean
+SDK25 refusal,26 negative audits/4 files twice; installed unchanged.
+SDK25 side branch32340b2 adds keeper bridge1 and shared legacy1/2 slot (not merged):
+launch12/updater-dev430+32+4+2 and Linux/MSVC Clippy/strict TS passed. Trusted worker
+preparation/consuming client and actual new keeper execution remain next.
+Fresh CLI/keeper Start/Ready/Handoff/
+control interlock, genuine mixed-SDK workflow, U2–U4 and public install remain open.
+
+2026-11-05/.205: [bootstrap support query](plans/worker-self-update/bootstrap-support-2026-11-05.md)
+consumed before FreshUpdater admission, marker-negative no execution and exact
+same-schema guard. Full1146/17 ignored/138 groups/contracts/UI/Linux+MSVC Clippy
+passed. Actual Windows query03d6bd54:4+2 tests/23 negative audits/4 files twice;
+BootstrapFiles fedc2096:1 native file-sharing test/24 negatives/4 files twice.
+Daily checks include CLI2; exact-selector reader6 tests and150 tests/31 reader
+suites passed. Same-schema workflow with query and future migration/Ready/control
+bridge remain open; future contract=null/public install off.
+
+2026-11-05/.205: [live keeper discovery](plans/worker-self-update/keeper-discovery-2026-11-05.md)
+removes one Active-worker SQLite dependency. Native discovery28 negatives/3 files
+twice, then new-path full Main33 a5561570 PASSED:102+10 negatives/143 files twice,
+both A→B→C cycles/keepers/history/queue/sentinel/original cleanup/archive10.
+[Proof/limits](analysis/updater-main33-discovery-205-2026-11-05.md). Mixed-version
+bridge and remaining U2/U3/U4 still required; installed runtime unchanged.
+
 2026-11-05/.205: **Main33 closed**. Saved native task59cc0fca succeeded0;
 both update generations/Active/keepers/queue/history/sentinel passed. Corrected
 three independent-reader assumptions without changing native evidence or replaying

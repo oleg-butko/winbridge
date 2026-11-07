@@ -136,6 +136,14 @@ fn open(path: &Path) -> Result<File> {
     o.open(path).map_err(error)
 }
 pub(crate) fn pin(path: &Path) -> Result<Pinned> {
+    pin_limited(path, MAX_IMAGE_BYTES)
+}
+/// Small config/bootstrap files must be bounded during the original pinned
+/// read too, not merely checked after hashing an image-sized allocation.
+pub(crate) fn pin_limited(path: &Path, limit: u64) -> Result<Pinned> {
+    if limit == 0 || limit > MAX_IMAGE_BYTES {
+        return Err("Invalid artifact pin limit".into());
+    }
     if !path.is_absolute() {
         return Err("Artifact image needs an absolute local path".into());
     }
@@ -145,7 +153,7 @@ pub(crate) fn pin(path: &Path) -> Result<Pinned> {
     let path = path.canonicalize().map_err(error)?;
     let mut file = open(&path)?;
     let meta = file.metadata().map_err(error)?;
-    if !meta.is_file() || meta.len() == 0 || meta.len() > MAX_IMAGE_BYTES {
+    if !meta.is_file() || meta.len() == 0 || meta.len() > limit {
         return Err("Artifact image is empty, oversized or not a regular file".into());
     }
     let identity = winbridge_platform::file_identity(&file).map_err(error)?;
@@ -160,13 +168,14 @@ pub(crate) fn pin(path: &Path) -> Result<Pinned> {
     let mut supported = false;
     let marker = memchr::memmem::Finder::new(ARTIFACT_QUERY_MARKER);
     loop {
-        let n = file.read(&mut buffer).map_err(error)?;
+        let read_limit = (limit - total + 1).min(buffer.len() as u64) as usize;
+        let n = file.read(&mut buffer[..read_limit]).map_err(error)?;
         if n == 0 {
             break;
         }
         total += n as u64;
         work.bytes += n as u64;
-        if total > MAX_IMAGE_BYTES {
+        if total > limit {
             return Err("Artifact grew beyond the byte limit".into());
         }
         digest.update(&buffer[..n]);

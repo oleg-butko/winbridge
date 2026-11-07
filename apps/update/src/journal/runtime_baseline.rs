@@ -267,7 +267,7 @@ impl UpdateJournal {
         s: &SupervisorRecord,
     ) -> Result<RuntimeBaselineSnapshot> {
         self.check_directory(a)?;
-        check_authority(&self.connection, a)?;
+        bridge_action::check_baseline_authority(&self.connection, a, &s.spec.update_id)?;
         let id = &s.spec.update_id;
         let saved = self.runtime_baseline(id)?;
         if saved.intent.is_some() {
@@ -324,7 +324,7 @@ impl UpdateJournal {
         receipt: &RuntimeBaselineReceipt,
     ) -> Result<RuntimeBaselineSnapshot> {
         self.check_directory(a)?;
-        check_authority(&self.connection, a)?;
+        bridge_action::check_baseline_authority(&self.connection, a, &s.spec.update_id)?;
         let id = &s.spec.update_id;
         let view = read(&self.connection, id)?;
         if let Some(previous) = &view.receipt {
@@ -376,4 +376,4 @@ impl UpdateJournal {
 
 #[cfg(test)]
 #[path = "runtime_baseline_tests.rs"]
-mod tests;
+pub(in crate::journal) mod tests;

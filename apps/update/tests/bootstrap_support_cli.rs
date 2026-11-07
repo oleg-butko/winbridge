@@ -1,0 +1,103 @@
+//! Actual stateless CLI: no installed config, DB, build or bootstrap effects.
+use std::process::{Command, Stdio};
+
+#[test]
+fn bridge_internal_cli_refuses_untrusted_arguments_without_config_sql_or_token_disclosure() {
+    let dir = tempfile::tempdir().unwrap();
+    let missing = dir.path().join("missing-config.json");
+    let session = "00000000-0000-4000-8000-000000000001";
+    let launch = "00000000-0000-4000-8000-000000000002";
+    let secret = "a".repeat(64);
+    for args in [
+        vec!["bridge-internal", "../escape", launch, &secret],
+        vec!["bridge-internal", session, session, &secret],
+        vec!["bridge-internal", session, launch, "UNTRUSTED-RAW-TOKEN"],
+        vec!["bridge-internal", session, launch, &secret, "extra"],
+        vec!["bridge-internal", session, launch, &secret],
+    ] {
+        let output = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+            .current_dir(dir.path())
+            .arg("--config")
+            .arg(&missing)
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!output.status.success());
+        assert!(output.stdout.is_empty());
+        let error = String::from_utf8(output.stderr).unwrap();
+        assert!(!error.contains(&secret) && !error.contains("UNTRUSTED-RAW-TOKEN"));
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    }
+}
+
+#[test]
+fn actual_bootstrap_query_never_loads_config_or_creates_state() {
+    let dir = tempfile::tempdir().unwrap();
+    // Cargo can hard-link its top-level binary to deps. Trusted image pins
+    // correctly refuse that layout; use an independent owned fixture copy.
+    let images = tempfile::tempdir().unwrap();
+    let executable = images.path().join("winbridge-update.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_winbridge-update"), &executable).unwrap();
+    let child = Command::new(&executable)
+        .current_dir(dir.path())
+        .arg("--bootstrap-support")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let out = child.wait_with_output().unwrap();
+    assert!(
+        out.status.success(),
+        "{}",
+        String::from_utf8_lossy(&out.stderr)
+    );
+    assert!(out.stderr.is_empty());
+    let report: winbridge_protocol::update::UpdaterBootstrapSupport =
+        serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report.process.process_id, pid);
+    assert_eq!(report.future_schema_bridge_contract, None);
+    assert_eq!(
+        report.updater_journal_schema,
+        winbridge_update::journal::UPDATE_SCHEMA_VERSION
+    );
+    // Exercise the complete inspector too: marker scan, independent descriptor
+    // query, actual probe process binding and owned process-tree cleanup.
+    let image = winbridge_update::artifact::inspect_image(&executable).unwrap();
+    let inspected = winbridge_update::bootstrap_support::inspect(&image, &report.descriptor)
+        .unwrap()
+        .expect("Actual query marker must survive compilation");
+    assert_eq!(inspected.image, image);
+    assert_eq!(inspected.support.descriptor, report.descriptor);
+    assert_eq!(inspected.support.future_schema_bridge_contract, None);
+    assert!(inspected.read_only && inspected.cleanup_verified);
+    assert!(!inspected.journal_bound);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(images.path()).unwrap().count(), 1);
+    eprintln!(
+        "WinBridge bootstrap support trace {}",
+        serde_json::json!({
+            "schemaVersion":1,"createdQueryPid":pid,"queryExitCode":out.status.code(),
+            "query":report,"inspection":inspected,"cwdEntries":0,"imageEntries":1
+        })
+    );
+}
+
+#[test]
+fn extra_query_arguments_fail_before_config_or_any_file_effect() {
+    let dir = tempfile::tempdir().unwrap();
+    let config = dir.path().join("missing-config.json");
+    let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+        .current_dir(dir.path())
+        .arg("--bootstrap-support")
+        .arg("--config")
+        .arg(config)
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("Unsupported bootstrap query arguments"));
+    assert!(!error.contains("missing-config"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

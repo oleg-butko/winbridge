@@ -20,14 +20,15 @@ def load(name,file):
     module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
 
 
-def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_launch=False, keeper_exit=False, bootstrap_sql=False, startup_guards=False):
-    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards)
+def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_launch=False, keeper_exit=False, bootstrap_sql=False, startup_guards=False,keeper_discovery=False,bootstrap_support=False,session_configs=False,fresh_admission=False,keeper_creation=False,worker_authorization=False,bridge_entry=False,bridge_abort=False):
+    profile=load('lifetime_profiles','update-lifetime-native-profiles.py').select(bootstrap=bootstrap,keeper_probe=keeper_probe,bootstrap_files=bootstrap_files,keeper_launch=keeper_launch,keeper_exit=keeper_exit,bootstrap_sql=bootstrap_sql,startup_guards=startup_guards,keeper_discovery=keeper_discovery,bootstrap_support=bootstrap_support,session_configs=session_configs,fresh_admission=fresh_admission,keeper_creation=keeper_creation,worker_authorization=worker_authorization,bridge_entry=bridge_entry,bridge_abort=bridge_abort)
     parser=argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--source-archive',required=True,type=Path)
     cache_args=parser.add_mutually_exclusive_group()
     cache_args.add_argument('--cache-run')
     cache_args.add_argument('--cache-root')
     parser.add_argument('--controller-config',required=True,type=Path)
+    if fresh_admission:parser.add_argument('--sdk25-reference',required=True,type=Path)
     args=parser.parse_args()
     namespace=profile['namespace']
     checks=load('lifetime_checks','update-lifetime-spike-proof.py')
@@ -35,6 +36,10 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     health=load('lifetime_source','validate-update-health-actor-native.py')
     common=load('lifetime_submit','run-update-service-main-native.py')
     pin=health.archive_pin(args.source_archive, require_built_ui=False)
+    reference=None
+    if fresh_admission:
+        reference=json.loads(args.sdk25_reference.read_text())
+        load('fresh_reader',profile['reader']).reference(reference)
     if args.cache_run:
         checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}',args.cache_run),'Explicit retained cache run required')
     if args.cache_root:
@@ -58,6 +63,7 @@ def main(bootstrap=False, keeper_probe=False, bootstrap_files=False, keeper_laun
     ps=native.ps_string
     profile_args=(' '+profile['switch']) if profile['switch'] else ''
     if bootstrap_files:profile_args+=' -SourceArchiveName '+ps(pin['archiveName'])
+    if fresh_admission:profile_args+=' -Sdk25Updater '+ps(reference['path'])+' -Sdk25Sha256 '+ps(reference['sha256'])
     script=f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))}
 if(Test-Path -LiteralPath $work){{throw 'Existing lifetime fixture preserved'}}
@@ -78,7 +84,7 @@ exit $LASTEXITCODE
     common.write_new(local/'request.json',request);common.write_new(local/'info-before.json',before)
     common.write_new(local/'run-info.json',dict(run=run,source=pin,reportDirectory=str(report/'result'),
         windowsBase=str(work/'cases'),debianFreeBytesBefore=free,
-        requestSha256=hashlib.sha256((local/'request.json').read_bytes()).hexdigest(),**({profile['meta']:True} if profile['meta'] else {})))
+        requestSha256=hashlib.sha256((local/'request.json').read_bytes()).hexdigest(),**({profile['meta']:True} if profile['meta'] else {}),**({'sdk25Reference':reference} if fresh_admission else {})))
     # The same saved context/key is the only continuation source on unknown ACK.
     reply=common.submit_fenced(native,ep,request);common.write_new(local/'acceptance.json',reply)
     checks.need(reply.get('requestContractVersion')==2 and reply.get('context')==context

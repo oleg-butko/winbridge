@@ -381,3 +381,8 @@ impl Worker {
         Ok(lease)
     }
 }
+
+#[cfg(any(windows, test))]
+mod bridge_abort;
+#[cfg(windows)]
+pub(crate) use bridge_abort::BridgeAbortWorkerAttempt;

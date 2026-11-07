@@ -1,5 +1,105 @@
 # Архитектура WinBridge
 
+
+2026-11-07/.205: abort cleanup has an opt-in original-peer challenge and opaque
+original-worker session/view. Worker release reads OWN journal only and restores
+its original Active guard atomically, with one retained issue/receipt/publication
+through unknown returns. No-SQL carries no current owner claim. WorkerConfirmed
+is not fresh SQL cleanup/final abort/lease retirement/keeper closing. Full local1237/schema26 and Linux/MSVC Clippy passed; new native/full Windows
+pending. Future=None/install off.
+[Scope and next](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
+
+2026-11-07/.205: original known admission + native peer abort approval reserves
+one BeginAbort-only callback and SAME physical lock. A shared abort gate fences
+ordinary and derived baseline callbacks. Unknown COMMIT observes only its same
+captured intent/root, never cold rows; no cleanup/release/finish grant. New full
+checks pending. SDK25 cleanup confirmation must use its original session/OWN
+worker journal, not the legacy release path that inspects updater SQL. No-SQL
+closure cannot invent a current owner from historical parent epochs.
+[Scope and next](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+2026-11-07/.205: separate abort intent IPC binds before authorization/SQL.
+The actual original peer and pinned input/token alone can latch an intent before
+ACK. It interrupts one retained authorization future without reissue; invalid
+frames preserve that same future. Connection selection never cancels frame reads.
+Pending fences new work and retains all resources, not cleanup/release/transfer.
+Full local/new native pending; future=None/install off. Admission observerfe07754
+full Windows497/34/4/3 passed.
+[Scope](plans/worker-self-update/bridge-abort-intent-2026-11-07.md).
+
+2026-11-07/.205: original admission stores an opaque live attempt before SQL,
+retaining the same physical owner handle/process and expected receipt before
+COMMIT. Unknown return only observes that issue in a read-only snapshot with
+no open prior transaction; no cold row grant, replay, lease release or epoch
+normalization. Full local1220/schema26/Linux+MSVC Clippy passed; new native/full
+Windows pending. Earlier entry2eacf6e full Windows492/34/4/3 passed. Abort and
+its live closing-owner witness remain open; future=None/install off.
+[Scope](plans/worker-self-update/bridge-admission-observation-2026-11-07.md).
+
+2026-11-07/.205: fixed bridge-internal entry runs on a dedicated8MiB owner
+thread. Actual creator/worker authorization precedes SQL; unknown admission
+retains the same object/pins/lease, never replays. Native retention2eacf6e passed
+50 evidence refusals with synthetic server/role/Start, not production/mixed/app
+abort proof. Full Windows pending. Abort must preserve a genuine live next-owner
+fence without rewriting historical selected parent epochs or reopening future
+SQLite in the old keeper. Future=None/install off.
+[Current scope](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
+2026-11-06/.205: fresh bridge retains one multiplexed request receiver over its
+already-bound Ready/Handoff/control listeners. Channel selection supplies only
+kernel peer routing; the same typed handlers enforce original admission/Handoff/
+owner/phase proofs. No transaction/Store mutex across IPC, no generic callback
+unlock, no dispatch from cached authorization. Full local1211 and Linux/MSVC
+Clippy passed; new native pending. Entry/provider/Start/abort and mixed-SDK open,
+future=None/install off. [Scope](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+
+2026-11-06/.205: baseline execution additionally retains its first capture error
+apart from the latest RPC reason. Same-attempt observation returns the frozen
+baseline_unconfirmed response while no receipt is known; it cannot retry reads
+or unlock callbacks. Late own receipt can confirm completion; error history is
+retained. New local full1208 passed; frozen native follow-up pending.
+
+2026-11-06/.205: development worker19/updater26 retains one original process,
+worker authorization, parent preflight, migration owner and immutable admission
+through Ready/Handoff. Baseline control uses a frozen old-client contract and the
+original held IPC peer; no future updater SQL in the genuine SDK25 client. Only
+an opaque native approval can mint baseline-specific callbacks over the SAME
+owner File/epoch; generic callbacks remain fenced even on derived authority.
+The baseline driver reads fixed installed-set files once and remembers its exact
+receipt before COMMIT. Unknown outcomes retain original custody and allow only
+same-attempt observation, never cold reconstruction or another capture.
+Local/Clippy, component native guard and full Windows9e712d2 passed (485/34/4/2,
+19 report files twice/8 coverage refusals). SDK25 client467b464 full Windows is running.
+Original Active/peer positive bridge execution is not established by synthetic
+fixture metadata. Fresh owner CLI/provider, other families, phase-pin retirement,
+abort and genuine mixed25→26 remain open. Future=None/install off.
+[Current source, evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+Older checkpoint statuses below are historical.
+
+2026-11-06/.205: SDK26 включает клиент из genuine SDK25 и отдельный readonly
+`KeeperCreation1`. Original keeper сопоставляет actual IPC peer с сохранённым
+`Actor.child`, bridge slot и ticket; другой ребёнок того же родителя отвергается.
+Fresh `OriginalKeeperCreation` удерживает exact process/file/input pins и исходный
+20s deadline без SQL. Это наблюдение: DTO и сам opaque object не дают admission
+или Handoff. До миграции ещё нужны actual current original-worker authorization
+и проверка exact parent/old owner под тем же OS lock; текущий общий migration API
+проверяет installation/scope/schema, но не заменяет будущую bridge preflight.
+SDK25 native origin7f711a69 passed30 negative audits/3 files twice; original Start
+history/role в этой fixture синтетические. Production bridge Start, fresh CLI,
+Ready/Handoff/control/abort и mixed-SDK workflow остаются открыты. Genuine SDK25
+сохранён отдельно. SDK26 full local1178 и native458/33/4/2 прошли;
+это component/origin proof, не mixed workflow. Future bridge=None/install off.
+[Контракт и границы доказательства](plans/worker-self-update/keeper-creation-2026-11-06.md).
+
+2026-11-06/.205: development updater SDK26 создаёт immutable bridge admission;
+fresh-only migration25→26/consistent backup/owner acquisition удерживают один
+original OS-lock. Requested root и session записываются атомарно; Existing data
+не дают live permission. Legacy lifecycle advance для pending bridge root запрещён.
+Native SQL7+3+1, actual clean SDK25 refusal и independent26 negative audits passed.
+Original-session SDK25 Main33 прошёл отдельно. Новый keeper Start на реальном
+SDK25, fresh CLI/flat Ready/Handoff/control interlock ещё разрабатываются;
+future bridge contract=None/public install off. [Граница и evidence](plans/worker-self-update/fresh-admission-2026-11-06.md).
+
 2026-10-30/.204: trusted `Worker::prepare_next_update_supervisor` соединяет original
 Active scope, pinned Registration/config/installation, updater owner и files с
 consuming bootstrap client. Borrowed I/O сохраняет original object/launch slot при

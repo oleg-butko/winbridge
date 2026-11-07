@@ -73,6 +73,119 @@ fn project_path(worker: &Worker, path: &Path) -> Result<()> {
     }
     Ok(())
 }
+
+/// Fixture only: make an updater SQLite reader physically fail while capturing
+/// and checking the real Active session. The connection changes no SQL rows;
+/// it is closed before legacy admission. This is not a future-schema workflow.
+fn original_session_probe(
+    worker: &Arc<Worker>,
+    request: &UpdateRequest,
+) -> Result<(crate::OriginalUpdaterSession, serde_json::Value)> {
+    let error = |e: rusqlite::Error| e.to_string();
+    worker.active_worker_bootstrap()?.require_request(request)?;
+    let runtime = worker
+        .runtime_guard
+        .try_lock()
+        .map_err(|_| "Session probe runtime guard busy")?
+        .clone()
+        .ok_or("Session probe runtime missing")?;
+    let directory = Path::new(&runtime.identity().image.path)
+        .parent()
+        .ok_or("Session probe runtime directory missing")?;
+    let database = directory.join("update-state/updates.sqlite");
+    winbridge_platform::require_safe_path(&database).map_err(|e| e.to_string())?;
+    let before = worker
+        .store()
+        .map_err(|e| e.to_string())?
+        .state_backup_authority()?;
+    let exclusive = rusqlite::Connection::open_with_flags(
+        &database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+    )
+    .map_err(error)?;
+    exclusive.busy_timeout(Duration::ZERO).map_err(error)?;
+    exclusive
+        .execute_batch("PRAGMA locking_mode=EXCLUSIVE; BEGIN EXCLUSIVE;")
+        .map_err(error)?;
+    let probe = rusqlite::Connection::open_with_flags(
+        &database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(error)?;
+    probe.busy_timeout(Duration::ZERO).map_err(error)?;
+    let refused: std::result::Result<i64, _> =
+        probe.query_row("SELECT count(*) FROM sqlite_master", [], |row| row.get(0));
+    let reader_code = match refused {
+        Err(rusqlite::Error::SqliteFailure(e, _))
+            if matches!(
+                e.code,
+                rusqlite::ErrorCode::DatabaseBusy | rusqlite::ErrorCode::DatabaseLocked
+            ) =>
+        {
+            e.extended_code & 0xff
+        }
+        other => {
+            return Err(format!(
+                "Session probe requires actual excluded SQLite reader: {other:?}"
+            ))
+        }
+    };
+    drop(probe);
+    let session = worker.original_updater_session(request)?;
+    session.require_current()?;
+    if worker.original_updater_session(request).is_ok() {
+        return Err("Original session slot admitted a second session".into());
+    }
+    let worker_config = worker
+        .config_path
+        .try_lock()
+        .map_err(|_| "Session probe worker config busy")?
+        .clone()
+        .ok_or("Session probe worker config missing")?;
+    for config in [
+        &directory.join("winbridge-update.local.json"),
+        &worker_config,
+    ] {
+        if fs::OpenOptions::new().write(true).open(config).is_ok() {
+            return Err("Original session failed to deny config writes".into());
+        }
+    }
+    if session.request() != request
+        || worker
+            .store()
+            .map_err(|e| e.to_string())?
+            .state_backup_authority()?
+            != before
+    {
+        return Err("Original session changed request/worker authority".into());
+    }
+    exclusive
+        .execute_batch("ROLLBACK; PRAGMA locking_mode=NORMAL;")
+        .map_err(error)?;
+    drop(exclusive);
+    let readable = rusqlite::Connection::open_with_flags(
+        &database,
+        rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+    )
+    .map_err(error)?;
+    readable
+        .query_row::<i64, _, _>("SELECT count(*) FROM sqlite_master", [], |r| r.get(0))
+        .map_err(error)?;
+    drop(readable);
+    let proof = serde_json::json!({
+        "schemaVersion":1,"kind":"original_updater_session_probe",
+        "worker":runtime.identity().process,"generation":worker.generation,
+        "context":worker.request_context()?,
+        "requestSha256":winbridge_update::sha256(&serde_json::to_vec(
+            &serde_json::to_value(request).map_err(|e| e.to_string())?
+        ).map_err(|e| e.to_string())?),
+        "excludedReaderSqliteCode":reader_code,"capturedUnderExclusiveLock":true,
+        "recheckedUnderExclusiveLock":true,"duplicateSessionRefused":true,
+        "configWritesDenied":true,"workerAuthorityUnchanged":true,"cleanupVerified":true,
+        "updaterAdmissionProved":false,"futureSchemaProved":false
+    });
+    Ok((session, proof))
+}
 impl BootstrapValidation {
     pub(super) async fn poll(&mut self, worker: &Arc<Worker>) {
         if self.report_written || worker.activation_read_only() {
@@ -169,13 +282,14 @@ impl BootstrapValidation {
             &image,
             &input.request.source,
         )?;
+        let (session, session_proof) = original_session_probe(worker, &input.request)?;
         self.mark(
             "fresh_updater",
             started,
-            serde_json::json!({"queried":true}),
+            serde_json::json!({"queried":true,"originalSession":session_proof}),
         )?;
         let started = Instant::now();
-        match worker.prepare_next_update_supervisor(&input.request, fresh) {
+        match worker.prepare_update_from_original_session(session, fresh) {
             Ok(crate::WorkerBootstrapPreparation::Prepared(original)) => {
                 self.original = Some(original)
             }

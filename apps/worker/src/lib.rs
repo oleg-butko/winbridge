@@ -36,7 +36,10 @@ mod update_control;
 pub use update_control::validation as update_validation;
 pub use update_control::WorkerSupervisorLaunch;
 #[cfg(windows)]
-pub use update_control::{WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation};
+pub use update_control::{
+    OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
+    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+};
 mod workflows;
 use fs2::FileExt;
 use std::{

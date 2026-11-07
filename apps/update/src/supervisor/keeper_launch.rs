@@ -1,5 +1,9 @@
 //! One original-child delegation attempt. This host never opens an updater DB.
 use super::*;
+pub(super) mod bridge;
+pub(crate) mod creation;
+#[cfg(any(windows, test))]
+pub(crate) use bridge::{ticket_sha as bridge_ticket_sha, validate as validate_bridge_ticket};
 fn uuid(s: &str) -> bool {
     uuid::Uuid::parse_str(s).is_ok_and(|v| v.to_string() == s)
 }
@@ -42,10 +46,10 @@ pub(crate) fn ticket_contract(t: &KeeperLaunchTicket) -> u16 {
     }
 }
 #[cfg(any(windows, test))]
-fn validate_request(q: &KeeperLaunchRequest, slot_contract: Option<u16>) -> Result<()> {
+fn validate_request(q: &KeeperLaunchRequest, slot_contract: Option<LaunchProtocol>) -> Result<()> {
     if ![LEGACY_KEEPER_LAUNCH_CONTRACT, KEEPER_LAUNCH_CONTRACT].contains(&q.keeper_launch_version)
         || !uuid(&q.request_id)
-        || slot_contract.is_some_and(|v| v != q.keeper_launch_version)
+        || slot_contract.is_some_and(|v| v != LaunchProtocol::Legacy(q.keeper_launch_version))
         || matches!(&q.command, KeeperLaunchCommand::Start { ticket }
             if ticket_contract(ticket) != q.keeper_launch_version)
     {
@@ -102,10 +106,16 @@ struct CreationFailure {
     may_have_created: bool,
 }
 #[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum LaunchProtocol {
+    Legacy(u16),
+    Bridge(u16),
+}
+#[cfg(any(windows, test))]
 #[derive(Default)]
 struct Machine {
     slot: Option<KeeperLaunchStatus>,
-    slot_contract: Option<u16>,
+    slot_contract: Option<LaunchProtocol>,
     successor_confirmed: bool,
 }
 #[cfg(any(windows, test))]
@@ -119,23 +129,49 @@ impl Machine {
     ) -> Result<KeeperLaunchStatus> {
         validate(t, b)?;
         let fingerprint = ticket_sha(t)?;
+        self.reserve(
+            &t.launch_id,
+            fingerprint,
+            LaunchProtocol::Legacy(ticket_contract(t)),
+            t.prepared_at_ms
+                ..winbridge_core::update::keeper_launch_deadline(
+                    t.prepared_at_ms,
+                    t.startup_deadline_at_ms,
+                )?,
+            at,
+            create,
+        )
+    }
+    /// One shared slot across all wire namespaces. Reserve before OS creation;
+    /// every known/unknown outcome remains the original protocol and ticket.
+    fn reserve(
+        &mut self,
+        launch_id: &str,
+        fingerprint: String,
+        contract: LaunchProtocol,
+        window: std::ops::Range<u64>,
+        at: u64,
+        create: impl FnOnce() -> std::result::Result<SupervisorProcess, CreationFailure>,
+    ) -> Result<KeeperLaunchStatus> {
         if let Some(s) = &self.slot {
-            if s.launch_id != t.launch_id || s.ticket_sha256 != fingerprint {
+            if self.slot_contract != Some(contract)
+                || s.launch_id != launch_id
+                || s.ticket_sha256 != fingerprint
+            {
                 return Err("Original keeper already has another launch attempt; no replay".into());
             }
             return Ok(s.clone());
         }
-        startup_remaining(t.prepared_at_ms, t.startup_deadline_at_ms, at)?;
-        self.slot_contract = Some(ticket_contract(t));
+        if !window.contains(&at) {
+            return Err("Original keeper launch startup budget expired".into());
+        }
+        self.slot_contract = Some(contract);
         self.slot = Some(KeeperLaunchStatus {
-            launch_id: t.launch_id.clone(),
+            launch_id: launch_id.into(),
             ticket_sha256: fingerprint,
             phase: KeeperLaunchPhase::Preparing,
             process: None,
-            expires_at_ms: winbridge_core::update::keeper_launch_deadline(
-                t.prepared_at_ms,
-                t.startup_deadline_at_ms,
-            )?,
+            expires_at_ms: window.end,
             reason: None,
         });
         // Reserve BEFORE any OS create. Every error remains this same attempt.
@@ -213,6 +249,7 @@ pub(super) struct Actor {
     machine: Machine,
     child: Option<InfrastructureChild>,
     excluded_job: Option<String>,
+    bridge_ticket: Option<Box<KeeperBridgeLaunchTicket>>,
 }
 #[cfg(windows)]
 impl Actor {
@@ -235,6 +272,7 @@ impl Actor {
             machine,
             child: Some(child),
             excluded_job: Some(t.excluded_job.clone()),
+            bridge_ticket: None,
         })
     }
     pub(super) fn successor_confirmed(&self) -> bool {

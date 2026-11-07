@@ -1,4 +1,45 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type WorkerBridgeAuthorizationRequest = { workerBridgeAuthorizationVersion: number, requestId: string, binding: SupervisorWorkerBinding, creation: KeeperCreationEvidence, tokenSha256: string, };
+export type WorkerBridgeAuthorizationEvidence = { worker: SupervisorWorkerBinding, creation: KeeperCreationEvidence, keeperOwnerId: string, keeperOwnerEpoch: number, originalJournalSchema: number, };
+export type WorkerBridgeAuthorizationResponse = { workerBridgeAuthorizationVersion: number, requestId: string | null, result: WorkerBridgeAuthorizationResult, };
+export type WorkerBridgeAuthorizationResult = { "kind": "authorized", evidence: WorkerBridgeAuthorizationEvidence, } | { "kind": "rejected", message: string, };
+export type KeeperCreationRequest = { keeperCreationVersion: number, requestId: string, binding: KeeperBinding, command: KeeperCreationCommand, };
+export type KeeperCreationResponse = { keeperCreationVersion: number, requestId: string | null, result: KeeperCreationResult, };
+export type KeeperCreationEvidence = { sessionId: string, launchId: string, ticketSha256: string, envelopeSha256: string, process: SupervisorProcess, expiresAtMs: number, image: KeeperLaunchFile, config: KeeperLaunchFile, excludedJob: string, predecessor: SupervisorProcess | null, };
+export type KeeperCreationCommand = { "action": "probe", } | { "action": "attest", sessionId: string, launchId: string, envelopeSha256: string, tokenSha256: string, };
+export type KeeperCreationResult = { "kind": "available", } | { "kind": "attested", evidence: KeeperCreationEvidence, } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeBootstrap = { contractVersion: number, sessionId: string, launchId: string, request: UpdateRequest, worker: SupervisorWorkerBinding, keeper: KeeperBinding, keeperOwnerId: string, keeperOwnerEpoch: number, predecessor: SupervisorProcess | null, originalJournalSchema: number, updaterJournalSchema: number, updaterDescriptor: ArtifactDescriptor, updaterBuildFlavor: UpdaterBuildFlavor, image: KeeperLaunchFile, updaterConfig: KeeperLaunchFile, workerConfig: KeeperLaunchFile, excludedJob: string, tokenSha256: string, preparedAtMs: number, startupDeadlineAtMs: number, };
+export type UpdaterBridgeReady = { bridgeReadyVersion: number, creation: KeeperCreationEvidence, worker: SupervisorWorkerBinding, request: UpdateRequest, originalOwnerId: string, originalOwnerEpoch: number, fromSchema: number, toSchema: number, ownerId: string, ownerEpoch: number, updateId: string, admittedAtMs: number, };
+export type UpdaterBridgeReadyRequest = { bridgeReadyVersion: number, requestId: string, sessionId: string, launchId: string, tokenSha256: string, };
+export type UpdaterBridgeReadyResponse = { bridgeReadyVersion: number, requestId: string | null, result: UpdaterBridgeReadyResult, };
+export type UpdaterBridgeReadyResult = { "kind": "ready", evidence: UpdaterBridgeReady, } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeHandoffBinding = { requestId: string, sessionId: string, launchId: string, readySha256: string, tokenSha256: string, keeper: KeeperLaunchStatus, };
+export type UpdaterBridgeHandoffRequest = { bridgeHandoffVersion: number, binding: UpdaterBridgeHandoffBinding, command: UpdaterBridgeHandoffCommand, };
+export type UpdaterBridgeHandoffReceipt = { binding: UpdaterBridgeHandoffBinding, ready: UpdaterBridgeReady, committedAtMs: number, };
+export type UpdaterBridgeHandoffResponse = { bridgeHandoffVersion: number, requestId: string | null, result: UpdaterBridgeHandoffResult, };
+export type UpdaterBridgeHandoffCommand = "commit" | "observe";
+export type UpdaterBridgeHandoffResult = { "kind": "committed", receipt: UpdaterBridgeHandoffReceipt, } | { "kind": "pending", } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeActionBinding = { actionId: string, handoffRequestId: string, sessionId: string, launchId: string, updateId: string, ownerId: string, ownerEpoch: number, rootRevision: number, family: UpdaterBridgeActionFamily, inputSha256: string, };
+export type UpdaterBridgeActionFamily = "runtime_baseline";
+export type UpdaterBridgeActionApproval = { action: UpdaterBridgeActionBinding, loadedWorker: LoadedWorkerIdentity, approvedAtMs: number, };
+export type UpdaterBridgeControlRequest = { bridgeControlVersion: number, handoff: UpdaterBridgeHandoffBinding, token: string, command: UpdaterBridgeControlCommand, };
+export type UpdaterBridgeControlCommand = { "kind": "propose", } | { "kind": "approve", action: UpdaterBridgeActionBinding, loadedWorker: LoadedWorkerIdentity, } | { "kind": "observe", action: UpdaterBridgeActionBinding, };
+export type UpdaterBridgeControlResponse = { bridgeControlVersion: number, handoffRequestId: string, result: UpdaterBridgeControlResult, };
+export type UpdaterBridgeControlResult = { "kind": "proposed", action: UpdaterBridgeActionBinding, } | { "kind": "approved", approval: UpdaterBridgeActionApproval, } | { "kind": "baseline_unconfirmed", approval: UpdaterBridgeActionApproval, message: string, } | { "kind": "baseline_captured", approval: UpdaterBridgeActionApproval, baseline: RuntimeBaselineView, } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeAbortBinding = { requestId: string, sessionId: string, launchId: string, envelopeSha256: string, };
+export type UpdaterBridgeAbortRequest = { bridgeAbortVersion: number, binding: UpdaterBridgeAbortBinding, token: string, command: UpdaterBridgeAbortCommand, };
+export type UpdaterBridgeAbortCommand = { "kind": "request", } | { "kind": "observe", } | { "kind": "prepare_cleanup", } | { "kind": "observe_cleanup", } | { "kind": "confirm_worker", confirmation: UpdaterBridgeAbortWorkerConfirmation, };
+export type UpdaterBridgeAbortResponse = { bridgeAbortVersion: number, requestId: string | null, result: UpdaterBridgeAbortResult, };
+export type UpdaterBridgeAbortResult = { "kind": "pending", binding: UpdaterBridgeAbortBinding, } | { "kind": "cleanup_prepared", challenge: UpdaterBridgeAbortCleanupChallenge, } | { "kind": "worker_confirmed", confirmation: UpdaterBridgeAbortWorkerConfirmation, } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeAbortCleanupChallenge = { challengeId: string, abort: UpdaterBridgeAbortBinding, updater: SupervisorProcess, subject: UpdaterBridgeAbortCleanupSubject, };
+export type UpdaterBridgeAbortCleanupSubject = { "kind": "no_sql_attempt", } | { "kind": "before_source", updateId: string, ownerId: string, ownerEpoch: number, updaterJournalSchema: number, intentSha256: string, };
+export type UpdaterBridgeAbortWorkerConfirmation = { challengeSha256: string, observationId: string, observedAtMs: number, lease: UpdaterBridgeAbortLeaseRelease | null, };
+export type UpdaterBridgeAbortLeaseRelease = { before: WorkerUpdateLease, command: WorkerUpdateCommand, releasedRevision: number, releasedAtMs: number, releasedReason: string, receiptSha256: string, };
+export type KeeperBridgeLaunchTicket = { sessionId: string, launchId: string, image: KeeperLaunchFile, config: KeeperLaunchFile, envelope: KeeperLaunchFile, stdoutIdentity: string, stderrIdentity: string, token: string, excludedJob: string, predecessor: SupervisorProcess | null, preparedAtMs: number, startupDeadlineAtMs: number, };
+export type KeeperBridgeLaunchRequest = { keeperBridgeLaunchVersion: number, requestId: string, binding: KeeperBinding, command: KeeperBridgeLaunchCommand, };
+export type KeeperBridgeLaunchCommand = { "action": "probe", } | { "action": "start", ticket: KeeperBridgeLaunchTicket, } | { "action": "observe", launchId: string, ticketSha256: string, } | { "action": "confirm_ready", launchId: string, ticketSha256: string, process: SupervisorProcess, };
+export type KeeperBridgeLaunchResponse = { keeperBridgeLaunchVersion: number, requestId: string | null, result: KeeperBridgeLaunchResult, };
+export type KeeperBridgeLaunchResult = { "kind": "available", predecessor: SupervisorProcess | null, } | { "kind": "status", status: KeeperLaunchStatus, } | { "kind": "rejected", message: string, };
 export type KeeperLaunchFile = { sha256: string, bytes: number, fileIdentity: string, };
 export type KeeperLaunchTicket = { updateId: string, launchId: string, image: KeeperLaunchFile, config: KeeperLaunchFile, stdoutIdentity: string, stderrIdentity: string, token: string, excludedJob: string, predecessor: SupervisorProcess | null, preparedAtMs: number, startupDeadlineAtMs?: number | null, };
 export type KeeperLaunchRequest = { keeperLaunchVersion: number, requestId: string, binding: KeeperBinding, command: KeeperLaunchCommand, };
@@ -8,6 +49,13 @@ export type KeeperLaunchResult = { "kind": "status", status: KeeperLaunchStatus,
 export type KeeperLaunchStatus = { launchId: string, ticketSha256: string, phase: KeeperLaunchPhase, process: SupervisorProcess | null, expiresAtMs: number, reason: string | null, };
 export type KeeperLaunchPhase = "preparing" | "created" | "ready_confirmed" | "failed" | "indeterminate" | "exited";
 export type KeeperProbeRequest = { keeperProbeVersion: number, requestId: string, binding: KeeperBinding, };
+export type KeeperDiscoveryRequest = { keeperDiscoveryVersion: number, requestId: string, binding: KeeperBinding, };
+export type KeeperDiscoveryResponse = { keeperDiscoveryVersion: number, requestId: string | null, result: KeeperProbeResult, };
+export type UpdaterBootstrapSupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess, buildFlavor: UpdaterBuildFlavor, updaterJournalSchema: number, keeperLaunchContract: number | null,
+/**
+ * Original same-SDK admission/Ready/Handoff; not a migration bridge.
+ */
+sameSchemaBootstrapContract: number | null, futureSchemaBridgeContract: number | null, };
 export type KeeperProbeResponse = { keeperProbeVersion: number, requestId: string | null, result: KeeperProbeResult, };
 export type KeeperProbeResult = { "kind": "observed", binding: KeeperBinding, observedAtMs: number, } | { "kind": "rejected", message: string, };
 export type KeeperControlRequest = { keeperControlVersion: number, updateId: string, launchId: string, requestId: string, expectedCoordinatorRevision: number, token: string, command: KeeperControlCommand, };

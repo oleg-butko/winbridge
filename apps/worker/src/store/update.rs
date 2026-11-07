@@ -147,6 +147,23 @@ impl Store {
         }
         Ok(())
     }
+    #[cfg(any(windows, test))]
+    pub(crate) fn original_abort_lease_snapshot(
+        &mut self,
+        id: Option<&str>,
+        remember: impl FnOnce(&Option<WorkerUpdateLease>),
+    ) -> Result<Option<WorkerUpdateLease>> {
+        self.guard_callback(None, None)?;
+        let tx = self.connection.transaction().map_err(sql)?;
+        Self::assert_authority(&tx, &self.authority)?;
+        let lease = match id {
+            Some(id) => optional(&tx, id)?,
+            None => active(&tx)?,
+        };
+        remember(&lease);
+        tx.commit().map_err(sql)?;
+        Ok(lease)
+    }
     pub fn worker_update_lease(&self, id: &str) -> Result<WorkerUpdateLease> {
         read(&self.connection, id)
     }
@@ -399,7 +416,16 @@ impl Store {
         &mut self,
         spec: &WorkerUpdateSpec,
         command: &WorkerUpdateCommand,
+        blockers: WorkerUpdateBlockers,
+    ) -> Result<WorkerUpdateLease> {
+        self.advance_worker_update_with_remember(spec, command, blockers, |_| {})
+    }
+    pub(crate) fn advance_worker_update_with_remember(
+        &mut self,
+        spec: &WorkerUpdateSpec,
+        command: &WorkerUpdateCommand,
         mut blockers: WorkerUpdateBlockers,
+        remember: impl FnOnce(&WorkerUpdateLease),
     ) -> Result<WorkerUpdateLease> {
         // A saved receipt is readonly, including after shutdown acceptance.
         // Only a genuinely new lease mutation is blocked by that acceptance.
@@ -482,6 +508,7 @@ impl Store {
         {
             return Err("Worker update transition/receipt readback failed".into());
         }
+        remember(&lease);
         tx.commit().map_err(sql)?;
         Ok(lease)
     }

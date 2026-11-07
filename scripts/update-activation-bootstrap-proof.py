@@ -5,6 +5,8 @@ import re
 from pathlib import Path
 s=importlib.util.spec_from_file_location('bootstrap_keeper_prefix',Path(__file__).with_name('update-activation-keeper-proof.py'))
 k=importlib.util.module_from_spec(s);s.loader.exec_module(k)
+s=importlib.util.spec_from_file_location('bootstrap_original_session',Path(__file__).with_name('update-original-session-proof.py'))
+original_session=importlib.util.module_from_spec(s);s.loader.exec_module(original_session)
 need,canonical=k.need,k.canonical
 audit_auxiliary=k.audit_auxiliary
 verify_worker_migration=k.verify_worker_migration
@@ -75,6 +77,8 @@ def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
     phases=r['phases'];names=['fresh_updater','prepare','admit','start','spawned','release_owner','ready_confirmed','handoff']
     need([p['name'] for p in phases]==names and all(type(p['elapsedMs']) is int and p['elapsedMs']>=0 for p in phases),'Bootstrap phases missing/repeated or timings invalid')
     values={p['name']:p['data'] for p in phases};sup=r['supervisor'];reservation=b['reservation'];intent=reservation['intent'];process=sup['process']
+    if 'originalSession' in values['fresh_updater']:
+        original_session.verify(values['fresh_updater']['originalSession'],r['worker'],r['generation'],r['context'],r['request'])
     build=intent['updaterBuild']
     need(set(build)=={'version','buildId','sourceCommit','sourceManifestSha256','sourceDirty'}
          and all(type(build[key]) is str and 0<len(build[key])<=128 for key in ('version','buildId'))

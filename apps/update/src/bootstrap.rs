@@ -6,6 +6,10 @@ use winbridge_platform::execution_domain::DomainIdentity;
 use winbridge_protocol::{update::*, BuildIdentity};
 
 type Result<T> = std::result::Result<T, String>;
+mod bridge_entry;
+pub use bridge_entry::run_internal as run_bridge_internal;
+mod configs;
+pub use configs::BootstrapConfigPins;
 const MAX: u64 = winbridge_core::update::MAX_UPDATE_COUNTER;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -254,11 +258,31 @@ pub(crate) mod tests;
 mod files;
 #[cfg(any(windows, test))]
 pub use files::{FreshUpdater, PreparedBootstrapFiles};
+#[cfg(any(windows, test))]
+mod bridge;
+#[cfg(windows)]
+pub use bridge::{attest_current_bridge_creation, OriginalKeeperCreation};
+#[cfg(any(windows, test))]
+pub use bridge::{
+    validate_bridge_abort_cleanup_challenge, validate_bridge_abort_worker_confirmation,
+    validate_bridge_action, validate_bridge_bootstrap, validate_bridge_handoff_binding,
+    validate_bridge_loaded_worker, validate_bridge_ready, validate_worker_bridge_authorization,
+    BridgeFileContext, ForwardUpdater, PreparedBridgeFiles,
+};
+#[cfg(windows)]
+pub use bridge::{
+    BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure, FreshBridgeAdmission,
+    OriginalBridgeAbortCleanupView, OriginalWorkerAuthorizationAttempt,
+};
 
 #[cfg(windows)]
 mod admission;
 #[cfg(windows)]
 pub use admission::{BootstrapPreparation, BootstrapPreparationFailure, PreparedBootstrap};
+#[cfg(windows)]
+pub(crate) use bridge::OriginalBridgeControlApproval;
+#[cfg(windows)]
+pub(crate) use bridge::{OriginalBridgeAbortApproval, OriginalBridgeAbortCleanupApproval};
 
 #[cfg(any(windows, test))]
 mod launch;

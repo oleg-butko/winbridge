@@ -5,7 +5,10 @@ use crate::{Result, Worker};
 mod bootstrap;
 mod shutdown;
 #[cfg(windows)]
-pub use bootstrap::{WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation};
+pub use bootstrap::{
+    OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
+    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+};
 #[cfg(feature = "update-validation")]
 pub mod validation;
 use std::{
@@ -882,6 +885,9 @@ fn shutdown_validation_delivery(reg: &Registration, command: &WorkerUpdateContro
         false
     }
 }
+
+#[cfg(any(windows, test))]
+pub(crate) use bootstrap::{OriginalBridgeAbortWorkerGrant, OriginalBridgeAbortWorkerScope};
 
 #[cfg(test)]
 mod tests {

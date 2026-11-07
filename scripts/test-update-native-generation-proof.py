@@ -47,6 +47,10 @@ class GenerationReader(unittest.TestCase):
         b['originalKeeperAliveAtHandoff'] = b.pop('originalKeeperAlive')
         for key in ('after', 'stopped', 'actualChildExited', 'secondUpdaterWorkflowProved'):
             del b[key]
+        # W1 remains from the loaded baseline; its fresh helper is from C.
+        b['reservation']['intent']['updaterBuild'].update(
+            sourceCommit=requested['sourceCommit'],
+            sourceManifestSha256=requested['manifestSha256'])
         b['request']['source'] = requested
         b['report']['request'] = copy.deepcopy(b['request'])
         b['reservation']['intent']['update']['request'] = copy.deepcopy(b['request'])
@@ -55,7 +59,9 @@ class GenerationReader(unittest.TestCase):
             return bootstrap.verify_creation(case, baseline, requested, value,
                 before_key='beforeEffects', keeper_alive_key='originalKeeperAliveAtHandoff')
         check(b)
-        faults = [('report/build/sourceCommit', requested['sourceCommit']),
+        faults = [('reservation/intent/updaterBuild/sourceCommit', baseline['sourceCommit']),
+                  ('reservation/intent/updaterBuild/sourceManifestSha256', baseline['manifestSha256']),
+                  ('report/build/sourceCommit', requested['sourceCommit']),
                   ('report/request/source', baseline), ('originalKeeperAliveAtHandoff', False),
                   ('beforeEffects/1/phase', 'committed'), ('beforeEffects/1/revision', False),
                   ('report/phases/6/data/updatedAtMs', b['report']['phases'][3]['data']['expiresAtMs']),

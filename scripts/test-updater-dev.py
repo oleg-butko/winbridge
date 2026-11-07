@@ -1,4 +1,5 @@
 """Check effective CLI selection and fail-closed full-scenario admission."""
+import copy
 import importlib.util
 import json
 from pathlib import Path
@@ -14,6 +15,24 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_actual_compiled_schema_guard_refuses_mixed_sdk_and_malformed_queries(self):
+        good = dict(schemaVersion=1, kind='winbridge_updater_bootstrap_support',
+                    queryContract=1, updaterJournalSchema=26, descriptor={'role':'updater'})
+        check.verify_compiled_schema(good, 26)
+        old = copy.deepcopy(good)
+        old['updaterJournalSchema'] = 25
+        check.verify_compiled_schema(old, 25)
+        with self.assertRaises(ValueError):
+            check.verify_compiled_schema(old, 26)
+        for field, value in [('updaterJournalSchema', True), ('updaterJournalSchema', '26'),
+                             ('updaterJournalSchema', None), ('updaterJournalSchema', 27),
+                             ('kind', 'foreign'), ('queryContract', 2), ('queryContract', True),
+                             ('schemaVersion', 2), ('schemaVersion', True), ('descriptor', {'role':'worker'})]:
+            bad = copy.deepcopy(good)
+            bad[field] = value
+            with self.subTest(field=field, value=value), self.assertRaises(ValueError):
+                check.verify_compiled_schema(bad, 26)
+
     def test_default_command_selects_only_worker_updater_and_helpers(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/check-updater.py'), '--dry-run'],
                                 check=True, capture_output=True, text=True)
@@ -28,7 +47,48 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-runtime-startup'})
+                         {'build','updater-unit-tests','worker-update-control','worker-runtime-startup','updater-bootstrap-support-cli'})
+
+    def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
+        for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
+            with self.subTest(mode=mode,platform=platform):
+                plan=check.plan(mode,platform)
+                query,=[row for row in plan['commands'] if row['name']=='updater-bootstrap-support-cli']
+                args=query['arguments']
+                self.assertEqual(query['executable'],'cargo')
+                self.assertEqual(args[:3],['test','-p','winbridge-update'])
+                self.assertEqual(args[5:],['--test','bootstrap_support_cli','--locked','--offline'])
+                self.assertNotIn('--ignored',args)
+                self.assertNotIn('--no-run',args)
+
+    def test_full_windows_runs_original_worker_abort_journal_and_guard_tests(self):
+        rows=[r for r in check.plan('full','windows')['commands'] if r['name']=='worker-original-abort']
+        self.assertEqual(len(rows),1)
+        self.assertIn('update::bridge_abort::tests',rows[0]['arguments'])
+        self.assertNotIn('--ignored',rows[0]['arguments'])
+        self.assertNotIn('--no-run',rows[0]['arguments'])
+        self.assertNotIn('worker-original-abort',[r['name'] for r in check.plan('updater-dev','windows')['commands']])
+
+    def test_report_rejects_missing_duplicate_failed_or_replaced_test_selection(self):
+        for mode in ('updater-dev','full'):
+            profile=json.loads(check.PROFILES.read_text())['modes'][mode]
+            commands=[]
+            for spec in profile['tests']:
+                args=spec['arguments']+['--message-format=json']
+                if '--no-run' not in args:args+=['--','--test-threads=1']
+                commands.append(dict(name=spec['name'],arguments=args,exitCode=0))
+            check.verify_test_selections(commands,profile)
+            for index in range(len(commands)):
+                for fault in ('missing','duplicate','ignored','filter','failed','bool-exit'):
+                    bad=copy.deepcopy(commands)
+                    if fault=='missing':bad.pop(index)
+                    elif fault=='duplicate':bad.append(copy.deepcopy(bad[index]))
+                    elif fault=='ignored':bad[index]['arguments'].append('--ignored')
+                    elif fault=='filter':bad[index]['arguments'].append('nonexistent_test')
+                    elif fault=='failed':bad[index]['exitCode']=1
+                    else:bad[index]['exitCode']=False
+                    with self.subTest(mode=mode,index=index,fault=fault),self.assertRaises(ValueError):
+                        check.verify_test_selections(bad,profile)
 
     def test_full_is_explicit_and_adds_whole_workspace_and_ui(self):
         plan = check.plan('full','local')

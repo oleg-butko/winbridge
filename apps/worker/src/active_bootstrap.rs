@@ -8,6 +8,31 @@ struct ActiveModeWitness {
     authority: store::JournalAuthority,
 }
 impl ActiveModeWitness {
+    fn request_pin(&self) -> Result<UpdateInstallationPin> {
+        let c = &self.active.receipt.compatibility;
+        Ok(UpdateInstallationPin {
+            installation_id: self.active.installation.0.clone(),
+            scope_sha256: self.active.installation.1.clone(),
+            worker_build_id: c.identity.descriptor.build.build_id.clone(),
+            worker_config_sha256: c.worker_config_sha256.clone(),
+            baseline_manifest_sha256: c
+                .identity
+                .descriptor
+                .build
+                .source_manifest_sha256
+                .clone()
+                .ok_or("Original Active worker has no clean source manifest pin")?,
+        })
+    }
+    fn require_request(&self, request: &UpdateRequest) -> Result<()> {
+        winbridge_core::update::validate_update_request(request)?;
+        if request.expected != self.request_pin()? {
+            return Err(
+                "Update request differs from the original Active installation/config/source".into(),
+            );
+        }
+        Ok(())
+    }
     fn capture(worker: &Worker) -> Result<Self> {
         let scope = worker
             .local_activation
@@ -125,6 +150,62 @@ impl Worker {
 }
 #[cfg(windows)]
 impl ActiveWorkerBootstrap {
+    /// Data from the same actual pinned loaded runtime. It cannot construct an
+    /// Active owner and never opens the updater journal, including future SQL.
+    pub(crate) fn original_loaded_identity(
+        &self,
+    ) -> Result<winbridge_protocol::LoadedWorkerIdentity> {
+        self.require_current()?;
+        let identity = self.runtime.identity().clone();
+        self.require_current()?;
+        Ok(identity)
+    }
+    /// Per-chunk staging fence only. Full process/image/content checks remain
+    /// mandatory before/after copying and before any capture/Start.
+    pub(crate) fn require_copy_guard(&self) -> Result<()> {
+        self.mode.require_current(&self.worker)?;
+        let runtime = self
+            .worker
+            .runtime_guard
+            .try_lock()
+            .map_err(|_| "Forward copy runtime guard busy/poisoned")?;
+        if !runtime
+            .as_ref()
+            .is_some_and(|r| Arc::ptr_eq(r, &self.runtime))
+        {
+            return Err("Forward copy lost original runtime owner".into());
+        }
+        let domain = self
+            .worker
+            .execution_domain
+            .try_lock()
+            .map_err(|_| "Forward copy domain busy/poisoned")?;
+        if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
+            return Err("Forward copy execution domain changed".into());
+        }
+        self.mode.require_current(&self.worker)
+    }
+    /// Immutable data from the sealed original lifetime, never updater SQL.
+    pub(crate) fn bridge_origin(
+        &self,
+    ) -> (
+        &winbridge_platform::execution_domain::DomainIdentity,
+        &str,
+        u64,
+    ) {
+        let b = &self.mode.active.resident.command.binding;
+        (&self.domain, &b.updater_owner_id, b.updater_epoch)
+    }
+    /// Bind a requested next source to the actual loaded generation. No updater
+    /// journal is read, and a caller's expected pin is never adopted as truth.
+    pub fn require_request(&self, request: &UpdateRequest) -> Result<()> {
+        self.require_current()?;
+        self.mode.require_request(request)?;
+        self.runtime.require_installation(
+            &self.mode.active.installation.0,
+            &self.mode.active.installation.1,
+        )
+    }
     /// Immutable correlation only. The caller separately checks this scope's
     /// liveness and the current registration/configuration at each checkpoint.
     pub(crate) fn require_worker_binding(
@@ -244,25 +325,29 @@ impl ActiveWorkerBootstrap {
         self.require_current()?;
         Ok(nomination)
     }
-    /// Resolve historical correlation from the fixed installed journal, then
-    /// ask the actual original keeper. Only the latter creates the bounded
-    /// capture; neither this scope nor a successful readonly SQL query does.
+    /// Ask original live custody using this worker's sealed Active receipt.
+    /// No updater SQLite schema is interpreted by this discovery exchange.
     pub async fn observe_keeper(&self) -> Result<winbridge_update::supervisor::KeeperProbeCapture> {
         self.require_current()?;
+        self.runtime.require_installation(
+            &self.mode.active.installation.0,
+            &self.mode.active.installation.1,
+        )?;
         let directory = Path::new(&self.runtime.identity().image.path)
             .parent()
             .ok_or("Bootstrap runtime directory missing")?
             .join("update-state");
         let original = &self.mode.active.resident.command.binding;
-        let selection = winbridge_update::journal::UpdateJournal::inspect_keeper_selection(
-            &directory,
-            &original.launch_id,
-        )
-        .map_err(|e| e.to_string())?
-        .ok_or("Original keeper selection not committed; observe without creating a coordinator")?;
-        let binding = self.nominate_keeper(&selection)?;
+        let binding = keeper_binding_from_receipt(
+            original.update_id.clone(),
+            original.launch_id.clone(),
+            original.keeper.clone(),
+            original.job_name.clone(),
+            &self.mode.active.receipt,
+            None,
+        );
         let capture =
-            winbridge_update::supervisor::observe_original_keeper(&directory, &binding).await?;
+            winbridge_update::supervisor::discover_original_keeper(&directory, &binding).await?;
         self.require_current()?;
         capture.require_current()?;
         Ok(capture)

@@ -25,7 +25,7 @@ fn clock() -> Result<u64> {
     }
     Ok(at as u64)
 }
-fn validate(q: &KeeperProbeRequest) -> Result<()> {
+pub(super) fn validate(q: &KeeperProbeRequest) -> Result<()> {
     let b = &q.binding;
     let process = |p: &SupervisorProcess| {
         p.process_id != 0
@@ -197,3 +197,6 @@ pub async fn observe_original_keeper(
 }
 #[cfg(test)]
 mod tests;
+
+pub(super) mod discovery;
+pub use discovery::discover_original_keeper;

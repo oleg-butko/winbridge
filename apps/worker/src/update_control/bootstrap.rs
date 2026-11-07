@@ -1,6 +1,8 @@
 //! Resident original bootstrap driver. Public entry is trusted Rust only: a
 //! verified managed-build result, never a command-supplied path or argv.
 use super::*;
+#[cfg(any(windows, test))]
+pub(in crate::update_control) mod authorization_correlation;
 
 /// The slot survives cancelled futures and retained errors, until the original
 /// attempt is explicitly retired. It must never be minted from a saved launch.
@@ -63,16 +65,33 @@ mod native {
         bootstrap::*,
         journal::{BootstrapReservation, UpdateAuthority},
     };
+    mod forward;
+    pub use forward::{WorkerUpdateBridge, WorkerUpdateBridgeFailure};
 
-    struct Context {
+    /// Original in-memory worker/Active/config/request custody. It grants no
+    /// updater owner, admission or Start; no saved rows can reconstruct it.
+    #[must_use = "Keep the original live session; saved metadata cannot reconstruct it"]
+    pub struct OriginalUpdaterSession {
         worker: Arc<Worker>,
         active: ActiveWorkerBootstrap,
+        configurations: BootstrapConfigPins,
+        request: UpdateRequest,
+        private_correlation: String,
+        // Drop pins before making the original launch slot available again.
         registration: RegistrationLease,
     }
-    impl Context {
-        fn require_current(&self) -> Result<()> {
+    impl OriginalUpdaterSession {
+        fn require_copy_guard(&self) -> Result<()> {
+            self.active.require_copy_guard()?;
+            self.registration.require_current(&self.worker)?;
+            self.configurations.require_current()
+        }
+        pub fn request(&self) -> &UpdateRequest {
+            &self.request
+        }
+        pub fn require_current(&self) -> Result<()> {
             let started = std::time::Instant::now();
-            let active = self.active.require_current();
+            let active = self.active.require_request(&self.request);
             let active_ms = started.elapsed().as_millis();
             let result = active.and_then(|()| {
                 let reg = &self.registration.guard.0;
@@ -82,7 +101,8 @@ mod native {
                     &reg.directory,
                     &reg.scope,
                 )?;
-                self.registration.require_current(&self.worker)
+                self.registration.require_current(&self.worker)?;
+                self.configurations.require_current()
             });
             // On-demand phase diagnostics, never an idle timer. Existing
             // updater bootstrap traces also account for process-wide hash I/O.
@@ -90,12 +110,57 @@ mod native {
                 "WinBridge worker bootstrap {}",
                 serde_json::json!({
                     "event":"worker_bootstrap_checkpoint", "generation":self.worker.generation,
+                    "sessionCorrelationSha256":winbridge_update::sha256(self.private_correlation.as_bytes()),
                     "outcome":if result.is_ok() {"ok"} else {"failed"},
                     "activeMs":active_ms,"bindingAndConfigMs":started.elapsed().as_millis().saturating_sub(active_ms),
                     "elapsedMs":started.elapsed().as_millis()
                 })
             );
             result
+        }
+    }
+    impl Worker {
+        /// Trusted Rust entry only. The original session survives future updater
+        /// schema changes without opening, inspecting or migrating its SQLite.
+        /// Legacy launch/control paths retain their existing SQL-bound checks.
+        pub fn original_updater_session(
+            self: &Arc<Self>,
+            request: &UpdateRequest,
+        ) -> Result<OriginalUpdaterSession> {
+            let active = self.active_worker_bootstrap()?;
+            active.require_request(request)?;
+            let registration = RegistrationLease::capture(self)?;
+            let reg = &registration.guard.0;
+            active.require_worker_binding(
+                &reg.binding,
+                &reg.config_path,
+                &reg.directory,
+                &reg.scope,
+            )?;
+            let worker_config = self
+                .config_path
+                .try_lock()
+                .map_err(|_| "Original session config path busy/poisoned")?
+                .clone()
+                .ok_or("Original session requires the loaded worker config")?;
+            winbridge_platform::require_safe_path(&worker_config).map_err(|e| e.to_string())?;
+            let worker_config = worker_config.canonicalize().map_err(|e| e.to_string())?;
+            let configurations = BootstrapConfigPins::acquire(
+                &reg.config_path,
+                &reg.config_sha256,
+                &worker_config,
+                &reg.binding.config_sha256,
+            )?;
+            let session = OriginalUpdaterSession {
+                worker: Arc::clone(self),
+                active,
+                registration,
+                configurations,
+                request: request.clone(),
+                private_correlation: uuid::Uuid::new_v4().to_string(),
+            };
+            session.require_current()?;
+            Ok(session)
         }
     }
     enum Stage {
@@ -123,7 +188,7 @@ mod native {
         stage: Stage,
         reason: Option<String>,
         // Release the launch slot only after the journal/owner/attempt fields.
-        context: Context,
+        context: OriginalUpdaterSession,
     }
     pub enum WorkerBootstrapPreparation {
         Prepared(Box<WorkerBootstrap>),
@@ -200,22 +265,33 @@ mod native {
             {
                 return Ok(data);
             }
-            let active = self
-                .active_worker_bootstrap()
+            let context = self
+                .original_updater_session(request)
                 .map_err(WorkerBootstrapFailure::early)?;
-            let registration =
-                RegistrationLease::capture(self).map_err(WorkerBootstrapFailure::early)?;
-            if !Arc::ptr_eq(&reg, &registration.guard.0) {
+            if !Arc::ptr_eq(&reg, &context.registration.guard.0) {
                 return Err(WorkerBootstrapFailure::early(
                     "Bootstrap registration changed during preparation".into(),
                 ));
             }
+            self.prepare_update_from_original_session(context, fresh)
+        }
+        /// Consume the same live worker session. This adapter still performs
+        /// legacy same-schema admission; future migration/Ready/control use a
+        /// separate bridge and must not call this adapter with a future schema.
+        pub fn prepare_update_from_original_session(
+            self: &Arc<Self>,
+            context: OriginalUpdaterSession,
+            fresh: FreshUpdater,
+        ) -> std::result::Result<WorkerBootstrapPreparation, Box<WorkerBootstrapFailure>> {
+            if !Arc::ptr_eq(self, &context.worker) {
+                return Err(WorkerBootstrapFailure::early(
+                    "Original updater session belongs to another worker".into(),
+                ));
+            }
+            let reg = Arc::clone(&context.registration.guard.0);
+            let request = context.request.clone();
             let mut original = Box::new(WorkerBootstrap {
-                context: Context {
-                    worker: Arc::clone(self),
-                    active,
-                    registration,
-                },
+                context,
                 journal: None,
                 owner: None,
                 request: request.clone(),
@@ -238,7 +314,7 @@ mod native {
                 );
                 // Duplicate-first lookup before the lock is advisory. Under
                 // the actual owner, recheck before accepting a fresh root.
-                if let Some(data) = existing(&reg.directory, request)? {
+                if let Some(data) = existing(&reg.directory, &request)? {
                     return Ok(Some(data));
                 }
                 original.context.require_current()?;
@@ -256,7 +332,7 @@ mod native {
                     };
                 original.update = Some(
                     journal
-                        .accept(owner, request, &observed)
+                        .accept(owner, &request, &observed)
                         .map_err(|e| e.to_string())?,
                 );
                 let domain = self
@@ -514,4 +590,47 @@ mod native {
     }
 }
 #[cfg(windows)]
-pub use native::{WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation};
+pub use native::{
+    OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
+    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+};
+
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalBridgeAbortWorkerGrant {
+    scope: OriginalBridgeAbortWorkerScope,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalBridgeAbortWorkerScope {
+    pub(crate) worker: Arc<Worker>,
+    pub(crate) challenge: UpdaterBridgeAbortCleanupChallenge,
+    pub(crate) expected: Option<WorkerUpdateSpec>,
+    pub(crate) previous: Option<WorkerUpdateSpec>,
+    pub(crate) authority: crate::store::JournalAuthority,
+    #[cfg(test)]
+    pub(crate) fixture_origin: bool,
+}
+#[cfg(any(windows, test))]
+impl OriginalBridgeAbortWorkerGrant {
+    #[cfg(test)]
+    pub(crate) fn fixture(scope: OriginalBridgeAbortWorkerScope) -> Self {
+        Self { scope }
+    }
+    pub(crate) fn into_scope(self) -> OriginalBridgeAbortWorkerScope {
+        self.scope
+    }
+}
+#[cfg(any(windows, test))]
+impl OriginalBridgeAbortWorkerScope {
+    pub(crate) fn require_origin(&self, state: &crate::store::Store) -> Result<()> {
+        #[cfg(test)]
+        if self.fixture_origin {
+            return Ok(());
+        }
+        if self.worker.finalized_startup_guard_spec(state)? != self.previous
+            || self.previous.is_none()
+        {
+            return Err("Original sealed Active startup guard changed; preserve cleanup".into());
+        }
+        Ok(())
+    }
+}

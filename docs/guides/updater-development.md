@@ -27,14 +27,32 @@ python3 scripts/check-updater.py --dry-run
 - unit-тесты updater;
 - worker unit-тесты `update_control::tests`;
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
-  неверных runtime/guard данных).
+  неверных runtime/guard данных);
+- actual CLI/inspector `bootstrap_support_cli`: readonly query до config loading,
+  marker/process/image binding и отказ лишним аргументам без state effects.
 
 Результаты, команды, exit codes и время сохраняются в новом каталоге
 `.winbridge/updater-dev/…`. Ноль выбранных тестов считается ошибкой.
+Независимый reader Windows-отчёта сверяет точные Cargo selectors каждой группы,
+их однократное присутствие и integer exit0; подмена на `--ignored`/другой фильтр
+не подтверждает выбранный профиль.
+
 Полный набор updater остаётся: этот режим убирает лишние компоненты, но не обещает
 мгновенного исполнения SQL/filesystem/process тестов. Дополнительные проверки
 выбирать по изменяемой функции: например, custody/keeper/Job требуют соответствующего
 нативного lifetime-сценария, даже если обычный updater-dev прошёл.
+
+## Общий target и разные SDK
+
+При последовательной локальной работе из SDK25/SDK26 с общим target runner задаёт
+`WINBRIDGE_BUILD_WORKSPACE` текущим абсолютным корнем. Runtime build scripts
+учитывают этот путь и внешние каталоги исходников apps. После сборки runner
+проверяет фактическую schema из stateless `--bootstrap-support` до запуска тестов
+и сохраняет ответ в `compiled-updater-support.json`. Build identity сама по себе
+не подтверждает schema встроенного runtime. Для прямых Cargo команд также
+задавать `WINBRIDGE_BUILD_WORKSPACE` абсолютным путём текущего checkout.
+Не запускать Cargo SDK25 и SDK26 одновременно над одним target.
+[Воспроизведение проблемы и границы проверки](../plans/worker-self-update/runtime-shared-cache-2026-11-06.md).
 
 ## Проверка на Windows
 

@@ -28,6 +28,10 @@ pub(crate) enum ServiceLifetime {
 pub(crate) struct ActiveLifetime {
     resident: Arc<ResidentLifetime>,
     receipt: WorkerFinalizationReceipt,
+    // Sealed alongside Active; bootstrap must not recover this installation
+    // binding by interpreting a possibly newer updater journal.
+    #[cfg_attr(not(windows), allow(dead_code))]
+    installation: (String, String),
 }
 pub(crate) struct PendingLifetime {
     resident: Arc<ResidentLifetime>,

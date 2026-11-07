@@ -64,6 +64,8 @@ async fn bootstrap_registration_rejects_config_bytes_and_slot_replacement_withou
 #[cfg(windows)]
 #[test]
 fn resident_bootstrap_async_operations_are_send() {
+    fn original_session_is_send_sync<T: Send + Sync>() {}
+    original_session_is_send_sync::<crate::OriginalUpdaterSession>();
     fn check(original: &mut crate::WorkerBootstrap) {
         fn require_send(_: impl std::future::Future + Send) {}
         require_send(original.admit());
@@ -74,4 +76,9 @@ fn resident_bootstrap_async_operations_are_send() {
         require_send(original.observe_handoff());
     }
     let _: fn(&mut crate::WorkerBootstrap) = check;
+}
+
+#[test]
+fn lost_authorization_ack_keeps_original_nonce_peer_owner_and_input() {
+    crate::update_control::bootstrap::authorization_correlation::tests::check_correlation_reservation();
 }

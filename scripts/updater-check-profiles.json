@@ -62,6 +62,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-bootstrap-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "bootstrap_support_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -115,6 +129,20 @@
           ]
         },
         {
+          "name": "worker-original-abort",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update::bridge_abort::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-runtime-startup",
           "arguments": [
             "test",
@@ -138,6 +166,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "--no-run",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-bootstrap-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "bootstrap_support_cli",
             "--locked",
             "--offline"
           ]

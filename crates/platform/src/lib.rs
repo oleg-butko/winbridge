@@ -526,9 +526,7 @@ pub fn require_single_link(path: &std::path::Path) -> io::Result<()> {
     #[cfg(unix)]
     {
         use std::os::unix::fs::MetadataExt;
-        if std::fs::symlink_metadata(path)?.nlink() != 1 {
-            return Err(io::Error::other("Hard-linked regular file refused"));
-        }
+        require_single_link_count(std::fs::symlink_metadata(path)?.nlink())?;
     }
     Ok(())
 }
@@ -553,8 +551,21 @@ pub fn require_single_link_handle(file: &std::fs::File) -> io::Result<()> {
         use std::os::unix::fs::MetadataExt;
         file.metadata()?.nlink()
     };
-    if links != 1 {
-        return Err(io::Error::other("Hard-linked regular file refused"));
+    require_single_link_count(links)
+}
+
+fn require_single_link_count(links: u64) -> io::Result<()> {
+    match links {
+        // SQLite can unlink a WAL between opening the guard's attribute handle
+        // and querying it. This remains a refusal for the opened file; callers
+        // validating an optional path may then revalidate the whole path.
+        0 => Err(io::Error::new(
+            io::ErrorKind::NotFound,
+            "Regular file is unlinked (link count 0)",
+        )),
+        1 => Ok(()),
+        _ => Err(io::Error::other(format!(
+            "Hard-linked regular file refused (link count {links})"
+        ))),
     }
-    Ok(())
 }

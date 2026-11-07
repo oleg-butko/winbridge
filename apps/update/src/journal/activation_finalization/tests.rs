@@ -25,6 +25,7 @@ CREATE TABLE activation_lifetime_records(id TEXT PRIMARY KEY);").unwrap();
     migrate(&c).unwrap();
     super::super::keeper::migrate(&c).unwrap();
     super::super::bootstrap::migrate(&c).unwrap();
+    super::super::bridge_admission::migrate(&c).unwrap();
     c.execute(
         "INSERT INTO installation VALUES(1,?1,?2,?3,?4)",
         params![
@@ -41,7 +42,11 @@ CREATE TABLE activation_lifetime_records(id TEXT PRIMARY KEY);").unwrap();
     )
     .unwrap();
     let a = UpdateAuthority {
-        lock: owner_lock(directory.path()).unwrap(),
+        lock: Arc::new(owner_lock(directory.path()).unwrap()),
+        bridge_action: Arc::default(),
+        bridge_action_permit: None,
+        bridge_abort: Arc::default(),
+        bridge_abort_permit: None,
         directory: directory.path().canonicalize().unwrap(),
         installation_id: data.command.binding.installation_id.clone(),
         scope_sha256: data.command.binding.scope_sha256.clone(),
@@ -386,7 +391,7 @@ fn schema22_copy_migration_preserves_root_history_and_refuses_live_owner() {
     };
     let saved = old.accept(&authority, &request, &request.expected).unwrap();
     drop(authority);
-    old.connection.execute_batch("DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;DROP TABLE activation_finalization_history;DROP TABLE activation_finalization_records;DROP TABLE activation_finalization_intents;PRAGMA user_version=22;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    old.connection.execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;DROP TABLE activation_finalization_history;DROP TABLE activation_finalization_records;DROP TABLE activation_finalization_intents;PRAGMA user_version=22;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     let before = old.info().unwrap();
     let lock = owner_lock(directory.path()).unwrap();
     assert_eq!(

@@ -26,6 +26,7 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<SupervisorRecord> {
     let (json, spec, rev, active) =
         row.ok_or_else(|| fail(JournalErrorCode::NotFound, "Supervisor launch not found"))?;
     let r: SupervisorRecord = decode(&json)?;
+    let bridge = super::bridge_handoff::require_supervisor(c, &r)?;
     if r.schema_version != 1
         || encode(&r.spec)? != spec
         || counter(rev)? != r.revision
@@ -59,7 +60,8 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<SupervisorRecord> {
                 | SupervisorPhase::Active
                 | SupervisorPhase::Keeper
                 | SupervisorPhase::Stopped
-        ) && (r.owner_id.is_none() || r.owner_epoch != Some(r.spec.parent_epoch + 1)))
+        ) && (r.owner_id.is_none()
+            || (!bridge && r.owner_epoch != Some(r.spec.parent_epoch + 1))))
         || !valid_hash(&r.spec.token_sha256, &[64])
         || r.process.is_none()
             && matches!(
@@ -131,6 +133,12 @@ pub(super) fn prepare(
     spec: SupervisorSpec,
 ) -> Result<SupervisorRecord> {
     check_authority(c, a)?;
+    if super::bridge_admission::pending(c, &spec.update_id)? {
+        return Err(fail(
+            JournalErrorCode::InstallationBusy,
+            "Bridge root requires its original Handoff, no legacy supervisor preparation",
+        ));
+    }
     if spec.parent_epoch != a.epoch
         || spec.parent_owner_id != a.owner_id
         || record(c, &spec.update_id)?.phase != UpdatePhase::Requested

@@ -95,7 +95,7 @@ impl Fixture {
         // a reference to this same lock description until exec, so close alone
         // need not release it synchronously. This synthetic fixture launches no
         // supervisor; explicitly finish its handoff before the next owner.
-        fs2::FileExt::unlock(&owner.lock).unwrap();
+        fs2::FileExt::unlock(owner.lock.as_ref()).unwrap();
         drop(owner);
         let owner = journal.acquire_owner().unwrap();
         let s = journal
@@ -133,66 +133,77 @@ impl Fixture {
             .unwrap()
     }
     fn receipt(&self, i: &RuntimeBaselineIntent) -> RuntimeBaselineReceipt {
-        let runtime = self.root.path().join("runtime");
-        assert!(runtime.is_dir());
-        let mut artifacts = vec![];
-        for (name, role) in [
-            ("winbridge-worker.exe", ArtifactRole::Worker),
-            ("winbridge-fixture.exe", ArtifactRole::Fixture),
-            ("winbridge-desktop.exe", ArtifactRole::Desktop),
-            ("winbridge-update.exe", ArtifactRole::Updater),
-        ] {
-            let bytes = [winbridge_protocol::ARTIFACT_QUERY_MARKER, name.as_bytes()].concat();
-            fs::write(runtime.join(name), &bytes).unwrap();
-            let mut descriptor = crate::artifact_descriptor(role);
-            descriptor.build = i.worker.build.clone();
-            artifacts.push(InstalledArtifact {
-                name: name.into(),
-                bytes: bytes.len() as u64,
-                sha256: crate::sha256(&bytes),
-                descriptor,
-            });
-        }
-        let expected = &self.journal.get_readonly_expected(&i.update_id);
-        let manifest = InstalledSetManifest {
-            schema_version: 1,
-            kind: "winbridge_installed_set".into(),
-            set_id: Uuid::new_v4().to_string(),
-            installation_id: expected.installation_id.clone(),
-            scope_sha256: expected.scope_sha256.clone(),
-            artifacts,
-        };
-        fs::write(
-            runtime.join(MANIFEST_NAME),
-            serde_json::to_vec(&manifest).unwrap(),
+        fixture_receipt(
+            &self.root.path().join("runtime"),
+            &self.journal.get_readonly_expected(&i.update_id),
+            i,
         )
-        .unwrap();
-        let pin = crate::installed_set::pin_installed_set(
-            &runtime,
-            &manifest.installation_id,
-            &manifest.scope_sha256,
-        )
-        .unwrap();
-        let o = pin.observation().clone();
-        let loaded_worker = winbridge_protocol::LoadedWorkerIdentity {
-            schema_version: 1,
-            kind: "loaded_worker_identity".into(),
-            process: i.worker.process.clone(),
-            runtime_identity: o.runtime_identity.clone(),
-            set_id: manifest.set_id,
-            manifest_sha256: o.manifest_file.sha256.clone(),
-            descriptor: o.manifest.artifacts[0].descriptor.clone(),
-            image: o.images[0].clone(),
-        };
-        RuntimeBaselineReceipt {
-            schema_version: 1,
-            update_id: i.update_id.clone(),
-            intent_sha256: crate::runtime_baseline::digest(i).unwrap(),
-            parent_revision: i.parent_revision + 1,
-            observed_at_ms: now_ms().unwrap().max(i.admitted_at_ms),
-            installed: o,
-            loaded_worker,
-        }
+    }
+}
+// Shared file-backed evidence builder. These descriptors/causal origins are
+// synthetic; this never proves that a worker image was executed or approved.
+pub(in crate::journal) fn fixture_receipt(
+    runtime: &Path,
+    expected: &UpdateInstallationPin,
+    i: &RuntimeBaselineIntent,
+) -> RuntimeBaselineReceipt {
+    assert!(runtime.is_dir());
+    let mut artifacts = vec![];
+    for (name, role) in [
+        ("winbridge-worker.exe", ArtifactRole::Worker),
+        ("winbridge-fixture.exe", ArtifactRole::Fixture),
+        ("winbridge-desktop.exe", ArtifactRole::Desktop),
+        ("winbridge-update.exe", ArtifactRole::Updater),
+    ] {
+        let bytes = [winbridge_protocol::ARTIFACT_QUERY_MARKER, name.as_bytes()].concat();
+        fs::write(runtime.join(name), &bytes).unwrap();
+        let mut descriptor = crate::artifact_descriptor(role);
+        descriptor.build = i.worker.build.clone();
+        artifacts.push(InstalledArtifact {
+            name: name.into(),
+            bytes: bytes.len() as u64,
+            sha256: crate::sha256(&bytes),
+            descriptor,
+        });
+    }
+    let manifest = InstalledSetManifest {
+        schema_version: 1,
+        kind: "winbridge_installed_set".into(),
+        set_id: Uuid::new_v4().to_string(),
+        installation_id: expected.installation_id.clone(),
+        scope_sha256: expected.scope_sha256.clone(),
+        artifacts,
+    };
+    fs::write(
+        runtime.join(MANIFEST_NAME),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let pin = crate::installed_set::pin_installed_set(
+        runtime,
+        &manifest.installation_id,
+        &manifest.scope_sha256,
+    )
+    .unwrap();
+    let o = pin.observation().clone();
+    let loaded_worker = winbridge_protocol::LoadedWorkerIdentity {
+        schema_version: 1,
+        kind: "loaded_worker_identity".into(),
+        process: i.worker.process.clone(),
+        runtime_identity: o.runtime_identity.clone(),
+        set_id: manifest.set_id,
+        manifest_sha256: o.manifest_file.sha256.clone(),
+        descriptor: o.manifest.artifacts[0].descriptor.clone(),
+        image: o.images[0].clone(),
+    };
+    RuntimeBaselineReceipt {
+        schema_version: 1,
+        update_id: i.update_id.clone(),
+        intent_sha256: crate::runtime_baseline::digest(i).unwrap(),
+        parent_revision: i.parent_revision + 1,
+        observed_at_ms: now_ms().unwrap().max(i.admitted_at_ms),
+        installed: o,
+        loaded_worker,
     }
 }
 // Keep fixture reads on a consistent readonly snapshot through the same reader.
@@ -476,7 +487,7 @@ fn schema_seven_migration_preserves_old_history_without_inventing_baseline() {
     let mut f = Fixture::new();
     let id = f.supervisor.spec.update_id.clone();
     let before = f.journal.get(&id).unwrap();
-    f.journal.connection.execute_batch("DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines;DROP TABLE runtime_baseline_intents;PRAGMA user_version=7;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    f.journal.connection.execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines;DROP TABLE runtime_baseline_intents;PRAGMA user_version=7;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     let directory = f.journal.directory.clone();
     let old = UpdateJournal::inspect(&directory).unwrap();
     assert!(UpdateJournal::open(&directory, &old.scope_sha256).is_err());

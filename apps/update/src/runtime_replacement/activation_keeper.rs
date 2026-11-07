@@ -359,6 +359,15 @@ impl ActivationKeeperCustody {
         if pid != self.binding.worker.process_id || expected != &self.binding {
             return Err("Keeper probe requires its actual original Active child".into());
         }
+        self.require_bootstrap_binding(expected)
+    }
+    /// Scope/physical custody only. A creation-attestation caller separately
+    /// proves its actual peer PID against the original retained created child.
+    #[cfg(windows)]
+    pub(crate) fn require_bootstrap_binding(&self, expected: &KeeperBinding) -> Result<()> {
+        if expected != &self.binding {
+            return Err("Keeper original binding changed".into());
+        }
         self.require_physical()?;
         infrastructure::PinnedProcess::live(&self.binding.coordinator)
             .and_then(|p| p.require_outside_job(&self.binding.job_name))
@@ -370,6 +379,12 @@ impl ActivationKeeperCustody {
         expected: Option<&SupervisorProcess>,
     ) -> Result<()> {
         self.predecessor.require_exited(expected)
+    }
+    /// Data from the original retained handle only. This is not exit proof;
+    /// Start independently requires that same predecessor to have exited.
+    #[cfg(windows)]
+    pub(crate) fn bootstrap_predecessor(&self) -> Option<SupervisorProcess> {
+        self.predecessor.0.as_ref().map(|p| p.identity().clone())
     }
     #[cfg(windows)]
     pub(crate) fn bootstrap_binding(&self) -> &KeeperBinding {
