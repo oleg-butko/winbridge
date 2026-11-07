@@ -130,3 +130,37 @@ null before submission; ordinary worker/controller remain and no desktop/windows
 new network listeners are used. SDK25 selective port is prepared and its full
 local schema25/provenance checks are running sequentially in the shared target.
 No fresh SQL26/server/entry/coordinator implementation is ported there.
+
+
+## Reviewed constraints for the next fresh SQL finalization
+
+The old BeginAbort authority must remain intent-only after cleanup is authorized.
+Do not add a mutable cleanup grant to its shared Arc<BridgeAbortState>: that would
+silently elevate every retained intent capability. Use a separately scoped
+non-Clone/non-Serde execution/authority created only from the actual accepted
+original-peer challenge/worker confirmation and the same known original intent.
+Ordinary and derived baseline authority stay fenced throughout.
+
+Existing advance_abort assigns revision/time inside its transaction; it needs a
+remember hook after exact readback and BEFORE COMMIT. finish_abort similarly
+needs to retain BOTH exact terminal AbortRecord and new root from its original
+advance_with_driver callback before the outer transaction commits. Each stage
+is issued once, observes only its own expected pair under the same live physical
+lease/process/owner, and refuses an open previous transaction, outside receipts,
+foreign handles or regression. None after uncertainty is not a retry grant.
+
+The worker release command now preserves the existing AbortRecord validation
+abort-release-<update_id>. Reconstruct its exact Released record from the compact
+confirmation and bind before/spec/command/revision/time/digest without opening
+worker SQL in fresh or future updater SQL in the old client. No absent lease may
+be represented by a fabricated Released row. The original synchronous read-only
+baseline prefix proves no source/compiler/runtime-write issue, not generic
+physical quiescence for future drivers.
+
+After a cleanup execution advances, do not keep calling the old Intent-only
+observer: its deliberate equality check must reject later phases. Retain the
+challenge's original intent digest and transfer observation to that SAME scoped
+cleanup execution, without weakening old intent observation. Likewise no-SQL
+has no owner/root to finalize in SQL and cannot invent one for its closing report.
+SQL Completed still does not release the OS lease or prove normal child exit;
+only the separate original keeper closing protocol can authorize that retirement.
