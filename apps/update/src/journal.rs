@@ -38,6 +38,8 @@ mod bridge_admission;
 mod bridge_handoff;
 pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
 mod bridge_action;
+#[cfg(any(windows, test))]
+pub use bridge_action::BridgeBaselineExecution;
 pub use bridge_action::{BridgeActionBinding, BridgeActionReservation};
 mod bridge_preflight;
 pub use bridge_admission::{
@@ -226,7 +228,8 @@ pub struct UpdateJournalInfo {
 /// Every mutation also checks the durable installation, epoch and owner ID.
 pub struct UpdateAuthority {
     lock: Arc<File>,
-    bridge_action: Arc<Mutex<Option<Arc<BridgeActionBinding>>>>,
+    bridge_action: Arc<Mutex<Option<Arc<bridge_action::BridgeActionState>>>>,
+    bridge_action_permit: Option<Arc<bridge_action::BridgeActionState>>,
     directory: PathBuf,
     installation_id: String,
     scope_sha256: String,
@@ -877,6 +880,7 @@ impl UpdateJournal {
         Ok(UpdateAuthority {
             lock: Arc::new(lock),
             bridge_action: Arc::default(),
+            bridge_action_permit: None,
             directory: self.directory.clone(),
             installation_id,
             scope_sha256,
@@ -1030,7 +1034,11 @@ impl UpdateJournal {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        check_authority(&tx, authority)?;
+        if driver == Driver::Baseline {
+            bridge_action::check_baseline_authority(&tx, authority, id)?;
+        } else {
+            check_authority(&tx, authority)?;
+        }
         let duplicate: Option<(String, String)> = tx
             .query_row(
                 "SELECT payload,record FROM transitions WHERE update_id=?1 AND command_key=?2",
@@ -1081,10 +1089,13 @@ impl UpdateJournal {
             ));
         }
         if bridge_admission::pending(&tx, id)? {
-            return Err(fail(
-                JournalErrorCode::InstallationBusy,
-                "Fresh bridge admission awaits original Ready/Handoff; no legacy effect driver",
-            ));
+            if driver != Driver::Baseline || authority.bridge_action_permit.is_none() {
+                return Err(fail(
+                    JournalErrorCode::InstallationBusy,
+                    "Bridge update requires its original live action control; no legacy effect driver",
+                ));
+            }
+            bridge_action::check_baseline_authority(&tx, authority, id)?;
         }
         supervisor::require_driver(&tx, authority, id, command.event)?;
         if command.event == winbridge_protocol::update::UpdateEvent::BeginShutdown

@@ -1192,6 +1192,8 @@ mod updater_bridge_ready;
 pub use updater_bridge_ready::*;
 mod updater_bridge_handoff;
 pub use updater_bridge_handoff::*;
+mod updater_bridge_control;
+pub use updater_bridge_control::*;
 mod keeper_discovery;
 pub use keeper_discovery::*;
 mod bootstrap_support;

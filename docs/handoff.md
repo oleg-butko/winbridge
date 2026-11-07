@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: original control + scoped baseline callbacks in progress.**
+Frozen proposal/approval/observation use known Handoff, original held process and
+actual Active/runtime identity without future SQL. Native proof alone can mint
+a baseline-only callback sharing the same File/owner/epoch; all generic callbacks
+remain fenced. Exact read receipt precedes COMMIT; lost return only observes the
+original capture.8 data/SQLite/file/lease tests and full local1207/18 ignored/
+138 groups/contracts/UI/Linux+MSVC Clippy PASSED with synthetic causal/process
+metadata; new native pending. SDK25 selective client full local running. Reader65
+negative mutations/4 tests passed; new native guard pending. Future=None/install off.
+SDK25 previous cache sourceb47b8dc Windows bf153ffa PASSED457/34/4/2,
+19 files twice/8 coverage refusals, installed unchanged/idle0.
+[Implementation, scope and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: first action reservation source in progress.**
 Original known Handoff reserves one baseline action/root0/input hash. Ordinary
 same-owner authority callbacks are fenced while unknown outcomes retain original

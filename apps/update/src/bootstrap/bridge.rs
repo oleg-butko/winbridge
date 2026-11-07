@@ -433,11 +433,15 @@ mod ready;
 pub use ready::validate_bridge_ready;
 mod handoff;
 pub use handoff::validate_bridge_handoff_binding;
+mod control;
+pub use control::{validate_bridge_action, validate_bridge_loaded_worker};
 #[cfg(windows)]
 mod sql_admission;
 mod worker_authorization;
 #[cfg(windows)]
 pub use sql_admission::FreshBridgeAdmission;
+#[cfg(windows)]
+pub(crate) use sql_admission::OriginalBridgeControlApproval;
 pub use worker_authorization::validate_worker_bridge_authorization;
 #[cfg(windows)]
 pub use worker_authorization::OriginalWorkerAuthorizationAttempt;

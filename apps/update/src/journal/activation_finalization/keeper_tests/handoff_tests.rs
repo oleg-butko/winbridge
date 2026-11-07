@@ -38,6 +38,7 @@ fn handoff_sql_fixture(
     let mut a = UpdateAuthority {
         lock: Arc::new(owner_lock(&directory).unwrap()),
         bridge_action: Arc::default(),
+        bridge_action_permit: None,
         directory: j.directory.clone(),
         installation_id: installation,
         scope_sha256: scope,
@@ -161,6 +162,323 @@ fn handoff_sql_fixture(
         },
         fresh,
     )
+}
+
+struct BaselineControlFixture {
+    journal: UpdateJournal,
+    owner: UpdateAuthority,
+    action: crate::journal::BridgeActionReservation,
+    approval: UpdaterBridgeActionApproval,
+    supervisor: SupervisorRecord,
+    process: SupervisorProcess,
+    receipt: crate::runtime_baseline::RuntimeBaselineReceipt,
+    _root: tempfile::TempDir,
+}
+fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
+    let (root, mut journal, owner, admission, mut spec, process) = handoff_sql_fixture(true);
+    // Keep the synthetic causal prefix untouched. Supply missing layout
+    // objects from a real production-created schema26, never hand-written
+    // empty stand-ins or relaxed production readers.
+    let template_root = tempfile::tempdir().unwrap();
+    let template = UpdateJournal::open(template_root.path(), &"a".repeat(64)).unwrap();
+    let objects:Vec<(String,String)>=template.connection.prepare(
+        "SELECT name,sql FROM sqlite_master WHERE sql IS NOT NULL AND name NOT LIKE 'sqlite_%' ORDER BY CASE type WHEN 'table' THEN 0 WHEN 'index' THEN 1 ELSE 2 END,name"
+    ).unwrap().query_map([],|r|Ok((r.get(0)?,r.get(1)?))).unwrap()
+        .collect::<std::result::Result<_,_>>().unwrap();
+    for (name, sql) in objects {
+        let exists: bool = journal
+            .connection
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE name=?1)",
+                [name],
+                |r| r.get(0),
+            )
+            .unwrap();
+        if !exists {
+            journal.connection.execute_batch(&sql).unwrap();
+        }
+    }
+    drop(template);
+    // Real owned configuration/read paths, while causal worker/process metadata
+    // remains explicitly synthetic. No marker fixture image is executed.
+    let runtime = PathBuf::from(&spec.supervisor.runtime_directory);
+    let source = root.path().join("source");
+    fs::create_dir_all(&source).unwrap();
+    fs::write(source.join("Cargo.toml"), b"fixture").unwrap();
+    let worker_config = runtime.join("worker.local.json");
+    fs::write(&worker_config, b"{}").unwrap();
+    let config = serde_json::to_vec(&serde_json::json!({"schemaVersion":1,
+        "sourceDirectory":source.canonicalize().unwrap(),"runtimeDirectory":runtime,
+        "workerConfigPath":worker_config}))
+    .unwrap();
+    fs::write(&spec.supervisor.config_path, &config).unwrap();
+    spec.ready.creation.config.sha256 = crate::sha256(&config);
+    spec.ready.creation.config.bytes = config.len() as u64;
+    spec.ready.creation.config.file_identity =
+        winbridge_platform::file_identity(&fs::File::open(&spec.supervisor.config_path).unwrap())
+            .unwrap();
+    spec.supervisor.config_sha256 = spec.ready.creation.config.sha256.clone();
+    spec.binding.ready_sha256 = updater_bridge_ready_sha256(&spec.ready).unwrap();
+    spec.supervisor.endpoint = winbridge_transport::supervisor::endpoint(
+        &runtime.join("update-state"),
+        &updater_bridge_control_endpoint_id(&spec.binding).unwrap(),
+    )
+    .unwrap();
+    let mut handoff = journal
+        .begin_bridge_handoff_fixture(&owner, &admission, spec.clone(), process.clone())
+        .unwrap();
+    let known = journal
+        .commit_bridge_handoff_fixture(
+            &owner,
+            &mut handoff,
+            &process,
+            spec.ready.admitted_at_ms + 1,
+            || Ok(()),
+        )
+        .unwrap();
+    let input = updater_bridge_baseline_input_sha256(&spec.ready.request).unwrap();
+    let mut action = journal
+        .reserve_bridge_baseline_fixture(&owner, &known, &input, process.clone())
+        .unwrap();
+    if issued {
+        journal
+            .issue_bridge_baseline_fixture(&owner, &mut action, &process)
+            .unwrap();
+    }
+    let intent = crate::runtime_baseline::RuntimeBaselineIntent {
+        schema_version: 1,
+        update_id: spec.ready.update_id.clone(),
+        owner_id: owner.owner_id.clone(),
+        owner_epoch: owner.epoch,
+        launch_id: spec.supervisor.launch_id.clone(),
+        worker: spec.ready.worker.clone(),
+        config_sha256: spec.supervisor.config_sha256.clone(),
+        request_sha256: crate::runtime_baseline::digest(&spec.ready.request).unwrap(),
+        parent_revision: 1,
+        admitted_at_ms: now_ms().unwrap(),
+    };
+    let receipt = crate::journal::runtime_baseline::tests::fixture_receipt(
+        Path::new(&spec.supervisor.runtime_directory),
+        &spec.ready.request.expected,
+        &intent,
+    );
+    let approval = UpdaterBridgeActionApproval {
+        action: action.wire_binding(),
+        loaded_worker: receipt.loaded_worker.clone(),
+        approved_at_ms: now_ms().unwrap(),
+    };
+    BaselineControlFixture {
+        journal,
+        owner,
+        action,
+        approval,
+        supervisor: known.record().clone(),
+        process,
+        receipt,
+        _root: root,
+    }
+}
+#[test]
+fn bridge_control_callback_capability_allows_only_baseline_cas_and_observes_its_original_lost_commit_return(
+) {
+    let mut f = baseline_control_fixture(true);
+    let epoch = installation_info(&f.journal.connection)
+        .unwrap()
+        .owner_epoch;
+    let mut execution = f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &f.process)
+        .unwrap();
+    assert_eq!(execution.approval(), &f.approval);
+    assert!(f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &f.process)
+        .is_err());
+    assert_eq!(
+        check_authority(&f.journal.connection, &f.owner)
+            .unwrap_err()
+            .code,
+        JournalErrorCode::InstallationBusy
+    );
+    assert_eq!(
+        check_authority(&f.journal.connection, execution.fixture_authority())
+            .unwrap_err()
+            .code,
+        JournalErrorCode::InstallationBusy,
+        "Even a leaked derived capability cannot run a generic writer"
+    );
+    let id = f.supervisor.spec.update_id.clone();
+    let foreign = UpdateCommand {
+        idempotency_key: "foreign-source-callback".into(),
+        expected_revision: 0,
+        event: UpdateEvent::BeginPreparation,
+        reason: "Wrong callback family".into(),
+    };
+    assert_eq!(
+        f.journal
+            .advance_with_driver(
+                execution.fixture_authority(),
+                &id,
+                &foreign,
+                Driver::Source,
+                |_, _| Ok(())
+            )
+            .unwrap_err()
+            .code,
+        JournalErrorCode::InstallationBusy
+    );
+    let mut wrong = f.supervisor.clone();
+    wrong.spec.update_id = Uuid::new_v4().to_string();
+    assert!(f
+        .journal
+        .check_runtime_baseline_authority(execution.fixture_authority(), &wrong)
+        .is_err());
+    {
+        let (a, loaded, expected) = execution.capture_inputs().unwrap();
+        assert_eq!(loaded, &f.approval.loaded_worker);
+        let intent = f
+            .journal
+            .admit_runtime_baseline(a, &f.supervisor)
+            .unwrap()
+            .intent
+            .unwrap();
+        let mut receipt = f.receipt.clone();
+        receipt.intent_sha256 = crate::runtime_baseline::digest(&intent).unwrap();
+        receipt.parent_revision = intent.parent_revision + 1;
+        receipt.observed_at_ms = now_ms().unwrap().max(intent.admitted_at_ms);
+        *expected = Some(receipt.clone());
+        // SQL really commits; the original caller then loses its return.
+        let lost = f
+            .journal
+            .complete_runtime_baseline(a, &f.supervisor, &receipt)
+            .and_then(|_| Err::<(), _>(storage("Injected caller return loss after COMMIT")));
+        assert!(lost.is_err());
+    }
+    assert!(!execution.complete_known());
+    assert!(
+        execution.capture_inputs().is_err(),
+        "Unknown return cannot reissue file reads/callbacks"
+    );
+    assert!(f
+        .journal
+        .observe_original_bridge_baseline(&f.action, &mut execution)
+        .unwrap());
+    assert!(execution.complete_known());
+    assert!(
+        f.journal
+            .check_runtime_baseline_authority(execution.fixture_authority(), &f.supervisor)
+            .is_err(),
+        "Completed callback is fenced"
+    );
+    assert_eq!(f.journal.get(&id).unwrap().revision, 2);
+    assert_eq!(
+        installation_info(&f.journal.connection)
+            .unwrap()
+            .owner_epoch,
+        epoch
+    );
+    assert_eq!(
+        owner_lock(&f.journal.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+}
+
+#[test]
+fn bridge_control_callback_capability_refuses_unissued_foreign_input_process_or_owner_without_unlocking(
+) {
+    let mut unissued = baseline_control_fixture(false);
+    assert!(unissued
+        .journal
+        .authorize_bridge_baseline_fixture(
+            &unissued.owner,
+            &mut unissued.action,
+            unissued.approval.clone(),
+            &unissued.process
+        )
+        .is_err());
+    assert_eq!(
+        unissued
+            .journal
+            .get(&unissued.supervisor.spec.update_id)
+            .unwrap()
+            .revision,
+        0
+    );
+    let mut f = baseline_control_fixture(true);
+    for fault in 0..6 {
+        let mut bad = f.approval.clone();
+        match fault {
+            0 => bad.action.action_id = Uuid::new_v4().to_string(),
+            1 => bad.action.input_sha256 = "0".repeat(64),
+            2 => bad.action.root_revision = 1,
+            3 => bad.action.owner_epoch += 1,
+            4 => bad.loaded_worker.process.birth = "foreign".into(),
+            _ => bad.loaded_worker.descriptor.build.build_id = "foreign".into(),
+        }
+        assert!(
+            f.journal
+                .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, bad, &f.process)
+                .is_err(),
+            "{fault}"
+        );
+    }
+    let mut foreign = f.process.clone();
+    foreign.birth = "foreign".into();
+    assert!(f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &foreign)
+        .is_err());
+    let execution = f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &f.process)
+        .unwrap();
+    f.journal
+        .connection
+        .execute("UPDATE installation SET epoch=epoch+1", [])
+        .unwrap();
+    assert_eq!(
+        f.journal
+            .check_runtime_baseline_authority(execution.fixture_authority(), &f.supervisor)
+            .unwrap_err()
+            .code,
+        JournalErrorCode::StaleOwner
+    );
+    assert_eq!(
+        owner_lock(&f.journal.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+}
+
+#[test]
+fn bridge_control_owned_callback_retains_same_physical_lease_after_base_owner_and_action_are_dropped(
+) {
+    let BaselineControlFixture {
+        mut journal,
+        owner,
+        mut action,
+        approval,
+        supervisor: _,
+        process,
+        receipt: _,
+        _root,
+    } = baseline_control_fixture(true);
+    let before = installation_info(&journal.connection).unwrap();
+    let execution = journal
+        .authorize_bridge_baseline_fixture(&owner, &mut action, approval, &process)
+        .unwrap();
+    drop(owner);
+    drop(action);
+    assert_eq!(
+        owner_lock(&journal.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+    assert_eq!(installation_info(&journal.connection).unwrap(), before);
+    drop(execution);
+    let _lease = owner_lock(&journal.directory).unwrap();
+    assert_eq!(installation_info(&journal.connection).unwrap(), before);
+    drop(_lease);
+    drop(journal);
+    drop(_root);
 }
 
 #[test]
@@ -522,5 +840,108 @@ fn bridge_handoff_rejects_changed_bindings_and_expiry_without_an_active_receipt_
     assert_eq!(
         record(&j.connection, &spec.ready.update_id).unwrap(),
         admission.record().update
+    );
+}
+
+#[test]
+fn bridge_control_baseline_driver_reads_the_fixed_installed_set_once_and_commits_under_its_scoped_capability(
+) {
+    let mut f = baseline_control_fixture(true);
+    let mut execution = f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &f.process)
+        .unwrap();
+    let mut checkpoints = 0;
+    let observed = crate::runtime_baseline::capture_bridge(
+        &mut f.journal,
+        &mut execution,
+        &f.supervisor,
+        || {
+            checkpoints += 1;
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(checkpoints >= 4);
+    assert_eq!(
+        observed.receipt.as_ref().unwrap().loaded_worker,
+        f.approval.loaded_worker
+    );
+    assert_eq!(
+        observed.receipt.as_ref().unwrap().installed,
+        f.receipt.installed
+    );
+    assert_eq!(
+        f.journal
+            .get(&f.supervisor.spec.update_id)
+            .unwrap()
+            .revision,
+        2
+    );
+    assert!(f
+        .journal
+        .observe_original_bridge_baseline(&f.action, &mut execution)
+        .unwrap());
+    assert!(crate::runtime_baseline::capture_bridge(
+        &mut f.journal,
+        &mut execution,
+        &f.supervisor,
+        || panic!("A completed capture cannot run again")
+    )
+    .is_err());
+    assert_eq!(
+        check_authority(&f.journal.connection, &f.owner)
+            .unwrap_err()
+            .code,
+        JournalErrorCode::InstallationBusy
+    );
+}
+
+#[test]
+fn bridge_control_baseline_driver_keeps_failed_physical_reads_pending_and_refuses_reissue_after_file_restoration(
+) {
+    let mut f = baseline_control_fixture(true);
+    let mut execution = f
+        .journal
+        .authorize_bridge_baseline_fixture(&f.owner, &mut f.action, f.approval.clone(), &f.process)
+        .unwrap();
+    let image = PathBuf::from(&f.receipt.installed.images[0].path);
+    let original = fs::read(&image).unwrap();
+    fs::write(&image, b"changed owned marker image").unwrap();
+    assert!(crate::runtime_baseline::capture_bridge(
+        &mut f.journal,
+        &mut execution,
+        &f.supervisor,
+        || Ok(())
+    )
+    .is_err());
+    assert_eq!(
+        f.journal
+            .get(&f.supervisor.spec.update_id)
+            .unwrap()
+            .revision,
+        1
+    );
+    assert!(!f
+        .journal
+        .observe_original_bridge_baseline(&f.action, &mut execution)
+        .unwrap());
+    fs::write(&image, original).unwrap();
+    assert!(crate::runtime_baseline::capture_bridge(
+        &mut f.journal,
+        &mut execution,
+        &f.supervisor,
+        || panic!("A failed capture cannot be reissued")
+    )
+    .is_err());
+    assert!(f
+        .journal
+        .runtime_baseline(&f.supervisor.spec.update_id)
+        .unwrap()
+        .receipt
+        .is_none());
+    assert_eq!(
+        owner_lock(&f.journal.directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
     );
 }

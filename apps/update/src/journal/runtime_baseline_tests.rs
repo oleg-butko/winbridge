@@ -133,66 +133,77 @@ impl Fixture {
             .unwrap()
     }
     fn receipt(&self, i: &RuntimeBaselineIntent) -> RuntimeBaselineReceipt {
-        let runtime = self.root.path().join("runtime");
-        assert!(runtime.is_dir());
-        let mut artifacts = vec![];
-        for (name, role) in [
-            ("winbridge-worker.exe", ArtifactRole::Worker),
-            ("winbridge-fixture.exe", ArtifactRole::Fixture),
-            ("winbridge-desktop.exe", ArtifactRole::Desktop),
-            ("winbridge-update.exe", ArtifactRole::Updater),
-        ] {
-            let bytes = [winbridge_protocol::ARTIFACT_QUERY_MARKER, name.as_bytes()].concat();
-            fs::write(runtime.join(name), &bytes).unwrap();
-            let mut descriptor = crate::artifact_descriptor(role);
-            descriptor.build = i.worker.build.clone();
-            artifacts.push(InstalledArtifact {
-                name: name.into(),
-                bytes: bytes.len() as u64,
-                sha256: crate::sha256(&bytes),
-                descriptor,
-            });
-        }
-        let expected = &self.journal.get_readonly_expected(&i.update_id);
-        let manifest = InstalledSetManifest {
-            schema_version: 1,
-            kind: "winbridge_installed_set".into(),
-            set_id: Uuid::new_v4().to_string(),
-            installation_id: expected.installation_id.clone(),
-            scope_sha256: expected.scope_sha256.clone(),
-            artifacts,
-        };
-        fs::write(
-            runtime.join(MANIFEST_NAME),
-            serde_json::to_vec(&manifest).unwrap(),
+        fixture_receipt(
+            &self.root.path().join("runtime"),
+            &self.journal.get_readonly_expected(&i.update_id),
+            i,
         )
-        .unwrap();
-        let pin = crate::installed_set::pin_installed_set(
-            &runtime,
-            &manifest.installation_id,
-            &manifest.scope_sha256,
-        )
-        .unwrap();
-        let o = pin.observation().clone();
-        let loaded_worker = winbridge_protocol::LoadedWorkerIdentity {
-            schema_version: 1,
-            kind: "loaded_worker_identity".into(),
-            process: i.worker.process.clone(),
-            runtime_identity: o.runtime_identity.clone(),
-            set_id: manifest.set_id,
-            manifest_sha256: o.manifest_file.sha256.clone(),
-            descriptor: o.manifest.artifacts[0].descriptor.clone(),
-            image: o.images[0].clone(),
-        };
-        RuntimeBaselineReceipt {
-            schema_version: 1,
-            update_id: i.update_id.clone(),
-            intent_sha256: crate::runtime_baseline::digest(i).unwrap(),
-            parent_revision: i.parent_revision + 1,
-            observed_at_ms: now_ms().unwrap().max(i.admitted_at_ms),
-            installed: o,
-            loaded_worker,
-        }
+    }
+}
+// Shared file-backed evidence builder. These descriptors/causal origins are
+// synthetic; this never proves that a worker image was executed or approved.
+pub(in crate::journal) fn fixture_receipt(
+    runtime: &Path,
+    expected: &UpdateInstallationPin,
+    i: &RuntimeBaselineIntent,
+) -> RuntimeBaselineReceipt {
+    assert!(runtime.is_dir());
+    let mut artifacts = vec![];
+    for (name, role) in [
+        ("winbridge-worker.exe", ArtifactRole::Worker),
+        ("winbridge-fixture.exe", ArtifactRole::Fixture),
+        ("winbridge-desktop.exe", ArtifactRole::Desktop),
+        ("winbridge-update.exe", ArtifactRole::Updater),
+    ] {
+        let bytes = [winbridge_protocol::ARTIFACT_QUERY_MARKER, name.as_bytes()].concat();
+        fs::write(runtime.join(name), &bytes).unwrap();
+        let mut descriptor = crate::artifact_descriptor(role);
+        descriptor.build = i.worker.build.clone();
+        artifacts.push(InstalledArtifact {
+            name: name.into(),
+            bytes: bytes.len() as u64,
+            sha256: crate::sha256(&bytes),
+            descriptor,
+        });
+    }
+    let manifest = InstalledSetManifest {
+        schema_version: 1,
+        kind: "winbridge_installed_set".into(),
+        set_id: Uuid::new_v4().to_string(),
+        installation_id: expected.installation_id.clone(),
+        scope_sha256: expected.scope_sha256.clone(),
+        artifacts,
+    };
+    fs::write(
+        runtime.join(MANIFEST_NAME),
+        serde_json::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let pin = crate::installed_set::pin_installed_set(
+        runtime,
+        &manifest.installation_id,
+        &manifest.scope_sha256,
+    )
+    .unwrap();
+    let o = pin.observation().clone();
+    let loaded_worker = winbridge_protocol::LoadedWorkerIdentity {
+        schema_version: 1,
+        kind: "loaded_worker_identity".into(),
+        process: i.worker.process.clone(),
+        runtime_identity: o.runtime_identity.clone(),
+        set_id: manifest.set_id,
+        manifest_sha256: o.manifest_file.sha256.clone(),
+        descriptor: o.manifest.artifacts[0].descriptor.clone(),
+        image: o.images[0].clone(),
+    };
+    RuntimeBaselineReceipt {
+        schema_version: 1,
+        update_id: i.update_id.clone(),
+        intent_sha256: crate::runtime_baseline::digest(i).unwrap(),
+        parent_revision: i.parent_revision + 1,
+        observed_at_ms: now_ms().unwrap().max(i.admitted_at_ms),
+        installed: o,
+        loaded_worker,
     }
 }
 // Keep fixture reads on a consistent readonly snapshot through the same reader.

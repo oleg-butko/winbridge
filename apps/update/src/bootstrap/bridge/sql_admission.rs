@@ -7,8 +7,10 @@ use crate::journal::{
     MigrationOwnership, UpdateAuthority, UpdateJournal, UPDATE_SCHEMA_VERSION,
 };
 use winbridge_transport::supervisor as ipc;
+mod control;
 mod handoff;
 mod ready;
+pub(crate) use self::control::OriginalBridgeControlApproval;
 
 #[must_use = "Retain the same original authorization, journal and lease after uncertain SQL; never reopen or replay admission"]
 pub struct FreshBridgeAdmission {
@@ -27,6 +29,7 @@ pub struct FreshBridgeAdmission {
     handoff_listener: Option<ipc::Listener>,
     handoff: Option<handoff::OriginalFreshHandoff>,
     handoff_reply_sent: bool,
+    action: Option<self::control::FreshAction>,
     // Drop the original process/file scope last, after all SQL ownership.
     original: OriginalWorkerAuthorizationAttempt,
 }
@@ -49,6 +52,7 @@ impl OriginalWorkerAuthorizationAttempt {
             handoff_listener: None,
             handoff: None,
             handoff_reply_sent: false,
+            action: None,
             original: self,
         }
     }
@@ -179,6 +183,7 @@ impl FreshBridgeAdmission {
             "reason": self.reason,
             "readySent": self.ready_reply_sent, "handoffSent": self.handoff_reply_sent,
             "handoff":self.handoff.as_ref().map(|h|h.diagnostics())
+            ,"action":self.action.as_ref().map(|a|a.diagnostics())
             ,"readyBindAttempted":self.ready_bind_attempted,"readyEndpointBound":self.ready_listener.is_some()
         })
     }

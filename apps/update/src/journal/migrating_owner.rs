@@ -238,6 +238,7 @@ impl UpdateJournal {
             let authority = UpdateAuthority {
                 lock: Arc::new(retained.lock.take().unwrap()),
                 bridge_action: Arc::default(),
+                bridge_action_permit: None,
                 directory,
                 installation_id,
                 scope_sha256,

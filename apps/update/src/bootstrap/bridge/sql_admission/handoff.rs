@@ -10,6 +10,16 @@ pub(super) struct OriginalFreshHandoff {
     issued: bool,
 }
 impl OriginalFreshHandoff {
+    pub(super) fn known_commit(&self) -> Result<&BridgeHandoffCommit> {
+        self.commit
+            .as_deref()
+            .ok_or("Original Handoff COMMIT missing".into())
+    }
+    pub(super) fn control_listener(&mut self) -> Result<&mut ipc::Listener> {
+        self.control_listener
+            .as_mut()
+            .ok_or("Original control listener missing".into())
+    }
     pub(super) fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"requestId":self.spec.binding.request_id,"issued":self.issued,
             "sqlIssued":self.attempt.as_ref().is_some_and(|a|a.issued()),"knownCommit":self.commit.is_some(),
@@ -116,7 +126,7 @@ impl FreshBridgeAdmission {
         pending.commit = Some(Box::new(committed));
         Ok(())
     }
-    fn observe_original_handoff(
+    pub(super) fn observe_original_handoff(
         &mut self,
         binding: &UpdaterBridgeHandoffBinding,
     ) -> Result<Option<UpdaterBridgeHandoffReceipt>> {

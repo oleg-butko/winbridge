@@ -131,7 +131,50 @@ pub fn capture(
     record: &winbridge_protocol::update::SupervisorRecord,
     io: tokio::runtime::Handle,
 ) -> Result<RuntimeBaselineSnapshot> {
-    use winbridge_protocol::update::{UpdatePhase, WorkerUpdateControlCommand};
+    capture_using(
+        j,
+        a,
+        record,
+        || {
+            io.block_on(crate::supervisor::forward_worker(
+                record,
+                winbridge_protocol::update::WorkerUpdateControlCommand::ObserveRuntime,
+            ))?
+            .into_runtime_identity()
+        },
+        || Ok(()),
+        |_| {},
+    )
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn capture_bridge(
+    j: &mut crate::journal::UpdateJournal,
+    execution: &mut crate::journal::BridgeBaselineExecution,
+    record: &winbridge_protocol::update::SupervisorRecord,
+    mut original: impl FnMut() -> Result<()>,
+) -> Result<RuntimeBaselineSnapshot> {
+    let (a, loaded, expected) = execution.capture_inputs().map_err(|e| e.to_string())?;
+    capture_using(
+        j,
+        a,
+        record,
+        || Ok(loaded.clone()),
+        &mut original,
+        |receipt| *expected = Some(receipt.clone()),
+    )
+}
+
+fn capture_using(
+    j: &mut crate::journal::UpdateJournal,
+    a: &crate::journal::UpdateAuthority,
+    record: &winbridge_protocol::update::SupervisorRecord,
+    loaded_worker: impl FnOnce() -> Result<LoadedWorkerIdentity>,
+    mut original: impl FnMut() -> Result<()>,
+    remember: impl FnOnce(&RuntimeBaselineReceipt),
+) -> Result<RuntimeBaselineSnapshot> {
+    use winbridge_protocol::update::UpdatePhase;
+    original()?;
     let cfg = crate::preparation::configuration(record)?;
     let view = j
         .admit_runtime_baseline(a, record)
@@ -140,7 +183,8 @@ pub fn capture(
         return Ok(view);
     }
     let intent = view.intent.ok_or("Runtime baseline intent missing")?;
-    j.check_source_authority(a).map_err(|e| e.to_string())?;
+    j.check_runtime_baseline_authority(a, record)
+        .map_err(|e| e.to_string())?;
     let update = j.get(&record.spec.update_id).map_err(|e| e.to_string())?;
     if intent.owner_id != a.owner_id()
         || intent.owner_epoch != a.epoch()
@@ -159,15 +203,13 @@ pub fn capture(
         &update.request.expected.installation_id,
         &update.request.expected.scope_sha256,
     )?;
-    let loaded = io
-        .block_on(crate::supervisor::forward_worker(
-            record,
-            WorkerUpdateControlCommand::ObserveRuntime,
-        ))?
-        .into_runtime_identity()?;
+    original()?;
+    let loaded = loaded_worker()?;
     pin.revalidate()?;
     crate::preparation::configuration(record)?;
-    j.check_source_authority(a).map_err(|e| e.to_string())?;
+    original()?;
+    j.check_runtime_baseline_authority(a, record)
+        .map_err(|e| e.to_string())?;
     let now: u64 = std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .map_err(|e| e.to_string())?
@@ -189,6 +231,10 @@ pub fn capture(
         &update.request.expected.installation_id,
         &update.request.expected.scope_sha256,
     )?;
+    // Keep the exact physically read receipt on the original capability before
+    // attempting its COMMIT. Lost return is observed, never another capture.
+    remember(&receipt);
+    original()?;
     j.complete_runtime_baseline(a, record, &receipt)
         .map_err(|e| e.to_string())
 }

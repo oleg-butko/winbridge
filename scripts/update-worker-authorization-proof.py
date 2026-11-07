@@ -47,15 +47,15 @@ def verify(p,source,expected):
     need(set(server)=={'observations','sameNonce','syntheticAuthorizationServer'}
          and server['sameNonce'] is True and server['syntheticAuthorizationServer'] is True,'Wrong server scope')
     preflight=client['admissionPreflight']
-    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization'}
-         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization')),
+    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization'}
+         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization')),
          'Fresh admission requires the same original object and no SQL without refreshed authorization')
     for key in ('lostReply','changedReply'):
         state=preflight[key]
         need(set(state)=={'sessionId','originalAuthorization','sqlAttempted','migration','openLeaseRetained',
-                         'ownerRetained','newCommitObserved','existingObserved','reason','readySent','handoffSent','readyBindAttempted','readyEndpointBound','handoff'}
+                         'ownerRetained','newCommitObserved','existingObserved','reason','readySent','handoffSent','readyBindAttempted','readyEndpointBound','handoff','action'}
              and state['sessionId']==e['sessionId'] and state['migration'] is None
-             and state['handoff'] is None
+             and state['handoff'] is None and state['action'] is None
              and state['readyBindAttempted'] is True and state['readyEndpointBound'] is True
              and all(state[k] is False for k in ('sqlAttempted','openLeaseRetained','ownerRetained',
                                                'newCommitObserved','existingObserved','readySent','handoffSent'))
@@ -99,6 +99,8 @@ def audit(files,source,_base):
         ('authorizationClient/admissionPreflight/changedReply/readyEndpointBound',False),
         ('authorizationClient/admissionPreflight/noReadyFromCachedAuthorization',False),
         ('authorizationClient/admissionPreflight/noHandoffFromCachedAuthorization',False),
+        ('authorizationClient/admissionPreflight/noControlFromCachedAuthorization',False),
+        ('authorizationClient/admissionPreflight/lostReply/action',{'baselineApprovalHeld':True}),
         ('authorizationClient/admissionPreflight/lostReply/handoff',{'knownCommit':True})]:
         bad=copy.deepcopy(p);parts=path.split('/');node=bad
         for part in parts[:-1]:node=node[part]

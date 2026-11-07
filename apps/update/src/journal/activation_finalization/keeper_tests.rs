@@ -1169,6 +1169,7 @@ fn bridge_fixture() -> (
     let owner = UpdateAuthority {
         lock: Arc::new(owner_lock(&directory).unwrap()),
         bridge_action: Arc::default(),
+        bridge_action_permit: None,
         directory: directory.clone(),
         installation_id,
         scope_sha256,
