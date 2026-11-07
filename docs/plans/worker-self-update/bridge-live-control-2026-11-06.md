@@ -174,3 +174,34 @@ and MSVC external-SQLite/validation updater+worker all-target Clippy PASSED.
 New frozen native follow-up pending.
 The selective SDK25 follow-up is only the shared response, pure client and TS;
 no SDK26 journal, capture driver, callback or native coordinator is ported.
+
+
+Capture uncertainty frozen sourceb7e52ef3cf827be3333427c50c2e2c5e4d9afed9
+is now running full Windows task92239cd3-fc24-4d47-822a-c17586a8703b,
+run20261107-023310-55c24b6d. Archive SHA256
+fe301b65a0d26a5caa0c4408019a2e283f6f84a5dc5a59e2b227b0aec7d343c5.
+Accepted context
+`.winbridge/updater-dev/20261107-023310-55c24b6d/accepted-run-info.json`;
+observe the SAME task, never resubmit after a timeout. New source-bound results
+are pending. SDK25 selective response/client full local completed separately.
+
+
+SDK25 uncertainty client8edf0a1108058f02d70c24e016ff0ab82d0a543c is clean and
+exported, archive SHA256
+efeb3a672c7c99b1b27a4dc99c435666125eb62c2fb041ee7dfad6eeeff69280.
+Full local1182/17 ignored/138 groups/contracts/typecheck/UI and Linux/MSVC
+updater+worker all-target Clippy PASSED. Actual compiled schema25 verified;
+report `/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/local-20261106-213258-cefb71ad/report.json`,
+free13,586,153,472→13,616,365,568 bytes. No SDK26 SQL/capture/callback code ported.
+Export metadata `.winbridge/bridge-admission-205/bridge-capture-failure-sdk25-export.json`.
+New SDK25 full Windows has NOT started: first observe main task92239cd3 to a
+known terminal outcome, independently audit sourceb7e52ef and recheck installed
+worker connected/idle/unchanged. Only then submit the SDK25 frozen snapshot once.
+Main runner/observer is live (session87405); retained context above is authoritative
+if the observer disappears. Main independent reader prepared at
+`.winbridge/bridge-admission-205/audit-capture-failure-full-sdk26.py`; it requires
+all9 control tests plus previous ownership/Handoff/Ready/parent guards. SDK25
+reader is `audit-capture-failure-full-sdk25.py` and requires its4 pure client tests.
+Older control-only SDK25467b464 Windows context is terminal and must not be replayed.
+Future=None/install off. Actual original Active/peer positive, fresh owner entry/
+provider/Start/abort, other families/phase custody and genuine mixed workflow remain.

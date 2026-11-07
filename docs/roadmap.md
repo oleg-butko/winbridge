@@ -7,8 +7,9 @@ control RPC cannot erase it. No repeat capture or generic callback is permitted.
 Late same-attempt receipt can confirm completion while diagnostics retain history.
 Nine targeted tests and full local1208/18 ignored/138 groups/contracts/UI PASSED;
 compiled schema26 verified; Linux/MSVC all-target Clippy PASSED. New frozen
-native checks pending. SDK25 selective
-response/client is ported; its new checks pending. Frozen SDK25 client467b464
+native task92239cd3/run20261107-023310-55c24b6d on frozenb7e52ef is running.
+SDK25 selective response/client8edf0a1 passed full local1182/schema25 and
+Linux/MSVC Clippy; exported clean, its new full Windows has not started. Frozen SDK25 client467b464
 Windows46a98f22 PASSED460/34/4/2,19 files twice/8 coverage refusals; installed
 unchanged/idle0. Fresh entry/provider/Start/abort, other families/phase pin retirement
 and actual mixed25→26 remain open; future=None/install off.
