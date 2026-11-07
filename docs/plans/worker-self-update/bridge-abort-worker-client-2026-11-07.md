@@ -71,3 +71,16 @@ never resubmit. Only after known terminal cleanup and healthy installed-worker
 preflight run SDK25 full on its own clean archive. It must explicitly execute
 worker-original-abort; independent audit requires3 client/6 own-worker/prior
 selected guards and12 selection mutations, without SQL26/server units.
+
+
+## Frozen SDK25 source
+
+Code83c4a92d5ee694af4f32b323b950bafe90c6d30c is clean and exported with built UI:
+`WinBridge/sources/bridge-abort-worker-client-sdk25-205-2026-11-07/winbridge-20261107T154408Z-83c4a92-4bcd1089.zip`,
+SHA25660884e281b90b1238559696b42fa76646cf8aa24e7943e9efc0921d0117b19f3. Full local/schema25/
+contracts/UI/Linux+MSVC Clippy/fmt and profile/scaffold checks are terminal PASSED.
+No SDK25 Windows task has been submitted at this checkpoint. Main799b877 full
+Windows41d773d1/run20261107-153917-ed7d7317 remains running; observe that SAME
+accepted context in main first. New SDK25 full uses its OWN frozen archive only
+after terminal cleanup and healthy installed-worker preflight. Future=None/install
+off; no source/runtime replacement or installed configuration changes.
