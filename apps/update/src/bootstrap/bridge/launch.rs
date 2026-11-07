@@ -32,6 +32,7 @@ pub struct BridgeLaunchAttempt {
     handoff_receipt: Option<UpdaterBridgeHandoffReceipt>,
     control: super::control::ControlClient,
     abort: super::abort::AbortClient,
+    cleanup: super::abort_cleanup::CleanupClient,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -107,6 +108,7 @@ impl PreparedBridgeFiles {
                 handoff_receipt: None,
                 control: super::control::ControlClient::default(),
                 abort: super::abort::AbortClient::default(),
+                cleanup: super::abort_cleanup::CleanupClient::default(),
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -617,3 +619,7 @@ impl BridgeLaunchAttempt {
 
 #[path = "launch_abort.rs"]
 mod launch_abort;
+
+#[path = "launch_abort_cleanup.rs"]
+mod launch_abort_cleanup;
+pub use launch_abort_cleanup::OriginalBridgeAbortCleanupView;

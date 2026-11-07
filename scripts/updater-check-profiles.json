@@ -129,6 +129,20 @@
           ]
         },
         {
+          "name": "worker-original-abort",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update::bridge_abort::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-runtime-startup",
           "arguments": [
             "test",

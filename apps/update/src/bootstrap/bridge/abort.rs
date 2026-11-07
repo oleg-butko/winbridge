@@ -85,11 +85,20 @@ impl AbortClient {
             UpdaterBridgeAbortResult::Rejected { message } => {
                 Err(message.chars().take(1000).collect())
             }
+            _ => {
+                Err("Unsolicited cleanup response cannot replace the original pending abort".into())
+            }
         }
     }
     pub(super) fn observation(&self) -> Option<UpdaterBridgeAbortResult> {
         self.pending.then(|| UpdaterBridgeAbortResult::Pending {
             binding: self.request.as_ref().unwrap().binding.clone(),
         })
+    }
+}
+
+impl AbortClient {
+    pub(super) fn binding(&self) -> Option<&UpdaterBridgeAbortBinding> {
+        self.request.as_ref().map(|q| &q.binding)
     }
 }

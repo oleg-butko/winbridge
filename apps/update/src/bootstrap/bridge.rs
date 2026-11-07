@@ -434,6 +434,12 @@ mod ready;
 pub use handoff::validate_bridge_handoff_binding;
 #[cfg(any(windows, test))]
 mod abort;
+#[cfg(any(windows, test))]
+mod abort_cleanup;
+#[cfg(any(windows, test))]
+pub use abort_cleanup::{
+    validate_bridge_abort_cleanup_challenge, validate_bridge_abort_worker_confirmation,
+};
 mod control;
 pub use control::{validate_bridge_action, validate_bridge_loaded_worker};
 pub use ready::validate_bridge_ready;
@@ -447,6 +453,9 @@ pub use self::creation::{attest_current_bridge_creation, OriginalKeeperCreation}
 #[cfg(windows)]
 mod launch;
 #[cfg(windows)]
-pub use self::launch::{BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure};
+pub use self::launch::{
+    BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure,
+    OriginalBridgeAbortCleanupView,
+};
 #[cfg(test)]
 mod tests;

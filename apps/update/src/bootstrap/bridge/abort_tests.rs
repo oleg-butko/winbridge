@@ -2,7 +2,7 @@
 use super::super::abort::{validate_binding, AbortClient};
 use super::*;
 
-fn data() -> (Fixture, UpdaterBridgeBootstrap, String, String) {
+pub(super) fn data() -> (Fixture, UpdaterBridgeBootstrap, String, String) {
     let f = Fixture::new();
     let mut files = f.prepare();
     let ticket = files
@@ -29,6 +29,7 @@ fn bridge_abort_client_lost_ack_keeps_the_original_request_without_reissue_or_cl
     assert!(client.request(&e, &envelope, &token, true).is_err());
     let q = client.request(&e, &envelope, &token, false).unwrap();
     assert!(client.issued());
+    assert_eq!(client.binding(), Some(&q.binding));
     assert!(client.observation().is_none());
     assert!(client.request(&e, &envelope, &token, false).is_err());
     let pending = UpdaterBridgeAbortResult::Pending {

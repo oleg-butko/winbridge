@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: SDK25 abort cleanup client/own-worker journal verified locally.**
+Three client/six worker tests and explicit full Windows worker-original-abort
+selection are ported. Only live original session/view grants own-journal lease
+release and atomic original Active guard restore; no future updater SQLite,
+SQL26/server/entry/coordinator port. Unknown outcomes retain the SAME attempt.
+Full local1193/17 ignored/138 groups/compiled schema25/contracts/UI/Linux+MSVC
+Clippy/fmt/scaffold381 and8 profile tests passed. Clean full Windows pending.
+WorkerConfirmed is NOT fresh SQL cleanup/final abort/normal exit/closing fence.
+Predecessor427f9b8 full Windows463/34/4/2 passed. Future=None/install off.
+[Scope and next](plans/worker-self-update/bridge-abort-worker-client-2026-11-07.md).
+
+
 **2026-11-07/.205: SDK25 abort client427f9b8 full Windows PASSED.**
 463 updater/34 control/4 startup/2 CLI, desktop/four artifact identities;
 19 report files twice/8 coverage selector refusals, both client tests selected.

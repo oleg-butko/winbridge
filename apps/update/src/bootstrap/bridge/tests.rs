@@ -820,3 +820,6 @@ fn bridge_ready_confirmation_unknown_ack_only_observes_same_child_without_regres
     assert_eq!(x.status, Some(ready));
     assert!(x.confirm(process, 21000).is_err());
 }
+
+#[path = "abort_cleanup_tests.rs"]
+mod abort_cleanup_tests;
