@@ -48,7 +48,8 @@ SQL-исход доступен в диагностике владельца о�
 receipt, открытую транзакцию и удержание lock после Drop остальных владельцев.
 Целевой Linux-прогон:7 passed. Полный Linux-набор:1244 passed/18 ignored/138
 groups, compiled schema26, contracts/typecheck/UI build и Linux/MSVC Clippy прошли.
-Windows execution ещё готовится. Это не доказательство native application abort.
+Windows component full тоже прошёл; его точные результаты ниже. Это не
+доказательство native application abort.
 
 В updater-dev добавлена существующая группа `update::bridge_abort::tests`:
 шесть тестов собственного журнала worker и startup guard. Desktop/frontend и
@@ -96,7 +97,7 @@ phase custody и U2–U4 остаются открытыми.
 Реальная проверка переключений SDK25/26 обоих runtime в общем target:1 passed.
 Scaffold393 Markdown files/local links/config examples passed.
 
-## Запущенный Windows gate27b5495
+## Windows gate27b5495 — завершён
 
 Чистый source27b549533e92d398e6bc6200f41aa61c324f2a63, archive SHA-256
 90be1e4e7073e6ff721e131473b392976927e894254c68cb860d3c3d1797a7ca.
@@ -112,3 +113,41 @@ python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261107-22052
 Перед acceptance установленный worker48/gen47d2d8e3 подключён к .204, idle0,
 errors=null; не обновлялся. Никаких desktop/test windows/network listeners.
 После окончания оставить обычный worker/controller запущенными.
+
+## Итог Windows и затраты времени
+
+Task d4a94604-4210-4eac-8933-2bc05833c2e9 terminal succeeded/exit0 за781.301s
+(13m1.3s).515 updater passed/26 ignored;34 control/7 ignored;6 own-worker abort,
+4 startup и3 CLI passed. Все7 новых SQL-тестов присутствуют ровно один раз и
+passed.21 ready files проверены дважды;16 coverage/selector мутаций отвергнуты.
+Доказательства `.winbridge/review-205-2026-11-07/windows-independent-audit.json`
+и воспроизводимый helper `audit-windows-full.py` рядом; исходные ready/report
+не перезаписывались. Report SHA-256:
+`d9e040200c8ef8b801730eda0c8ff0b387668691dec5da86f2c7e7367239d5b4`.
+
+| Этап | Всего, s | Cargo build, s | Test body, s |
+| --- | ---: | ---: | ---: |
+| Initial workspace build | 48.864 | — | — |
+| Warm workspace build, rebuilt=0 | 3.850 | — | — |
+| Updater unit tests | 415.458 | 83.00 | 330.57 |
+| Worker update control | 214.474 | 35.40 | 175.72 |
+| Worker original abort | 3.699 | 0.88 | 1.67 |
+| Worker runtime startup | 20.754 | 7.09 | 12.80 |
+| Worker test link, no execution | 1.281 | — | — |
+| Updater bootstrap CLI | 13.713 | 9.13 | 3.88 |
+| Desktop build | 22.438 | — | — |
+| Warm desktop build, rebuilt=0 | 2.409 | — | — |
+
+Cargo/test durations вложены в «Всего», между колонками не складывать.
+Главные затраты сейчас в test bodies updater/control, а не в initial/warm build.
+Внешний budget диагностической задачи20min не менялся; updater startup budgets
+не продлевались. Windows free60,254,371,840→59,997,351,936 bytes. Ни caches,
+ни validation directories не удалялись.
+
+После terminal readonly Info подтвердил прежний установленный source48,
+gen47d2d8e3-11f2-44f5-99e6-90a6b6e44123, .204 connected, idle0,
+maintenanceError/journalRecoveryRequired/controller error=null. Обычный worker и
+controller оставлены работать; desktop и тестовых окон не было. Runtime не
+обновлялся. SQL component gate закрыт; нормальный выход fresh child, keeper
+closing report/live next-owner witness и genuine mixed-SDK workflow остаются
+следующим этапом, не результатом этого прогона.

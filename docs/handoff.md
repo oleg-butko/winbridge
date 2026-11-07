@@ -1,4 +1,17 @@
-# Продолжение апдейтера — Main33 закрыт, controller.205 подключён
+# Продолжение апдейтера — SQL-завершение отмены проверено
+
+**2026-11-07/.204: три ветки .205 в main; SQL abort finalization проверен.**
+Code27b5495: точное сравнение root перед terminal COMMIT,7 новых SQL/OS-lock
+регрессий; reader анализирует проверенные bytes без повторного открытия отчёта.
+Linux1244/18 ignored/138 groups, compiled schema26/contracts/UI/Linux+MSVC Clippy
+passed. Windows d4a94604 terminal PASSED515 updater/34 control/6 worker-abort/
+4 startup/3 CLI; все7 новых SQL-тестов,21 files twice/16 selector refusals.
+13m1.3s; основные затраты updater/control test bodies. Source48/gen47d2d8e3
+установленного worker не менялся, .204 connected/idle0/errors=null; окон нет,
+обычный worker/controller оставлены работать. Next: direct original keeper
+closing report, normal exit и live closing-owner fence; future=None/install off.
+[Ревью, точный native контекст, timings и продолжение](plans/worker-self-update/bridge-abort-sql-finalization-2026-11-07.md).
+
 
 **2026-11-07/.204: Windows full27b5495 запущен.**
 Linux1244/18 ignored/138 groups/contracts/UI/Linux+MSVC Clippy passed;10 profile/
