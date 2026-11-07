@@ -28,3 +28,34 @@ Three new pure protocol/client tests use synthetic causal/process metadata:
 proposal binding/mutations, lost approval ACK with original-only observation,
 and strict frame/token handling. Full Windows on the new frozen source is pending.
 Previous sourceb47b8dc/bf153ffa native results cover only that older cache source.
+
+Frozen SDK25 client467b4648611b4a3a69275b8ebaaab8f3f19ad40f full Windows
+46a98f22-621c-4072-be91-91915874dfeb/run20261107-021811-adc99bb2 PASSED:
+460 updater/22 ignored,34 control/7 ignored,4 startup/2 CLI, desktop and four
+artifact identities. Independent19 files verified twice/8 coverage refusals;
+all3 original pure control tests ran. Report SHA256
+148312c80a4ebd7763fd39b4e2e389d34cf28e6901d5eaf91911ef41978d5832.
+Windows free59,125,997,568→58,750,255,104 bytes. Installed source48/
+generation47d2d8e3 unchanged, .205 connected/idle0/errors=null; no windows to
+close. Normal worker/controller remain running. Original accepted context:
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-021811-adc99bb2/accepted-run-info.json`.
+This gate does not cover the subsequent capture-uncertainty follow-up or prove
+an original Active/peer positive, production bridge Start or mixed workflow.
+
+Capture-uncertainty follow-up is in progress: shared `baseline_unconfirmed`
+response/client only, not SDK26 journal or callback permissions. First error
+is retained across observation, no retry permission, late same-attempt completion
+can still be accepted. New local/Clippy/native checks remain pending. The frozen
+467b464 result above does not cover this follow-up. Schema25/future=None retained.
+
+
+Capture-uncertainty client full local1182/17 ignored/138 groups/contracts/
+typecheck/UI PASSED; actual compiled schema25 verified. Report
+`.winbridge/updater-dev/local-20261106-213258-cefb71ad/report.json`.
+Debian free13,586,153,472→13,616,365,568 bytes. Linux bundled-SQLite/validation
+and MSVC external-SQLite/validation updater+worker all-target Clippy PASSED.
+The fourth pure control test refuses unissued/foreign/changed/bounded-invalid
+failure observations, approval regression and new approval after unknown result;
+keeps the error across repeated observation/rejection and accepts late original
+completion. Synthetic causal/process metadata, no original Active/peer proof.
+New frozen full Windows pending; old467b464 gate remains source-bound.

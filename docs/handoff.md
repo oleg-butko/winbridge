@@ -1,5 +1,27 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: capture-uncertainty client verified locally (SDK25).**
+Frozen baseline_unconfirmed response preserves the original bounded error and
+approval/action. Unknown ACK/failed capture never permits a second approval or
+physical capture; late same-attempt completion is accepted without erasing error
+history. Only shared response/client/TS ported, no SDK26 SQL/callback/coordinator.
+Full local1182/17 ignored/138 groups/contracts/UI and Linux/MSVC Clippy PASSED;
+actual compiled schema25. New frozen Windows pending. Frozen467b464 Windows
+46a98f22 PASSED460/34/4/2,19 files twice/8 coverage refusals; that older gate does
+not cover this change. Future=None/install off; actual original peer/Active,
+fresh entry/abort and mixed workflow remain open.
+[Checks, scope and remaining](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
+**2026-11-06/.205: frozen SDK25 baseline client467b464 Windows PASSED.**
+Task46a98f22/run20261107-021811-adc99bb2 passed460 updater/34 control/4 startup/
+2 CLI, desktop and identities,19 files verified twice/8 coverage refusals.
+Installed source48/gen47d2d8e3 unchanged, .205 connected/idle0; no windows.
+Subsequent capture-uncertainty response/client is in progress and is not covered
+by that frozen gate; no SDK26 SQL/callback code copied. New checks pending.
+Schema25, future=None/install off; actual original Active/peer positive and
+mixed workflow remain open.
+[Scope and evidence](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: SDK25 original baseline control client verified locally.**
 Selective frozen protocol/client/worker wrappers; worker19/updater25 retained,
 no future updater SQL or SDK26 callback permissions. Approval nonce is stored

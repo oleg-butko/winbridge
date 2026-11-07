@@ -92,6 +92,12 @@ pub enum UpdaterBridgeControlResult {
     Approved {
         approval: Box<UpdaterBridgeActionApproval>,
     },
+    /// The original capture returned an error. This is not a confirmed rollback
+    /// or permission to capture again; only that same attempt may be observed.
+    BaselineUnconfirmed {
+        approval: Box<UpdaterBridgeActionApproval>,
+        message: String,
+    },
     BaselineCaptured {
         approval: Box<UpdaterBridgeActionApproval>,
         baseline: RuntimeBaselineView,
