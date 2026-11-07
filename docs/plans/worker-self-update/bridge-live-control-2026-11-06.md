@@ -37,7 +37,7 @@ Known completion retires baseline callbacks while keeping ordinary writes fenced
 This phase enables no source writes, compiler, shutdown, replacement or install.
 Startup pins are still retained: full phase-custody promotion/retirement remains.
 
-Six portable tests PASSED:22 action/loaded mutations, strict duplicate/future-
+Eight portable tests PASSED:22 action/loaded mutations, strict duplicate/future-
 Root/path/argv/family refusals/token redaction, lost approval ACK/monotonic reply,
 real SQLite baseline intent+receipt and injected lost return observation, wrong
 callback family/root/process/input/owner, completed callback fencing and SAME
@@ -46,9 +46,10 @@ artifact descriptors are explicitly SYNTHETIC. Missing test layout objects are
 copied as DDL from a production-created schema26; old causal records/epochs are
 never rewritten. These tests do not prove original worker Active or real migration.
 Native no-COMMIT guard now requires no control from cached authorization; reader
-65 mutations/4 tests passed, new native execution pending. Initial MSVC import/
-visibility fixes passed; final full local/Clippy and selective SDK25 client port
-are pending. Actual peer/first-baseline positive native execution remains ahead.
+65 mutations/4 tests passed. Initial MSVC import/visibility fixes and final full
+local/Clippy passed. SDK25 selective client port467b464 passed its own full local
+1181/17 ignored/138 groups/contracts/UI, compiled schema25 and Linux/MSVC Clippy.
+Actual peer/first-baseline positive native execution remains ahead.
 
 Frozen previous gates:6f8354c full Windows f2f95ae6 PASSED477/34/4/2;
 SDK25 cache b47b8dc full bf153ffa PASSED457/34/4/2. Each19 files twice/8 coverage
@@ -65,13 +66,60 @@ pins and synthetic worker/creator metadata: fixed installed-set read/SQL receipt
 changed file refusal, pending intent, file restoration without reissue. Updated
 8 targeted control tests PASSED; no marker fixture EXE is executed. This adds
 physical file/SQL coverage, not original Active/peer or migration evidence.
-Final Linux/MSVC Clippy and clean native guard/full remain pending.
+Final Linux/MSVC Clippy passed; source-bound native results follow below.
 
 Final combined full local1207/18 ignored/138 groups/contracts/typecheck/UI PASSED
 on `.winbridge/updater-dev/local-20261106-204617-01858dba/report.json`, compiled
 schema26. Free13,593,309,184→13,592,260,608 bytes. Final Linux bundled/validation
 and MSVC external-SQLite/validation updater+worker all-target Clippy PASSED.
 Wire command uses explicit loadedWorker camelCase and rejects loaded_worker;
-generated strict TS matches Rust. Selective SDK25 protocol/client port is running
+generated strict TS matches Rust. Selective SDK25 protocol/client port passed
 its own full local AFTER main Cargo completed; no SQL/callback/coordinator copied.
-New clean native guard/full Windows remain pending.
+
+
+## Frozen native validation
+
+Clean main source9e712d29177d67ec320847d61d5050d1b19ffd43, archive SHA256
+c23ac26185baf9692cf4929f34d1486e97920108b567f5f268b61cc3dd396c85.
+Authorization task6952edbb-c634-473d-8d31-0bba5bc37cfb,
+run20261107-020117-c101fb8a PASSED65 negative audits/3 files verified twice.
+The actual opaque original object refuses control before admission/Handoff;
+`noControlFromCachedAuthorization=true`. Installed runtime unchanged, owned
+children/Jobs drained. The authorization server/role/Start metadata remain
+SYNTHETIC; no actual original Active, production bridge Start or mixed proof.
+Report SHA256dd682444b50ca211d22f900c40c9bf9b3001b42414d61861e719c61314ac9bf2;
+proof SHA2565b4ea4b3351b5ecdd111d567d964ec6aafb62d9172f4d5f46f470c0022d439f5.
+Windows free60,423,475,200→59,442,417,664 bytes. Normal .205 connected/idle0,
+source48c834c00c658f11feec066c9ae4650a4e6cff7a,
+generation47d2d8e3-11f2-44f5-99e6-90a6b6e44123 unchanged; no windows to close.
+
+Full Windows taskbc375329-d8f1-4a96-99af-e27b6d97549b on that SAME clean source
+PASSED485 updater/24 ignored,34 worker control/7 ignored,4 startup/2 CLI; desktop
+build and four artifact identities passed. Independent audit19 files verified
+twice/8 coverage mutation refusals; all8 new control tests ran. Report SHA256
+79f672f07f1fee4689b4795b8890b5c925204fe776cb8ba86eeacf9276422967.
+Windows free59,359,698,944→59,198,201,856 bytes. Installed source/generation
+unchanged, .205 connected/idle0/errors=null after the terminal task; no windows. Original accepted context:
+`.winbridge/updater-dev/20261107-020543-d732497d/accepted-run-info.json`.
+Never resubmit on observer timeout; observe the same task. This full component
+gate also does not execute full Main33 or a positive mixed-generation bridge.
+SDK25 client source467b4648611b4a3a69275b8ebaaab8f3f19ad40f exported clean;
+full Windows task46a98f22-621c-4072-be91-91915874dfeb is running after the main terminal/
+independent audit and healthy idle worker. Original accepted context:
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-021811-adc99bb2/accepted-run-info.json`.
+SDK25 archive SHA2564ac9692d2a987ebdb2f89dd7b6d74b5b850d7941cef8f0063845651cf704c9f6.
+Observe the same task; never replay after an unknown outcome.
+
+## Next executable slice
+
+Complete the source-bound full Windows gates first. Then add an original fresh
+owner entry/state machine on a dedicated8MiB thread: creator attestation and
+worker authorization, prebound endpoints, one admission, Ready/Handoff and same
+control actor. Retain phase, pins, journal, action and failure across await/caller
+loss; cold JSON/SQL cannot construct any live grant. Startup deadline must never
+be renewed. Add abort/drained-process/lease retirement before advertising a
+provider. Keep future bridge capability=None until the complete entry/provider/
+Start/control/abort path works. Other action families and phase-specific pin
+retirement remain separate work. A real SDK25→26 positive fixture must start
+from original Active before Main33's deliberate new-owner probe; preserve the
+owner6/parent5 cold refusal and existing full Main33 checks unchanged.

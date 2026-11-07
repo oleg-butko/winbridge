@@ -1,5 +1,22 @@
 # Архитектура WinBridge
 
+2026-11-06/.205: development worker19/updater26 retains one original process,
+worker authorization, parent preflight, migration owner and immutable admission
+through Ready/Handoff. Baseline control uses a frozen old-client contract and the
+original held IPC peer; no future updater SQL in the genuine SDK25 client. Only
+an opaque native approval can mint baseline-specific callbacks over the SAME
+owner File/epoch; generic callbacks remain fenced even on derived authority.
+The baseline driver reads fixed installed-set files once and remembers its exact
+receipt before COMMIT. Unknown outcomes retain original custody and allow only
+same-attempt observation, never cold reconstruction or another capture.
+Local/Clippy, component native guard and full Windows9e712d2 passed (485/34/4/2,
+19 report files twice/8 coverage refusals). SDK25 client467b464 full Windows is running.
+Original Active/peer positive bridge execution is not established by synthetic
+fixture metadata. Fresh owner CLI/provider, other families, phase-pin retirement,
+abort and genuine mixed25→26 remain open. Future=None/install off.
+[Current source, evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+Older checkpoint statuses below are historical.
+
 2026-11-06/.205: SDK26 включает клиент из genuine SDK25 и отдельный readonly
 `KeeperCreation1`. Original keeper сопоставляет actual IPC peer с сохранённым
 `Actor.child`, bridge slot и ticket; другой ребёнок того же родителя отвергается.

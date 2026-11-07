@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: baseline live control source9e712d2 component gates PASSED.**
+Full Windows bc375329/run20261107-020543-d732497d passed485 updater/34 control/
+4 startup/2 CLI, desktop and artifact identities;19 files verified twice/8 coverage
+mutation refusals, all8 new control tests ran. Native authorization6952edbb passed
+65 negatives/3 files twice, synthetic server/role/Start scope retained. Full local
+1207/18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed. Installed
+source48/gen47d2d8e3 unchanged, .205 connected/idle0 after main terminal; no windows.
+SDK25 selective client467b464 passed full local1181/schema25/Clippy and its own
+full Windows task46a98f22-621c-4072-be91-91915874dfeb is running. Actual original Active/
+peer positive bridge, fresh CLI/provider/Start/abort, other families/phase pin
+retirement and mixed25→26 remain open; future=None/install off.
+[Source-bound evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: original control + scoped baseline callbacks in progress.**
 Frozen proposal/approval/observation use known Handoff, original held process and
 actual Active/runtime identity without future SQL. Native proof alone can mint
