@@ -150,6 +150,16 @@ impl Worker {
 }
 #[cfg(windows)]
 impl ActiveWorkerBootstrap {
+    /// Data from the same actual pinned loaded runtime. It cannot construct an
+    /// Active owner and never opens the updater journal, including future SQL.
+    pub(crate) fn original_loaded_identity(
+        &self,
+    ) -> Result<winbridge_protocol::LoadedWorkerIdentity> {
+        self.require_current()?;
+        let identity = self.runtime.identity().clone();
+        self.require_current()?;
+        Ok(identity)
+    }
     /// Per-chunk staging fence only. Full process/image/content checks remain
     /// mandatory before/after copying and before any capture/Start.
     pub(crate) fn require_copy_guard(&self) -> Result<()> {

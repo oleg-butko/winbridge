@@ -123,6 +123,45 @@ impl Worker {
     }
 }
 impl WorkerUpdateBridge {
+    pub fn control_observation(
+        &self,
+    ) -> Option<winbridge_protocol::update::UpdaterBridgeControlResult> {
+        match &self.stage {
+            Stage::Attempt(a) => a.control_observation(),
+            _ => None,
+        }
+    }
+    pub async fn propose_control(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.propose_control(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
+    pub async fn approve_control(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let loaded = self.context.active.original_loaded_identity()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => {
+                a.approve_control(loaded, || context.require_current())
+                    .await
+            }
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
+    pub async fn observe_control(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.observe_control(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
     pub async fn send_handoff(
         &mut self,
     ) -> Result<Option<winbridge_protocol::update::UpdaterBridgeHandoffReceipt>> {

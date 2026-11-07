@@ -30,6 +30,7 @@ pub struct BridgeLaunchAttempt {
     ready_observed_current: bool,
     handoff_request: Option<UpdaterBridgeHandoffRequest>,
     handoff_receipt: Option<UpdaterBridgeHandoffReceipt>,
+    control: super::control::ControlClient,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -103,6 +104,7 @@ impl PreparedBridgeFiles {
                 ready_observed_current: false,
                 handoff_request: None,
                 handoff_receipt: None,
+                control: super::control::ControlClient::default(),
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -114,6 +116,69 @@ impl PreparedBridgeFiles {
     }
 }
 impl BridgeLaunchAttempt {
+    /// Retained data only; no callback, process or future journal permission.
+    pub fn control_observation(&self) -> Option<UpdaterBridgeControlResult> {
+        self.control.observation()
+    }
+    pub async fn propose_control(&mut self, original: impl FnMut() -> Result<()>) -> Result<()> {
+        self.exchange_control(UpdaterBridgeControlCommand::Propose {}, original)
+            .await
+    }
+    pub async fn approve_control(
+        &mut self,
+        loaded: winbridge_protocol::LoadedWorkerIdentity,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<()> {
+        original()?;
+        self.original_view(false)?;
+        let handoff = self
+            .handoff_receipt
+            .as_ref()
+            .ok_or("Known original Handoff required for control")?;
+        let command = self.control.prepare_approval(handoff, loaded)?;
+        self.reason =
+            Some("Original approval outcome unknown; Observe same action, never resend".into());
+        self.exchange_control(command, original).await
+    }
+    pub async fn observe_control(&mut self, original: impl FnMut() -> Result<()>) -> Result<()> {
+        let command = self.control.observe()?;
+        self.exchange_control(command, original).await
+    }
+    async fn exchange_control(
+        &mut self,
+        command: UpdaterBridgeControlCommand,
+        mut original: impl FnMut() -> Result<()>,
+    ) -> Result<()> {
+        let result = async {
+            original()?;
+            let handoff = self
+                .handoff_receipt
+                .as_ref()
+                .ok_or("Known original Handoff required for control")?
+                .clone();
+            let view = self.original_view(false)?;
+            let pid = view.creation().process.process_id;
+            let request = UpdaterBridgeControlRequest {
+                bridge_control_version: UPDATER_BRIDGE_CONTROL_CONTRACT,
+                handoff: handoff.binding.clone(),
+                token: self.files.token.clone(),
+                command,
+            };
+            let endpoint = ipc::endpoint(
+                &self.files.runtime.join("update-state"),
+                &updater_bridge_control_endpoint_id(&handoff.binding)?,
+            )
+            .map_err(|e| e.to_string())?;
+            let response = ipc::call_with_timeout(&endpoint, pid, &request, ipc::TIMEOUT)
+                .await
+                .map_err(|e| e.to_string())?;
+            original()?;
+            self.original_view(false)?.require_actual_peer(pid)?;
+            self.control.accept(&handoff, response, clock()?)
+        }
+        .await;
+        self.retain(result)
+    }
     pub fn original_authorization_view(&self) -> Result<BridgeAuthorizationView<'_>> {
         self.original_view(true)
     }
@@ -372,7 +437,7 @@ impl BridgeLaunchAttempt {
             "readyObservedCurrent":self.ready_observed_current,"ready":self.ready,
             "readyConfirmAttempted":self.exchange.as_ref().is_some_and(|e|e.confirm_attempted),
             "handoffRequestId":self.handoff_request.as_ref().map(|q|&q.binding.request_id),
-            "handoffKnown":self.handoff_receipt.is_some()})
+            "handoffKnown":self.handoff_receipt.is_some(),"control":self.control.diagnostics()})
     }
     fn retain<T>(&mut self, result: Result<T>) -> Result<T> {
         self.reason = result

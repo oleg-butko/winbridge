@@ -1,5 +1,15 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: SDK25 original baseline control client verified locally.**
+Selective frozen protocol/client/worker wrappers; worker19/updater25 retained,
+no future updater SQL or SDK26 callback permissions. Approval nonce is stored
+before awaiting; unknown ACK observes only the same original action/process.
+Full local1181/17 ignored/138 groups/contracts/UI and Linux/MSVC Clippy PASSED;
+compiled schema25 verified. Three pure tests have synthetic causal/process metadata.
+New full Windows pending; original Active/peer positive and mixed workflow remain
+open. Capability=None/install off.
+[Scope, checks and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: SDK25 shared-target cache guard backported as b47b8dc.**
 Only reusable build scripts/local runner/schema check/regression changed; worker19/
 updater25 retained, no SDK26 SQL/action reservation copied. Full local1178/17
