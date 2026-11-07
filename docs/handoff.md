@@ -14,7 +14,8 @@ source48/gen47d2d8e3 connected to.205/idle0/errors=null. Future=None/install off
 Code799b877 native guard PASSED43/3 files twice; synthetic role/Start/server,
 no app cleanup/Active/mixed proof. Full Windows task41d773d1/
 run20261107-153917-ed7d7317 now running; observe SAME context, no replay.
-SDK25 client/own-journal port prepared; its full local check running.
+SDK25 code83c4a92 full local1193/schema25/contracts/UI/Linux+MSVC Clippy passed;
+clean archive ready, Windows not submitted until main full terminates.
 [Scope, checks and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
 
 
@@ -330,7 +331,7 @@ Observe preserve pins after cancellation/unknown ACK. Bundle=None/install off.
 Full local1164/17 ignored/138 groups/contracts/typecheck/UI and updater-dev438/32/
 4/2 passed; Linux/MSVC updater all-target Clippy passed. Eight portable forward
 file/correlation/fence tests; metadata synthetic, no actual new keeper/admission.
-[Code/guards/next](</home/user1/winbridge-sdk25-205/docs/plans/worker-self-update/forward-bootstrap-2026-11-06.md>).
+[Code/guards/next](plans/worker-self-update/forward-bootstrap-2026-11-06.md).
 
 Windows task1513b8cd-3fd4-4a05-a5cb-5d271882d100, run20261106-115225-829b1208,
 explicit full/SDK25/source69b51fa, normal worker source48/gen47d2d8e3 unchanged.
@@ -390,7 +391,7 @@ Launch12, updater-dev430/32/4/2 (7 ignored), Linux/MSVC updater all-target Clipp
 and strict generated TypeScript/check passed. Probe/Available use empty struct
 variants so extra fields fail; duplicate versions/cross-protocol reuse rejected.
 Trusted worker preparation/consuming client and actual keeper bridge Start remain
-unproved. [SDK25 implementation/next](</home/user1/winbridge-sdk25-205/docs/plans/worker-self-update/keeper-bridge-launch-2026-11-06.md>).
+unproved. [SDK25 implementation/next](plans/worker-self-update/keeper-bridge-launch-2026-11-06.md).
 Main target was reused; last built worker/updater are SDK25. Use check-updater.py
 on the selected branch before checks that spawn binaries; running controller8403
 was not rebuilt/replaced. No active Windows tasks/windows; worker remains normal.

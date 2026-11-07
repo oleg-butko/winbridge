@@ -14,7 +14,8 @@ source48/gen47d2d8e3 connected to.205/idle0/errors=null. Future=None/install off
 Code799b877 native guard PASSED43/3 files twice; synthetic role/Start/server,
 no app cleanup/Active/mixed proof. Full Windows task41d773d1/
 run20261107-153917-ed7d7317 now running; observe SAME context, no replay.
-SDK25 client/own-journal port prepared; its full local check running.
+SDK25 code83c4a92 full local1193/schema25/contracts/UI/Linux+MSVC Clippy passed;
+clean archive ready, Windows not submitted until main full terminates.
 [Scope, checks and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
 
 

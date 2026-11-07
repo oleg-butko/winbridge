@@ -189,3 +189,25 @@ executes worker-original-abort; success is still not a positive original Active/
 complete application abort/mixed workflow. Earlier pending statements are
 historical. SDK25 final full local is still running, actual compiled schema25
 confirmed before its tests; no concurrent Debian Cargo.
+
+
+## SDK25 selective client gate closed locally
+
+SDK25 code83c4a92d5ee694af4f32b323b950bafe90c6d30c passed full local1193/17
+ignored/138 groups, actual compiled schema25, contracts/typecheck/UI, Linux+MSVC
+workspace/all-target Clippy/fmt,8 profile tests and scaffold381. Debian free
+13,071,441,920→13,111,103,488 bytes; after Clippy13,112,016,896 bytes. The client/
+OWN worker journal path does not port SQL26/server/entry/coordinator/intent or
+finalization authority. SDK25 archive SHA25660884e281b90b1238559696b42fa76646cf8aa24e7943e9efc0921d0117b19f3;
+metadata `.winbridge/bridge-admission-205/bridge-abort-worker-client-sdk25-export.json`.
+Its source-bound full Windows has NOT been submitted: main41d773d1 is still
+running. No second Windows cache owner/test run is allowed until terminal cleanup.
+
+Current main scaffold390 passes after fixing two inherited cross-worktree links
+in handoff to existing repository-relative documents. This documentation-only
+fix follows the frozen799b877 archive; runtime code and its original full Windows
+source/archive remain unchanged. No Rust recheck is needed for those link edits.
+There is no active Debian Cargo; shared target is last selected SDK25, so select
+main explicitly before the next build or binary execution. Controller8403 remains
+its preserved running image. Complete fresh SQL finalization/keeper closing fence/
+provider/mixed/families/phase custody/U2–U4 are still implementation work.
