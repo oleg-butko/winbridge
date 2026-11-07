@@ -110,3 +110,29 @@ Only client/DTO port; no new SQL intent/server/coordinator code. Future=None/
 install off. Normal worker/controller remain. Earlier running statements above
 are historical. Actual cleanup/own-worker confirmation without future SQL and
 keeper closing/current-owner witness remain the implementation work next.
+
+## cfe8f59 no-SQL original-peer regression PASSED; full Windows running
+
+Task976d3948/run20261107-113208-52cafe96 is terminal PASSED43 evidence
+negatives/3 files twice, independently repeated. Report SHA256
+a4e62a600820abae89faea58ea314bd1560dcdbb359af84bc938a54eef99e4e5;
+proof SHA256d454a1fecc6d3f06244743762a0e39e807bfaedf15864cb09a1b7c332c24aa20.
+Windows free57,649,651,712→57,635,966,976. Observer16616 closed0, never
+resubmit. Actual original-peer intent/unknown ACK/pins remain observed, with
+synthetic role/Start/server and forced fixture termination. This guard did not
+open SQL and does NOT prove the new SQL callback, original Active, cleanup,
+lease release, closing witness or mixed workflow. Installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null on recheck; no windows to close.
+
+Full Windows SAME cfe8f59 archive is now running task44eb03b5-b7f1-4655-af31-c7a0cace8b2a,
+run20261107-113503-481ad01a. Original accepted context:
+`.winbridge/updater-dev/20261107-113503-481ad01a/accepted-run-info.json`.
+Observer31061 is live. Observe the SAME task, never replay on observation timeout.
+Prepared independent helper is `audit-abort-sql-intent-full-sdk26.py` in
+`.winbridge/bridge-admission-205`, requiring all6 new SQL intent units and every
+previous selected guard/CLI test,19 report files twice/12 selector refusals.
+Earlier pending/unsubmitted statements are historical. No Debian Cargo is active;
+main/SDK25 worktrees are clean. SDK25 code427f9b8/docs226d12d remains genuine25
+and its full compatibility gate is closed. Actual cleanup/own-worker challenge
+without future SQL, keeper close/verified exit/current-owner witness and complete
+provider/mixed workflow remain next; future=None/install off.

@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: SQL intentcfe8f59 native no-SQL guard PASSED.**
+43 negatives/3 files twice, same original peer/ACK/pins with synthetic role/Start/
+server and forced fixture termination; NOT SQL/cleanup/original Active/mixed proof.
+Full local1228/schema26/contracts/UI/Linux+MSVC Clippy passed, all6 intent units.
+Full Windows44eb03b5/run20261107-113503-481ad01a now running on SAME archive;
+observe that accepted context, no resubmit. SDK25 client427f9b8 full Windows463/
+34/4/2 passed,19 files twice/8 selector negatives; no SQL26/coordinator port.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null after guard;
+no windows. Complete abort cleanup/own-worker confirmation/keeper closing fence/
+provider/mixed/families/phase custody/U2–U4 remain. Future=None/install off.
+[Source-bound evidence and original full context](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
 **2026-11-07/.205: SQL intentcfe8f59 frozen, native guard running.**
 Full local1228/schema26/contracts/UI/Linux+MSVC Clippy passed, all6 intent tests.
 Exact same-owner BeginAbort callback only; no cleanup/release/finish grant.
