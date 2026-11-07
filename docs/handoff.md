@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.205: owner entry2eacf6e native retention PASSED.**
+Actual owner function/thread/pins survives unknown authorization ACK without
+SQL or retry;50 evidence negatives/3 files twice. Synthetic server/role/Start,
+forced owned fixture termination: no actual CLI binary, OriginalWorkerSession,
+production Start, mixed workflow or application abort proof. Full local1215/
+schema26/contracts/UI/Linux+MSVC Clippy passed. Full Windows task8b1d2877-017a-4cfe-8740-0f71ce7497c9
+is running; new actual CLI negative case/remaining component gate pending.
+Installed source48/gen47d2d8e3 unchanged/idle0/errors=null after retention guard;
+no windows to close. Abort/provider/other families/phase custody/mixed/U2–U4
+remain; future=None/install off. Preserve cold owner6/parent5 refusal.
+[Source-bound evidence and next](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
 **2026-11-07/.205: fresh bridge owner entry source verified locally.**
 Fixed CLI/input/config loader precedes actual creator/worker authorization. A
 separate8MiB owner thread retains the same pins/journal/lease on unknown admission

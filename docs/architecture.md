@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+2026-11-07/.205: fixed bridge-internal entry runs on a dedicated8MiB owner
+thread. Actual creator/worker authorization precedes SQL; unknown admission
+retains the same object/pins/lease, never replays. Native retention2eacf6e passed
+50 evidence refusals with synthetic server/role/Start, not production/mixed/app
+abort proof. Full Windows pending. Abort must preserve a genuine live next-owner
+fence without rewriting historical selected parent epochs or reopening future
+SQLite in the old keeper. Future=None/install off.
+[Current scope](plans/worker-self-update/bridge-entry-2026-11-07.md).
+
 2026-11-06/.205: fresh bridge retains one multiplexed request receiver over its
 already-bound Ready/Handoff/control listeners. Channel selection supplies only
 kernel peer routing; the same typed handlers enforce original admission/Handoff/

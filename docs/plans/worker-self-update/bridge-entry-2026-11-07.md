@@ -56,3 +56,42 @@ when rechecked2026-11-07; no windows to close. That frozen gate does not cover
 this new entry. Next: actual retention native profile, clean full Windows with
 new CLI negative case; then authenticated abort/provider and real original Active
 SDK25→26 workflow. Preserve Main33 full guards and cold owner6/parent5 refusal.
+
+
+Frozen source2eacf6ea1f5737835aec2922cac7117f8abe31bf,
+archive SHA256f66449238d12a6c7bf9ccc2573fc7cedbcd7e6249e49e6e6799b3da54c98d0ae.
+Native retention taska135cdea-c88b-4794-8f68-6d274c2a979c,
+run20261107-100717-b75e06c0 PASSED50 negative evidence audits/3 files verified
+twice. The actual owner function executed on its named8MiB thread, remained alive
+and kept input pins after the single lost authorization reply; no repeat request,
+no owner lock or SQL effects. Owned fixture termination and both Jobs confirmed.
+Authorization/role/Start history remain SYNTHETIC; actual CLI binary launch,
+OriginalUpdaterSession authorization, production Start, mixed workflow and app
+abort are explicitly NOT proved. Report SHA256
+c2263010795a2de7e9f9c11e3a42755552c3fbf3a6c52e2f169260baad6671cc;
+proof SHA256cd1788907eb2a4c7e742df59b9755450bf938109bf37723d449fb885c9c983ec.
+Windows free58,485,092,352→58,573,074,432 bytes. Installed source48/
+generation47d2d8e3 unchanged/.205 connected/idle0/errors=null after guard; no
+windows to close, normal worker/controller remain. Terminal context:
+`.winbridge/update-preparation/bridge-entry-20261107-100717-b75e06c0/run-info.json`.
+Never resubmit that task.
+
+Full Windows SAME source is running task8b1d2877-017a-4cfe-8740-0f71ce7497c9,
+run20261107-101117-784dd21d. Original accepted context
+`.winbridge/updater-dev/20261107-101117-784dd21d/accepted-run-info.json`;
+observer session98701 is live. Observe the SAME task if a handle disappears or
+observation times out. Independent reader prepared at
+`.winbridge/bridge-admission-205/audit-owner-entry-full-sdk26.py`: requires3 input
+units,3 dispatcher units,9 control units, old ownership/parent guards and all3
+actual CLI cases. It expects12 selector mutation refusals,19 report files twice.
+New source-bound full Windows result is pending; no positive baseline/full update
+claim follows from the retention fixture. No SDK25 entry/SQL26 code port.
+
+Abort design must also address next admission after a migrated owner closes:
+the selected old Active/keeper parent epoch remains historical. Releasing the
+fresh owner alone must not fabricate old epochs or imply the old keeper can
+reopen future SQLite. Require an actual keeper-owned live closing/current-owner
+fence and verified process/lease retirement for the next admission, or retain the
+same unresolved actor. Cold owner6/parent5 still MUST refuse; saved rows or DTOs
+cannot manufacture such a live witness. This remains implementation work, not an
+advertised abort/retry path. Future=None/install off; U2–U4 remain open.
