@@ -211,3 +211,16 @@ There is no active Debian Cargo; shared target is last selected SDK25, so select
 main explicitly before the next build or binary execution. Controller8403 remains
 its preserved running image. Complete fresh SQL finalization/keeper closing fence/
 provider/mixed/families/phase custody/U2–U4 are still implementation work.
+
+
+Finalization review also found an essential pre-Handoff case: legacy finish_abort
+unconditionally calls supervisor::stop_after_abort, which correctly requires an
+existing Active supervisor. A known original bridge admission can abort BEFORE
+Handoff and have no supervisor row at all. Do not synthesize one or weaken the
+legacy rule. The new opaque cleanup scope must capture exact optional supervisor
+state in its original snapshot, revalidate that same absence/owned Active row,
+and use its dedicated completion path. Existing Active retirement keeps the
+exact owner/record checks. Expected snapshots/COMMIT observers must include any
+original supervisor retirement as well as root and abort record; test both
+pre-Handoff absence and post-Handoff Active/Stopped, unknown commit and outside
+row/regression refusal. Missing supervisor is never generic cleanup permission.
