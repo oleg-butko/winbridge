@@ -213,6 +213,145 @@ fn bridge_control_unknown_approval_only_observes_same_original_action_and_cannot
     f.unchanged();
 }
 #[test]
+fn bridge_control_preserves_original_unconfirmed_capture_across_observation_and_only_accepts_its_late_completion(
+) {
+    let (f, h, a, loaded) = data();
+    let approval = UpdaterBridgeActionApproval {
+        action: a.clone(),
+        loaded_worker: loaded.clone(),
+        approved_at_ms: 1003,
+    };
+    let message = "Original physical read failed; observe without reissue";
+    let unconfirmed = response(
+        &h,
+        UpdaterBridgeControlResult::BaselineUnconfirmed {
+            approval: Box::new(approval.clone()),
+            message: message.into(),
+        },
+    );
+    let mut client = control::ControlClient::default();
+    assert!(client.accept(&h, unconfirmed.clone(), 1004).is_err());
+    client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::Proposed {
+                    action: Box::new(a),
+                },
+            ),
+            1003,
+        )
+        .unwrap();
+    client.prepare_approval(&h, loaded.clone()).unwrap();
+    for invalid in [
+        "".into(),
+        " ".into(),
+        "x".repeat(1001),
+        "hidden\0suffix".into(),
+    ] {
+        assert!(client
+            .accept(
+                &h,
+                response(
+                    &h,
+                    UpdaterBridgeControlResult::BaselineUnconfirmed {
+                        approval: Box::new(approval.clone()),
+                        message: invalid,
+                    }
+                ),
+                1004
+            )
+            .is_err());
+    }
+    assert_eq!(client.diagnostics()["approvalKnown"], false);
+    client.accept(&h, unconfirmed.clone(), 1004).unwrap();
+    client.accept(&h, unconfirmed.clone(), 50_000).unwrap();
+    assert_eq!(client.observation(), Some(unconfirmed.result.clone()));
+    assert!(client.prepare_approval(&h, loaded.clone()).is_err());
+    assert!(client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::Approved {
+                    approval: Box::new(approval.clone()),
+                }
+            ),
+            50_001
+        )
+        .is_err());
+    assert!(client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::BaselineUnconfirmed {
+                    approval: Box::new(approval.clone()),
+                    message: "Different capture error".into(),
+                }
+            ),
+            50_001
+        )
+        .is_err());
+    let mut foreign = approval.clone();
+    foreign.action.action_id = uuid::Uuid::new_v4().to_string();
+    assert!(client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::BaselineUnconfirmed {
+                    approval: Box::new(foreign),
+                    message: message.into(),
+                }
+            ),
+            50_001
+        )
+        .is_err());
+    assert!(client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::Rejected {
+                    message: "Observation transport failed".into(),
+                }
+            ),
+            50_001
+        )
+        .is_err());
+    assert_eq!(client.observation(), Some(unconfirmed.result.clone()));
+    client
+        .accept(
+            &h,
+            response(
+                &h,
+                UpdaterBridgeControlResult::BaselineCaptured {
+                    approval: Box::new(approval),
+                    baseline: RuntimeBaselineView::Verified {
+                        intent_revision: 1,
+                        receipt_revision: 2,
+                        observed_at_ms: 1005,
+                        set_id: loaded.set_id,
+                        worker_process: loaded.process,
+                        worker_image_sha256: loaded.image.sha256,
+                    },
+                },
+            ),
+            50_002,
+        )
+        .unwrap();
+    assert!(client.accept(&h, unconfirmed, 50_003).is_err());
+    assert_eq!(client.diagnostics()["captureFailure"], message);
+    assert!(matches!(
+        client.observation(),
+        Some(UpdaterBridgeControlResult::BaselineCaptured { .. })
+    ));
+    f.unchanged();
+}
+
+#[test]
 fn bridge_control_frames_reject_duplicate_future_root_paths_argv_and_unknown_families_and_redact_token(
 ) {
     let (f, h, a, loaded) = data();

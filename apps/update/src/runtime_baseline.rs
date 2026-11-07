@@ -154,15 +154,26 @@ pub(crate) fn capture_bridge(
     record: &winbridge_protocol::update::SupervisorRecord,
     mut original: impl FnMut() -> Result<()>,
 ) -> Result<RuntimeBaselineSnapshot> {
-    let (a, loaded, expected) = execution.capture_inputs().map_err(|e| e.to_string())?;
-    capture_using(
-        j,
-        a,
-        record,
-        || Ok(loaded.clone()),
-        &mut original,
-        |receipt| *expected = Some(receipt.clone()),
-    )
+    // A denied repeat is not a new physical failure and must not overwrite
+    // the first attempt's evidence (or turn a successful capture into failure).
+    if execution.capture_issued() {
+        return Err("Baseline capture already issued; observe without reissue".into());
+    }
+    let result = (|| {
+        let (a, loaded, expected) = execution.capture_inputs().map_err(|e| e.to_string())?;
+        capture_using(
+            j,
+            a,
+            record,
+            || Ok(loaded.clone()),
+            &mut original,
+            |receipt| *expected = Some(receipt.clone()),
+        )
+    })();
+    if let Err(message) = &result {
+        execution.retain_capture_failure(message);
+    }
+    result
 }
 
 fn capture_using(

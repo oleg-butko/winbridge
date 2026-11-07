@@ -354,6 +354,7 @@ fn bridge_control_callback_capability_allows_only_baseline_cas_and_observes_its_
             .and_then(|_| Err::<(), _>(storage("Injected caller return loss after COMMIT")));
         assert!(lost.is_err());
     }
+    execution.retain_capture_failure("Injected caller return loss after COMMIT");
     assert!(!execution.complete_known());
     assert!(
         execution.capture_inputs().is_err(),
@@ -364,6 +365,16 @@ fn bridge_control_callback_capability_allows_only_baseline_cas_and_observes_its_
         .observe_original_bridge_baseline(&f.action, &mut execution)
         .unwrap());
     assert!(execution.complete_known());
+    assert!(matches!(
+        f.journal
+            .original_bridge_baseline_control_observation(&f.action, &mut execution)
+            .unwrap(),
+        winbridge_protocol::update::UpdaterBridgeControlResult::BaselineCaptured { .. }
+    ));
+    assert_eq!(
+        execution.capture_failure(),
+        Some("Injected caller return loss after COMMIT")
+    );
     assert!(
         f.journal
             .check_runtime_baseline_authority(execution.fixture_authority(), &f.supervisor)
@@ -889,6 +900,10 @@ fn bridge_control_baseline_driver_reads_the_fixed_installed_set_once_and_commits
         || panic!("A completed capture cannot run again")
     )
     .is_err());
+    assert!(
+        execution.capture_failure().is_none(),
+        "Denied repeat is not a new capture failure"
+    );
     assert_eq!(
         check_authority(&f.journal.connection, &f.owner)
             .unwrap_err()
@@ -915,6 +930,8 @@ fn bridge_control_baseline_driver_keeps_failed_physical_reads_pending_and_refuse
         || Ok(())
     )
     .is_err());
+    let first_failure = execution.capture_failure().unwrap().to_owned();
+    assert!(!first_failure.is_empty());
     assert_eq!(
         f.journal
             .get(&f.supervisor.spec.update_id)
@@ -934,6 +951,18 @@ fn bridge_control_baseline_driver_keeps_failed_physical_reads_pending_and_refuse
         || panic!("A failed capture cannot be reissued")
     )
     .is_err());
+    assert_eq!(execution.capture_failure(), Some(first_failure.as_str()));
+    for _ in 0..2 {
+        assert_eq!(
+            f.journal
+                .original_bridge_baseline_control_observation(&f.action, &mut execution)
+                .unwrap(),
+            winbridge_protocol::update::UpdaterBridgeControlResult::BaselineUnconfirmed {
+                approval: Box::new(f.approval.clone()),
+                message: first_failure.clone(),
+            }
+        );
+    }
     assert!(f
         .journal
         .runtime_baseline(&f.supervisor.spec.update_id)

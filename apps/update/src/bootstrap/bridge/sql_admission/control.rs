@@ -21,6 +21,7 @@ impl FreshAction {
         serde_json::json!({"actionId":self.reservation.binding().action_id,
             "proposalIssued":self.reservation.issued(),"baselineApprovalHeld":self.execution.is_some(),
             "captureIssued":self.execution.as_ref().is_some_and(|e|e.capture_issued()),
+            "captureFailure":self.execution.as_ref().and_then(|e|e.capture_failure()),
             "baselineKnown":self.execution.as_ref().is_some_and(|e|e.complete_known()),
             "ordinaryEffectsAuthorized":false})
     }
@@ -96,30 +97,12 @@ impl FreshBridgeAdmission {
             None => Ok(UpdaterBridgeControlResult::Proposed {
                 action: Box::new(pending.reservation.wire_binding()),
             }),
-            Some(execution) => {
-                let complete = self
-                    .journal
-                    .as_mut()
-                    .ok_or("Original control journal missing")?
-                    .observe_original_bridge_baseline(&pending.reservation, execution)
-                    .map_err(|e| e.to_string())?;
-                let approval = Box::new(execution.approval().clone());
-                if complete {
-                    let view = self
-                        .journal
-                        .as_ref()
-                        .unwrap()
-                        .runtime_baseline(&approval.action.update_id)
-                        .map_err(|e| e.to_string())?
-                        .view();
-                    Ok(UpdaterBridgeControlResult::BaselineCaptured {
-                        approval,
-                        baseline: view,
-                    })
-                } else {
-                    Ok(UpdaterBridgeControlResult::Approved { approval })
-                }
-            }
+            Some(execution) => self
+                .journal
+                .as_mut()
+                .ok_or("Original control journal missing")?
+                .original_bridge_baseline_control_observation(&pending.reservation, execution)
+                .map_err(|e| e.to_string()),
         }
     }
     fn handle_control(
@@ -252,7 +235,15 @@ impl FreshBridgeAdmission {
     /// Dedicated blocking owner thread only. No foreign RPC/Store mutex under
     /// SQLite; the old worker's original approval supplies loaded identity.
     pub fn capture_authorized_baseline(&mut self) -> Result<()> {
+        let was_issued = self.baseline_capture_issued();
         let result = self.capture_authorized_baseline_inner();
+        if !was_issued {
+            if let Err(message) = &result {
+                if let Some(execution) = self.action.as_mut().and_then(|p| p.execution.as_mut()) {
+                    execution.retain_capture_failure(message);
+                }
+            }
+        }
         self.reason = result
             .as_ref()
             .err()

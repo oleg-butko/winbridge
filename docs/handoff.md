@@ -1,5 +1,19 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: baseline capture uncertainty source in progress.**
+Original execution retains its first bounded physical-read/COMMIT-return error.
+`baseline_unconfirmed` is bound to the same approval/action; success of a later
+control RPC cannot erase it. No repeat capture or generic callback is permitted.
+Late same-attempt receipt can confirm completion while diagnostics retain history.
+Nine targeted tests and full local1208/18 ignored/138 groups/contracts/UI PASSED;
+compiled schema26 verified; Linux/MSVC all-target Clippy PASSED. New frozen
+native checks pending. SDK25 selective
+response/client is ported; its new checks pending. Frozen SDK25 client467b464
+Windows46a98f22 PASSED460/34/4/2,19 files twice/8 coverage refusals; installed
+unchanged/idle0. Fresh entry/provider/Start/abort, other families/phase pin retirement
+and actual mixed25→26 remain open; future=None/install off.
+[Behavior, source-bound evidence and next](plans/worker-self-update/bridge-live-control-2026-11-06.md).
+
 **2026-11-06/.205: baseline live control source9e712d2 component gates PASSED.**
 Full Windows bc375329/run20261107-020543-d732497d passed485 updater/34 control/
 4 startup/2 CLI, desktop and artifact identities;19 files verified twice/8 coverage

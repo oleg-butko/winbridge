@@ -104,8 +104,8 @@ unchanged, .205 connected/idle0/errors=null after the terminal task; no windows.
 Never resubmit on observer timeout; observe the same task. This full component
 gate also does not execute full Main33 or a positive mixed-generation bridge.
 SDK25 client source467b4648611b4a3a69275b8ebaaab8f3f19ad40f exported clean;
-full Windows task46a98f22-621c-4072-be91-91915874dfeb is running after the main terminal/
-independent audit and healthy idle worker. Original accepted context:
+full Windows task46a98f22-621c-4072-be91-91915874dfeb PASSED after the main terminal/
+independent audit and healthy idle worker.460/34/4/2,19 files twice/8 refusals. Original accepted context:
 `/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-021811-adc99bb2/accepted-run-info.json`.
 SDK25 archive SHA2564ac9692d2a987ebdb2f89dd7b6d74b5b850d7941cef8f0063845651cf704c9f6.
 Observe the same task; never replay after an unknown outcome.
@@ -123,3 +123,54 @@ Start/control/abort path works. Other action families and phase-specific pin
 retirement remain separate work. A real SDK25→26 positive fixture must start
 from original Active before Main33's deliberate new-owner probe; preserve the
 owner6/parent5 cold refusal and existing full Main33 checks unchanged.
+
+
+## Capture uncertainty follow-up (in progress)
+
+A successful later control exchange used to clear the latest reason while an
+issued baseline capture had failed. Approved then described only the worker's
+approval, but carried no indication that physical capture was unconfirmed.
+The original execution now retains its FIRST bounded capture error separately
+from the latest RPC reason. `baseline_unconfirmed` binds that error to the same
+approval/action; it claims neither rollback nor definite failure of COMMIT.
+Control observation never reruns capture or drops its authority fence. A denied
+repeat does not create a new error after a successful capture or replace the
+first physical error. The old client requires its own issued approval, keeps
+the immutable error across repeated observations/rejections and refuses a
+regression to Approved. A late verified receipt for the SAME original capture
+can still confirm completion; diagnostics retain the earlier error for history.
+No future SQL/Root, caller paths/argv or retry permission is introduced.
+
+Checks and the selective SDK25 wire/client port are pending. Source9e712d2
+native results above remain scoped to that frozen source, not this follow-up.
+Fresh CLI/provider/Start, other action families, phase-pin retirement, abort and
+actual mixed-SDK workflow remain required. Future=None/public install off.
+
+Frozen SDK25 client467b4648611b4a3a69275b8ebaaab8f3f19ad40f full Windows
+46a98f22-621c-4072-be91-91915874dfeb/run20261107-021811-adc99bb2 PASSED:
+460 updater/22 ignored,34 control/7 ignored,4 startup/2 CLI, desktop and four
+artifact identities. Independent19 files verified twice/8 coverage refusals;
+all3 original pure control tests ran. Report SHA256
+148312c80a4ebd7763fd39b4e2e389d34cf28e6901d5eaf91911ef41978d5832.
+Windows free59,125,997,568→58,750,255,104 bytes. Installed source48/
+generation47d2d8e3 unchanged, .205 connected/idle0/errors=null; no windows to
+close. Normal worker/controller remain running. Original accepted context:
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-021811-adc99bb2/accepted-run-info.json`.
+This gate does not cover the subsequent capture-uncertainty follow-up or prove
+an original Active/peer positive, production bridge Start or mixed workflow.
+
+
+Follow-up local checks:9 targeted tests PASSED, including the exact shared
+journal-to-control projection used by the native handler. Real changed files
+produce baseline_unconfirmed on repeated observation after restoration; no
+second capture runs. Real receipt COMMIT plus injected caller-return loss is
+confirmed from the same attempt; earlier error remains in diagnostics. Causal/
+process/worker metadata remain synthetic; this is not original peer proof.
+Full local1208/18 ignored/138 groups/contracts/typecheck/UI PASSED, actual
+compiled schema26, report
+`.winbridge/updater-dev/local-20261106-212449-8ae37742/report.json`.
+Debian free13,505,589,248→13,587,410,944 bytes. Linux bundled-SQLite/validation
+and MSVC external-SQLite/validation updater+worker all-target Clippy PASSED.
+New frozen native follow-up pending.
+The selective SDK25 follow-up is only the shared response, pure client and TS;
+no SDK26 journal, capture driver, callback or native coordinator is ported.

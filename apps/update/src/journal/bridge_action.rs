@@ -21,6 +21,7 @@ pub struct BridgeBaselineExecution {
     authority: UpdateAuthority,
     approval: UpdaterBridgeActionApproval,
     capture_issued: bool,
+    capture_failure: Option<String>,
     expected_receipt: Option<crate::runtime_baseline::RuntimeBaselineReceipt>,
     complete_known: bool,
 }
@@ -35,6 +36,23 @@ impl BridgeBaselineExecution {
     }
     pub fn capture_issued(&self) -> bool {
         self.capture_issued
+    }
+    pub fn capture_failure(&self) -> Option<&str> {
+        self.capture_failure.as_deref()
+    }
+    pub(crate) fn retain_capture_failure(&mut self, message: &str) {
+        if self.capture_issued && self.capture_failure.is_none() {
+            let message: String = message
+                .chars()
+                .filter(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+                .take(1000)
+                .collect();
+            self.capture_failure = Some(if message.trim().is_empty() {
+                "Original baseline capture unconfirmed; observe without reissue".into()
+            } else {
+                message
+            });
+        }
     }
     pub fn complete_known(&self) -> bool {
         self.complete_known
@@ -266,6 +284,7 @@ impl UpdateJournal {
             },
             approval,
             capture_issued: false,
+            capture_failure: None,
             expected_receipt: None,
             complete_known: false,
         })
@@ -341,6 +360,31 @@ impl UpdateJournal {
             action.state.completed.store(true, Ordering::Release);
         }
         Ok(known)
+    }
+    /// Data projection of this original execution only. A later successful RPC
+    /// must not erase an unconfirmed physical capture, or create a new grant.
+    #[cfg(any(windows, test))]
+    pub(crate) fn original_bridge_baseline_control_observation(
+        &mut self,
+        action: &BridgeActionReservation,
+        execution: &mut BridgeBaselineExecution,
+    ) -> Result<winbridge_protocol::update::UpdaterBridgeControlResult> {
+        use winbridge_protocol::update::UpdaterBridgeControlResult;
+        let complete = self.observe_original_bridge_baseline(action, execution)?;
+        let approval = Box::new(execution.approval().clone());
+        if complete {
+            Ok(UpdaterBridgeControlResult::BaselineCaptured {
+                baseline: self.runtime_baseline(&approval.action.update_id)?.view(),
+                approval,
+            })
+        } else if let Some(message) = execution.capture_failure() {
+            Ok(UpdaterBridgeControlResult::BaselineUnconfirmed {
+                approval,
+                message: message.into(),
+            })
+        } else {
+            Ok(UpdaterBridgeControlResult::Approved { approval })
+        }
     }
     /// Freeze ALL ordinary authority callbacks before the first worker RPC.
     /// The Handoff object must come from this live process's known COMMIT.

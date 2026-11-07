@@ -1,5 +1,11 @@
 # Архитектура WinBridge
 
+2026-11-06/.205: baseline execution additionally retains its first capture error
+apart from the latest RPC reason. Same-attempt observation returns the frozen
+baseline_unconfirmed response while no receipt is known; it cannot retry reads
+or unlock callbacks. Late own receipt can confirm completion; error history is
+retained. New local full1208 passed; frozen native follow-up pending.
+
 2026-11-06/.205: development worker19/updater26 retains one original process,
 worker authorization, parent preflight, migration owner and immutable admission
 through Ready/Handoff. Baseline control uses a frozen old-client contract and the

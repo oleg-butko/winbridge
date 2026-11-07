@@ -60,6 +60,7 @@ pub(super) struct ControlClient {
     proposal: Option<UpdaterBridgeActionBinding>,
     approval_request: Option<(UpdaterBridgeActionBinding, LoadedWorkerIdentity)>,
     approval: Option<UpdaterBridgeActionApproval>,
+    capture_failure: Option<String>,
     baseline: Option<RuntimeBaselineView>,
 }
 #[cfg(any(windows, test))]
@@ -71,6 +72,12 @@ impl ControlClient {
                     approval: Box::new(approval.clone()),
                     baseline: baseline.clone(),
                 },
+                None if self.capture_failure.is_some() => {
+                    UpdaterBridgeControlResult::BaselineUnconfirmed {
+                        approval: Box::new(approval.clone()),
+                        message: self.capture_failure.as_ref().unwrap().clone(),
+                    }
+                }
                 None => UpdaterBridgeControlResult::Approved {
                     approval: Box::new(approval.clone()),
                 },
@@ -86,6 +93,7 @@ impl ControlClient {
     pub(super) fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"actionId":self.proposal.as_ref().map(|p|&p.action_id),
             "approvalIssued":self.approval_request.is_some(),"approvalKnown":self.approval.is_some(),
+            "captureFailure":self.capture_failure,
             "baselineKnown":self.baseline.is_some(),"updaterJournalRead":false})
     }
     pub(super) fn prepare_approval(
@@ -148,10 +156,27 @@ impl ControlClient {
             }
             UpdaterBridgeControlResult::Approved { approval } => {
                 need(
-                    self.baseline.is_none(),
-                    "Completed baseline regressed to approval",
+                    self.baseline.is_none() && self.capture_failure.is_none(),
+                    "Observed baseline outcome regressed to approval",
                 )?;
                 self.accept_approval(handoff, *approval, at)?;
+            }
+            UpdaterBridgeControlResult::BaselineUnconfirmed { approval, message } => {
+                need(
+                    self.baseline.is_none()
+                        && !message.trim().is_empty()
+                        && message.chars().count() <= 1000
+                        && message
+                            .chars()
+                            .all(|c| !c.is_control() || matches!(c, '\n' | '\r' | '\t'))
+                        && self
+                            .capture_failure
+                            .as_ref()
+                            .is_none_or(|first| first == &message),
+                    "Original baseline failure changed, regressed or is invalid",
+                )?;
+                self.accept_approval(handoff, *approval, at)?;
+                self.capture_failure = Some(message);
             }
             UpdaterBridgeControlResult::BaselineCaptured { approval, baseline } => {
                 // Validate both before changing retained correlation state.
