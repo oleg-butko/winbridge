@@ -1,8 +1,16 @@
 # Самообновление: план реализации U0–U4
 
-[Следующий сценарий: два последовательных обновления](two-generations-native-plan-2026-11-01.md)
-описывает Main33, необходимые fixture changes и отдельные независимые ветки.
-Main33 пока не реализован; текущий running run указан в handoff.
+[Два последовательных обновления](two-generations-native-plan-2026-11-01.md)
+прошли actual Windows Main33. **2026-11-05/.205: Main33 closed** независимым
+аудитом saved run20261104-144804-2a1f32ce/task59cc0fca:102 negatives+10 marker
+negatives,143 files twice, original exit/archive10 подтверждены. Reader fixes
+проверены47 Python tests; нового Windows запуска не было.
+[Результат и продолжение](../../analysis/updater-main33-completed-205-2026-11-05.md).
+Следующий пакет — remaining U2 production admission/management/fault review;
+U3/U4/public install открыты. [Handoff](../../handoff.md) — текущая точка входа.
+
+Ниже — исторические checkpoint2026-11-01 и более ранние; их pending/running
+статусы не заменяют результат Main33 выше.
 
 Текущее состояние2026-11-01: source worker19/updater25; **Main32 closed**.
 Run20261101-212201-5d14c644/task52dc70f8, frozenb0256c3→5c2d618, succeeded0:

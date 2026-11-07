@@ -79,6 +79,18 @@ def change(root, path, value):
 
 
 class SentinelReader(unittest.TestCase):
+    def test_declared_hold_diagnostic_is_not_an_exit_observation(self):
+        args = fixture()
+        name = 'None-supervisor-stderr.log'
+        diagnostic = b'WinBridge keeper validation: hold known role before driver completion\n'
+        args[-1][name] = diagnostic + args[-1][name]
+        self.assertTrue(p.verify(*args)['originalKeeperExited'])
+        args[-1][name] = diagnostic
+        with self.assertRaises(ValueError): p.verify(*args)
+        for line in (b'WinBridge keeper validation: unknown\n', b'WinBridge keeper {\n'):
+            args = fixture(); args[-1][name] = line + args[-1][name]
+            with self.subTest(line=line), self.assertRaises(ValueError): p.verify(*args)
+
     def test_consistent_original_handles_exported_traces_and_all_four_jobs(self):
         result = p.verify(*fixture())
         self.assertTrue(result['sentinelSurvived'])

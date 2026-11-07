@@ -1,0 +1,46 @@
+digraph Actors {
+  graph [rankdir=LR, bgcolor="#ffffff", pad=0.35, nodesep=0.55, ranksep=0.9,
+    fontname="DejaVu Sans", fontsize=20, labelloc=t,
+    label="WinBridge · акторы и действующий runtime\nЛокальная пара Debian VM ↔ Windows host"];
+  node [shape=box, style="rounded,filled", fillcolor="#eff6ff", color="#93b4d4",
+    fontname="DejaVu Sans", fontsize=12, margin="0.18,0.12"];
+  edge [fontname="DejaVu Sans", fontsize=10, color="#51667c", arrowsize=0.7];
+  human [label="Пользователь", shape=ellipse, fillcolor="#fff2d5"];
+  agent [label="ИИ-агент / CLI", shape=ellipse, fillcolor="#fff2d5"];
+  subgraph cluster_debian {
+    label="Debian VM · до 4 controller на один worker";
+    fontname="DejaVu Sans"; color="#cbd5e1"; style=rounded;
+    entry [label="CLI / MCP stdio"];
+    controller [label="Controller\nкоординация и WebSocket listener"];
+    capture [label="Git snapshot\nпубликация готового пакета"];
+    entry -> controller [label="local IPC"];
+    entry -> capture [label="capture / publish"];
+  }
+  shared [label="HGFS · готовые снимки\nstaging → manifest / ready",
+    shape=folder, fillcolor="#f1f5f9"];
+  subgraph cluster_windows {
+    label="Windows host · выполнение с правами пользователя";
+    fontname="DejaVu Sans"; color="#cbd5e1"; style=rounded;
+    desktop [label="Desktop · Tauri + React\nзадачи, output, cancel, tray"];
+    worker [label="Worker\nприём, dedup, очередь, policy",
+      fillcolor="#dbeafe", penwidth=2];
+    journal [label="Локальный SQLite\nзадачи, события, output", shape=cylinder];
+    workspace [label="Локальные поколения\nworkspace и build caches", shape=folder];
+    process [label="Управляемое дерево процессов\nWindows Job Object"];
+    attention [label="Уведомления\npopup / звук / attention"];
+    desktop -> worker [dir=both, label="user-scoped named pipe"];
+    worker -> journal [dir=both, label="commit до ACK"];
+    worker -> workspace [label="verified import"];
+    worker -> process [label="launch / cancel / timeout"];
+    workspace -> process [label="build / run", style=dashed];
+    process -> worker [label="stdout / stderr / exit"];
+    desktop -> attention [label="события worker"];
+  }
+  human -> desktop [label="управление и наблюдение"];
+  agent -> entry [label="команды / запросы"];
+  worker -> controller [dir=both, label="ws:// · worker инициирует связь\nRPC, события, ACK"];
+  capture -> shared [label="готовый пакет"];
+  shared -> worker [label="чтение и проверка"];
+  note [shape=note, fillcolor="#f8fafc", label="Worker владеет процессами и журналом.\nЗакрытие UI и потеря WebSocket не отменяют задачи.\nСамообновление развивается отдельно и здесь не показано."];
+  worker -> note [style=dotted, arrowhead=none];
+}

@@ -117,7 +117,9 @@ Main32 подтвердил actual следующий bootstrap/Ready/Handoff и
 Windows. [Main33](docs/plans/worker-self-update/two-generations-native-plan-2026-11-01.md)
 соединяет два изолированных цикла через native v13 с отдельным production-v19
 refusal; source wiring/readers проверены, metadata-only Windows gate пройден.
-Сам полный Main33 и future-SDK bridge ещё впереди.
+[Полный Main33 подтверждён независимым аудитом](docs/analysis/updater-main33-completed-205-2026-11-05.md)
+2026-11-05: два actual обновления,102 negative audits/10 marker negatives,
+143 files twice. Future-SDK bridge и production admission остаются впереди.
 U2–U4 не завершены.
 Public install выключен; самообновление целиком ещё не готово.
 Installed worker0.2.0/source48c834c и оба controller0.2.0 работают на1143;

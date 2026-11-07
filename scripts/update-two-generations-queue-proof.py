@@ -39,9 +39,12 @@ def verify(second, previous_binding, previous_build, runtime, project_root, coun
     queued, running, done = (q[key] for key in ('queued', 'running', 'doneBeforeCutover'))
     need(f.uuid_string(queued['taskId']), 'Queue task ID invalid')
     for row, status in ((queued, 'queued'), (running, 'running'), (done, 'succeeded')):
+        # Worker completion stores the successful exit summary as the reason;
+        # it is cleared at launch and absent in the original acceptance.
+        reason = 'Команда завершилась с кодом 0' if status == 'succeeded' else None
         need(row['taskId'] == queued['taskId'] and row['submission'] == sub and row['status'] == status
              and row['acceptedAtMs'] == queued['acceptedAtMs'] and f.integer(row['acceptedAtMs'])
-             and row['resolvedCommand'] == queued['resolvedCommand'] and row['cancelRequested'] is False and row['reason'] is None,
+             and row['resolvedCommand'] == queued['resolvedCommand'] and row['cancelRequested'] is False and row['reason'] == reason,
              'Queue task identity/submission/command changed between states')
     resolved = queued['resolvedCommand']
     need(resolved['arguments'] == expected_args and resolved['timeoutMs'] == 90000

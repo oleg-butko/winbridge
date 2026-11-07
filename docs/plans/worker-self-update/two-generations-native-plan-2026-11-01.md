@@ -1,5 +1,13 @@
 # Два последовательных обновления: следующий вертикальный сценарий
 
+**2026-11-05/.205: Main33 closed.** Saved actual Windows run20261104-144804-2a1f32ce
+прошёл оба workflow; independent audit102 negatives/10 marker negatives и143 files
+twice подтвердил полный isolated proof. [Результат, reader fixes и оставшиеся
+границы](../../analysis/updater-main33-completed-205-2026-11-05.md).
+Далее — remaining U2 production admission/management/faults, U3/U4/public install.
+Ниже сохранён исходный план и последовательные source-only checkpoints; их
+формулировки «не завершены» исторические.
+
 Main32 закрыт run20261101-212201-5d14c644 (см. handoff). Первый пункт ниже
 выполнен; полный Main33 и native proof второго workflow пока не завершены. Актуальный
 прогон находится в [handoff](../../handoff.md). Production worker обновлять для
