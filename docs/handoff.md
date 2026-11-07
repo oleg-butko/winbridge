@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: dispatcher00ddaeb native refusal guard PASSED.**
+66 negatives/3 files twice; actual original opaque object refuses dispatch before
+its own admission COMMIT. Synthetic authorization server/role/Start scope retained,
+no original Active/peer positive or mixed claim. Full local1211/schema26/contracts/
+UI/Linux+MSVC Clippy passed. Full Windows task5f1c8a00-b65e-4e5b-8c00-2e29017647fa is
+running; its3 actual named-pipe routing/cancellation tests are still pending.
+SDK25 source8edf0a1 full6d44652e PASSED461/34/4/2,19 files twice/8 coverage
+refusals/all4 client tests. Installed source48/gen47d2d8e3 unchanged/idle0 after
+terminal guard; normal worker/controller remain, no windows to close. Entry/
+provider/Start/abort/phase custody/mixed/U2–U4 remain; future=None/install off.
+[Source-bound evidence and next](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+
 **2026-11-06/.205: retained bridge request dispatcher verified locally.**
 One actor accepts Ready/Handoff/control from its same listeners and invokes the
 original typed peer/owner/phase handlers. Cancelled accepts retain listeners;

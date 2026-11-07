@@ -59,3 +59,37 @@ lease retirement before advertising a provider. Test the real SDK25 original
 Active before Main33's deliberate new-owner probe; preserve old cold owner6/
 parent5 refusal and existing full Main33 ownership checks. Never attach from
 cold JSON/SQL, normalize epochs, reuse an unknown Start or unlock generic callbacks.
+
+
+Frozen dispatcher source00ddaebe3d61adbb97331211902e07d2e0c32d57 exported clean,
+archive SHA256b6baba4d6ebd56710107fe7a089f2db31a54007341e0b03ef8686641e9d84c15.
+Native guard01c26068-133f-477d-ab5e-a15bcba35616,
+run20261107-025813-c51873f0 PASSED66 negative audits/3 files verified twice;
+new noDispatchFromCachedAuthorization refusal executed on the actual opaque
+original object before admission. Owned processes/Jobs drained; installed
+unchanged/connected/idle0/errors=null after guard. No windows to close.
+Authorization server/role/Start history remain SYNTHETIC; original Active/peer
+positive, production bridge Start and mixed workflow NOT proved. Report SHA256
+b4b64001e055a5d39ff3944f79d60ea9cdf0a0cae9209ade414a3b5b484867b3;
+proof SHA256b9e24adc91b935224d13359594a90d04e7af275a9d7b7e2c8a13bf56d7931c9c.
+Windows free57,913,196,544→57,925,488,640 bytes. Context
+`.winbridge/update-preparation/worker-authorization-20261107-025813-c51873f0/run-info.json`
+is terminal; never resubmit it.
+
+Full Windows on that SAME dispatcher source is RUNNING, task5f1c8a00-b65e-4e5b-8c00-2e29017647fa,
+run20261107-030051-e6c79926, original context
+`.winbridge/updater-dev/20261107-030051-e6c79926/accepted-run-info.json`.
+Observer session17543 remains live. Observe SAME task if its handle is lost;
+never submit again because observation timed out. Then independently audit with
+`.winbridge/bridge-admission-205/audit-dispatcher-full-sdk26.py`, source00ddaeb,
+output a fresh `bridge-dispatcher-sdk26-full-independent.json`. It requires all3
+actual IPC dispatcher units and all9 control tests plus older lease/parent/
+Handoff/Ready guards. The native guard above does NOT execute those3 dispatcher
+units, so actual Windows named-pipe cancellation/routing remains pending here.
+
+SDK25 uncertainty client8edf0a1 full Windows6d44652e PASSED461/34/4/2,
+19 files twice/8 coverage refusals/all4 pure client tests; source-bound closure
+is in bridge-live-control. No dispatcher/SQL26 port. Its terminal context must
+not be replayed. Normal worker source48/gen47d2d8e3 stays installed.
+Next remains dedicated8MiB actual fresh owner entry/provider/Start/abort and
+phase-specific custody, then genuine mixed-SDK/U2–U4; future=None/install off.
