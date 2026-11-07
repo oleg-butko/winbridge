@@ -70,3 +70,19 @@ selection refusals; it does not cover this subsequent build-script source.
 SDK25 Linux bundled/validation and MSVC external-SQLite/validation updater+worker
 all-target Clippy PASSED. No simultaneous SDK25/26 Cargo checks used the shared
 target; after SDK25 full the actual runtime remained25. New native full pending.
+
+## Frozen SDK25 native closure
+
+Clean code source b47b8dcabf409fab66673a0e3e38aba0898f9a14, archive SHA256
+543da994c898ebeb4a3db77a79e65a64ee46fa67e9aa714740a31153a75a933d.
+Full Windows taskbf153ffa-ae5a-4675-957e-e1a32cf8f03a,
+run20261106-221603-9bcc6651 succeeded0:457 updater/22 ignored,
+34 control/7 ignored,4 startup/2 CLI,desktop/four clean roles.
+Independent19 files twice/8 required selector mutation refusals. Report SHA256
+6f079f61de77801e419f904b9723ad07886954a40a76c32073dbef94a506439e.
+Windows free60,598,804,480→60,550,062,080 bytes; installed source48c834c/
+generation47d2d8e3 unchanged, .205 connected/idle0/errors null. No test windows;
+leave ordinary worker/controller running. Native full scope is build/cache/client,
+not actual original Active control or a mixed-SDK workflow. SDK25 remains25.
+Context `.winbridge/updater-dev/20261106-221603-9bcc6651/accepted-run-info.json`;
+main audit `.winbridge/bridge-admission-205/bridge-cache-sdk25-full-independent.json`.

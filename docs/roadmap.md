@@ -5,7 +5,8 @@ Only reusable build scripts/local runner/schema check/regression changed; worker
 updater25 retained, no SDK26 SQL/action reservation copied. Full local1178/17
 ignored/138 groups/contracts/UI PASSED and actual compiled schema25 verified.
 Seven Python guard tests and actual two-runtime/four-SDK-switch regression passed;
-Linux/MSVC all-target Clippy PASSED, new native full pending. Frozen Handoff a27e031 full
+Linux/MSVC all-target Clippy and full Windows bf153ffa PASSED457/34/4/2,
+19 files twice/8 selector refusals. Installed worker unchanged/idle0; SDK25 stays25. Frozen Handoff a27e031 full
 Windows b24a2046 PASSED457/34/4/2,19 files twice/8 coverage refusals. Installed
 source48/gen47d2d8e3 unchanged, .205 connected/idle0 after that task. Capability=None/
 install off; actual original Active/Handoff/control/mixed workflow remain open.
