@@ -11,6 +11,9 @@ pending. WorkerConfirmed is NOT fresh
 SQL cleanup/final abort/normal exit/closing-owner permission. cfe8f59 full Windows
 closed505/34/4/3,19 files twice/12 selector refusals. Fresh installed-worker check:
 source48/gen47d2d8e3 connected to.205/idle0/errors=null. Future=None/install off.
+Code799b877 frozen; native task1e03a652/run20261107-153520-3345b39d running.
+Observe SAME original context; no replay. New full Windows not yet submitted.
+SDK25 client/own-journal port prepared; its full local check running.
 [Scope, checks and remaining work](plans/worker-self-update/bridge-abort-worker-confirmation-2026-11-07.md).
 
 

@@ -107,3 +107,26 @@ next admission needs a versioned live closing fence and acquires8, never rewrite
 the old parent. Preserve the no-SQL/no-current-owner distinction and the existing
 cold refusal. Full provider/Start/control/abort, positive original Active/mixed,
 other families, phase custody and U2–U4 remain open.
+
+
+## Frozen source and original Windows context
+
+Code799b877f808e917f48d5ebaf2a8a48b0ff268a35 is clean and frozen; local full/
+Linux+MSVC Clippy/fmt are terminal PASSED. Export:
+`WinBridge/sources/bridge-abort-worker-confirmation-205-2026-11-07/winbridge-20261107T153504Z-799b877-82b89417.zip`,
+SHA256cf04762622b5b2c7cb8dbc7ce225637f0d985fe5d5002eb74043795ccad7a7f9.
+Native no-SQL original-peer regression is running task
+1e03a652-74ef-49ab-8115-82472490deea/run20261107-153520-3345b39d. Original context:
+`.winbridge/update-preparation/bridge-abort-20261107-153520-3345b39d/run-info.json`.
+Observer53951 owns that observation. Never resubmit after an observer timeout.
+This old-command guard does not execute the new cleanup commands or prove SQL/
+OriginalUpdaterSession/original Active/final abort/mixed; its synthetic role/Start/
+server and forced fixture termination remain explicit. The new client/own-worker
+cases must execute in the subsequent full Windows gate on the SAME archive.
+No full Windows task for799b877 has yet been submitted at this checkpoint.
+
+Installed source48/generation47d2d8e3 was rechecked connected to.205/idle0/errors
+null before submission; ordinary worker/controller remain and no desktop/windows/
+new network listeners are used. SDK25 selective port is prepared and its full
+local schema25/provenance checks are running sequentially in the shared target.
+No fresh SQL26/server/entry/coordinator implementation is ported there.
