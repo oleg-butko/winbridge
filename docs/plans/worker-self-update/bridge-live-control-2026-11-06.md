@@ -205,3 +205,15 @@ reader is `audit-capture-failure-full-sdk25.py` and requires its4 pure client te
 Older control-only SDK25467b464 Windows context is terminal and must not be replayed.
 Future=None/install off. Actual original Active/peer positive, fresh owner entry/
 provider/Start/abort, other families/phase custody and genuine mixed workflow remain.
+
+
+Frozenb7e52ef main full Windows92239cd3 is terminal/PASSED486 updater/24 ignored,
+34 control/7 ignored,4 startup/2 CLI, desktop and four artifact identities.
+Independent19 files twice/8 selector mutation refusals/all9 control tests;
+report SHA2562542a4956148d02039a244afadfbce2deec561dffa68e69a43aee28faa44d076.
+Windows free58,678,296,576→58,303,660,032 bytes. Installed source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null afterward; no windows to close.
+SDK25 source8edf0a1 full Windows6d44652e-0b10-4355-ac61-aeb7ae97d4fc is running;
+context `/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-024642-74666255/accepted-run-info.json`.
+Observe that SAME task. New dispatcher source is separate/not covered by these
+frozen gates; see [dispatcher](bridge-dispatcher-2026-11-06.md).

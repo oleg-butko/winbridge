@@ -10,6 +10,9 @@ pub(super) struct OriginalFreshHandoff {
     issued: bool,
 }
 impl OriginalFreshHandoff {
+    pub(super) fn control_listener_if_bound(&mut self) -> Option<&mut ipc::Listener> {
+        self.control_listener.as_mut()
+    }
     pub(super) fn known_commit(&self) -> Result<&BridgeHandoffCommit> {
         self.commit
             .as_deref()
@@ -174,7 +177,7 @@ impl FreshBridgeAdmission {
             } else {
                 self.original.remaining_startup()?
             };
-            let (mut stream, pid) = tokio::time::timeout(
+            let (stream, pid) = tokio::time::timeout(
                 budget,
                 self.handoff_listener
                     .as_mut()
@@ -184,46 +187,7 @@ impl FreshBridgeAdmission {
             .await
             .map_err(|_| "Original Handoff accept timeout; retain same attempt")?
             .map_err(|e| e.to_string())?;
-            if late {
-                self.original.require_handoff_observation_scope(pid)?;
-            } else {
-                self.original.require_actual_worker_peer(pid)?;
-            }
-            let q: UpdaterBridgeHandoffRequest =
-                tokio::time::timeout(budget, ipc::read(&mut stream))
-                    .await
-                    .map_err(|_| "Original Handoff read timeout")?
-                    .map_err(|e| e.to_string())?;
-            need(
-                q.bridge_handoff_version == UPDATER_BRIDGE_HANDOFF_CONTRACT,
-                "Handoff contract rejected; no fallback",
-            )?;
-            self.original.require_handoff_observation_scope(pid)?;
-            match q.command {
-                UpdaterBridgeHandoffCommand::Commit => self.issue_original_handoff(&q.binding)?,
-                UpdaterBridgeHandoffCommand::Observe => {}
-            }
-            let result = match self.observe_original_handoff(&q.binding)? {
-                Some(receipt) => UpdaterBridgeHandoffResult::Committed {
-                    receipt: Box::new(receipt),
-                },
-                None => UpdaterBridgeHandoffResult::Pending {},
-            };
-            self.original.require_handoff_observation_scope(pid)?;
-            let response = UpdaterBridgeHandoffResponse {
-                bridge_handoff_version: UPDATER_BRIDGE_HANDOFF_CONTRACT,
-                request_id: Some(q.binding.request_id),
-                result,
-            };
-            tokio::time::timeout(ipc::TIMEOUT, ipc::write(&mut stream, &response))
-                .await
-                .map_err(|_| "Original Handoff ACK unknown; retain commit/lease")?
-                .map_err(|e| e.to_string())?;
-            self.handoff_reply_sent |= matches!(
-                response.result,
-                UpdaterBridgeHandoffResult::Committed { .. }
-            );
-            Ok(())
+            self.handle_handoff_stream(stream, pid).await
         }
         .await;
         self.reason = result
@@ -231,5 +195,59 @@ impl FreshBridgeAdmission {
             .err()
             .map(|e: &String| e.chars().take(1000).collect());
         result
+    }
+    pub(super) async fn handle_handoff_stream(
+        &mut self,
+        mut stream: ipc::Stream,
+        pid: u32,
+    ) -> Result<()> {
+        let late = self.handoff.is_some();
+        if !late {
+            self.current_ready()?;
+        }
+        let budget = if late {
+            ipc::TIMEOUT
+        } else {
+            self.original.remaining_startup()?
+        };
+        if late {
+            self.original.require_handoff_observation_scope(pid)?;
+        } else {
+            self.original.require_actual_worker_peer(pid)?;
+        }
+        let q: UpdaterBridgeHandoffRequest = tokio::time::timeout(budget, ipc::read(&mut stream))
+            .await
+            .map_err(|_| "Original Handoff read timeout")?
+            .map_err(|e| e.to_string())?;
+        need(
+            q.bridge_handoff_version == UPDATER_BRIDGE_HANDOFF_CONTRACT,
+            "Handoff contract rejected; no fallback",
+        )?;
+        self.original.require_handoff_observation_scope(pid)?;
+        match q.command {
+            UpdaterBridgeHandoffCommand::Commit => self.issue_original_handoff(&q.binding)?,
+            UpdaterBridgeHandoffCommand::Observe => {}
+        }
+        let result = match self.observe_original_handoff(&q.binding)? {
+            Some(receipt) => UpdaterBridgeHandoffResult::Committed {
+                receipt: Box::new(receipt),
+            },
+            None => UpdaterBridgeHandoffResult::Pending {},
+        };
+        self.original.require_handoff_observation_scope(pid)?;
+        let response = UpdaterBridgeHandoffResponse {
+            bridge_handoff_version: UPDATER_BRIDGE_HANDOFF_CONTRACT,
+            request_id: Some(q.binding.request_id),
+            result,
+        };
+        tokio::time::timeout(ipc::TIMEOUT, ipc::write(&mut stream, &response))
+            .await
+            .map_err(|_| "Original Handoff ACK unknown; retain commit/lease")?
+            .map_err(|e| e.to_string())?;
+        self.handoff_reply_sent |= matches!(
+            response.result,
+            UpdaterBridgeHandoffResult::Committed { .. }
+        );
+        Ok(())
     }
 }

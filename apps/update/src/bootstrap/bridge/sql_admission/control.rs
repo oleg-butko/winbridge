@@ -183,8 +183,8 @@ impl FreshBridgeAdmission {
     }
     pub async fn serve_control_once(&mut self) -> Result<()> {
         let result = async {
-            let handoff = self.control_handoff()?;
-            let (mut stream, pid) = tokio::time::timeout(
+            self.control_handoff()?;
+            let (stream, pid) = tokio::time::timeout(
                 ipc::TIMEOUT,
                 self.handoff
                     .as_mut()
@@ -195,35 +195,7 @@ impl FreshBridgeAdmission {
             .await
             .map_err(|_| "Original control accept timeout; retain same action")?
             .map_err(|e| e.to_string())?;
-            self.original.require_handoff_observation_scope(pid)?;
-            let q: UpdaterBridgeControlRequest =
-                tokio::time::timeout(ipc::TIMEOUT, ipc::read(&mut stream))
-                    .await
-                    .map_err(|_| "Original control read timeout")?
-                    .map_err(|e| e.to_string())?;
-            let result = self.handle_control(&q, pid).unwrap_or_else(|message| {
-                UpdaterBridgeControlResult::Rejected {
-                    message: message.chars().take(1000).collect(),
-                }
-            });
-            let rejected = match &result {
-                UpdaterBridgeControlResult::Rejected { message } => Some(message.clone()),
-                _ => None,
-            };
-            self.original.require_handoff_observation_scope(pid)?;
-            let response = UpdaterBridgeControlResponse {
-                bridge_control_version: UPDATER_BRIDGE_CONTROL_CONTRACT,
-                handoff_request_id: handoff.binding.request_id,
-                result,
-            };
-            tokio::time::timeout(ipc::TIMEOUT, ipc::write(&mut stream, &response))
-                .await
-                .map_err(|_| "Original control reply unknown; retain action/capability")?
-                .map_err(|e| e.to_string())?;
-            match rejected {
-                Some(message) => Err(message),
-                None => Ok(()),
-            }
+            self.handle_control_stream(stream, pid).await
         }
         .await;
         self.reason = result
@@ -231,6 +203,42 @@ impl FreshBridgeAdmission {
             .err()
             .map(|e: &String| e.chars().take(1000).collect());
         result
+    }
+    pub(super) async fn handle_control_stream(
+        &mut self,
+        mut stream: ipc::Stream,
+        pid: u32,
+    ) -> Result<()> {
+        let handoff = self.control_handoff()?;
+        self.original.require_handoff_observation_scope(pid)?;
+        let q: UpdaterBridgeControlRequest =
+            tokio::time::timeout(ipc::TIMEOUT, ipc::read(&mut stream))
+                .await
+                .map_err(|_| "Original control read timeout")?
+                .map_err(|e| e.to_string())?;
+        let result = self.handle_control(&q, pid).unwrap_or_else(|message| {
+            UpdaterBridgeControlResult::Rejected {
+                message: message.chars().take(1000).collect(),
+            }
+        });
+        let rejected = match &result {
+            UpdaterBridgeControlResult::Rejected { message } => Some(message.clone()),
+            _ => None,
+        };
+        self.original.require_handoff_observation_scope(pid)?;
+        let response = UpdaterBridgeControlResponse {
+            bridge_control_version: UPDATER_BRIDGE_CONTROL_CONTRACT,
+            handoff_request_id: handoff.binding.request_id,
+            result,
+        };
+        tokio::time::timeout(ipc::TIMEOUT, ipc::write(&mut stream, &response))
+            .await
+            .map_err(|_| "Original control reply unknown; retain action/capability")?
+            .map_err(|e| e.to_string())?;
+        match rejected {
+            Some(message) => Err(message),
+            None => Ok(()),
+        }
     }
     /// Dedicated blocking owner thread only. No foreign RPC/Store mutex under
     /// SQLite; the old worker's original approval supplies loaded identity.

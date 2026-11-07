@@ -8,6 +8,7 @@ use crate::journal::{
 };
 use winbridge_transport::supervisor as ipc;
 mod control;
+mod dispatcher;
 mod handoff;
 mod ready;
 pub(crate) use self::control::OriginalBridgeControlApproval;

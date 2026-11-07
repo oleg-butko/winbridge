@@ -435,6 +435,8 @@ mod handoff;
 pub use handoff::validate_bridge_handoff_binding;
 mod control;
 pub use control::{validate_bridge_action, validate_bridge_loaded_worker};
+#[cfg(any(windows, test))]
+mod dispatcher;
 #[cfg(windows)]
 mod sql_admission;
 mod worker_authorization;

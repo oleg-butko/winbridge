@@ -1,5 +1,19 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-06/.205: retained bridge request dispatcher verified locally.**
+One actor accepts Ready/Handoff/control from its same listeners and invokes the
+original typed peer/owner/phase handlers. Cancelled accepts retain listeners;
+disabled control cannot fall back to another channel. Dispatch refuses before
+this process's own admission COMMIT. Three real local IPC tests, full local1211/
+18 ignored/138 groups/contracts/UI and Linux/MSVC Clippy PASSED; schema26 verified.
+Reader66 mutations/4 synthetic tests passed; new native guard/full pending.
+Fresh owner entry/provider/Start/abort and mixed-SDK remain open; future=None/
+install off. Frozenb7e52ef full Windows92239cd3 PASSED486/34/4/2,19 files twice/
+8 coverage refusals; SDK25 uncertainty client8edf0a1 full Windows6d44652e is
+running. Installed source48/gen47d2d8e3 unchanged after b7e52ef/idle0; no windows.
+[Scope, checks and next](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+Older checkpoint statuses below are historical.
+
 **2026-11-06/.205: baseline capture uncertainty source in progress.**
 Original execution retains its first bounded physical-read/COMMIT-return error.
 `baseline_unconfirmed` is bound to the same approval/action; success of a later

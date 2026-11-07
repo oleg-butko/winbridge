@@ -87,7 +87,7 @@ impl FreshBridgeAdmission {
             self.current_ready()?;
             self.reason = Some("Ready reply unconfirmed; original COMMIT/lease retained".into());
             let remaining = self.original.remaining_startup()?;
-            let (mut stream, pid) = tokio::time::timeout(
+            let (stream, pid) = tokio::time::timeout(
                 remaining,
                 self.ready_listener
                     .as_mut()
@@ -97,41 +97,7 @@ impl FreshBridgeAdmission {
             .await
             .map_err(|_| "Original Ready accept deadline expired")?
             .map_err(|e| e.to_string())?;
-            self.original.require_actual_worker_peer(pid)?;
-            let q: UpdaterBridgeReadyRequest =
-                tokio::time::timeout(self.original.remaining_startup()?, ipc::read(&mut stream))
-                    .await
-                    .map_err(|_| "Original Ready read deadline expired")?
-                    .map_err(|e| e.to_string())?;
-            let e = self.original.bootstrap();
-            need(
-                q.bridge_ready_version == UPDATER_BRIDGE_READY_CONTRACT
-                    && uuid(&q.request_id)
-                    && q.session_id == e.session_id
-                    && q.launch_id == e.launch_id
-                    && q.token_sha256 == e.token_sha256,
-                "Ready request differs from original session/token/version",
-            )?;
-            let ready = self.current_ready()?;
-            self.original.require_actual_worker_peer(pid)?;
-            // Cache before write/await. Failed delivery cannot create a new Ready.
-            self.ready = Some(ready.clone());
-            let response = UpdaterBridgeReadyResponse {
-                bridge_ready_version: UPDATER_BRIDGE_READY_CONTRACT,
-                request_id: Some(q.request_id),
-                result: UpdaterBridgeReadyResult::Ready {
-                    evidence: Box::new(ready),
-                },
-            };
-            tokio::time::timeout(
-                self.original.remaining_startup()?,
-                ipc::write(&mut stream, &response),
-            )
-            .await
-            .map_err(|_| "Original Ready reply unknown; retain same COMMIT/lease")?
-            .map_err(|e| e.to_string())?;
-            self.ready_reply_sent = true;
-            self.original.require_authorized_current()
+            self.handle_ready_stream(stream, pid).await
         }
         .await;
         self.reason = result
@@ -139,5 +105,47 @@ impl FreshBridgeAdmission {
             .err()
             .map(|e| e.chars().take(1000).collect());
         result
+    }
+    pub(super) async fn handle_ready_stream(
+        &mut self,
+        mut stream: ipc::Stream,
+        pid: u32,
+    ) -> Result<()> {
+        self.current_ready()?;
+        self.original.require_actual_worker_peer(pid)?;
+        let q: UpdaterBridgeReadyRequest =
+            tokio::time::timeout(self.original.remaining_startup()?, ipc::read(&mut stream))
+                .await
+                .map_err(|_| "Original Ready read deadline expired")?
+                .map_err(|e| e.to_string())?;
+        let e = self.original.bootstrap();
+        need(
+            q.bridge_ready_version == UPDATER_BRIDGE_READY_CONTRACT
+                && uuid(&q.request_id)
+                && q.session_id == e.session_id
+                && q.launch_id == e.launch_id
+                && q.token_sha256 == e.token_sha256,
+            "Ready request differs from original session/token/version",
+        )?;
+        let ready = self.current_ready()?;
+        self.original.require_actual_worker_peer(pid)?;
+        // Cache before write/await. Failed delivery cannot create a new Ready.
+        self.ready = Some(ready.clone());
+        let response = UpdaterBridgeReadyResponse {
+            bridge_ready_version: UPDATER_BRIDGE_READY_CONTRACT,
+            request_id: Some(q.request_id),
+            result: UpdaterBridgeReadyResult::Ready {
+                evidence: Box::new(ready),
+            },
+        };
+        tokio::time::timeout(
+            self.original.remaining_startup()?,
+            ipc::write(&mut stream, &response),
+        )
+        .await
+        .map_err(|_| "Original Ready reply unknown; retain same COMMIT/lease")?
+        .map_err(|e| e.to_string())?;
+        self.ready_reply_sent = true;
+        self.original.require_authorized_current()
     }
 }

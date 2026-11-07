@@ -1,5 +1,13 @@
 # Архитектура WinBridge
 
+2026-11-06/.205: fresh bridge retains one multiplexed request receiver over its
+already-bound Ready/Handoff/control listeners. Channel selection supplies only
+kernel peer routing; the same typed handlers enforce original admission/Handoff/
+owner/phase proofs. No transaction/Store mutex across IPC, no generic callback
+unlock, no dispatch from cached authorization. Full local1211 and Linux/MSVC
+Clippy passed; new native pending. Entry/provider/Start/abort and mixed-SDK open,
+future=None/install off. [Scope](plans/worker-self-update/bridge-dispatcher-2026-11-06.md).
+
 2026-11-06/.205: baseline execution additionally retains its first capture error
 apart from the latest RPC reason. Same-attempt observation returns the frozen
 baseline_unconfirmed response while no receipt is known; it cannot retry reads

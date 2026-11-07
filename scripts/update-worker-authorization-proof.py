@@ -47,8 +47,8 @@ def verify(p,source,expected):
     need(set(server)=={'observations','sameNonce','syntheticAuthorizationServer'}
          and server['sameNonce'] is True and server['syntheticAuthorizationServer'] is True,'Wrong server scope')
     preflight=client['admissionPreflight']
-    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization'}
-         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization')),
+    need(set(preflight)=={'lostReply','changedReply','newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization','noDispatchFromCachedAuthorization'}
+         and all(preflight[k] is True for k in ('newCommitUnavailable','ownerLockAbsent','sameOriginalObject','noReadyFromCachedAuthorization','noHandoffFromCachedAuthorization','noControlFromCachedAuthorization','noDispatchFromCachedAuthorization')),
          'Fresh admission requires the same original object and no SQL without refreshed authorization')
     for key in ('lostReply','changedReply'):
         state=preflight[key]
@@ -100,6 +100,7 @@ def audit(files,source,_base):
         ('authorizationClient/admissionPreflight/noReadyFromCachedAuthorization',False),
         ('authorizationClient/admissionPreflight/noHandoffFromCachedAuthorization',False),
         ('authorizationClient/admissionPreflight/noControlFromCachedAuthorization',False),
+        ('authorizationClient/admissionPreflight/noDispatchFromCachedAuthorization',False),
         ('authorizationClient/admissionPreflight/lostReply/action',{'baselineApprovalHeld':True}),
         ('authorizationClient/admissionPreflight/lostReply/handoff',{'knownCommit':True})]:
         bad=copy.deepcopy(p);parts=path.split('/');node=bad
