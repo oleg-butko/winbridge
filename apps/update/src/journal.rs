@@ -39,7 +39,7 @@ mod bridge_handoff;
 pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
 mod bridge_abort;
 #[cfg(any(windows, test))]
-pub(crate) use bridge_abort::BridgeAbortIntentExecution;
+pub(crate) use bridge_abort::{BridgeAbortCleanupExecution, BridgeAbortIntentExecution};
 mod bridge_action;
 #[cfg(any(windows, test))]
 pub use bridge_action::BridgeBaselineExecution;
@@ -1035,6 +1035,17 @@ impl UpdateJournal {
         driver: Driver,
         write_source: impl FnOnce(&Connection, &UpdateRecord) -> Result<()>,
     ) -> Result<UpdateRecord> {
+        self.advance_with_scoped_abort_driver(authority, id, command, driver, None, write_source)
+    }
+    fn advance_with_scoped_abort_driver(
+        &mut self,
+        authority: &UpdateAuthority,
+        id: &str,
+        command: &UpdateCommand,
+        driver: Driver,
+        cleanup: Option<&bridge_abort::CleanupAuthority>,
+        write_source: impl FnOnce(&Connection, &UpdateRecord) -> Result<()>,
+    ) -> Result<UpdateRecord> {
         self.check_directory(authority)?;
         validate_update_key(&command.idempotency_key)
             .map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
@@ -1043,7 +1054,9 @@ impl UpdateJournal {
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
             .map_err(storage)?;
-        if driver == Driver::Baseline {
+        if let Some(scope) = cleanup {
+            scope.require_root_driver(&tx, authority, id, driver, command.event)?;
+        } else if driver == Driver::Baseline {
             bridge_action::check_baseline_authority(&tx, authority, id)?;
         } else if driver == Driver::Abort {
             bridge_abort::check_driver(&tx, authority, id, command.event)?;
@@ -1105,7 +1118,10 @@ impl UpdateJournal {
                     bridge_action::check_baseline_authority(&tx, authority, id)?;
                 }
                 Driver::Abort if authority.bridge_abort_permit.is_some() => {
-                    bridge_abort::check_driver(&tx, authority, id, command.event)?;
+                    match cleanup {
+                        Some(scope) => scope.require_root_driver(&tx, authority, id, driver, command.event)?,
+                        None => bridge_abort::check_driver(&tx, authority, id, command.event)?,
+                    }
                 }
                 _ => return Err(fail(JournalErrorCode::InstallationBusy,
                     "Bridge update requires its original live scoped driver; no legacy effect driver")),

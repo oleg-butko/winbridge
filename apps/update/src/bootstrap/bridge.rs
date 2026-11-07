@@ -451,9 +451,9 @@ mod worker_authorization;
 #[cfg(windows)]
 pub use sql_admission::FreshBridgeAdmission;
 #[cfg(windows)]
-pub(crate) use sql_admission::OriginalBridgeAbortApproval;
-#[cfg(windows)]
 pub(crate) use sql_admission::OriginalBridgeControlApproval;
+#[cfg(windows)]
+pub(crate) use sql_admission::{OriginalBridgeAbortApproval, OriginalBridgeAbortCleanupApproval};
 pub use worker_authorization::validate_worker_bridge_authorization;
 #[cfg(windows)]
 pub use worker_authorization::OriginalWorkerAuthorizationAttempt;

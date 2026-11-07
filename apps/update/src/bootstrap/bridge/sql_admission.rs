@@ -13,7 +13,7 @@ mod control;
 mod dispatcher;
 mod handoff;
 mod ready;
-pub(crate) use self::abort::OriginalBridgeAbortApproval;
+pub(crate) use self::abort::{OriginalBridgeAbortApproval, OriginalBridgeAbortCleanupApproval};
 pub(crate) use self::control::OriginalBridgeControlApproval;
 
 #[must_use = "Retain the same original authorization, journal and lease after uncertain SQL; never reopen or replay admission"]
@@ -230,6 +230,9 @@ impl FreshBridgeAdmission {
         }
         if let Some(intent) = self.abort_intent_diagnostics() {
             value["abortIntent"] = intent;
+        }
+        if let Some(cleanup) = self.abort_cleanup_diagnostics() {
+            value["abortCleanup"] = cleanup;
         }
         value
     }

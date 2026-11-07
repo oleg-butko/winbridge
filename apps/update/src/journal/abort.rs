@@ -209,7 +209,7 @@ fn read_with_interleave(
     }
     Ok(current)
 }
-fn persist(c: &Connection, old: &AbortRecord, next: &AbortRecord) -> Result<()> {
+pub(super) fn persist(c: &Connection, old: &AbortRecord, next: &AbortRecord) -> Result<()> {
     validate(next)?;
     if next.spec != old.spec
         || next.revision != old.revision + 1

@@ -6,6 +6,7 @@ use super::super::abort::{
 use super::*;
 use crate::journal::BridgeAbortIntentExecution;
 mod cleanup;
+pub(crate) use cleanup::OriginalBridgeAbortCleanupApproval;
 
 /// Only this actual original peer handler can mint it. No DTO constructor.
 pub(crate) struct OriginalBridgeAbortApproval {
@@ -47,6 +48,14 @@ impl FreshBridgeAdmission {
         })
     }
     pub(in crate::bootstrap) fn drive_original_abort_intent(&mut self) -> Result<()> {
+        if self
+            .abort
+            .cleanup
+            .as_ref()
+            .is_some_and(|s| s.worker_confirmation_held())
+        {
+            return self.drive_original_abort_cleanup();
+        }
         let result = self.drive_original_abort_intent_inner();
         if let Err(error) = &result {
             if self.abort.first_intent_error.is_none() {

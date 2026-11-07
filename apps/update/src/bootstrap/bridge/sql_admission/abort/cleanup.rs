@@ -1,15 +1,54 @@
 //! Same original actor proves its implemented before-source/read-only prefix.
 use super::*;
+use crate::journal::BridgeAbortCleanupExecution;
+
+/// Minted only while accepting the same actual original peer's confirmation.
+pub(crate) struct OriginalBridgeAbortCleanupApproval {
+    input: UpdaterBridgeBootstrap,
+    creation: KeeperCreationEvidence,
+    challenge: UpdaterBridgeAbortCleanupChallenge,
+    confirmation: UpdaterBridgeAbortWorkerConfirmation,
+}
+impl OriginalBridgeAbortCleanupApproval {
+    pub(crate) fn into_parts(
+        self,
+    ) -> (
+        UpdaterBridgeBootstrap,
+        KeeperCreationEvidence,
+        UpdaterBridgeAbortCleanupChallenge,
+        UpdaterBridgeAbortWorkerConfirmation,
+    ) {
+        (self.input, self.creation, self.challenge, self.confirmation)
+    }
+}
 pub(super) struct OriginalCleanup {
     id: String,
     challenge: Option<UpdaterBridgeAbortCleanupChallenge>,
     confirmation: Option<UpdaterBridgeAbortWorkerConfirmation>,
+    approval: Option<OriginalBridgeAbortCleanupApproval>,
+    bind_attempted: bool,
+    execution: Option<BridgeAbortCleanupExecution>,
+    first_error: Option<String>,
+}
+impl OriginalCleanup {
+    pub(super) fn worker_confirmation_held(&self) -> bool {
+        self.confirmation.is_some()
+    }
 }
 impl FreshBridgeAdmission {
     fn progress_original_cleanup(&mut self) -> Result<()> {
         self.original
             .original_creation()
             .require_abort_peer(self.original.bootstrap().worker.process.process_id)?;
+        if self
+            .abort
+            .cleanup
+            .as_ref()
+            .is_some_and(|s| s.bind_attempted)
+        {
+            self.drive_original_abort_cleanup()?;
+            return Ok(());
+        }
         let subject = if !self.sql_attempted {
             need(
                 self.journal.is_none()
@@ -96,6 +135,10 @@ impl FreshBridgeAdmission {
                         id: uuid::Uuid::new_v4().to_string(),
                         challenge: None,
                         confirmation: None,
+                        approval: None,
+                        bind_attempted: false,
+                        execution: None,
+                        first_error: None,
                     });
                 }
             }
@@ -140,6 +183,12 @@ impl FreshBridgeAdmission {
             self.original
                 .original_creation()
                 .require_abort_peer(self.original.bootstrap().worker.process.process_id)?;
+            let approved = OriginalBridgeAbortCleanupApproval {
+                input: self.original.bootstrap().clone(),
+                creation: self.original.original_creation().evidence().clone(),
+                challenge: challenge.clone(),
+                confirmation: *confirmation.clone(),
+            };
             let state = self.abort.cleanup.as_mut().unwrap();
             need(
                 state
@@ -151,6 +200,12 @@ impl FreshBridgeAdmission {
             // BEFORE response/await. This confirms worker data only; SQL cleanup,
             // final abort and physical lease/process retirement remain separate.
             state.confirmation = Some(*confirmation.clone());
+            if state.approval.is_none() && !state.bind_attempted {
+                state.approval = Some(approved);
+            }
+            // WorkerConfirmed below remains worker-only. This separately scoped
+            // SQL driver retains uncertainty and all physical resources.
+            let _ = self.drive_original_abort_cleanup();
         }
         let state = self.abort.cleanup.as_ref().unwrap();
         Ok(match &state.confirmation {
@@ -160,6 +215,83 @@ impl FreshBridgeAdmission {
             None => UpdaterBridgeAbortResult::CleanupPrepared {
                 challenge: Box::new(state.challenge.as_ref().unwrap().clone()),
             },
+        })
+    }
+
+    pub(in crate::bootstrap) fn drive_original_abort_cleanup(&mut self) -> Result<()> {
+        let result = self.drive_original_abort_cleanup_inner();
+        if let Err(error) = &result {
+            if let Some(s) = self.abort.cleanup.as_mut() {
+                if s.first_error.is_none() {
+                    s.first_error = Some(error.chars().take(1000).collect());
+                }
+            }
+        }
+        result
+    }
+    fn drive_original_abort_cleanup_inner(&mut self) -> Result<()> {
+        let Some(s) = self
+            .abort
+            .cleanup
+            .as_mut()
+            .filter(|s| s.confirmation.is_some())
+        else {
+            return Ok(());
+        };
+        let Some(c) = s.challenge.as_ref() else {
+            return Err("Original cleanup challenge missing".into());
+        };
+        if matches!(c.subject, UpdaterBridgeAbortCleanupSubject::NoSqlAttempt {}) {
+            // No journal/owner to finalize. Never invent current owner metadata.
+            return Ok(());
+        }
+        self.original
+            .original_creation()
+            .require_abort_peer(self.original.bootstrap().worker.process.process_id)?;
+        let j = self
+            .journal
+            .as_mut()
+            .ok_or("Original cleanup journal missing")?;
+        if s.execution.is_none() {
+            need(
+                !s.bind_attempted,
+                "Original cleanup binding unconfirmed; no replacement",
+            )?;
+            s.bind_attempted = true;
+            let verified = s
+                .approval
+                .take()
+                .ok_or("Original cleanup peer approval missing")?;
+            let intent = self
+                .abort
+                .intent
+                .as_mut()
+                .ok_or("Original cleanup intent missing")?;
+            s.execution = Some(
+                j.authorize_original_bridge_abort_cleanup(intent, verified)
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        let e = s.execution.as_mut().unwrap();
+        if e.step_issued() || e.completed() {
+            j.observe_original_bridge_abort_cleanup(e)
+                .map_err(|e| e.to_string())?;
+        } else {
+            j.issue_original_bridge_abort_cleanup_step(e)
+                .map_err(|e| e.to_string())?;
+        }
+        self.original
+            .original_creation()
+            .require_abort_peer(self.original.bootstrap().worker.process.process_id)
+    }
+    pub(in crate::bootstrap::bridge::sql_admission) fn abort_cleanup_diagnostics(
+        &self,
+    ) -> Option<serde_json::Value> {
+        self.abort.cleanup.as_ref().map(|s| {
+            serde_json::json!({"challengeHeld":s.challenge.is_some(),
+            "workerConfirmed":s.confirmation.is_some(),"bindAttempted":s.bind_attempted,
+            "execution":s.execution.as_ref().map(|e|e.diagnostics()),"firstError":s.first_error,
+            "physicalResourcesRetained":true})
         })
     }
 }

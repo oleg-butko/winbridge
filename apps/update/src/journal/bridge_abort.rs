@@ -3,6 +3,10 @@ use super::*;
 #[cfg(any(windows, test))]
 use crate::abort::{AbortPhase, AbortRecord, AbortSpec};
 use winbridge_protocol::update::{SupervisorProcess, UpdateEvent, UpdaterBridgeAbortBinding};
+mod cleanup;
+#[cfg(any(windows, test))]
+pub(crate) use cleanup::BridgeAbortCleanupExecution;
+pub(super) use cleanup::CleanupAuthority;
 
 pub(super) struct BridgeAbortState {
     lease: Arc<File>,
@@ -21,6 +25,7 @@ pub(crate) struct BridgeAbortIntentExecution {
     issued: bool,
     expected: Option<(AbortRecord, UpdateRecord)>,
     known: bool,
+    cleanup_bound: bool,
 }
 #[cfg(any(windows, test))]
 impl BridgeAbortIntentExecution {
@@ -57,6 +62,26 @@ pub(super) fn check_intent_authority(c: &Connection, a: &UpdateAuthority, id: &s
     let Some(permit) = &a.bridge_abort_permit else {
         return check_authority(c, a);
     };
+    require_original_scope(c, a, id, permit)?;
+    let root = record(c, id)?;
+    if root.request != permit.before.request
+        || root.accepted_at_ms != permit.before.accepted_at_ms
+        || !(root == permit.before
+            || root.phase == UpdatePhase::Aborting && root.revision == permit.before.revision + 1)
+    {
+        return Err(fail(
+            JournalErrorCode::PreconditionsChanged,
+            "Original abort-intent root changed",
+        ));
+    }
+    Ok(())
+}
+fn require_original_scope(
+    c: &Connection,
+    a: &UpdateAuthority,
+    id: &str,
+    permit: &Arc<BridgeAbortState>,
+) -> Result<()> {
     check_owner_identity(c, a)?;
     let gate = a.bridge_abort.lock().map_err(storage)?;
     let same_gate = gate.as_ref().is_some_and(|s| Arc::ptr_eq(s, permit));
@@ -79,17 +104,6 @@ pub(super) fn check_intent_authority(c: &Connection, a: &UpdateAuthority, id: &s
         return Err(fail(
             JournalErrorCode::StaleOwner,
             "Original abort process/physical lease/session/input/effects changed",
-        ));
-    }
-    let root = record(c, id)?;
-    if root.request != permit.before.request
-        || root.accepted_at_ms != permit.before.accepted_at_ms
-        || !(root == permit.before
-            || root.phase == UpdatePhase::Aborting && root.revision == permit.before.revision + 1)
-    {
-        return Err(fail(
-            JournalErrorCode::PreconditionsChanged,
-            "Original abort-intent root changed",
         ));
     }
     Ok(())
@@ -276,6 +290,7 @@ impl UpdateJournal {
             issued: false,
             expected: None,
             known: false,
+            cleanup_bound: false,
         })
     }
     pub(crate) fn issue_original_bridge_abort_intent(
