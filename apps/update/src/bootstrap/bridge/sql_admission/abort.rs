@@ -4,12 +4,28 @@ use super::super::abort::{
     AbortLatch,
 };
 use super::*;
+use crate::journal::BridgeAbortIntentExecution;
+
+/// Only this actual original peer handler can mint it. No DTO constructor.
+pub(crate) struct OriginalBridgeAbortApproval {
+    binding: UpdaterBridgeAbortBinding,
+    runtime: PathBuf,
+}
+impl OriginalBridgeAbortApproval {
+    pub(crate) fn into_parts(self) -> (UpdaterBridgeAbortBinding, PathBuf) {
+        (self.binding, self.runtime)
+    }
+}
 
 #[derive(Default)]
 pub(super) struct FreshAbort {
     pub(super) listener: Option<ipc::Listener>,
     attempted: bool,
     latch: AbortLatch,
+    approval: Option<OriginalBridgeAbortApproval>,
+    intent: Option<BridgeAbortIntentExecution>,
+    intent_bind_attempted: bool,
+    first_intent_error: Option<String>,
 }
 impl FreshBridgeAdmission {
     pub fn abort_pending(&self) -> bool {
@@ -20,6 +36,70 @@ impl FreshBridgeAdmission {
             !self.abort_pending(),
             "Original abort pending; no new work or authority unlock",
         )
+    }
+    pub(super) fn abort_intent_diagnostics(&self) -> Option<serde_json::Value> {
+        (self.abort.intent_bind_attempted || self.abort.intent.is_some()).then(|| {
+            serde_json::json!({"bindAttempted":self.abort.intent_bind_attempted,
+                "execution":self.abort.intent.as_ref().map(|e|e.diagnostics()),
+                "firstError":self.abort.first_intent_error})
+        })
+    }
+    pub(in crate::bootstrap) fn drive_original_abort_intent(&mut self) -> Result<()> {
+        let result = self.drive_original_abort_intent_inner();
+        if let Err(error) = &result {
+            if self.abort.first_intent_error.is_none() {
+                self.abort.first_intent_error = Some(error.chars().take(1000).collect());
+            }
+        }
+        result
+    }
+    fn drive_original_abort_intent_inner(&mut self) -> Result<()> {
+        if !self.abort_pending() || self.commit.is_none() {
+            return Ok(());
+        }
+        self.original
+            .original_creation()
+            .require_abort_peer(self.original.bootstrap().worker.process.process_id)?;
+        if self.abort.intent.is_none() {
+            need(
+                !self.abort.intent_bind_attempted,
+                "Original abort intent binding unconfirmed; no replacement",
+            )?;
+            self.abort.intent_bind_attempted = true;
+            let approval = self
+                .abort
+                .approval
+                .take()
+                .ok_or("Original peer abort approval missing")?;
+            self.abort.intent = Some(
+                self.journal
+                    .as_mut()
+                    .ok_or("Original abort journal missing")?
+                    .authorize_original_bridge_abort_intent(
+                        self.owner.as_ref().ok_or("Original abort owner missing")?,
+                        self.commit.as_deref().ok_or("Original admission missing")?,
+                        approval,
+                    )
+                    .map_err(|e| e.to_string())?,
+            );
+        }
+        let execution = self.abort.intent.as_mut().unwrap();
+        let journal = self
+            .journal
+            .as_mut()
+            .ok_or("Original abort journal missing")?;
+        if !execution.issued() {
+            journal
+                .issue_original_bridge_abort_intent(execution)
+                .map_err(|e| e.to_string())?;
+        } else if !execution.known() {
+            journal
+                .observe_original_bridge_abort_intent(execution)
+                .map_err(|e| e.to_string())?;
+        }
+        self.original
+            .original_creation()
+            .require_abort_peer(self.original.bootstrap().worker.process.process_id)
     }
     pub fn bind_abort_endpoint(&mut self) -> Result<()> {
         need(
@@ -82,6 +162,18 @@ impl FreshBridgeAdmission {
             .latch
             .receive(request.request())
             .unwrap_or_else(|message| UpdaterBridgeAbortResult::Rejected { message });
+        if self.abort.approval.is_none()
+            && !self.abort.intent_bind_attempted
+            && matches!(result, UpdaterBridgeAbortResult::Pending { .. })
+        {
+            self.abort.approval = Some(OriginalBridgeAbortApproval {
+                binding: request.request().binding.clone(),
+                runtime: self.original.runtime_directory().to_path_buf(),
+            });
+        }
+        // Unknown outcome remains on self BEFORE replying. No cleanup permit
+        // follows from this durable intent or from the pending wire result.
+        let _ = self.drive_original_abort_intent();
         request.reply(result).await
     }
 }

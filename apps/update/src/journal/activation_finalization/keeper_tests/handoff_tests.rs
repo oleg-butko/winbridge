@@ -39,6 +39,8 @@ fn handoff_sql_fixture(
         lock: Arc::new(owner_lock(&directory).unwrap()),
         bridge_action: Arc::default(),
         bridge_action_permit: None,
+        bridge_abort: Arc::default(),
+        bridge_abort_permit: None,
         directory: j.directory.clone(),
         installation_id: installation,
         scope_sha256: scope,
@@ -164,7 +166,11 @@ fn handoff_sql_fixture(
     )
 }
 
+#[path = "abort_intent_tests.rs"]
+mod abort_intent_tests;
+
 struct BaselineControlFixture {
+    admission: Box<BridgeAdmissionCommit>,
     journal: UpdateJournal,
     owner: UpdateAuthority,
     action: crate::journal::BridgeActionReservation,
@@ -268,6 +274,7 @@ fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
         approved_at_ms: now_ms().unwrap(),
     };
     BaselineControlFixture {
+        admission,
         journal,
         owner,
         action,
@@ -464,6 +471,7 @@ fn bridge_control_callback_capability_refuses_unissued_foreign_input_process_or_
 fn bridge_control_owned_callback_retains_same_physical_lease_after_base_owner_and_action_are_dropped(
 ) {
     let BaselineControlFixture {
+        admission: _,
         mut journal,
         owner,
         mut action,

@@ -72,7 +72,7 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
                 Some(&message),
                 false,
             );
-            if !owner.abort_pending() && owner.admission_observation_pending() {
+            if owner.admission_observation_pending() {
                 match owner.observe_original_admission() {
                     Ok(true) => {
                         reporter.state("original_admission_observed", &owner, None, false);
@@ -86,6 +86,10 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
                         false,
                     ),
                 }
+            }
+            let intent = owner.drive_original_abort_intent();
+            if let Err(error) = intent {
+                reporter.state("abort_intent_unconfirmed", &owner, Some(&error), false);
             }
             let abort = owner.serve_abort_once().await;
             if owner.abort_pending() {
@@ -102,10 +106,28 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
         }
     }
     let mut capture_attempted = false;
-    reporter.state("serving", &owner, None, capture_attempted);
+    reporter.state(
+        if owner.abort_pending() {
+            "abort_pending"
+        } else {
+            "serving"
+        },
+        &owner,
+        None,
+        capture_attempted,
+    );
     loop {
         // This immutable input is held even after creator attestation hands
         // its own independent original read pins to the retained admission.
+        let intent = owner.drive_original_abort_intent();
+        if let Err(error) = intent {
+            reporter.state(
+                "abort_intent_unconfirmed",
+                &owner,
+                Some(&error),
+                capture_attempted,
+            );
+        }
         let result = match input.require_unchanged() {
             Ok(()) => owner.serve_next().await,
             Err(message) => Err(message),

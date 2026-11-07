@@ -91,6 +91,7 @@ pub(super) fn check_baseline_authority(
         return check_authority(c, a);
     };
     check_owner_identity(c, a)?;
+    super::bridge_abort::require_unreserved(a)?;
     let gate = a.bridge_action.lock().map_err(storage)?;
     if !gate
         .as_ref()
@@ -182,6 +183,7 @@ fn require_initial_handoff(
     process: &SupervisorProcess,
 ) -> Result<()> {
     check_owner_identity(c, a)?;
+    super::bridge_abort::require_unreserved(a)?;
     let current = supervisor::read(c, &handoff.spec.launch_id)?;
     let root = record(c, &handoff.spec.update_id)?;
     if current != *handoff
@@ -276,6 +278,8 @@ impl UpdateJournal {
                 lock: a.lock.clone(),
                 bridge_action: a.bridge_action.clone(),
                 bridge_action_permit: Some(action.state.clone()),
+                bridge_abort: a.bridge_abort.clone(),
+                bridge_abort_permit: None,
                 directory: a.directory.clone(),
                 installation_id: a.installation_id.clone(),
                 scope_sha256: a.scope_sha256.clone(),

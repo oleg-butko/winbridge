@@ -1172,6 +1172,8 @@ fn bridge_fixture() -> (
         lock: Arc::new(owner_lock(&directory).unwrap()),
         bridge_action: Arc::default(),
         bridge_action_permit: None,
+        bridge_abort: Arc::default(),
+        bridge_abort_permit: None,
         directory: directory.clone(),
         installation_id,
         scope_sha256,

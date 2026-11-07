@@ -1,5 +1,35 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.205: SQL abort-intent callback verified locally.**
+Exact original admission/peer approval/process/owner/physical File reserves only
+BeginAbort; shared gate blocks ordinary/derived baseline effects. Same issued
+intent/root remembered before COMMIT and observed after unknown return, never
+cold attachment/retry. Full local1228/18 ignored/138 groups/contracts/UI/schema26
+and Linux/MSVC Clippy passed, including all6 SQLite/OS-lock tests. New source-bound
+native/full Windows pending. No cleanup/release/finish/next-owner permission.
+SDK25 client427f9b8 full Windowsaae87880 remains running; its local1184/schema25/
+Clippy passed. Main5e23f55 full Windows499/34/4/3 passed. Future=None/install off;
+actual cleanup/own-worker confirmation/keeper closing fence/provider/mixed/
+families/phase custody/U2–U4 remain. No SDK25 SQL/coordinator port.
+[Source, checks and next](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
+**2026-11-07/.205: original SQL abort-intent scope in progress.**
+One native original-peer proof + known admission reserves a BeginAbort-only
+callback over the SAME physical lease. Shared abort gate fences ordinary and
+derived baseline callbacks; no cleanup/release/finish permission. Exact intent/
+root pair captured before COMMIT; lost return observes the SAME issue, no cold
+attach or retry. Five SQLite/OS-lock tests passed; constructor negative test and
+full local/Linux+MSVC Clippy running, new clean native/full Windows pending.
+No SDK25 SQL/coordinator port. SDK25 client427f9b8 local1184/schema25/Clippy passed;
+its full Windowsaae87880/run20261107-112002-91adeb92 is running. Frozen main5e23f55
+full Windowsa7b1313c PASSED499/34/4/3,19 files twice/12 selector negatives.
+Physical cleanup/worker confirmation without future SQL/keeper closing witness/
+provider/mixed/families/phase custody/U2–U4 remain. Future=None/install off;
+preserve cold owner6/parent5. Normal worker/controller remain; no windows to close.
+[Implementation, evidence and live contexts](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
+
 **2026-11-07/.205: original-peer abort intent5e23f55 native PASSED.**
 Actual peer/entry pins and pending authorization: invalid sibling/token/input/
 premature Observe refused; one Request/lost ACK/same binding observation, no SQL

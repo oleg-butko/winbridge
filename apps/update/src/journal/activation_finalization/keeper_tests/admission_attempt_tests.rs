@@ -134,6 +134,8 @@ fn bridge_admission_attempt_refuses_open_transactions_foreign_process_handles_an
                     lock: Arc::new(file),
                     bridge_action: a.bridge_action.clone(),
                     bridge_action_permit: None,
+                    bridge_abort: Arc::default(),
+                    bridge_abort_permit: None,
                     directory: a.directory.clone(),
                     installation_id: a.installation_id.clone(),
                     scope_sha256: a.scope_sha256.clone(),

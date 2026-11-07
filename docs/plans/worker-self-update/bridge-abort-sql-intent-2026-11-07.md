@@ -1,0 +1,80 @@
+# Original bridge SQL abort intent
+
+2026-11-07/.205. Source in progress; future=None/public install off. This is
+BeginAbort intent ONLY, not physical cleanup, worker release, final abort,
+process/lease retirement or a next-owner fence. Schema26 DDL is unchanged.
+No SQL/coordinator/authority code from this change is ported to genuine SDK25.
+
+An actual original-peer abort request can mint one private non-Clone/non-Serde
+OriginalBridgeAbortApproval inside the native handler. Only the same known
+admission, process, owner, immutable session/input, runtime directory identity,
+Requested revision0..2 and implemented no-source/build/candidate prefix can
+reserve a BridgeAbortIntentExecution. Reservation retains the SAME Arc<File>
+physical lock and installs an abort gate shared with ordinary and derived
+baseline authorities. Dropping a request/execution does not clear the gate.
+Baseline reserve/approval/CAS and every ordinary callback remain fenced.
+
+The sole exception is BeginAbort through an abort-intent-only callback: exact
+root/session/request/owner/lease/process/runtime/effects checks precede the
+existing transaction. It cannot mark cleanup, advance the abort record, release
+worker lease, finish/fail an abort or enter another driver. Legacy ordinary
+abort remains under its existing authority rules. No generic bypass or clearing
+of the action gate is used. No public constructor/Serde grant from saved rows.
+
+Original intent and exact new root are remembered BEFORE COMMIT. Issue flag is
+stored before SQL; unknown return observes only that same captured pair under
+the same actual process/physical handle/gate/owner and read-only snapshot. Open
+prior transactions are refused without commit/rollback. No captured receipt,
+missing row or an identical row issued outside this attempt grants cleanup or
+another issue. First native error remains diagnostic history after a later
+same-attempt confirmation. No foreign IPC crosses a SQLite transaction.
+
+The retained entry drives its original abort intent before replying and while
+pending. If original admission return was unknown, it may still observe that
+SAME admission attempt, then proceed only with abort; no refreshed authorization,
+startup budget, new migration/admission or baseline capture. State remains
+abort_pending, including the transition out of admission uncertainty. New abort
+intent diagnostics appear only when that SQL stage was actually bound, retaining
+the existing no-SQL intent fixture's exact evidence scope.
+
+Five new real SQLite/OS-lock tests PASSED, with synthetic causal/process prefix:
+ordinary/derived baseline callbacks fenced before SQL; actual COMMIT with lost
+return observed without reissue; ignored INSERT/deferred COMMIT failure and no
+retry after fault removal; open transaction/foreign handle/changed owner or
+receipt refusal; retained physical lease after authority/action Drop; identical
+outside-issued receipt cannot attach. The sixth constructor binding/runtime/process/owner refusal test also passed
+in full local1228/18 ignored/138 groups. The first
+compile exposed an old fixture destructure missing its new admission field;
+fixed explicitly. Windows-target check exposed a private module path; changed
+to the same crate-private re-export pattern as baseline approval. No production
+boundary weakened. Full local/contracts/TypeScript/UI and actual compiled schema26 PASSED;
+Linux bundled/validation and MSVC external-SQLite/validation all-target Clippy
+PASSED. Report `.winbridge/updater-dev/local-20261107-062326-9db97791/report.json`;
+Debian free13,560,373,248→13,522,051,072 bytes. Clean new native/full Windows
+source-bound checks remain pending.
+
+Frozen predecessor5e23f55 full Windowsa7b1313c/run20261107-110612-acf7508f
+PASSED499 updater/26 ignored,34 control/7 ignored,4 startup/3 CLI, desktop/four
+artifact identities. Independent19 files twice/12 selector negatives; both abort
+data units and previous ownership/parent/admission/Ready/Handoff/control/
+dispatcher/entry/CLI guards selected. Report SHA256
+98cec2386d9fefbf01815f38bfec1b809ad77627d7b01fd941a728252db37630.
+Windows free57,611,382,784→57,895,239,680 bytes. Context is terminal;
+observer24392 closed0, never resubmit. Installed source48/gen47d2d8e3 unchanged/
+connected/idle0/errors=null before the next SDK25 gate; no windows to close.
+This does not cover the new SQL intent or prove original Active/app abort/mixed.
+
+Genuine SDK25 client427f9b8 passed full local1184/schema25/contracts/UI and
+Linux/MSVC Clippy. Its full Windows taskaae87880-77e7-4ca1-ae6c-a5a9b40372e1,
+run20261107-112002-91adeb92 is running. Original accepted context is in
+`/home/user1/winbridge-sdk25-205/.winbridge/updater-dev/20261107-112002-91adeb92/accepted-run-info.json`;
+observer56600 is live. Observe the SAME task, never replay on observer timeout.
+Archive SHA256316e71da8f3d3033a6895b3e0709fea70402299968cd8233b460dc76cfb4acc8.
+Independent helper `.winbridge/bridge-admission-205/audit-abort-client-full-sdk25.py`
+requires both new client tests/prior required client/owner/path guards and8
+coverage selector negatives. It must not require SDK26 SQL/server/entry units.
+
+Next: complete source-bound checks, then actual original cleanup/worker lease
+confirmation WITHOUT future SQLite reads in SDK25, followed by the direct
+keeper closing report/normal exit/current-owner witness. Source/family/phase
+custody, provider/Start/mixed and U2–U4 remain open. Preserve cold owner6/parent5.

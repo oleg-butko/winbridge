@@ -139,7 +139,7 @@ fn proof_preserved(old: &AbortRecord, next: &AbortRecord) -> bool {
         && (old.phase != AbortPhase::Released || old.worker_released == next.worker_released)
         && next.updated_at_ms >= old.updated_at_ms
 }
-fn read(c: &Connection, id: &str) -> Result<AbortRecord> {
+pub(super) fn read(c: &Connection, id: &str) -> Result<AbortRecord> {
     read_with_interleave(c, id, || {})
 }
 /// Projection evidence only, read inside the caller's parent/receipt snapshot.
@@ -299,9 +299,17 @@ impl UpdateJournal {
         a: &UpdateAuthority,
         spec: AbortSpec,
     ) -> Result<(AbortRecord, bool)> {
+        self.admit_abort_using(a, spec, |_, _| {})
+    }
+    pub(super) fn admit_abort_using(
+        &mut self,
+        a: &UpdateAuthority,
+        spec: AbortSpec,
+        remember: impl FnOnce(&AbortRecord, &UpdateRecord),
+    ) -> Result<(AbortRecord, bool)> {
         let mut fresh = false;
         self.check_directory(a)?;
-        check_authority(&self.connection, a)?;
+        super::bridge_abort::check_intent_authority(&self.connection, a, &spec.update_id)?;
         match read(&self.connection, &spec.update_id) {
             Ok(r) => return Ok((r, false)),
             Err(e) if e.code == JournalErrorCode::NotFound => {}
@@ -314,7 +322,7 @@ impl UpdateJournal {
             event: UpdateEvent::BeginAbort,
             reason: "Отмена до замены runtime принята; cleanup и освобождение ресурсов ещё не подтверждены".into(),
         };
-        self.advance_with_driver(a, &spec.update_id, &command, Driver::Abort, |c, _| {
+        self.advance_with_driver(a, &spec.update_id, &command, Driver::Abort, |c, root| {
             if spec.owner_id != a.owner_id
                 || spec.owner_epoch != a.epoch
                 || spec.original_phase != update.phase
@@ -367,6 +375,7 @@ impl UpdateJournal {
                     "Abort intent readback failed",
                 ));
             }
+            remember(&r, root);
             fresh = true;
             Ok(())
         })?;

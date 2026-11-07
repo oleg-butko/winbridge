@@ -239,6 +239,8 @@ impl UpdateJournal {
                 lock: Arc::new(retained.lock.take().unwrap()),
                 bridge_action: Arc::default(),
                 bridge_action_permit: None,
+                bridge_abort: Arc::default(),
+                bridge_abort_permit: None,
                 directory,
                 installation_id,
                 scope_sha256,

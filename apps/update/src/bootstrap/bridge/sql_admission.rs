@@ -13,6 +13,7 @@ mod control;
 mod dispatcher;
 mod handoff;
 mod ready;
+pub(crate) use self::abort::OriginalBridgeAbortApproval;
 pub(crate) use self::control::OriginalBridgeControlApproval;
 
 #[must_use = "Retain the same original authorization, journal and lease after uncertain SQL; never reopen or replay admission"]
@@ -226,6 +227,9 @@ impl FreshBridgeAdmission {
         }
         if self.abort_pending() {
             value["abort"] = serde_json::json!({"pending":true,"resourcesRetained":true,"cleanupConfirmed":false});
+        }
+        if let Some(intent) = self.abort_intent_diagnostics() {
+            value["abortIntent"] = intent;
         }
         value
     }

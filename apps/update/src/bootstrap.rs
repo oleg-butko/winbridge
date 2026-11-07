@@ -280,6 +280,8 @@ mod admission;
 pub use admission::{BootstrapPreparation, BootstrapPreparationFailure, PreparedBootstrap};
 #[cfg(windows)]
 pub(crate) use bridge::OriginalBridgeControlApproval;
+#[cfg(windows)]
+pub(crate) use bridge::OriginalBridgeAbortApproval;
 
 #[cfg(any(windows, test))]
 mod launch;

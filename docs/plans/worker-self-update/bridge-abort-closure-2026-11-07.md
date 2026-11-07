@@ -97,3 +97,34 @@ component gates and the explicit full integration scenario. Synthetic fixture
 Start/server, forced process cleanup or individual green components do not prove
 this workflow. Only then advertise the complete provider/Start/control/abort
 contract and proceed with remaining families, phase custody and U2–U4.
+
+## Worker lease confirmation must avoid the legacy future-SQL route
+
+Code review2026-11-07: legacy `abort::AbortPermit::execute` forwards Observe/
+Advance through `supervisor::forward_worker`. The worker's
+`update_control::require_abort_proof` calls `UpdateJournal::abort_release_authorized`
+against updater SQL. Do NOT reuse this route from the old SDK25 bridge merely
+because its frozen worker DTOs still deserialize. The old bridge must not inspect
+future SQLite, including for cleanup/release authorization.
+
+Recommended implementation: fresh verifies its actual owned driver/physical
+prefix and known intent, then exposes a frozen cleanup/lease challenge bound to
+that SAME abort/session/held child/input/current owner. An opaque original-worker
+client acceptance can observe its OWN worker journal and confirm absent lease,
+or CAS-release only its matching allowed lease, without updater SQL. Persist
+its original release command before await; lost ACK only observes that command.
+Fresh accepts confirmation only from the same actual held original worker peer,
+checks original challenge/correlation and actual known cleanup evidence, then
+records Verified/Released/Completed under separately scoped typed callbacks.
+A pending DTO or caller cleanup flag cannot create any of those grants. Future
+source/compiler phases need real physical cleanup; current live actor implements
+only the no-source/runtime-write/compiler prefix with synchronous baseline reads.
+Journal migration/abort writes are effects and remain known/current-owner fenced.
+
+No-SQL abort closure must NOT claim current DB owner equals historical parent5:
+SQL was never inspected and a cold current owner6 may already exist. Report only
+known absence of this attempt's SQL/migration issue; preserve any prior genuine
+keeper closing witness without inventing one. A later admission still performs
+its original parent/current-owner preflight, so cold owner6/parent5 refuses.
+Unknown SQL/migration outcomes remain retained, not converted into no-SQL cleanup.
+These decisions remain implementation work, not an advertised release path.

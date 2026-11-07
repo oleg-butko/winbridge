@@ -1,5 +1,14 @@
 # Архитектура WinBridge
 
+2026-11-07/.205: original known admission + native peer abort approval reserves
+one BeginAbort-only callback and SAME physical lock. A shared abort gate fences
+ordinary and derived baseline callbacks. Unknown COMMIT observes only its same
+captured intent/root, never cold rows; no cleanup/release/finish grant. New full
+checks pending. SDK25 cleanup confirmation must use its original session/OWN
+worker journal, not the legacy release path that inspects updater SQL. No-SQL
+closure cannot invent a current owner from historical parent epochs.
+[Scope and next](plans/worker-self-update/bridge-abort-sql-intent-2026-11-07.md).
+
 2026-11-07/.205: separate abort intent IPC binds before authorization/SQL.
 The actual original peer and pinned input/token alone can latch an intent before
 ACK. It interrupts one retained authorization future without reissue; invalid

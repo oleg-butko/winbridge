@@ -45,6 +45,8 @@ CREATE TABLE activation_lifetime_records(id TEXT PRIMARY KEY);").unwrap();
         lock: Arc::new(owner_lock(directory.path()).unwrap()),
         bridge_action: Arc::default(),
         bridge_action_permit: None,
+        bridge_abort: Arc::default(),
+        bridge_abort_permit: None,
         directory: directory.path().canonicalize().unwrap(),
         installation_id: data.command.binding.installation_id.clone(),
         scope_sha256: data.command.binding.scope_sha256.clone(),
