@@ -6,6 +6,9 @@ own-worker receipt/guard without writing, and never releases/reacquires the slot
 V2 wrapper is written once through a shared private encoder. Full local1276/18
 ignored/138 groups/schema26/contracts/TypeScript/UI and Linux/MSVC Clippy passed. Actual V2 Start/worker authorization/SQL
 remain open; query2=null/future=None/install off.
+Code a8abbe6 is pushed. Actual V1 CLI regression9b1ea178 PASSED/5 files twice/
+28 negative mutations,179.672s. Full SAME archive accepted as55414f42-6477-4503-b999-4b1358babb96,
+run20261108-050908-b0f715ab; observe SAME accepted context, no replay.
 Previous source dbb6f85 full Windows PASSED590 tests/21 files twice/16 negatives,
 744.928s; installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
 [Exact scope and continuation](plans/worker-self-update/bridge-reentry-session-2026-11-08.md).

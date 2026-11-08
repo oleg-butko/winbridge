@@ -50,3 +50,34 @@ must remain distinct from closed current7 and next claim8; SDK25 never opens the
 future journal. Versioned phase families, provider, late no-SQL cleanup and genuine
 SDK25→26 abort/reentry/U2–U4 proof remain required. Do not advertise support before
 those boundaries work. No external blocker is known.
+
+## Frozen source and native regression
+
+Code a8abbe640fffb1845af4ae2b20495882ee4a8264 is committed/pushed in main.
+Clean archive `WinBridge/updater-dev/bridge-reentry-session-204-2026-11-08-sources/winbridge-20261108T050521Z-a8abbe6-1b936b69.zip`,
+SHA256 ae74357ee34d4130e20c285da889538247c7cfd25c44d6675a756271a3072707.
+Local full: build26.253s, workspace tests289.497s, contracts0.785s,
+TypeScript6.620s, UI1.749s;1276 passed/18 ignored/138 groups, schema26.
+Clippy Linux/MSVC, formatting and scaffold passed. Debian free17.65GB;
+Windows free57.33GB before native build (both exceed6GiB).
+
+Actual V1 CLI regression task9b1ea178-f0bb-4cf7-8134-0080c786e3b6,
+run20261108-050535-ea137d0f terminal succeeded0. Independent5 files twice/
+28 negative mutations; report SHA256
+dcb3c47707153d55a7654cb6a61e91a559384e53050f17da209076bc7259fbc6.
+Native task179.672s: updater build42.666s, native command115.348s (includes
+worker compilation). Original worker+sibling rejection, lost ACK/Observe,
+normal exit0 and input pin retirement passed. This is a V1 regression;
+actual original worker Active authorization, V2 Start, SQL and mixed proof
+remain false. Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null
+in `info-after-native.json`; no windows, ordinary worker/controller left running.
+
+Explicit full Windows on the SAME archive accepted as
+55414f42-6477-4503-b999-4b1358babb96/run20261108-050908-b0f715ab.
+Observe SAME `.winbridge/updater-dev/20261108-050908-b0f715ab/accepted-run-info.json`;
+do not submit another run after an unknown observer outcome. Retained log is
+`windows-full.log`. After terminal success, run retained `audit-windows-full.py
+--meta ... --archive ... --output ...`: it requires the two new encoder tests
+and two worker revalidation tests by name, with exactly8 own-worker tests,
+in addition to existing SQL/closing/creator checks. Test selectors/ownership
+guards are unchanged. Current full Windows is not yet certified as passed.
