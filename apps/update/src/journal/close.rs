@@ -67,6 +67,7 @@ pub(super) fn close_sqlite(journal: UpdateJournal) -> std::result::Result<(), Jo
         connection,
         directory,
         database_pin,
+        original_opening,
     } = journal;
     connection
         .close()
@@ -75,6 +76,7 @@ pub(super) fn close_sqlite(journal: UpdateJournal) -> std::result::Result<(), Jo
                 connection,
                 directory,
                 database_pin,
+                original_opening,
             }),
             error: storage(error),
         })

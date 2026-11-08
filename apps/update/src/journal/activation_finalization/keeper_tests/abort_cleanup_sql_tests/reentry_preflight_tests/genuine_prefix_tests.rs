@@ -123,6 +123,11 @@ fn genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewr
         UPDATE_SCHEMA_VERSION
     );
     assert_eq!(owner.epoch(), 7);
+    let opening_before_first = journal
+        .observe_pre_effects_without_admission(&owner, &spec, &historical)
+        .unwrap();
+    assert_eq!(opening_before_first["historyVerified"], true);
+    assert_eq!(opening_before_first["admissionAbsent"], true);
     assert_eq!(
         keeper::read(&journal.connection, &input.launch_id)
             .unwrap()
@@ -208,6 +213,11 @@ fn genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewr
         open_checked(&directory, &next, &historical, 25, &current, || Ok(()))
             .unwrap_or_else(|f| panic!("Genuine complete prefix reentry refused: {f}"));
     assert_eq!(owner.epoch(), 8);
+    let opening_before_second = journal
+        .observe_pre_effects_without_admission(&owner, &next, &historical)
+        .unwrap();
+    assert_eq!(opening_before_second["historyVerified"], true);
+    assert_eq!(opening_before_second["admissionAbsent"], true);
     assert_eq!(
         keeper::read(&journal.connection, &input.launch_id)
             .unwrap()
@@ -229,7 +239,7 @@ fn genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewr
     let proof = serde_json::json!({"schemaVersion":1,"kind":"genuine_sdk25_parent_prefix_sql_reentry",
         "passed":true,"build":crate::build_identity(),"databaseSha256":input.database_sha256,
         "historicalLaunchId":input.launch_id,"historicalParentEpoch":5,"firstOwnerEpoch":7,"secondOwnerEpoch":8,
-        "migration":migration,"secondMigration":second_migration,"immutableSelectionPreserved":true,
+        "migration":migration,"secondMigration":second_migration,"firstOpening":opening_before_first,"secondOpening":opening_before_second,"immutableSelectionPreserved":true,
         "fullHistoricalGraphVerified":true,"sourceBytesUnchanged":true,"sameLeaseHeldThroughEachAttempt":true,
         "disposableConsistentCopiesOnly":true,"actualLiveWorkerAuthorized":false,"mixedSdkWorkflowProved":false,
         "runtimeApplied":false,"networkStarted":false,"windowsOpened":false});
@@ -307,14 +317,23 @@ fn genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_with
         .err()
         .unwrap();
         let count = failed.fixture_journal().connection.total_changes();
-        let observation = failed.observe_without_admission().unwrap();
+        let observation = failed
+            .observe_pre_effects_without_admission(&spec, &historical)
+            .unwrap();
+        assert_eq!(observation["historyVerified"], true);
+        assert_eq!(observation["admissionAbsent"], true);
         assert_eq!(
             observation["snapshot"]["info"]["ownerEpoch"],
             if stage == "after_migration" { 6 } else { 7 }
         );
         assert_eq!(observation["snapshot"]["info"]["schemaVersion"], 26);
         assert_eq!(observation["retirementAuthorized"], false);
-        assert_eq!(failed.observe_without_admission().unwrap(), observation);
+        assert_eq!(
+            failed
+                .observe_pre_effects_without_admission(&spec, &historical)
+                .unwrap(),
+            observation
+        );
         let journal = failed.fixture_journal();
         assert_eq!(journal.connection.total_changes(), count);
         assert_eq!(
@@ -339,12 +358,98 @@ fn genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_with
         drop(failed);
         drop(owner_lock(copy.path()).unwrap());
     }
+    // Complete genuine causal history, fresh consistent copies and real SQL
+    // transactions. Fault DDL is installed BEFORE this operation's baseline;
+    // no native original-worker/keeper authority is claimed by these callbacks.
+    let mut admission_outcomes = Vec::new();
+    for outcome in ["known", "lost", "rollback", "duplicate"] {
+        let mut spec = specification(&parent);
+        if outcome == "duplicate" {
+            spec.request.idempotency_key = record(&source, &parent.selected.spec.update_id)
+                .unwrap()
+                .request
+                .idempotency_key;
+        }
+        let copy = tempfile::tempdir().unwrap();
+        let path = copy.path().join("updates.sqlite");
+        source
+            .execute("VACUUM INTO ?1", [path.to_str().unwrap()])
+            .unwrap();
+        if outcome == "rollback" {
+            let c = connection(&path, false).unwrap();
+            c.execute_batch("CREATE TABLE proof_parent(id INTEGER PRIMARY KEY); CREATE TABLE proof_child(id INTEGER REFERENCES proof_parent(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER proof_admission_rollback AFTER INSERT ON updates BEGIN INSERT INTO proof_child VALUES(999); END;").unwrap();
+        }
+        let (mut journal, owner, _) = UpdateJournal::open_existing_for_bridge_admission(
+            copy.path(),
+            &spec,
+            &historical,
+            25,
+            || Ok(()),
+        )
+        .unwrap();
+        let no_row = journal
+            .observe_pre_effects_without_admission(&owner, &spec, &historical)
+            .unwrap();
+        assert_eq!(no_row["admissionAbsent"], true);
+        assert_eq!(no_row["historyVerified"], true);
+        let process = winbridge_platform::infrastructure::stamp(std::process::id()).unwrap();
+        let mut attempt = journal
+            .begin_bridge_admission_attempt(&owner, &spec, &spec.request.expected)
+            .unwrap();
+        let issued = if outcome == "lost" {
+            journal.issue_bridge_admission_attempt_fixture(
+                &owner,
+                &mut attempt,
+                &process,
+                now_ms,
+                true,
+            )
+        } else {
+            journal.issue_bridge_admission(&owner, &mut attempt)
+        };
+        assert_eq!(issued.is_ok(), outcome == "known");
+        let count = journal.connection.total_changes();
+        let observed = journal
+            .observe_original_bridge_admission(&owner, &mut attempt)
+            .unwrap();
+        if matches!(outcome, "rollback" | "duplicate") {
+            assert!(observed.is_none());
+            assert!(journal.connection.is_autocommit());
+            assert_eq!(
+                journal
+                    .observe_pre_effects_without_admission(&owner, &spec, &historical)
+                    .unwrap(),
+                no_row
+            );
+        } else {
+            assert!(
+                observed.is_some(),
+                "Resolve actual COMMIT before choosing any no-row path"
+            );
+            assert!(journal
+                .observe_pre_effects_without_admission(&owner, &spec, &historical)
+                .is_err());
+        }
+        assert!(
+            journal
+                .issue_bridge_admission(&owner, &mut attempt)
+                .is_err(),
+            "No reissue, including rollback"
+        );
+        assert_eq!(journal.connection.total_changes(), count);
+        assert_eq!(
+            owner_lock(copy.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        admission_outcomes.push(serde_json::json!({"outcome":outcome,"originalOpening":no_row,
+            "admissionObserved":observed.is_some(),"reissueRefused":true,"sameLeaseRetained":true,"noObservationWrites":true}));
+    }
     assert_eq!(info(&source).unwrap(), before);
     drop(source);
     assert_eq!(fs::read(&database).unwrap(), bytes);
     let proof = serde_json::json!({"schemaVersion":1,"kind":"genuine_sdk25_no_admission_opening_observation","passed":true,
         "build":crate::build_identity(),"databaseSha256":input.database_sha256,"historicalLaunchId":input.launch_id,
-        "checks":checks,"sourceBytesUnchanged":true,"actualLiveWorkerAuthorized":false,"mixedSdkWorkflowProved":false,
+        "checks":checks,"fullHistoryVerified":true,"admissionOutcomes":admission_outcomes,"sourceBytesUnchanged":true,"actualLiveWorkerAuthorized":false,"mixedSdkWorkflowProved":false,
         "retirementAuthorized":false,"runtimeApplied":false,"networkStarted":false,"windowsOpened":false});
     let mut output = OpenOptions::new()
         .write(true)

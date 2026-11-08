@@ -71,3 +71,10 @@ implements RuntimeBaseline only. Then execute genuine mixed native U2–U4;
 component tests/fixtures and same-SDK Main33 do not substitute for that proof.
 The phase endpoint reservation is private until its strict V2 contract exists;
 there is no V1 frame or permission fallback. No external blocker is known.
+
+
+2026-11-08 follow-up: successful SQL opening now retains its original receipts
+and complete before-effect history in the SAME journal. The native V2 no-row
+observer retains the pre-SQL spec and verifies that history/own-session absence,
+including unknown admission COMMIT vs rollback/duplicate. This remains data
+only; no ACK/retirement/CLI claim. [Implementation and native continuation](bridge-opening-history-2026-11-08.md).

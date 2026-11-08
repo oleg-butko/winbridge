@@ -659,6 +659,7 @@ fn known_bootstrap_commit_is_not_recreated_after_caller_loss_or_owner_change() {
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
         database_pin: None,
+        original_opening: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -706,6 +707,7 @@ fn failed_actual_bootstrap_commit_returns_no_fact_and_rolls_back_both_records() 
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
         database_pin: None,
+        original_opening: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -751,6 +753,7 @@ fn bootstrap_post_commit_directory_failure_retains_the_original_known_sql_fact()
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
         database_pin: None,
+        original_opening: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -813,6 +816,7 @@ fn known_bootstrap_fact_requires_original_owner_root_and_unstarted_supervisor() 
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
             database_pin: None,
+            original_opening: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -892,6 +896,7 @@ fn known_spawned_guard_requires_the_original_commit_directory_owner_and_exact_re
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
             database_pin: None,
+            original_opening: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -961,6 +966,7 @@ fn spawned_post_commit_directory_failure_preserves_the_original_fact_without_rep
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
         database_pin: None,
+        original_opening: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -1022,6 +1028,7 @@ fn failed_original_spawned_commit_keeps_bootstrap_intent_without_a_fact() {
     let (f, intent, spec) = delegation_setup();
     let mut journal = UpdateJournal {
         database_pin: None,
+        original_opening: None,
         directory: f.a.directory.clone(),
         connection: f.c,
     };
@@ -1067,6 +1074,7 @@ fn original_spawned_checkpoints_rollback_the_bootstrap_receipt_on_either_failure
         let (f, intent, spec) = delegation_setup();
         let mut journal = UpdateJournal {
             database_pin: None,
+            original_opening: None,
             directory: f.a.directory.clone(),
             connection: f.c,
         };
@@ -1198,6 +1206,7 @@ fn bridge_fixture_for_epoch(
         connection: f.c,
         directory,
         database_pin: None,
+        original_opening: None,
     };
     (f._directory, journal, owner, spec, fresh)
 }

@@ -17,6 +17,8 @@ pub struct OriginalReentryAdmission {
     commit: Option<Box<BridgeAdmissionCommit>>,
     existing: Option<Box<BridgeAdmission>>,
     sql_attempted: bool,
+    spec: Option<BridgeAdmissionSpec>,
+    opening_observation: Option<serde_json::Value>,
     bind_attempted: bool,
     prepared: bool,
     ready_listener: Option<ipc::Listener>,
@@ -40,6 +42,8 @@ impl OriginalWorkerReentryAuthorizationAttempt {
             commit: None,
             existing: None,
             sql_attempted: false,
+            spec: None,
+            opening_observation: None,
             bind_attempted: false,
             prepared: false,
             ready_listener: None,
@@ -107,6 +111,7 @@ impl OriginalReentryAdmission {
             startup_deadline_at_ms: e.startup_deadline_at_ms,
         };
         // No await until the real COMMIT/failure is retained on this actor.
+        self.spec = Some(spec.clone());
         self.sql_attempted = true;
         self.reason = Some("Original V2 SQL outcome unconfirmed; writer/lease retained".into());
         let result = self.admit_once(&spec);
@@ -153,11 +158,8 @@ impl OriginalReentryAdmission {
     /// and expiry forbid new work but do not discard the original SQL outcome.
     pub fn observe_original_sql(&mut self) -> Result<bool> {
         self.original.require_observation_scope()?;
-        if let Some(opening) = self.opening.as_mut() {
-            opening
-                .observe_without_admission()
-                .map_err(|e| e.to_string())?;
-            self.original.require_observation_scope()?;
+        if self.opening.is_some() {
+            self.observe_original_no_admission()?;
             return Ok(false);
         }
         let Some(attempt) = self.attempt.as_mut() else {
@@ -165,6 +167,9 @@ impl OriginalReentryAdmission {
                 self.commit.is_none(),
                 "Original V2 attempt missing; no cached grant",
             )?;
+            if self.journal.is_some() {
+                self.observe_original_no_admission()?;
+            }
             return Ok(false);
         };
         let observed = self
@@ -183,11 +188,50 @@ impl OriginalReentryAdmission {
                     self.commit.is_none(),
                     "Original V2 COMMIT regressed; retain barrier",
                 )?;
+                self.observe_original_no_admission()?;
                 return Ok(false);
             }
         }
         self.original.require_observation_scope()?;
         Ok(true)
+    }
+    fn observe_original_no_admission(&mut self) -> Result<()> {
+        need(
+            self.commit.is_none() && self.existing.is_none(),
+            "Original V2 admission exists; no no-row proof",
+        )?;
+        self.original.require_observation_scope()?;
+        let spec = self
+            .spec
+            .as_ref()
+            .ok_or("Original V2 pre-SQL spec missing")?;
+        let e = &self.original.bootstrap().original;
+        let parent = crate::journal::BridgeParentExpectation {
+            owner_id: e.keeper_owner_id.clone(),
+            owner_epoch: e.keeper_owner_epoch,
+        };
+        let value = if let Some(failure) = self.opening.as_mut() {
+            failure.observe_pre_effects_without_admission(spec, &parent)
+        } else {
+            self.journal
+                .as_mut()
+                .ok_or("Original V2 journal missing")?
+                .observe_pre_effects_without_admission(
+                    self.owner.as_ref().ok_or("Original V2 owner missing")?,
+                    spec,
+                    &parent,
+                )
+        }
+        .map_err(|e| e.to_string())?;
+        need(
+            self.opening_observation
+                .as_ref()
+                .is_none_or(|first| first == &value),
+            "Original V2 no-admission observation changed",
+        )?;
+        // Retain the actual read before a late physical check, never a permission.
+        self.opening_observation = Some(value);
+        self.original.require_observation_scope()
     }
     fn current_ready(&mut self) -> Result<UpdaterBridgeReentryReady> {
         self.original.require_authorized_current()?;
@@ -307,7 +351,7 @@ impl OriginalReentryAdmission {
     }
     pub fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"originalAuthorization":self.original.diagnostics(),"sqlAttempted":self.sql_attempted,
-            "opening":self.opening.as_ref().map(|f|f.diagnostics()),"ownerRetained":self.owner.is_some(),
+            "opening":self.opening.as_ref().map(|f|f.diagnostics()),"noAdmissionObservation":self.opening_observation,"ownerRetained":self.owner.is_some(),
             "migration":self.migration,"attempt":self.attempt.as_ref().map(|a|a.diagnostics()),
             "newCommitObserved":self.commit.is_some(),"existingObserved":self.existing.is_some(),
             "endpointBindAttempted":self.bind_attempted,"prepared":self.prepared,"readyEndpointBound":self.ready_listener.is_some(),

@@ -795,3 +795,236 @@ fn original_opening_observation_cannot_undo_acknowledged_or_already_observed_own
         );
     }
 }
+
+#[test]
+fn original_opening_success_keeps_history_without_extra_owner_and_survives_real_sqlite_close_failure(
+) {
+    let (root, expected, _) = setup(26);
+    let (mut journal, owner, _) =
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+    assert_eq!(
+        Arc::strong_count(&owner.lock),
+        1,
+        "Opening receipt must not create an extra owner"
+    );
+    let count = journal.connection.total_changes();
+    let observed = journal.observe_original_opening(&owner).unwrap();
+    assert_eq!(observed["historyVerified"], true);
+    assert_eq!(observed["retirementAuthorized"], false);
+    assert_eq!(observed["outcome"], "claim_observed");
+    assert_eq!(journal.observe_original_opening(&owner).unwrap(), observed);
+    assert_eq!(journal.connection.total_changes(), count);
+    let foreign = UpdateAuthority {
+        lock: Arc::new(owner.lock.try_clone().unwrap()),
+        bridge_action: Arc::default(),
+        bridge_action_permit: None,
+        bridge_abort: Arc::default(),
+        bridge_abort_permit: None,
+        directory: owner.directory.clone(),
+        installation_id: owner.installation_id.clone(),
+        scope_sha256: owner.scope_sha256.clone(),
+        epoch: owner.epoch,
+        owner_id: owner.owner_id.clone(),
+    };
+    assert!(
+        journal.observe_original_opening(&foreign).is_err(),
+        "Equal metadata/OS file is not the same actual authority"
+    );
+    drop(foreign);
+    assert_eq!(journal.observe_original_opening(&owner).unwrap(), observed);
+    let mut statement = std::ptr::null_mut();
+    assert_eq!(
+        unsafe {
+            rusqlite::ffi::sqlite3_prepare_v2(
+                journal.connection.handle(),
+                c"SELECT 1".as_ptr(),
+                -1,
+                &mut statement,
+                std::ptr::null_mut(),
+            )
+        },
+        rusqlite::ffi::SQLITE_OK
+    );
+    let failure = journal.close_owned(&owner).unwrap_err();
+    let (mut journal, _) = failure.into_parts();
+    assert_eq!(journal.observe_original_opening(&owner).unwrap(), observed);
+    assert_eq!(
+        owner_lock(root.path()).err().unwrap().code,
+        JournalErrorCode::OwnerBusy
+    );
+    assert_eq!(
+        unsafe { rusqlite::ffi::sqlite3_finalize(statement) },
+        rusqlite::ffi::SQLITE_OK
+    );
+    journal.close_owned(&owner).unwrap();
+    assert_eq!(Arc::strong_count(&owner.lock), 1);
+    assert!(owner_lock(root.path()).is_err());
+    drop(owner);
+    drop(owner_lock(root.path()).unwrap());
+    // A new ordinary opening/current row cannot reconstruct that original memory.
+    let mut cold = UpdateJournal::open(root.path(), &expected.scope_sha256).unwrap();
+    let owner = cold.acquire_owner().unwrap();
+    assert!(cold.observe_original_opening(&owner).is_err());
+}
+
+#[test]
+fn original_opening_history_hash_preserves_types_multiplicity_and_logical_rows_across_reordering() {
+    use rusqlite::types::Value;
+    let (root, expected, _) = setup(26);
+    let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+    c.execute_batch("CREATE TABLE proof_values(v); INSERT INTO proof_values VALUES(NULL),(1),(1.0),('1'),(X'31'),(''),(X''),('a|b'),('a|b');").unwrap();
+    drop(c);
+    let (mut journal, owner, _) =
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+    let before = journal.observe_original_opening(&owner).unwrap();
+    let values = journal
+        .connection
+        .prepare("SELECT v FROM proof_values ORDER BY rowid DESC")
+        .unwrap()
+        .query_map([], |r| r.get::<_, Value>(0))
+        .unwrap()
+        .collect::<std::result::Result<Vec<_>, _>>()
+        .unwrap();
+    journal
+        .connection
+        .execute("DELETE FROM proof_values", [])
+        .unwrap();
+    for value in &values {
+        journal
+            .connection
+            .execute("INSERT INTO proof_values VALUES(?1)", [value])
+            .unwrap();
+    }
+    assert_eq!(journal.observe_original_opening(&owner).unwrap(), before);
+    let id: i64 = journal
+        .connection
+        .query_row(
+            "SELECT rowid FROM proof_values WHERE typeof(v)='integer'",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    for different in [
+        Value::Real(1.0),
+        Value::Text("1".into()),
+        Value::Blob(vec![49]),
+        Value::Null,
+    ] {
+        journal
+            .connection
+            .execute(
+                "UPDATE proof_values SET v=?1 WHERE rowid=?2",
+                params![different, id],
+            )
+            .unwrap();
+        assert!(
+            journal.observe_original_opening(&owner).is_err(),
+            "SQLite storage classes are significant"
+        );
+        journal
+            .connection
+            .execute("UPDATE proof_values SET v=1 WHERE rowid=?1", [id])
+            .unwrap();
+        assert_eq!(journal.observe_original_opening(&owner).unwrap(), before);
+    }
+    journal
+        .connection
+        .execute(
+            "DELETE FROM proof_values WHERE rowid=(SELECT min(rowid) FROM proof_values)",
+            [],
+        )
+        .unwrap();
+    assert!(
+        journal.observe_original_opening(&owner).is_err(),
+        "One duplicate's removal must be detected"
+    );
+}
+
+#[test]
+fn original_opening_full_history_rejects_coherent_old_record_ddl_sequence_and_value_changes() {
+    for version in [25, 26] {
+        for fault in 0..5 {
+            let (root, expected, saved) = setup(version);
+            let mut failure = UpdateJournal::open_existing_for_admission_checked(
+                root.path(),
+                &expected,
+                version,
+                |stage| {
+                    if stage == "owner_claimed" {
+                        Err(storage("Stop before original admission"))
+                    } else {
+                        Ok(())
+                    }
+                },
+            )
+            .err()
+            .unwrap();
+            let before = failure.observe_original_history().unwrap();
+            assert_eq!(before["historyVerified"], true);
+            let journal = failure.journal.as_mut().unwrap();
+            let summary = info(&journal.connection).unwrap();
+            match fault {
+                0 => {
+                    // Keep root and its latest transition mutually coherent and
+                    // preserve owner/schema/last sequence. The old matcher passes.
+                    let mut changed = saved.clone();
+                    changed.reason = Some("Coherent foreign historical rewrite".into());
+                    let json = encode(&changed).unwrap();
+                    journal
+                        .connection
+                        .execute(
+                            "UPDATE updates SET record=?1 WHERE id=?2",
+                            params![json, saved.update_id],
+                        )
+                        .unwrap();
+                    journal
+                        .connection
+                        .execute(
+                            "UPDATE transitions SET record=?1 WHERE update_id=?2 AND revision=?3",
+                            params![json, saved.update_id, saved.revision as i64],
+                        )
+                        .unwrap();
+                    assert_eq!(
+                        record(&journal.connection, &saved.update_id).unwrap(),
+                        changed
+                    );
+                }
+                1 => {
+                    journal.connection.execute_batch("CREATE TABLE foreign_unowned(v); INSERT INTO foreign_unowned VALUES(1);").unwrap();
+                }
+                2 => {
+                    journal.connection.execute_batch("CREATE TRIGGER updates AFTER UPDATE ON installation BEGIN SELECT 1; END;").unwrap();
+                }
+                3 => {
+                    journal
+                        .connection
+                        .execute_batch("CREATE INDEX foreign_index ON updates(key,id);")
+                        .unwrap();
+                }
+                _ => {
+                    journal
+                        .connection
+                        .execute(
+                            "UPDATE sqlite_sequence SET seq=seq+1 WHERE name='transitions'",
+                            [],
+                        )
+                        .unwrap();
+                }
+            }
+            assert_eq!(info(&journal.connection).unwrap(), summary);
+            assert_eq!(
+                failure.observe_without_admission().unwrap()["snapshot"],
+                before["snapshot"],
+                "Owner summary alone is intentionally diagnostic only"
+            );
+            assert!(
+                failure.observe_original_history().is_err(),
+                "version {version} fault {fault}"
+            );
+            assert_eq!(
+                owner_lock(root.path()).err().unwrap().code,
+                JournalErrorCode::OwnerBusy
+            );
+        }
+    }
+}

@@ -52,6 +52,7 @@ impl UpdateJournal {
             connection,
             directory,
             database_pin: None,
+            original_opening: None,
         };
         let authority = journal.acquire_owner_for_scope(Some(scope_sha256))?;
         Ok((journal, authority))

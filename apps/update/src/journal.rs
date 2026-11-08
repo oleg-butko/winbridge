@@ -256,6 +256,7 @@ impl UpdateAuthority {
 }
 
 pub struct UpdateJournal {
+    original_opening: Option<migrating_owner::SuccessfulOpening>,
     connection: Connection,
     directory: PathBuf,
     database_pin: Option<File>,
@@ -575,6 +576,7 @@ impl UpdateJournal {
             connection: connection(&path, false)?,
             directory: directory.clone(),
             database_pin: None,
+            original_opening: None,
         });
         let connection = &mut retained.as_mut().unwrap().connection;
         if (1..UPDATE_SCHEMA_VERSION).contains(&initial_schema)

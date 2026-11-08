@@ -1,5 +1,10 @@
 # Retire the original attempt when migration succeeded before admission
 
+Current follow-up: [retained success and complete pre-effect SQL history](bridge-opening-history-2026-11-08.md).
+The initial problem description below is historical; original writer/own receipts
+are retained, while actual versioned native cleanup/closing/retirement is still
+open. Diagnostic JSON is not a permission to retire.
+
 2026-11-08/.204. Open implementation requirement, no completed recovery claim.
 Future=None/query2=null/install off. This is ordinary remaining code work, not
 an external blocker. Original goal includes all provider phases/native mixed

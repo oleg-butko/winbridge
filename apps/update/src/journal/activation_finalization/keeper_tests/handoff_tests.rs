@@ -47,6 +47,7 @@ fn handoff_sql_fixture_for_epoch(
         connection: connection(&directory.join("updates.sqlite"), false).unwrap(),
         directory: directory.canonicalize().unwrap(),
         database_pin: None,
+        original_opening: None,
     };
     let mut a = UpdateAuthority {
         lock: Arc::new(owner_lock(&directory).unwrap()),

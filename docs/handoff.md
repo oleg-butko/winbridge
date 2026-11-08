@@ -1,5 +1,22 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: complete original opening history retained on success/failure; no native retirement yet.**
+Successful claim now keeps original receipts in SAME journal with a weak actual
+lease identity (no extra strong owner). Locked pre-effect rows/DDL/sequence hashes
+exclude only separately checked own owner/epoch; schema25→26 additions derive
+from real DDL in memory. Foreign coherent content/DDL/sequence or cold/equal-data
+owner reconstruction refuses. V2 actor retains pre-SQL spec, observes original
+admission before no-row history/parent/own-session checks. Unchanged duplicate
+historical root key remains data only; no fresh admission/Handoff permission.
+Selected7 SQL tests passed, including real SQLITE_BUSY writer retention. Full
+local1306/18 ignored/138 groups/contracts/UI and workspace Linux+MSVC all-target
+Clippy passed. Extended genuine SDK25 Windows proof is prepared/pending.
+No wire/schema/installed runtime/budget changes, Future=None/query2=null/install
+off. Next remains actual V2 worker cleanup/direct original-keeper ACK and exclusive
+writer/pin/lease/child retirement, covering first V1-created schema26 child too;
+then V2 CLI/all provider phases/mixed native U2–U4. No external blocker known.
+[Exact implementation, test scope and continuation](plans/worker-self-update/bridge-opening-history-2026-11-08.md).
+
 **2026-11-08/.204: a745 native618 + genuine no-admission observation PASSED; V2 owner/Ready source implemented.**
 Task9429a9d5/run20261108-172041-437222f8: full Windows618,21 files twice/16
 negative selections, all four opening regressions required. Separate genuine

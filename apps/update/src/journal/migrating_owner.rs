@@ -1,8 +1,17 @@
 //! Fresh updater keeps one actual OS lease through migration and ownership.
 //! An uncertain failure retains that same lease; it is never a retry token.
 use super::*;
+mod history;
 mod progress;
+use history::History;
 pub(super) use progress::{Progress, Snapshot, Write};
+
+/// Original success memory only; weak identity adds NO outside owner reference.
+/// It cannot reopen a writer, renew a deadline or authorize native retirement.
+pub(super) struct SuccessfulOpening {
+    lease: std::sync::Weak<File>,
+    progress: Progress,
+}
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -121,6 +130,7 @@ fn inspect_expected(
     pin: &File,
     expected: &UpdateInstallationPin,
     from: u32,
+    history: Option<&mut Option<History>>,
 ) -> Result<Snapshot> {
     check_files(directory)?;
     if winbridge_platform::file_identity(pin).map_err(storage)?
@@ -158,6 +168,9 @@ fn inspect_expected(
         ));
     }
     let snapshot = Snapshot::with_info(&tx, &value)?;
+    if let Some(slot) = history.filter(|_| matches!(from, 25 | 26)) {
+        *slot = Some(History::capture(&tx)?);
+    }
     tx.commit().map_err(storage)?;
     Ok(snapshot)
 }
@@ -275,6 +288,7 @@ impl UpdateJournal {
                     retained.database.as_ref().unwrap(),
                     expected,
                     from_schema,
+                    None,
                 )
             })?;
             retained.lock = Some(timed("acquire_owner_lock", || owner_lock(&directory))?);
@@ -284,6 +298,7 @@ impl UpdateJournal {
                     retained.database.as_ref().unwrap(),
                     expected,
                     from_schema,
+                    Some(&mut retained.progress.history),
                 )
             })?;
             retained.progress.initial(before.clone())?;
@@ -354,7 +369,14 @@ impl UpdateJournal {
             "leaseRetained":retained.lock.is_some(),"possibleBackup":retained.backup.is_some()})
         );
         match result {
-            Ok((owner, observation)) => Ok((retained.journal.take().unwrap(), owner, observation)),
+            Ok((owner, observation)) => {
+                let mut journal = retained.journal.take().unwrap();
+                journal.original_opening = Some(SuccessfulOpening {
+                    lease: Arc::downgrade(&owner.lock),
+                    progress: std::mem::take(&mut retained.progress),
+                });
+                Ok((journal, owner, observation))
+            }
             Err(error) => {
                 retained.error = error;
                 Err(retained)

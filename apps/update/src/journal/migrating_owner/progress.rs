@@ -61,6 +61,7 @@ impl Write {
 
 #[derive(Default)]
 pub(in crate::journal) struct Progress {
+    pub(super) history: Option<History>,
     pub(in crate::journal) initial: Option<Snapshot>,
     pub(in crate::journal) migration: Option<Write>,
     pub(in crate::journal) claim: Option<Write>,
@@ -118,7 +119,7 @@ impl Progress {
         self.observed = Some(actual);
     }
     pub(in crate::journal) fn data(&self) -> serde_json::Value {
-        serde_json::json!({"initial":self.initial.as_ref().map(Snapshot::data),
+        serde_json::json!({"historyRetained":self.history.is_some(),"initial":self.initial.as_ref().map(Snapshot::data),
             "migration":self.migration.as_ref().map(Write::data),"claim":self.claim.as_ref().map(Write::data),
             "observed":self.observed.as_ref().map(Snapshot::data)})
     }
@@ -142,6 +143,26 @@ impl MigratingOwnerFailure {
     /// Resolve only THIS held operation. No reopen, migration, claim, SQL write,
     /// lease release or reconstruction from caller-supplied owner metadata.
     pub fn observe_without_admission(&mut self) -> Result<serde_json::Value> {
+        self.observe_opening(false, None)
+    }
+    /// Full original pre-effect history, still diagnostic data only. Native
+    /// closing additionally requires its own immutable session/parent and peers.
+    pub fn observe_original_history(&mut self) -> Result<serde_json::Value> {
+        self.observe_opening(true, None)
+    }
+    #[cfg(windows)]
+    pub(crate) fn observe_pre_effects_without_admission(
+        &mut self,
+        spec: &BridgeAdmissionSpec,
+        parent: &BridgeParentExpectation,
+    ) -> Result<serde_json::Value> {
+        self.observe_opening(true, Some((spec, parent)))
+    }
+    fn observe_opening(
+        &mut self,
+        history: bool,
+        scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
+    ) -> Result<serde_json::Value> {
         let journal = self.journal.as_mut().ok_or_else(|| {
             storage("Original opening writer unavailable; retain original attempt")
         })?;
@@ -149,32 +170,155 @@ impl MigratingOwnerFailure {
             .lock
             .as_ref()
             .ok_or_else(|| storage("Original opening lease unavailable"))?;
-        require_lock(&journal.directory, lock)?;
-        require_database(
-            &journal.directory,
-            journal.database_pin.as_ref().or(self.database.as_ref()),
-        )?;
-        if !journal.connection.is_autocommit() {
-            return Err(storage(
-                "Original opening transaction still open; no commit or rollback issued",
-            ));
+        observe(
+            Writer {
+                connection: &mut journal.connection,
+                directory: &journal.directory,
+                database: journal.database_pin.as_ref().or(self.database.as_ref()),
+                authority: None,
+            },
+            lock,
+            &mut self.progress,
+            history,
+            scope,
+        )
+    }
+}
+struct Writer<'a> {
+    connection: &'a mut Connection,
+    directory: &'a Path,
+    database: Option<&'a File>,
+    authority: Option<&'a UpdateAuthority>,
+}
+fn no_admission(
+    c: &Connection,
+    spec: &BridgeAdmissionSpec,
+    parent: &BridgeParentExpectation,
+) -> Result<()> {
+    spec.validate()?;
+    parent.validate()?;
+    let installed = installation_info(c)?;
+    if installed.installation_id != spec.request.expected.installation_id
+        || installed.scope_sha256 != spec.request.expected.scope_sha256
+    {
+        return Err(storage("Original opening installation/scope changed"));
+    }
+    bridge_preflight::validate_parent_role(c, spec, parent)?;
+    // A pre-existing terminal root with the same idempotency key is not ours.
+    // The complete before/actual history match proves no root was added/changed;
+    // refusing that unchanged root here would strand an ordinary duplicate.
+
+    if bridge_admission::read(c, &spec.session_id)?.is_some()
+        || bridge_admission::read(c, &spec.launch_id)?.is_some()
+    {
+        return Err(storage("Original opening has an admission for this session/launch; use its original admission attempt"));
+    }
+    Ok(())
+}
+fn observe(
+    w: Writer<'_>,
+    lock: &File,
+    progress: &mut Progress,
+    history: bool,
+    scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
+) -> Result<serde_json::Value> {
+    require_lock(w.directory, lock)?;
+    require_database(w.directory, w.database)?;
+    if !w.connection.is_autocommit() {
+        return Err(storage(
+            "Original opening transaction still open; no commit or rollback issued",
+        ));
+    }
+    let tx = w.connection.transaction().map_err(storage)?;
+    if let Some(owner) = w.authority {
+        check_authority(&tx, owner)?;
+    }
+    let info = info(&tx)?;
+    if info.active_update_id.is_some() || supervisor::active(&tx)? {
+        return Err(storage(
+            "Opening observation has an active root/supervisor; use its original admission path",
+        ));
+    }
+    let actual = Snapshot::with_info(&tx, &info)?;
+    let outcome = progress.require_observation(&actual)?;
+    let digest = if history {
+        let before = progress
+            .initial
+            .as_ref()
+            .ok_or_else(|| storage("Original opening before snapshot missing"))?;
+        Some(
+            progress
+                .history
+                .as_ref()
+                .ok_or_else(|| {
+                    storage("Original pre-effect history unavailable; no replacement snapshot")
+                })?
+                .require(&tx, before.info.schema_version, actual.info.schema_version)?,
+        )
+    } else {
+        None
+    };
+    if let Some((spec, parent)) = scope {
+        no_admission(&tx, spec, parent)?;
+    }
+    tx.commit().map_err(storage)?;
+    require_lock(w.directory, lock)?;
+    require_database(w.directory, w.database)?;
+    let mut data = serde_json::json!({"outcome":outcome,"snapshot":actual.data(),"leaseRetained":true,
+        "writerRetained":true,"retirementAuthorized":false,"nativeAuthorityRestored":false});
+    if let Some(digest) = digest {
+        data["historyVerified"] = true.into();
+        data["historySha256"] = digest.into();
+    }
+    if let Some((spec, _)) = scope {
+        data["sessionId"] = spec.session_id.clone().into();
+        data["launchId"] = spec.launch_id.clone().into();
+        data["admissionAbsent"] = true.into();
+    }
+    progress.remember(actual);
+    Ok(data)
+}
+impl UpdateJournal {
+    /// Data observation of THIS successful opening only. A cold owner, a
+    /// cloned string/row or another lock cannot reconstruct its before state.
+    pub fn observe_original_opening(
+        &mut self,
+        owner: &UpdateAuthority,
+    ) -> Result<serde_json::Value> {
+        self.observe_opening_history(owner, None)
+    }
+    #[cfg(windows)]
+    pub(crate) fn observe_pre_effects_without_admission(
+        &mut self,
+        owner: &UpdateAuthority,
+        spec: &BridgeAdmissionSpec,
+        parent: &BridgeParentExpectation,
+    ) -> Result<serde_json::Value> {
+        self.observe_opening_history(owner, Some((spec, parent)))
+    }
+    fn observe_opening_history(
+        &mut self,
+        owner: &UpdateAuthority,
+        scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
+    ) -> Result<serde_json::Value> {
+        self.check_directory(owner)?;
+        let opening = self.original_opening.as_mut().ok_or_else(|| {
+            storage("Original successful opening unavailable; no cold reconstruction")
+        })?;
+        if !std::sync::Weak::ptr_eq(&opening.lease, &Arc::downgrade(&owner.lock)) {
+            return Err(storage("Original opening physical authority changed"));
         }
-        let tx = journal.connection.transaction().map_err(storage)?;
-        let info = info(&tx)?;
-        if info.active_update_id.is_some() || supervisor::active(&tx)? {
-            return Err(storage("Opening observation has an active root/supervisor; use its original admission path"));
-        }
-        let actual = Snapshot::with_info(&tx, &info)?;
-        let outcome = self.progress.require_observation(&actual)?;
-        tx.commit().map_err(storage)?;
-        require_lock(&journal.directory, lock)?;
-        require_database(
-            &journal.directory,
-            journal.database_pin.as_ref().or(self.database.as_ref()),
-        )?;
-        let data = serde_json::json!({"outcome":outcome,"snapshot":actual.data(),"leaseRetained":true,
-            "writerRetained":true,"retirementAuthorized":false,"nativeAuthorityRestored":false});
-        self.progress.remember(actual);
-        Ok(data)
+        observe(
+            Writer {
+                connection: &mut self.connection,
+                directory: &self.directory,
+                database: self.database_pin.as_ref(),
+                authority: Some(owner),
+            },
+            &owner.lock,
+            &mut opening.progress,
+            true,
+            scope,
+        )
     }
 }
