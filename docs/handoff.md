@@ -1,5 +1,12 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-07/.204: SDK25 closing port63d927e Windows PASSED.**
+521 tests (475 updater/34 control/6 own-abort/4 startup/2 CLI),21 files twice/16
+selector negatives; schema25 unchanged,654.623s. Local1202/contracts/UI/Linux+MSVC
+Clippy passed. Installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+No windows; future=None/install off. No genuine mixed or next-owner claim.
+[Evidence and scope](plans/worker-self-update/bridge-closing-sdk25-2026-11-07.md).
+
 **2026-11-07/.204: genuine SDK25 closing client/keeper port.**
 Перенесён frozen closing namespace и old-worker observation из main8d566c2;
 никакого SQL26/fresh coordinator. V1 single-shot, live witness observation-only.

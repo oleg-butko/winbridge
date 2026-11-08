@@ -49,3 +49,16 @@ is running; observe SAME context `.winbridge/updater-dev/20261108-030317-b6522e1
 in this worktree. No compatibility success claimed yet. Main full on8d566c2
 is already terminal PASSED574 tests/21 files twice/16 selection refusals;
 its actual-CLI closing proof remains a separate synthetic no-SQL component gate.
+
+
+## SDK25 Windows gate closed
+
+Task6a79f0f3-00a9-41ea-ade3-9c1e46274634 terminal succeeded0:475 updater/
+22 ignored,34 control/7 ignored,6 own-worker abort,4 startup and2 CLI passed
+(**521 tests**). All9 closing units verified by name;21 report files checked
+twice,16 wrong test selectors rejected. Schema25 source and compiled query remain
+unchanged. Report SHA2561c4c7639147b8e190fee618bfda9617924fa0b50193a24ca54a638e0f87909c7.
+Total654.623s; updater314.574s,control203.369s,workspace43.538s,desktop19.526s.
+Installed source48/gen47d2d8e3 freshly unchanged/connected/idle0/errors=null;
+no windows, ordinary worker/controller remain running. Future=None/install off;
+no genuine mixed/SQL-abort/reentry proof follows from this compatibility gate.
