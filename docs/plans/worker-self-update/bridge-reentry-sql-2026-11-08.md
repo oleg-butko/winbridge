@@ -108,30 +108,26 @@ required by name. Final Linux/MSVC workspace all-target Clippy and formatting/
 scaffold passed. Before Windows: Debian17.61GB, Windows56.50GB free; unchanged
 installed source48/gen47d2d8e3 connected/idle0/errors=null.
 
-Full Windows SAME archive is running as7b0a9658-b15f-4cc1-8807-18af9be9237c,
-run20261108-110401-daed0697. Observe SAME
-`.winbridge/updater-dev/20261108-110401-daed0697/accepted-run-info.json`;
-no resubmit after an observer timeout. Stage `windows-full.log` and retained
-`audit-windows-full.py --meta ... --archive ... --output ...` require all9 new
-SQL/claim tests by name plus earlier creator/closing/nonce tests, exact full
-selectors and all8 own-worker abort tests. Component gate is not yet certified
-as passed. This remains distinct from positive full-prefix/native V2 proof.
+Full Windows SAME archive PASSED608 tests (557 updater/27 ignored,34 worker
+control/7 ignored,8 own-worker abort,4 startup,5 CLI). Task
+7b0a9658-b15f-4cc1-8807-18af9be9237c, run20261108-110401-daed0697. All21 files
+verified twice;16 negative selector audits; all9 new SQL/claim tests independently
+required by name. Report SHA256
+c6cd65643a0c3ae83a0ebf6ff710fc6beadd1159a6ebcbbb308fd76ea696e067.
+Initial/warm build45.486/3.756s; updater488.869s; worker control216.878s;
+abort3.861s; startup20.805s; CLI16.298s; desktop build/warm20.852/2.205s.
+Windows free56.45→56.12GB. Fresh installed health: source48/gen47d2d8e3
+unchanged/connected/idle0/errors=null. No windows to close; leave ordinary
+worker/controller running. This is a component gate, not full Main33 or nativeV2.
 
-The genuine SDK25 worktree `.winbridge/sdk25-closing-204` is clean at54ef5da
-(code63d927e), branch feat/bridge-closing-sdk25-204, compiled schema25 remains
-actual. No changes there yet. Its existing full Main33 worker19/updater25 path
-can produce the new fixture. The exact early-capture hook is confirmed in
-`apps/worker/tests/update_shutdown/activation_keeper.rs`: `first` already proves
-actual writer retirement/authority release/live original keeper/Job; the
-selection has been read/validated; immediately after `drop(sql)` comes the
-diagnostic `UpdateJournal::open` + `acquire_owner` that advances2→3 or5→6.
-Add the snapshot BEFORE that open. Use a short exclusive copy lease on the SAME
-owner.lock file WITHOUT acquiring a new database owner/epoch, then consistent
-read-only SQLite export into a new `root.join(parent-prefix-<launch>)` directory.
-Verify complete graph/schema25/exact source+snapshot owner and hashes; release
-the copy lease before the unchanged diagnostic next-owner acquisition. Preserve
-source DB/config/runtime; do not claim sidecar bytes unchanged without measuring
-SQLite's reader behavior. Extend required Main33 public evidence/reader for this
-new source. Root main's updater schema26 cannot substitute for this genuine25
-producer. Run only explicit full mode with stable actual network slots; inspect
-fixture window/network behavior before announcing/submitting the run.
+The separate actual SDK25 producer is being extended on
+`feat/sdk25-parent-prefix-204` in `.winbridge/sdk25-closing-204` (base54ef5da,
+code63d927e). Its schema constants remain25/worker19. New fixture capture holds
+the SAME short copy lease without acquiring a database owner, uses read-only
+SQLite VACUUM INTO, validates the full source/copy graph and exact selection,
+checks source main DB bytes/identity unchanged, and releases the lease before
+the unchanged diagnostic owner claim. Main33 exports both owner2/5 snapshots
+with hashes; the reader requires actual bytes, producer pin, schema25, matching
+owner and immutable selection. No actual new snapshot has yet been certified.
+Do not use the old cold6 archive as a positive case, merge SDK25 DDL into main,
+or infer live keeper/worker custody from these closed SQLite bytes.

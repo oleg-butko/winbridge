@@ -12,8 +12,12 @@ genuine SDK25 parent5 history BEFORE Main33 cleanup's owner6, prove composed
 SQL5→7→8, then connect typed execution/phase operations. Future=None/query2=null/
 install off. Previous e6ce82e full Windows PASSED599/21 files twice/16 negatives,
 954.471s; installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
-Code f934182 pushed. Full SAME archive running as7b0a9658-b15f-4cc1-8807-18af9be9237c,
-run20261108-110401-daed0697; observe SAME accepted context, no replay.
+Code f934182 full Windows PASSED608 tests (557 updater,34 control,8 abort,
+4 startup,5 CLI),21 files verified twice/16 negative selector audits;
+task7b0a9658/run20261108-110401-daed0697. Initial build45.486s, updater488.869s,
+control216.878s. Report SHA c6cd65643a0c3ae83a0ebf6ff710fc6beadd1159a6ebcbbb308fd76ea696e067.
+Installed source48/gen47d2d8e3 still connected/idle0/errors=null. No windows;
+leave the installed worker/controller running. Composed/native V2 is still pending.
 [Exact scope, fixture hook and continuation](plans/worker-self-update/bridge-reentry-sql-2026-11-08.md).
 
 **2026-11-08/.204: V2 native client/worker authorization/startup abort passed local checks.**
