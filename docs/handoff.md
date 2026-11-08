@@ -1,5 +1,18 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: pinned-input aeea7ba actual CLI regression PASSED; next no-admission recovery.**
+Task8755bbcc/run20261108-162454-a7a86746: actual CLI/direct original-child report/
+lost ACK/normal exit/input pin release,5 files twice/28 negatives. No native SQL
+or actual original-worker authorization is claimed by that fixture. Prior genuine
+SQL5→7→abort→8 and Ready613 gates remain separately scoped. Source48/gen47d2d8e3
+unchanged/healthy/idle0, no windows, no active native run; leave worker/controller.
+Next fix: original attempt can migrate to6/claim7 and fail BEFORE admission; it
+currently retains barriers but cannot finish closing/reentry. Persist expected
+own receipts before COMMIT/checkpoints and add versioned actual no-row retirement,
+never invent a late root or adopt foreign6. Then retained V2 actor/all providers.
+Future=None/query2=null/install off; no external blocker known, full goal active.
+[Exact next requirement](plans/worker-self-update/bridge-migration-without-admission-2026-11-08.md).
+
 **2026-11-08/.204: Ready fa33333 PASSED full Windows613; same-handle config fix prepared.**
 Taskdbc44125/run20261108-160522-1213551c;21 files twice/16 negative selectors,
 all5 new Ready tests independently required. No actual V2 server/mixed claim.

@@ -33,3 +33,23 @@ source. It does not certify this later fix. New native regression must bind its
 own exact source/manifest/build and retain original process/Job cleanup evidence.
 Future=None/query2=null/public install remains off; actual V2 owner/Ready producer,
 Handoff/control/abort/closing and provider phase integration remain open.
+
+## Actual Windows CLI regression PASSED
+
+Codeaeea7ba137146cae3b6742f384ff030cad4b028d committed/pushed in main.
+Clean archive winbridge-20261108T162444Z-aeea7ba-089b290f.zip,
+SHAda82d1292fed7a631897abd33818f553e49fca46608225a0ef27f6b21bb9df73.
+Task8755bbcc-b9e0-4d31-9371-c2344535c7ab/run20261108-162454-a7a86746
+PASSED. Actual updater CLI/direct original-child report, lost ACK, normal exit0
+and input pin release proved; role/Start/worker confirmation are synthetic.
+No SQL/application abort/mixed session is claimed. All5 report files verified
+twice;28 negative mutations passed. Report SHA
+ e778baa8a4bafad5cea1a356859b811c73dcc4251c458e8c9e77112aa09517af;
+proof SHA4bdbb17a5c0d25b543a6c22be9b7f399dbe950188c6e58e1ef0d480f0a94d211.
+Build42.502s, native command125.011s (includes linking/test); Windows48.46→48.38GB.
+Context .winbridge/update-preparation/bridge-closing-20261108-162454-a7a86746/;
+observer/log .winbridge/bridge-reentry-sql-204-2026-11-08/pinned-input-native-closing.log.
+Fresh installed health source48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+No windows to close; leave ordinary worker/controller running. No native run active.
+Next work must handle retained migration-without-admission before enabling V2;
+see [recovery gap and invariants](bridge-migration-without-admission-2026-11-08.md).
