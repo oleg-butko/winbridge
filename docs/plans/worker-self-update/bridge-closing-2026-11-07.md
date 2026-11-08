@@ -1,6 +1,6 @@
 # Direct keeper closing and normal abort exit
 
-2026-11-07/.204. Component implementation; Windows execution pending. Public
+2026-11-07/.204. Component implementation; native no-SQL Windows closing gate passed. Public
 install remains off and the advertised future bridge capability remains None.
 This implements closing/retirement from steps6–7 of
 [the abort plan](bridge-abort-closure-2026-11-07.md), with an observation-only live
@@ -37,7 +37,7 @@ new pure closing/observer tests cover correlation, sender, lost ACK and monotoni
 observations. Logs and exact timings are retained in
 `.winbridge/bridge-closing-204-2026-11-07/`.
 
-## Windows scenario prepared, not yet proven
+## Windows native component gate passed
 
 `scripts/run-update-bridge-closing-native.py` builds the actual updater CLI and
 runs the ignored exact native closing test. It uses only local IPC/filesystem;
@@ -50,8 +50,8 @@ report relays, observes the same report, requires actual CLI exit0, checks input
 pins released after that exit, and refuses a fresh V1 launch. Its strict reader
 checks receiver logs, CLI diagnostics, source-bound image descriptor and report
 digests, including28 negative mutations. Test-only role history, Start,
-authorization and no-SQL worker confirmation are synthetic. Therefore a passing
-result will prove this component's native closing/exit behavior, **not** genuine
+authorization and no-SQL worker confirmation are synthetic. The passing
+result proves this component's native closing/exit behavior, **not** genuine
 application SQL abort, mixed SDK25→26, production Start or end-to-end updating.
 
 Run against a clean exported source archive:
@@ -79,3 +79,22 @@ custody and reset old successor-confirmed state before any new child creation.
 
 Production provider, complete action families/phase custody and genuine mixed
 workflow/U2–U4 gates remain necessary before advertising the future capability.
+
+## Frozen Windows evidence
+
+Source `8d566c2d4844e04205123d031e242f8300467d5d`, archive SHA256
+`2701090f7f2adc104a81bddbea318a126a3aa31b7f454792c4cda229633928df`.
+Task `2ddfe6bf-65f6-4400-8901-77751b93406c`, run
+`20261108-024551-bbc40935`, terminal succeeded0. Independent source-bound reader:
+5 files verified twice,28 negative mutations rejected; report SHA256
+`255943cf683657fb4db2498060dafdb760a3468d1b63130b1c95a46df2a3cc9e`.
+Total207.885s: CLI build73.194s, native command112.528s (including83s test
+compilation and27.60s actual scenario). The scenario deliberately includes the
+original20s startup deadline. Remaining22.163s cover source/cache checks,
+publication and task setup/teardown. Installed source48/gen47d2d8e3 unchanged;
+no windows appeared, ordinary worker/controller remain running.
+
+Explicit Windows full on this SAME archive is now accepted as task
+`e9e8171f-f81e-4dcf-adb1-adf14d4f90f5`, run `20261108-024936-1ed7f64e`.
+Observe `.winbridge/updater-dev/20261108-024936-1ed7f64e/accepted-run-info.json`,
+not a new submission. The component proof does not close the full or mixed gate.

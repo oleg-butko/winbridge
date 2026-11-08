@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: direct keeper closing native gate PASSED; full running.**
+Code8d566c2: actual updater CLI, lost closing ACK/Observe, worker+sibling relay
+refusal, normal exit0 and released input pins; V1 relaunch refused. Task2ddfe6bf/
+run20261108-024551-bbc40935; independent5 files twice/28 negatives,207.885s.
+Synthetic role/Start/worker confirmation, no SQL owner or mixed-workflow claim.
+Linux1256/contracts/UI/Linux+MSVC Clippy passed. Full SAME archive accepted as
+`e9e8171f-f81e-4dcf-adb1-adf14d4f90f5`; observe original accepted context.
+SDK25 closing client backport in progress; next-owner/V2 remains next.
+Installed runtime unchanged, no windows, future=None/install off.
+[Scope, evidence, timings and remaining work](plans/worker-self-update/bridge-closing-2026-11-07.md).
+
 **2026-11-07/.204: direct keeper closing реализован; Windows pending.**
 Отдельный frozen namespace хранит отчёт actual child до ACK; lost return допускает
 только Observe. После ACK закрывается SAME SQLite и все исходные authority refs;
