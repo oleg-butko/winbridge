@@ -86,3 +86,26 @@ Known-clean pre-coordinator rejection and arbitrary later V2 closing witnesses
 also remain required. Selectively port only frozen client/keeper contracts to the
 genuine SDK25 source and run actual SDK25→26/U2–U4 gates. Keep all enablement off
 until the whole required chain is proved. No external blocker is known.
+
+## Frozen source and live Windows context
+
+Code e6ce82e4aa6fac3e59cdd9e0dfbc871c412c7ec2 is pushed in main.
+Clean archive `WinBridge/updater-dev/bridge-reentry-authorization-204-2026-11-08-sources/winbridge-20261108T101337Z-e6ce82e-9355218a.zip`,
+SHA256 0d6e07670c2a85a1c3c3116e45197cca17c80290753bb08516b232331ef8f531.
+Full local1281/18 ignored/138 groups: build27.134s, tests310.090s,
+contracts0.759s, TypeScript6.348s, UI1.572s. The source-bound local audit also
+requires every new test and the V1/V2 grant-reservation test by name. Final
+Linux/MSVC all-target Clippy and formatting/scaffold passed. Before Windows:
+Debian17.63GB/Windows56.87GB free; installed source48/gen47d2d8e3 healthy/idle0.
+
+Full Windows on the SAME archive is running as
+6884721e-2407-49cd-b1ec-515135b15cfa/run20261108-101425-8855b518.
+Observe SAME `.winbridge/updater-dev/20261108-101425-8855b518/accepted-run-info.json`;
+no resubmit after an unknown observer result. Retained log `windows-full.log`.
+After terminal success, use the stage's retained `audit-windows-full.py --meta ...
+--archive ... --output ...`. It requires all5 added tests and the shared V1/V2
+nonce reservation by name, plus prior SQL/closing/creator checks, all8 own-worker
+abort tests and exact original full selectors. No weakening of ownership guards.
+Current source's Windows gate is not yet certified as passed. Actual V2 native
+original-Active/SQL/mixed proof remains open. No test windows/network listeners;
+ordinary installed worker/controller remain running.

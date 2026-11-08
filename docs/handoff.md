@@ -9,6 +9,8 @@ Five new pure tests/all21 selected reentry tests and full local1281/18 ignored/
 138 groups/schema26/contracts/TypeScript/UI plus Linux/MSVC Clippy passed. No actual V2 CLI/SQL/mixed proof; query2=null,
 future=None/install off. Previous a8abbe6 full Windows PASSED594 tests/21 files
 verified twice/16 negatives,706.408s; worker48/gen47d2d8e3 unchanged/connected/idle0.
+Code e6ce82e pushed. Full SAME archive running as6884721e-2407-49cd-b1ec-515135b15cfa,
+run20261108-101425-8855b518; observe SAME accepted context, no replay.
 [Exact scope and next SQL integration](plans/worker-self-update/bridge-reentry-authorization-2026-11-08.md).
 
 **2026-11-08/.204: same-registration transfer and V2 file preparation passed local checks.**
