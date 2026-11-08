@@ -33,7 +33,7 @@ def history(rows):
     return result
 
 
-def verify(first, second, baseline, target, files):
+def verify(first, second, baseline, target, files, *, producer=None, require_parent_prefix=False):
     for case in (first, second):
         f.service.strict(case); f.controller.typed(case)
     for pin in (baseline, target):
@@ -113,5 +113,12 @@ def verify(first, second, baseline, target, files):
          and f.integer(first['activationWriter']['preservedRowsBefore']['tasks'], len(old_rows)),
          'W2 task/output history not the exact W1 history plus three accepted tasks')
     need(second['secondUpdaterWorkflowProved'] is True, 'Second workflow not completed')
+    prefixes=[]
+    if require_parent_prefix:
+        spec=importlib.util.spec_from_file_location('parent_prefix',Path(__file__).with_name('update-parent-prefix-proof.py'))
+        parent=importlib.util.module_from_spec(spec);spec.loader.exec_module(parent)
+        need(producer is not None,'SDK25 prefix producer pin missing')
+        prefixes=[parent.verify(case,producer,files) for case in (first,second)]
+        need([p['ownerEpoch'] for p in prefixes]==[2,5], 'Main33 must export genuine epochs2 and5 before diagnostic claims')
     return dict(historyTasksPreserved=len(expected), workerEpochsVerified=2,
-                originalCustodianTransitionVerified=True, fullMain33=False)
+                originalCustodianTransitionVerified=True, parentPrefixes=prefixes, fullMain33=False)

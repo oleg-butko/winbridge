@@ -65,6 +65,18 @@ function Export-Main33PublicEvidence {
   param([string]$CaseDirectory,[string]$DiagnosticRuntime,[string]$ReportDirectory)
   $errors=[Collections.Generic.List[string]]::new()
   $items=[Collections.Generic.List[object]]::new()
+  # New genuine25 producer: preserve complete prefixes BEFORE owner2/5 is
+  # advanced by the existing diagnostic claim. Inputs stay inside this case.
+  $prefixes=@(Get-ChildItem -LiteralPath $CaseDirectory -Directory -Filter 'parent-prefix-*')
+  if($prefixes.Count -ne 2){throw 'Main33 requires both complete pre-claim SDK25 snapshots'}
+  foreach($prefix in $prefixes){
+    Assert-SessionDirectory $prefix.FullName
+    $launch=$prefix.Name.Substring('parent-prefix-'.Length)
+    if($launch -cnotmatch '^[0-9a-f-]{36}$' -or [guid]::Parse($launch).ToString() -cne $launch){throw 'Invalid parent-prefix launch identity'}
+    foreach($entry in @(@{file='snapshot.json';suffix='.json';limit=8MB},@{file='updates.sqlite';suffix='.sqlite';limit=64MB})){
+      $items.Add(@{path=(Join-Path $prefix.FullName $entry.file);name=('main33-parent-prefix-'+$launch+$entry.suffix);limit=$entry.limit})
+    }
+  }
   foreach($name in @('helper-preparation.json','helper-preparation-started.json','helper-preparation-spawned.json','helper-preparation-exited.json','helper-build-stdout.bin','helper-build-stderr.bin')){
     $items.Add(@{path=(Join-Path $CaseDirectory $name);name=('None-'+$name);limit=8MB})
   }

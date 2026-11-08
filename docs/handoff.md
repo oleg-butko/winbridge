@@ -1,5 +1,14 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-08/.204: SDK25 pre-claim full-prefix export prepared, native gate pending.**
+Validation-only branch feat/sdk25-parent-prefix-204 keeps actual schema25/worker19.
+Consistent read-only SQLite snapshots retain original owners2/5 before diagnostic
+claims; full graph/source identity and bytes are verified without claiming an owner.
+Main33 requires four extra artifacts and106 negative audits, plus57-file metadata
+export checks. Local reader/targeted Linux+MSVC checks passed. No new native fixture
+or live V2 authority is claimed. Do not merge old25 runtime into main26.
+[Scope and continuation](plans/worker-self-update/sdk25-parent-prefix-2026-11-08.md).
+
 **2026-11-07/.204: SDK25 closing port63d927e Windows PASSED.**
 521 tests (475 updater/34 control/6 own-abort/4 startup/2 CLI),21 files twice/16
 selector negatives; schema25 unchanged,654.623s. Local1202/contracts/UI/Linux+MSVC

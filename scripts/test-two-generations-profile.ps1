@@ -60,6 +60,11 @@ Refuses 'unsafe-archive-name' {Get-Main33SecondSourcePin $plain.path $plain.sha 
 function New-EvidenceMapping([string]$Name,[bool]$IncludeBuild){
   $root=Join-Path $WorkDirectory $Name;$case=Join-Path $root 'None';$runtime=Join-Path $root 'archive';$report=Join-Path $root 'report'
   foreach($dir in @($case,$runtime,$report)){[IO.Directory]::CreateDirectory($dir)|Out-Null}
+  foreach($epoch in @(2,5)){
+    $prefix=Join-Path $case ('parent-prefix-'+[guid]::NewGuid().ToString('D'))
+    [IO.Directory]::CreateDirectory($prefix)|Out-Null
+    foreach($name in @('snapshot.json','updates.sqlite')){Write-NewJson (Join-Path $prefix $name) @{synthetic=$true;ownerEpoch=$epoch}}
+  }
   $id=[guid]::NewGuid().ToString('D');$attempt=[guid]::NewGuid().ToString('D');$gen=Join-Path $case ('generation-'+$id)
   [IO.Directory]::CreateDirectory($gen)|Out-Null
   Write-NewJson (Join-Path $case 'bootstrap-observed.json') @{supervisor=@{spec=@{updateId=$id}}}
@@ -81,8 +86,16 @@ function New-EvidenceMapping([string]$Name,[bool]$IncludeBuild){
 }
 $mapping=New-EvidenceMapping 'export-complete' $true
 Export-Main33PublicEvidence $mapping.case $mapping.runtime $mapping.report
-if(@(Get-ChildItem -LiteralPath $mapping.report -File).Count -ne 53){throw 'Main33 export mapping missed evidence'}
-$checks.Add('all-53-export-mappings')
+if(@(Get-ChildItem -LiteralPath $mapping.report -File).Count -ne 57){throw 'Main33 export mapping missed evidence'}
+$checks.Add('all-57-export-mappings')
+$prefixMissing=New-EvidenceMapping 'export-prefix-incomplete' $true
+$prefixFile=Get-ChildItem -LiteralPath $prefixMissing.case -Directory -Filter 'parent-prefix-*'|Select-Object -First 1
+# Test-owned synthetic fixture only; no real Windows validation data.
+Remove-Item -LiteralPath (Join-Path $prefixFile.FullName 'updates.sqlite')
+Refuses 'missing-required-parent-snapshot' {Export-Main33PublicEvidence $prefixMissing.case $prefixMissing.runtime $prefixMissing.report}
+$extraPrefix=New-EvidenceMapping 'export-prefix-extra' $true
+[IO.Directory]::CreateDirectory((Join-Path $extraPrefix.case ('parent-prefix-'+[guid]::NewGuid().ToString('D'))))|Out-Null
+Refuses 'extra-parent-prefix-directory' {Export-Main33PublicEvidence $extraPrefix.case $extraPrefix.runtime $extraPrefix.report}
 $missing=New-EvidenceMapping 'export-incomplete' $false
 Refuses 'missing-required-build-trace' {Export-Main33PublicEvidence $missing.case $missing.runtime $missing.report}
 Refuses 'export-never-overwrites' {Copy-Main33PublicEvidence (Join-Path $mapping.root 'runtime-retirement.json') $mapping.report 'main33-runtime-retirement.json'}

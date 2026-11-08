@@ -95,11 +95,11 @@ class Admission(unittest.TestCase):
     def test_entire_coherent_graph_without_mocks_and_all_corruption_audits(self):
         values = list(fixtures.two_generations())
         # Real ready manifests also include optional build diagnostics. An audit
-        # must require its 54 factual inputs, not every unrelated log file.
+        # must require its 58 factual inputs, not every unrelated log file.
         values[5]['optional-build-diagnostics.log'] = b'optional diagnostic\n'
         result = p.audit(*values)
         self.assertTrue(result['fullMain33'])
-        self.assertEqual(result['negativeAudits'],102)
+        self.assertEqual(result['negativeAudits'],106)
         self.assertEqual(len(set(result['finalizationCommandIds'])),2)
         self.assertTrue(result['production']['legacyFallbackRefused'])
         self.assertFalse(result['production']['productionAdmissionPassed'])

@@ -96,6 +96,8 @@ $oldPreviousUpdater=$env:WINBRIDGE_PREVIOUS_UPDATER10
 $oldTarget=$env:CARGO_TARGET_DIR;$oldIncremental=$env:CARGO_INCREMENTAL;$oldInput=$env:WINBRIDGE_HEALTH_GATE_INPUT;$oldProof=$env:WINBRIDGE_HEALTH_GATE_PROOF
 $oldConsoleEncoding=[Console]::OutputEncoding;$oldPipelineEncoding=$OutputEncoding
 $oldTemp=$env:TEMP;$oldTmp=$env:TMP;$oldLocation=Get-Location
+$oldParentPrefixExport=[Environment]::GetEnvironmentVariable('WINBRIDGE_PARENT_PREFIX_EXPORT_V1','Process')
+if($TwoGenerationsGate){$env:WINBRIDGE_PARENT_PREFIX_EXPORT_V1='1'}else{[Environment]::SetEnvironmentVariable('WINBRIDGE_PARENT_PREFIX_EXPORT_V1',$null,'Process')}
 $lease=$null;$compilerSourcePins=@();$activationReservation=$null
 try {
   if($env:OS -cne 'Windows_NT' -or $report.storage.availableBytesBefore -lt 6GB){throw 'Windows local disk with at least 6 GiB required; no cleanup'}
@@ -252,7 +254,9 @@ try {
       @{name='shutdown-main-pipeline';arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact',$mainTest,'--ignored','--test-threads=1','--nocapture')}
     )
     if($TwoGenerationsGate){
-      $commands=@($commands | Where-Object {$_.name -cne 'shutdown-main-pipeline'})+@(
+      $commands=@(
+        @{name='main33-parent-prefix-metadata';executable=$pwsh;arguments=@('-NoProfile','-NonInteractive','-File',(Join-Path $source 'scripts/test-two-generations-profile.ps1'),'-WorkDirectory',(Join-Path (Split-Path $source -Parent) 'main33-prefix-metadata'))}
+      )+@($commands | Where-Object {$_.name -cne 'shutdown-main-pipeline'})+@(
         @{name='main33-production-refusal';shutdownInput=$refusalInput;minimum=1;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact','candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects','--ignored','--test-threads=1','--nocapture')},
         @($commands | Where-Object {$_.name -ceq 'shutdown-main-pipeline'})[0]
       )
@@ -583,6 +587,7 @@ try {
   if($activationReservation){Close-TestWorkerActivationRuntime $activationReservation}
   foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if($lease){$lease.Dispose()}
+  [Environment]::SetEnvironmentVariable('WINBRIDGE_PARENT_PREFIX_EXPORT_V1',$oldParentPrefixExport,'Process')
   $env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$oldShutdownInput
   $env:WINBRIDGE_ACTIVATION_MIGRATION_INPUT=$oldActivationInput
   $env:WINBRIDGE_WRITER_WORKER_MIGRATION_INPUT=$oldWorkerMigrationInput

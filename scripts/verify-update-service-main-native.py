@@ -58,7 +58,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     if two_generations:
         observer_names += ('verify-update-two-generations-main-native.py','update-two-generations-proof.py',
             'update-two-generations-pipeline-proof.py','update-two-generations-history-proof.py','update-two-generations-queue-proof.py',
-            'update-two-generations-sentinel-proof.py','update-native-trace-proof.py',
+            'update-two-generations-sentinel-proof.py','update-native-trace-proof.py','update-parent-prefix-proof.py',
             'validate-update-support-actor-native.py','validate-update-support-native.py')
     observer_files = {name: hashlib.sha256((ROOT/'scripts'/name).read_bytes()).hexdigest() for name in observer_names}
     local = args.run_info.resolve().parent

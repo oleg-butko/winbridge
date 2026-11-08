@@ -1,6 +1,8 @@
 //! Main31 only: retire the actual coordinator, retain the original live Job.
 use super::*;
 use winbridge_protocol::*;
+#[path = "activation_keeper/parent_prefix.rs"]
+mod parent_prefix;
 fn call(rt: &tokio::runtime::Runtime, sup: &Generation, q: &KeeperControlRequest) -> KeeperStatus {
     let reply: KeeperControlResponse = rt
         .block_on(winbridge_transport::supervisor::call_with_timeout(
@@ -102,6 +104,7 @@ pub(in super::super) fn execute(
         Some(selection.sha256().unwrap().as_str())
     );
     drop(sql);
+    let parent_prefix = parent_prefix::capture(root, &directory, &selection);
     let cfg =
         winbridge_update::load_config(&root.runtime().join("winbridge-update.local.json")).unwrap();
     let scope = winbridge_update::installation_scope(&cfg).unwrap();
@@ -238,5 +241,5 @@ pub(in super::super) fn execute(
     // This owner is observation-only in Main31; next-generation bootstrap is separate.
     drop(owner);
     drop(next);
-    json!({"before":before.0,"first":first,"duplicate":duplicate,"second":second,"role":role,"selection":selection,"newOwner":acquired,"infoAfter":info,"idleCpuTicks100ns":cpu,"idleWallMs":elapsed_ms,"actualNewOwnerAcquired":true,"sameWorkerAndJobRetained":true,"nextGenerationStarted":false,"accepted":accepted,"duplicateTask":duplicate_task,"task":task,"taskEffect":effect})
+    json!({"parentPrefix":parent_prefix,"before":before.0,"first":first,"duplicate":duplicate,"second":second,"role":role,"selection":selection,"newOwner":acquired,"infoAfter":info,"idleCpuTicks100ns":cpu,"idleWallMs":elapsed_ms,"actualNewOwnerAcquired":true,"sameWorkerAndJobRetained":true,"nextGenerationStarted":false,"accepted":accepted,"duplicateTask":duplicate_task,"task":task,"taskEffect":effect})
 }

@@ -7,6 +7,7 @@ import copy
 import hashlib
 import importlib.util
 import json
+import sqlite3
 from pathlib import Path, PureWindowsPath
 import uuid
 
@@ -287,6 +288,20 @@ def helper_preparation(target, boot, reservation, files):
     return report
 
 
+def parent_prefix(case, producer, files):
+    # Synthetic SQLite metadata ONLY. Actual audits never import this builder.
+    keeper=case['activationKeeper'];binding=keeper['first']['binding'];launch=binding['launchId'];info=detach(keeper['before']);selected=keeper['selection']['selected']
+    db=sqlite3.connect(':memory:');db.executescript('PRAGMA user_version=25;PRAGMA application_id=1463965008;CREATE TABLE installation(singleton INTEGER,installation TEXT,scope TEXT,epoch INTEGER,owner TEXT);CREATE TABLE keeper_selections(launch_id TEXT,selection TEXT CHECK(json_valid(selection)));')
+    db.execute('INSERT INTO installation VALUES(1,?,?,?,?)',(info['installationId'],info['scopeSha256'],info['ownerEpoch'],selected['ownerId']));db.execute('INSERT INTO keeper_selections VALUES(?,?)',(launch,json.dumps(keeper['selection'])));db.commit();raw=db.serialize();db.close()
+    p=dict(schemaVersion=1,kind='genuine_sdk25_parent_prefix',compiledUpdaterSchema=25,
+        producerBuild=dict(sourceDirty=False,sourceCommit=producer['sourceCommit'],sourceManifestSha256=producer['manifestSha256']),
+        launchId=launch,updateId=binding['updateId'],selectionSha256=binding['selectionSha256'],info=info,ownerId=selected['ownerId'],
+        sourceDirectory=r'K:\synthetic-source',snapshotDirectory=r'K:\synthetic-parent',readOnlySource=True,fullHistoryVerified=True,sourceUnchanged=True,newOwnerClaimed=False,
+        sourceSha256Before='e'*64,sourceSha256After='e'*64,sourceFileIdentity='synthetic-source',snapshotFileIdentity='synthetic-snapshot',copyLockIdentity='synthetic-lock',
+        sourceBytes=len(raw),snapshotBytes=len(raw),snapshotSha256=hashlib.sha256(raw).hexdigest(),elapsedMs=1)
+    keeper['parentPrefix']=p;stem='main33-parent-prefix-'+launch;files[stem+'.json']=encoded(p);files[stem+'.sqlite']=raw
+
+
 def two_generations(*, reuse_session=False):
     host = 'c'*64
     w1 = dict(processId=42,birth='100',hostId=host,sessionId=1)
@@ -355,5 +370,6 @@ def two_generations(*, reuse_session=False):
     marker_sha = 'f'*64
     retirement = sentinel(first,second,reservation,old_fixture,files,marker_sha)
     files['main33-production-refusal-proof.json'] = encoded(production_refusal(source,target,PureWindowsPath(reservation['runDirectory']).parent))
+    parent_prefix(first,source,files);parent_prefix(second,source,files)
     first['secondWorkflow'] = second; a['secondTarget'] = target
     return (*detach([a,source,baseline,target,reservation]),files,detach(retirement),marker_sha)

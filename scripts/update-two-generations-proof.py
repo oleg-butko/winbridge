@@ -192,7 +192,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
          and 'remainingNativeAdmissionAndReaderChecks' not in second, 'Main32 explicit Stop/incomplete Main33 cannot pass as two workflows')
     worker_image = first['activationFinalization']['record']['state']['receipt']['compatibility']['identity']['image']
     pipeline_result = pipeline.verify(second, binding, worker_image['sha256'], target, second_target, reservation, files)
-    history_result = history.verify(first, second, target, second_target, files)
+    history_result = history.verify(first, second, target, second_target, files, producer=source, require_parent_prefix=True)
     queue_result = queue.verify(second, binding, first['activationKeeper']['infoAfter']['build'],
         reservation['runtimeDirectory'], str(f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'),
         files['None-main33-queue-runs.log'])
@@ -284,6 +284,7 @@ def audit(proof, source, target, second_target, reservation, files, retirement, 
         bad = list(args); bad[5] = dict(files,**{'main33-production-refusal-proof.json':f.canonical(negative)})
         rejected(bad,'separate production refusal/'+path)
     missing = required_files(proof['cases'][0]['secondWorkflow']['activationKeeper']['first']['binding']['updateId'])
+    missing+=tuple('main33-parent-prefix-'+case['activationKeeper']['first']['binding']['launchId']+suffix for case in (proof['cases'][0],proof['cases'][0]['secondWorkflow']) for suffix in ('.json','.sqlite'))
     for name in missing:
         bad = list(args); bad[5] = dict(files); del bad[5][name]
         rejected(bad,'missing '+name)
