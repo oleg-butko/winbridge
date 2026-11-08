@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: Ready fa33333 PASSED full Windows613; same-handle config fix prepared.**
+Taskdbc44125/run20261108-160522-1213551c;21 files twice/16 negative selectors,
+all5 new Ready tests independently required. No actual V2 server/mixed claim.
+Entry and shared V1/V2 creator pins now parse config from SAME bounded held file,
+with one validator and shared full-hash JSON reader; path freshness/guards remain.
+Artifact2/entry3 tests and Linux/MSVC Clippy passed. Native actual CLI/pin-release
+regression pending on the new source, separate from fa33333. Future=None/query2=null/
+install off; worker48/gen47d2d8e3 unchanged, no windows, leave it running.
+[Input scope and next check](plans/worker-self-update/bridge-pinned-input-2026-11-08.md),
+[Ready results and retained-owner continuation](plans/worker-self-update/bridge-reentry-ready-2026-11-08.md).
+
 **2026-11-08/.204: V2 Ready data/client prepared; full local1295 passed.**
 Separate strict V2 frames bind full creator/current7→new8 and preserve historical5;
 no-SQL5→7 uses actual migration. SAME held child/closing/files/startup window,

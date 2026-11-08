@@ -71,3 +71,39 @@ closing keeps the last genuine SQL owner or original parent if no SQL existed.
 Only after the full retained V2 owner loop is safe add its internal CLI entry,
 then selective SDK25 client support and real mixed native U2–U4 verification.
 Keep discovery/install disabled until their actual complete route is proved.
+
+## Frozen source and running Windows component gate
+
+Codefa3333308ba43ac0f70396f5e6dbda6f38c80400 committed/pushed in main.
+Archive WinBridge/sources/bridge-reentry-ready-204-2026-11-08/winbridge-20261108T160509Z-fa33333-defe8389.zip,
+SHAd64481751f7feb6519381be2c33a828c016d3e98dd07dc5aa7fa65111a45afbe.
+Final alias review passed selected5 tests and Linux/MSVC Clippy. Before Windows:
+Debian16.56GB/Windows48.67GB free; worker48/gen47d2d8e3 unchanged/connected/
+idle0/errors=null. Full SAME archive is running, run20261108-160522-1213551c;
+observe SAME .winbridge/updater-dev/20261108-160522-1213551c/accepted-run-info.json.
+No resubmit on observer timeout. Audit using retained
+.winbridge/bridge-reentry-sql-204-2026-11-08/audit-reentry-ready-windows.py
+requires all5 Ready tests independently by name, full selectors and earlier
+SQL/closing/creator/abort regressions. This is not a full native V2 session.
+No windows/network listeners; leave ordinary installed worker/controller running.
+
+Concrete current control limitation: V1 FreshBridgeAdmission's action enum and
+physical driver implement RuntimeBaseline only. Source/sync/build/artifact/support/
+drain/shutdown/backup/replacement/activation provider families must be connected
+with their real cleanup and unknown-outcome behavior as part of the full updater.
+Do not assume those are already supported by the forward bridge because classic
+same-SDK Main33 executes all9 stages successfully. Keep this full goal intact.
+
+## Windows gate PASSED on fa33333
+
+Taskdbc44125-274f-4b5e-bcb8-26c3d0d54d81/run20261108-160522-1213551c succeeded
+on the SAME frozen archive above. Independent audit requires all5 Ready tests by
+name;562 updater tests/28 ignored,34 control/7 ignored,8 own-worker abort,4 startup,
+5 CLI:613 passed. All21 files verified twice,16 negative selector audits.
+Report SHAec3694e626ee36fc6a28863f85cb17c476e0fcbe2220965413a17b02d4fe4e0d.
+Initial/warm build79.673/4.039s; updater476.879s; control209.942s;
+abort4.313s; startup20.884s; CLI16.806s; desktop47.689/1.953s. Windows48.62→48.55GB.
+Installed worker remains unchanged; no windows to close, leave ordinary worker/
+controller running. This remains a component gate, not actual V2 Ready serving
+or a full mixed-SDK updater workflow. The later pinned-config read fix has its
+own source and native regression; do not include it in this fa33333 evidence.

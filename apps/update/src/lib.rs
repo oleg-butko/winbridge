@@ -117,8 +117,16 @@ fn local_directory(path: &Path) -> Result<PathBuf> {
 }
 
 pub fn load_config(path: &Path) -> Result<UpdateConfig> {
-    let config: UpdateConfig = serde_json::from_slice(&read(path, 64 * 1024)?)
-        .map_err(|_| "Invalid updater local configuration/fields")?;
+    config_from_bytes(&read(path, 64 * 1024)?)
+}
+/// Internal pinned readers pass the bytes from their SAME held file; retain all
+/// existing schema/path/filesystem validation without reopening the config path.
+pub(crate) fn config_from_bytes(bytes: &[u8]) -> Result<UpdateConfig> {
+    if bytes.len() > 64 * 1024 {
+        return Err("Updater local configuration exceeds 64 KiB".into());
+    }
+    let config: UpdateConfig =
+        serde_json::from_slice(bytes).map_err(|_| "Invalid updater local configuration/fields")?;
     if !matches!(
         (
             config.schema_version,

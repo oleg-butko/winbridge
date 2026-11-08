@@ -51,6 +51,34 @@ pub(crate) struct Pinned {
     pub(crate) evidence: ImageEvidence,
 }
 impl Pinned {
+    /// Read the original held object, with the same size/hash/link checks as its
+    /// captured evidence. Path freshness remains the scope owner's responsibility.
+    #[cfg(any(windows, test))]
+    pub(crate) fn read_verified_bytes(&mut self, limit: u64) -> Result<Vec<u8>> {
+        use std::io::{Seek, SeekFrom};
+        if limit == 0 || limit > MAX_IMAGE_BYTES || self.evidence.bytes > limit {
+            return Err("Pinned read exceeds its original bounded input limit".into());
+        }
+        winbridge_platform::require_single_link_handle(&self.file).map_err(error)?;
+        if self.file.metadata().map_err(error)?.len() != self.evidence.bytes
+            || winbridge_platform::file_identity(&self.file).map_err(error)?
+                != self.evidence.file_identity
+        {
+            return Err("Pinned input identity/size changed".into());
+        }
+        self.file.seek(SeekFrom::Start(0)).map_err(error)?;
+        let mut bytes = Vec::new();
+        (&mut self.file)
+            .take(limit + 1)
+            .read_to_end(&mut bytes)
+            .map_err(error)?;
+        if bytes.len() as u64 != self.evidence.bytes
+            || crate::sha256(&bytes) != self.evidence.sha256
+        {
+            return Err("Pinned input bytes changed during read".into());
+        }
+        Ok(bytes)
+    }
     /// Internal generation writer: create_new only, never copy metadata from a
     /// caller-selected file. Both original and returned read pins stay live.
     pub(crate) fn copy_new(&self, destination: &Path) -> Result<Self> {
@@ -558,6 +586,37 @@ pub(crate) fn run_probe_observed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn pinned_input_reads_reset_the_cursor_and_refuse_smaller_or_invalid_bounds() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("input.json");
+        let bytes = br#"{"input":"original"}"#;
+        std::fs::write(&path, bytes).unwrap();
+        let mut held = pin_limited(&path, 64 * 1024).unwrap();
+        assert_eq!(held.read_verified_bytes(64 * 1024).unwrap(), bytes);
+        assert_eq!(held.read_verified_bytes(64 * 1024).unwrap(), bytes);
+        assert!(held.read_verified_bytes(bytes.len() as u64 - 1).is_err());
+        assert!(held.read_verified_bytes(0).is_err());
+        assert!(held.read_verified_bytes(u64::MAX).is_err());
+    }
+    #[cfg(unix)]
+    #[test]
+    fn pinned_input_reads_original_object_after_rebinding_and_refuses_same_size_mutation() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("input.json");
+        let original = root.path().join("original.json");
+        std::fs::write(&path, b"original").unwrap();
+        let mut held = pin_limited(&path, 64 * 1024).unwrap();
+        std::fs::rename(&path, &original).unwrap();
+        std::fs::write(&path, b"replaced").unwrap();
+        assert_eq!(held.read_verified_bytes(64 * 1024).unwrap(), b"original");
+        assert_ne!(
+            pin(&path).unwrap().evidence.file_identity,
+            held.evidence.file_identity
+        );
+        std::fs::write(&original, b"modified").unwrap();
+        assert!(held.read_verified_bytes(64 * 1024).is_err());
+    }
     #[cfg(unix)]
     #[test]
     fn same_bytes_at_a_replaced_path_never_rebind_the_pinned_image() {

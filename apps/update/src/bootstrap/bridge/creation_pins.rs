@@ -1,9 +1,6 @@
 //! Physical read/process custody shared by V1/V2. This is NOT creator authority.
 use super::*;
-use std::{
-    io::{Read, Seek, SeekFrom},
-    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
-};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
 use winbridge_platform::infrastructure::{self, PinnedProcess};
 
 pub(super) fn clock() -> Result<u64> {
@@ -56,8 +53,9 @@ impl CreationPins {
             "Current process is not the original fixed helper executable",
         )?;
         let image = artifact::pin(&actual_path)?;
-        let config = artifact::pin(&runtime.join("winbridge-update.local.json"))?;
-        let cfg = crate::load_config(Path::new(&config.evidence.path))?;
+        let mut config =
+            artifact::pin_limited(&runtime.join("winbridge-update.local.json"), 65536)?;
+        let cfg = crate::config_from_bytes(&config.read_verified_bytes(65536)?)?;
         need(
             local(&cfg.runtime_directory)? == runtime
                 && crate::installation_scope(&cfg)? == e.request.expected.scope_sha256,
@@ -65,21 +63,7 @@ impl CreationPins {
         )?;
         let worker_config = artifact::pin(&cfg.worker_config_path)?;
         let mut input = artifact::pin_limited(&helper.join("bootstrap.json"), 65536)?;
-        winbridge_platform::require_single_link_handle(&input.file).map_err(|e| e.to_string())?;
-        input
-            .file
-            .seek(SeekFrom::Start(0))
-            .map_err(|e| e.to_string())?;
-        let mut bytes = Vec::new();
-        (&mut input.file)
-            .take(65537)
-            .read_to_end(&mut bytes)
-            .map_err(|e| e.to_string())?;
-        need(
-            bytes.len() as u64 == input.evidence.bytes
-                && crate::sha256(&bytes) == input.evidence.sha256,
-            "Original bootstrap changed during pinned read",
-        )?;
+        let bytes = input.read_verified_bytes(65536)?;
         let loaded: T = serde_json::from_slice(&bytes)
             .map_err(|_| "Invalid pinned original bootstrap JSON/fields")?;
         need(

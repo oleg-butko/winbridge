@@ -1,24 +1,11 @@
 use super::*;
 use crate::artifact::{self, Pinned};
-use std::io::{Read, Seek, SeekFrom};
 
 const LIMIT: u64 = 64 * 1024;
 
 fn read(path: &Path) -> Result<(Pinned, Vec<u8>)> {
     let mut pin = artifact::pin_limited(path, LIMIT)?;
-    winbridge_platform::require_single_link_handle(&pin.file).map_err(|e| e.to_string())?;
-    pin.file
-        .seek(SeekFrom::Start(0))
-        .map_err(|e| e.to_string())?;
-    let mut bytes = Vec::new();
-    (&mut pin.file)
-        .take(LIMIT + 1)
-        .read_to_end(&mut bytes)
-        .map_err(|e| e.to_string())?;
-    need(
-        bytes.len() as u64 == pin.evidence.bytes && crate::sha256(&bytes) == pin.evidence.sha256,
-        "Internal bridge input changed during pinned read",
-    )?;
+    let bytes = pin.read_verified_bytes(LIMIT)?;
     Ok((pin, bytes))
 }
 
@@ -37,8 +24,8 @@ impl Input {
         token: &str,
     ) -> Result<Self> {
         arguments(session, launch, token)?;
-        let (config_pin, _) = read(config_path)?;
-        let config = crate::load_config(Path::new(&config_pin.evidence.path))?;
+        let (config_pin, config_bytes) = read(config_path)?;
+        let config = crate::config_from_bytes(&config_bytes)?;
         let runtime = super::super::files::local(&config.runtime_directory)?;
         need(
             Path::new(&config_pin.evidence.path) == runtime.join("winbridge-update.local.json"),
