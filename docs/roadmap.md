@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: keeper V2 source5833ad8 native V1 regression PASSED.**
+Local1265/schema26/contracts/UI/Linux+MSVC Clippy passed; actual-CLI V1 regression
+f34bec44 PASSED/5 files twice/28 negatives. Actual V2 creation/SQL remains open.
+Full SAME archive accepted as `38085a95-3383-4aca-8feb-8518065ce5a4`, run20261108-033646-352062fe;
+observe SAME accepted context, no replay. SDK25 closing63d927e compatibility521
+already closed; its history merged without changing main schema26/V2 code.
+No windows; ordinary worker/controller remain. Next: V2 creator/worker binding,
+same registration transfer, fresh SQL fence and versioned phase operations.
+Query2 reentry=null; future=None/install off; no external blocker known.
+[Exact source/task/evidence and continuation](plans/worker-self-update/bridge-reentry-2026-11-07.md).
+
 **2026-11-07/.204: keeper reentry V2 model/dispatch verified locally.**
 Separate Start/Observe binds exact closed attempt; retired correlations/child
 handles retained, stale Ready reset before create, no-SQL preserves last SQL owner.

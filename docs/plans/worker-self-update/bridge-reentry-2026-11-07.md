@@ -57,6 +57,18 @@ custody. A child process handle from a newly looked-up PID cannot replace the
 original retained one. Actor mutation must survive lost Start/closing returns;
 the caller retains the same attempt and issues only its matching observation.
 
+The initial ledger conservatively retains failed creation too. Before enabling
+the provider, distinguish a known clean rejection before coordinator creation
+from an unknown image-query/create outcome. A subsequent different request may
+reuse the last genuine closing anchor only after typed proof that no coordinator
+was created and every owned query process finished/cleaned up. A plain legacy
+`CreationFailure.may_have_created=false` is not proof of query-tree cleanup.
+Retain the rejected request correlation without manufacturing a child closing
+report, preserve its previous SQL-owner anchor and prevent stale retries from
+creating a process. Unknown query/create outcomes must still block all new
+requests. This known-clean failure transition is not implemented yet; do not
+advertise complete reentry from the initial conservative ledger.
+
 ## Fresh SQL fence
 
 The old-worker driver also needs an explicit ownership transfer. Its
@@ -142,3 +154,49 @@ prefix, not actual V2 creation/SQL. After known owned cleanup, run explicit full
 Windows on the same archive for the new actual query2 CLI and backend tests.
 Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null before this run;
 16.84GiB Debian/54.48GiB Windows free, no windows or network listeners.
+
+
+## Native V1 regression closed; full Windows in progress
+
+Frozen5833ad8 taskf34bec44 terminal succeeded0: actual CLI/lost closing ACK/
+foreign worker+sibling rejection/normal exit0/input pin retirement preserved.
+Independent5 files twice/28 negative mutations; report SHA256
+e7675b02f4c52baa9ae3ee9e6a75be1476d3589b2e732ef4ad845aa8c6292470.
+Total219.266s; CLI build71.746s/native command120.630s (includes compilation).
+Installed worker unchanged/idle0 in the source-bound post-check; no windows.
+This is explicitly a V1/no-SQL regression, not V2 creation or SQL proof.
+
+Full Windows SAME archive is accepted as task38085a95-3383-4aca-8feb-8518065ce5a4, run20261108-033646-352062fe.
+Observe SAME `.winbridge/updater-dev/20261108-033646-352062fe/accepted-run-info.json`;
+no resubmission. Observer log `.winbridge/bridge-reentry-204-2026-11-07/windows-full.log`.
+The retained independent reader `audit-windows-full.py` in that evidence directory
+accepts `--meta`, `--archive`, `--output`; it additionally requires all7 new
+keeper/discovery units and both new actual CLI tests by name. Do not claim its
+pending full result from the earlier83 native prefix or closed8d566c2 full gate.
+
+## Next implementation boundaries
+
+Use a separate reentry bootstrap wrapper with historical V1 metadata, exact
+previous closing binding and report hash. Do not put caller-selected current DB
+owner overrides in the wrapper. The fresh V2 child must obtain current-owner
+metadata from its actual original keeper's attestation for the new V2 ticket;
+that attestation binds the actual retained created child and the complete
+reentry status/hash. A nested V1 creation DTO can carry data only; never pass it
+to the V1 authority constructor or reinterpret V1 ticket hashes/epochs.
+
+The wrapper does not need to predict current owner before Start. This matters
+for a no-SQL retry after a real owner7 closure: the keeper's retained lineage,
+not the latest child or the old worker reading future SQL, supplies owner7.
+Fresh V2 must retain actual creator/worker/config/input pins before authorization
+and bind its abort endpoint before any SQL. It uses a new original correlation
+and the unchanged20s admission deadline. Data observation after expiry cannot
+renew admission or authorize Ready/Handoff. Under one actual lease, require the
+historical parent and current closing receipts together before backup/migration.
+
+The old worker must transfer its SAME registration/config/Active custody into
+that new original request as described above. Versioned authorization,
+Ready/Handoff/control/abort/closing must all use the actual current-owner basis:
+parent5 remains historical, closed7 is current, next26→26 acquisition is8. Then
+connect the provider and real action families/phase custody, and run the genuine
+SDK25→26 abort/reentry workflow plus U2–U4. Until then query2 reentry=null,
+future=None and public install off. No external blocker is presently known.
