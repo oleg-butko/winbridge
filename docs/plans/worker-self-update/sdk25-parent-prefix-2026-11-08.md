@@ -42,3 +42,33 @@ actual connection; do not change firewall rules or extend updater startup budget
 After verified native export, use complete owner5 prefix in explicit modern26
 SQL component checks for migration/admission/abort/reentry5→7→8. Closed snapshot
 success does not prove an original live peer, V2 workflow or public installation.
+
+## Native gate passed
+
+Actual producer72d78c560f4bb9fb6f86437d154765f72e68817b; clean archive
+winbridge-20261108T113612Z-72d78c5-2617c346.zip,
+SHA c875cbd9fcd13bf75e99240b3809bf75579e569e31019fe674c2b01ffcc682ce.
+Full Main33 task998f9717-8b49-4755-8c2d-704777eec319/run20261108-113653-9c69116d
+PASSED: original keeper/worker Jobs retired, queue/history preserved, actual
+controller connection, separate production refusal and worker17→19 retained.
+148 files verified twice,106 report negatives,15 original-session negatives,
+10 native-marker negatives. Metadata57-file export check passed.
+Report SHA e2a6bcca68021e2e518d70808e9c62d942567d756dbc8d1397fedc74e4e8a6d6.
+
+Closed snapshots under WinBridge/workflow-validation/20261108-113653-9c69116d:
+
+- parent2: main33-parent-prefix-d3a4048c-1479-4d39-9cfe-e23dcd72594e.sqlite, 1490944bytes, SHAe198560d53833cb4b57e77c66cc4df6568de190fed799ee1a81d962fc4a4815c.
+
+- parent5: main33-parent-prefix-27eabf5d-bbd4-4d66-9445-2f55c48d0efd.sqlite, 2527232bytes, SHA2de2de4f97130968efe9f5c1d4cdd70e4c5e156af9467eedb306d5cd8cf240b7.
+
+Each has matching .json metadata. Original source main DB hashes unchanged.
+Closed bytes never reconstruct live custody; old cold6 stays a refusal fixture.
+Windows free56.03→48.87GB; old real-set build160.434s, separate production refusal
+258.466s, two-cycle pipeline1643.777s. This proves genuine25/25 Main33, not
+future25→26 bridge or V2. Installed worker48/gen47d2d8e3 unchanged/healthy/idle;
+no windows, leave ordinary worker/controller running.
+
+Modern26 SQL component e515757 consumes only a verified closed parent5 copy;
+its peer/closing metadata stays synthetic and live authority remains false.
+V2 Ready observer development continues in main. Do not merge this SDK25 runtime
+into modern26 or change old constants to make fixtures appear genuine.

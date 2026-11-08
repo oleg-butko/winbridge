@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: genuine SDK25 parent2/5 capture PASSED full Main33.**
+Producer72d78c5, task998f9717/run20261108-113653-9c69116d;148 files twice,
+106 report negatives, original Jobs retired/queue+history preserved, production
+refusal retained. Closed parent5 SHA2de2de4f…/2,527,232bytes is now available for
+modern26 SQL checks; it carries no live custody. Installed worker48/gen47d2d8e3
+unchanged/healthy/idle, no windows; leave ordinary worker/controller running.
+[Exact fixture hashes and continuation](plans/worker-self-update/sdk25-parent-prefix-2026-11-08.md).
+
 **2026-11-08/.204: SDK25 pre-claim full-prefix export prepared, native gate pending.**
 Validation-only branch feat/sdk25-parent-prefix-204 keeps actual schema25/worker19.
 Consistent read-only SQLite snapshots retain original owners2/5 before diagnostic
