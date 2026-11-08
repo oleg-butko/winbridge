@@ -50,8 +50,8 @@ Evidence:
 
 ## Still required before enabling support
 
-Native V2 receiver execution is not yet tested. An explicit local-IPC-only
-fixture is prepared: `closing_v2::native_tests::direct_created_peer_report_survives_lost_ack_and_observes_normal_exit`.
+Native V2 receiver execution subsequently PASSED. Explicit local-IPC-only
+fixture: `closing_v2::native_tests::direct_created_peer_report_survives_lost_ack_and_observes_normal_exit`.
 It starts owned worker/domain Jobs and a real held child, publishes actual PIDs,
 rejects worker Report relay, drops only the first child Report ACK, then observes
 the same report and original normal exit. Jobs must drain; an invalid SQL sentinel
@@ -87,3 +87,58 @@ external blocker and not a reason to enable discovery.
 Then connect V2 CLI/Handoff/control/abort/closing and all provider families. The
 forward effect driver still implements RuntimeBaseline only. Genuine mixed
 native U2–U4 remain mandatory. [Original opening proof and native evidence](bridge-opening-history-2026-11-08.md).
+
+
+## Actual Windows receiver proof
+
+Clean source d357ca065e3078e4c5a41f475359b2ec63707840,
+archive `winbridge-20261108T214629Z-d357ca0-df8621c7.zip`, SHA
+0e771699b2c13b49a352fbba6444e232d954eb49ec2fd02afc321a744a7db5fe,
+manifest538f3d9efea63430fc4dd28ed7528aebfac44fdb8260cf4aff90f0177a254b1a.
+Task878faefc-ea88-4833-9abd-e3c900208a65/run20261108-214632-45224107 PASSED:
+1 passed/0 failed/0 ignored/608 filtered; body3.65s/Cargo130.497s including compile
+2m05s. Actual keeper/test PID9700, worker helper4860, created helper12380 were
+captured from their original handles. Six verified IPC frames include actual
+worker Report refusal, one direct child Report with ACK lost, same child Observe
+with exact digest and original-worker Observe of original Child exit0. Worker/
+domain Jobs drained; invalid SQL sentinel unchanged. Normal-exit alone did not
+allow premature successor/keeper retirement.
+
+Sixteen files verified twice independently, including exact source/build/task/
+selector/canonical report digest, actual peer trace and captured helper hash.
+Report SHA0a9c10c3e3cc715b4b81d895cb657f9b9a8eb1db0c16bafb6565453abed13d67;
+proof SHAb60c7fdedd539ccf775dabdf38e118ab837812132d0f0a3b22ee4ae22f88b94c.
+Native free47,580,553,216→47,455,166,464 bytes. Original accepted context:
+`.winbridge/closing-v2-204-2026-11-08/native-20261108-214632-45224107/`.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors null afterwards,
+no GUI/network; leave ordinary worker/controller running. Synthetic role/Start/
+SQL/worker-confirmation metadata remains explicit. This is actual receiver/peer/
+Job/normal-handle-exit proof, NOT production worker authorization, SQL retirement,
+V2 current-owner succession or mixed native U2–U4 proof. Only Initial origin was
+executed natively here; Reentry creator handling has data tests/MSVC coverage.
+
+## Current full Windows gate: same accepted task, no resubmission
+
+The SAME d357 archive full component task616f248f-b38c-40c1-8bd7-95c57d7c614f/
+run20261108-215138-b498fbda is accepted; final result is pending at this checkpoint.
+It does not run Main33/mixed updates and opens no GUI/network. Original observer
+session79185/log `.winbridge/closing-v2-204-2026-11-08/windows-full.log`.
+If interrupted, observe only:
+
+```sh
+python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261108-215138-b498fbda/accepted-run-info.json
+```
+
+After actual terminal0, independently verify all7 opening +7 Ready +5 V2 closing
+cases, exact source/selector and every ready-marker file twice:
+
+```sh
+python3 .winbridge/closing-v2-204-2026-11-08/audit-windows.py --meta .winbridge/updater-dev/20261108-215138-b498fbda/accepted-run-info.json --archive /mnt/hgfs/shared/WinBridge/sources/closing-v2-204-2026-11-08/winbridge-20261108T214629Z-d357ca0-df8621c7.zip --output .winbridge/closing-v2-204-2026-11-08/windows-independent-audit.json
+```
+
+Do not reuse its cache/context from an observation timeout. Recheck actual task/
+owned process cleanup, then installed health, save exact counts/hashes/timings,
+and continue the real same-session worker confirmation/direct ACK/exclusive SQL
+retirement/current-owner transition. First actual worker Job/peer facts above
+must not be promoted to actual OriginalUpdaterSession/SQL proof. No external
+blocker is known; all provider families/actual mixed workflow remain in scope.

@@ -1,5 +1,26 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: d357 V2 closing receiver passed actual Windows IPC/Job/normal-child-exit; full gate pending.**
+Main d357ca0 adds separate strict V2 closing namespace and native keeper receiver,
+flat original/current owner receipts and direct created-child binding; V1 meaning
+unchanged. Five data tests/full local1311/18 ignored/138 groups/contracts/UI,
+jsonschema and workspace Linux/MSVC Clippy passed. Actual task878faefc/
+run20261108-214632-45224107 PASSED3.65s: worker relay rejected, one child Report
+ACK lost, SAME child Observe, original worker observes held Child normal0,
+Jobs drain/invalid SQL sentinel unchanged. Sixteen files twice, canonical digest/
+source/peer trace verified. Role/SQL/worker-confirmation remain synthetic, so no
+actual original worker authorization/SQL retirement/reentry/mixed claim.
+
+Same archive full task616f248f-b38c-40c1-8bd7-95c57d7c614f/
+run20261108-215138-b498fbda is accepted and pending. Observe existing context,
+never resubmit; exact commands/auditor in guide. Installed source48/gen47d2d8e3
+unchanged after peer test, no GUI/network, leave ordinary worker/controller.
+Future=None/query2=null/install off. Next after full gate: actual SAME-session
+worker cleanup confirmation, typed original no-row SQL proof, one direct report/
+ACK and exclusive writer/pin/owner/lease retirement, then bounded V2 current-owner
+succession/entry/all providers/mixed U2–U4. No external blocker.
+[Native proof, current task and exact continuation](plans/worker-self-update/bridge-closing-v2-receiver-2026-11-08.md).
+
 **2026-11-08/.204: 123d full Windows623 PASSED; separate V2 closing receiver source in progress.**
 Task8040a52f/run20261108-205135-a91569ee finished0, updater572/29 ignored +
 control34/7 ignored +abort8/startup4/CLI5. Independent21 files twice/16 negative
