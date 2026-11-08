@@ -1,5 +1,16 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-07/.204: V2 creator source dbb6f85 local/native V1 regression passed.**
+1272 local tests/contracts/UI/Linux+MSVC Clippy; seven new creator metadata tests.
+Actual CLI V1 pin-regression7939d6f1 PASSED/5 files twice/28 negatives,215.834s.
+Full SAME archive accepted as `1874b55b-ccfc-4ec4-993c-b231e07538aa`, run20261108-042752-ef131d7f;
+observe SAME context, no replay. Previous5833ad8 full Windows583 already closed.
+Worker48/gen47d2d8e3 unchanged/idle0, no windows. Actual V2 entry/worker authority/
+SQL/phase operations/mixed proof remain open. Next: same-registration transfer
+and V2 worker authorization, then typed shared execution plus real SQL fence.
+Query2 reentry=null; future=None/install off; no external blocker known.
+[Exact scope, evidence and continuation](plans/worker-self-update/bridge-reentry-creator-2026-11-07.md).
+
 **2026-11-07/.204: V2 actual-creator binding implemented; native execution pending.**
 Separate strict wrapper/attestation binds actual retained V2 child and keeps
 historical parent distinct from current-owner receipts. Shared physical pin code

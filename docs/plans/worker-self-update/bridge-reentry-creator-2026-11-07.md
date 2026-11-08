@@ -80,3 +80,42 @@ after startup expiry, without minting admission/Ready/Handoff authority. Exit1,
 missing PID or a legacy may-have-created flag alone cannot prove that cleanup.
 Then connect the provider/all action families/phase custody and run the genuine
 SDK25→26 abort/reentry and U2–U4 gates. No blocker is presently known.
+
+
+## Frozen dbb6f85 native regression passed
+
+Source dbb6f851ff9ef41a595388d955de19b29d8b21c8, clean archive
+`WinBridge/updater-dev/bridge-reentry-creator-204-2026-11-07-sources/winbridge-20261108T041425Z-dbb6f85-d4e5ef4e.zip`,
+SHA25672e6b9e30a5b3556311474c32eff46c6a360065843a3a86fd8cddb9d153946fd.
+Full local1272/18 ignored/138 groups/schema26/contracts/TypeScript/UI and Linux/
+MSVC all-target Clippy passed on this code. Seven new pure tests/14 reentry total.
+
+Actual V1 CLI regression task7939d6f1-ee37-40c4-b9a3-8fcf7a839d99/
+run20261108-041642-ea5830ef terminal succeeded0. The shared pin implementation
+preserved lost closing ACK/Observe, original worker+sibling rejection, actual
+normal exit0 and input pin retirement. Independent5 files twice/28 mutations;
+report SHA25643b95c204cd26848425aecc65bfe175aabcaa13fec51acbe3f5e156d805b1fb8.
+Total215.834s: CLI build72.587s/native command120.716s (includes compilation).
+Installed source48/gen47d2d8e3 unchanged/idle0 in the post-check; no windows,
+ordinary worker/controller remain running. This is explicitly a V1 regression;
+actual V2 creator authorization/entry/SQL/mixed proof is still open.
+
+Full Windows SAME archive accepted as task1874b55b-ccfc-4ec4-993c-b231e07538aa/run20261108-042752-ef131d7f.
+Observe SAME `.winbridge/updater-dev/20261108-042752-ef131d7f/accepted-run-info.json`;
+no resubmit. Observer log is `windows-full.log` in this stage's evidence directory.
+The retained independent `audit-windows-full.py --meta ... --archive ... --output ...`
+also requires all7 new creator tests by name, in addition to prior SQL/closing/
+reentry/query tests. Keep query2 reentry=null/future=None/install off.
+
+## Recommended shared execution refactor
+
+After the V2 original worker authorization is connected, share execution through
+an internal typed origin variant containing either the genuine V1 authorization
+object or the genuine V2 authorization object. Both may expose historical V1
+metadata for immutable admission specs; only the V2 variant supplies its actual
+keeper-confirmed current-owner basis. Do not rewrite historical parent/schema to
+appease V1 epoch formulas. Keep explicit V2 outer frames and validators; frozen
+V1 DTOs inside them remain data, with V1 authority constructors unavailable.
+This lets the provider/action-family drivers share real execution without
+copying or weakening V1 checks. The same-slot worker context transfer and real
+one-lease current-owner SQL fence precede any V2 action dispatch.
