@@ -1,5 +1,17 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-07/.204: V2 actual-creator binding implemented; native execution pending.**
+Separate strict wrapper/attestation binds actual retained V2 child and keeps
+historical parent distinct from current-owner receipts. Shared physical pin code
+reads bounded bootstrap bytes from SAME pinned handle; no V1 authority reuse.
+Seven new pure tests (14 reentry total), full local1272/schema26/contracts/UI and
+Linux+MSVC Clippy passed. Actual V2 CLI/worker authorization/SQL are not connected.
+Previous source5833ad8 full Windows PASSED583 tests/21 files twice/16 negatives;
+worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null, no windows.
+New source needs actual V1 pin-regression and full Windows. Query2 reentry=null;
+future=None/install off; no external blocker known.
+[Scope and exact continuation](plans/worker-self-update/bridge-reentry-creator-2026-11-07.md).
+
 **2026-11-07/.204: keeper V2 source5833ad8 native V1 regression PASSED.**
 Local1265/schema26/contracts/UI/Linux+MSVC Clippy passed; actual-CLI V1 regression
 f34bec44 PASSED/5 files twice/28 negatives. Actual V2 creation/SQL remains open.

@@ -1,6 +1,10 @@
 //! Original keeper owns lineage and retired correlations; never reads SQL.
 #[cfg(any(windows, test))]
 use super::*;
+pub(super) mod creation;
+
+#[cfg(any(windows, test))]
+pub(in crate::supervisor) use self::creation::rejected as reject_creation;
 
 #[cfg(any(windows, test))]
 #[derive(Default)]

@@ -2,7 +2,7 @@
 use super::*;
 use std::cell::Cell;
 
-fn fixture(sql: bool) -> (Machine, KeeperBinding, KeeperBridgeReentryTicket, String) {
+pub(super) fn fixture(sql: bool) -> (Machine, KeeperBinding, KeeperBridgeReentryTicket, String) {
     let (b, _, t) = super::super::bridge::tests::fixture();
     let child = SupervisorProcess {
         process_id: b.worker.process_id + 99,

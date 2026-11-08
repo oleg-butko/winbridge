@@ -200,3 +200,12 @@ parent5 remains historical, closed7 is current, next26→26 acquisition is8. The
 connect the provider and real action families/phase custody, and run the genuine
 SDK25→26 abort/reentry workflow plus U2–U4. Until then query2 reentry=null,
 future=None and public install off. No external blocker is presently known.
+
+
+## Creator boundary and prerequisite full result
+
+[Latest creator implementation and checks](bridge-reentry-creator-2026-11-07.md).
+Source5833ad8 full Windows38085a95 is now terminal PASSED583 tests/21 files twice/
+16 selector refusals;726.711s. No windows, installed worker unchanged/idle0.
+The new creator/pin-refactor source is a separate pending native gate. Reentry
+entry/authorization/SQL and remaining phase operations are still not complete.

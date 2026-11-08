@@ -251,6 +251,18 @@ async fn run_state(
             let _ = ipc::write(&mut stream, &reply).await;
             continue;
         }
+        if routing.get("keeperBridgeReentryCreationVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeReentryCreationRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_reentry_creation(&r, c, q, pid),
+                _ => keeper_launch::reentry::reject_creation(
+                    q.as_ref(),
+                    "Original keeper/reentry creation unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if routing.get("keeperBridgeReentryVersion").is_some() {
             let q = serde_json::from_slice::<KeeperBridgeReentryRequest>(&bytes).ok();
             let reply = match (&state, q.as_ref()) {

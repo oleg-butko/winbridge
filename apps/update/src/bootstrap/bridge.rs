@@ -431,6 +431,10 @@ impl PreparedBridgeFiles {
 mod closing;
 pub use closing::validate_bridge_closing_observation;
 mod creation;
+#[cfg(windows)]
+mod creation_pins;
+mod reentry;
+pub use reentry::{validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation};
 mod ready;
 pub use ready::validate_bridge_ready;
 mod handoff;
@@ -468,5 +472,9 @@ mod launch;
 pub use self::launch::{BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure};
 #[cfg(windows)]
 pub use self::launch::{OriginalBridgeAbortCleanupView, OriginalBridgeClosingWitness};
+
+#[cfg(windows)]
+pub use reentry::{attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation};
+
 #[cfg(test)]
 mod tests;
