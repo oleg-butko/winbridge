@@ -36,7 +36,7 @@ worker, updater, fixture и связанные тесты; desktop/frontend/Wind
 не собираются. `--mode full` включает расширенную проверку. Полный Main33
 запускается отдельно и требует явный `--mode full`.
 [Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
-Текущий этап: [direct keeper closing и normal abort exit](docs/plans/worker-self-update/bridge-closing-2026-11-07.md); native no-SQL Windows gate пройден, полный Windows-набор выполняется.
+Текущий этап: [direct keeper closing и normal abort exit](docs/plans/worker-self-update/bridge-closing-2026-11-07.md); native no-SQL и полный Windows-набор main пройдены; SDK25 compatibility проверяется отдельно.
 
 ## Что готово
 

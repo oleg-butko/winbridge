@@ -100,3 +100,45 @@ Explicit Windows full on this SAME archive is now accepted as task
 `e9e8171f-f81e-4dcf-adb1-adf14d4f90f5`, run `20261108-024936-1ed7f64e`.
 Observe `.winbridge/updater-dev/20261108-024936-1ed7f64e/accepted-run-info.json`,
 not a new submission. The component proof does not close the full or mixed gate.
+
+## Main full gate closed; SDK25 gate in flight
+
+Main task `e9e8171f-f81e-4dcf-adb1-adf14d4f90f5` terminal succeeded0:
+527 updater/27 ignored,34 worker control/7 ignored,6 own-worker abort,
+4 runtime startup and3 bootstrap CLI passed (**574 total**). Source-bound audit
+checks all10 SQL cleanup/retirement and9 closing units by exact test names;
+21 files verified twice and16 wrong selections rejected. Report SHA256
+`16b0f9e8204502da39193c5820cd4c6f5fe24eff22073cd1cc46c71b7e501001`.
+Runtime/provenance/desktop checks passed; full Main33 was not run.
+
+Total709.681s (11m49.7s): workspace48.174s; warm1.305s; updater tests338.137s;
+worker control204.462s; worker abort3.830s; startup20.124s; test link1.193s;
+CLI14.270s; desktop45.989s; warm desktop2.296s. Remaining30s cover source/cache
+checks, image queries, publication and task setup/teardown. Native closing's
+separate207.885s scenario is not included in that total. Installed worker freshly
+confirmed source48/gen47d2d8e3 connected/idle0/errors=null after full completion;
+no windows to close, ordinary worker/controller remain running.
+
+The genuine SDK25 client/keeper port is frozen at `63d927e` on
+`feat/bridge-closing-sdk25-204`, worktree `.winbridge/sdk25-closing-204`.
+No SQL26/coordinator/entry/retirement was ported; its actual compiled schema25,
+full local1202/17 ignored/138 groups/contracts/UI and Linux/MSVC Clippy passed.
+Six shared DTO/receiver/observer/wrapper source files are byte-identical to main.
+Its clean archive is
+`WinBridge/updater-dev/bridge-closing-sdk25-204-2026-11-07-sources/winbridge-20261108T025853Z-63d927e-8581ad8a.zip`,
+SHA256 `e88cf6e4be6b291a06451cac9018c1d1cc6393018e511912dc1e7900c21dfd83`.
+Full SDK25 Windows task `6a79f0f3-00a9-41ea-ade3-9c1e46274634`, run
+`20261108-030317-b6522e12`, is accepted and running. Observe the SAME accepted
+context in that worktree; do not resubmit. Its own frozen runner/profile is used:
+main's preflight correctly refused the differing entire profile file before any
+submission (only updater-dev differs; full selectors are identical).
+
+```sh
+python3 scripts/check-updater.py --observe   /home/user1/winbridge/.winbridge/sdk25-closing-204/.winbridge/updater-dev/20261108-030317-b6522e12/accepted-run-info.json
+```
+
+After known terminal success, run the retained schema-aware independent reader
+`.winbridge/bridge-closing-204-2026-11-07/audit-sdk-compatible-windows.py` with
+`--meta` that accepted context, `--archive` the frozen SDK25 archive and `--output`
+a new SDK25 audit JSON. Then implement the exact reentry design linked above.
+No next-owner/V2 production launch or genuine mixed workflow is implemented yet.

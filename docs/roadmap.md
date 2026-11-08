@@ -1,5 +1,17 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: closing прошёл полный Windows gate; SDK25 gate running.**
+Code8d566c2: full Windows574 tests (527 updater/34 control/6 own-abort/4 startup/
+3 CLI),21 files twice/16 selector refusals;709.681s. Все10 SQL cleanup/retirement
+и9 closing unit tests проверены. Отдельный actual-CLI no-SQL gate:5 files/28
+negatives,normal exit0/lost ACK/foreign peers/pins. Full Main33/mixed не заявлены.
+SDK25 port63d927e: local1202/schema25/contracts/UI/Linux+MSVC Clippy passed;
+full Windows task `6a79f0f3-00a9-41ea-ade3-9c1e46274634` accepted, observe SAME
+context under `.winbridge/sdk25-closing-204/.winbridge/updater-dev/20261108-030317-b6522e12/`.
+Установленный source48/gen47d2d8e3 unchanged/connected/idle0/errors=null после main;
+окон нет. Next: versioned reentry/live current-owner fence; future=None/install off.
+[Evidence, timings and continuation](plans/worker-self-update/bridge-closing-2026-11-07.md).
+
 **2026-11-07/.204: direct keeper closing native gate PASSED; full running.**
 Code8d566c2: actual updater CLI, lost closing ACK/Observe, worker+sibling relay
 refusal, normal exit0 and released input pins; V1 relaunch refused. Task2ddfe6bf/
