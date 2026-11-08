@@ -1,4 +1,4 @@
-# Продолжение апдейтера — SQL-завершение отмены проверено
+# Продолжение апдейтера — подтверждение закрытия процесса
 
 **2026-11-07/.204: direct keeper closing native gate PASSED; full running.**
 Code8d566c2: actual updater CLI, lost closing ACK/Observe, worker+sibling relay

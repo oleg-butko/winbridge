@@ -68,6 +68,8 @@ Run explicit Windows full checks on the same source after owned cleanup is known
 
 ## Next required work
 
+[Exact reentry binding and SQL fence design](bridge-reentry-2026-11-07.md).
+
 Backport only the frozen client/keeper contract to genuine SDK25, without its
 opening schema26 SQL. Implement a separate versioned launch that binds the next
 original request to the live retained closing slot and retains old correlations.
