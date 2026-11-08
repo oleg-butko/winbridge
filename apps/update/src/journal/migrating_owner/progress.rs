@@ -1,5 +1,19 @@
 //! Receipts from THIS in-memory operation, not authority from a saved DB row.
 use super::*;
+use winbridge_protocol::update::{
+    KeeperBridgeOpeningPhaseV2, KeeperBridgeOpeningReceiptV2, KeeperBridgeOwnerStampV2,
+};
+struct Observation {
+    data: serde_json::Value,
+    receipt: Option<KeeperBridgeOpeningReceiptV2>,
+}
+fn stamp(snapshot: &Snapshot) -> KeeperBridgeOwnerStampV2 {
+    KeeperBridgeOwnerStampV2 {
+        owner_id: snapshot.owner_id.clone(),
+        owner_epoch: snapshot.info.owner_epoch,
+        journal_schema: snapshot.info.schema_version,
+    }
+}
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub(in crate::journal) struct Snapshot {
@@ -143,26 +157,44 @@ impl MigratingOwnerFailure {
     /// Resolve only THIS held operation. No reopen, migration, claim, SQL write,
     /// lease release or reconstruction from caller-supplied owner metadata.
     pub fn observe_without_admission(&mut self) -> Result<serde_json::Value> {
-        self.observe_opening(false, None)
+        self.observe_opening(false, None).map(|o| o.data)
     }
     /// Full original pre-effect history, still diagnostic data only. Native
     /// closing additionally requires its own immutable session/parent and peers.
     pub fn observe_original_history(&mut self) -> Result<serde_json::Value> {
-        self.observe_opening(true, None)
+        self.observe_opening(true, None).map(|o| o.data)
     }
-    #[cfg(windows)]
+    #[cfg(all(test, windows))]
     pub(crate) fn observe_pre_effects_without_admission(
         &mut self,
         spec: &BridgeAdmissionSpec,
         parent: &BridgeParentExpectation,
     ) -> Result<serde_json::Value> {
         self.observe_opening(true, Some((spec, parent)))
+            .map(|o| o.data)
+    }
+    #[cfg(test)]
+    pub(in crate::journal) fn opening_receipt_fixture(
+        &mut self,
+    ) -> Result<KeeperBridgeOpeningReceiptV2> {
+        self.observe_opening(true, None)?
+            .receipt
+            .ok_or_else(|| storage("Original fixture receipt missing"))
+    }
+    pub(crate) fn observe_original_opening_receipt(
+        &mut self,
+        spec: &BridgeAdmissionSpec,
+        parent: &BridgeParentExpectation,
+    ) -> Result<KeeperBridgeOpeningReceiptV2> {
+        self.observe_opening(true, Some((spec, parent)))?
+            .receipt
+            .ok_or_else(|| storage("Original opening history receipt missing"))
     }
     fn observe_opening(
         &mut self,
         history: bool,
         scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<Observation> {
         let journal = self.journal.as_mut().ok_or_else(|| {
             storage("Original opening writer unavailable; retain original attempt")
         })?;
@@ -221,7 +253,7 @@ fn observe(
     progress: &mut Progress,
     history: bool,
     scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
-) -> Result<serde_json::Value> {
+) -> Result<Observation> {
     require_lock(w.directory, lock)?;
     require_database(w.directory, w.database)?;
     if !w.connection.is_autocommit() {
@@ -266,17 +298,52 @@ fn observe(
     require_database(w.directory, w.database)?;
     let mut data = serde_json::json!({"outcome":outcome,"snapshot":actual.data(),"leaseRetained":true,
         "writerRetained":true,"retirementAuthorized":false,"nativeAuthorityRestored":false});
-    if let Some(digest) = digest {
+    let receipt = if let Some(digest) = digest {
         data["historyVerified"] = true.into();
-        data["historySha256"] = digest.into();
-    }
+        data["historySha256"] = digest.clone().into();
+        let before = progress.initial.as_ref().expect("Checked original history");
+        let phase = if progress
+            .claim
+            .as_ref()
+            .is_some_and(|w| w.expected == actual)
+        {
+            KeeperBridgeOpeningPhaseV2::Claimed
+        } else if progress
+            .migration
+            .as_ref()
+            .is_some_and(|w| w.expected == actual)
+        {
+            KeeperBridgeOpeningPhaseV2::Migrated
+        } else if before == &actual {
+            KeeperBridgeOpeningPhaseV2::Unchanged
+        } else {
+            return Err(storage(
+                "Original opening phase is not one of its own writes",
+            ));
+        };
+        Some(KeeperBridgeOpeningReceiptV2 {
+            installation_id: actual.info.installation_id.clone(),
+            scope_sha256: actual.info.scope_sha256.clone(),
+            before: stamp(before),
+            current: stamp(&actual),
+            phase,
+            before_history_sha256: progress
+                .history
+                .as_ref()
+                .expect("Checked original history")
+                .sha256()?,
+            current_history_sha256: digest,
+        })
+    } else {
+        None
+    };
     if let Some((spec, _)) = scope {
         data["sessionId"] = spec.session_id.clone().into();
         data["launchId"] = spec.launch_id.clone().into();
         data["admissionAbsent"] = true.into();
     }
     progress.remember(actual);
-    Ok(data)
+    Ok(Observation { data, receipt })
 }
 impl UpdateJournal {
     /// Data observation of THIS successful opening only. A cold owner, a
@@ -285,9 +352,9 @@ impl UpdateJournal {
         &mut self,
         owner: &UpdateAuthority,
     ) -> Result<serde_json::Value> {
-        self.observe_opening_history(owner, None)
+        self.observe_opening_history(owner, None).map(|o| o.data)
     }
-    #[cfg(windows)]
+    #[cfg(all(test, windows))]
     pub(crate) fn observe_pre_effects_without_admission(
         &mut self,
         owner: &UpdateAuthority,
@@ -295,12 +362,23 @@ impl UpdateJournal {
         parent: &BridgeParentExpectation,
     ) -> Result<serde_json::Value> {
         self.observe_opening_history(owner, Some((spec, parent)))
+            .map(|o| o.data)
+    }
+    pub(crate) fn observe_original_opening_receipt(
+        &mut self,
+        owner: &UpdateAuthority,
+        spec: &BridgeAdmissionSpec,
+        parent: &BridgeParentExpectation,
+    ) -> Result<KeeperBridgeOpeningReceiptV2> {
+        self.observe_opening_history(owner, Some((spec, parent)))?
+            .receipt
+            .ok_or_else(|| storage("Original opening history receipt missing"))
     }
     fn observe_opening_history(
         &mut self,
         owner: &UpdateAuthority,
         scope: Option<(&BridgeAdmissionSpec, &BridgeParentExpectation)>,
-    ) -> Result<serde_json::Value> {
+    ) -> Result<Observation> {
         self.check_directory(owner)?;
         let opening = self.original_opening.as_mut().ok_or_else(|| {
             storage("Original successful opening unavailable; no cold reconstruction")

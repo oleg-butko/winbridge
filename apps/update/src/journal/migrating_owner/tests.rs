@@ -1028,3 +1028,56 @@ fn original_opening_full_history_rejects_coherent_old_record_ddl_sequence_and_va
         }
     }
 }
+
+#[test]
+fn original_opening_typed_receipt_distinguishes_rollback_migration_and_claim_without_owner_adoption(
+) {
+    use winbridge_protocol::update::KeeperBridgeOpeningPhaseV2;
+    for (version, stage, phase, delta) in [
+        (
+            26,
+            "before_owner_claim",
+            KeeperBridgeOpeningPhaseV2::Unchanged,
+            0,
+        ),
+        (
+            25,
+            "after_migration",
+            KeeperBridgeOpeningPhaseV2::Migrated,
+            1,
+        ),
+        (25, "owner_claimed", KeeperBridgeOpeningPhaseV2::Claimed, 2),
+        (26, "owner_claimed", KeeperBridgeOpeningPhaseV2::Claimed, 1),
+    ] {
+        let (root, expected, _) = setup(version);
+        let mut f = UpdateJournal::open_existing_for_admission_guarded(
+            root.path(),
+            &expected,
+            version,
+            |seen, _| {
+                if seen == stage {
+                    Err(storage("Injected original return loss"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .expect("Same failed operation retained");
+        let receipt = f.opening_receipt_fixture().unwrap();
+        assert_eq!(receipt.phase, phase);
+        assert_eq!(
+            receipt.current.owner_epoch,
+            receipt.before.owner_epoch + delta
+        );
+        assert_eq!(
+            receipt.before_history_sha256 == receipt.current_history_sha256,
+            version == 26
+        );
+        assert_eq!(f.opening_receipt_fixture().unwrap(), receipt);
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+    }
+}

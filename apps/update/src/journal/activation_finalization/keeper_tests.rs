@@ -5,6 +5,9 @@ use crate::journal::keeper::{self, KeeperSelectionPermit};
 mod admission_attempt_tests;
 #[path = "keeper_tests/handoff_tests.rs"]
 mod handoff_tests;
+#[cfg(windows)]
+#[path = "keeper_tests/opening_retirement_tests.rs"]
+mod opening_retirement_tests;
 fn setup() -> (Fixture, SupervisorRecord, KeeperSelectionPermit, u64) {
     setup_for_epoch(None)
 }

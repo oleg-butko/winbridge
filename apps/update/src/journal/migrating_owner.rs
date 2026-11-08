@@ -3,8 +3,10 @@
 use super::*;
 mod history;
 mod progress;
+mod retirement;
 use history::History;
 pub(super) use progress::{Progress, Snapshot, Write};
+pub use retirement::OriginalOpeningRetirement;
 
 /// Original success memory only; weak identity adds NO outside owner reference.
 /// It cannot reopen a writer, renew a deadline or authorize native retirement.

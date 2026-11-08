@@ -60,7 +60,7 @@ pub use bootstrap::BootstrapReservation;
 pub(crate) use bootstrap::BootstrapSpawnedCommit;
 #[cfg(any(windows, test))]
 pub use bootstrap::{BootstrapReservationAdmission, BootstrapReservationCommit};
-pub use migrating_owner::{MigratingOwnerFailure, MigrationOwnership};
+pub use migrating_owner::{MigratingOwnerFailure, MigrationOwnership, OriginalOpeningRetirement};
 mod build;
 mod build_report;
 mod candidate;

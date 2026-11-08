@@ -18,7 +18,7 @@ pub struct OriginalReentryAdmission {
     existing: Option<Box<BridgeAdmission>>,
     sql_attempted: bool,
     spec: Option<BridgeAdmissionSpec>,
-    opening_observation: Option<serde_json::Value>,
+    opening_observation: Option<KeeperBridgeOpeningReceiptV2>,
     bind_attempted: bool,
     prepared: bool,
     ready_listener: Option<ipc::Listener>,
@@ -211,12 +211,12 @@ impl OriginalReentryAdmission {
             owner_epoch: e.keeper_owner_epoch,
         };
         let value = if let Some(failure) = self.opening.as_mut() {
-            failure.observe_pre_effects_without_admission(spec, &parent)
+            failure.observe_original_opening_receipt(spec, &parent)
         } else {
             self.journal
                 .as_mut()
                 .ok_or("Original V2 journal missing")?
-                .observe_pre_effects_without_admission(
+                .observe_original_opening_receipt(
                     self.owner.as_ref().ok_or("Original V2 owner missing")?,
                     spec,
                     &parent,

@@ -142,3 +142,14 @@ and continue the real same-session worker confirmation/direct ACK/exclusive SQL
 retirement/current-owner transition. First actual worker Job/peer facts above
 must not be promoted to actual OriginalUpdaterSession/SQL proof. No external
 blocker is known; all provider families/actual mixed workflow remain in scope.
+
+
+## Full Windows gate completed
+
+Task616f248f/run20261108-215138-b498fbda finished0. Independent auditor passed:
+628 tests (updater577/32 ignored, control34/7 ignored, abort8/startup4/CLI5),
+21 verified files twice, 16 negative selector audits; all opening/Ready/closing
+cases required. Report SHAb106942210ecb7551a385346881310d64a4f5ecc6d7ef9ac3efe7eb2a6617a7e.
+Installed source48/gen47 unchanged/connected/idle0/errors null. No GUI, leave
+ordinary worker/controller. No pending task from this d357 gate.
+[Next original SQL-retirement work](bridge-opening-retirement-2026-11-08.md).

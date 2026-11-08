@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: d357 full Windows628 PASSED; original opening SQL-retirement source added.**
+Task616f248f/run20261108-215138-b498fbda terminal0, independent21 files twice/
+16 selector audits. Installed source48/gen47 unchanged, connected/idle0/errors null;
+no windows, leave ordinary worker/controller. New SQL-only retirement retains
+SAME successful or failed opener through actual close errors, checks original
+full history/no-admission receipt and exclusive lease/gates before close, then
+releases DB pin/OS lease. V2 actor now retains typed opening receipt. Native
+worker confirmation/direct ACK/current-owner transition are still not connected;
+new actual Windows SQL proof pending. Future=None/query2=null/install off.
+[Code, limits and exact verification scope](plans/worker-self-update/bridge-opening-retirement-2026-11-08.md).
+
 **2026-11-08/.204: d357 V2 closing receiver passed actual Windows IPC/Job/normal-child-exit; full gate pending.**
 Main d357ca0 adds separate strict V2 closing namespace and native keeper receiver,
 flat original/current owner receipts and direct created-child binding; V1 meaning
