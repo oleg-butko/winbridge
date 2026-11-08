@@ -1,15 +1,23 @@
 # Постепенная реализация и расширение
 
-**2026-11-08/.204: d357 full Windows628 PASSED; original opening SQL-retirement source added.**
-Task616f248f/run20261108-215138-b498fbda terminal0, independent21 files twice/
-16 selector audits. Installed source48/gen47 unchanged, connected/idle0/errors null;
-no windows, leave ordinary worker/controller. New SQL-only retirement retains
-SAME successful or failed opener through actual close errors, checks original
-full history/no-admission receipt and exclusive lease/gates before close, then
-releases DB pin/OS lease. V2 actor now retains typed opening receipt. Native
-worker confirmation/direct ACK/current-owner transition are still not connected;
-new actual Windows SQL proof pending. Future=None/query2=null/install off.
-[Code, limits and exact verification scope](plans/worker-self-update/bridge-opening-retirement-2026-11-08.md).
+**2026-11-08/.204: bb4 original opening SQL retirement passed actual Windows; full gate pending.**
+Main bb4b8b7 keeps SAME successful/failed opener through actual SQLITE_BUSY,
+checks typed original no-admission/full-history receipt and exclusive authority,
+closes SQLite before DB pin/OS lease. Actual taskc8261725/run20261108-221954-67621766
+PASSED3 cases/133.13s (Cargo196.406s): unchanged7, migrated5→6, claimed5→7,
+successful7→8, outside lease/BUSY retention and changed report/history/transaction
+refusal. Five report files twice; genuine SDK25 prefix, no owner rewriting.
+Local full1312/18 ignored/138 groups/contracts/UI, Linux36.03s/MSVC49.61s Clippy,
+407-doc scaffold/fmt passed. Installed source48/gen47 unchanged/connected/idle0
+before the next gate; no GUI, leave ordinary worker/controller.
+
+SAME frozen bb4 archive full task82d7a8a3-32f8-48b8-9466-ba3530994357/
+run20261108-222416-74eacadb is accepted and pending. Observe SAME context;
+no resubmission after observation timeout. d357 previous full628 separately PASSED.
+SQL retirement remains a lower-level mechanism: actual SAME-session worker
+confirmation/direct V2 ACK/native caller/current-owner succession still need
+connection; no mixed workflow claim. Future=None/query2=null/install off.
+[Evidence, pending task and continuation commands](plans/worker-self-update/bridge-opening-retirement-2026-11-08.md).
 
 **2026-11-08/.204: d357 V2 closing receiver passed actual Windows IPC/Job/normal-child-exit; full gate pending.**
 Main d357ca0 adds separate strict V2 closing namespace and native keeper receiver,

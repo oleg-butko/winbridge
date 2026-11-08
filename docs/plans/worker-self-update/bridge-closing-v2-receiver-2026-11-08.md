@@ -117,10 +117,10 @@ Job/normal-handle-exit proof, NOT production worker authorization, SQL retiremen
 V2 current-owner succession or mixed native U2–U4 proof. Only Initial origin was
 executed natively here; Reentry creator handling has data tests/MSVC coverage.
 
-## Current full Windows gate: same accepted task, no resubmission
+## Full Windows gate: completed on the same accepted task
 
 The SAME d357 archive full component task616f248f-b38c-40c1-8bd7-95c57d7c614f/
-run20261108-215138-b498fbda is accepted; final result is pending at this checkpoint.
+run20261108-215138-b498fbda finished0; independent audit passed (details below).
 It does not run Main33/mixed updates and opens no GUI/network. Original observer
 session79185/log `.winbridge/closing-v2-204-2026-11-08/windows-full.log`.
 If interrupted, observe only:
