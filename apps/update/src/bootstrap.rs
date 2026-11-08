@@ -387,8 +387,8 @@ pub use bridge::{
 #[cfg(any(windows, test))]
 pub use bridge::{
     validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
-    validate_bridge_reentry_creation, validate_worker_bridge_reentry_authorization,
-    ForwardReentryUpdater, PreparedReentryFiles,
+    validate_bridge_reentry_creation, validate_bridge_reentry_ready,
+    validate_worker_bridge_reentry_authorization, ForwardReentryUpdater, PreparedReentryFiles,
 };
 
 #[cfg(test)]

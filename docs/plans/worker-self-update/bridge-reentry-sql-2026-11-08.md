@@ -168,3 +168,48 @@ this full-prefix test needs no invented supervisor row or changed old selection.
 Selected15 cleanup/reentry regression tests and MSVC Clippy passed; new genuine
 native SQL execution is pending the producer snapshot. Future=None/query2=null,
 public install remains off; no external blocker known.
+
+## Genuine native prefix and composed SQL gate PASSED
+
+SDK25 Main33 task998f9717/run20261108-113653-9c69116d succeeded. Independent
+audit: fullMain33=true,148 files twice/106 report negatives/15 original-session
+negatives/10 native-marker negatives, actual original Job retirement/queue/history
+and production refusal retained. Report SHA
+ e2a6bcca68021e2e518d70808e9c62d942567d756dbc8d1397fedc74e4e8a6d6.
+Actual closed parent5 launch27eabf5d-bbd4-4d66-9445-2f55c48d0efd,2,527,232bytes,
+SHA2de2de4f97130968efe9f5c1d4cdd70e4c5e156af9467eedb306d5cd8cf240b7.
+Its .sqlite/.json are under WinBridge/workflow-validation/20261108-113653-9c69116d/
+with stem main33-parent-prefix-27eabf5d-bbd4-4d66-9445-2f55c48d0efd.
+Producer source72d78c5 unchanged; SDK25 doc checkpoint9e7fa04 records both snapshots.
+The older running/pending entries above are historical and superseded here.
+
+Modern26 SQL component on clean source e5157570e9bea2522620a4ecbc73650c7821a0aa
+PASSED on Windows: taska890773a-0565-4d69-a31b-35e910c48d83,
+run20261108-154136-8761b964. Exact ignored selector ran1 test/0 failed/0 ignored,
+584 filtered. The actual complete SDK25 graph migrated25→26, real admission
+claimed7 from original5, original before-source abort SQL completed and exclusive
+writer/authority retired, then same-schema reentry claimed8. Original keeper
+selection and source bytes remained unchanged, original lease guarded each
+attempt. Peer/closing metadata was fixture data: no actual live worker authority,
+V2 CLI session or mixed workflow was proved.
+
+Archive winbridge-20261108T114650Z-e515757-a84b08ad.zip,
+SHA2e9c89a586c10fae7523ce128c2bc3131957d3ca8a117a41238b1a66c9ba8ce0.
+Native report SHA72e78bbdfa39864392cbb0f1f7dbe63d220337237ecbef411bcddf2d21ade8f9;
+SQL proof SHAba8722787592d12943ec0da96a11ab6c5e6c85fcbd829dd7720d504c0e7f6e8c;
+all3 report files verified twice and exact source/build/manifest/parent/task bound.
+Evidence/context/commands under
+`.winbridge/bridge-reentry-sql-204-2026-11-08/genuine-prefix-20261108-154136-8761b964/`.
+No shared/live DB opened: the reader verified a CLOSED export in memory and the
+native SQL test used only disposable consistent local copies. No runtime applied,
+network or GUI. Installed worker48/gen47d2d8e3 unchanged/healthy/idle0; leave
+ordinary worker/controller running. Windows48.87→48.72GB free.
+
+Timing: complete Cargo command148.071s, test body23.73s. First admission10.994s:
+input inspection1.262s, lock0.009s, locked inspection1.224s, parent preflight0.018s,
+backup+migration7.232s, claim1.215s. Same-schema second admission5.976s:
+input1.195s/locked1.173s, preflight0.025s, backup_and_migration stage2.373s
+(no backup/migration was created), claim1.169s. These stages are sequential in
+each attempt; the Cargo command includes build time. Original20s startup windows
+remain unchanged. Next: V2 Ready producer/typed phase execution, same abort
+receiver/latch and actual native entry. Future=None/query2=null/install off.

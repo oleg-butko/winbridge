@@ -452,8 +452,8 @@ mod creation_pins;
 mod reentry;
 pub use reentry::{
     validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
-    validate_bridge_reentry_creation, validate_worker_bridge_reentry_authorization,
-    ForwardReentryUpdater, PreparedReentryFiles,
+    validate_bridge_reentry_creation, validate_bridge_reentry_ready,
+    validate_worker_bridge_reentry_authorization, ForwardReentryUpdater, PreparedReentryFiles,
 };
 mod ready;
 pub use ready::validate_bridge_ready;

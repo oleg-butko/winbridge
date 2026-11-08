@@ -1,4 +1,8 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type UpdaterBridgeReentryReady = { bridgeReentryReadyVersion: number, creation: KeeperBridgeReentryCreationEvidence, original: UpdaterBridgeReady, };
+export type UpdaterBridgeReentryReadyRequest = { bridgeReentryReadyVersion: number, requestId: string, sessionId: string, launchId: string, creationSha256: string, tokenSha256: string, };
+export type UpdaterBridgeReentryReadyResponse = { bridgeReentryReadyVersion: number, requestId: string | null, result: UpdaterBridgeReentryReadyResult, };
+export type UpdaterBridgeReentryReadyResult = { "kind": "ready", evidence: UpdaterBridgeReentryReady, } | { "kind": "rejected", message: string, };
 export type UpdaterBridgeReentryAbortRequest = { bridgeReentryAbortVersion: number, creationSha256: string, original: UpdaterBridgeAbortRequest, };
 export type UpdaterBridgeReentryAbortResponse = { bridgeReentryAbortVersion: number, creationSha256: string, original: UpdaterBridgeAbortResponse, };
 export type WorkerBridgeReentryAuthorizationRequest = { workerBridgeReentryAuthorizationVersion: number, requestId: string, binding: SupervisorWorkerBinding, creation: KeeperBridgeReentryCreationEvidence, tokenSha256: string, };

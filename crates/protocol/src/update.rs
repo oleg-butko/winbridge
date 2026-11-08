@@ -1217,3 +1217,6 @@ pub use worker_bridge_reentry_authorization::*;
 
 mod updater_bridge_reentry_abort;
 pub use updater_bridge_reentry_abort::*;
+
+mod updater_bridge_reentry_ready;
+pub use updater_bridge_reentry_ready::*;

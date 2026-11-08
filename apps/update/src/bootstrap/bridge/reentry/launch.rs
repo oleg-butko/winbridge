@@ -18,6 +18,7 @@ pub struct ReentryLaunchAttempt {
     abort: crate::bootstrap::bridge::abort::AbortClient,
     deadline: Instant,
     reason: Option<String>,
+    ready: super::ready::ReadyClient,
 }
 pub struct ReentryAuthorizationView<'a> {
     input: &'a UpdaterBridgeReentryBootstrap,
@@ -120,6 +121,7 @@ impl PreparedReentryFiles {
                 endpoint,
                 process: None,
                 abort: crate::bootstrap::bridge::abort::AbortClient::default(),
+                ready: super::ready::ReadyClient::default(),
                 deadline,
                 reason: None,
             })),
@@ -280,7 +282,7 @@ impl ReentryLaunchAttempt {
     pub fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"sessionId":self.exchange.input.original.session_id,"launchId":self.exchange.input.original.launch_id,
             "startAttempted":self.exchange.attempted,"observed":self.exchange.status,"heldChild":self.process.as_ref().map(|p|p.identity()),
-            "reason":self.reason,"abortIssued":self.abort.issued(),"abortObservation":self.abort.observation(),"runtimeApplied":false,"updaterJournalRead":false})
+            "reason":self.reason,"readyObserved":self.ready.observed(),"abortIssued":self.abort.issued(),"abortObservation":self.abort.observation(),"runtimeApplied":false,"updaterJournalRead":false})
     }
 }
 
@@ -348,3 +350,5 @@ impl ReentryLaunchAttempt {
         result
     }
 }
+
+mod ready;

@@ -1,5 +1,27 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: V2 Ready data/client prepared; full local1295 passed.**
+Separate strict V2 frames bind full creator/current7→new8 and preserve historical5;
+no-SQL5→7 uses actual migration. SAME held child/closing/files/startup window,
+first valid Ready receipt kept before late physical checks; changed/old-root
+aliases refused. Five selected tests; TypeScript contracts regenerated.
+No V2 Ready producer, actual V2 CLI/Handoff/control/closing or mixed proof yet;
+query2=null/future=None/install off. Unix CLI fixtures serialize copy/fork/exec
+boundary after observed ETXTBSY;5 default CLI tests/full local passed without
+changing budgets. Final selected5 tests/Linux+MSVC Clippy passed; Windows component gate pending.
+[Exact scope and next retained-owner integration](plans/worker-self-update/bridge-reentry-ready-2026-11-08.md).
+
+**2026-11-08/.204: genuine25 prefix and composed SQL5→7→abort→8 PASSED.**
+SDK25 producer72d78c5 full Main33 task998f9717 passed/148 files twice/106 report
+negatives; original Jobs retired, queue/history preserved, production refused.
+Modern26 e515757 taska890773a passed actual full-prefix SQL migration/admission/
+cleanup/retirement/reentry;3 files twice. First admission10.994s, second5.976s,
+test23.73s. Peer/closing metadata remains synthetic; no live V2 authority or
+mixed-SDK workflow is claimed. Installed worker48/gen47d2d8e3 unchanged/healthy/
+idle0; no windows, leave ordinary worker/controller running. V2 Ready data/client
+is being developed in main; future=None/query2=null/install off.
+[Exact hashes, scope and next native integration](plans/worker-self-update/bridge-reentry-sql-2026-11-08.md).
+
 **2026-11-08/.204: genuine SDK25 capture running; composed SQL regression prepared.**
 SDK25 producer72d78c5 is isolated on feat/sdk25-parent-prefix-204; actual25/19
 constants unchanged. Full Main33 task998f9717/run20261108-113653-9c69116d is

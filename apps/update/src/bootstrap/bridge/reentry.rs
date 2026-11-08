@@ -206,3 +206,6 @@ mod exchange;
 mod launch;
 #[cfg(windows)]
 pub use self::launch::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLaunchFailure};
+
+mod ready;
+pub use self::ready::validate_bridge_reentry_ready;

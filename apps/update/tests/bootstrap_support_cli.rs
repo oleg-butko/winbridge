@@ -1,8 +1,17 @@
 //! Actual stateless CLI: no installed config, DB, build or bootstrap effects.
 use std::process::{Command, Stdio};
 
+// These tests fork/exec concurrently on Unix. Another query's child can inherit
+// a writable fixture-copy descriptor until exec closes it, yielding ETXTBSY for
+// the copying thread. Serialize copies AND all subprocess launches in this test
+// binary; this does not retry commands, change budgets or serialize the suite.
+#[cfg(unix)]
+static QUERY_EXECUTION: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
 #[test]
 fn bridge_internal_cli_refuses_untrusted_arguments_without_config_sql_or_token_disclosure() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let missing = dir.path().join("missing-config.json");
     let session = "00000000-0000-4000-8000-000000000001";
@@ -32,6 +41,8 @@ fn bridge_internal_cli_refuses_untrusted_arguments_without_config_sql_or_token_d
 
 #[test]
 fn actual_bootstrap_query_never_loads_config_or_creates_state() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     // Cargo can hard-link its top-level binary to deps. Trusted image pins
     // correctly refuse that layout; use an independent owned fixture copy.
@@ -85,6 +96,8 @@ fn actual_bootstrap_query_never_loads_config_or_creates_state() {
 
 #[test]
 fn extra_query_arguments_fail_before_config_or_any_file_effect() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let config = dir.path().join("missing-config.json");
     let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
@@ -104,6 +117,8 @@ fn extra_query_arguments_fail_before_config_or_any_file_effect() {
 
 #[test]
 fn actual_reentry_query_is_separate_image_bound_and_never_enables_unfinished_entry() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let images = tempfile::tempdir().unwrap();
     let executable = images.path().join("winbridge-update.exe");
@@ -141,6 +156,8 @@ fn actual_reentry_query_is_separate_image_bound_and_never_enables_unfinished_ent
 
 #[test]
 fn reentry_extra_query_arguments_fail_before_loading_config_or_touching_state() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
     let dir = tempfile::tempdir().unwrap();
     let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
         .current_dir(dir.path())

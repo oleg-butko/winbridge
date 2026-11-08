@@ -9,6 +9,10 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
     std::env::set_var("TS_RS_LARGE_INT", "number");
     let config = Config::from_env();
     let declarations = [
+        UpdaterBridgeReentryReady::decl(&config),
+        UpdaterBridgeReentryReadyRequest::decl(&config),
+        UpdaterBridgeReentryReadyResponse::decl(&config),
+        UpdaterBridgeReentryReadyResult::decl(&config),
         UpdaterBridgeReentryAbortRequest::decl(&config),
         UpdaterBridgeReentryAbortResponse::decl(&config),
         WorkerBridgeReentryAuthorizationRequest::decl(&config),
