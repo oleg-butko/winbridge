@@ -110,7 +110,7 @@ It consumes the same verified CLOSED source5 prefix and disposable consistent
 copies, validates exact original parent before migration/claim, forces three
 outcomes (migration6, claim7 known, claim7 lost return), observes each twice with
 no SQL writes/admission, and retains the original lease. Source bytes/parent must
-remain unchanged. Native execution is pending. This is SQL data/OS lease proof,
+remain unchanged. Native execution subsequently PASSED; see the evidence below. This is SQL data/OS lease proof,
 not live original worker authorization or completed no-row retirement.
 
 Next remains versioned actual no-admission closing/current-owner proof and
@@ -119,3 +119,40 @@ provider phases. Successful acquisition before later admission failure already
 has a genuine UpdateAuthority; uncertain acquisition uses the retained failure
 receipts. If admission may have committed, observe that actual admission first.
 No late fake root, foreign current-owner adoption or V1 wire reinterpretation.
+
+
+## Genuine Windows observation evidence
+
+Clean a745ba20b5a4510c20fbc0e61c13c36fa52532de archive
+winbridge-20261108T171514Z-a745ba2-665652f1.zip,
+SHA1fa91bd81ada07dface1f627674848ff5c0f10f1acecd5c6e26a47f574680435.
+Task4abe3477-bbc6-4fcd-8cd8-a205dcafbc96/run20261108-171634-b39f30ca:
+explicit ignored test PASSED1/0 failed/0 ignored/595 filtered; body44.50s.
+All three actual own outcomes6/7/7 observed twice without SQL writes/admissions
+or releasing the original lock. Complete genuine SDK25 history/selected parent5
+and source bytes remain unchanged. Three report files verified twice independently.
+Report SHA cf24ab638b228c2ccfc28edab6e84e49708796a26744ad2667efb3de45c0e091;
+proof SHA f3cb6d91c31787d33a3eeb8b7095e93b26b4da3d0c80fda51287609a7e077c08.
+
+Evidence under `.winbridge/migration-no-admission-204-2026-11-08/`, original
+accepted context `genuine-prefix-20261108-171634-b39f30ca/run-info.json`.
+Disposable consistent local copies only; actual live original-worker authority,
+no-row retirement and mixed-SDK workflow remain unproved. Installed source48/
+generation47d2d8e3 unchanged. No test GUI/network, leave ordinary worker/controller.
+
+The SAME a745 archive full Windows component task9429a9d5-b4cc-4c5b-9fdc-53f573a62535/
+run20261108-172041-437222f8 was accepted separately. Observe its existing context
+`.winbridge/updater-dev/20261108-172041-437222f8/accepted-run-info.json`; never
+resubmit/reuse its slot merely because a session or log view was interrupted.
+Full Windows component618 passed: updater567/29 ignored, worker control34/7
+ignored, original abort8, startup4, CLI5. Independent audit verified21 files twice,
+required all four original-opening regressions and refused16 changed selections.
+Report SHA39c3378b94d4e45f6d00e93a65e8f0511d5f817d5ffb2eff7eeb79697624b3c1.
+Build46.608s/warm1.482s; updater449.379s; worker control197.394s; abort4.319s;
+startup18.912s; test-link1.192s; CLI15.896s; desktop19.927s/warm2.017s. Explicit
+full mode includes desktop for recovery/compatibility checks; ordinary updater-dev
+still excludes it. No test windows/network/runtime installation. This task does
+not run mixed U2–U4 and predates the next V2 owner/Ready source integration.
+
+The retained native V2 SQL owner/Ready producer is being connected separately:
+[scope and remaining entry/closing work](bridge-reentry-owner-2026-11-08.md).

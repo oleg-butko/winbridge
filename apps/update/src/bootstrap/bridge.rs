@@ -496,7 +496,8 @@ pub use self::launch::{OriginalBridgeAbortCleanupView, OriginalBridgeClosingWitn
 #[cfg(windows)]
 pub use reentry::{
     attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
-    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+    OriginalReentryAdmission, OriginalWorkerReentryAuthorizationAttempt,
+    ReentryAuthorizationFailure,
 };
 
 #[cfg(windows)]

@@ -1,5 +1,27 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: a745 native618 + genuine no-admission observation PASSED; V2 owner/Ready source implemented.**
+Task9429a9d5/run20261108-172041-437222f8: full Windows618,21 files twice/16
+negative selections, all four opening regressions required. Separate genuine
+SDK25 task4abe3477/run20261108-171634-b39f30ca: own6/7/7 observations1 passed,
+44.50s, immutable parent5/source, no admission/writes/unlock/native retirement.
+Installed source48/generation47d2d8e3 unchanged, connected idle0/errors null;
+no test GUI/network, leave ordinary worker/controller running.
+
+New OriginalReentryAdmission transfers SAME actual V2 creator/nonce/early abort
+receiver, prepares endpoints before SQL, retains opening/owner/attempt/new COMMIT,
+refuses reissue and produces strict V2 Ready only from SAME live journal/authority.
+Late read-only observation retains original resources without renewing startup.
+Private V2 phase slot is only reserved, no Handoff/control/effect permission yet.
+Two new data projection tests cover exact full admission and both owner formulas;
+full local1303/18 ignored/138 groups/contracts/UI and workspace Linux/MSVC
+all-target Clippy passed. No actual V2 CLI/actor execution
+or completed no-row closing/retirement/mixed native U2–U4 is claimed. Future=None/
+query2=null/install off. Next: versioned actual no-admission closing/current-owner
+proof and exclusive retirement, V2 entry/Handoff/control/all provider phases.
+[Native evidence/recovery requirements](plans/worker-self-update/bridge-migration-without-admission-2026-11-08.md),
+[V2 owner implementation/continuation](plans/worker-self-update/bridge-reentry-owner-2026-11-08.md).
+
 **2026-11-08/.204: original opening writer/receipts retained; no-row native closing still open.**
 Writer now enters failure container BEFORE backup/DDL/COMMIT; actual generated
 migration/claim receipts are captured before writes and survive late errors.

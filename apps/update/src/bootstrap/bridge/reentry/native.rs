@@ -2,7 +2,9 @@
 use super::super::creation_pins::CreationPins;
 use super::*;
 use winbridge_transport::supervisor as ipc;
+mod admission;
 mod authorization;
+pub use self::admission::OriginalReentryAdmission;
 pub use self::authorization::{
     OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
 };

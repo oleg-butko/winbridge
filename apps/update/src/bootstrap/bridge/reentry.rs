@@ -189,7 +189,8 @@ mod native;
 #[cfg(windows)]
 pub use native::{
     attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
-    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+    OriginalReentryAdmission, OriginalWorkerReentryAuthorizationAttempt,
+    ReentryAuthorizationFailure,
 };
 #[cfg(test)]
 mod tests;

@@ -142,6 +142,46 @@ impl OriginalWorkerReentryAuthorizationAttempt {
     pub(crate) fn runtime_directory(&self) -> &Path {
         self.original.pins.runtime()
     }
+    pub(super) fn require_observation_scope(&self) -> Result<()> {
+        self.original
+            .require_abort_peer(self.original.envelope.original.worker.process.process_id)
+    }
+    pub(super) fn require_prepared(&self) -> Result<()> {
+        self.original.require_current()?;
+        need(
+            self.preparation_error.is_none()
+                && self.abort_listener.is_some()
+                && !self.abort.pending(),
+            "Original V2 preparation failed or aborted; no replacement listeners",
+        )
+    }
+    pub(super) fn remaining_startup(&self) -> Result<std::time::Duration> {
+        self.original
+            .pins
+            .remaining(&self.original.envelope.original)
+    }
+    pub(super) fn abort_listener(&mut self) -> Result<&mut ipc::Listener> {
+        self.abort_listener
+            .as_mut()
+            .ok_or("Original V2 abort receiver missing".into())
+    }
+    pub(super) async fn handle_abort_stream(
+        &mut self,
+        stream: ipc::Stream,
+        pid: u32,
+    ) -> Result<()> {
+        let q = receive(&self.original, stream, pid)
+            .await
+            .ok_or("Original V2 abort refused")?;
+        // Retain the latch BEFORE the ACK, including delivery failure/cancellation.
+        let result = self.abort.receive(&q.request.original)?;
+        self.confirmed_current = false;
+        self.reason = Some("Original V2 abort pending; physical resources retained".into());
+        reply(q, result).await
+    }
+    pub(super) fn require_worker_peer(&self, pid: u32) -> Result<()> {
+        self.original.require_abort_peer(pid)
+    }
     pub fn bootstrap(&self) -> &UpdaterBridgeReentryBootstrap {
         &self.original.envelope
     }
@@ -250,13 +290,7 @@ impl OriginalWorkerReentryAuthorizationAttempt {
         .await
         .map_err(|_| "V2 abort accept timeout; retain SAME listener")?
         .map_err(|e| e.to_string())?;
-        let q = receive(&self.original, stream, pid)
-            .await
-            .ok_or("Original V2 abort refused")?;
-        let result = self.abort.receive(&q.request.original)?;
-        self.confirmed_current = false;
-        self.reason = Some("Original V2 abort pending; physical resources retained".into());
-        reply(q, result).await
+        self.handle_abort_stream(stream, pid).await
     }
     pub fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"requestId":self.request.request_id,"attempted":self.attempted,"confirmedCurrent":self.confirmed_current,

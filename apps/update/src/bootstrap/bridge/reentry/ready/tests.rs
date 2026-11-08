@@ -216,3 +216,107 @@ fn reentry_ready_client_keeps_first_valid_commit_for_late_checks_and_changed_rep
         .is_err());
     assert_eq!(client.first.as_deref(), Some(&r));
 }
+
+fn admitted_fixture() -> (
+    UpdaterBridgeReentryBootstrap,
+    KeeperBridgeReentryCreationEvidence,
+    UpdaterBridgeReentryReady,
+    crate::journal::MigrationOwnership,
+    crate::journal::BridgeAdmission,
+) {
+    let (e, c, r) = fixture();
+    let b = &e.original;
+    let migration = crate::journal::MigrationOwnership {
+        from_schema: 26,
+        to_schema: 26,
+        previous_owner_epoch: 7,
+        owner_epoch: 8,
+        backup_path: None,
+    };
+    let record = crate::journal::BridgeAdmission {
+        schema_version: 1,
+        spec: crate::journal::BridgeAdmissionSpec {
+            session_id: b.session_id.clone(),
+            launch_id: b.launch_id.clone(),
+            envelope_sha256: c.creation.envelope_sha256.clone(),
+            request: b.request.clone(),
+            worker: b.worker.clone(),
+            keeper: b.keeper.clone(),
+            prepared_at_ms: b.prepared_at_ms,
+            startup_deadline_at_ms: b.startup_deadline_at_ms,
+        },
+        update: UpdateRecord {
+            update_id: r.original.update_id.clone(),
+            request: b.request.clone(),
+            revision: 0,
+            phase: UpdatePhase::Requested,
+            reason: None,
+            accepted_at_ms: b.prepared_at_ms,
+            updated_at_ms: b.prepared_at_ms,
+        },
+        updater: c.creation.process.clone(),
+        owner_id: r.original.owner_id.clone(),
+        owner_epoch: 8,
+        admitted_at_ms: r.original.admitted_at_ms,
+    };
+    (e, c, r, migration, record)
+}
+#[test]
+fn reentry_ready_projection_binds_complete_original_admission_and_actual_migration() {
+    let (e, c, r, m, a) = admitted_fixture();
+    let at = e.original.prepared_at_ms + 2;
+    assert_eq!(from_admission(&e, &c, &m, &a, at).unwrap(), r);
+    for fault in 0..20 {
+        let mut a = a.clone();
+        let mut m = m.clone();
+        match fault {
+            0 => a.spec.session_id = uuid::Uuid::new_v4().to_string(),
+            1 => a.spec.launch_id = e.previous.launch_id.clone(),
+            2 => a.spec.envelope_sha256 = "e".repeat(64),
+            3 => a.spec.prepared_at_ms += 1,
+            4 => a.spec.startup_deadline_at_ms += 1,
+            5 => a.spec.worker.process.birth = "999".into(),
+            6 => a.spec.keeper.launch_id = uuid::Uuid::new_v4().to_string(),
+            7 => a.updater.birth = "999".into(),
+            8 => a.update.request.idempotency_key = uuid::Uuid::new_v4().to_string(),
+            9 => a.update.revision = 1,
+            10 => a.update.phase = UpdatePhase::FailedBeforeCutover,
+            11 => a.update.reason = Some("late failure".into()),
+            12 => a.update.accepted_at_ms = e.original.prepared_at_ms - 1,
+            13 => a.update.updated_at_ms += 1,
+            14 => m.previous_owner_epoch = 5,
+            15 => m.owner_epoch = 9,
+            16 => m.from_schema = 25,
+            17 => m.to_schema = 25,
+            18 => a.schema_version = 2,
+            _ => a.owner_epoch = 7,
+        }
+        assert!(from_admission(&e, &c, &m, &a, at).is_err(), "fault {fault}");
+    }
+    assert!(from_admission(&e, &c, &m, &a, e.original.startup_deadline_at_ms).is_err());
+}
+
+#[test]
+fn reentry_ready_projection_uses_real_migration_after_a_no_sql_predecessor() {
+    let (mut e, mut c, mut r, mut m, mut a) = admitted_fixture();
+    let mut previous = *c.reentry.current_owner.sql_closing.take().unwrap();
+    previous.subject = KeeperBridgeClosingSubject::NoSqlAttempt {
+        worker_confirmation_sha256: "a".repeat(64),
+    };
+    e.previous_report_sha256 = keeper_bridge_closing_report_sha256(&previous).unwrap();
+    c.reentry.previous_report_sha256 = e.previous_report_sha256.clone();
+    c.reentry.current_owner.owner_id = e.original.keeper_owner_id.clone();
+    c.reentry.current_owner.owner_epoch = 5;
+    c.reentry.current_owner.journal_schema = 25;
+    m.from_schema = 25;
+    m.previous_owner_epoch = 5;
+    m.owner_epoch = 7;
+    a.owner_epoch = 7;
+    r.creation = c.clone();
+    r.original.from_schema = 25;
+    r.original.owner_epoch = 7;
+    let at = e.original.prepared_at_ms + 2;
+    assert_eq!(from_admission(&e, &c, &m, &a, at).unwrap(), r);
+    m.previous_owner_epoch = 7;
+    assert!(from_admission(&e, &c, &m, &a, at).is_err());
+}

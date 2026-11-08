@@ -382,7 +382,8 @@ impl BootstrapDiagnostics {
 #[cfg(windows)]
 pub use bridge::{
     attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
-    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+    OriginalReentryAdmission, OriginalWorkerReentryAuthorizationAttempt,
+    ReentryAuthorizationFailure,
 };
 #[cfg(any(windows, test))]
 pub use bridge::{

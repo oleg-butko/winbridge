@@ -75,6 +75,67 @@ pub fn validate_bridge_reentry_ready(
         "V2 Ready changed original creator/request/current owner/migration or startup window",
     )
 }
+/// Projection only. The native producer first checks its SAME non-serializable
+/// COMMIT, live authority and journal. A DTO caller cannot mint those resources.
+#[cfg(any(windows, test))]
+pub(super) fn from_admission(
+    e: &UpdaterBridgeReentryBootstrap,
+    creation: &KeeperBridgeReentryCreationEvidence,
+    migration: &crate::journal::MigrationOwnership,
+    admission: &crate::journal::BridgeAdmission,
+    at: u64,
+) -> Result<UpdaterBridgeReentryReady> {
+    let b = &e.original;
+    let current = &creation.reentry.current_owner;
+    let expected = crate::journal::BridgeAdmissionSpec {
+        session_id: b.session_id.clone(),
+        launch_id: b.launch_id.clone(),
+        envelope_sha256: creation.creation.envelope_sha256.clone(),
+        request: b.request.clone(),
+        worker: b.worker.clone(),
+        keeper: b.keeper.clone(),
+        prepared_at_ms: b.prepared_at_ms,
+        startup_deadline_at_ms: b.startup_deadline_at_ms,
+    };
+    need(
+        admission.schema_version == 1
+            && admission.spec == expected
+            && admission.updater == creation.creation.process
+            && admission.update.request == b.request
+            && admission.update.phase == UpdatePhase::Requested
+            && admission.update.revision == 0
+            && admission.update.reason.is_none()
+            && admission.update.updated_at_ms == admission.update.accepted_at_ms
+            && admission.update.accepted_at_ms >= b.prepared_at_ms
+            && admission.update.accepted_at_ms <= admission.admitted_at_ms
+            && migration.previous_owner_epoch == current.owner_epoch
+            && migration.owner_epoch == admission.owner_epoch
+            && migration.from_schema == current.journal_schema
+            && migration.to_schema == b.updater_journal_schema,
+        "V2 Ready projection changed SAME admission/creator/request or actual migration",
+    )?;
+    let ready = UpdaterBridgeReentryReady {
+        bridge_reentry_ready_version: UPDATER_BRIDGE_REENTRY_READY_CONTRACT,
+        creation: creation.clone(),
+        original: UpdaterBridgeReady {
+            bridge_ready_version: UPDATER_BRIDGE_READY_CONTRACT,
+            creation: creation.creation.clone(),
+            worker: b.worker.clone(),
+            request: b.request.clone(),
+            original_owner_id: b.keeper_owner_id.clone(),
+            original_owner_epoch: b.keeper_owner_epoch,
+            from_schema: migration.from_schema,
+            to_schema: migration.to_schema,
+            owner_id: admission.owner_id.clone(),
+            owner_epoch: admission.owner_epoch,
+            update_id: admission.update.update_id.clone(),
+            admitted_at_ms: admission.admitted_at_ms,
+        },
+    };
+    validate_bridge_reentry_ready(e, creation, &ready, at)?;
+    Ok(ready)
+}
+
 pub(super) fn accept_ready(
     e: &UpdaterBridgeReentryBootstrap,
     creation: &KeeperBridgeReentryCreationEvidence,
