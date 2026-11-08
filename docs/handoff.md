@@ -12,6 +12,8 @@ genuine SDK25 parent5 history BEFORE Main33 cleanup's owner6, prove composed
 SQL5→7→8, then connect typed execution/phase operations. Future=None/query2=null/
 install off. Previous e6ce82e full Windows PASSED599/21 files twice/16 negatives,
 954.471s; installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+Code f934182 pushed. Full SAME archive running as7b0a9658-b15f-4cc1-8807-18af9be9237c,
+run20261108-110401-daed0697; observe SAME accepted context, no replay.
 [Exact scope, fixture hook and continuation](plans/worker-self-update/bridge-reentry-sql-2026-11-08.md).
 
 **2026-11-08/.204: V2 native client/worker authorization/startup abort passed local checks.**

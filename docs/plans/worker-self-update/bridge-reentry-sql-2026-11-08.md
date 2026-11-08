@@ -96,3 +96,42 @@ live original-peer authority. Then connect typed V1/V2 execution origin, the SAM
 V2 abort receiver/latch/nonce, actual current-owner SQL entry, V2 Ready/Handoff/
 control/SQL abort/closing and all provider phases. Native SDK25→26/U2–U4 remains
 required. No external blocker is known.
+
+## Frozen source and live Windows run
+
+Code f934182ab21785fbe9484255eb58938bd23e4c9d is committed/pushed in main.
+Clean archive `WinBridge/updater-dev/bridge-reentry-sql-204-2026-11-08-sources/winbridge-20261108T110104Z-f934182-82e221eb.zip`,
+SHA256357088f2cf97b439a2594de0d36cbfac20e2198bf11ddc266cbb7f93c3a0adcc.
+Full local1290/18 ignored/138 groups: build26.081s, tests294.882s,
+contracts1.232s, TypeScript6.637s, UI1.872s. All9 new tests are independently
+required by name. Final Linux/MSVC workspace all-target Clippy and formatting/
+scaffold passed. Before Windows: Debian17.61GB, Windows56.50GB free; unchanged
+installed source48/gen47d2d8e3 connected/idle0/errors=null.
+
+Full Windows SAME archive is running as7b0a9658-b15f-4cc1-8807-18af9be9237c,
+run20261108-110401-daed0697. Observe SAME
+`.winbridge/updater-dev/20261108-110401-daed0697/accepted-run-info.json`;
+no resubmit after an observer timeout. Stage `windows-full.log` and retained
+`audit-windows-full.py --meta ... --archive ... --output ...` require all9 new
+SQL/claim tests by name plus earlier creator/closing/nonce tests, exact full
+selectors and all8 own-worker abort tests. Component gate is not yet certified
+as passed. This remains distinct from positive full-prefix/native V2 proof.
+
+The genuine SDK25 worktree `.winbridge/sdk25-closing-204` is clean at54ef5da
+(code63d927e), branch feat/bridge-closing-sdk25-204, compiled schema25 remains
+actual. No changes there yet. Its existing full Main33 worker19/updater25 path
+can produce the new fixture. The exact early-capture hook is confirmed in
+`apps/worker/tests/update_shutdown/activation_keeper.rs`: `first` already proves
+actual writer retirement/authority release/live original keeper/Job; the
+selection has been read/validated; immediately after `drop(sql)` comes the
+diagnostic `UpdateJournal::open` + `acquire_owner` that advances2→3 or5→6.
+Add the snapshot BEFORE that open. Use a short exclusive copy lease on the SAME
+owner.lock file WITHOUT acquiring a new database owner/epoch, then consistent
+read-only SQLite export into a new `root.join(parent-prefix-<launch>)` directory.
+Verify complete graph/schema25/exact source+snapshot owner and hashes; release
+the copy lease before the unchanged diagnostic next-owner acquisition. Preserve
+source DB/config/runtime; do not claim sidecar bytes unchanged without measuring
+SQLite's reader behavior. Extend required Main33 public evidence/reader for this
+new source. Root main's updater schema26 cannot substitute for this genuine25
+producer. Run only explicit full mode with stable actual network slots; inspect
+fixture window/network behavior before announcing/submitting the run.
