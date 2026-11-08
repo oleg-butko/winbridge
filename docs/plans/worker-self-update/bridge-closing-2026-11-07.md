@@ -142,3 +142,19 @@ After known terminal success, run the retained schema-aware independent reader
 `--meta` that accepted context, `--archive` the frozen SDK25 archive and `--output`
 a new SDK25 audit JSON. Then implement the exact reentry design linked above.
 No next-owner/V2 production launch or genuine mixed workflow is implemented yet.
+
+
+## SDK25 compatibility gate closed
+
+Frozen63d927e task6a79f0f3-00a9-41ea-ade3-9c1e46274634 is terminal succeeded0:
+475 updater/22 ignored,34 control/7 ignored,6 own-worker abort,4 startup,2 CLI
+(**521 tests**). Independent21 files twice/16 selection refusals;9 closing units
+verified by name, schema25 retained. Report SHA256
+1c4c7639147b8e190fee618bfda9617924fa0b50193a24ca54a638e0f87909c7.
+Total654.623s (10m54.6s). Installed source48/gen47d2d8e3 freshly unchanged,
+connected/idle0/errors=null after completion; no windows, ordinary worker and
+controller remain running. Earlier running statements are historical. Source
+and native contexts above are retained; never resubmit these terminal tasks.
+
+The next reentry implementation is separate from this closed compatibility gate.
+In particular SDK25 closing support is not a V2 reentry client or mixed proof.

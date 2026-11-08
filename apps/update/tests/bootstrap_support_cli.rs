@@ -101,3 +101,60 @@ fn extra_query_arguments_fail_before_config_or_any_file_effect() {
     assert!(!error.contains("missing-config"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn actual_reentry_query_is_separate_image_bound_and_never_enables_unfinished_entry() {
+    let dir = tempfile::tempdir().unwrap();
+    let images = tempfile::tempdir().unwrap();
+    let executable = images.path().join("winbridge-update.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_winbridge-update"), &executable).unwrap();
+    let child = Command::new(&executable)
+        .current_dir(dir.path())
+        .arg("--bridge-reentry-support")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert!(out.stderr.is_empty());
+    let report: winbridge_protocol::update::UpdaterBridgeReentrySupport =
+        serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(report.process.process_id, pid);
+    assert_eq!(report.reentry_contract, None);
+    assert_eq!(report.query_contract, 2);
+    assert_eq!(
+        report.updater_journal_schema,
+        winbridge_update::journal::UPDATE_SCHEMA_VERSION
+    );
+    let image = winbridge_update::artifact::inspect_image(&executable).unwrap();
+    let inspected =
+        winbridge_update::bootstrap_support::inspect_reentry(&image, &report.descriptor)
+            .unwrap()
+            .expect("Real V2 query marker must survive compilation");
+    assert_eq!(inspected.descriptor, report.descriptor);
+    assert_eq!(inspected.reentry_contract, None);
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(images.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn reentry_extra_query_arguments_fail_before_loading_config_or_touching_state() {
+    let dir = tempfile::tempdir().unwrap();
+    let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+        .current_dir(dir.path())
+        .args([
+            "--bridge-reentry-support",
+            "--config",
+            "missing-config.json",
+        ])
+        .output()
+        .unwrap();
+    assert!(!out.status.success());
+    assert!(out.stdout.is_empty());
+    let error = String::from_utf8(out.stderr).unwrap();
+    assert!(error.contains("Unsupported reentry query arguments"));
+    assert!(!error.contains("missing-config"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}

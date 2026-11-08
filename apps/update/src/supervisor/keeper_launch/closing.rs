@@ -21,7 +21,13 @@ pub(in crate::supervisor) fn rejected(
 #[cfg(any(windows, test))]
 #[derive(Clone)]
 pub(super) struct ClosingMemory {
-    observation: KeeperBridgeClosingObservation,
+    pub(super) observation: KeeperBridgeClosingObservation,
+}
+#[cfg(any(windows, test))]
+impl ClosingMemory {
+    pub(super) fn observation(&self) -> &KeeperBridgeClosingObservation {
+        &self.observation
+    }
 }
 #[cfg(any(windows, test))]
 fn validate_query(q: &KeeperBridgeClosingRequest) -> Result<()> {
@@ -184,7 +190,7 @@ impl Machine {
     }
     /// Only Actor's original Child::try_wait result is supplied in production.
     /// Failed/nonzero exit stays unknown; an Exited DTO or PID lookup cannot call this.
-    fn observe_closing_exit(&mut self, code: Option<i32>) {
+    pub(super) fn observe_closing_exit(&mut self, code: Option<i32>) {
         let Some(memory) = self.closing.as_mut() else {
             return;
         };

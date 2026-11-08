@@ -47,6 +47,18 @@ export type KeeperBridgeClosingCommand = { "kind": "report", report: KeeperBridg
 export type KeeperBridgeClosingResponse = { keeperBridgeClosingVersion: number, requestId: string | null, result: KeeperBridgeClosingResult, };
 export type KeeperBridgeClosingObservation = { report: KeeperBridgeClosingReport, reportSha256: string, normalExitObserved: boolean, reason: string | null, };
 export type KeeperBridgeClosingResult = { "kind": "status", observation: KeeperBridgeClosingObservation | null, } | { "kind": "rejected", message: string, };
+export type KeeperBridgeReentryTicket = { launch: KeeperBridgeLaunchTicket, previous: KeeperBridgeClosingBinding, previousReportSha256: string, };
+export type KeeperBridgeCurrentOwner = { ownerId: string, ownerEpoch: number, journalSchema: number,
+/**
+ * Last actual SQL-owner closing. A later no-SQL child cannot replace it.
+ */
+sqlClosing: KeeperBridgeClosingReport | null, };
+export type KeeperBridgeReentryStatus = { launch: KeeperLaunchStatus, previous: KeeperBridgeClosingBinding, previousReportSha256: string, currentOwner: KeeperBridgeCurrentOwner, };
+export type KeeperBridgeReentryRequest = { keeperBridgeReentryVersion: number, requestId: string, binding: KeeperBinding, command: KeeperBridgeReentryCommand, };
+export type KeeperBridgeReentryCommand = { "action": "start", ticket: KeeperBridgeReentryTicket, } | { "action": "observe", launchId: string, ticketSha256: string, };
+export type KeeperBridgeReentryResponse = { keeperBridgeReentryVersion: number, requestId: string | null, result: KeeperBridgeReentryResult, };
+export type KeeperBridgeReentryResult = { "kind": "status", status: KeeperBridgeReentryStatus, } | { "kind": "rejected", message: string, };
+export type UpdaterBridgeReentrySupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess, buildFlavor: UpdaterBuildFlavor, updaterJournalSchema: number, reentryContract: number | null, };
 export type KeeperBridgeLaunchTicket = { sessionId: string, launchId: string, image: KeeperLaunchFile, config: KeeperLaunchFile, envelope: KeeperLaunchFile, stdoutIdentity: string, stderrIdentity: string, token: string, excludedJob: string, predecessor: SupervisorProcess | null, preparedAtMs: number, startupDeadlineAtMs: number, };
 export type KeeperBridgeLaunchRequest = { keeperBridgeLaunchVersion: number, requestId: string, binding: KeeperBinding, command: KeeperBridgeLaunchCommand, };
 export type KeeperBridgeLaunchCommand = { "action": "probe", } | { "action": "start", ticket: KeeperBridgeLaunchTicket, } | { "action": "observe", launchId: string, ticketSha256: string, } | { "action": "confirm_ready", launchId: string, ticketSha256: string, process: SupervisorProcess, };

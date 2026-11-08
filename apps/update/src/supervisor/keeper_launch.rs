@@ -3,6 +3,7 @@ use super::*;
 pub(super) mod bridge;
 pub(super) mod closing;
 pub(crate) mod creation;
+pub(super) mod reentry;
 #[cfg(any(windows, test))]
 pub(crate) use bridge::{ticket_sha as bridge_ticket_sha, validate as validate_bridge_ticket};
 fn uuid(s: &str) -> bool {
@@ -111,6 +112,7 @@ struct CreationFailure {
 enum LaunchProtocol {
     Legacy(u16),
     Bridge(u16),
+    Reentry(u16),
 }
 #[cfg(any(windows, test))]
 #[derive(Default)]
@@ -119,6 +121,7 @@ struct Machine {
     slot_contract: Option<LaunchProtocol>,
     successor_confirmed: bool,
     closing: Option<closing::ClosingMemory>,
+    reentry: reentry::Ledger,
 }
 #[cfg(any(windows, test))]
 impl Machine {
@@ -255,6 +258,7 @@ pub(super) struct Actor {
     child: Option<InfrastructureChild>,
     excluded_job: Option<String>,
     bridge_ticket: Option<Box<KeeperBridgeLaunchTicket>>,
+    retired_children: Vec<InfrastructureChild>,
 }
 #[cfg(windows)]
 impl Actor {
@@ -278,6 +282,7 @@ impl Actor {
             child: Some(child),
             excluded_job: Some(t.excluded_job.clone()),
             bridge_ticket: None,
+            retired_children: Vec::new(),
         })
     }
     pub(super) fn successor_confirmed(&self) -> bool {

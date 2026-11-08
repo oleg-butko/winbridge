@@ -1,5 +1,27 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: keeper reentry V2 model/dispatch verified locally.**
+Separate Start/Observe binds exact closed attempt; retired correlations/child
+handles retained, stale Ready reset before create, no-SQL preserves last SQL owner.
+Seven new pure tests;5 actual CLI tests; local1265/18 ignored/138 groups/schema26/
+contracts/UI and Linux+MSVC Clippy passed. No actual new V2 coordinator/SQL claim.
+New marker-bound query2 returns reentry=null; V1 unchanged, future=None/install off.
+SDK25 source63d927e Windows521/21 files twice/16 negatives closed. Worker48 remains.
+Next: original creator/worker V2 authorization, same-slot transfer, fresh SQL fence
+then versioned Ready/Handoff/abort/closing and genuine mixed gate.
+[Implementation and remaining work](plans/worker-self-update/bridge-reentry-2026-11-07.md).
+
+**2026-11-07/.204: SDK25 closing gate closed; V2 keeper transition in progress.**
+SDK25 source63d927e: Windows521 tests/21 files twice/16 selection negatives;
+local1202/schema25/contracts/UI/Linux+MSVC Clippy passed. Worker48/gen47d2d8e3
+freshly unchanged/connected/idle0/errors=null; no windows.
+Main now develops separate reentry V2 Start/Observe and retained closing lineage;
+7 synthetic keeper/discovery tests passed, new CLI/MSVC checks running.
+Actual fresh V2 entry/SQL/Ready/Handoff/abort/closing and mixed proof remain open.
+Query2 advertises reentry=null; future=None/install off.
+[Closed SDK25 gate](plans/worker-self-update/bridge-closing-2026-11-07.md) and
+[next binding/SQL fence](plans/worker-self-update/bridge-reentry-2026-11-07.md).
+
 **2026-11-07/.204: closing прошёл полный Windows gate; SDK25 gate running.**
 Code8d566c2: full Windows574 tests (527 updater/34 control/6 own-abort/4 startup/
 3 CLI),21 files twice/16 selector refusals;709.681s. Все10 SQL cleanup/retirement

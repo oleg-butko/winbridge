@@ -131,3 +131,6 @@ pub fn inspect(
 
 #[cfg(test)]
 mod tests;
+
+mod reentry;
+pub use reentry::{current_reentry, inspect_reentry};

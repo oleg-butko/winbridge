@@ -1,6 +1,6 @@
 # Next original launch after known abort closure
 
-2026-11-07/.204. Design for the next implementation step; **not implemented**.
+2026-11-07/.204. Implementation in progress; **complete reentry is not implemented**.
 Prerequisite: [direct keeper closing](bridge-closing-2026-11-07.md).
 
 ## Keep historical parent and current owner separate
@@ -59,6 +59,17 @@ the caller retains the same attempt and issues only its matching observation.
 
 ## Fresh SQL fence
 
+The old-worker driver also needs an explicit ownership transfer. Its
+`OriginalUpdaterSession` owns `RegistrationLease`; recapturing a second session
+while retaining the closed attempt correctly fails the occupied launch slot.
+After known original closing and revalidation of the restored original Active
+guard, consume the old driver and move its SAME registration/config/Active pins
+into the new original request context. Keep the retired attempt and correlation
+as history. Do not drop/reacquire the registration or briefly expose an empty
+slot while creating the new context. The new authorization uses a new private
+correlation, but does not reconstruct original custody from saved metadata or
+read future SQLite. This transfer is not implemented by the keeper ledger alone.
+
 The new fresh child must obtain the original keeper's actual attestation for
 this exact new ticket and live lineage, plus original worker authorization.
 Under its one OS lease, validate the immutable historical selected parent AND
@@ -87,3 +98,28 @@ admission. The existing synthetic no-SQL closing gate cannot substitute for it.
 This is still only part of the updater: production provider, all action families
 and phase custody, commit/release and U2–U4 remain required. Keep future capability
 None and public install off until their respective complete gates pass.
+
+
+## Keeper transition implemented in progress
+
+The separate `keeperBridgeReentryVersion=2` Start/Observe namespace has a new
+canonical ticket hash domain. Its ticket binds the exact previous closing
+correlation and report hash. The keeper derives current owner metadata from its
+retained original report and child handle, never from a caller's owner override
+or updater SQL. It keeps retired correlations and child handles, resets old Ready
+before reserve/create and retains uncertain creation as the same slot. No-SQL
+retains the last SQL-owner receipt. V1 namespaces and their budget rules remain.
+
+A separate marker-bound `--bridge-reentry-support` query2 leaves frozen bootstrap
+query1 unchanged. It currently reports `reentryContract:null`: fresh V2 entry,
+authorization, SQL fence, Ready/Handoff/abort/closing are not yet connected. The
+new keeper checks actual image support and refuses unsupported/downgrade images
+before coordinator creation. Public install and future capability stay off.
+
+Seven pure keeper/discovery tests passed: owner lineage, preserved no-SQL history,
+retired replay, unknown creation, old Ready reset, changed closure, expired next
+window, strict DTOs and marker absence. The epoch7→8 result in those tests is
+synthetic metadata, **not** a real SQL owner acquisition or native V2 launch.
+Actual CLI query tests passed (5 CLI tests total). Linux/MSVC workspace all-target Clippy and full local1265/18 ignored/138 groups/schema26/contracts/TypeScript/UI passed. New Windows execution is pending. Evidence:
+`.winbridge/bridge-reentry-204-2026-11-07/`. The previously closed main8d566c2 and
+SDK25 code63d927e gates do not certify this new source.
