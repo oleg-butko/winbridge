@@ -229,6 +229,9 @@ impl FreshBridgeAdmission {
             ,"action":self.action.as_ref().map(|a|a.diagnostics())
             ,"readyBindAttempted":self.ready_bind_attempted,"readyEndpointBound":self.ready_listener.is_some()
         });
+        if let Some(failure) = &self.open_failure {
+            value["originalOpening"] = failure.diagnostics();
+        }
         if let Some(attempt) = &self.admission_attempt {
             value["admissionAttempt"] = attempt.diagnostics();
         }

@@ -57,3 +57,65 @@ latch/nonce, actual current-owner SQL entry, Ready producer, typed Handoff/contr
 abort/closing and all effectful provider families with actual cleanup. Current
 forward action enum implements RuntimeBaseline only. Run genuine mixed native
 U2–U4 before discovery/install enablement; no guard or startup-budget relaxation.
+
+## Original writer and in-memory operation receipts implemented
+
+2026-11-08/.204. Partial recovery foundation; native retirement/closing is NOT
+implemented or advertised. The generic opener now places the actual SQLite
+writer into the original failure container immediately after opening it, BEFORE
+backup/DDL/COMMIT/WAL preparation. An error inside those operations keeps that
+SAME connection alongside the original DB pin and OS lease. The ordinary open
+wrapper keeps its previous success/error lifetime; native admission uses the
+retained form. Legacy old-owner string parsing remains compatible; the existing
+native owner_stamp fence still checks canonical identities where it did before.
+
+Migration and claim capture before/expected owner+schema/installation/history
+summary including their generated UUID BEFORE the first owner write. Successful
+COMMIT acknowledgment is remembered before later fallible checkpoints. Unknown
+claim return preserves the expected value. A second use of the same recorded
+writer/claim is refused. No database or wire schema changed.
+
+MigratingOwnerFailure::observe_without_admission reads through THIS retained
+writer, verifies the same physical DB/lock, refuses an open transaction and active
+root/supervisor, validates complete coherent history and matches the outcome to
+its original memory. Unacknowledged writes can match only exact before/expected;
+acknowledged writes cannot regress. First resolved observation stays immutable.
+Foreign owner/revision/scope or changed later observations are refused. It never
+reopens SQL, issues another migration/claim, commits/rolls back an outstanding
+transaction or releases a lease. Returned JSON and diagnostics explicitly grant
+NO native authority or retirement; a future retirement must additionally bind
+actual native session/immutable parent/full before-effect snapshot and no own
+admission, then actual peer cleanup/report/ACK/normal exit. Do not treat this
+metadata matcher as that missing permission. Before-writer failures still lack
+a writer to observe and remain retained/refused; no fallback reopen is added.
+
+Native owner diagnostics include originalOpening only when an open_failure
+exists. No new timer/idle polling was introduced. Existing V1 report meanings,
+NoSqlAttempt guard and discovery disabled state are unchanged.
+
+Four added SQL regressions cover migration write AND deferred COMMIT rollback,
+unknown own claim return after real COMMIT, known migration/claim plus late scope
+failure, read-only repeat observation, refused replay after removing the fault,
+open transaction, foreign same-epoch owner and rollback after acknowledged or
+already observed ownership. Selected16 passed/1 explicit SDK25 executable probe
+ignored. Full local1301/18 ignored/138 groups/schema26/contracts/TypeScript/UI
+passed (build26.541s/tests299.849s/contracts1.072s/typecheck6.495s/UI1.780s).
+The additional deferred-migration-COMMIT case subsequently passed in the same16
+selected tests. Final workspace all-target Linux/MSVC Clippy passed.
+
+A second explicit genuine SDK25 prefix Windows test is prepared next to the
+existing5→7→abort→8 test. Exact selector suffix:
+genuine_prefix_tests::genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_without_admission_or_unlock.
+It consumes the same verified CLOSED source5 prefix and disposable consistent
+copies, validates exact original parent before migration/claim, forces three
+outcomes (migration6, claim7 known, claim7 lost return), observes each twice with
+no SQL writes/admission, and retains the original lease. Source bytes/parent must
+remain unchanged. Native execution is pending. This is SQL data/OS lease proof,
+not live original worker authorization or completed no-row retirement.
+
+Next remains versioned actual no-admission closing/current-owner proof and
+exclusive writer retirement, then retained V2 owner actor/Ready producer and all
+provider phases. Successful acquisition before later admission failure already
+has a genuine UpdateAuthority; uncertain acquisition uses the retained failure
+receipts. If admission may have committed, observe that actual admission first.
+No late fake root, foreign current-owner adoption or V1 wire reinterpretation.

@@ -243,3 +243,116 @@ fn genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewr
         .unwrap();
     output.sync_all().unwrap();
 }
+
+#[test]
+#[ignore = "Explicit verified SDK25 prefix, actual retained SQL operation only; no native peer authority"]
+fn genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_without_admission_or_unlock(
+) {
+    let input = std::env::var_os("WINBRIDGE_BRIDGE_PARENT_PREFIX_INPUT")
+        .expect("Explicit closed SDK25 prefix input required");
+    let input: Input =
+        serde_json::from_slice(&crate::read(Path::new(&input), 65536).unwrap()).unwrap();
+    let database = input.directory.join("updates.sqlite");
+    let bytes = crate::read(&database, 64 * 1024 * 1024).unwrap();
+    assert_eq!(crate::sha256(&bytes), input.database_sha256);
+    let source = connection(&database, true).unwrap();
+    let before = info(&source).unwrap();
+    assert_eq!((before.schema_version, before.owner_epoch), (25, 5));
+    let parent = keeper::read(&source, &input.launch_id).unwrap().unwrap();
+    let historical = crate::journal::BridgeParentExpectation {
+        owner_id: parent.selected.owner_id.clone().unwrap(),
+        owner_epoch: 5,
+    };
+    let mut checks = Vec::new();
+    for stage in ["after_migration", "owner_claimed", "lost_claim_return"] {
+        let spec = specification(&parent);
+        let copy = tempfile::tempdir().unwrap();
+        source
+            .execute(
+                "VACUUM INTO ?1",
+                [copy.path().join("updates.sqlite").to_str().unwrap()],
+            )
+            .unwrap();
+        let mut failed = UpdateJournal::open_existing_for_admission_using(
+            copy.path(),
+            &spec.request.expected,
+            25,
+            |here, c| {
+                if here == "before_migration" {
+                    crate::journal::bridge_preflight::require_parent_before_migration(
+                        copy.path(),
+                        &spec,
+                        &historical,
+                        25,
+                    )?;
+                } else if let Some(c) = c {
+                    crate::journal::bridge_preflight::validate_parent_role(c, &spec, &historical)?;
+                }
+                if here == stage {
+                    Err(storage(
+                        "Original component scope expired; retain same operation",
+                    ))
+                } else {
+                    Ok(())
+                }
+            },
+            || {
+                if stage == "lost_claim_return" {
+                    Err(storage("Actual own claim COMMIT return lost"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .unwrap();
+        let count = failed.fixture_journal().connection.total_changes();
+        let observation = failed.observe_without_admission().unwrap();
+        assert_eq!(
+            observation["snapshot"]["info"]["ownerEpoch"],
+            if stage == "after_migration" { 6 } else { 7 }
+        );
+        assert_eq!(observation["snapshot"]["info"]["schemaVersion"], 26);
+        assert_eq!(observation["retirementAuthorized"], false);
+        assert_eq!(failed.observe_without_admission().unwrap(), observation);
+        let journal = failed.fixture_journal();
+        assert_eq!(journal.connection.total_changes(), count);
+        assert_eq!(
+            keeper::read(&journal.connection, &input.launch_id)
+                .unwrap()
+                .as_ref(),
+            Some(&parent)
+        );
+        assert_eq!(
+            journal
+                .connection
+                .query_row("SELECT count(*) FROM bridge_admissions", [], |r| r
+                    .get::<_, i64>(0))
+                .unwrap(),
+            0
+        );
+        assert_eq!(
+            owner_lock(copy.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        checks.push(serde_json::json!({"stage":stage,"observation":observation,"progress":failed.diagnostics(),"historicalParentUnchanged":true,"admissions":0,"readOnlyObservation":true}));
+        drop(failed);
+        drop(owner_lock(copy.path()).unwrap());
+    }
+    assert_eq!(info(&source).unwrap(), before);
+    drop(source);
+    assert_eq!(fs::read(&database).unwrap(), bytes);
+    let proof = serde_json::json!({"schemaVersion":1,"kind":"genuine_sdk25_no_admission_opening_observation","passed":true,
+        "build":crate::build_identity(),"databaseSha256":input.database_sha256,"historicalLaunchId":input.launch_id,
+        "checks":checks,"sourceBytesUnchanged":true,"actualLiveWorkerAuthorized":false,"mixedSdkWorkflowProved":false,
+        "retirementAuthorized":false,"runtimeApplied":false,"networkStarted":false,"windowsOpened":false});
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(input.proof)
+        .unwrap();
+    output
+        .write_all(&serde_json::to_vec_pretty(&proof).unwrap())
+        .unwrap();
+    output.sync_all().unwrap();
+}

@@ -572,3 +572,226 @@ fn admission_claim_refusal_or_lost_return_retains_same_writer_and_lease_at_exact
         assert_eq!(record(&c, &saved.update_id).unwrap(), saved);
     }
 }
+
+#[test]
+fn original_opening_failure_keeps_writer_and_expected_migration_after_sql_rollback() {
+    for commit_failure in [false, true] {
+        let (root, expected, saved) = setup(25);
+        let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+        if commit_failure {
+            c.execute_batch("CREATE TABLE migration_commit_fault(id TEXT REFERENCES updates(id) DEFERRABLE INITIALLY DEFERRED); CREATE TRIGGER refuse_migration AFTER UPDATE ON installation BEGIN INSERT INTO migration_commit_fault VALUES('absent'); END;").unwrap();
+        } else {
+            c.execute_batch("CREATE TRIGGER refuse_migration BEFORE UPDATE ON installation BEGIN SELECT RAISE(ABORT,'injected migration failure'); END;").unwrap();
+        }
+        drop(c);
+        let mut failure = UpdateJournal::open_existing_for_admission(root.path(), &expected, 25)
+            .err()
+            .unwrap();
+        assert!(failure.journal.is_some() && failure.lease_retained());
+        let migration = failure.progress.migration.as_ref().unwrap();
+        assert!(!migration.acknowledged);
+        assert_eq!(
+            migration.expected.info.owner_epoch,
+            migration.before.info.owner_epoch + 1
+        );
+        let writer = failure.journal.as_ref().unwrap();
+        let changes = writer.connection.total_changes();
+        let before = info(&writer.connection).unwrap();
+        assert_eq!(before.schema_version, 25);
+        for _ in 0..2 {
+            assert_eq!(
+                failure.observe_without_admission().unwrap()["outcome"],
+                "migration_not_committed"
+            );
+        }
+        failure
+            .journal
+            .as_mut()
+            .unwrap()
+            .connection
+            .execute_batch("DROP TRIGGER refuse_migration;")
+            .unwrap();
+        // Removing the cause is not permission to replay migration.
+        assert_eq!(
+            failure.observe_without_admission().unwrap()["outcome"],
+            "migration_not_committed"
+        );
+        assert_eq!(
+            failure.journal.as_ref().unwrap().connection.total_changes(),
+            changes
+        );
+        assert_eq!(
+            record(
+                &failure.journal.as_ref().unwrap().connection,
+                &saved.update_id
+            )
+            .unwrap(),
+            saved
+        );
+        assert_eq!(UpdateJournal::inspect(root.path()).unwrap(), before);
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        let mut backup = None;
+        assert!(UpdateJournal::open_under_lock_retained(
+            root.path(),
+            &expected.scope_sha256,
+            failure.lock.as_ref(),
+            &mut backup,
+            Some(&expected.installation_id),
+            &mut failure.journal,
+            &mut failure.progress
+        )
+        .is_err());
+        assert!(backup.is_none());
+    }
+}
+
+#[test]
+fn original_opening_observes_known_migration_and_lost_claim_return_without_new_owner_or_unlock() {
+    for stage in ["after_migration", "owner_claimed", "lost_claim_return"] {
+        let (root, expected, _) = setup(25);
+        let mut failure = UpdateJournal::open_existing_for_admission_using(
+            root.path(),
+            &expected,
+            25,
+            |here, _| {
+                if here == stage {
+                    Err(storage("original scope expired after durable operation"))
+                } else {
+                    Ok(())
+                }
+            },
+            || {
+                if stage == "lost_claim_return" {
+                    Err(storage("real claim COMMIT returned no acknowledgment"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(failure.journal.is_some());
+        assert!(failure.progress.migration.as_ref().unwrap().acknowledged);
+        let claim = failure.progress.claim.as_ref();
+        assert_eq!(claim.is_some(), stage != "after_migration");
+        if let Some(c) = claim {
+            assert_eq!(c.acknowledged, stage == "owner_claimed");
+        }
+        let expected_outcome = if claim.is_some() {
+            "claim_observed"
+        } else {
+            "migration_observed"
+        };
+        let original = failure.journal.as_ref().unwrap().connection.total_changes();
+        let a = failure.observe_without_admission().unwrap();
+        assert_eq!(a["outcome"], expected_outcome);
+        assert_eq!(a["retirementAuthorized"], false);
+        assert_eq!(failure.observe_without_admission().unwrap(), a);
+        assert_eq!(
+            failure.journal.as_ref().unwrap().connection.total_changes(),
+            original
+        );
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        assert!(failure.journal.as_ref().unwrap().connection.is_autocommit());
+    }
+}
+
+#[test]
+fn original_opening_commit_failure_and_foreign_owner_never_become_a_recovery_permission() {
+    let (root, expected, _) = setup(26);
+    let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+    c.execute_batch("CREATE TABLE deferred_claim_fault(id TEXT REFERENCES updates(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER deferred_claim_fault AFTER UPDATE ON installation BEGIN INSERT INTO deferred_claim_fault VALUES('absent');END;").unwrap();
+    drop(c);
+    let mut failure = UpdateJournal::open_existing_for_admission(root.path(), &expected, 26)
+        .err()
+        .unwrap();
+    assert!(failure.progress.claim.is_some());
+    assert!(!failure.progress.claim.as_ref().unwrap().acknowledged);
+    let first = failure.observe_without_admission().unwrap();
+    assert_eq!(first["outcome"], "claim_not_committed");
+    let j = failure.journal.as_mut().unwrap();
+    j.connection
+        .execute_batch("DROP TRIGGER deferred_claim_fault; BEGIN IMMEDIATE;")
+        .unwrap();
+    assert!(failure.observe_without_admission().is_err());
+    assert!(!failure.journal.as_ref().unwrap().connection.is_autocommit());
+    failure
+        .journal
+        .as_mut()
+        .unwrap()
+        .connection
+        .execute_batch("ROLLBACK;")
+        .unwrap();
+    assert_eq!(failure.observe_without_admission().unwrap(), first);
+    failure
+        .journal
+        .as_mut()
+        .unwrap()
+        .connection
+        .execute(
+            "UPDATE installation SET owner=?1",
+            [Uuid::new_v4().to_string()],
+        )
+        .unwrap();
+    assert!(failure.observe_without_admission().is_err());
+    assert_eq!(
+        owner_lock(root.path()).err().unwrap().code,
+        JournalErrorCode::OwnerBusy
+    );
+}
+
+#[test]
+fn original_opening_observation_cannot_undo_acknowledged_or_already_observed_ownership() {
+    for lost in [false, true] {
+        let (root, expected, _) = setup(26);
+        let mut failure = UpdateJournal::open_existing_for_admission_using(
+            root.path(),
+            &expected,
+            26,
+            |stage, _| {
+                if stage == "owner_claimed" {
+                    Err(storage("caller lost result"))
+                } else {
+                    Ok(())
+                }
+            },
+            || {
+                if lost {
+                    Err(storage("lost COMMIT return"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .unwrap();
+        if lost {
+            assert_eq!(
+                failure.observe_without_admission().unwrap()["outcome"],
+                "claim_observed"
+            );
+        }
+        let before = failure.progress.claim.as_ref().unwrap().before.clone();
+        failure
+            .journal
+            .as_mut()
+            .unwrap()
+            .connection
+            .execute(
+                "UPDATE installation SET epoch=?1,owner=?2",
+                params![before.info.owner_epoch as i64, before.owner_id],
+            )
+            .unwrap();
+        assert!(failure.observe_without_admission().is_err());
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+    }
+}

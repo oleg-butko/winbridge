@@ -1,5 +1,17 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: original opening writer/receipts retained; no-row native closing still open.**
+Writer now enters failure container BEFORE backup/DDL/COMMIT; actual generated
+migration/claim receipts are captured before writes and survive late errors.
+Readonly SAME-connection observation resolves exact before/expected state without
+reissue/unlock; foreign/changed/open-transaction cases refuse. Diagnostics are
+DATA ONLY, not native/retirement permission. Four new SQL tests; selected16/1
+ignored, full local1301/18 ignored/138 groups/contracts/UI and workspace Linux/
+MSVC Clippy passed. New genuine SDK25 prefix three-case Windows test prepared,
+native execution pending. Future=None/query2=null/install off. Next: real
+versioned no-admission closing/retirement, V2 owner/Ready/all provider phases.
+[Implementation, evidence scope and continuation](plans/worker-self-update/bridge-migration-without-admission-2026-11-08.md).
+
 **2026-11-08/.204: pinned-input aeea7ba actual CLI regression PASSED; next no-admission recovery.**
 Task8755bbcc/run20261108-162454-a7a86746: actual CLI/direct original-child report/
 lost ACK/normal exit/input pin release,5 files twice/28 negatives. No native SQL

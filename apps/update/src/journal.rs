@@ -498,6 +498,31 @@ impl UpdateJournal {
         migration_backup: &mut Option<PathBuf>,
         expected_installation: Option<&str>,
     ) -> Result<Self> {
+        let mut retained = None;
+        let mut progress = migrating_owner::Progress::default();
+        Self::open_under_lock_retained(
+            directory,
+            scope_sha256,
+            original_lock,
+            migration_backup,
+            expected_installation,
+            &mut retained,
+            &mut progress,
+        )?;
+        Ok(retained.expect("Successful opening retains its writer"))
+    }
+    fn open_under_lock_retained(
+        directory: &Path,
+        scope_sha256: &str,
+        original_lock: Option<&File>,
+        migration_backup: &mut Option<PathBuf>,
+        expected_installation: Option<&str>,
+        retained: &mut Option<Self>,
+        progress: &mut migrating_owner::Progress,
+    ) -> Result<()> {
+        if retained.is_some() {
+            return Err(storage("Original opening writer already exists; no reopen"));
+        }
         if !valid_hash(scope_sha256, &[64]) {
             return Err(fail(
                 JournalErrorCode::InvalidRequest,
@@ -546,11 +571,17 @@ impl UpdateJournal {
             } else {
                 None
             };
-        let mut connection = connection(&path, false)?;
+        *retained = Some(Self {
+            connection: connection(&path, false)?,
+            directory: directory.clone(),
+            database_pin: None,
+        });
+        let connection = &mut retained.as_mut().unwrap().connection;
         if (1..UPDATE_SCHEMA_VERSION).contains(&initial_schema)
-            && schema(&connection)? == initial_schema
+            && schema(connection)? == initial_schema
         {
-            let before = info(&connection)?;
+            let before = info(connection)?;
+            progress.initial(migrating_owner::Snapshot::with_info(connection, &before)?)?;
             if before.scope_sha256 != scope_sha256
                 || expected_installation.is_some_and(|id| id != before.installation_id)
             {
@@ -653,6 +684,17 @@ impl UpdateJournal {
                 .filter(|n| *n <= MAX_UPDATE_COUNTER)
                 .ok_or_else(|| fail(JournalErrorCode::Corrupt, "Migration epoch exhausted"))?;
             let owner = Uuid::new_v4().to_string();
+            let before = migrating_owner::Snapshot::with_info(&tx, &previous)?;
+            progress.initial(before.clone())?;
+            if progress.migration.is_some() {
+                return Err(storage("Original migration already issued"));
+            }
+            progress.migration = Some(migrating_owner::Write::prepare(
+                before,
+                UPDATE_SCHEMA_VERSION,
+                epoch,
+                &owner,
+            ));
             one(tx
                 .execute(
                     "UPDATE installation SET epoch=?1,owner=?2 WHERE singleton=1",
@@ -741,21 +783,29 @@ impl UpdateJournal {
                 ));
             }
         }
-        if info(&tx)?.scope_sha256 != scope_sha256 {
+        let final_info = info(&tx)?;
+        let final_snapshot = migrating_owner::Snapshot::with_info(&tx, &final_info)?;
+        if let Some(write) = &progress.migration {
+            if write.expected != final_snapshot {
+                return Err(storage("Original migration owner/history readback changed"));
+            }
+        } else {
+            progress.initial(final_snapshot)?;
+        }
+        if final_info.scope_sha256 != scope_sha256 {
             return Err(fail(
                 JournalErrorCode::ScopeMismatch,
                 "Journal belongs to different installation paths; preserve it",
             ));
         }
         tx.commit().map_err(storage)?;
+        if let Some(write) = &mut progress.migration {
+            write.acknowledged = true;
+        }
         connection
             .execute_batch("PRAGMA journal_mode=WAL;")
             .map_err(storage)?;
-        Ok(Self {
-            connection,
-            directory,
-            database_pin: None,
-        })
+        Ok(())
     }
 
     /// No create/migration/epoch changes; useful while another updater owns the installation.
@@ -918,6 +968,45 @@ impl UpdateJournal {
         expected_installation: Option<&str>,
         preflight: impl FnOnce(&Connection, &UpdateJournalInfo) -> Result<()>,
     ) -> Result<(String, String, u64, String)> {
+        self.claim_owner_under_lock_recorded(
+            lock,
+            expected_scope,
+            expected_installation,
+            preflight,
+            &mut None,
+        )
+    }
+    fn claim_owner_under_lock_recorded(
+        &mut self,
+        lock: &File,
+        expected_scope: Option<&str>,
+        expected_installation: Option<&str>,
+        preflight: impl FnOnce(&Connection, &UpdateJournalInfo) -> Result<()>,
+        receipt: &mut Option<migrating_owner::Write>,
+    ) -> Result<(String, String, u64, String)> {
+        self.claim_owner_under_lock_recorded_using(
+            lock,
+            expected_scope,
+            expected_installation,
+            preflight,
+            receipt,
+            || Ok(()),
+        )
+    }
+    fn claim_owner_under_lock_recorded_using(
+        &mut self,
+        lock: &File,
+        expected_scope: Option<&str>,
+        expected_installation: Option<&str>,
+        preflight: impl FnOnce(&Connection, &UpdateJournalInfo) -> Result<()>,
+        receipt: &mut Option<migrating_owner::Write>,
+        acknowledge: impl FnOnce() -> Result<()>,
+    ) -> Result<(String, String, u64, String)> {
+        if receipt.is_some() {
+            return Err(storage(
+                "Original owner claim already issued; observe without reissue",
+            ));
+        }
         migrating_owner::require_lock(&self.directory, lock)?;
         migrating_owner::require_database(&self.directory, self.database_pin.as_ref())?;
         let tx = self
@@ -965,6 +1054,12 @@ impl UpdateJournal {
             .filter(|n| *n <= MAX_UPDATE_COUNTER)
             .ok_or_else(|| fail(JournalErrorCode::Corrupt, "Owner epoch exhausted"))?;
         let owner_id = Uuid::new_v4().to_string();
+        *receipt = Some(migrating_owner::Write::prepare(
+            migrating_owner::Snapshot::with_info(&tx, &info)?,
+            UPDATE_SCHEMA_VERSION,
+            epoch,
+            &owner_id,
+        ));
         one(tx
             .execute(
                 "UPDATE installation SET epoch=?1,owner=?2 WHERE singleton=1",
@@ -994,6 +1089,8 @@ impl UpdateJournal {
         migrating_owner::require_lock(&self.directory, lock)?;
         migrating_owner::require_database(&self.directory, self.database_pin.as_ref())?;
         tx.commit().map_err(storage)?;
+        acknowledge()?;
+        receipt.as_mut().unwrap().acknowledged = true;
         Ok((info.installation_id, info.scope_sha256, epoch, owner_id))
     }
 

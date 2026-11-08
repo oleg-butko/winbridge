@@ -1,6 +1,8 @@
 //! Fresh updater keeps one actual OS lease through migration and ownership.
 //! An uncertain failure retains that same lease; it is never a retry token.
 use super::*;
+mod progress;
+pub(super) use progress::{Progress, Snapshot, Write};
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -21,6 +23,7 @@ pub struct MigratingOwnerFailure {
     database: Option<File>,
     lock: Option<File>,
     backup: Option<PathBuf>,
+    progress: Progress,
 }
 impl fmt::Debug for MigratingOwnerFailure {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -44,6 +47,7 @@ impl MigratingOwnerFailure {
             database: None,
             journal: None,
             backup: None,
+            progress: Progress::default(),
         })
     }
     pub fn error(&self) -> &JournalError {
@@ -117,7 +121,7 @@ fn inspect_expected(
     pin: &File,
     expected: &UpdateInstallationPin,
     from: u32,
-) -> Result<UpdateJournalInfo> {
+) -> Result<Snapshot> {
     check_files(directory)?;
     if winbridge_platform::file_identity(pin).map_err(storage)?
         != winbridge_platform::file_identity(
@@ -153,8 +157,9 @@ fn inspect_expected(
             "An earlier root/supervisor must be reconciled before new admission",
         ));
     }
+    let snapshot = Snapshot::with_info(&tx, &value)?;
     tx.commit().map_err(storage)?;
-    Ok(value)
+    Ok(snapshot)
 }
 
 pub(super) fn owner_stamp(c: &Connection) -> Result<(String, u64)> {
@@ -223,7 +228,23 @@ impl UpdateJournal {
         directory: &Path,
         expected: &UpdateInstallationPin,
         from_schema: u32,
+        checkpoint: impl FnMut(&'static str, Option<&Connection>) -> Result<()>,
+    ) -> std::result::Result<(Self, UpdateAuthority, MigrationOwnership), Box<MigratingOwnerFailure>>
+    {
+        Self::open_existing_for_admission_using(
+            directory,
+            expected,
+            from_schema,
+            checkpoint,
+            || Ok(()),
+        )
+    }
+    pub(super) fn open_existing_for_admission_using(
+        directory: &Path,
+        expected: &UpdateInstallationPin,
+        from_schema: u32,
         mut checkpoint: impl FnMut(&'static str, Option<&Connection>) -> Result<()>,
+        acknowledge_claim: impl FnOnce() -> Result<()>,
     ) -> std::result::Result<(Self, UpdateAuthority, MigrationOwnership), Box<MigratingOwnerFailure>>
     {
         let opened_at = std::time::Instant::now();
@@ -233,6 +254,7 @@ impl UpdateJournal {
             database: None,
             journal: None,
             backup: None,
+            progress: Progress::default(),
         });
         let result = (|| -> Result<(UpdateAuthority, MigrationOwnership)> {
             if !(1..=UPDATE_SCHEMA_VERSION).contains(&from_schema)
@@ -264,18 +286,21 @@ impl UpdateJournal {
                     from_schema,
                 )
             })?;
+            retained.progress.initial(before.clone())?;
             timed("before_migration", || checkpoint("before_migration", None))?;
             require_lock(&directory, retained.lock.as_ref().unwrap())?;
             require_database(&directory, retained.database.as_ref())?;
-            retained.journal = Some(timed("backup_and_migration", || {
-                Self::open_under_lock(
+            timed("backup_and_migration", || {
+                Self::open_under_lock_retained(
                     &directory,
                     &expected.scope_sha256,
                     retained.lock.as_ref(),
                     &mut retained.backup,
                     Some(&expected.installation_id),
+                    &mut retained.journal,
+                    &mut retained.progress,
                 )
-            })?);
+            })?;
             // Capture the migration's actual result before a later checkpoint
             // can fail or observe changed state. Never adopt its replacement.
             let expected_owner = owner_stamp(&retained.journal.as_ref().unwrap().connection)?;
@@ -283,7 +308,7 @@ impl UpdateJournal {
             let journal = retained.journal.as_mut().unwrap();
             journal.database_pin = retained.database.take();
             let (installation_id, scope_sha256, epoch, owner_id) = timed("claim_owner", || {
-                journal.claim_owner_under_lock_checked(
+                journal.claim_owner_under_lock_recorded_using(
                 retained.lock.as_ref().unwrap(),
                 Some(&expected.scope_sha256),
                 Some(&expected.installation_id),
@@ -296,13 +321,15 @@ impl UpdateJournal {
                     }
                     timed("before_owner_claim", || checkpoint("before_owner_claim", Some(c)))
                 },
+                &mut retained.progress.claim,
+                acknowledge_claim,
             )
             })?;
             timed("owner_claimed", || checkpoint("owner_claimed", None))?;
             let observation = MigrationOwnership {
                 from_schema,
                 to_schema: UPDATE_SCHEMA_VERSION,
-                previous_owner_epoch: before.owner_epoch,
+                previous_owner_epoch: before.info.owner_epoch,
                 owner_epoch: epoch,
                 backup_path: retained.backup.clone(),
             };
