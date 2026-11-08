@@ -123,3 +123,22 @@ synthetic metadata, **not** a real SQL owner acquisition or native V2 launch.
 Actual CLI query tests passed (5 CLI tests total). Linux/MSVC workspace all-target Clippy and full local1265/18 ignored/138 groups/schema26/contracts/TypeScript/UI passed. New Windows execution is pending. Evidence:
 `.winbridge/bridge-reentry-204-2026-11-07/`. The previously closed main8d566c2 and
 SDK25 code63d927e gates do not certify this new source.
+
+
+## Frozen5833ad8 Windows contexts
+
+Code5833ad810165a3a17de3aa984f89347bd055450c; all local checks above passed.
+SDK25 closing history54ef5da was merged with main preserving its schema26/V2
+superset; only SDK25 evidence documentation was copied, no SDK25 schema downgrade.
+Clean source archive:
+`WinBridge/updater-dev/bridge-reentry-204-2026-11-07-sources/winbridge-20261108T033101Z-5833ad8-6d9a6a50.zip`,
+SHA25684c9e496b9cd8a27b3e39b4842e79a552cd7621812f97ecc54fdb96d27873b06.
+
+The V1 actual-CLI closing regression is accepted as task
+f34bec44-2d08-4aa9-8f78-0bc4a459300d/run20261108-033154-8510e158. It is running;
+observe SAME `.winbridge/update-preparation/bridge-closing-20261108-033154-8510e158/run-info.json`,
+not a fresh submission. It proves only the existing original no-SQL closing
+prefix, not actual V2 creation/SQL. After known owned cleanup, run explicit full
+Windows on the same archive for the new actual query2 CLI and backend tests.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors=null before this run;
+16.84GiB Debian/54.48GiB Windows free, no windows or network listeners.
