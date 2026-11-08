@@ -1,5 +1,24 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: 123d full-history SQL proofs PASSED; full Windows gate currently RUNNING.**
+Main123d4a2 retains successful/failed original opening receipts and complete
+pre-effect SQL state, with no extra strong owner. Full local1306/18 ignored/
+138 groups/contracts/UI and workspace Linux/MSVC Clippy passed. Genuine SDK25
+seven-case test task6e341999/run20261108-204335-d7899f97 passed99.47s, and separate
+5→7→abort→8 taskb4024e54/run20261108-205007-af80144d passed27.58s. Each verified
+three files twice, source/parent immutable; actual COMMIT loss vs rollback and
+duplicate were distinguished, reissue refused. No native peer/closing claim.
+
+Full Windows task8040a52f-c470-4a35-95d6-e4e47c7b93d4/run20261108-205135-a91569ee
+is accepted and authoritatively observed RUNNING on SAME clean123d archive;
+observe existing accepted-run-info, never resubmit. Exact command/auditor/context
+in the linked guide. Source48/gen47d2d8e3 unchanged; no GUI/network, leave worker/
+controller running. Future=None/query2=null/install off. After full gate/health,
+implement actual bounded V2 no-admission report/worker cleanup/direct keeper ACK/
+exclusive writer+pin+lease retirement and normal child exit, covering first V1
+child too; then V2 entry/all providers/mixed native U2–U4. No external blocker.
+[Exact evidence, live run and continuation](plans/worker-self-update/bridge-opening-history-2026-11-08.md).
+
 **2026-11-08/.204: complete original opening history retained on success/failure; no native retirement yet.**
 Successful claim now keeps original receipts in SAME journal with a weak actual
 lease identity (no extra strong owner). Locked pre-effect rows/DDL/sequence hashes
