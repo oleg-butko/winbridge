@@ -38,3 +38,14 @@ sources were independently byte-compared with main:6 files identical. This
 checks the shared wire/client implementation; it does not replace a native mixed
 workflow. The initial MSVC invocation used an invalid feature name and failed
 before compilation; the corrected invocation passed without source changes.
+
+
+## Frozen Windows task accepted
+
+Source63d927e, archive SHA256
+e88cf6e4be6b291a06451cac9018c1d1cc6393018e511912dc1e7900c21dfd83.
+Task6a79f0f3-00a9-41ea-ade3-9c1e46274634/run20261108-030317-b6522e12
+is running; observe SAME context `.winbridge/updater-dev/20261108-030317-b6522e12/accepted-run-info.json`
+in this worktree. No compatibility success claimed yet. Main full on8d566c2
+is already terminal PASSED574 tests/21 files twice/16 selection refusals;
+its actual-CLI closing proof remains a separate synthetic no-SQL component gate.
