@@ -1,5 +1,7 @@
 //! Move the SAME registration into a new request; no release/reacquire gap.
 use super::*;
+mod authorization;
+use self::authorization::ReentryAuthorizationListener;
 
 struct ClosedOriginal {
     attempt: Box<BridgeLaunchAttempt>,
@@ -12,12 +14,17 @@ struct ClosedOriginal {
 pub struct WorkerReentrySession {
     session_id: String,
     launch_id: String,
-    previous: ClosedOriginal,
     preparation_attempted: bool,
     files: Option<Box<PreparedReentryFiles>>,
+    attempt: Option<Box<ReentryLaunchAttempt>>,
+    bind_failure: Option<Box<ReentryLaunchFailure>>,
+    authorization_bind_attempted: bool,
+    authorization: Option<ReentryAuthorizationListener>,
+    previous: ClosedOriginal,
     // Last: original launch guard must outlive every previous/new file/process.
     context: OriginalUpdaterSession,
 }
+
 impl WorkerUpdateBridge {
     /// Trusted Rust driver only. No wire/CLI/serde path can manufacture this
     /// session. Every failure returns the SAME original driver and registration.
@@ -105,6 +112,10 @@ impl WorkerUpdateBridge {
             previous,
             preparation_attempted: false,
             files: None,
+            attempt: None,
+            bind_failure: None,
+            authorization_bind_attempted: false,
+            authorization: None,
             context,
         }))
     }
@@ -144,6 +155,21 @@ impl WorkerReentrySession {
     }
     pub fn bind_input(&mut self) -> Result<()> {
         self.require_current()?;
+        if self.files.is_none() {
+            return Err("Original V2 files missing".into());
+        }
+        if self.authorization.is_none() {
+            if self.authorization_bind_attempted {
+                return Err(
+                    "V2 listener binding already attempted; retain SAME preparation".into(),
+                );
+            }
+            self.authorization_bind_attempted = true;
+            self.authorization = Some(ReentryAuthorizationListener::bind(
+                &self.context.registration.guard.0.directory,
+                &self.session_id,
+            )?);
+        }
         let witness = self.previous.attempt.original_closing_witness()?;
         let predecessor = witness.input().predecessor.clone();
         let at = crate::store::now_ms();
@@ -163,6 +189,9 @@ impl WorkerReentrySession {
         }
         let witness = self.previous.attempt.original_closing_witness()?;
         witness.require_current()?;
+        if let Some(attempt) = &self.attempt {
+            attempt.require_original(&witness)?;
+        }
         if witness.input().request != self.previous.request
             || self.previous.correlation == self.context.private_correlation
             || !self
@@ -183,6 +212,66 @@ impl WorkerReentrySession {
             "previousRequestKey":self.previous.request.idempotency_key,"requestKey":self.context.request.idempotency_key,
             "previousAttempt":self.previous.attempt.diagnostics(),"previousAuthorization":self.previous.authorization.as_ref().map(|a|a.diagnostics()),
             "previousWorkerConfirmation":self.previous.abort_worker.diagnostics(),"registrationHeld":true,"updaterJournalRead":false,
-            "newStartAttempted":false,"runtimeApplied":false})
+            "attempt":self.attempt.as_ref().map(|a|a.diagnostics()),"bindFailure":self.bind_failure.as_ref().map(|a|&a.reason),
+            "authorization":self.authorization.as_ref().map(|a|a.diagnostics()),"runtimeApplied":false})
+    }
+}
+
+impl WorkerReentrySession {
+    pub async fn send_start(&mut self) -> Result<KeeperBridgeReentryStatus> {
+        self.require_current()?;
+        if self.bind_failure.is_some() {
+            return Err("V2 binding failed; retain SAME original preparation".into());
+        }
+        if self.authorization.is_none() {
+            return Err("Original V2 authorization listener must be bound before Start".into());
+        }
+        let witness = self.previous.attempt.original_closing_witness()?;
+        if self.attempt.is_none() {
+            let files = self.files.take().ok_or("Original V2 files missing")?;
+            match files.begin_reentry_launch(&witness) {
+                Ok(attempt) => self.attempt = Some(attempt),
+                Err(failure) => {
+                    let reason = failure.reason.clone();
+                    self.bind_failure = Some(failure);
+                    return Err(reason);
+                }
+            }
+        }
+        self.attempt
+            .as_mut()
+            .unwrap()
+            .send_start(&witness, || self.context.require_current())
+            .await
+    }
+    pub async fn observe_start(&mut self) -> Result<KeeperBridgeReentryStatus> {
+        self.require_current()?;
+        let witness = self.previous.attempt.original_closing_witness()?;
+        self.attempt
+            .as_mut()
+            .ok_or("Original V2 attempt missing; Observe cannot construct it")?
+            .observe(&witness, || self.context.require_current())
+            .await
+    }
+}
+
+impl WorkerReentrySession {
+    pub async fn request_abort(&mut self) -> Result<()> {
+        self.require_current()?;
+        let witness = self.previous.attempt.original_closing_witness()?;
+        self.attempt
+            .as_mut()
+            .ok_or("Original V2 attempt missing")?
+            .request_abort(&witness, || self.context.require_current())
+            .await
+    }
+    pub async fn observe_abort(&mut self) -> Result<()> {
+        self.require_current()?;
+        let witness = self.previous.attempt.original_closing_witness()?;
+        self.attempt
+            .as_mut()
+            .ok_or("Original V2 attempt missing")?
+            .observe_abort(&witness, || self.context.require_current())
+            .await
     }
 }

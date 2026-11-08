@@ -451,8 +451,9 @@ mod creation;
 mod creation_pins;
 mod reentry;
 pub use reentry::{
-    validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation, ForwardReentryUpdater,
-    PreparedReentryFiles,
+    validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
+    validate_bridge_reentry_creation, validate_worker_bridge_reentry_authorization,
+    ForwardReentryUpdater, PreparedReentryFiles,
 };
 mod ready;
 pub use ready::validate_bridge_ready;
@@ -493,7 +494,13 @@ pub use self::launch::{BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunc
 pub use self::launch::{OriginalBridgeAbortCleanupView, OriginalBridgeClosingWitness};
 
 #[cfg(windows)]
-pub use reentry::{attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation};
+pub use reentry::{
+    attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
+    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+};
+
+#[cfg(windows)]
+pub use reentry::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLaunchFailure};
 
 #[cfg(test)]
 mod tests;

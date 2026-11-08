@@ -1,4 +1,10 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type UpdaterBridgeReentryAbortRequest = { bridgeReentryAbortVersion: number, creationSha256: string, original: UpdaterBridgeAbortRequest, };
+export type UpdaterBridgeReentryAbortResponse = { bridgeReentryAbortVersion: number, creationSha256: string, original: UpdaterBridgeAbortResponse, };
+export type WorkerBridgeReentryAuthorizationRequest = { workerBridgeReentryAuthorizationVersion: number, requestId: string, binding: SupervisorWorkerBinding, creation: KeeperBridgeReentryCreationEvidence, tokenSha256: string, };
+export type WorkerBridgeReentryAuthorizationEvidence = { worker: SupervisorWorkerBinding, creation: KeeperBridgeReentryCreationEvidence, };
+export type WorkerBridgeReentryAuthorizationResponse = { workerBridgeReentryAuthorizationVersion: number, requestId: string | null, result: WorkerBridgeReentryAuthorizationResult, };
+export type WorkerBridgeReentryAuthorizationResult = { "kind": "authorized", evidence: WorkerBridgeReentryAuthorizationEvidence, } | { "kind": "rejected", message: string, };
 export type WorkerBridgeAuthorizationRequest = { workerBridgeAuthorizationVersion: number, requestId: string, binding: SupervisorWorkerBinding, creation: KeeperCreationEvidence, tokenSha256: string, };
 export type WorkerBridgeAuthorizationEvidence = { worker: SupervisorWorkerBinding, creation: KeeperCreationEvidence, keeperOwnerId: string, keeperOwnerEpoch: number, originalJournalSchema: number, };
 export type WorkerBridgeAuthorizationResponse = { workerBridgeAuthorizationVersion: number, requestId: string | null, result: WorkerBridgeAuthorizationResult, };

@@ -187,6 +187,22 @@ pub use self::files::{ForwardReentryUpdater, PreparedReentryFiles};
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
-pub use native::{attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation};
+pub use native::{
+    attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
+    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+};
 #[cfg(test)]
 mod tests;
+
+mod authorization;
+pub use self::authorization::{
+    validate_bridge_reentry_abort, validate_worker_bridge_reentry_authorization,
+};
+
+#[cfg(any(windows, test))]
+mod exchange;
+
+#[cfg(windows)]
+mod launch;
+#[cfg(windows)]
+pub use self::launch::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLaunchFailure};

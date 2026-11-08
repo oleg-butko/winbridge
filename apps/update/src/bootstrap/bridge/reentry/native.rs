@@ -2,6 +2,10 @@
 use super::super::creation_pins::CreationPins;
 use super::*;
 use winbridge_transport::supervisor as ipc;
+mod authorization;
+pub use self::authorization::{
+    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+};
 
 #[must_use = "Retain the same actual V2 creator/file/process pins after uncertain authorization"]
 pub struct OriginalKeeperReentryCreation {

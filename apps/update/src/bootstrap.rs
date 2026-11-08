@@ -250,6 +250,9 @@ impl BootstrapIntent {
         ])
     }
 }
+#[cfg(windows)]
+pub use bridge::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLaunchFailure};
+
 #[cfg(test)]
 #[path = "bootstrap/tests.rs"]
 pub(crate) mod tests;
@@ -377,11 +380,15 @@ impl BootstrapDiagnostics {
 }
 
 #[cfg(windows)]
-pub use bridge::{attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation};
+pub use bridge::{
+    attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
+    OriginalWorkerReentryAuthorizationAttempt, ReentryAuthorizationFailure,
+};
 #[cfg(any(windows, test))]
 pub use bridge::{
-    validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation, ForwardReentryUpdater,
-    PreparedReentryFiles,
+    validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
+    validate_bridge_reentry_creation, validate_worker_bridge_reentry_authorization,
+    ForwardReentryUpdater, PreparedReentryFiles,
 };
 
 #[cfg(test)]

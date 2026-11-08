@@ -80,4 +80,12 @@ do not submit another run after an unknown observer outcome. Retained log is
 --meta ... --archive ... --output ...`: it requires the two new encoder tests
 and two worker revalidation tests by name, with exactly8 own-worker tests,
 in addition to existing SQL/closing/creator checks. Test selectors/ownership
-guards are unchanged. Current full Windows is not yet certified as passed.
+guards are unchanged. Full Windows is now terminal succeeded0:594 tests (543 updater/27 ignored,
+34 control/7 ignored,8 own-worker abort,4 startup,5 CLI),21 files verified twice,
+16 selector mutations. Report SHA256
+8b8037c19d13095f6db7d10517cfc09f981ccc1eacd2131a6df76e17d306d9ee.
+Task706.408s. `windows-independent-audit.json` and `info-after-full.json`
+confirm the source and unchanged installed worker48/gen47d2d8e3, connected/idle0,
+maintenance/recovery errors=null. No windows; ordinary worker/controller remain.
+This proves component compatibility of a8abbe6, not a V2 launch/authorization or
+whole mixed-SDK update. [Next client/authorization work](bridge-reentry-authorization-2026-11-08.md).

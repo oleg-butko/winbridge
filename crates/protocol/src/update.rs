@@ -1211,3 +1211,9 @@ pub use keeper_bridge_reentry::*;
 
 mod keeper_bridge_reentry_creation;
 pub use keeper_bridge_reentry_creation::*;
+
+mod worker_bridge_reentry_authorization;
+pub use worker_bridge_reentry_authorization::*;
+
+mod updater_bridge_reentry_abort;
+pub use updater_bridge_reentry_abort::*;

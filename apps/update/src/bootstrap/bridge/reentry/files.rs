@@ -55,9 +55,9 @@ impl ForwardReentryUpdater {
 }
 #[must_use = "Retain write-once V2 files and original worker/closing custody after a partial bind"]
 pub struct PreparedReentryFiles {
-    base: Box<PreparedBridgeFiles>,
-    input: Option<UpdaterBridgeReentryBootstrap>,
-    ticket: Option<KeeperBridgeReentryTicket>,
+    pub(super) base: Box<PreparedBridgeFiles>,
+    pub(super) input: Option<UpdaterBridgeReentryBootstrap>,
+    pub(super) ticket: Option<KeeperBridgeReentryTicket>,
 }
 impl PreparedReentryFiles {
     #[cfg(windows)]

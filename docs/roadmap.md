@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: V2 native client/worker authorization/startup abort passed local checks.**
+Actual original closing custody gates Start/Observe and held-child authorization;
+first Created PID survives pin errors, lost ACK keeps the same nonce/attempt.
+Fresh V2 scope binds abort before authorization, retains partial binding, and
+uses the original startup deadline. Pending abort grants no SQL/cleanup.
+Five new pure tests/all21 selected reentry tests and full local1281/18 ignored/
+138 groups/schema26/contracts/TypeScript/UI plus Linux/MSVC Clippy passed. No actual V2 CLI/SQL/mixed proof; query2=null,
+future=None/install off. Previous a8abbe6 full Windows PASSED594 tests/21 files
+verified twice/16 negatives,706.408s; worker48/gen47d2d8e3 unchanged/connected/idle0.
+[Exact scope and next SQL integration](plans/worker-self-update/bridge-reentry-authorization-2026-11-08.md).
+
 **2026-11-08/.204: same-registration transfer and V2 file preparation passed local checks.**
 Transfer retains original Active/config/registration and closed child, rechecks
 own-worker receipt/guard without writing, and never releases/reacquires the slot.
