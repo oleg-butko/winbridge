@@ -9,6 +9,7 @@ use crate::journal::{
 };
 use winbridge_transport::supervisor as ipc;
 mod abort;
+mod closing;
 mod control;
 mod dispatcher;
 mod handoff;
@@ -36,6 +37,9 @@ pub struct FreshBridgeAdmission {
     handoff_reply_sent: bool,
     action: Option<self::control::FreshAction>,
     abort: abort::FreshAbort,
+    closing: Option<super::closing::ClosingClient>,
+    retirement: Option<Box<crate::journal::BridgeAbortRetirement>>,
+    writer_retired: bool,
     // Drop the original process/file scope last, after all SQL ownership.
     original: OriginalWorkerAuthorizationAttempt,
 }
@@ -61,6 +65,9 @@ impl OriginalWorkerAuthorizationAttempt {
             handoff_reply_sent: false,
             action: None,
             abort: abort::FreshAbort::default(),
+            closing: None,
+            retirement: None,
+            writer_retired: false,
             original: self,
         }
     }
@@ -233,6 +240,15 @@ impl FreshBridgeAdmission {
         }
         if let Some(cleanup) = self.abort_cleanup_diagnostics() {
             value["abortCleanup"] = cleanup;
+        }
+        if let Some(closing) = &self.closing {
+            value["closing"] = closing.diagnostics();
+        }
+        if let Some(retirement) = &self.retirement {
+            value["retirement"] = retirement.diagnostics();
+        }
+        if self.closing.is_some() {
+            value["sqlAndAuthorityRetired"] = self.writer_retired.into();
         }
         value
     }

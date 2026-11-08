@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: direct keeper closing реализован; Windows pending.**
+Отдельный frozen namespace хранит отчёт actual child до ACK; lost return допускает
+только Observe. После ACK закрывается SAME SQLite и все исходные authority refs;
+SQLITE_BUSY сохраняет writer/lease. Keeper проверяет normal exit своим Child handle.
+Linux1256/18 ignored/138 groups/contracts/UI и Linux+MSVC Clippy passed.
+Подготовлен native gate с actual updater CLI/lost ACK/foreign peers/normal exit.
+V1 остаётся single-shot; next-owner/V2 launch и SDK25 backport ещё не подключены.
+Future=None/install off, установленный worker не менялся.
+[Точный scope и продолжение](plans/worker-self-update/bridge-closing-2026-11-07.md).
+
 **2026-11-07/.204: три ветки .205 в main; SQL abort finalization проверен.**
 Code27b5495: точное сравнение root перед terminal COMMIT,7 новых SQL/OS-lock
 регрессий; reader анализирует проверенные bytes без повторного открытия отчёта.

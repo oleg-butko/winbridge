@@ -6,6 +6,7 @@ use crate::journal::{BridgeAbortCleanupExecution, BridgeAbortIntentExecution};
 
 struct Fixture {
     journal: UpdateJournal,
+    owner: UpdateAuthority,
     intent: BridgeAbortIntentExecution,
     challenge: UpdaterBridgeAbortCleanupChallenge,
     confirmation: UpdaterBridgeAbortWorkerConfirmation,
@@ -68,6 +69,7 @@ fn fixture(handoff: bool) -> Fixture {
     };
     Fixture {
         journal: j,
+        owner,
         intent,
         challenge,
         confirmation,
@@ -267,12 +269,14 @@ fn original_cleanup_sql_rejects_open_transaction_and_keeps_its_lease_after_other
     f.journal.connection.execute_batch("ROLLBACK;").unwrap();
     let Fixture {
         journal,
+        owner,
         intent,
         _root: root,
         ..
     } = f;
     let directory = journal.directory.clone();
     drop(intent);
+    drop(owner);
     drop(journal);
     assert_eq!(
         owner_lock(&directory).unwrap_err().code,
@@ -434,4 +438,119 @@ fn original_cleanup_sql_refuses_foreign_worker_receipts_before_any_cleanup_write
             AbortPhase::Intent
         );
     }
+}
+
+#[test]
+fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exact_terminal_snapshot(
+) {
+    for handoff in [false, true] {
+        let mut f = fixture(handoff);
+        let mut e = reserve(&mut f);
+        assert!(f
+            .journal
+            .original_bridge_abort_closing_subject(&mut e)
+            .is_err());
+        progress(&mut f, &mut e, 3);
+        let subject = f
+            .journal
+            .original_bridge_abort_closing_subject(&mut e)
+            .unwrap();
+        assert!(matches!(
+            subject,
+            KeeperBridgeClosingSubject::BeforeSourceAborted {
+                owner_epoch: 4..,
+                ..
+            }
+        ));
+        let directory = f.journal.directory.clone();
+        let retirement: Box<crate::journal::BridgeAbortRetirement> = f
+            .journal
+            .prepare_original_bridge_abort_retirement(f.owner, f.intent, e);
+        assert_eq!(retirement.diagnostics()["writerHeld"], true);
+        retirement
+            .try_retire()
+            .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+        drop(owner_lock(&directory).expect("No authority/attempt/gate kept the original OS lease"));
+    }
+}
+
+#[test]
+fn original_cleanup_retirement_unknown_outside_reference_keeps_same_writer_and_lock_until_reference_drops(
+) {
+    for hold_gate in [false, true] {
+        let mut f = fixture(true);
+        let mut e = reserve(&mut f);
+        progress(&mut f, &mut e, 3);
+        let directory = f.journal.directory.clone();
+        let extra_file = (!hold_gate).then(|| f.owner.lock.clone());
+        let extra_gate = hold_gate.then(|| {
+            f.owner
+                .bridge_abort
+                .lock()
+                .unwrap()
+                .as_ref()
+                .unwrap()
+                .clone()
+        });
+        let retirement = f
+            .journal
+            .prepare_original_bridge_abort_retirement(f.owner, f.intent, e);
+        let retirement = match retirement.try_retire() {
+            Err(r) => r,
+            Ok(()) => panic!("Outside ownership was hidden"),
+        };
+        assert_eq!(retirement.diagnostics()["writerHeld"], true);
+        assert_eq!(
+            owner_lock(&directory).unwrap_err().code,
+            JournalErrorCode::OwnerBusy
+        );
+        drop(extra_file);
+        drop(extra_gate);
+        retirement
+            .try_retire()
+            .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+        drop(owner_lock(&directory).unwrap());
+    }
+}
+
+#[test]
+fn original_cleanup_retirement_sqlite_busy_retains_same_connection_and_all_authorities_for_close_retry(
+) {
+    let mut f = fixture(true);
+    let mut e = reserve(&mut f);
+    progress(&mut f, &mut e, 3);
+    let directory = f.journal.directory.clone();
+    let mut statement = std::ptr::null_mut();
+    assert_eq!(
+        unsafe {
+            rusqlite::ffi::sqlite3_prepare_v2(
+                f.journal.connection.handle(),
+                c"SELECT 1".as_ptr(),
+                -1,
+                &mut statement,
+                std::ptr::null_mut(),
+            )
+        },
+        rusqlite::ffi::SQLITE_OK
+    );
+    let retirement = f
+        .journal
+        .prepare_original_bridge_abort_retirement(f.owner, f.intent, e);
+    let retirement = match retirement.try_retire() {
+        Err(r) => r,
+        Ok(()) => panic!("SQLITE_BUSY did not preserve writer"),
+    };
+    assert_eq!(retirement.diagnostics()["writerHeld"], true);
+    assert_eq!(
+        owner_lock(&directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+    assert_eq!(
+        unsafe { rusqlite::ffi::sqlite3_finalize(statement) },
+        rusqlite::ffi::SQLITE_OK
+    );
+    retirement
+        .try_retire()
+        .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+    drop(owner_lock(&directory).unwrap());
 }

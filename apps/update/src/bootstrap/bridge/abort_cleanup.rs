@@ -235,3 +235,10 @@ impl CleanupClient {
         self.confirmation.is_some()
     }
 }
+
+impl CleanupClient {
+    #[cfg(windows)]
+    pub(super) fn sent_worker_confirmation(&self) -> Option<&UpdaterBridgeAbortWorkerConfirmation> {
+        self.confirmation.as_ref()
+    }
+}

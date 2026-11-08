@@ -4,9 +4,9 @@ use super::*;
 use crate::abort::{AbortPhase, AbortRecord, AbortSpec};
 use winbridge_protocol::update::{SupervisorProcess, UpdateEvent, UpdaterBridgeAbortBinding};
 mod cleanup;
-#[cfg(any(windows, test))]
-pub(crate) use cleanup::BridgeAbortCleanupExecution;
 pub(super) use cleanup::CleanupAuthority;
+#[cfg(any(windows, test))]
+pub(crate) use cleanup::{BridgeAbortCleanupExecution, BridgeAbortRetirement};
 
 pub(super) struct BridgeAbortState {
     lease: Arc<File>,

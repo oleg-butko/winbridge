@@ -33,6 +33,7 @@ pub struct BridgeLaunchAttempt {
     control: super::control::ControlClient,
     abort: super::abort::AbortClient,
     cleanup: super::abort_cleanup::CleanupClient,
+    closing: super::closing::ClosingObserver,
     reason: Option<String>,
 }
 /// Borrowed original process/input custody, not a worker-mode authorization.
@@ -109,6 +110,7 @@ impl PreparedBridgeFiles {
                 control: super::control::ControlClient::default(),
                 abort: super::abort::AbortClient::default(),
                 cleanup: super::abort_cleanup::CleanupClient::default(),
+                closing: super::closing::ClosingObserver::default(),
                 reason: None,
             })),
             Err(reason) => Err(Box::new(BridgeLaunchFailure {
@@ -454,12 +456,17 @@ impl BridgeLaunchAttempt {
         self.reason.as_deref()
     }
     pub fn diagnostics(&self) -> serde_json::Value {
-        serde_json::json!({"files":self.files.diagnostics(),"probeAttempted":self.probe_attempted,
+        let mut value = serde_json::json!({"files":self.files.diagnostics(),"probeAttempted":self.probe_attempted,
             "startAttempted":self.start_attempted(),"status":self.status(),"reason":self.reason,"updaterJournalRead":false,
             "readyObservedCurrent":self.ready_observed_current,"ready":self.ready,
             "readyConfirmAttempted":self.exchange.as_ref().is_some_and(|e|e.confirm_attempted),
             "handoffRequestId":self.handoff_request.as_ref().map(|q|&q.binding.request_id),
-            "handoffKnown":self.handoff_receipt.is_some(),"control":self.control.diagnostics()})
+            "handoffKnown":self.handoff_receipt.is_some(),"control":self.control.diagnostics()});
+        if let Some(closing) = self.closing.observation() {
+            value["closing"] = serde_json::to_value(closing)
+                .expect("Closing DTO serializes without maps or floats");
+        }
+        value
     }
     fn retain<T>(&mut self, result: Result<T>) -> Result<T> {
         self.reason = result
@@ -623,3 +630,7 @@ mod launch_abort;
 #[path = "launch_abort_cleanup.rs"]
 mod launch_abort_cleanup;
 pub use launch_abort_cleanup::OriginalBridgeAbortCleanupView;
+
+#[path = "launch_closing.rs"]
+mod launch_closing;
+pub use launch_closing::OriginalBridgeClosingWitness;

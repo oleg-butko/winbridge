@@ -47,33 +47,37 @@ impl UpdateJournal {
                 error,
             });
         }
-        // sqlite3_close can succeed by silently rolling back an outstanding
-        // transaction. A retirement must never hide that unresolved outcome.
-        if !self.connection.is_autocommit() {
-            return Err(JournalCloseFailure {
-                journal: Box::new(self),
-                error: fail(
-                    JournalErrorCode::PreconditionsChanged,
-                    "Updater writer still has a live transaction; retain authority and custody",
-                ),
-            });
-        }
-        let Self {
-            connection,
-            directory,
-            database_pin,
-        } = self;
-        connection
-            .close()
-            .map_err(|(connection, error)| JournalCloseFailure {
-                journal: Box::new(Self {
-                    connection,
-                    directory,
-                    database_pin,
-                }),
-                error: storage(error),
-            })
+        close_sqlite(self)
     }
+}
+
+pub(super) fn close_sqlite(journal: UpdateJournal) -> std::result::Result<(), JournalCloseFailure> {
+    // sqlite3_close can succeed by silently rolling back an outstanding
+    // transaction. A retirement must never hide that unresolved outcome.
+    if !journal.connection.is_autocommit() {
+        return Err(JournalCloseFailure {
+            journal: Box::new(journal),
+            error: fail(
+                JournalErrorCode::PreconditionsChanged,
+                "Updater writer still has a live transaction; retain authority and custody",
+            ),
+        });
+    }
+    let UpdateJournal {
+        connection,
+        directory,
+        database_pin,
+    } = journal;
+    connection
+        .close()
+        .map_err(|(connection, error)| JournalCloseFailure {
+            journal: Box::new(UpdateJournal {
+                connection,
+                directory,
+                database_pin,
+            }),
+            error: storage(error),
+        })
 }
 
 #[cfg(test)]

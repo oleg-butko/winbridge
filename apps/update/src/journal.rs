@@ -39,7 +39,9 @@ mod bridge_handoff;
 pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
 mod bridge_abort;
 #[cfg(any(windows, test))]
-pub(crate) use bridge_abort::{BridgeAbortCleanupExecution, BridgeAbortIntentExecution};
+pub(crate) use bridge_abort::{
+    BridgeAbortCleanupExecution, BridgeAbortIntentExecution, BridgeAbortRetirement,
+};
 mod bridge_action;
 #[cfg(any(windows, test))]
 pub use bridge_action::BridgeBaselineExecution;

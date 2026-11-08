@@ -14,6 +14,10 @@ use winbridge_platform::{
 };
 use winbridge_transport::supervisor as ipc;
 
+#[path = "native/closing.rs"]
+mod closing_fixture;
+use self::closing_fixture::exercise_closing_worker;
+
 const WORKER: &str = "supervisor::keeper_launch::creation::tests::native::original_worker_helper";
 const CREATED: &str = "supervisor::keeper_launch::creation::tests::native::created_receiver_helper";
 const ROGUE: &str = "supervisor::keeper_launch::creation::tests::native::unrecorded_child_helper";
@@ -230,6 +234,10 @@ async fn original_worker_helper() {
             if root.join("abort-mode.json").exists() {
                 let proof = exercise_abort_intent(&root, input, creation, &mut stream).await;
                 publish(&root.join("abort-intent-checked.json"), &proof);
+                if root.join("closing-mode.json").exists() {
+                    closing_fixture::wait_for_proceed(&root).await;
+                    exercise_closing_worker(&root, input, creation).await;
+                }
                 break;
             }
             if step == 0 || step == 4 {
@@ -299,6 +307,9 @@ async fn unrecorded_child_helper() {
                 "process":infrastructure::stamp(std::process::id()).unwrap(),"rejected":true
             }),
         );
+    }
+    if root.join("closing-mode.json").exists() {
+        closing_fixture::exercise_closing_rogue(&root).await;
     }
 }
 
@@ -420,7 +431,7 @@ async fn only_the_retained_created_child_can_attest_before_sql() {
         std::env::var_os("WINBRIDGE_KEEPER_CREATION_NATIVE_PROOF")
             .expect("Explicit native proof required"),
     );
-    origin_fixture(proof, false, false, false).await;
+    origin_fixture(proof, OriginMode::Creation).await;
 }
 #[tokio::test]
 #[ignore = "Actual pipe/client/pins; synthetic worker authorization server, no network or SQL"]
@@ -429,7 +440,7 @@ async fn original_worker_authorization_preserves_nonce_pins_after_lost_or_change
         std::env::var_os("WINBRIDGE_WORKER_AUTHORIZATION_NATIVE_PROOF")
             .expect("Explicit authorization proof required"),
     );
-    origin_fixture(proof, true, false, false).await;
+    origin_fixture(proof, OriginMode::Authorization).await;
 }
 #[tokio::test]
 #[ignore = "Owned actual entry thread; synthetic authorization/role/Start, forced fixture cleanup only"]
@@ -438,7 +449,7 @@ async fn bridge_owner_entry_retains_original_pins_after_unknown_authorization_wi
         std::env::var_os("WINBRIDGE_BRIDGE_ENTRY_NATIVE_PROOF")
             .expect("Explicit native entry retention proof required"),
     );
-    origin_fixture(proof, true, true, false).await;
+    origin_fixture(proof, OriginMode::EntryRetention).await;
 }
 #[tokio::test]
 #[ignore = "Actual abort intent interrupts pending authorization; synthetic role/Start, no cleanup grant"]
@@ -448,9 +459,34 @@ async fn bridge_abort_intent_latches_only_original_peer_before_sql_without_repla
         std::env::var_os("WINBRIDGE_BRIDGE_ABORT_NATIVE_PROOF")
             .expect("Explicit native abort intent proof required"),
     );
-    origin_fixture(proof, true, true, true).await;
+    origin_fixture(proof, OriginMode::AbortIntent).await;
 }
-async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort: bool) {
+#[tokio::test]
+#[ignore = "Actual CLI/closing ACK/normal exit; synthetic worker server/role/Start, no updater SQL"]
+async fn bridge_abort_closing_reports_once_and_releases_entry_pins_on_normal_exit() {
+    let proof = PathBuf::from(
+        std::env::var_os("WINBRIDGE_BRIDGE_CLOSING_NATIVE_PROOF")
+            .expect("Explicit native closing proof required"),
+    );
+    origin_fixture(proof, OriginMode::AbortClosing).await;
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OriginMode {
+    Creation,
+    Authorization,
+    EntryRetention,
+    AbortIntent,
+    AbortClosing,
+}
+async fn origin_fixture(proof: PathBuf, mode: OriginMode) {
+    let authorization = mode != OriginMode::Creation;
+    let entry = matches!(
+        mode,
+        OriginMode::EntryRetention | OriginMode::AbortIntent | OriginMode::AbortClosing
+    );
+    let abort = matches!(mode, OriginMode::AbortIntent | OriginMode::AbortClosing);
+    let closing = mode == OriginMode::AbortClosing;
+
     assert!(
         !crate::build_identity().source_dirty,
         "Clean native source required"
@@ -462,6 +498,9 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
     }
     if abort {
         publish(&root.join("abort-mode.json"), &true);
+    }
+    if closing {
+        publish(&root.join("closing-mode.json"), &true);
     }
     let runtime = root.as_path().join("runtime");
     let source = root.as_path().join("source");
@@ -504,7 +543,13 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
         .join("supervisor");
     fs::create_dir_all(&helper).unwrap();
     let image = helper.join("winbridge-update.exe");
-    fs::copy(&exe, &image).unwrap();
+    let closing_image = closing.then(|| {
+        PathBuf::from(
+            std::env::var_os("WINBRIDGE_BRIDGE_CLOSING_IMAGE")
+                .expect("Explicit built updater CLI required"),
+        )
+    });
+    fs::copy(closing_image.as_deref().unwrap_or(&exe), &image).unwrap();
     let worker_config = runtime.join("worker.local.json");
     fs::write(&worker_config, b"{}").unwrap();
     let config = runtime.join("winbridge-update.local.json");
@@ -522,7 +567,22 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
     };
     ticket.image = pin(&image);
     ticket.config = pin(&config);
-    let descriptor = crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Updater);
+    let descriptor = if closing {
+        let query = crate::artifact::query_image(&image, winbridge_protocol::ArtifactRole::Updater)
+            .unwrap();
+        assert!(query.cleanup_verified && !query.descriptor.build.source_dirty);
+        assert_eq!(
+            query.descriptor.build.source_commit,
+            crate::build_identity().source_commit
+        );
+        assert_eq!(
+            query.descriptor.build.source_manifest_sha256,
+            crate::build_identity().source_manifest_sha256
+        );
+        query.descriptor
+    } else {
+        crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Updater)
+    };
     let build = descriptor.build.clone();
     let at = now().unwrap();
     ticket.prepared_at_ms = at;
@@ -611,7 +671,18 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
         &parent,
         [&original_job, &domain_job],
         &image,
-        &args(CREATED),
+        &if closing {
+            vec![
+                "--config".into(),
+                config.to_string_lossy().into_owned(),
+                "bridge-internal".into(),
+                e.session_id.clone(),
+                e.launch_id.clone(),
+                TOKEN.into(),
+            ]
+        } else {
+            args(CREATED)
+        },
         &helper,
         outputs,
     )
@@ -657,6 +728,7 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
             slot: Some(status),
             slot_contract: Some(LaunchProtocol::Bridge(1)),
             successor_confirmed: false,
+            closing: None,
         },
         child: Some(created),
         excluded_job: Some(domain_job.clone()),
@@ -667,7 +739,10 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
     let custody =
         crate::activation::ActivationKeeperCustody::probe_test_custody(worker, binding.clone())
             .unwrap();
+    let created_pid = created_stamp.process_id;
+    let worker_ready = root.join("worker-checked.json");
     let server = tokio::spawn(async move {
+        let mut pending_created = None;
         let mut replies = Vec::new();
         for _ in 0..5 {
             let (mut stream, pid) =
@@ -681,9 +756,17 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
             replies.push(
                 serde_json::json!({"peerPid":pid,"command":request.command,"result":reply.result}),
             );
+            if closing && pid == created_pid {
+                pending_created = Some((stream, reply));
+            } else {
+                ipc::write(&mut stream, &reply).await.unwrap();
+            }
+        }
+        if let Some((mut stream, reply)) = pending_created {
+            marker(&worker_ready).await; // Real CLI cannot pass creation before its actual worker listener exists.
             ipc::write(&mut stream, &reply).await.unwrap();
         }
-        (actor, custody, replies)
+        (actor, custody, replies, listener)
     });
     let rejected: KeeperCreationResponse =
         ipc::call(&endpoint, keeper.process_id, &q).await.unwrap();
@@ -717,7 +800,8 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
         "WINBRIDGE_CREATION_SERVER={}",
         serde_json::json!({"keeper":keeper,"worker":worker_stamp,"created":created_stamp,"rogue":rogue_stamp,"bootstrap":e,"command":q.command.clone(),"ticketSha256":ticket_sha})
     );
-    let (mut actor, mut custody, replies) = server.await.unwrap();
+    let (mut actor, mut custody, replies, mut listener) = server.await.unwrap();
+    let mut closing_proof = None;
     let deadline = Instant::now() + Duration::from_secs(10);
     let entry_observation = if entry {
         let observed = loop {
@@ -755,16 +839,46 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
             assert!(OpenOptions::new().write(true).open(path).is_err());
             assert!(fs::remove_file(path).is_err());
         }
+        if closing {
+            closing_proof = Some(
+                closing_fixture::Parent {
+                    root: &root,
+                    runtime: &runtime,
+                    helper: &helper,
+                    config: &config,
+                    input: &e,
+                    binding: &binding,
+                    actor: &mut actor,
+                    custody: &custody,
+                    listener: &mut listener,
+                }
+                .run()
+                .await,
+            );
+        }
         marker(&root.join("authorization-server-checked.json")).await;
-        let pin = PinnedProcess::live(&created_stamp).unwrap();
-        pin.require_live().unwrap();
-        // Only this isolated no-SQL fixture: owned root Drop kills/waits. This
-        // is NOT application abort cleanup or permission to release a workflow.
-        drop(actor.child.take());
-        pin.wait_for_exit().unwrap();
+        let pin = if closing {
+            None
+        } else {
+            Some(PinnedProcess::live(&created_stamp).unwrap())
+        };
+        if let Some(pin) = pin {
+            pin.require_live().unwrap();
+            // Only this isolated no-SQL fixture: owned root Drop kills/waits. This
+            // is NOT application abort cleanup or permission to release a workflow.
+            drop(actor.child.take());
+            pin.wait_for_exit().unwrap();
+        }
         Some(observed)
     } else {
         None
+    };
+    // Only the new closing fixture intentionally crossed startup; its OWNED
+    // teardown gets a fresh test budget, never an updater startup extension.
+    let deadline = if closing {
+        Instant::now() + Duration::from_secs(10)
+    } else {
+        deadline
     };
     while (!entry && !actor.child.as_mut().unwrap().exited().unwrap()) || !rogue.exited().unwrap() {
         assert!(
@@ -828,7 +942,10 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
         sentinel
     );
     assert!(!runtime.join("update-state/owner.lock").exists());
-    let client: serde_json::Value = if let Some(observation) = entry_observation {
+    let client: serde_json::Value = if closing {
+        serde_json::json!({"actualProcess":created_stamp,"entryState":entry_observation.unwrap(),
+            "liveBeforeClosing":true,"inputPinsDenyWriteDelete":true,"termination":"normal_cli_exit_after_direct_keeper_ack"})
+    } else if let Some(observation) = entry_observation {
         serde_json::json!({"actualProcess":created_stamp,"entryState":observation,
             "liveBeforeFixtureTermination":true,"inputPinsDenyWriteDelete":true,
             "termination":"owned_fixture_drop_only_not_application_abort"})
@@ -874,6 +991,20 @@ async fn origin_fixture(proof: PathBuf, authorization: bool, entry: bool, abort:
         ] {
             proof_value[key] = serde_json::from_slice(&fs::read(root.join(name)).unwrap()).unwrap();
         }
+    }
+    if closing {
+        proof_value["kind"] = "bridge_abort_closing_native_unit_proof".into();
+        proof_value["closing"] = closing_proof.unwrap();
+        let raw = fs::read(helper.join("stderr.log")).unwrap();
+        let mut output = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(proof.with_file_name("bridge-closing-entry-stderr.log"))
+            .unwrap();
+        output.write_all(&raw).unwrap();
+        output.sync_all().unwrap();
+        proof_value["actualCliBinaryLaunched"] = true.into();
+        proof_value["updaterDescriptor"] = serde_json::to_value(&e.updater_descriptor).unwrap();
     }
     publish(&proof, &proof_value);
 }

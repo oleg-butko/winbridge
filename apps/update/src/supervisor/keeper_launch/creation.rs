@@ -30,7 +30,7 @@ fn validate(q: &KeeperCreationRequest) -> Result<()> {
 /// Data consistency only, before any physical callback. Child identity must be
 /// supplied by the original Actor, never a request, PID lookup or saved row.
 #[cfg(any(windows, test))]
-fn attestation(
+pub(super) fn attestation(
     q: &KeeperCreationRequest,
     original: &KeeperBinding,
     pid: u32,

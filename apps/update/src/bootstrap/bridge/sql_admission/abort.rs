@@ -197,3 +197,15 @@ impl FreshBridgeAdmission {
         request.reply(result).await
     }
 }
+
+impl FreshBridgeAdmission {
+    pub(in crate::bootstrap::bridge::sql_admission) fn abort_binding_for_closing(
+        &self,
+    ) -> Result<UpdaterBridgeAbortBinding> {
+        self.abort
+            .latch
+            .binding()
+            .cloned()
+            .ok_or("Original closing abort latch missing".into())
+    }
+}

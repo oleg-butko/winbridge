@@ -435,3 +435,8 @@ impl UpdateJournal {
         }
     }
 }
+
+#[cfg(any(windows, test))]
+mod retirement;
+#[cfg(any(windows, test))]
+pub(crate) use retirement::BridgeAbortRetirement;

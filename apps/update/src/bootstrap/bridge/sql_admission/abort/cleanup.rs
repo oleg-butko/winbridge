@@ -219,6 +219,9 @@ impl FreshBridgeAdmission {
     }
 
     pub(in crate::bootstrap) fn drive_original_abort_cleanup(&mut self) -> Result<()> {
+        if self.retirement.is_some() || self.writer_retired {
+            return Ok(());
+        }
         let result = self.drive_original_abort_cleanup_inner();
         if let Err(error) = &result {
             if let Some(s) = self.abort.cleanup.as_mut() {
@@ -293,5 +296,91 @@ impl FreshBridgeAdmission {
             "execution":s.execution.as_ref().map(|e|e.diagnostics()),"firstError":s.first_error,
             "physicalResourcesRetained":true})
         })
+    }
+}
+
+impl FreshBridgeAdmission {
+    pub(in crate::bootstrap::bridge::sql_admission) fn original_closing_subject(
+        &mut self,
+    ) -> Result<Option<KeeperBridgeClosingSubject>> {
+        let Some(state) = self
+            .abort
+            .cleanup
+            .as_mut()
+            .filter(|s| s.confirmation.is_some())
+        else {
+            return Ok(None);
+        };
+        let challenge = state
+            .challenge
+            .as_ref()
+            .ok_or("Original closing challenge missing")?;
+        if !self.sql_attempted {
+            need(
+                matches!(
+                    challenge.subject,
+                    UpdaterBridgeAbortCleanupSubject::NoSqlAttempt {}
+                ) && self.journal.is_none()
+                    && self.owner.is_none()
+                    && self.migration.is_none()
+                    && self.open_failure.is_none()
+                    && self.commit.is_none()
+                    && self.admission_attempt.is_none()
+                    && self.existing.is_none()
+                    && self.action.is_none()
+                    && self.handoff.is_none()
+                    && state.execution.is_none()
+                    && !state.bind_attempted,
+                "No-SQL closing cannot hide an original issued owner/effect",
+            )?;
+            return Ok(Some(KeeperBridgeClosingSubject::NoSqlAttempt {
+                worker_confirmation_sha256: updater_bridge_abort_cleanup_sha256(
+                    state.confirmation.as_ref().unwrap(),
+                )?,
+            }));
+        }
+        let Some(execution) = state.execution.as_mut().filter(|e| e.completed()) else {
+            return Ok(None);
+        };
+        need(
+            self.open_failure.is_none()
+                && self.existing.is_none()
+                && self.owner.is_some()
+                && self.commit.is_some(),
+            "Original closing SQL owner/admission changed",
+        )?;
+        if let Some(action) = &self.action {
+            action.require_abort_before_source()?;
+        }
+        let subject = self
+            .journal
+            .as_mut()
+            .ok_or("Original closing journal missing")?
+            .original_bridge_abort_closing_subject(execution)
+            .map_err(|e| e.to_string())?;
+        Ok(Some(subject))
+    }
+    pub(in crate::bootstrap::bridge::sql_admission) fn take_original_cleanup_execution(
+        &mut self,
+    ) -> Option<BridgeAbortCleanupExecution> {
+        self.abort.cleanup.as_mut()?.execution.take()
+    }
+    pub(in crate::bootstrap::bridge::sql_admission) fn take_original_abort_intent(
+        &mut self,
+    ) -> Option<crate::journal::BridgeAbortIntentExecution> {
+        self.abort.intent.take()
+    }
+}
+
+impl FreshBridgeAdmission {
+    pub(in crate::bootstrap::bridge::sql_admission) fn original_retirement_components_present(
+        &self,
+    ) -> bool {
+        self.abort.intent.is_some()
+            && self
+                .abort
+                .cleanup
+                .as_ref()
+                .is_some_and(|s| s.execution.is_some())
     }
 }

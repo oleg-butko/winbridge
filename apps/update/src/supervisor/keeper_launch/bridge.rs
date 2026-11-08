@@ -103,7 +103,7 @@ impl Machine {
         }
         Ok(())
     }
-    fn ready_bridge(
+    pub(super) fn ready_bridge(
         &mut self,
         id: &str,
         fingerprint: &str,
@@ -113,7 +113,7 @@ impl Machine {
         self.require_bridge_ready_time(at)?;
         self.ready(id, fingerprint, process)
     }
-    fn start_bridge(
+    pub(super) fn start_bridge(
         &mut self,
         b: &KeeperBinding,
         t: &KeeperBridgeLaunchTicket,

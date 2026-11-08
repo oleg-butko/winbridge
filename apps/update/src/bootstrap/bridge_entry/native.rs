@@ -91,6 +91,21 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
             if let Err(error) = intent {
                 reporter.state("abort_intent_unconfirmed", &owner, Some(&error), false);
             }
+            match input.require_unchanged() {
+                Ok(()) => match owner.progress_original_closing().await {
+                    Ok(true) => {
+                        reporter.state("sql_and_authority_retired", &owner, None, false);
+                        drop(owner); // Original creator/file pins after every SQL/lease reference.
+                        drop(input); // Independent entry read pins are retired as well.
+                        return Ok(());
+                    }
+                    Ok(false) => {}
+                    Err(error) => {
+                        reporter.state("closing_unconfirmed", &owner, Some(&error), false)
+                    }
+                },
+                Err(error) => reporter.state("closing_input_changed", &owner, Some(&error), false),
+            }
             let abort = owner.serve_abort_once().await;
             if owner.abort_pending() {
                 reporter.state(
@@ -127,6 +142,29 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
                 Some(&error),
                 capture_attempted,
             );
+        }
+        match input.require_unchanged() {
+            Ok(()) => match owner.progress_original_closing().await {
+                Ok(true) => {
+                    reporter.state("sql_and_authority_retired", &owner, None, capture_attempted);
+                    drop(owner);
+                    drop(input);
+                    return Ok(());
+                }
+                Ok(false) => {}
+                Err(error) => reporter.state(
+                    "closing_unconfirmed",
+                    &owner,
+                    Some(&error),
+                    capture_attempted,
+                ),
+            },
+            Err(error) => reporter.state(
+                "closing_input_changed",
+                &owner,
+                Some(&error),
+                capture_attempted,
+            ),
         }
         let result = match input.require_unchanged() {
             Ok(()) => owner.serve_next().await,
