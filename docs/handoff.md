@@ -1,5 +1,14 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: genuine SDK25 capture running; composed SQL regression prepared.**
+SDK25 producer72d78c5 is isolated on feat/sdk25-parent-prefix-204; actual25/19
+constants unchanged. Full Main33 task998f9717/run20261108-113653-9c69116d is
+running; observe SAME saved context in the SDK25 worktree. Main26 adds explicit
+Windows-only ignored full-prefix SQL5→7→abort→8 check. Native execution still
+pending; the new test's peer/closing metadata is synthetic and grants no live
+custody. Selected15 cleanup/reentry tests and Windows compilation passed.
+[Exact scope, source pins and continuation](plans/worker-self-update/bridge-reentry-sql-2026-11-08.md).
+
 **2026-11-08/.204: claim transaction fenced; V2 SQL entry implemented, composed positive gate pending.**
 Exact captured owner and no-active-root/supervisor checks now run IN the claim
 transaction; V1/V2 history is rechecked there. Unknown results retain the same

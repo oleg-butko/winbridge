@@ -131,3 +131,40 @@ with hashes; the reader requires actual bytes, producer pin, schema25, matching
 owner and immutable selection. No actual new snapshot has yet been certified.
 Do not use the old cold6 archive as a positive case, merge SDK25 DDL into main,
 or infer live keeper/worker custody from these closed SQLite bytes.
+
+## Genuine producer and composed SQL test prepared
+
+SDK25 capture code72d78c560f4bb9fb6f86437d154765f72e68817b is pushed on
+feat/sdk25-parent-prefix-204, with unchanged actual updater25/worker19. Archive
+WinBridge/sources/sdk25-parent-prefix-204-2026-11-08/winbridge-20261108T113612Z-72d78c5-2617c346.zip,
+SHA c875cbd9fcd13bf75e99240b3809bf75579e569e31019fe674c2b01ffcc682ce.
+Explicit full Main33 task998f9717-8b49-4755-8c2d-704777eec319 is running;
+run20261108-113653-9c69116d. Original saved context:
+`.winbridge/sdk25-closing-204/.winbridge/update-preparation/main33-204-20261108-113653-9c69116d/run-info.json`.
+Observe the SAME task; do not resubmit if observation times out. Target B2281a63
+and Cddc4c3c are the original distinct genuine SDK25 archives from the retained
+successful Main33. Separate worker17 reference/hash stays required. The first
+local launch refused BEFORE submission because the explicit worker17 pin was
+omitted; the accepted command provides the exact retained reference. No guards
+were changed. Before actual run: Debian16.95GB and Windows56.11GB free. Leave
+ordinary installed worker/controller running; desktop unnecessary, no GUI.
+
+Main26 adds an explicit ignored Windows SQL test below the private data boundary:
+`journal::activation_finalization::tests::keeper_tests::handoff_tests::abort_cleanup_sql_tests::reentry_preflight_tests::genuine_prefix_tests::genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewriting_selection`.
+Input env WINBRIDGE_BRIDGE_PARENT_PREFIX_INPUT points at a JSON with directory,
+databaseSha256, launchId, new proof path. Only pass a verified CLOSED exported
+parent5 snapshot after the whole SDK25 Main33 audit succeeds. The test validates
+the full actual historical graph/selected owner, makes a consistent disposable
+VACUUM copy, calls real migration+new claim5→7 and actual admission COMMIT,
+completes before-source abort SQL under the same original lease, closes that
+writer/authority, then exercises the same-schema reentry fence7→8. Historical
+selection/source bytes must remain identical. Runtime budgets remain20s.
+
+Its worker/creation/closing metadata and scope callback are deliberately fixture
+inputs; it does not reconstruct or prove live original custody, native V2 entry,
+Job ownership or mixed SDK workflow. Only the historical prefix is genuine.
+The shared cleanup fixture now accepts an explicit test runtime directory so
+this full-prefix test needs no invented supervisor row or changed old selection.
+Selected15 cleanup/reentry regression tests and MSVC Clippy passed; new genuine
+native SQL execution is pending the producer snapshot. Future=None/query2=null,
+public install remains off; no external blocker known.

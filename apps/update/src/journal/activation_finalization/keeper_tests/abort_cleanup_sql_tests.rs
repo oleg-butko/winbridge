@@ -32,10 +32,27 @@ fn fixture(handoff: bool) -> Fixture {
 }
 fn fixture_from_admitted(
     root: tempfile::TempDir,
-    mut j: UpdateJournal,
+    j: UpdateJournal,
     owner: UpdateAuthority,
     admission: Box<crate::journal::BridgeAdmissionCommit>,
     spec: winbridge_protocol::update::SupervisorSpec,
+    process: winbridge_protocol::update::SupervisorProcess,
+) -> Fixture {
+    fixture_from_admitted_at_runtime(
+        root,
+        j,
+        owner,
+        admission,
+        Path::new(&spec.runtime_directory),
+        process,
+    )
+}
+fn fixture_from_admitted_at_runtime(
+    root: tempfile::TempDir,
+    mut j: UpdateJournal,
+    owner: UpdateAuthority,
+    admission: Box<crate::journal::BridgeAdmissionCommit>,
+    runtime: &Path,
     process: winbridge_protocol::update::SupervisorProcess,
 ) -> Fixture {
     let s = &admission.record().spec;
@@ -46,13 +63,7 @@ fn fixture_from_admitted(
         envelope_sha256: s.envelope_sha256.clone(),
     };
     let mut intent = j
-        .reserve_bridge_abort_fixture(
-            &owner,
-            &admission,
-            binding.clone(),
-            Path::new(&spec.runtime_directory),
-            &process,
-        )
+        .reserve_bridge_abort_fixture(&owner, &admission, binding.clone(), runtime, &process)
         .unwrap();
     j.issue_original_bridge_abort_intent(&mut intent).unwrap();
     let record = j

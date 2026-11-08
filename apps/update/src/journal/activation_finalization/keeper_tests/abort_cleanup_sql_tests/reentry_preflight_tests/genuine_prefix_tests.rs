@@ -1,0 +1,245 @@
+//! Real SDK25 history and SQL; fixture peer metadata grants no native custody.
+use super::*;
+use std::io::Write;
+use winbridge_protocol::update::{
+    keeper_binding_from_receipt, SupervisorWorkerBinding, UpdateSourcePin,
+};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Input {
+    directory: PathBuf,
+    database_sha256: String,
+    launch_id: String,
+    proof: PathBuf,
+}
+
+fn specification(parent: &keeper::KeeperSelection) -> crate::journal::BridgeAdmissionSpec {
+    let crate::activation::finalization::ActivationFinalizationState::Confirmed { receipt } =
+        &parent.finalization.state
+    else {
+        panic!("Complete original Active required")
+    };
+    let b = &parent.finalization.command.binding;
+    let old = &b.lifetime_command.binding;
+    let keeper = keeper_binding_from_receipt(
+        old.update_id.clone(),
+        old.launch_id.clone(),
+        old.keeper.clone(),
+        old.job_name.clone(),
+        receipt,
+        Some(parent.sha256().unwrap()),
+    );
+    let worker = SupervisorWorkerBinding {
+        context: keeper.context.clone(),
+        generation: keeper.generation.clone(),
+        build: receipt.compatibility.identity.descriptor.build.clone(),
+        process: keeper.worker.clone(),
+        config_sha256: receipt.compatibility.worker_config_sha256.clone(),
+        endpoint: "SQL component only; no live worker authority".into(),
+    };
+    let at = now_ms().unwrap();
+    crate::journal::BridgeAdmissionSpec {
+        session_id: Uuid::new_v4().to_string(),
+        launch_id: Uuid::new_v4().to_string(),
+        envelope_sha256: "a".repeat(64),
+        request: winbridge_protocol::update::UpdateRequest {
+            contract_version: 1,
+            idempotency_key: "genuine-parent-prefix-sql-first".into(),
+            expected: winbridge_protocol::update::UpdateInstallationPin {
+                installation_id: b.installation_id.clone(),
+                scope_sha256: b.scope_sha256.clone(),
+                worker_build_id: worker.build.build_id.clone(),
+                worker_config_sha256: worker.config_sha256.clone(),
+                baseline_manifest_sha256: b.source_manifest_sha256.clone(),
+            },
+            source: UpdateSourcePin {
+                archive_name: "next.zip".into(),
+                archive_sha256: "b".repeat(64),
+                manifest_sha256: "c".repeat(64),
+                source_commit: "d".repeat(40),
+            },
+        },
+        worker,
+        keeper,
+        prepared_at_ms: at,
+        startup_deadline_at_ms: at + winbridge_protocol::update::KEEPER_LAUNCH_STARTUP_MS,
+    }
+}
+
+#[test]
+#[ignore = "Explicit verified pre-claim SDK25 prefix; SQL component only, never live authority"]
+fn genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewriting_selection() {
+    let input = std::env::var_os("WINBRIDGE_BRIDGE_PARENT_PREFIX_INPUT")
+        .expect("Explicit verified closed SDK25 prefix input required");
+    let input: Input =
+        serde_json::from_slice(&crate::read(Path::new(&input), 65536).unwrap()).unwrap();
+    let database = input.directory.join("updates.sqlite");
+    let original = crate::read(&database, 64 * 1024 * 1024).unwrap();
+    assert_eq!(crate::sha256(&original), input.database_sha256);
+    assert!(!input.directory.join("owner.lock").exists());
+    let source = connection(&database, true).unwrap();
+    assert_eq!(schema(&source).unwrap(), 25);
+    let before = info(&source).unwrap(); // Complete real graph, not a two-table substitute.
+    assert_eq!(before.owner_epoch, 5);
+    assert!(before.active_update_id.is_none());
+    let parent = keeper::read(&source, &input.launch_id).unwrap().unwrap();
+    keeper::require_selected_role(&source, &parent.selected).unwrap();
+    let historical = crate::journal::BridgeParentExpectation {
+        owner_id: parent.selected.owner_id.clone().unwrap(),
+        owner_epoch: parent.selected.owner_epoch.unwrap(),
+    };
+    assert_eq!(historical.owner_epoch, 5);
+    assert_eq!(
+        source
+            .query_row(
+                "SELECT owner FROM installation WHERE singleton=1",
+                [],
+                |r| r.get::<_, String>(0)
+            )
+            .unwrap(),
+        historical.owner_id
+    );
+    let spec = specification(&parent);
+    spec.require_parent(&source).unwrap();
+    let root = tempfile::tempdir().unwrap();
+    let directory = root.path().join("update-state");
+    fs::create_dir(&directory).unwrap();
+    let copy = directory.join("updates.sqlite");
+    source
+        .execute("VACUUM INTO ?1", [copy.to_str().unwrap()])
+        .unwrap();
+    // No native attestation is claimed: this is the private SQL data boundary.
+    let (mut journal, owner, migration) = UpdateJournal::open_existing_for_bridge_admission(
+        &directory,
+        &spec,
+        &historical,
+        25,
+        || Ok(()),
+    )
+    .unwrap_or_else(|f| panic!("Genuine complete prefix admission refused: {f}"));
+    assert_eq!(
+        journal.info().unwrap().schema_version,
+        UPDATE_SCHEMA_VERSION
+    );
+    assert_eq!(owner.epoch(), 7);
+    assert_eq!(
+        keeper::read(&journal.connection, &input.launch_id)
+            .unwrap()
+            .as_ref(),
+        Some(&parent)
+    );
+    let mut attempt = journal
+        .begin_bridge_admission_attempt(&owner, &spec, &spec.request.expected)
+        .unwrap();
+    let crate::journal::BridgeAdmissionOutcome::Committed(admission) = journal
+        .issue_bridge_admission(&owner, &mut attempt)
+        .unwrap()
+    else {
+        panic!("New disposable copy must produce an actual new COMMIT")
+    };
+    let creation = KeeperCreationEvidence {
+        session_id: spec.session_id.clone(),
+        launch_id: spec.launch_id.clone(),
+        ticket_sha256: "b".repeat(64),
+        envelope_sha256: spec.envelope_sha256.clone(),
+        process: admission.record().updater.clone(),
+        expires_at_ms: spec.startup_deadline_at_ms,
+        image: KeeperLaunchFile {
+            sha256: "a".repeat(64),
+            bytes: 100,
+            file_identity: "SQL component image".into(),
+        },
+        config: KeeperLaunchFile {
+            sha256: "c".repeat(64),
+            bytes: 100,
+            file_identity: "SQL component config".into(),
+        },
+        excluded_job: "SQL component only; no native Job".into(),
+        predecessor: None,
+    };
+    let process = creation.process.clone();
+    let runtime = root.path().to_path_buf();
+    // Release the admission's extra lease reference before fallible retirement.
+    drop(attempt);
+    let mut f =
+        fixture_from_admitted_at_runtime(root, journal, owner, admission, &runtime, process);
+    let mut cleanup = reserve(&mut f);
+    progress(&mut f, &mut cleanup, 3);
+    let subject = f
+        .journal
+        .original_bridge_abort_closing_subject(&mut cleanup)
+        .unwrap();
+    let report = KeeperBridgeClosingReport {
+        closing_id: Uuid::new_v4().to_string(),
+        creation,
+        abort: f.challenge.abort.clone(),
+        original_owner_id: historical.owner_id.clone(),
+        original_owner_epoch: 5,
+        original_journal_schema: 25,
+        token_sha256: "e".repeat(64),
+        subject,
+    };
+    let current = KeeperBridgeCurrentOwner {
+        owner_id: f.owner.owner_id().into(),
+        owner_epoch: 7,
+        journal_schema: UPDATE_SCHEMA_VERSION,
+        sql_closing: Some(Box::new(report)),
+    };
+    let Fixture {
+        journal,
+        owner,
+        intent,
+        _root,
+        ..
+    } = f;
+    journal
+        .prepare_original_bridge_abort_retirement(owner, intent, cleanup)
+        .try_retire()
+        .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+    let mut next = spec;
+    next.session_id = Uuid::new_v4().to_string();
+    next.launch_id = Uuid::new_v4().to_string();
+    next.request.idempotency_key = "genuine-parent-prefix-sql-second".into();
+    next.prepared_at_ms = now_ms().unwrap();
+    next.startup_deadline_at_ms =
+        next.prepared_at_ms + winbridge_protocol::update::KEEPER_LAUNCH_STARTUP_MS;
+    let (mut journal, owner, second_migration) =
+        open_checked(&directory, &next, &historical, 25, &current, || Ok(()))
+            .unwrap_or_else(|f| panic!("Genuine complete prefix reentry refused: {f}"));
+    assert_eq!(owner.epoch(), 8);
+    assert_eq!(
+        keeper::read(&journal.connection, &input.launch_id)
+            .unwrap()
+            .as_ref(),
+        Some(&parent)
+    );
+    assert!(journal.info().unwrap().active_update_id.is_none());
+    assert_eq!(
+        owner_lock(&directory).err().unwrap().code,
+        JournalErrorCode::OwnerBusy
+    );
+    drop(owner);
+    drop(journal);
+    drop(owner_lock(&directory).unwrap());
+    assert_eq!(info(&source).unwrap(), before);
+    drop(source);
+    assert_eq!(fs::read(&database).unwrap(), original);
+    assert!(!input.directory.join("owner.lock").exists());
+    let proof = serde_json::json!({"schemaVersion":1,"kind":"genuine_sdk25_parent_prefix_sql_reentry",
+        "passed":true,"build":crate::build_identity(),"databaseSha256":input.database_sha256,
+        "historicalLaunchId":input.launch_id,"historicalParentEpoch":5,"firstOwnerEpoch":7,"secondOwnerEpoch":8,
+        "migration":migration,"secondMigration":second_migration,"immutableSelectionPreserved":true,
+        "fullHistoricalGraphVerified":true,"sourceBytesUnchanged":true,"sameLeaseHeldThroughEachAttempt":true,
+        "disposableConsistentCopiesOnly":true,"actualLiveWorkerAuthorized":false,"mixedSdkWorkflowProved":false,
+        "runtimeApplied":false,"networkStarted":false,"windowsOpened":false});
+    let mut output = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(input.proof)
+        .unwrap();
+    output
+        .write_all(&serde_json::to_vec_pretty(&proof).unwrap())
+        .unwrap();
+    output.sync_all().unwrap();
+}

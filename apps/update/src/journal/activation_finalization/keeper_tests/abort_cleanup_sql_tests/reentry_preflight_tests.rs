@@ -294,3 +294,7 @@ fn reentry_sql_no_sql_lineage_refuses_cold6_and_scope_refusal_precedes_any_sqlit
     );
     assert!(!target.path().join("owner.lock").exists());
 }
+
+#[cfg(windows)]
+#[path = "reentry_preflight_tests/genuine_prefix_tests.rs"]
+mod genuine_prefix_tests;
