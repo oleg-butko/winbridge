@@ -139,6 +139,9 @@ async fn receive(
     }
 }
 impl OriginalWorkerReentryAuthorizationAttempt {
+    pub(crate) fn runtime_directory(&self) -> &Path {
+        self.original.pins.runtime()
+    }
     pub fn bootstrap(&self) -> &UpdaterBridgeReentryBootstrap {
         &self.original.envelope
     }

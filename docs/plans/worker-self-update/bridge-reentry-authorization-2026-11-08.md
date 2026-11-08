@@ -98,7 +98,7 @@ requires every new test and the V1/V2 grant-reservation test by name. Final
 Linux/MSVC all-target Clippy and formatting/scaffold passed. Before Windows:
 Debian17.63GB/Windows56.87GB free; installed source48/gen47d2d8e3 healthy/idle0.
 
-Full Windows on the SAME archive is running as
+Full Windows on the SAME archive is terminal succeeded0 as
 6884721e-2407-49cd-b1ec-515135b15cfa/run20261108-101425-8855b518.
 Observe SAME `.winbridge/updater-dev/20261108-101425-8855b518/accepted-run-info.json`;
 no resubmit after an unknown observer result. Retained log `windows-full.log`.
@@ -106,6 +106,12 @@ After terminal success, use the stage's retained `audit-windows-full.py --meta .
 --archive ... --output ...`. It requires all5 added tests and the shared V1/V2
 nonce reservation by name, plus prior SQL/closing/creator checks, all8 own-worker
 abort tests and exact original full selectors. No weakening of ownership guards.
-Current source's Windows gate is not yet certified as passed. Actual V2 native
-original-Active/SQL/mixed proof remains open. No test windows/network listeners;
+The source's component gate passed599 tests:548 updater/27 ignored,34 control/7
+ignored,8 own-worker abort,4 startup,5 CLI. Independent21 files twice/16 negative
+selector mutations, all5 new tests and V1/V2 nonce reservation required by name.
+Report SHA256662cd6e2f1c6fa2cdeefb707063519f1d193f6cf39a51da8390471fc39f0363f.
+Total954.471s; build96.248s/updater464.111s/control220.774s/desktop65.863s.
+Installed source48/gen47d2d8e3 freshly unchanged/connected/idle0/errors=null;
+`windows-independent-audit.json` and `info-after-full.json` retain the evidence.
+Actual V2 native original-Active/SQL/mixed proof remains open. No test windows/network listeners;
 ordinary installed worker/controller remain running.

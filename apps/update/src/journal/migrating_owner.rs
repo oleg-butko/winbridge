@@ -157,6 +157,41 @@ fn inspect_expected(
     Ok(value)
 }
 
+pub(super) fn owner_stamp(c: &Connection) -> Result<(String, u64)> {
+    let (owner, epoch): (String, i64) = c
+        .query_row(
+            "SELECT owner,epoch FROM installation WHERE singleton=1",
+            [],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .map_err(storage)?;
+    let epoch = counter(epoch)?;
+    if epoch > MAX_UPDATE_COUNTER
+        || if epoch == 0 {
+            !owner.is_empty()
+        } else {
+            !Uuid::parse_str(&owner).is_ok_and(|u| u.to_string() == owner)
+        }
+    {
+        return Err(fail(
+            JournalErrorCode::Corrupt,
+            "Invalid admission owner stamp",
+        ));
+    }
+    Ok((owner, epoch))
+}
+
+fn timed<T>(phase: &str, run: impl FnOnce() -> Result<T>) -> Result<T> {
+    let started = std::time::Instant::now();
+    let result = run();
+    eprintln!(
+        "WinBridge updater admission {}",
+        serde_json::json!({"event":"updater_admission_phase","phase":phase,
+        "elapsedMs":started.elapsed().as_millis(),"outcome":if result.is_ok(){"ok"}else{"error"}})
+    );
+    result
+}
+
 impl UpdateJournal {
     /// Trusted fresh-updater driver only. Never initializes a blank DB or
     /// reconstructs original process/Active custody. The caller still needs
@@ -176,6 +211,22 @@ impl UpdateJournal {
         mut checkpoint: impl FnMut(&'static str) -> Result<()>,
     ) -> std::result::Result<(Self, UpdateAuthority, MigrationOwnership), Box<MigratingOwnerFailure>>
     {
+        Self::open_existing_for_admission_guarded(directory, expected, from_schema, |stage, _| {
+            if stage == "before_owner_claim" {
+                Ok(())
+            } else {
+                checkpoint(stage)
+            }
+        })
+    }
+    pub(super) fn open_existing_for_admission_guarded(
+        directory: &Path,
+        expected: &UpdateInstallationPin,
+        from_schema: u32,
+        mut checkpoint: impl FnMut(&'static str, Option<&Connection>) -> Result<()>,
+    ) -> std::result::Result<(Self, UpdateAuthority, MigrationOwnership), Box<MigratingOwnerFailure>>
+    {
+        let opened_at = std::time::Instant::now();
         let mut retained = Box::new(MigratingOwnerFailure {
             error: storage("Original admission open unconfirmed"),
             lock: None,
@@ -196,38 +247,58 @@ impl UpdateJournal {
             check_files(directory)?;
             let directory = directory.canonicalize().map_err(storage)?;
             retained.database = Some(database_pin(&directory)?);
-            inspect_expected(
-                &directory,
-                retained.database.as_ref().unwrap(),
-                expected,
-                from_schema,
-            )?;
-            retained.lock = Some(owner_lock(&directory)?);
-            let before = inspect_expected(
-                &directory,
-                retained.database.as_ref().unwrap(),
-                expected,
-                from_schema,
-            )?;
-            checkpoint("before_migration")?;
+            timed("inspect_input", || {
+                inspect_expected(
+                    &directory,
+                    retained.database.as_ref().unwrap(),
+                    expected,
+                    from_schema,
+                )
+            })?;
+            retained.lock = Some(timed("acquire_owner_lock", || owner_lock(&directory))?);
+            let before = timed("inspect_locked", || {
+                inspect_expected(
+                    &directory,
+                    retained.database.as_ref().unwrap(),
+                    expected,
+                    from_schema,
+                )
+            })?;
+            timed("before_migration", || checkpoint("before_migration", None))?;
             require_lock(&directory, retained.lock.as_ref().unwrap())?;
             require_database(&directory, retained.database.as_ref())?;
-            retained.journal = Some(Self::open_under_lock(
-                &directory,
-                &expected.scope_sha256,
-                retained.lock.as_ref(),
-                &mut retained.backup,
-                Some(&expected.installation_id),
-            )?);
-            checkpoint("after_migration")?;
+            retained.journal = Some(timed("backup_and_migration", || {
+                Self::open_under_lock(
+                    &directory,
+                    &expected.scope_sha256,
+                    retained.lock.as_ref(),
+                    &mut retained.backup,
+                    Some(&expected.installation_id),
+                )
+            })?);
+            // Capture the migration's actual result before a later checkpoint
+            // can fail or observe changed state. Never adopt its replacement.
+            let expected_owner = owner_stamp(&retained.journal.as_ref().unwrap().connection)?;
+            timed("after_migration", || checkpoint("after_migration", None))?;
             let journal = retained.journal.as_mut().unwrap();
             journal.database_pin = retained.database.take();
-            let (installation_id, scope_sha256, epoch, owner_id) = journal.claim_owner_under_lock(
+            let (installation_id, scope_sha256, epoch, owner_id) = timed("claim_owner", || {
+                journal.claim_owner_under_lock_checked(
                 retained.lock.as_ref().unwrap(),
                 Some(&expected.scope_sha256),
                 Some(&expected.installation_id),
-            )?;
-            checkpoint("owner_claimed")?;
+                |c, seen| {
+                    if owner_stamp(c)? != expected_owner {
+                        return Err(fail(JournalErrorCode::StaleOwner, "Original admission owner changed before its claim"));
+                    }
+                    if seen.active_update_id.is_some() || supervisor::active(c)? {
+                        return Err(fail(JournalErrorCode::InstallationBusy, "Original admission acquired an active root/supervisor before its claim"));
+                    }
+                    timed("before_owner_claim", || checkpoint("before_owner_claim", Some(c)))
+                },
+            )
+            })?;
+            timed("owner_claimed", || checkpoint("owner_claimed", None))?;
             let observation = MigrationOwnership {
                 from_schema,
                 to_schema: UPDATE_SCHEMA_VERSION,
@@ -249,6 +320,12 @@ impl UpdateJournal {
             };
             Ok((authority, observation))
         })();
+        eprintln!(
+            "WinBridge updater admission {}",
+            serde_json::json!({"event":"updater_admission_complete","fromSchema":from_schema,
+            "elapsedMs":opened_at.elapsed().as_millis(),"outcome":if result.is_ok(){"ok"}else{"error"},
+            "leaseRetained":retained.lock.is_some(),"possibleBackup":retained.backup.is_some()})
+        );
         match result {
             Ok((owner, observation)) => Ok((retained.journal.take().unwrap(), owner, observation)),
             Err(error) => {

@@ -13,8 +13,17 @@ pub(crate) struct Fixture {
     pub receipt: WorkerFinalizationReceipt,
 }
 pub(crate) fn fixture() -> Fixture {
+    fixture_for_epoch(None)
+}
+pub(crate) fn fixture_for_epoch(epoch: Option<u64>) -> Fixture {
     let (mut query, topology, mut entry, mut observed, mut graph) =
         resident_observation::test_fixture();
+    // Rebuild all causal commands/digests below from this chosen synthetic
+    // epoch. Never patch an existing persisted selection or its final hash.
+    if let Some(epoch) = epoch {
+        graph.physical.intent.source.owner_epoch = epoch;
+        graph.local.intent.source.owner_epoch = epoch;
+    }
     let (mut intent, mut shutdown, mut exit) = crate::shutdown::tests::fixture();
     let source = &graph.physical.intent.source;
     let c = &graph.physical.intent.context;

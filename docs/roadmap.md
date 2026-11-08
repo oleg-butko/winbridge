@@ -1,5 +1,19 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: claim transaction fenced; V2 SQL entry implemented, composed positive gate pending.**
+Exact captured owner and no-active-root/supervisor checks now run IN the claim
+transaction; V1/V2 history is rechecked there. Unknown results retain the same
+writer/lease. V2 entry requires actual opaque native scope and fixed runtime.
+On-demand per-phase SQL timing added. Selected5 snapshot/12 migration/3 parent
+tests and full local1290/18 ignored/138 groups/schema26/contracts/TypeScript/UI
+plus Linux/MSVC Clippy passed. The partial old fixture
+is correctly refused, not used as a positive full-history proof. Next: capture
+genuine SDK25 parent5 history BEFORE Main33 cleanup's owner6, prove composed
+SQL5→7→8, then connect typed execution/phase operations. Future=None/query2=null/
+install off. Previous e6ce82e full Windows PASSED599/21 files twice/16 negatives,
+954.471s; installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+[Exact scope, fixture hook and continuation](plans/worker-self-update/bridge-reentry-sql-2026-11-08.md).
+
 **2026-11-08/.204: V2 native client/worker authorization/startup abort passed local checks.**
 Actual original closing custody gates Start/Observe and held-child authorization;
 first Created PID survives pin errors, lost ACK keeps the same nonce/attempt.

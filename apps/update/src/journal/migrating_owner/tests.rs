@@ -417,3 +417,158 @@ fn actual_sdk25_reader_refuses_the_migrated_schema_without_changing_it() {
         })
     );
 }
+
+#[test]
+fn admission_claim_transaction_refuses_changed_owner_after_migration_without_adopting_it() {
+    for version in [25, 26] {
+        for epoch_change in [false, true] {
+            let (root, expected, saved) = setup(version);
+            let foreign = Uuid::new_v4().to_string();
+            let mut changed = None;
+            let failure = UpdateJournal::open_existing_for_admission_checked(
+                root.path(),
+                &expected,
+                version,
+                |stage| {
+                    if stage == "after_migration" {
+                        let c = connection(&root.path().join("updates.sqlite"), false)?;
+                        c.execute(
+                            "UPDATE installation SET owner=?1,epoch=epoch+?2",
+                            params![foreign, if epoch_change { 1 } else { 0 }],
+                        )
+                        .map_err(storage)?;
+                        changed = Some(owner_stamp(&c)?);
+                    }
+                    Ok(())
+                },
+            )
+            .err()
+            .unwrap();
+            assert_eq!(failure.error().code, JournalErrorCode::StaleOwner);
+            assert!(failure.lease_retained());
+            assert_eq!(failure.possible_backup().is_some(), version == 25);
+            assert_eq!(
+                owner_lock(root.path()).err().unwrap().code,
+                JournalErrorCode::OwnerBusy
+            );
+            let c = connection(&root.path().join("updates.sqlite"), true).unwrap();
+            assert_eq!(owner_stamp(&c).unwrap(), changed.unwrap());
+            assert_eq!(record(&c, &saved.update_id).unwrap(), saved);
+            drop(failure);
+            assert!(owner_lock(root.path()).is_ok());
+        }
+    }
+}
+#[test]
+fn admission_claim_transaction_refuses_new_active_root_after_migration_without_claiming_owner() {
+    for version in [25, 26] {
+        let (root, expected, saved) = setup(version);
+        let mut stamp = None;
+        let failure = UpdateJournal::open_existing_for_admission_checked(
+            root.path(),
+            &expected,
+            version,
+            |stage| {
+                if stage == "after_migration" {
+                    let c = connection(&root.path().join("updates.sqlite"), false)?;
+                    stamp = Some(owner_stamp(&c)?);
+                    c.execute(
+                        "UPDATE updates SET active=1 WHERE id=?1",
+                        [&saved.update_id],
+                    )
+                    .map_err(storage)?;
+                }
+                Ok(())
+            },
+        )
+        .err()
+        .unwrap();
+        assert_eq!(failure.error().code, JournalErrorCode::InstallationBusy);
+        assert!(failure.lease_retained());
+        let c = connection(&root.path().join("updates.sqlite"), true).unwrap();
+        assert_eq!(owner_stamp(&c).unwrap(), stamp.unwrap());
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+    }
+}
+
+#[test]
+fn admission_claim_keeps_unclaimed_initial_stamp_and_fences_same_schema7_to8_with_transactional_hook(
+) {
+    let (root, expected, saved) = setup(26);
+    for _ in 1..7 {
+        let (j, a, _) =
+            UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+        j.close_owned(&a).unwrap();
+        drop(a);
+    }
+    let mut claim_checked = false;
+    let (j, a, r) = UpdateJournal::open_existing_for_admission_guarded(
+        root.path(),
+        &expected,
+        26,
+        |stage, c| {
+            if stage == "before_owner_claim" {
+                let c = c.unwrap();
+                assert!(!c.is_autocommit());
+                assert_eq!(owner_stamp(c)?.1, 7);
+                claim_checked = true;
+            }
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert!(claim_checked);
+    assert_eq!((r.previous_owner_epoch, r.owner_epoch), (7, 8));
+    assert!(r.backup_path.is_none());
+    assert_eq!(record(&j.connection, &saved.update_id).unwrap(), saved);
+    j.close_owned(&a).unwrap();
+    drop(a);
+    let initial = tempfile::tempdir().unwrap();
+    let mut j = UpdateJournal::open(initial.path(), &expected.scope_sha256).unwrap();
+    let mut pin = expected;
+    pin.installation_id = j.info().unwrap().installation_id;
+    drop(j);
+    let (_j, _a, r) = UpdateJournal::open_existing_for_admission(initial.path(), &pin, 26).unwrap();
+    assert_eq!((r.previous_owner_epoch, r.owner_epoch), (0, 1));
+}
+#[test]
+fn admission_claim_refusal_or_lost_return_retains_same_writer_and_lease_at_exact_owner_stamp() {
+    for lost in [false, true] {
+        let (root, expected, saved) = setup(26);
+        let before = UpdateJournal::inspect(root.path()).unwrap().owner_epoch;
+        let failure = UpdateJournal::open_existing_for_admission_guarded(
+            root.path(),
+            &expected,
+            26,
+            |stage, c| {
+                if (lost && stage == "owner_claimed") || (!lost && stage == "before_owner_claim") {
+                    if let Some(c) = c {
+                        assert!(!c.is_autocommit());
+                    }
+                    return Err(fail(
+                        JournalErrorCode::PreconditionsChanged,
+                        "Actual original scope refused this checkpoint",
+                    ));
+                }
+                Ok(())
+            },
+        )
+        .err()
+        .unwrap();
+        assert!(failure.lease_retained());
+        assert!(failure.possible_backup().is_none());
+        assert_eq!(
+            owner_lock(root.path()).err().unwrap().code,
+            JournalErrorCode::OwnerBusy
+        );
+        let c = connection(&root.path().join("updates.sqlite"), true).unwrap();
+        assert_eq!(
+            owner_stamp(&c).unwrap().1,
+            before + if lost { 1 } else { 0 }
+        );
+        assert_eq!(record(&c, &saved.update_id).unwrap(), saved);
+    }
+}

@@ -13,7 +13,20 @@ fn handoff_sql_fixture(
     BridgeHandoffSpec,
     SupervisorProcess,
 ) {
-    let (_prefix, j, a, spec, fresh) = bridge_fixture();
+    handoff_sql_fixture_for_epoch(migrated, None)
+}
+fn handoff_sql_fixture_for_epoch(
+    migrated: bool,
+    epoch: Option<u64>,
+) -> (
+    tempfile::TempDir,
+    UpdateJournal,
+    UpdateAuthority,
+    Box<BridgeAdmissionCommit>,
+    BridgeHandoffSpec,
+    SupervisorProcess,
+) {
+    let (_prefix, j, a, spec, fresh) = bridge_fixture_for_epoch(epoch);
     let root = tempfile::tempdir().unwrap();
     let runtime = root.path().join("runtime");
     let directory = runtime.join("update-state");

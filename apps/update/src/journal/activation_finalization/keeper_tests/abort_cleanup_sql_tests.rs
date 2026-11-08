@@ -13,7 +13,7 @@ struct Fixture {
     _root: tempfile::TempDir,
 }
 fn fixture(handoff: bool) -> Fixture {
-    let (root, mut j, owner, admission, spec, process) = if handoff {
+    let (root, j, owner, admission, spec, process) = if handoff {
         let f = baseline_control_fixture(true);
         (
             f._root,
@@ -28,6 +28,16 @@ fn fixture(handoff: bool) -> Fixture {
         complete_bridge_schema(&mut j);
         (root, j, owner, admission, spec.supervisor, process)
     };
+    fixture_from_admitted(root, j, owner, admission, spec, process)
+}
+fn fixture_from_admitted(
+    root: tempfile::TempDir,
+    mut j: UpdateJournal,
+    owner: UpdateAuthority,
+    admission: Box<crate::journal::BridgeAdmissionCommit>,
+    spec: winbridge_protocol::update::SupervisorSpec,
+    process: winbridge_protocol::update::SupervisorProcess,
+) -> Fixture {
     let s = &admission.record().spec;
     let binding = UpdaterBridgeAbortBinding {
         request_id: Uuid::new_v4().to_string(),
@@ -554,3 +564,6 @@ fn original_cleanup_retirement_sqlite_busy_retains_same_connection_and_all_autho
         .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
     drop(owner_lock(&directory).unwrap());
 }
+
+#[path = "abort_cleanup_sql_tests/reentry_preflight_tests.rs"]
+mod reentry_preflight_tests;

@@ -9,7 +9,7 @@ pub struct BridgeParentExpectation {
     pub owner_epoch: u64,
 }
 impl BridgeParentExpectation {
-    fn validate(&self) -> Result<()> {
+    pub(super) fn validate(&self) -> Result<()> {
         if !Uuid::parse_str(&self.owner_id).is_ok_and(|u| u.to_string() == self.owner_id)
             || !(1..=MAX_UPDATE_COUNTER).contains(&self.owner_epoch)
         {
@@ -74,7 +74,16 @@ pub(super) fn validate_parent_snapshot(
             "Original bridge owner changed; no migration or backup",
         ));
     }
-    let parent = spec.require_parent(&tx)?;
+    validate_parent_role(&tx, spec, original)?;
+    tx.commit().map_err(storage)
+}
+
+pub(super) fn validate_parent_role(
+    c: &Connection,
+    spec: &BridgeAdmissionSpec,
+    original: &BridgeParentExpectation,
+) -> Result<()> {
+    let parent = spec.require_parent(c)?;
     let binding = &parent.finalization.command.binding.lifetime_command.binding;
     if parent.selected.owner_id.as_deref() != Some(&original.owner_id)
         || parent.selected.owner_epoch != Some(original.owner_epoch)
@@ -86,7 +95,7 @@ pub(super) fn validate_parent_snapshot(
             "Original bridge parent and cached old owner differ",
         ));
     }
-    tx.commit().map_err(storage)
+    Ok(())
 }
 
 impl UpdateJournal {
@@ -116,16 +125,29 @@ impl UpdateJournal {
             Ok(())
         })();
         before.map_err(MigratingOwnerFailure::before_open)?;
-        Self::open_existing_for_admission_checked(
+        Self::open_existing_for_admission_guarded(
             directory,
             &spec.request.expected,
             from_schema,
-            |stage| {
+            |stage, connection| {
                 current()?;
                 if stage == "before_migration" {
+                    // Last action at this checkpoint: no external callback can
+                    // replace the checked old owner before returning to open.
                     require_parent_before_migration(directory, spec, original, from_schema)?;
+                } else if let Some(c) = connection {
+                    validate_parent_role(c, spec, original)?;
+                    if from_schema == UPDATE_SCHEMA_VERSION
+                        && migrating_owner::owner_stamp(c)?
+                            != (original.owner_id.clone(), original.owner_epoch)
+                    {
+                        return Err(fail(
+                            JournalErrorCode::StaleOwner,
+                            "Original bridge owner changed before claim",
+                        ));
+                    }
                 }
-                current()
+                Ok(())
             },
         )
     }

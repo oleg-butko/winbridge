@@ -6,7 +6,10 @@ mod admission_attempt_tests;
 #[path = "keeper_tests/handoff_tests.rs"]
 mod handoff_tests;
 fn setup() -> (Fixture, SupervisorRecord, KeeperSelectionPermit, u64) {
-    let mut f = fixture();
+    setup_for_epoch(None)
+}
+fn setup_for_epoch(epoch: Option<u64>) -> (Fixture, SupervisorRecord, KeeperSelectionPermit, u64) {
+    let mut f = fixture_for_epoch(epoch);
     let pending = commit(&mut f).unwrap();
     let at = f.data.receipt.compatibility.observed_at_ms + 2;
     let confirmed = pending
@@ -1101,7 +1104,18 @@ fn bridge_fixture() -> (
     crate::journal::BridgeAdmissionSpec,
     SupervisorProcess,
 ) {
-    let (mut f, s, p, at) = setup();
+    bridge_fixture_for_epoch(None)
+}
+fn bridge_fixture_for_epoch(
+    epoch: Option<u64>,
+) -> (
+    tempfile::TempDir,
+    UpdateJournal,
+    UpdateAuthority,
+    crate::journal::BridgeAdmissionSpec,
+    SupervisorProcess,
+) {
+    let (mut f, s, p, at) = setup_for_epoch(epoch);
     let role = selected(&mut f, &s, &p, at).unwrap();
     let ActivationFinalizationState::Confirmed { receipt } = &role.finalization.state else {
         unreachable!()

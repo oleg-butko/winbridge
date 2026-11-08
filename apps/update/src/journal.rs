@@ -47,6 +47,8 @@ mod bridge_action;
 pub use bridge_action::BridgeBaselineExecution;
 pub use bridge_action::{BridgeActionBinding, BridgeActionReservation};
 mod bridge_preflight;
+#[cfg(any(windows, test))]
+mod bridge_reentry_preflight;
 pub use bridge_admission::{
     BridgeAdmission, BridgeAdmissionAttempt, BridgeAdmissionCommit, BridgeAdmissionOutcome,
     BridgeAdmissionSpec,
@@ -905,6 +907,17 @@ impl UpdateJournal {
         expected_scope: Option<&str>,
         expected_installation: Option<&str>,
     ) -> Result<(String, String, u64, String)> {
+        self.claim_owner_under_lock_checked(lock, expected_scope, expected_installation, |_, _| {
+            Ok(())
+        })
+    }
+    fn claim_owner_under_lock_checked(
+        &mut self,
+        lock: &File,
+        expected_scope: Option<&str>,
+        expected_installation: Option<&str>,
+        preflight: impl FnOnce(&Connection, &UpdateJournalInfo) -> Result<()>,
+    ) -> Result<(String, String, u64, String)> {
         migrating_owner::require_lock(&self.directory, lock)?;
         migrating_owner::require_database(&self.directory, self.database_pin.as_ref())?;
         let tx = self
@@ -943,6 +956,9 @@ impl UpdateJournal {
                 "Journal belongs to different installation paths; preserve it",
             ));
         }
+        // Validate the exact observed owner/history IN the same IMMEDIATE
+        // transaction that changes ownership, after all external checkpoints.
+        preflight(&tx, &info)?;
         let epoch = info
             .owner_epoch
             .checked_add(1)

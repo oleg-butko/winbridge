@@ -10,8 +10,11 @@ struct Fixture {
     intent: ActivationFinalizationIntent,
 }
 fn fixture() -> Fixture {
+    fixture_for_epoch(None)
+}
+fn fixture_for_epoch(epoch: Option<u64>) -> Fixture {
     let directory = tempfile::tempdir().unwrap();
-    let mut data = finalization::test_fixture();
+    let mut data = finalization::tests::fixture_for_epoch(epoch);
     data.root.reason = Some("Локальное состояние подтверждено; metadata fixture".into());
     let root = &data.root;
     let b = &data.command.binding.lifetime_command.binding;
