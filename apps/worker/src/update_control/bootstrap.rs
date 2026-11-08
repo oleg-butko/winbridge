@@ -66,7 +66,7 @@ mod native {
         journal::{BootstrapReservation, UpdateAuthority},
     };
     mod forward;
-    pub use forward::{WorkerUpdateBridge, WorkerUpdateBridgeFailure};
+    pub use forward::{WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure};
 
     /// Original in-memory worker/Active/config/request custody. It grants no
     /// updater owner, admission or Start; no saved rows can reconstruct it.
@@ -592,7 +592,7 @@ mod native {
 #[cfg(windows)]
 pub use native::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
-    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+    WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 
 #[cfg(any(windows, test))]

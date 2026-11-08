@@ -182,6 +182,8 @@ pub fn validate_bridge_reentry_creation(
     Ok(*evidence)
 }
 
+mod files;
+pub use self::files::{ForwardReentryUpdater, PreparedReentryFiles};
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]

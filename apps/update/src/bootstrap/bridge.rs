@@ -346,7 +346,19 @@ impl PreparedBridgeFiles {
         keeper: &KeeperBinding,
         predecessor: Option<SupervisorProcess>,
         at: u64,
+        original: impl FnMut() -> Result<()>,
+    ) -> Result<KeeperBridgeLaunchTicket> {
+        self.write_bootstrap_encoded(keeper, predecessor, at, original, |e| {
+            serde_json::to_vec(e).map_err(|e| e.to_string())
+        })
+    }
+    fn write_bootstrap_encoded(
+        &mut self,
+        keeper: &KeeperBinding,
+        predecessor: Option<SupervisorProcess>,
+        at: u64,
         mut original: impl FnMut() -> Result<()>,
+        encode: impl FnOnce(&UpdaterBridgeBootstrap) -> Result<Vec<u8>>,
     ) -> Result<KeeperBridgeLaunchTicket> {
         need(
             !self.bind_attempted,
@@ -383,7 +395,11 @@ impl PreparedBridgeFiles {
         };
         validate_bridge_bootstrap(&e)?;
         self.input = Some(e.clone());
-        let bytes = serde_json::to_vec(&e).map_err(|e| e.to_string())?;
+        let bytes = encode(&e)?;
+        need(
+            bytes.len() <= 65536,
+            "Encoded bootstrap exceeds the original input limit",
+        )?;
         let path = self.helper.join("bootstrap.json");
         winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
         let mut file = OpenOptions::new()
@@ -434,7 +450,10 @@ mod creation;
 #[cfg(windows)]
 mod creation_pins;
 mod reentry;
-pub use reentry::{validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation};
+pub use reentry::{
+    validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation, ForwardReentryUpdater,
+    PreparedReentryFiles,
+};
 mod ready;
 pub use ready::validate_bridge_ready;
 mod handoff;

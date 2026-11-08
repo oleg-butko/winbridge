@@ -100,12 +100,17 @@ Installed source48/gen47d2d8e3 unchanged/idle0 in the post-check; no windows,
 ordinary worker/controller remain running. This is explicitly a V1 regression;
 actual V2 creator authorization/entry/SQL/mixed proof is still open.
 
-Full Windows SAME archive accepted as task1874b55b-ccfc-4ec4-993c-b231e07538aa/run20261108-042752-ef131d7f.
-Observe SAME `.winbridge/updater-dev/20261108-042752-ef131d7f/accepted-run-info.json`;
-no resubmit. Observer log is `windows-full.log` in this stage's evidence directory.
-The retained independent `audit-windows-full.py --meta ... --archive ... --output ...`
-also requires all7 new creator tests by name, in addition to prior SQL/closing/
-reentry/query tests. Keep query2 reentry=null/future=None/install off.
+Full Windows on the SAME archive is terminal succeeded0:
+task1874b55b-ccfc-4ec4-993c-b231e07538aa/run20261108-042752-ef131d7f.
+590 tests:541 updater/27 ignored,34 control/7 ignored,6 worker-abort,4 startup,
+5 CLI. Independent21 files twice/16 selector mutations, all7 new creator tests
+required by name. Report SHA256
+d654fc0d8b7d1d73300a0b908a41905e72a85c68559abfb0ca0bd2c4f466d845.
+Total744.928s: updater360.704s, control210.004s, initial build48.915s,
+desktop44.874s. Installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null;
+no windows. Evidence `windows-independent-audit.json` and `info-after-full.json`
+in this stage's evidence directory. This closes component compatibility only;
+actual V2 entry/authorization/SQL/mixed proof remains open.
 
 ## Recommended shared execution refactor
 

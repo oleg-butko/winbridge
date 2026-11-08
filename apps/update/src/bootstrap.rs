@@ -379,7 +379,10 @@ impl BootstrapDiagnostics {
 #[cfg(windows)]
 pub use bridge::{attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation};
 #[cfg(any(windows, test))]
-pub use bridge::{validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation};
+pub use bridge::{
+    validate_bridge_reentry_bootstrap, validate_bridge_reentry_creation, ForwardReentryUpdater,
+    PreparedReentryFiles,
+};
 
 #[cfg(test)]
 mod diagnostic_tests {

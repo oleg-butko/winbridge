@@ -1,15 +1,14 @@
 # Постепенная реализация и расширение
 
-**2026-11-07/.204: V2 creator source dbb6f85 local/native V1 regression passed.**
-1272 local tests/contracts/UI/Linux+MSVC Clippy; seven new creator metadata tests.
-Actual CLI V1 pin-regression7939d6f1 PASSED/5 files twice/28 negatives,215.834s.
-Full SAME archive accepted as `1874b55b-ccfc-4ec4-993c-b231e07538aa`, run20261108-042752-ef131d7f;
-observe SAME context, no replay. Previous5833ad8 full Windows583 already closed.
-Worker48/gen47d2d8e3 unchanged/idle0, no windows. Actual V2 entry/worker authority/
-SQL/phase operations/mixed proof remain open. Next: same-registration transfer
-and V2 worker authorization, then typed shared execution plus real SQL fence.
-Query2 reentry=null; future=None/install off; no external blocker known.
-[Exact scope, evidence and continuation](plans/worker-self-update/bridge-reentry-creator-2026-11-07.md).
+**2026-11-08/.204: same-registration transfer and V2 file preparation passed local checks.**
+Transfer retains original Active/config/registration and closed child, rechecks
+own-worker receipt/guard without writing, and never releases/reacquires the slot.
+V2 wrapper is written once through a shared private encoder. Full local1276/18
+ignored/138 groups/schema26/contracts/TypeScript/UI and Linux/MSVC Clippy passed. Actual V2 Start/worker authorization/SQL
+remain open; query2=null/future=None/install off.
+Previous source dbb6f85 full Windows PASSED590 tests/21 files twice/16 negatives,
+744.928s; installed worker48/gen47d2d8e3 unchanged/connected/idle0/errors=null.
+[Exact scope and continuation](plans/worker-self-update/bridge-reentry-session-2026-11-08.md).
 
 **2026-11-07/.204: V2 actual-creator binding implemented; native execution pending.**
 Separate strict wrapper/attestation binds actual retained V2 child and keeps

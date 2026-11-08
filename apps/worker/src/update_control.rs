@@ -7,7 +7,7 @@ mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
-    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+    WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 #[cfg(feature = "update-validation")]
 pub mod validation;
