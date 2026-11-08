@@ -729,6 +729,7 @@ async fn origin_fixture(proof: PathBuf, mode: OriginMode) {
             slot_contract: Some(LaunchProtocol::Bridge(1)),
             successor_confirmed: false,
             closing: None,
+            closing_v2: None,
             reentry: Default::default(),
         },
         child: Some(created),

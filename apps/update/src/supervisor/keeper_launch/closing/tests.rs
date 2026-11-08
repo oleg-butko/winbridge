@@ -1,6 +1,6 @@
 //! Synthetic Start/peer/SQL metadata. Pure memory tests never prove native custody.
 use super::*;
-fn fixture() -> (
+pub(in crate::supervisor::keeper_launch) fn fixture() -> (
     Machine,
     KeeperBinding,
     KeeperBridgeLaunchTicket,
@@ -61,7 +61,7 @@ fn fixture() -> (
     };
     (m, b, t, report)
 }
-fn record(
+pub(in crate::supervisor::keeper_launch) fn record(
     m: &mut Machine,
     b: &KeeperBinding,
     t: &KeeperBridgeLaunchTicket,

@@ -154,10 +154,10 @@ This is genuine SQL/lease proof with fixture peer/closing metadata, not actual
 native worker authorization/direct ACK/child normal-exit or mixed U2–U4 proof.
 
 
-## In-flight full Windows gate: observe the SAME task
+## Full Windows gate completed on the SAME task
 
-Task8040a52f-c470-4a35-95d6-e4e47c7b93d4/run20261108-205135-a91569ee is accepted
-and was authoritatively observed RUNNING on the SAME clean123d archive. It is a
+Task8040a52f-c470-4a35-95d6-e4e47c7b93d4/run20261108-205135-a91569ee completed
+successfully on the SAME clean123d archive. It is a
 full component gate, not mixed Main33; no GUI/network/runtime installation.
 Original process/tool session31101 is observing it; log
 `.winbridge/no-admission-history-204-2026-11-08/windows-full.log`.
@@ -175,9 +175,20 @@ source/selector/report audit (requires all7 opening + all7 Ready tests):
 python3 .winbridge/no-admission-history-204-2026-11-08/audit-windows.py --meta .winbridge/updater-dev/20261108-205135-a91569ee/accepted-run-info.json --archive /mnt/hgfs/shared/WinBridge/sources/no-admission-history-204-2026-11-08/winbridge-20261108T204220Z-123d4a2-9d274a04.zip --output .winbridge/no-admission-history-204-2026-11-08/windows-independent-audit.json
 ```
 
-Native storage before gate47,572,815,872 bytes; Debian15,149,965,312 bytes. This
-full gate has NOT yet passed at this checkpoint. Installed source48/gen47d2d8e3
+Native storage before gate47,572,815,872 bytes; Debian15,149,965,312 bytes. Full Windows623 passed (updater572/29 ignored, control34/7 ignored, abort8,
+startup4, CLI5); all7 opening +7 Ready tests independently required. Twenty-one
+files verified twice/16 negative selection audits. Report SHA
+010752e1203ac5853fd8c512638d1bda5e72d09bc09198a0995ba18fc6132271.
+Build47.488s/warm1.434s, updater467.588s, control220.789s, abort4.417s,
+startup21.131s, test-link1.229s, CLI17.232s, desktop21.910s/warm2.035s.
+This gate predates the separate V2 closing receiver source component. Installed source48/gen47d2d8e3
 is unchanged; leave ordinary worker/controller running. After verification save
 actual counts/hashes/timings/health and continue the real versioned no-admission
 cleanup/direct ACK/exclusive retirement and V2 entry/all provider phases. Do not
 replace that task with more metadata-only readiness claims. No external blocker.
+
+
+After the full gate, installed build48/generation47d2d8e3 were independently
+rechecked unchanged/connected/idle0/errors null. No native run remains from this
+gate. Native cleanup/closing/mixed proof is not inferred from those623 tests.
+[V2 receiver source scope and exact next native work](bridge-closing-v2-receiver-2026-11-08.md).

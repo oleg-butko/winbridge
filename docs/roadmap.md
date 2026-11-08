@@ -1,5 +1,28 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: 123d full Windows623 PASSED; separate V2 closing receiver source in progress.**
+Task8040a52f/run20261108-205135-a91569ee finished0, updater572/29 ignored +
+control34/7 ignored +abort8/startup4/CLI5. Independent21 files twice/16 negative
+selectors, all7 opening/7 Ready tests required; no full Main33/mixed claim.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors null, no windows,
+leave ordinary worker/controller. Earlier genuine seven-case and5→7→abort→8
+SQL gates remain separately scoped to123d. No native runs pending from them.
+
+Separate V2 wire/keeper receiver now represents own migration/claim without
+admission, preserving frozen V1 NoSqlAttempt. Actual Actor binds Report to held
+created child/slot/custody and creator lineage; worker Observe cannot relay
+Report. First report before ACK, conflicting versions refuse, actual try_wait0
+alone marks normal exit. Report does NOT retire SQL/Job/slot; current-owner
+reentry still refuses V2-only closing until its real transition is implemented.
+Five synthetic tests, full local1311/18 ignored/138 groups/contracts/UI,
+jsonschema and workspace Linux/MSVC Clippy passed; TS regenerated. Real V2
+IPC/held-child/Job fixture is prepared; actual execution pending. Future=None/query2=null/
+install off. Next: actual peer regression, SAME worker cleanup confirmation,
+typed original SQL proof, direct ACK/exclusive retirement, bounded current-owner
+V2 succession; then entry/all providers/mixed U2–U4. No external blocker.
+[123d evidence](plans/worker-self-update/bridge-opening-history-2026-11-08.md),
+[V2 receiver and remaining native work](plans/worker-self-update/bridge-closing-v2-receiver-2026-11-08.md).
+
 **2026-11-08/.204: 123d full-history SQL proofs PASSED; full Windows gate currently RUNNING.**
 Main123d4a2 retains successful/failed original opening receipts and complete
 pre-effect SQL state, with no extra strong owner. Full local1306/18 ignored/

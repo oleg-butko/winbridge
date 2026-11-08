@@ -57,6 +57,21 @@ export type KeeperBridgeClosingCommand = { "kind": "report", report: KeeperBridg
 export type KeeperBridgeClosingResponse = { keeperBridgeClosingVersion: number, requestId: string | null, result: KeeperBridgeClosingResult, };
 export type KeeperBridgeClosingObservation = { report: KeeperBridgeClosingReport, reportSha256: string, normalExitObserved: boolean, reason: string | null, };
 export type KeeperBridgeClosingResult = { "kind": "status", observation: KeeperBridgeClosingObservation | null, } | { "kind": "rejected", message: string, };
+export type KeeperBridgeOwnerStampV2 = { ownerId: string, ownerEpoch: number, journalSchema: number, };
+export type KeeperBridgeOpeningReceiptV2 = { installationId: string, scopeSha256: string, before: KeeperBridgeOwnerStampV2, current: KeeperBridgeOwnerStampV2, phase: KeeperBridgeOpeningPhaseV2, beforeHistorySha256: string, currentHistorySha256: string, };
+export type KeeperBridgeOpeningPhaseV2 = "unchanged" | "migrated" | "claimed";
+export type KeeperBridgeClosingOriginV2 = { "kind": "initial", } | { "kind": "reentry", creationSha256: string, previous: KeeperBridgeClosingBinding, previousReportSha256: string, };
+export type KeeperBridgeClosingV2Report = { closingId: string, creation: KeeperCreationEvidence, origin: KeeperBridgeClosingOriginV2,
+/**
+ * Immutable selected parent, distinct from opening.before/current.
+ */
+originalOwner: KeeperBridgeOwnerStampV2, updaterJournalSchema: number, abort: UpdaterBridgeAbortBinding, tokenSha256: string, subject: KeeperBridgeClosingV2Subject, };
+export type KeeperBridgeClosingV2Subject = { "kind": "no_owner_write", sqlAttempted: boolean, workerConfirmationSha256: string, } | { "kind": "opened_without_admission", opening: KeeperBridgeOpeningReceiptV2, workerConfirmationSha256: string, } | { "kind": "before_source_aborted", updateId: string, owner: KeeperBridgeOwnerStampV2, abortRecordSha256: string, rootRecordSha256: string, workerConfirmationSha256: string, };
+export type KeeperBridgeClosingV2Request = { keeperBridgeClosingV2Version: number, requestId: string, binding: KeeperBinding, command: KeeperBridgeClosingV2Command, };
+export type KeeperBridgeClosingV2Command = { "action": "report", report: KeeperBridgeClosingV2Report, } | { "action": "observe", closing: KeeperBridgeClosingBinding, reportSha256: string | null, };
+export type KeeperBridgeClosingV2Response = { keeperBridgeClosingV2Version: number, requestId: string | null, result: KeeperBridgeClosingV2Result, };
+export type KeeperBridgeClosingV2Result = { "kind": "status", observation: KeeperBridgeClosingV2Observation | null, } | { "kind": "rejected", message: string, };
+export type KeeperBridgeClosingV2Observation = { report: KeeperBridgeClosingV2Report, reportSha256: string, normalExitObserved: boolean, reason: string | null, };
 export type KeeperBridgeReentryTicket = { launch: KeeperBridgeLaunchTicket, previous: KeeperBridgeClosingBinding, previousReportSha256: string, };
 export type KeeperBridgeCurrentOwner = { ownerId: string, ownerEpoch: number, journalSchema: number,
 /**

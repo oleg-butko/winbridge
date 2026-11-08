@@ -409,3 +409,14 @@ fn reentry_wire_is_separate_strict_and_redacts_the_original_ticket_token() {
         .is_err()
     );
 }
+
+pub(in crate::supervisor::keeper_launch) fn started_closing_v2_fixture(
+) -> (Machine, KeeperBinding, String, SupervisorProcess) {
+    let (mut m, b, t, original) = fixture(true);
+    let child = child(&b, 777);
+    m.start_reentry(&b, &t, (&original, 5, 25), t.launch.prepared_at_ms, || {
+        Ok(child.clone())
+    })
+    .unwrap();
+    (m, b, original, child)
+}

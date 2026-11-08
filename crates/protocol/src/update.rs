@@ -1205,6 +1205,8 @@ pub use bootstrap_support::*;
 
 mod keeper_bridge_closing;
 pub use keeper_bridge_closing::*;
+mod keeper_bridge_closing_v2;
+pub use keeper_bridge_closing_v2::*;
 
 mod keeper_bridge_reentry;
 pub use keeper_bridge_reentry::*;

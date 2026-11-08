@@ -149,6 +149,9 @@ impl Machine {
         if self.slot_contract != Some(LaunchProtocol::Bridge(KEEPER_BRIDGE_LAUNCH_CONTRACT)) {
             return Err("Closing requires the original bridge slot, no legacy adoption".into());
         }
+        if self.closing_v2.is_some() {
+            return Err("Original V2 closing already exists; no conflicting V1 report".into());
+        }
         let status = self.slot.as_ref().ok_or("Original created child missing")?;
         validate_report(report, b, ticket, status, child, original)?;
         if let Some(memory) = &self.closing {
@@ -191,6 +194,10 @@ impl Machine {
     /// Only Actor's original Child::try_wait result is supplied in production.
     /// Failed/nonzero exit stays unknown; an Exited DTO or PID lookup cannot call this.
     pub(super) fn observe_closing_exit(&mut self, code: Option<i32>) {
+        if let Some(memory) = self.closing_v2.as_mut() {
+            memory.observe_exit(code);
+        }
+
         let Some(memory) = self.closing.as_mut() else {
             return;
         };
@@ -301,4 +308,4 @@ impl Actor {
     }
 }
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;

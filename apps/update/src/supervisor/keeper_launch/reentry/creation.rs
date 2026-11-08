@@ -181,3 +181,83 @@ impl Actor {
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(any(windows, test))]
+impl Machine {
+    pub(in crate::supervisor::keeper_launch) fn reentry_closing_v2_context(
+        &self,
+        b: &KeeperBinding,
+        child: &SupervisorProcess,
+        original: (&str, u64, u32),
+        nonce: &str,
+    ) -> Result<super::super::closing_v2::Context> {
+        if self.slot_contract != Some(LaunchProtocol::Reentry(KEEPER_BRIDGE_REENTRY_CONTRACT)) {
+            return Err("Original V2 slot missing".into());
+        }
+        let current = self
+            .reentry
+            .current
+            .as_ref()
+            .ok_or("Original V2 ticket missing")?;
+        let previous = &self
+            .reentry
+            .retired
+            .last()
+            .ok_or("Original retired closure missing")?
+            .report;
+        if previous.original_owner_id != original.0
+            || previous.original_owner_epoch != original.1
+            || previous.original_journal_schema != original.2
+        {
+            return Err("Historical keeper owner/schema changed before V2 closing".into());
+        }
+        let t = &current.ticket;
+        let launch = &t.launch;
+        let q = KeeperBridgeReentryCreationRequest {
+            keeper_bridge_reentry_creation_version: KEEPER_BRIDGE_REENTRY_CREATION_CONTRACT,
+            request_id: nonce.into(),
+            binding: b.clone(),
+            command: KeeperBridgeReentryCreationCommand::Attest {
+                session_id: launch.session_id.clone(),
+                launch_id: launch.launch_id.clone(),
+                envelope_sha256: launch.envelope.sha256.clone(),
+                token_sha256: sha256(launch.token.as_bytes()),
+            },
+        };
+        let status =
+            self.observe_reentry(&launch.launch_id, &keeper_bridge_reentry_ticket_sha256(t)?)?;
+        let evidence = attest(&q, b, t, &status, previous, child, child.process_id)?;
+        let previous_update_id =
+            current
+                .owner
+                .sql_closing
+                .as_ref()
+                .and_then(|r| match &r.subject {
+                    KeeperBridgeClosingSubject::BeforeSourceAborted { update_id, .. } => {
+                        Some(update_id.clone())
+                    }
+                    KeeperBridgeClosingSubject::NoSqlAttempt { .. } => None,
+                });
+        Ok(super::super::closing_v2::Context {
+            creation: evidence.creation.clone(),
+            origin: KeeperBridgeClosingOriginV2::Reentry {
+                creation_sha256: keeper_bridge_reentry_creation_sha256(&evidence)?,
+                previous: t.previous.clone(),
+                previous_report_sha256: t.previous_report_sha256.clone(),
+            },
+            original: KeeperBridgeOwnerStampV2 {
+                owner_id: original.0.into(),
+                owner_epoch: original.1,
+                journal_schema: original.2,
+            },
+            before: KeeperBridgeOwnerStampV2 {
+                owner_id: current.owner.owner_id.clone(),
+                owner_epoch: current.owner.owner_epoch,
+                journal_schema: current.owner.journal_schema,
+            },
+            token_sha256: sha256(launch.token.as_bytes()),
+            keeper_update_id: b.update_id.clone(),
+            previous_update_id,
+        })
+    }
+}

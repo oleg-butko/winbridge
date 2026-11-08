@@ -2,6 +2,7 @@
 use super::*;
 pub(super) mod bridge;
 pub(super) mod closing;
+pub(super) mod closing_v2;
 pub(crate) mod creation;
 pub(super) mod reentry;
 #[cfg(any(windows, test))]
@@ -121,6 +122,7 @@ struct Machine {
     slot_contract: Option<LaunchProtocol>,
     successor_confirmed: bool,
     closing: Option<closing::ClosingMemory>,
+    closing_v2: Option<closing_v2::ClosingMemory>,
     reentry: reentry::Ledger,
 }
 #[cfg(any(windows, test))]
@@ -286,7 +288,9 @@ impl Actor {
         })
     }
     pub(super) fn successor_confirmed(&self) -> bool {
-        self.machine.successor_confirmed && self.machine.closing.is_none()
+        self.machine.successor_confirmed
+            && self.machine.closing.is_none()
+            && self.machine.closing_v2.is_none()
     }
     pub(super) fn handle(
         &mut self,
