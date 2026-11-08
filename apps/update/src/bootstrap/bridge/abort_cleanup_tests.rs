@@ -2,7 +2,7 @@
 use super::super::abort_cleanup::*;
 use super::*;
 
-fn data() -> (
+pub(super) fn data() -> (
     Fixture,
     UpdaterBridgeBootstrap,
     KeeperCreationEvidence,

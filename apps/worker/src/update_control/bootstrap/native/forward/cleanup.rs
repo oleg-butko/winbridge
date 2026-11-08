@@ -132,3 +132,25 @@ impl WorkerUpdateBridge {
         self.retain(result)
     }
 }
+
+impl WorkerUpdateBridge {
+    /// Read only, through the SAME retained keeper and created-child handles.
+    pub async fn observe_abort_closing(&mut self) -> Result<()> {
+        self.context.require_current()?;
+        let context = &self.context;
+        let result = match &mut self.stage {
+            Stage::Attempt(a) => a.observe_abort_closing(|| context.require_current()).await,
+            _ => Err("Original forward attempt missing".into()),
+        };
+        self.retain(result)
+    }
+    pub fn original_closing_witness(
+        &self,
+    ) -> Result<winbridge_update::bootstrap::OriginalBridgeClosingWitness<'_>> {
+        self.context.require_current()?;
+        match &self.stage {
+            Stage::Attempt(a) => a.original_closing_witness(),
+            _ => Err("Original forward attempt missing".into()),
+        }
+    }
+}

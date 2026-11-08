@@ -428,6 +428,8 @@ impl PreparedBridgeFiles {
     }
 }
 
+mod closing;
+pub use closing::validate_bridge_closing_observation;
 mod creation;
 mod handoff;
 mod ready;
@@ -455,7 +457,7 @@ mod launch;
 #[cfg(windows)]
 pub use self::launch::{
     BridgeAuthorizationView, BridgeLaunchAttempt, BridgeLaunchFailure,
-    OriginalBridgeAbortCleanupView,
+    OriginalBridgeAbortCleanupView, OriginalBridgeClosingWitness,
 };
 #[cfg(test)]
 mod tests;

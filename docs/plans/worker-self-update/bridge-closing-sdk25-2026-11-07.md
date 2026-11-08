@@ -1,0 +1,40 @@
+# Genuine SDK25 keeper closing client
+
+2026-11-07/.204. Selective client/keeper port of main8d566c2. This branch retains
+updater schema25, worker journal19, refusal to open schema26, future capability
+None and public install off. No schema26 SQL, migration, fresh admission/server,
+fresh owner retirement or CLI owner entry is copied.
+
+The frozen closing DTOs, keeper receiver and old-worker observation are shared
+with main. Only its retained actual created child can report. The report is held
+before ACK and copied worker/sibling reports cannot mint it. The original child
+handle supplies exit status. The old worker validates the exact original abort
+challenge and its same sent confirmation, then checks its held child pin before
+constructing a borrowed live witness. Saved observations are data only. V1
+remains single-shot and no next-owner launch is authorized.
+
+Main's fresh-report sender memory is test-only here; the SDK25 client does not
+become a schema26 fresh coordinator. Tests use synthetic source/owner metadata
+and therefore prove no mixed workflow or genuine original Active authorization.
+The keeper does not inspect the updater database to learn its current owner.
+
+Local full passed:1202 tests,17 ignored,138 groups; generated contracts,
+TypeScript and UI build passed. Actual compiled bootstrap-support reports25.
+All9 new pure closing/client/observer tests passed. Linux bundled/validation and Windows MSVC external-SQLite/validation all-target
+Clippy passed. The new clean Windows source-bound compatibility gate is pending. Main8d566c2's separate
+actual-CLI no-SQL native closing result does not substitute for this branch's
+compatibility result or for a genuine SDK25→26 workflow.
+
+Evidence directory in the main checkout:
+`.winbridge/bridge-closing-204-2026-11-07/`; local SDK25 full report is
+`sdk25-full-local/report.json`. The branch is `feat/bridge-closing-sdk25-204`.
+Next: versioned reentry bound to the same live keeper closing lineage, with
+historical parent5 distinct from closed current owner7/schema26. Preserve cold
+owner6/parent5 refusal and max-two-keeper custody. Full production provider,
+families/phase custody and U2–U4 remain necessary.
+
+Frozen DTO, keeper receiver/tests, old-worker observer/tests and worker wrapper
+sources were independently byte-compared with main:6 files identical. This
+checks the shared wire/client implementation; it does not replace a native mixed
+workflow. The initial MSVC invocation used an invalid feature name and failed
+before compilation; the corrected invocation passed without source changes.

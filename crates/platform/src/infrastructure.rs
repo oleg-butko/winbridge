@@ -434,8 +434,12 @@ impl InfrastructureChild {
     pub fn detached(&mut self) {
         self.kill_on_drop = false;
     }
+    /// Query the SAME owned child handle; no PID lookup or inferred exit.
+    pub fn try_wait(&mut self) -> io::Result<Option<std::process::ExitStatus>> {
+        self.child.as_mut().unwrap().try_wait()
+    }
     pub fn exited(&mut self) -> io::Result<bool> {
-        Ok(self.child.as_mut().unwrap().try_wait()?.is_some())
+        Ok(self.try_wait()?.is_some())
     }
 }
 impl Drop for InfrastructureChild {

@@ -251,6 +251,18 @@ async fn run_state(
             let _ = ipc::write(&mut stream, &reply).await;
             continue;
         }
+        if routing.get("keeperBridgeClosingVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeClosingRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_closing(&r, c, q, pid),
+                _ => keeper_launch::closing::rejected(
+                    q.as_ref(),
+                    "Original keeper/closing unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if routing.get("keeperCreationVersion").is_some() {
             let q = serde_json::from_slice::<KeeperCreationRequest>(&bytes).ok();
             let reply = match (&state, q.as_ref()) {

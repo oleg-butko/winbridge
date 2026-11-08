@@ -823,3 +823,49 @@ fn bridge_ready_confirmation_unknown_ack_only_observes_same_child_without_regres
 
 #[path = "abort_cleanup_tests.rs"]
 mod abort_cleanup_tests;
+
+pub(super) fn closing_client_data() -> (KeeperBinding, KeeperBridgeClosingReport) {
+    // Independent client metadata uses the existing bootstrap input fixture.
+    let (_f, e, envelope, _token) = abort_tests::data();
+    let creation = KeeperCreationEvidence {
+        session_id: e.session_id.clone(),
+        launch_id: e.launch_id.clone(),
+        ticket_sha256: "a".repeat(64),
+        envelope_sha256: envelope.clone(),
+        process: e.keeper.coordinator.clone(),
+        expires_at_ms: e.startup_deadline_at_ms,
+        image: e.image.clone(),
+        config: e.updater_config.clone(),
+        excluded_job: e.excluded_job.clone(),
+        predecessor: e.predecessor.clone(),
+    };
+    let r = KeeperBridgeClosingReport {
+        closing_id: uuid::Uuid::new_v4().to_string(),
+        creation,
+        abort: UpdaterBridgeAbortBinding {
+            request_id: uuid::Uuid::new_v4().to_string(),
+            session_id: e.session_id.clone(),
+            launch_id: e.launch_id.clone(),
+            envelope_sha256: envelope,
+        },
+        original_owner_id: e.keeper_owner_id,
+        original_owner_epoch: e.keeper_owner_epoch,
+        original_journal_schema: e.original_journal_schema,
+        token_sha256: e.token_sha256,
+        subject: KeeperBridgeClosingSubject::NoSqlAttempt {
+            worker_confirmation_sha256: "d".repeat(64),
+        },
+    };
+    (e.keeper, r)
+}
+
+pub(super) fn closing_observer_data() -> (
+    UpdaterBridgeBootstrap,
+    KeeperCreationEvidence,
+    UpdaterBridgeAbortBinding,
+    UpdaterBridgeAbortCleanupChallenge,
+    UpdaterBridgeAbortWorkerConfirmation,
+) {
+    let (_f, e, c, a, ch, w) = abort_cleanup_tests::data();
+    (e, c, a, ch, w)
+}

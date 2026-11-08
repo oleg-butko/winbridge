@@ -450,6 +450,7 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
             slot: Some(status),
             slot_contract: Some(LaunchProtocol::Bridge(1)),
             successor_confirmed: false,
+            closing: None,
         },
         child: Some(created),
         excluded_job: Some(domain_job.clone()),

@@ -1,6 +1,7 @@
 //! One original-child delegation attempt. This host never opens an updater DB.
 use super::*;
 pub(super) mod bridge;
+pub(super) mod closing;
 pub(crate) mod creation;
 #[cfg(any(windows, test))]
 pub(crate) use bridge::{ticket_sha as bridge_ticket_sha, validate as validate_bridge_ticket};
@@ -117,6 +118,7 @@ struct Machine {
     slot: Option<KeeperLaunchStatus>,
     slot_contract: Option<LaunchProtocol>,
     successor_confirmed: bool,
+    closing: Option<closing::ClosingMemory>,
 }
 #[cfg(any(windows, test))]
 impl Machine {
@@ -209,6 +211,9 @@ impl Machine {
         fingerprint: &str,
         p: &SupervisorProcess,
     ) -> Result<KeeperLaunchStatus> {
+        if self.closing.is_some() {
+            return Err("Original bridge is closing; no Ready/custody reactivation".into());
+        }
         let s = self.observe(id, fingerprint)?;
         if s.process.as_ref() != Some(p)
             || !matches!(
@@ -276,7 +281,7 @@ impl Actor {
         })
     }
     pub(super) fn successor_confirmed(&self) -> bool {
-        self.machine.successor_confirmed
+        self.machine.successor_confirmed && self.machine.closing.is_none()
     }
     pub(super) fn handle(
         &mut self,

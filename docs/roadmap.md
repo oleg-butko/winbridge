@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+**2026-11-07/.204: genuine SDK25 closing client/keeper port.**
+Перенесён frozen closing namespace и old-worker observation из main8d566c2;
+никакого SQL26/fresh coordinator. V1 single-shot, live witness observation-only.
+Local1202/17 ignored/138 groups/contracts/UI, actual compiled schema25 passed;
+9 new closing tests passed. Linux/MSVC Clippy passed; новый Windows gate ещё ожидается.
+Future=None/install off; genuine mixed workflow/next-owner ещё не реализованы.
+[Scope и продолжение](plans/worker-self-update/bridge-closing-sdk25-2026-11-07.md).
+
 **2026-11-07/.205: SDK25 abort cleanup client/own-worker journal verified locally.**
 Three client/six worker tests and explicit full Windows worker-original-abort
 selection are ported. Only live original session/view grants own-journal lease
