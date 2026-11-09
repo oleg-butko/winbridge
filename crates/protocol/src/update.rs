@@ -1205,3 +1205,23 @@ pub use bootstrap_support::*;
 
 mod keeper_bridge_closing;
 pub use keeper_bridge_closing::*;
+mod keeper_bridge_closing_v2;
+pub use keeper_bridge_closing_v2::*;
+
+mod keeper_bridge_reentry;
+pub use keeper_bridge_reentry::*;
+
+mod keeper_bridge_reentry_creation;
+pub use keeper_bridge_reentry_creation::*;
+
+mod worker_bridge_reentry_authorization;
+pub use worker_bridge_reentry_authorization::*;
+
+mod updater_bridge_reentry_abort;
+pub use updater_bridge_reentry_abort::*;
+
+mod updater_bridge_reentry_ready;
+pub use updater_bridge_reentry_ready::*;
+
+mod updater_bridge_opening_cleanup_v2;
+pub use updater_bridge_opening_cleanup_v2::*;

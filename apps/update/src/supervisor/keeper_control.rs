@@ -251,6 +251,42 @@ async fn run_state(
             let _ = ipc::write(&mut stream, &reply).await;
             continue;
         }
+        if routing.get("keeperBridgeReentryCreationVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeReentryCreationRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_reentry_creation(&r, c, q, pid),
+                _ => keeper_launch::reentry::reject_creation(
+                    q.as_ref(),
+                    "Original keeper/reentry creation unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
+        if routing.get("keeperBridgeReentryVersion").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeReentryRequest>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_reentry(&r, c, q, pid),
+                _ => keeper_launch::reentry::rejected(
+                    q.as_ref(),
+                    "Original selected keeper/reentry unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
+        if routing.get("keeperBridgeClosingV2Version").is_some() {
+            let q = serde_json::from_slice::<KeeperBridgeClosingV2Request>(&bytes).ok();
+            let reply = match (&state, q.as_ref()) {
+                (State::Keeper(c), Some(q)) => launch.handle_closing_v2(&r, c, q, pid),
+                _ => keeper_launch::closing_v2::rejected(
+                    q.as_ref(),
+                    "Original keeper/V2 closing unavailable",
+                ),
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
         if routing.get("keeperBridgeClosingVersion").is_some() {
             let q = serde_json::from_slice::<KeeperBridgeClosingRequest>(&bytes).ok();
             let reply = match (&state, q.as_ref()) {

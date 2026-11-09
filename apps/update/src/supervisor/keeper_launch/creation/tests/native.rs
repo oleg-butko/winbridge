@@ -451,10 +451,13 @@ async fn origin_fixture(proof: PathBuf, authorization: bool) {
             slot_contract: Some(LaunchProtocol::Bridge(1)),
             successor_confirmed: false,
             closing: None,
+            closing_v2: None,
+            reentry: Default::default(),
         },
         child: Some(created),
         excluded_job: Some(domain_job.clone()),
         bridge_ticket: Some(Box::new(ticket)),
+        retired_children: Vec::new(),
     };
     let wr = readers(wout, werr);
     worker.resume().unwrap();

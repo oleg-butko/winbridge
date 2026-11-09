@@ -241,6 +241,28 @@ fn create(
     t: &KeeperBridgeLaunchTicket,
     pid: u32,
 ) -> std::result::Result<InfrastructureChild, CreationFailure> {
+    create_mode(r, c, b, t, pid, None)
+}
+#[cfg(windows)]
+pub(super) fn create_reentry(
+    r: &SupervisorRecord,
+    c: &crate::activation::ActivationKeeperCustody,
+    b: &KeeperBinding,
+    t: &KeeperBridgeLaunchTicket,
+    pid: u32,
+    current_schema: u32,
+) -> std::result::Result<InfrastructureChild, CreationFailure> {
+    create_mode(r, c, b, t, pid, Some(current_schema))
+}
+#[cfg(windows)]
+fn create_mode(
+    r: &SupervisorRecord,
+    c: &crate::activation::ActivationKeeperCustody,
+    b: &KeeperBinding,
+    t: &KeeperBridgeLaunchTicket,
+    pid: u32,
+    reentry_schema: Option<u32>,
+) -> std::result::Result<InfrastructureChild, CreationFailure> {
     let prepared = (|| -> Result<_> {
         c.require_bootstrap_peer(pid, b)?;
         c.require_predecessor_exited(t.predecessor.as_ref())?;
@@ -271,10 +293,25 @@ fn create(
         if descriptor.image != image.evidence || !descriptor.cleanup_verified {
             return Err("Keeper bridge image descriptor changed".into());
         }
-        let support = crate::bootstrap_support::inspect(&image.evidence, &descriptor.descriptor)?
-            .ok_or("Keeper bridge updater has no bootstrap marker; no flag fallback")?;
-        if support.support.future_schema_bridge_contract != Some(1) {
-            return Err("Fresh updater does not implement bridge1; no process created".into());
+        if let Some(current_schema) = reentry_schema {
+            let support =
+                crate::bootstrap_support::inspect_reentry(&image.evidence, &descriptor.descriptor)?
+                    .ok_or("Fresh updater has no V2 reentry query marker; no flag fallback")?;
+            if support.reentry_contract != Some(KEEPER_BRIDGE_REENTRY_CONTRACT)
+                || support.updater_journal_schema < current_schema
+            {
+                return Err(
+                    "Fresh updater does not implement complete V2 reentry; no coordinator created"
+                        .into(),
+                );
+            }
+        } else {
+            let support =
+                crate::bootstrap_support::inspect(&image.evidence, &descriptor.descriptor)?
+                    .ok_or("Keeper bridge updater has no bootstrap marker; no flag fallback")?;
+            if support.support.future_schema_bridge_contract != Some(1) {
+                return Err("Fresh updater does not implement bridge1; no process created".into());
+            }
         }
         let output = |name: &str, id: &str| -> Result<File> {
             let path = helper.join(name);
@@ -307,14 +344,12 @@ fn create(
         may_have_created: false,
     })?;
     let (runtime, image, config, _envelope, outputs, parent) = prepared;
-    let args = vec![
-        "--config".into(),
-        config.evidence.path.clone(),
-        "bridge-internal".into(),
-        t.session_id.clone(),
-        t.launch_id.clone(),
-        t.token.clone(),
-    ];
+    let args = crate::bootstrap::bridge_internal_arguments(
+        &config.evidence.path,
+        &t.session_id,
+        &t.launch_id,
+        &t.token,
+    );
     let mut child = InfrastructureChild::spawn_excluding_jobs(
         &parent,
         [&b.job_name, &t.excluded_job],

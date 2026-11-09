@@ -5,6 +5,22 @@ use std::{
 
 fn run() -> Result<bool, String> {
     let mut args: Vec<String> = std::env::args().skip(1).collect();
+    if args
+        .first()
+        .is_some_and(|arg| arg == "--bridge-reentry-support")
+    {
+        if args.len() != 1 {
+            return Err(
+                "Unsupported reentry query arguments; no configuration or work executed".into(),
+            );
+        }
+        println!(
+            "{}",
+            serde_json::to_string(&winbridge_update::bootstrap_support::current_reentry()?)
+                .map_err(|e| e.to_string())?
+        );
+        return Ok(true);
+    }
     if args.first().is_some_and(|arg| arg == "--bootstrap-support") {
         if args.len() != 1 {
             return Err(

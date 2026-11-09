@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: SDK25 V2 receiver backport in progress.**
+Separate keeper V2 Start/Observe/creator/Closing receiver and readonly query inspector
+are copied from main; worker19/updater25 preserved, no future SQL/admission/native
+updater entry. Query remains unsupported/null; no installation or mixed proof.
+Full local1219/17 ignored/138 groups/schema25/contracts/UI passed; final34 keeper/4 CLI,
+Linux57.34s/MSVC45.30s workspace Clippy passed. Native future26 receiver fixture pending.
+[Scope and remaining native work](plans/worker-self-update/sdk25-v2-receiver-fixture-2026-11-08.md).
+
 **2026-11-08/.204: genuine SDK25 parent2/5 capture PASSED full Main33.**
 Producer72d78c5, task998f9717/run20261108-113653-9c69116d;148 files twice,
 106 report negatives, original Jobs retired/queue+history preserved, production
