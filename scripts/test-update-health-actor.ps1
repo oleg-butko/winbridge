@@ -129,7 +129,7 @@ try {
   }
   if($ActivationControllerGate){
     # Distinct profiles Main26=19/21 and Main27=19/22, never inferred from proof.
-    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
+    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($NextBootstrapGate -or $OriginalSessionGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
     $zip=[IO.Compression.ZipFile]::OpenRead($TargetArchivePath)
     try {
       foreach($check in $checks){
@@ -142,7 +142,7 @@ try {
         }
       }
     }finally{$zip.Dispose()}
-    $report.profile=if($NextBootstrapGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
+    $report.profile=if($NextBootstrapGate -or $OriginalSessionGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
   }
   if($ActivationPreparationGate -and -not $ActivationServiceGate){
     Assert-SessionFile $MigrationReferenceFile

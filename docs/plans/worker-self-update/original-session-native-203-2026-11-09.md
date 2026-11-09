@@ -81,3 +81,10 @@ Source A f088f7c. Docs-only anchor1448cd4 не изменил executable identit
 export-source намеренно исключает документацию. B добавляет portable regression
 отказа при каждом отсутствующем обязательном поле входного DTO. Runtime hooks,
 SQL25 и frontend прежние. Actual native run pending на момент freeze.
+
+## First preflight refusal
+
+Task dd11c1e7-ab3e-46e8-8982-ef433be37bda /run20261109-192104-5c612368
+refused before all commands/reservation: OriginalSession inherited Keeper schema24
+in PowerShell's source SDK guard although Python and Rust require25. Fixed both
+source guard and reported profile; archives preserved. No native process started.
