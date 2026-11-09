@@ -1,5 +1,20 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204:240 endpoint regression fixed and full local1318 passed; Windows d5d2825f running.**
+Source2404470 (following050fec9) uses valid UUID cleanup endpoint; actual local
+bind/call case added. Full local1318/18 ignored/138 groups/contracts/UI passed;
+Linux59.14s/MSVC1m14s all-target Clippy after fix. Three cleanup cases cover actual local IPC
+and pure correlation; worker3 covers own journal/guard only, fixture native grant.
+Actual whole OriginalUpdaterSession/CLI still pending, not a mixed proof.
+Full Windows taskd5d2825f-34a3-46d2-a2b8-075a81712c9f/
+run20261109-024605-008a2014 accepted; build80.889s/warm1.451s, updater running.
+Observe SAME context, never resubmit after timeout; archive/profile frozen.
+Installed source48/gen47 unchanged/healthy/idle before acceptance; no GUI/network,
+leave ordinary worker/controller. Next: V2 CLI/actual original session, then
+initial/no-write/committed cleanup, bounded current-owner succession, all providers
+and mixed U2–U4. Future=None/query2=null/install off. No external blocker.
+[Exact archive, context and auditor](plans/worker-self-update/bridge-opening-confirmation-2026-11-08.md).
+
 **2026-11-08/.204: endpoint review fix before Windows submission.**
 050fec9 connects V2 original opening cleanup handlers; final review caught an
 invalid prefixed IPC ID. Fixed with existing UUID derivation and actual local

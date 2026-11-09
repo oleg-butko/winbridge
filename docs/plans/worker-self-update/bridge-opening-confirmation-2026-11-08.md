@@ -115,3 +115,44 @@ bind/call roundtrip проверяет PID обоих концов и typed chal
 proof с синтетическим challenge, не native OriginalUpdaterSession proof.
 Три opening-cleanup теста прошли0.06s, MSVC all-target Clippy после исправления
 прошёл1m14s. Повторный full local/frozen Windows результаты ещё ожидаются.
+
+
+## Закреплённый snapshot240 и текущий Windows gate
+
+Fix24044705a2d189e236d77ef2b4c496d02971f500 проверен повторным full local:
+1318 passed/18 ignored/138 groups; Linux all-target Clippy59.14s passed after fix.
+Build29.516s, tests327.386s,
+contracts40.077s/typecheck6.346s/UI1.906s. Три opening-cleanup case теперь включают
+actual IPC bind/call. Source050 не отправлялся на Windows; используется только
+исправленный clean240 archive с built UI:
+`/mnt/hgfs/shared/WinBridge/sources/opening-confirmation-ipc-204-2026-11-08/winbridge-20261109T024536Z-2404470-c8337266.zip`,
+SHA83b37ad2b9391b3325119394ee0280e96bd176a4ab684bf6d19b28d1819b0b6d,
+manifest2e401882ce47e42dfd91b793c61d0983f5789a40b7f7e0bd6f5ef255fc788d80.
+UTC filename09 ноября относится к сессии08 ноября America/New_York.
+
+Taskd5d2825f-34a3-46d2-a2b8-075a81712c9f,
+run20261109-024605-008a2014 принят; **итог пока ожидается**. Build80.889s,
+warm1.451s/0 rebuilt; выполняется updater unit group. GUI/network не запускаются,
+desktop только собирается. Installed source48/gen47 неизменён/connected/idle0/
+errors null перед acceptance. Оставить обычный worker/controller работать.
+Observer session45047/log `.winbridge/opening-confirmation-204-2026-11-08/windows-full.log`.
+Не отправлять задачу повторно после прерывания или тайм-аута наблюдения:
+
+```sh
+python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261109-024605-008a2014/accepted-run-info.json
+```
+
+Metadata нового запуска сама хранит sourceArchivePath. После настоящего terminal0
+независимый reader требует все прежние opening/Ready/closing cases, новые3 cleanup
+и3 worker cases, точные Cargo selectors,21+ report files twice и24 negative
+selection mutations (фактическое число файлов сохранить из отчёта):
+
+```sh
+python3 .winbridge/opening-confirmation-204-2026-11-08/audit-windows.py --meta .winbridge/updater-dev/20261109-024605-008a2014/accepted-run-info.json --archive /mnt/hgfs/shared/WinBridge/sources/opening-confirmation-ipc-204-2026-11-08/winbridge-20261109T024536Z-2404470-c8337266.zip --output .winbridge/opening-confirmation-204-2026-11-08/windows-independent-audit.json
+```
+
+Сохранить actual counts/timings/report SHA и fresh installed health. Затем
+продолжать V2 internal entry/обработку на том же процессе и actual original native
+session proof. Наличие3 чистых data/transport case не заменяет этого доказательства.
+Current-owner V2 succession/initial-no-write/committed path/all providers/mixed
+остаются в исходной задаче. Future=None/query2=null/install off, внешнего блокера нет.
