@@ -1,0 +1,126 @@
+#!/usr/bin/env python3
+"""Readonly first original-session audit; never submits, adopts or restarts."""
+import argparse
+import hashlib
+import importlib.util
+import json
+from pathlib import Path, PureWindowsPath
+import re
+import zipfile
+
+ROOT=Path(__file__).resolve().parents[1]
+def load(name,file):
+    spec=importlib.util.spec_from_file_location(name,ROOT/'scripts'/file)
+    module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module);return module
+
+def main():
+    parser=argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--profile',choices=['worker19-updater25'],required=True)
+    parser.add_argument('--run-info',type=Path,required=True)
+    parser.add_argument('--source-archive',type=Path,required=True)
+    parser.add_argument('--target-archive',type=Path,required=True)
+    args=parser.parse_args()
+    checks=load('session_checks','update-original-session-native-proof.py')
+    health=load('session_archives','validate-update-health-actor-native.py')
+    reader=load('session_files','summarize-update-timings.py')
+    prefix=load('session_prefix','update-activation-bootstrap-proof.py')
+    need=checks.need;local=args.run_info.resolve().parent;meta=json.loads(args.run_info.read_text())
+    source,target=[health.archive_pin(p)for p in (args.source_archive,args.target_archive)]
+    need(meta['source']==source and meta['target']==target and meta['profile']==args.profile,'Source pins changed')
+    for archive in [args.source_archive,args.target_archive]:
+        with zipfile.ZipFile(archive)as contents:
+            schemas=(health.native.worker_schema_from_source(contents.read('winbridge/apps/worker/src/store.rs')),
+                     health.native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs')))
+        need(schemas==(19,25),'Wrong genuine SDK25 source')
+    raw=(local/'request.json').read_bytes();request=json.loads(raw)
+    need(hashlib.sha256(raw).hexdigest()==meta['requestSha256'],'Saved request changed')
+    accepted=json.loads((local/'acceptance.json').read_text());terminal=json.loads((local/'terminal.json').read_text())
+    before=json.loads((local/'info-before.json').read_text());after=json.loads((local/'info-after.json').read_text())
+    need(request['requestContractVersion']==accepted['requestContractVersion']==2
+         and request['context']==accepted['context']==before['fencedRequests']['context']
+         and accepted['outcome']=='responded' and accepted['response']['task']['taskId']==meta['taskId']
+         and terminal['taskId']==meta['taskId'] and terminal['status']=='succeeded'
+         and type(terminal['exitCode'])is int and terminal['exitCode']==0
+         and terminal['submission']==request['request']['request']
+         and terminal['submission']['idempotencyKey']=='native-original-session-203-'+meta['run'],'Wrong original accepted task/context')
+    files=reader.verified_files(Path(meta['reportDirectory']))
+    report=checks.trace.read_json(files,'report.json')
+    need(report['kind']=='original_session_first_native_gate' and report['passed']is True and report['error']is None
+         and report['sourceCommit']==source['sourceCommit'] and report['sourceArchiveSha256']==source['archiveSha256']
+         and report['target']==target and report['originalSession']==meta['originalSessionCandidate']
+         and report['windowsOpened']is False and report['installedRuntimeApplied']is False,'Wrong gate scope/source')
+    candidate=meta['originalSessionCandidate']
+    candidate_raw=files['original-session-candidate.json']
+    need(hashlib.sha256(candidate_raw).hexdigest()==meta['candidateInputSha256']
+         and checks.trace.parse_json(candidate_raw)==candidate,'Candidate input changed')
+    win=PureWindowsPath(candidate['archive'])
+    candidate_path=Path('/mnt/hgfs/shared')/win.relative_to(PureWindowsPath('K:/VMs/shared'))
+    need(health.archive_pin(candidate_path,require_built_ui=False)=={
+        'archiveName':candidate['source']['archiveName'],'archiveSha256':candidate['source']['archiveSha256'],
+        'manifestSha256':candidate['source']['manifestSha256'],'sourceCommit':candidate['source']['sourceCommit']},'Candidate26 archive differs')
+    with zipfile.ZipFile(candidate_path)as contents:
+        need(health.native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs'))==26,'Candidate26 source schema differs')
+    commands=report['commands']
+    need(all(type(c['exitCode'])is int and c['exitCode']==0 for c in commands),'Native prerequisite failed')
+    for name in ['original-session-candidate-preflight','original-session-archive-policy']:
+        required=[c for c in commands if c['name']==name]
+        need(len(required)==1,'Missing/repeated original-session prerequisite '+name)
+        log=files[required[0]['log']].decode('utf-8-sig')
+        if name.endswith('preflight'):
+            need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']
+                 and 'test result: ok. 1 passed; 0 failed;'in log,'Candidate preflight not executed')
+        else:need('"passed":true'in log and '"checks":7'in log,'Archive policy checks not executed')
+    selected=[c for c in commands if c['name']=='shutdown-main-pipeline'];need(len(selected)==1,'Main selector missing/repeated')
+    command=selected[0];expected=['test','-p','winbridge-worker','--features','bundled-sqlite,update-validation',
+        '--test','update_shutdown','--locked','--offline','--','--exact',checks.TEST,'--ignored','--test-threads=1','--nocapture']
+    need(command['arguments']==expected,'Wrong exact original-session selector')
+    text=re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]','',files[command['log']].decode('utf-8-sig'))
+    need(len(re.findall(r'^test '+re.escape(checks.TEST)+r' \.\.\.',text,re.M))==1
+         and 'test result: ok. 1 passed; 0 failed; 0 ignored;'in text,'Exact native scenario not executed')
+    proof=checks.trace.read_json(files,'candidate-health-actor-proof.json')
+    need(proof['kind']=='original_session_first_native_proof' and proof['passed']is True
+         and proof['target']==target and proof['installedRuntimeApplied']is False and len(proof['cases'])==1,'Wrong proof namespace/coverage')
+    case=proof['cases'][0];build=case['originalSession']['report']['build']
+    need(build['sourceCommit']==target['sourceCommit'] and build['sourceManifestSha256']==target['manifestSha256']
+         and build['sourceDirty']is False,'Actual resident worker differs from target B')
+    result=checks.audit(case,candidate,build)
+    original_worker=case['prefixBeforeMigration']['activationKeeper']['spec']['binding']
+    need(case['originalSession']['report']['worker']==original_worker['worker']
+         and case['originalSession']['report']['generation']==original_worker['generation'], 'Resident worker detached from actual first activation')
+    cold=case['afterOwnedExit'];opening=case['originalSession']['report']['v2']['openingClosing']['report']['subject']['opening']
+    need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==7 and cold['currentOwnerId']==opening['current']['ownerId']
+         and cold['rootRecordsUnchanged']is True and cold['workerRowsUnchanged']is True
+         and cold['sdk25FutureReaderUsed']is False and cold['nativeGrantCreated']is False,'Final readonly actual state differs')
+    old_roots=json.loads(files['None-original-roots-before.json'].decode('utf-8-sig'))
+    old_worker=json.loads(files['None-original-worker-rows-before.json'].decode('utf-8-sig'))
+    need(type(old_roots)is list and all(type(row)is str for row in old_roots)
+         and cold['rootCount']==len(old_roots)
+         and cold['legacyRootRecordsSha256']==checks.digest('',old_roots)
+         and cold['workerRows']==old_worker,'Previous root/task/output history changed')
+    retirement=checks.trace.read_json(files,'runtime-retirement.json')
+    need(retirement['scenario']=='native-main-original-session' and retirement['nativeExitConfirmed']is True
+         and retirement['executionBodyCompleted']is True and retirement['newActivationPermit']is False
+         and retirement['reservationId']==report['activationReservation']['reservationId']
+         and retirement['markerSha256']==report['activationMarkerSha256'] and len(retirement['jobNames'])==2,'Actual retirement scope differs')
+    archive=report['runtimeArchive'];plan=checks.trace.read_json(files,'runtime-archive-plan.json')
+    completion=checks.trace.read_json(files,'runtime-archive-complete.json')
+    need(hashlib.sha256(files['runtime-archive-plan.json']).hexdigest()==archive['planSha256']==completion['planSha256']
+         and plan['retirementProofSha256']==hashlib.sha256(files['runtime-retirement.json']).hexdigest()
+         and plan['binding']==report['activationReservation'] and completion['passed']is True
+         and completion['oldPathsNotRewritten']is True and completion['entries']==len(plan['entries'])
+         and 'update-bridge'in[e['name']for e in plan['entries']],'Original lease archive incomplete')
+    # Independent existing WS activity reader binds actual normal connections.
+    activity=(local/'controller-activity.jsonl').read_bytes()
+    receipt=case['prefixBeforeMigration']['activationController']['record']['state']['receipt']
+    prefix.verify_activity(activity,json.loads((local/'controller-activity-sources.json').read_text()),
+        json.loads((local/'controller-final-status.json').read_text()),json.loads((local/'controller-exit.json').read_text()),meta,receipt)
+    need(before['generation']==after['generation'] and before['build']==after['build']
+         and before['fencedRequests']['context']==after['fencedRequests']['context'] and after['activeTaskCount']==0
+         and not after.get('maintenanceError') and not after.get('journalRecoveryRequired'),'Installed worker changed/unhealthy')
+    need(reader.verified_files(Path(meta['reportDirectory']))==files,'Report changed on reread')
+    result.update(run=meta['run'],taskId=meta['taskId'],filesVerifiedTwice=len(files),
+        reportSha256=hashlib.sha256(files['report.json']).hexdigest(),proofSha256=hashlib.sha256(files['candidate-health-actor-proof.json']).hexdigest(),
+        installedWorkerUnchanged=True,runtimeArchive=archive,storage=report['storage'])
+    print(json.dumps(result,indent=2))
+
+if __name__=='__main__':main()

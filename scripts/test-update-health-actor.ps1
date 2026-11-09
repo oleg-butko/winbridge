@@ -32,6 +32,9 @@ param(
   [switch]$KeeperRetirementGate,
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
+  [switch]$OriginalSessionGate,
+  [string]$OriginalSessionCandidateInput,
+  [string]$OriginalSessionCandidateInputSha256,
   [string]$SecondTargetArchivePath,
   [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
@@ -46,6 +49,11 @@ param(
   [string]$PreviousUpdaterSha256
 )
 $ErrorActionPreference='Stop'
+if($OriginalSessionGate){
+ if($TwoGenerationsGate -or $NextBootstrapGate -or $KeeperRetirementGate){throw 'Select original-session fixture explicitly'}
+ if(-not $OriginalSessionCandidateInput -or $OriginalSessionCandidateInputSha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Pinned original-session candidate input required'}
+ $KeeperRetirementGate=$true
+}elseif($OriginalSessionCandidateInput -or $OriginalSessionCandidateInputSha256){throw 'Candidate26 input requires exact original-session mode'}
 if($TwoGenerationsGate){if($NextBootstrapGate){throw 'Select Main33 explicitly'};$NextBootstrapGate=$true}
 if(-not $TwoGenerationsGate -and ($SecondTargetArchivePath -or $SecondTargetArchiveSha256)){throw 'Third source requires explicit Main33 mode'}
 if($TwoGenerationsGate -and (-not $SecondTargetArchivePath -or -not $SecondTargetArchiveSha256)){throw 'Main33 requires both third ZIP path and SHA256'}
@@ -87,6 +95,7 @@ $manifest=Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json
 if($manifest.dirty -or -not $manifest.includesBuiltUi){throw 'Clean exported source with built UI required'}
 New-Item -ItemType Directory -Path $ReportDirectory -Force | Out-Null
 $report=[ordered]@{schemaVersion=1;kind='candidate_health_native_gate';platform='windows';passed=$false;sourceCommit=$manifest.sourceCommit;sourceArchiveSha256=$SourceArchiveSha256;commands=@();runtimeApplied=$(if($RuntimeReplacementGate){$null}else{$false});installedRuntimeApplied=$false;windowsOpened=$false;error=$null;storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace}}
+$oldOriginalPreflight=$env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT;$oldOriginalPreflightSha=$env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT_SHA256
 $oldShutdownInput=$env:WINBRIDGE_SHUTDOWN_GATE_INPUT
 $report.runtimeArchive=$null
 $oldActivationInput=$env:WINBRIDGE_ACTIVATION_MIGRATION_INPUT
@@ -228,6 +237,14 @@ try {
       $refusalInput=Join-Path (Split-Path $source -Parent) 'main33-production-refusal-input.json'
       Write-NewJson $refusalInput @{root=$refusalRoot;target=$secondPin;archive=[IO.Path]::GetFullPath($SecondTargetArchivePath);oldImages=(Join-Path $oldStage 'payload');powershell=$pwsh;validationCache=$cache;candidateSupport=$true;compatibleDrain=$true}
     }
+    if($OriginalSessionGate){
+      Assert-SessionFile $OriginalSessionCandidateInput
+      $candidate=Get-Item -LiteralPath $OriginalSessionCandidateInput
+      if($candidate.Length -gt 65536 -or (Get-FileHash -LiteralPath $candidate.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $OriginalSessionCandidateInputSha256){throw 'Candidate26 input changed/oversized'}
+      $shutdownArguments.originalSession=Get-Content -Raw -LiteralPath $candidate.FullName|ConvertFrom-Json
+      $report.kind='original_session_first_native_gate';$report.originalSession=$shutdownArguments.originalSession
+      $env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT=$candidate.FullName;$env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT_SHA256=$OriginalSessionCandidateInputSha256
+    }
     if(-not $ActivationServiceGate){Write-NewJson $shutdownInput $shutdownArguments}
     $env:WINBRIDGE_SHUTDOWN_GATE_INPUT=$shutdownInput
     $mainTest=if($RuntimeReplacementFaults){'actual_main_preserves_replacement_faults_without_retry'}elseif($RuntimeReplacementGate){'actual_main_and_supervisor_replace_runtime_without_activation'}else{'actual_main_and_supervisor_confirm_exact_shutdown_without_runtime_replacement'}
@@ -244,6 +261,7 @@ try {
     if($ActivationFinalizationGate){$mainTest='actual_main_finalizes_same_worker_after_lost_v8_reply_without_replay'}
     if($KeeperRetirementGate){$mainTest='actual_main_retires_coordinator_without_losing_worker_job_or_readers'}
     if($NextBootstrapGate){$mainTest='actual_active_worker_bootstraps_next_coordinator'}
+    if($OriginalSessionGate){$mainTest='actual_original_session_aborts_before_sql_then_closes_migrated_reentry'}
     if($TwoGenerationsGate){$mainTest='actual_active_worker_completes_two_isolated_native_update_generations'}
     # The Main fixture copies its supervisor from validationUpdater. Building a
     # validation test harness alone does not enable diagnostics in that process.
@@ -434,6 +452,11 @@ try {
     $commands[0].arguments=@('build','-p','winbridge-update','--features','bundled-sqlite,update-validation','--locked','--offline')
   }
   Write-Output 'Health native timing scope: reported Cargo/test durations include nested work and are not additive'
+  if($OriginalSessionGate){
+    $preflight=@{name='original-session-candidate-preflight';minimum=1;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact','original_session_candidate_is_pinned_before_runtime_reservation','--ignored','--test-threads=1','--nocapture')}
+    $archivePolicy=@{name='original-session-archive-policy';executable=$pwsh;arguments=@('-NoProfile','-NonInteractive','-File',(Join-Path $PSScriptRoot 'test-original-session-archive.ps1'),'-WorkDirectory',(Join-Path (Split-Path $source -Parent) 'original-session-archive-policy'),'-Fixture',(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-fixture.exe'))}
+    $commands=@($commands|Where-Object {$_.name -ceq 'health-supervisor-build'})+@($commands|Where-Object {$_.name -ceq 'activation-process-fixture-build'})+@($preflight,$archivePolicy)+@($commands|Where-Object {$_.name -cnotin @('health-supervisor-build','activation-process-fixture-build')})
+  }
   foreach($command in $commands){
     $log=$command.name+'.log';$arguments=$command.arguments
     $commandStarted=[DateTime]::UtcNow
@@ -465,6 +488,13 @@ try {
           $retirementSha=(Get-FileHash -LiteralPath $retirement -Algorithm SHA256).Hash.ToLowerInvariant()
           $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha
           $report.runtimeArchive=$archive
+          if($OriginalSessionGate){
+            [IO.File]::Copy($retirement,(Join-Path $ReportDirectory 'runtime-retirement.json'),$false)
+            foreach($name in @('plan.json','complete.json','slot-control.json')){
+              [IO.File]::Copy((Join-Path $archive.directory $name),(Join-Path $ReportDirectory ('runtime-archive-'+$name)),$false)
+            }
+          }
+
         }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}
       }catch{if($commandFailure){throw ($commandFailure+'; retirement/archive failure: '+$_.Exception.Message)};throw}
     }
@@ -525,6 +555,7 @@ try {
   if($ActivationFinalizationGate){$expectedKind='activation_finalization_main_native_proof'}
   if($KeeperRetirementGate){$expectedKind='activation_keeper_main_native_proof'}
   if($NextBootstrapGate){$expectedKind='activation_bootstrap_main_native_proof'}
+  if($OriginalSessionGate){$expectedKind='original_session_first_native_proof'}
   if($TwoGenerationsGate){$expectedKind='activation_two_generations_main_native_proof'}
   $expectedCases=if($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
   $expectedRuntimeApplied=if($RuntimeReplacementFaults){$null}else{[bool]$RuntimeReplacementGate}
@@ -535,7 +566,7 @@ try {
   try { if($ShutdownMainGate -and (Get-Variable caseRoot -ErrorAction SilentlyContinue)){
     foreach($caseName in @('None','LostAck','DelayedReply','ReceiptWriteDenied','DelayedInstanceLock','SupervisorCrashBeforeExit','None-ExistingDestination','None-ExitAfterCopy','None-WrongInputReport','None-HoldBeforeCopy','None-PreparationExistingDirectory','None-PreparationChangedCandidate','None-PreparationHoldBeforeReceipt','None-ReplacementExistingDirectory','None-ReplacementLockedOldFile','None-ReplacementReceiptWriteDenied','None-ReplacementHoldBeforeReceipt')){
       $caseDirectory=Join-Path $caseRoot $caseName
-      foreach($logName in @('stdout.log','stderr.log','validation-error.json','final-backup-observed.json','lock-helper-stdout.log','lock-helper-stderr.log','backup-helper-fault.json','backup-helper-held.json','pre-crash-proof.json','bootstrap-observed.json','bootstrap-complete.json','activation-process-creating.json','activation-process-created.json','activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json')){
+      foreach($logName in @('stdout.log','stderr.log','validation-error.json','final-backup-observed.json','lock-helper-stdout.log','lock-helper-stderr.log','backup-helper-fault.json','backup-helper-held.json','pre-crash-proof.json','bootstrap-observed.json','bootstrap-complete.json','original-session-observed.json','original-activation-job.json','original-roots-before.json','original-worker-rows-before.json','activation-process-creating.json','activation-process-created.json','activation-state-before_release.json','activation-state-after_release.json','activation-writer-before-send.json')){
         $path=Join-Path $caseDirectory $logName
         if(Test-Path -LiteralPath $path -PathType Leaf){[IO.File]::Copy($path,(Join-Path $ReportDirectory ($caseName+'-'+$logName)),$false)}
       }
@@ -568,6 +599,18 @@ try {
               $index++
             }
           }
+          if($OriginalSessionGate){
+            $phaseRoot=Join-Path $caseDirectory 'bootstrap-fixture'
+            foreach($file in @(Get-ChildItem -LiteralPath $phaseRoot -File | Where-Object {$_.Name -like 'trigger.phase-*.json' -or $_.Name -in @('trigger.result.json','trigger.result.ready.json')})){
+              Assert-SessionFile $file.FullName
+              if($file.Length -gt 256KB){throw 'Oversized original-session public evidence'}
+              [IO.File]::Copy($file.FullName,(Join-Path $ReportDirectory ('original-session-'+$file.Name)),$false)
+            }
+            $bridgeRoot=Join-Path $diagnosticRuntime 'update-bridge'
+            $logs=@(Get-ChildItem -LiteralPath $bridgeRoot -Recurse -File | Where-Object {$_.Name -in @('stdout.log','stderr.log')} | Sort-Object FullName)
+            if($logs.Count -ne 4){throw 'Expected exact two child output pairs'}
+            $i=0;foreach($file in $logs){Assert-SessionFile $file.FullName;if($file.Length -gt 8MB){throw 'Oversized original child output'};[IO.File]::Copy($file.FullName,(Join-Path $ReportDirectory ('original-child-'+$i+'-'+$file.Name)),$false);$i++}
+          }
           if($TwoGenerationsGate){Export-Main33PublicEvidence -CaseDirectory $caseDirectory -DiagnosticRuntime $diagnosticRuntime -ReportDirectory $ReportDirectory}
         }
       }
@@ -580,7 +623,7 @@ try {
     }
   }
   } catch {
-    if($TwoGenerationsGate){$report.passed=$false;$report.error=([string]$report.error+'; Required Main33 export failed: '+$_.Exception.Message)}
+    if($TwoGenerationsGate -or $OriginalSessionGate){$report.passed=$false;$report.error=([string]$report.error+'; Required Main33 export failed: '+$_.Exception.Message)}
     Write-Output ('Case diagnostic export failed: '+$_.Exception.Message)
   }
   $report.storage.availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($source)).AvailableFreeSpace
@@ -593,6 +636,7 @@ try {
   $env:WINBRIDGE_WRITER_WORKER_MIGRATION_INPUT=$oldWorkerMigrationInput
   $env:WINBRIDGE_ATTRIBUTION_MIGRATION_INPUT=$oldAttributionMigrationInput
   $env:WINBRIDGE_PREVIOUS_UPDATER10=$oldPreviousUpdater;$env:CARGO_TARGET_DIR=$oldTarget;$env:CARGO_INCREMENTAL=$oldIncremental;$env:WINBRIDGE_HEALTH_GATE_INPUT=$oldInput;$env:WINBRIDGE_HEALTH_GATE_PROOF=$oldProof;$env:TEMP=$oldTemp;$env:TMP=$oldTmp
+  $env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT=$oldOriginalPreflight;$env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT_SHA256=$oldOriginalPreflightSha
   [Console]::OutputEncoding=$oldConsoleEncoding;$OutputEncoding=$oldPipelineEncoding
   Set-Location -LiteralPath $oldLocation
   Write-NewJson (Join-Path $ReportDirectory 'report.json') $report

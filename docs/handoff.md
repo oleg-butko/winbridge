@@ -1,5 +1,15 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-09/.203: experimental original-session native first scenario prepared.**
+This branch is SDK25 fixture only; NEVER merge its SQL25 foundation to main26.
+Resident SAME V1/V2 owner hook, exact selector, separate helper26 input, parent
+Job/SQL-failure barriers, readonly row comparisons, scoped archive/reader are wired.
+Local555/3 policy/3 reader +13 mutations/legacy14 passed; MSVC/PS/UI checked.
+Actual original session/native chain NOT RUN yet. Main review f81 Windows641 passed
+separately; installed source48/gen47 unchanged. Runtime-test-204/actual1144 required.
+[Scope/inputs/continuation](plans/worker-self-update/original-session-native-203-2026-11-09.md).
+
+
 **2026-11-09/.204: validation-only original frame parking prepared after client40469d7.**
 Same accepted stream/request survives validation failure/expiry; no Authorized reply
 or grant reservation, ordinary accept is forbidden after capture attempt. Main and

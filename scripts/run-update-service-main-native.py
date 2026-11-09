@@ -48,28 +48,30 @@ def submit_fenced(native, endpoint, request):
         return json.loads(native.exact(stream, length))
 
 
-def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False):
+def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False, original_session=False):
     bootstrap = bootstrap or two_generations
-    keeper = keeper or bootstrap
+    keeper = keeper or bootstrap or original_session
     finalization = finalization or keeper
     resident = resident or finalization
     ready_loss = ready_loss or resident
     lifetime = lifetime or ready_loss
     controller_gate=controller or lifetime
-    mode='Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
-    namespace='main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
+    mode='OriginalSession' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
+    namespace='original-session-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
     parser = argparse.ArgumentParser(description=f'Run one pinned {mode} fixture through the installed worker; never install.')
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
     if two_generations:
         parser.add_argument('--second-target-archive', required=True, type=Path)
+    if original_session:
+        parser.add_argument('--candidate-input',required=True,type=Path)
     cache_args=parser.add_mutually_exclusive_group()
     cache_args.add_argument('--cache-run', help='Historical cache owner; retained only for explicit legacy runs')
     cache_args.add_argument('--cache-root', default=None, help='Explicit local compiler cache under K:/_proj-26/winbridge/cache')
     parser.add_argument('--worker17-reference-sha256')
     parser.add_argument('--worker17-reference', help='Retained worker17 EXE, independent of the installed worker (absolute K: path)')
     parser.add_argument('--test-runtime-directory', required=True)
-    parser.add_argument('--profile', choices=(('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
+    parser.add_argument('--profile', choices=(('worker19-updater25',) if (bootstrap or original_session) else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if (bootstrap or original_session) else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
     parser.add_argument('--controller-config', required=True, type=Path)
     parser.add_argument('--controller-binary', required=True, type=Path)
     parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
@@ -78,7 +80,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
     native = load('main25_native', 'validate-workflow-native.py')
     health = load('main25_archive', 'validate-update-health-actor-native.py')
-    checks = load('main_gate_checks', 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
+    checks = load('main_gate_checks', 'update-original-session-native-proof.py' if original_session else 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
     reference = load('main25_references', 'worker-migration-reference.py').reference_for_profile(
         args.profile, args.worker17_reference, args.worker17_reference_sha256)
     source, target = map(health.archive_pin, (args.source_archive, args.target_archive))
@@ -100,6 +102,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     if args.cache_root:
         requested_cache=PureWindowsPath(args.cache_root)
         checks.need(requested_cache.is_absolute() and '..' not in requested_cache.parts and requested_cache.is_relative_to(PureWindowsPath('K:/_proj-26/winbridge/cache')), 'Explicit compiler cache namespace required')
+    candidate=json.loads(args.candidate_input.read_text()) if original_session else None
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
     before = native.call(endpoint, {'method': 'info'})['info']
@@ -155,8 +158,14 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     for path in archive_paths]
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
-        gate_switch='TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
+        gate_switch='OriginalSessionGate' if original_session else 'TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if two_generations else ''
+        if original_session:
+            candidate_path=shared/'original-session-candidate.json'
+            write_new(candidate_path,candidate)
+            candidate_sha=hashlib.sha256(candidate_path.read_bytes()).hexdigest()
+            candidate_windows=PureWindowsPath('K:/VMs/shared')/candidate_path.resolve().relative_to('/mnt/hgfs/shared')
+            second_arg+=' -OriginalSessionCandidateInput '+ps(str(candidate_windows))+' -OriginalSessionCandidateInputSha256 '+ps(candidate_sha)
         script = f'''$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $local={ps(str(work))};$archive={ps(archives[0])};$target={ps(archives[1])}
@@ -197,6 +206,8 @@ exit $LASTEXITCODE
                 'testRuntimeDirectory': str(runtime), 'workingDirectory': str(work), 'cacheDirectory': str(cache)}
         if two_generations:
             meta.update(secondTarget=second_target,secondTargetArchive=str(args.second_target_archive.resolve()))
+        if original_session:
+            meta.update(originalSessionCandidate=candidate,candidateInputSha256=candidate_sha)
         write_new(local / 'run-info.json', meta)
         print(json.dumps({'taskId': task['taskId'], 'runInfo': str(local / 'run-info.json'), 'profile': args.profile}), flush=True)
         sequence = 0
@@ -241,7 +252,7 @@ exit $LASTEXITCODE
             with (local/'controller-activity.jsonl').open('xb') as saved_activity:
                 saved_activity.write(b''.join(captured.values()));saved_activity.flush();os.fsync(saved_activity.fileno())
             write_new(local/'controller-activity-sources.json',{name:dict(bytes=len(raw),sha256=hashlib.sha256(raw).hexdigest()) for name,raw in captured.items()})
-        verifier='verify-update-two-generations-main-native.py' if two_generations else 'verify-update-bootstrap-main-native.py' if bootstrap else 'verify-update-keeper-main-native.py' if keeper else 'verify-update-finalization-main-native.py' if finalization else 'verify-update-resident-main-native.py' if resident else 'verify-update-lifetime-ready-loss-main-native.py' if ready_loss else ('verify-update-lifetime-main-native.py' if lifetime else ('verify-update-controller-main-native.py' if controller_gate else 'verify-update-service-main-native.py'))
+        verifier='verify-update-original-session-native.py' if original_session else 'verify-update-two-generations-main-native.py' if two_generations else 'verify-update-bootstrap-main-native.py' if bootstrap else 'verify-update-keeper-main-native.py' if keeper else 'verify-update-finalization-main-native.py' if finalization else 'verify-update-resident-main-native.py' if resident else 'verify-update-lifetime-ready-loss-main-native.py' if ready_loss else ('verify-update-lifetime-main-native.py' if lifetime else ('verify-update-controller-main-native.py' if controller_gate else 'verify-update-service-main-native.py'))
         verify_args = [sys.executable, str(ROOT/'scripts'/verifier), '--profile', args.profile,
                     '--run-info', str(local/'run-info.json'), '--source-archive', str(args.source_archive), '--target-archive', str(args.target_archive)]
         if two_generations:

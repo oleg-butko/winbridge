@@ -60,8 +60,13 @@ impl WorkerUpdateBridge {
                 .await
                 .map_err(|_| "Original authorization accept deadline expired")?
                 .map_err(|e| e.to_string())?;
-            let bytes = ipc::read_bytes(&mut stream)
+            // As in V2, reject a foreign peer before waiting for its frame and
+            // spend only the SAME remaining startup budget, not a new IPC one.
+            let view = a.original_authorization_view()?;
+            view.require_actual_peer(pid)?;
+            let bytes = tokio::time::timeout(view.remaining_startup()?, ipc::read_bytes(&mut stream))
                 .await
+                .map_err(|_| "Original authorization frame startup expired")?
                 .map_err(|e| e.to_string())?;
             let parsed = serde_json::from_slice::<WorkerBridgeAuthorizationRequest>(&bytes);
             let response = (|| -> Result<WorkerBridgeAuthorizationResponse> {

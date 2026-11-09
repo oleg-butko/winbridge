@@ -214,7 +214,9 @@ impl WorkerReentrySession {
             "preparationAttempted":self.preparation_attempted,"files":self.files.as_ref().map(|f|f.diagnostics()),
             "previousRequestKey":self.previous.request.idempotency_key,"requestKey":self.context.request.idempotency_key,
             "previousAttempt":self.previous.attempt.diagnostics(),"previousAuthorization":self.previous.authorization.as_ref().map(|a|a.diagnostics()),
-            "previousWorkerConfirmation":self.previous.abort_worker.diagnostics(),"registrationHeld":true,"updaterJournalRead":false,
+            "previousWorkerConfirmation":self.previous.abort_worker.diagnostics(),
+            "fixturePreviousWorkerConfirmation":self.previous.abort_worker.confirmation(),
+            "fixtureOpeningWorkerConfirmation":self.opening_worker.as_ref().and_then(|a|a.confirmation()),"registrationHeld":true,"updaterJournalRead":false,
             "openingWorker":self.opening_worker_diagnostics(),"openingCleanup":self.attempt.as_ref().and_then(|a|a.opening_cleanup_diagnostics()),"openingClosing":self.opening_closing_observation(),
             "attempt":self.attempt.as_ref().map(|a|a.diagnostics()),"bindFailure":self.bind_failure.as_ref().map(|a|&a.reason),
             "authorization":self.authorization.as_ref().map(|a|a.diagnostics()),"runtimeApplied":false})

@@ -1,0 +1,76 @@
+# Original session: SDK25 worker и два child26, .203, 2026-11-09
+
+Проверочная ветка `feat/original-session-native-203` основана на9925667 из
+feat/sdk25-parent-prefix-204. Она сохраняет worker19/updater25. НЕ сливать старую
+SQL25 основу обратно в main26. Main review/f81 отдельно проверен641 Windows tests,
+17 files twice; обычный installed worker source48/gen47 прежний.
+
+## Ограниченный native сценарий
+
+Вместо прежнего Main32 Stop вызывается новый exact selector
+`actual_original_session_aborts_before_sql_then_closes_migrated_reentry`.
+Legacy Main32/Main33 отвергают originalSession до setup. Новый сценарий требует
+SDK25 source A и distinct SDK25 target B с built UI; candidate26 — отдельный
+проверенный validation helper f81. Это не полный mixed workflow и не installation.
+Production support/query2/null не включаются; подменён только discovery helper.
+
+Resident validation hook хранит SAME boxed V1/V2 и original registration в
+LocalService между poll. Успешный V1 Created проходит actual parent guardian check;
+реальный authorization frame удерживается без grant/ответа, затем abort до SQL,
+own-worker confirmation, direct keeper ACK и normal0. Следующий запрос перемещает
+ту же session, оставляя закрытый predecessor. V2 получает actual original grant,
+делает настоящую25→26 migration/claim5→7 и no-admission conflict: key исходного
+committed update используется с новым source/expected payload. SQL не переписывается
+fixture-кодом. Перед V2 abort parent ждёт actual child's no-admission diagnostics.
+Typed opening/own-worker confirmation/direct ACK/SAME writer retirement и actual
+normal0 завершают сценарий; прежний keeper остаётся жив до обычного teardown.
+
+Перед разрешением каждого child parent удерживает query pin и проверяет actual
+membership в исходном guardian, outside old activation Job. Эти metadata barriers
+не создают native permissions. Sole CreateProcess primitive не использует breakaway
+и наследует guardian исходного keeper. Unknown Start/abort/confirmation переходят
+к наблюдению SAME attempt; preparation/capture failure сохраняет исходные объекты.
+
+Только native fixture parent после actual owned Job exit читает общий стабильный
+SQLite header/installation row и сравнивает прежние updates как opaque records.
+SDK25 worker/client не открывает future updater SQL; старый UpdateJournal reader
+обязан отказать UnsupportedSchema. Worker task/output rows также сравниваются до
+и после. Никакого SDK26 owner constructor/claim в SQL25 не переносится.
+
+## Runner и данные
+
+`run-update-original-session-native.py --mode full` переиспользует основной
+fenced submit/controller observer. Дополнительно требует `--candidate-input` с
+source/archive/image/imageSha256. Source/archive A/B должны быть SDK25 и built UI;
+candidate archive SDK26 может быть без UI, поскольку это только isolated helper.
+
+Candidate f81 staged task4ae01e6b-8f0f-4f4c-b56c-3aea572b5a88, image SHA
+`56828782304de52bc086f34d6f8941c12095995e7c7d9077d5bfd562e7c06636`:
+`K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-dev-20261109-180735-74515757\original-session-candidate26-203\winbridge-bridge-fixture.exe`.
+Source f81/archiveSHA7dec7102…/manifestSHAa70e98d7…; exact JSON input и stage request
+сохранены на .203 в `.winbridge/review-2026-11-09/candidate26-input-203.json`.
+
+До fixed-slot reservation выполняются candidate preflight и archive policy7 cases
+с actual Job occupation. Новый archive scenario native-main-original-session
+допускает update-bridge только при original live lease и actual guardian/activation
+cleanup. Приватные bootstrap/ticket/token файлы остаются в локальном Windows
+archive; наружу выходят только public phase/closing reports, output и archive index.
+
+`verify-update-original-session-native.py` проверяет frozen source pins/task/context,
+exact selection, metadata/closing domain hashes/worker confirmations/lineage,
+actual typed owner5→7 receipts, прежние rows, cleanup/archive и controller activity.
+`update-original-session-native-proof.py` — чистый reader; три synthetic tests и
+13 mutation audits не являются evidence нативного исполнения.
+
+## Проверено до freeze
+
+SDK25 updater-dev555/compiled25,3 portable input-policy tests,3 reader methods/
+13 mutation audits,3 legacy wiring и11 runner regressions passed. MSVC lib/native
+selector checks и PS parser passed; source frontend typecheck/build passed.
+Native execution самого hook ещё НЕ выполнено. Этот документ будет дополнен
+actual outcome, неизменностью installed worker и точными cleanup фактами после run.
+
+Следом второй обязательный сценарий: реальный V1 admission26/abort before Source,
+owner7 close → SAME V2 claim7→8/no admission. Затем NoOwnerWrite/initial cleanup,
+committed V2 abort/Handoff/current-owner succession/providers/mixed U2–U4. Не
+объявлять эти пути готовыми по первому сценарию.

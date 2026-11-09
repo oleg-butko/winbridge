@@ -9,6 +9,8 @@ use std::{
     path::{Component, PathBuf},
 };
 use winbridge_update::{bootstrap::FreshUpdater, supervisor::SupervisorHandle};
+#[path = "bootstrap_validation/original_session.rs"]
+mod original_session;
 
 const ENV: &str = "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE";
 #[derive(Deserialize)]
@@ -30,6 +32,7 @@ struct Phase {
 }
 #[derive(Default)]
 pub(in crate::local_service) struct BootstrapValidation {
+    original_session: original_session::Driver,
     consumed: bool,
     input_path: Option<PathBuf>,
     original: Option<Box<crate::WorkerBootstrap>>,
@@ -188,6 +191,7 @@ fn original_session_probe(
 }
 impl BootstrapValidation {
     pub(super) async fn poll(&mut self, worker: &Arc<Worker>) {
+        self.original_session.poll(worker).await;
         if self.report_written || worker.activation_read_only() {
             return;
         }

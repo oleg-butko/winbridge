@@ -1,0 +1,428 @@
+//! SDK25-only resident native fixture. No public route, SQL reader or custody
+//! reconstruction. Metadata/barriers request observations; original objects grant them.
+use super::*;
+use winbridge_protocol::update::{
+    KeeperBridgeClosingSubject, KeeperBridgeClosingV2Subject, KeeperBridgeOpeningPhaseV2,
+    KeeperLaunchPhase,
+};
+use winbridge_update::bootstrap::{ForwardReentryUpdater, ForwardUpdater};
+
+const ENV: &str = "WINBRIDGE_ORIGINAL_SESSION_VALIDATE";
+#[path = "original_session/input.rs"]
+mod input;
+use input::Input;
+
+#[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Step {
+    #[default]
+    Waiting,
+    BindV1,
+    StartV1,
+    ObserveStartV1,
+    WaitGuardianV1,
+    ParkV1,
+    AbortV1,
+    ObserveAbortV1,
+    PrepareCleanupV1,
+    ConfirmCleanupV1,
+    ObserveCleanupV1,
+    ClosingV1,
+    PrepareV2,
+    StartV2,
+    ObserveStartV2,
+    WaitGuardianV2,
+    AuthorizeV2,
+    WaitSqlFailureSignal,
+    AbortV2,
+    ObserveAbortV2,
+    PrepareCleanupV2,
+    ConfirmCleanupV2,
+    ClosingV2,
+    Complete,
+    Blocked,
+}
+
+#[derive(Default)]
+pub(super) struct Driver {
+    step: Step,
+    input: Option<Input>,
+    path: Option<PathBuf>,
+    input_sha256: Option<String>,
+    v1: Option<Box<crate::WorkerUpdateBridge>>,
+    v2: Option<Box<crate::WorkerReentrySession>>,
+    phases: Vec<serde_json::Value>,
+    error: Option<String>,
+    consumed: bool,
+    report_written: bool,
+    published_phase_count: Option<usize>,
+}
+impl Driver {
+    pub(super) async fn poll(&mut self, worker: &Arc<Worker>) {
+        if self.report_written || worker.activation_read_only() {
+            return;
+        }
+        if !self.consumed {
+            let Some(path) = std::env::var_os(ENV).map(PathBuf::from) else {
+                return;
+            };
+            if !path.with_extension("ready").is_file() {
+                return;
+            }
+            self.consumed = true;
+            if let Err(error) = self.begin(worker, path) {
+                self.error = Some(error);
+                self.step = Step::Blocked;
+            }
+        }
+        if matches!(self.step, Step::Waiting | Step::Blocked) {
+            return;
+        }
+        if self.step != Step::Complete {
+            let before = self.step;
+            let started = Instant::now();
+            let mut outcome = "responded";
+            match self.advance(worker).await {
+                Ok(()) => {
+                    self.error = None;
+                }
+                Err(error) => {
+                    outcome = "unconfirmed";
+                    self.error = Some(error.chars().take(2000).collect());
+                    // Only observations may continue after a lost result. A
+                    // partial capture/preparation/authorization is never retried.
+                    if !matches!(
+                        self.step,
+                        Step::ObserveStartV1
+                            | Step::ObserveStartV2
+                            | Step::ObserveAbortV1
+                            | Step::ObserveAbortV2
+                            | Step::ObserveCleanupV1
+                            | Step::ClosingV1
+                            | Step::ClosingV2
+                    ) {
+                        self.step = Step::Blocked;
+                    }
+                    eprintln!(
+                        "Original session fixture {:?}: {:?}; SAME owners retained",
+                        self.step, self.error
+                    );
+                }
+            }
+            if self.step != before {
+                self.phases
+                    .push(serde_json::json!({"step":before,"next":self.step,
+                    "elapsedMs":started.elapsed().as_millis(),"outcome":outcome}));
+            }
+        }
+        // One immutable output per transition. The parent must explicitly permit
+        // V2 abort AFTER seeing the real child's admission-failure diagnostics.
+        if let Some(path) = self
+            .path
+            .as_ref()
+            .filter(|_| self.published_phase_count != Some(self.phases.len()))
+        {
+            let file = path.with_extension(format!("phase-{:02}.json", self.phases.len()));
+            let result = publish(
+                &file,
+                &serde_json::json!({"kind":"original_session_phase",
+                "step":self.step,"phases":self.phases,"discoveryStubbed":true,
+                "v1":self.v1.as_ref().map(|a|a.diagnostics()),"v2":self.v2.as_ref().map(|a|a.diagnostics()),
+                "publicInstallEnabled":false,"fullWorkflowProved":false}),
+            );
+            if let Err(error) = result {
+                self.error = Some(error);
+                self.step = Step::Blocked;
+                return;
+            }
+            self.published_phase_count = Some(self.phases.len());
+        }
+        if self.step == Step::Complete {
+            if let Err(error) = self.report(worker) {
+                self.error = Some(error);
+            }
+        }
+    }
+
+    fn begin(&mut self, worker: &Arc<Worker>, path: PathBuf) -> Result<()> {
+        let build = crate::build_identity();
+        if winbridge_update::journal::UPDATE_SCHEMA_VERSION != 25
+            || build.source_dirty
+            || build.source_manifest_sha256.is_none()
+        {
+            return Err("Original-session fixture requires clean SDK25 validation worker".into());
+        }
+        if std::env::var_os(super::ENV).is_some() {
+            return Err("Original-session and legacy bootstrap selectors are disjoint".into());
+        }
+        project_path(worker, &path)?;
+        project_path(worker, &path.with_extension("ready"))?;
+        let bytes = winbridge_workspace_sync::read_bounded(&path, 65536)?;
+        let sha = winbridge_update::sha256(&bytes);
+        if winbridge_workspace_sync::read_bounded(&path.with_extension("ready"), 128)?
+            != sha.as_bytes()
+        {
+            return Err("Original-session trigger SHA changed".into());
+        }
+        let input: Input = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        let actual = winbridge_platform::infrastructure::stamp(std::process::id())
+            .map_err(|e| e.to_string())?;
+        if input.worker != actual || input.generation != worker.generation {
+            return Ok(());
+        }
+        input.validate()?;
+        let project = worker
+            .config
+            .projects
+            .iter()
+            .find(|p| p.id == input.project_id)
+            .ok_or("Fixture project missing")?;
+        let image = project.workspace_root.join(&input.image);
+        project_path(worker, &image)?;
+        let fresh = ForwardUpdater::from_managed_build(
+            &project.workspace_root,
+            &image,
+            &input.first_request.source,
+        )?;
+        let session = worker.original_updater_session(&input.first_request)?;
+        self.path = Some(path);
+        self.input_sha256 = Some(sha);
+        self.input = Some(input);
+        match worker.prepare_bridge_from_original_session(session, fresh) {
+            Ok(original) => self.v1 = Some(original),
+            Err(failure) => {
+                let reason = failure.reason().to_owned();
+                self.v1 = failure.into_original();
+                return Err(reason);
+            }
+        }
+        self.step = Step::BindV1;
+        Ok(())
+    }
+
+    async fn advance(&mut self, worker: &Arc<Worker>) -> Result<()> {
+        match self.step {
+            Step::BindV1 => {
+                self.v1.as_mut().unwrap().bind_original_keeper().await?;
+                self.step = Step::StartV1;
+            }
+            Step::StartV1 => {
+                self.step = Step::ObserveStartV1; // before the first possible Start await
+                self.v1.as_mut().unwrap().send_start().await?;
+            }
+            Step::ObserveStartV1 => {
+                if self.v1.as_mut().unwrap().observe_launch().await?.phase
+                    == KeeperLaunchPhase::Created
+                {
+                    self.step = Step::WaitGuardianV1;
+                }
+            }
+            Step::WaitGuardianV1 => {
+                if self.barrier(worker, "v1-child-pinned.ready")? {
+                    self.step = Step::ParkV1;
+                }
+            }
+            Step::ParkV1 => {
+                self.v1
+                    .as_mut()
+                    .unwrap()
+                    .park_original_authorization_for_fixture()
+                    .await?;
+                self.step = Step::AbortV1;
+            }
+            Step::AbortV1 => {
+                self.step = Step::ObserveAbortV1;
+                self.v1.as_mut().unwrap().request_abort().await?;
+            }
+            Step::ObserveAbortV1 => {
+                self.v1.as_mut().unwrap().observe_abort().await?;
+                self.step = Step::PrepareCleanupV1;
+            }
+            Step::PrepareCleanupV1 => {
+                self.v1.as_mut().unwrap().prepare_abort_cleanup().await?;
+                self.step = Step::ConfirmCleanupV1;
+            }
+            Step::ConfirmCleanupV1 => {
+                self.step = Step::ObserveCleanupV1;
+                self.v1
+                    .as_mut()
+                    .unwrap()
+                    .drive_abort_worker_confirmation()
+                    .await?;
+            }
+            Step::ObserveCleanupV1 => {
+                let first = self.v1.as_mut().unwrap();
+                first.observe_abort_cleanup().await?;
+                if matches!(
+                    first.cleanup_observation(),
+                    Some(UpdaterBridgeAbortResult::WorkerConfirmed { .. })
+                ) {
+                    self.step = Step::ClosingV1;
+                }
+            }
+            Step::ClosingV1 => {
+                let first = self.v1.as_mut().unwrap();
+                first.observe_abort_closing().await?;
+                if let Ok(witness) = first.original_closing_witness() {
+                    witness.require_current()?;
+                    if witness.input().keeper_owner_epoch != 5
+                        || !matches!(
+                            witness.observation().report.subject,
+                            KeeperBridgeClosingSubject::NoSqlAttempt { .. }
+                        )
+                    {
+                        return Err("First child did not close the genuine no-SQL owner5".into());
+                    }
+                    self.step = Step::PrepareV2;
+                }
+            }
+            Step::PrepareV2 => {
+                let input = self.input.as_ref().unwrap();
+                if self.v2.is_none() {
+                    match self
+                        .v1
+                        .take()
+                        .unwrap()
+                        .into_reentry_session(input.reentry_request.clone())
+                    {
+                        Ok(original) => self.v2 = Some(original),
+                        Err(failure) => {
+                            let reason = failure.reason().to_owned();
+                            self.v1 = failure.into_original();
+                            return Err(reason);
+                        }
+                    }
+                }
+                let project = worker
+                    .config
+                    .projects
+                    .iter()
+                    .find(|p| p.id == input.project_id)
+                    .ok_or("Fixture project disappeared")?;
+                let fresh = ForwardReentryUpdater::from_managed_build(
+                    &project.workspace_root,
+                    &project.workspace_root.join(&input.image),
+                    &input.reentry_request.source,
+                )?;
+                let second = self.v2.as_mut().unwrap();
+                second.prepare_files(fresh)?;
+                second.bind_input()?;
+                self.step = Step::StartV2;
+            }
+            Step::StartV2 => {
+                self.step = Step::ObserveStartV2;
+                self.v2.as_mut().unwrap().send_start().await?;
+            }
+            Step::ObserveStartV2 => {
+                if self
+                    .v2
+                    .as_mut()
+                    .unwrap()
+                    .observe_start()
+                    .await?
+                    .launch
+                    .phase
+                    == KeeperLaunchPhase::Created
+                {
+                    self.step = Step::WaitGuardianV2;
+                }
+            }
+            Step::WaitGuardianV2 => {
+                if self.barrier(worker, "v2-child-pinned.ready")? {
+                    self.step = Step::AuthorizeV2;
+                }
+            }
+            Step::AuthorizeV2 => {
+                self.v2
+                    .as_mut()
+                    .unwrap()
+                    .accept_original_worker_authorization()
+                    .await?;
+                self.step = Step::WaitSqlFailureSignal;
+            }
+            Step::WaitSqlFailureSignal => {
+                if self.barrier(worker, "v2-abort.ready")? {
+                    self.step = Step::AbortV2;
+                }
+            }
+            Step::AbortV2 => {
+                self.step = Step::ObserveAbortV2;
+                self.v2.as_mut().unwrap().request_abort().await?;
+            }
+            Step::ObserveAbortV2 => {
+                self.v2.as_mut().unwrap().observe_abort().await?;
+                self.step = Step::PrepareCleanupV2;
+            }
+            Step::PrepareCleanupV2 => {
+                self.v2.as_mut().unwrap().prepare_opening_cleanup().await?;
+                self.step = Step::ConfirmCleanupV2;
+            }
+            Step::ConfirmCleanupV2 => {
+                self.step = Step::ClosingV2;
+                self.v2
+                    .as_mut()
+                    .unwrap()
+                    .drive_opening_worker_confirmation()
+                    .await?;
+            }
+            Step::ClosingV2 => {
+                let second = self.v2.as_mut().unwrap();
+                second.observe_opening_closing().await?;
+                if let Some(observation) = second
+                    .opening_closing_observation()
+                    .filter(|o| o.normal_exit_observed)
+                {
+                    let KeeperBridgeClosingV2Subject::OpenedWithoutAdmission { opening, .. } =
+                        &observation.report.subject
+                    else {
+                        return Err("V2 closing has no actual opening receipt".into());
+                    };
+                    if opening.phase != KeeperBridgeOpeningPhaseV2::Claimed
+                        || opening.before.owner_epoch != 5
+                        || opening.before.journal_schema != 25
+                        || opening.current.owner_epoch != 7
+                        || opening.current.journal_schema != 26
+                    {
+                        return Err("V2 did not prove actual25-to-26 migration/claim5-to-7".into());
+                    }
+                    self.step = Step::Complete;
+                }
+            }
+            Step::Waiting | Step::Complete | Step::Blocked => {}
+        }
+        Ok(())
+    }
+
+    fn barrier(&self, worker: &Worker, extension: &str) -> Result<bool> {
+        let path = self.path.as_ref().unwrap().with_extension(extension);
+        if !path.try_exists().map_err(|e| e.to_string())? {
+            return Ok(false);
+        }
+        project_path(worker, &path)?;
+        if winbridge_workspace_sync::read_bounded(&path, 128)?
+            != self.input_sha256.as_ref().unwrap().as_bytes()
+        {
+            return Err("Parent observation barrier differs from original trigger".into());
+        }
+        Ok(true)
+    }
+
+    fn report(&mut self, worker: &Worker) -> Result<()> {
+        let path = self.path.as_ref().unwrap();
+        let value = serde_json::json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
+            "passed":true,"worker":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,
+            "generation":worker.generation,"build":crate::build_identity(),"triggerSha256":self.input_sha256,
+            "phases":self.phases,"v2":self.v2.as_ref().unwrap().diagnostics(),"sameOriginalSession":true,
+            "discoveryStubbed":true,"fullWorkflowProved":false,"publicInstallEnabled":false,"windowsOpened":false});
+        let result = path.with_extension("result.json");
+        publish(&result, &value)?;
+        let sha =
+            winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(&result, 262144)?);
+        publish(
+            &path.with_extension("result.ready.json"),
+            &serde_json::json!({"schemaVersion":1,"sha256":sha}),
+        )?;
+        self.report_written = true;
+        Ok(())
+    }
+}

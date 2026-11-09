@@ -40,6 +40,8 @@ mod bootstrap_retirement;
 mod candidate_support;
 #[path = "update_shutdown/next_bootstrap.rs"]
 mod next_bootstrap;
+#[path = "update_shutdown/original_session.rs"]
+mod original_session;
 #[path = "update_shutdown/replacement.rs"]
 mod replacement;
 #[path = "update_shutdown/second_workflow.rs"]
@@ -104,6 +106,8 @@ struct GateInput {
     #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
+    original_session: Option<original_session::Candidate>,
+    #[serde(default)]
     runtime: Option<FixtureRuntimePin>,
     #[serde(default)]
     controller_url: Option<String>,
@@ -121,6 +125,7 @@ struct SecondTarget {
 enum NativeGenerationMode {
     Single,
     Two,
+    OriginalSession,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -235,7 +240,7 @@ fn adapter(input: &GateInput) -> PathBuf {
     use std::os::windows::process::CommandExt;
     let source = input.root.join("build-adapter.rs");
     let image = input.root.join("build-adapter.exe");
-    let bootstrap = if input.next_bootstrap {
+    let bootstrap = if input.next_bootstrap || input.original_session.is_some() {
         ".arg(\"-ValidationWorkerBootstrap\")"
     } else {
         ""
@@ -352,7 +357,7 @@ fn setup(
     }
     let worker_config = runtime.join("winbridge-worker.local.json");
     let mut worker_settings = json!({"schemaVersion":1,"instanceId":input.instance_id.clone().unwrap_or_else(||format!("shutdown-{}",uuid::Uuid::new_v4())),"nodeId":"shutdown-main-test","stateDirectory":root.join("state"),"worker":{"keepRunningOnUiExit":true},"projects":[{"id":"source","workspaceRoot":input.root.join("source"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]});
-    if input.next_bootstrap {
+    if input.next_bootstrap || input.original_session.is_some() {
         fs::create_dir(root.join("bootstrap-fixture")).unwrap();
         worker_settings["projects"].as_array_mut().unwrap().push(json!({"id":"bootstrap-fixture","workspaceRoot":root.join("bootstrap-fixture"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}));
     }
@@ -1531,9 +1536,13 @@ fn case(
             "hold_known_role".into(),
         ));
     }
-    if input.next_bootstrap {
+    if input.next_bootstrap || input.original_session.is_some() {
         vars.push((
-            "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE",
+            if input.original_session.is_some() {
+                "WINBRIDGE_ORIGINAL_SESSION_VALIDATE"
+            } else {
+                "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE"
+            },
             root.join("bootstrap-fixture/trigger.json").into_os_string(),
         ));
     }
@@ -1651,7 +1660,8 @@ fn case(
     // Job owns only the copied worker/supervisor descendants, never installed ones.
     let mut activation_child = None;
     let mut second_worker = None;
-    let next_bootstrap_input = input.next_bootstrap.then_some(input);
+    let next_bootstrap_input =
+        (input.next_bootstrap || input.original_session.is_some()).then_some(input);
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
             assert!(status.is_none());
@@ -1894,7 +1904,24 @@ fn case(
                                     // needs the original loaded config again.
                                     fs::write(&config, bootstrap_config.as_ref().unwrap()).unwrap();
                                     timing.mark("next_generation_begin", None, None);
-                                    if input.second_target.is_some() {
+                                    if input.original_session.is_some() {
+                                        let record = UpdateJournal::inspect_activation(
+                                            &root.runtime().join("update-state"),
+                                            &sup.spec.update_id,
+                                        )
+                                        .unwrap()
+                                        .unwrap();
+                                        write(
+                                            &root.join("original-activation-job.json"),
+                                            &activation_process::job(&record),
+                                        );
+                                        proof["originalSession"] = original_session::execute(
+                                            input,
+                                            &root,
+                                            &proof["activationKeeper"],
+                                            &main_job,
+                                        );
+                                    } else if input.second_target.is_some() {
                                         let completed = second_workflow::execute(
                                             input,
                                             &root,
@@ -1974,6 +2001,16 @@ fn case(
     };
     let update_id = proof["root"]["updateId"].as_str().unwrap().to_owned();
     let id = update_id.as_str();
+    if input.original_session.is_some() {
+        assert!(activation_child.as_ref().unwrap().exited().unwrap());
+        assert!(
+            UpdateJournal::inspect(&directory).is_err(),
+            "SDK25 must refuse the migrated SDK26 journal"
+        );
+        return json!({"originalSession":proof["originalSession"],"prefixBeforeMigration":proof,"afterOwnedExit":original_session::after_owned_exit(&root),
+            "ownedJobEmpty":true,"sdk25FutureReaderRefused":true,"legacyColdProofClaimed":false,
+            "publicInstallEnabled":false,"fullWorkflowProved":false});
+    }
     if input.activation_finalization {
         let keeper = proof.as_object_mut().unwrap().remove("activationKeeper");
         let bootstrap = proof.as_object_mut().unwrap().remove("activationBootstrap");
@@ -2346,23 +2383,35 @@ fn retire_runtime(
     if root.join("supervisor.json").is_file() {
         let supervisor: SupervisorRecord =
             serde_json::from_slice(&fs::read(root.join("supervisor.json")).unwrap()).unwrap();
-        let (activation, _) = observe_after_owned_exit(|| {
-            UpdateJournal::inspect_activation(
-                &root.runtime().join("update-state"),
-                &supervisor.spec.update_id,
+        let identity = if input.original_session.is_some()
+            && root.join("original-activation-job.json").is_file()
+        {
+            Some(
+                serde_json::from_slice(
+                    &fs::read(root.join("original-activation-job.json")).unwrap(),
+                )
+                .unwrap(),
             )
-        })
-        .unwrap();
-        if let Some(record) = activation {
-            let identity = activation_process::job(&record);
+        } else {
+            let (activation, _) = observe_after_owned_exit(|| {
+                UpdateJournal::inspect_activation(
+                    &root.runtime().join("update-state"),
+                    &supervisor.spec.update_id,
+                )
+            })
+            .unwrap();
+            activation.as_ref().map(activation_process::job)
+        };
+        if let Some(identity) = identity {
             assert!(
                 matches!(observe_process(&identity), ProcessObservation::Empty(_)),
-                "Actual activation Job exit must be known before retiring test files"
+                "Actual original activation Job must be empty"
             );
             jobs.push(identity.job_name.clone());
             activation_jobs.push(json!({"updateId":supervisor.spec.update_id,"identity":identity}));
         }
     }
+
     if input.second_target.is_some() {
         // This is the original fixture's already verified report, used only to
         // scope a readonly Job-empty query. It never creates physical custody.
@@ -2438,7 +2487,7 @@ fn retire_runtime(
     }
     let mut proof = json!({
         "schemaVersion":1,"kind":"winbridge_activation_runtime_retirement",
-        "scenario":if input.second_target.is_some() {"native-main-two-generations"} else {"native-main"},"reservationId":binding["reservationId"],
+        "scenario":if input.original_session.is_some() {"native-main-original-session"} else if input.second_target.is_some() {"native-main-two-generations"} else {"native-main"},"reservationId":binding["reservationId"],
         "markerSha256":declaration.marker_sha256,"sourceCommit":binding["sourceCommit"],
         "runtimeDirectory":binding["runtimeDirectory"],"runDirectory":binding["runDirectory"],
         "jobNames":jobs,"nativeExitConfirmed":true,"executionBodyCompleted":execution_body_completed,
@@ -2743,6 +2792,38 @@ fn actual_active_worker_completes_two_isolated_native_update_generations() {
         NativeGenerationMode::Two,
     );
 }
+#[test]
+#[ignore = "Explicit original SDK25 session / child26 first no-admission scenario; discovery stubbed, no installed update"]
+fn actual_original_session_aborts_before_sql_then_closes_migrated_reentry() {
+    let path = PathBuf::from(
+        std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit original-session input"),
+    );
+    run_gate_selected(
+        [true, false, true, true, true, true, true],
+        true,
+        true,
+        true,
+        true,
+        true,
+        true,
+        path,
+        NativeGenerationMode::OriginalSession,
+    );
+}
+
+#[test]
+#[ignore = "Explicit candidate26 preflight; no runtime reservation, serve or network"]
+fn original_session_candidate_is_pinned_before_runtime_reservation() {
+    let path = PathBuf::from(
+        std::env::var_os("WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT").expect("Pinned candidate input"),
+    );
+    let expected = std::env::var("WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT_SHA256").unwrap();
+    let bytes = fs::read(path).unwrap();
+    assert!(bytes.len() <= 65536);
+    assert_eq!(winbridge_update::sha256(&bytes), expected);
+    let candidate: original_session::Candidate = serde_json::from_slice(&bytes).unwrap();
+    candidate.validate();
+}
 #[allow(clippy::too_many_arguments)]
 fn run_gate_inner_with_finalization(
     requested: [bool; 7],
@@ -2786,6 +2867,17 @@ fn run_gate_selected(
         mode == NativeGenerationMode::Two,
         "Only the exact Main33 selector may consume a third source; legacy selectors reject it"
     );
+    assert_eq!(
+        input.original_session.is_some(),
+        mode == NativeGenerationMode::OriginalSession,
+        "Only the exact original-session selector may consume a candidate26 helper"
+    );
+    if mode == NativeGenerationMode::OriginalSession {
+        assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 25);
+        assert!(input.keeper_retirement && input.activation_finalization && !input.next_bootstrap);
+        assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
+        input.original_session.as_ref().unwrap().validate();
+    }
     if mode == NativeGenerationMode::Two {
         assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
@@ -2967,7 +3059,7 @@ fn run_gate_selected(
             }
         }
     }
-    let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if mode==NativeGenerationMode::OriginalSession {"original_session_first_native_proof"} else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }

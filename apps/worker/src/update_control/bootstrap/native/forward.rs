@@ -243,7 +243,7 @@ impl WorkerUpdateBridge {
             ),
         };
         serde_json::json!({"sessionId":self.session_id,"launchId":self.launch_id,"phase":phase,"details":details,
-            "reason":self.reason,"authorization":self.authorization.as_ref().map(|s|s.diagnostics()),"abortWorker":self.abort_worker.as_ref().map(|a|a.diagnostics()),"updaterJournalRead":false,"startAttempted":self.start_attempted()})
+            "reason":self.reason,"authorization":self.authorization.as_ref().map(|s|s.diagnostics()),"abortWorker":self.abort_worker.as_ref().map(|a|a.diagnostics()),"updaterJournalRead":false,"fixtureCleanupObservation":self.cleanup_observation(),"startAttempted":self.start_attempted()})
     }
     pub fn start_attempted(&self) -> bool {
         matches!(&self.stage,Stage::Attempt(a) if a.start_attempted())
