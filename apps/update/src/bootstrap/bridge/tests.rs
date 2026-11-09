@@ -869,3 +869,67 @@ pub(super) fn closing_observer_data() -> (
     let (_f, e, c, a, ch, w) = abort_cleanup_tests::data();
     (e, c, a, ch, w)
 }
+
+#[test]
+fn reentry_wrapper_encoder_writes_v2_once_without_granting_original_scope_or_opening_sql() {
+    let f = Fixture::new();
+    let mut files = f.prepare();
+    let previous = KeeperBridgeClosingBinding {
+        session_id: uuid::Uuid::new_v4().to_string(),
+        launch_id: uuid::Uuid::new_v4().to_string(),
+        abort_request_id: uuid::Uuid::new_v4().to_string(),
+        ticket_sha256: "a".repeat(64),
+        envelope_sha256: "b".repeat(64),
+    };
+    let t = files
+        .write_bootstrap_encoded(
+            &f.keeper,
+            None,
+            1000,
+            || Ok(()),
+            |e| {
+                let wrapper = UpdaterBridgeReentryBootstrap {
+                    reentry_version: 2,
+                    original: e.clone(),
+                    previous: previous.clone(),
+                    previous_report_sha256: "c".repeat(64),
+                };
+                validate_bridge_reentry_bootstrap(&wrapper)?;
+                serde_json::to_vec(&wrapper).map_err(|e| e.to_string())
+            },
+        )
+        .unwrap();
+    let path = files.helper.join("bootstrap.json");
+    let bytes = fs::read(&path).unwrap();
+    let wrapper: UpdaterBridgeReentryBootstrap = serde_json::from_slice(&bytes).unwrap();
+    assert_eq!(&wrapper.original, files.input.as_ref().unwrap());
+    assert_eq!(wrapper.previous, previous);
+    assert_eq!(t.envelope.sha256, crate::sha256(&bytes));
+    assert!(serde_json::from_slice::<UpdaterBridgeBootstrap>(&bytes).is_err());
+    assert!(files
+        .write_bootstrap(&f.keeper, None, 1001, || Ok(()))
+        .is_err());
+    assert_eq!(fs::read(&path).unwrap(), bytes);
+    f.unchanged();
+}
+#[test]
+fn reentry_encoding_failure_keeps_the_same_bind_attempt_without_a_rewrite_or_partial_input() {
+    let f = Fixture::new();
+    let mut files = f.prepare();
+    assert!(files
+        .write_bootstrap_encoded(
+            &f.keeper,
+            None,
+            1000,
+            || Ok(()),
+            |_| Err("Rejected V2 wrapper".into())
+        )
+        .is_err());
+    assert!(files.bind_attempted && files.input.is_some());
+    assert!(files.envelope.is_none() && files.ticket.is_none());
+    assert!(!files.helper.join("bootstrap.json").exists());
+    assert!(files
+        .write_bootstrap(&f.keeper, None, 1001, || Ok(()))
+        .is_err());
+    f.unchanged();
+}

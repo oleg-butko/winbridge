@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-09/.204: V2 original-session Rust client backported without future SQL reader.**
+SAME registration/Active/config/previous closing moves into WorkerReentrySession;
+new Start/authorization/Ready/abort/opening cleanup/direct closing observer use held
+original child/context. Native fresh-side SQL26 constructor/projection excluded.
+Selected48 client/11 own-worker cases, MSVC43.72s/Linux34.74s Clippy passed;
+updater-dev555 passed, actual compiled schema25, worker19 unchanged. Frozen runner
+profile and exact worker-opening-cleanup selection/12 runner tests backported.
+No native original-session proof yet; next resident hook/exact scenario (park V1
+unanswered authorization, abort before SQL, then grant V2/migrate25→26/claim5→7/
+no-admission cleanup; separate7→8 committed predecessor still required).
+[Main helper and exact remaining scenario](plans/worker-self-update/original-session-fixture-2026-11-09.md).
+
 **2026-11-08/.204: SDK25 V2 receiver actual Windows PASSED for frozen2892ad0.**
 Task9a600273/run20261109-034351-e80ddc64 succeeded0:1 selected native case/3.11s,
 16 files twice; actual schema25 receives future26 data/epoch3→5, direct lost ACK,

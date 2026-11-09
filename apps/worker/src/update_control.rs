@@ -7,7 +7,7 @@ mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
-    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+    WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 #[cfg(feature = "update-validation")]
 pub mod validation;
@@ -888,6 +888,9 @@ fn shutdown_validation_delivery(reg: &Registration, command: &WorkerUpdateContro
 
 #[cfg(any(windows, test))]
 pub(crate) use bootstrap::{OriginalBridgeAbortWorkerGrant, OriginalBridgeAbortWorkerScope};
+
+#[cfg(any(windows, test))]
+pub(crate) use bootstrap::{OriginalOpeningWorkerGrant, OriginalOpeningWorkerScope};
 
 #[cfg(test)]
 mod tests {

@@ -38,7 +38,7 @@ pub use update_control::WorkerSupervisorLaunch;
 #[cfg(windows)]
 pub use update_control::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
-    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+    WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 mod workflows;
 use fs2::FileExt;

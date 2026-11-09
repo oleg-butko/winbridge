@@ -372,6 +372,20 @@ impl BootstrapDiagnostics {
     }
 }
 
+// V2 client data/held-process views only. SDK25 never opens a future SQL model.
+#[cfg(any(windows, test))]
+pub use bridge::{
+    validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
+    validate_bridge_reentry_creation, validate_bridge_reentry_ready,
+    validate_opening_cleanup_challenge, validate_opening_cleanup_confirmation,
+    validate_worker_bridge_reentry_authorization, ForwardReentryUpdater, PreparedReentryFiles,
+};
+#[cfg(windows)]
+pub use bridge::{
+    OriginalReentryOpeningCleanupView, ReentryAuthorizationView, ReentryLaunchAttempt,
+    ReentryLaunchFailure,
+};
+
 #[cfg(test)]
 mod diagnostic_tests {
     use super::*;

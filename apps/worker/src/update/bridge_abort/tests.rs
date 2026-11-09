@@ -1,14 +1,14 @@
 //! Real own journal/guard/Worker; test-only grant, synthetic original Active.
 //! No network, process spawn, updater SQL or original-session authorization proof.
 use super::*;
-struct Fixture {
-    worker: Arc<Worker>,
-    spec: WorkerUpdateSpec,
-    previous: WorkerUpdateSpec,
-    _root: tempfile::TempDir,
+pub(in crate::update) struct Fixture {
+    pub(in crate::update) worker: Arc<Worker>,
+    pub(in crate::update) spec: WorkerUpdateSpec,
+    pub(in crate::update) previous: WorkerUpdateSpec,
+    pub(in crate::update) _root: tempfile::TempDir,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(in crate::update) fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         fs::create_dir(&source).unwrap();
@@ -302,4 +302,99 @@ fn original_bridge_worker_cold_attempt_cannot_adopt_prior_release_or_another_wor
             .spec,
         f.previous
     );
+}
+
+#[test]
+fn original_bridge_worker_reentry_revalidation_only_reads_known_same_receipt_and_guard() {
+    for lease in [false, true] {
+        let f = Fixture::new();
+        if lease {
+            f.pending();
+        }
+        let mut a = f.attempt(!lease);
+        assert!(f
+            .worker
+            .revalidate_completed_bridge_abort_worker(&mut a)
+            .is_err());
+        f.worker.issue_original_bridge_abort_worker(&mut a).unwrap();
+        let known = a.confirmation().unwrap().clone();
+        let guard = fs::read(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap();
+        let restored = a.restore_issued;
+        let identity = winbridge_platform::file_identity(
+            &File::open(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap(),
+        )
+        .unwrap();
+        let changes = f.worker.store().unwrap().connection.total_changes();
+        for _ in 0..2 {
+            assert_eq!(
+                f.worker
+                    .revalidate_completed_bridge_abort_worker(&mut a)
+                    .unwrap(),
+                known
+            );
+        }
+        assert_eq!(
+            f.worker.store().unwrap().connection.total_changes(),
+            changes
+        );
+        assert_eq!(
+            fs::read(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap(),
+            guard
+        );
+        assert_eq!(a.restore_issued, restored);
+        assert_eq!(
+            winbridge_platform::file_identity(
+                &File::open(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap()
+            )
+            .unwrap(),
+            identity
+        );
+        if lease {
+            // A cached DTO is not permission to publish another guard.
+            a.restore_issued = false;
+            assert!(f
+                .worker
+                .revalidate_completed_bridge_abort_worker(&mut a)
+                .is_err());
+            assert_eq!(
+                fs::read(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap(),
+                guard
+            );
+        }
+    }
+}
+#[test]
+fn original_bridge_worker_reentry_revalidation_refuses_changed_guard_without_restoring_it() {
+    for lease in [false, true] {
+        let f = Fixture::new();
+        if lease {
+            f.pending();
+        }
+        let mut a = f.attempt(!lease);
+        f.worker.issue_original_bridge_abort_worker(&mut a).unwrap();
+        let known = a.confirmation().unwrap().clone();
+        let mut foreign = f.previous.clone();
+        foreign.updater_owner_id = uuid::Uuid::new_v4().to_string();
+        write_guard(
+            &f.worker.config.state_directory,
+            &foreign,
+            Some(&f.previous),
+        )
+        .unwrap();
+        let changed = fs::read(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap();
+        let changes = f.worker.store().unwrap().connection.total_changes();
+        assert!(f
+            .worker
+            .revalidate_completed_bridge_abort_worker(&mut a)
+            .is_err());
+        assert_eq!(a.confirmation(), Some(&known));
+        assert_eq!(
+            f.worker.store().unwrap().connection.total_changes(),
+            changes
+        );
+        assert_eq!(
+            fs::read(f.worker.config.state_directory.join(UPDATE_STARTUP_GUARD)).unwrap(),
+            changed
+        );
+    }
 }

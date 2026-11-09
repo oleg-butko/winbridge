@@ -1,24 +1,20 @@
 //! One immutable correlation reservation before ACK. No session/physical authority.
 use super::*;
 
-#[derive(Default)]
-pub(super) struct AuthorizationCorrelation {
-    first: Option<(
-        WorkerBridgeAuthorizationRequest,
-        WorkerBridgeAuthorizationEvidence,
-    )>,
+pub(super) struct ImmutableCorrelation<Q, E> {
+    first: Option<(Q, E)>,
 }
-impl AuthorizationCorrelation {
+impl<Q, E> Default for ImmutableCorrelation<Q, E> {
+    fn default() -> Self {
+        Self { first: None }
+    }
+}
+impl<Q: Clone + Eq, E: Clone + Eq> ImmutableCorrelation<Q, E> {
     pub(super) fn is_reserved(&self) -> bool {
         self.first.is_some()
     }
-    /// Called only after the real original session and held child checks. A
-    /// duplicate is observation of the same reservation, never a second grant.
-    pub(super) fn reserve(
-        &mut self,
-        q: &WorkerBridgeAuthorizationRequest,
-        e: &WorkerBridgeAuthorizationEvidence,
-    ) -> Result<()> {
+    /// Same version-specific values only; no conversion or native authority.
+    pub(super) fn reserve(&mut self, q: &Q, e: &E) -> Result<()> {
         if let Some((first, evidence)) = &self.first {
             if first != q || evidence != e {
                 return Err(
@@ -32,6 +28,12 @@ impl AuthorizationCorrelation {
         Ok(())
     }
 }
+pub(super) type AuthorizationCorrelation =
+    ImmutableCorrelation<WorkerBridgeAuthorizationRequest, WorkerBridgeAuthorizationEvidence>;
+pub(super) type ReentryAuthorizationCorrelation = ImmutableCorrelation<
+    WorkerBridgeReentryAuthorizationRequest,
+    WorkerBridgeReentryAuthorizationEvidence,
+>;
 
 #[cfg(test)]
 pub(in crate::update_control) mod tests {
@@ -102,6 +104,65 @@ pub(in crate::update_control) mod tests {
                 _ => response.keeper_owner_id = uuid::Uuid::new_v4().to_string(),
             }
             assert!(slot.reserve(&changed, &response).is_err());
+            slot.reserve(&q, &e).unwrap();
+        }
+        // The same immutable core is instantiated with DISTINCT V2 wire types.
+        // These synthetic fields test reservation memory only, never authority.
+        let lineage = KeeperBridgeReentryCreationEvidence {
+            original_owner_id: e.keeper_owner_id.clone(),
+            original_owner_epoch: e.keeper_owner_epoch,
+            original_journal_schema: 25,
+            creation: e.creation.clone(),
+            reentry: KeeperBridgeReentryStatus {
+                launch: KeeperLaunchStatus {
+                    launch_id: e.creation.launch_id.clone(),
+                    ticket_sha256: e.creation.ticket_sha256.clone(),
+                    phase: KeeperLaunchPhase::Created,
+                    process: Some(e.creation.process.clone()),
+                    expires_at_ms: e.creation.expires_at_ms,
+                    reason: None,
+                },
+                previous: KeeperBridgeClosingBinding {
+                    session_id: uuid::Uuid::new_v4().to_string(),
+                    launch_id: uuid::Uuid::new_v4().to_string(),
+                    abort_request_id: uuid::Uuid::new_v4().to_string(),
+                    ticket_sha256: "a".repeat(64),
+                    envelope_sha256: "b".repeat(64),
+                },
+                previous_report_sha256: "c".repeat(64),
+                current_owner: KeeperBridgeCurrentOwner {
+                    owner_id: e.keeper_owner_id.clone(),
+                    owner_epoch: e.keeper_owner_epoch,
+                    journal_schema: 25,
+                    sql_closing: None,
+                },
+            },
+        };
+        let q = WorkerBridgeReentryAuthorizationRequest {
+            worker_bridge_reentry_authorization_version: 2,
+            request_id: uuid::Uuid::new_v4().to_string(),
+            binding: q.binding.clone(),
+            creation: lineage.clone(),
+            token_sha256: q.token_sha256.clone(),
+        };
+        let e = WorkerBridgeReentryAuthorizationEvidence {
+            worker: e.worker,
+            creation: lineage,
+        };
+        let mut slot = ReentryAuthorizationCorrelation::default();
+        assert!(!slot.is_reserved());
+        slot.reserve(&q, &e).unwrap();
+        assert!(slot.is_reserved());
+        for fault in 0..5 {
+            let (mut changed, mut evidence) = (q.clone(), e.clone());
+            match fault {
+                0 => changed.request_id = uuid::Uuid::new_v4().to_string(),
+                1 => changed.creation.creation.process.birth = "456".into(),
+                2 => changed.creation.reentry.previous_report_sha256 = "0".repeat(64),
+                3 => evidence.creation.reentry.current_owner.owner_epoch += 1,
+                _ => evidence.creation.original_owner_epoch += 1,
+            }
+            assert!(slot.reserve(&changed, &evidence).is_err());
             slot.reserve(&q, &e).unwrap();
         }
     }

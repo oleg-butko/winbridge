@@ -2,6 +2,8 @@
 use super::*;
 mod authorization;
 mod cleanup;
+mod reentry;
+pub use self::reentry::WorkerReentrySession;
 use authorization::AuthorizationListener;
 
 enum Stage {

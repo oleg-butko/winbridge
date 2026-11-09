@@ -66,7 +66,7 @@ mod native {
         journal::{BootstrapReservation, UpdateAuthority},
     };
     mod forward;
-    pub use forward::{WorkerUpdateBridge, WorkerUpdateBridgeFailure};
+    pub use forward::{WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure};
 
     /// Original in-memory worker/Active/config/request custody. It grants no
     /// updater owner, admission or Start; no saved rows can reconstruct it.
@@ -592,7 +592,7 @@ mod native {
 #[cfg(windows)]
 pub use native::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
-    WorkerUpdateBridge, WorkerUpdateBridgeFailure,
+    WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 
 #[cfg(any(windows, test))]
@@ -630,6 +630,44 @@ impl OriginalBridgeAbortWorkerScope {
             || self.previous.is_none()
         {
             return Err("Original sealed Active startup guard changed; preserve cleanup".into());
+        }
+        Ok(())
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalOpeningWorkerGrant {
+    pub(in crate::update_control) scope: OriginalOpeningWorkerScope,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalOpeningWorkerScope {
+    pub(crate) worker: Arc<Worker>,
+    pub(crate) challenge: UpdaterBridgeOpeningCleanupV2Challenge,
+    pub(crate) binding: SupervisorWorkerBinding,
+    pub(crate) previous: WorkerUpdateSpec,
+    pub(crate) authority: crate::store::JournalAuthority,
+    #[cfg(test)]
+    pub(crate) fixture_origin: bool,
+}
+#[cfg(any(windows, test))]
+impl OriginalOpeningWorkerGrant {
+    pub(crate) fn into_scope(self) -> OriginalOpeningWorkerScope {
+        self.scope
+    }
+    #[cfg(test)]
+    pub(crate) fn fixture(scope: OriginalOpeningWorkerScope) -> Self {
+        Self { scope }
+    }
+}
+#[cfg(any(windows, test))]
+impl OriginalOpeningWorkerScope {
+    pub(crate) fn require_origin(&self, state: &crate::store::Store) -> Result<()> {
+        #[cfg(test)]
+        if self.fixture_origin {
+            return Ok(());
+        }
+        if self.worker.finalized_startup_guard_spec(state)?.as_ref() != Some(&self.previous) {
+            return Err("Original Active startup scope changed; retain opening cleanup".into());
         }
         Ok(())
     }

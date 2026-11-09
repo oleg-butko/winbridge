@@ -102,3 +102,50 @@ impl AbortClient {
         self.request.as_ref().map(|q| &q.binding)
     }
 }
+
+#[cfg(test)]
+#[derive(Default)]
+pub(super) struct AbortLatch {
+    binding: Option<UpdaterBridgeAbortBinding>,
+}
+#[cfg(test)]
+impl AbortLatch {
+    pub(super) fn pending(&self) -> bool {
+        self.binding.is_some()
+    }
+    pub(super) fn receive(
+        &mut self,
+        q: &UpdaterBridgeAbortRequest,
+    ) -> Result<UpdaterBridgeAbortResult> {
+        need(
+            matches!(
+                q.command,
+                UpdaterBridgeAbortCommand::Request {} | UpdaterBridgeAbortCommand::Observe {}
+            ),
+            "Cleanup requires its own original challenge, not a new abort latch",
+        )?;
+        if let Some(binding) = &self.binding {
+            need(
+                binding == &q.binding,
+                "Abort changed the original latched request",
+            )?;
+        } else {
+            need(
+                q.command == UpdaterBridgeAbortCommand::Request {},
+                "Abort observation cannot construct an unissued request",
+            )?;
+            // BEFORE any reply/await. No cleanup or ordinary authority unlock.
+            self.binding = Some(q.binding.clone());
+        }
+        Ok(UpdaterBridgeAbortResult::Pending {
+            binding: self.binding.clone().unwrap(),
+        })
+    }
+}
+
+#[cfg(test)]
+impl AbortLatch {
+    pub(super) fn binding(&self) -> Option<&UpdaterBridgeAbortBinding> {
+        self.binding.as_ref()
+    }
+}

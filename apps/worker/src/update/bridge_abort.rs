@@ -196,6 +196,29 @@ impl Worker {
         drop(s);
         self.observe_original_bridge_abort_worker(a).map(|_| ())
     }
+    /// Known completion only. Guard publication cannot run here: an actual
+    /// lease receipt must already have its one restore issue latched. The
+    /// absent-lease branch only checks the original guard without publishing.
+    #[cfg(any(windows, test))]
+    pub(crate) fn revalidate_completed_bridge_abort_worker(
+        &self,
+        a: &mut BridgeAbortWorkerAttempt,
+    ) -> Result<UpdaterBridgeAbortWorkerConfirmation> {
+        let known = a
+            .outcome
+            .clone()
+            .ok_or("Original worker completion is not known")?;
+        if !a.issued || a.before.is_none() || (known.lease.is_some() && !a.restore_issued) {
+            return Err("Original worker completion cannot be reconstructed or reissued".into());
+        }
+        let current = self
+            .observe_original_bridge_abort_worker(a)?
+            .ok_or("Known original worker confirmation disappeared")?;
+        if current != known {
+            return Err("Original worker confirmation changed before reentry".into());
+        }
+        Ok(current)
+    }
     pub(crate) fn observe_original_bridge_abort_worker(
         &self,
         a: &mut BridgeAbortWorkerAttempt,
@@ -257,4 +280,4 @@ impl Worker {
 }
 
 #[cfg(test)]
-mod tests;
+pub(super) mod tests;
