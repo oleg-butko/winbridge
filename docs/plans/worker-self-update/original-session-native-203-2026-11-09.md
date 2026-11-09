@@ -74,3 +74,9 @@ actual outcome, неизменностью installed worker и точными cl
 owner7 close → SAME V2 claim7→8/no admission. Затем NoOwnerWrite/initial cleanup,
 committed V2 abort/Handoff/current-owner succession/providers/mixed U2–U4. Не
 объявлять эти пути готовыми по первому сценарию.
+
+## Frozen target B
+
+Этот docs-only anchor отделяет candidate target B от source A f088f7c.
+Rust/SQL25/native hooks/frontend одинаковы; различается только этот документ.
+Actual native run всё ещё pending на момент freeze.
