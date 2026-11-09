@@ -102,3 +102,127 @@ fn bridge_entry_invalid_ids_and_tokens_fail_before_reading_even_a_missing_config
     assert!(!f.runtime.join("update-bridge").exists());
     f.unchanged();
 }
+
+fn reentry_input(f: &Fixture) -> (PathBuf, UpdaterBridgeReentryBootstrap, String) {
+    let mut prepared = f.prepare();
+    let ticket = prepared
+        .write_bootstrap(&f.keeper, None, 1000, || Ok(()))
+        .unwrap();
+    let original = prepared.input.as_ref().unwrap().clone();
+    let path = prepared.helper.join("bootstrap.json");
+    drop(prepared);
+    let wrapper = UpdaterBridgeReentryBootstrap {
+        reentry_version: KEEPER_BRIDGE_REENTRY_CONTRACT,
+        original,
+        previous: KeeperBridgeClosingBinding {
+            session_id: uuid::Uuid::new_v4().to_string(),
+            launch_id: uuid::Uuid::new_v4().to_string(),
+            ticket_sha256: "a".repeat(64),
+            envelope_sha256: "b".repeat(64),
+            abort_request_id: uuid::Uuid::new_v4().to_string(),
+        },
+        previous_report_sha256: "c".repeat(64),
+    };
+    validate_bridge_reentry_bootstrap(&wrapper).unwrap();
+    fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+    (path, wrapper, ticket.token)
+}
+#[test]
+fn bridge_entry_v2_uses_distinct_wrapper_and_same_read_pins_without_initial_constructor_or_sql() {
+    use crate::bootstrap::bridge_entry::input::Entry;
+    let f = Fixture::new();
+    let (path, wrapper, token) = reentry_input(&f);
+    assert!(Input::load(
+        &f.runtime.join("winbridge-update.local.json"),
+        &f.session,
+        &f.launch,
+        &token
+    )
+    .is_err());
+    let entry = Entry::load(
+        &f.runtime.join("winbridge-update.local.json"),
+        &f.session,
+        &f.launch,
+        &token,
+    )
+    .unwrap();
+    let Entry::Reentry(input) = entry else {
+        panic!("V2 input must never select initial V1 constructor")
+    };
+    assert_eq!(input.envelope(), &wrapper);
+    assert_eq!(
+        input.input_sha256(),
+        &crate::sha256(&fs::read(path).unwrap())
+    );
+    input.require_unchanged().unwrap();
+    f.unchanged();
+}
+#[test]
+fn bridge_entry_v2_refuses_mixed_duplicate_missing_versions_and_changed_scope_before_sql() {
+    use crate::bootstrap::bridge_entry::input::Entry;
+    for fault in 0..12 {
+        let f = Fixture::new();
+        let (path, mut wrapper, mut token) = reentry_input(&f);
+        let mut value = serde_json::to_value(&wrapper).unwrap();
+        let mut launch = f.launch.clone();
+        match fault {
+            0 => {
+                let raw = fs::read_to_string(&path).unwrap();
+                let bad = raw.replace(
+                    "\"reentryVersion\":2",
+                    "\"reentryVersion\":2,\"reentryVersion\":2",
+                );
+                assert_ne!(bad, raw);
+                fs::write(&path, bad).unwrap();
+            }
+            1 => {
+                let raw = fs::read_to_string(&path).unwrap();
+                let bad = raw.replace(
+                    "\"contractVersion\":1",
+                    "\"contractVersion\":1,\"contractVersion\":1",
+                );
+                assert_ne!(bad, raw);
+                fs::write(&path, bad).unwrap();
+            }
+            2 => {
+                value["contractVersion"] = 1.into();
+                fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            }
+            3 => {
+                value.as_object_mut().unwrap().remove("reentryVersion");
+                fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            }
+            4 => {
+                value["reentryVersion"] = 1.into();
+                fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            }
+            5 => token = "0".repeat(64),
+            6 => launch = uuid::Uuid::new_v4().to_string(),
+            7 => {
+                wrapper.original.updater_journal_schema += 1;
+                fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+            }
+            8 => {
+                wrapper.original.updater_config.sha256 = "0".repeat(64);
+                fs::write(&path, serde_json::to_vec(&wrapper).unwrap()).unwrap();
+            }
+            9 => fs::hard_link(&path, path.with_file_name("alias.json")).unwrap(),
+            10 => fs::write(&path, vec![b'x'; 65537]).unwrap(),
+            _ => {
+                value["reentryVersion"] = true.into();
+                fs::write(&path, serde_json::to_vec(&value).unwrap()).unwrap();
+            }
+        }
+        assert!(
+            Entry::load(
+                &f.runtime.join("winbridge-update.local.json"),
+                &f.session,
+                &launch,
+                &token
+            )
+            .is_err(),
+            "fault {fault}"
+        );
+        f.unchanged();
+    }
+}

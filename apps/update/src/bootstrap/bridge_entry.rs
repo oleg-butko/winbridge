@@ -45,8 +45,10 @@ pub fn run_internal(config: &Path, session: &str, launch: &str, token: &str) -> 
 }
 
 #[cfg(any(windows, test))]
-mod input;
+pub(in crate::bootstrap) mod input;
 #[cfg(windows)]
 mod native;
+#[cfg(windows)]
+use input::Entry;
 #[cfg(any(windows, test))]
 pub(super) use input::Input;

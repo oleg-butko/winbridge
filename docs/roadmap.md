@@ -1,5 +1,18 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204:240 full Windows635 PASSED; distinct V2 internal entry source added.**
+Taskd5d2825f/run20261109-024605-008a2014 terminal0; independent23 files twice/
+24 selector mutations, actual local IPC included. Installed source48/gen47
+unchanged/connected/idle0/errors null, no GUI, leave ordinary worker/controller.
+New Entry enum/generic pinned input keeps strict V1/V2 decoders on SAME raw bytes;
+V2 uses only actual V2 creator constructor. Same owner thread/failed preparation/
+SQL attempt retained, Ready within original window, abort/cleanup afterwards,
+normal0 only after known SQL retirement and final entry-pin check/drop. Five
+reader cases passed incl12 V2 negatives; full local1320/18 ignored/138 groups/
+contracts/UI/Linux Clippy37.08s passed; joined native scenario still pending. Handoff/committed-abort/initial-no-write/current-owner/providers/
+mixed still required; future=None/query2=null/install off. No external blocker.
+[Entry scope, completed240 gate and continuation](plans/worker-self-update/bridge-reentry-entry-2026-11-08.md).
+
 **2026-11-08/.204:240 endpoint regression fixed and full local1318 passed; Windows d5d2825f running.**
 Source2404470 (following050fec9) uses valid UUID cleanup endpoint; actual local
 bind/call case added. Full local1318/18 ignored/138 groups/contracts/UI passed;

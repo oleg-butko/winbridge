@@ -362,6 +362,26 @@ impl OriginalReentryAdmission {
             }
         }
     }
+    pub fn abort_pending(&self) -> bool {
+        self.original.abort_pending()
+    }
+    pub fn original_admission_known(&self) -> bool {
+        self.commit.is_some()
+    }
+    pub fn original_admission_observation_pending(&self) -> bool {
+        self.attempt
+            .as_ref()
+            .is_some_and(|a| a.commit_observation_pending())
+    }
+    pub fn ready_serve_available(&self) -> bool {
+        self.prepared
+            && self.ready_listener.is_some()
+            && self.commit.is_some()
+            && self.original.require_authorized_current().is_ok()
+    }
+    pub fn opening_cleanup_receiver_bound(&self) -> bool {
+        self.opening_cleanup_listener.is_some()
+    }
     /// Same early receiver remains usable after SQL/Ready failure and expiry.
     pub async fn accept_abort(&mut self) -> Result<()> {
         self.original.accept_abort().await

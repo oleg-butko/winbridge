@@ -23,6 +23,9 @@ impl Reporter<'_> {
             "ownerThreadName":std::thread::current().name(),
             "baselineDispatchAttempted":attempted,"originalResourcesRetained":true,
             "runtimeApplied":false,"publicInstallEnabled":false});
+        self.emit(value);
+    }
+    fn emit(&mut self, value: serde_json::Value) {
         let line = value.to_string().replace(self.token, "[redacted]");
         if self.previous.as_ref() != Some(&line)
             || self
@@ -37,7 +40,12 @@ impl Reporter<'_> {
 }
 
 pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str) -> Result<()> {
-    let input = Input::load(config, session, launch, token)?;
+    match Entry::load(config, session, launch, token)? {
+        Entry::Initial(input) => run_initial(*input, token).await,
+        Entry::Reentry(input) => reentry::run(*input, token).await,
+    }
+}
+async fn run_initial(input: Input, token: &str) -> Result<()> {
     let original = attest_current_bridge_creation(
         &input.config.runtime_directory,
         input.envelope(),
@@ -202,3 +210,5 @@ pub(super) async fn run(config: &Path, session: &str, launch: &str, token: &str)
         }
     }
 }
+
+mod reentry;
