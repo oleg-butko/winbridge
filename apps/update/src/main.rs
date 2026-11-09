@@ -152,7 +152,9 @@ fn run() -> Result<bool, String> {
             .with_file_name("winbridge-update.local.json")
     };
     match args.as_slice() {
-        [op, session, launch, token] if op == "bridge-internal" => {
+        [op, session, launch, token]
+            if op == winbridge_update::bootstrap::BRIDGE_INTERNAL_OPERATION =>
+        {
             winbridge_update::bootstrap::run_bridge_internal(&config_path, session, launch, token)?;
             Ok(true)
         }

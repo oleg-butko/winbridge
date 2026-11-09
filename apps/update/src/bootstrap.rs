@@ -6,6 +6,8 @@ use winbridge_platform::execution_domain::DomainIdentity;
 use winbridge_protocol::{update::*, BuildIdentity};
 
 type Result<T> = std::result::Result<T, String>;
+mod bridge_command;
+pub use bridge_command::{bridge_internal_arguments, BRIDGE_INTERNAL_OPERATION};
 mod bridge_entry;
 pub use bridge_entry::run_internal as run_bridge_internal;
 mod configs;

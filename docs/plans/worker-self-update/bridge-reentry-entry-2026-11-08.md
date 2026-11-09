@@ -67,3 +67,38 @@ opening1.821s/startup19.193s/CLI16.239s, desktop47.280s/warm2.568s.
 Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors null;
 окон нет, обычный worker/controller оставить работать. Этот component gate
 не объявляется native joined-session/mixed proof; pending240 задач больше нет.
+
+## Windows-проверка8ca и найденная ошибка запуска
+
+Frozen8ca1f86 task9eeae6ec-3486-44e2-afa6-898b7607aa2e,
+run20261109-031908-4904e160 завершился0:637 passed, включая583 updater,
+34 control,8 abort,3 opening,4 startup,5 CLI. Независимо проверены23 файла
+дважды и24 отрицательные подмены selectors; все пять entry reader tests
+найдены в исходном архиве и реальном log. Report SHA
+4b2a5ea4d843ca00ac6b4722f01f5b6d672f5718ecfd867d8fbd4ed9d9c03b76.
+Build49.762s/warm1.680s, updater486.168s/control198.061s/abort3.927s/
+opening1.681s/startup18.886s/CLI17.565s, desktop18.091s/warm2.011s.
+Обычный installed source48/gen47d2d8e3 не изменён, connected/idle0/errors null;
+окон нет, worker/controller оставить работать.
+
+Дополнительное ревью при переносе receiver в SDK25 выявило ошибку стыка:
+keeper `create_mode` использовал `bridge-reentry-internal`, отсутствующий в CLI.
+Component gate выше не исполнял этот native Start и потому её не выявил.
+Producer переведён на общий `bootstrap::bridge_internal_arguments`, который
+формирует `bridge-internal` и для V1, и для V2. CLI использует ту же operation
+константу; полный pinned wrapper по-прежнему выбирает отдельный V2 constructor.
+Новое поведение не подменяет creator/authorization и не ослабляет discovery.
+
+Actual CLI regression передаёт именно аргументы keeper builder в собранный
+executable, проверяет вход в проверку identities до config/SQL, отсутствие
+state effects и утечки token. Это проверка argv dispatch; настоящая original
+session и весь native Start ещё остаются непокрытыми. Исправление сделано после
+архива8ca, поэтому637 не объявляются его Windows-проверкой.
+
+После argv fix прошли6 actual CLI cases (9.16s), включая общий keeper builder
+→actual internal CLI; Linux34.07s/MSVC47.00s workspace all-target Clippy,
+fmt/diff checks. Отдельная Windows CLI-проверка этого исправления ещё впереди.
+SDK25 receiver backport2892ad0 отдельно прошёл actual Windows IPC/normal0;
+[его границы и результаты](sdk25-v2-receiver-fixture-2026-11-08.md) не означают
+готовность всей новой updater session. SDK25 fixture находится в отдельной
+ветке; main сохраняет updater schema26.

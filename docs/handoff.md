@@ -1,5 +1,23 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-08/.204: SDK25 receiver frozen2892 passed actual Windows, main schema26 preserved.**
+Fixture branch feat/sdk25-parent-prefix-204 (docs ada3c4c) keeps worker19/updater25;
+1219 local tests, final34 keeper/4 CLI, Linux/MSVC Clippy passed. Native task9a600273
+passed1/3.11s/16 files twice: actual IPC/normal0/Jobs drain, synthetic role/SQL/
+worker confirmation. Main receives documentation only; never merge old SQL25 back.
+Original worker-session/client/joined native/mixed proof remains to be connected.
+[Exact source, results and next work](plans/worker-self-update/sdk25-v2-receiver-fixture-2026-11-08.md).
+
+**2026-11-08/.204: V2 entry8ca full Windows637 PASSED; keeper argv bug found.**
+Frozen task9eeae6ec/run20261109-031908-4904e160 succeeded0;23 files verified
+twice/24 selector mutations. Installed source48/gen47 unchanged, connected/idle0.
+Review found keeper V2 spawned unsupported bridge-reentry-internal. Source fix
+uses shared bridge-internal argv builder plus actual CLI dispatch regression;
+6 actual CLI cases/Linux34.07s/MSVC47.00s Clippy passed after fix; separate
+Windows CLI check pending. V2 creator stays distinct; no query/
+installation enable. Genuine original session/native Start/mixed still pending.
+[Results, argv fix and limits](plans/worker-self-update/bridge-reentry-entry-2026-11-08.md).
+
 **2026-11-08/.204:240 full Windows635 PASSED; distinct V2 internal entry source added.**
 Taskd5d2825f/run20261109-024605-008a2014 terminal0; independent23 files twice/
 24 selector mutations, actual local IPC included. Installed source48/gen47

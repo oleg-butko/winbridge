@@ -344,19 +344,12 @@ fn create_mode(
         may_have_created: false,
     })?;
     let (runtime, image, config, _envelope, outputs, parent) = prepared;
-    let args = vec![
-        "--config".into(),
-        config.evidence.path.clone(),
-        if reentry_schema.is_some() {
-            "bridge-reentry-internal"
-        } else {
-            "bridge-internal"
-        }
-        .into(),
-        t.session_id.clone(),
-        t.launch_id.clone(),
-        t.token.clone(),
-    ];
+    let args = crate::bootstrap::bridge_internal_arguments(
+        &config.evidence.path,
+        &t.session_id,
+        &t.launch_id,
+        &t.token,
+    );
     let mut child = InfrastructureChild::spawn_excluding_jobs(
         &parent,
         [&b.job_name, &t.excluded_job],

@@ -40,6 +40,34 @@ fn bridge_internal_cli_refuses_untrusted_arguments_without_config_sql_or_token_d
 }
 
 #[test]
+fn keeper_launch_arguments_reach_actual_internal_entry_before_any_config_or_sql() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
+    let dir = tempfile::tempdir().unwrap();
+    let secret = "a".repeat(64);
+    let args = winbridge_update::bootstrap::bridge_internal_arguments(
+        "missing-config.json",
+        "../not-an-original-session",
+        "00000000-0000-4000-8000-000000000002",
+        &secret,
+    );
+    let output = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+        .current_dir(dir.path())
+        .args(args)
+        .output()
+        .unwrap();
+    assert!(!output.status.success());
+    assert!(output.stdout.is_empty());
+    let error = String::from_utf8(output.stderr).unwrap();
+    assert!(
+        error.contains("Invalid internal bridge identities/token"),
+        "{error}"
+    );
+    assert!(!error.contains(&secret) && !error.contains("missing-config"));
+    assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
+}
+
+#[test]
 fn actual_bootstrap_query_never_loads_config_or_creates_state() {
     #[cfg(unix)]
     let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
