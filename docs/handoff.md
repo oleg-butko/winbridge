@@ -1,5 +1,13 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-08/.204: SDK25 V2 receiver actual Windows PASSED for frozen2892ad0.**
+Task9a600273/run20261109-034351-e80ddc64 succeeded0:1 selected native case/3.11s,
+16 files twice; actual schema25 receives future26 data/epoch3→5, direct lost ACK,
+normal0 and Jobs drain, invalid SQL sentinel unchanged. Synthetic role/SQL/worker
+confirmation only, no OriginalUpdaterSession/SQL retirement/mixed proof. Installed
+source48/gen47 unchanged/connected/idle0/errors null; no GUI, leave worker/controller.
+[Exact scope, pins and continuation](plans/worker-self-update/sdk25-v2-receiver-fixture-2026-11-08.md).
+
 **2026-11-08/.204: SDK25 V2 receiver backport in progress.**
 Separate keeper V2 Start/Observe/creator/Closing receiver and readonly query inspector
 are copied from main; worker19/updater25 preserved, no future SQL/admission/native

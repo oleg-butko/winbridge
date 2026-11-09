@@ -53,3 +53,32 @@ IPC/Child/Job/normal0, а не OriginalUpdaterSession/mixed workflow. На Windo
 этот новый исходник ещё не запущен; требуется frozen clean native report.
 Доказательства прежнего SDK25 parent-prefix/Main33 относятся к прежнему source,
 не объявляются проверкой этих новых изменений.
+
+## Native Windows receiver — завершён
+
+Frozen source2892ad0886748f2ebf97008ffefb63fbb015c896, task
+9a600273-035f-46b0-8db6-908d78995067/run20261109-034351-e80ddc64 завершился0.
+Выбран ровно один ignored native test:1 passed/0 failed/514 filtered,
+body3.11s/Cargo84.851s. Отдельный reader дважды проверил16 файлов, exact selector,
+source/image/actual PID binding, compiled schema25, report schema26, epoch3→5,
+worker relay rejection, прямой потерянный child ACK/Observe и normal0/Jobs drain.
+Report SHA52fcc84082ec5ecd8c1943e466e871ff38dedb306b4786344b8cb0954a5bc0b2;
+proof SHA401ebb8994d23a6066018b2b008b3ce88d9e9c0d09e1f6966d4b2cf2dfc7f30c.
+
+Source archive:
+`/mnt/hgfs/shared/WinBridge/sources/sdk25-v2-receiver-204-2026-11-08/winbridge-20261109T034324Z-2892ad0-5f82909c.zip`;
+SHAe3a6375d983174b4eef51e84ff65fcc68388f8ea9c46b2384ab00f00121fa286,
+manifest SHA31e054f3158742b6f846a5d20650d26d99687925a7f4ba274a7bbab94128ec62.
+Context/auditor:
+`.winbridge/sdk25-v2-receiver-204-2026-11-08/native-20261109-034351-e80ddc64/`;
+reproducible driver `.winbridge/sdk25-v2-receiver-204-2026-11-08/run-native.py`.
+Windows free45,740,654,592→45,704,507,392 bytes; installed source48/gen47d2d8e3
+не изменён, connected/idle0/errors null. Окон нет; ordinary worker/controller
+оставить работать. Это receiver/IPC proof с synthetic role/SQL/worker confirmation,
+не actual OriginalUpdaterSession, не SQL retirement и не mixed workflow.
+
+Последний pre-process schema guard дополнительно прошёл updater MSVC Clippy39.98s.
+Проверочная ветка `feat/sdk25-parent-prefix-204` не сливается в main:
+версия25 нужна для прежней стороны сценария, main продолжает использовать26.
+Далее — Rust client/driver в той же original worker session, затем joined native
+сценарий и оставшиеся updater paths; public discovery/installation выключены.
