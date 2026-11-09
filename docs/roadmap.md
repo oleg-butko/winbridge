@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+**2026-11-09/.204: validation-only original frame parking prepared after client40469d7.**
+Same accepted stream/request survives validation failure/expiry; no Authorized reply
+or grant reservation, ordinary accept is forbidden after capture attempt. Main and
+SDK25 preserve identical primitive; MSVC all-target41.77s/standard worker18.46s
+passed for this branch. Actual native parking/OriginalUpdaterSession chain has not
+run: next resident hook/exact full selector, no Main33 guards weakening. Main d835
+helper separately passed Windows CLI6+3, unrelated to parking runtime proof.
+[Exact boundary, evidence and next work](plans/worker-self-update/original-session-fixture-2026-11-09.md).
+
 **2026-11-09/.204: V2 original-session Rust client backported without future SQL reader.**
 SAME registration/Active/config/previous closing moves into WorkerReentrySession;
 new Start/authorization/Ready/abort/opening cleanup/direct closing observer use held
