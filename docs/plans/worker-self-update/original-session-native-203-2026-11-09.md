@@ -77,6 +77,7 @@ committed V2 abort/Handoff/current-owner succession/providers/mixed U2–U4. Н�
 
 ## Frozen target B
 
-Этот docs-only anchor отделяет candidate target B от source A f088f7c.
-Rust/SQL25/native hooks/frontend одинаковы; различается только этот документ.
-Actual native run всё ещё pending на момент freeze.
+Source A f088f7c. Docs-only anchor1448cd4 не изменил executable identity:
+export-source намеренно исключает документацию. B добавляет portable regression
+отказа при каждом отсутствующем обязательном поле входного DTO. Runtime hooks,
+SQL25 и frontend прежние. Actual native run pending на момент freeze.

@@ -78,3 +78,16 @@ fn fixture_refuses_unknown_duplicate_and_mixed_contract_fields() {
     let decoded: Input = serde_json::from_str(&raw).unwrap();
     assert_eq!(decoded.worker.process_id, 42);
 }
+
+#[test]
+fn fixture_refuses_partial_input_instead_of_defaulting_authority() {
+    let template = valid();
+    for key in template.as_object().unwrap().keys() {
+        let mut partial = template.clone();
+        partial.as_object_mut().unwrap().remove(key);
+        assert!(
+            serde_json::from_value::<Input>(partial).is_err(),
+            "missing {key}"
+        );
+    }
+}
