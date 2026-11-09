@@ -176,3 +176,45 @@ fn opening_cleanup_rejects_foreign_confirmation_changed_before_history_and_mixed
     confirmation.observation_id = uuid::Uuid::new_v4().to_string();
     assert!(producer.receive(&e, &c, &abort, &bad).is_err());
 }
+
+#[tokio::test]
+async fn opening_cleanup_endpoint_binds_separate_local_ipc_and_roundtrips_original_challenge() {
+    use winbridge_transport::supervisor as ipc;
+    let (e, c, abort, opening) = fixture();
+    let id = updater_bridge_opening_cleanup_v2_endpoint_id(&e.original.launch_id);
+    assert_eq!(
+        id,
+        updater_bridge_opening_cleanup_v2_endpoint_id(&e.original.launch_id)
+    );
+    assert!(uuid(&id));
+    for other in [
+        &e.original.launch_id,
+        &updater_bridge_reentry_abort_endpoint_id(&e.original.launch_id),
+        &updater_bridge_reentry_ready_endpoint_id(&e.original.launch_id),
+    ] {
+        assert_ne!(&id, other);
+    }
+    let root = tempfile::tempdir().unwrap();
+    let address = ipc::endpoint(root.path(), &id).unwrap();
+    let mut listener = ipc::Listener::bind(&address).unwrap();
+    let mut producer = Producer::default();
+    producer.prepare(&e, &c, &abort, opening).unwrap();
+    let mut client = Client::new(&e, &c, &abort).unwrap();
+    let q = client.prepare();
+    let called =
+        ipc::call::<_, UpdaterBridgeOpeningCleanupV2Response>(&address, std::process::id(), &q);
+    let served = async {
+        let (mut stream, pid) = listener.accept().await.unwrap();
+        assert_eq!(pid, std::process::id());
+        let received: UpdaterBridgeOpeningCleanupV2Request = ipc::read(&mut stream).await.unwrap();
+        assert_eq!(received, q);
+        let response = producer.receive(&e, &c, &abort, &received).unwrap();
+        ipc::write(&mut stream, &response).await.unwrap();
+    };
+    let (response, ()) = tokio::time::timeout(ipc::TIMEOUT, async { tokio::join!(called, served) })
+        .await
+        .unwrap();
+    client.accept(&e, &c, &q, response.unwrap()).unwrap();
+    assert_eq!(client.challenge(), producer.challenge());
+    assert!(client.confirmation().is_none());
+}

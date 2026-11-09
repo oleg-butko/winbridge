@@ -102,3 +102,16 @@ Cargo selectors/однократность/целые exit0/roles/ownership guar
 Не переводить их в V1 NoSqlAttempt. Реальный V2 CLI/цикл обработки, bounded
 current-owner V2 succession, следующие Start/Handoff, все forward provider
 families и mixed native U2–U4 остаются в исходном объёме разработки.
+
+
+## Исправление endpoint до Windows submission
+
+После050fec9 финальный review обнаружил неверный endpoint ID: transport принимает
+только36-символьный UUID, а новый helper возвращал строковый namespace prefix.
+Архив050 был экспортирован, но Windows task для него не отправлялся. Helper
+теперь использует существующее доменное UUID-преобразование; client/server
+получают одинаковый адрес, отличный от abort/Ready. Новый actual local IPC
+bind/call roundtrip проверяет PID обоих концов и typed challenge. Это transport
+proof с синтетическим challenge, не native OriginalUpdaterSession proof.
+Три opening-cleanup теста прошли0.06s, MSVC all-target Clippy после исправления
+прошёл1m14s. Повторный full local/frozen Windows результаты ещё ожидаются.

@@ -62,7 +62,7 @@ tagged! {"kind";
  }
 }
 pub fn updater_bridge_opening_cleanup_v2_endpoint_id(launch: &str) -> String {
-    format!("opening-cleanup.v2:{launch}")
+    super::updater_bridge_handoff_endpoint_id(&format!("opening-cleanup.v2:{launch}"))
 }
 pub fn updater_bridge_opening_cleanup_v2_sha256(value: &impl Serialize) -> Result<String, String> {
     let mut h = Sha256::new();

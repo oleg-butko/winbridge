@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: endpoint review fix before Windows submission.**
+050fec9 connects V2 original opening cleanup handlers; final review caught an
+invalid prefixed IPC ID. Fixed with existing UUID derivation and actual local
+bind/call test (3 cleanup tests passed0.06s; MSVC Clippy1m14s). 050 archive was
+never submitted to Windows. Full local rerun and frozen Windows gate pending;
+actual joined native scenario/CLI/initial-no-write/current-owner/providers/mixed
+remain, future=None/query2=null/install off.
+[Current scope and evidence](plans/worker-self-update/bridge-opening-confirmation-2026-11-08.md).
+
 **2026-11-08/.204: bb4 full Windows629 PASSED; V2 no-admission worker/child cleanup handlers connected in source.**
 Task82d7a8a3/run20261108-222416-74eacadb terminal0, independent21 files twice/
 16 selector audits; installed source48/gen47 unchanged/connected/idle0/errors null.
