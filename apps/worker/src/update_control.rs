@@ -889,6 +889,9 @@ fn shutdown_validation_delivery(reg: &Registration, command: &WorkerUpdateContro
 #[cfg(any(windows, test))]
 pub(crate) use bootstrap::{OriginalBridgeAbortWorkerGrant, OriginalBridgeAbortWorkerScope};
 
+#[cfg(any(windows, test))]
+pub(crate) use bootstrap::{OriginalOpeningWorkerGrant, OriginalOpeningWorkerScope};
+
 #[cfg(test)]
 mod tests {
     use super::*;

@@ -7,6 +7,7 @@ runtime. Full Main33 remains a separate, explicit integration scenario.
 import argparse
 import hashlib
 import importlib.util
+import io
 import json
 import os
 from pathlib import Path, PureWindowsPath
@@ -124,8 +125,27 @@ def verify_test_selections(commands, profile):
             raise ValueError('Test selection differs from selected mode: '+spec['name'])
 
 
-def verify_report(report, meta):
-    profile = json.loads(PROFILES.read_text())['modes'][meta['mode']]
+def profile_for_report(meta, source_archive=None):
+    # An accepted run belongs to its frozen archive, not the current checkout.
+    path = source_archive or meta.get('sourceArchivePath')
+    if not path:
+        return json.loads(PROFILES.read_text())['modes'][meta['mode']]
+    with Path(path).open('rb') as file:
+        raw = file.read(128 * 1024 * 1024 + 1)
+    if len(raw) > 128 * 1024 * 1024 or hashlib.sha256(raw).hexdigest() != meta['source']['archiveSha256']:
+        raise ValueError('Accepted source archive changed; no replacement validation profile')
+    with zipfile.ZipFile(io.BytesIO(raw)) as archive:
+        manifest = archive.read('winbridge/winbridge-source-manifest.json')
+        if hashlib.sha256(manifest).hexdigest() != meta['source']['manifestSha256']:
+            raise ValueError('Accepted source manifest changed')
+        info = archive.getinfo('winbridge/scripts/updater-check-profiles.json')
+        if info.file_size > 65536:
+            raise ValueError('Unbounded frozen validation profile')
+        return json.loads(archive.read(info))['modes'][meta['mode']]
+
+
+def verify_report(report, meta, source_archive=None):
+    profile = profile_for_report(meta, source_archive)
     commands = report['commands']
     verify_test_selections(commands, profile)
     names = {r['name'] for r in commands if r['exitCode'] == 0}
@@ -161,7 +181,7 @@ def read_verified_report(directory):
     return json.loads(files['report.json'].decode('utf-8-sig'))
 
 
-def observe(meta_path):
+def observe(meta_path, source_archive=None):
     native = load('updater_rpc', 'validate-workflow-native.py')
     meta = json.loads(meta_path.read_text())
     if not meta.get('taskId'):
@@ -188,7 +208,7 @@ def observe(meta_path):
         raise RuntimeError('Windows task '+task['status']+'; inspect '+str(meta_path))
     report_root = Path(meta['reportDirectory'])
     report = read_verified_report(report_root)
-    verify_report(report, meta)
+    verify_report(report, meta, source_archive)
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
 
 
@@ -251,6 +271,7 @@ exit $code
                     request=dict(method='submit', request=request))
     save(local/'request.json', envelope)
     meta = dict(schemaVersion=1, mode=args.mode, components=selected['components'], taskId=None, source=pin,
+                sourceArchivePath=str(args.source_archive.resolve()),
                 controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
                 availableBytesBefore=free)
     save(local/'run-info.json', meta)
@@ -279,7 +300,7 @@ def main():
     parser.add_argument('--observe', type=Path, help='Observe an accepted run; never submit again')
     args = parser.parse_args()
     if args.observe:
-        observe(args.observe)
+        observe(args.observe, args.source_archive)
         return
     selected = plan(args.mode, args.platform)
     if args.dry_run:

@@ -188,6 +188,9 @@ impl OriginalWorkerReentryAuthorizationAttempt {
     pub fn evidence(&self) -> Option<&WorkerBridgeReentryAuthorizationEvidence> {
         self.response.as_ref()
     }
+    pub(super) fn abort_binding(&self) -> Option<&UpdaterBridgeAbortBinding> {
+        self.abort.binding()
+    }
     pub fn abort_pending(&self) -> bool {
         self.abort.pending()
     }

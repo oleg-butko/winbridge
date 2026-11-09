@@ -143,10 +143,25 @@ pub fn validate_bridge_reentry_creation(
     let KeeperBridgeReentryCreationResult::Attested { evidence } = r.result else {
         return Err("Original keeper refused V2 creation; no V1 fallback".into());
     };
+    require_creation_data(e, &evidence, envelope_sha256, actual)?;
+    Ok(*evidence)
+}
+
+mod files;
+pub use self::files::{ForwardReentryUpdater, PreparedReentryFiles};
+/// Shared data validation; no IPC, startup renewal or native authority constructor.
+fn require_creation_data(
+    e: &UpdaterBridgeReentryBootstrap,
+    evidence: &KeeperBridgeReentryCreationEvidence,
+    envelope_sha256: &str,
+    actual: &SupervisorProcess,
+) -> Result<()> {
+    let b = &e.original;
     let c = &evidence.creation;
     let s = &evidence.reentry;
     need(
-        evidence.original_owner_id == b.keeper_owner_id
+        hash(envelope_sha256, 64)
+            && evidence.original_owner_id == b.keeper_owner_id
             && evidence.original_owner_epoch == b.keeper_owner_epoch
             && evidence.original_journal_schema == b.original_journal_schema
             && s.previous == e.previous
@@ -164,7 +179,7 @@ pub fn validate_bridge_reentry_creation(
             && c.ticket_sha256 != e.previous.ticket_sha256
             && c.session_id == b.session_id
             && c.launch_id == b.launch_id
-            && c.envelope_sha256 == *envelope_sha256
+            && c.envelope_sha256.as_str() == envelope_sha256
             && c.process == *actual
             && process(actual)
             && actual != &b.worker.process
@@ -178,12 +193,9 @@ pub fn validate_bridge_reentry_creation(
             && c.predecessor == b.predecessor,
         "Reentry creator evidence changed historical parent/new ticket/input/process/budget",
     )?;
-    current_owner(b, &s.current_owner, actual)?;
-    Ok(*evidence)
+    current_owner(b, &s.current_owner, actual)
 }
 
-mod files;
-pub use self::files::{ForwardReentryUpdater, PreparedReentryFiles};
 #[cfg(windows)]
 mod native;
 #[cfg(windows)]
@@ -210,3 +222,11 @@ pub use self::launch::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLa
 
 mod ready;
 pub use self::ready::validate_bridge_reentry_ready;
+
+mod opening_cleanup;
+pub use self::opening_cleanup::{
+    validate_opening_cleanup_challenge, validate_opening_cleanup_confirmation,
+};
+
+#[cfg(windows)]
+pub use self::launch::OriginalReentryOpeningCleanupView;

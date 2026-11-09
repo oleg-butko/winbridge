@@ -19,6 +19,8 @@ pub struct ReentryLaunchAttempt {
     deadline: Instant,
     reason: Option<String>,
     ready: super::ready::ReadyClient,
+    opening_cleanup: Option<super::opening_cleanup::Client>,
+    opening_closing: Option<KeeperBridgeClosingV2Observation>,
 }
 pub struct ReentryAuthorizationView<'a> {
     input: &'a UpdaterBridgeReentryBootstrap,
@@ -124,6 +126,8 @@ impl PreparedReentryFiles {
                 ready: super::ready::ReadyClient::default(),
                 deadline,
                 reason: None,
+                opening_cleanup: None,
+                opening_closing: None,
             })),
             Err(reason) => Err(Box::new(ReentryLaunchFailure {
                 reason,
@@ -352,3 +356,8 @@ impl ReentryLaunchAttempt {
 }
 
 mod ready;
+
+mod opening_cleanup;
+pub use self::opening_cleanup::OriginalReentryOpeningCleanupView;
+
+mod opening_closing;

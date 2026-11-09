@@ -1,4 +1,10 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type UpdaterBridgeOpeningCleanupV2Challenge = { challengeId: string, closingId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, updater: SupervisorProcess, updaterJournalSchema: number, opening: KeeperBridgeOpeningReceiptV2, };
+export type UpdaterBridgeOpeningCleanupV2Confirmation = { challengeSha256: string, observationId: string, observedAtMs: number, worker: SupervisorWorkerBinding, };
+export type UpdaterBridgeOpeningCleanupV2Request = { bridgeOpeningCleanupV2Version: number, requestId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, tokenSha256: string, command: UpdaterBridgeOpeningCleanupV2Command, };
+export type UpdaterBridgeOpeningCleanupV2Response = { bridgeOpeningCleanupV2Version: number, requestId: string | null, result: UpdaterBridgeOpeningCleanupV2Result, };
+export type UpdaterBridgeOpeningCleanupV2Command = { "action": "prepare", } | { "action": "observe", challengeSha256: string | null, } | { "action": "confirm", confirmation: UpdaterBridgeOpeningCleanupV2Confirmation, };
+export type UpdaterBridgeOpeningCleanupV2Result = { "kind": "status", challenge: UpdaterBridgeOpeningCleanupV2Challenge | null, confirmation: UpdaterBridgeOpeningCleanupV2Confirmation | null, } | { "kind": "rejected", message: string, };
 export type UpdaterBridgeReentryReady = { bridgeReentryReadyVersion: number, creation: KeeperBridgeReentryCreationEvidence, original: UpdaterBridgeReady, };
 export type UpdaterBridgeReentryReadyRequest = { bridgeReentryReadyVersion: number, requestId: string, sessionId: string, launchId: string, creationSha256: string, tokenSha256: string, };
 export type UpdaterBridgeReentryReadyResponse = { bridgeReentryReadyVersion: number, requestId: string | null, result: UpdaterBridgeReentryReadyResult, };

@@ -8,6 +8,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+import zipfile
 from unittest import mock
 from types import SimpleNamespace
 
@@ -50,7 +51,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-runtime-startup','updater-bootstrap-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
@@ -94,6 +95,33 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                     else:bad[index]['exitCode']=False
                     with self.subTest(mode=mode,index=index,fault=fault),self.assertRaises(ValueError):
                         check.verify_test_selections(bad,profile)
+
+    def test_frozen_profile_survives_checkout_changes_and_refuses_archive_replacement(self):
+        with tempfile.TemporaryDirectory() as d:
+            archive = Path(d)/'source.zip'
+            frozen = {'modes': {'updater-dev': {'tests': [{'name':'original-opening'}]}}}
+            manifest = b'{"source":"frozen"}'
+            with zipfile.ZipFile(archive,'w') as z:
+                z.writestr('winbridge/scripts/updater-check-profiles.json',json.dumps(frozen))
+                z.writestr('winbridge/winbridge-source-manifest.json',manifest)
+            meta=dict(mode='updater-dev',sourceArchivePath=str(archive),source={
+                'archiveSha256':hashlib.sha256(archive.read_bytes()).hexdigest(),
+                'manifestSha256':hashlib.sha256(manifest).hexdigest()})
+            with mock.patch.object(check,'PROFILES',Path(d)/'absent-current-checkout-profile'):
+                self.assertEqual(check.profile_for_report(meta),frozen['modes']['updater-dev'])
+                legacy=copy.deepcopy(meta);legacy.pop('sourceArchivePath')
+                self.assertEqual(check.profile_for_report(legacy,archive),frozen['modes']['updater-dev'])
+            bad=copy.deepcopy(meta);bad['source']['manifestSha256']='0'*64
+            with self.assertRaises(ValueError):check.profile_for_report(bad)
+            archive.write_bytes(archive.read_bytes()+b'changed')
+            with self.assertRaises(ValueError):check.profile_for_report(meta)
+
+    def test_daily_and_windows_full_select_opening_cleanup_own_worker_checks(self):
+        for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
+            row,=[r for r in check.plan(mode,platform)['commands'] if r['name']=='worker-opening-cleanup']
+            self.assertIn('update::bridge_opening::tests',row['arguments'])
+            self.assertNotIn('--ignored',row['arguments'])
+            self.assertNotIn('--no-run',row['arguments'])
 
     def test_full_is_explicit_and_adds_whole_workspace_and_ui(self):
         plan = check.plan('full','local')

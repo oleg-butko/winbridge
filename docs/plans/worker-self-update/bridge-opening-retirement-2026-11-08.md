@@ -145,3 +145,15 @@ Then save actual counts/timings/fresh installed health. Continue actual SAME-ses
 worker confirmation/no-admission challenge and one direct report/ACK before using
 this SQL-retirement in the native actor; next current-owner V2 succession, entry,
 all providers and mixed U2–U4 remain required. No external blocker is known.
+
+
+## Завершение полного bb4 gate
+
+Task82d7a8a3/run20261108-222416-74eacadb finished0;629 passed,
+21 files twice/16 negative selectors. Report SHA
+ a7aac86f6b2ed7ebadec07c4491c611494fbd26c76e853ac3357c99f776bcd82.
+Build51.265s/warm3.771s, updater469.080s/control213.111s/abort3.618s,
+startup19.689s/CLI16.338s, desktop21.337s/warm2.238s. Installed source48/gen47
+unchanged/connected/idle0/errors null; no task from this gate remains pending.
+Frozen profile also reverified after current profile expansion.
+[Next connected cleanup handlers and remaining native work](bridge-opening-confirmation-2026-11-08.md).

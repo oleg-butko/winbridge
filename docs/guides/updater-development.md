@@ -27,6 +27,8 @@ python3 scripts/check-updater.py --dry-run
 - unit-тесты updater;
 - worker unit-тесты `update_control::tests` и `update::bridge_abort::tests`
   (собственный журнал worker, однократное освобождение lease и восстановление guard);
+- `worker-opening-cleanup`: исходная no-admission confirmation, только чтение
+  собственного worker journal/guard; отказ при активной lease или изменённом scope;
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
   неверных runtime/guard данных);
 - actual CLI/inspector `bootstrap_support_cli`: readonly query до config loading,
@@ -87,6 +89,13 @@ python3 scripts/check-updater.py --observe .winbridge/updater-dev/RUN/accepted-r
 сохранённый request с журналом задач. Повторно отправлять запуск вслепую нельзя.
 После terminal результата оставить обычный worker работать; окон закрывать не нужно.
 Старые validation directories и runtime этим режимом не очищаются.
+
+Observer новых запусков сохраняет путь исходного архива и сверяет профиль
+проверок из его закреплённых bytes. Изменение текущего checkout не меняет
+требований к уже принятой задаче. Для старой metadata без `sourceArchivePath`
+при изменившемся profile добавить к `--observe` её исходный `--source-archive`.
+Подменённый archive/manifest отвергается; новый submit не выполняется.
+
 
 ## Ограничения updater-dev
 

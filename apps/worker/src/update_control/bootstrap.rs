@@ -634,3 +634,41 @@ impl OriginalBridgeAbortWorkerScope {
         Ok(())
     }
 }
+
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalOpeningWorkerGrant {
+    pub(in crate::update_control) scope: OriginalOpeningWorkerScope,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalOpeningWorkerScope {
+    pub(crate) worker: Arc<Worker>,
+    pub(crate) challenge: UpdaterBridgeOpeningCleanupV2Challenge,
+    pub(crate) binding: SupervisorWorkerBinding,
+    pub(crate) previous: WorkerUpdateSpec,
+    pub(crate) authority: crate::store::JournalAuthority,
+    #[cfg(test)]
+    pub(crate) fixture_origin: bool,
+}
+#[cfg(any(windows, test))]
+impl OriginalOpeningWorkerGrant {
+    pub(crate) fn into_scope(self) -> OriginalOpeningWorkerScope {
+        self.scope
+    }
+    #[cfg(test)]
+    pub(crate) fn fixture(scope: OriginalOpeningWorkerScope) -> Self {
+        Self { scope }
+    }
+}
+#[cfg(any(windows, test))]
+impl OriginalOpeningWorkerScope {
+    pub(crate) fn require_origin(&self, state: &crate::store::Store) -> Result<()> {
+        #[cfg(test)]
+        if self.fixture_origin {
+            return Ok(());
+        }
+        if self.worker.finalized_startup_guard_spec(state)?.as_ref() != Some(&self.previous) {
+            return Err("Original Active startup scope changed; retain opening cleanup".into());
+        }
+        Ok(())
+    }
+}

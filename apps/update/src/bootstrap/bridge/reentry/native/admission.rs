@@ -19,6 +19,11 @@ pub struct OriginalReentryAdmission {
     sql_attempted: bool,
     spec: Option<BridgeAdmissionSpec>,
     opening_observation: Option<KeeperBridgeOpeningReceiptV2>,
+    opening_cleanup_listener: Option<ipc::Listener>,
+    opening_cleanup: super::super::opening_cleanup::Producer,
+    opening_closing: Option<crate::bootstrap::bridge::closing_v2_client::ClosingV2Client>,
+    opening_retirement: Option<Box<crate::journal::OriginalOpeningRetirement>>,
+    opening_retired: bool,
     bind_attempted: bool,
     prepared: bool,
     ready_listener: Option<ipc::Listener>,
@@ -44,6 +49,11 @@ impl OriginalWorkerReentryAuthorizationAttempt {
             sql_attempted: false,
             spec: None,
             opening_observation: None,
+            opening_cleanup_listener: None,
+            opening_cleanup: Default::default(),
+            opening_closing: None,
+            opening_retirement: None,
+            opening_retired: false,
             bind_attempted: false,
             prepared: false,
             ready_listener: None,
@@ -68,6 +78,13 @@ impl OriginalReentryAdmission {
         self.reason = Some("V2 endpoint preparation unconfirmed; no SQL".into());
         let b = &self.original.bootstrap().original;
         let directory = self.original.runtime_directory().join("update-state");
+        let cleanup = ipc::endpoint(
+            &directory,
+            &updater_bridge_opening_cleanup_v2_endpoint_id(&b.launch_id),
+        )
+        .map_err(|e| e.to_string())?;
+        self.opening_cleanup_listener =
+            Some(ipc::Listener::bind(&cleanup).map_err(|e| e.to_string())?);
         let endpoint = ipc::endpoint(
             &directory,
             &updater_bridge_reentry_ready_endpoint_id(&b.launch_id),
@@ -356,6 +373,8 @@ impl OriginalReentryAdmission {
             "newCommitObserved":self.commit.is_some(),"existingObserved":self.existing.is_some(),
             "endpointBindAttempted":self.bind_attempted,"prepared":self.prepared,"readyEndpointBound":self.ready_listener.is_some(),
             "phaseSlotReserved":self.phase_listener.is_some(),"readyRetained":self.ready.is_some(),"readySent":self.ready_sent,
-            "reason":self.reason,"effectsAuthorized":false,"retirementAuthorized":false})
+            "reason":self.reason,"openingCleanup":self.opening_cleanup_diagnostics(),"effectsAuthorized":false,"retirementAuthorized":false})
     }
 }
+
+mod opening_cleanup;

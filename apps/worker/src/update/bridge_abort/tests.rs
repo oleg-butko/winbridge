@@ -1,14 +1,14 @@
 //! Real own journal/guard/Worker; test-only grant, synthetic original Active.
 //! No network, process spawn, updater SQL or original-session authorization proof.
 use super::*;
-struct Fixture {
-    worker: Arc<Worker>,
-    spec: WorkerUpdateSpec,
-    previous: WorkerUpdateSpec,
-    _root: tempfile::TempDir,
+pub(in crate::update) struct Fixture {
+    pub(in crate::update) worker: Arc<Worker>,
+    pub(in crate::update) spec: WorkerUpdateSpec,
+    pub(in crate::update) previous: WorkerUpdateSpec,
+    pub(in crate::update) _root: tempfile::TempDir,
 }
 impl Fixture {
-    fn new() -> Self {
+    pub(in crate::update) fn new() -> Self {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         fs::create_dir(&source).unwrap();

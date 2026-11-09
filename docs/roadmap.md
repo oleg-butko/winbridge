@@ -1,5 +1,20 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: bb4 full Windows629 PASSED; V2 no-admission worker/child cleanup handlers connected in source.**
+Task82d7a8a3/run20261108-222416-74eacadb terminal0, independent21 files twice/
+16 selector audits; installed source48/gen47 unchanged/connected/idle0/errors null.
+No windows, leave ordinary worker/controller. New separate V2 cleanup challenge,
+opaque original-worker grant/read-only Store/guard confirmation, first-result
+memory, actual child/worker IPC handlers, direct keeper ACK/SAME SQL retirement
+and original-worker closing observer are connected as Rust APIs. Abort listener
+remains serviced during cleanup. Linux full1317/18 ignored/138 groups/contracts/UI,
+Linux59.54s/MSVC49.23s Clippy/JSONschema/scaffold408, selected3 real worker-store and2 pure correlation
+cases/runner12 passed. Actual joined native scenario and V2 CLI still unproved;
+initial/no-owner-write/current-owner succession/all providers/mixed remain.
+New group included in updater-dev; frozen archive profile used when observing
+accepted runs. Future=None/query2=null/install off. No external blocker.
+[Scope and continuation](plans/worker-self-update/bridge-opening-confirmation-2026-11-08.md).
+
 **2026-11-08/.204: bb4 original opening SQL retirement passed actual Windows; full gate pending.**
 Main bb4b8b7 keeps SAME successful/failed opener through actual SQLITE_BUSY,
 checks typed original no-admission/full-history receipt and exclusive authority,

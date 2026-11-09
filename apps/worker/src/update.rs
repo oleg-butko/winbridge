@@ -386,3 +386,8 @@ impl Worker {
 mod bridge_abort;
 #[cfg(windows)]
 pub(crate) use bridge_abort::BridgeAbortWorkerAttempt;
+
+#[cfg(any(windows, test))]
+mod bridge_opening;
+#[cfg(windows)]
+pub(crate) use bridge_opening::OpeningWorkerAttempt;
