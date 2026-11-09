@@ -91,3 +91,30 @@ fn fixture_refuses_partial_input_instead_of_defaulting_authority() {
         );
     }
 }
+
+#[test]
+fn fixture_refuses_each_changed_reentry_binding() {
+    for section in ["source", "expected"] {
+        let template = valid();
+        for key in template["reentryRequest"][section]
+            .as_object()
+            .unwrap()
+            .keys()
+        {
+            let mut changed = template.clone();
+            let old = changed["reentryRequest"][section][key].as_str().unwrap();
+            changed["reentryRequest"][section][key] = json!(if key == "archiveName" {
+                "other.zip".to_owned()
+            } else {
+                "1".repeat(old.len())
+            });
+            assert!(
+                serde_json::from_value::<Input>(changed)
+                    .unwrap()
+                    .validate()
+                    .is_err(),
+                "changed {section}.{key}"
+            );
+        }
+    }
+}
