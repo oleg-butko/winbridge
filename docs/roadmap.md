@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**
+Controller.203:1143 started; installed source48/gen47 connected/idle0/errors null.
+Review fixed V1 authorization: actual peer before frame; original remaining startup
+budget bounds its read as in V2. Local updater-dev636/8ignored/schema26 and Windows
+Clippy passed. Independent new Windows run pending. SDK25 resident hook is being
+implemented in separate feat/original-session-native-203 from9925667; NEVER merge
+its SQL25 foundation into main26. Three input-policy regressions passed; no genuine
+original-session/full workflow proof yet. Public update remains off.
+[Review and continuation](analysis/updater-review-203-2026-11-09.md).
+
+
 **2026-11-09/.204: frozen d835 actual Windows CLI9 PASSED; original authorization parking primitive added.**
 Task1cd256a2/run20261109-140755-ca3e70be terminal0:normal6/fixture3,3 files twice,
 source/schema26/image binding checked. Installed source48/gen47 unchanged/connected/
