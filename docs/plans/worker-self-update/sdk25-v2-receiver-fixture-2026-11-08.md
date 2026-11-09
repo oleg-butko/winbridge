@@ -49,8 +49,7 @@ Windows-fixture дополнен данными будущей схемы26 пр
 parent epoch3→claimed5, отдельный V2 report, неизменный не-SQL sentinel.
 Stale-cache schema check выполняется до создания любого процесса/Job; результат
 schema сохраняется в proof. Это synthetic SQL/worker-role fixture с настоящими
-IPC/Child/Job/normal0, а не OriginalUpdaterSession/mixed workflow. На Windows
-этот новый исходник ещё не запущен; требуется frozen clean native report.
+IPC/Child/Job/normal0, а не OriginalUpdaterSession/mixed workflow. Завершённый frozen native report приведён ниже.
 Доказательства прежнего SDK25 parent-prefix/Main33 относятся к прежнему source,
 не объявляются проверкой этих новых изменений.
 
