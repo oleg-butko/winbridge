@@ -97,8 +97,37 @@ session и весь native Start ещё остаются непокрытыми.
 
 После argv fix прошли6 actual CLI cases (9.16s), включая общий keeper builder
 →actual internal CLI; Linux34.07s/MSVC47.00s workspace all-target Clippy,
-fmt/diff checks. Отдельная Windows CLI-проверка этого исправления ещё впереди.
+fmt/diff checks. Отдельная Windows CLI-проверка этого исправления завершена ниже.
 SDK25 receiver backport2892ad0 отдельно прошёл actual Windows IPC/normal0;
 [его границы и результаты](sdk25-v2-receiver-fixture-2026-11-08.md) не означают
 готовность всей новой updater session. SDK25 fixture находится в отдельной
 ветке; main сохраняет updater schema26.
+
+## Actual Windows argv/CLI проверка — завершена
+
+Frozen7b5857b56b6a3d8d67c8a4f788c831874501c6db task
+13f9c126-075f-4724-a3ef-aa37565b59b3/run20261109-034933-a3a09679 завершился0.
+Шесть actual CLI cases passed/0 failed/0 ignored/0 filtered: body7.32s,
+Cargo53.242s. Вызван именно общий keeper argv builder; actual CLI дошёл до
+internal identity validation до config/SQL. Независимо дважды проверены report/log,
+точный selector без фильтров, все6 имён из frozen source и actual query schema26/
+sourceCommit/manifest/clean build/managed probe cleanup. Report SHA
+0e260807d6dd8b570d358e047996ecfbb7a63c06b187a2a4c702e770c894f33c.
+
+Archive:
+`/mnt/hgfs/shared/WinBridge/sources/argv-cli-204-2026-11-08/winbridge-20261109T034832Z-7b5857b-8c29a564.zip`;
+SHAa5aed1a5736ac8815ba68b3188b5c1799a19db526911928ca2f187459da8c3ee,
+manifest SHA33ae1a9ace2ed129903fd659ba1d345b51490222e4f599094c318f912058e688.
+Context/auditor:
+`.winbridge/argv-cli-204-2026-11-08/native-20261109-034933-a3a09679/`;
+driver `.winbridge/argv-cli-204-2026-11-08/run-native.py`.
+Installed source48/gen47d2d8e3 unchanged, connected/idle0/errors null; no GUI/network,
+обычный worker/controller оставить работать. Все упомянутые задачи завершены;
+не повторять их из-за старых pending-строк в исторических checkpoint.
+
+Ограничения прежние: это actual argv/query/no-effects proof, не native creator/
+OriginalUpdaterSession/SQL retirement/mixed workflow. SDK25 receiver code2892
+и docs37385b1 сохраняются отдельно; его SQL25 не сливать в main. Далее —
+SDK25 Rust client/driver при сохранении того же original worker context, joined
+native проверка, NoOwnerWrite/committed abort/Handoff/current-owner succession/
+providers/mixed U2–U4. Public discovery/installation выключены; внешнего блокера нет.

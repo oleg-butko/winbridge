@@ -1,7 +1,18 @@
 # Постепенная реализация и расширение
 
+**2026-11-08/.204: shared keeper argv fix7b5857b PASSED actual Windows CLI6.**
+Task13f9c126/run20261109-034933-a3a09679 terminal0/body7.32s/Cargo53.242s;
+exact6 tests and schema26/source/manifest/probe cleanup checked,2 files twice.
+Local CLI6/Linux34.07s/MSVC47.00s Clippy passed. Frozen8ca full Windows637
+is separate; SDK25 receiver2892 native1/3.11s is separate synthetic-role/SQL fixture.
+All tasks terminal; installed source48/gen47 unchanged/connected/idle0/errors null,
+no GUI/network, leave ordinary worker/controller. No public enable or mixed proof.
+Next: SDK25 original-worker V2 Rust client/driver and joined native chain;
+NoOwnerWrite/committed abort/Handoff/current-owner/providers/mixed still incomplete.
+No external blocker. [Exact evidence and continuation](plans/worker-self-update/bridge-reentry-entry-2026-11-08.md).
+
 **2026-11-08/.204: SDK25 receiver frozen2892 passed actual Windows, main schema26 preserved.**
-Fixture branch feat/sdk25-parent-prefix-204 (docs ada3c4c) keeps worker19/updater25;
+Fixture branch feat/sdk25-parent-prefix-204 (docs37385b1) keeps worker19/updater25;
 1219 local tests, final34 keeper/4 CLI, Linux/MSVC Clippy passed. Native task9a600273
 passed1/3.11s/16 files twice: actual IPC/normal0/Jobs drain, synthetic role/SQL/
 worker confirmation. Main receives documentation only; never merge old SQL25 back.
@@ -14,7 +25,7 @@ twice/24 selector mutations. Installed source48/gen47 unchanged, connected/idle0
 Review found keeper V2 spawned unsupported bridge-reentry-internal. Source fix
 uses shared bridge-internal argv builder plus actual CLI dispatch regression;
 6 actual CLI cases/Linux34.07s/MSVC47.00s Clippy passed after fix; separate
-Windows CLI check pending. V2 creator stays distinct; no query/
+Windows CLI6/7.32s passed (task13f9c126); V2 creator stays distinct; no query/
 installation enable. Genuine original session/native Start/mixed still pending.
 [Results, argv fix and limits](plans/worker-self-update/bridge-reentry-entry-2026-11-08.md).
 
