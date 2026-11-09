@@ -4,7 +4,8 @@
 Controller.203:1143 started; installed source48/gen47 connected/idle0/errors null.
 Review fixed V1 authorization: actual peer before frame; original remaining startup
 budget bounds its read as in V2. Local updater-dev636/8ignored/schema26 and Windows
-Clippy passed. Independent new Windows run pending. SDK25 resident hook is being
+Clippy passed. Frozen f81 Windows updater-dev641/42ignored passed, taskbe852709;
+17 files twice, installed unchanged/idle0. SDK25 resident hook is being
 implemented in separate feat/original-session-native-203 from9925667; NEVER merge
 its SQL25 foundation into main26. Three input-policy regressions passed; no genuine
 original-session/full workflow proof yet. Public update remains off.

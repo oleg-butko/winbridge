@@ -62,3 +62,19 @@ session в V2, отдельный parent barrier перед V2 abort, actual typ
 **Hook ещё не исполнен в настоящей session.** Native selector/parent harness/
 archive policy/independent reader остаются следующей работой. Source readiness
 не заменяет Windows proof; U2–U4/public installation по-прежнему не готовы.
+
+## Frozen f81 проверен на Windows
+
+Source f81b0453acff28246d0b83bacf59644fc73ddbdc, clean/no-built-UI archive
+`winbridge-20261109T180732Z-f81b045-6342bb08.zip`, SHA
+`7dec710299f70ec5cf9725036ec4dae76c13f1ad61a222e9bd34c6930f02966f`,
+manifest `a70e98d7e801bc7fe07e2f0dd121fbae069909b3485960897abe347a3f57a1fd`.
+Task be852709-757c-4968-8245-13e2ceeb93b1, run20261109-180735-74515757 terminal0.
+Windows updater-dev:641 passed/42 ignored,7 test groups,8 command stages exit0.
+Build32.711s, updater454.769s, worker-control218.915s; остальные stages1.9–24.2s.
+Report/16 referenced files checked twice byte-for-byte. Report SHA
+`275b852dcf85c1ed90c7d857790df4146bc0405c1201988b3741a74314a50491`.
+Shared report `/mnt/hgfs/shared/WinBridge/updater-dev/20261109-180735-74515757/result`.
+Windows free43233722368→42906017792bytes; ordinary worker/gen47 unchanged/idle0.
+No desktop/network fixture or runtime replacement. This confirms the selected
+regressions/build, not the new original-session native chain or public update.
