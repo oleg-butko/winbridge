@@ -83,3 +83,38 @@ Linux35.63s/MSVC52.51s workspace Clippy и12 runner tests прошли.
 Native resident hook и exact integration selector этого сценария ещё нужно
 подключить. После него остаются NoOwnerWrite/initial cleanup, committed V2
 abort/Handoff, bounded current-owner succession, providers и mixed U2–U4.
+
+## Windows CLI и parking primitive
+
+Frozen main d835115809c93abe762403d9b019229490979f7f task
+1cd256a2-f087-46e6-bf23-4fd6e989cfe7/run20261109-140755-ca3e70be завершился0.
+Точные группы normal6 и fixture3 прошли; Cargo66.012s/9.779s (fixture body4.78s).
+Отдельный reader дважды проверил3 файла, selector/имена тестов из архива,
+source/manifest/schema26/clean image binding и managed query cleanup. Обычный
+updater остаётся unsupported; fixture discovery явно stubbed. Report SHA
+5ffbd6a7e38c1505b4c2db62a979cef1f66029ad3051ca6c4df9da4112defb2e.
+Archive:
+`/mnt/hgfs/shared/WinBridge/sources/bridge-fixture-204-2026-11-09/winbridge-20261109T140655Z-d835115-8475649e.zip`;
+SHA277e3368577c2a6a29a0a4675a932eec3d3ffffb08899b123b97abcaf91adba4,
+manifest SHA7a301e1e472b0b3073596acd6aae3f771954265b0614efb28a7511a3bbcb6e8e.
+Context/auditor: `.winbridge/bridge-fixture-204-2026-11-09/native-20261109-140755-ca3e70be/`;
+driver `.winbridge/bridge-fixture-204-2026-11-09/run-native.py`.
+Installed source48/gen47d2d8e3 unchanged/connected/idle0/errors null, no GUI/network;
+оставить обычный worker/controller. Этот CLI proof не исполняет creator/SQL/session.
+
+После frozen d835 добавлен `park_original_authorization_for_fixture` в main и SDK25.
+Метод присутствует только в validation-сборке и не имеет wire/CLI/MCP маршрута.
+Исходный accept attempt помечается до await; принятый stream/peer сохраняется на
+том же listener до read/валидации, parsed request — до late checks. Проверяются
+реальные context/created-child peer, полный request/creation/token и прежний
+startup deadline. Ни grant reservation, ни ответ Authorized не выполняются.
+Обычный accept authorization после capture attempt отказывает: неизвестный исход
+не может превратиться в новый grant. Ошибка сохраняет тот же frame/context.
+
+Это primitive для первого NoSql predecessor в плане выше. Native resident driver
+ещё не вызывает его. Main MSVC Clippy30.46s/standard worker check39.83s и SDK25
+MSVC Clippy41.77s/standard worker check18.46s прошли; это компиляция обеих feature
+веток, не runtime parking proof. Следующее действие — подключить primitive и V2
+client к resident validation owner, добавить отдельный exact full native selector
+и выполнить первый живой сценарий. Main33 Single/Two guards/production refusal
+сохранить; поле нового сценария должно отклоняться прежними selectors.

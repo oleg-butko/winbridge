@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**2026-11-09/.204: frozen d835 actual Windows CLI9 PASSED; original authorization parking primitive added.**
+Task1cd256a2/run20261109-140755-ca3e70be terminal0:normal6/fixture3,3 files twice,
+source/schema26/image binding checked. Installed source48/gen47 unchanged/connected/
+idle0/errors null, no windows/network, leave ordinary worker/controller. SDK25 client
+code40469d7/daily555 remains separate. After this archive, validation-only parking
+retains SAME accepted frame/context without reply/grant and blocks ordinary grant;
+main+SDK25 MSVC validation/standard checks passed. Parking has not run in a genuine
+session. Next resident hook/exact full native first scenario; all other updater
+paths/mixed proof remain incomplete. No public enable; no external blocker.
+[Exact evidence and next implementation](plans/worker-self-update/original-session-fixture-2026-11-09.md).
+
 **2026-11-09/.204: SDK25 original-session client and SDK26 explicit validation image in source.**
 SDK25 fixture branch retains SQL25/worker19; V2 client moves SAME session/registration/
 closed predecessor, no future SQL reader. Selected48 client/11 own-worker tests and

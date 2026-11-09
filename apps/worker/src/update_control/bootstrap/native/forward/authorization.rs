@@ -6,6 +6,10 @@ pub(super) struct AuthorizationListener {
     endpoint: String,
     listener: ipc::Listener,
     grant: AuthorizationCorrelation,
+    #[cfg(feature = "update-validation")]
+    fixture_capture_attempted: bool,
+    #[cfg(feature = "update-validation")]
+    fixture_parked: Option<fixture::Parked>,
 }
 impl AuthorizationListener {
     pub(super) fn grant_reserved(&self) -> bool {
@@ -18,10 +22,19 @@ impl AuthorizationListener {
             endpoint,
             listener,
             grant: AuthorizationCorrelation::default(),
+            #[cfg(feature = "update-validation")]
+            fixture_capture_attempted: false,
+            #[cfg(feature = "update-validation")]
+            fixture_parked: None,
         })
     }
     pub(super) fn diagnostics(&self) -> serde_json::Value {
-        serde_json::json!({"endpoint":self.endpoint,"originalGrantHeld":self.grant.is_reserved(),"updaterJournalRead":false})
+        #[cfg(feature = "update-validation")]
+        let fixture = serde_json::json!({"captureAttempted":self.fixture_capture_attempted,
+            "parked":self.fixture_parked.as_ref().map(|p|p.diagnostics()),"fixtureGrantSent":false});
+        #[cfg(not(feature = "update-validation"))]
+        let fixture = serde_json::Value::Null;
+        serde_json::json!({"endpoint":self.endpoint,"originalGrantHeld":self.grant.is_reserved(),"fixture":fixture,"updaterJournalRead":false})
     }
 }
 impl WorkerUpdateBridge {
@@ -30,6 +43,10 @@ impl WorkerUpdateBridge {
     /// Cancellation/write loss retains listener/context and the original grant.
     pub async fn accept_original_worker_authorization(&mut self) -> Result<()> {
         let result = async {
+            #[cfg(feature = "update-validation")]
+            if self.authorization.as_ref().is_some_and(|s|s.fixture_capture_attempted) {
+                return Err("Fixture captured the original authorization; retain SAME frame without granting".into());
+            }
             self.context.require_current()?;
             let Stage::Attempt(a) = &self.stage else {
                 return Err("Original bridge attempt missing".into());
@@ -101,3 +118,6 @@ impl WorkerUpdateBridge {
         self.retain(result)
     }
 }
+
+#[cfg(feature = "update-validation")]
+mod fixture;
