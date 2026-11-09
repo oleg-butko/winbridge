@@ -31,6 +31,8 @@ python3 scripts/check-updater.py --dry-run
   собственного worker journal/guard; отказ при активной lease или изменённом scope;
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
   неверных runtime/guard данных);
+- validation-only `bridge_fixture_cli`: явный stub discovery для native fixture,
+  image/process binding и отсутствие config/SQL effects; обычный updater остаётся unsupported;
 - actual CLI/inspector `bootstrap_support_cli`: readonly query до config loading,
   marker/process/image binding и отказ лишним аргументам без state effects.
 
@@ -186,3 +188,6 @@ SHA отчёта `d48f3e95e9aa10dcfacc383db7799657247162ab8a76280c480a98551645a4
 Ни Main33, ни новый full-комплект этим прогоном не подтверждены.
 Изменения поведения окон/трея требуют отдельного native UI gate, а изменения
 сети — сценария со стабильными EXE slots и подтверждёнными соединениями.
+
+Отдельный validation helper не подтверждает полный bridge contract и не входит в
+установочный runtime. [Область original-session fixture](../plans/worker-self-update/original-session-fixture-2026-11-09.md).

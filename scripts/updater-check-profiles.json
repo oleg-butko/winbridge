@@ -104,6 +104,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-bridge-fixture-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "bridge_fixture_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -222,6 +236,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--test",
             "bootstrap_support_cli",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-bridge-fixture-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "bridge_fixture_cli",
             "--locked",
             "--offline"
           ]

@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+**2026-11-09/.204: SDK25 original-session client and SDK26 explicit validation image in source.**
+SDK25 fixture branch retains SQL25/worker19; V2 client moves SAME session/registration/
+closed predecessor, no future SQL reader. Selected48 client/11 own-worker tests and
+MSVC43.72s passed; daily555/schema25 and Linux34.74s passed. Main adds a separate validation-only
+bridge image with stubbed discovery, actual owner runtime, schema26, no public install;
+normal updater support stays null. Actual local CLI3 fixture+6 normal, Linux35.63s/
+MSVC52.51s Clippy/runner12 passed. Native hook/exact joined scenario still pending;
+no genuine OriginalUpdaterSession/mixed proof claimed. Installed source48/gen47 healthy/
+connected/idle0 unchanged before native work. [Scope and concrete next path](plans/worker-self-update/original-session-fixture-2026-11-09.md).
+
 **2026-11-08/.204: shared keeper argv fix7b5857b PASSED actual Windows CLI6.**
 Task13f9c126/run20261109-034933-a3a09679 terminal0/body7.32s/Cargo53.242s;
 exact6 tests and schema26/source/manifest/probe cleanup checked,2 files twice.

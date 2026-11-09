@@ -51,19 +51,22 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
             with self.subTest(mode=mode,platform=platform):
                 plan=check.plan(mode,platform)
-                query,=[row for row in plan['commands'] if row['name']=='updater-bootstrap-support-cli']
-                args=query['arguments']
-                self.assertEqual(query['executable'],'cargo')
-                self.assertEqual(args[:3],['test','-p','winbridge-update'])
-                self.assertEqual(args[5:],['--test','bootstrap_support_cli','--locked','--offline'])
-                self.assertNotIn('--ignored',args)
-                self.assertNotIn('--no-run',args)
+                for group, target in [('updater-bootstrap-support-cli','bootstrap_support_cli'),
+                                      ('updater-bridge-fixture-cli','bridge_fixture_cli')]:
+                    query,=[row for row in plan['commands'] if row['name']==group]
+                    args=query['arguments']
+                    self.assertEqual(query['executable'],'cargo')
+                    self.assertEqual(args[:3],['test','-p','winbridge-update'])
+                    self.assertEqual(args[5:],['--test',target,'--locked','--offline'])
+                    self.assertIn('winbridge-update/update-validation',args[4])
+                    self.assertNotIn('--ignored',args)
+                    self.assertNotIn('--no-run',args)
 
     def test_daily_and_full_windows_run_original_worker_abort_journal_and_guard_tests(self):
         rows=[r for r in check.plan('full','windows')['commands'] if r['name']=='worker-original-abort']

@@ -1,5 +1,6 @@
 [package]
 name = "winbridge-update"
+default-run = "winbridge-update"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
@@ -37,3 +38,9 @@ windows-sys.workspace = true
 [dev-dependencies]
 tempfile = "3"
 winbridge-worker = { path = "../worker" }
+
+# Standalone fixture only. Production builds/installation never include it.
+[[bin]]
+name = "winbridge-bridge-fixture"
+path = "src/bridge_fixture.rs"
+required-features = ["update-validation"]
