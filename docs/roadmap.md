@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: original-session fixture source complete, native gate pending.**
+Separate SDK25 branch6e3228e includes reviewed24-state resident flow and exact
+first-scenario runner. Current task72733347/run20261110-081501-5d3c995b is running;
+no joined-chain/public-install success claimed. Next admission variant7→8 still
+required. Main26 keeps only the reviewed V1 timeout fix and verified641 Windows
+regressions. [Evidence and continuation](analysis/updater-review-203-2026-11-09.md).
+
+
 **2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**
 Controller.203:1143 started; installed source48/gen47 connected/idle0/errors null.
 Review fixed V1 authorization: actual peer before frame; original remaining startup

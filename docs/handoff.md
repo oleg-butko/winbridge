@@ -1,15 +1,16 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
-**2026-11-10/.203: review and original-session native continuation.**
+**2026-11-10/.203: reviewed original-session native scenario running.**
 Main f81 review fix passed actual Windows updater-dev641 tests/17 files twice.
-Separate SDK25 branch `feat/original-session-native-203` holds SAME V1/V2 hook,
-exact full selector, parent guardian/SQL-failure barriers, archive and independent
-reader. First full attempt bf639cba failed in optional empty env parsing before
-the new hook; actual2Jobs drained/archive complete, fixed in cb4238a. Fresh slot
-inspectionf7b0b7d2 confirms only base markers; installed source48/gen47 healthyidle0.
-Next freeze A/B/repeat original-session chain, then review evidence and commit.
-NEVER merge SQL25 branch foundation into main26; production install still off.
-[Exact outcomes, commands and continuation](analysis/updater-review-203-2026-11-09.md).
+SDK25 fixture branch `feat/original-session-native-203`: typed SAME V1/V2 hook,
+exact selector/guardian barriers/archive/independent reader. Reviews fixed empty
+Windows optional flag, actual first.binding projection, circular pre-abort wait
+and Pending cleanup preparation; failed/cancelled attempts safely retired.
+CURRENT task72733347/run20261110-081501-5d3c995b is running A1e8d883/B6e3228e,
+helper26 f81. Observe SAME task; native chain success NOT claimed yet.
+After terminal: independent audit/actual cleanup/installed health, review and
+commit outcome. NEVER merge SQL25 foundation into main26; public install still off.
+[Exact evidence, paths and next variant](analysis/updater-review-203-2026-11-09.md).
 
 
 **2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**

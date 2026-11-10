@@ -129,3 +129,38 @@ lib/update_shutdown passed3.05s;3 reader methods/13 mutation vectors passed.
 Следующее действие — новый clean SDK25 A/B с built UI, тот же staged helper26,
 тот же exact full scenario на runtime-test-204/1144. Никакой old run adoption
 или изменения startup deadlines. Main26 не получает старый SQL25 foundation.
+
+## 2026-11-10: reviewed projection, SQL barrier and pending cleanup
+
+Third run20261110-073010-595035a4/task00824127 failed after complete original
+keeper prefix: new parent read spec.binding instead of actual first.binding.
+Parent and verifier fixed2f12735; portable typed projection also read SHA-pinned
+actual Main33 proof20261108-113653-9c69116d.80 failed-report/cleanup files checked
+twice;62/63 command stages passed. Both Jobs drained/archive complete, body=false.
+Inspection001583b1 confirmed empty test slot and installed worker unchanged.
+
+Fourth run20261110-080149-be5053f4/task16046c0a was cancelled intentionally during
+preliminary keeper tests BEFORE reservation. Review caught circular waiting:
+noAdmissionObservation appears only during abort/cleanup, but parent required it
+before sending abort.0914c61 instead recognizes completed SQL failure diagnostics
+only for the parent barrier; typed receipt/claim5→7 remains mandatory afterward.
+Cancellation terminal and inspectionac9a800e confirmed no test/Cargo processes,
+base markers only/free36220166144bytes. No Windows validation data deleted.
+
+1e8d883 adds explicit ObservePreparationV1/V2 before confirmation. Pending Prepare
+reply or lost ACK keeps SAME client and only Observe; no early confirmation or
+second Prepare. Reader requires all24 transitions and rejects omitted observes.
+Windows-target checks passed;3 reader methods/13 audits, local contract suite13
+plus explicit real-report projection passed. No joined chain success yet.
+
+CURRENT run20261110-081501-5d3c995b/task72733347-86f3-4001-a397-bdd3095ba84e
+is running through installed worker, clean SDK25 A1e8d883/B6e3228e with built UI;
+staged helper26 f81/imageSHA56828782… remains unchanged. Observer
+`.winbridge/review-2026-11-09/original-session-full-native-5.log`, worktree run-info
+`.winbridge/update-preparation/original-session-203-20261110-081501-5d3c995b/`.
+Observe SAME task/controller until terminal; do not restart or reuse slot on an
+observation timeout. After success run independent verifier, recheck actual
+cleanup/slot and installed health, review changes, commit outcome. If only reader
+fails, audit saved artifacts before repeating Windows. Next real variant remains
+admitted V1/before-Source owner7 close → SAME V2 claim7→8/no-admission. SQL25 branch
+is fixture only, never a wholesale merge to main26.
