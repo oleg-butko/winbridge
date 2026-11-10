@@ -1,5 +1,20 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**FINAL admitted gate PASSED: c803794e/run20261110-182414-6cb2d99f.**
+Actual V1 admitted root7/abort before Source → SAME V2 claim8/no admission,
+75 commands/346 prerequisites + full scenario. Independent194 files twice and
+28+25 negative audits; old roots/tasks/output unchanged plus one V1 failed root.
+Four actual Jobs empty/archive11 entries; slot inspection e298f2a6 confirmed only
+base markers, installed15084/source48/gen47 unchanged/idle0; free19514224640bytes.
+Aux47840 and runner47839 exited0, primary13783 remains1143. No pending Windows
+run/windows. Worker stays, desktop unnecessary. Earlier active-run text below
+is historical; do NOT repeat it.
+[Exact result/review/pins/continuation](plans/worker-self-update/original-admitted-verified-203-2026-11-10.md)
+(SDK25 docs8e02810). Next main26 branch821b2a5 has reviewed pre-SQL client/native
+view (10 models/MSVC pass), still needs own-worker grant/readonly confirmation,
+after-exit keeper observer/capability/native gates. Current old f81 proof does
+not certify new source. SDK25 remains isolated; public install/U2–U4 incomplete.
+
 **Source continuation checkpoint: pre-SQL branch981e74d (after4f07dd6).**
 Reviewed additive contract + retained actor/early receiver/FSM. Fixed late entry
 pin failure dropping attested creator. New7 + ClosingV2 regression6/MSVC Clippy
