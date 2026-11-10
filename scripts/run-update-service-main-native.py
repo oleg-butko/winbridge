@@ -48,7 +48,7 @@ def submit_fenced(native, endpoint, request):
         return json.loads(native.exact(stream, length))
 
 
-def original_candidate(path,*,admitted):
+def original_candidate(path,*,admitted,pre_sql=False):
     raw=path.read_bytes()
     if not 0<len(raw)<=65536:raise ValueError('Bounded original candidate input required')
     def unique(pairs):
@@ -61,12 +61,15 @@ def original_candidate(path,*,admitted):
     expected='admitted_before_source' if admitted else 'no_sql_attempt'
     if type(value)is not dict or value.get('firstMode','no_sql_attempt')!=expected:
         raise ValueError('Candidate first mode does not match the explicit original selector')
+    reentry = 'pre_sql_abort' if pre_sql else 'opening_conflict'
+    if value.get('reentryMode', 'opening_conflict') != reentry:
+        raise ValueError('Candidate reentry mode does not match the explicit original selector')
     return value
 
 
-def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False, original_session=False, original_admitted=False):
-    if original_admitted and not original_session:
-        raise ValueError('Admitted predecessor requires the explicit original session runner')
+def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False, original_session=False, original_admitted=False, original_pre_sql=False):
+    if (original_admitted or original_pre_sql) and not original_session:
+        raise ValueError('Explicit predecessor/reentry selection requires the original session runner')
     bootstrap = bootstrap or two_generations
     keeper = keeper or bootstrap or original_session
     finalization = finalization or keeper
@@ -76,6 +79,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     controller_gate=controller or lifetime
     mode='OriginalSessionAdmittedParent5' if original_admitted else 'OriginalSessionParent5' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
     namespace='original-session-admitted-203' if original_admitted else 'original-session-parent5-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
+    if original_pre_sql:
+        mode = 'OriginalSessionPreSqlParent5'
     parser = argparse.ArgumentParser(description=f'Run one pinned {mode} fixture through the installed worker; never install.')
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
@@ -83,6 +88,9 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         parser.add_argument('--second-target-archive', required=True, type=Path)
     if original_session:
         parser.add_argument('--candidate-input',required=True,type=Path)
+    if original_pre_sql:
+        parser.add_argument('--admitted-predecessor', action='store_true',
+                            help='Require V1 admission and preserve owner7/schema26 through the V2 abort')
     cache_args=parser.add_mutually_exclusive_group()
     cache_args.add_argument('--cache-run', help='Historical cache owner; retained only for explicit legacy runs')
     cache_args.add_argument('--cache-root', default=None, help='Explicit local compiler cache under K:/_proj-26/winbridge/cache')
@@ -96,6 +104,12 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     args = parser.parse_args()
     if args.mode != 'full':
         parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
+    if original_pre_sql:
+        original_admitted = args.admitted_predecessor
+        if original_admitted:
+            namespace = 'original-session-admitted-pre-sql-203'
+        else:
+            namespace = 'original-session-pre-sql-parent5-203'
     native = load('main25_native', 'validate-workflow-native.py')
     health = load('main25_archive', 'validate-update-health-actor-native.py')
     checks = load('main_gate_checks', 'update-original-admitted-session-proof.py' if original_admitted else 'update-original-session-native-proof.py' if original_session else 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
@@ -120,7 +134,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     if args.cache_root:
         requested_cache=PureWindowsPath(args.cache_root)
         checks.need(requested_cache.is_absolute() and '..' not in requested_cache.parts and requested_cache.is_relative_to(PureWindowsPath('K:/_proj-26/winbridge/cache')), 'Explicit compiler cache namespace required')
-    candidate=original_candidate(args.candidate_input,admitted=original_admitted) if original_session else None
+    candidate=original_candidate(args.candidate_input,admitted=original_admitted,pre_sql=original_pre_sql) if original_session else None
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
     before = native.call(endpoint, {'method': 'info'})['info']
@@ -177,6 +191,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
         gate_switch='OriginalSessionAdmittedGate' if original_admitted else 'OriginalSessionGate' if original_session else 'TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
+        if original_pre_sql:
+            gate_switch = 'OriginalSessionAdmittedPreSqlGate' if original_admitted else 'OriginalSessionPreSqlGate'
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if (two_generations or original_session) else ''
         if original_session:
             candidate_path=shared/'original-session-candidate.json'
@@ -276,6 +292,7 @@ exit $LASTEXITCODE
         if two_generations or original_session:
             verify_args += ['--second-target-archive',str(args.second_target_archive)]
         if original_admitted: verify_args += ['--admitted-predecessor']
+        if original_pre_sql: verify_args += ['--pre-sql-reentry']
         result = subprocess.run(verify_args, capture_output=True, text=True)
         (local / 'independent-audit.stdout').write_text(result.stdout)
         (local / 'independent-audit.stderr').write_text(result.stderr)

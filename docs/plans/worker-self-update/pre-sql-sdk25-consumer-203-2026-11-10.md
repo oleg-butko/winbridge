@@ -91,3 +91,25 @@ worker nonce и digest. После завершения owned процессов
 Новый helper готов, сведения о нём в основном `docs/handoff.md`. После связки
 runner/reader подготовить A/B/C, выполнить оба native теста в `runtime-test-204`
 на 1144 и проверить прежний сценарий открытия SQLite с тем же новым helper.
+
+## Запуск и независимая проверка
+
+Коммит driver `68827a8`. Обе проверки доступны через
+`scripts/run-update-original-pre-sql-session-native.py --mode full`.
+Передать `--admitted-predecessor` для V1 admission. Во входе кандидата нужно
+явное `"reentryMode":"pre_sql_abort"`, а для admitted также
+`"firstMode":"admitted_before_source"`. Старые runner/reader принимают только
+открытие SQLite. Новый PS сценарий проверяет точный selector и выполняет
+pinned query3 preflight до runtime reservation. Отчёт сохраняет ответ запроса.
+
+Reader связывает хэши триггера и барьеров, фактического child и keeper,
+подтверждения worker и завершения без SQL. Из журнала дочернего процесса
+он требует тот же challenge и ACK исходного keeper до normal exit. Сверка
+прежних задач, корней и четырёх Jobs выполняется существующим аудитом prefix.
+Отдельные проверки подмены покрывают оба режима и фактические записи V1 admission.
+
+На Debian пройдены MSVC Clippy для точного native test, синтаксис Python и 20
+проверок выбора входа. Linux driver policy прошёл 25 тестов. Повторно проверены
+193 файла прежнего 5→7 и 194 файла прежнего admitted 7→8, по два чтения.
+Оба сохранённых результата прошли только свои прежние selectors и отклонены
+новым pre-SQL reader. Новый Windows execution proof предстоит получить.

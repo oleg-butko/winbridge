@@ -84,6 +84,10 @@ impl Candidate {
             assert_eq!(pre_sql.pre_sql_cleanup_contract, Some(2));
             assert_eq!(pre_sql.updater_journal_schema, 26);
             assert_eq!(pre_sql.build_flavor, UpdaterBuildFlavor::Validation);
+            println!(
+                "Original pre-SQL helper discovery: {}",
+                serde_json::to_string(&pre_sql).unwrap()
+            );
         }
     }
 }

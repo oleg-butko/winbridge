@@ -17,11 +17,16 @@ profile_schemas=base.profile_schemas
 
 def verify(case,candidate,worker_build):
     base.verify_admitted(case,candidate,worker_build)
+    current = case['originalSession']['report']['v2']['openingClosing']['report']['subject']['opening']['current']
+    return verify_admitted_rows(case,worker_build,current)
+
+
+def verify_admitted_rows(case,worker_build,current):
     p=case['originalSession'];r=p['report'];v=r['v2'];cold=case['afterOwnedExit'];data=cold['admittedRoot']
     first=v['previousAttempt']['closing']['report'];subject=first['subject'];uid=subject['updateId']
     root,abort,history,admission=[data[k]for k in ('root','abort','abortHistory','admission')]
-    need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==8
-         and cold['currentOwnerId']==v['openingClosing']['report']['subject']['opening']['current']['ownerId']
+    need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==current['ownerEpoch']
+         and cold['currentOwnerId']==current['ownerId']
          and cold['rootRecordsUnchanged']is False and cold['previousRootRecordsUnchanged']is True
          and cold['workerRowsUnchanged']is True and cold['sdk25FutureReaderUsed']is False
          and cold['nativeGrantCreated']is False,'Admitted case substituted the no-SQL final state')
@@ -66,12 +71,19 @@ def verify(case,candidate,worker_build):
          and spec['preparedAtMs']<=admission['admittedAtMs']<spec['startupDeadlineAtMs']
          and accepted['acceptedAtMs']<=admission['admittedAtMs'],
          'Admission detached from its original request/worker/keeper/actual child/commit')
-    return dict(admittedPredecessorScenario=True,actualOwnerLineage=[5,7,8],originalRootCount=len(before),
+    lineage=[5,7] if current['ownerEpoch']==7 else [5,7,8]
+    return dict(admittedPredecessorScenario=True,actualOwnerLineage=lineage,originalRootCount=len(before),
                 addedV1Roots=1,readOnlyFutureRows=True,fullWorkflowProved=False,publicInstallEnabled=False)
 
 def audit(case,candidate,worker_build):
     result=verify(case,candidate,worker_build);shared=base.audit_admitted(case,candidate,worker_build)
-    changes=[('previousRootRecordsUnchanged',False),('currentOwnerEpoch',7),('currentOwnerId','foreign'),
+    result['negativeAudits']=shared['negativeAudits']+audit_admitted_rows(case,lambda changed:verify(changed,candidate,worker_build))
+    return result
+
+
+def audit_admitted_rows(case,verify_case):
+    wrong_epoch = 8 if case['afterOwnedExit']['currentOwnerEpoch'] == 7 else 7
+    changes=[('previousRootRecordsUnchanged',False),('currentOwnerEpoch',wrong_epoch),('currentOwnerId','foreign'),
         ('rootCount',0),('rootRows',[]),('previousRootRows',[]),('workerRowsUnchanged',False),
         ('admittedRoot/root/phase','requested'),('admittedRoot/abort/cleanupVerified',False),
         ('admittedRoot/abort/spec/sourceDigest','0'*64),('admittedRoot/abortHistory',[]),
@@ -81,8 +93,7 @@ def audit(case,candidate,worker_build):
         bad=copy.deepcopy(case);node=bad['afterOwnedExit'];parts=path.split('/')
         for key in parts[:-1]:node=node[key]
         need(node[parts[-1]]!=value,'No-op admitted audit '+path);node[parts[-1]]=value
-        try:verify(bad,candidate,worker_build)
+        try:verify_case(bad)
         except (ValueError,KeyError,TypeError,IndexError):continue
         raise ValueError('Admitted reader accepted mutation '+path)
-    result['negativeAudits']=shared['negativeAudits']+len(changes)
-    return result
+    return len(changes)

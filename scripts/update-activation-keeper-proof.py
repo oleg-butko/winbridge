@@ -44,7 +44,8 @@ def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generat
     return _verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,parent5=False)
 
 def verify_parent5_live_prefix(proof,source,target,reservation,*,generation,kind='original_session_parent5_native_proof'):
-    need(kind in ('original_session_parent5_native_proof','original_session_admitted_parent5_native_proof') and proof['kind']==kind,'Preserved parent is only a component of the parent5 scenario')
+    need(kind in ('original_session_parent5_native_proof', 'original_session_admitted_parent5_native_proof',
+                  'original_session_pre_sql_parent5_native_proof', 'original_session_admitted_pre_sql_parent5_native_proof') and proof['kind']==kind,'Preserved parent is only a component of the parent5 scenario')
     return _verify(proof,source,target,reservation,updater_schema=25,kind=kind,generation=generation,parent5=True)
 
 def _verify(proof,source,target,reservation,*,updater_schema,kind,generation,parent5):

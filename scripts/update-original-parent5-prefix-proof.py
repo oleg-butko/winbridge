@@ -8,9 +8,12 @@ two=importlib.util.module_from_spec(spec);spec.loader.exec_module(two)
 need=two.need
 KIND='original_session_parent5_native_proof'
 ADMITTED_KIND='original_session_admitted_parent5_native_proof'
+PRE_SQL_KIND='original_session_pre_sql_parent5_native_proof'
+ADMITTED_PRE_SQL_KIND='original_session_admitted_pre_sql_parent5_native_proof'
 
 def normalized(proof,*,expected_kind=KIND):
-    need(expected_kind in (KIND,ADMITTED_KIND) and proof['kind']==expected_kind,'Only the explicit original parent5 namespace may use the live prefix')
+    need(expected_kind in (KIND,ADMITTED_KIND,PRE_SQL_KIND,ADMITTED_PRE_SQL_KIND)
+         and proof['kind']==expected_kind,'Only the explicit original parent5 namespace may use the live prefix')
     case,=proof['cases'];raw=case['prefixBeforeMigration']
     need('runtimeReplacement'in raw and 'replacement'not in raw and 'beforeReplacement'not in raw,
          'Expected the actual pre-migration native layout, not a relabelled cold proof')
@@ -73,6 +76,9 @@ def audit(*args):
 
 def audit_admitted(*args):
     return _audit(*args,expected_kind=ADMITTED_KIND)
+
+def audit_pre_sql(*args, admitted):
+    return _audit(*args,expected_kind=ADMITTED_PRE_SQL_KIND if admitted else PRE_SQL_KIND)
 
 
 def _audit(*args,expected_kind):

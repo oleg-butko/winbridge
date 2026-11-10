@@ -86,7 +86,8 @@ def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, 
 
 def verify_parent5_live_prefix(proof,source,target,reservation,*,generation,kind='original_session_parent5_native_proof'):
     # Explicit new namespace; no saved report may turn cold checks off.
-    need(kind in ('original_session_parent5_native_proof','original_session_admitted_parent5_native_proof') and proof['kind']==kind,'Live prefix is only a component of the parent5 scenario')
+    need(kind in ('original_session_parent5_native_proof', 'original_session_admitted_parent5_native_proof',
+                  'original_session_pre_sql_parent5_native_proof', 'original_session_admitted_pre_sql_parent5_native_proof') and proof['kind']==kind,'Live prefix is only a component of the parent5 scenario')
     return _verify(proof,source,target,reservation,updater_schema=25,kind=kind,generation=generation,require_cold=False)
 
 def _verify(proof, source, target, reservation, *, updater_schema, kind, generation, require_cold):
