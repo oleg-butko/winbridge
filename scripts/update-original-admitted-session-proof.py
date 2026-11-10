@@ -52,7 +52,7 @@ def verify(case,candidate,worker_build):
     need(any(digest('winbridge.bridge.abort.cleanup.v1\n',row)==challenge['subject']['intentSha256']for row in history),
          'Worker challenge did not confirm an actual abort intent receipt')
     raw=data['rawAdmission'];need(type(raw)is str and hashlib.sha256(raw.encode()).hexdigest()==data['rawAdmissionSha256']
-         and json.loads(raw)==admission,'Raw admission row changed independently of its SHA')
+         and trace.parse_json(raw.encode())==admission,'Raw admission row changed independently of its SHA or strict JSON contract')
     spec=admission['spec'];creation=first['creation'];accepted=admission['update']
     need(admission['schemaVersion']==1 and admission['ownerId']==subject['ownerId'] and admission['ownerEpoch']==7
          and admission['updater']==creation['process'] and accepted['updateId']==uid

@@ -95,4 +95,14 @@ class AdmittedProof(unittest.TestCase):
             else:p['report']['phases'].insert(5,copy.deepcopy(p['report']['phases'][4]))
             with self.subTest(fault=fault),self.assertRaises(ValueError):m.verify(case,candidate,build)
 
+    def test_rehashed_raw_admission_keeps_strict_nested_json_contract(self):
+        for prefix in ('"ownerEpoch":5,', '"extra":1.0,', '"extra":NaN,', '"token":"private",'):
+            case,candidate,build=fixture();data=case['afterOwnedExit']['admittedRoot']
+            raw='{'+prefix+data['rawAdmission'][1:]
+            # Recompute both exposed projections, so rejection cannot merely
+            # come from a stale checksum or raw/projection inequality.
+            data['rawAdmission']=raw;data['rawAdmissionSha256']=hashlib.sha256(raw.encode()).hexdigest()
+            data['admission']=json.loads(raw)
+            with self.subTest(prefix=prefix),self.assertRaises(ValueError):m.verify(case,candidate,build)
+
 if __name__=='__main__':unittest.main()
