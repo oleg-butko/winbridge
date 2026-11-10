@@ -1,14 +1,11 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
-Source query3 f137467 в feat/update-pre-sql-cleanup-203 проверен: отдельный marker/
-DTO/CLI/image-bound probe; old queries unchanged, normal None, validation fixture
-Some2/schema>=26; older SDK None valid.12 models/11 Linux CLI/final2 compatibility/
-MSVC/TS/schema pass. Actual Windows pre-SQL gates pending. Новый SDK25 consumer
-перенесён по allowlist с защитой81 SQL/store/producer files, его checks идут;
-driver/NEW helper/три genuine sources/current5/current7/fault gates впереди.
-Main получает docs only; обе foundation SQL26/SQL25 не смешивать. Полный U2–U4/
-public install не закрыт. Прежние handoff записи сохранены в history/updater.
+SDK25 consumer, resident driver и отдельные Windows selectors готовы в
+`feat/original-session-pre-sql-203` до `8b07ddc`. Windows helper f137467 прошёл
+проверку совместимости, подготовлены три чистых SDK25 архива. Первый сквозной
+прогон V2 до SQL выполняется. [Inputs и продолжение](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
+Public install и U2–U4 остаются впереди. Прежние checkpoints сохранены в истории.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
 Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree

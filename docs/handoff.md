@@ -13,7 +13,7 @@
 | Main26 | main, /home/user1/winbridge | источник runtime SQL26; экспериментальные изменения пока отдельны |
 | Pre-SQL producer/client | feat/update-pre-sql-cleanup-203, /home/user1/winbridge-pre-sql-203 | source4f07dd6→981e74d→821b2a5→999f609 + query3 f137467 |
 | SDK25 no-SQL/admitted proof | feat/original-session-admitted-203, /home/user1/winbridge-admitted-203 | docs8e02810, code dfc214f, обе старые native проверки пройдены |
-| Новый SDK25 pre-SQL gate | feat/original-session-pre-sql-203, /home/user1/winbridge-presql-sdk25-203 | от8e02810; consumer перенесён по allowlist, проверки идут; driver впереди |
+| Новый SDK25 pre-SQL gate | feat/original-session-pre-sql-203, /home/user1/winbridge-presql-sdk25-203 | f2c78dd consumer → 68827a8 driver → 8b07ddc runner/audit, pushed |
 
 **Не сливать SQL25 foundation в main26.** SDK25 проверяет future DB только raw
 read-only проекцией после actual owned exit; не создаёт SDK26 journal/owner.
@@ -50,31 +50,26 @@ explicit validation fixture —Some(2). Положительный ответ т
 schema>=26; SDK20/25 может честно вернуть None. Наличие query/marker не authority.
 Проверены12 models,11 actual Linux CLI/fixture checks, затем final2 compatibility
 checks, MSVC updater/worker Clippy, generated TS/schema. Windows discovery нового
-image и сам pre-SQL путь ещё не выполнялись.
+image прошёл. Первый сквозной pre-SQL тест выполняется.
 
-## Следующие действия — выполнять в этом порядке
+## Текущий Windows прогон и продолжение
 
-1. Query3 checkpoint f137467 проверен и pushed. SDK25 consumer backport сейчас в работе; см. actual Git status перед экспортом.
-2. В новом SDK25 дереве перенести allowlist protocol/data validators/client/native
-   consumer + worker grant/read/observer/query. Не копировать main26 journal/native
-   SQL producer; сохранить SDK25 fixturePreviousWorkerConfirmation и прочие proof
-   exports при merge. Проверить schema константы25/19 и Source diff allowlist.
-3. Добавить явный ReentryMode::PreSqlAbort, default OpeningConflict/старый wire
-   shape без нового поля. FirstMode NoSqlAttempt/AdmittedBeforeSource сохраняется.
-   Нельзя выбирать cleanup по отсутствию Ready/неизвестному ответу авторизации.
-4. Exact parent/CLI/PS selectors+independent readers для genuine current5/schema25
-   и current7/schema26. Реально удержать V2 authorization, guardian/child pins,
-   abort, challenge, own-worker result, direct keeper ACK и actual normal0.
-   У current5 final SQL25/owner5, у current7 SQL26/owner7; V2 SQL не пытался.
-   Не объявлять future-reader refusal для DB25; только реально проверенные flags.
-5. Freeze НОВЫЙ clean main26 helper/query3 и три clean SDK25 A/B/C с полным driver.
-   Прежние f81/Cdfc не поддерживают новый путь. Полные native gates + lost ACK/
-   expiry/partial endpoint/late entry-pin/sibling/config faults, old opening
-   regression с НОВЫМ helper;4Jobs/архив/installed/SHA twice/negative audits.
-6. Затем initial pre-attestation retention, SQL-attempted no-owner-write,
-   committed V2 abort/Handoff/current-owner succession/providers/full mixed U2–U4,
-   production install/desktop/tray/success/failure notifications. Ничего не
-   вычёркивать на основании отдельных source/unit gates.
+[Точные inputs, SHA и пути проверки](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
+SDK25 consumer/driver/parent и PS/Python runner/reader проверены на Debian и
+MSVC Clippy. 81 защищённый файл SDK25 сохранился. Прежние native отчёты прошли
+повторный аудит. Windows собрала helper f137467 и подтвердила query3/contract2,
+а затем разобрала оба новых PS selectors из pinned A. Сценарий owner5 запущен.
+
+1. Наблюдать тот же task `d1f2c778-b7d0-4dc5-87d7-5aa23c2d5d19`, run
+   `20261110-234845-05e91198`. Нужны actual normal exit и финальный SQL25/owner5,
+   отчёт по четырём Jobs, archive и независимый аудит. В V2 авторизация не
+   выдаётся. Отсутствие Ready само по себе ничего не подтверждает.
+2. После освобождения слота выполнить admitted pre-SQL с теми же pinned A/B/C
+   и helper. Должны остаться SQL26/owner7, старые roots и один V1 failed root.
+   Затем выполнить прежний opening regression с новым helper.
+3. Проверить lost ACK, expiry, partial endpoints, late entry-pin и sibling/config
+   faults. Далее initial pre-attestation retention, SQL-attempted no-owner-write,
+   committed V2 abort/Handoff, succession, providers и полный U2–U4 с уведомлениями.
 
 ## Внешнее состояние и правила продолжения
 
@@ -84,10 +79,10 @@ image и сам pre-SQL путь ещё не выполнялись.
   .winbridge/controller-session/controller-local-development.sock.
 - Installed worker PID15084/source48c834c/version0.2.0/generation47d2d8e3 unchanged,
   последний info healthy/idle0/errors null. Работать с actual info, не памятью о PID.
-- Aux1144/runner47839/47840 exited0; нет pending Windows task/окон. Worker оставить,
-  desktop не нужен. Stable approved test slot runtime-test-204/port1144 пустой
-  (readonly e298f2a6); config/state/instance/report всегда новые.
-- Последний Windows free19514224640bytes; Debian46GiB. Перед новой тяжёлой сборкой
+- Aux1144 PID61206 и runner61205 обслуживают task owner5. Windows worker
+  оставить, desktop не нужен. `runtime-test-204` занят прогоном. Перед новым
+  запуском подтвердить освобождение; config/state/instance/report всегда новые.
+- Последний Windows free18531115008bytes, Debian45GiB. Перед новой тяжёлой сборкой
   измерить оба диска снова; меньше6GiB — остановить новые builds. Не удалять
   Windows validation dirs; CARGO_INCREMENTAL=0/один Cargo/shared target на Debian.
 - Actual goal/worker неожиданно нездоров — остановить зависящие Windows действия.
