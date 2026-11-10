@@ -1,5 +1,26 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
+Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree
+/home/user1/winbridge-pre-sql-203, commits4f07dd6→981e74d→821b2a5→999f609.
+Retained producer/client/native zero-SQL guard + opaque actual worker grant,
+readonly own-journal confirmation and after-child-exit original keeper observer.
+Shared physical identity/Active capture independent of cleanup families; explicit
+instance/incarnation checks added. Final15 worker bridge +10 updater models and
+MSVC updater/worker lib/tests Clippy-D warnings passed32.34s. Native pre-SQL
+execution/after-exit/fault behavior NOT yet proved; production support off.
+[Source review/paths/exact next actions](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+Next: stateless pre-SQL capability query (old queries unchanged), selective SDK25
+consumer/driver backport WITHOUT main26 journal, NEW helper26/three clean SDK25
+sources, genuine current5/current7 +expiry/lost-ACK/initial-failure/old-opening gates.
+Public install/committedV2/Handoff/succession/providers/U2–U4 still incomplete.
+
+Admitted c803794e gate is FINAL PASSED:194 files twice/53 audits/4Jobs retired,
+slot base only, installed15084/source48/gen47 unchanged/idle0, free19514224640bytes
+in latest Windows inspection. Primary13783:1143 left; aux/runner exited0. No
+pending Windows tasks/windows. Worker stays; desktop unnecessary. Old active-run
+notes below are history, not replay instructions. SDK25 foundation stays separate.
+
 **FINAL admitted gate PASSED: c803794e/run20261110-182414-6cb2d99f.**
 Actual V1 admitted root7/abort before Source → SAME V2 claim8/no admission,
 75 commands/346 prerequisites + full scenario. Independent194 files twice and
