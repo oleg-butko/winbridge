@@ -3,6 +3,13 @@ use super::*;
 use winbridge_protocol::*;
 #[path = "activation_keeper/parent_prefix.rs"]
 mod parent_prefix;
+#[path = "../support/retired_owner_probe.rs"]
+mod retired_owner_probe;
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum OwnerProbe {
+    DiagnosticClaim,
+    PreserveOriginal,
+}
 fn call(rt: &tokio::runtime::Runtime, sup: &Generation, q: &KeeperControlRequest) -> KeeperStatus {
     let reply: KeeperControlResponse = rt
         .block_on(winbridge_transport::supervisor::call_with_timeout(
@@ -49,6 +56,38 @@ pub(in super::super) fn execute(
     sup: &Generation,
     finalization: &serde_json::Value,
     effects_project: Option<&str>,
+) -> serde_json::Value {
+    execute_with_probe(
+        root,
+        sup,
+        finalization,
+        effects_project,
+        OwnerProbe::DiagnosticClaim,
+    )
+}
+// Source preparation for the dedicated parent5 selector; not wired to any
+// legacy mode or public runtime route. Remove this allowance when wired.
+#[allow(dead_code)]
+pub(in super::super) fn execute_preserving_original(
+    root: &FixtureLayout,
+    sup: &Generation,
+    finalization: &serde_json::Value,
+    effects_project: Option<&str>,
+) -> serde_json::Value {
+    execute_with_probe(
+        root,
+        sup,
+        finalization,
+        effects_project,
+        OwnerProbe::PreserveOriginal,
+    )
+}
+fn execute_with_probe(
+    root: &FixtureLayout,
+    sup: &Generation,
+    finalization: &serde_json::Value,
+    effects_project: Option<&str>,
+    mode: OwnerProbe,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let directory = root.runtime().join("update-state");
@@ -108,12 +147,34 @@ pub(in super::super) fn execute(
     let cfg =
         winbridge_update::load_config(&root.runtime().join("winbridge-update.local.json")).unwrap();
     let scope = winbridge_update::installation_scope(&cfg).unwrap();
-    let mut next = UpdateJournal::open(&directory, &scope).unwrap();
-    let owner = next
-        .acquire_owner()
-        .expect("OS ownership lock must actually be free while the original Job remains live");
-    assert!(owner.epoch() > before.0.owner_epoch);
-    let acquired = next.info().unwrap();
+    let retired = UpdateJournal::inspect(&directory).unwrap();
+    let mut next = (mode == OwnerProbe::DiagnosticClaim)
+        .then(|| UpdateJournal::open(&directory, &scope).unwrap());
+    let owner = next.as_mut().map(|next| {
+        next.acquire_owner()
+            .expect("OS ownership lock must actually be free while the original Job remains live")
+    });
+    let unchanged_lock = (mode == OwnerProbe::PreserveOriginal).then(|| {
+        retired_owner_probe::RetiredOwnerProbe::acquire(&directory.join("owner.lock"))
+            .expect("Original retired OS lease must be available without a new owner claim")
+    });
+    let acquired = if let Some(next) = &mut next {
+        next.info().unwrap()
+    } else {
+        UpdateJournal::inspect(&directory).unwrap()
+    };
+    if let Some(owner) = &owner {
+        assert!(owner.epoch() > before.0.owner_epoch);
+    } else {
+        assert_eq!(acquired, retired);
+        assert_eq!(
+            acquired.owner_epoch,
+            selection.selected.owner_epoch.unwrap()
+        );
+    }
+    let owner_probe = json!({"mode":if mode == OwnerProbe::DiagnosticClaim {"diagnostic_next_owner"} else {"preserved_original"},
+        "before":retired,"after":acquired,"lockIdentity":unchanged_lock.as_ref().map(|lock|lock.identity()),
+        "newOwnerClaimed":owner.is_some(),"metadataIsAuthority":false});
     q.request_id = uuid::Uuid::new_v4().to_string();
     // Duplicate Retire must be observation, even after a different owner epoch.
     let duplicate = call(&rt, sup, &q);
@@ -233,7 +294,19 @@ pub(in super::super) fn execute(
     )
     .unwrap();
     assert_eq!(effect.lines().collect::<Vec<_>>(), vec!["KEEPER"]);
-    assert_eq!(next.get(&q.update_id).unwrap(), before.1.unwrap());
+    let root_after = if let Some(next) = &mut next {
+        next.get(&q.update_id).unwrap()
+    } else {
+        UpdateJournal::read_snapshot(&directory, Some(&q.update_id))
+            .unwrap()
+            .1
+            .unwrap()
+    };
+    assert_eq!(root_after, before.1.unwrap());
+    if let Some(lock) = &unchanged_lock {
+        lock.revalidate().unwrap();
+        assert_eq!(UpdateJournal::inspect(&directory).unwrap(), acquired);
+    }
     let after = UpdateJournal::inspect_activation_finalization(&directory, &q.update_id)
         .unwrap()
         .unwrap();
@@ -241,5 +314,6 @@ pub(in super::super) fn execute(
     // This owner is observation-only in Main31; next-generation bootstrap is separate.
     drop(owner);
     drop(next);
-    json!({"parentPrefix":parent_prefix,"before":before.0,"first":first,"duplicate":duplicate,"second":second,"role":role,"selection":selection,"newOwner":acquired,"infoAfter":info,"idleCpuTicks100ns":cpu,"idleWallMs":elapsed_ms,"actualNewOwnerAcquired":true,"sameWorkerAndJobRetained":true,"nextGenerationStarted":false,"accepted":accepted,"duplicateTask":duplicate_task,"task":task,"taskEffect":effect})
+    drop(unchanged_lock);
+    json!({"parentPrefix":parent_prefix,"before":before.0,"first":first,"duplicate":duplicate,"second":second,"role":role,"selection":selection,"newOwner":(mode == OwnerProbe::DiagnosticClaim).then_some(&acquired),"infoAfter":info,"idleCpuTicks100ns":cpu,"idleWallMs":elapsed_ms,"actualNewOwnerAcquired":mode == OwnerProbe::DiagnosticClaim,"ownerProbe":owner_probe,"sameWorkerAndJobRetained":true,"nextGenerationStarted":false,"accepted":accepted,"duplicateTask":duplicate_task,"task":task,"taskEffect":effect})
 }

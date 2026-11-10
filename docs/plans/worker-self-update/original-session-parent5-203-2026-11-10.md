@@ -1,0 +1,131 @@
+# Настоящий parent5 для original-session fixture, .203, 2026-11-10
+
+Рабочая ветка: `feat/original-session-parent5-203`, от `130dd67` ветки
+`feat/original-session-native-203`. Worktree `/home/user1/winbridge-sdk25-203`.
+Это SDK25 fixture: **не сливать его SQL25 foundation в main26**.
+Цель исходного плана сохраняется: настоящий keeper5/SDK25 → V1 без SQL →
+SAME original session V2 → migration25→26/claim5→7/no-admission/direct closing.
+Замена ожидания5 на2, ручная запись epoch и возврат закрытой SQLite-копии в live
+runtime не являются решением. Public install и полный U2–U4 остаются выключены.
+
+## Что доказал последний запуск
+
+Task `72733347-86f3-4001-a397-bdd3095ba84e`, run `20261110-081501-5d3c995b`,
+source A1e8d883 / B6e3228e, staged helper26 f81. Оригинальный Active/lifetime/
+finalization/keeper prefix прошёл. Новая цепочка дошла до V1 Create/guardian pin,
+удержания настоящего authorization frame без grant, abort до SQL и собственной
+worker confirmation без записи. Helper вышел раньше post-reply live-peer check;
+клиент сохранил `Pinned process has exited`. Fixture продолжал опрашивать умерший
+child и закончился по300s. В `130dd67` ObserveCleanupV1 переведён на существующий
+SAME keeper closing observer: без повторной confirmation/Start, с теми же
+challenge/worker confirmation/creator/actual normal-exit требованиями.
+Нормальный direct closing и V2 этим failed run **не доказаны**.
+
+Оба actual Jobs завершены, архивирование прошло при исходной live lease.
+94 файла failed report/retirement/archive проверены дважды, report SHA
+`51382314427d20005e8b4cc2fd6a061e5f482c41c350009183a559df2208f028`.
+`executionBodyCompleted=false`; архив не превращает запуск в success.
+Readonly task `c8a532fc-aaf0-47f2-aef4-eb6c11f8957d` подтвердил: только base
+markers в runtime-test-204, единственный worker15084/source48/gen47, idle0,
+свободно35099316224bytes. Windows validation directories не удалялись.
+
+## Ошибка подготовки родителя
+
+Readonly task `89a9308c-21b2-42dc-8a9d-ea9976b5a30d` прочитал только публичные
+owner/schema поля архивированного bootstrap, проверив envelope SHA до/после.
+Фактический `keeperOwnerEpoch=2`, helper schema26. Raw private envelope и tokens
+не экспортировались. SHA envelope:
+`39a27a614ac7f38ab563dab717e8664a2d5997c5a9930e7553d09235ed6ac96c`.
+
+Сохранённый настоящий Main33 `20261108-113653-9c69116d` подтверждает:
+
+| Этап | Selected keeper | Диагностический acquire_owner после Retire |
+|---|---:|---:|
+| Первое поколение SDK25 | 2 | 3 |
+| Второе поколение SDK25 | 5 | 6 |
+
+Существующий keeper fixture намеренно делает новый owner claim, чтобы проверить
+освобождение прежнего SQL lock. Он подходит обычным Main31/Main33 проверкам.
+Для живого original parent5 нужно сначала получить настоящее второе поколение,
+а на его финальном keeper проверить доступность OS-lock **без нового SQL claim6**.
+Первое поколение/диагностический claim3 сохраняются: они часть прежнего пути.
+
+## Подготовленный код и его границы
+
+В `apps/worker/tests/update_shutdown/activation_keeper.rs` обычный `execute`
+по-прежнему выбирает DiagnosticClaim. Новый `execute_preserving_original`
+проверяет освобождение существующего owner.lock без UpdateJournal owner ctor;
+прежний root/owner/info неизменны, ordinary IPC и idempotent task проверяются
+тем же кодом. Probe держит реальный file lock до конца проверки и повторно
+сверяет path/file identity. `newOwner=null`, `actualNewOwnerAcquired=false`,
+`ownerProbe.mode=preserved_original`; metadata не выдаётся за authority.
+
+`tests/support/retired_owner_probe.rs` не создаёт отсутствующий lock, не
+перехватывает существующего владельца, отвергает symlink/replacement, не пишет
+байты. Portable4 прошли; Windows-target Clippy для update_shutdown/retired_owner_probe
+с `-D warnings` прошёл9s (два Unix-only cases там не исполнялись).
+Новый keeper mode **ещё не подключён и не выполнен в native scenario**.
+Временный allow(dead_code) у wrapper отражает эту границу; снять при подключении.
+Ревью не меняло обычный диагностический claim/guards старых selector.
+
+## Реализовать следующим
+
+1. Отдельный exact parent5 selector/input contract, три clean SDK25 snapshots
+   A/B/C с built UI, плюс отдельный helper26 D. Переиспользовать настоящий
+   `second_workflow::execute`: A→B и B→C, а не snapshot/SQL reconstruction.
+   Текущий A/B OriginalSession runner недостаточен для parent5; не запускать
+   его снова в прежнем виде. Legacy Main32/33 contracts/defaults не ослаблять.
+2. Только финальный C keeper вызвать через execute_preserving_original. Первый
+   keeper остаётся DiagnosticClaim. Проверить selected epoch5 и неизменный actual
+   SDK25 current owner5 перед новым original trigger. Сохранить/восстановить
+   исходный C worker config вокруг finalization probes, как раньше для B.
+3. Разделить private fixture trigger paths: legacy B→C и final C original session.
+   Оба input содержат actual worker stamp/generation. Старый B trigger не должен
+   запускаться на C; один worker не может одновременно исполнять оба driver.
+   Текущий запрет merely-by-presence legacy ENV в original driver надо заменить
+   явной target/generation dispatch policy и протестировать. Наличие metadata
+   не заменяет OriginalUpdaterSession/registration/native handles.
+4. После completed second workflow сохранить оба original activation Job identity
+   ДО открытия SQL26, затем запустить original hook на SAME live C/keeper5.
+   Expected baseline/source build — snapshot C, не B. Native parent должен
+   проверять actual guardians для обоих bridge children как раньше.
+5. Сохранить прежние Main33 production-refusal/isolated-v13/queue/dedup/output/
+   old-authority/sentinel/previous-keeper-readers guards. Нельзя удалять или
+   переименовывать durable v19 decision, чтобы пройти через v13. До запуска
+   полного prefix требовать нужные отдельные production-refusal prerequisites.
+6. После SQL26 SDK25 parent не открывает future journal даже для retirement.
+   Сохранённые Job identities используются только для actual OS-empty queries,
+   не для восстановления custody. Новая retirement/archive profile должна
+   проверять четыре Jobs: guardian, два activation, sentinel — как Main33;
+   дополнительно разрешать update-bridge только для этого exact profile.
+   Старые двух-Job archive contracts не расширять молча.
+7. Independent reader привязывает все A/B/C/D pins, worker C build/generation,
+   полный двухпоколенный prefix, worker/closing/lineage/digests и actual before5→7.
+   Существующий Main33 reader продолжает требовать его diagnostic new owner;
+   preserved-current-parent разрешён только новому explicit namespace.
+   Raw readonly after-exit SQL check сохраняет все старые root/task/output rows.
+8. В каждом этапе: подходящие проверки, ревью, исправление важных ошибок,
+   Conventional Commit с точной source readiness/native evidence/следующим шагом.
+   Перед новым native run — disk≥6GiB, fresh lease/marker/no-process checks.
+   После terminal — ready/files reread twice, actual Job exit/archive, installed
+   health, review и commit. Не повторять unknown attempt.
+
+## Практическое продолжение
+
+На .203 primary controller PID13783:192.168.44.203:1143 оставлен работающим.
+Installed worker source48c834c/gen47d2d8e3 прежний; desktop не нужен.
+Сетевой тестовый slot только `K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe`,
+aux controller1144. Не менять firewall/порты/системные настройки.
+Сейчас никаких Windows validation tasks не оставлено running.
+
+Кэши CARGO_TARGET_DIR=/home/user1/winbridge/target, CARGO_INCREMENTAL=0,
+WINBRIDGE_BUILD_WORKSPACE=/home/user1/winbridge-sdk25-203. Не запускать второй
+Cargo одновременно. Следить за свободным местом, Windows retained reports не
+удалять. Local logs/requests/failed audits: main worktree
+`.winbridge/review-2026-11-09/`; native run-info — SDK25 worktree
+`.winbridge/update-preparation/original-session-203-20261110-081501-5d3c995b/`.
+
+После обязательного первого parent5 сценария остаётся отдельный V1 с настоящим
+admission/abort before Source owner7 close → SAME V2 claim7→8/no admission.
+Затем NoOwnerWrite/initial cleanup, committed V2 abort/Handoff/current-owner
+succession/providers и полный mixed U2–U4. Этот подготовительный этап их не закрывает.

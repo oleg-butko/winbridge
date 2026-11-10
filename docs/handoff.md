@@ -1,5 +1,17 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-10/.203: actual V1 run reviewed; genuine parent5 prefix required.**
+Worktree now branch feat/original-session-parent5-203 from130dd67.
+Task72733347 failed after real V1 no-SQL worker confirmation: child exited before
+reply check, fixed driver to observe SAME keeper closing (no replay).
+Actual archive89a9308c proves parent epoch2, not planned5. Do NOT change SQL/
+expectations to make this green: need actual second SDK25 generation and final
+keeper5 without diagnostic claim6. New OS-lock-only probe source/4 portable/
+Windows Clippy ready, not wired/native-proved. No Windows tests left running;
+installed worker unchanged, controller.203 remains running; desktop unnecessary.
+[Required prefix, code boundaries and exact next implementation](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-09/.203: experimental original-session native first scenario prepared.**
 This branch is SDK25 fixture only; NEVER merge its SQL25 foundation to main26.
 Resident SAME V1/V2 owner hook, exact selector, separate helper26 input, parent
