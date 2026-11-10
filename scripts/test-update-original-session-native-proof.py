@@ -37,9 +37,9 @@ def fixture():
                 subject=dict(kind='opened_without_admission',opening=opening,workerConfirmationSha256=m.digest('winbridge.bridge.opening-cleanup.v2\n',w2)))
     def observed(r,v):return dict(report=r,reportSha256=m.digest(f'winbridge.keeper.bridge-closing.v{v}\n',r),normalExitObserved=True,reason=None)
     steps=['bind_v1','start_v1','observe_start_v1','wait_guardian_v1','park_v1','abort_v1','observe_abort_v1',
-           'prepare_cleanup_v1','confirm_cleanup_v1','observe_cleanup_v1','closing_v1','prepare_v2','start_v2',
+           'prepare_cleanup_v1','observe_preparation_v1','confirm_cleanup_v1','observe_cleanup_v1','closing_v1','prepare_v2','start_v2',
            'observe_start_v2','wait_guardian_v2','authorize_v2','wait_sql_failure_signal','abort_v2',
-           'observe_abort_v2','prepare_cleanup_v2','confirm_cleanup_v2','closing_v2']
+           'observe_abort_v2','prepare_cleanup_v2','observe_preparation_v2','confirm_cleanup_v2','closing_v2']
     phases=[dict(step=a,next=b)for a,b in zip(steps,steps[1:]+['complete'])]
     v=dict(previousRequestKey='first',requestKey='second',registrationHeld=True,updaterJournalRead=False,
            sessionId=c2['sessionId'],previousAttempt=dict(closing=observed(first,1),files=dict(updaterDescriptor=dict(build=source.copy()))),
@@ -75,10 +75,11 @@ class ProofTests(unittest.TestCase):
             with self.subTest(fault=fault),self.assertRaises(ValueError):m.verify(case,candidate,build)
 
     def test_repeated_start_or_missing_guardian_wait_cannot_pass(self):
-        for fault in ('repeat','omit'):
+        for fault in ('repeat','omit','omit_prepare_v1','omit_prepare_v2'):
             case,candidate,build=fixture();phases=case['originalSession']['report']['phases']
             if fault=='repeat':phases.insert(1,copy.deepcopy(phases[1]))
-            else:phases.pop(3)
+            elif fault=='omit':phases.pop(3)
+            else:phases[:]=[p for p in phases if p['step']!=('observe_preparation_v1' if fault=='omit_prepare_v1' else 'observe_preparation_v2')]
             with self.assertRaises(ValueError):m.verify(case,candidate,build)
 
 if __name__=='__main__':unittest.main()

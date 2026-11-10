@@ -149,3 +149,16 @@ Cancellation terminal confirmed; readonly taskac9a800e-3eb5-4147-a145-fadc878122
 found only base markers, no test processes/Cargo, free36220166144bytes; installed
 source48/gen47 healthyidle0 unchanged. Old partial report directory is preserved.
 Portable policy suite12 passed; next repeat from new frozen SDK25 source A/B.
+
+## Cleanup preparation FSM review
+
+V1 PrepareCleanup may return Pending; success of IPC does not prove a challenge.
+The driver now enters ObservePreparationV1 BEFORE the initial await and observes
+until CleanupPrepared before the own-worker confirmation. V2 similarly keeps
+ObservePreparationV2: its retained client sends Observe after unknown Prepare,
+never a second Prepare; a successful response requires the actual challenge.
+The independent phase reader requires both transitions (24 total), with negative
+vectors for omitted preparation observations. Phase exports include bounded
+error diagnostics. Windows-target lib/selector check7.88s and reader3/13 negatives
+passed. No fresh COMMIT/Start/deadline or production behavior added. Native proof
+of the joined chain still pending; freeze these fixes before the next full run.

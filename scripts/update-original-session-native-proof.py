@@ -108,9 +108,9 @@ def verify(case,candidate,worker_build):
          and d['build']['sourceManifestSha256']==candidate['source']['manifestSha256']
          and d['build']['sourceDirty'] is False,'Child image source differs')
     expected=['bind_v1','start_v1','observe_start_v1','wait_guardian_v1','park_v1','abort_v1',
-              'observe_abort_v1','prepare_cleanup_v1','confirm_cleanup_v1','observe_cleanup_v1','closing_v1',
+              'observe_abort_v1','prepare_cleanup_v1','observe_preparation_v1','confirm_cleanup_v1','observe_cleanup_v1','closing_v1',
               'prepare_v2','start_v2','observe_start_v2','wait_guardian_v2','authorize_v2','wait_sql_failure_signal',
-              'abort_v2','observe_abort_v2','prepare_cleanup_v2','confirm_cleanup_v2','closing_v2']
+              'abort_v2','observe_abort_v2','prepare_cleanup_v2','observe_preparation_v2','confirm_cleanup_v2','closing_v2']
     need([x['step'] for x in r['phases']]==expected
          and all(x['next']==n for x,n in zip(r['phases'],expected[1:]+['complete'])),'Resident sequence changed or repeated a command')
     phase=[x for x in p['phaseFiles'] if x['step']=='abort_v1']

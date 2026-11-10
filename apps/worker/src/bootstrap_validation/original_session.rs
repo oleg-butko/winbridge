@@ -25,6 +25,7 @@ enum Step {
     AbortV1,
     ObserveAbortV1,
     PrepareCleanupV1,
+    ObservePreparationV1,
     ConfirmCleanupV1,
     ObserveCleanupV1,
     ClosingV1,
@@ -37,6 +38,7 @@ enum Step {
     AbortV2,
     ObserveAbortV2,
     PrepareCleanupV2,
+    ObservePreparationV2,
     ConfirmCleanupV2,
     ClosingV2,
     Complete,
@@ -100,6 +102,8 @@ impl Driver {
                             | Step::ObserveAbortV1
                             | Step::ObserveAbortV2
                             | Step::ObserveCleanupV1
+                            | Step::ObservePreparationV1
+                            | Step::ObservePreparationV2
                             | Step::ClosingV1
                             | Step::ClosingV2
                     ) {
@@ -128,7 +132,7 @@ impl Driver {
             let result = publish(
                 &file,
                 &serde_json::json!({"kind":"original_session_phase",
-                "step":self.step,"phases":self.phases,"discoveryStubbed":true,
+                "step":self.step,"phases":self.phases,"error":self.error,"discoveryStubbed":true,
                 "v1":self.v1.as_ref().map(|a|a.diagnostics()),"v2":self.v2.as_ref().map(|a|a.diagnostics()),
                 "publicInstallEnabled":false,"fullWorkflowProved":false}),
             );
@@ -241,8 +245,18 @@ impl Driver {
                 self.step = Step::PrepareCleanupV1;
             }
             Step::PrepareCleanupV1 => {
+                self.step = Step::ObservePreparationV1; // BEFORE the Prepare IPC await
                 self.v1.as_mut().unwrap().prepare_abort_cleanup().await?;
-                self.step = Step::ConfirmCleanupV1;
+            }
+            Step::ObservePreparationV1 => {
+                let first = self.v1.as_mut().unwrap();
+                first.observe_abort_cleanup().await?;
+                if matches!(
+                    first.cleanup_observation(),
+                    Some(UpdaterBridgeAbortResult::CleanupPrepared { .. })
+                ) {
+                    self.step = Step::ConfirmCleanupV1;
+                }
             }
             Step::ConfirmCleanupV1 => {
                 self.step = Step::ObserveCleanupV1;
@@ -356,6 +370,12 @@ impl Driver {
                 self.step = Step::PrepareCleanupV2;
             }
             Step::PrepareCleanupV2 => {
+                self.step = Step::ObservePreparationV2; // preserve SAME client after a lost Prepare reply
+                self.v2.as_mut().unwrap().prepare_opening_cleanup().await?;
+            }
+            Step::ObservePreparationV2 => {
+                // The retained client's subsequent calls send Observe, never a
+                // second Prepare; success requires a validated actual challenge.
                 self.v2.as_mut().unwrap().prepare_opening_cleanup().await?;
                 self.step = Step::ConfirmCleanupV2;
             }
