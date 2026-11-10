@@ -118,3 +118,19 @@ fn fixture_refuses_each_changed_reentry_binding() {
         }
     }
 }
+
+#[test]
+fn fixture_refuses_duplicate_and_unknown_nested_request_fields() {
+    let raw = valid().to_string();
+    for key in ["firstRequest", "reentryRequest"] {
+        let prefix = format!("\"{key}\":{{");
+        for extra in ["\"contractVersion\":1,", "\"grant\":true,"] {
+            let changed = raw.replacen(&prefix, &format!("{prefix}{extra}"), 1);
+            assert_ne!(changed, raw);
+            assert!(
+                serde_json::from_str::<Input>(&changed).is_err(),
+                "{key}: {extra}"
+            );
+        }
+    }
+}
