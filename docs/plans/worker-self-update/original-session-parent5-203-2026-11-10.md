@@ -162,3 +162,9 @@ Windows parent5 сценарий и 9-case actual Job archive policy ЕЩЁ НЕ
 До результата не заявлять native success. На ошибке сохранить ту же попытку и
 четыре actual Job retirement; неизвестный исход не повторять. Установленный
 worker source48/gen47 и controller.203 остаются работающими; desktop не нужен.
+
+
+Source A: 2472c51, archive winbridge-20261110T101749Z-2472c51-0f31aecb.zip.
+Следующий B checkpoint добавляет regression для повторного PID с другим birth/
+host/session и неоднозначного duplicate JSON selector. Portable dispatch3 passed;
+это новый реальный source pin, без изменения SQL/epoch или legacy contracts.

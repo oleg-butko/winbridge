@@ -39,6 +39,27 @@ mod tests {
         assert!(!conflicts(&other, "C", &raw).unwrap());
     }
     #[test]
+    fn pid_reuse_and_duplicate_json_fields_cannot_select_the_current_driver() {
+        let current = worker();
+        for field in ["birth", "hostId", "sessionId"] {
+            let mut target = serde_json::to_value(&current).unwrap();
+            target[field] = if field == "sessionId" {
+                json!(2)
+            } else {
+                json!("foreign")
+            };
+            let raw = serde_json::to_vec(&json!({"worker":target,"generation":"C"})).unwrap();
+            assert!(!conflicts(&current, "C", &raw).unwrap(), "{field}");
+        }
+        let stamp = serde_json::to_string(&current).unwrap();
+        for raw in [
+            format!(r#"{{"worker":{stamp},"generation":"B","generation":"C"}}"#),
+            format!(r#"{{"worker":{stamp},"worker":{stamp},"generation":"C"}}"#),
+        ] {
+            assert!(conflicts(&current, "C", raw.as_bytes()).is_err());
+        }
+    }
+    #[test]
     fn ambiguous_or_incomplete_legacy_target_never_silently_dispatches() {
         for raw in [
             b"{}".as_slice(),
