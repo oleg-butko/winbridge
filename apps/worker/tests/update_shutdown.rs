@@ -1536,14 +1536,17 @@ fn case(
             "hold_known_role".into(),
         ));
     }
-    if input.next_bootstrap || input.original_session.is_some() {
+    if input.next_bootstrap {
         vars.push((
-            if input.original_session.is_some() {
-                "WINBRIDGE_ORIGINAL_SESSION_VALIDATE"
-            } else {
-                "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE"
-            },
+            "WINBRIDGE_ACTIVE_BOOTSTRAP_VALIDATE",
             root.join("bootstrap-fixture/trigger.json").into_os_string(),
+        ));
+    }
+    if input.original_session.is_some() {
+        vars.push((
+            "WINBRIDGE_ORIGINAL_SESSION_VALIDATE",
+            root.join("bootstrap-fixture/original-trigger.json")
+                .into_os_string(),
         ));
     }
     let previous: Vec<_> = vars
@@ -1904,24 +1907,7 @@ fn case(
                                     // needs the original loaded config again.
                                     fs::write(&config, bootstrap_config.as_ref().unwrap()).unwrap();
                                     timing.mark("next_generation_begin", None, None);
-                                    if input.original_session.is_some() {
-                                        let record = UpdateJournal::inspect_activation(
-                                            &root.runtime().join("update-state"),
-                                            &sup.spec.update_id,
-                                        )
-                                        .unwrap()
-                                        .unwrap();
-                                        write(
-                                            &root.join("original-activation-job.json"),
-                                            &activation_process::job(&record),
-                                        );
-                                        proof["originalSession"] = original_session::execute(
-                                            input,
-                                            &root,
-                                            &proof["activationKeeper"],
-                                            &main_job,
-                                        );
-                                    } else if input.second_target.is_some() {
+                                    if let Some(final_target) = &input.second_target {
                                         let completed = second_workflow::execute(
                                             input,
                                             &root,
@@ -1932,6 +1918,29 @@ fn case(
                                         );
                                         second_worker = Some(completed.worker);
                                         proof["secondWorkflow"] = completed.proof;
+                                        if input.original_session.is_some() {
+                                            let second_id = proof["secondWorkflow"]
+                                                ["activationKeeper"]["first"]["binding"]
+                                                ["updateId"]
+                                                .as_str()
+                                                .unwrap();
+                                            let jobs=[sup.spec.update_id.as_str(),second_id].iter().map(|id| {
+                                                let record=UpdateJournal::inspect_activation(&root.runtime().join("update-state"),id).unwrap().unwrap();
+                                                json!({"updateId":id,"identity":activation_process::job(&record)})
+                                            }).collect::<Vec<_>>();
+                                            assert_ne!(
+                                                jobs[0]["identity"]["jobName"],
+                                                jobs[1]["identity"]["jobName"]
+                                            );
+                                            original_session::save_activation_jobs(&root, &jobs);
+                                            proof["originalSession"] = original_session::execute(
+                                                input,
+                                                &root,
+                                                &proof["secondWorkflow"]["activationKeeper"],
+                                                &main_job,
+                                                &final_target.source,
+                                            );
+                                        }
                                     } else {
                                         proof["activationBootstrap"] = next_bootstrap::execute(
                                             input,
@@ -2002,9 +2011,12 @@ fn case(
     let update_id = proof["root"]["updateId"].as_str().unwrap().to_owned();
     let id = update_id.as_str();
     if input.original_session.is_some() {
+        proof["secondWorkflow"]["sentinelRetirement"] = sentinel_retired.as_ref().unwrap().clone();
+        proof["secondWorkflow"]["ownedJobEmpty"] = json!(true);
         assert!(activation_child.as_ref().unwrap().exited().unwrap());
+        assert!(second_worker.as_ref().unwrap().exited().unwrap());
         assert!(
-            UpdateJournal::inspect(&directory).is_err(),
+            matches!(UpdateJournal::inspect(&directory),Err(error) if error.code==winbridge_update::journal::JournalErrorCode::UnsupportedSchema),
             "SDK25 must refuse the migrated SDK26 journal"
         );
         return json!({"originalSession":proof["originalSession"],"prefixBeforeMigration":proof,"afterOwnedExit":original_session::after_owned_exit(&root),
@@ -2380,28 +2392,44 @@ fn retire_runtime(
     );
     let mut jobs = vec![main_job.to_owned()];
     let mut activation_jobs = Vec::new();
-    if root.join("supervisor.json").is_file() {
+    let saved_jobs_path = root.join("original-activation-jobs.json");
+    let saved_jobs = input.original_session.is_some() && saved_jobs_path.is_file();
+    if saved_jobs {
+        let saved_bytes = fs::read(&saved_jobs_path).unwrap();
+        assert!(saved_bytes.len() <= 65536);
+        assert_eq!(
+            fs::read(saved_jobs_path.with_extension("ready")).unwrap(),
+            winbridge_update::sha256(&saved_bytes).as_bytes(),
+            "Original saved Job evidence must be complete and unchanged"
+        );
+        let nodes: Vec<serde_json::Value> = serde_json::from_slice(&saved_bytes).unwrap();
+        assert_eq!(
+            nodes.len(),
+            2,
+            "Both original activation Jobs must be saved before SQL26"
+        );
+        for node in nodes {
+            let identity: winbridge_platform::process_identity::ProcessIdentity =
+                serde_json::from_value(node["identity"].clone()).unwrap();
+            assert!(
+                matches!(observe_process(&identity), ProcessObservation::Empty(_)),
+                "Actual saved activation Job exit must be known"
+            );
+            assert!(!jobs.contains(&identity.job_name));
+            jobs.push(identity.job_name.clone());
+            activation_jobs.push(node);
+        }
+    } else if root.join("supervisor.json").is_file() {
         let supervisor: SupervisorRecord =
             serde_json::from_slice(&fs::read(root.join("supervisor.json")).unwrap()).unwrap();
-        let identity = if input.original_session.is_some()
-            && root.join("original-activation-job.json").is_file()
-        {
-            Some(
-                serde_json::from_slice(
-                    &fs::read(root.join("original-activation-job.json")).unwrap(),
-                )
-                .unwrap(),
+        let (activation, _) = observe_after_owned_exit(|| {
+            UpdateJournal::inspect_activation(
+                &root.runtime().join("update-state"),
+                &supervisor.spec.update_id,
             )
-        } else {
-            let (activation, _) = observe_after_owned_exit(|| {
-                UpdateJournal::inspect_activation(
-                    &root.runtime().join("update-state"),
-                    &supervisor.spec.update_id,
-                )
-            })
-            .unwrap();
-            activation.as_ref().map(activation_process::job)
-        };
+        })
+        .unwrap();
+        let identity = activation.as_ref().map(activation_process::job);
         if let Some(identity) = identity {
             assert!(
                 matches!(observe_process(&identity), ProcessObservation::Empty(_)),
@@ -2415,50 +2443,52 @@ fn retire_runtime(
     if input.second_target.is_some() {
         // This is the original fixture's already verified report, used only to
         // scope a readonly Job-empty query. It never creates physical custody.
-        let bootstrap_path = root.join("bootstrap-observed.json");
-        if bootstrap_path.is_file() {
-            let report: serde_json::Value =
-                serde_json::from_slice(&fs::read(bootstrap_path).unwrap()).unwrap();
-            if let Some(sup) = bootstrap_retirement::supervisor(&report).unwrap() {
-                let (saved, _) = observe_after_owned_exit(|| {
-                    UpdateJournal::inspect_supervisor(
-                        &root.runtime().join("update-state"),
-                        &sup.spec.update_id,
-                    )
-                })
-                .unwrap();
-                assert_eq!(saved.spec, sup.spec, "Original bootstrap scope changed");
-                assert_eq!(
-                    saved.process, sup.process,
-                    "Original bootstrap process changed"
-                );
-                let (record, _) = observe_after_owned_exit(|| {
-                    UpdateJournal::inspect_activation(
-                        &root.runtime().join("update-state"),
-                        &sup.spec.update_id,
-                    )
-                })
-                .unwrap();
-                if let Some(record) = record {
-                    let identity = activation_process::job(&record);
-                    assert!(
-                        matches!(observe_process(&identity), ProcessObservation::Empty(_)),
-                        "Second activation Job cleanup must be known"
+        if !saved_jobs {
+            let bootstrap_path = root.join("bootstrap-observed.json");
+            if bootstrap_path.is_file() {
+                let report: serde_json::Value =
+                    serde_json::from_slice(&fs::read(bootstrap_path).unwrap()).unwrap();
+                if let Some(sup) = bootstrap_retirement::supervisor(&report).unwrap() {
+                    let (saved, _) = observe_after_owned_exit(|| {
+                        UpdateJournal::inspect_supervisor(
+                            &root.runtime().join("update-state"),
+                            &sup.spec.update_id,
+                        )
+                    })
+                    .unwrap();
+                    assert_eq!(saved.spec, sup.spec, "Original bootstrap scope changed");
+                    assert_eq!(
+                        saved.process, sup.process,
+                        "Original bootstrap process changed"
                     );
-                    assert!(!jobs.contains(&identity.job_name));
-                    jobs.push(identity.job_name.clone());
-                    activation_jobs
-                        .push(json!({"updateId":sup.spec.update_id,"identity":identity}));
+                    let (record, _) = observe_after_owned_exit(|| {
+                        UpdateJournal::inspect_activation(
+                            &root.runtime().join("update-state"),
+                            &sup.spec.update_id,
+                        )
+                    })
+                    .unwrap();
+                    if let Some(record) = record {
+                        let identity = activation_process::job(&record);
+                        assert!(
+                            matches!(observe_process(&identity), ProcessObservation::Empty(_)),
+                            "Second activation Job cleanup must be known"
+                        );
+                        assert!(!jobs.contains(&identity.job_name));
+                        jobs.push(identity.job_name.clone());
+                        activation_jobs
+                            .push(json!({"updateId":sup.spec.update_id,"identity":identity}));
+                    }
                 }
+            } else {
+                assert!(
+                    !root
+                        .join("bootstrap-fixture/trigger.ready")
+                        .try_exists()
+                        .unwrap(),
+                    "Bootstrap trigger published without an observed result; preserve test slot"
+                );
             }
-        } else {
-            assert!(
-                !root
-                    .join("bootstrap-fixture/trigger.ready")
-                    .try_exists()
-                    .unwrap(),
-                "Bootstrap trigger published without an observed result; preserve test slot"
-            );
         }
         let sentinel =
             sentinel_retired.expect("Original sentinel cleanup required before retirement");
@@ -2487,7 +2517,7 @@ fn retire_runtime(
     }
     let mut proof = json!({
         "schemaVersion":1,"kind":"winbridge_activation_runtime_retirement",
-        "scenario":if input.original_session.is_some() {"native-main-original-session"} else if input.second_target.is_some() {"native-main-two-generations"} else {"native-main"},"reservationId":binding["reservationId"],
+        "scenario":if input.original_session.is_some() {"native-original-session-parent5"} else if input.second_target.is_some() {"native-main-two-generations"} else {"native-main"},"reservationId":binding["reservationId"],
         "markerSha256":declaration.marker_sha256,"sourceCommit":binding["sourceCommit"],
         "runtimeDirectory":binding["runtimeDirectory"],"runDirectory":binding["runDirectory"],
         "jobNames":jobs,"nativeExitConfirmed":true,"executionBodyCompleted":execution_body_completed,
@@ -2794,7 +2824,7 @@ fn actual_active_worker_completes_two_isolated_native_update_generations() {
 }
 #[test]
 #[ignore = "Explicit original SDK25 session / child26 first no-admission scenario; discovery stubbed, no installed update"]
-fn actual_original_session_aborts_before_sql_then_closes_migrated_reentry() {
+fn actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentry() {
     let path = PathBuf::from(
         std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit original-session input"),
     );
@@ -2864,8 +2894,11 @@ fn run_gate_selected(
     let input: GateInput = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
     assert_eq!(
         input.second_target.is_some(),
-        mode == NativeGenerationMode::Two,
-        "Only the exact Main33 selector may consume a third source; legacy selectors reject it"
+        matches!(
+            mode,
+            NativeGenerationMode::Two | NativeGenerationMode::OriginalSession
+        ),
+        "Only exact Main33/parent5 selectors consume a third source; legacy selectors reject it"
     );
     assert_eq!(
         input.original_session.is_some(),
@@ -2874,11 +2907,14 @@ fn run_gate_selected(
     );
     if mode == NativeGenerationMode::OriginalSession {
         assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 25);
-        assert!(input.keeper_retirement && input.activation_finalization && !input.next_bootstrap);
+        assert!(input.keeper_retirement && input.activation_finalization && input.next_bootstrap);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
         input.original_session.as_ref().unwrap().validate();
     }
-    if mode == NativeGenerationMode::Two {
+    if matches!(
+        mode,
+        NativeGenerationMode::Two | NativeGenerationMode::OriginalSession
+    ) {
         assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
         let next = input.second_target.as_ref().unwrap();
@@ -3059,7 +3095,7 @@ fn run_gate_selected(
             }
         }
     }
-    let mut proof = json!({"schemaVersion":1,"kind":if mode==NativeGenerationMode::OriginalSession {"original_session_first_native_proof"} else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if mode==NativeGenerationMode::OriginalSession {"original_session_parent5_native_proof"} else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }

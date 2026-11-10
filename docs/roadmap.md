@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: genuine parent5 source wired; native proof pending.**
+Dedicated three-source SDK25 prefix preserves final C owner5 without diagnostic
+claim6; separate actual-target dispatch, four-Job retirement profile, strict live
+prefix reader (+25 mutations). Legacy defaults unchanged. Linux555/MSVC Clippy/
+portable policy14 passed. Next freeze A/B/C and execute full Windows chain with
+retained helper26; do not merge SDK25 foundation to main26 or claim public install.
+[Implementation and exact continuation](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-09/.204: validation-only original frame parking prepared after client40469d7.**
 Same accepted stream/request survives validation failure/expiry; no Authorized reply
 or grant reservation, ordinary accept is forbidden after capture attempt. Main and

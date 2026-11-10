@@ -1,7 +1,8 @@
 # Data-only archive policy for Main33. This creates no process/Job/lease and
 # supplies no activation grant. The caller must still query every actual Job.
-function Assert-TwoGenerationRetirementProfile($Proof) {
- if($Proof.scenario -cne 'native-main-two-generations' -or
+function Assert-TwoGenerationRetirementProfile {
+ param($Proof,[ValidateSet('native-main-two-generations','native-original-session-parent5')][string]$ExpectedScenario='native-main-two-generations')
+ if($Proof.scenario -cne $ExpectedScenario -or
   $Proof.executionBodyCompleted -isnot [bool] -or
   $Proof.archivalOnly -isnot [bool] -or -not $Proof.archivalOnly -or
   $Proof.newActivationPermit -isnot [bool] -or $Proof.newActivationPermit){throw 'Two-generation retirement is archive-only'}

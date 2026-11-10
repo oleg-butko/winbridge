@@ -41,7 +41,15 @@ def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_
     need('test result: ok. 1 passed; 0 failed; 0 ignored;' in files[command['log']].decode('utf-8-sig'),'Main31 cold keeper test missing')
 
 def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generation=Generation.FIRST):
-    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation)
+    return _verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,parent5=False)
+
+def verify_parent5_live_prefix(proof,source,target,reservation,*,generation):
+    need(proof['kind']=='original_session_parent5_native_proof','Preserved parent is only a component of the parent5 scenario')
+    return _verify(proof,source,target,reservation,updater_schema=25,kind='original_session_parent5_native_proof',generation=generation,parent5=True)
+
+def _verify(proof,source,target,reservation,*,updater_schema,kind,generation,parent5):
+    command=(f.verify_parent5_live_prefix(proof,source,target,reservation,generation=generation) if parent5
+        else f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation))
     case,_,effect_scope=f.generations.select(proof,generation); k=case['activationKeeper']; p=case['activationFinalization']
     life=case['activationLifetime']['record']['command']['binding']
     selection=k['selection']; before=selection['before']; selected=selection['selected']; final=p['record']; receipt=final['state']['receipt']
@@ -57,7 +65,18 @@ def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generat
         status=k[name]
         need(status['phase']=='keeper' and status['binding']==binding and all(status[x] is True for x in ('roleSelectionKnown','writerClosed','authorityReleased','originalCustodyHeld','workerAlive')) and status['jobTreeEmpty'] is False and status['reason'] is None,'Keeper did not retain the same original Job after closing both writer and authority')
     old,new=k['before'],k['newOwner']
-    need(old==p['updaterAfter'][0] and old['schemaVersion']==new['schemaVersion']==updater_schema and f.integer(new['ownerEpoch'],old['ownerEpoch']+1) and all(new[x]==old[x] for x in ('installationId','scopeSha256','activeUpdateId','lastSequence')) and k['actualNewOwnerAcquired'] is True,'No real new owner epoch while original worker is alive')
+    if parent5 and generation is Generation.SECOND:
+        probe=k['ownerProbe']
+        import re
+        need(new is None and k['actualNewOwnerAcquired'] is False and old==p['updaterAfter'][0]
+             and old['schemaVersion']==25 and f.integer(old['ownerEpoch'],5) and selected['ownerEpoch']==5
+             and probe['mode']=='preserved_original' and probe['newOwnerClaimed'] is False and probe['metadataIsAuthority'] is False
+             and probe['before']==probe['after']==old
+             and probe['ownerIdBefore']==probe['ownerIdAfter']==selected['ownerId']
+             and type(probe['lockIdentity'])is str and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+',probe['lockIdentity'])is not None,
+             'Final original keeper5 was advanced or lacks its unchanged OS-lock probe')
+    else:
+        need(old==p['updaterAfter'][0] and old['schemaVersion']==new['schemaVersion']==updater_schema and f.integer(new['ownerEpoch'],old['ownerEpoch']+1) and all(new[x]==old[x] for x in ('installationId','scopeSha256','activeUpdateId','lastSequence')) and k['actualNewOwnerAcquired'] is True,'No real new owner epoch while original worker is alive')
     info=k['infoAfter']; active=p['infoBefore']
     need(info['generation']==active['generation']==binding['generation'] and info['build']==active['build'] and info['fencedRequests']['context']==active['fencedRequests']['context']==binding['context'] and info['maintenanceAvailable'] is True and k['sameWorkerAndJobRetained'] is True and k['nextGenerationStarted'] is False,'Same Active worker was not observed after OS ownership transfer')
     accepted,duplicate,task=k['accepted'],k['duplicateTask'],k['task']

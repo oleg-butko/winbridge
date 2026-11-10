@@ -65,9 +65,7 @@ pub(in super::super) fn execute(
         OwnerProbe::DiagnosticClaim,
     )
 }
-// Source preparation for the dedicated parent5 selector; not wired to any
-// legacy mode or public runtime route. Remove this allowance when wired.
-#[allow(dead_code)]
+// Dedicated parent5 fixture only; never selected by a legacy or public route.
 pub(in super::super) fn execute_preserving_original(
     root: &FixtureLayout,
     sup: &Generation,
@@ -142,6 +140,14 @@ fn execute_with_probe(
         binding.selection_sha256.as_deref(),
         Some(selection.sha256().unwrap().as_str())
     );
+    let owner_id_before: String = sql
+        .query_row(
+            "SELECT owner FROM installation WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap();
+    assert_eq!(Some(&owner_id_before), selection.selected.owner_id.as_ref());
     drop(sql);
     let parent_prefix = parent_prefix::capture(root, &directory, &selection);
     let cfg =
@@ -172,7 +178,24 @@ fn execute_with_probe(
             selection.selected.owner_epoch.unwrap()
         );
     }
-    let owner_probe = json!({"mode":if mode == OwnerProbe::DiagnosticClaim {"diagnostic_next_owner"} else {"preserved_original"},
+    let read_owner = || {
+        let sql = Connection::open_with_flags(
+            directory.join("updates.sqlite"),
+            rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+        )
+        .unwrap();
+        sql.query_row::<String, _, _>(
+            "SELECT owner FROM installation WHERE singleton=1",
+            [],
+            |r| r.get(0),
+        )
+        .unwrap()
+    };
+    let owner_id_after = read_owner();
+    if mode == OwnerProbe::PreserveOriginal {
+        assert_eq!(owner_id_after, owner_id_before);
+    }
+    let owner_probe = json!({"ownerIdBefore":owner_id_before,"ownerIdAfter":owner_id_after,"mode":if mode == OwnerProbe::DiagnosticClaim {"diagnostic_next_owner"} else {"preserved_original"},
         "before":retired,"after":acquired,"lockIdentity":unchanged_lock.as_ref().map(|lock|lock.identity()),
         "newOwnerClaimed":owner.is_some(),"metadataIsAuthority":false});
     q.request_id = uuid::Uuid::new_v4().to_string();
@@ -305,6 +328,7 @@ fn execute_with_probe(
     assert_eq!(root_after, before.1.unwrap());
     if let Some(lock) = &unchanged_lock {
         lock.revalidate().unwrap();
+        assert_eq!(read_owner(), owner_id_before);
         assert_eq!(UpdateJournal::inspect(&directory).unwrap(), acquired);
     }
     let after = UpdateJournal::inspect_activation_finalization(&directory, &q.update_id)

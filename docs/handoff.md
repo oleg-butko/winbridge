@@ -1,5 +1,14 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-10/.203: genuine parent5 source wired; native proof pending.**
+Dedicated three-source SDK25 prefix preserves final C owner5 without diagnostic
+claim6; separate actual-target dispatch, four-Job retirement profile, strict live
+prefix reader (+25 mutations). Legacy defaults unchanged. Linux555/MSVC Clippy/
+portable policy14 passed. Next freeze A/B/C and execute full Windows chain with
+retained helper26; do not merge SDK25 foundation to main26 or claim public install.
+[Implementation and exact continuation](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-10/.203: actual V1 run reviewed; genuine parent5 prefix required.**
 Worktree now branch feat/original-session-parent5-203 from130dd67.
 Task72733347 failed after real V1 no-SQL worker confirmation: child exited before

@@ -19,15 +19,16 @@ def main():
     parser.add_argument('--run-info',type=Path,required=True)
     parser.add_argument('--source-archive',type=Path,required=True)
     parser.add_argument('--target-archive',type=Path,required=True)
+    parser.add_argument('--second-target-archive',type=Path,required=True)
     args=parser.parse_args()
     checks=load('session_checks','update-original-session-native-proof.py')
     health=load('session_archives','validate-update-health-actor-native.py')
     reader=load('session_files','summarize-update-timings.py')
     prefix=load('session_prefix','update-activation-bootstrap-proof.py')
     need=checks.need;local=args.run_info.resolve().parent;meta=json.loads(args.run_info.read_text())
-    source,target=[health.archive_pin(p)for p in (args.source_archive,args.target_archive)]
-    need(meta['source']==source and meta['target']==target and meta['profile']==args.profile,'Source pins changed')
-    for archive in [args.source_archive,args.target_archive]:
+    source,target,second_target=[health.archive_pin(p)for p in (args.source_archive,args.target_archive,args.second_target_archive)]
+    need(meta['source']==source and meta['target']==target and meta['secondTarget']==second_target and meta['profile']==args.profile,'Source pins changed')
+    for archive in [args.source_archive,args.target_archive,args.second_target_archive]:
         with zipfile.ZipFile(archive)as contents:
             schemas=(health.native.worker_schema_from_source(contents.read('winbridge/apps/worker/src/store.rs')),
                      health.native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs')))
@@ -42,12 +43,13 @@ def main():
          and terminal['taskId']==meta['taskId'] and terminal['status']=='succeeded'
          and type(terminal['exitCode'])is int and terminal['exitCode']==0
          and terminal['submission']==request['request']['request']
-         and terminal['submission']['idempotencyKey']=='native-original-session-203-'+meta['run'],'Wrong original accepted task/context')
+         and terminal['submission']['idempotencyKey']=='native-original-session-parent5-203-'+meta['run'],'Wrong original accepted task/context')
     files=reader.verified_files(Path(meta['reportDirectory']))
     report=checks.trace.read_json(files,'report.json')
-    need(report['kind']=='original_session_first_native_gate' and report['passed']is True and report['error']is None
+    need(report['kind']=='original_session_parent5_native_gate' and report['passed']is True and report['error']is None
          and report['sourceCommit']==source['sourceCommit'] and report['sourceArchiveSha256']==source['archiveSha256']
-         and report['target']==target and report['originalSession']==meta['originalSessionCandidate']
+         and report['target']==target and report['secondTarget']==second_target and report['originalSession']==meta['originalSessionCandidate']
+         and report['productionAdmissionPassed']is False and report['productionRefusalChecked']is True
          and report['windowsOpened']is False and report['installedRuntimeApplied']is False,'Wrong gate scope/source')
     candidate=meta['originalSessionCandidate']
     candidate_raw=files['original-session-candidate.json']
@@ -62,19 +64,21 @@ def main():
         need(health.native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs'))==26,'Candidate26 source schema differs')
     commands=report['commands']
     need(all(type(c['exitCode'])is int and c['exitCode']==0 for c in commands),'Native prerequisite failed')
-    for name in ['original-session-input-policy','original-session-candidate-preflight','original-session-archive-policy']:
+    for name in ['original-session-input-policy','original-session-candidate-preflight','original-session-archive-policy','original-session-parent5-archive-policy','original-session-retirement-metadata-policy']:
         required=[c for c in commands if c['name']==name]
         need(len(required)==1,'Missing/repeated original-session prerequisite '+name)
         log=files[required[0]['log']].decode('utf-8-sig')
         if name.endswith('input-policy'):
             need('fixture_export_policy' in required[0]['arguments'] and 'keeper_prefix_projection' in required[0]['arguments']
-                 and 'original_session_fixture_input' in required[0]['arguments'] and 'original_session_signal' in required[0]['arguments']
-                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=12,
+                 and all(name in required[0]['arguments'] for name in ('original_session_fixture_input','original_session_signal','original_session_dispatch','retired_owner_probe'))
+                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=17,
                  'Optional environment and strict input policy not executed')
         elif name.endswith('preflight'):
             need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']
                  and 'test result: ok. 1 passed; 0 failed;'in log,'Candidate preflight not executed')
-        else:need('"passed":true'in log and '"checks":7'in log,'Archive policy checks not executed')
+        else:
+            count=14 if name=='original-session-retirement-metadata-policy' else 9 if name=='original-session-parent5-archive-policy' else 7
+            need('"passed":true'in log and ('"checks":'+str(count))in log,'Exact archive policy checks not executed')
     selected=[c for c in commands if c['name']=='shutdown-main-pipeline'];need(len(selected)==1,'Main selector missing/repeated')
     command=selected[0];expected=['test','-p','winbridge-worker','--features','bundled-sqlite,update-validation',
         '--test','update_shutdown','--locked','--offline','--','--exact',checks.TEST,'--ignored','--test-threads=1','--nocapture']
@@ -83,15 +87,15 @@ def main():
     need(len(re.findall(r'^test '+re.escape(checks.TEST)+r' \.\.\.',text,re.M))==1
          and 'test result: ok. 1 passed; 0 failed; 0 ignored;'in text,'Exact native scenario not executed')
     proof=checks.trace.read_json(files,'candidate-health-actor-proof.json')
-    need(proof['kind']=='original_session_first_native_proof' and proof['passed']is True
+    need(proof['kind']=='original_session_parent5_native_proof' and proof['passed']is True
          and proof['target']==target and proof['installedRuntimeApplied']is False and len(proof['cases'])==1,'Wrong proof namespace/coverage')
     case=proof['cases'][0];build=case['originalSession']['report']['build']
-    need(build['sourceCommit']==target['sourceCommit'] and build['sourceManifestSha256']==target['manifestSha256']
-         and build['sourceDirty']is False,'Actual resident worker differs from target B')
+    need(build['sourceCommit']==second_target['sourceCommit'] and build['sourceManifestSha256']==second_target['manifestSha256']
+         and build['sourceDirty']is False,'Actual resident worker differs from final target C')
     result=checks.audit(case,candidate,build)
-    original_worker=case['prefixBeforeMigration']['activationKeeper']['first']['binding']
+    original_worker=case['prefixBeforeMigration']['secondWorkflow']['activationKeeper']['first']['binding']
     need(case['originalSession']['report']['worker']==original_worker['worker']
-         and case['originalSession']['report']['generation']==original_worker['generation'], 'Resident worker detached from actual first activation')
+         and case['originalSession']['report']['generation']==original_worker['generation'], 'Resident worker detached from actual final C activation')
     cold=case['afterOwnedExit'];opening=case['originalSession']['report']['v2']['openingClosing']['report']['subject']['opening']
     need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==7 and cold['currentOwnerId']==opening['current']['ownerId']
          and cold['rootRecordsUnchanged']is True and cold['workerRowsUnchanged']is True
@@ -103,10 +107,13 @@ def main():
          and cold['legacyRootRecordsSha256']==checks.digest('',old_roots)
          and cold['workerRows']==old_worker,'Previous root/task/output history changed')
     retirement=checks.trace.read_json(files,'runtime-retirement.json')
-    need(retirement['scenario']=='native-main-original-session' and retirement['nativeExitConfirmed']is True
+    need(retirement['scenario']=='native-original-session-parent5' and retirement['nativeExitConfirmed']is True
          and retirement['executionBodyCompleted']is True and retirement['newActivationPermit']is False
          and retirement['reservationId']==report['activationReservation']['reservationId']
-         and retirement['markerSha256']==report['activationMarkerSha256'] and len(retirement['jobNames'])==2,'Actual retirement scope differs')
+         and retirement['markerSha256']==report['activationMarkerSha256'] and len(retirement['jobNames'])==4,'Actual retirement scope differs')
+    saved_jobs=checks.trace.read_json(files,'None-original-activation-jobs.json')
+    need(saved_jobs==retirement['activationJobs'] and files['None-original-activation-jobs.ready']==hashlib.sha256(files['None-original-activation-jobs.json']).hexdigest().encode(),
+         'Saved pre-SQL26 activation Job evidence changed or was incomplete')
     archive=report['runtimeArchive'];plan=checks.trace.read_json(files,'runtime-archive-plan.json')
     completion=checks.trace.read_json(files,'runtime-archive-complete.json')
     control=checks.trace.read_json(files,'runtime-archive-slot-control.json')
@@ -117,9 +124,20 @@ def main():
          and control['schemaVersion']==1 and control['planSha256']==archive['planSha256']
          and control['archiveDirectory']==archive['directory']
          and 'update-bridge'in[e['name']for e in plan['entries']],'Original lease archive incomplete')
+    parent5=load('genuine_parent5','update-original-parent5-prefix-proof.py')
+    graph=parent5.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,report['activationMarkerSha256'])
+    parent5.two.verify_two_generation_boundaries(commands,files)
+    result['parent5Prefix']=graph
+    # Bind the separately exported immutable phase/ready files to the native result.
+    phases=[checks.trace.parse_json(raw) for name,raw in files.items() if name.startswith('original-session-original-trigger.phase-') and name.endswith('.json')]
+    for phase in case['originalSession']['phaseFiles']:
+        need(phase in phases,'A native phase was not exported unchanged')
+    saved=checks.trace.read_json(files,'original-session-original-trigger.result.json')
+    marker=checks.trace.read_json(files,'original-session-original-trigger.result.ready.json')
+    need(saved==case['originalSession']['report'] and marker['sha256']==hashlib.sha256(files['original-session-original-trigger.result.json']).hexdigest(),'Original result/ready bytes changed')
     # Independent existing WS activity reader binds actual normal connections.
     activity=(local/'controller-activity.jsonl').read_bytes()
-    receipt=case['prefixBeforeMigration']['activationController']['record']['state']['receipt']
+    receipt=case['prefixBeforeMigration']['secondWorkflow']['activationController']['record']['state']['receipt']
     prefix.verify_activity(activity,json.loads((local/'controller-activity-sources.json').read_text()),
         json.loads((local/'controller-final-status.json').read_text()),json.loads((local/'controller-exit.json').read_text()),meta,receipt)
     need(before['generation']==after['generation'] and before['build']==after['build']

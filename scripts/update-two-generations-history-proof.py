@@ -34,6 +34,13 @@ def history(rows):
 
 
 def verify(first, second, baseline, target, files, *, producer=None, require_parent_prefix=False):
+    return _verify(first,second,baseline,target,files,producer=producer,require_parent_prefix=require_parent_prefix,preserved_final=False)
+
+def verify_parent5(first,second,baseline,target,files,*,producer):
+    need(second['activationKeeper']['selection']['selected']['ownerEpoch']==5,'Parent5 history requires actual selected keeper5')
+    return _verify(first,second,baseline,target,files,producer=producer,require_parent_prefix=True,preserved_final=True)
+
+def _verify(first,second,baseline,target,files,*,producer,require_parent_prefix,preserved_final):
     for case in (first, second):
         f.service.strict(case); f.controller.typed(case)
     for pin in (baseline, target):
@@ -83,7 +90,10 @@ def verify(first, second, baseline, target, files, *, producer=None, require_par
          and f.integer(sup['ownerEpoch'], intent['parentEpoch']+1)
          and sup['ownerId'] == second['activationLifetime']['record']['command']['binding']['updaterOwnerId']
          and f.integer(second['activationFinalization']['updaterBefore'][0]['ownerEpoch'], sup['ownerEpoch'])
-         and f.integer(new_keeper['newOwner']['ownerEpoch'], sup['ownerEpoch']+1), 'Updater owner epochs rebound or skipped')
+         and ((preserved_final and new_keeper['newOwner']is None and new_keeper['actualNewOwnerAcquired']is False
+                and new_keeper['ownerProbe']['before']==new_keeper['ownerProbe']['after']==new_keeper['before'])
+              or (not preserved_final and f.integer(new_keeper['newOwner']['ownerEpoch'], sup['ownerEpoch']+1))),
+         'Updater owner epochs rebound or skipped')
     for key in ('installationId', 'scopeSha256'):
         need(old_keeper['before'][key] == new_keeper['before'][key] == intent['update']['request']['expected'][key], 'Two cycles changed installation/scope')
     # The same original B changes role to K1. K0 is already gone before W2 is

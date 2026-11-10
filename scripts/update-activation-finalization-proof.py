@@ -82,6 +82,14 @@ def windows_path(value):
 
 
 def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, generation=Generation.FIRST):
+    return _verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,require_cold=True)
+
+def verify_parent5_live_prefix(proof,source,target,reservation,*,generation):
+    # Explicit new namespace; no saved report may turn cold checks off.
+    need(proof['kind']=='original_session_parent5_native_proof','Live prefix is only a component of the parent5 scenario')
+    return _verify(proof,source,target,reservation,updater_schema=25,kind='original_session_parent5_native_proof',generation=generation,require_cold=False)
+
+def _verify(proof, source, target, reservation, *, updater_schema, kind, generation, require_cold):
     service.strict(proof)
     controller.typed(proof)
     need(proof['schemaVersion'] == 1 and proof['kind'] == kind and proof['platform'] == 'windows' and proof['passed'] is True, 'Not a completed Main30 proof')
@@ -92,7 +100,7 @@ def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, 
          and proof['build']['sourceCommit'] == source['sourceCommit']
          and proof['build']['sourceManifestSha256'] == source['manifestSha256']
          and source['sourceCommit'] != target['sourceCommit'], 'Producer/target pin differs')
-    p, cold = case['activationFinalization'], case['afterOwnedExit']
+    p = case['activationFinalization']
     base = case['activationLifetime']['record']
     original, entry = base['command'], base['state']['receipt']
     writer = case['activationWriter']; local = writer['record']; context = local['intent']['context']
@@ -218,12 +226,14 @@ def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, 
          and p['taskEffect'].splitlines() == ['ACTIVE'] and integer(p['taskEffectLines'],1), 'Fenced task failed or duplicate repeated external effect')
     if generation is Generation.SECOND:
         need(task['submission']['idempotencyKey'] == generations.effect_key(effect_scope,'main30-active-once'), 'Active task escaped second-generation request scope')
-    cold_view = cold['view']; cf = cold_view['activationFinalization']
-    need(case['ownedJobEmpty'] is True and cold['originalWorkerExited'] is True and cold['record'] == saved
-         and cold['coldObservationOnly'] is True and integer(cold['automaticColdLaunchCount'],0)
-         and cold_view['schemaVersion'] == 21 and cold_view['update'] == new_root and cold_view['driverActive'] is False and cold_view['driverError'] is None
-         and cf['phase'] == 'no_original_custody' and cf['durablePhase'] == 'confirmed' and cf['commandId'] == command['commandId']
-         and all(cf[k] is None for k in ('residentProcess','processAlive','originalCustodyHeld','verificationPinsRetired','deliveryAttempted','interruptedReplyPrefix','observation')), 'Cold data recreated live custody/observation')
+    if require_cold:
+        cold=case['afterOwnedExit']
+        cold_view = cold['view']; cf = cold_view['activationFinalization']
+        need(case['ownedJobEmpty'] is True and cold['originalWorkerExited'] is True and cold['record'] == saved
+             and cold['coldObservationOnly'] is True and integer(cold['automaticColdLaunchCount'],0)
+             and cold_view['schemaVersion'] == 21 and cold_view['update'] == new_root and cold_view['driverActive'] is False and cold_view['driverError'] is None
+             and cf['phase'] == 'no_original_custody' and cf['durablePhase'] == 'confirmed' and cf['commandId'] == command['commandId']
+             and all(cf[k] is None for k in ('residentProcess','processAlive','originalCustodyHeld','verificationPinsRetired','deliveryAttempted','interruptedReplyPrefix','observation')), 'Cold data recreated live custody/observation')
     need(p['physicalV8Proved'] is True and p['authenticatedActiveProved'] is True and p['permanentKeeperProved'] is False, 'Finalization evidence overstates keeper completion')
     return command['commandId']
 

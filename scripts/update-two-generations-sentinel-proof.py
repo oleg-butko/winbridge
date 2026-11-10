@@ -48,6 +48,12 @@ def read_text(files, name):
 
 
 def verify(first, second, reservation, marker_sha256, retirement, files):
+    return _verify(first,second,reservation,marker_sha256,retirement,files,scenario='native-main-two-generations')
+
+def verify_parent5(first,second,reservation,marker_sha256,retirement,files):
+    return _verify(first,second,reservation,marker_sha256,retirement,files,scenario='native-original-session-parent5')
+
+def _verify(first,second,reservation,marker_sha256,retirement,files,*,scenario):
     f.service.strict(second); f.controller.typed(second)
     previous = first['activationKeeper']['first']['binding']
     following = second['activationKeeper']['first']['binding']
@@ -136,7 +142,7 @@ def verify(first, second, reservation, marker_sha256, retirement, files):
          and f"heartbeat pid={process['processId']}" in stdout and files['None-sentinel-stderr.log'] == b'', 'Sentinel output/readers not complete')
     f.service.strict(retirement); f.controller.typed(retirement)
     need(f.integer(retirement['schemaVersion'], 1) and retirement['kind'] == 'winbridge_activation_runtime_retirement'
-         and retirement['scenario'] == 'native-main-two-generations' and retirement['newActivationPermit'] is False
+         and retirement['scenario'] == scenario and retirement['newActivationPermit'] is False
          and all(retirement[key] is True for key in ('nativeExitConfirmed', 'executionBodyCompleted', 'archivalOnly'))
          and retirement['reservationId'] == reservation['reservationId'] and retirement['sourceCommit'] == reservation['sourceCommit']
          and retirement['markerSha256'] == marker_sha256 and re.fullmatch(r'[0-9a-f]{64}', marker_sha256) is not None

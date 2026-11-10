@@ -129,3 +129,36 @@ Cargo одновременно. Следить за свободным мест�
 admission/abort before Source owner7 close → SAME V2 claim7→8/no admission.
 Затем NoOwnerWrite/initial cleanup, committed V2 abort/Handoff/current-owner
 succession/providers и полный mixed U2–U4. Этот подготовительный этап их не закрывает.
+
+
+## Реализация prefix (следующий source checkpoint, 2026-11-10/.203)
+
+Подключён отдельный `native-original-session-parent5` сценарий с тремя чистыми
+SDK25 архивами A/B/C и отдельным helper26 D. Он выполняет настоящий второй
+workflow, оставляет выбранного C keeper5 текущим SQL owner, проверяя доступность
+OS-lock без acquire_owner6. UUID/epoch/root state до и после probe сравниваются.
+Legacy Main33 продолжает делать свой диагностический claim6 и его reader не
+принимает новый prefix. Original trigger имеет отдельный путь; выбор driver
+привязан к actual process stamp/generation, а не к наличию inherited ENV.
+
+Перед SQL26 синхронно сохраняются оба activation Job identity с SHA ready marker.
+После миграции SDK25 parent использует их только для фактического OS-empty query,
+не открывает future SQL и не восстанавливает custody из metadata. Новый архивный
+профиль требует четыре реальных Jobs; default legacy archive остаётся строгим.
+Отдельный reader проверяет исходные A/B/C pins, оба workflow/queue/history/
+sentinel/production-refusal и сохранённый owner5. Никакие cold custody/SQL claims
+не синтезируются. Сохранены 13 negative audits original-session и добавлены 25
+мутаций полного prefix; scoped readers не ослабляют прежние default contracts.
+
+Проверки: Linux updater-dev555; portable dispatch2/lock-probe4; новые Python
+prefix3 (+25 mutations), CLI3, original reader3 (+13 mutations); прежние readers
+прошли. MSVC Clippy worker/lib/update_shutdown/dispatch/probe с -D warnings
+прошёл. PowerShell parser5 и portable metadata policy14 прошли. Полный новый
+Windows parent5 сценарий и 9-case actual Job archive policy ЕЩЁ НЕ ЗАПУЩЕНЫ.
+
+Следующее: зафиксировать A, добавить осмысленные regression checkpoints B/C,
+экспортировать три разных чистых source+UI archives; проверить idle/slot/disk,
+запустить full original runner с --second-target-archive и неизменным helper26 D.
+До результата не заявлять native success. На ошибке сохранить ту же попытку и
+четыре actual Job retirement; неизвестный исход не повторять. Установленный
+worker source48/gen47 и controller.203 остаются работающими; desktop не нужен.

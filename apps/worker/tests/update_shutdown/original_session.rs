@@ -63,15 +63,54 @@ fn barrier(path: &Path, extension: &str, sha: &str) {
         .unwrap();
 }
 
+// Data-only retirement evidence, durably closed BEFORE the first SQL26 attempt.
+// It can scope OS-empty queries later; it never recreates an owner or custody.
+pub(super) fn save_activation_jobs(root: &FixtureLayout, jobs: &[serde_json::Value]) {
+    use std::io::Write;
+    let path = root.join("original-activation-jobs.json");
+    let bytes = serde_json::to_vec_pretty(jobs).unwrap();
+    assert!(bytes.len() <= 65536);
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&path)
+        .unwrap();
+    file.write_all(&bytes)
+        .and_then(|()| file.sync_all())
+        .unwrap();
+    drop(file);
+    let mut marker = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(path.with_extension("ready"))
+        .unwrap();
+    marker
+        .write_all(winbridge_update::sha256(&bytes).as_bytes())
+        .and_then(|()| marker.sync_all())
+        .unwrap();
+}
+
 pub(super) fn execute(
     input: &GateInput,
     root: &FixtureLayout,
     keeper: &serde_json::Value,
     guardian: &str,
+    baseline: &UpdateSourcePin,
 ) -> serde_json::Value {
     let candidate = input.original_session.as_ref().unwrap();
     let binding: KeeperBinding =
         prefix_projection::binding(keeper).expect("Actual first KeeperStatus binding");
+    let selected: winbridge_update::journal::KeeperSelection =
+        serde_json::from_value(keeper["selection"].clone()).unwrap();
+    assert_eq!(
+        selected.selected.owner_epoch,
+        Some(5),
+        "Original session requires genuine second-generation keeper5"
+    );
+    assert_eq!(
+        keeper["actualNewOwnerAcquired"], false,
+        "Final parent must not be advanced by the diagnostic owner probe"
+    );
     let keeper_pin = PinnedProcess::live(&binding.coordinator).unwrap();
     keeper_pin.require_job_membership(guardian).unwrap();
     let project = root.join("bootstrap-fixture");
@@ -94,6 +133,11 @@ pub(super) fn execute(
     let (info, record) =
         UpdateJournal::read_snapshot(&directory, Some(&binding.update_id)).unwrap();
     let previous = record.unwrap();
+    assert_eq!(info.schema_version, 25);
+    assert_eq!(
+        info.owner_epoch, 5,
+        "Current SDK25 owner must remain the original selected keeper5"
+    );
     let manifest: InstalledSetManifest =
         serde_json::from_slice(&fs::read(root.runtime().join(MANIFEST_NAME)).unwrap()).unwrap();
     let loaded = manifest
@@ -112,7 +156,7 @@ pub(super) fn execute(
             worker_config_sha256: winbridge_update::sha256(
                 &fs::read(root.runtime().join("winbridge-worker.local.json")).unwrap(),
             ),
-            baseline_manifest_sha256: input.target.manifest_sha256.clone(),
+            baseline_manifest_sha256: baseline.manifest_sha256.clone(),
         },
     };
     let mut reentry = request.clone();
@@ -122,7 +166,7 @@ pub(super) fn execute(
         "Real admission conflict requires a changed payload"
     );
     assert_ne!(reentry.idempotency_key, request.idempotency_key);
-    let path = project.join("trigger.json");
+    let path = project.join("original-trigger.json");
     write(
         &path,
         &json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",

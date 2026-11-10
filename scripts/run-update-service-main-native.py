@@ -56,12 +56,12 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     ready_loss = ready_loss or resident
     lifetime = lifetime or ready_loss
     controller_gate=controller or lifetime
-    mode='OriginalSession' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
-    namespace='original-session-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
+    mode='OriginalSessionParent5' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
+    namespace='original-session-parent5-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
     parser = argparse.ArgumentParser(description=f'Run one pinned {mode} fixture through the installed worker; never install.')
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
-    if two_generations:
+    if two_generations or original_session:
         parser.add_argument('--second-target-archive', required=True, type=Path)
     if original_session:
         parser.add_argument('--candidate-input',required=True,type=Path)
@@ -85,7 +85,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         args.profile, args.worker17_reference, args.worker17_reference_sha256)
     source, target = map(health.archive_pin, (args.source_archive, args.target_archive))
     archive_paths = [args.source_archive,args.target_archive]
-    if two_generations:
+    if two_generations or original_session:
         second_target = health.archive_pin(args.second_target_archive)
         archive_paths.append(args.second_target_archive)
         checks.need(all(len({pin[key] for pin in (source,target,second_target)}) == 3
@@ -133,9 +133,9 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     instance = namespace+'-' + uuid.uuid4().hex[:12]
     url = 'ws://' + host + ':1144'
     # Keep Unix socket paths short; never change a persistent controller config.
-    state = Path(tempfile.mkdtemp(prefix='wb33-' if two_generations else 'wb32-' if bootstrap else 'wb31-' if keeper else 'wb30-' if finalization else 'wb29-' if resident else 'wb28-' if ready_loss else ('wb27-' if lifetime else ('wb26-' if controller_gate else 'wb25-'))))
+    state = Path(tempfile.mkdtemp(prefix='wbp5-' if original_session else 'wb33-' if two_generations else 'wb32-' if bootstrap else 'wb31-' if keeper else 'wb30-' if finalization else 'wb29-' if resident else 'wb28-' if ready_loss else ('wb27-' if lifetime else ('wb26-' if controller_gate else 'wb25-'))))
     test_config = state / 'controller.json'
-    write_new(test_config, {'schemaVersion': 1, 'instanceId': instance, 'nodeId': ('main33-debian-'+host.rsplit('.',1)[-1] if two_generations else 'main32-debian-'+host.rsplit('.',1)[-1] if bootstrap else 'main31-debian-'+host.rsplit('.',1)[-1] if keeper else 'main30-debian-'+host.rsplit('.',1)[-1] if finalization else 'main29-debian-'+host.rsplit('.',1)[-1] if resident else 'main28-debian-'+host.rsplit('.',1)[-1] if ready_loss else ('main27-debian-'+host.rsplit('.',1)[-1] if lifetime else ('main26-debian-'+host.rsplit('.',1)[-1] if controller_gate else 'main25-debian-204'))),
+    write_new(test_config, {'schemaVersion': 1, 'instanceId': instance, 'nodeId': ('original-parent5-debian-'+host.rsplit('.',1)[-1] if original_session else 'main33-debian-'+host.rsplit('.',1)[-1] if two_generations else 'main32-debian-'+host.rsplit('.',1)[-1] if bootstrap else 'main31-debian-'+host.rsplit('.',1)[-1] if keeper else 'main30-debian-'+host.rsplit('.',1)[-1] if finalization else 'main29-debian-'+host.rsplit('.',1)[-1] if resident else 'main28-debian-'+host.rsplit('.',1)[-1] if ready_loss else ('main27-debian-'+host.rsplit('.',1)[-1] if lifetime else ('main26-debian-'+host.rsplit('.',1)[-1] if controller_gate else 'main25-debian-204'))),
               'stateDirectory': str(state), 'controller': {'listenAddress': host + ':1144', 'workerNodeId': 'shutdown-main-test'}, 'projects': []})
     test_endpoint = state / ('controller-' + instance + '.sock')
     log = (local / 'controller.log').open('x')
@@ -159,7 +159,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
         gate_switch='OriginalSessionGate' if original_session else 'TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
-        second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if two_generations else ''
+        second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if (two_generations or original_session) else ''
         if original_session:
             candidate_path=shared/'original-session-candidate.json'
             write_new(candidate_path,candidate)
@@ -185,7 +185,7 @@ try{{
 exit $LASTEXITCODE
 '''
         submission = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()), 'projectId': 'snapshot-fixture',
-                      'idempotencyKey': 'native-'+namespace+'-' + run, 'timeoutMs': 7200000 if two_generations else 3600000,
+                      'idempotencyKey': 'native-'+namespace+'-' + run, 'timeoutMs': 7200000 if (two_generations or original_session) else 3600000,
                       'command': {'kind': 'direct', 'executable': 'pwsh.exe', 'arguments': ['-NoProfile', '-NonInteractive', '-EncodedCommand', base64.b64encode(script.encode('utf-16le')).decode()], 'workingDirectory': '.'}}
         request = {'requestContractVersion': 2, 'context': context, 'request': {'method': 'submit', 'request': submission}}
         write_new(local / 'request.json', request)
@@ -204,7 +204,7 @@ exit $LASTEXITCODE
                 'sourceArchive': str(args.source_archive.resolve()), 'targetArchive': str(args.target_archive.resolve()),
                 'requestSha256': hashlib.sha256((local / 'request.json').read_bytes()).hexdigest(), 'controllerPid': controller.pid,
                 'testRuntimeDirectory': str(runtime), 'workingDirectory': str(work), 'cacheDirectory': str(cache)}
-        if two_generations:
+        if two_generations or original_session:
             meta.update(secondTarget=second_target,secondTargetArchive=str(args.second_target_archive.resolve()))
         if original_session:
             meta.update(originalSessionCandidate=candidate,candidateInputSha256=candidate_sha)
@@ -255,7 +255,7 @@ exit $LASTEXITCODE
         verifier='verify-update-original-session-native.py' if original_session else 'verify-update-two-generations-main-native.py' if two_generations else 'verify-update-bootstrap-main-native.py' if bootstrap else 'verify-update-keeper-main-native.py' if keeper else 'verify-update-finalization-main-native.py' if finalization else 'verify-update-resident-main-native.py' if resident else 'verify-update-lifetime-ready-loss-main-native.py' if ready_loss else ('verify-update-lifetime-main-native.py' if lifetime else ('verify-update-controller-main-native.py' if controller_gate else 'verify-update-service-main-native.py'))
         verify_args = [sys.executable, str(ROOT/'scripts'/verifier), '--profile', args.profile,
                     '--run-info', str(local/'run-info.json'), '--source-archive', str(args.source_archive), '--target-archive', str(args.target_archive)]
-        if two_generations:
+        if two_generations or original_session:
             verify_args += ['--second-target-archive',str(args.second_target_archive)]
         result = subprocess.run(verify_args, capture_output=True, text=True)
         (local / 'independent-audit.stdout').write_text(result.stdout)

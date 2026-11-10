@@ -192,7 +192,10 @@ fn original_session_probe(
 impl BootstrapValidation {
     pub(super) async fn poll(&mut self, worker: &Arc<Worker>) {
         self.original_session.poll(worker).await;
-        if self.report_written || worker.activation_read_only() {
+        if self.original_session.owns_worker()
+            || self.report_written
+            || worker.activation_read_only()
+        {
             return;
         }
         if !self.consumed {

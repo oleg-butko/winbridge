@@ -478,6 +478,10 @@ pub(super) fn execute(
     let connection = activation_writer::controller::execute(root, sup, &writer);
     let lifetime = activation_writer::lifetime::execute(root, sup, true);
     let resident = activation_writer::resident::execute(root, sup, &lifetime);
+    let loaded_worker_config = input
+        .original_session
+        .as_ref()
+        .map(|_| fs::read(root.runtime().join("winbridge-worker.local.json")).unwrap());
     let finalization = activation_writer::finalization::execute(
         root,
         sup,
@@ -485,8 +489,19 @@ pub(super) fn execute(
         &root.runtime().join("winbridge-worker.local.json"),
         Some("bootstrap-fixture"),
     );
-    let selected =
-        activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"));
+    let selected = if input.original_session.is_some() {
+        activation_writer::keeper::execute_preserving_original(
+            root,
+            sup,
+            &finalization,
+            Some("bootstrap-fixture"),
+        )
+    } else {
+        activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"))
+    };
+    if let Some(bytes) = loaded_worker_config {
+        fs::write(root.runtime().join("winbridge-worker.local.json"), bytes).unwrap();
+    }
     let second_activation = UpdateJournal::inspect_activation(&directory, &sup.spec.update_id)
         .unwrap()
         .unwrap();

@@ -11,7 +11,7 @@ from pathlib import Path
 spec=importlib.util.spec_from_file_location('original_session_trace',Path(__file__).with_name('update-native-trace-proof.py'))
 trace=importlib.util.module_from_spec(spec);spec.loader.exec_module(trace)
 need=trace.need
-TEST='actual_original_session_aborts_before_sql_then_closes_migrated_reentry'
+TEST='actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentry'
 
 
 def profile_schemas(profile):

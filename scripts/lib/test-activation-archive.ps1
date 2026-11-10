@@ -85,6 +85,8 @@ function Assert-TestArchiveRetirement($Reservation,$Proof){
   if($Proof.scenario -ceq 'native-main-original-session' -and
    ($Proof.executionBodyCompleted -isnot [bool] -or ($Proof.executionBodyCompleted -and $jobs.Count -ne 2))){throw 'Original-session body requires its original guardian/activation Jobs'}
 
+ }elseif($Proof.scenario -ceq 'native-original-session-parent5'){
+  $jobs=@(Assert-TwoGenerationRetirementProfile -Proof $Proof -ExpectedScenario 'native-original-session-parent5')
  }elseif($Proof.scenario -ceq 'native-main-two-generations'){
   $jobs=@(Assert-TwoGenerationRetirementProfile $Proof)
  }else{throw 'Unknown retirement scenario; no archive'}
@@ -129,7 +131,7 @@ function Archive-TestWorkerActivationRuntime {
    $files=@('winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
     'winbridge-worker.local.json','winbridge-update.local.json','winbridge-desktop.local.json','winbridge-installed-set.json','winbridge-activation-runtime.json')
    $dirs=@('update','update-state')
-   if($proof.scenario -ceq 'native-main-original-session'){$dirs+=@('update-bridge')}
+   if($proof.scenario -cin @('native-main-original-session','native-original-session-parent5')){$dirs+=@('update-bridge')}
    $skip=@('winbridge-test-runtime.json','.winbridge-test-runtime.lock')
    $items=[Collections.Generic.List[object]]::new()
    foreach($entry in @(Get-ChildItem -Force -LiteralPath $root|Sort-Object Name)){

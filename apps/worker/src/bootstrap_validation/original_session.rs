@@ -11,6 +11,8 @@ const ENV: &str = "WINBRIDGE_ORIGINAL_SESSION_VALIDATE";
 #[path = "original_session/input.rs"]
 mod input;
 use input::Input;
+#[path = "original_session/dispatch.rs"]
+mod dispatch;
 
 #[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -60,6 +62,9 @@ pub(super) struct Driver {
     published_phase_count: Option<usize>,
 }
 impl Driver {
+    pub(super) fn owns_worker(&self) -> bool {
+        self.path.is_some()
+    }
     pub(super) async fn poll(&mut self, worker: &Arc<Worker>) {
         if self.report_written || worker.activation_read_only() {
             return;
@@ -79,10 +84,12 @@ impl Driver {
                 self.step = Step::Blocked;
             }
         }
-        if matches!(self.step, Step::Waiting | Step::Blocked) {
+        if self.step == Step::Waiting {
             return;
         }
-        if self.step != Step::Complete {
+        // A recognized target keeps its SAME owners on Blocked, but publishes
+        // one bounded phase so the parent can terminate its owned test promptly.
+        if !matches!(self.step, Step::Complete | Step::Blocked) {
             let before = self.step;
             let started = Instant::now();
             let mut outcome = "responded";
@@ -158,9 +165,6 @@ impl Driver {
         {
             return Err("Original-session fixture requires clean SDK25 validation worker".into());
         }
-        if std::env::var_os(super::ENV).is_some() {
-            return Err("Original-session and legacy bootstrap selectors are disjoint".into());
-        }
         project_path(worker, &path)?;
         project_path(worker, &path.with_extension("ready"))?;
         let bytes = winbridge_workspace_sync::read_bounded(&path, 65536)?;
@@ -177,6 +181,32 @@ impl Driver {
             return Ok(());
         }
         input.validate()?;
+        // Inherited legacy metadata may target an already retired worker B.
+        // Never allow both selectors for this actual worker/generation C.
+        self.path = Some(path.clone());
+        self.input_sha256 = Some(sha.clone());
+        if let Some(legacy) = std::env::var_os(super::ENV)
+            .filter(|p| !p.is_empty())
+            .map(PathBuf::from)
+        {
+            if legacy
+                .with_extension("ready")
+                .try_exists()
+                .map_err(|e| e.to_string())?
+            {
+                project_path(worker, &legacy)?;
+                project_path(worker, &legacy.with_extension("ready"))?;
+                let bytes = winbridge_workspace_sync::read_bounded(&legacy, 65536)?;
+                if winbridge_workspace_sync::read_bounded(&legacy.with_extension("ready"), 128)?
+                    != winbridge_update::sha256(&bytes).as_bytes()
+                {
+                    return Err("Legacy fixture target SHA changed".into());
+                }
+                if dispatch::conflicts(&actual, &worker.generation, &bytes)? {
+                    return Err("Both fixture selectors target this SAME worker/generation".into());
+                }
+            }
+        }
         let project = worker
             .config
             .projects
