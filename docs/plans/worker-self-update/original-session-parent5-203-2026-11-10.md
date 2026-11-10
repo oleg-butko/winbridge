@@ -8,6 +8,29 @@ SAME original session V2 → migration25→26/claim5→7/no-admission/direct clo
 Замена ожидания5 на2, ручная запись epoch и возврат закрытой SQLite-копии в live
 runtime не являются решением. Public install и полный U2–U4 остаются выключены.
 
+## Текущий запуск, 2026-11-10/.203
+
+Ветка доведена до46c88bc: A2472c51 → B20d6561 → C46c88bc, три разных clean
+source+UI archives в shared `WinBridge/sources/original-session-parent5-203`.
+Helper26 D остаётся f81/56828782… из retained updater-dev, не пересобирается
+SDK25 toolchain. Source checkpoint commits содержат scope/checks/next step.
+
+Full task `b7a70c67-1ddc-401c-a1da-993fc2163566`, run
+`20261110-101940-9faa57c2` **запущен; результата ещё нет**. Не запускать повтор.
+Aux controller PID40252/port1144; primary13783/1143 остаётся работающим.
+Run-info SDK25: `.winbridge/update-preparation/original-session-parent5-203-20261110-101940-9faa57c2/run-info.json`.
+Локальный лог main: `.winbridge/review-2026-11-09/parent5-full-native.log`.
+Shared report: `WinBridge/workflow-validation/20261110-101940-9faa57c2`.
+
+Последний readonly preflight taska52d5381 подтвердил свободный runtime-test-204,
+единственный установленный worker15084/source48/gen47 и34823340032bytes свободно.
+Окон нет, desktop не нужен. Новый scenario впервые проверяет 9-case actual Job
+archive policy до reservation, затем настоящий C keeper5 и SAME V1/V2 chain.
+После terminal обязательны independent audit/двойное чтение report/сохранность
+installed worker/four actual empty Jobs/архив под исходной lease. Пока этот
+результат не получен, native chain/public installation не считаются готовыми.
+
+
 ## Что доказал последний запуск
 
 Task `72733347-86f3-4001-a397-bdd3095ba84e`, run `20261110-081501-5d3c995b`,
@@ -50,7 +73,7 @@ owner/schema поля архивированного bootstrap, проверив
 а на его финальном keeper проверить доступность OS-lock **без нового SQL claim6**.
 Первое поколение/диагностический claim3 сохраняются: они часть прежнего пути.
 
-## Подготовленный код и его границы
+## История: OS-lock probe до подключения
 
 В `apps/worker/tests/update_shutdown/activation_keeper.rs` обычный `execute`
 по-прежнему выбирает DiagnosticClaim. Новый `execute_preserving_original`
@@ -64,11 +87,11 @@ owner/schema поля архивированного bootstrap, проверив
 перехватывает существующего владельца, отвергает symlink/replacement, не пишет
 байты. Portable4 прошли; Windows-target Clippy для update_shutdown/retired_owner_probe
 с `-D warnings` прошёл9s (два Unix-only cases там не исполнялись).
-Новый keeper mode **ещё не подключён и не выполнен в native scenario**.
-Временный allow(dead_code) у wrapper отражает эту границу; снять при подключении.
+На checkpoint0bdb990 keeper mode ещё не был подключён. В2472c51 подключён,
+allow(dead_code) снят; фактический результат нового прогона ожидается.
 Ревью не меняло обычный диагностический claim/guards старых selector.
 
-## Реализовать следующим
+## Порядок реализации (теперь подключён; native ещё проверяется)
 
 1. Отдельный exact parent5 selector/input contract, три clean SDK25 snapshots
    A/B/C с built UI, плюс отдельный helper26 D. Переиспользовать настоящий
@@ -129,3 +152,48 @@ Cargo одновременно. Следить за свободным мест�
 admission/abort before Source owner7 close → SAME V2 claim7→8/no admission.
 Затем NoOwnerWrite/initial cleanup, committed V2 abort/Handoff/current-owner
 succession/providers и полный mixed U2–U4. Этот подготовительный этап их не закрывает.
+
+
+## Реализация prefix (следующий source checkpoint, 2026-11-10/.203)
+
+Подключён отдельный `native-original-session-parent5` сценарий с тремя чистыми
+SDK25 архивами A/B/C и отдельным helper26 D. Он выполняет настоящий второй
+workflow, оставляет выбранного C keeper5 текущим SQL owner, проверяя доступность
+OS-lock без acquire_owner6. UUID/epoch/root state до и после probe сравниваются.
+Legacy Main33 продолжает делать свой диагностический claim6 и его reader не
+принимает новый prefix. Original trigger имеет отдельный путь; выбор driver
+привязан к actual process stamp/generation, а не к наличию inherited ENV.
+
+Перед SQL26 синхронно сохраняются оба activation Job identity с SHA ready marker.
+После миграции SDK25 parent использует их только для фактического OS-empty query,
+не открывает future SQL и не восстанавливает custody из metadata. Новый архивный
+профиль требует четыре реальных Jobs; default legacy archive остаётся строгим.
+Отдельный reader проверяет исходные A/B/C pins, оба workflow/queue/history/
+sentinel/production-refusal и сохранённый owner5. Никакие cold custody/SQL claims
+не синтезируются. Сохранены 13 negative audits original-session и добавлены 25
+мутаций полного prefix; scoped readers не ослабляют прежние default contracts.
+
+Проверки: Linux updater-dev555; portable dispatch2/lock-probe4; новые Python
+prefix3 (+25 mutations), CLI3, original reader3 (+13 mutations); прежние readers
+прошли. MSVC Clippy worker/lib/update_shutdown/dispatch/probe с -D warnings
+прошёл. PowerShell parser5 и portable metadata policy14 прошли. Полный новый
+Windows parent5 сценарий и 9-case actual Job archive policy ЕЩЁ НЕ ЗАПУЩЕНЫ.
+
+Следующее: зафиксировать A, добавить осмысленные regression checkpoints B/C,
+экспортировать три разных чистых source+UI archives; проверить idle/slot/disk,
+запустить full original runner с --second-target-archive и неизменным helper26 D.
+До результата не заявлять native success. На ошибке сохранить ту же попытку и
+четыре actual Job retirement; неизвестный исход не повторять. Установленный
+worker source48/gen47 и controller.203 остаются работающими; desktop не нужен.
+
+
+Source A: 2472c51, archive winbridge-20261110T101749Z-2472c51-0f31aecb.zip.
+Следующий B checkpoint добавляет regression для повторного PID с другим birth/
+host/session и неоднозначного duplicate JSON selector. Portable dispatch3 passed;
+это новый реальный source pin, без изменения SQL/epoch или legacy contracts.
+
+
+Source B: 20d6561, archive winbridge-20261110T101837Z-20d6561-1fd04db3.zip.
+C checkpoint добавляет regression для отсутствующих/не-bool attempt flags:
+диагностический JSON не должен разрешать abort barrier через coercion. Три
+portable signal tests прошли. Дальше запуск A/B/C, не новый SQL/state contract.

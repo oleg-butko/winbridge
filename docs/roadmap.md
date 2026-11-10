@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: genuine parent5 source wired, full Windows gate running.**
+Branch feat/original-session-parent5-203 through46c88bc; A2472/B20d/C46c, retained
+helper26 f81. Real second generation preserves selected owner5 without claim6;
+explicit selector/four-Job archive/live-prefix audit25, legacy defaults unchanged.
+Linux555/MSVC Clippy/portable policies passed. Taskb7a70c67/run20261110-101940-9faa57c2
+is active; do not duplicate it or claim native success. Worker48/gen47 and primary
+controller13783 remain; desktop unnecessary. SDK25 foundation MUST NOT merge into main26.
+[Current run, checks and continuation](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-10/.203: genuine parent5 prefix preparation.**
 Actual V1 no-SQL confirmation reached; failed closing-observation FSM fixed130dd67.
 Task72733347 safely retired, no native full-chain success. A/B prefix gives keeper2;
