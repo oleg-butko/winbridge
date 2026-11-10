@@ -70,8 +70,8 @@ def main():
         log=files[required[0]['log']].decode('utf-8-sig')
         if name.endswith('input-policy'):
             need('fixture_export_policy' in required[0]['arguments'] and 'keeper_prefix_projection' in required[0]['arguments']
-                 and all(name in required[0]['arguments'] for name in ('original_session_fixture_input','original_session_signal','original_session_dispatch','retired_owner_probe'))
-                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=17,
+                 and all(name in required[0]['arguments'] for name in ('original_session_fixture_input','original_session_signal','original_session_dispatch','original_session_phase','retired_owner_probe'))
+                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=19,
                  'Optional environment and strict input policy not executed')
         elif name.endswith('preflight'):
             need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']

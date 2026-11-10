@@ -1,6 +1,8 @@
 //! Native first-scenario parent, distinct from Main32/33 and production support.
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
+#[path = "../support/original_session_phase.rs"]
+mod phase_policy;
 #[path = "../support/keeper_prefix_projection.rs"]
 mod prefix_projection;
 #[path = "../support/original_session_signal.rs"]
@@ -188,10 +190,7 @@ pub(super) fn execute(
         for entry in fs::read_dir(&project).unwrap() {
             let p = entry.unwrap().path();
             let name = p.file_name().unwrap().to_str().unwrap();
-            if !name.starts_with("trigger.phase-")
-                || !name.ends_with(".json")
-                || seen.contains(name)
-            {
+            if !phase_policy::belongs_to_trigger(&path, name) || seen.contains(name) {
                 continue;
             }
             // Publication is create-new; a concurrent partial frame is not final.
