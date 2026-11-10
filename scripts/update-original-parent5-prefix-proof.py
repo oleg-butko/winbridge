@@ -7,9 +7,10 @@ spec=importlib.util.spec_from_file_location('original_parent5_two',Path(__file__
 two=importlib.util.module_from_spec(spec);spec.loader.exec_module(two)
 need=two.need
 KIND='original_session_parent5_native_proof'
+ADMITTED_KIND='original_session_admitted_parent5_native_proof'
 
-def normalized(proof):
-    need(proof['kind']==KIND,'Only the explicit original parent5 namespace may use the live prefix')
+def normalized(proof,*,expected_kind=KIND):
+    need(expected_kind in (KIND,ADMITTED_KIND) and proof['kind']==expected_kind,'Only the explicit original parent5 namespace may use the live prefix')
     case,=proof['cases'];raw=case['prefixBeforeMigration']
     need('runtimeReplacement'in raw and 'replacement'not in raw and 'beforeReplacement'not in raw,
          'Expected the actual pre-migration native layout, not a relabelled cold proof')
@@ -21,13 +22,21 @@ def normalized(proof):
     result['cases']=[first]
     return result
 
-def verify(proof,source,baseline,target,reservation,files,retirement,marker_sha):
-    view=normalized(proof)
+def verify(*args):
+    return _verify(*args,expected_kind=KIND)
+
+
+def verify_admitted(*args):
+    return _verify(*args,expected_kind=ADMITTED_KIND)
+
+
+def _verify(proof,source,baseline,target,reservation,files,retirement,marker_sha,*,expected_kind):
+    view=normalized(proof,expected_kind=expected_kind)
     need(view['secondTarget']==target and len({p['sourceCommit']for p in (source,baseline,target)})==3
          and len({p['manifestSha256']for p in (source,baseline,target)})==3,'Three distinct clean source pins required')
     first,=view['cases'];second=first['secondWorkflow'];k=two.k
-    command1=k.verify_parent5_live_prefix(view,source,baseline,reservation,generation=k.Generation.FIRST)
-    command2=k.verify_parent5_live_prefix(view,source,target,reservation,generation=k.Generation.SECOND)
+    command1=k.verify_parent5_live_prefix(view,source,baseline,reservation,generation=k.Generation.FIRST,kind=expected_kind)
+    command2=k.verify_parent5_live_prefix(view,source,target,reservation,generation=k.Generation.SECOND,kind=expected_kind)
     need(command1!=command2,'Two generations reused finalization')
     need([part['activationKeeper']['selection']['selected']['ownerEpoch']for part in (first,second)]==[2,5],
          'The prefix did not produce a genuine selected keeper5')
@@ -59,7 +68,15 @@ def verify(proof,source,baseline,target,reservation,files,retirement,marker_sha)
         finalizationCommandIds=[command1,command2],coldFinalizationClaimed=False,fullMain33=False,publicInstallEnabled=False)
 
 def audit(*args):
-    result=verify(*args);proof=args[0]
+    return _audit(*args,expected_kind=KIND)
+
+
+def audit_admitted(*args):
+    return _audit(*args,expected_kind=ADMITTED_KIND)
+
+
+def _audit(*args,expected_kind):
+    result=_verify(*args,expected_kind=expected_kind);proof=args[0]
     changes=[
         ('activationKeeper/first/workerAlive',False),('activationKeeper/first/writerClosed',False),
         ('activationKeeper/actualNewOwnerAcquired',False),('activationFinalization/releaseCommandCount',2),
@@ -88,7 +105,7 @@ def audit(*args):
         for key in parts[:-1]:node=node[key]
         need(two.f.canonical(node[parts[-1]])!=two.f.canonical(value),'No-op prefix audit: '+path)
         node[parts[-1]]=value
-        try:verify(bad,*args[1:])
+        try:_verify(bad,*args[1:],expected_kind=expected_kind)
         except (ValueError,KeyError,TypeError,IndexError):pass
         else:raise ValueError('Parent5 prefix accepted mutation '+path)
     result['negativeAudits']=len(changes)

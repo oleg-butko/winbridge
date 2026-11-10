@@ -1,16 +1,21 @@
 //! Native first-scenario parent, distinct from Main32/33 and production support.
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
+#[path = "../../src/bootstrap_validation/original_session/mode.rs"]
+mod mode;
 #[path = "../support/original_session_phase.rs"]
 mod phase_policy;
 #[path = "../support/keeper_prefix_projection.rs"]
 mod prefix_projection;
 #[path = "../support/original_session_signal.rs"]
 mod signal_policy;
+pub(super) use mode::FirstMode;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Candidate {
+    #[serde(default)]
+    pub first_mode: FirstMode,
     pub source: UpdateSourcePin,
     pub archive: PathBuf,
     pub image: PathBuf,
@@ -169,18 +174,21 @@ pub(super) fn execute(
     );
     assert_ne!(reentry.idempotency_key, request.idempotency_key);
     let path = project.join("original-trigger.json");
-    write(
-        &path,
-        &json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
+    let mut trigger = json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
         "projectId":"bootstrap-fixture","image":"winbridge-bridge-fixture.exe",
-        "worker":binding.worker,"generation":binding.generation,"firstRequest":request,"reentryRequest":reentry}),
-    );
+        "worker":binding.worker,"generation":binding.generation,"firstRequest":request,"reentryRequest":reentry});
+    // Old receivers intentionally reject unknown fields. Preserve the original
+    // no-SQL wire shape; only the explicit new selector emits its new contract.
+    candidate.first_mode.add_to_trigger(&mut trigger).unwrap();
+    write(&path, &trigger);
     let trigger_sha = winbridge_update::sha256(&fs::read(&path).unwrap());
     barrier(&path, "ready", &trigger_sha);
     let until = Instant::now() + Duration::from_secs(300);
     let mut seen = std::collections::BTreeSet::new();
     let mut children = Vec::new();
     let mut phases = Vec::new();
+    let mut v1_stderr = None;
+    let mut v1_admitted = false;
     let mut v2_stderr = None;
     let mut abort_sent = false;
     let ready = path.with_extension("result.ready.json");
@@ -224,6 +232,15 @@ pub(super) fn execute(
                 let pin = PinnedProcess::live(&stamp).unwrap();
                 pin.require_job_membership(guardian).unwrap();
                 pin.require_outside_job(&binding.job_name).unwrap();
+                if field == "v1" && candidate.first_mode == FirstMode::AdmittedBeforeSource {
+                    let session = node["sessionId"].as_str().unwrap();
+                    v1_stderr = Some(
+                        root.runtime()
+                            .join("update-bridge")
+                            .join(session)
+                            .join("supervisor/stderr.log"),
+                    );
+                }
                 if field == "v2" {
                     let session = node["sessionId"].as_str().unwrap();
                     v2_stderr = Some(
@@ -238,6 +255,20 @@ pub(super) fn execute(
             }
             seen.insert(name.to_owned());
             phases.push(phase);
+        }
+        if let Some(stderr) = &v1_stderr {
+            if !v1_admitted && stderr.is_file() {
+                let bytes = fs::read(stderr).unwrap();
+                assert!(bytes.len() <= 8 * 1024 * 1024);
+                let observed = String::from_utf8_lossy(&bytes)
+                    .lines()
+                    .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
+                    .any(|v| signal_policy::admitted_before_source(&v));
+                if observed {
+                    barrier(&path, "v1-admitted.ready", &trigger_sha);
+                    v1_admitted = true;
+                }
+            }
         }
         if let Some(stderr) = &v2_stderr {
             if !abort_sent && stderr.is_file() {
@@ -271,7 +302,30 @@ pub(super) fn execute(
     let report: serde_json::Value = serde_json::from_slice(&bytes).unwrap();
     assert_eq!(report["passed"], true);
     assert_eq!(report["triggerSha256"], trigger_sha);
+    match candidate.first_mode {
+        FirstMode::AdmittedBeforeSource => {
+            assert_eq!(report["firstMode"], "admitted_before_source")
+        }
+        FirstMode::NoSqlAttempt => assert!(report
+            .get("firstMode")
+            .is_none_or(|m| m == "no_sql_attempt")),
+    }
+    let first = &report["v2"]["previousAttempt"]["closing"]["report"];
+    let subject: KeeperBridgeClosingSubject =
+        serde_json::from_value(first["subject"].clone()).unwrap();
+    assert!(candidate
+        .first_mode
+        .matches_first_subject(&subject, first["originalOwnerId"].as_str().unwrap()));
+    let opening: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(
+        report["v2"]["openingClosing"]["report"]["subject"]["opening"].clone(),
+    )
+    .unwrap();
+    assert!(candidate.first_mode.matches_opening(&opening));
     assert!(abort_sent);
+    assert_eq!(
+        v1_admitted,
+        candidate.first_mode == FirstMode::AdmittedBeforeSource
+    );
     assert_eq!(children.len(), 2);
     for (_, pin) in &children {
         assert!(pin.exited().unwrap());
@@ -280,7 +334,7 @@ pub(super) fn execute(
     write(&root.join("original-session-observed.json"), &report);
     json!({"report":report,"triggerSha256":trigger_sha,"firstRequest":request,"reentryRequest":reentry,
         "phaseFiles":phases,"children":children.iter().map(|(stamp,_)|stamp).collect::<Vec<_>>(),
-        "source":candidate.source,"imageSha256":candidate.image_sha256,"originalKeeperAlive":true,
+        "source":candidate.source,"imageSha256":candidate.image_sha256,"firstMode":candidate.first_mode,"actualV1AdmissionObserved":v1_admitted,"keeperBinding":binding,"originalKeeperAlive":true,
         "guardianMembershipCheckedBeforeAuthorization":true,"actualNoAdmissionSignalObserved":true,
         "publicInstallEnabled":false,"fullWorkflowProved":false})
 }
@@ -306,14 +360,30 @@ fn root_records(directory: &Path) -> Vec<String> {
         .unwrap();
     rows
 }
-pub(super) fn after_owned_exit(root: &FixtureLayout) -> serde_json::Value {
+pub(super) fn after_owned_exit(
+    root: &FixtureLayout,
+    mode: FirstMode,
+    original: &serde_json::Value,
+) -> serde_json::Value {
     let directory = root.runtime().join("update-state");
     let before: Vec<String> =
         serde_json::from_slice(&fs::read(root.join("original-roots-before.json")).unwrap())
             .unwrap();
     let after = root_records(&directory);
     assert!(!before.is_empty());
-    assert_eq!(before, after);
+    if mode == FirstMode::NoSqlAttempt {
+        assert_eq!(before, after);
+    } else {
+        assert_eq!(
+            after.len(),
+            before.len() + 1,
+            "Exactly one new V1 root is required"
+        );
+        assert!(
+            before.iter().all(|row| after.contains(row)),
+            "Previous root bytes changed"
+        );
+    }
     let worker_before: (String, usize, usize) =
         serde_json::from_slice(&fs::read(root.join("original-worker-rows-before.json")).unwrap())
             .unwrap();
@@ -335,9 +405,153 @@ pub(super) fn after_owned_exit(root: &FixtureLayout) -> serde_json::Value {
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
-    assert_eq!(current.1, 7);
+    assert_eq!(
+        current.1,
+        if mode == FirstMode::NoSqlAttempt {
+            7
+        } else {
+            8
+        }
+    );
+    let admitted =
+        (mode == FirstMode::AdmittedBeforeSource).then(|| read_admitted_root(&c, original));
     json!({"schemaVersion":1,"kind":"original_session_after_owned_exit","updaterSchema":schema,
-        "currentOwnerId":current.0,"currentOwnerEpoch":current.1,"legacyRootRecordsSha256":winbridge_update::sha256(&serde_json::to_vec(&after).unwrap()),
-        "rootCount":after.len(),"rootRecordsUnchanged":true,"workerRows":worker_after,"workerRowsUnchanged":true,
+        "currentOwnerId":current.0,"currentOwnerEpoch":current.1,"legacyRootRecordsSha256":winbridge_update::sha256(&serde_json::to_vec(&before).unwrap()),
+        "rootCount":after.len(),"rootRecordsUnchanged":mode == FirstMode::NoSqlAttempt,
+        "previousRootCount":before.len(),"previousRootRecordsUnchanged":true,
+        "previousRootRows":if mode == FirstMode::AdmittedBeforeSource {Some(&before)} else {None},
+        "rootRows":if mode == FirstMode::AdmittedBeforeSource {Some(&after)} else {None},"admittedRoot":admitted,"workerRows":worker_after,"workerRowsUnchanged":true,
         "sdk25FutureReaderUsed":false,"fixtureReadOnlySqlite":true,"nativeGrantCreated":false})
+}
+
+// Data-only future row projection AFTER actual owned exit. No SDK26 owner,
+// schema constructor, migration, path adoption or native action is available.
+fn read_admitted_root(c: &rusqlite::Connection, original: &serde_json::Value) -> serde_json::Value {
+    let first = &original["report"]["v2"]["previousAttempt"]["closing"]["report"];
+    let report: KeeperBridgeClosingReport = serde_json::from_value(first.clone()).unwrap();
+    assert!(FirstMode::AdmittedBeforeSource
+        .matches_first_subject(&report.subject, &report.original_owner_id));
+    let KeeperBridgeClosingSubject::BeforeSourceAborted {
+        update_id,
+        owner_id,
+        owner_epoch,
+        root_record_sha256,
+        abort_record_sha256,
+        ..
+    } = &report.subject
+    else {
+        unreachable!()
+    };
+    let (raw, active): (String, i64) = c
+        .query_row(
+            "SELECT record,active FROM updates WHERE id=?1",
+            [update_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    let root: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(active, 0);
+    assert_eq!(root["phase"], "failed_before_cutover");
+    assert_eq!(root["updateId"], *update_id);
+    assert_eq!(root["request"], original["firstRequest"]);
+    assert_eq!(
+        updater_bridge_abort_cleanup_sha256(&root).unwrap(),
+        *root_record_sha256
+    );
+    let raw: String = c
+        .query_row(
+            "SELECT record FROM update_aborts WHERE id=?1",
+            [update_id],
+            |r| r.get(0),
+        )
+        .unwrap();
+    let abort: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(abort["spec"]["updateId"], *update_id);
+    assert_eq!(abort["spec"]["ownerId"], *owner_id);
+    assert_eq!(abort["spec"]["ownerEpoch"], *owner_epoch);
+    assert_eq!(abort["phase"], "completed");
+    assert_eq!(abort["cleanupVerified"], true);
+    for key in ["sourceDigest", "buildDigest"] {
+        assert_eq!(abort["spec"].get(key), Some(&serde_json::Value::Null));
+    }
+    assert!(abort["spec"]
+        .get("candidateDigest")
+        .is_none_or(serde_json::Value::is_null));
+    assert_eq!(
+        updater_bridge_abort_cleanup_sha256(&abort).unwrap(),
+        *abort_record_sha256
+    );
+    let mut statement = c
+        .prepare("SELECT revision,record FROM update_abort_receipts WHERE id=?1 ORDER BY revision")
+        .unwrap();
+    let rows = statement
+        .query_map([update_id], |r| {
+            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
+        })
+        .unwrap()
+        .collect::<Result<Vec<_>, _>>()
+        .unwrap();
+    assert!(!rows.is_empty() && rows.len() <= 6);
+    let history = rows
+        .into_iter()
+        .enumerate()
+        .map(|(index, (revision, raw))| {
+            let value: serde_json::Value = serde_json::from_str(&raw).unwrap();
+            assert_eq!(revision, index as i64);
+            assert_eq!(value["revision"], revision);
+            assert_eq!(value["spec"], abort["spec"]);
+            value
+        })
+        .collect::<Vec<_>>();
+    assert_eq!(history.last(), Some(&abort));
+    let phases = original["phaseFiles"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .filter(|v| v["step"] == "confirm_cleanup_v1")
+        .collect::<Vec<_>>();
+    assert_eq!(phases.len(), 1);
+    let challenge = &phases[0]["v1"]["fixtureCleanupObservation"]["challenge"];
+    assert!(history
+        .iter()
+        .any(|v| updater_bridge_abort_cleanup_sha256(v).unwrap()
+            == challenge["subject"]["intentSha256"]));
+    let (raw, sha): (String, String) = c
+        .query_row(
+            "SELECT record,record_sha256 FROM bridge_admissions WHERE update_id=?1",
+            [update_id],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(winbridge_update::sha256(raw.as_bytes()), sha);
+    let admission: serde_json::Value = serde_json::from_str(&raw).unwrap();
+    assert_eq!(admission["schemaVersion"], 1);
+    assert_eq!(admission["ownerId"], *owner_id);
+    assert_eq!(admission["ownerEpoch"], *owner_epoch);
+    assert_eq!(admission["update"]["updateId"], *update_id);
+    assert_eq!(admission["update"]["phase"], "requested");
+    assert_eq!(admission["update"]["revision"], 0);
+    assert_eq!(admission["update"]["request"], root["request"]);
+    assert_eq!(admission["update"]["acceptedAtMs"], root["acceptedAtMs"]);
+    let spec = &admission["spec"];
+    assert_eq!(spec["sessionId"], first["creation"]["sessionId"]);
+    assert_eq!(spec["launchId"], first["creation"]["launchId"]);
+    assert_eq!(spec["envelopeSha256"], first["creation"]["envelopeSha256"]);
+    assert_eq!(
+        spec["startupDeadlineAtMs"],
+        first["creation"]["expiresAtMs"]
+    );
+    assert_eq!(spec["keeper"], original["keeperBinding"]);
+    assert_eq!(spec["request"], root["request"]);
+    assert_eq!(admission["updater"], first["creation"]["process"]);
+    let count: i64 = c
+        .query_row("SELECT count(*) FROM bridge_admissions", [], |r| r.get(0))
+        .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(
+        original["report"]["v2"]["fixturePreviousWorkerConfirmation"]["lease"],
+        serde_json::Value::Null
+    );
+    json!({"root":root,"abort":abort,"abortHistory":history,"admission":admission,"rawAdmissionSha256":sha,"rawAdmission":raw,
+        "oldRootsPreserved":true,"newRootCount":1,"sourceDispatched":false,"readOnlyProjection":true,"nativeGrantCreated":false})
 }

@@ -84,10 +84,10 @@ def windows_path(value):
 def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, generation=Generation.FIRST):
     return _verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,require_cold=True)
 
-def verify_parent5_live_prefix(proof,source,target,reservation,*,generation):
+def verify_parent5_live_prefix(proof,source,target,reservation,*,generation,kind='original_session_parent5_native_proof'):
     # Explicit new namespace; no saved report may turn cold checks off.
-    need(proof['kind']=='original_session_parent5_native_proof','Live prefix is only a component of the parent5 scenario')
-    return _verify(proof,source,target,reservation,updater_schema=25,kind='original_session_parent5_native_proof',generation=generation,require_cold=False)
+    need(kind in ('original_session_parent5_native_proof','original_session_admitted_parent5_native_proof') and proof['kind']==kind,'Live prefix is only a component of the parent5 scenario')
+    return _verify(proof,source,target,reservation,updater_schema=25,kind=kind,generation=generation,require_cold=False)
 
 def _verify(proof, source, target, reservation, *, updater_schema, kind, generation, require_cold):
     service.strict(proof)

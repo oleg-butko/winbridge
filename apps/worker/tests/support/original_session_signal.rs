@@ -28,6 +28,26 @@ pub fn opening_failed_after_sql(value: &serde_json::Value) -> bool {
         && value["state"]["existingObserved"] == false
 }
 
+// Observation releases only an abort barrier. The actual closing must still
+// prove its original root/owner/worker receipt; diagnostics are not authority.
+pub fn admitted_before_source(value: &serde_json::Value) -> bool {
+    let state = &value["state"];
+    value["kind"] == "winbridge_bridge_owner"
+        && value["phase"] == "serving"
+        && value["baselineDispatchAttempted"] == false
+        && state["sqlAttempted"] == true
+        && state["ownerRetained"] == true
+        && state["migration"].is_object()
+        && state["newCommitObserved"] == true
+        && state["existingObserved"] == false
+        && state["handoffSent"] == false
+        && state.get("handoff") == Some(&serde_json::Value::Null)
+        && state.get("action") == Some(&serde_json::Value::Null)
+        && state["admissionAttempt"]["issued"] == true
+        && state["admissionAttempt"]["expectedRecordHeld"] == true
+        && state["admissionAttempt"]["knownCommit"] == true
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -42,6 +62,34 @@ mod tests {
     #[test]
     fn completed_failure_does_not_wait_for_a_receipt_that_requires_abort() {
         assert!(failed_sql_returned(&value()));
+    }
+    #[test]
+    fn genuine_v1_commit_observation_never_allows_handoff_or_unknown_commit() {
+        let v = json!({"kind":"winbridge_bridge_owner","phase":"serving","baselineDispatchAttempted":false,
+            "state":{"sqlAttempted":true,"ownerRetained":true,"migration":{},"newCommitObserved":true,
+            "existingObserved":false,"handoffSent":false,"handoff":null,"action":null,
+            "admissionAttempt":{"issued":true,"expectedRecordHeld":true,"knownCommit":true}}});
+        assert!(admitted_before_source(&v));
+        for (path, replacement) in [
+            ("/phase", json!("admission_unconfirmed")),
+            ("/baselineDispatchAttempted", json!(true)),
+            ("/state/handoffSent", json!(true)),
+            ("/state/handoff", json!({})),
+            ("/state/action", json!({})),
+            ("/state/ownerRetained", json!(false)),
+            ("/state/admissionAttempt/knownCommit", json!(false)),
+            ("/state/admissionAttempt/expectedRecordHeld", json!(false)),
+            ("/state/newCommitObserved", json!(false)),
+            ("/state/existingObserved", json!(true)),
+        ] {
+            let mut bad = v.clone();
+            *bad.pointer_mut(path).unwrap() = replacement;
+            assert!(!admitted_before_source(&bad), "{path}");
+        }
+        let mut absent = v.clone();
+        absent["state"].as_object_mut().unwrap().remove("handoff");
+        assert!(!admitted_before_source(&absent));
+        assert!(!admitted_before_source(&value()));
     }
     #[test]
     fn retained_opening_failure_is_an_unexpected_result_not_an_abort_grant() {

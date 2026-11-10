@@ -20,8 +20,9 @@ def main():
     parser.add_argument('--source-archive',type=Path,required=True)
     parser.add_argument('--target-archive',type=Path,required=True)
     parser.add_argument('--second-target-archive',type=Path,required=True)
+    parser.add_argument('--admitted-predecessor',action='store_true',help='Require genuine V1 admission/owner7 closing then claim8; default remains no-SQL')
     args=parser.parse_args()
-    checks=load('session_checks','update-original-session-native-proof.py')
+    checks=load('session_checks','update-original-admitted-session-proof.py' if args.admitted_predecessor else 'update-original-session-native-proof.py')
     health=load('session_archives','validate-update-health-actor-native.py')
     reader=load('session_files','summarize-update-timings.py')
     prefix=load('session_prefix','update-activation-bootstrap-proof.py')
@@ -43,15 +44,16 @@ def main():
          and terminal['taskId']==meta['taskId'] and terminal['status']=='succeeded'
          and type(terminal['exitCode'])is int and terminal['exitCode']==0
          and terminal['submission']==request['request']['request']
-         and terminal['submission']['idempotencyKey']=='native-original-session-parent5-203-'+meta['run'],'Wrong original accepted task/context')
+         and terminal['submission']['idempotencyKey']=='native-'+('original-session-admitted-203' if args.admitted_predecessor else 'original-session-parent5-203')+'-'+meta['run'],'Wrong original accepted task/context')
     files=reader.verified_files(Path(meta['reportDirectory']))
     report=checks.trace.read_json(files,'report.json')
-    need(report['kind']=='original_session_parent5_native_gate' and report['passed']is True and report['error']is None
+    need(report['kind']==('original_session_admitted_parent5_native_gate' if args.admitted_predecessor else 'original_session_parent5_native_gate') and report['passed']is True and report['error']is None
          and report['sourceCommit']==source['sourceCommit'] and report['sourceArchiveSha256']==source['archiveSha256']
          and report['target']==target and report['secondTarget']==second_target and report['originalSession']==meta['originalSessionCandidate']
          and report['productionAdmissionPassed']is False and report['productionRefusalChecked']is True
          and report['windowsOpened']is False and report['installedRuntimeApplied']is False,'Wrong gate scope/source')
     candidate=meta['originalSessionCandidate']
+    need(candidate.get('firstMode','no_sql_attempt')==('admitted_before_source' if args.admitted_predecessor else 'no_sql_attempt'),'Candidate mode does not match verifier')
     candidate_raw=files['original-session-candidate.json']
     need(hashlib.sha256(candidate_raw).hexdigest()==meta['candidateInputSha256']
          and checks.trace.parse_json(candidate_raw)==candidate,'Candidate input changed')
@@ -87,7 +89,7 @@ def main():
     need(len(re.findall(r'^test '+re.escape(checks.TEST)+r' \.\.\.',text,re.M))==1
          and 'test result: ok. 1 passed; 0 failed; 0 ignored;'in text,'Exact native scenario not executed')
     proof=checks.trace.read_json(files,'candidate-health-actor-proof.json')
-    need(proof['kind']=='original_session_parent5_native_proof' and proof['passed']is True
+    need(proof['kind']==('original_session_admitted_parent5_native_proof' if args.admitted_predecessor else 'original_session_parent5_native_proof') and proof['passed']is True
          and proof['target']==target and proof['installedRuntimeApplied']is False and len(proof['cases'])==1,'Wrong proof namespace/coverage')
     case=proof['cases'][0];build=case['originalSession']['report']['build']
     need(build['sourceCommit']==second_target['sourceCommit'] and build['sourceManifestSha256']==second_target['manifestSha256']
@@ -97,13 +99,14 @@ def main():
     need(case['originalSession']['report']['worker']==original_worker['worker']
          and case['originalSession']['report']['generation']==original_worker['generation'], 'Resident worker detached from actual final C activation')
     cold=case['afterOwnedExit'];opening=case['originalSession']['report']['v2']['openingClosing']['report']['subject']['opening']
-    need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==7 and cold['currentOwnerId']==opening['current']['ownerId']
-         and cold['rootRecordsUnchanged']is True and cold['workerRowsUnchanged']is True
+    need(cold['updaterSchema']==26 and cold['currentOwnerEpoch']==(8 if args.admitted_predecessor else 7) and cold['currentOwnerId']==opening['current']['ownerId']
+         and cold['rootRecordsUnchanged']is (not args.admitted_predecessor) and cold['workerRowsUnchanged']is True
          and cold['sdk25FutureReaderUsed']is False and cold['nativeGrantCreated']is False,'Final readonly actual state differs')
     old_roots=json.loads(files['None-original-roots-before.json'].decode('utf-8-sig'))
     old_worker=json.loads(files['None-original-worker-rows-before.json'].decode('utf-8-sig'))
     need(type(old_roots)is list and all(type(row)is str for row in old_roots)
-         and cold['rootCount']==len(old_roots)
+         and cold['rootCount']==len(old_roots)+(1 if args.admitted_predecessor else 0)
+         and (not args.admitted_predecessor or cold['previousRootRows']==old_roots)
          and cold['legacyRootRecordsSha256']==checks.digest('',old_roots)
          and cold['workerRows']==old_worker,'Previous root/task/output history changed')
     retirement=checks.trace.read_json(files,'runtime-retirement.json')
@@ -125,7 +128,7 @@ def main():
          and control['archiveDirectory']==archive['directory']
          and 'update-bridge'in[e['name']for e in plan['entries']],'Original lease archive incomplete')
     parent5=load('genuine_parent5','update-original-parent5-prefix-proof.py')
-    graph=parent5.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,report['activationMarkerSha256'])
+    graph=(parent5.audit_admitted if args.admitted_predecessor else parent5.audit)(proof,source,target,second_target,report['activationReservation'],files,retirement,report['activationMarkerSha256'])
     parent5.two.verify_two_generation_boundaries(commands,files)
     result['parent5Prefix']=graph
     # Bind the separately exported immutable phase/ready files to the native result.

@@ -7,6 +7,47 @@ native gate taskb4a66d6f/run20261110-140038-f38cae0a в другом SDK25 workt
 Этот следующий сценарий его не заменяет. Primary controller13783 и installed
 worker48/gen47 остаются; desktop не нужен, окон нет.
 
+## Source wiring checkpoint (после39ad925)
+
+Подключены exact OriginalAdmitted selector, parent barrier после реального V1
+serving/newCommitObserved/known admissionAttempt без Handoff/action/baseline,
+строгая mode/JSON проверка CLI до отправки задачи, отдельный wrapper
+`scripts/run-update-original-admitted-session-native.py` и PS switch
+`OriginalSessionAdmittedGate`. Verifier получает явный `--admitted-predecessor`;
+обычный old selector отвергает admitted mode, default no-SQL wire shape прежний.
+
+Parent после owned exit читает SQL26 только через raw readonly SQLite: старые
+root rows byte-exact плюс один V1 root, worker journal целиком неизменен. Root/
+abort/intent history/admission связаны с настоящим V1 closing/worker confirmation
+и V2 observed last-owner7; current owner8 совпадает с opening. Будущий SDK26
+UpdateJournal/Root model или writable migration не импортируются в SDK25 parent.
+Новый row/closing reader отдельно проверяет этот сценарий; общие физические
+проверки сохранены, legacy readers по умолчанию строго no-SQL. Prefix допускается
+только в двух явных известных original namespaces; cold custody не синтезируется.
+
+Проверки: input11+signal5 passed; MSVC worker/lib/update_shutdown/input/signal
+-D warnings и runtime/lib/tests прошли; PS parser4 passed; Python CLI4,
+original-native3(+13 mutations), admitted-native4(+28 mutations), prefix4
+(+25 mutations для каждого режима), прежние finalization/keeper/two-generation
+readers прошли. Native admitted/7→8 НЕ запускался. Source review исправил
+совместимость omitted firstMode и optional candidateDigest=None; явный старый
+report без firstMode принимается только no-SQL режимом. Нельзя объявлять Windows
+admitted proof или public install на основании этих source tests.
+
+Текущий первый no-SQL taskb4a66d6f ЗАВЕРШЁН failed раньше V1/V2: second resident
+readonly query истёк; actual child/custody retained. Release helper ещё НЕ проверен
+на actual SQL startup. Нужно сначала исправить bounded readonly observation retry
+в parent5 branch, проверить terminal/archive/installed health и новый full5→7.
+Рабочий installed worker не требует обновления. Не повторять завершённый task.
+
+После resident fix перенести только соответствующий совместимый fixture patch
+в эту ветку. Для admitted gate требуются три новые clean source A/B/C с этим
+mode/driver в C; старый immutable C46c88bc его НЕ понимает. Helper26 release f81
+acd45952… остаётся отдельным immutable local IPC-only EXE. Candidate input для
+нового gate получает firstMode=admitted_before_source в НОВОМ файле, старый input
+не перезаписывать. Прежний источник/root25 не возвращать в live runtime из архива.
+
+
 ## Подключённый контракт/driver
 
 `FirstMode` — строгий fixture-only enum: default NoSqlAttempt для прежних inputs,

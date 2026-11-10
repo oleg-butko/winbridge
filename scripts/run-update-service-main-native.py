@@ -48,7 +48,25 @@ def submit_fenced(native, endpoint, request):
         return json.loads(native.exact(stream, length))
 
 
-def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False, original_session=False):
+def original_candidate(path,*,admitted):
+    raw=path.read_bytes()
+    if not 0<len(raw)<=65536:raise ValueError('Bounded original candidate input required')
+    def unique(pairs):
+        value={}
+        for key,item in pairs:
+            if key in value:raise ValueError('Duplicate original candidate field: '+key)
+            value[key]=item
+        return value
+    value=json.loads(raw,object_pairs_hook=unique)
+    expected='admitted_before_source' if admitted else 'no_sql_attempt'
+    if type(value)is not dict or value.get('firstMode','no_sql_attempt')!=expected:
+        raise ValueError('Candidate first mode does not match the explicit original selector')
+    return value
+
+
+def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False, original_session=False, original_admitted=False):
+    if original_admitted and not original_session:
+        raise ValueError('Admitted predecessor requires the explicit original session runner')
     bootstrap = bootstrap or two_generations
     keeper = keeper or bootstrap or original_session
     finalization = finalization or keeper
@@ -56,8 +74,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     ready_loss = ready_loss or resident
     lifetime = lifetime or ready_loss
     controller_gate=controller or lifetime
-    mode='OriginalSessionParent5' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
-    namespace='original-session-parent5-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
+    mode='OriginalSessionAdmittedParent5' if original_admitted else 'OriginalSessionParent5' if original_session else 'Main33' if two_generations else 'Main32' if bootstrap else 'Main31' if keeper else 'Main30' if finalization else 'Main29' if resident else 'Main28' if ready_loss else ('Main27' if lifetime else ('Main26' if controller_gate else 'Main25'))
+    namespace='original-session-admitted-203' if original_admitted else 'original-session-parent5-203' if original_session else 'main33-204' if two_generations else 'main32-204' if bootstrap else 'main31-204' if keeper else 'main30-204' if finalization else 'main29-204' if resident else 'main28-204' if ready_loss else ('main27-204' if lifetime else ('main26-204' if controller_gate else 'main25-204'))
     parser = argparse.ArgumentParser(description=f'Run one pinned {mode} fixture through the installed worker; never install.')
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
@@ -80,7 +98,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
     native = load('main25_native', 'validate-workflow-native.py')
     health = load('main25_archive', 'validate-update-health-actor-native.py')
-    checks = load('main_gate_checks', 'update-original-session-native-proof.py' if original_session else 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
+    checks = load('main_gate_checks', 'update-original-admitted-session-proof.py' if original_admitted else 'update-original-session-native-proof.py' if original_session else 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
     reference = load('main25_references', 'worker-migration-reference.py').reference_for_profile(
         args.profile, args.worker17_reference, args.worker17_reference_sha256)
     source, target = map(health.archive_pin, (args.source_archive, args.target_archive))
@@ -102,7 +120,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     if args.cache_root:
         requested_cache=PureWindowsPath(args.cache_root)
         checks.need(requested_cache.is_absolute() and '..' not in requested_cache.parts and requested_cache.is_relative_to(PureWindowsPath('K:/_proj-26/winbridge/cache')), 'Explicit compiler cache namespace required')
-    candidate=json.loads(args.candidate_input.read_text()) if original_session else None
+    candidate=original_candidate(args.candidate_input,admitted=original_admitted) if original_session else None
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
     before = native.call(endpoint, {'method': 'info'})['info']
@@ -158,7 +176,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     for path in archive_paths]
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
-        gate_switch='OriginalSessionGate' if original_session else 'TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
+        gate_switch='OriginalSessionAdmittedGate' if original_admitted else 'OriginalSessionGate' if original_session else 'TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if (two_generations or original_session) else ''
         if original_session:
             candidate_path=shared/'original-session-candidate.json'
@@ -257,6 +275,7 @@ exit $LASTEXITCODE
                     '--run-info', str(local/'run-info.json'), '--source-archive', str(args.source_archive), '--target-archive', str(args.target_archive)]
         if two_generations or original_session:
             verify_args += ['--second-target-archive',str(args.second_target_archive)]
+        if original_admitted: verify_args += ['--admitted-predecessor']
         result = subprocess.run(verify_args, capture_output=True, text=True)
         (local / 'independent-audit.stdout').write_text(result.stdout)
         (local / 'independent-audit.stderr').write_text(result.stderr)

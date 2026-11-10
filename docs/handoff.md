@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-10/.203: admitted7→8 source wiring complete; native pending prerequisite.**
+Exact selector/CLI/PS, actual V1 admission barrier, raw readonly root/abort/history/
+admission proof and independent28-mutation reader wired. Old no-SQL defaults and
+four-Job/cold-custody guards remain strict. Rust input11/signal5/MSVC, PS parser4,
+Python new/legacy readers passed. No actual admitted Windows run yet. Earlier
+no-SQL taskb4a66d6f failed at second resident readonly timeout before V1/V2; fix
+bounded read observation in parent5 first, audit cleanup, then full5→7. Release
+helper is built/queried only. SDK25 foundation must stay off main26.
+[Exact readiness and next work](plans/worker-self-update/original-session-admitted-203-2026-11-10.md).
+
+
 **2026-11-10/.203: next admitted-predecessor contract/driver prepared separately.**
 Branch feat/original-session-admitted-203 fromdca6455, worktree winbridge-admitted-203.
 Strict FirstMode enum/default no-SQL; real authorization/wait-admission driver path,

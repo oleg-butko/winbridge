@@ -24,6 +24,13 @@ class Prefix(unittest.TestCase):
  def test_complete_two_generation_graph_with_preserved_five_and_no_cold_view(self):
   result=m.audit(*fixture());self.assertEqual(result['selectedEpochs'],[2,5]);self.assertEqual(result['negativeAudits'],25)
   self.assertFalse(result['coldFinalizationClaimed']);self.assertFalse(result['fullMain33'])
+ def test_admitted_namespace_is_explicit_and_never_changes_legacy_defaults(self):
+  values=list(fixture());values[0]['kind']=m.ADMITTED_KIND
+  result=m.audit_admitted(*values);self.assertEqual(result['negativeAudits'],25)
+  self.assertEqual(result['selectedEpochs'],[2,5]);self.assertFalse(result['fullMain33'])
+  with self.assertRaises(ValueError):m.verify(*values)
+  values[0]['kind']=m.KIND
+  with self.assertRaises(ValueError):m.verify_admitted(*values)
  def test_legacy_main33_keeps_diagnostic_owner_and_cold_requirements(self):
   values=fixtures.two_generations();m.two.verify(*values)
   proof,source,baseline,target,reservation,files,retirement,marker=fixture()

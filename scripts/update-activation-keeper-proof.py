@@ -43,12 +43,12 @@ def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_
 def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generation=Generation.FIRST):
     return _verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,parent5=False)
 
-def verify_parent5_live_prefix(proof,source,target,reservation,*,generation):
-    need(proof['kind']=='original_session_parent5_native_proof','Preserved parent is only a component of the parent5 scenario')
-    return _verify(proof,source,target,reservation,updater_schema=25,kind='original_session_parent5_native_proof',generation=generation,parent5=True)
+def verify_parent5_live_prefix(proof,source,target,reservation,*,generation,kind='original_session_parent5_native_proof'):
+    need(kind in ('original_session_parent5_native_proof','original_session_admitted_parent5_native_proof') and proof['kind']==kind,'Preserved parent is only a component of the parent5 scenario')
+    return _verify(proof,source,target,reservation,updater_schema=25,kind=kind,generation=generation,parent5=True)
 
 def _verify(proof,source,target,reservation,*,updater_schema,kind,generation,parent5):
-    command=(f.verify_parent5_live_prefix(proof,source,target,reservation,generation=generation) if parent5
+    command=(f.verify_parent5_live_prefix(proof,source,target,reservation,generation=generation,kind=kind) if parent5
         else f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation))
     case,_,effect_scope=f.generations.select(proof,generation); k=case['activationKeeper']; p=case['activationFinalization']
     life=case['activationLifetime']['record']['command']['binding']

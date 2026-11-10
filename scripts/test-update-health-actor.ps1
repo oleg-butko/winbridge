@@ -33,6 +33,7 @@ param(
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
   [switch]$OriginalSessionGate,
+  [switch]$OriginalSessionAdmittedGate,
   [string]$OriginalSessionCandidateInput,
   [string]$OriginalSessionCandidateInputSha256,
   [string]$SecondTargetArchivePath,
@@ -49,6 +50,7 @@ param(
   [string]$PreviousUpdaterSha256
 )
 $ErrorActionPreference='Stop'
+if($OriginalSessionAdmittedGate){if($OriginalSessionGate){throw 'Select one original predecessor mode'};$OriginalSessionGate=$true}
 if($OriginalSessionGate){
  if($TwoGenerationsGate -or $NextBootstrapGate -or $KeeperRetirementGate){throw 'Select original-session fixture explicitly'}
  if(-not $OriginalSessionCandidateInput -or $OriginalSessionCandidateInputSha256 -cnotmatch '^[0-9a-f]{64}$'){throw 'Pinned original-session candidate input required'}
@@ -242,7 +244,11 @@ try {
       $candidate=Get-Item -LiteralPath $OriginalSessionCandidateInput
       if($candidate.Length -gt 65536 -or (Get-FileHash -LiteralPath $candidate.FullName -Algorithm SHA256).Hash.ToLowerInvariant() -cne $OriginalSessionCandidateInputSha256){throw 'Candidate26 input changed/oversized'}
       $shutdownArguments.originalSession=Get-Content -Raw -LiteralPath $candidate.FullName|ConvertFrom-Json
-      $report.kind='original_session_parent5_native_gate';$report.originalSession=$shutdownArguments.originalSession
+      $modeProperty=$shutdownArguments.originalSession.PSObject.Properties['firstMode']
+      $actualMode=if($modeProperty){$modeProperty.Value}else{'no_sql_attempt'}
+      $expectedMode=if($OriginalSessionAdmittedGate){'admitted_before_source'}else{'no_sql_attempt'}
+      if($actualMode -isnot [string] -or $actualMode -cne $expectedMode){throw 'Candidate first mode differs from explicit selector'}
+      $report.kind=if($OriginalSessionAdmittedGate){'original_session_admitted_parent5_native_gate'}else{'original_session_parent5_native_gate'};$report.originalSession=$shutdownArguments.originalSession
       $env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT=$candidate.FullName;$env:WINBRIDGE_ORIGINAL_CANDIDATE_PREFLIGHT_SHA256=$OriginalSessionCandidateInputSha256
     }
     if(-not $ActivationServiceGate){Write-NewJson $shutdownInput $shutdownArguments}
@@ -261,7 +267,7 @@ try {
     if($ActivationFinalizationGate){$mainTest='actual_main_finalizes_same_worker_after_lost_v8_reply_without_replay'}
     if($KeeperRetirementGate){$mainTest='actual_main_retires_coordinator_without_losing_worker_job_or_readers'}
     if($NextBootstrapGate){$mainTest='actual_active_worker_bootstraps_next_coordinator'}
-    if($OriginalSessionGate){$mainTest='actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentry'}
+    if($OriginalSessionGate){$mainTest=if($OriginalSessionAdmittedGate){'actual_parent5_original_session_closes_admitted_v1_then_reenters_from_owner7'}else{'actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentry'}}
     if($TwoGenerationsGate){$mainTest='actual_active_worker_completes_two_isolated_native_update_generations'}
     # The Main fixture copies its supervisor from validationUpdater. Building a
     # validation test harness alone does not enable diagnostics in that process.
@@ -558,7 +564,7 @@ try {
   if($ActivationFinalizationGate){$expectedKind='activation_finalization_main_native_proof'}
   if($KeeperRetirementGate){$expectedKind='activation_keeper_main_native_proof'}
   if($NextBootstrapGate){$expectedKind='activation_bootstrap_main_native_proof'}
-  if($OriginalSessionGate){$expectedKind='original_session_parent5_native_proof'}
+  if($OriginalSessionGate){$expectedKind=if($OriginalSessionAdmittedGate){'original_session_admitted_parent5_native_proof'}else{'original_session_parent5_native_proof'}}
   if($TwoGenerationsGate){$expectedKind='activation_two_generations_main_native_proof'}
   $expectedCases=if($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
   $expectedRuntimeApplied=if($RuntimeReplacementFaults){$null}else{[bool]$RuntimeReplacementGate}

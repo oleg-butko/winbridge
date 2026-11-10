@@ -261,3 +261,27 @@ fn reentry_owner_lineages_cannot_be_downgraded_or_substituted_by_migration_only(
         );
     }
 }
+
+#[test]
+fn producer_keeps_legacy_wire_shape_and_never_overwrites_an_explicit_mode() {
+    use input::FirstMode;
+    let original = valid();
+    let mut unchanged = original.clone();
+    FirstMode::NoSqlAttempt
+        .add_to_trigger(&mut unchanged)
+        .unwrap();
+    assert_eq!(unchanged, original);
+    assert!(unchanged.get("firstMode").is_none());
+    FirstMode::AdmittedBeforeSource
+        .add_to_trigger(&mut unchanged)
+        .unwrap();
+    assert_eq!(unchanged["firstMode"], "admitted_before_source");
+    let before = unchanged.clone();
+    assert!(FirstMode::NoSqlAttempt
+        .add_to_trigger(&mut unchanged)
+        .is_err());
+    assert_eq!(unchanged, before);
+    assert!(FirstMode::AdmittedBeforeSource
+        .add_to_trigger(&mut json!(null))
+        .is_err());
+}
