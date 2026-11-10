@@ -7,7 +7,7 @@ use winbridge_update::bootstrap::{ForwardReentryUpdater, ForwardUpdater};
 const ENV: &str = "WINBRIDGE_ORIGINAL_SESSION_VALIDATE";
 #[path = "original_session/input.rs"]
 mod input;
-use input::{FirstMode, Input};
+use input::{FirstMode, Input, ReentryMode};
 #[path = "original_session/dispatch.rs"]
 mod dispatch;
 
@@ -34,6 +34,7 @@ enum Step {
     StartV2,
     ObserveStartV2,
     WaitGuardianV2,
+    WaitPreSqlReceiverV2,
     AuthorizeV2,
     WaitSqlFailureSignal,
     AbortV2,
@@ -42,6 +43,10 @@ enum Step {
     ObservePreparationV2,
     ConfirmCleanupV2,
     ClosingV2,
+    PreparePreSqlV2,
+    ObservePreSqlPreparationV2,
+    ConfirmPreSqlV2,
+    ClosingPreSqlV2,
     Complete,
     Blocked,
 }
@@ -112,6 +117,8 @@ impl Driver {
                             | Step::ObservePreparationV2
                             | Step::ClosingV1
                             | Step::ClosingV2
+                            | Step::ObservePreSqlPreparationV2
+                            | Step::ClosingPreSqlV2
                     ) {
                         self.step = Step::Blocked;
                     }
@@ -127,8 +134,8 @@ impl Driver {
                     "elapsedMs":started.elapsed().as_millis(),"outcome":outcome}));
             }
         }
-        // One immutable output per transition. The parent must explicitly permit
-        // V2 abort AFTER seeing the real child's admission-failure diagnostics.
+        // One immutable output per transition. The parent observes the selected
+        // child's diagnostic barrier before requesting its original abort.
         if let Some(path) = self
             .path
             .as_ref()
@@ -400,7 +407,18 @@ impl Driver {
             }
             Step::WaitGuardianV2 => {
                 if self.barrier(worker, "v2-child-pinned.ready")? {
-                    self.step = Step::AuthorizeV2;
+                    self.step = match self.input.as_ref().unwrap().reentry_mode {
+                        ReentryMode::OpeningConflict => Step::AuthorizeV2,
+                        ReentryMode::PreSqlAbort => Step::WaitPreSqlReceiverV2,
+                    };
+                }
+            }
+            Step::WaitPreSqlReceiverV2 => {
+                // Deliberately leave the original worker authorization unread.
+                // The child must have attested creation and bound its receivers
+                // before the one abort request can be issued.
+                if self.barrier(worker, "v2-pre-sql-receiver.ready")? {
+                    self.step = Step::AbortV2;
                 }
             }
             Step::AuthorizeV2 => {
@@ -422,7 +440,10 @@ impl Driver {
             }
             Step::ObserveAbortV2 => {
                 self.v2.as_mut().unwrap().observe_abort().await?;
-                self.step = Step::PrepareCleanupV2;
+                self.step = match self.input.as_ref().unwrap().reentry_mode {
+                    ReentryMode::OpeningConflict => Step::PrepareCleanupV2,
+                    ReentryMode::PreSqlAbort => Step::PreparePreSqlV2,
+                };
             }
             Step::PrepareCleanupV2 => {
                 self.step = Step::ObservePreparationV2; // preserve SAME client after a lost Prepare reply
@@ -469,6 +490,41 @@ impl Driver {
                     self.step = Step::Complete;
                 }
             }
+            Step::PreparePreSqlV2 => {
+                self.step = Step::ObservePreSqlPreparationV2;
+                self.v2.as_mut().unwrap().prepare_pre_sql_cleanup().await?;
+            }
+            Step::ObservePreSqlPreparationV2 => {
+                self.v2.as_mut().unwrap().prepare_pre_sql_cleanup().await?;
+                self.step = Step::ConfirmPreSqlV2;
+            }
+            Step::ConfirmPreSqlV2 => {
+                self.step = Step::ClosingPreSqlV2;
+                self.v2
+                    .as_mut()
+                    .unwrap()
+                    .drive_pre_sql_worker_confirmation()
+                    .await?;
+            }
+            Step::ClosingPreSqlV2 => {
+                let second = self.v2.as_mut().unwrap();
+                second.observe_pre_sql_closing().await?;
+                if let Some(observation) = second
+                    .pre_sql_closing_observation()
+                    .filter(|observation| observation.normal_exit_observed)
+                {
+                    if !matches!(
+                        observation.report.subject,
+                        KeeperBridgeClosingV2Subject::NoOwnerWrite {
+                            sql_attempted: false,
+                            ..
+                        }
+                    ) {
+                        return Err("V2 closing did not confirm the original no-SQL result".into());
+                    }
+                    self.step = Step::Complete;
+                }
+            }
             Step::Waiting | Step::Complete | Step::Blocked => {}
         }
         Ok(())
@@ -490,11 +546,16 @@ impl Driver {
 
     fn report(&mut self, worker: &Worker) -> Result<()> {
         let path = self.path.as_ref().unwrap();
-        let value = serde_json::json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
+        let mut value = serde_json::json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
             "passed":true,"firstMode":self.input.as_ref().unwrap().first_mode,"worker":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,
             "generation":worker.generation,"build":crate::build_identity(),"triggerSha256":self.input_sha256,
             "phases":self.phases,"v2":self.v2.as_ref().unwrap().diagnostics(),"sameOriginalSession":true,
             "discoveryStubbed":true,"fullWorkflowProved":false,"publicInstallEnabled":false,"windowsOpened":false});
+        self.input
+            .as_ref()
+            .unwrap()
+            .reentry_mode
+            .add_to_record(&mut value)?;
         let result = path.with_extension("result.json");
         publish(&result, &value)?;
         let sha =

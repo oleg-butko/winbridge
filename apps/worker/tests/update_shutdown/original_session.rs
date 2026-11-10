@@ -9,13 +9,32 @@ mod phase_policy;
 mod prefix_projection;
 #[path = "../support/original_session_signal.rs"]
 mod signal_policy;
-pub(super) use mode::FirstMode;
+pub(super) use mode::{FirstMode, ReentryMode};
+
+pub(super) fn proof_kind(first: FirstMode, reentry: ReentryMode) -> &'static str {
+    match (first, reentry) {
+        (FirstMode::NoSqlAttempt, ReentryMode::OpeningConflict) => {
+            "original_session_parent5_native_proof"
+        }
+        (FirstMode::AdmittedBeforeSource, ReentryMode::OpeningConflict) => {
+            "original_session_admitted_parent5_native_proof"
+        }
+        (FirstMode::NoSqlAttempt, ReentryMode::PreSqlAbort) => {
+            "original_session_pre_sql_parent5_native_proof"
+        }
+        (FirstMode::AdmittedBeforeSource, ReentryMode::PreSqlAbort) => {
+            "original_session_admitted_pre_sql_parent5_native_proof"
+        }
+    }
+}
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub(super) struct Candidate {
     #[serde(default)]
     pub first_mode: FirstMode,
+    #[serde(default)]
+    pub reentry_mode: ReentryMode,
     pub source: UpdateSourcePin,
     pub archive: PathBuf,
     pub image: PathBuf,
@@ -55,6 +74,17 @@ impl Candidate {
         assert_eq!(reentry.reentry_contract, Some(2));
         assert_eq!(reentry.updater_journal_schema, 26);
         assert_eq!(reentry.build_flavor, UpdaterBuildFlavor::Validation);
+        if self.reentry_mode == ReentryMode::PreSqlAbort {
+            let pre_sql = winbridge_update::bootstrap_support::inspect_pre_sql_cleanup(
+                &image.image,
+                &image.descriptor,
+            )
+            .unwrap()
+            .expect("Explicit pre-SQL query3 required");
+            assert_eq!(pre_sql.pre_sql_cleanup_contract, Some(2));
+            assert_eq!(pre_sql.updater_journal_schema, 26);
+            assert_eq!(pre_sql.build_flavor, UpdaterBuildFlavor::Validation);
+        }
     }
 }
 
@@ -180,6 +210,7 @@ pub(super) fn execute(
     // Old receivers intentionally reject unknown fields. Preserve the original
     // no-SQL wire shape; only the explicit new selector emits its new contract.
     candidate.first_mode.add_to_trigger(&mut trigger).unwrap();
+    candidate.reentry_mode.add_to_record(&mut trigger).unwrap();
     write(&path, &trigger);
     let trigger_sha = winbridge_update::sha256(&fs::read(&path).unwrap());
     barrier(&path, "ready", &trigger_sha);
@@ -279,17 +310,30 @@ pub(super) fn execute(
                     .lines()
                     .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
                 {
-                    assert!(
-                        !signal_policy::opening_failed_after_sql(&value),
-                        "Original V2 opening failed before the planned admission conflict: {}",
-                        value["message"]
-                    );
-                    // Published after startup/admit returns; the typed receipt
-                    // requires later abort/PrepareCleanup, never this barrier.
-                    signal |= signal_policy::failed_sql_returned(&value);
+                    match candidate.reentry_mode {
+                        ReentryMode::OpeningConflict => {
+                            assert!(
+                                !signal_policy::opening_failed_after_sql(&value),
+                                "Original V2 opening failed before the planned admission conflict: {}",
+                                value["message"]
+                            );
+                            signal |= signal_policy::failed_sql_returned(&value);
+                        }
+                        ReentryMode::PreSqlAbort => {
+                            assert!(
+                                value["state"]["sqlAttempted"] != true,
+                                "Pre-SQL child attempted SQL while authorization was withheld"
+                            );
+                            signal |= signal_policy::pre_sql_receivers_bound(&value);
+                        }
+                    }
                 }
                 if signal {
-                    barrier(&path, "v2-abort.ready", &trigger_sha);
+                    let extension = match candidate.reentry_mode {
+                        ReentryMode::OpeningConflict => "v2-abort.ready",
+                        ReentryMode::PreSqlAbort => "v2-pre-sql-receiver.ready",
+                    };
+                    barrier(&path, extension, &trigger_sha);
                     abort_sent = true;
                 }
             }
@@ -316,11 +360,17 @@ pub(super) fn execute(
     assert!(candidate
         .first_mode
         .matches_first_subject(&subject, first["originalOwnerId"].as_str().unwrap()));
-    let opening: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(
-        report["v2"]["openingClosing"]["report"]["subject"]["opening"].clone(),
-    )
-    .unwrap();
-    assert!(candidate.first_mode.matches_opening(&opening));
+    match candidate.reentry_mode {
+        ReentryMode::OpeningConflict => {
+            assert!(report.get("reentryMode").is_none());
+            let opening: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(
+                report["v2"]["openingClosing"]["report"]["subject"]["opening"].clone(),
+            )
+            .unwrap();
+            assert!(candidate.first_mode.matches_opening(&opening));
+        }
+        ReentryMode::PreSqlAbort => verify_pre_sql_result(&report, &binding),
+    }
     assert!(abort_sent);
     assert_eq!(
         v1_admitted,
@@ -332,11 +382,66 @@ pub(super) fn execute(
     }
     keeper_pin.require_live().unwrap();
     write(&root.join("original-session-observed.json"), &report);
-    json!({"report":report,"triggerSha256":trigger_sha,"firstRequest":request,"reentryRequest":reentry,
+    let mut result = json!({"report":report,"triggerSha256":trigger_sha,"firstRequest":request,"reentryRequest":reentry,
         "phaseFiles":phases,"children":children.iter().map(|(stamp,_)|stamp).collect::<Vec<_>>(),
         "source":candidate.source,"imageSha256":candidate.image_sha256,"firstMode":candidate.first_mode,"actualV1AdmissionObserved":v1_admitted,"keeperBinding":binding,"originalKeeperAlive":true,
-        "guardianMembershipCheckedBeforeAuthorization":true,"actualNoAdmissionSignalObserved":true,
-        "publicInstallEnabled":false,"fullWorkflowProved":false})
+        "guardianMembershipCheckedBeforeAuthorization":true,
+        "actualNoAdmissionSignalObserved":candidate.reentry_mode == ReentryMode::OpeningConflict,
+        "publicInstallEnabled":false,"fullWorkflowProved":false});
+    if candidate.reentry_mode == ReentryMode::PreSqlAbort {
+        result["preSqlReceiversObserved"] = json!(true);
+        candidate.reentry_mode.add_to_record(&mut result).unwrap();
+    }
+    result
+}
+
+fn verify_pre_sql_result(report: &serde_json::Value, binding: &KeeperBinding) {
+    assert_eq!(report["reentryMode"], "pre_sql_abort");
+    let v2 = &report["v2"];
+    assert_eq!(v2["authorization"]["originalV2GrantHeld"], false);
+    assert_eq!(v2["attempt"]["readyObserved"], false);
+    assert_eq!(v2["attempt"]["abortIssued"], true);
+    assert!(v2["openingClosing"].is_null());
+    assert!(v2["openingCleanup"].is_null());
+    assert!(v2["openingWorker"].is_null());
+    let challenge: UpdaterBridgePreSqlCleanupV2Challenge =
+        serde_json::from_value(v2["preSqlCleanup"]["challenge"].clone()).unwrap();
+    let worker: UpdaterBridgePreSqlCleanupV2Confirmation =
+        serde_json::from_value(v2["fixturePreSqlWorkerConfirmation"].clone()).unwrap();
+    let closing: KeeperBridgeClosingV2Observation =
+        serde_json::from_value(v2["preSqlClosing"].clone()).unwrap();
+    assert_eq!(
+        v2["attempt"]["abortObservation"],
+        serde_json::to_value(UpdaterBridgeAbortResult::Pending {
+            binding: challenge.abort.clone()
+        })
+        .unwrap()
+    );
+    assert!(closing.normal_exit_observed && closing.reason.is_none());
+    assert_eq!(closing.report.closing_id, challenge.closing_id);
+    assert_eq!(closing.report.abort, challenge.abort);
+    assert_eq!(closing.report.creation.process, challenge.updater);
+    assert_eq!(worker.worker.process, binding.worker);
+    assert_eq!(worker.worker.generation, binding.generation);
+    assert_eq!(
+        serde_json::to_value(&worker.worker.build).unwrap(),
+        report["build"]
+    );
+    assert_eq!(
+        worker.challenge_sha256,
+        updater_bridge_pre_sql_cleanup_v2_sha256(&challenge).unwrap()
+    );
+    assert_eq!(
+        closing.report.subject,
+        KeeperBridgeClosingV2Subject::NoOwnerWrite {
+            sql_attempted: false,
+            worker_confirmation_sha256: updater_bridge_pre_sql_cleanup_v2_sha256(&worker).unwrap(),
+        }
+    );
+    assert_eq!(
+        closing.report_sha256,
+        keeper_bridge_closing_v2_report_sha256(&closing.report).unwrap()
+    );
 }
 
 // Fixture parent only, AFTER actual guardian/activation Job exit. No SDK26
@@ -362,9 +467,11 @@ fn root_records(directory: &Path) -> Vec<String> {
 }
 pub(super) fn after_owned_exit(
     root: &FixtureLayout,
-    mode: FirstMode,
+    candidate: &Candidate,
     original: &serde_json::Value,
 ) -> serde_json::Value {
+    let mode = candidate.first_mode;
+    let (expected_schema, expected_epoch) = candidate.reentry_mode.final_journal(mode);
     let directory = root.runtime().join("update-state");
     let before: Vec<String> =
         serde_json::from_slice(&fs::read(root.join("original-roots-before.json")).unwrap())
@@ -397,7 +504,7 @@ pub(super) fn after_owned_exit(
     let schema: i64 = c
         .query_row("PRAGMA user_version", [], |r| r.get(0))
         .unwrap();
-    assert_eq!(schema, 26);
+    assert_eq!(schema, expected_schema);
     let current: (String, i64) = c
         .query_row(
             "SELECT owner,epoch FROM installation WHERE singleton=1",
@@ -405,14 +512,22 @@ pub(super) fn after_owned_exit(
             |r| Ok((r.get(0)?, r.get(1)?)),
         )
         .unwrap();
-    assert_eq!(
-        current.1,
-        if mode == FirstMode::NoSqlAttempt {
-            7
-        } else {
-            8
-        }
-    );
+    assert_eq!(current.1, expected_epoch);
+    if candidate.reentry_mode == ReentryMode::PreSqlAbort {
+        let stamp: KeeperBridgeOwnerStampV2 = serde_json::from_value(
+            original["report"]["v2"]["preSqlCleanup"]["challenge"]["currentOwner"].clone(),
+        )
+        .unwrap();
+        assert_eq!(current.0, stamp.owner_id);
+        assert_eq!(current.1, i64::try_from(stamp.owner_epoch).unwrap());
+        assert_eq!(schema, i64::from(stamp.journal_schema));
+        let first = &original["report"]["v2"]["previousAttempt"]["closing"]["report"];
+        let expected_id = match mode {
+            FirstMode::NoSqlAttempt => &first["originalOwnerId"],
+            FirstMode::AdmittedBeforeSource => &first["subject"]["ownerId"],
+        };
+        assert_eq!(expected_id.as_str(), Some(current.0.as_str()));
+    }
     let admitted =
         (mode == FirstMode::AdmittedBeforeSource).then(|| read_admitted_root(&c, original));
     json!({"schemaVersion":1,"kind":"original_session_after_owned_exit","updaterSchema":schema,

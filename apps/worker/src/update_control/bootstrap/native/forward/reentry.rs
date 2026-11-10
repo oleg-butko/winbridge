@@ -221,6 +221,7 @@ impl WorkerReentrySession {
             "previousWorkerConfirmation":self.previous.abort_worker.diagnostics(),
             "fixturePreviousWorkerConfirmation":self.previous.abort_worker.confirmation(),
             "fixtureOpeningWorkerConfirmation":self.opening_worker.as_ref().and_then(|a|a.confirmation()),"registrationHeld":true,"updaterJournalRead":false,
+            "fixturePreSqlWorkerConfirmation":self.pre_sql_worker.as_ref().and_then(|a|a.confirmation()),
             "openingWorker":self.opening_worker_diagnostics(),"openingCleanup":self.attempt.as_ref().and_then(|a|a.opening_cleanup_diagnostics()),"openingClosing":self.opening_closing_observation(),
             "preSqlWorker":self.pre_sql_worker_diagnostics(),"preSqlCleanup":self.attempt.as_ref().and_then(|a|a.pre_sql_cleanup_diagnostics()),"preSqlClosing":self.pre_sql_closing_observation(),
             "attempt":self.attempt.as_ref().map(|a|a.diagnostics()),"bindFailure":self.bind_failure.as_ref().map(|a|&a.reason),

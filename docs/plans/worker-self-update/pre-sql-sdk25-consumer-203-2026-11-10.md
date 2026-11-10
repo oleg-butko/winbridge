@@ -53,3 +53,41 @@ future-reader refusal для DB25. Проверить сохранность с�
 main26 helper (query3) и три новых clean SDK25 источника A/B/C с полным driver;
 прежние замороженные inputs этого пути не поддерживают. Пока driver/parent/
 selectors/readers не связаны, полный Windows gate не запускать.
+
+## Resident driver и native test parent
+
+Коммит consumer `f2c78dd`. В тестовой ветке SDK25 добавлен независимый
+`ReentryMode`. При отсутствии поля остаётся прежний сценарий открытия SQLite.
+Явный `pre_sql_abort` работает и после V1 без SQL, и после V1 с одним root
+owner7. Режим выбирается точным тестом до проверки кандидата и выделения
+runtime. Кандидат для нового режима обязан подтвердить query3 contract2.
+
+Родитель удерживает actual child и проверяет его принадлежность guardian.
+Резидент ждёт подтверждения обоих ранних IPC receivers. Это устраняет гонку,
+при которой единственная команда abort могла уйти до привязки канала.
+Резидент не принимает запрос авторизации V2. После abort он наблюдает тот же
+challenge, получает подтверждение исходного worker и ждёт отчёт того же keeper
+об actual normal exit. После Confirm ошибки доставки разрешено наблюдать
+через keeper без повторной команды child. Native тест сверяет typed report,
+worker nonce и digest. После завершения owned процессов он сверяет SQLite:
+
+| V1 | Итоговые схема / владелец | Roots |
+| --- | --- | --- |
+| Без SQL | 25 / 5 | Старые записи совпадают |
+| Admission до Source | 26 / 7 | Старые записи и один завершённый V1 abort |
+
+Оба пути сверяют ID владельца с первым closing и V2 challenge, а также прежние
+строки worker. SDK25 отказ чтения проверяется только при схеме 26.
+
+Прошли MSVC Clippy worker lib/tests и Linux проверки input/dispatch/phase/signal.
+Они проверяют строгий выбор режима, запрет подмены первой стадии и барьер,
+который требует успешной привязки обоих receivers. Логи имеют префикс
+`pre-sql-sdk25-driver-` в основном checkout.
+
+Для прогона через controller ещё нужны PS/Python selectors и независимый reader.
+Новые exact cargo tests называются
+`actual_parent5_original_session_closes_v2_before_sql_from_owner5` и
+`actual_parent5_original_session_closes_v2_before_sql_from_owner7`.
+Новый helper готов, сведения о нём в основном `docs/handoff.md`. После связки
+runner/reader подготовить A/B/C, выполнить оба native теста в `runtime-test-204`
+на 1144 и проверить прежний сценарий открытия SQLite с тем же новым helper.

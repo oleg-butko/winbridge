@@ -42,6 +42,7 @@ mod candidate_support;
 mod next_bootstrap;
 #[path = "update_shutdown/original_session.rs"]
 mod original_session;
+use original_session::{FirstMode, ReentryMode};
 #[path = "update_shutdown/replacement.rs"]
 mod replacement;
 #[path = "update_shutdown/second_workflow.rs"]
@@ -125,8 +126,7 @@ struct SecondTarget {
 enum NativeGenerationMode {
     Single,
     Two,
-    OriginalSession,
-    OriginalAdmitted,
+    Original(FirstMode, ReentryMode),
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -2016,12 +2016,16 @@ fn case(
         proof["secondWorkflow"]["ownedJobEmpty"] = json!(true);
         assert!(activation_child.as_ref().unwrap().exited().unwrap());
         assert!(second_worker.as_ref().unwrap().exited().unwrap());
-        assert!(
-            matches!(UpdateJournal::inspect(&directory),Err(error) if error.code==winbridge_update::journal::JournalErrorCode::UnsupportedSchema),
-            "SDK25 must refuse the migrated SDK26 journal"
-        );
-        return json!({"originalSession":proof["originalSession"],"prefixBeforeMigration":proof,"afterOwnedExit":original_session::after_owned_exit(&root,candidate.first_mode,&proof["originalSession"]),
-            "ownedJobEmpty":true,"sdk25FutureReaderRefused":true,"legacyColdProofClaimed":false,
+        let after = original_session::after_owned_exit(&root, candidate, &proof["originalSession"]);
+        let future_reader_refused = after["updaterSchema"] == 26;
+        if future_reader_refused {
+            assert!(
+                matches!(UpdateJournal::inspect(&directory),Err(error) if error.code==winbridge_update::journal::JournalErrorCode::UnsupportedSchema),
+                "SDK25 must refuse the migrated SDK26 journal"
+            );
+        }
+        return json!({"originalSession":proof["originalSession"],"prefixBeforeMigration":proof,"afterOwnedExit":after,
+            "ownedJobEmpty":true,"sdk25FutureReaderRefused":future_reader_refused,"legacyColdProofClaimed":false,
             "publicInstallEnabled":false,"fullWorkflowProved":false});
     }
     if input.activation_finalization {
@@ -2826,6 +2830,31 @@ fn actual_active_worker_completes_two_isolated_native_update_generations() {
 #[test]
 #[ignore = "Explicit original SDK25 session / child26 first no-admission scenario; discovery stubbed, no installed update"]
 fn actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentry() {
+    run_original_session(FirstMode::NoSqlAttempt, ReentryMode::OpeningConflict);
+}
+
+#[test]
+#[ignore = "Explicit genuine V1 admission/owner7 close then SAME V2 claim8; no installed update"]
+fn actual_parent5_original_session_closes_admitted_v1_then_reenters_from_owner7() {
+    run_original_session(
+        FirstMode::AdmittedBeforeSource,
+        ReentryMode::OpeningConflict,
+    );
+}
+
+#[test]
+#[ignore = "Explicit keeper5 / V1 no-SQL / V2 pre-SQL abort; isolated runtime"]
+fn actual_parent5_original_session_closes_v2_before_sql_from_owner5() {
+    run_original_session(FirstMode::NoSqlAttempt, ReentryMode::PreSqlAbort);
+}
+
+#[test]
+#[ignore = "Explicit keeper5 / V1 admitted owner7 / V2 pre-SQL abort; isolated runtime"]
+fn actual_parent5_original_session_closes_v2_before_sql_from_owner7() {
+    run_original_session(FirstMode::AdmittedBeforeSource, ReentryMode::PreSqlAbort);
+}
+
+fn run_original_session(first: FirstMode, reentry: ReentryMode) {
     let path = PathBuf::from(
         std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit original-session input"),
     );
@@ -2838,26 +2867,7 @@ fn actual_parent5_original_session_aborts_before_sql_then_closes_migrated_reentr
         true,
         true,
         path,
-        NativeGenerationMode::OriginalSession,
-    );
-}
-
-#[test]
-#[ignore = "Explicit genuine V1 admission/owner7 close then SAME V2 claim8; no installed update"]
-fn actual_parent5_original_session_closes_admitted_v1_then_reenters_from_owner7() {
-    let path = PathBuf::from(
-        std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit admitted-session input"),
-    );
-    run_gate_selected(
-        [true, false, true, true, true, true, true],
-        true,
-        true,
-        true,
-        true,
-        true,
-        true,
-        path,
-        NativeGenerationMode::OriginalAdmitted,
+        NativeGenerationMode::Original(first, reentry),
     );
 }
 
@@ -2912,49 +2922,34 @@ fn run_gate_selected(
     let [replacement_requested, faults_requested, activation_requested, files_requested, process_requested, state_requested, writer_requested] =
         requested;
     let input: GateInput = serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+    let original_mode = match mode {
+        NativeGenerationMode::Original(first, reentry) => Some((first, reentry)),
+        NativeGenerationMode::Single | NativeGenerationMode::Two => None,
+    };
+    let needs_third = mode == NativeGenerationMode::Two || original_mode.is_some();
     assert_eq!(
         input.second_target.is_some(),
-        matches!(
-            mode,
-            NativeGenerationMode::Two
-                | NativeGenerationMode::OriginalSession
-                | NativeGenerationMode::OriginalAdmitted
-        ),
+        needs_third,
         "Only exact Main33/parent5 selectors consume a third source; legacy selectors reject it"
     );
     assert_eq!(
         input.original_session.is_some(),
-        matches!(
-            mode,
-            NativeGenerationMode::OriginalSession | NativeGenerationMode::OriginalAdmitted
-        ),
+        original_mode.is_some(),
         "Only the exact original-session selector may consume a candidate26 helper"
     );
-    if matches!(
-        mode,
-        NativeGenerationMode::OriginalSession | NativeGenerationMode::OriginalAdmitted
-    ) {
+    if let Some((first, reentry)) = original_mode {
         assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 25);
         assert!(input.keeper_retirement && input.activation_finalization && input.next_bootstrap);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
         let candidate = input.original_session.as_ref().unwrap();
         assert_eq!(
-            candidate.first_mode,
-            if mode == NativeGenerationMode::OriginalAdmitted {
-                original_session::FirstMode::AdmittedBeforeSource
-            } else {
-                original_session::FirstMode::NoSqlAttempt
-            },
-            "Only the exact admitted selector consumes this scenario"
+            (candidate.first_mode, candidate.reentry_mode),
+            (first, reentry),
+            "Only the exact original-session selector consumes this scenario"
         );
         candidate.validate();
     }
-    if matches!(
-        mode,
-        NativeGenerationMode::Two
-            | NativeGenerationMode::OriginalSession
-            | NativeGenerationMode::OriginalAdmitted
-    ) {
+    if needs_third {
         assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
         let next = input.second_target.as_ref().unwrap();
@@ -3135,7 +3130,7 @@ fn run_gate_selected(
             }
         }
     }
-    let mut proof = json!({"schemaVersion":1,"kind":if mode==NativeGenerationMode::OriginalAdmitted {"original_session_admitted_parent5_native_proof"} else if mode==NativeGenerationMode::OriginalSession {"original_session_parent5_native_proof"} else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if let Some((first, reentry)) = original_mode { original_session::proof_kind(first, reentry) } else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }

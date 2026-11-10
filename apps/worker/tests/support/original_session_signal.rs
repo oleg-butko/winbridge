@@ -1,5 +1,24 @@
 //! A post-startup diagnostic permits only the fixture parent's abort barrier.
 //! SQL cleanup permission still requires the real typed opening receipt later.
+pub fn pre_sql_receivers_bound(value: &serde_json::Value) -> bool {
+    let state = &value["state"];
+    let authorization = &state["originalAuthorization"];
+    value["schemaVersion"] == 2
+        && value["kind"] == "winbridge_bridge_reentry_owner"
+        && value["phase"] == "binding"
+        && value.get("message") == Some(&serde_json::Value::Null)
+        && value["originalResourcesRetained"] == true
+        && state["sqlAttempted"] == false
+        && state["ownerRetained"] == false
+        && state["readySent"] == false
+        && authorization["abortReceiverBound"] == true
+        && authorization["preSqlCleanupReceiverBound"] == true
+        && authorization["attempted"] == false
+        && authorization["confirmedCurrent"] == false
+        && authorization["abortPending"] == false
+        && authorization.get("preparationError") == Some(&serde_json::Value::Null)
+}
+
 pub fn failed_sql_returned(value: &serde_json::Value) -> bool {
     value["kind"] == "winbridge_bridge_reentry_owner"
         && value["phase"] == "admission_unconfirmed"
@@ -62,6 +81,38 @@ mod tests {
     #[test]
     fn completed_failure_does_not_wait_for_a_receipt_that_requires_abort() {
         assert!(failed_sql_returned(&value()));
+    }
+    #[test]
+    fn pre_sql_barrier_requires_both_receivers_and_unissued_authorization() {
+        let bound = json!({"schemaVersion":2,"kind":"winbridge_bridge_reentry_owner",
+            "phase":"binding","message":null,"originalResourcesRetained":true,
+            "state":{"sqlAttempted":false,"ownerRetained":false,"readySent":false,
+            "originalAuthorization":{"abortReceiverBound":true,"preSqlCleanupReceiverBound":true,
+            "attempted":false,"confirmedCurrent":false,"abortPending":false,"preparationError":null}}});
+        assert!(pre_sql_receivers_bound(&bound));
+        assert!(!pre_sql_receivers_bound(&value()));
+        for (path, replacement) in [
+            ("/message", json!("entry pins changed")),
+            ("/state/sqlAttempted", json!(true)),
+            (
+                "/state/originalAuthorization/abortReceiverBound",
+                json!(false),
+            ),
+            (
+                "/state/originalAuthorization/preSqlCleanupReceiverBound",
+                json!(false),
+            ),
+            ("/state/originalAuthorization/attempted", json!(true)),
+            ("/state/originalAuthorization/confirmedCurrent", json!(true)),
+            (
+                "/state/originalAuthorization/preparationError",
+                json!("pipe busy"),
+            ),
+        ] {
+            let mut bad = bound.clone();
+            *bad.pointer_mut(path).unwrap() = replacement;
+            assert!(!pre_sql_receivers_bound(&bad), "{path}");
+        }
     }
     #[test]
     fn genuine_v1_commit_observation_never_allows_handoff_or_unknown_commit() {

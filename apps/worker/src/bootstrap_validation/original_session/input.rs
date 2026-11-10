@@ -5,7 +5,7 @@ use winbridge_protocol::update::{SupervisorProcess, UpdateRequest};
 
 #[path = "mode.rs"]
 mod mode;
-pub use mode::FirstMode;
+pub use mode::{FirstMode, ReentryMode};
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -18,6 +18,8 @@ pub(super) struct Input {
     pub generation: String,
     #[serde(default)]
     pub first_mode: FirstMode,
+    #[serde(default)]
+    pub reentry_mode: ReentryMode,
     pub first_request: UpdateRequest,
     pub reentry_request: UpdateRequest,
 }

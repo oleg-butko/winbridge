@@ -191,6 +191,35 @@ fn explicit_first_modes_are_strict_and_legacy_input_keeps_no_sql_semantics() {
 }
 
 #[test]
+fn pre_sql_reentry_requires_an_explicit_typed_selector() {
+    use input::{FirstMode, ReentryMode};
+    let legacy: Input = serde_json::from_value(valid()).unwrap();
+    assert_eq!(legacy.reentry_mode, ReentryMode::OpeningConflict);
+    let mut raw = valid();
+    raw["firstMode"] = json!("admitted_before_source");
+    raw["reentryMode"] = json!("pre_sql_abort");
+    let selected: Input = serde_json::from_value(raw.clone()).unwrap();
+    selected.validate().unwrap();
+    assert_eq!(selected.reentry_mode, ReentryMode::PreSqlAbort);
+    assert_eq!(selected.first_mode, FirstMode::AdmittedBeforeSource);
+    for invalid in [
+        json!(null),
+        json!(true),
+        json!("no_sql_attempt"),
+        json!({"sqlAttempted":false}),
+    ] {
+        raw["reentryMode"] = invalid;
+        assert!(serde_json::from_value::<Input>(raw.clone()).is_err());
+    }
+    assert!(serde_json::from_str::<Input>(&valid().to_string().replacen(
+        '{',
+        "{\"reentryMode\":\"opening_conflict\",\"reentryMode\":\"pre_sql_abort\",",
+        1
+    ))
+    .is_err());
+}
+
+#[test]
 fn first_closing_cannot_substitute_the_other_mode_or_original_owner() {
     use input::FirstMode;
     use winbridge_protocol::update::KeeperBridgeClosingSubject as Subject;
