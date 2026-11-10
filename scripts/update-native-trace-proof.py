@@ -11,7 +11,7 @@ def need(condition, message):
         raise ValueError(message)
 
 
-def parse_json(raw):
+def _parse_json(raw, expected_type):
     need(type(raw) is bytes and len(raw) <= MAX_TRACE_BYTES, 'Bounded trace bytes required')
     def pairs(entries):
         result = {}
@@ -24,8 +24,17 @@ def parse_json(raw):
         raise ValueError('Native trace contracts use integers; nonfinite/float rejected')
     value = json.loads(raw.decode('utf-8-sig'), object_pairs_hook=pairs,
                        parse_float=reject_number, parse_constant=reject_number)
-    need(type(value) is dict, 'Native trace must be a JSON object')
+    need(type(value) is expected_type, 'Native trace has the wrong top-level type')
     return value
+
+
+def parse_json(raw):
+    return _parse_json(raw, dict)
+
+
+def parse_json_array(raw):
+    """Explicit array contract; preserve all strict nested public-trace checks."""
+    return _parse_json(raw, list)
 
 
 def read_json(files, name):

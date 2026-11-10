@@ -9,6 +9,18 @@ spec.loader.exec_module(p)
 
 
 class PublicTrace(unittest.TestCase):
+    def test_explicit_job_array_keeps_strict_nested_contract(self):
+        self.assertEqual(p.parse_json_array(b'\xef\xbb\xbf[{"identity":{"processId":11},"updateId":"one"}]'),
+                         [{'identity': {'processId': 11}, 'updateId': 'one'}])
+        for raw in (b'{}', b'null', b'[{"identity":{"processId":11,"processId":12}}]',
+                    b'[{"birth":1.0}]', b'[{"birth":NaN}]', b'[{"token":"private"}]',
+                    b'[] trailing', b' '*(p.MAX_TRACE_BYTES+1)):
+            with self.subTest(raw=raw[:80]), self.assertRaises(ValueError):
+                p.parse_json_array(raw)
+        # An array opt-in must never loosen existing object-only contracts.
+        with self.assertRaises(ValueError):
+            p.parse_json(b'[]')
+
     def test_utf8_bom_integer_and_empty_log_are_preserved(self):
         self.assertEqual(p.parse_json(b'\xef\xbb\xbf{"message":"\xd0\x94","count":0}'), {'message': '\u0414', 'count': 0})
         self.assertEqual(p.read_text({'empty': b''}, 'empty'), '')

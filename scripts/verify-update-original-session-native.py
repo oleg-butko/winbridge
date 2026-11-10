@@ -114,7 +114,7 @@ def main():
          and retirement['executionBodyCompleted']is True and retirement['newActivationPermit']is False
          and retirement['reservationId']==report['activationReservation']['reservationId']
          and retirement['markerSha256']==report['activationMarkerSha256'] and len(retirement['jobNames'])==4,'Actual retirement scope differs')
-    saved_jobs=checks.trace.read_json(files,'None-original-activation-jobs.json')
+    saved_jobs=checks.trace.parse_json_array(files['None-original-activation-jobs.json'])
     need(saved_jobs==retirement['activationJobs'] and files['None-original-activation-jobs.ready']==hashlib.sha256(files['None-original-activation-jobs.json']).hexdigest().encode(),
          'Saved pre-SQL26 activation Job evidence changed or was incomplete')
     archive=report['runtimeArchive'];plan=checks.trace.read_json(files,'runtime-archive-plan.json')
