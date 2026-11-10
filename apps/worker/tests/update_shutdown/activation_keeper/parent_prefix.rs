@@ -3,6 +3,8 @@
 use super::*;
 use fs2::FileExt;
 use std::io::{Read, Seek, SeekFrom};
+#[path = "../../support/fixture_export_policy.rs"]
+mod export_policy;
 
 fn digest(file: &mut fs::File) -> (u64, String) {
     let size = file.metadata().unwrap().len();
@@ -33,13 +35,11 @@ pub(super) fn capture(
     directory: &Path,
     selection: &winbridge_update::journal::KeeperSelection,
 ) -> serde_json::Value {
-    if std::env::var_os("WINBRIDGE_PARENT_PREFIX_EXPORT_V1").is_none() {
+    if !export_policy::enabled(std::env::var_os("WINBRIDGE_PARENT_PREFIX_EXPORT_V1").as_deref())
+        .expect("Strict optional parent-prefix export flag")
+    {
         return serde_json::Value::Null;
     }
-    assert_eq!(
-        std::env::var("WINBRIDGE_PARENT_PREFIX_EXPORT_V1").unwrap(),
-        "1"
-    );
     assert_eq!(
         winbridge_update::journal::UPDATE_SCHEMA_VERSION,
         25,

@@ -62,11 +62,15 @@ def main():
         need(health.native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs'))==26,'Candidate26 source schema differs')
     commands=report['commands']
     need(all(type(c['exitCode'])is int and c['exitCode']==0 for c in commands),'Native prerequisite failed')
-    for name in ['original-session-candidate-preflight','original-session-archive-policy']:
+    for name in ['original-session-input-policy','original-session-candidate-preflight','original-session-archive-policy']:
         required=[c for c in commands if c['name']==name]
         need(len(required)==1,'Missing/repeated original-session prerequisite '+name)
         log=files[required[0]['log']].decode('utf-8-sig')
-        if name.endswith('preflight'):
+        if name.endswith('input-policy'):
+            need('fixture_export_policy' in required[0]['arguments'] and 'original_session_fixture_input' in required[0]['arguments']
+                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=7,
+                 'Optional environment and strict input policy not executed')
+        elif name.endswith('preflight'):
             need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']
                  and 'test result: ok. 1 passed; 0 failed;'in log,'Candidate preflight not executed')
         else:need('"passed":true'in log and '"checks":7'in log,'Archive policy checks not executed')
@@ -104,10 +108,13 @@ def main():
          and retirement['markerSha256']==report['activationMarkerSha256'] and len(retirement['jobNames'])==2,'Actual retirement scope differs')
     archive=report['runtimeArchive'];plan=checks.trace.read_json(files,'runtime-archive-plan.json')
     completion=checks.trace.read_json(files,'runtime-archive-complete.json')
+    control=checks.trace.read_json(files,'runtime-archive-slot-control.json')
     need(hashlib.sha256(files['runtime-archive-plan.json']).hexdigest()==archive['planSha256']==completion['planSha256']
          and plan['retirementProofSha256']==hashlib.sha256(files['runtime-retirement.json']).hexdigest()
          and plan['binding']==report['activationReservation'] and completion['passed']is True
          and completion['oldPathsNotRewritten']is True and completion['entries']==len(plan['entries'])
+         and control['schemaVersion']==1 and control['planSha256']==archive['planSha256']
+         and control['archiveDirectory']==archive['directory']
          and 'update-bridge'in[e['name']for e in plan['entries']],'Original lease archive incomplete')
     # Independent existing WS activity reader binds actual normal connections.
     activity=(local/'controller-activity.jsonl').read_bytes()

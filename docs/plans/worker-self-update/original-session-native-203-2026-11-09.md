@@ -88,3 +88,23 @@ Task dd11c1e7-ab3e-46e8-8982-ef433be37bda /run20261109-192104-5c612368
 refused before all commands/reservation: OriginalSession inherited Keeper schema24
 in PowerShell's source SDK guard although Python and Rust require25. Fixed both
 source guard and reported profile; archives preserved. No native process started.
+
+## 2026-11-10: повтор после остановки сессии
+
+Task bf639cba-7ebd-4231-bf1c-101f53450449 terminal failed1. Prerequisites прошли;
+actual prefix дошёл до keeper, но parent-prefix capture принял пустую Windows env
+переменную как включённый export и потребовал1. Original hook не стартовал.
+Finalization/lifetime/connection самого prefix прошли; оставшиеся реальные Jobs
+проверены empty и runtime архивирован original live lease. Retirement содержит
+executionBodyCompleted=false, архив не является успехом сценария. Последующий
+export больше не маскирует раннюю ошибку отсутствующим update-bridge.
+
+Readonly taskf7b0b7d2-1305-4424-80c6-fe15446de29e подтвердил clean stable slot:
+только base marker/lock, единственный worker15084 installed48/gen47, idle0,
+free37340737536bytes. Никаких Windows каталогов не удалялось.
+
+Пустой optional export flag теперь эквивалентен absent; только exact1 включает,
+любой другой nonempty отвергается. Portable regression2 и input-policy5 passed.
+Они добавлены отдельным Windows prerequisite перед candidate и reservation.
+Нужен новый frozen source A/B и повтор того же exact scenario; старую попытку
+не продолжать и не переиспользовать её archive как live authority.
