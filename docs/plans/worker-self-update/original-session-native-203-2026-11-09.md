@@ -128,3 +128,24 @@ Portable policy10 and MSVC check3.01s passed. A new source A/B full run is next;
 this is no native-chain success. Source projection is data only: the native parent
 still pins actual original coordinator/child and validates Job membership before
 barriers, never reconstructing custody from this serialized report.
+
+## 2026-11-10: circular barrier caught in review before reservation
+
+Fourth task16046c0a-14bb-4dcf-b186-0944a3207f3a/run20261110-080149-be5053f4
+was deliberately cancelled during keeper-control preliminary tests, before fixed
+slot reservation. Review found parent waited noAdmissionObservation before abort,
+but entry creates that typed receipt only during abort/PrepareCleanup. A known
+SQL key-conflict with no expected COMMIT does not trigger commit-pending observe.
+
+Parent now recognizes the pinned child's post-startup admission_unconfirmed
+diagnostic with sqlAttempted/retained owner/migration and an issued, noncommitted
+attempt with no expected record and a retained error. This permits only the parent
+abort barrier. Actual cleanup/claim5→7/direct ACK/normal0 still require the SAME
+original typed opening receipt and worker confirmation later. No production API,
+SQL constructor or security rule changed. Two policy tests cover the accepted
+no-receipt failure and11 rejected pending/committed/foreign variants.
+
+Cancellation terminal confirmed; readonly taskac9a800e-3eb5-4147-a145-fadc87812269
+found only base markers, no test processes/Cargo, free36220166144bytes; installed
+source48/gen47 healthyidle0 unchanged. Old partial report directory is preserved.
+Portable policy suite12 passed; next repeat from new frozen SDK25 source A/B.

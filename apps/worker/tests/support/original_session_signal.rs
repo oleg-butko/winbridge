@@ -1,0 +1,54 @@
+//! A post-startup diagnostic permits only the fixture parent's abort barrier.
+//! SQL cleanup permission still requires the real typed opening receipt later.
+pub fn failed_sql_returned(value: &serde_json::Value) -> bool {
+    value["kind"] == "winbridge_bridge_reentry_owner"
+        && value["phase"] == "admission_unconfirmed"
+        && value["state"]["sqlAttempted"] == true
+        && value["state"]["ownerRetained"] == true
+        && value["state"]["migration"].is_object()
+        && value["state"]["newCommitObserved"] == false
+        && value["state"]["existingObserved"] == false
+        && value["state"]["attempt"]["issued"] == true
+        && value["state"]["attempt"]["expectedRecordHeld"] == false
+        && value["state"]["attempt"]["knownCommit"] == false
+        && value["state"]["reason"]
+            .as_str()
+            .is_some_and(|s| !s.is_empty())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use serde_json::json;
+    fn value() -> serde_json::Value {
+        json!({"kind":"winbridge_bridge_reentry_owner","phase":"admission_unconfirmed",
+            "state":{"sqlAttempted":true,"ownerRetained":true,"migration":{},
+            "newCommitObserved":false,"existingObserved":false,"noAdmissionObservation":null,
+            "attempt":{"issued":true,"expectedRecordHeld":false,"knownCommit":false},
+            "reason":"Idempotency key conflicts with another payload"}})
+    }
+    #[test]
+    fn completed_failure_does_not_wait_for_a_receipt_that_requires_abort() {
+        assert!(failed_sql_returned(&value()));
+    }
+    #[test]
+    fn pending_or_committed_or_unbound_diagnostics_never_release_barrier() {
+        for (path, replacement) in [
+            ("/phase", json!("binding")),
+            ("/kind", json!("foreign")),
+            ("/state/sqlAttempted", json!(false)),
+            ("/state/ownerRetained", json!(false)),
+            ("/state/migration", json!(null)),
+            ("/state/newCommitObserved", json!(true)),
+            ("/state/existingObserved", json!(true)),
+            ("/state/attempt/issued", json!(false)),
+            ("/state/attempt/expectedRecordHeld", json!(true)),
+            ("/state/attempt/knownCommit", json!(true)),
+            ("/state/reason", json!(null)),
+        ] {
+            let mut bad = value();
+            *bad.pointer_mut(path).unwrap() = replacement;
+            assert!(!failed_sql_returned(&bad), "{path}");
+        }
+    }
+}

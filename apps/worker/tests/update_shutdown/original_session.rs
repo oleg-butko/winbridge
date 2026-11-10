@@ -3,6 +3,8 @@ use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
 #[path = "../support/keeper_prefix_projection.rs"]
 mod prefix_projection;
+#[path = "../support/original_session_signal.rs"]
+mod signal_policy;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -192,14 +194,10 @@ pub(super) fn execute(
                 let signal = String::from_utf8_lossy(&bytes)
                     .lines()
                     .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-                    .any(|v| {
-                        v["kind"] == "winbridge_bridge_reentry_owner"
-                            && v["phase"] == "admission_unconfirmed"
-                            && v["state"]["sqlAttempted"] == true
-                            && v["state"]["newCommitObserved"] == false
-                            && v["state"]["existingObserved"] == false
-                            && v["state"]["noAdmissionObservation"]["phase"] == "claimed"
-                    });
+                    // The reporter emits this phase after startup/admit returns.
+                    // Its typed no-admission receipt is only obtained by later
+                    // abort/PrepareCleanup; waiting for it here would deadlock.
+                    .any(|v| signal_policy::failed_sql_returned(&v));
                 if signal {
                     barrier(&path, "v2-abort.ready", &trigger_sha);
                     abort_sent = true;
