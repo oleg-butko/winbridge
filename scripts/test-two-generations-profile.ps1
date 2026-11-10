@@ -101,6 +101,24 @@ Refuses 'missing-required-build-trace' {Export-Main33PublicEvidence $missing.cas
 Refuses 'export-never-overwrites' {Copy-Main33PublicEvidence (Join-Path $mapping.root 'runtime-retirement.json') $mapping.report 'main33-runtime-retirement.json'}
 Refuses 'export-never-traverses' {Copy-Main33PublicEvidence (Join-Path $mapping.root 'runtime-retirement.json') $mapping.report '../foreign.json'}
 Refuses 'export-size-limit' {Copy-Main33PublicEvidence (Join-Path $mapping.root 'runtime-retirement.json') $mapping.report 'oversized.json' 1}
+# Failed-run export is explicitly diagnostic-only; default success stays strict.
+$diagnostic=Join-Path $prefixMissing.root 'diagnostic-report';[IO.Directory]::CreateDirectory($diagnostic)|Out-Null
+Export-Main33PublicEvidence $prefixMissing.case $prefixMissing.runtime $diagnostic -AllowIncomplete
+$status=Get-Content -Raw -LiteralPath (Join-Path $diagnostic 'main33-public-export-status.json')|ConvertFrom-Json
+if(-not $status.diagnosticOnly -or $status.complete -or $status.nativeWorkflowPassed -or
+   $status.runtimeApplied -or -not $status.errors.Count -or -not (Test-Path -LiteralPath (Join-Path $diagnostic 'None-helper-preparation.json'))){throw 'Failed diagnostic export hid missing files or lost available evidence'}
+$checks.Add('partial-export-preserves-evidence-without-success')
+$early=New-EvidenceMapping 'early-failure' $true
+$earlyPrefixes=@(Get-ChildItem -LiteralPath $early.case -Directory -Filter 'parent-prefix-*')
+# Remove only this newly created synthetic fixture, never real validation data.
+Remove-Item -LiteralPath $earlyPrefixes[1].FullName -Recurse
+Refuses 'early-failure-still-rejected-by-default' {Export-Main33PublicEvidence $early.case $early.runtime $early.report}
+Export-Main33PublicEvidence $early.case $early.runtime $early.report -AllowIncomplete
+$status=Get-Content -Raw -LiteralPath (Join-Path $early.report 'main33-public-export-status.json')|ConvertFrom-Json
+if($status.prefixesFound -ne 1 -or $status.complete -or -not $status.diagnosticOnly -or
+   @(Get-ChildItem -LiteralPath $early.report -Filter 'main33-parent-prefix-*').Count -ne 2){throw 'Incomplete prefix was invented or discarded'}
+$checks.Add('one-actual-prefix-remains-explicitly-incomplete')
+Refuses 'extra-prefix-refused-even-for-diagnostics' {Export-Main33PublicEvidence $extraPrefix.case $extraPrefix.runtime $extraPrefix.report -AllowIncomplete}
 $report=@{schemaVersion=1;kind='main33_metadata_profile_test';passed=$true;checks=@($checks);sourcePinSynthetic=$true;applicationProcessesLaunched=$false;runtimeApplied=$false;installedRuntimeApplied=$false}
 Write-NewJson (Join-Path $WorkDirectory 'proof.json') $report
 $report|ConvertTo-Json -Depth 10

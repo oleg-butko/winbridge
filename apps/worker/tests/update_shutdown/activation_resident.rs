@@ -1,25 +1,58 @@
 //! Main29: actual V7 peer, current connection and unchanged original quarantine.
 use super::*;
+#[path = "../support/resident_observation_retry.rs"]
+mod retry;
 use winbridge_update::activation::lifetime::{ActivationLifetimeRecord, ActivationLifetimeState};
 
 fn observe(
     rt: &tokio::runtime::Runtime,
     sup: &Generation,
     q: &SupervisorRequest,
-) -> UpdatePreparationView {
+    command: &str,
+    process: &SupervisorProcess,
+) -> (UpdatePreparationView, Vec<UpdatePreparationView>) {
+    assert_eq!(
+        q.action,
+        SupervisorAction::ObserveResidentConnection,
+        "Only readonly resident queries may be reconciled"
+    );
     let until = Instant::now() + Duration::from_secs(60);
+    let mut retries = Vec::new();
     loop {
-        if let Some(view) = call(rt, sup, q) {
+        assert!(
+            Instant::now() < until,
+            "Readonly resident query did not complete in its original budget"
+        );
+        let remaining = until
+            .checked_duration_since(Instant::now())
+            .expect("Original readonly observation budget expired");
+        let response: SupervisorResponse = rt
+            .block_on(winbridge_transport::supervisor::call_with_timeout(
+                &sup.spec.endpoint,
+                sup.process.as_ref().unwrap().process_id,
+                q,
+                remaining.min(winbridge_transport::supervisor::CONTROL_TIMEOUT),
+            ))
+            .unwrap();
+        if let Some(view) = activation_reply::validate(&sup.spec.update_id, q, response).unwrap() {
             if !view.driver_active {
                 assert_eq!(view.schema_version, 20);
                 assert!(view.driver_error.is_none());
-                assert_eq!(
-                    view.activation_resident.as_ref().unwrap().phase,
-                    ActivationResidentPhase::Observed,
+                let resident = view.activation_resident.as_ref().unwrap();
+                if resident.phase == ActivationResidentPhase::Observed {
+                    return (view, retries);
+                }
+                assert!(
+                    retry::may_retry(resident, command, process, retries.len()),
                     "Actual current resident observation failed: {:?}",
                     view.activation_resident
                 );
-                return view;
+                eprintln!(
+                    "Resident readonly timeout: observing SAME command/process again ({}/{})",
+                    retries.len() + 1,
+                    retry::MAX_RETRIES
+                );
+                retries.push(view);
             }
         }
         assert!(
@@ -86,8 +119,20 @@ pub(in super::super) fn execute(
         .unwrap();
     q.contract_version = 28;
     q.action = SupervisorAction::ObserveResidentConnection;
-    let first = observe(&rt, sup, &q);
-    let second = observe(&rt, sup, &q);
+    let (first, first_retries) = observe(
+        &rt,
+        sup,
+        &q,
+        &saved.command.command_id,
+        &receipt.compatibility.identity.process,
+    );
+    let (second, second_retries) = observe(
+        &rt,
+        sup,
+        &q,
+        &saved.command.command_id,
+        &receipt.compatibility.identity.process,
+    );
     let mut ids = Vec::new();
     for view in [&first, &second] {
         let resident = view.activation_resident.as_ref().unwrap();
@@ -130,7 +175,7 @@ pub(in super::super) fn execute(
     assert_eq!(after, before);
     assert_eq!(worker_after, worker_before);
     assert_eq!(history_after, history_before);
-    json!({"first":first,"second":second,"wrongPeer":{"requester":requester,"query":query,"response":rejected},
+    json!({"first":first,"second":second,"readonlyRetries":{"first":first_retries,"second":second_retries},"wrongPeer":{"requester":requester,"query":query,"response":rejected},
         "pidSpoof":{"query":spoof,"response":spoof_reply},"unsupportedVersion":{"query":unsupported,"response":unsupported_reply},
         "updaterBefore":before,"updaterAfter":after,"workerBytesBefore":worker_before,"workerBytesAfter":worker_after,
         "lifetimeHistoryBefore":history_before,"lifetimeHistoryAfter":history_after,

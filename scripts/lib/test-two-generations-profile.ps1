@@ -62,13 +62,17 @@ function Copy-Main33PublicEvidence {
 }
 
 function Export-Main33PublicEvidence {
-  param([string]$CaseDirectory,[string]$DiagnosticRuntime,[string]$ReportDirectory)
+  param([string]$CaseDirectory,[string]$DiagnosticRuntime,[string]$ReportDirectory,[switch]$AllowIncomplete)
+  Assert-SessionDirectory $CaseDirectory
+  Assert-SessionDirectory $DiagnosticRuntime
+  Assert-SessionDirectory $ReportDirectory
   $errors=[Collections.Generic.List[string]]::new()
   $items=[Collections.Generic.List[object]]::new()
   # New genuine25 producer: preserve complete prefixes BEFORE owner2/5 is
   # advanced by the existing diagnostic claim. Inputs stay inside this case.
   $prefixes=@(Get-ChildItem -LiteralPath $CaseDirectory -Directory -Filter 'parent-prefix-*')
-  if($prefixes.Count -ne 2){throw 'Main33 requires both complete pre-claim SDK25 snapshots'}
+  if($prefixes.Count -gt 2 -or (-not $AllowIncomplete -and $prefixes.Count -ne 2)){throw 'Main33 requires both complete pre-claim SDK25 snapshots'}
+  if($prefixes.Count -ne 2){$errors.Add('Only '+$prefixes.Count+' of 2 pre-claim SDK25 snapshots exist; failed-run diagnostics only')}
   foreach($prefix in $prefixes){
     Assert-SessionDirectory $prefix.FullName
     $launch=$prefix.Name.Substring('parent-prefix-'.Length)
@@ -115,5 +119,13 @@ function Export-Main33PublicEvidence {
     try{Copy-Main33PublicEvidence -Path $item.path -ReportDirectory $ReportDirectory -Name $item.name -Limit $item.limit}
     catch{$errors.Add($_.Exception.Message)}
   }
-  if($errors.Count){throw ('Required Main33 exports incomplete: '+($errors -join '; '))}
+  if($AllowIncomplete){
+    # Only failed-run diagnostics: missing later stages do not prevent earlier
+    # evidence from being conserved. This marker cannot claim native success.
+    Write-NewJson (Join-Path $ReportDirectory 'main33-public-export-status.json') @{
+      schemaVersion=1;kind='main33_failed_run_diagnostics';diagnosticOnly=$true
+      complete=($errors.Count -eq 0);prefixesFound=$prefixes.Count;prefixesRequiredForSuccess=2
+      errors=@($errors);nativeWorkflowPassed=$false;runtimeApplied=$false
+    }
+  }elseif($errors.Count){throw ('Required Main33 exports incomplete: '+($errors -join '; '))}
 }

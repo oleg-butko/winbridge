@@ -61,6 +61,24 @@ class ResidentProofTests(unittest.TestCase):
         self.assertEqual(p.lifetime.audit_lifetime_case(case, ready_loss=True)[1], 37)
         self.assertEqual(p.ready.audit_fault(case)[1], 15)
 
+    def test_bounded_timeout_retries_keep_two_actual_fresh_observations(self):
+        case=fixture();proof=case['activationResident'];retry=copy.deepcopy(proof['first'])
+        retry['activationResident'].update(phase='unconfirmed',observation=None,
+            reason='Resident readonly observation timed out; no startup grant renewed')
+        proof['readonlyRetries']={'first':[retry],'second':[]}
+        p.verify_resident(case)
+        for fault in ('limit','scope','process','custody','reason','root','final','observation'):
+            bad=copy.deepcopy(case);value=bad['activationResident'];r=value['readonlyRetries']['first'][0]
+            if fault=='limit':value['readonlyRetries']['first']*=3
+            elif fault=='scope':r['activationResident']['lifetimeCommandId']='foreign'
+            elif fault=='process':r['activationResident']['residentProcess']['birth']='reused-pid'
+            elif fault=='custody':r['activationResident']['originalCustodyHeld']=False
+            elif fault=='reason':r['activationResident']['reason']='Original config changed'
+            elif fault=='root':r['update']['revision']+=1
+            elif fault=='final':value['first']=copy.deepcopy(r)
+            else:r['activationResident']['observation']=copy.deepcopy(value['first']['activationResident']['observation'])
+            with self.subTest(fault=fault),self.assertRaises(ValueError):p.verify_resident(bad)
+
     def test_current_sessions_require_actual_debian_events(self):
         case = fixture(); frame = case['activationResident']['first']['activationResident']['observation']['result']['frame']
         rows = [dict(event='worker_connected',sessionId=frame['sessionId'],generation=frame['providerGeneration'])]

@@ -70,9 +70,10 @@ def _uuid(value):
 def verify_resident(case):
     p, cold = case['activationResident'], case['coldActivationResident']
     controller.typed(p); controller.typed(cold); service.strict(p); service.strict(cold)
-    need(set(p) == {'first','second','wrongPeer','pidSpoof','unsupportedVersion','updaterBefore','updaterAfter',
+    fields={'first','second','wrongPeer','pidSpoof','unsupportedVersion','updaterBefore','updaterAfter',
          'workerBytesBefore','workerBytesAfter','lifetimeHistoryBefore','lifetimeHistoryAfter','sameLifetimeCommand',
-         'rootCommitted','maintenanceReleased','privateChannelRead'}, 'Unknown resident proof fields')
+         'rootCommitted','maintenanceReleased','privateChannelRead'}
+    need(set(p) in (fields,fields|{'readonlyRetries'}), 'Unknown resident proof fields')
     saved = case['activationLifetime']['record']; command = saved['command']; b = command['binding']; entry = saved['state']['receipt']
     root = case['activationLifetime']['afterExpiry']['update']
     info = p['updaterBefore'][0]
@@ -87,10 +88,26 @@ def verify_resident(case):
     need(p['workerBytesBefore'] == p['workerBytesAfter'] == case['activationLifetime']['workerBytesAfter']
          and p['lifetimeHistoryBefore'] == p['lifetimeHistoryAfter'] == case['activationLifetime']['history'], 'Resident query mutated worker/history')
     need(p['sameLifetimeCommand'] is True and all(p[k] is False for k in ('rootCommitted','maintenanceReleased','privateChannelRead')), 'Resident query overstates effects')
+    if 'readonlyRetries'in p:
+        retries=p['readonlyRetries'];need(type(retries)is dict and set(retries)=={'first','second'},'Unknown readonly retry scope')
+        for name in ('first','second'):
+            need(type(retries[name])is list and len(retries[name])<=2,'Readonly retry limit exceeded')
+            for retry in retries[name]:
+                v=retry['activationResident']
+                need(set(retry)==set(p[name]) and retry['schemaVersion']==20 and retry['driverActive']is False
+                     and retry['driverError']is None and retry['update']==root
+                     and set(v)=={'phase','lifetimeCommandId','residentProcess','processAlive','originalCustodyHeld','observation','reason'}
+                     and v['phase']=='unconfirmed' and v['lifetimeCommandId']==command['commandId']
+                     and v['residentProcess']==entry['compatibility']['identity']['process']
+                     and v['processAlive']is True and v['originalCustodyHeld']is True and v['observation']is None
+                     and v['reason']=='Resident readonly observation timed out; no startup grant renewed',
+                     'Retry lost the original live custody or hid another failure')
     ids, times = [], []
     old_session = case['activationController']['record']['state']['receipt']['session']
     for name in ('first', 'second'):
-        view = p[name]; v = view['activationResident']; obs = v['observation']; r = obs['result']; f = r['frame']; link = r['link']; c = link['connection']
+        view = p[name]; v = view['activationResident']
+        need(v['phase']=='observed' and type(v['observation'])is dict,'Two actual fresh resident observations remain mandatory')
+        obs = v['observation']; r = obs['result']; f = r['frame']; link = r['link']; c = link['connection']
         need(view['schemaVersion'] == 20 and view['driverActive'] is False and view['driverError'] is None and view['update'] == root
              and all(k not in view for k in ('activationLifetime','activationController','activationService','activationWriter','runtimeReplacement')), 'Resident view is not compact/current-only')
         need(set(v) == {'phase','lifetimeCommandId','residentProcess','processAlive','originalCustodyHeld','observation','reason'}
