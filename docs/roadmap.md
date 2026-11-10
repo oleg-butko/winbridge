@@ -1,5 +1,29 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: reviewed resident fix bcd320c; fresh full5→7 gate ACTIVE.**
+b4a66d6f failed before V1/V2 on second resident readonly timeout with SAME live
+custody.342 prerequisite tests passed;4 Jobs retired/archived;99 files twice;
+installed48/gen47 unchanged. Parent now retries only that scoped readonly timeout,
+max2 within SAME60s/RPC remaining budget. Records every retry; two fresh Observed
+results/state+history equality remain mandatory. Success export still requires2
+SDK25 snapshots/all57 files; failed export can preserve incomplete diagnostics.
+Rust policy2/MSVC/resident reader7(+8 faults)/old-prefix/PS25 export cases passed.
+
+Task **b2d3b220-9a87-4845-880f-903ac17d9edd**, run20261110-151654-f05d5db7 is ACTIVE:
+A bcd320c/B20d/C46c/retained release helper26 f81. Runner46409/aux46411:1144;
+primary13783:1143. Observe SAME handle, no replay on timeout. Worker stays running;
+desktop unnecessary, no windows. SDK25 foundation stays off main26.
+
+Next admitted7→8 source is separately prepared in feat/original-session-admitted-203
+/d63fc35: strict enum, exact parent/CLI/PS, real V1 COMMIT barrier, readonly root/
+abort/history/admission audit, independent28+prefix25 mutation checks. Post-merge
+MSVC/Python/PS passed. Native5→7/release SQL timing, native7→8, NoOwnerWrite/Handoff/
+succession/providers/U2–U4 and public install remain unproved.
+[Authoritative current run and exact next actions](plans/worker-self-update/resident-readonly-retry-203-2026-11-10.md).
+
+## История предыдущих попыток (не текущее состояние)
+
+
 **2026-11-10/.203: V1 genuine keeper5 closing proved; release-helper retry ACTIVE.**
 Taskf1311a7b failed only later: V2 acknowledged25→26/5→6, then original20s expired
 before claim7. Opener11.173s in unoptimized helper. No deadline/guard was loosened.

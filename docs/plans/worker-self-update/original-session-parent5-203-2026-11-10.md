@@ -8,6 +8,20 @@ SAME original session V2 → migration25→26/claim5→7/no-admission/direct clo
 Замена ожидания5 на2, ручная запись epoch и возврат закрытой SQLite-копии в live
 runtime не являются решением. Public install и полный U2–U4 остаются выключены.
 
+## Текущая authoritative точка продолжения
+
+b4a66d6f terminal failed ещё до original V1/V2: second resident read timed out,
+SAME live custody retained;342 prerequisites/4Jobs retire/archive/99 files twice
+checked. Release helper пока не получил реального SQL startup proof. Исправлен
+bounded readonly retry вbcd320c (60s/2 retries, no new Start/authority); failed
+export сохраняет partial evidence с diagnostic-only status, success остаётся строгим.
+
+Новый full taskb2d3b220/run20261110-151654-f05d5db7 ACTIVE. Старые ссылки ниже —
+история; не повторять или возобновлять b4a/f131/b7a. Актуальные PIDs/inputs/logs/
+next steps находятся в [resident retry handoff](resident-readonly-retry-203-2026-11-10.md).
+Отдельный admitted7→8 source подготовлен39ad925/6cbae90/d63fc35, native не запускался.
+
+
 ## Текущая попытка с release-helper (главная точка продолжения)
 
 Сейчас source branch `feat/original-session-parent5-203` =dca6455, pushed.
