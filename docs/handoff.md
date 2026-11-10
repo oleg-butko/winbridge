@@ -1,5 +1,15 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-10/.203: parent5 fixture phase-filter fixed81db60e; fresh attempt active.**
+First taskb7a70c67 passed337 prerequisites/actual two-generation prefix, then parent
+missed renamed original-trigger phase and withheld guardian barrier. No SQL opened;
+all four Jobs retired/archive complete;165 files twice, installed48/gen47 unchanged.
+Fix uses actual trigger stem with portable2/MSVC/CLI3/PS5 checks. Fresh A81db/B20d/C46c
+run20261110-130204-c7895594/taskf1311a7b is active; observe same handle, no duplicate.
+SDK25 remains isolated, no native original closing/V2 success claimed yet.
+[Failure, exact continuation and active run](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-10/.203: genuine parent5 source wired, full Windows gate running.**
 Branch feat/original-session-parent5-203 through46c88bc; A2472/B20d/C46c, retained
 helper26 f81. Real second generation preserves selected owner5 without claim6;

@@ -8,7 +8,22 @@ SAME original session V2 → migration25→26/claim5→7/no-admission/direct clo
 Замена ожидания5 на2, ручная запись epoch и возврат закрытой SQLite-копии в live
 runtime не являются решением. Public install и полный U2–U4 остаются выключены.
 
-## Текущий запуск, 2026-11-10/.203
+## Актуальная попытка после исправления
+
+Первый parent5 taskb7a70c67 завершился failed и полностью retired/archived.
+Дефект parent phase-name filter исправлен81db60e; portable2/MSVCClippy/CLI3/
+PS parser5 прошли. Новый A81db60e (clean archive
+winbridge-20261110T130143Z-81db60e-a5f96a84.zip) с прежними immutable B20d/C46c.
+
+Task `f1311a7b-feae-43dd-b789-61808318e821`, run
+`20261110-130204-c7895594` запущен, результата пока нет. Наблюдать именно его.
+SDK25 run-info `.winbridge/update-preparation/original-session-parent5-203-20261110-130204-c7895594/run-info.json`;
+main log `.winbridge/review-2026-11-09/parent5-fixed-native.log`.
+Никакой новый attempt при observation timeout не создавать. Scope/слот/helper/
+порты прежние. Worker48/gen47 оставлен, desktop не нужен, окон нет.
+
+
+## История первого запуска, 2026-11-10/.203
 
 Ветка доведена до46c88bc: A2472c51 → B20d6561 → C46c88bc, три разных clean
 source+UI archives в shared `WinBridge/sources/original-session-parent5-203`.
@@ -16,7 +31,7 @@ Helper26 D остаётся f81/56828782… из retained updater-dev, не пе
 SDK25 toolchain. Source checkpoint commits содержат scope/checks/next step.
 
 Full task `b7a70c67-1ddc-401c-a1da-993fc2163566`, run
-`20261110-101940-9faa57c2` **запущен; результата ещё нет**. Не запускать повтор.
+`20261110-101940-9faa57c2` завершился failed; см. позднейший раздел с причиной и cleanup evidence.
 Aux controller PID40252/port1144; primary13783/1143 остаётся работающим.
 Run-info SDK25: `.winbridge/update-preparation/original-session-parent5-203-20261110-101940-9faa57c2/run-info.json`.
 Локальный лог main: `.winbridge/review-2026-11-09/parent5-full-native.log`.
@@ -197,3 +212,35 @@ Source B: 20d6561, archive winbridge-20261110T101837Z-20d6561-1fd04db3.zip.
 C checkpoint добавляет regression для отсутствующих/не-bool attempt flags:
 диагностический JSON не должен разрешать abort barrier через coercion. Три
 portable signal tests прошли. Дальше запуск A/B/C, не новый SQL/state contract.
+
+
+## Первый настоящий parent5 прогон: отказ fixture, 2026-11-10/.203
+
+Taskb7a70c67/run20261110-101940-9faa57c2 terminal failed101.337 предварительных
+native tests passed; archive policy7/9 и metadata14 прошли. Оба реальных SDK25
+workflow дошли до final keeper5; исходные owner assertions прошли. Original hook
+сделал Bind/Start/Observe и опубликовал original-trigger.phase-03.json с
+wait_guardian_v1. Но parent всё ещё фильтровал hardcoded trigger.phase-* после
+разделения trigger paths. Он не заметил фазу, не выдал guardian barrier, через300s
+завершился. Helper остался без authorization и SQL не открывал. Это дефект теста,
+не успешный original closing/V2 proof и не дефект установленного worker.
+
+Четыре actual Jobs завершены, sentinel отдельно подтвердил exit/readers/empty;
+archive под той же lease завершён.165 ready/report files проверены дважды,
+report SHA64c580ee1eb98d0d9edf97124276d4490bf7788d528b8399831399720b4b38fc.
+executionBodyCompleted=false. Readonly taskd8646698 подтвердил только base
+markers в runtime-test-204/единственный worker15084/31633223680bytes свободно.
+Installed source48/gen47 unchanged, primary controller оставлен; окон нет.
+
+Исправление: phase filename выводится из actual trigger stem, общий data-only
+helper тестирует новый/старый namespace и malformed/partial/foreign names.
+Он не выдаёт native authority: parent по-прежнему открывает physical process pin
+и проверяет guardian/outside-activation membership перед barrier. Portable2 и
+MSVC Clippy update_shutdown/phase -D warnings прошли. Новый обязательный target
+включён в preflight и independent verifier; legacy selectors не изменены.
+
+Дальше fresh source A с исправленным parent; допустимо повторно использовать
+immutable B20d6561/C46c88bc (их live hooks корректны и parent harness там не
+исполняется). Все три code/source/manifest pins должны оставаться разными.
+Не возвращать archived SQL в live runtime и не возобновлять failed attempt.
+Новый full run начинается только после проверенного terminal/retirement/slot.
