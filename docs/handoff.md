@@ -1,5 +1,24 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-10/.203: genuine original parent5 gate PASSED; next admitted7→8 pending.**
+Taskb2d3b220/run20261110-151654-f05d5db7 terminal succeeded0. Real A→B→C,
+original keeper5: V1 no-SQL/own-worker cleanup/direct normal closing, SAME session
+V2 migration25→26/claim5→7/no-admission/direct closing proved. Four actual Jobs
+empty, archive11 entries. Reader-only array bug fixed in SDK25 commit64e0d0a;
+193 files twice/original13+prefix25 negative audits passed without Windows replay.
+Release helper SQL opening4922ms within unchanged startup20s; no latency guarantee.
+Installed15084/source48/gen47 unchanged; test slot empty, primary13783 running1143,
+aux1144 stopped. Worker stays running; desktop unnecessary, no windows remain.
+[Exact evidence, review and next-agent instructions](plans/worker-self-update/original-parent5-verified-203-2026-11-10.md).
+
+Next admitted-before-source scenario source529b9c6 in separate
+feat/original-session-admitted-203; native7→8 NOT RUN. Freeze new A/B/C and prove
+real V1 added root7/abort before Handoff/Source, SAME V2 current7→8, preserved old
+history and full cleanup. SDK25 foundation stays off main26. NoOwnerWrite/initial
+cleanup/committedV2/Handoff/succession/providers/U2–U4/public install remain.
+
+## Previous checkpoint (superseded by result above)
+
 **2026-11-10/.203: reviewed resident fix bcd320c; fresh full5→7 gate ACTIVE.**
 b4a66d6f failed before V1/V2 on second resident readonly timeout with SAME live
 custody.342 prerequisite tests passed;4 Jobs retired/archived;99 files twice;

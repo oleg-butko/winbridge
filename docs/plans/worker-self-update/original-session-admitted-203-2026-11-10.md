@@ -1,5 +1,10 @@
 # Original session: V1 admission owner7 → SAME V2 claim8, .203
 
+**Prerequisite5→7 PASSED**, taskb2d3b220; [evidence](original-parent5-verified-203-2026-11-10.md).
+Admitted branch529b9c6 includes strict Job-array reader fix; native7→8 pending.
+Earlier active-task statements below are historical. Prepare fresh three generations
+and explicit candidate input; same stable slot is verified empty, aux1144 stopped.
+
 Рабочая ветка `feat/original-session-admitted-203` отdca6455, worktree
 `/home/user1/winbridge-admitted-203`. SDK25 fixture, не сливать SQL25 foundation
 в main26. Первый обязательный no-SQL V1 → V2 migration25→26/claim5→7 ещё проходит

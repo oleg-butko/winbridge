@@ -1,5 +1,9 @@
 # Bounded readonly resident reconciliation, .203, 2026-11-10
 
+**Final outcome: taskb2d3b220 succeeded0; independent193-file/38-mutation audit passed.**
+Reader array fix64e0d0a; no Windows replay. [Authoritative result and continuation](original-parent5-verified-203-2026-11-10.md).
+The active-run text below is historical.
+
 SDK25 branch `feat/original-session-parent5-203`, worktree
 `/home/user1/winbridge-sdk25-203`. Foundation SQL25 не сливать в main26.
 
