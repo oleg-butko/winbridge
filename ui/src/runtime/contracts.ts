@@ -1,4 +1,14 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type UpdaterBridgePreSqlCleanupV2Challenge = { challengeId: string, closingId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, updater: SupervisorProcess, updaterJournalSchema: number,
+/**
+ * Data from the actual keeper creator, never a newly observed SQL owner.
+ */
+currentOwner: KeeperBridgeOwnerStampV2, };
+export type UpdaterBridgePreSqlCleanupV2Confirmation = { challengeSha256: string, observationId: string, observedAtMs: number, worker: SupervisorWorkerBinding, };
+export type UpdaterBridgePreSqlCleanupV2Request = { bridgePreSqlCleanupV2Version: number, requestId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, tokenSha256: string, command: UpdaterBridgePreSqlCleanupV2Command, };
+export type UpdaterBridgePreSqlCleanupV2Response = { bridgePreSqlCleanupV2Version: number, requestId: string | null, result: UpdaterBridgePreSqlCleanupV2Result, };
+export type UpdaterBridgePreSqlCleanupV2Command = { "action": "prepare", } | { "action": "observe", challengeSha256: string | null, } | { "action": "confirm", confirmation: UpdaterBridgePreSqlCleanupV2Confirmation, };
+export type UpdaterBridgePreSqlCleanupV2Result = { "kind": "status", challenge: UpdaterBridgePreSqlCleanupV2Challenge | null, confirmation: UpdaterBridgePreSqlCleanupV2Confirmation | null, } | { "kind": "rejected", message: string, };
 export type UpdaterBridgeOpeningCleanupV2Challenge = { challengeId: string, closingId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, updater: SupervisorProcess, updaterJournalSchema: number, opening: KeeperBridgeOpeningReceiptV2, };
 export type UpdaterBridgeOpeningCleanupV2Confirmation = { challengeSha256: string, observationId: string, observedAtMs: number, worker: SupervisorWorkerBinding, };
 export type UpdaterBridgeOpeningCleanupV2Request = { bridgeOpeningCleanupV2Version: number, requestId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, tokenSha256: string, command: UpdaterBridgeOpeningCleanupV2Command, };

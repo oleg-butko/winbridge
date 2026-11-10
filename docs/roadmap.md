@@ -1,5 +1,20 @@
 # Постепенная реализация и расширение
 
+**Experimental source checkpoint: V2 pre-SQL cleanup contract, not execution.**
+Branch feat/update-pre-sql-cleanup-203, main26 foundation. Additive strict DTOs,
+separate endpoint/digest, data-only validators and generated TS;4 new/34 related
+cleanup tests, Windows-target lib/tests Clippy-D warnings, schema+TS compilation,
+strict generated TS and fmt pass. No producer/worker/receiver wired, no advertised
+support. Next retained FSM/actual no-SQL guard/worker confirmation/direct closing
+and expiry/lost-ACK native gates; initial attestation failure remains separate.
+[Review and exact continuation](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+
+Current independent admitted SDK25 gate c803794e/run20261110-182414-6cb2d99f is
+running in winbridge-admitted-203: runner47839/aux47840:1144; primary13783:1143.
+346 prerequisite tests passed, full native body still pending. No replay on
+observation timeout, no simultaneous slot1144 use. Installed15084/source48/gen47
+unchanged; worker stays, desktop unnecessary/no windows. SDK25 never merged here.
+
 **2026-11-10/.203: genuine original parent5 gate PASSED; next admitted7→8 pending.**
 Taskb2d3b220/run20261110-151654-f05d5db7 terminal succeeded0. Real A→B→C,
 original keeper5: V1 no-SQL/own-worker cleanup/direct normal closing, SAME session

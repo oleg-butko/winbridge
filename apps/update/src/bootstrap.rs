@@ -273,6 +273,7 @@ pub use bridge::{
     validate_bridge_action, validate_bridge_bootstrap, validate_bridge_closing_observation,
     validate_bridge_handoff_binding, validate_bridge_loaded_worker, validate_bridge_ready,
     validate_opening_cleanup_challenge, validate_opening_cleanup_confirmation,
+    validate_pre_sql_cleanup_challenge, validate_pre_sql_cleanup_confirmation,
     validate_worker_bridge_authorization, BridgeFileContext, ForwardUpdater, PreparedBridgeFiles,
 };
 #[cfg(windows)]
