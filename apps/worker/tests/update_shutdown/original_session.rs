@@ -1,6 +1,8 @@
 //! Native first-scenario parent, distinct from Main32/33 and production support.
 use super::*;
 use winbridge_platform::infrastructure::PinnedProcess;
+#[path = "../support/keeper_prefix_projection.rs"]
+mod prefix_projection;
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -66,7 +68,8 @@ pub(super) fn execute(
     guardian: &str,
 ) -> serde_json::Value {
     let candidate = input.original_session.as_ref().unwrap();
-    let binding: KeeperBinding = serde_json::from_value(keeper["spec"]["binding"].clone()).unwrap();
+    let binding: KeeperBinding =
+        prefix_projection::binding(keeper).expect("Actual first KeeperStatus binding");
     let keeper_pin = PinnedProcess::live(&binding.coordinator).unwrap();
     keeper_pin.require_job_membership(guardian).unwrap();
     let project = root.join("bootstrap-fixture");

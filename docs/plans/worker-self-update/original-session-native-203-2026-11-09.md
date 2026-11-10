@@ -108,3 +108,23 @@ free37340737536bytes. Никаких Windows каталогов не удаля�
 Они добавлены отдельным Windows prerequisite перед candidate и reservation.
 Нужен новый frozen source A/B и повтор того же exact scenario; старую попытку
 не продолжать и не переиспользовать её archive как live authority.
+
+## 2026-11-10: actual keeper projection corrected
+
+Run20261110-073010-595035a4/task00824127-b2b4-4b1d-8ecd-3d02de90bda6
+passed preliminary checks and the entire original Active/lifetime/finalization/
+keeper prefix. It failed at new parent execute entry: Keeper prefix returns
+first.binding, not spec.binding. Original hook was not triggered.
+The incorrect lookup also existed in the new independent verifier; both fixed.
+Typed readonly projection now has portable regressions and was executed against
+SHA-pinned actual Main33 proof20261108-113653-9c69116d (1 explicit ignored test0).
+Worker/closing diagnostics paths and actual controller receipt shape reviewed.
+
+Actual2Jobs drained, original live lease archived slot; failed report/retirement/
+archive plan/completion reread twice, executionBodyCompleted=false. Readonly
+inspection001583b1 confirms no test processes, only base markers, free36402679808.
+Installed15084/source48/gen47 healthyidle0. No Windows validation files deleted.
+Portable policy10 and MSVC check3.01s passed. A new source A/B full run is next;
+this is no native-chain success. Source projection is data only: the native parent
+still pins actual original coordinator/child and validates Job membership before
+barriers, never reconstructing custody from this serialized report.

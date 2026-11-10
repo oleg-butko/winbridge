@@ -67,8 +67,9 @@ def main():
         need(len(required)==1,'Missing/repeated original-session prerequisite '+name)
         log=files[required[0]['log']].decode('utf-8-sig')
         if name.endswith('input-policy'):
-            need('fixture_export_policy' in required[0]['arguments'] and 'original_session_fixture_input' in required[0]['arguments']
-                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=7,
+            need('fixture_export_policy' in required[0]['arguments'] and 'keeper_prefix_projection' in required[0]['arguments']
+                 and 'original_session_fixture_input' in required[0]['arguments']
+                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=10,
                  'Optional environment and strict input policy not executed')
         elif name.endswith('preflight'):
             need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']
@@ -88,7 +89,7 @@ def main():
     need(build['sourceCommit']==target['sourceCommit'] and build['sourceManifestSha256']==target['manifestSha256']
          and build['sourceDirty']is False,'Actual resident worker differs from target B')
     result=checks.audit(case,candidate,build)
-    original_worker=case['prefixBeforeMigration']['activationKeeper']['spec']['binding']
+    original_worker=case['prefixBeforeMigration']['activationKeeper']['first']['binding']
     need(case['originalSession']['report']['worker']==original_worker['worker']
          and case['originalSession']['report']['generation']==original_worker['generation'], 'Resident worker detached from actual first activation')
     cold=case['afterOwnedExit'];opening=case['originalSession']['report']['v2']['openingClosing']['report']['subject']['opening']
