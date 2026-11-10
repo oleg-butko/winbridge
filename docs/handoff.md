@@ -1,5 +1,17 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**2026-11-10/.203: review and original-session native continuation.**
+Main f81 review fix passed actual Windows updater-dev641 tests/17 files twice.
+Separate SDK25 branch `feat/original-session-native-203` holds SAME V1/V2 hook,
+exact full selector, parent guardian/SQL-failure barriers, archive and independent
+reader. First full attempt bf639cba failed in optional empty env parsing before
+the new hook; actual2Jobs drained/archive complete, fixed in cb4238a. Fresh slot
+inspectionf7b0b7d2 confirms only base markers; installed source48/gen47 healthyidle0.
+Next freeze A/B/repeat original-session chain, then review evidence and commit.
+NEVER merge SQL25 branch foundation into main26; production install still off.
+[Exact outcomes, commands and continuation](analysis/updater-review-203-2026-11-09.md).
+
+
 **2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**
 Controller.203:1143 started; installed source48/gen47 connected/idle0/errors null.
 Review fixed V1 authorization: actual peer before frame; original remaining startup

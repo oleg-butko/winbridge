@@ -78,3 +78,54 @@ Shared report `/mnt/hgfs/shared/WinBridge/updater-dev/20261109-180735-74515757/r
 Windows free43233722368→42906017792bytes; ordinary worker/gen47 unchanged/idle0.
 No desktop/network fixture or runtime replacement. This confirms the selected
 regressions/build, not the new original-session native chain or public update.
+
+## Новый original-session native сценарий (.203)
+
+Полная связка подготовлена и опубликована отдельно в
+`feat/original-session-native-203`, worktree `/home/user1/winbridge-sdk25-203`.
+Exact selector: `actual_original_session_aborts_before_sql_then_closes_migrated_reentry`.
+Новый runner `scripts/run-update-original-session-native.py --mode full` требует
+SDK25 A/B с UI и отдельный pinned helper26. Архивирование нового профиля допускает
+update-bridge только при исходной live slot lease и подтверждённом завершении
+actual guardian/activation Jobs. Release query/install остаются выключены.
+
+Дополнительно проверены4, затем5 portable input-policy tests,3 reader methods/
+13 mutation audits,11 runner/3 legacy wiring, финальная Windows-target compilation
+lib/update_shutdown; frontend и PowerShell parser. Windows candidate26 preflight
+и7 archive-policy cases уже passed: это component evidence, ещё не native chain.
+
+Первый run20261109-192104-5c612368/taskdd11c1e7-ab3e-46e8-8982-ef433be37bda
+отказал до команд/reservation: PS profile всё ещё выбирал Keeper24 вместо25.
+Исправлены source guard/profile9fe7767. Ошибочная попытка сохранена; live процессы
+не запускались. Docs-only target не подходит: export-source исключает docs из
+executable identity. В B добавлены реальные portable tests всех reentry bindings.
+
+Текущие frozen A9fe7767/Ba7527a2, run20261109-192304-1f25f8f8,
+taskbf639cba-7ebd-4231-bf1c-101f53450449. Observer
+`.winbridge/review-2026-11-09/original-session-full-native-2.log`; run-info находится
+в SDK25 worktree `.winbridge/update-preparation/original-session-203-20261109-192304-1f25f8f8/`.
+На момент этой записи выполняются prerequisites. После terminal обязателен
+independent reader/проверка архива и installed health. Не повторять при неизвестном
+завершении owned processes; не сливать SQL25 ветку в main26.
+
+## Продолжение 2026-11-10: failed prefix safely archived
+
+Предыдущая попытка bf639cba terminal failed1;62 command stages,61 completed0.
+Native prefix дошёл через actual connection/lifetime/finalization до keeper,
+но optional parent-prefix env оказался empty вместо отсутствующего: assert1
+остановил fixture до original-session hook. Весь owned process tree завершён,
+retirement actual2Jobs подтверждён; исходная PS live lease архивировала slot.
+ExecutionBodyCompleted=false: никакого original-session success здесь нет.
+Readonly Windows taskf7b0b7d2-1305-4424-80c6-fe15446de29e подтвердил: только
+base marker/lock, обычный PID15084/source48/gen47, idle0/errors=null,
+free37340737536bytes. Установленный worker не менялся.
+
+На SDK25 ветке cb4238a: absent/empty optional flag выключает export, exact1
+включает, прочие nonempty отвергаются;2 portable regression и5 input cases passed.
+Они включены Windows prerequisite до reservation. Ранний отказ не маскируется
+отсутствием ещё не созданных bridge logs; частичные логи сохраняются. Independent
+reader дополнительно связывает archive slot-control с plan/directory. MSVC check
+lib/update_shutdown passed3.05s;3 reader methods/13 mutation vectors passed.
+Следующее действие — новый clean SDK25 A/B с built UI, тот же staged helper26,
+тот же exact full scenario на runtime-test-204/1144. Никакой old run adoption
+или изменения startup deadlines. Main26 не получает старый SQL25 foundation.
