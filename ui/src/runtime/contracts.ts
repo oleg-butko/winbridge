@@ -1,4 +1,5 @@
 // Generated from crates/protocol by npm run generate:contracts. Do not edit.
+export type UpdaterBridgePreSqlCleanupSupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess, buildFlavor: UpdaterBuildFlavor, updaterJournalSchema: number, preSqlCleanupContract: number | null, };
 export type UpdaterBridgePreSqlCleanupV2Challenge = { challengeId: string, closingId: string, abort: UpdaterBridgeAbortBinding, creationSha256: string, updater: SupervisorProcess, updaterJournalSchema: number,
 /**
  * Data from the actual keeper creator, never a newly observed SQL owner.

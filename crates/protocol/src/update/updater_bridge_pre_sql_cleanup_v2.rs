@@ -6,6 +6,8 @@ use super::{
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 pub const UPDATER_BRIDGE_PRE_SQL_CLEANUP_V2_CONTRACT: u16 = 2;
+pub const UPDATER_BRIDGE_PRE_SQL_CLEANUP_SUPPORT_MARKER: &[u8] =
+    b"\0WinBridge.UpdaterBridgePreSqlCleanupSupport.query-3\0";
 macro_rules! dto {($($i:item)*)=>{$(
  #[cfg_attr(feature="jsonschema",derive(schemars::JsonSchema))]
  #[cfg_attr(feature="typescript",derive(ts_rs::TS))]
@@ -13,6 +15,16 @@ macro_rules! dto {($($i:item)*)=>{$(
  #[serde(rename_all="camelCase",deny_unknown_fields)] $i
 )*};}
 dto! {
+ pub struct UpdaterBridgePreSqlCleanupSupport {
+  pub schema_version:u16,
+  pub kind:String,
+  pub query_contract:u16,
+  pub descriptor:crate::ArtifactDescriptor,
+  pub process:SupervisorProcess,
+  pub build_flavor:super::UpdaterBuildFlavor,
+  pub updater_journal_schema:u32,
+  pub pre_sql_cleanup_contract:Option<u16>,
+ }
  pub struct UpdaterBridgePreSqlCleanupV2Challenge {
   pub challenge_id:String,
   pub closing_id:String,

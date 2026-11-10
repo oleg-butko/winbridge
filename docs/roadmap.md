@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+**Query3 source checkpoint: pre-SQL discovery/compatibility verified.**
+Separate DTO/marker/pinned image/descriptor/process probe, old query1/query2/scope
+unchanged. Normal updater returns None; only explicit validation fixture Some2
+with schema>=26. Truthful unsupported SDK20/25 None accepted; never capability
+inference from query/marker.12 models,11 actual Linux CLI checks, final2 older-SDK
+compatibility tests, MSVC/TS/schema pass. Not a Windows native pre-SQL proof.
+Current handoff condensed to105 lines with verbatim checkpoint text archived
+(relative links relocated); older ACTIVE notes below are historical. Next NEW
+SDK25 consumer/driver branch at8e02810, selected backport/no SQL26 foundation,
+NEW helper/current5/current7/fault/old-opening native gates; full U2–U4 off.
+
 **Pre-SQL own-worker/after-exit observer source checkpoint (after821b2a5).**
 Opaque grant from SAME actual native view+Active/registration, retained own-Store
 readonly confirmation/no active lease, shared physical identity/context/guard

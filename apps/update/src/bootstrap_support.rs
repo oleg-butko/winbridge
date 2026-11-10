@@ -134,3 +134,5 @@ mod tests;
 
 mod reentry;
 pub use reentry::{current_reentry, inspect_reentry};
+mod pre_sql_cleanup;
+pub use pre_sql_cleanup::{current_pre_sql_cleanup, inspect_pre_sql_cleanup};

@@ -38,6 +38,11 @@ fn run(args: &[String]) -> Result<(), String> {
             support.reentry_contract = Some(2);
             json(&support)
         }
+        [op] if op == "--pre-sql-cleanup-support" => {
+            let mut support = winbridge_update::bootstrap_support::current_pre_sql_cleanup()?;
+            support.pre_sql_cleanup_contract = Some(2);
+            json(&support)
+        }
         [config_flag, config, op, session, launch, token]
             if config_flag == "--config"
                 && op == winbridge_update::bootstrap::BRIDGE_INTERNAL_OPERATION =>

@@ -51,9 +51,19 @@ fn bridge_fixture_queries_are_image_bound_while_normal_updater_remains_unsupport
             .unwrap();
     assert_eq!(second.reentry_contract, Some(2));
     assert_eq!(second.build_flavor, UpdaterBuildFlavor::Validation);
+    let third = winbridge_update::bootstrap_support::inspect_pre_sql_cleanup(
+        &queried.image,
+        &queried.descriptor,
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(third.query_contract, 3);
+    assert_eq!(third.pre_sql_cleanup_contract, Some(2));
+    assert_eq!(third.build_flavor, UpdaterBuildFlavor::Validation);
     for (flag, key) in [
         ("--bootstrap-support", "futureSchemaBridgeContract"),
         ("--bridge-reentry-support", "reentryContract"),
+        ("--pre-sql-cleanup-support", "preSqlCleanupContract"),
     ] {
         let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
             .current_dir(dir.path())
@@ -74,6 +84,7 @@ fn bridge_fixture_refuses_unsupported_arguments_and_reaches_actual_internal_vali
     for args in [
         vec!["--bootstrap-support", "--config", "missing-config.json"],
         vec!["--bridge-reentry-support", "extra"],
+        vec!["--pre-sql-cleanup-support", "extra"],
         vec!["--fixture-scope", "extra"],
         vec![
             "--config",
