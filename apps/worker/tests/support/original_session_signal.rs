@@ -32,6 +32,28 @@ mod tests {
         assert!(failed_sql_returned(&value()));
     }
     #[test]
+    fn missing_or_coerced_attempt_flags_never_release_abort_barrier() {
+        for key in ["issued", "expectedRecordHeld", "knownCommit"] {
+            let mut absent = value();
+            absent["state"]["attempt"]
+                .as_object_mut()
+                .unwrap()
+                .remove(key);
+            assert!(!failed_sql_returned(&absent), "missing {key}");
+            for replacement in [
+                json!("false"),
+                json!("true"),
+                json!(0),
+                json!(1),
+                json!(null),
+            ] {
+                let mut bad = value();
+                bad["state"]["attempt"][key] = replacement;
+                assert!(!failed_sql_returned(&bad), "coerced {key}");
+            }
+        }
+    }
+    #[test]
     fn pending_or_committed_or_unbound_diagnostics_never_release_barrier() {
         for (path, replacement) in [
             ("/phase", json!("binding")),

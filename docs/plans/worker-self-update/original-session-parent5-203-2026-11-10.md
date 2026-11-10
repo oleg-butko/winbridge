@@ -168,3 +168,9 @@ Source A: 2472c51, archive winbridge-20261110T101749Z-2472c51-0f31aecb.zip.
 Следующий B checkpoint добавляет regression для повторного PID с другим birth/
 host/session и неоднозначного duplicate JSON selector. Portable dispatch3 passed;
 это новый реальный source pin, без изменения SQL/epoch или legacy contracts.
+
+
+Source B: 20d6561, archive winbridge-20261110T101837Z-20d6561-1fd04db3.zip.
+C checkpoint добавляет regression для отсутствующих/не-bool attempt flags:
+диагностический JSON не должен разрешать abort barrier через coercion. Три
+portable signal tests прошли. Дальше запуск A/B/C, не новый SQL/state contract.
