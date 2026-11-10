@@ -220,5 +220,12 @@ pub use self::opening_cleanup::{
     validate_opening_cleanup_challenge, validate_opening_cleanup_confirmation,
 };
 
+mod pre_sql_cleanup;
+pub use self::pre_sql_cleanup::{
+    validate_pre_sql_cleanup_challenge, validate_pre_sql_cleanup_confirmation,
+};
+
 #[cfg(windows)]
 pub use self::launch::OriginalReentryOpeningCleanupView;
+#[cfg(windows)]
+pub use self::launch::OriginalReentryPreSqlCleanupView;

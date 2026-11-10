@@ -12,24 +12,13 @@ impl OriginalUpdaterSession {
         if b.worker != reg.binding || b.request != self.request {
             return Err("Opening challenge belongs to another original worker/request".into());
         }
-        let s = self.worker.store()?;
-        let previous = self
-            .worker
-            .finalized_startup_guard_spec(&s)?
-            .ok_or("Original Active startup guard missing")?;
-        let authority = s.journal_authority().clone();
-        drop(s);
+        let origin = self.no_admission_worker_origin()?;
         self.require_current()?;
         view.require_current()?;
         Ok(OriginalOpeningWorkerGrant {
             scope: OriginalOpeningWorkerScope {
-                worker: self.worker.clone(),
                 challenge: view.challenge().clone(),
-                binding: reg.binding.clone(),
-                previous,
-                authority,
-                #[cfg(test)]
-                fixture_origin: false,
+                origin,
             },
         })
     }

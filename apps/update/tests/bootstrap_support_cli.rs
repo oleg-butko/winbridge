@@ -144,3 +144,68 @@ fn reentry_extra_query_arguments_fail_before_loading_config_or_touching_state() 
     assert!(!error.contains("missing-config"));
     assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 0);
 }
+
+#[test]
+fn actual_pre_sql_query_is_stateless_image_bound_and_unsupported_by_normal_updater() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
+    let cwd = tempfile::tempdir().unwrap();
+    let images = tempfile::tempdir().unwrap();
+    let image = images.path().join("winbridge-update.exe");
+    std::fs::copy(env!("CARGO_BIN_EXE_winbridge-update"), &image).unwrap();
+    let child = Command::new(&image)
+        .current_dir(cwd.path())
+        .arg("--pre-sql-cleanup-support")
+        .stdout(Stdio::piped())
+        .stderr(Stdio::piped())
+        .spawn()
+        .unwrap();
+    let pid = child.id();
+    let out = child.wait_with_output().unwrap();
+    assert!(out.status.success());
+    assert!(out.stderr.is_empty());
+    let s: winbridge_protocol::update::UpdaterBridgePreSqlCleanupSupport =
+        serde_json::from_slice(&out.stdout).unwrap();
+    assert_eq!(s.query_contract, 3);
+    assert_eq!(s.process.process_id, pid);
+    assert_eq!(s.pre_sql_cleanup_contract, None);
+    let pin = winbridge_update::artifact::inspect_image(&image).unwrap();
+    let checked = winbridge_update::bootstrap_support::inspect_pre_sql_cleanup(&pin, &s.descriptor)
+        .unwrap()
+        .expect("Actual query marker must survive linker");
+    assert_eq!(checked.descriptor, s.descriptor);
+    assert_eq!(checked.pre_sql_cleanup_contract, None);
+    assert_eq!(std::fs::read_dir(cwd.path()).unwrap().count(), 0);
+    assert_eq!(std::fs::read_dir(images.path()).unwrap().count(), 1);
+}
+
+#[test]
+fn pre_sql_extra_and_misordered_query_args_never_load_config() {
+    #[cfg(unix)]
+    let _query_boundary = QUERY_EXECUTION.lock().unwrap_or_else(|p| p.into_inner());
+    let cwd = tempfile::tempdir().unwrap();
+    for args in [
+        [
+            "--pre-sql-cleanup-support",
+            "--config",
+            "missing-config.json",
+        ],
+        [
+            "--config",
+            "missing-config.json",
+            "--pre-sql-cleanup-support",
+        ],
+    ] {
+        let out = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+            .current_dir(cwd.path())
+            .args(args)
+            .output()
+            .unwrap();
+        assert!(!out.status.success());
+        assert!(out.stdout.is_empty());
+        let text = String::from_utf8(out.stderr).unwrap();
+        assert!(text.contains("Unsupported pre-SQL query arguments"));
+        assert!(!text.contains("missing-config"));
+        assert_eq!(std::fs::read_dir(cwd.path()).unwrap().count(), 0);
+    }
+}

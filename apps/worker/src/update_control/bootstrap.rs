@@ -641,8 +641,12 @@ pub(crate) struct OriginalOpeningWorkerGrant {
 }
 #[cfg(any(windows, test))]
 pub(crate) struct OriginalOpeningWorkerScope {
-    pub(crate) worker: Arc<Worker>,
     pub(crate) challenge: UpdaterBridgeOpeningCleanupV2Challenge,
+    pub(crate) origin: OriginalNoAdmissionWorkerOrigin,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalNoAdmissionWorkerOrigin {
+    pub(crate) worker: Arc<Worker>,
     pub(crate) binding: SupervisorWorkerBinding,
     pub(crate) previous: WorkerUpdateSpec,
     pub(crate) authority: crate::store::JournalAuthority,
@@ -660,7 +664,7 @@ impl OriginalOpeningWorkerGrant {
     }
 }
 #[cfg(any(windows, test))]
-impl OriginalOpeningWorkerScope {
+impl OriginalNoAdmissionWorkerOrigin {
     pub(crate) fn require_origin(&self, state: &crate::store::Store) -> Result<()> {
         #[cfg(test)]
         if self.fixture_origin {
@@ -670,5 +674,25 @@ impl OriginalOpeningWorkerScope {
             return Err("Original Active startup scope changed; retain opening cleanup".into());
         }
         Ok(())
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalPreSqlWorkerGrant {
+    pub(in crate::update_control) scope: OriginalPreSqlWorkerScope,
+}
+#[cfg(any(windows, test))]
+pub(crate) struct OriginalPreSqlWorkerScope {
+    pub(crate) challenge: UpdaterBridgePreSqlCleanupV2Challenge,
+    pub(crate) origin: OriginalNoAdmissionWorkerOrigin,
+}
+#[cfg(any(windows, test))]
+impl OriginalPreSqlWorkerGrant {
+    pub(crate) fn into_scope(self) -> OriginalPreSqlWorkerScope {
+        self.scope
+    }
+    #[cfg(test)]
+    pub(crate) fn fixture(scope: OriginalPreSqlWorkerScope) -> Self {
+        Self { scope }
     }
 }

@@ -486,10 +486,11 @@ pub use reentry::{
     validate_bridge_reentry_abort, validate_bridge_reentry_bootstrap,
     validate_bridge_reentry_creation, validate_bridge_reentry_ready,
     validate_opening_cleanup_challenge, validate_opening_cleanup_confirmation,
+    validate_pre_sql_cleanup_challenge, validate_pre_sql_cleanup_confirmation,
     validate_worker_bridge_reentry_authorization, ForwardReentryUpdater, PreparedReentryFiles,
 };
 #[cfg(windows)]
 pub use reentry::{
-    OriginalReentryOpeningCleanupView, ReentryAuthorizationView, ReentryLaunchAttempt,
-    ReentryLaunchFailure,
+    OriginalReentryOpeningCleanupView, OriginalReentryPreSqlCleanupView, ReentryAuthorizationView,
+    ReentryLaunchAttempt, ReentryLaunchFailure,
 };

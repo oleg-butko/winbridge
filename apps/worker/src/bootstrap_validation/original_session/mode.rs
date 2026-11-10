@@ -60,3 +60,28 @@ impl FirstMode {
             && opening.current.owner_id != opening.before.owner_id
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn scenario_selection_preserves_legacy_trigger_and_rejects_overwrite() {
+        let legacy = serde_json::json!({"kind":"original", "nested":{"kept":true}});
+        let mut trigger = legacy.clone();
+        FirstMode::NoSqlAttempt
+            .add_to_trigger(&mut trigger)
+            .unwrap();
+        assert_eq!(trigger, legacy);
+        FirstMode::AdmittedBeforeSource
+            .add_to_trigger(&mut trigger)
+            .unwrap();
+        assert_eq!(trigger["firstMode"], "admitted_before_source");
+        let selected = trigger.clone();
+        for mode in [FirstMode::NoSqlAttempt, FirstMode::AdmittedBeforeSource] {
+            assert!(mode.add_to_trigger(&mut trigger).is_err());
+            assert_eq!(trigger, selected);
+            assert!(mode.add_to_trigger(&mut serde_json::Value::Null).is_err());
+        }
+    }
+}

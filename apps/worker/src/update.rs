@@ -388,6 +388,12 @@ mod bridge_abort;
 pub(crate) use bridge_abort::BridgeAbortWorkerAttempt;
 
 #[cfg(any(windows, test))]
+mod bridge_no_admission;
+#[cfg(any(windows, test))]
 mod bridge_opening;
 #[cfg(windows)]
 pub(crate) use bridge_opening::OpeningWorkerAttempt;
+#[cfg(any(windows, test))]
+mod bridge_pre_sql;
+#[cfg(windows)]
+pub(crate) use bridge_pre_sql::PreSqlWorkerAttempt;

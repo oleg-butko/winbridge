@@ -22,7 +22,9 @@ impl ReentryLaunchAttempt {
         previous: &OriginalBridgeClosingWitness<'_>,
     ) -> Result<OriginalReentryOpeningCleanupView<'_>> {
         need(
-            self.abort.observation().is_some() && !self.ready.observed(),
+            self.abort.observation().is_some()
+                && !self.ready.observed()
+                && self.pre_sql_cleanup.is_none(),
             "Opening cleanup requires observed original abort and no Ready grant",
         )?;
         let original = self.created_view(previous, false)?;
@@ -70,7 +72,9 @@ impl ReentryLaunchAttempt {
         let result = async {
             original()?;
             need(
-                self.abort.observation().is_some() && !self.ready.observed(),
+                self.abort.observation().is_some()
+                    && !self.ready.observed()
+                    && self.pre_sql_cleanup.is_none(),
                 "Opening cleanup requires original abort/no Ready",
             )?;
             let c = self.created_view(previous, false)?.creation().clone();
