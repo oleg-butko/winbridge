@@ -164,3 +164,32 @@ cleanup/slot and installed health, review changes, commit outcome. If only reade
 fails, audit saved artifacts before repeating Windows. Next real variant remains
 admitted V1/before-Source owner7 close → SAME V2 claim7→8/no-admission. SQL25 branch
 is fixture only, never a wholesale merge to main26.
+
+## Latest handoff: actual V1 and the missing genuine parent5
+
+Task72733347/run20261110-081501-5d3c995b is terminal failed, NOT running. Real V1
+park/abort/no-write own-worker confirmation occurred; child exited before reply
+validation. Driver erroneously polled the exited child, fixed130dd67 to use the
+existing SAME keeper closing witness. No replay. Both Jobs drained/original lease
+archive completed;94 files reread twice, reportSHA51382314427d20005e8b4cc2fd6a061e5f482c41c350009183a559df2208f028.
+Normal direct closing and V2/full chain were not proved. Inspectionc8a532fc confirms
+base markers only/no test processes, Windows free35099316224bytes.
+
+Readonly archived owner projection89a9308c found actual bootstrap keeperEpoch2,
+not planned5. Genuine Main33 has first selected2/probe3 and second selected5/probe6.
+Do NOT lower5→7 requirement or copy a closed DB into live state. Need a real second
+SDK25 generation, then preserve its actual retired owner5 instead of diagnostic6.
+Current old A/B-only OriginalSession runner is insufficient and must not be rerun
+unmodified. Source A/B snapshots/f81 helper stay retained as earlier evidence.
+
+New branch feat/original-session-parent5-203, commit0bdb990, same SDK25 worktree.
+Legacy keeper execute still does diagnostic claim; dormant new wrapper proves
+OS-lock availability without a SQL claim and revalidates owner/root/path identity.
+Portable4 passed (exclusive/no-create/no-adopt/symlink/replacement), MSVC selector/
+probe Clippy -D warnings9s passed. New mode not yet wired/native-proved.
+[Concrete full prefix/dispatch/four Jobs/reader implementation plan](../plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+Installed-info-after-parent5-preparation.json confirms source48/gen47 unchanged,
+idle0/errors=null. Primary controller13783 remains running. No active Windows
+validation tasks or GUI; leave ordinary worker/controller, desktop unnecessary.
+Review/commit every following stage; goal remains active through full updater work.

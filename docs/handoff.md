@@ -1,16 +1,17 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
-**2026-11-10/.203: reviewed original-session native scenario running.**
-Main f81 review fix passed actual Windows updater-dev641 tests/17 files twice.
-SDK25 fixture branch `feat/original-session-native-203`: typed SAME V1/V2 hook,
-exact selector/guardian barriers/archive/independent reader. Reviews fixed empty
-Windows optional flag, actual first.binding projection, circular pre-abort wait
-and Pending cleanup preparation; failed/cancelled attempts safely retired.
-CURRENT task72733347/run20261110-081501-5d3c995b is running A1e8d883/B6e3228e,
-helper26 f81. Observe SAME task; native chain success NOT claimed yet.
-After terminal: independent audit/actual cleanup/installed health, review and
-commit outcome. NEVER merge SQL25 foundation into main26; public install still off.
-[Exact evidence, paths and next variant](analysis/updater-review-203-2026-11-09.md).
+**2026-11-10/.203: actual V1 reviewed; correct parent5 prefix now being prepared.**
+Task72733347 is terminal failed after real V1 no-SQL worker confirmation;
+child-exit/unknown-reply driver recovery fixed130dd67. Both actual Jobs drained,
+archive/94 files checked twice; normal closing/V2 chain not proved.
+Actual archived envelope shows keeper2. Keep planned5→7, use a real second SDK25
+generation and preserve its retired5 without diagnostic claim6. Do NOT rerun
+old A/B-only runner unchanged or reconstruct custody from archived data.
+New branch feat/original-session-parent5-203 /0bdb990 in SDK25 worktree: OS-lock-only
+probe source and4 portable/Windows Clippy checks passed, not wired/native-proved.
+Installed48/gen47 healthyidle0 unchanged; controller.203 running, no Windows tests
+left active; ordinary worker only, desktop unnecessary. NEVER merge SQL25 into main26.
+[Exact evidence and next implementation](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
 
 
 **2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**

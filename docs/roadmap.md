@@ -1,11 +1,14 @@
 # Постепенная реализация и расширение
 
-**2026-11-10/.203: original-session fixture source complete, native gate pending.**
-Separate SDK25 branch6e3228e includes reviewed24-state resident flow and exact
-first-scenario runner. Current task72733347/run20261110-081501-5d3c995b is running;
-no joined-chain/public-install success claimed. Next admission variant7→8 still
-required. Main26 keeps only the reviewed V1 timeout fix and verified641 Windows
-regressions. [Evidence and continuation](analysis/updater-review-203-2026-11-09.md).
+**2026-11-10/.203: genuine parent5 prefix preparation.**
+Actual V1 no-SQL confirmation reached; failed closing-observation FSM fixed130dd67.
+Task72733347 safely retired, no native full-chain success. A/B prefix gives keeper2;
+planned5→7 requires real second SDK25 generation and final owner preservation.
+New fixture branch feat/original-session-parent5-203 /0bdb990 adds a dormant
+OS-lock-only probe (portable4/MSVC Clippy passed), not yet wired/native-proved.
+Main26/public install readiness unchanged. Next wire real A/B/C prefix, safe trigger
+dispatch, original four-Job cleanup and independent reader, then run native gate.
+[Evidence and implementation order](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
 
 
 **2026-11-09/.203: main pulled887f25f, review fix and SDK25 continuation.**
