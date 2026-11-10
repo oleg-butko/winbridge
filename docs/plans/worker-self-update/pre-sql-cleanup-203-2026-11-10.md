@@ -1,5 +1,89 @@
 # V2 child cleanup before SQL: additive contract checkpoint, .203
 
+## Own-worker confirmation and after-exit observer source checkpoint (after821b2a5)
+
+Implemented OriginalPreSqlWorkerGrant/Scope, constructible only inside the trusted
+original update-control module from actual OriginalReentryPreSqlCleanupView plus
+SAME Active/registration/request. No wire/serde or caller-supplied scope factory.
+WorkerReentrySession exposes prepare_pre_sql_cleanup, drive_pre_sql_worker_confirmation,
+observe_pre_sql_closing and diagnostics/closing observation. Actual driver/native
+validation selector still needs wiring; these source APIs are not a release gate.
+
+PreSqlWorkerAttempt uses retained NotIssued→Issued→Confirmed state and one nonce.
+It reads SAME own worker Store, requires no active update lease even if a prior
+confirmation is cached, and rechecks original authority/guard/instance identity
+before and after snapshot. FIRST result exists before IPC. Failed delivery or
+changed scope cannot release a lease, rewrite a guard or replace the known nonce.
+No future updater DB access or worker journal mutation.
+
+Refactor: shared physical policy is independent of both cleanup protocols in
+update/bridge_no_admission.rs; shared original Active/registration capture is in
+update_control/bootstrap/native/forward/reentry/no_admission.rs. Opening and
+pre-SQL grants/receipts remain separately typed. Scope checks Arc identity,
+inspection/stop, exact authority/process birth/build/generation, current
+instance/incarnation context, original finalized Active/instance lock and guard.
+Review added explicit request-context instance/incarnation checks alongside
+existing authority fencing. fixture_origin bypass exists ONLY cfg(test), never
+update-validation executables. Original opening behavior retains its checks.
+
+Native pre-SQL closing observer mirrors the existing original opening observer:
+SAME predecessor/held child/ticket/creation and first outside-issued own-worker
+confirmation → exact expected report/digest → actual original keeper/PID reply.
+It remains usable AFTER child exit/unknown Confirm ACK, checks monotonic known
+report/normal exit and actual pinned child exit, and never reissues Confirm or
+creates another process. Producer and observer share one data-only report builder
+whose only subject is NoOwnerWrite(sql_attempted=false). No native authority from
+that builder. Original context callbacks around IPC; no Store mutex across await.
+
+Checks on final source:15 worker bridge regressions (8 prior abort,3 prior opening,
+4 new pre-SQL),10 updater pre-SQL models, final Windows-target updater+worker
+lib/tests Clippy-D warnings32.34s passed. New worker tests use actual own SQLite/
+guard/sentinel and verify zero total_changes, exact guard bytes, same nonce,
+foreign worker/build/generation/PID/context/authority/previous-guard refusal,
+active-lease preservation before/after known result, and no guard restoration.
+They use test-only origin, not a native creator grant. fmt/diff pass. Logs in
+main .winbridge/review-2026-11-09/pre-sql-worker-final-regressions.log,
+pre-sql-worker-update-model.log and pre-sql-worker-final-msvc.log.
+Actual native pre-SQL execution/after-exit/fault behavior NOT PROVED yet.
+
+### Current external state and next exact work
+
+Old immutable f81 admitted gate c803794e/run20261110-182414-6cb2d99f is FINAL
+succeeded0:194 files twice/53 mutation audits, actual4 Jobs empty/archive11 entries,
+stable slot base markers only. Readonly e298f2a6 confirms sole installed15084/
+source48/gen47 unchanged, free19514224640bytes. Aux47840/runner47839 exited0;
+primary13783:1143 remains. No current Windows task or windows, worker stays.
+Main report original-admitted-verified-203-2026-11-10.md and main commitc160582
+are authoritative. Earlier active-run statements below are historical.
+
+1. Add separate stateless strict pre-SQL capability DTO/query/marker/inspect probe;
+   old reentry2/bootstrap1 reports unchanged. None/marker absence/unknown version
+   never guessed or launched. Only explicit validation helper support after source
+   checks; production None until whole workflow gates. Bind image/descriptor/
+   process/flavor/schema and bounded stdout/empty stderr/known probe cleanup.
+2. Backport only compatible protocol + data validators/client/native consumer +
+   worker grant/read/observer to a NEW SDK25 validation branch from8e02810. Do NOT
+   copy main26 journal/schema/owner SQL code. Helper producer stays in main26.
+   Add explicit pre-SQL selector/mode; legacy no-SQL/admitted modes unchanged.
+3. Freeze clean main26 helper NEW image and three genuine clean SDK25 A/B/C sources
+   supporting the client/driver. Do not reuse old f81 helper or old Cdfc. No SQL
+   prefix hydration/cold grant. Same stable runtime-test-204/port1144, fresh scope/
+   marker/run/config and actual empty slot confirmation; disk>=6GiB before build.
+4. Genuine current5/schema25 and current7/schema26 cases: keep original keeper5,
+   hold V2 worker authorization, actual created child/guardian barrier, abort
+   before SQL, prepare challenge, actual own-worker result, direct keeper ACK and
+   actual normal0. Final raw readonly owner/schema/old roots/tasks/output unchanged
+   except first V1 admitted root in the current7 case. No SDK25 future model.
+5. Add expiry, lost authorization/Confirm/closing ACK, endpoint preparation/late
+   entry-pin failure and sibling/config rejection; uncertain path stays owned,
+   never guesses from missing Ready or changes cleanup families. Independently
+   audit actual receipts/4Jobs/archives/SHA twice; old opening regression with
+   NEW helper too. No startup20s/activation240s/firewall/deployment changes.
+
+Pre-attestation partial scope, SQL-attempted no-owner-write, committed V2 abort/
+Handoff/current-owner succession/providers/full U2–U4/public installation/tray
+success/failure notifications remain afterward. Keep full objective active.
+
 ## Client/native view source checkpoint (after981e74d)
 
 Retained client enum Preparing→Prepared→ConfirmationIssued(acknowledged) now

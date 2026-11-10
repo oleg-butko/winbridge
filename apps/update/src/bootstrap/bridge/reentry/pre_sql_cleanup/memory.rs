@@ -126,29 +126,7 @@ impl Producer {
         let w = self
             .confirmation()
             .ok_or("Original pre-SQL confirmation missing")?;
-        validate_pre_sql_cleanup_challenge(e, c, &q.abort, q)?;
-        validate_pre_sql_cleanup_confirmation(e, q, w)?;
-        Ok(KeeperBridgeClosingV2Report {
-            closing_id: q.closing_id.clone(),
-            creation: c.creation.clone(),
-            origin: KeeperBridgeClosingOriginV2::Reentry {
-                creation_sha256: q.creation_sha256.clone(),
-                previous: e.previous.clone(),
-                previous_report_sha256: e.previous_report_sha256.clone(),
-            },
-            original_owner: KeeperBridgeOwnerStampV2 {
-                owner_id: e.original.keeper_owner_id.clone(),
-                owner_epoch: e.original.keeper_owner_epoch,
-                journal_schema: e.original.original_journal_schema,
-            },
-            updater_journal_schema: q.updater_journal_schema,
-            abort: q.abort.clone(),
-            token_sha256: e.original.token_sha256.clone(),
-            subject: KeeperBridgeClosingV2Subject::NoOwnerWrite {
-                sql_attempted: false,
-                worker_confirmation_sha256: updater_bridge_pre_sql_cleanup_v2_sha256(w)?,
-            },
-        })
+        super::report(e, c, q, w)
     }
     pub(crate) fn diagnostics(&self) -> serde_json::Value {
         let phase = match &self.phase {

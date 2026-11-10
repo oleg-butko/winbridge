@@ -890,6 +890,10 @@ fn shutdown_validation_delivery(reg: &Registration, command: &WorkerUpdateContro
 pub(crate) use bootstrap::{OriginalBridgeAbortWorkerGrant, OriginalBridgeAbortWorkerScope};
 
 #[cfg(any(windows, test))]
+pub(crate) use bootstrap::{
+    OriginalNoAdmissionWorkerOrigin, OriginalPreSqlWorkerGrant, OriginalPreSqlWorkerScope,
+};
+#[cfg(any(windows, test))]
 pub(crate) use bootstrap::{OriginalOpeningWorkerGrant, OriginalOpeningWorkerScope};
 
 #[cfg(test)]

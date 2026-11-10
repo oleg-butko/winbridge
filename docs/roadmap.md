@@ -1,5 +1,19 @@
 # Постепенная реализация и расширение
 
+**Pre-SQL own-worker/after-exit observer source checkpoint (after821b2a5).**
+Opaque grant from SAME actual native view+Active/registration, retained own-Store
+readonly confirmation/no active lease, shared physical identity/context/guard
+policy, original keeper observer after child exit/unknown ACK now source-wired.
+15 worker bridge +10 updater models and final MSVC updater/worker Clippy pass.
+Native pre-SQL validation still missing: next stateless capability query, selective
+SDK25 client/driver backport, NEW helper+genuine current5/current7/fault/old-opening
+gates. Public support disabled; do not claim installed/full workflow from models.
+[Code/review/exact next steps](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+Admitted c803794e is FINAL succeeded0/194 files twice/53 audits/4 empty Jobs;
+old helper f81 does not certify this source. No Windows task/window; installed
+15084/source48/gen47 unchanged and primary13783 left. Older active notes below
+are historical. Never merge SDK25 foundation into main26.
+
 **Pre-SQL client/view source checkpoint (after981e74d).**
 Retained client FSM binds exact pending request/input/creation, preserves first
 challenge/confirmation, observes unknown ACKs, rejects delayed replies/adoption.

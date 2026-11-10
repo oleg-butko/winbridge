@@ -1,6 +1,7 @@
 //! Actual own Worker/SQLite/guard; test-only scope, no native session permission.
 use super::*;
 use crate::update::bridge_abort::tests::Fixture;
+use crate::update_control::OriginalNoAdmissionWorkerOrigin;
 fn attempt(f: &Fixture) -> OpeningWorkerAttempt {
     let binding = SupervisorWorkerBinding {
         context: f.worker.request_context().unwrap(),
@@ -42,12 +43,14 @@ fn attempt(f: &Fixture) -> OpeningWorkerAttempt {
     };
     OpeningWorkerAttempt::new(OriginalOpeningWorkerGrant::fixture(
         OriginalOpeningWorkerScope {
-            worker: f.worker.clone(),
             challenge,
-            binding,
-            previous: f.previous.clone(),
-            authority: f.worker.store().unwrap().journal_authority().clone(),
-            fixture_origin: true,
+            origin: OriginalNoAdmissionWorkerOrigin {
+                worker: f.worker.clone(),
+                binding,
+                previous: f.previous.clone(),
+                authority: f.worker.store().unwrap().journal_authority().clone(),
+                fixture_origin: true,
+            },
         },
     ))
 }
@@ -94,7 +97,7 @@ fn opening_worker_changed_guard_and_worker_scope_never_restore_or_replace_known_
     assert!(f.worker.observe_original_opening_worker(&mut a).is_err());
     assert_eq!(fs::read(&path).unwrap(), b"changed fixture guard");
     assert_eq!(a.confirmation(), Some(&first));
-    a.scope.binding.generation = uuid::Uuid::new_v4().to_string();
+    a.scope.origin.binding.generation = uuid::Uuid::new_v4().to_string();
     assert!(f.worker.observe_original_opening_worker(&mut a).is_err());
     assert_eq!(a.confirmation(), Some(&first));
     assert!(a.diagnostics()["firstError"].is_string());

@@ -1,7 +1,9 @@
 //! Move the SAME registration into a new request; no release/reacquire gap.
 use super::*;
 mod authorization;
+mod no_admission;
 mod opening_cleanup;
+mod pre_sql_cleanup;
 use self::authorization::ReentryAuthorizationListener;
 
 struct ClosedOriginal {
@@ -23,6 +25,7 @@ pub struct WorkerReentrySession {
     authorization: Option<ReentryAuthorizationListener>,
     previous: ClosedOriginal,
     opening_worker: Option<crate::update::OpeningWorkerAttempt>,
+    pre_sql_worker: Option<crate::update::PreSqlWorkerAttempt>,
     // Last: original launch guard must outlive every previous/new file/process.
     context: OriginalUpdaterSession,
 }
@@ -119,6 +122,7 @@ impl WorkerUpdateBridge {
             authorization_bind_attempted: false,
             authorization: None,
             opening_worker: None,
+            pre_sql_worker: None,
             context,
         }))
     }
@@ -216,6 +220,7 @@ impl WorkerReentrySession {
             "previousAttempt":self.previous.attempt.diagnostics(),"previousAuthorization":self.previous.authorization.as_ref().map(|a|a.diagnostics()),
             "previousWorkerConfirmation":self.previous.abort_worker.diagnostics(),"registrationHeld":true,"updaterJournalRead":false,
             "openingWorker":self.opening_worker_diagnostics(),"openingCleanup":self.attempt.as_ref().and_then(|a|a.opening_cleanup_diagnostics()),"openingClosing":self.opening_closing_observation(),
+            "preSqlWorker":self.pre_sql_worker_diagnostics(),"preSqlCleanup":self.attempt.as_ref().and_then(|a|a.pre_sql_cleanup_diagnostics()),"preSqlClosing":self.pre_sql_closing_observation(),
             "attempt":self.attempt.as_ref().map(|a|a.diagnostics()),"bindFailure":self.bind_failure.as_ref().map(|a|&a.reason),
             "authorization":self.authorization.as_ref().map(|a|a.diagnostics()),"runtimeApplied":false})
     }
