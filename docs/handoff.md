@@ -1,5 +1,12 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**Current live gate: admitted7→8 taskc803794e, run20261110-182414-6cb2d99f.**
+Runner47839/aux47840:1144 confirmed alive; primary13783:1143. Source dfc214f,
+three new frozen A/B/C, explicit admitted input, stable runtime-test-204.
+Original5→7 below is PASSED; admitted7→8 is not yet proved. Observe same task,
+no replay on polling timeout. Worker stays running, desktop unnecessary/no windows.
+[Exact handles/source pins/next steps](plans/worker-self-update/admitted-native-203-2026-11-10.md).
+
 **2026-11-10/.203: genuine original parent5 gate PASSED; next admitted7→8 pending.**
 Taskb2d3b220/run20261110-151654-f05d5db7 terminal succeeded0. Real A→B→C,
 original keeper5: V1 no-SQL/own-worker cleanup/direct normal closing, SAME session
