@@ -510,4 +510,4 @@ pub use reentry::{ReentryAuthorizationView, ReentryLaunchAttempt, ReentryLaunchF
 mod tests;
 
 #[cfg(windows)]
-pub use self::reentry::OriginalReentryOpeningCleanupView;
+pub use self::reentry::{OriginalReentryOpeningCleanupView, OriginalReentryPreSqlCleanupView};

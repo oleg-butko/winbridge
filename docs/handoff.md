@@ -1,5 +1,17 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**Pre-SQL client/view source checkpoint (after981e74d).**
+Retained client FSM binds exact pending request/input/creation, preserves first
+challenge/confirmation, observes unknown ACKs, rejects delayed replies/adoption.
+Native view requires actual original closing/created child; opening and pre-SQL
+clients cannot coexist or replace unknown attempts. Ten models + final MSVC
+Clippy passed. Worker own-journal opaque grant/after-exit observer/capability and
+actual native/fault/old-opening regression remain; production support disabled.
+[Review/precise continuation](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+Independent admitted c803794e still active, both generations passed through
+keeper; V1 authorization underway, one second-generation readonly retry succeeded
+within original window. Observe same runner47839/aux47840/slot1144; no replay.
+
 **Pre-SQL source stage: retained producer + early actual receiver/actor guard.**
 After4f07dd6, native actor now retains same challenge/confirmation/creator, admits
 cleanup only before any SQL, and observes direct keeper ACK before normal exit.

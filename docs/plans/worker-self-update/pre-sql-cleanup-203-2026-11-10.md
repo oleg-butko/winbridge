@@ -1,5 +1,59 @@
 # V2 child cleanup before SQL: additive contract checkpoint, .203
 
+## Client/native view source checkpoint (after981e74d)
+
+Retained client enum Preparing→Prepared→ConfirmationIssued(acknowledged) now
+stores exact original input/creation and pending request BEFORE actual IPC.
+Unknown Prepare/Confirm permits only Observe on SAME logical state; fresh readonly
+request ID never replaces first challenge/worker confirmation. ACK must match
+exact pending request body, input, creation, version and correlation. Delayed
+ACK for a superseded query is rejected; outside-issued confirmation cannot be
+adopted. Rejection leaves all state unchanged. No new Confirm over an unresolved
+read: first resolve that read via Observe. This is deliberate uncertainty, never
+permission to choose another cleanup path or replay a command.
+
+ReentryLaunchAttempt now exposes prepare/confirm/diagnostics and an opaque
+OriginalReentryPreSqlCleanupView. It requires actual predecessor closing witness,
+held created child PID/birth/outside-Job checks, original abort/no Ready and exact
+retained creation/challenge. It cannot be made from JSON. IPC stores client before
+await, binds actual child endpoint/PID and retains learned ACK before late scope
+checks. Closing may race Confirm ACK/child exit; the forthcoming observer must
+query SAME original keeper, not poll/relaunch a dead child or replay Confirm.
+
+Pre-SQL and opening cleanup clients are mutually exclusive, including unknown
+attempts; neither API can reinterpret another protocol's receipt. Do not infer
+pre-SQL safety merely from missing Ready or an unknown authorization reply. Actual
+producer still proves latched abort/zero SQL/resources; wrong/unknown path remains
+retained and requires reconciliation, never a fallback to another client.
+
+Review: callbacks retain original native scope before/after await, no SQL or Store
+mutex used in client layer, no startup refresh and no grants from this data FSM.
+Three new client models cover lost Prepare/Confirm ACKs, reordered replies, mixed
+wire decoding, changed owner/PID/input/version/correlation, outside confirmation,
+and unresolved-read/changed-worker rejection. All10 pre-SQL tests passed59.55s
+build/.32s bodies; final Windows-target updater lib/tests Clippy-D warnings
+passed47.01s. Rust fmt/diff pass; no DTO/schema/TS change in this stage. Native
+client IPC execution is not certified by cross-check. Production support off.
+Logs: main .winbridge/review-2026-11-09/pre-sql-client-model.log and
+pre-sql-client-msvc.log. Actual admitted c803794e is still running independently:
+both generation activations/lifetime/finalization/keeper succeeded; second resident
+needed one bounded readonly retry with SAME command/process. V1 is authorizing.
+
+Next ordered work: actual OriginalUpdaterSession/WorkerReentrySession must create
+an opaque grant from this native view + SAME registration/Active/startup guard;
+worker reads only its own original journal, requires no active update lease,
+retains first nonce/outcome before delivery, and never writes or reads future
+updater DB. Connect prepare/confirmation methods and after-exit original keeper
+observer, with held actual child/exact expected NoOwnerWrite(false) report/normal0
+and monotonic observations. Then explicit readonly capability negotiation, NEW
+pinned helper26 + SDK25 driver and native current5/current7/expiry/late input pin/
+endpoint failure/lost grant/Confirm/closing ACK/sibling rejection gates. Run old
+V2 opening regression on NEW helper too before merge; current admitted gate uses
+old immutable f81 helper and does not validate these new source changes.
+
+Earlier checkpoint sections below are design/history; client/view are now source-
+implemented, worker own-journal grant/observer/native tests remain incomplete.
+
 ## Producer/early receiver source checkpoint (after4f07dd6)
 
 Implemented retained enum FSM Unprepared→Prepared→Confirmed. FIRST challenge,

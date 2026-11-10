@@ -21,6 +21,7 @@ pub struct ReentryLaunchAttempt {
     ready: super::ready::ReadyClient,
     opening_cleanup: Option<super::opening_cleanup::Client>,
     opening_closing: Option<KeeperBridgeClosingV2Observation>,
+    pre_sql_cleanup: Option<super::pre_sql_cleanup::Client>,
 }
 pub struct ReentryAuthorizationView<'a> {
     input: &'a UpdaterBridgeReentryBootstrap,
@@ -128,6 +129,7 @@ impl PreparedReentryFiles {
                 reason: None,
                 opening_cleanup: None,
                 opening_closing: None,
+                pre_sql_cleanup: None,
             })),
             Err(reason) => Err(Box::new(ReentryLaunchFailure {
                 reason,
@@ -361,3 +363,5 @@ mod opening_cleanup;
 pub use self::opening_cleanup::OriginalReentryOpeningCleanupView;
 
 mod opening_closing;
+mod pre_sql_cleanup;
+pub use self::pre_sql_cleanup::OriginalReentryPreSqlCleanupView;

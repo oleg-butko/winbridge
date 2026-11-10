@@ -2,15 +2,27 @@
 //! on the SAME retained actor, latched abort and the actual original worker peer.
 use super::*;
 
+fn require_created_context(
+    e: &UpdaterBridgeReentryBootstrap,
+    c: &KeeperBridgeReentryCreationEvidence,
+    abort: &UpdaterBridgeAbortBinding,
+) -> Result<()> {
+    validate_bridge_reentry_bootstrap(e)?;
+    super::require_creation_data(e, c, &c.creation.envelope_sha256, &c.creation.process)?;
+    super::super::abort::validate_binding(&e.original, &c.creation.envelope_sha256, abort)?;
+    need(
+        c.reentry.launch.phase == KeeperLaunchPhase::Created,
+        "Pre-SQL cleanup cannot hide Ready",
+    )
+}
+
 pub fn validate_pre_sql_cleanup_challenge(
     e: &UpdaterBridgeReentryBootstrap,
     c: &KeeperBridgeReentryCreationEvidence,
     abort: &UpdaterBridgeAbortBinding,
     q: &UpdaterBridgePreSqlCleanupV2Challenge,
 ) -> Result<()> {
-    validate_bridge_reentry_bootstrap(e)?;
-    super::require_creation_data(e, c, &c.creation.envelope_sha256, &c.creation.process)?;
-    super::super::abort::validate_binding(&e.original, &c.creation.envelope_sha256, abort)?;
+    require_created_context(e, c, abort)?;
     let ids = [
         &q.challenge_id,
         &q.closing_id,
@@ -20,8 +32,7 @@ pub fn validate_pre_sql_cleanup_challenge(
     ];
     let old = &c.reentry.current_owner;
     need(
-        c.reentry.launch.phase == KeeperLaunchPhase::Created
-            && ids.iter().all(|id| uuid(id))
+        ids.iter().all(|id| uuid(id))
             && (0..ids.len()).all(|i| ((i + 1)..ids.len()).all(|j| ids[i] != ids[j]))
             && q.abort == *abort
             && q.creation_sha256 == keeper_bridge_reentry_creation_sha256(c)?
@@ -69,3 +80,7 @@ mod memory;
 mod tests;
 #[cfg(any(windows, test))]
 pub(super) use memory::Producer;
+#[cfg(any(windows, test))]
+mod client;
+#[cfg(any(windows, test))]
+pub(super) use client::Client;

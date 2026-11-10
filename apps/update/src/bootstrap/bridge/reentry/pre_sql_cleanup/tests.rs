@@ -265,3 +265,130 @@ fn pre_sql_producer_rejected_frames_never_replace_the_first_confirmed_state() {
     p.receive(&e, &c, &abort, &q).unwrap();
     assert_eq!(p.report(&e, &c).unwrap(), original);
 }
+
+#[test]
+fn pre_sql_client_lost_acks_observe_same_effect_and_reject_reordered_replies() {
+    let (e, c, abort, _) = fixture();
+    let mut p = Producer::default();
+    p.prepare(&e, &c, &abort).unwrap();
+    let mut client = Client::new(&e, &c, &abort).unwrap();
+    assert_eq!(client.creation(), &c);
+    let first = client.prepare().unwrap();
+    let lost = p.receive(&e, &c, &abort, &first).unwrap();
+    assert!(client.prepare().is_err());
+    let query = client.observe().unwrap();
+    assert!(client.accept(&e, &c, &first, lost).is_err());
+    client
+        .accept(&e, &c, &query, p.receive(&e, &c, &abort, &query).unwrap())
+        .unwrap();
+    let challenge = client.challenge().unwrap().clone();
+    let w = confirmation(&e, &challenge);
+    let confirm = client.confirm(&e, w.clone()).unwrap();
+    let lost = p.receive(&e, &c, &abort, &confirm).unwrap();
+    assert!(client.confirm(&e, w.clone()).is_err());
+    assert!(client.confirmation_issued());
+    assert_eq!(client.diagnostics()["confirmationAcknowledged"], false);
+    let query = client.observe().unwrap();
+    assert!(client.accept(&e, &c, &confirm, lost).is_err());
+    client
+        .accept(&e, &c, &query, p.receive(&e, &c, &abort, &query).unwrap())
+        .unwrap();
+    assert_eq!(client.challenge(), Some(&challenge));
+    assert_eq!(client.confirmation(), Some(&w));
+    assert_eq!(client.diagnostics()["confirmationAcknowledged"], true);
+    assert!(client.diagnostics()["pendingRequestId"].is_null());
+    assert!(
+        serde_json::from_value::<UpdaterBridgeOpeningCleanupV2Request>(
+            serde_json::to_value(query).unwrap()
+        )
+        .is_err()
+    );
+}
+
+#[test]
+fn pre_sql_client_rejected_ack_never_changes_context_or_first_confirmation() {
+    let (e, c, abort, _) = fixture();
+    let mut p = Producer::default();
+    p.prepare(&e, &c, &abort).unwrap();
+    let mut client = Client::new(&e, &c, &abort).unwrap();
+    let q = client.prepare().unwrap();
+    client
+        .accept(&e, &c, &q, p.receive(&e, &c, &abort, &q).unwrap())
+        .unwrap();
+    let w = confirmation(&e, client.challenge().unwrap());
+    let q = client.confirm(&e, w.clone()).unwrap();
+    let good = p.receive(&e, &c, &abort, &q).unwrap();
+    let before = client.diagnostics();
+    for fault in 0..6 {
+        let mut r = good.clone();
+        match fault {
+            0 => r.bridge_pre_sql_cleanup_v2_version = 1,
+            1 => r.request_id = Some(uuid::Uuid::new_v4().to_string()),
+            _ => {
+                let UpdaterBridgePreSqlCleanupV2Result::Status {
+                    challenge,
+                    confirmation,
+                } = &mut r.result
+                else {
+                    panic!()
+                };
+                match fault {
+                    2 => *confirmation = None,
+                    3 => {
+                        confirmation.as_mut().unwrap().observation_id =
+                            uuid::Uuid::new_v4().to_string()
+                    }
+                    4 => challenge.as_mut().unwrap().current_owner.owner_epoch = 8,
+                    _ => challenge.as_mut().unwrap().updater.birth = "999".into(),
+                }
+            }
+        }
+        assert!(client.accept(&e, &c, &q, r).is_err(), "fault {fault}");
+        assert_eq!(client.diagnostics(), before);
+        assert_eq!(client.confirmation(), Some(&w));
+    }
+    let mut other = e.clone();
+    other.original.request.idempotency_key = "other".into();
+    assert!(client.accept(&other, &c, &q, good.clone()).is_err());
+    assert_eq!(client.diagnostics(), before);
+    client.accept(&e, &c, &q, good).unwrap();
+    assert_eq!(client.diagnostics()["confirmationAcknowledged"], true);
+}
+
+#[test]
+fn pre_sql_client_cannot_adopt_outside_confirmation_or_confirm_over_unknown_read() {
+    let (e, c, abort, _) = fixture();
+    let mut p = Producer::default();
+    p.prepare(&e, &c, &abort).unwrap();
+    let mut client = Client::new(&e, &c, &abort).unwrap();
+    let q = client.prepare().unwrap();
+    let mut foreign = p.receive(&e, &c, &abort, &q).unwrap();
+    let UpdaterBridgePreSqlCleanupV2Result::Status {
+        confirmation: outside,
+        ..
+    } = &mut foreign.result
+    else {
+        panic!()
+    };
+    *outside = Some(Box::new(confirmation(&e, p.challenge().unwrap())));
+    assert!(client.accept(&e, &c, &q, foreign).is_err());
+    assert!(client.challenge().is_none());
+    client
+        .accept(&e, &c, &q, p.receive(&e, &c, &abort, &q).unwrap())
+        .unwrap();
+    let w = confirmation(&e, client.challenge().unwrap());
+    let q = client.observe().unwrap();
+    assert!(client.confirm(&e, w.clone()).is_err());
+    client
+        .accept(&e, &c, &q, p.receive(&e, &c, &abort, &q).unwrap())
+        .unwrap();
+    let before = client.diagnostics();
+    let mut other = e.clone();
+    other.original.worker.generation = uuid::Uuid::new_v4().to_string();
+    assert!(client.confirm(&other, w.clone()).is_err());
+    assert_eq!(client.diagnostics(), before);
+    client.confirm(&e, w).unwrap();
+    let mut ready = c.clone();
+    ready.reentry.launch.phase = KeeperLaunchPhase::ReadyConfirmed;
+    assert!(Client::new(&e, &ready, &abort).is_err());
+}

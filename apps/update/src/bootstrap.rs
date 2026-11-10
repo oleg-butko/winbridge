@@ -397,7 +397,7 @@ pub use bridge::{
 };
 
 #[cfg(windows)]
-pub use bridge::OriginalReentryOpeningCleanupView;
+pub use bridge::{OriginalReentryOpeningCleanupView, OriginalReentryPreSqlCleanupView};
 
 #[cfg(test)]
 mod diagnostic_tests {

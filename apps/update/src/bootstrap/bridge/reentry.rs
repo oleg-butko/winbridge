@@ -235,3 +235,5 @@ pub use self::pre_sql_cleanup::{
 
 #[cfg(windows)]
 pub use self::launch::OriginalReentryOpeningCleanupView;
+#[cfg(windows)]
+pub use self::launch::OriginalReentryPreSqlCleanupView;
