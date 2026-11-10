@@ -134,3 +134,23 @@ fn fixture_refuses_duplicate_and_unknown_nested_request_fields() {
         }
     }
 }
+
+#[test]
+fn fixture_requires_every_nested_request_pin() {
+    for request in ["firstRequest", "reentryRequest"] {
+        for section in ["source", "expected"] {
+            let template = valid();
+            for key in template[request][section].as_object().unwrap().keys() {
+                let mut partial = template.clone();
+                partial[request][section]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove(key);
+                assert!(
+                    serde_json::from_value::<Input>(partial).is_err(),
+                    "missing {request}.{section}.{key}"
+                );
+            }
+        }
+    }
+}
