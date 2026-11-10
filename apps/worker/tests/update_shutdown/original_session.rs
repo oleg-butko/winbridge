@@ -7,6 +7,8 @@ mod mode;
 mod phase_policy;
 #[path = "../support/keeper_prefix_projection.rs"]
 mod prefix_projection;
+#[path = "../../src/bootstrap_validation/original_session/publication.rs"]
+mod publication;
 #[path = "../support/original_session_signal.rs"]
 mod signal_policy;
 pub(super) use mode::{FirstMode, ReentryMode};
@@ -93,15 +95,7 @@ impl Candidate {
 }
 
 fn barrier(path: &Path, extension: &str, sha: &str) {
-    use std::io::Write;
-    let mut f = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path.with_extension(extension))
-        .unwrap();
-    f.write_all(sha.as_bytes())
-        .and_then(|()| f.sync_all())
-        .unwrap();
+    publication::publish_new(&path.with_extension(extension), sha.as_bytes()).unwrap();
 }
 
 // Data-only retirement evidence, durably closed BEFORE the first SQL26 attempt.
@@ -236,7 +230,7 @@ pub(super) fn execute(
             if !phase_policy::belongs_to_trigger(&path, name) || seen.contains(name) {
                 continue;
             }
-            // Publication is create-new; a concurrent partial frame is not final.
+            // Frozen predecessor builds can still publish a partial frame.
             let Ok(phase) = serde_json::from_slice::<serde_json::Value>(&fs::read(&p).unwrap())
             else {
                 continue;

@@ -478,6 +478,10 @@ try {
   Write-Output 'Health native timing scope: reported Cargo/test durations include nested work and are not additive'
   if($OriginalSessionGate){
     $policy=@{name='original-session-input-policy';minimum=21;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','resident_observation_retry','--test','original_session_dispatch','--test','original_session_phase','--test','retired_owner_probe','--test','fixture_export_policy','--test','keeper_prefix_projection','--test','original_session_signal','--test','original_session_fixture_input','--locked','--offline','--','--test-threads=1')}
+    if($originalPreSql){
+      $policy.arguments=@('test','--test','original_session_publication')+@($policy.arguments | Select-Object -Skip 1)
+      $policy.minimum++
+    }
     $preflight=@{name='original-session-candidate-preflight';minimum=1;arguments=@('test','-p','winbridge-worker','--features','bundled-sqlite,update-validation','--test','update_shutdown','--locked','--offline','--','--exact','original_session_candidate_is_pinned_before_runtime_reservation','--ignored','--test-threads=1','--nocapture')}
     $archivePolicy=@{name='original-session-archive-policy';executable=$pwsh;arguments=@('-NoProfile','-NonInteractive','-File',(Join-Path $PSScriptRoot 'test-original-session-archive.ps1'),'-WorkDirectory',(Join-Path (Split-Path $source -Parent) 'original-session-archive-policy'),'-Fixture',(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-fixture.exe'))}
     $retirementPolicy=@{name='original-session-retirement-metadata-policy';executable=$pwsh;arguments=@('-NoProfile','-NonInteractive','-File',(Join-Path $PSScriptRoot 'test-parent5-retirement-profile.ps1'))}

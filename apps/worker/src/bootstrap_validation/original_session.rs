@@ -10,6 +10,20 @@ mod input;
 use input::{FirstMode, Input, ReentryMode};
 #[path = "original_session/dispatch.rs"]
 mod dispatch;
+#[path = "original_session/publication.rs"]
+mod publication;
+
+fn publish_original(path: &Path, value: &impl Serialize) -> Result<()> {
+    let bytes = serde_json::to_vec_pretty(value).map_err(|error| error.to_string())?;
+    winbridge_platform::require_safe_path(path).map_err(|error| error.to_string())?;
+    if path.try_exists().map_err(|error| error.to_string())? {
+        if winbridge_workspace_sync::read_bounded(path, 262144)? == bytes {
+            return Ok(());
+        }
+        return Err("Existing original-session evidence differs; preserve it".into());
+    }
+    publication::publish_new(path, &bytes).map_err(|error| error.to_string())
+}
 
 #[derive(Clone, Copy, Default, Debug, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -142,7 +156,7 @@ impl Driver {
             .filter(|_| self.published_phase_count != Some(self.phases.len()))
         {
             let file = path.with_extension(format!("phase-{:02}.json", self.phases.len()));
-            let result = publish(
+            let result = publish_original(
                 &file,
                 &serde_json::json!({"kind":"original_session_phase",
                 "step":self.step,"phases":self.phases,"error":self.error,"discoveryStubbed":true,
@@ -557,10 +571,10 @@ impl Driver {
             .reentry_mode
             .add_to_record(&mut value)?;
         let result = path.with_extension("result.json");
-        publish(&result, &value)?;
+        publish_original(&result, &value)?;
         let sha =
             winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(&result, 262144)?);
-        publish(
+        publish_original(
             &path.with_extension("result.ready.json"),
             &serde_json::json!({"schemaVersion":1,"sha256":sha}),
         )?;
