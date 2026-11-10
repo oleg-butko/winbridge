@@ -8,7 +8,60 @@ SAME original session V2 → migration25→26/claim5→7/no-admission/direct clo
 Замена ожидания5 на2, ручная запись epoch и возврат закрытой SQLite-копии в live
 runtime не являются решением. Public install и полный U2–U4 остаются выключены.
 
-## Актуальная попытка после исправления
+## Текущая попытка с release-helper (главная точка продолжения)
+
+Сейчас source branch `feat/original-session-parent5-203` =dca6455, pushed.
+Main содержит только совместимый runtime fix f81 и документацию; SQL25 НЕ merged.
+Состояние цели: active. Public install/U2–U4 и первый полный original-chain ещё
+не доказаны. Два предыдущих failed runs терминальны и архивированы, не возобновлять.
+
+Release helper построен taskcc8b87c3, succeeded0: source/manifest f81 тот же,
+artifact buildId69651f1e… тот же, bytes SHA
+`acd4595252a7571c8247c3184a4b3103215d94fb35c71f0b7ecaacd135b7cc28`.
+Path `K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-dev-20261109-180735-74515757\original-session-candidate26-release-203\winbridge-bridge-fixture.exe`.
+Запросы artifact-info/fixture-scope подтвердили schema26/actualBridgeOwner/
+discoveryStubbed/publicInstallEnabled=false. Путь local IPC-only, сети нет.
+Прежний debug helper сохранён неизменным. Новый candidate JSON main
+`.winbridge/review-2026-11-09/candidate26-release-input-203.json`; прежний input
+не перезаписан. Release меняет оптимизацию, не DTO/SQL/authorization/deadlines.
+
+Свежие A dca6455 / B20d6561 / C46c88bc, все clean и различные. Архив A:
+`WinBridge/sources/original-session-parent5-203/winbridge-20261110T135933Z-dca6455-417c6dd5.zip`,
+SHA281315049d978c01b0da9c67d7fc980c5c8f41f3747abc0310d3eed31d620238.
+Full task **b4a66d6f-d799-4903-be2a-6426f9f4c2a2**, run
+**20261110-140038-f38cae0a** ACTIVE на момент commit. Не создавать повтор.
+Runner PID42943, aux controller42945:1144, exec session80813. Primary13783:1143.
+SDK25 run-info:
+`.winbridge/update-preparation/original-session-parent5-203-20261110-140038-f38cae0a/run-info.json`.
+Лог main `.winbridge/review-2026-11-09/parent5-release-native.log`, точный argv
+`parent5-release-command.json` рядом. Shared report
+`WinBridge/workflow-validation/20261110-140038-f38cae0a`.
+
+Наблюдать task через primary IPC/сохранённый runner; read_output/read_task не
+создают задач. Observation timeout не означает terminal. После terminal:
+1. Не повторять Windows, если failed только независимый reader: исправить его и
+   негативные тесты, проверить уже сохранённые неизменные artifacts.
+2. На native failure прочитать partial phases/child stderr; проверить4 actual
+   Job retirement/готовность archive/двойное SHA-чтение ready files, затем readonly
+   slot/process/installed health. Не переиспользовать слот до этого подтверждения.
+3. На успехе запустить текущий verify-update-original-session-native.py с тремя
+   архивами:13 original mutations +25 full-prefix mutations, real5→7/schema26,
+   own-worker/direct closing ACK/normal0,4 empty Jobs, прежние roots/tasks/output
+   unchanged и installed build/context/gen unchanged. Source readiness не success.
+4. Review, fix important errors, commit source evidence в SDK25 branch и только
+   нужную документацию/совместимые patches в main. Не сливать SDK25 foundation.
+5. После этого обязательный отдельный genuine V1 admission/abort before Source
+   owner7 close → SAME V2 claim7→8/no-admission. Затем NoOwnerWrite/initial cleanup,
+   committed V2/Handoff/succession/providers/full mixed U2–U4; они не закрыты.
+
+Windows: установленный15084/source48/gen47 остаётся работать, desktop НЕ нужен,
+окон нет; никто не должен вручную останавливать test workers. После завершения
+явно сообщить, что можно закрыть и какой worker оставить. Последние readonly6b5
+и release-build preflight29305851904bytes, Debian48GiB. Тяжёлую следующую сборку
+начинать только после свежего disk≥6GiB; не удалять Windows reports/config/runtime.
+
+
+## История второй попытки после phase-filter fix
 
 Первый parent5 taskb7a70c67 завершился failed и полностью retired/archived.
 Дефект parent phase-name filter исправлен81db60e; portable2/MSVCClippy/CLI3/
@@ -16,7 +69,7 @@ PS parser5 прошли. Новый A81db60e (clean archive
 winbridge-20261110T130143Z-81db60e-a5f96a84.zip) с прежними immutable B20d/C46c.
 
 Task `f1311a7b-feae-43dd-b789-61808318e821`, run
-`20261110-130204-c7895594` запущен, результата пока нет. Наблюдать именно его.
+`20261110-130204-c7895594` завершён failed и archived; см. новый release run выше.
 SDK25 run-info `.winbridge/update-preparation/original-session-parent5-203-20261110-130204-c7895594/run-info.json`;
 main log `.winbridge/review-2026-11-09/parent5-fixed-native.log`.
 Никакой новый attempt при observation timeout не создавать. Scope/слот/helper/
@@ -244,3 +297,50 @@ immutable B20d6561/C46c88bc (их live hooks корректны и parent harnes
 исполняется). Все три code/source/manifest pins должны оставаться разными.
 Не возвращать archived SQL в live runtime и не возобновлять failed attempt.
 Новый full run начинается только после проверенного terminal/retirement/slot.
+
+
+## Второй parent5 прогон: V1 closing доказан, V2 opening истёк
+
+Taskf1311a7b/run20261110-130204-c7895594 terminal failed101.341 prerequisite
+native tests прошли. A81db/B20d/C46c, прежний debug helper26 f81/56828782….
+Оба настоящих workflow/keeper5 прошли. Parent теперь увидел original-trigger
+фазы; V1 получил own-worker confirmation, прямой keeper ACK/normal exit и
+передал ту же session в V2. Сохранённый phase12/details.closing содержит
+originalOwnerEpoch5, schema25, subject=no_sql_attempt и report SHA
+6fae021b162e803626d019a4284b872920bc9306820dc37fcf87b86f7925dac0.
+
+V2 создан22680, birth134387919516353924; launch expires1794318365551ms:
+после фактического Create осталось13.916s из неизменных20s envelope budget.
+Original-worker authorization подтвердился. SQL input inspection1326ms,
+locked inspection1288ms, before_migration182ms, backup_and_migration8347ms,
+итого opener11173ms. Migration25→26 committed/acknowledged, owner5→6; затем
+current() отверг expired startup до claim7. Это корректный безопасный отказ,
+а НЕ planned5→7/no-admission proof. SAME failure сохранил writer/database/lease;
+ownerRetained=false, opening.progress.migration acknowledged, claim=null.
+NoOwnerWrite/partial opening не подменяет целевой сценарий.
+
+Parent ожидал только конкретный issued-admission conflict и ждал300s. Исправлен
+fail-fast для явно завершённого opening failure: отдельная pure policy распознаёт
+только post-return admission_unconfirmed/sqlAttempted/opening, НЕ выдаёт abort
+barrier и НЕ допускает успех. Original parent сохраняет обычный owned cleanup.
+Четыре portable signal tests и MSVC Clippy update_shutdown/signal прошли.
+
+Все четыре actual Jobs завершены, archive под исходной lease готов.181 ready
+files сверены дважды; report SHA
+f25235bb54477bdb9f7fadfe81dbbbcfadf1d25f5cf85a2f303ea26d2fb90775.
+Readonly task6b5c8824 подтвердил only base markers/installed15084/29305507840bytes
+свободно; installed source48/gen47 unchanged. Primary controller оставлен.
+
+Следующая проверка: тот же неизменный f81 helper в release profile (обычный
+updater/candidates также собираются release), без продления20s/240s и без удаления
+проверок/истории. Сейчас taskcc8b87c3-7d20-4cd6-8507-da66a75ca0da строит только
+winbridge-update/--bin winbridge-bridge-fixture, --release --features
+bundled-sqlite,update-validation --locked --offline. Source manifestf81 проверен,
+compiler tests lease/mirror pins held; fresh output original-session-candidate26-
+release-203 рядом с прежним immutable helper. Ничего не заменяется в runtime.
+Локальные script/log main: .winbridge/review-2026-11-09/build-candidate26-release-203.ps1
+и parent5-release-candidate.log; fenced task metadata сохранена отдельно.
+После результата проверить SHA/descriptor/schema/scope, создать новый candidate
+input (старый не перезаписывать), freeze новый A с fail-fast и повторить full
+с теми же immutable B/C. Если deadline снова истечёт — профилировать настоящий
+path по существующим admission timings, не расширять budget/не подменять state.

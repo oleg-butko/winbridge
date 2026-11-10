@@ -1,5 +1,18 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: V1 genuine keeper5 closing proved; release-helper retry ACTIVE.**
+Taskf1311a7b failed only later: V2 acknowledged25→26/5→6, then original20s expired
+before claim7. Opener11.173s in unoptimized helper. No deadline/guard was loosened.
+341 prerequisites passed;4 Jobs retired/archive complete;181 files twice; installed
+source48/gen47 unchanged. Source fixdca6455 reports retained opening failure promptly
+(portable4/MSVC pass). SAME f81 helper rebuilt release/verified, SHAacd45952….
+New A dca6455/B20d/C46c taskb4a66d6f/run20261110-140038-f38cae0a is ACTIVE:
+runner42943/aux42945:1144, primary13783:1143. Observe SAME task; no replay on timeout.
+Desktop unnecessary, no windows. SDK25 remains separate; native full5→7 proof,
+V1-admitted7→8 and public install still pending.
+[Authoritative run, artifacts, exact next actions](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-10/.203: parent5 fixture phase-filter fixed81db60e; fresh attempt active.**
 First taskb7a70c67 passed337 prerequisites/actual two-generation prefix, then parent
 missed renamed original-trigger phase and withheld guardian barrier. No SQL opened;
