@@ -71,7 +71,9 @@ impl Driver {
             }
             self.consumed = true;
             if let Err(error) = self.begin(worker, path) {
-                self.error = Some(error);
+                let bounded: String = error.chars().take(2000).collect();
+                eprintln!("Original session fixture begin rejected: {bounded}; SAME attempt retained, no retry");
+                self.error = Some(bounded);
                 self.step = Step::Blocked;
             }
         }
