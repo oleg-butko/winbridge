@@ -1,5 +1,18 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**FINAL: actual admitted7→8 gate PASSED (2026-11-10/.203).**
+Taskc803794e/run20261110-182414-6cb2d99f succeeded0;346 prerequisites + full native
+scenario,194 files twice/admitted28+prefix25 negative audits. Real V1 root7 aborted
+before Source/Handoff, SAME V2 current7→8/no admission/direct own-worker closing;
+old roots/tasks/output preserved. Four Jobs archived/empty, stable slot base only,
+installed15084/source48/gen47 unchanged; aux47840 exited0, primary13783 left1143.
+No windows/desktop unnecessary; keep working worker. No repeat of saved attempt.
+[Exact proof/source hashes/review/next-agent instructions](plans/worker-self-update/original-admitted-verified-203-2026-11-10.md).
+Next main26 pre-SQL branch821b2a5: client/view source10 tests/MSVC pass; actual
+worker own-journal opaque grant/after-exit keeper observer/capability/native gates
+remain. New code NOT certified by this old f81 helper gate. SDK25 stays isolated;
+full U2–U4/public install/remaining production paths still open.
+
 **2026-11-10/.203: admitted7→8 source wiring complete; native pending prerequisite.**
 Exact selector/CLI/PS, actual V1 admission barrier, raw readonly root/abort/history/
 admission proof and independent28-mutation reader wired. Old no-SQL defaults and
