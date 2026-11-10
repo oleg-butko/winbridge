@@ -1,5 +1,15 @@
 # Продолжение апдейтера — подтверждение закрытия процесса
 
+**Source continuation checkpoint: pre-SQL branch981e74d (after4f07dd6).**
+Reviewed additive contract + retained actor/early receiver/FSM. Fixed late entry
+pin failure dropping attested creator. New7 + ClosingV2 regression6/MSVC Clippy
+pass. Worker Client/opaque own-journal confirmation/after-exit observer/native
+fault gates remain; public support off. Main contains docs only for these
+experiments. [Code/review/ordered next work](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+Admitted c803794e BELOW remains active (same runner47839/aux47840 confirmed live),
+346 prerequisites and first generation passed, second generation in progress.
+No fresh task on observation timeout. Installed worker stays; no desktop/windows.
+
 **Current live gate: admitted7→8 taskc803794e, run20261110-182414-6cb2d99f.**
 Runner47839/aux47840:1144 confirmed alive; primary13783:1143. Source dfc214f,
 three new frozen A/B/C, explicit admitted input, stable runtime-test-204.

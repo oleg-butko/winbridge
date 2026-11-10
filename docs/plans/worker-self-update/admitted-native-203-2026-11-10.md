@@ -63,3 +63,22 @@ Then actual retained actor/client/worker wiring and genuine expiry/lost-ACK
 cleanup gates, initial preparation failure, committed V2/Handoff/succession/
 providers/full U2–U4/public installation remain. Do not equate current gate to
 production self-update readiness.
+
+
+## Independent pre-SQL source stages committed while this gate runs
+
+Branch feat/update-pre-sql-cleanup-203/worktree winbridge-pre-sql-203:
+4f07dd6 additive contract/validators/generated TS;981e74d retained producer FSM,
+early actual receiver and actor no-SQL guard/direct closing, late entry-pin
+failure custody fix. Source models7 + old ClosingV2 regressions6 and final MSVC
+lib/tests Clippy passed. Worker-facing Client/view/own-journal confirmation and
+native fault gates are pending; no production support advertised. Main receives
+documentation only; SDK25 foundation and these experiments remain isolated.
+[Exact source review and next steps](pre-sql-cleanup-203-2026-11-10.md).
+
+Latest observation: SAME admitted task c803794e running, runner47839/aux47840
+alive;346 prerequisites passed. First B activation Ready69.864s/StateOwned86.673s,
+actual controller link/lifetime/readonly resident/finalization/keeper succeeded.
+Now second C generation: fresh C updater compiler exited successfully13.52s;
+full admitted V1/V2 step has not started yet. Do not claim native7→8 or reuse slot.
+Source logs/argv remain as above; primary13783/installed generation47 unchanged.
