@@ -268,11 +268,11 @@ impl Driver {
             }
             Step::ObserveCleanupV1 => {
                 let first = self.v1.as_mut().unwrap();
-                first.observe_abort_cleanup().await?;
-                if matches!(
-                    first.cleanup_observation(),
-                    Some(UpdaterBridgeAbortResult::WorkerConfirmed { .. })
-                ) {
+                // Confirm may already have completed and the child exited
+                // before its reply was validated. Observe the SAME keeper's
+                // closing witness, never poll/reconfirm through the dead child.
+                first.observe_abort_closing().await?;
+                if first.original_closing_witness().is_ok() {
                     self.step = Step::ClosingV1;
                 }
             }

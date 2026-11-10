@@ -156,6 +156,15 @@ pub(super) fn execute(
                 continue;
             };
             let step = phase["step"].as_str().unwrap();
+            eprintln!(
+                "Original session phase {}: {step}; error={}",
+                name, phase["error"]
+            );
+            assert_ne!(
+                step, "blocked",
+                "Original session blocked with SAME owners retained: {}",
+                phase["error"]
+            );
             let (field, extension) = match step {
                 "wait_guardian_v1" => (Some("v1"), "v1-child-pinned.ready"),
                 "wait_guardian_v2" => (Some("v2"), "v2-child-pinned.ready"),

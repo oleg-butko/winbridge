@@ -162,3 +162,25 @@ vectors for omitted preparation observations. Phase exports include bounded
 error diagnostics. Windows-target lib/selector check7.88s and reader3/13 negatives
 passed. No fresh COMMIT/Start/deadline or production behavior added. Native proof
 of the joined chain still pending; freeze these fixes before the next full run.
+
+## First real V1, unknown Confirm ACK after actual child exit
+
+Run20261110-081501-5d3c995b/task72733347 reached real original V1 Start, parent
+guardian pin, unanswered parked authorization, abort before SQL and a genuine
+own-worker no-write confirmation. After Confirm the child exited before the
+client's post-reply live-peer check; error Pinned process has exited was retained.
+The driver incorrectly kept ObserveCleanup IPC to that dead child, so parent
+300s watchdog ended the attempt. It did not replay Confirm/Start or issue SQL.
+
+Use existing observe_abort_closing through SAME original keeper after the issued
+confirmation, including unknown ACK. The closing observer validates the already
+retained confirmation/challenge, direct creator report and actual normal child
+exit; into_reentry_session revalidates the own-worker completion as before.
+Driver ObserveCleanupV1 now waits this witness, then validates scope in ClosingV1.
+Parent prints each bounded public phase/error, and fails fast on a known Blocked
+phase; unknown observations still retain SAME attempt until deadline.
+
+This is a fixture FSM recovery correction, not a weakening of physical peer or
+closing requirements. V2/full chain was NOT reached in this run. Both original
+Jobs drained/archive completed; report scope remains executionBodyCompleted=false.
+Next fresh A/B full run required, no public install claim.
