@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+**2026-11-10/.203: next admitted-predecessor contract/driver prepared separately.**
+Branch feat/original-session-admitted-203 fromdca6455, worktree winbridge-admitted-203.
+Strict FirstMode enum/default no-SQL; real authorization/wait-admission driver path,
+exact historical5/current7→8 receipt guards. Portable10/MSVC Clippy passed. Parent/
+exact selector/runner/root+abort readonly audit not wired yet: no native proof.
+Current no-SQL native gate b4a66d6f continues in prior worktree; do not duplicate it.
+[Scope and exact next implementation](plans/worker-self-update/original-session-admitted-203-2026-11-10.md).
+
+
 **2026-11-10/.203: actual parent5 V1 closing passed; V2 migration deadline failure.**
 Taskf1311a7b terminal failed:341 prerequisites, genuine two-generation keeper5,
 V1 no-SQL own-worker confirmation/direct ACK/normal exit, SAME session into V2.

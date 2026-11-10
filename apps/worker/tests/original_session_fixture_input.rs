@@ -154,3 +154,110 @@ fn fixture_requires_every_nested_request_pin() {
         }
     }
 }
+
+#[test]
+fn explicit_first_modes_are_strict_and_legacy_input_keeps_no_sql_semantics() {
+    use input::FirstMode;
+    let legacy: Input = serde_json::from_value(valid()).unwrap();
+    assert_eq!(legacy.first_mode, FirstMode::NoSqlAttempt);
+    for (name, mode) in [
+        ("no_sql_attempt", FirstMode::NoSqlAttempt),
+        ("admitted_before_source", FirstMode::AdmittedBeforeSource),
+    ] {
+        let mut raw = valid();
+        raw["firstMode"] = json!(name);
+        let decoded: Input = serde_json::from_value(raw).unwrap();
+        decoded.validate().unwrap();
+        assert_eq!(decoded.first_mode, mode);
+    }
+    for mode in [
+        json!(null),
+        json!(true),
+        json!(1),
+        json!("admitted"),
+        json!({"grant":true}),
+    ] {
+        let mut raw = valid();
+        raw["firstMode"] = mode;
+        assert!(serde_json::from_value::<Input>(raw).is_err());
+    }
+    let raw = valid().to_string();
+    assert!(serde_json::from_str::<Input>(&raw.replacen(
+        '{',
+        "{\"firstMode\":\"no_sql_attempt\",\"firstMode\":\"admitted_before_source\",",
+        1
+    ))
+    .is_err());
+}
+
+#[test]
+fn first_closing_cannot_substitute_the_other_mode_or_original_owner() {
+    use input::FirstMode;
+    use winbridge_protocol::update::KeeperBridgeClosingSubject as Subject;
+    let no_sql = Subject::NoSqlAttempt {
+        worker_confirmation_sha256: "a".repeat(64),
+    };
+    let mut admitted = Subject::BeforeSourceAborted {
+        update_id: "fixture".into(),
+        owner_id: "new".into(),
+        owner_epoch: 7,
+        updater_journal_schema: 26,
+        abort_record_sha256: "b".repeat(64),
+        root_record_sha256: "c".repeat(64),
+        worker_confirmation_sha256: "d".repeat(64),
+    };
+    assert!(FirstMode::NoSqlAttempt.matches_first_subject(&no_sql, "old"));
+    assert!(!FirstMode::AdmittedBeforeSource.matches_first_subject(&no_sql, "old"));
+    assert!(FirstMode::AdmittedBeforeSource.matches_first_subject(&admitted, "old"));
+    assert!(!FirstMode::NoSqlAttempt.matches_first_subject(&admitted, "old"));
+    assert!(!FirstMode::AdmittedBeforeSource.matches_first_subject(&admitted, "new"));
+    if let Subject::BeforeSourceAborted { owner_epoch, .. } = &mut admitted {
+        *owner_epoch = 6;
+    }
+    assert!(!FirstMode::AdmittedBeforeSource.matches_first_subject(&admitted, "old"));
+    if let Subject::BeforeSourceAborted {
+        owner_epoch,
+        updater_journal_schema,
+        ..
+    } = &mut admitted
+    {
+        *owner_epoch = 7;
+        *updater_journal_schema = 25;
+    }
+    assert!(!FirstMode::AdmittedBeforeSource.matches_first_subject(&admitted, "old"));
+}
+
+#[test]
+fn reentry_owner_lineages_cannot_be_downgraded_or_substituted_by_migration_only() {
+    use input::FirstMode;
+    use winbridge_protocol::update::KeeperBridgeOpeningReceiptV2;
+    let template = json!({"installationId":"fixture","scopeSha256":"a".repeat(64),
+        "before":{"ownerId":"old","ownerEpoch":5,"journalSchema":25},
+        "current":{"ownerId":"new","ownerEpoch":7,"journalSchema":26},"phase":"claimed",
+        "beforeHistorySha256":"b".repeat(64),"currentHistorySha256":"c".repeat(64)});
+    let first: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(template.clone()).unwrap();
+    assert!(FirstMode::NoSqlAttempt.matches_opening(&first));
+    assert!(!FirstMode::AdmittedBeforeSource.matches_opening(&first));
+    let mut second = template.clone();
+    second["before"]["ownerEpoch"] = json!(7);
+    second["before"]["journalSchema"] = json!(26);
+    second["current"]["ownerEpoch"] = json!(8);
+    let parsed: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(second.clone()).unwrap();
+    assert!(FirstMode::AdmittedBeforeSource.matches_opening(&parsed));
+    assert!(!FirstMode::NoSqlAttempt.matches_opening(&parsed));
+    for (path, value) in [
+        ("/current/ownerEpoch", json!(7)),
+        ("/current/journalSchema", json!(25)),
+        ("/before/journalSchema", json!(25)),
+        ("/current/ownerId", json!("old")),
+        ("/phase", json!("migrated")),
+    ] {
+        let mut bad = second.clone();
+        *bad.pointer_mut(path).unwrap() = value;
+        let parsed: KeeperBridgeOpeningReceiptV2 = serde_json::from_value(bad).unwrap();
+        assert!(
+            !FirstMode::AdmittedBeforeSource.matches_opening(&parsed),
+            "{path}"
+        );
+    }
+}

@@ -1,16 +1,13 @@
 //! SDK25-only resident native fixture. No public route, SQL reader or custody
 //! reconstruction. Metadata/barriers request observations; original objects grant them.
 use super::*;
-use winbridge_protocol::update::{
-    KeeperBridgeClosingSubject, KeeperBridgeClosingV2Subject, KeeperBridgeOpeningPhaseV2,
-    KeeperLaunchPhase,
-};
+use winbridge_protocol::update::{KeeperBridgeClosingV2Subject, KeeperLaunchPhase};
 use winbridge_update::bootstrap::{ForwardReentryUpdater, ForwardUpdater};
 
 const ENV: &str = "WINBRIDGE_ORIGINAL_SESSION_VALIDATE";
 #[path = "original_session/input.rs"]
 mod input;
-use input::Input;
+use input::{FirstMode, Input};
 #[path = "original_session/dispatch.rs"]
 mod dispatch;
 
@@ -24,6 +21,8 @@ enum Step {
     ObserveStartV1,
     WaitGuardianV1,
     ParkV1,
+    AuthorizeV1,
+    WaitAdmissionV1,
     AbortV1,
     ObserveAbortV1,
     PrepareCleanupV1,
@@ -255,7 +254,10 @@ impl Driver {
             }
             Step::WaitGuardianV1 => {
                 if self.barrier(worker, "v1-child-pinned.ready")? {
-                    self.step = Step::ParkV1;
+                    self.step = match self.input.as_ref().unwrap().first_mode {
+                        FirstMode::NoSqlAttempt => Step::ParkV1,
+                        FirstMode::AdmittedBeforeSource => Step::AuthorizeV1,
+                    };
                 }
             }
             Step::ParkV1 => {
@@ -265,6 +267,21 @@ impl Driver {
                     .park_original_authorization_for_fixture()
                     .await?;
                 self.step = Step::AbortV1;
+            }
+            Step::AuthorizeV1 => {
+                // Before the first grant write/await: never accept a replacement
+                // authorization after uncertainty. The parent observes actual SQL.
+                self.step = Step::WaitAdmissionV1;
+                self.v1
+                    .as_mut()
+                    .unwrap()
+                    .accept_original_worker_authorization()
+                    .await?;
+            }
+            Step::WaitAdmissionV1 => {
+                if self.barrier(worker, "v1-admitted.ready")? {
+                    self.step = Step::AbortV1;
+                }
             }
             Step::AbortV1 => {
                 self.step = Step::ObserveAbortV1;
@@ -312,12 +329,20 @@ impl Driver {
                 if let Ok(witness) = first.original_closing_witness() {
                     witness.require_current()?;
                     if witness.input().keeper_owner_epoch != 5
-                        || !matches!(
-                            witness.observation().report.subject,
-                            KeeperBridgeClosingSubject::NoSqlAttempt { .. }
-                        )
+                        || !self
+                            .input
+                            .as_ref()
+                            .unwrap()
+                            .first_mode
+                            .matches_first_subject(
+                                &witness.observation().report.subject,
+                                &witness.observation().report.original_owner_id,
+                            )
                     {
-                        return Err("First child did not close the genuine no-SQL owner5".into());
+                        return Err(
+                            "First child closing does not match its explicit keeper5 scenario"
+                                .into(),
+                        );
                     }
                     self.step = Step::PrepareV2;
                 }
@@ -429,13 +454,17 @@ impl Driver {
                     else {
                         return Err("V2 closing has no actual opening receipt".into());
                     };
-                    if opening.phase != KeeperBridgeOpeningPhaseV2::Claimed
-                        || opening.before.owner_epoch != 5
-                        || opening.before.journal_schema != 25
-                        || opening.current.owner_epoch != 7
-                        || opening.current.journal_schema != 26
+                    if !self
+                        .input
+                        .as_ref()
+                        .unwrap()
+                        .first_mode
+                        .matches_opening(opening)
                     {
-                        return Err("V2 did not prove actual25-to-26 migration/claim5-to-7".into());
+                        return Err(
+                            "V2 did not prove the exact original scenario owner/schema transition"
+                                .into(),
+                        );
                     }
                     self.step = Step::Complete;
                 }
@@ -462,7 +491,7 @@ impl Driver {
     fn report(&mut self, worker: &Worker) -> Result<()> {
         let path = self.path.as_ref().unwrap();
         let value = serde_json::json!({"schemaVersion":1,"kind":"winbridge_original_session_validation",
-            "passed":true,"worker":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,
+            "passed":true,"firstMode":self.input.as_ref().unwrap().first_mode,"worker":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,
             "generation":worker.generation,"build":crate::build_identity(),"triggerSha256":self.input_sha256,
             "phases":self.phases,"v2":self.v2.as_ref().unwrap().diagnostics(),"sameOriginalSession":true,
             "discoveryStubbed":true,"fullWorkflowProved":false,"publicInstallEnabled":false,"windowsOpened":false});
