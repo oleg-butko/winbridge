@@ -206,3 +206,50 @@ immutable B20d6561/C46c88bc (их live hooks корректны и parent harnes
 исполняется). Все три code/source/manifest pins должны оставаться разными.
 Не возвращать archived SQL в live runtime и не возобновлять failed attempt.
 Новый full run начинается только после проверенного terminal/retirement/slot.
+
+
+## Второй parent5 прогон: V1 closing доказан, V2 opening истёк
+
+Taskf1311a7b/run20261110-130204-c7895594 terminal failed101.341 prerequisite
+native tests прошли. A81db/B20d/C46c, прежний debug helper26 f81/56828782….
+Оба настоящих workflow/keeper5 прошли. Parent теперь увидел original-trigger
+фазы; V1 получил own-worker confirmation, прямой keeper ACK/normal exit и
+передал ту же session в V2. Сохранённый phase12/details.closing содержит
+originalOwnerEpoch5, schema25, subject=no_sql_attempt и report SHA
+6fae021b162e803626d019a4284b872920bc9306820dc37fcf87b86f7925dac0.
+
+V2 создан22680, birth134387919516353924; launch expires1794318365551ms:
+после фактического Create осталось13.916s из неизменных20s envelope budget.
+Original-worker authorization подтвердился. SQL input inspection1326ms,
+locked inspection1288ms, before_migration182ms, backup_and_migration8347ms,
+итого opener11173ms. Migration25→26 committed/acknowledged, owner5→6; затем
+current() отверг expired startup до claim7. Это корректный безопасный отказ,
+а НЕ planned5→7/no-admission proof. SAME failure сохранил writer/database/lease;
+ownerRetained=false, opening.progress.migration acknowledged, claim=null.
+NoOwnerWrite/partial opening не подменяет целевой сценарий.
+
+Parent ожидал только конкретный issued-admission conflict и ждал300s. Исправлен
+fail-fast для явно завершённого opening failure: отдельная pure policy распознаёт
+только post-return admission_unconfirmed/sqlAttempted/opening, НЕ выдаёт abort
+barrier и НЕ допускает успех. Original parent сохраняет обычный owned cleanup.
+Четыре portable signal tests и MSVC Clippy update_shutdown/signal прошли.
+
+Все четыре actual Jobs завершены, archive под исходной lease готов.181 ready
+files сверены дважды; report SHA
+f25235bb54477bdb9f7fadfe81dbbbcfadf1d25f5cf85a2f303ea26d2fb90775.
+Readonly task6b5c8824 подтвердил only base markers/installed15084/29305507840bytes
+свободно; installed source48/gen47 unchanged. Primary controller оставлен.
+
+Следующая проверка: тот же неизменный f81 helper в release profile (обычный
+updater/candidates также собираются release), без продления20s/240s и без удаления
+проверок/истории. Сейчас taskcc8b87c3-7d20-4cd6-8507-da66a75ca0da строит только
+winbridge-update/--bin winbridge-bridge-fixture, --release --features
+bundled-sqlite,update-validation --locked --offline. Source manifestf81 проверен,
+compiler tests lease/mirror pins held; fresh output original-session-candidate26-
+release-203 рядом с прежним immutable helper. Ничего не заменяется в runtime.
+Локальные script/log main: .winbridge/review-2026-11-09/build-candidate26-release-203.ps1
+и parent5-release-candidate.log; fenced task metadata сохранена отдельно.
+После результата проверить SHA/descriptor/schema/scope, создать новый candidate
+input (старый не перезаписывать), freeze новый A с fail-fast и повторить full
+с теми же immutable B/C. Если deadline снова истечёт — профилировать настоящий
+path по существующим admission timings, не расширять budget/не подменять state.

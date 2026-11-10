@@ -1,5 +1,16 @@
 # Продолжение апдейтера — Main33 закрыт, controller.205 подключён
 
+**2026-11-10/.203: actual parent5 V1 closing passed; V2 migration deadline failure.**
+Taskf1311a7b terminal failed:341 prerequisites, genuine two-generation keeper5,
+V1 no-SQL own-worker confirmation/direct ACK/normal exit, SAME session into V2.
+V2 migrated25→26/5→6 but original20s expired before claim7; retained opening,
+not target5→7 proof. Four Jobs retired/archive complete,181 files twice, installed
+unchanged. Parent fail-fast now distinguishes this unexpected opening failure;
+portable4/MSVC passed. Release helper build taskcc8b87c3 active, no UI/network or
+runtime install; then new A/immutable B,C/full same-case repeat. No budget extension.
+[Evidence/timings/exact next actions](plans/worker-self-update/original-session-parent5-203-2026-11-10.md).
+
+
 **2026-11-10/.203: genuine parent5 source wired; native proof pending.**
 Dedicated three-source SDK25 prefix preserves final C owner5 without diagnostic
 claim6; separate actual-target dispatch, four-Job retirement profile, strict live

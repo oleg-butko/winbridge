@@ -16,6 +16,18 @@ pub fn failed_sql_returned(value: &serde_json::Value) -> bool {
             .is_some_and(|s| !s.is_empty())
 }
 
+// This is a known rejected startup path, not permission to send the expected
+// abort barrier. Fail the test promptly while its original parent owns cleanup.
+pub fn opening_failed_after_sql(value: &serde_json::Value) -> bool {
+    value["kind"] == "winbridge_bridge_reentry_owner"
+        && value["phase"] == "admission_unconfirmed"
+        && value["state"]["sqlAttempted"] == true
+        && value["state"]["ownerRetained"] == false
+        && value["state"]["opening"].is_object()
+        && value["state"]["newCommitObserved"] == false
+        && value["state"]["existingObserved"] == false
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -30,6 +42,27 @@ mod tests {
     #[test]
     fn completed_failure_does_not_wait_for_a_receipt_that_requires_abort() {
         assert!(failed_sql_returned(&value()));
+    }
+    #[test]
+    fn retained_opening_failure_is_an_unexpected_result_not_an_abort_grant() {
+        let mut failure = value();
+        failure["state"]["ownerRetained"] = json!(false);
+        failure["state"]["attempt"] = json!(null);
+        failure["state"]["opening"] = json!({"writerRetained":true,"leaseRetained":true});
+        assert!(opening_failed_after_sql(&failure));
+        assert!(!failed_sql_returned(&failure));
+        assert!(!opening_failed_after_sql(&value()));
+        for (path, replacement) in [
+            ("/state/sqlAttempted", json!(false)),
+            ("/state/newCommitObserved", json!(true)),
+            ("/state/existingObserved", json!(true)),
+            ("/phase", json!("binding")),
+            ("/state/opening", json!(null)),
+        ] {
+            let mut pending = failure.clone();
+            *pending.pointer_mut(path).unwrap() = replacement;
+            assert!(!opening_failed_after_sql(&pending), "{path}");
+        }
     }
     #[test]
     fn missing_or_coerced_attempt_flags_never_release_abort_barrier() {

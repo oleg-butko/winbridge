@@ -243,13 +243,20 @@ pub(super) fn execute(
             if !abort_sent && stderr.is_file() {
                 let bytes = fs::read(stderr).unwrap();
                 assert!(bytes.len() <= 8 * 1024 * 1024);
-                let signal = String::from_utf8_lossy(&bytes)
+                let mut signal = false;
+                for value in String::from_utf8_lossy(&bytes)
                     .lines()
                     .filter_map(|s| serde_json::from_str::<serde_json::Value>(s).ok())
-                    // The reporter emits this phase after startup/admit returns.
-                    // Its typed no-admission receipt is only obtained by later
-                    // abort/PrepareCleanup; waiting for it here would deadlock.
-                    .any(|v| signal_policy::failed_sql_returned(&v));
+                {
+                    assert!(
+                        !signal_policy::opening_failed_after_sql(&value),
+                        "Original V2 opening failed before the planned admission conflict: {}",
+                        value["message"]
+                    );
+                    // Published after startup/admit returns; the typed receipt
+                    // requires later abort/PrepareCleanup, never this barrier.
+                    signal |= signal_policy::failed_sql_returned(&value);
+                }
                 if signal {
                     barrier(&path, "v2-abort.ready", &trigger_sha);
                     abort_sent = true;
