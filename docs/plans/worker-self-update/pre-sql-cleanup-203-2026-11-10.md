@@ -1,5 +1,60 @@
 # V2 child cleanup before SQL: additive contract checkpoint, .203
 
+## Producer/early receiver source checkpoint (after4f07dd6)
+
+Implemented retained enum FSM Unprepared→Prepared→Confirmed. FIRST challenge,
+closing ID and worker confirmation survive lost ACKs, duplicate frames and
+rejected mutations. Direct report always NoOwnerWrite(sql_attempted=false),
+historical owner5 preserved; keeper remembers its existing current7 basis and
+actual child slot. This source does not prove a fresh SQL owner observation.
+
+Actual created child binds a separate pre-SQL receiver alongside early abort,
+before requesting worker authorization. SAME listeners/creator remain after a
+partial preparation error and move into the existing admission actor. Native
+receiver authenticates actual original worker PID before frame use; strict abort/
+creation/token/version correlation before preparing challenge. Guard requires
+latched abort, sql_attempted=false and ALL SQL spec/writer/opening/owner/attempt/
+commit/migration/Ready components absent. Once SQL issued, pre-SQL route is
+permanently unavailable; original opening cleanup path remains separate.
+
+After actual worker confirmation, SAME child uses existing direct ClosingV2
+client: unknown ACK means Observe, retained report unchanged, post-IPC original
+scope/no-SQL checks, then entry-pin validation and normal0. No SQL opens or
+retirement constructors. Native early loop services original abort/pre-SQL
+frames after expiry with existing bounded wait/backoff, no renewed startup.
+Worker-facing Client/view/opaque own-journal confirmation/closing observer are
+NOT yet connected, so no complete native pre-SQL success is claimed.
+
+Review found a real pre-existing custody issue: entry input.require_unchanged()?
+after keeper attestation could return and drop that original creator before
+constructing its actor. The check now becomes a retained preparation error AFTER
+transferring the original into the actor; no new startup/SQL follows it. Changed
+entry pins remain visible in loop diagnostics. Failure during/before attestation
+and before early listeners bind still needs its separate retained partial scope.
+
+Checks on final source:7 pre-SQL tests (4 contract,2 retained FSM,1 keeper current7
+basis/child slot),6 existing ClosingV2 regressions, final Windows-target lib/tests
+Clippy-D warnings47.37s passed. Actual execution of new early receiver/entry fault
+is not covered by cross-check; must add genuine native gates below. StageA's
+34 related cleanup tests/schema+TS checks remain; no schema/DTO changes in this
+producer stage, Rust fmt/diff pass. Logs in main .winbridge/review-2026-11-09/
+pre-sql-producer-final-model.log, pre-sql-closing-regression.log and
+pre-sql-producer-final-msvc.log. All source/production discovery stays disabled.
+
+Next: finish admitted c803794e gate; add retained worker-facing Client FSM and
+actual creator/previous-closing view, opaque original-worker own-journal read
+without writes/future DB access, plus direct keeper observer that still works
+after child exit/lost Confirm ACK (do not poll a dead child or replay Confirm).
+Add explicit readonly capability negotiation; do not infer pre-SQL support from
+old reentry2. Then freeze a NEW helper26 and genuine SDK25 validation driver;
+exercise current5/schema25 and current7/schema26, startup expiry, failed endpoint
+preparation, lost grant/Confirm/closing ACK, sibling/config rejection and the late
+entry-pin failure. Actual original session/4Jobs/history/SHA-twice evidence and
+negative independent audits required. No20s/240s/firewall/installed runtime change.
+
+The original ordered plan below is retained as design context; producer/receiver
+items above are source-implemented, client/worker/native gates remain pending.
+
 Branch `feat/update-pre-sql-cleanup-203`, worktree
 `/home/user1/winbridge-pre-sql-203`, based on main26/7a1f2ee. This is experimental
 source; native execution and support discovery are NOT enabled. Do not merge

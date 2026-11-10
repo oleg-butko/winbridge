@@ -1,5 +1,18 @@
 # Постепенная реализация и расширение
 
+**Pre-SQL source stage: retained producer + early actual receiver/actor guard.**
+After4f07dd6, native actor now retains same challenge/confirmation/creator, admits
+cleanup only before any SQL, and observes direct keeper ACK before normal exit.
+Review fixed late entry-pin error dropping attested creator; it now remains on
+the same actor. Seven model tests, six ClosingV2 regressions, final MSVC Clippy
+pass. Worker Client/view/opaque own-journal read/after-exit observer and actual
+native/fault gates still missing; public support disabled. Original stageA
+source-only statements below are historical. Full details/next steps in
+[pre-SQL plan](plans/worker-self-update/pre-sql-cleanup-203-2026-11-10.md).
+Current independent admitted c803794e remains running in SDK25 worktree; same
+runner47839/aux47840:1144 alive, primary13783:1143/installed worker unchanged.
+No slot reuse/second gate before terminal and actual cleanup; no windows.
+
 **Experimental source checkpoint: V2 pre-SQL cleanup contract, not execution.**
 Branch feat/update-pre-sql-cleanup-203, main26 foundation. Additive strict DTOs,
 separate endpoint/digest, data-only validators and generated TS;4 new/34 related

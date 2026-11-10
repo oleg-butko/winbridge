@@ -14,6 +14,7 @@ pub struct OriginalWorkerReentryAuthorizationAttempt {
     confirmed_current: bool,
     attempted: bool,
     abort_listener: Option<ipc::Listener>,
+    pre_sql_cleanup_listener: Option<ipc::Listener>,
     preparation_error: Option<String>,
     abort: AbortLatch,
     reason: Option<String>,
@@ -44,6 +45,7 @@ impl OriginalKeeperReentryCreation {
             confirmed_current: false,
             attempted: false,
             abort_listener: None,
+            pre_sql_cleanup_listener: None,
             preparation_error: None,
             abort: AbortLatch::default(),
             reason: None,
@@ -58,6 +60,13 @@ impl OriginalKeeperReentryCreation {
             )
             .map_err(|e| e.to_string())?;
             attempt.abort_listener =
+                Some(ipc::Listener::bind(&endpoint).map_err(|e| e.to_string())?);
+            let endpoint = ipc::endpoint(
+                &attempt.original.pins.runtime().join("update-state"),
+                &updater_bridge_pre_sql_cleanup_v2_endpoint_id(&b.launch_id),
+            )
+            .map_err(|e| e.to_string())?;
+            attempt.pre_sql_cleanup_listener =
                 Some(ipc::Listener::bind(&endpoint).map_err(|e| e.to_string())?);
             attempt.original.require_current()
         })();
@@ -139,6 +148,42 @@ async fn receive(
     }
 }
 impl OriginalWorkerReentryAuthorizationAttempt {
+    pub(super) fn creation(&self) -> &KeeperBridgeReentryCreationEvidence {
+        &self.original.evidence
+    }
+    pub(super) fn pre_sql_cleanup_receiver_bound(&self) -> bool {
+        self.pre_sql_cleanup_listener.is_some()
+    }
+    pub(super) async fn accept_pre_sql_frame(&mut self) -> Result<Option<(ipc::Stream, u32)>> {
+        enum Incoming {
+            Abort(ipc::Stream, u32),
+            Cleanup(ipc::Stream, u32),
+        }
+        let abort = self
+            .abort_listener
+            .as_mut()
+            .ok_or("Original abort receiver missing")?;
+        let cleanup = self
+            .pre_sql_cleanup_listener
+            .as_mut()
+            .ok_or("Original pre-SQL receiver missing")?;
+        let incoming = tokio::time::timeout(ipc::TIMEOUT, async {
+            tokio::select! {biased;
+                a=abort.accept()=>a.map(|(s,p)|Incoming::Abort(s,p)),
+                c=cleanup.accept()=>c.map(|(s,p)|Incoming::Cleanup(s,p)),
+            }
+        })
+        .await
+        .map_err(|_| "Pre-SQL cleanup accept timeout; SAME resources retained")?
+        .map_err(|e| e.to_string())?;
+        match incoming {
+            Incoming::Abort(stream, pid) => {
+                self.handle_abort_stream(stream, pid).await?;
+                Ok(None)
+            }
+            Incoming::Cleanup(stream, pid) => Ok(Some((stream, pid))),
+        }
+    }
     pub(crate) fn runtime_directory(&self) -> &Path {
         self.original.pins.runtime()
     }
@@ -297,7 +342,7 @@ impl OriginalWorkerReentryAuthorizationAttempt {
     }
     pub fn diagnostics(&self) -> serde_json::Value {
         serde_json::json!({"requestId":self.request.request_id,"attempted":self.attempted,"confirmedCurrent":self.confirmed_current,
-            "abortReceiverBound":self.abort_listener.is_some(),"preparationError":self.preparation_error,"abortPending":self.abort.pending(),"reason":self.reason,"updaterJournalRead":false,"runtimeApplied":false})
+            "abortReceiverBound":self.abort_listener.is_some(),"preSqlCleanupReceiverBound":self.pre_sql_cleanup_listener.is_some(),"preparationError":self.preparation_error,"abortPending":self.abort.pending(),"reason":self.reason,"updaterJournalRead":false,"runtimeApplied":false})
     }
 }
 async fn reply(mut q: OriginalAbort, result: UpdaterBridgeAbortResult) -> Result<()> {

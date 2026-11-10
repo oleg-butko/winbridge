@@ -24,6 +24,9 @@ pub struct OriginalReentryAdmission {
     opening_closing: Option<crate::bootstrap::bridge::closing_v2_client::ClosingV2Client>,
     opening_retirement: Option<Box<crate::journal::OriginalOpeningRetirement>>,
     opening_retired: bool,
+    pre_sql_cleanup: super::super::pre_sql_cleanup::Producer,
+    pre_sql_closing: Option<crate::bootstrap::bridge::closing_v2_client::ClosingV2Client>,
+    pre_sql_retired: bool,
     bind_attempted: bool,
     prepared: bool,
     ready_listener: Option<ipc::Listener>,
@@ -54,6 +57,9 @@ impl OriginalWorkerReentryAuthorizationAttempt {
             opening_closing: None,
             opening_retirement: None,
             opening_retired: false,
+            pre_sql_cleanup: Default::default(),
+            pre_sql_closing: None,
+            pre_sql_retired: false,
             bind_attempted: false,
             prepared: false,
             ready_listener: None,
@@ -393,8 +399,9 @@ impl OriginalReentryAdmission {
             "newCommitObserved":self.commit.is_some(),"existingObserved":self.existing.is_some(),
             "endpointBindAttempted":self.bind_attempted,"prepared":self.prepared,"readyEndpointBound":self.ready_listener.is_some(),
             "phaseSlotReserved":self.phase_listener.is_some(),"readyRetained":self.ready.is_some(),"readySent":self.ready_sent,
-            "reason":self.reason,"openingCleanup":self.opening_cleanup_diagnostics(),"effectsAuthorized":false,"retirementAuthorized":false})
+            "reason":self.reason,"openingCleanup":self.opening_cleanup_diagnostics(),"preSqlCleanup":self.pre_sql_cleanup_diagnostics(),"effectsAuthorized":false,"retirementAuthorized":false})
     }
 }
 
 mod opening_cleanup;
+mod pre_sql_cleanup;

@@ -63,5 +63,9 @@ pub fn validate_pre_sql_cleanup_confirmation(
     )
 }
 
+#[cfg(any(windows, test))]
+mod memory;
 #[cfg(test)]
 mod tests;
+#[cfg(any(windows, test))]
+pub(super) use memory::Producer;

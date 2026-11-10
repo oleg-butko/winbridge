@@ -126,3 +126,142 @@ fn pre_sql_contract_never_decodes_opening_or_an_invented_sql_attempt_override() 
         updater_bridge_opening_cleanup_v2_sha256(&q).unwrap()
     );
 }
+
+fn request(
+    e: &UpdaterBridgeReentryBootstrap,
+    c: &KeeperBridgeReentryCreationEvidence,
+    abort: &UpdaterBridgeAbortBinding,
+) -> UpdaterBridgePreSqlCleanupV2Request {
+    UpdaterBridgePreSqlCleanupV2Request {
+        bridge_pre_sql_cleanup_v2_version: UPDATER_BRIDGE_PRE_SQL_CLEANUP_V2_CONTRACT,
+        request_id: uuid::Uuid::new_v4().to_string(),
+        abort: abort.clone(),
+        creation_sha256: keeper_bridge_reentry_creation_sha256(c).unwrap(),
+        token_sha256: e.original.token_sha256.clone(),
+        command: UpdaterBridgePreSqlCleanupV2Command::Prepare {},
+    }
+}
+fn confirmation(
+    e: &UpdaterBridgeReentryBootstrap,
+    q: &UpdaterBridgePreSqlCleanupV2Challenge,
+) -> UpdaterBridgePreSqlCleanupV2Confirmation {
+    UpdaterBridgePreSqlCleanupV2Confirmation {
+        challenge_sha256: updater_bridge_pre_sql_cleanup_v2_sha256(q).unwrap(),
+        observation_id: uuid::Uuid::new_v4().to_string(),
+        observed_at_ms: e.original.startup_deadline_at_ms + 1,
+        worker: e.original.worker.clone(),
+    }
+}
+#[test]
+fn pre_sql_producer_retains_same_challenge_confirmation_and_report_across_lost_acks() {
+    let (e, c, abort, _) = fixture();
+    let mut p = Producer::default();
+    assert_eq!(p.diagnostics()["phase"], "unprepared");
+    assert!(p.report(&e, &c).is_err());
+    let mut q = request(&e, &c, &abort);
+    assert!(p.receive(&e, &c, &abort, &q).is_err());
+    p.prepare(&e, &c, &abort).unwrap();
+    let first = p.challenge().unwrap().clone();
+    let _lost = p.receive(&e, &c, &abort, &q).unwrap();
+    p.prepare(&e, &c, &abort).unwrap();
+    assert_eq!(p.challenge(), Some(&first));
+    q.request_id = uuid::Uuid::new_v4().to_string();
+    q.command = UpdaterBridgePreSqlCleanupV2Command::Observe {
+        challenge_sha256: Some(updater_bridge_pre_sql_cleanup_v2_sha256(&first).unwrap()),
+    };
+    p.receive(&e, &c, &abort, &q).unwrap();
+    assert_eq!(p.diagnostics()["phase"], "prepared");
+    let w = confirmation(&e, &first);
+    q.command = UpdaterBridgePreSqlCleanupV2Command::Confirm {
+        confirmation: Box::new(w.clone()),
+    };
+    let _lost = p.receive(&e, &c, &abort, &q).unwrap();
+    let report = p.report(&e, &c).unwrap();
+    assert_eq!(p.diagnostics()["phase"], "confirmed");
+    q.request_id = uuid::Uuid::new_v4().to_string();
+    q.command = UpdaterBridgePreSqlCleanupV2Command::Observe {
+        challenge_sha256: None,
+    };
+    let r = p.receive(&e, &c, &abort, &q).unwrap();
+    let UpdaterBridgePreSqlCleanupV2Result::Status {
+        challenge,
+        confirmation,
+    } = r.result
+    else {
+        panic!()
+    };
+    assert_eq!(challenge.as_deref(), Some(&first));
+    assert_eq!(confirmation.as_deref(), Some(&w));
+    assert_eq!(p.report(&e, &c).unwrap(), report);
+    assert_eq!(report.original_owner.owner_epoch, 5);
+    assert_eq!(first.current_owner.owner_epoch, 7);
+    assert!(matches!(
+        report.subject,
+        KeeperBridgeClosingV2Subject::NoOwnerWrite {
+            sql_attempted: false,
+            ..
+        }
+    ));
+    // The SAME existing closing client observes an unknown direct ACK; no
+    // normal exit/keeper ACK is claimed by this synthetic data test.
+    let mut closing = crate::bootstrap::bridge::closing_v2_client::ClosingV2Client::new(
+        report,
+        e.original.keeper.clone(),
+    )
+    .unwrap();
+    let _lost = closing.request();
+    assert!(matches!(
+        closing.request().command,
+        KeeperBridgeClosingV2Command::Observe { .. }
+    ));
+    assert!(!closing.acknowledged());
+}
+#[test]
+fn pre_sql_producer_rejected_frames_never_replace_the_first_confirmed_state() {
+    let (e, c, abort, _) = fixture();
+    let mut p = Producer::default();
+    p.prepare(&e, &c, &abort).unwrap();
+    let w = confirmation(&e, p.challenge().unwrap());
+    let mut q = request(&e, &c, &abort);
+    q.command = UpdaterBridgePreSqlCleanupV2Command::Confirm {
+        confirmation: Box::new(w.clone()),
+    };
+    p.receive(&e, &c, &abort, &q).unwrap();
+    let original = p.report(&e, &c).unwrap();
+    for fault in 0..7 {
+        let mut bad = q.clone();
+        match fault {
+            0 => bad.bridge_pre_sql_cleanup_v2_version = 1,
+            1 => bad.token_sha256 = "a".repeat(64),
+            2 => bad.creation_sha256 = "a".repeat(64),
+            3 => bad.abort.request_id = uuid::Uuid::new_v4().to_string(),
+            4 => {
+                let mut changed = w.clone();
+                changed.observation_id = uuid::Uuid::new_v4().to_string();
+                bad.command = UpdaterBridgePreSqlCleanupV2Command::Confirm {
+                    confirmation: Box::new(changed),
+                }
+            }
+            5 => {
+                bad.command = UpdaterBridgePreSqlCleanupV2Command::Observe {
+                    challenge_sha256: Some("a".repeat(64)),
+                }
+            }
+            _ => {
+                let mut changed = w.clone();
+                changed.worker.process.birth = "999".into();
+                bad.command = UpdaterBridgePreSqlCleanupV2Command::Confirm {
+                    confirmation: Box::new(changed),
+                }
+            }
+        }
+        assert!(p.receive(&e, &c, &abort, &bad).is_err(), "fault {fault}");
+        assert_eq!(p.report(&e, &c).unwrap(), original);
+    }
+    let mut other = abort.clone();
+    other.request_id = uuid::Uuid::new_v4().to_string();
+    assert!(p.prepare(&e, &c, &other).is_err());
+    p.prepare(&e, &c, &abort).unwrap();
+    p.receive(&e, &c, &abort, &q).unwrap();
+    assert_eq!(p.report(&e, &c).unwrap(), original);
+}

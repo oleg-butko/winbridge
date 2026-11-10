@@ -227,6 +227,35 @@ fn closing_v2_wire_is_separate_strict_and_mixed_versions_cannot_replace_a_report
 }
 
 #[test]
+fn pre_sql_v2_report_preserves_the_actual_closed_owner7_and_original_child_slot() {
+    let (mut m, b, original, child) = super::super::reentry::tests::started_closing_v2_fixture();
+    let token = uuid::Uuid::new_v4().to_string();
+    let ctx = m
+        .closing_v2_context(&b, None, &child, (&original, 5, 25), &token)
+        .unwrap();
+    let before = ctx.before.clone();
+    let slot = m.slot.clone();
+    assert_eq!(before.owner_epoch, 7);
+    assert_eq!(ctx.original.owner_epoch, 5);
+    let mut r = report(&ctx, KeeperBridgeOpeningPhaseV2::Unchanged);
+    r.subject = KeeperBridgeClosingV2Subject::NoOwnerWrite {
+        sql_attempted: false,
+        worker_confirmation_sha256: "a".repeat(64),
+    };
+    let first = m.record_closing_v2(&r, &ctx).unwrap();
+    assert!(!first.normal_exit_observed);
+    let after = m
+        .closing_v2_context(&b, None, &child, (&original, 5, 25), &token)
+        .unwrap();
+    assert_eq!(after.before, before);
+    assert_eq!(after.origin, ctx.origin);
+    assert_eq!(after.previous_update_id, ctx.previous_update_id);
+    assert_eq!(m.slot, slot);
+    assert_eq!(m.record_closing_v2(&r, &ctx).unwrap(), first);
+    assert!(m.closing.is_none());
+}
+
+#[test]
 fn closing_v2_no_owner_write_keeps_lineage_and_old_closed_root_cannot_become_new_abort() {
     for sql_attempted in [false, true] {
         let (mut m, _, _, _, ctx) = initial();

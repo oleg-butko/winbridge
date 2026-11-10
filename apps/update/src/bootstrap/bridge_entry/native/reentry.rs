@@ -28,7 +28,6 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
         token,
     )
     .await?;
-    input.require_unchanged()?;
     // Preparation can already own an abort receiver. Keep the SAME opaque
     // attempt on failure instead of dropping it or rebinding a replacement.
     let (authorization, preparation) = match original.begin_worker_authorization() {
@@ -39,6 +38,9 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
         }
     };
     let mut owner = authorization.begin_reentry_admission();
+    // A late entry-pin failure must not drop the already attested original
+    // creator. Keep it on the same actor; no endpoint rebind or SQL is allowed.
+    let preparation = preparation.or_else(|| input.require_unchanged().err());
     let mut reporter = Reporter {
         token,
         previous: None,
@@ -84,6 +86,25 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
                 ),
             }
         }
+        match owner.progress_original_pre_sql_closing().await {
+            Ok(true) => match input.require_unchanged() {
+                Ok(()) => {
+                    reporter.reentry_state("pre_sql_authority_retired", &owner, None);
+                    drop(owner);
+                    drop(input);
+                    return Ok(());
+                }
+                Err(error) => reporter.reentry_state(
+                    "pre_sql_closing_entry_input_changed",
+                    &owner,
+                    Some(&error),
+                ),
+            },
+            Ok(false) => {}
+            Err(error) => {
+                reporter.reentry_state("pre_sql_closing_unconfirmed", &owner, Some(&error))
+            }
+        }
         match owner.progress_original_opening_closing().await {
             Ok(true) => {
                 // Retire independent entry pins only after the original actor's
@@ -109,6 +130,8 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
         // survive it, while Ready cannot renew the original startup permission.
         let result = if owner.ready_serve_available() {
             owner.serve_ready_once().await
+        } else if owner.pre_sql_cleanup_receiver_available() {
+            owner.accept_pre_sql_cleanup().await
         } else if owner.opening_cleanup_receiver_bound() {
             owner.accept_opening_cleanup().await
         } else {
