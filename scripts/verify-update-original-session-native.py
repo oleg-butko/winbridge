@@ -70,8 +70,8 @@ def main():
         log=files[required[0]['log']].decode('utf-8-sig')
         if name.endswith('input-policy'):
             need('fixture_export_policy' in required[0]['arguments'] and 'keeper_prefix_projection' in required[0]['arguments']
-                 and all(name in required[0]['arguments'] for name in ('original_session_fixture_input','original_session_signal','original_session_dispatch','original_session_phase','retired_owner_probe'))
-                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=19,
+                 and all(name in required[0]['arguments'] for name in ('original_session_fixture_input','original_session_signal','original_session_dispatch','original_session_phase','retired_owner_probe','resident_observation_retry'))
+                 and sum(map(int,re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;',log)))>=21,
                  'Optional environment and strict input policy not executed')
         elif name.endswith('preflight'):
             need('original_session_candidate_is_pinned_before_runtime_reservation'in required[0]['arguments']
@@ -125,6 +125,8 @@ def main():
          and control['archiveDirectory']==archive['directory']
          and 'update-bridge'in[e['name']for e in plan['entries']],'Original lease archive incomplete')
     parent5=load('genuine_parent5','update-original-parent5-prefix-proof.py')
+    prefix_before=case['prefixBeforeMigration']
+    need(all('readonlyRetries'in part['activationResident']for part in (prefix_before,prefix_before['secondWorkflow'])),'Current source omitted resident retry observations')
     graph=parent5.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,report['activationMarkerSha256'])
     parent5.two.verify_two_generation_boundaries(commands,files)
     result['parent5Prefix']=graph
