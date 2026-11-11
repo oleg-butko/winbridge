@@ -411,6 +411,7 @@ fn main() {
             companion::setup(
                 app.handle(),
                 background_endpoint.clone(),
+                directory.join("update-state"),
                 background_drafts.clone(),
                 background_started_at_ms,
             ).map_err(std::io::Error::other)?;

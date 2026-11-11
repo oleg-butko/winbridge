@@ -1,6 +1,8 @@
 //! Project a single update from one read-only SQLite snapshot.
 use super::*;
 use crate::activation::finalization::{ActivationFinalizationRecord, ActivationFinalizationState};
+use std::io::Write;
+use winbridge_platform::{desktop_update_status, require_safe_path, source_files::PinnedDirectory};
 use winbridge_protocol::update::{DesktopUpdateState, DesktopUpdateStatus};
 
 pub(super) fn project(
@@ -51,6 +53,33 @@ pub(super) fn project(
     }
 }
 
+fn check_scope(connection: &Connection, expected_scope: &str) -> Result<()> {
+    if installation_info(connection)?.scope_sha256 != expected_scope {
+        return Err(fail(
+            JournalErrorCode::ScopeMismatch,
+            "Update journal belongs to different installation paths",
+        ));
+    }
+    Ok(())
+}
+
+fn read_view(connection: &Connection, id: &str) -> Result<DesktopUpdateStatus> {
+    let root = record(connection, id)?;
+    let finalization = if root.phase == UpdatePhase::Committed {
+        activation_finalization::read(connection, id)?.map(|(_, fact)| fact)
+    } else {
+        None
+    };
+    let status = project(root, finalization);
+    if !status.is_valid() {
+        return Err(fail(
+            JournalErrorCode::Corrupt,
+            "Invalid desktop update status",
+        ));
+    }
+    Ok(status)
+}
+
 impl UpdateJournal {
     pub fn inspect_desktop_status(
         directory: &Path,
@@ -60,20 +89,67 @@ impl UpdateJournal {
         check_files(directory)?;
         let mut connection = connection(&directory.join("updates.sqlite"), true)?;
         let tx = connection.transaction().map_err(storage)?;
-        if installation_info(&tx)?.scope_sha256 != expected_scope {
-            return Err(fail(
-                JournalErrorCode::ScopeMismatch,
-                "Update journal belongs to different installation paths",
-            ));
-        }
-        let root = record(&tx, id)?;
-        let finalization = if root.phase == UpdatePhase::Committed {
-            activation_finalization::read(&tx, id)?.map(|(_, fact)| fact)
-        } else {
-            None
-        };
-        let view = project(root, finalization);
+        check_scope(&tx, expected_scope)?;
+        let view = read_view(&tx, id)?;
         tx.commit().map_err(storage)?;
         Ok(view)
     }
+
+    /// Publish a journal snapshot after the caller's durable transition.
+    /// The lock serializes presentation writers only. No update authority is acquired.
+    pub fn publish_desktop_status(
+        directory: &Path,
+        expected_scope: &str,
+    ) -> Result<Option<DesktopUpdateStatus>> {
+        let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
+        check_files(directory)?;
+        let mut connection = connection(&directory.join("updates.sqlite"), true)?;
+        check_scope(&connection, expected_scope)?;
+
+        let _publisher = desktop_update_status::lock_publisher(directory).map_err(storage)?;
+
+        let tx = connection.transaction().map_err(storage)?;
+        check_scope(&tx, expected_scope)?;
+        let latest: Option<String> = tx
+            .query_row(
+                "SELECT update_id FROM transitions ORDER BY sequence DESC LIMIT 1",
+                [],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(storage)?;
+        let status = latest.as_deref().map(|id| read_view(&tx, id)).transpose()?;
+        tx.commit().map_err(storage)?;
+        if let Some(view) = &status {
+            publish_file(directory, &pin, view)?;
+        }
+        Ok(status)
+    }
+}
+
+fn publish_file(
+    directory: &Path,
+    pin: &PinnedDirectory,
+    status: &DesktopUpdateStatus,
+) -> Result<()> {
+    let path = directory.join(DesktopUpdateStatus::FILE_NAME);
+    let pending = directory.join(format!("desktop-status-{}.pending", Uuid::new_v4()));
+    let bytes = serde_json::to_vec(status).map_err(storage)?;
+    pin.revalidate().map_err(storage)?;
+    let mut file = OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&pending)
+        .map_err(storage)?;
+    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
+    drop(file);
+    let result = written
+        .and_then(|()| pin.revalidate())
+        .and_then(|()| require_safe_path(&path))
+        .and_then(|()| fs::rename(&pending, &path));
+    if result.is_err() && pin.revalidate().is_ok() {
+        let _ = fs::remove_file(&pending);
+    }
+    result.map_err(storage)?;
+    winbridge_platform::source_files::sync_parent(&path).map_err(storage)
 }

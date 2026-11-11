@@ -1,5 +1,6 @@
 use chrono::Timelike;
 use std::{
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -45,6 +46,7 @@ pub fn show_main(app: &tauri::AppHandle) -> Result<(), String> {
 pub fn setup(
     app: &tauri::AppHandle,
     endpoint: Result<String, String>,
+    update_directory: PathBuf,
     store: Result<Arc<DesktopDraftStore>, String>,
     background_started_at_ms: Option<u64>,
 ) -> Result<(), String> {
@@ -126,6 +128,23 @@ pub fn setup(
         let mut last_signal: Option<Instant> = None;
         let mut background_reported = false;
         loop {
+            let update = winbridge_platform::desktop_update_status::read(&update_directory);
+            let newly_unavailable = if let Ok(mut status) = app.state::<Companion>().status.lock() {
+                let failed = update.is_err();
+                let changed = failed && !status.desktop_update_error;
+                status.desktop_update_error = failed;
+                status.desktop_update = update.ok().flatten();
+                changed
+            } else {
+                false
+            };
+            if newly_unavailable {
+                super::diagnostics::event(
+                    &app,
+                    "updater.status.unavailable",
+                    serde_json::json!({}),
+                );
+            }
             if let Err(e) = poll(
                 &app,
                 &endpoint,
@@ -372,8 +391,22 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     let tasks = s
         .active_task_count
         .map_or_else(|| "?".into(), |n| n.to_string());
+    use winbridge_protocol::update::DesktopUpdateState as Update;
+    let update = if s.desktop_update_error {
+        " · отчёт обновления недоступен"
+    } else {
+        match s.desktop_update.as_ref().map(|status| status.state) {
+            Some(Update::InProgress) => " · обновление выполнялось",
+            Some(Update::AwaitingWorkerConfirmation) => " · ожидается итог обновления",
+            Some(Update::ActivationUnknown) => " · итог обновления неизвестен",
+            Some(Update::WorkerConfirmed) => " · обновление подтверждено",
+            Some(Update::Deferred) => " · обновление отложено",
+            Some(Update::FailedBeforeCutover | Update::ManualIntervention) => " · ошибка обновления",
+            None => "",
+        }
+    };
     tray.set_tooltip(Some(format!(
-        "WinBridge · {} · внимание {count} · задачи {tasks}",
+        "WinBridge · {} · внимание {count} · задачи {tasks}{update}",
         if s.worker_connected {
             "worker подключён"
         } else {
