@@ -109,12 +109,52 @@ try {
     $result.workerSurvivesQuit = $true
     $desktopLog = Join-Path $runtime 'logs\desktop.jsonl'
     if (-not (Test-Path -LiteralPath $desktopLog)) { throw 'Desktop diagnostic log was not created' }
+    if (-not ($WorkflowAttention -or $HistoryDiagnostics -or $SettingsRetention)) {
+        # Seed an unseen warning after both interactive phases exited. A cursor
+        # that already passed all earlier warnings cannot make this check pass.
+        $key = 'cold-background-' + [guid]::NewGuid().ToString('N')
+        $requestPath = Join-Path $runtime 'cold-background.attention.json'
+        @{requestId=$key; idempotencyKey=$key; taskId=$result.phases[0].observations.taskPage;
+          severity='warning'; message='WinBridge isolated test · background launch'} |
+            ConvertTo-Json | Set-Content -LiteralPath $requestPath -Encoding utf8
+        $warning = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention',$requestPath)).attention
+        if (-not $warning.attentionId -or $null -ne $warning.acknowledgedAtMs) { throw 'Failed to create pending background warning' }
+        $before = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention-list')).page
+        Write-Output 'Starting isolated TEST desktop in background. No window or sound is expected.'
+        $background = Start-Captured $desktop @('--background') 'companion-background'
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            if ($background.Process.HasExited) { throw 'Background desktop exited before tray confirmation' }
+            $rows = @(Get-Content -LiteralPath $desktopLog -Encoding utf8 | ForEach-Object {
+                try { $row = $_ | ConvertFrom-Json -ErrorAction Stop } catch { return }
+                if ($row.pid -eq $background.Process.Id) { $row }
+            })
+            $tray = $rows | Where-Object event -CEQ 'native.background.tray' | Select-Object -First 1
+            if ($tray) { break }
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'Background tray did not confirm pending attention' }
+            Start-Sleep -Milliseconds 100
+        } while ($true)
+        if ($tray.details.mainVisible -isnot [bool] -or $tray.details.mainVisible -or
+            $tray.details.pendingCount -ne $before.pendingCount -or
+            @($rows | Where-Object { $_.event -cin @('native.show.begin','popup.show.begin','attention.presentation.begin') -or
+                                    ($_.event -ceq 'window.focused' -and $_.details.focused) }).Count) {
+            throw 'Background startup opened, focused or presented an existing warning'
+        }
+        $background.Process.Refresh()
+        if ($background.Process.HasExited -or $background.Process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'Background desktop is not a hidden resident process' }
+        Complete-Captured $background $true
+        $after = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention-list')).page
+        $stillPending = @($after.records | Where-Object { $_.attentionId -ceq $warning.attentionId -and $null -eq $_.acknowledgedAtMs })
+        if ($stillPending.Count -ne 1 -or $after.pendingCount -ne $before.pendingCount) { throw 'Background startup changed worker attention acknowledgement' }
+        $result.background = @{pid=$background.Record.pid; pendingAttentionId=$warning.attentionId; pendingCount=$after.pendingCount;
+                               trayObserved=$true; mainHidden=$true; priorWarningPresented=$false; warningRemainsPending=$true}
+    }
     $events = @(Get-Content -LiteralPath $desktopLog -Encoding utf8 | ForEach-Object { ($_ | ConvertFrom-Json).event })
     foreach ($required in @('native.start','ui.close.request','native.exit.requested')) {
         if ($required -notin $events) { throw "Desktop diagnostics missed required event: $required" }
     }
     if (-not ($WorkflowAttention -or $HistoryDiagnostics -or $SettingsRetention)) {
-        foreach ($required in @('window.close_requested','native.hide.done','ui.close.timeout','popup.dismiss.begin','popup.dismiss.end')) {
+        foreach ($required in @('window.close_requested','native.hide.done','ui.close.timeout','popup.dismiss.begin','popup.dismiss.end','native.background.duplicate')) {
             if ($required -notin $events) { throw "Desktop recovery diagnostics missed event: $required" }
         }
     }

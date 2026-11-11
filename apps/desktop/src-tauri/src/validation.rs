@@ -80,6 +80,42 @@ impl Validation {
     }
 }
 
+async fn run_secondary_desktop(background: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let mut command = std::process::Command::new(exe);
+        if background {
+            command.arg("--background");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW: debug console must not appear.
+        }
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
+        let deadline = Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Secondary desktop did not exit; owned child stopped".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !status.success() {
+        return Err(format!(
+            "Secondary desktop failed (background={background})"
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn desktop_validation_status(state: tauri::State<'_, Validation>) -> DesktopValidationStatus {
     state.status.lock().unwrap().clone()
@@ -380,7 +416,13 @@ async fn run(
             return Err("Restart replayed a presented notification".into());
         }
         let prefs = store.load()?.notification_preferences;
-        if prefs.volume_percent != 25 || prefs.minimum_interval_seconds != 1 {
+        if prefs.volume_percent != 25
+            || prefs.minimum_interval_seconds != 1
+            || !prefs.popup_enabled
+            || !prefs.sound_enabled
+            || prefs.quiet_hours_enabled
+            || !winbridge_core::notifications::includes(&prefs, AttentionSeverity::Warning)
+        {
             return Err("Preferences did not survive restart".into());
         }
         let s = app.state::<super::companion::Companion>().snapshot()?;
@@ -523,34 +565,14 @@ async fn run(
         .allow_close
         .store(false, Ordering::SeqCst);
     app.state::<Validation>()
-        .progress("Повторный запуск открывает прежнее тестовое окно", None);
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let secondary = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let mut command = std::process::Command::new(exe);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000); // CREATE_NO_WINDOW: debug console must not appear.
-        }
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-        let deadline = Instant::now() + std::time::Duration::from_secs(15);
-        loop {
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                return Ok(status);
-            }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Secondary desktop did not exit; owned child stopped".into());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    if !secondary.success() {
-        return Err("Secondary launch failed".into());
+        .progress("Повторный фоновый запуск оставляет окно в трее", None);
+    run_secondary_desktop(true).await?;
+    if main.is_visible().map_err(|e| e.to_string())? {
+        return Err("Background launch reopened the hidden main window".into());
     }
+    app.state::<Validation>()
+        .progress("Повторный запуск открывает прежнее тестовое окно", None);
+    run_secondary_desktop(false).await?;
     wait("single instance reopened main", || {
         main.is_visible().map_err(|e| e.to_string())
     })
@@ -686,7 +708,7 @@ async fn run(
         return Err("Opening popup acknowledged worker attention".into());
     }
     Ok(
-        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
+        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundDuplicateKeepsHidden":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
     )
 }
 
