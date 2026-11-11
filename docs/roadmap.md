@@ -1,11 +1,14 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
-SDK25 consumer, resident driver и отдельные Windows selectors готовы в
-`feat/original-session-pre-sql-203` до `8b07ddc`. Windows helper f137467 прошёл
-проверку совместимости, подготовлены три чистых SDK25 архива. Первый сквозной
-прогон V2 до SQL выполняется. [Inputs и продолжение](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
-Public install и U2–U4 остаются впереди. Прежние checkpoints сохранены в истории.
+Owner5 с новым pre-SQL helper f137467 завершился в Windows. Подтверждены
+SQL25/owner5, сохранность истории и закрытие V2 до SQL в той же original
+session. Аудит сверил 196 файлов дважды. Owner7 с атомарными маркерами тоже пройден,
+197 файлов сверены дважды, схема26/owner7 сохранены.
+[Пины, результаты и Task ID](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
+В U3 ветке `a1041d2` desktop читает сохранённый результат через локальный
+файл. Windows-проверка UI, автоматическая публикация supervisor, exact
+save/exit и публичное обновление U2–U4 остаются впереди.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
 Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree

@@ -88,3 +88,87 @@ controller и ошибки контракта исключены из повто
 после подтверждённого завершения owner5 и проверки свободного слота.
 Кандидат owner7 по-прежнему f137467. Пакет для отдельных lost Attest/expiry
 проверок относится к следующему этапу и требует нового helper.
+
+## Owner5 завершён, owner7 запущен
+
+Owner5 `d1f2c778-b7d0-4dc5-87d7-5aa23c2d5d19` завершён с кодом 0. Native
+прошёл все 23 фазы. В V1 закрытие подтверждено тем же keeper после выхода
+дочернего процесса. Затем V2 получил запрос отмены через ранний receiver с
+удержанной авторизацией. Тот же keeper подтвердил закрытие V2 до открытия
+SQL. Независимый аудит проверил 196 файлов дважды и 20+25 отрицательных
+случаев. Остались SQL25/owner5, два прежних root, четыре задачи и их
+сохранённые результаты. Четыре Jobs закрыты, архив содержит 11 записей.
+
+- Shared run `WinBridge/workflow-validation/20261110-234845-05e91198`.
+- Report SHA256 `eb84067d5595fa69bed3e3f846f800d19e6d899e4ca3a2fe6d9ce3cb529b853e`.
+- Proof SHA256 `605e1e56611a1a78b9888a51fe5bafc578ce1a5e084a5b13b6e101126ebe7c99`.
+- Локальный `independent-audit.stdout` рядом с owner5 `run-info.json`.
+- Windows free до/после `18446061568`/`14244114432` bytes.
+- Aux61206 вышел 0, runner61205 завершён. Отчёт подтверждает тот же installed
+  worker. В новом readonly preflight `e56c629e-1d39-47ae-b278-d981c03eff2e`
+  подтверждены PID15084, свободный слот и 14028054528 bytes free.
+
+Owner7 принят под `554c600d-e5e4-4287-bc1b-8dba8057fc33`, run
+`20261111-004257-b61505b2`. Runner PID72703, aux .203:1144 PID72705,
+рабочий controller PID13783 .203:1143. Два точных PS selector подтверждены
+Windows parser из pinned A. Запущен первый Cargo selector. Рабочий worker
+оставить запущенным, desktop не требуется. Тестовых окон нет.
+
+- Run-info SDK25
+  `.winbridge/update-preparation/original-session-admitted-pre-sql-203-20261111-004257-b61505b2/run-info.json`.
+- Shared run `WinBridge/workflow-validation/20261111-004257-b61505b2`.
+- Native log main `.winbridge/review-2026-11-09/pre-sql-owner7-native.log`.
+
+При продолжении наблюдать этот Task ID, проверить terminal, independent audit
+и archive/retirement. Не запускать следующую задачу при неизвестном статусе
+текущей. Только после actual retirement можно запускать прежний opening
+regression на новом helper f137467. Дальше отдельный helper7d5df66 для lost
+Attest и expiry. Новые U3 desktop проверки также ждут освобождения worker.
+
+## Owner7 подтверждён
+
+Task `554c600d-e5e4-4287-bc1b-8dba8057fc33` завершился succeeded/exit0.
+Независимый аудит подтвердил V1 admission и закрытие before Source, затем
+V2 abort до SQL в той же session. Остались SQL26/owner7, два прежних root
+и один V1 failed root. Сохранены четыре прежние задачи и output. Проверены
+197 файлов дважды, 35+25 отрицательных случаев и четыре завершённых Jobs.
+Архив содержит 11 записей. Автоматическое публичное обновление остаётся
+отключённым, discovery fixture выбран явно.
+
+Report SHA256 `74064927bc94594d9c9e3cd2180baad311d6ffcc37551993c287930fa744c285`.
+Proof SHA256 `2886eab1b6558ab9dcefdd14dce89f65729d8066690c73c56cede77718162e90`.
+Локальный `independent-audit.stdout` рядом с owner7 `run-info.json`.
+Windows free до/после `13928144896`/`12248211456` bytes.
+Aux72705 вышел 0, runner72703 завершён. Readonly info установленного worker
+подтверждает исходный build/generation, idle0 и отсутствие maintenance/journal
+ошибок. После fresh slot inspection перейти к opening regression f137467.
+
+## Opening regression выполняется
+
+Readonly preflight task `7a3dee47-c383-4013-a5a7-f6aa8a506940` завершён 0.
+В слоте остаются только base lock/marker, из наблюдаемых процессов работает
+installed PID15084. Доступно 14546771968 bytes на Windows и 43 GiB на Debian.
+
+Запущен прежний opening scenario с новым helper f137467, теми же A/B/C
+из таблицы owner7. Task `d225d884-4377-44a5-867f-09d70a47f2b2`, run
+`20261111-043951-446115f4`. Runner PID74560, aux .203:1144 PID74562.
+
+- Main argv `.winbridge/review-2026-11-09/pre-sql-opening-command-203.json`.
+- Main log `.winbridge/review-2026-11-09/pre-sql-opening-native-203.log`.
+- SDK25 run-info
+  `.winbridge/update-preparation/original-session-parent5-203-20261111-043951-446115f4/run-info.json`.
+- Shared `WinBridge/workflow-validation/20261111-043951-446115f4`.
+
+Ожидаются V1 no-SQL closing и V2 opening/claim через ту же session,
+SQL26/owner7, два прежних root и сохранная история. Это отдельная проверка
+совместимости старого пути. Не подменять её успешными pre-SQL отчётами.
+До terminal/audit/Jobs retirement слот занят. Desktop не требуется, окон нет.
+После завершения рабочий worker оставить запущенным.
+
+Дополнительное локальное ревью нашло ошибку test fixture: после VACUUM
+соединение пересоздавалось без включения foreign_keys. Системная SQLite
+Debian оставляла их выключенными, из-за чего внедрённый deferred FK сбой
+COMMIT не возникал. Fixture задаёт foreign_keys=ON и synchronous=FULL,
+проверяет FK и проходит весь связанный набор из 34 Handoff/abort tests.
+Production writer уже устанавливает оба параметра. Frozen Windows
+A/B/C этим исправлением не заменялись.
