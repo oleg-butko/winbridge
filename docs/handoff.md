@@ -122,31 +122,44 @@ SQL26/owner7, прежние roots/tasks/output и один V1 failed root. Че
 Повторный фоновый запуск сохраняет видимость существующего окна. На Debian
 прошли Cargo check, Clippy и отдельный тест аргументов.
 
-Windows проверка холодного запуска с новым pending warning и повторного
-запуска скрытого desktop подготовлена в companion gate. Код пока в отдельной
-ветке. После текущих pre-SQL прогонов использовать точный argv из
-`.winbridge/review-2026-11-09/desktop-background-command-203.json`, из checkout
-этой ветки. Source ZIP
-`WinBridge/sources/desktop-background-203/winbridge-20261111T001902Z-72ad147-cb9e719e.zip`.
-SHA256 ZIP `b96484c0307d06099c8cb588e54b8f0c4a3ce0187e8d68982054b0c085db2b64`,
-manifest `bd3a3ce55dcf5a3ee3eba92dd7c845ac8788c4dea1a01bcdc360940311b903e4`.
-Перед тестом сообщить о двух интерактивных тестовых фазах и фоне без окна.
-После него проверить отчёт и выход тестовых процессов. Коммит `6d642d6` в той же ветке добавляет
-`winbridge-update.exe journal desktop-status UPDATE_ID`. JSON v1 доступен
-при недоступном worker. Чтение одного SQLite снимка проверяет scope, отделяет
-`committed` от `worker_confirmed` и сохраняет отдельную finalization revision.
-Пройдены 16 journal integration tests, тест pending/unknown/confirmed и MSVC
-Clippy. Пины Windows desktop проверки выше по-прежнему относятся к `72ad147`.
-`a1041d2` добавляет `journal publish-desktop-status`. Последняя запись
-журнала атомарно публикуется в `runtime/update-state/desktop-status.json`.
-Desktop показывает её в панели «Tray и уведомления» и в подсказке трея,
-включая случай недоступного worker. Проверки 17 journal tests, CLI, MSVC
-Clippy, Linux desktop Clippy, TS contracts и сборка UI прошли. Новое поведение
-пока не проверено в Windows. Подготовить отдельный чистый экспорт и offline
-desktop gate. Подключить публикацию supervisor вне Active deadline, затем
-уведомление открытого desktop, сохранение форм и подтверждённый выход.
-Файл `docs/plans/worker-self-update/desktop-background-203-2026-11-10.md`
-в U3 ветке описывает проверки и следующие шаги.
+В этой ветке `6d642d6` добавляет readonly
+`winbridge-update.exe journal desktop-status UPDATE_ID`. `a1041d2`
+публикует последнюю запись в `runtime/update-state/desktop-status.json`.
+Desktop показывает исторический результат в панели и подсказке трея
+при недоступном worker. Публикация не меняет owner/sequence, читает root и
+finalization из одного SQLite снимка. Пройдены 17 journal integration tests,
+CLI, MSVC updater Clippy, Linux desktop Clippy, TS contracts/typecheck/UI build.
+
+Следующий коммит `d01b6d6` добавляет native offline gate. Общий
+`--companion-only` сначала проверяет CLI публикации, затем прежние UI
+фазы и background. После выхода background desktop останавливается только
+его тестовый worker. Третье отличимое окно проверяет React DOM с сохранённым
+fixture, ошибку файла, удаление прежнего результата, восстановление и UI quit.
+`validation::Scenario` заменяет boolean-флаги, старые modes сохранены.
+Независимый reader связывает отчёты с PID, build/source и событиями desktop.
+Три Python tests с подменами прошли. Native поведение нового desktop
+в Windows пока предстоит подтвердить.
+
+Пакет `WinBridge/sources/desktop-background-203/winbridge-20261111T044938Z-d01b6d6-8f1e083c.zip`
+чистый, с UI. ZIP SHA
+`b57c5f3fa05e5e519f7a723e8398ec55e18e6a1567763ce9fa8e8fecb41da13b`,
+manifest SHA
+`824213312802b493337f3174842b7c925ea995ae220a102ec1fe5b7e77f2bacb`.
+Проверены все 1123 файла и отсутствие лишних ZIP entries.
+В main `.winbridge/review-2026-11-09` сохранены
+`desktop-offline-command-203.json`, `desktop-offline-inputs-203.json`,
+`desktop-offline-native-preflight-203.ps1`.
+После terminal/audit/retirement opening regression исполнить fresh preflight
+через `submit-native-inspection.py`, затем exact argv из U3 checkout.
+Предупредить о трёх последовательных тестовых окнах и background фазе без окна.
+Рабочий worker нужен, рабочий desktop можно закрыть.
+
+Старый ZIP `72ad147` и `desktop-background-command-203.json`
+остаются историческими. Для новой offline проверки использовать пакет выше.
+U3-код пока отдельной веткой. Следом подключить публикацию supervisor
+вне Active deadline, уведомление открытого desktop, сохранение форм и
+подтверждённый выход перед заменой EXE. Подробности и ограничения в
+`docs/plans/worker-self-update/desktop-background-203-2026-11-10.md` U3 ветки.
 
 ## Внешнее состояние и правила продолжения
 
