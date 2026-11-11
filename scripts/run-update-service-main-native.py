@@ -48,6 +48,27 @@ def submit_fenced(native, endpoint, request):
         return json.loads(native.exact(stream, length))
 
 
+def observe_read(native, controller, endpoint, request, deadline):
+    """Retry only a transport loss while observing the same accepted task."""
+    method = request['method']
+    if method not in ('controller_status', 'get_task', 'read_output', 'info'):
+        raise ValueError(f'Cannot retry non-observation method {method}')
+    for attempt in range(3):
+        if controller.poll() is not None:
+            raise RuntimeError('Fixture controller stopped; do not restart/adopt')
+        try:
+            response = native.call(endpoint, request)
+        except (TimeoutError, ConnectionError, native.IncompleteIpcReply):
+            if attempt == 2 or time.monotonic() >= deadline:
+                raise
+            print(f'Transport interrupted during {method}; retrying the same observation',
+                  file=sys.stderr, flush=True)
+        else:
+            if controller.poll() is not None:
+                raise RuntimeError('Fixture controller stopped; do not restart/adopt')
+            return response
+
+
 def original_candidate(path,*,admitted,pre_sql=False):
     raw=path.read_bytes()
     if not 0<len(raw)<=65536:raise ValueError('Bounded original candidate input required')
@@ -232,6 +253,7 @@ exit $LASTEXITCODE
             terminal = True
         checks.need(reply.get('requestContractVersion') == 2 and reply.get('context') == context and reply.get('outcome') == 'responded' and reply['response'].get('kind') == 'task', 'Task ACK unavailable; inspect same saved context/key, never resubmit')
         task = reply['response']['task']
+        task_id = task['taskId']
         meta = {'run': run, 'taskId': task['taskId'], 'reportDirectory': str(shared), 'instanceId': instance,
                 'source': source, 'target': target, 'profile': args.profile, 'worker17ReferenceSha256': args.worker17_reference_sha256,
                 'worker17Reference': str(reference) if reference else None,
@@ -248,12 +270,16 @@ exit $LASTEXITCODE
         deadline = time.monotonic() + submission['timeoutMs']/1000 + 60
         with (local / 'controller-observations.jsonl').open('x') as observations, (local / 'output.jsonl').open('x') as output:
             while True:
-                observed = native.call(test_endpoint, {'method': 'controller_status'})
-                checks.need(controller.poll() is None, 'Fixture controller stopped; do not restart/adopt')
+                observed = observe_read(native, controller, test_endpoint,
+                                        {'method': 'controller_status'}, deadline)
                 observations.write(json.dumps({'pidAlive': True, 'response': observed, 'atMs': int(time.time()*1000)}) + '\n'); observations.flush()
-                task = native.call(endpoint, {'method': 'get_task', 'taskId': task['taskId']})['task']
+                task = observe_read(native, controller, endpoint,
+                                    {'method': 'get_task', 'taskId': task_id}, deadline)['task']
+                checks.need(task['taskId'] == task_id, 'Observation returned a different task')
                 while True:
-                    page = native.call(endpoint, {'method': 'read_output', 'taskId': task['taskId'], 'afterSequence': sequence})['chunks']
+                    page = observe_read(native, controller, endpoint,
+                                        {'method': 'read_output', 'taskId': task_id,
+                                         'afterSequence': sequence}, deadline)['chunks']
                     if not page:
                         break
                     for chunk in page:
@@ -266,7 +292,7 @@ exit $LASTEXITCODE
                 checks.need(time.monotonic() < deadline, 'Observation deadline; task may continue, inspect same task ID')
                 time.sleep(1)
         write_new(local / 'terminal.json', task)
-        after = native.call(endpoint, {'method': 'info'})['info']
+        after = observe_read(native, controller, endpoint, {'method': 'info'}, deadline)['info']
         write_new(local / 'info-after.json', after)
         checks.need(task['status'] == 'succeeded' and task['exitCode'] == 0, mode+' failed; preserve slot and observe original attempt, no automatic replay')
         if controller_gate:
@@ -274,8 +300,8 @@ exit $LASTEXITCODE
             # Use the existing rotating controller activity log as independent
             # evidence, without extending the worker startup window or adding a
             # fixed sleep. Stop only this known fixture after its task ends.
-            final_status=native.call(test_endpoint,{'method':'controller_status'})
-            checks.need(controller.poll() is None, 'Fixture controller exited unexpectedly')
+            final_status = observe_read(native, controller, test_endpoint,
+                                        {'method': 'controller_status'}, deadline)
             write_new(local/'controller-final-status.json',final_status)
             controller.send_signal(signal.SIGINT);code=controller.wait(timeout=12);log.close()
             write_new(local/'controller-exit.json',dict(pid=controller.pid,exitCode=code))

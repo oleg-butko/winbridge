@@ -64,12 +64,16 @@ def prepare_resume_package(config, shared, run_id):
     return publication, hashlib.sha256(blob).hexdigest(), windows_root, windows_root + '\\debian-publication.json'
 
 
+class IncompleteIpcReply(RuntimeError):
+    """The transport closed before the reply was available to validate."""
+
+
 def exact(stream, count):
     data = bytearray()
     while len(data) < count:
         chunk = stream.recv(count - len(data))
         if not chunk:
-            raise RuntimeError('IPC ended before a complete response')
+            raise IncompleteIpcReply('IPC ended before a complete response')
         data.extend(chunk)
     return bytes(data)
 
