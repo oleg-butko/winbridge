@@ -314,26 +314,53 @@ async fn task_page(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
 
 #[path = "validation_settings.rs"]
 mod settings;
-#[allow(clippy::too_many_arguments)]
+mod updater_offline;
+
+#[derive(Clone, Copy)]
+pub enum Scenario {
+    Companion { restart: bool },
+    Targets,
+    History,
+    Settings { restart: bool },
+    UpdaterOffline,
+}
+
+impl Scenario {
+    pub fn from_argument(mode: &str) -> Option<Self> {
+        match mode {
+            "--validate-companion" => Some(Self::Companion { restart: false }),
+            "--validate-companion-restart" => Some(Self::Companion { restart: true }),
+            "--validate-workflow-attention" => Some(Self::Targets),
+            "--validate-history-diagnostics" => Some(Self::History),
+            "--validate-settings-retention" => Some(Self::Settings { restart: false }),
+            "--validate-settings-retention-restart" => Some(Self::Settings { restart: true }),
+            "--validate-updater-offline" => Some(Self::UpdaterOffline),
+            _ => None,
+        }
+    }
+
+    pub fn restart(self) -> bool {
+        matches!(
+            self,
+            Self::Companion { restart: true } | Self::Settings { restart: true }
+        )
+    }
+}
+
 pub fn start(
     app: tauri::AppHandle,
     address: Result<String, String>,
     store: Result<Arc<DesktopDraftStore>, String>,
     report: PathBuf,
-    restart: bool,
-    targets: bool,
-    history: bool,
-    maintenance: bool,
+    scenario: Scenario,
 ) {
     tauri::async_runtime::spawn(async move {
-        let result = if maintenance {
-            settings::run(&app, address, restart).await
-        } else if history {
-            run_history(&app, address).await
-        } else if targets {
-            run_targets(&app, address, store).await
-        } else {
-            run(&app, address, store, restart).await
+        let result = match scenario {
+            Scenario::Companion { restart } => run(&app, address, store, restart).await,
+            Scenario::Targets => run_targets(&app, address, store).await,
+            Scenario::History => run_history(&app, address).await,
+            Scenario::Settings { restart } => settings::run(&app, address, restart).await,
+            Scenario::UpdaterOffline => updater_offline::run(&app).await,
         };
         if app.state::<Validation>().aborted.load(Ordering::SeqCst) {
             return;
@@ -348,7 +375,7 @@ pub fn start(
             },
             result.as_ref().err().cloned(),
         );
-        let report_value = serde_json::json!({"platform":"windows", "passed":passed, "restart":restart, "observations":result.as_ref().ok(), "error":result.err()});
+        let report_value = serde_json::json!({"platform":"windows", "passed":passed, "restart":scenario.restart(), "observations":result.as_ref().ok(), "error":result.err()});
         if let Err(e) = std::fs::write(&report, serde_json::to_vec_pretty(&report_value).unwrap()) {
             eprintln!("Native validation report: {e}");
             app.exit(1);

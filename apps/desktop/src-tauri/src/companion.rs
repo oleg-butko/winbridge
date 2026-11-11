@@ -401,7 +401,9 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
             Some(Update::ActivationUnknown) => " · итог обновления неизвестен",
             Some(Update::WorkerConfirmed) => " · обновление подтверждено",
             Some(Update::Deferred) => " · обновление отложено",
-            Some(Update::FailedBeforeCutover | Update::ManualIntervention) => " · ошибка обновления",
+            Some(Update::FailedBeforeCutover | Update::ManualIntervention) => {
+                " · ошибка обновления"
+            }
             None => "",
         }
     };

@@ -25,11 +25,11 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
     <Text size="sm">Закрытие окна сохраняет формы и скрывает desktop. Worker выполняет принятые задачи независимо от интерфейса. Сигналы читает фоновый Rust-процесс даже при скрытом окне.</Text>
     <Text size="sm">Tray: {status?.trayReady ? "готов" : "ещё не подтверждён"} · непрочитанное внимание: {status?.pendingCount ?? "неизвестно"} · в очереди / выполняются: {status?.activeTaskCount ?? "неизвестно"}</Text>
     <Text size="xs" c="dimmed">Фоновое подтверждение worker: {status?.lastConfirmedAtMs ? new Date(status.lastConfirmedAtMs).toLocaleString() : "ещё не получено"}{status && !status.workerConnected ? " · нет свежего соединения" : ""}</Text>
-    {status?.desktopUpdate && <Alert title="Последняя запись об обновлении">
+    {status?.desktopUpdate && <Alert data-testid="desktop-update-status" title="Последняя запись об обновлении">
       {updateLabels[status.desktopUpdate.state]}
       <Text size="xs">{new Date(status.desktopUpdate.updatedAtMs).toLocaleString()} · commit {status.desktopUpdate.targetSourceCommit.slice(0, 12)} · ID {status.desktopUpdate.updateId}</Text>
     </Alert>}
-    {status?.desktopUpdateError && <Alert color="yellow" title="Отчёт об обновлении недоступен">
+    {status?.desktopUpdateError && <Alert data-testid="desktop-update-error" color="yellow" title="Отчёт об обновлении недоступен">
       Не удалось прочитать локальный результат обновления.
     </Alert>}
     {desktopLog?.path && <Text size="xs">Журнал desktop: {desktopLog.path} · пропущено событий: {desktopLog.droppedRecords}</Text>}

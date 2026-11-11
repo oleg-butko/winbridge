@@ -342,25 +342,8 @@ fn main() {
     let background_drafts = drafts.clone();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let validation_report = match args.as_slice() {
-        [mode, report]
-            if matches!(
-                mode.as_str(),
-                "--validate-companion"
-                    | "--validate-companion-restart"
-                    | "--validate-workflow-attention"
-                    | "--validate-history-diagnostics"
-                    | "--validate-settings-retention"
-                    | "--validate-settings-retention-restart"
-            ) =>
-        {
-            Some((
-                std::path::PathBuf::from(report),
-                mode.ends_with("-restart"),
-                mode == "--validate-workflow-attention",
-                mode == "--validate-history-diagnostics",
-                mode.starts_with("--validate-settings-retention"),
-            ))
-        }
+        [mode, report] => validation::Scenario::from_argument(mode)
+            .map(|scenario| (std::path::PathBuf::from(report), scenario)),
         _ => None,
     };
     if validation_report.is_some() {
@@ -368,10 +351,10 @@ fn main() {
             "WinBridge — АВТОМАТИЧЕСКАЯ ПРОВЕРКА (отдельный runtime)".into();
     }
     let validation = validation::Validation::new(
-        validation_report.as_ref().map(|(path, _, _, _, _)| path),
+        validation_report.as_ref().map(|(path, _)| path),
         validation_report
             .as_ref()
-            .is_some_and(|(_, restart, _, _, _)| *restart),
+            .is_some_and(|(_, scenario)| scenario.restart()),
     );
     tauri::Builder::default()
         .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
@@ -415,16 +398,13 @@ fn main() {
                 background_drafts.clone(),
                 background_started_at_ms,
             ).map_err(std::io::Error::other)?;
-            if let Some((report, restart, targets, history, maintenance)) = validation_report {
+            if let Some((report, scenario)) = validation_report {
                 validation::start(
                     app.handle().clone(),
                     background_endpoint,
                     background_drafts,
                     report,
-                    restart,
-                    targets,
-                    history,
-                    maintenance,
+                    scenario,
                 );
             }
             Ok(())

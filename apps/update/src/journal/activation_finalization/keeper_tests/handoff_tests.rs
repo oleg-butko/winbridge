@@ -49,6 +49,17 @@ fn handoff_sql_fixture_for_epoch(
         database_pin: None,
         original_opening: None,
     };
+    // VACUUM copies the schema/data, while these settings belong to the new
+    // connection. Match production writers regardless of SQLite build defaults.
+    j.connection
+        .execute_batch("PRAGMA foreign_keys=ON; PRAGMA synchronous=FULL;")
+        .unwrap();
+    assert_eq!(
+        j.connection
+            .query_row("PRAGMA foreign_keys", [], |row| row.get::<_, u32>(0))
+            .unwrap(),
+        1
+    );
     let mut a = UpdateAuthority {
         lock: Arc::new(owner_lock(&directory).unwrap()),
         bridge_action: Arc::default(),

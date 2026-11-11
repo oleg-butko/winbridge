@@ -148,6 +148,43 @@ try {
         if ($stillPending.Count -ne 1 -or $after.pendingCount -ne $before.pendingCount) { throw 'Background startup changed worker attention acknowledgement' }
         $result.background = @{pid=$background.Record.pid; pendingAttentionId=$warning.attentionId; pendingCount=$after.pendingCount;
                                trayObserved=$true; mainHidden=$true; priorWarningPresented=$false; warningRemainsPending=$true}
+
+        # A synthetic failed-update result exercises the presentation contract.
+        # The real publication CLI and journal invariants run in the preceding group.
+        Complete-Captured $workerCapture $true
+        $updateState = Join-Path $runtime 'update-state'
+        New-Item -ItemType Directory -Path $updateState | Out-Null
+        $updateId = [guid]::NewGuid().ToString()
+        $projection = @{schemaVersion=1;updateId=$updateId;rootRevision=1;finalizationRevision=$null;
+                        phase='failed_before_cutover';state='failed_before_cutover';
+                        targetSourceCommit=('d' * 40);updatedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
+        [IO.File]::WriteAllText((Join-Path $updateState 'desktop-status.json'),
+            ($projection | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $runtime 'desktop-update-validation.json'),
+            (@{schemaVersion=1;kind='desktop_update_presentation_fixture';updateId=$updateId} | ConvertTo-Json -Compress),
+            [Text.UTF8Encoding]::new($false))
+        $offlineReport = Join-Path $localReports 'companion-updater-offline.json'
+        Write-Output 'Opening isolated TEST desktop to verify the saved updater result with the test worker stopped.'
+        $offline = Start-Captured $desktop @('--validate-updater-offline', $offlineReport) 'companion-updater-offline'
+        if (-not $offline.Process.WaitForExit(180000)) { throw 'Offline updater presentation exceeded deadline' }
+        Complete-Captured $offline
+        $offline.Record.reportExists = Test-Path -LiteralPath $offlineReport
+        if ($offline.Record.exitCode -ne 0 -or -not $offline.Record.reportExists) {
+            throw 'Offline updater presentation failed; inspect its progress and logs'
+        }
+        $observation = Get-Content -LiteralPath $offlineReport -Raw | ConvertFrom-Json
+        if (-not $observation.passed -or $observation.platform -cne 'windows' -or
+            $observation.observations.kind -cne 'desktop_update_presentation_fixture' -or
+            -not $observation.observations.syntheticFixture -or
+            -not $observation.observations.workerOffline -or
+            -not $observation.observations.webviewResultVisible -or
+            -not $observation.observations.invalidProjectionClearsOldResult -or
+            -not $observation.observations.projectionRecoveryRendered -or
+            $observation.observations.runtimeApplied -ne $false -or
+            $observation.observations.updateId -cne $updateId) {
+            throw 'Offline updater result differs from the explicit presentation fixture'
+        }
+        $result.updaterOffline = $observation
     }
     $events = @(Get-Content -LiteralPath $desktopLog -Encoding utf8 | ForEach-Object { ($_ | ConvertFrom-Json).event })
     foreach ($required in @('native.start','ui.close.request','native.exit.requested')) {

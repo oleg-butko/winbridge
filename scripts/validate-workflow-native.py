@@ -294,6 +294,7 @@ def main():
     windows_archive = config['delivery']['peerRoot'].rstrip('\\/') + '\\' + str(relative).replace('/', '\\')
     digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
     with zipfile.ZipFile(args.archive) as archive:
+        archive_has_updater_offline = 'winbridge/apps/desktop/src-tauri/src/validation/updater_offline.rs' in archive.namelist()
         archive_has_discovery = 'winbridge/apps/worker/tests/discovery.rs' in archive.namelist()
         archive_has_projection = 'winbridge/crates/protocol/tests/projection.rs' in archive.namelist()
         archive_has_operations = 'winbridge/apps/worker/tests/operations.rs' in archive.namelist()
@@ -614,6 +615,19 @@ exit $nativeExit
     if task['status'] != 'succeeded' or task['exitCode'] != 0 or not result['passed'] or result['platform'] != 'windows' or result['sourceArchiveSha256'] != digest:
         raise RuntimeError({'task': task_id, 'result': result})
     verify_build_cache_usage(result, cache_receipt or update_cache_receipt, local)
+    if args.companion_only and archive_has_updater_offline:
+        spec = importlib.util.spec_from_file_location(
+            'desktop_update_presentation', ROOT / 'scripts/desktop-update-presentation-proof.py')
+        proof = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(proof)
+        files = {}
+        for item in ready['files']:
+            raw = (report / item['path']).read_bytes()
+            if len(raw) != item['bytes'] or hashlib.sha256(raw).hexdigest() != item['sha256']:
+                raise RuntimeError('Companion report changed during independent reading')
+            files[item['path']] = raw
+        proof.verify(result, files)
+
     if args.service_admission_only:
         if ready.get('passed') is not True or ready.get('schemaVersion') != 1 or ready.get('platform') != 'windows':
             raise ValueError('Service native ready marker is incomplete')
