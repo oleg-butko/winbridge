@@ -66,6 +66,7 @@ class MigrationReferenceTests(unittest.TestCase):
             '--controller-config', '/nonexistent-config', '--controller-binary', '/nonexistent-controller',
             '--test-runtime-directory', r'K:\runtime-test-204', '--cache-run', '20261017-061527-f4639971',
             '--profile', 'worker19-updater20', '--worker17-reference-sha256', native.WORKER17_SHA256,
+            '--mode', 'full',
         ], capture_output=True, text=True)
         self.assertNotEqual(result.returncode, 0)
         self.assertIn('Explicit retained worker17 path required', result.stderr)
