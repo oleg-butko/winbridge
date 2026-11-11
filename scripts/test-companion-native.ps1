@@ -10,6 +10,7 @@ param([Parameter(Mandatory)][string]$SourceDirectory, [Parameter(Mandatory)][str
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'worker-cli.ps1')
+. (Join-Path $PSScriptRoot 'lib/native-desktop-windows.ps1')
 $runtime = Join-Path (Split-Path $SourceDirectory -Parent) 'companion-native-runtime'
 if (Test-Path -LiteralPath $runtime) { throw 'Refusing to overwrite an existing companion validation runtime' }
 New-Item -ItemType Directory -Path $runtime | Out-Null
@@ -140,8 +141,17 @@ try {
                                     ($_.event -ceq 'window.focused' -and $_.details.focused) }).Count) {
             throw 'Background startup opened, focused or presented an existing warning'
         }
-        $background.Process.Refresh()
-        if ($background.Process.HasExited -or $background.Process.MainWindowHandle -ne [IntPtr]::Zero) { throw 'Background desktop is not a hidden resident process' }
+        $windowSamples = @()
+        foreach ($sample in 1..2) {
+            $background.Process.Refresh()
+            if ($background.Process.HasExited) { throw 'Background desktop exited during window observation' }
+            $windows = @(Get-NativeDesktopWindows $background.Process.Id)
+            $windowSamples += ,@{pid=$background.Process.Id; windows=$windows}
+            # Save actual native evidence even if the assertion fails.
+            $result.backgroundWindows = $windowSamples
+            Assert-NativeDesktopHidden $windows
+            if ($sample -eq 1) { Start-Sleep -Seconds 2 }
+        }
         Complete-Captured $background $true
         $after = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention-list')).page
         $stillPending = @($after.records | Where-Object { $_.attentionId -ceq $warning.attentionId -and $null -eq $_.acknowledgedAtMs })

@@ -59,5 +59,49 @@ def verify(result, files):
     need({'updater.status.unavailable', 'ui.close.request', 'native.exit.requested'}
          <= {row['event'] for row in rows},
          'Offline corruption and UI quit were not observed for the same process')
+    background = [row for row in companion['executions']
+                  if row['name'] == 'companion-background']
+    need(len(background) == 1 and background[0]['arguments'] == ['--background']
+         and type(background[0]['exitCode']) is int,
+         'Expected one retired background desktop process')
+    background_pid = background[0]['pid']
+    need(type(background_pid) is int and background_pid > 0
+         and companion['background']['pid'] == background_pid,
+         'Background window evidence has a different process')
+    samples = companion.get('backgroundWindows', [])
+    need(len(samples) == 2, 'Two native background window observations required')
+    for sample in samples:
+        windows = sample['windows']
+        need(sample['pid'] == background_pid and isinstance(windows, list)
+             and sum(row['windowClass'] == 'Tauri Window' for row in windows) == 1,
+             'Background evidence must include the same process and Tauri main window')
+        for row in windows:
+            need(type(row['visible']) is bool
+                 and type(row['width']) is int and type(row['height']) is int
+                 and type(row['clientWidth']) is int and row['clientWidth'] >= 0
+                 and type(row['clientHeight']) is int and row['clientHeight'] >= 0
+                 and type(row['handle']) is int and row['handle'] != 0,
+                 'Invalid native background window observation')
+            if row['visible']:
+                helper = (row['windowClass'] == 'Tao Thread Event Target'
+                          or re.fullmatch(r'local\.winbridge\.desktop\.[0-9a-f]{16}-sic',
+                                          row['windowClass']))
+                need(helper and (row['clientWidth'] <= 0 or row['clientHeight'] <= 0),
+                     'Visible background application window')
+    background_rows = [json.loads(line) for name, raw in files.items()
+                       if name.startswith('desktop-') and name.endswith('.jsonl')
+                       for line in raw.decode('utf-8-sig').splitlines() if line]
+    background_rows = [row for row in background_rows if row['pid'] == background_pid]
+    starts = [row for row in background_rows if row['event'] == 'native.start']
+    need(len(starts) == 1 and starts[0]['details'].get('background') is True
+         and starts[0]['details']['build']['sourceCommit'] == result['sourceCommit']
+         and starts[0]['details']['build']['sourceDirty'] is False,
+         'Background desktop build or launch mode differs')
+    need(not any(row['event'] in ('native.show.begin', 'popup.show.begin', 'attention.presentation.begin')
+                 or (row['event'] == 'window.focused' and row['details'].get('focused') is True)
+                 for row in background_rows), 'Background startup presented or focused UI')
+    tray = [row for row in background_rows if row['event'] == 'native.background.tray']
+    need(len(tray) == 1 and tray[0]['details'].get('mainVisible') is False,
+         'Background tray did not confirm hidden startup')
     return {'kind': view['kind'], 'processId': capture['pid'],
             'updateId': view['updateId'], 'runtimeApplied': False}
