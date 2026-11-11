@@ -8,8 +8,9 @@ session. Аудит сверил 196 файлов дважды. Owner7 с ато
 [Пины, результаты и Task ID](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
 В U3 ветке `a1041d2` desktop читает сохранённый результат через локальный
 файл. `d01b6d6` добавляет native offline UI gate, чистый пакет готов.
-Windows-проверка UI, автоматическая публикация supervisor, exact
-save/exit и публичное обновление U2–U4 остаются впереди.
+`10d1980` публикует терминальный результат из исходного journal owner,
+проверен моделями и MSVC Clippy. Native UI/публикация, exact save/exit и
+публичное обновление U2–U4 остаются впереди.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
 Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree
