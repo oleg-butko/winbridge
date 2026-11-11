@@ -172,3 +172,21 @@ COMMIT не возникал. Fixture задаёт foreign_keys=ON и synchronou
 проверяет FK и проходит весь связанный набор из 34 Handoff/abort tests.
 Production writer уже устанавливает оба параметра. Frozen Windows
 A/B/C этим исправлением не заменялись.
+
+
+## Opening regression подтверждён, 2026-11-11
+
+Task `d225d884-4377-44a5-867f-09d70a47f2b2`, run
+`20261111-043951-446115f4`, завершился succeeded0. Независимый reader:
+193 файла дважды,13+25 отрицательных случаев. V1 no-SQL закрылась,
+SAME V2 мигрировала25→26/claim5→7 и завершила opening conflict cleanup.
+SQL26/owner7, два прежних root, четыре задачи/output сохранены. Четыре
+actual Jobs освобождены, archive11. Все24 фазы complete.
+
+Report SHA256 `bc8b17d9e6a80e409ec9e00ac55beee2678d38d7533208a0e1338263feaab50a`.
+Proof SHA256 `0f31d7eeb50e3afc6b9cfeedde4c711d8b779608e7c2ba3c843aad99b393e3bd`.
+Archive plan SHA256 `35f92494ffc840d28b46525c74325525139a3bbb3a26a3cc5885978d536c249d`.
+Windows free до/после14445654016/11681566720bytes. Runner74560/aux74562
+завершены; readonly preflight e7fd4c60 подтвердил свободный слот/installed15084.
+Прогон не повторять. Отдельные UI проверки и Main33 schema26 имеют
+собственные task/пакеты и не изменяют эти frozen доказательства.

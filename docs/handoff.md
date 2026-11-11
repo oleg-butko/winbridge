@@ -28,6 +28,7 @@ read-only проекцией после actual owned exit; не создаёт S
 | V1 реальный root/owner7/abort before Source → SAME V2 claim7→8/no admission | taskc803794e/run20261110-182414-6cb2d99f:194 files twice,28+25 mutations,346 prerequisites+native |
 | Четыре actual Jobs/архив/старые roots/tasks/output | оба случая passed; no new activation permit/cold grant; installed unchanged |
 | Новый helper f137467, genuine owner5: V1 no-SQL → V2 abort до SQL в той же session | task d1f2c778 / run 20261110-234845-05e91198: exit 0, schema25/owner5, 196 files twice, 20+25 mutations, 4 Jobs retired |
+| Opening regression f137467: V1 no-SQL → SAME V2 opening/claim | task d225d884 / run 20261111-043951-446115f4: exit0, schema26/owner7, 193 files twice, 13+25 mutations, 4 Jobs retired |
 | Новый helper f137467, admitted owner7: V1 admitted → V2 abort до SQL | task 554c600d / run 20261111-004257-b61505b2: exit 0, schema26/owner7, 197 files twice, 35+25 mutations, 4 Jobs retired |
 
 [Доказательство5→7](plans/worker-self-update/original-parent5-verified-203-2026-11-10.md),
@@ -102,93 +103,95 @@ SQL26/owner7, прежние roots/tasks/output и один V1 failed root. Че
 освобождены, архив содержит 11 записей. Runner72703/aux72705 завершены.
 Рабочий worker healthy/idle0, build/generation прежние.
 
-1. Opening regression f137467 запущен. Task
+1. Opening regression f137467 завершён: task
    `d225d884-4377-44a5-867f-09d70a47f2b2`, run
-   `20261111-043951-446115f4`. Main log
-   `.winbridge/review-2026-11-09/pre-sql-opening-native-203.log`, exact argv
-   `pre-sql-opening-command-203.json`. Наблюдать тот же Task ID до
-   terminal/audit/retirement. Ожидаются SQL26/owner7, прежние два root,
-   V1 no-SQL и V2 opening/claim. Новый pre-SQL путь уже проверен отдельно.
+   `20261111-043951-446115f4`. SQL26/owner7, два прежних root и четыре
+   задачи/output сохранены. 193 файла сверены дважды, 13+25 mutations,
+   четыре Jobs освобождены, archive11. Runner74560/aux74562 завершены.
+   Не повторять этот завершённый сценарий.
 2. Для lost Attest/expiry собрать helper из `7d5df66`.
 3. Проверить lost ACK, expiry, partial endpoints, late entry-pin и sibling/config
    faults. Далее initial pre-attestation retention, SQL-attempted no-owner-write,
    committed V2 abort/Handoff, succession, providers и полный U2–U4 с уведомлениями.
 
-## Параллельный этап U3
+## U3: desktop и автоматическая публикация результата
 
-`feat/updater-desktop-background-203` в `/home/user1/winbridge-desktop-background-203`,
-коммит `72ad147`. `--background` создаёт скрытое окно без фокуса. Pending
-предупреждения до запуска видны в трее, новые следуют настройкам уведомлений.
-Повторный фоновый запуск сохраняет видимость существующего окна. На Debian
-прошли Cargo check, Clippy и отдельный тест аргументов.
+Ветка `feat/updater-desktop-background-203`, каталог
+`/home/user1/winbridge-desktop-background-203`, source `11fb2cd`.
+Эксперимент пока не слит в main. Коммиты72ad147/6d642d6/a1041d2 добавляют
+`--background`, readonly journal query и фиксированный bounded
+`runtime/update-state/desktop-status.json`. Desktop читает исторический
+результат без подключения worker, показывает панель и tray tooltip.
+`10d1980` публикует терминальный результат **из той же connection исходного
+journal owner**, перед его закрытием. При ошибке сохраняется тот же retirement
+object, counters/authority не меняются. 17 abort/reentry моделей,17 journal/CLI
+тестов и MSVC Clippy прошли. Actual automatic callback пока не проверен.
 
-В этой ветке `6d642d6` добавляет readonly
-`winbridge-update.exe journal desktop-status UPDATE_ID`. `a1041d2`
-публикует последнюю запись в `runtime/update-state/desktop-status.json`.
-Desktop показывает исторический результат в панели и подсказке трея
-при недоступном worker. Публикация не меняет owner/sequence, читает root и
-finalization из одного SQLite снимка. Пройдены 17 journal integration tests,
-CLI, MSVC updater Clippy, Linux desktop Clippy, TS contracts/typecheck/UI build.
+Native UI harness `d01b6d6` сохраняет старые modes и проверяет offline
+React DOM, ошибку/очистку/восстановление файла. Первый run `9b3116e0`,
+`20261111-002419-e394eb6f`, остановился до окон: fixture не был собран
+перед platform tests. `b873959` исправил порядок пяти групп и добавил
+проверенное reuse compiler cache с новым source/state/report.
 
-Следующий коммит `d01b6d6` добавляет native offline gate. Общий
-`--companion-only` сначала проверяет CLI публикации, затем прежние UI
-фазы и background. После выхода background desktop останавливается только
-его тестовый worker. Третье отличимое окно проверяет React DOM с сохранённым
-fixture, ошибку файла, удаление прежнего результата, восстановление и UI quit.
-`validation::Scenario` заменяет boolean-флаги, старые modes сохранены.
-Независимый reader связывает отчёты с PID, build/source и событиями desktop.
-Три Python tests с подменами прошли. Native поведение нового desktop
-в Windows пока предстоит подтвердить.
+Повтор `ec8916ed`, run `20261111-003818-9ebbc48e`, прошёл все пять Cargo
+групп и обе initial/restart UI phases, но остановился на ложном условии
+`MainWindowHandle == 0`: Windows возвращает служебное single-instance окно.
+Native диагностика142bf4a7 и ceb24bcd подтвердила скрытое Tauri окно и две
+framework helper области0×0. Все owned процессы завершены; рабочий worker
+не изменён. `11fb2cd` сохраняет actual Win32 windows двух наблюдений того же
+PID и проверяет скрытое Tauri, пустые helper области, build/source и отсутствие
+focus/popup. Independent Python proof4 tests с подменами и cache12 passed.
+Exact PowerShell helper выполнен на Windows без новой сборки.
 
-Пакет `WinBridge/sources/desktop-background-203/winbridge-20261111T044938Z-d01b6d6-8f1e083c.zip`
-чистый, с UI. ZIP SHA
-`b57c5f3fa05e5e519f7a723e8398ec55e18e6a1567763ce9fa8e8fecb41da13b`,
-manifest SHA
-`824213312802b493337f3174842b7c925ea995ae220a102ec1fe5b7e77f2bacb`.
-Проверены все 1123 файла и отсутствие лишних ZIP entries.
-В main `.winbridge/review-2026-11-09` сохранены
-`desktop-offline-command-203.json`, `desktop-offline-inputs-203.json`,
-`desktop-offline-native-preflight-203.ps1`.
-После terminal/audit/retirement opening regression исполнить fresh preflight
-через `submit-native-inspection.py`, затем exact argv из U3 checkout.
-Предупредить о трёх последовательных тестовых окнах и background фазе без окна.
-Рабочий worker нужен, рабочий desktop можно закрыть.
+**Текущий UI task `b0c8915b-de2e-490c-885e-8e1c24cb61d6`, run
+`20261111-005205-9c4a4e64`, runner79293.** Наблюдать тот же task до terminal,
+ready/raw-file audit и retirement. Main exact argv
+`.winbridge/review-2026-11-09/desktop-window-retry-command-203.json`, log
+`desktop-window-retry-native-203.log`. Локальные task-report и отчёты в U3
+`.winbridge/workflow-validation/20261111-005205-9c4a4e64`. Shared namespace
+`WinBridge/workflow-validation/20261111-005205-9c4a4e64`.
+Нужен installed worker; рабочий desktop не нужен. Три последовательных
+тестовых окна и фаза background. До завершения окна не трогать.
 
-Старый ZIP `72ad147` и `desktop-background-command-203.json`
-остаются историческими. Для новой offline проверки использовать пакет выше.
-U3-код пока отдельной веткой. Следом подключить публикацию supervisor
-вне Active deadline, уведомление открытого desktop, сохранение форм и
-подтверждённый выход перед заменой EXE. Подробности и ограничения в
-`docs/plans/worker-self-update/desktop-background-203-2026-11-10.md` U3 ветки.
+Clean ZIP `WinBridge/sources/desktop-background-203/winbridge-20261111T055118Z-11fb2cd-871f3abc.zip`:
+SHA `cb8fa16dca05f28bc3a3c60148c1e1494699b5216f3b0bfe926c227f3f6f5849`,
+manifest `ed0affe3d5191f3a23d49c7605edd127e69eb455f8aa66fdecf439a2b210a3bb`.
+1128 файлов сверены с raw ZIP. Reuse chain проверена до compiler owner
+`20261111-002419-e394eb6f`; Windows проверяет exclusive lease. Test pass
+из прежнего run не наследуется. Подробности в U3 документе
+`docs/plans/worker-self-update/desktop-native-window-review-203-2026-11-11.md`.
 
-## Публикация из исходного владельца журнала
+## Следующий этап: real original-owner publication
 
-Коммит `10d1980` в U3 ветке подключает публикацию к подтверждённому выбору
-keeper после Active и к Completed before-Source abort. Используется та же
-SQLite connection перед закрытием writer и освобождением authority.
-Сверяются installation scope, последний root ID и точный терминальный итог.
-При занятом publisher lock или ошибке файла сохраняется тот же retirement
-object. Повтор публикации сохраняет counters и identity совпадающего файла.
+`de9ae4f` в U3 вводит **явный** Main33 `worker19-updater26`. Legacy25
+остался прежним,81 protected SDK25 files не меняются. Profile/schema каждого
+из трёх ZIP сверяются до build; model counts не подменяются skipped tests.
+Проверены39 Python tests, полный synthetic25/26 graph и MSVC Clippy.
+Native execution source stage этим не подтверждён.
 
-Проверены 17 abort/reentry моделей, 17 journal/CLI tests и MSVC Clippy
-updater lib/bin. Модельные worker/keeper metadata синтетические. Исполнение
-автоматического вызова в Windows пока предстоит подтвердить. Текущий
-opening run и подготовленный UI ZIP d01b6d6 не включают этот коммит.
+После UI terminal/retirement/free-space проверить real A→B→C:
+A текущий11fb2cd harness, B d01b6d6 baseline, C10d1980 automatic publication.
+Git chronology не задаёт порядок исполнения. Все ZIP должны реально различаться,
+иметь worker19/updater26 и clean manifest с UI. B/C уже экспортированы:
 
-Для нативной проверки автоматической публикации следует расширить Main33
-явным профилем текущей updater schema26. Сейчас Python verifier Main33
-фиксирует worker19/updater25 и несколько проверок ожидают именно25.
-Не передавать ему schema26 sources с прежним profile. В качестве трёх разных
-реальных source generations доступны U3 a1041d2, d01b6d6 и10d1980.
-Нужны точные экспорты, динамические schema/provenance проверки и проверка
-`desktop-status.json` вместе с последним root/finalization и архивом.
-SDK25 foundation остаётся отдельной. UI gate d01b6d6 можно выполнить первым
-по уже подготовленному argv после завершения opening.
+| Источник | Shared WinBridge/sources/desktop-background-203 | ZIP SHA256 | Manifest SHA256 |
+| --- | --- | --- | --- |
+| B d01b6d6 | winbridge-20261111T044938Z-d01b6d6-8f1e083c.zip | b57c5f3fa05e5e519f7a723e8398ec55e18e6a1567763ce9fa8e8fecb41da13b | 824213312802b493337f3174842b7c925ea995ae220a102ec1fe5b7e77f2bacb |
+| C10d1980 | winbridge-20261111T054031Z-10d1980-fea685c4.zip | 8670d4cbc89185f7d695dcea511a8f296e4a5afc307bdf4d630fb6233ab0fbf2 | a006f39b9bd846eccfdde862151187e99e49fa3f3a3ed316c5c3911d42c1e151 |
 
-Подробное решение, проверки и ограничения в U3 файле
-`docs/plans/worker-self-update/desktop-publication-owner-203-2026-11-11.md`.
-Дальше остаются запуск нового desktop в фоне, уведомление открытого desktop,
-подтверждённое сохранение и выход перед заменой EXE, ошибки и восстановление.
+Использовать U3 `scripts/run-update-two-generations-main-native.py --mode full`
+с тремя archive args, `--profile worker19-updater26`, stable runtime-test-204,
+основным controller config, immutable controller binary и
+`--cache-root K:/_proj-26/winbridge/cache/validation-v1`.
+Readonly retained worker17 reference указан в предыдущих exact Main33 argv:
+release20261026-182213-6cd81f3e, SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f6686a712.
+Не запускать одновременно с UI Cargo. Новый auxiliary controller использует1144.
+Reader проверит copied `main33-desktop-status.json` против final second-generation
+root/finalization и SHA/size archive snapshot, включая7 semantic mutations.
+
+Следом остаются запуск нового desktop в фоне, предупреждение открытого desktop,
+подтверждённое сохранение/выход перед заменой EXE, ошибки и восстановление.
+Публичное обновление U2–U4 пока выключено и не завершено.
 
 ## Внешнее состояние и правила продолжения
 
@@ -198,11 +201,12 @@ SDK25 foundation остаётся отдельной. UI gate d01b6d6 можно
   .winbridge/controller-session/controller-local-development.sock.
 - Installed worker PID15084/source48c834c/version0.2.0/generation47d2d8e3 unchanged,
   последний info healthy/idle0/errors null. Работать с actual info, не памятью о PID.
-- Aux1144 PID74562 и runner74560 обслуживают opening regression.
-  `runtime-test-204` занят текущим прогоном. Windows worker оставить,
-  desktop не нужен. Перед новым запуском подтвердить освобождение;
+- Opening aux1144/runner завершены. Слот runtime-test-204 освобождён,
+  fresh preflight388f05f1 подтвердил base markers и только installed PID15084.
+  Сейчас UI task выше использует отдельный IPC-only runtime; рабочий worker оставить.
+  Перед новым запуском подтвердить освобождение;
   config/state/instance/report всегда новые.
-- Fresh preflight перед opening подтвердил 14546771968 bytes Windows free, Debian 43 GiB. Перед новой тяжёлой сборкой
+- Fresh preflight перед opening подтвердил 9227960320 bytes Windows free, Debian 43 GiB. Перед новой тяжёлой сборкой
   измерить оба диска снова; меньше6GiB — остановить новые builds. Не удалять
   Windows validation dirs; CARGO_INCREMENTAL=0/один Cargo/shared target на Debian.
 - Actual goal/worker неожиданно нездоров — остановить зависящие Windows действия.
