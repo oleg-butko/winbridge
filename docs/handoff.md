@@ -11,9 +11,9 @@
 | Назначение | Ветка / каталог | Состояние |
 | --- | --- | --- |
 | Main26 | main, /home/user1/winbridge | источник runtime SQL26; экспериментальные изменения пока отдельны |
-| Pre-SQL producer/client | feat/update-pre-sql-cleanup-203, /home/user1/winbridge-pre-sql-203 | source4f07dd6→981e74d→821b2a5→999f609 + query3 f137467 |
+| Pre-SQL producer/client | feat/update-pre-sql-cleanup-203, /home/user1/winbridge-pre-sql-203 | f137467 query3 закреплён в Windows run. 7d5df66 удерживает попытку Attest |
 | SDK25 no-SQL/admitted proof | feat/original-session-admitted-203, /home/user1/winbridge-admitted-203 | docs8e02810, code dfc214f, обе старые native проверки пройдены |
-| Новый SDK25 pre-SQL gate | feat/original-session-pre-sql-203, /home/user1/winbridge-presql-sdk25-203 | f2c78dd consumer → 68827a8 driver → 8b07ddc runner/audit, pushed |
+| Новый SDK25 pre-SQL gate | feat/original-session-pre-sql-203, /home/user1/winbridge-presql-sdk25-203 | 8b07ddc runner/audit в текущем прогоне. d4342c6 публикует маркеры целиком |
 
 **Не сливать SQL25 foundation в main26.** SDK25 проверяет future DB только raw
 read-only проекцией после actual owned exit; не создаёт SDK26 journal/owner.
@@ -59,14 +59,21 @@ SDK25 consumer/driver/parent и PS/Python runner/reader проверены на 
 MSVC Clippy. 81 защищённый файл SDK25 сохранился. Прежние native отчёты прошли
 повторный аудит. Windows собрала helper f137467 и подтвердила query3/contract2,
 а затем разобрала оба новых PS selectors из pinned A. Сценарий owner5 запущен.
+После начала прогона сохранены два исправления для следующих пакетов.
+`d4342c6` устраняет гонку между созданием маркера и записью его содержимого.
+`7d5df66` удерживает исходный запрос Attest, физические дескрипторы и первый
+ответ keeper. Истёкший startup допускает наблюдение и отмену по прежнему scope.
+Прошли 48 Linux reentry checks и MSVC Clippy. Windows исполнение этих двух
+исправлений предстоит подтвердить на новых образах.
 
 1. Наблюдать тот же task `d1f2c778-b7d0-4dc5-87d7-5aa23c2d5d19`, run
    `20261110-234845-05e91198`. Нужны actual normal exit и финальный SQL25/owner5,
    отчёт по четырём Jobs, archive и независимый аудит. В V2 авторизация не
    выдаётся. Отсутствие Ready само по себе ничего не подтверждает.
-2. После освобождения слота выполнить admitted pre-SQL с теми же pinned A/B/C
-   и helper. Должны остаться SQL26/owner7, старые roots и один V1 failed root.
-   Затем выполнить прежний opening regression с новым helper.
+2. После освобождения слота выполнить admitted pre-SQL. Подготовить свежие
+   pins для проверки публикации маркеров и отдельный helper для lost Attest/expiry.
+   Должны остаться SQL26/owner7, старые roots и один V1 failed root. Затем
+   выполнить прежний opening regression с helper f137467.
 3. Проверить lost ACK, expiry, partial endpoints, late entry-pin и sibling/config
    faults. Далее initial pre-attestation retention, SQL-attempted no-owner-write,
    committed V2 abort/Handoff, succession, providers и полный U2–U4 с уведомлениями.
