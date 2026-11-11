@@ -1,5 +1,6 @@
 """Independent checks for the explicit native offline desktop fixture."""
 import json
+from datetime import datetime
 import re
 from pathlib import PureWindowsPath
 
@@ -7,6 +8,27 @@ from pathlib import PureWindowsPath
 def need(condition, message):
     if not condition:
         raise ValueError(message)
+
+
+
+def comparable_companion(value):
+    # PowerShell ConvertFrom-Json materializes ISO instants as DateTime and
+    # ConvertTo-Json trims trailing fractional zeros. Compare only this known
+    # representation difference; preserve exact process fields and instant.
+    result = dict(value)
+    executions = []
+    for row in value['executions']:
+        capture = dict(row)
+        for key in ('startedAt', 'finishedAt'):
+            stamp = capture[key]
+            match = re.fullmatch(r'(\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2})(?:\.([0-9]{1,7}))?Z', stamp)
+            need(match is not None, 'Invalid captured process UTC timestamp')
+            datetime.strptime(match[1], '%Y-%m-%dT%H:%M:%S')
+            fraction = (match[2] or '').rstrip('0')
+            capture[key] = match[1] + ('.' + fraction if fraction else '') + 'Z'
+        executions.append(capture)
+    result['executions'] = executions
+    return result
 
 
 def verify(result, files):
@@ -19,13 +41,16 @@ def verify(result, files):
          'Offline presentation build/publication checks are incomplete')
     companion = json.loads(files['companion-report.json'].decode('utf-8-sig'))
     offline = json.loads(files['companion-updater-offline.json'].decode('utf-8-sig'))
-    need(result['companion'] == companion
+    need(comparable_companion(result['companion']) == comparable_companion(companion)
          and companion.get('passed') is True
          and companion.get('platform') == 'windows'
          and companion.get('cleanupErrors') == []
          and companion.get('workerSurvivesQuit') is True
          and companion.get('updaterOffline') == offline,
          'Companion report or cleanup differs from offline evidence')
+    need(all(type(row.get('pid')) is int and row['pid'] > 0
+             and type(row.get('exitCode')) is int for row in companion['executions']),
+         'An owned companion process has unresolved retirement')
     need(offline.get('passed') is True and offline.get('platform') == 'windows'
          and offline.get('error') is None, 'Native offline fixture failed')
     view = offline['observations']

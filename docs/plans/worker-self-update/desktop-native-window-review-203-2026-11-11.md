@@ -45,3 +45,31 @@ idle/cleanup/free space; ничего не удалять на Windows.
 A с новым harness, B `d01b6d6`, C `10d1980`, реальная публикация исходным
 journal owner после второго Active и сопоставление файла с root/finalization
 и archive. Публичная установка/U2–U4/save-exit ещё не завершены.
+
+
+## Полный native run завершён
+
+Task `b0c8915b-de2e-490c-885e-8e1c24cb61d6`, run
+`20261111-005205-9c4a4e64`, завершился succeeded0. Пять Cargo групп,
+initial/restart, cold background и offline React DOM прошли. Удаление
+старого результата при invalid schema и восстановление также подтверждены.
+Все пять owned процессов retired, cleanupErrors пуст. Сценарий исполнялся
+один раз; дальнейшие проверки читают сохранённые24 файла.
+
+Первый reader завершился на разнице `startedAt/finishedAt` после повторного
+PowerShell JSON decode/encode: `.1234500Z` превращается в `.12345Z`.
+Исправлен только канонический вид завершающих нулей долей секунды у двух
+полей process capture. Различие самого UTC instant, PID, exit, arguments
+и source по-прежнему отклоняется. Невалидный timestamp и неизвестный exit
+также ошибка. Пять Python tests с отрицательными подменами прошли.
+
+Независимое чтение проверило raw size/SHA24 файлов и actual PID/build,
+оба снимка Win32 windows, offline corruption/recovery, UI quit и cleanup.
+Report SHA256 `718c538f5cfea7f5c25926b7927bbea0599a65a2fe5fe2a6c776698c9f7f2ef4`.
+Offline process968, background10036, Update ID fixture
+`7834be95-db80-4962-a7cf-b970a6ea619f`. Это **presentation fixture**,
+не proof автоматической публикации или установки runtime.
+
+Оставить установленный worker, desktop не нужен, тестовые окна можно закрыть.
+После fresh idle/process/slot/disk inspection — Main33 schema26 из подготовленных
+ABC ZIP. Полный native UI не повторять из-за исправления только reader.

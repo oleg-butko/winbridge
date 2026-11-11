@@ -21,9 +21,11 @@ def fixture():
     capture = dict(
         name='companion-updater-offline', pid=17, exitCode=0, reportExists=True,
         executable=r'K:\test\winbridge-desktop.exe',
-        arguments=['--validate-updater-offline', r'K:\test\offline.json'])
+        arguments=['--validate-updater-offline', r'K:\test\offline.json'],
+        startedAt='2026-11-11T05:56:00.1234500Z',finishedAt='2026-11-11T05:56:01.1000000Z')
     background = dict(name='companion-background', pid=18, exitCode=-1,
-                      arguments=['--background'])
+                      arguments=['--background'],
+                      startedAt='2026-11-11T05:55:00.1234500Z',finishedAt='2026-11-11T05:55:01.1000000Z')
     windows = [dict(handle=100, windowClass='Tauri Window', visible=False, width=1000, height=800,clientWidth=980,clientHeight=780),
                dict(handle=101, windowClass='local.winbridge.desktop.0123456789abcdef-sic',
                     visible=True, width=14, height=14,clientWidth=0,clientHeight=0)]
@@ -62,6 +64,20 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(answer['processId'], 17)
         self.assertIs(answer['runtimeApplied'], False)
 
+    def test_powershell_fractional_zero_trimming_preserves_exact_process_instants(self):
+        result, rows = fixture()
+        data = files(result, rows)
+        for capture in result['companion']['executions']:
+            capture['startedAt'] = capture['startedAt'].replace('1234500Z', '12345Z')
+            capture['finishedAt'] = capture['finishedAt'].replace('1000000Z', '1Z')
+        proof.verify(result, data)
+        result['companion']['executions'][0]['finishedAt'] = '2026-11-11T05:56:01.1000001Z'
+        with self.assertRaises(ValueError):
+            proof.verify(result, data)
+        result['companion']['executions'][0]['finishedAt'] = 'arbitrary timestamp'
+        with self.assertRaises(ValueError):
+            proof.verify(result, data)
+
     def test_matching_reports_still_require_all_observations(self):
         original, rows = fixture()
         for key, value in [
@@ -77,7 +93,7 @@ class ProofTests(unittest.TestCase):
 
     def test_native_windows_cannot_hide_visible_ui_or_borrow_process(self):
         original, rows = fixture()
-        for fault in ('missing', 'pid', 'main', 'unknown', 'helper_size', 'typed', 'source', 'tray', 'focus', 'negative'):
+        for fault in ('missing', 'pid', 'main', 'unknown', 'helper_size', 'typed', 'source', 'tray', 'focus', 'negative', 'retirement'):
             with self.subTest(fault=fault):
                 result, changed_rows = copy.deepcopy(original), copy.deepcopy(rows)
                 samples = result['companion']['backgroundWindows']
@@ -94,6 +110,7 @@ class ProofTests(unittest.TestCase):
                 elif fault == 'tray': changed_rows[-1]['details']['mainVisible'] = True
                 elif fault == 'focus': changed_rows.append(dict(pid=18,event='window.focused',details=dict(focused=True)))
                 elif fault == 'negative': samples[0]['windows'][1]['clientWidth'] = -1
+                elif fault == 'retirement': result['companion']['executions'][0]['exitCode'] = None
                 with self.assertRaises(ValueError):
                     proof.verify(result, files(result, changed_rows))
 
