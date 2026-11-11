@@ -399,7 +399,7 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
             Some(Update::InProgress) => " · обновление выполнялось",
             Some(Update::AwaitingWorkerConfirmation) => " · ожидается итог обновления",
             Some(Update::ActivationUnknown) => " · итог обновления неизвестен",
-            Some(Update::WorkerConfirmed) => " · обновление подтверждено",
+            Some(Update::WorkerConfirmed) => " · запуск worker подтверждён",
             Some(Update::Deferred) => " · обновление отложено",
             Some(Update::FailedBeforeCutover | Update::ManualIntervention) => {
                 " · ошибка обновления"

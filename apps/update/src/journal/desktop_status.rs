@@ -110,21 +110,60 @@ impl UpdateJournal {
 
         let tx = connection.transaction().map_err(storage)?;
         check_scope(&tx, expected_scope)?;
-        let latest: Option<String> = tx
-            .query_row(
-                "SELECT update_id FROM transitions ORDER BY sequence DESC LIMIT 1",
-                [],
-                |row| row.get(0),
-            )
-            .optional()
-            .map_err(storage)?;
-        let status = latest.as_deref().map(|id| read_view(&tx, id)).transpose()?;
+        let status = latest_view(&tx)?;
         tx.commit().map_err(storage)?;
         if let Some(view) = &status {
             publish_file(directory, &pin, view)?;
         }
         Ok(status)
     }
+    /// Called after the original owner verifies its terminal outcome and before
+    /// it retires the writer. Uses this same connection, retaining no SQL reader.
+    #[cfg(any(windows, test))]
+    pub(crate) fn publish_retiring_desktop_status(
+        &mut self,
+        expected_scope: &str,
+        id: &str,
+        expected_state: DesktopUpdateState,
+    ) -> Result<DesktopUpdateStatus> {
+        check_scope(&self.connection, expected_scope)?;
+        let directory = &self.directory;
+        let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
+        check_files(directory)?;
+        let _publisher = desktop_update_status::lock_publisher(directory).map_err(storage)?;
+        let tx = self.connection.transaction().map_err(storage)?;
+        check_scope(&tx, expected_scope)?;
+        let status = latest_view(&tx)?.ok_or_else(|| storage("Retiring update status missing"))?;
+        if status.update_id != id
+            || status.state != expected_state
+            || !matches!(
+                expected_state,
+                DesktopUpdateState::WorkerConfirmed | DesktopUpdateState::FailedBeforeCutover
+            )
+        {
+            return Err(storage(
+                "Retiring update status differs from the verified outcome",
+            ));
+        }
+        tx.commit().map_err(storage)?;
+        publish_file(directory, &pin, &status)?;
+        Ok(status)
+    }
+}
+
+fn latest_view(connection: &Connection) -> Result<Option<DesktopUpdateStatus>> {
+    let latest: Option<String> = connection
+        .query_row(
+            "SELECT update_id FROM transitions ORDER BY sequence DESC LIMIT 1",
+            [],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    latest
+        .as_deref()
+        .map(|id| read_view(connection, id))
+        .transpose()
 }
 
 fn publish_file(
@@ -133,6 +172,15 @@ fn publish_file(
     status: &DesktopUpdateStatus,
 ) -> Result<()> {
     let path = directory.join(DesktopUpdateStatus::FILE_NAME);
+    require_safe_path(&path).map_err(storage)?;
+    if desktop_update_status::read(directory)
+        .ok()
+        .flatten()
+        .as_ref()
+        == Some(status)
+    {
+        return pin.revalidate().map_err(storage);
+    }
     let pending = directory.join(format!("desktop-status-{}.pending", Uuid::new_v4()));
     let bytes = serde_json::to_vec(status).map_err(storage)?;
     pin.revalidate().map_err(storage)?;
