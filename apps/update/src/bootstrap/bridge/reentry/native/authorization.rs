@@ -52,7 +52,7 @@ impl OriginalKeeperReentryCreation {
             original: self,
         });
         let prepared = (|| -> Result<()> {
-            attempt.original.require_current()?;
+            attempt.require_observation_scope()?;
             let b = &attempt.original.envelope.original;
             let endpoint = ipc::endpoint(
                 &attempt.original.pins.runtime().join("update-state"),

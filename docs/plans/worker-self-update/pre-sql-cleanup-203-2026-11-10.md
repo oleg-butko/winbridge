@@ -289,3 +289,25 @@ run creates no windows; do not stop it or reuse its slot on observation timeout.
 Stage review found no need to change schema26, frozen closing contracts, startup
 20s/activation240s or deploy a different installed worker. New contracts cannot
 be treated as native functionality until producer/worker/receiver gates pass.
+
+## Retained creator observation before V2 authorization
+
+После успешного захвата файлов и процессов прежний entry завершался при любой
+ошибке ответа keeper. Теперь `OriginalReentryAttestation` удерживает исходные
+дескрипторы, один запрос Attest и первое проверенное доказательство Created.
+После ошибки RPC entry повторяет то же чтение с паузой. После полученного
+доказательства повторная проверка использует сохранённые данные и текущие
+физические дескрипторы. Ready из ответа не принимается как исходное создание.
+
+Чтение о созданном процессе и привязка его каналов отмены могут выполняться
+после истечения startup deadline. Исходные wall/monotonic ограничения по-прежнему
+действуют для worker authorization и SQL. При истечении срока подготовка
+возвращает исходный объект с уже привязанными каналами и ошибкой startup.
+Обработчик может закрыть процесс через существующий pre-SQL протокол.
+
+Прошли 48 Linux reentry проверок и MSVC Clippy updater/worker. Коммит относится
+к source stage. Сквозной Windows `20261110-234845-05e91198` использует прежний
+helper f137467. Для новой ветки нужны отдельные проверки lost Attest, expiry и
+физических отказов. Ошибка до полного захвата исходных дескрипторов пока
+завершается отказом. Она остаётся отдельной границей для работы с частичным
+захватом. Scope выхода из SQL, journal и public install сохраняют прежние правила.

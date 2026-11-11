@@ -30,10 +30,33 @@ impl CreationPins {
         envelope_sha256: &str,
         token: &str,
     ) -> Result<Self> {
+        Self::capture_inner(runtime, e, payload, envelope_sha256, token, false)
+    }
+
+    // A created V2 child can retain the original read/process pins after
+    // expiry. require_current still rejects every expired startup operation.
+    pub(super) fn capture_reentry<T: serde::de::DeserializeOwned + PartialEq>(
+        runtime: &Path,
+        e: &UpdaterBridgeBootstrap,
+        payload: &T,
+        envelope_sha256: &str,
+        token: &str,
+    ) -> Result<Self> {
+        Self::capture_inner(runtime, e, payload, envelope_sha256, token, true)
+    }
+
+    fn capture_inner<T: serde::de::DeserializeOwned + PartialEq>(
+        runtime: &Path,
+        e: &UpdaterBridgeBootstrap,
+        payload: &T,
+        envelope_sha256: &str,
+        token: &str,
+        allow_expired: bool,
+    ) -> Result<Self> {
         let before = clock()?;
         need(
             before >= e.prepared_at_ms
-                && before < e.startup_deadline_at_ms
+                && (allow_expired || before < e.startup_deadline_at_ms)
                 && hash(envelope_sha256, 64)
                 && hash(token, 64)
                 && crate::sha256(token.as_bytes()) == e.token_sha256
@@ -41,7 +64,8 @@ impl CreationPins {
                 && e.updater_descriptor == crate::artifact_descriptor(ArtifactRole::Updater),
             "Actual fresh build/SDK/token/original startup input rejected",
         )?;
-        let deadline = Instant::now() + Duration::from_millis(e.startup_deadline_at_ms - before);
+        let deadline =
+            Instant::now() + Duration::from_millis(e.startup_deadline_at_ms.saturating_sub(before));
         let runtime = local(runtime)?;
         let helper = runtime
             .join("update-bridge")

@@ -2,9 +2,18 @@
 //! Unsupported post-admission paths retain their original resources; no V1
 //! constructor, automatic admission replay or success exit is substituted.
 use super::*;
-use crate::bootstrap::bridge::{attest_current_bridge_reentry_creation, OriginalReentryAdmission};
+use crate::bootstrap::bridge::{
+    begin_reentry_attestation, OriginalReentryAdmission, OriginalReentryAttestation,
+};
 
 impl Reporter<'_> {
+    fn reentry_attestation(&mut self, attempt: &OriginalReentryAttestation, reason: &str) {
+        self.emit(serde_json::json!({"schemaVersion":2,"kind":"winbridge_bridge_reentry_owner",
+            "phase":"attestation_unconfirmed","message":reason.chars().take(1000).collect::<String>(),
+            "state":attempt.diagnostics(),"ownerThreadName":std::thread::current().name(),
+            "originalResourcesRetained":true,"runtimeApplied":false,"publicInstallEnabled":false}));
+    }
+
     fn reentry_state(
         &mut self,
         phase: &str,
@@ -21,13 +30,34 @@ impl Reporter<'_> {
     }
 }
 pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str) -> Result<()> {
-    let original = attest_current_bridge_reentry_creation(
+    let mut reporter = Reporter {
+        token,
+        previous: None,
+        emitted: None,
+    };
+    let mut attestation = begin_reentry_attestation(
         &input.config.runtime_directory,
         input.envelope(),
         input.input_sha256(),
         token,
-    )
-    .await?;
+    )?;
+    let mut failures = 0;
+    let original = loop {
+        if let Err(reason) = input.require_unchanged() {
+            reporter.reentry_attestation(&attestation, &reason);
+            backoff(&mut failures).await;
+            continue;
+        }
+        match attestation.observe().await {
+            Ok(original) => break original,
+            Err(failure) => {
+                let reason = failure.reason.clone();
+                attestation = failure.into_original();
+                reporter.reentry_attestation(&attestation, &reason);
+                backoff(&mut failures).await;
+            }
+        }
+    };
     // Preparation can already own an abort receiver. Keep the SAME opaque
     // attempt on failure instead of dropping it or rebinding a replacement.
     let (authorization, preparation) = match original.begin_worker_authorization() {
@@ -41,11 +71,6 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
     // A late entry-pin failure must not drop the already attested original
     // creator. Keep it on the same actor; no endpoint rebind or SQL is allowed.
     let preparation = preparation.or_else(|| input.require_unchanged().err());
-    let mut reporter = Reporter {
-        token,
-        previous: None,
-        emitted: None,
-    };
     reporter.reentry_state("binding", &owner, preparation.as_deref());
     let startup = if let Some(reason) = preparation {
         Err(reason)
@@ -56,7 +81,7 @@ pub(super) async fn run(input: Input<UpdaterBridgeReentryBootstrap>, token: &str
         }
     };
     let mut message = startup.err();
-    let mut failures = 0u32;
+    failures = 0;
     loop {
         let phase = if owner.abort_pending() {
             if owner.original_admission_known() {

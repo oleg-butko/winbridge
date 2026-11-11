@@ -200,9 +200,9 @@ fn require_creation_data(
 mod native;
 #[cfg(windows)]
 pub use native::{
-    attest_current_bridge_reentry_creation, OriginalKeeperReentryCreation,
-    OriginalReentryAdmission, OriginalWorkerReentryAuthorizationAttempt,
-    ReentryAuthorizationFailure,
+    begin_reentry_attestation, OriginalKeeperReentryCreation, OriginalReentryAdmission,
+    OriginalReentryAttestation, OriginalWorkerReentryAuthorizationAttempt,
+    ReentryAttestationFailure, ReentryAuthorizationFailure,
 };
 #[cfg(test)]
 mod tests;
