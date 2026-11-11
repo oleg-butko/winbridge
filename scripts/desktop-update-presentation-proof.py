@@ -11,8 +11,8 @@ def need(condition, message):
 
 def verify(result, files):
     expected = [
-        'companion-policy-and-persistence', 'updater-publication-and-offline-read',
-        'worker-attention', 'companion-worker-build', 'companion-desktop-build',
+        'companion-worker-build', 'companion-policy-and-persistence',
+        'updater-publication-and-offline-read', 'worker-attention', 'companion-desktop-build',
     ]
     need([group['name'] for group in result['commands']] == expected
          and all(group['exitCode'] == 0 for group in result['commands']),

@@ -25,8 +25,8 @@ def fixture():
     companion = dict(
         passed=True, platform='windows', cleanupErrors=[], workerSurvivesQuit=True,
         updaterOffline=offline, executions=[capture])
-    groups = ['companion-policy-and-persistence', 'updater-publication-and-offline-read',
-              'worker-attention', 'companion-worker-build', 'companion-desktop-build']
+    groups = ['companion-worker-build', 'companion-policy-and-persistence',
+              'updater-publication-and-offline-read', 'worker-attention', 'companion-desktop-build']
     result = dict(
         sourceCommit='d' * 40, companion=companion,
         commands=[dict(name=name, exitCode=0) for name in groups])
@@ -82,7 +82,7 @@ class ProofTests(unittest.TestCase):
                 elif fault == 'cleanup':
                     result['companion']['cleanupErrors'] = ['still running']
                 elif fault == 'commands':
-                    result['commands'].pop(1)
+                    result['commands'].pop(2)
                 data = files(result, rows)
                 if fault == 'file':
                     data['companion-updater-offline.json'] = b'{}'

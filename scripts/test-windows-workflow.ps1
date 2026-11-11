@@ -251,8 +251,8 @@ try {
         $report.updatePreparationReuse = @{runId=$UpdatePreparationCacheRunId;reportSha256=$UpdatePreparationCacheSha256}
     }
     if ($BuildCacheRunId -or $BuildCacheReportSha256) {
-        if ((-not $TaskCasOnly -and -not $ReadinessOnly) -or $TaskCasRuntimeDiagnostic -or $BuildCacheRunId -notmatch '^\d{8}-\d{6}-[0-9a-f]{8}$' -or $BuildCacheReportSha256 -notmatch '^[0-9a-f]{64}$') {
-            throw 'Build-cache reuse requires full CAS/readiness and a pinned prior full-CAS receipt'
+        if ((-not $TaskCasOnly -and -not $ReadinessOnly -and -not $CompanionOnly) -or $TaskCasRuntimeDiagnostic -or $BuildCacheRunId -notmatch '^\d{8}-\d{6}-[0-9a-f]{8}$' -or $BuildCacheReportSha256 -notmatch '^[0-9a-f]{64}$') {
+            throw 'Build-cache reuse requires CAS/readiness/companion and a pinned prior receipt'
         }
         $priorRun = Join-Path (Split-Path (Split-Path $source -Parent) -Parent) $BuildCacheRunId
         $priorReport = Join-Path (Join-Path (Split-Path $ReportDirectory -Parent) $BuildCacheRunId) 'report.json'
@@ -478,10 +478,10 @@ try {
         if ($AttentionOnly -or $NetwatchProfile) { throw 'CompanionOnly cannot be combined with another scenario' }
         if (-not $manifest.includesBuiltUi) { throw 'Companion validation requires a source archive with --include-built-ui' }
         $groups = @(
+            @{ name = 'companion-worker-build'; arguments = @('build', '-p', 'winbridge-worker', '--features', 'bundled-sqlite', '--bins', '--locked', '--offline') },
             @{ name = 'companion-policy-and-persistence'; arguments = @('test', '-p', 'winbridge-core', '-p', 'winbridge-platform', '--locked', '--offline', '--', '--test-threads=1', '--nocapture') },
             @{ name = 'updater-publication-and-offline-read'; arguments = @('test', '-p', 'winbridge-update', '--features', 'bundled-sqlite', '--test', 'journal', '--locked', '--offline', '--', '--test-threads=1', '--nocapture') },
             @{ name = 'worker-attention'; arguments = @('test', '-p', 'winbridge-worker', '--features', 'bundled-sqlite', '--test', 'attention', '--locked', '--offline', '--', '--test-threads=1', '--nocapture') },
-            @{ name = 'companion-worker-build'; arguments = @('build', '-p', 'winbridge-worker', '--features', 'bundled-sqlite', '--bins', '--locked', '--offline') },
             @{ name = 'companion-desktop-build'; arguments = @('build', '--manifest-path', 'apps/desktop/src-tauri/Cargo.toml', '--features', 'custom-protocol', '--locked', '--offline') }
         )
     }
