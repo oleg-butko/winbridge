@@ -26,6 +26,7 @@ mod activation;
 mod activation_controller;
 mod activation_finalization;
 mod activation_lifetime;
+mod desktop_status;
 pub use activation_finalization::{
     ActivationFinalizationIntent, FinalizationConfirmationPermit, FinalizationDecisionAdmission,
     FinalizationDecisionPermit, FinalizationReleasePermit, RetainedFinalizationSnapshot,

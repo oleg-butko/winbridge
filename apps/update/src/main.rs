@@ -136,7 +136,7 @@ fn run() -> Result<bool, String> {
         return Ok(true);
     }
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
-        println!("WinBridge updater — preparation and update journal\n  check-worker-config IMAGE IMAGE_SHA CONFIG CONFIG_SHA (readonly candidate config compatibility)\n  rehearse-worker IMAGE SHA256 NEW_ABSOLUTE_DIRECTORY WORKER_SCHEMA UPDATER_SCHEMA (isolated diagnostic; creates fresh state, no install authority)\n  --build-info (readonly identity; no configuration required)\n  --bootstrap-support (readonly bootstrap contracts; no config/journal or launch authority)\n  --runtime-support (readonly contracts/build flavor; no configuration or install authority)\n  inspect-candidate-files ABSOLUTE_SOURCE MANIFEST_SHA256 ABSOLUTE_STAGING REPORT_SHA256 (readonly files; no journal/install authority)\n  verify-source ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256\n  verify-source-timing ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256 (readonly stage breakdown)\n  verify-archive ABSOLUTE_ZIP ARCHIVE_SHA256 MANIFEST_SHA256\n  [--config PATH] plan ABSOLUTE_INCOMING_DIRECTORY EXPECTED_MANIFEST_SHA256\n  [--config PATH] journal init\n  [--config PATH] journal status [UPDATE_ID]\n  [--config PATH] journal build-status UPDATE_ID_OR_ATTEMPT_ID\n  [--config PATH] journal supervisor-status UPDATE_ID_OR_LAUNCH_ID\n  [--config PATH] journal source-status UPDATE_ID [OFFSET] [LIMIT]\n  [--config PATH] journal source-inspect UPDATE_ID [OFFSET] [LIMIT]\nDefault config: winbridge-update.local.json beside this executable.\nSupervisor internal entry is gated by a durable launch and is not a user update command. Only journal init is a public metadata writer. Source apply, shutdown and experimental runtime replacement require trusted internal drivers. Public automatic installation remains disabled.");
+        println!("WinBridge updater — preparation and update journal\n  check-worker-config IMAGE IMAGE_SHA CONFIG CONFIG_SHA (readonly candidate config compatibility)\n  rehearse-worker IMAGE SHA256 NEW_ABSOLUTE_DIRECTORY WORKER_SCHEMA UPDATER_SCHEMA (isolated diagnostic; creates fresh state, no install authority)\n  --build-info (readonly identity; no configuration required)\n  --bootstrap-support (readonly bootstrap contracts; no config/journal or launch authority)\n  --runtime-support (readonly contracts/build flavor; no configuration or install authority)\n  inspect-candidate-files ABSOLUTE_SOURCE MANIFEST_SHA256 ABSOLUTE_STAGING REPORT_SHA256 (readonly files; no journal/install authority)\n  verify-source ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256\n  verify-source-timing ABSOLUTE_DIRECTORY EXPECTED_MANIFEST_SHA256 (readonly stage breakdown)\n  verify-archive ABSOLUTE_ZIP ARCHIVE_SHA256 MANIFEST_SHA256\n  [--config PATH] plan ABSOLUTE_INCOMING_DIRECTORY EXPECTED_MANIFEST_SHA256\n  [--config PATH] journal init\n  [--config PATH] journal status [UPDATE_ID]\n  [--config PATH] journal desktop-status UPDATE_ID (readonly result independent of worker)\n  [--config PATH] journal build-status UPDATE_ID_OR_ATTEMPT_ID\n  [--config PATH] journal supervisor-status UPDATE_ID_OR_LAUNCH_ID\n  [--config PATH] journal source-status UPDATE_ID [OFFSET] [LIMIT]\n  [--config PATH] journal source-inspect UPDATE_ID [OFFSET] [LIMIT]\nDefault config: winbridge-update.local.json beside this executable.\nSupervisor internal entry is gated by a durable launch and is not a user update command. Only journal init is a public metadata writer. Source apply, shutdown and experimental runtime replacement require trusted internal drivers. Public automatic installation remains disabled.");
         return Ok(true);
     }
     let config_path = if args.first().is_some_and(|a| a == "--config") {
@@ -170,6 +170,20 @@ fn run() -> Result<bool, String> {
                 "{}",
                 serde_json::to_string_pretty(&winbridge_update::build::inspect_build(&dir, id)?)
                     .map_err(|e| e.to_string())?
+            );
+            Ok(true)
+        }
+        [op, action, id] if op == "journal" && action == "desktop-status" => {
+            let config = winbridge_update::load_config(&config_path)?;
+            let status = winbridge_update::journal::UpdateJournal::inspect_desktop_status(
+                &config.runtime_directory.join("update-state"),
+                &winbridge_update::installation_scope(&config)?,
+                id,
+            )
+            .map_err(|error| error.to_string())?;
+            println!(
+                "{}",
+                serde_json::to_string(&status).map_err(|error| error.to_string())?
             );
             Ok(true)
         }
