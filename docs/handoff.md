@@ -79,6 +79,27 @@ MSVC Clippy. 81 защищённый файл SDK25 сохранился. Пре
    faults. Далее initial pre-attestation retention, SQL-attempted no-owner-write,
    committed V2 abort/Handoff, succession, providers и полный U2–U4 с уведомлениями.
 
+## Параллельный этап U3
+
+`feat/updater-desktop-background-203` в `/home/user1/winbridge-desktop-background-203`,
+коммит `72ad147`. `--background` создаёт скрытое окно без фокуса. Pending
+предупреждения до запуска видны в трее, новые следуют настройкам уведомлений.
+Повторный фоновый запуск сохраняет видимость существующего окна. На Debian
+прошли Cargo check, Clippy и отдельный тест аргументов.
+
+Windows проверка холодного запуска с новым pending warning и повторного
+запуска скрытого desktop подготовлена в companion gate. Код пока в отдельной
+ветке. После текущих pre-SQL прогонов использовать точный argv из
+`.winbridge/review-2026-11-09/desktop-background-command-203.json`, из checkout
+этой ветки. Source ZIP
+`WinBridge/sources/desktop-background-203/winbridge-20261111T001902Z-72ad147-cb9e719e.zip`.
+SHA256 ZIP `b96484c0307d06099c8cb588e54b8f0c4a3ce0187e8d68982054b0c085db2b64`,
+manifest `bd3a3ce55dcf5a3ee3eba92dd7c845ac8788c4dea1a01bcdc360940311b903e4`.
+Перед тестом сообщить о двух интерактивных тестовых фазах и фоне без окна.
+После него проверить отчёт и выход тестовых процессов. Дальше нужны
+desktop update notification, сохранение форм и подтверждённый выход,
+передача результата обновления до фонового запуска и подключение к U4.
+
 ## Внешнее состояние и правила продолжения
 
 - Controller .203 PID13783:192.168.44.203:1143, immutable binary
