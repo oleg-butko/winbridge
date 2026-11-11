@@ -41,7 +41,7 @@ def read_json(files, name):
     return value
 
 
-def verify(second, previous_binding, previous_image_sha256, baseline, target, reservation, files):
+def verify(second, previous_binding, previous_image_sha256, baseline, target, reservation, files, *, updater_schema=25):
     f.service.strict(second); f.controller.typed(second)
     boot = second['bootstrap']; supervisor = boot['report']['supervisor']
     requested = boot['reservation']['intent']['update']; uid = requested['updateId']
@@ -128,7 +128,7 @@ def verify(second, previous_binding, previous_image_sha256, baseline, target, re
     descriptor = report['descriptor']; process = report['process']
     need(support['phase'] == 'checked' and support['cleanupVerified'] is True and report['buildFlavor'] == 'validation'
          and f.integer(report['schemaVersion'], 1) and f.integer(report['queryContract'], 1)
-         and report['kind'] == 'winbridge_updater_runtime_support' and f.integer(report['updaterJournalSchema'], 25)
+         and report['kind'] == 'winbridge_updater_runtime_support' and f.integer(report['updaterJournalSchema'], updater_schema)
          and f.integer(descriptor['schemaVersion'], 1) and f.integer(descriptor['queryContract'], 1)
          and descriptor['kind'] == 'winbridge_artifact' and descriptor['role'] == 'updater'
          and descriptor['targetOs'] == 'windows' and descriptor['targetArch'] == 'x86_64'
@@ -143,7 +143,7 @@ def verify(second, previous_binding, previous_image_sha256, baseline, target, re
          and int(process['birth']) <= 2**64-1, 'Support did not query the exact C')
     blockers = [dict(kind='validation_executor'),dict(kind='validation_build')]+[dict(kind=kind,contract=contract)
         for contract in ('activation','controller_confirmation','desktop_update') for kind in ('missing_contract','driver_not_implemented')]
-    need(same(assessment, dict(schemaVersion=1,policy='same_schema_install_v1',expectedUpdaterJournalSchema=25,blockers=blockers))
+    need(same(assessment, dict(schemaVersion=1,policy='same_schema_install_v1',expectedUpdaterJournalSchema=updater_schema,blockers=blockers))
          and same([report[k] for k in ('finalStateBackupContract','runtimePreparationContract','runtimeReplacementContract','activationContract','controllerConfirmationContract','desktopUpdateContract')],
                   [15,16,17,None,None,None]), 'Production blockers were hidden/fabricated')
     need(same(second['admissionPolicy'], dict(mode='isolated_native_v13',drainContract=13,productionAdmissionPassed=False,

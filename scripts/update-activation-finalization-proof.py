@@ -17,6 +17,9 @@ spec.loader.exec_module(resident)
 _generation_spec = importlib.util.spec_from_file_location('native_generation', Path(__file__).with_name('update-native-generation-proof.py'))
 generations = importlib.util.module_from_spec(_generation_spec)
 _generation_spec.loader.exec_module(generations)
+_suite_spec = importlib.util.spec_from_file_location('native_model_suite', Path(__file__).with_name('native-model-suite-proof.py'))
+model_suite = importlib.util.module_from_spec(_suite_spec)
+_suite_spec.loader.exec_module(model_suite)
 Generation = generations.Generation
 service, controller = resident.service, resident.controller
 need, canonical, digest = service.need, service.canonical, service.digest
@@ -45,7 +48,7 @@ def verify_main_selection(command, log):
          and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;'), 'Main30 did not execute exactly once')
 
 
-def verify_boundaries(commands, files, *, finalization_model_count=24, finalization_model_ignored=0):
+def verify_boundaries(commands, files, *, finalization_model_count=24, finalization_model_ignored=0, finalization_suite=None):
     resident.verify_boundaries(commands, files, resident_model_count=14)
     definitions = [
         ('finalization-model-ledger', 'winbridge-update', 'finalization', finalization_model_count, False),
@@ -61,6 +64,9 @@ def verify_boundaries(commands, files, *, finalization_model_count=24, finalizat
         expected += (['--exact'] if exact else [])+['--test-threads=1','--nocapture']
         need(c['arguments'] == expected, 'Main30 boundary selection differs: '+name)
         log = files[c['log']].decode('utf-8-sig')
+        if name == 'finalization-model-ledger' and finalization_suite is not None:
+            model_suite.verify(log, selected, **finalization_suite)
+            continue
         ignored = finalization_model_ignored if name == 'finalization-model-ledger' else 0
         need(f'test result: ok. {count} passed; 0 failed; {ignored} ignored;' in log, 'Main30 boundary count differs: '+name)
         if ignored:

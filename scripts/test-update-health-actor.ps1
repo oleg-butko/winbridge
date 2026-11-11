@@ -32,6 +32,7 @@ param(
   [switch]$KeeperRetirementGate,
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
+  [ValidateSet('worker19-updater25','worker19-updater26')][string]$Main33Profile='worker19-updater25',
   [string]$SecondTargetArchivePath,
   [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
@@ -46,6 +47,8 @@ param(
   [string]$PreviousUpdaterSha256
 )
 $ErrorActionPreference='Stop'
+if(-not $TwoGenerationsGate -and $Main33Profile -cne 'worker19-updater25'){throw 'Schema26 profile requires explicit Main33 mode'}
+$main33UpdaterSchema=if($Main33Profile -ceq 'worker19-updater26'){26}else{25}
 if($TwoGenerationsGate){if($NextBootstrapGate){throw 'Select Main33 explicitly'};$NextBootstrapGate=$true}
 if(-not $TwoGenerationsGate -and ($SecondTargetArchivePath -or $SecondTargetArchiveSha256)){throw 'Third source requires explicit Main33 mode'}
 if($TwoGenerationsGate -and (-not $SecondTargetArchivePath -or -not $SecondTargetArchiveSha256)){throw 'Main33 requires both third ZIP path and SHA256'}
@@ -113,12 +116,12 @@ try {
   if($targetManifest.dirty -or -not $targetManifest.includesBuiltUi -or $targetManifest.sourceCommit -ceq $manifest.sourceCommit){throw 'Distinct clean target generation with built UI required'}
   $pin=@{archiveName=[IO.Path]::GetFileName($TargetArchivePath);archiveSha256=$TargetArchiveSha256;manifestSha256=[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant();sourceCommit=$targetManifest.sourceCommit}
   if($TwoGenerationsGate){
-    $secondPin=Get-Main33SecondSourcePin -ArchivePath $SecondTargetArchivePath -ArchiveSha256 $SecondTargetArchiveSha256 -ProducerCommit $manifest.sourceCommit -BaselinePin $pin
+    $secondPin=Get-Main33SecondSourcePin -ArchivePath $SecondTargetArchivePath -ArchiveSha256 $SecondTargetArchiveSha256 -ProducerCommit $manifest.sourceCommit -BaselinePin $pin -UpdaterSchema $main33UpdaterSchema
     $report.secondTarget=$secondPin;$report.productionAdmissionPassed=$false;$report.productionRefusalChecked=$false
   }
   if($ActivationControllerGate){
     # Distinct profiles Main26=19/21 and Main27=19/22, never inferred from proof.
-    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
+    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($TwoGenerationsGate){$main33UpdaterSchema}elseif($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
     $zip=[IO.Compression.ZipFile]::OpenRead($TargetArchivePath)
     try {
       foreach($check in $checks){
@@ -131,7 +134,7 @@ try {
         }
       }
     }finally{$zip.Dispose()}
-    $report.profile=if($NextBootstrapGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
+    $report.profile=if($TwoGenerationsGate){$Main33Profile}elseif($NextBootstrapGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
   }
   if($ActivationPreparationGate -and -not $ActivationServiceGate){
     Assert-SessionFile $MigrationReferenceFile
@@ -461,6 +464,9 @@ try {
           $retirementSha=(Get-FileHash -LiteralPath $retirement -Algorithm SHA256).Hash.ToLowerInvariant()
           $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha
           $report.runtimeArchive=$archive
+          if($TwoGenerationsGate -and $Main33Profile -ceq 'worker19-updater26'){
+            Copy-Main33PublicEvidence -Path (Join-Path $archive.directory 'update-state/desktop-status.json') -ReportDirectory $ReportDirectory -Name 'main33-desktop-status.json' -Limit 4096
+          }
         }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}
       }catch{if($commandFailure){throw ($commandFailure+'; retirement/archive failure: '+$_.Exception.Message)};throw}
     }

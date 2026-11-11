@@ -33,7 +33,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     lifetime = lifetime or ready_loss
     controller = controller or lifetime
     parser = argparse.ArgumentParser(description='Readonly native audit; no Windows commands or replay.')
-    parser.add_argument('--profile', choices=(('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller else 'worker17-updater20')))
+    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller else 'worker17-updater20')))
     parser.add_argument('--run-info', required=True, type=Path)
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
@@ -59,7 +59,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         observer_names += ('verify-update-two-generations-main-native.py','update-two-generations-proof.py',
             'update-two-generations-pipeline-proof.py','update-two-generations-history-proof.py','update-two-generations-queue-proof.py',
             'update-two-generations-sentinel-proof.py','update-native-trace-proof.py',
-            'validate-update-support-actor-native.py','validate-update-support-native.py')
+            'validate-update-support-actor-native.py','validate-update-support-native.py',
+            'update-two-generations-helper-proof.py','native-model-suite-proof.py','update-desktop-terminal-proof.py')
     observer_files = {name: hashlib.sha256((ROOT/'scripts'/name).read_bytes()).hexdigest() for name in observer_names}
     local = args.run_info.resolve().parent
     meta = json.loads(args.run_info.read_text())
@@ -116,7 +117,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     log = files[main_command['log']].decode('utf-8-sig')
     checks.verify_main_selection(main_command, log)
     if ready_loss:
-        checks.verify_boundaries(commands, files)
+        if two_generations:
+            checks.verify_boundaries(commands, files, profile=args.profile)
+        else:
+            checks.verify_boundaries(commands, files)
     proof = checks.pipeline.read_json(files,'candidate-health-actor-proof.json') if two_generations else json.loads(files['candidate-health-actor-proof.json'].decode('utf-8-sig'))
     if two_generations:
         checks.need(report['secondTarget'] == second_target and report['productionAdmissionPassed'] is False
@@ -126,10 +130,13 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         result = checks.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,
                               report['activationMarkerSha256'],profile=args.profile,
                               require_original_session=original_session_required(args.target_archive))
+        if args.profile == 'worker19-updater26':
+            publication = load('desktop_terminal', 'update-desktop-terminal-proof.py')
+            result['desktopPublication'] = publication.audit(proof, files)
     else:
         result = checks.audit(proof, source, target, report['activationReservation'], profile=args.profile)
     result.update(checks.audit_auxiliary(files, proof, source))
-    if args.profile in ('worker19-updater20','worker19-updater21','worker19-updater22','worker19-updater23','worker19-updater24','worker19-updater25'):
+    if args.profile in ('worker19-updater20','worker19-updater21','worker19-updater22','worker19-updater23','worker19-updater24','worker19-updater25','worker19-updater26'):
         epoch_commands = [c for c in commands if c['name'] == 'service-history-epoch-check']
         checks.need(len(epoch_commands) == 1, 'Missing policy epoch/history corruption regression')
         epoch_log = files[epoch_commands[0]['log']].decode('utf-8-sig')

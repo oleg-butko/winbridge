@@ -16,7 +16,7 @@ function Read-Main33ArchiveText {
 }
 
 function Get-Main33SecondSourcePin {
-  param([string]$ArchivePath,[string]$ArchiveSha256,[string]$ProducerCommit,$BaselinePin)
+  param([string]$ArchivePath,[string]$ArchiveSha256,[string]$ProducerCommit,$BaselinePin,[ValidateSet(25,26)][int]$UpdaterSchema=25)
   Assert-SessionDirectory (Split-Path $ArchivePath -Parent)
   Assert-SessionFile $ArchivePath
   if($ArchiveSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Item -LiteralPath $ArchivePath).Length -gt 512MB -or
@@ -29,10 +29,10 @@ function Get-Main33SecondSourcePin {
     $manifest=$raw|ConvertFrom-Json
     if($manifest.dirty -isnot [bool] -or $manifest.dirty -or $manifest.includesBuiltUi -isnot [bool] -or -not $manifest.includesBuiltUi -or
        $manifest.sourceCommit -cnotmatch '^[0-9a-f]{40}$' -or $manifest.sourceCommit -ceq $ProducerCommit -or $manifest.sourceCommit -ceq $BaselinePin.sourceCommit){throw 'Distinct clean Main33 third source with built UI required'}
-    foreach($check in @(@{path='apps/worker/src/store.rs';name='JOURNAL_SCHEMA_VERSION';version=19},@{path='apps/update/src/journal.rs';name='UPDATE_SCHEMA_VERSION';version=25})){
+    foreach($check in @(@{path='apps/worker/src/store.rs';name='JOURNAL_SCHEMA_VERSION';version=19},@{path='apps/update/src/journal.rs';name='UPDATE_SCHEMA_VERSION';version=$UpdaterSchema})){
       $text=Read-Main33ArchiveText $zip ('winbridge/'+$check.path)
       $sdkMatches=[regex]::Matches($text,('(?m)^pub const '+$check.name+': u32 = ([0-9]+);\r?$'))
-      if($sdkMatches.Count -ne 1 -or [int]$sdkMatches[0].Groups[1].Value -ne $check.version){throw 'Main33 third ZIP must use exact worker19/updater25 before build'}
+      if($sdkMatches.Count -ne 1 -or [int]$sdkMatches[0].Groups[1].Value -ne $check.version){throw "Main33 third ZIP must use worker19/updater$UpdaterSchema before build"}
     }
   }finally{$zip.Dispose()}
   # Hash the original UTF-8 manifest bytes, including a possible BOM. Text

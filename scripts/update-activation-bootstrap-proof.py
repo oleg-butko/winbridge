@@ -61,13 +61,13 @@ def verify_guard_tests(commands,files):
         runs=re.findall(r'^running (\d+) tests?\s*$',log,re.M)
         need(len(summaries)==len(runs)==1 and len(re.findall(r'^test result:',log,re.M))==1 and int(summaries[0])==int(runs[0])==len(names)==len(set(names)) and all(n.startswith(selected) for n in names) and all(selected+n in names for n in required),'Incomplete, duplicated, failed or ignored Main32 guard tests')
 
-def verify_boundaries(commands,files,*,finalization_model_count=41):
+def verify_boundaries(commands,files,*,finalization_model_count=41,finalization_suite=None):
     # Main32 source25 adds bootstrap ledger tests and the deliberately ignored
     # owned child helper. Frozen Main30/31 keep their previous defaults.
-    k.verify_boundaries(commands,files,finalization_model_count=finalization_model_count,finalization_model_ignored=1)
+    k.verify_boundaries(commands,files,finalization_model_count=finalization_model_count,finalization_model_ignored=1,finalization_suite=finalization_suite)
     verify_guard_tests(commands,files)
 
-def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
+def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key,updater_schema=25):
     service.strict(b);controller.typed(b)
     r=b['report'];binding=case['activationKeeper']['first']['binding']
     need(all(b[x] is True for x in ('outsideOriginalJob','outsideTaskDomain','insideFixtureGuardian','bootstrapCreationProved',keeper_alive_key)),'Bootstrap creation scope differs')
@@ -101,7 +101,7 @@ def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key):
     need(spawned['phase']=='spawned' and spawned['revision']==1 and spawned['process']==process and spawned['spec']==sup['spec'] and ready['phase']=='ready' and ready['revision']==2 and ready['spec']==sup['spec'] and ready['process']==process and ready['updatedAtMs']<start['expiresAtMs'],'Spawned/Ready did not preserve original physical process/startup budget')
     need(values['admit']=={'knownOriginalCommit':True} and values['release_owner']=={'writerClosed':True,'ownerReleased':True} and values['handoff']==sup and ready['ownerEpoch']==sup['ownerEpoch']==intent['parentEpoch']+1 and ready['ownerId']==sup['ownerId']!=intent['parentOwnerId'],'Known commit/writer close/owner handoff differs')
     before=b[before_key]
-    need(before[0]['schemaVersion']==25 and before[0]['ownerEpoch']==sup['ownerEpoch'] and before[1]==intent['update'],'Bootstrap changed the Requested root before effects')
+    need(before[0]['schemaVersion']==updater_schema and before[0]['ownerEpoch']==sup['ownerEpoch'] and before[1]==intent['update'],'Bootstrap changed the Requested root before effects')
     return sup,intent
 
 def verify_bootstrap(case,target):
