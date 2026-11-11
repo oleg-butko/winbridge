@@ -117,7 +117,7 @@ SQL26/owner7, прежние roots/tasks/output и один V1 failed root. Че
 ## U3: desktop и автоматическая публикация результата
 
 Ветка `feat/updater-desktop-background-203`, каталог
-`/home/user1/winbridge-desktop-background-203`, source `11fb2cd`.
+`/home/user1/winbridge-desktop-background-203`, source `ccf1141`, native package `11fb2cd`.
 Эксперимент пока не слит в main. Коммиты72ad147/6d642d6/a1041d2 добавляют
 `--background`, readonly journal query и фиксированный bounded
 `runtime/update-state/desktop-status.json`. Desktop читает исторический
@@ -143,15 +143,18 @@ PID и проверяет скрытое Tauri, пустые helper област
 focus/popup. Independent Python proof4 tests с подменами и cache12 passed.
 Exact PowerShell helper выполнен на Windows без новой сборки.
 
-**Текущий UI task `b0c8915b-de2e-490c-885e-8e1c24cb61d6`, run
-`20261111-005205-9c4a4e64`, runner79293.** Наблюдать тот же task до terminal,
-ready/raw-file audit и retirement. Main exact argv
-`.winbridge/review-2026-11-09/desktop-window-retry-command-203.json`, log
-`desktop-window-retry-native-203.log`. Локальные task-report и отчёты в U3
-`.winbridge/workflow-validation/20261111-005205-9c4a4e64`. Shared namespace
-`WinBridge/workflow-validation/20261111-005205-9c4a4e64`.
-Нужен installed worker; рабочий desktop не нужен. Три последовательных
-тестовых окна и фаза background. До завершения окна не трогать.
+**UI gate завершён успешно**, task `b0c8915b-de2e-490c-885e-8e1c24cb61d6`,
+run `20261111-005205-9c4a4e64`, exit0. Пять Cargo групп и initial/restart,
+cold background, offline React DOM/error/recovery/quit прошли. Все пять owned
+процессов завершены. Reader `ccf1141` исправил только сравнение завершающих
+нулей в дробях UTC process timestamps после PowerShell JSON roundtrip.
+Независимо24 файла сверены дважды, совпали PID/build/window samples/cache
+receipt; installed worker тот же healthy/idle. Нового Windows запуска для
+этого reader fix не было. Report SHA
+`718c538f5cfea7f5c25926b7927bbea0599a65a2fe5fe2a6c776698c9f7f2ef4`.
+Main audit `.winbridge/review-2026-11-09/desktop-window-retry-independent-audit-203.json`.
+UI task не повторять. Тестовые окна можно закрыть, рабочий worker оставить.
+Это presentation fixture, не завершённый updater и не actual auto publication.
 
 Clean ZIP `WinBridge/sources/desktop-background-203/winbridge-20261111T055118Z-11fb2cd-871f3abc.zip`:
 SHA `cb8fa16dca05f28bc3a3c60148c1e1494699b5216f3b0bfe926c227f3f6f5849`,
@@ -169,7 +172,10 @@ manifest `ed0affe3d5191f3a23d49c7605edd127e69eb455f8aa66fdecf439a2b210a3bb`.
 Проверены39 Python tests, полный synthetic25/26 graph и MSVC Clippy.
 Native execution source stage этим не подтверждён.
 
-После UI terminal/retirement/free-space проверить real A→B→C:
+UI terminal/retirement подтверждены. Fresh preflight `ccdeb3b9` проверил
+8741113856 bytes Windows free, только installed15084, свободный stable слот,
+три pinned source ZIP и retained worker17. Debian43GiB free.
+Запущен real A→B→C:
 A текущий11fb2cd harness, B d01b6d6 baseline, C10d1980 automatic publication.
 Git chronology не задаёт порядок исполнения. Все ZIP должны реально различаться,
 иметь worker19/updater26 и clean manifest с UI. B/C уже экспортированы:
@@ -189,9 +195,26 @@ release20261026-182213-6cd81f3e, SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19f
 Reader проверит copied `main33-desktop-status.json` против final second-generation
 root/finalization и SHA/size archive snapshot, включая7 semantic mutations.
 
+**Текущий Main33 task `96b97604-f3d6-4a97-8bd4-8d491681341b`, run
+`20261111-055951-6705aab3`.** Runner79668, aux controller79672:1144.
+Точный argv main `.winbridge/review-2026-11-09/desktop-publication-main33-command-203.json`,
+log `desktop-publication-main33-native-203.log`. U3 run-info
+`.winbridge/update-preparation/main33-204-20261111-055951-6705aab3/run-info.json`.
+Наблюдать тот же task и custody до terminal/readers/archive/retirement.
+Не повторять Start по таймауту наблюдения. Public install off, installed
+runtime не меняется. Desktop не нужен, тестовых окон нет. Остальные сборки
+Windows сейчас не запускать. При ошибке reader сначала читать сохранённый
+run, а не повторять side effects. После этого native stage сделать review,
+зафиксировать результат/границы и следующий этап в коммите.
+
 Следом остаются запуск нового desktop в фоне, предупреждение открытого desktop,
 подтверждённое сохранение/выход перед заменой EXE, ошибки и восстановление.
 Публичное обновление U2–U4 пока выключено и не завершено.
+
+Main commit `088869e` исправляет старый no-RPC тест retained-worker guard:
+после добавления explicit full mode тест останавливался раньше нужной проверки.
+Он теперь передаёт `--mode full`, все6 проверок прошли. Это только тест,
+current native ZIP им не подменяется. Перед merge U3 учесть main fix.
 
 ## Внешнее состояние и правила продолжения
 
@@ -203,10 +226,10 @@ root/finalization и SHA/size archive snapshot, включая7 semantic mutatio
   последний info healthy/idle0/errors null. Работать с actual info, не памятью о PID.
 - Opening aux1144/runner завершены. Слот runtime-test-204 освобождён,
   fresh preflight388f05f1 подтвердил base markers и только installed PID15084.
-  Сейчас UI task выше использует отдельный IPC-only runtime; рабочий worker оставить.
+  Сейчас Main33 task выше использует stable slot и свой instance/state; worker оставить.
   Перед новым запуском подтвердить освобождение;
   config/state/instance/report всегда новые.
-- Fresh preflight перед opening подтвердил 9227960320 bytes Windows free, Debian 43 GiB. Перед новой тяжёлой сборкой
+- Fresh preflight перед opening подтвердил 8741113856 bytes Windows free, Debian 43 GiB. Перед новой тяжёлой сборкой
   измерить оба диска снова; меньше6GiB — остановить новые builds. Не удалять
   Windows validation dirs; CARGO_INCREMENTAL=0/один Cargo/shared target на Debian.
 - Actual goal/worker неожиданно нездоров — остановить зависящие Windows действия.

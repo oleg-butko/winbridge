@@ -7,13 +7,16 @@ SQL26/owner7,193 files twice/13+25 mutations,4 Jobs retired. Owner5/owner7 pre-S
 [Пины и результаты](plans/worker-self-update/pre-sql-native-preparation-203-2026-11-10.md).
 
 В U3 ветке11fb2cd исправлен native verifier скрытого окна: MainWindowHandle
-указывал на framework helper, Tauri был скрыт. Exact Win32 probe прошёл в Windows.
-Новый полный UI task b0c8915b/run20261111-005205-9c4a4e64 выполняется;
-наблюдать SAME task, не повторять по таймауту observer. Рабочий worker оставить.
-После UI подтверждения — explicit Main33 worker19/updater26 A→B→C,
-real original-owner publication и independent archive/root/finalization audit.
-Пакеты и точное продолжение в handoff. Source-stage models/MSVC прошли,
-автоматическая публикация и U2–U4/public install ещё не подтверждены.
+указывал на framework helper, Tauri был скрыт. Полный UI task b0c8915b,
+run20261111-005205-9c4a4e64, succeeded0. Проверены background, offline DOM,
+invalid-file clearing/recovery, quit/cleanup;24 файла дважды. Readerccf1141
+исправил DateTime trailing zeros, Windows повтор не потребовался.
+
+Теперь ACTIVE explicit Main33 worker19/updater26: task96b97604,
+run20261111-055951-6705aab3, runner79668/aux79672:1144. A11fb2cd/Bd01b6d6/
+C10d1980: real original-owner publication и independent archive/root/finalization
+audit. Наблюдать SAME task; desktop не нужен, окон нет, worker оставить.
+Пины/порядок продолжения в handoff. Public install/U2–U4 пока не завершены.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
 Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree
