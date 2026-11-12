@@ -48,7 +48,10 @@ process image NAME observations; MSVC Clippy/2 Linux adapters/21 Python passed.
 2 pipe +1 process-name native tests passed; all old full/query groups passed.
 New original updater admission84823af:6 Linux/Windows-target all-target Clippy/
 22 Python checks passed; Windows updater-dev9c47995a/run20261112-210809-4b494230
-выполняется. Actual desktop/broker/ledger ещё нет. PrepareExitContract=null:
+succeeded0,21 files twice/6 origin tests. Current code23a597e добавляет primary
+session endpoint и exact original updater/desktop binding; Linux/MSVC worker
+checks/TS/UI/23 Python passed, full dffe8fe1/run20261112-212611-d4e9c729 pending.
+Actual broker/ledger/save/exit ещё нет. PrepareExitContract=null:
 worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
 integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;

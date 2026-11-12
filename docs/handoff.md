@@ -151,17 +151,36 @@ config pins/exact active root+revision, max30s wall+monotonic deadline; перв
 ошибка необратимо отзывает объект, concurrent checks serialized. Это ещё НЕ
 broker endpoint/desktop grant/UUID dedup registry/intent/receipt.6 Linux tests,
 MSVC all-target worker Clippy-Dwarnings,22 Python profile/reader checks passed.
-Новый **updater-dev Windows** task9c47995a-47e0-440f-b3d8-6f510e30dc7c,
-run20261112-210809-4b494230, observer89717, source84823af,
-`WinBridge/sources/desktop-origin-205-2026-11-12/winbridge-20261112T210756Z-84823af-add1abbb.zip`,
-SHA1edb7cf682318248781939c121780bec6e4fea9366265fb5e89fb57e6873faac,
-manifestc1186f341b43b0d8d15c9ad92396cd78f9a02009c2194373d4fc1f7e3171bf92.
-Original `.winbridge/updater-dev/20261112-210809-4b494230/accepted-run-info.json`
-в control checkout. Наблюдать SAME task, не запускать другой Windows Cargo до
-terminal. Daily selects new worker-desktop-origin6 cases, но они не доказывают
-positive actual installed-session admission/desktop exit. Debian6,787,436,544
-перед submit; Windows runner сохраняет fresh prebuild6GiB measurement. Старый204
-не трогать. UI/windows/network не нужны; ordinary worker/controller оставить.
+Original admission84823af daily Windows task9c47995a/run20261112-210809-
+4b494230 **succeeded0**.21 files twice/frozen profile, reportSHA
+577d82440276ef032477bef294991b57350e690420d7ef23aaea8614da07dd28;
+589 updater/34 control/6 origin/8 abort/3 opening/4 startup/6 bootstrap/3 fixture/
+2 query CLI passed,35+7 ignored. Windows26,048,466,944→25,666,473,984 bytes.
+No GUI/network/install, ordinary worker/controller оставлены работать.
+
+Новый code23a597e в той же experimental ветке: dedicated readonly primary Tauri
+session endpoint по actual runtime identity, compiled descriptor/current process
+и random challenge. Stateless query не открывает endpoint. Original updater
+admission связывается с actual OS pipe server/PinnedProcess и known desktop file
+pins. Missing endpoint не считается exit. Broker/dedup/exit ledger ещё нет.
+Linux protocol1/wire2/binding1, MSVC all-target worker/updater/transport Clippy,
+23 Python tests, Rust→TS/typecheck/build UI/scaffold433 passed. Desktop MSVC
+cross-check здесь остановился до Rust на отсутствующем llvm-rc; resources не
+обходились. Native full должен проверить Tauri модуль настоящим Windows compiler.
+
+**Текущий full Windows** taskdffe8fe1-d0af-422a-bb84-60d500e2c6f4,
+run20261112-212611-d4e9c729, observer91352, source23a597e,
+`WinBridge/sources/desktop-live-session-205-2026-11-12/winbridge-20261112T212553Z-23a597e-7f24234d.zip`,
+SHA052385afd2009e16e5c13f9c848e4447268a5269fbd5704d1e2a6f0d11530057,
+manifestdc3782de8cdef0ebf47cca9d6c45a13201258a8b5d89d01c4379c5d568dbe897.
+Original `.winbridge/updater-dev/20261112-212611-d4e9c729/accepted-run-info.json`
+в control checkout. Наблюдать SAME task, другой Windows Cargo не запускать до
+terminal. Expected51 files, new session contract1/wire1/Tauri server2 и updater590,
+origin6/все baseline groups. Unit server не доказывает actual GUI/installed-origin
+save/exit. Debian7,488,409,600 перед submit; fresh Windows6GiB guard в отчёте.
+После удалить только временную symlink deps (уже удалена), никаких Windows dirs.
+Desktop/windows/network не нужны, ordinary worker/controller оставить, old204
+не трогать. Main runtime code не менялся; всё experimental вне main.
 
 План actual control только в этой ветке:
 `docs/plans/worker-self-update/desktop-control-205-2026-11-12.md`.
