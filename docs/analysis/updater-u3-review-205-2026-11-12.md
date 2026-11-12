@@ -76,3 +76,24 @@ update/update-state/config/activation marker. Он не очищен/не пер
 уведомление открытого desktop и подтверждённое сохранение/выход до замены EXE.
 Genuine SDK25/pre-SQL experiments остаются отдельными; их foundation не переносится
 в main26. Общая цель updater/U2–U4 не завершена.
+
+
+## Зафиксированный кандидат и Windows context
+
+Code7ffa1bfbdeaf8198ed981ad613ae62798f8cc9cd, clean archive с built UI:
+`WinBridge/sources/updater-u3-review-205-2026-11-12/winbridge-20261112T103621Z-7ffa1bf-a0f06d34.zip`,
+SHA256f33d3c59d5921e98f781effbe6e8850ca83f74ecfade2b1d7541fccdd19b2da9.
+Full Windows task9e48b15c-88e3-4e9b-bc8d-bb25a93a84c8,
+run20261112-103653-0b382405; original context
+`.winbridge/updater-dev/20261112-103653-0b382405/accepted-run-info.json`.
+Observer24246. Наблюдать SAME task; не пересоздавать после timeout observer.
+Этот прогон не открывает UI/network listeners и не использует runtime-test-204.
+Новый updater-publication-journal должен исполнить все20 integration cases,
+включая stale projection, foreign/future schema и unsafe destination guards.
+Полный успех проверяется по pinned bytes отчёта и точным selectors, не по build.
+
+Frozen A11fb2cd/Bd01b6d6 и retained worker17 reference доступны в shared;
+SHA worker17 подтверждён536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb20941ca9b3f6686a712.
+C для следующего независимого Main33 — этот кандидат7ffa1bf. Новый сетевой слот
+нужно отдельно проверить перед запуском; старый204 partial state сохраняется.
+Native UI/cache reuse и Main33 не запускать параллельно с активным Windows Cargo.
