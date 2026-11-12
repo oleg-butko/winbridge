@@ -5,7 +5,7 @@
 .205 desktop control prototype: session23a597e native full dffe8fe1 закрыт,
 51 files twice/actual Tauri server2. Source broker reservation/callback и fix
 source-vs-runtime baseline добавлены;10 Linux tests/Clippy/profile checks passed,
-new native broker tests pending. [План](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+native full17c4e79/56e04042 passed,57 files twice,control36/origin7/book3. [План](plans/worker-self-update/desktop-control-205-2026-11-12.md).
 Parent forwarding/ledger/UI save/physical exit/cutover/launcher всё ещё открыты;
 support prepareExitContract=null, public install выключен.
 Opening regression f137467 также завершён: d225d884/run20261111-043951-446115f4,

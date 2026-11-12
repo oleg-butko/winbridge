@@ -22,11 +22,15 @@ configured normal worker/actual broker peer проверяются. Counter вк
 и live scopes до освобождения Worker/file handles. Parent forwarding/GUI exit и
 новый durable intent/receipt ещё не подключены; prepareExitContract=null.
 10 Linux origin/book tests, Linux+MSVC all-target worker Clippy, protocol/wire
-checks и24 Python checks passed. Native daily b6bcdf47 failed1: обе новые cases
-дошли до cleanup и вызвали Fixture::stop с supervisor=None. Локальный cleanup
-исправлен без удаления assertions; нужен новый full. Failed11 files twice,
-report1b2696d2. Отдельный data-model WIP4385608 в feat/updater-desktop-exit-205
-ещё unvalidated/schema26; migration27 и wiring не реализованы. [Точные pins/план](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+checks и24 Python checks passed. Native daily b6bcdf47 failed1 только в cleanup
+двух fixtures без supervisor; исправление17c4e79 проверено новым full.
+Task56e04042/run20261112-222600-2aeefe86 succeeded0,57 files twice/frozen profile
+passed: updater590,control36/7ignored,origin7,broker-book3,contract/wire по1,
+actual Tauri session2. ReportSHA790c78150c3fa006d561366a450685e5a575690cd658c182b6de43fc9e3b2f31.
+Windows23,522,115,584→23,248,748,544 bytes; no GUI/network/install.
+Отдельная ветка feat/updater-desktop-exit-205 содержит UNVALIDATED schema27
+SQL/model WIP; native результат17c4e79 её не подтверждает. Parent forwarding,
+GUI save/exit/physical guard/launcher остаются впереди. [План и точные pins](plans/worker-self-update/desktop-control-205-2026-11-12.md).
 
 Main обновлён через `git pull --ff-only` до a304b7b. Старый WIP5141622 сохранён
 в `feat/keeper-discovery-205`; дальнейшие fencing/closing уже вошли в main.

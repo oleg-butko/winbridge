@@ -427,3 +427,31 @@ daily не считается достаточным. Old task НЕ replay. No W
 /home/user1/winbridge-desktop-exit-205: durable two-stage model, schema по-прежнему26,
 не запускается. Schema27/migration/ledger/parent/UI/physical gates ещё впереди;
 никакой готовности из этого WIP не следует. Cleanup fix нужно перенести туда.
+
+
+## 17c4e79 full Windows: broker cleanup и baseline regression passed
+
+2026-11-12: task56e04042-3545-4cfb-91e5-51ece580a48d,
+run20261112-222600-2aeefe86 succeeded0; original observer завершён.
+Clean source17c4e797bf302945f2566df1b38920e0933c63e1,
+archive WinBridge/sources/desktop-broker-cleanup-205-2026-11-12/
+winbridge-20261112T222510Z-17c4e79-2be09327.zip,
+SHA38a62319084e80b5f4f3a715bf8d300d637c7496e699a1b3353d0032f2162697,
+manifest50fe5e156187e5d58440554e813a15aca9cd31484493c55f7c0589931e18c349.
+Independent57 data files twice, exact frozen full profile/provenance/query/effects
+passed. ReportSHA790c78150c3fa006d561366a450685e5a575690cd658c182b6de43fc9e3b2f31.
+Updater590/35ignored; worker-control36/7ignored (обе fixed native cases), origin7
+(включая source/runtime hash regression), broker-book3, оба protocol/wire по1,
+actual Tauri live-session2 и прежние groups passed. Audit здесь:
+.winbridge/desktop-control-205-20261112/broker-fixed-native-audit.json.
+QueryPID18272/birth134389969706021270 соответствует original probe, imageSHA
+73b8c4985770b2c29e87e91d7c10525476d93125f8592640c6f8b3ad74f6c38b.
+PrepareExitContract=null;7 query files/traps unchanged. Windows available
+23,522,115,584→23,248,748,544 bytes; Debian before7,431,528,448. No GUI/network/
+install; ordinary worker48/gen24c… connected to.205, active0/errors=null.
+Обычные worker/controller оставить работать; тестовых окон нет.
+
+Этот component gate не доказывает positive actual installed origin→broker→GUI
+save/exit. Отдельная feat/updater-desktop-exit-205 из4385608+a4a4cff содержит
+UNVALIDATED schema27 SQL/model WIP. Cleanup17c4e79 cherry-picked какa4a4cff.
+Не смешивать её schema/готовность с frozen schema26 native proof выше.
