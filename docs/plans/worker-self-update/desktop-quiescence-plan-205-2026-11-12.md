@@ -340,3 +340,38 @@ terminal UI f4bc4874/run20261112-060016-fad41693 и cache chain. Переисп�
 только Cargo cache, не runtime/state/instance/proofs. Fresh preflight и объявление
 TEST окон обязательны; обычные worker/controller оставить, old204 не трогать.
 Новый full/desktop source ещё не подтверждён native UI; public install off.
+
+
+## Frozen89 full отказал; same-image observation исправляется отдельно
+
+Task02889d73/run20261112-170211-74739bff terminal failed1, observer3817 closed1.
+586 updater/20 journal/5 lease passed, image group2 passed/1 failed до получения
+guard: baseline PID6132 original Job завершён, затем acquire дал Windows code32.
+13 files twice/reportSHA63ac921b183a977361af0c21317e2a13f47769e18546fe9d98be129edd5cddfe.
+Desktop state/startup группы и desktop build этого source НЕ выполнялись;
+прежний pending UI intent не отправлять. Failure audit и отдельная отменяющая
+intent запись в `.winbridge/desktop-exit-freeze-205-20261112/` сохранены.
+
+Readonly inspection4b5df213-d2b6-4e67-9f08-0507a765a694 succeeded0:
+retained `K:\Temp\SYS_TMP\winbridge-retained-image-exclusion-0CrKCJ` содержит
+baseline-retired с original process exited/Job empty/never resumed, исходный PID/
+birth/Job/hash и пустые stdout/stderr. Сейчас только обычный worker3600; на том
+же probe.exe READ/ShareDELETE guard доступен, held SHA совпал с baseline
+b6eec8ddd41afaf25ca0c571730e434ada480157a8463805c4fea7145311ff0c.
+Это доказывает исчезновение sharing conflict, не устанавливает причину (например,
+section teardown или сторонний reader). Windows available30,711,169,024 bytes.
+Оригинальный baseline не перезапускался, runtime/файлы не удалялись.
+
+Тестовый Fixture::gate теперь до10s наблюдает ТУ ЖЕ identity/size/SHA при code32,
+записывает каждый исход в retained gate-acquisition.jsonl. Любая другая ошибка
+или deadline — отказ; успешный acquire остаётся обязательным. Production API,
+startup deadline, process retirement и held loader assertions не меняются.
+Четвёртый image test намеренно держит read handle в своём thread, освобождает
+его только после actual sharing failure и проверяет получение exact guard.
+Ни новый процесс, ни новая authority из ожидания не возникают. MSVC all-target
+platform Clippy-D warnings passed. Нужен новый clean full/native UI source.
+
+Readonly support query WIP сохранён отдельно в feat/updater-desktop-support-205,
+a59684a,3 Debian lib tests passed; actual Desktop CLI/Windows не проверены.
+Он НЕ включён в следующий исправленный desktop gate. Это не control authority;
+prepare_exit_contract=None. Вернуться после закрытия исходного physical/UI шага.

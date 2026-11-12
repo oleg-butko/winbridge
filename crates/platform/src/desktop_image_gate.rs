@@ -173,8 +173,53 @@ mod tests {
             }
         }
         fn gate(&self) -> DesktopImageExclusion {
-            DesktopImageExclusion::acquire(&self.image, &self.identity, self.bytes, &self.sha256)
-                .unwrap()
+            self.gate_after_sharing(|| {})
+        }
+        fn gate_after_sharing(&self, mut sharing_observed: impl FnMut()) -> DesktopImageExclusion {
+            use std::io::Write as _;
+            let mut trace = File::create_new(self.root.join("gate-acquisition.jsonl")).unwrap();
+            let started = Instant::now();
+            // Original process exit/empty Job does not promise that all other
+            // readers or image-section teardown have already released the file.
+            // Wait only for this SAME identity/hash, never relaunch the baseline.
+            // This is test observation, not an updater deadline or permission.
+            let until = started + Duration::from_secs(10);
+            loop {
+                let result = DesktopImageExclusion::acquire(
+                    &self.image,
+                    &self.identity,
+                    self.bytes,
+                    &self.sha256,
+                );
+                let code = result.as_ref().err().and_then(io::Error::raw_os_error);
+                writeln!(
+                    trace,
+                    "{}",
+                    serde_json::json!({
+                        "elapsedMs":started.elapsed().as_millis(),"acquired":result.is_ok(),
+                        "nativeError":code,"image":self.image,"fileIdentity":self.identity,
+                        "imageSha256":self.sha256,"processReplay":false
+                    })
+                )
+                .unwrap();
+                match result {
+                    Ok(gate) => {
+                        trace.sync_all().unwrap();
+                        return gate;
+                    }
+                    Err(_) if code == Some(32) && Instant::now() < until => {
+                        sharing_observed();
+                        thread::sleep(Duration::from_millis(20));
+                    }
+                    Err(error) => {
+                        trace.sync_all().unwrap();
+                        panic!(
+                            "Same-image guard unavailable, no process replay; retain {}: {error}",
+                            self.root.display()
+                        );
+                    }
+                }
+            }
         }
         fn load_suspended_and_retire(&self, image: &Path, phase: &str) -> (bool, Option<i32>) {
             let job = format!(
@@ -285,6 +330,40 @@ mod tests {
             format!("{:x}", Sha256::digest(std::fs::read(moved).unwrap())),
             f.sha256
         );
+    }
+
+    #[test]
+    fn busy_read_handle_must_release_before_same_image_guard_can_be_acquired() {
+        let f = Fixture::new();
+        let reader = File::open(&f.image).unwrap();
+        let (release, receive) = std::sync::mpsc::channel();
+        let holder = thread::spawn(move || {
+            let released = receive.recv_timeout(Duration::from_secs(10));
+            drop(reader);
+            assert!(
+                released.is_ok(),
+                "No sharing failure observed before guard acquisition"
+            );
+        });
+        let mut release = Some(release);
+        let gate = f.gate_after_sharing(|| {
+            if let Some(release) = release.take() {
+                release.send(()).unwrap();
+            }
+        });
+        holder.join().unwrap();
+        assert_eq!(gate.identity(), f.identity);
+        assert_eq!(gate.sha256(), f.sha256);
+        let trace = std::fs::read_to_string(f.root.join("gate-acquisition.jsonl")).unwrap();
+        let events: Vec<serde_json::Value> = trace
+            .lines()
+            .map(|line| serde_json::from_str(line).unwrap())
+            .collect();
+        assert!(events
+            .iter()
+            .any(|row| row["nativeError"] == 32 && row["acquired"] == false));
+        assert_eq!(events.last().unwrap()["acquired"], true);
+        assert!(events.iter().all(|row| row["processReplay"] == false));
     }
 
     #[test]
