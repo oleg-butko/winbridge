@@ -33,7 +33,7 @@ def detach(value):
     return json.loads(json.dumps(value))
 
 
-def bootstrap(first, target, following, process):
+def bootstrap(first, target, following, process, *, updater_schema=25):
     old = first['activationKeeper']; binding = old['first']['binding']
     at = old['role']['updatedAtMs']+100
     launch, owner, child_owner = (str(uuid.uuid4()) for _ in range(3))
@@ -65,7 +65,7 @@ def bootstrap(first, target, following, process):
                   phases=[dict(name=n,elapsedMs=1,data=d) for n,d in zip(names,values)], supervisor=active,
                   bootstrapCreationProved=True, updaterWorkflowProved=False, installedRuntimeApplied=False, windowsOpened=False)
     return detach(dict(report=report, request=request, image=dict(sha256='b'*64,bytes=10),
-        reservation=dict(intent=intent,supervisor=dict(spec=spec)), beforeEffects=[dict(schemaVersion=25,ownerEpoch=epoch+1),root],
+        reservation=dict(intent=intent,supervisor=dict(spec=spec)), beforeEffects=[dict(schemaVersion=updater_schema,ownerEpoch=epoch+1),root],
         originalKeeperAliveAtHandoff=True, outsideOriginalJob=True, outsideTaskDomain=True, insideFixtureGuardian=True, bootstrapCreationProved=True))
 
 
@@ -143,7 +143,7 @@ def writer_history(case, rows, files, source, *, scope):
     files[prefix+'activation-writer-before-send.json'] = encoded(marker)
 
 
-def production_refusal(source, target, expected_root):
+def production_refusal(source, target, expected_root, *, updater_schema=25):
     """Construct the complete passive support ledger, including blocked v19."""
     update_id, launch_id, attempt_id, owner_id = (str(uuid.uuid4()) for _ in range(4))
     runtime = str(PureWindowsPath(expected_root)/'support-main-cases'/'None'/'runtime')
@@ -163,7 +163,7 @@ def production_refusal(source, target, expected_root):
     drivers = dict(schemaVersion=1,buildFlavor='standard',finalStateBackup=15,runtimePreparation=16,runtimeReplacement=17,
                    activation=None,controllerConfirmation=None,desktopUpdate=None)
     intent = dict(updateId=update_id,installationId=root['request']['expected']['installationId'],scopeSha256='c'*64,
-        attemptId=attempt_id,launchId=launch_id,ownerId=owner_id,ownerEpoch=2,parentRevision=6,expectedUpdaterJournalSchema=25,
+        attemptId=attempt_id,launchId=launch_id,ownerId=owner_id,ownerEpoch=2,parentRevision=6,expectedUpdaterJournalSchema=updater_schema,
         configSha256='a'*64,supervisorImageSha256='b'*64,sourceSha256='c'*64,healthSha256='d'*64,artifactsSha256='e'*64,
         workerConfig=dict(path=runtime+'\\winbridge-worker.local.json',sha256='8'*64),
         image=dict(path=runtime+'\\update\\'+update_id+'\\candidate\\payload\\winbridge-update.exe',sha256='9'*64),
@@ -175,14 +175,14 @@ def production_refusal(source, target, expected_root):
                     creationConfirmed=True,resumeRequested=True,treeEmpty=True,captureComplete=True,noProcessCreated=False,
                     outputExceeded=False,exitCode=0,failure=None))
     report = dict(schemaVersion=1,queryContract=1,kind='winbridge_updater_runtime_support',process=process,
-        descriptor=descriptor(candidate_build),updaterJournalSchema=25,buildFlavor='standard',finalStateBackupContract=15,
+        descriptor=descriptor(candidate_build),updaterJournalSchema=updater_schema,buildFlavor='standard',finalStateBackupContract=15,
         runtimePreparationContract=16,runtimeReplacementContract=17,activationContract=None,controllerConfirmationContract=None,desktopUpdateContract=None)
-    assessment = dict(schemaVersion=1,policy='same_schema_install_v1',expectedUpdaterJournalSchema=25,
+    assessment = dict(schemaVersion=1,policy='same_schema_install_v1',expectedUpdaterJournalSchema=updater_schema,
         blockers=[dict(kind=kind,contract=contract) for contract in ('activation','controller_confirmation','desktop_update')
                   for kind in ('missing_contract','driver_not_implemented')])
     image = dict(path=runtime+'\\winbridge-worker.exe',sha256='1'*64)
     final = dict(schemaVersion=1,kind='worker_runtime_compatibility',context=context,generation=worker['generation'],
-        workerConfigSha256='8'*64,workerConfigSchema=1,protocolVersion=1,workerJournalSchema=19,updaterJournalSchema=25,observedAtMs=110,
+        workerConfigSha256='8'*64,workerConfigSchema=1,protocolVersion=1,workerJournalSchema=19,updaterJournalSchema=updater_schema,observedAtMs=110,
         identity=dict(process=worker_process,descriptor=dict(build=build,role='worker'),image=image))
     result = dict(outcome='checked',report=report,assessment=assessment,finalWorker=final,completedAtMs=120,reason='Required production drivers not implemented')
     record = dict(schemaVersion=1,revision=5,intent=intent,phase='finished',probe=probe,result=result)
@@ -287,7 +287,7 @@ def helper_preparation(target, boot, reservation, files):
     return report
 
 
-def two_generations(*, reuse_session=False):
+def two_generations(*, reuse_session=False, updater_schema=25):
     host = 'c'*64
     w1 = dict(processId=42,birth='100',hostId=host,sessionId=1)
     k0 = dict(processId=88,birth='90',hostId=host,sessionId=1)
@@ -295,7 +295,7 @@ def two_generations(*, reuse_session=False):
     old_fixture = dict(path=runtime+'\\winbridge-fixture.exe',bytes=10,sha256='9'*64,fileIdentity='synthetic-old-fixture',querySupported=True)
     old_batch = dict(schemaVersion=1,state=dict(phase='files_moved'),batch=dict(files=[dict(spec=dict(file='fixture',old=old_fixture))]))
     baseline = dict(sourceCommit='a'*40,manifestSha256='b'*64)
-    a, source, _, reservation = keeper_fixture.fixture(updater_schema=25,worker_config_sha256='8'*64,replacement_record=old_batch,
+    a, source, _, reservation = keeper_fixture.fixture(updater_schema=updater_schema,worker_config_sha256='8'*64,replacement_record=old_batch,
         case_factory=lambda:source_case(target=baseline,worker=w1,coordinator=k0,worker_epoch=2,owner_epoch=2,
             update_id=uid(4),launch_id=uid(11),owner_id=uid(12),generation=uid(2)))
     a['kind'] = 'activation_two_generations_main_native_proof'
@@ -309,17 +309,17 @@ def two_generations(*, reuse_session=False):
     target = dict(sourceCommit='6'*40,manifestSha256='7'*64,
                   archiveName='winbridge-synthetic-C.zip',archiveSha256='c'*64)
     next_id = str(uuid.uuid4()); next_process = dict(w1,processId=99999,birth='9999900')
-    boot = bootstrap(first,target,next_id,next_process)
+    boot = bootstrap(first,target,next_id,next_process,updater_schema=updater_schema)
     preparation = helper_preparation(target,boot,reservation,files)
     binding = first['activationKeeper']['first']['binding']
     previous_image = first['activationFinalization']['record']['state']['receipt']['compatibility']['identity']['image']
     pipeline, *_, raw = pipeline_fixture.fixture(previous=binding,baseline=baseline,target=target,reservation=reservation,
-        bootstrap=boot,image_sha=previous_image['sha256'])
+        bootstrap=boot,image_sha=previous_image['sha256'],updater_schema=updater_schema)
     files.update(raw)
     accepted_at = boot['reservation']['intent']['update']['acceptedAtMs']
     q, *_, counter = queue_fixture.fixture(scope=next_id,previous=binding,build=first['activationKeeper']['infoAfter']['build'],
         project_root=str(PureWindowsPath(reservation['runDirectory'])/'None'/'bootstrap-fixture'),time_offset=accepted_at+800)
-    b, _, _, _ = keeper_fixture.fixture(updater_schema=25,worker_config_sha256='8'*64,target_pin=target,
+    b, _, _, _ = keeper_fixture.fixture(updater_schema=updater_schema,worker_config_sha256='8'*64,target_pin=target,
         installation_id=first['activationKeeper']['before']['installationId'],shutdown_record=q['shutdown'],root_record=pipeline['root'],
         case_factory=lambda:source_case(target=target,worker=dict(w1,processId=142,birth='200'),coordinator=next_process,
             worker_epoch=3,owner_epoch=boot['report']['supervisor']['ownerEpoch'],update_id=next_id,
@@ -354,6 +354,6 @@ def two_generations(*, reuse_session=False):
     files['None-generation-'+next_id+'-previous-retirement.json'] = encoded(checkpoint)
     marker_sha = 'f'*64
     retirement = sentinel(first,second,reservation,old_fixture,files,marker_sha)
-    files['main33-production-refusal-proof.json'] = encoded(production_refusal(source,target,PureWindowsPath(reservation['runDirectory']).parent))
+    files['main33-production-refusal-proof.json'] = encoded(production_refusal(source,target,PureWindowsPath(reservation['runDirectory']).parent,updater_schema=updater_schema))
     first['secondWorkflow'] = second; a['secondTarget'] = target
     return (*detach([a,source,baseline,target,reservation]),files,detach(retirement),marker_sha)

@@ -32,8 +32,8 @@ def verify_main_selection(command,log):
     summaries=re.findall(r'^test result: ([^\r\n]+)',log,re.MULTILINE)
     need(len(re.findall(r'^test '+re.escape(TEST)+r' \.\.\.',log,re.MULTILINE))==1 and re.search(r'^running 1 test\s*$',log,re.MULTILINE) and len(summaries)==1 and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;'),'Main31 did not execute exactly once')
 
-def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_model_ignored=0):
-    f.verify_boundaries(commands,files,finalization_model_count=finalization_model_count,finalization_model_ignored=finalization_model_ignored)
+def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_model_ignored=0,finalization_suite=None):
+    f.verify_boundaries(commands,files,finalization_model_count=finalization_model_count,finalization_model_ignored=finalization_model_ignored,finalization_suite=finalization_suite)
     duplicate,=[c for c in commands if c['name']=='keeper-control-duplicates']
     need(duplicate['arguments']==['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::supervisor_dispatch_preserves_duplicate_field_rejection_for_both_wire_contracts','--locked','--offline','--','--exact','--test-threads=1','--nocapture'] and 'test result: ok. 1 passed; 0 failed; 0 ignored;' in files[duplicate['log']].decode('utf-8-sig'),'Main31 strict duplicate-key regression missing')
     command,=[c for c in commands if c['name']=='keeper-control-cold']

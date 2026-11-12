@@ -69,7 +69,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     parser.add_argument('--worker17-reference-sha256')
     parser.add_argument('--worker17-reference', help='Retained worker17 EXE, independent of the installed worker (absolute K: path)')
     parser.add_argument('--test-runtime-directory', required=True)
-    parser.add_argument('--profile', choices=(('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
+    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
     parser.add_argument('--controller-config', required=True, type=Path)
     parser.add_argument('--controller-binary', required=True, type=Path)
     parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
@@ -156,6 +156,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
         gate_switch='TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
+        profile_argument = ' -Main33Profile '+ps(args.profile) if two_generations and args.profile == 'worker19-updater26' else ''
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if two_generations else ''
         script = f'''$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -172,7 +173,7 @@ try{{
  $text='WinBridge: retained updater fixture. Contains journals, ownership evidence and references. Keep after task completion until references and process ownership have been reviewed. A failed task does not make this directory disposable. See docs/validation/validation-storage.md.'
  $bytes=[Text.Encoding]::UTF8.GetBytes($text);$guide.Write($bytes,0,$bytes.Length)
 }}finally{{$guide.Dispose()}}
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}{profile_argument}
 exit $LASTEXITCODE
 '''
         submission = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()), 'projectId': 'snapshot-fixture',

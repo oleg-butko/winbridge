@@ -121,8 +121,30 @@ def verify_reusable_diagnostic(base, run_id, archive_sha):
     return result
 
 
-def verify_reusable_build_cache(base, run_id, visited=None):
+def verify_companion_cache_groups(result, files):
+    fixed = ['companion-worker-build', 'companion-policy-and-persistence',
+             'updater-publication-and-offline-read', 'worker-attention', 'companion-desktop-build']
+    previous = ['companion-policy-and-persistence', 'updater-publication-and-offline-read',
+                'worker-attention', 'companion-worker-build', 'companion-desktop-build']
+    commands = result['commands']
+    names = [row['name'] for row in commands]
+    if (not names or not any(names == order[:len(names)] for order in (fixed, previous))
+            or any(type(row['exitCode']) is not int or row['exitCode'] != 0 for row in commands[:-1])
+            or type(commands[-1]['exitCode']) is not int or commands[-1]['exitCode'] not in (0, 101)
+            or result.get('readinessOnly') or result.get('serviceAdmissionOnly')
+            or any(row['log'] not in files for row in commands)):
+        raise ValueError('Prior companion cache did not complete its declared Cargo groups')
+    if 'companion-report.json' in files:
+        companion = json.loads(files['companion-report.json'].decode('utf-8-sig'))
+        if companion.get('cleanupErrors') != [] or any(
+                type(row.get('exitCode')) is not int for row in companion.get('executions', [])):
+            raise ValueError('Prior companion process cleanup is unresolved')
+
+
+def verify_reusable_build_cache(base, run_id, visited=None, *, scenario='cas'):
     """A failed test is usable compiler cache, never inherited test evidence."""
+    if scenario not in ('cas', 'companion'):
+        raise ValueError('Unknown compiler-cache scenario')
     visited = set() if visited is None else set(visited)
     if run_id in visited or len(visited) >= 32:
         raise ValueError('Cyclic or oversized build-cache provenance chain')
@@ -134,6 +156,7 @@ def verify_reusable_build_cache(base, run_id, visited=None):
         raise ValueError('Build-cache receipt must stay inside its validation namespace')
     ready = json.loads((report / 'report.ready.json').read_text(encoding='utf-8-sig'))
     names = set()
+    files = {}
     for item in ready['files']:
         name = item['path']
         if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*', name) or name in names or (report / name).is_symlink():
@@ -142,23 +165,29 @@ def verify_reusable_build_cache(base, run_id, visited=None):
         if len(data) != item['bytes'] or hashlib.sha256(data).hexdigest() != item['sha256']:
             raise ValueError('Build-cache artifact checksum mismatch: ' + name)
         names.add(name)
-    if ready['platform'] != 'windows' or not {'report.json', 'task-cas-native-writers.log'}.issubset(names):
+        files[name] = data
+    if ready['platform'] != 'windows' or 'report.json' not in names:
         raise ValueError('Incomplete build-cache receipt')
-    result = json.loads((report / 'report.json').read_text(encoding='utf-8-sig'))
+    result = json.loads(files['report.json'].decode('utf-8-sig'))
     if result['sourceDirty'] or result['platform'] != 'windows' or result.get('diagnosticOnly') or not re.fullmatch(r'[0-9a-f]{40}', result['sourceCommit']) or not re.fullmatch(r'[0-9a-f]{64}', result['sourceArchiveSha256']) or result['passed'] != ready['passed']:
-        raise ValueError('Build cache requires a clean full-CAS source receipt')
-    expected = ['task-cas-pure-fsm', 'task-cas-process-resume-guard', 'task-cas-fenced-contract', 'task-cas-frozen-contracts', 'task-cas-native-writers']
-    if [g['name'] for g in result['commands'][:5]] != expected or any(g['exitCode'] != 0 for g in result['commands'][:4]) or result['commands'][4]['exitCode'] not in {0, 101}:
-        raise ValueError('Prior run did not reach native test execution')
-    log = (report / 'task-cas-native-writers.log').read_text(encoding='utf-8-sig')
-    if not re.search(r'Finished `test` profile', log) or not re.search(r'test result: (ok|FAILED)\.', log):
-        raise ValueError('No completed compilation/test execution in prior cache')
-    receipt = {'runId': run_id, 'sourceCommit': result['sourceCommit'], 'reportSha256': hashlib.sha256((report / 'report.json').read_bytes()).hexdigest()}
+        raise ValueError('Build cache requires a clean source receipt')
+    if scenario == 'companion':
+        verify_companion_cache_groups(result, files)
+    else:
+        expected = ['task-cas-pure-fsm', 'task-cas-process-resume-guard', 'task-cas-fenced-contract', 'task-cas-frozen-contracts', 'task-cas-native-writers']
+        if [g['name'] for g in result['commands'][:5]] != expected or any(g['exitCode'] != 0 for g in result['commands'][:4]) or result['commands'][4]['exitCode'] not in {0, 101}:
+            raise ValueError('Prior run did not reach native test execution')
+        if 'task-cas-native-writers.log' not in files:
+            raise ValueError('Missing full-CAS native cache log')
+        log = files['task-cas-native-writers.log'].decode('utf-8-sig')
+        if not re.search(r'Finished `test` profile', log) or not re.search(r'test result: (ok|FAILED)\.', log):
+            raise ValueError('No completed compilation/test execution in prior cache')
+    receipt = {'runId': run_id, 'sourceCommit': result['sourceCommit'], 'reportSha256': hashlib.sha256(files['report.json']).hexdigest()}
     parent = result.get('buildCacheReusedFrom')
     if parent:
         # The report is fresh, but its Cargo directory may belong to an earlier
         # run. Resolve only verified receipts; never accept a free-form path.
-        owner = verify_reusable_build_cache(base, parent['runId'], visited)
+        owner = verify_reusable_build_cache(base, parent['runId'], visited, scenario=scenario)
         prior = base / parent['runId'] / 'report.json'
         prior_bytes = prior.read_bytes()
         prior_result = json.loads(prior_bytes.decode('utf-8-sig'))
@@ -240,6 +269,7 @@ def main():
     parser.add_argument('--task-cas-only', action='store_true', help='Check durable leases/CAS, schema-6/7/8/9/10/11 migration, physical reconciliation, fenced requests, desktop compile and old-worker refusal; no desktop windows')
     parser.add_argument('--task-cas-runtime-diagnostic', action='store_true', help='With --task-cas-only: narrow process/recovery diagnostic with trace and disk usage, without UI or full CAS/reference gate')
     parser.add_argument('--task-cas-reuse-diagnostic', help='Full CAS only: reuse the source/build cache of a successful diagnostic run ID for this exact archive; new tests/state/report, process trace enabled')
+    parser.add_argument('--companion-reuse-build-cache', help='Reuse only a checksummed terminal companion Cargo cache; source, state and proof are fresh')
     parser.add_argument('--task-cas-reuse-build-cache', help='Full CAS only: reuse only Cargo artifacts from a checksum-verified terminal CAS run; always extract new source and create new test state/report')
     parser.add_argument('--task-cas-reference-worker', help='Read-only Windows path to a schema-6 worker exe, used only with NEW isolated state to prove schema-12 refusal')
     parser.add_argument('--resume-only', action='store_true', help='Check manifest-pinned chunks, actual owned crash/restart and explicit resume on HGFS, without desktop windows')
@@ -276,6 +306,8 @@ def main():
         parser.error('--task-cas-reuse-diagnostic requires a full --task-cas-only gate')
     if args.task_cas_reuse_build_cache and (not (args.task_cas_only or args.readiness_only) or args.task_cas_runtime_diagnostic or args.task_cas_reuse_diagnostic):
         parser.error('--task-cas-reuse-build-cache requires full CAS/readiness and cannot reuse diagnostic source')
+    if args.companion_reuse_build_cache and (not args.companion_only or args.task_cas_reuse_build_cache or args.task_cas_reuse_diagnostic):
+        parser.error('--companion-reuse-build-cache requires only the companion gate')
     if args.task_cas_only and not args.task_cas_runtime_diagnostic and not args.task_cas_reference_worker:
         parser.error('--task-cas-only requires --task-cas-reference-worker')
     if args.task_cas_reference_worker and not args.task_cas_only:
@@ -294,6 +326,7 @@ def main():
     windows_archive = config['delivery']['peerRoot'].rstrip('\\/') + '\\' + str(relative).replace('/', '\\')
     digest = hashlib.sha256(args.archive.read_bytes()).hexdigest()
     with zipfile.ZipFile(args.archive) as archive:
+        archive_has_updater_offline = 'winbridge/apps/desktop/src-tauri/src/validation/updater_offline.rs' in archive.namelist()
         archive_has_discovery = 'winbridge/apps/worker/tests/discovery.rs' in archive.namelist()
         archive_has_projection = 'winbridge/crates/protocol/tests/projection.rs' in archive.namelist()
         archive_has_operations = 'winbridge/apps/worker/tests/operations.rs' in archive.namelist()
@@ -343,11 +376,15 @@ def main():
     manifest_sha = script_sha = ''
     cache_receipt = None
     update_cache_receipt = None
+    if args.companion_reuse_build_cache:
+        cache_receipt = verify_reusable_build_cache(report.parent, args.companion_reuse_build_cache, scenario='companion')
     if args.task_cas_reuse_build_cache:
         cache_receipt = verify_reusable_build_cache(report.parent, args.task_cas_reuse_build_cache)
-        previous = json.loads((ROOT / '.winbridge/workflow-validation' / args.task_cas_reuse_build_cache / 'task-report.json').read_text())['task']
+    cache_run = args.companion_reuse_build_cache or args.task_cas_reuse_build_cache
+    if cache_run:
+        previous = json.loads((ROOT / '.winbridge/workflow-validation' / cache_run / 'task-report.json').read_text())['task']
         terminal = call(endpoint, {'method': 'get_task', 'taskId': previous['taskId']})['task']
-        if terminal['status'] not in {'succeeded', 'failed'} or terminal.get('exitCode') not in {0, 1} or terminal['submission']['projectId'] != args.project or terminal['submission']['idempotencyKey'] != 'native-workflow-' + args.task_cas_reuse_build_cache:
+        if terminal['status'] not in {'succeeded', 'failed'} or terminal.get('exitCode') not in {0, 1} or terminal['submission']['projectId'] != args.project or terminal['submission']['idempotencyKey'] != 'native-workflow-' + cache_run or terminal['submission'] != previous['submission']:
             raise ValueError('Build cache must belong to a confirmed terminal native task in this project')
     if args.task_cas_reuse_diagnostic:
         reused = verify_reusable_diagnostic(report.parent, args.task_cas_reuse_diagnostic, digest)
@@ -614,6 +651,19 @@ exit $nativeExit
     if task['status'] != 'succeeded' or task['exitCode'] != 0 or not result['passed'] or result['platform'] != 'windows' or result['sourceArchiveSha256'] != digest:
         raise RuntimeError({'task': task_id, 'result': result})
     verify_build_cache_usage(result, cache_receipt or update_cache_receipt, local)
+    if args.companion_only and archive_has_updater_offline:
+        spec = importlib.util.spec_from_file_location(
+            'desktop_update_presentation', ROOT / 'scripts/desktop-update-presentation-proof.py')
+        proof = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(proof)
+        files = {}
+        for item in ready['files']:
+            raw = (report / item['path']).read_bytes()
+            if len(raw) != item['bytes'] or hashlib.sha256(raw).hexdigest() != item['sha256']:
+                raise RuntimeError('Companion report changed during independent reading')
+            files[item['path']] = raw
+        proof.verify(result, files)
+
     if args.service_admission_only:
         if ready.get('passed') is not True or ready.get('schemaVersion') != 1 or ready.get('platform') != 'windows':
             raise ValueError('Service native ready marker is incomplete')

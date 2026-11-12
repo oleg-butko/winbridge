@@ -234,6 +234,21 @@ impl CoordinatorRetirement {
                 return Err(self);
             }
         };
+        if let Err(error) = self
+            .journal
+            .as_mut()
+            .expect("Checked original writer")
+            .publish_retiring_desktop_status(
+                &self.guard.command.binding.scope_sha256,
+                &binding.update_id,
+                winbridge_protocol::update::DesktopUpdateState::WorkerConfirmed,
+            )
+        {
+            self.reason = Some(format!(
+                "Updater result publication failed; original writer and custody retained: {error}"
+            ));
+            return Err(self);
+        }
         let journal = self.journal.take().expect("Checked original writer");
         match journal.close_owned(self.authority.as_ref().expect("Checked original authority")) {
             Ok(()) => {}

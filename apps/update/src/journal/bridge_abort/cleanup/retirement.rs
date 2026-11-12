@@ -50,6 +50,14 @@ impl BridgeAbortRetirement {
                 .as_mut()
                 .ok_or_else(|| storage("Original writer missing"))?
                 .original_bridge_abort_closing_subject(&mut self.cleanup)?;
+            self.journal
+                .as_mut()
+                .expect("Checked original writer")
+                .publish_retiring_desktop_status(
+                    &self.owner.scope_sha256,
+                    &self.cleanup.current.root.update_id,
+                    DesktopUpdateState::FailedBeforeCutover,
+                )?;
             Ok(())
         })();
         if let Err(error) = checked {

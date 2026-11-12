@@ -44,6 +44,46 @@ fn independent_confirmation_appends_once_and_does_not_rewrite_the_committed_root
     );
     assert_eq!(rows(&f), [1, 1, 2]);
 }
+
+#[test]
+fn desktop_result_changes_only_when_the_durable_active_fact_changes() {
+    use crate::journal::desktop_status::project;
+    use winbridge_protocol::update::DesktopUpdateState;
+
+    let mut f = fixture();
+    let pending = commit(&mut f).unwrap();
+    let root = record(&f.c, &f.data.root.update_id).unwrap();
+    let view = || project(root.clone(), Some(get(&f).unwrap()));
+    assert_eq!(view().state, DesktopUpdateState::AwaitingWorkerConfirmation);
+    assert_eq!(view().finalization_revision, Some(0));
+    assert_eq!(
+        project(root.clone(), None).state,
+        DesktopUpdateState::AwaitingWorkerConfirmation
+    );
+
+    let unknown = pending
+        .indeterminate("Lost worker reply".into(), pending.updated_at_ms + 1)
+        .unwrap();
+    persist(&mut f, &unknown).unwrap();
+    let view = project(root.clone(), Some(get(&f).unwrap()));
+    assert_eq!(view.state, DesktopUpdateState::ActivationUnknown);
+    assert_eq!(view.finalization_revision, Some(1));
+    assert_eq!(view.updated_at_ms, unknown.updated_at_ms);
+
+    let at = f.data.receipt.compatibility.observed_at_ms + 2;
+    let confirmed = confirmation(&unknown, &f.data.shutdown, &capture(&f), at)
+        .unwrap()
+        .unwrap();
+    persist(&mut f, &confirmed).unwrap();
+    let view = project(root.clone(), Some(get(&f).unwrap()));
+    assert_eq!(view.state, DesktopUpdateState::WorkerConfirmed);
+    assert_eq!(view.finalization_revision, Some(2));
+    assert_eq!(view.updated_at_ms, at);
+    assert_eq!(view.root_revision, root.revision);
+    assert_eq!(record(&f.c, &root.update_id).unwrap(), root);
+    let public = serde_json::to_string(&view).unwrap();
+    assert!(!public.contains("Lost worker reply") && !public.contains("idempotencyKey"));
+}
 #[test]
 fn failed_append_checks_and_ignored_writes_roll_back_terminal_fact_and_history() {
     for fault in 0..4 {

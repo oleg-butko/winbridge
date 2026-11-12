@@ -10,6 +10,7 @@ param([Parameter(Mandatory)][string]$SourceDirectory, [Parameter(Mandatory)][str
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'worker-cli.ps1')
+. (Join-Path $PSScriptRoot 'lib/native-desktop-windows.ps1')
 $runtime = Join-Path (Split-Path $SourceDirectory -Parent) 'companion-native-runtime'
 if (Test-Path -LiteralPath $runtime) { throw 'Refusing to overwrite an existing companion validation runtime' }
 New-Item -ItemType Directory -Path $runtime | Out-Null
@@ -109,12 +110,98 @@ try {
     $result.workerSurvivesQuit = $true
     $desktopLog = Join-Path $runtime 'logs\desktop.jsonl'
     if (-not (Test-Path -LiteralPath $desktopLog)) { throw 'Desktop diagnostic log was not created' }
+    if (-not ($WorkflowAttention -or $HistoryDiagnostics -or $SettingsRetention)) {
+        # Seed an unseen warning after both interactive phases exited. A cursor
+        # that already passed all earlier warnings cannot make this check pass.
+        $key = 'cold-background-' + [guid]::NewGuid().ToString('N')
+        $requestPath = Join-Path $runtime 'cold-background.attention.json'
+        @{requestId=$key; idempotencyKey=$key; taskId=$result.phases[0].observations.taskPage;
+          severity='warning'; message='WinBridge isolated test · background launch'} |
+            ConvertTo-Json | Set-Content -LiteralPath $requestPath -Encoding utf8
+        $warning = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention',$requestPath)).attention
+        if (-not $warning.attentionId -or $null -ne $warning.acknowledgedAtMs) { throw 'Failed to create pending background warning' }
+        $before = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention-list')).page
+        Write-Output 'Starting isolated TEST desktop in background. No window or sound is expected.'
+        $background = Start-Captured $desktop @('--background') 'companion-background'
+        $deadline = [DateTime]::UtcNow.AddSeconds(30)
+        do {
+            if ($background.Process.HasExited) { throw 'Background desktop exited before tray confirmation' }
+            $rows = @(Get-Content -LiteralPath $desktopLog -Encoding utf8 | ForEach-Object {
+                try { $row = $_ | ConvertFrom-Json -ErrorAction Stop } catch { return }
+                if ($row.pid -eq $background.Process.Id) { $row }
+            })
+            $tray = $rows | Where-Object event -CEQ 'native.background.tray' | Select-Object -First 1
+            if ($tray) { break }
+            if ([DateTime]::UtcNow -ge $deadline) { throw 'Background tray did not confirm pending attention' }
+            Start-Sleep -Milliseconds 100
+        } while ($true)
+        if ($tray.details.mainVisible -isnot [bool] -or $tray.details.mainVisible -or
+            $tray.details.pendingCount -ne $before.pendingCount -or
+            @($rows | Where-Object { $_.event -cin @('native.show.begin','popup.show.begin','attention.presentation.begin') -or
+                                    ($_.event -ceq 'window.focused' -and $_.details.focused) }).Count) {
+            throw 'Background startup opened, focused or presented an existing warning'
+        }
+        $windowSamples = @()
+        foreach ($sample in 1..2) {
+            $background.Process.Refresh()
+            if ($background.Process.HasExited) { throw 'Background desktop exited during window observation' }
+            $windows = @(Get-NativeDesktopWindows $background.Process.Id)
+            $windowSamples += ,@{pid=$background.Process.Id; windows=$windows}
+            # Save actual native evidence even if the assertion fails.
+            $result.backgroundWindows = $windowSamples
+            Assert-NativeDesktopHidden $windows
+            if ($sample -eq 1) { Start-Sleep -Seconds 2 }
+        }
+        Complete-Captured $background $true
+        $after = (Invoke-WorkerJson -Executable $worker -ConfigPath $configPath -Arguments @('attention-list')).page
+        $stillPending = @($after.records | Where-Object { $_.attentionId -ceq $warning.attentionId -and $null -eq $_.acknowledgedAtMs })
+        if ($stillPending.Count -ne 1 -or $after.pendingCount -ne $before.pendingCount) { throw 'Background startup changed worker attention acknowledgement' }
+        $result.background = @{pid=$background.Record.pid; pendingAttentionId=$warning.attentionId; pendingCount=$after.pendingCount;
+                               trayObserved=$true; mainHidden=$true; priorWarningPresented=$false; warningRemainsPending=$true}
+
+        # A synthetic failed-update result exercises the presentation contract.
+        # The real publication CLI and journal invariants run in the preceding group.
+        Complete-Captured $workerCapture $true
+        $updateState = Join-Path $runtime 'update-state'
+        New-Item -ItemType Directory -Path $updateState | Out-Null
+        $updateId = [guid]::NewGuid().ToString()
+        $projection = @{schemaVersion=1;updateId=$updateId;rootRevision=1;finalizationRevision=$null;
+                        phase='failed_before_cutover';state='failed_before_cutover';
+                        targetSourceCommit=('d' * 40);updatedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
+        [IO.File]::WriteAllText((Join-Path $updateState 'desktop-status.json'),
+            ($projection | ConvertTo-Json -Compress), [Text.UTF8Encoding]::new($false))
+        [IO.File]::WriteAllText((Join-Path $runtime 'desktop-update-validation.json'),
+            (@{schemaVersion=1;kind='desktop_update_presentation_fixture';updateId=$updateId} | ConvertTo-Json -Compress),
+            [Text.UTF8Encoding]::new($false))
+        $offlineReport = Join-Path $localReports 'companion-updater-offline.json'
+        Write-Output 'Opening isolated TEST desktop to verify the saved updater result with the test worker stopped.'
+        $offline = Start-Captured $desktop @('--validate-updater-offline', $offlineReport) 'companion-updater-offline'
+        if (-not $offline.Process.WaitForExit(180000)) { throw 'Offline updater presentation exceeded deadline' }
+        Complete-Captured $offline
+        $offline.Record.reportExists = Test-Path -LiteralPath $offlineReport
+        if ($offline.Record.exitCode -ne 0 -or -not $offline.Record.reportExists) {
+            throw 'Offline updater presentation failed; inspect its progress and logs'
+        }
+        $observation = Get-Content -LiteralPath $offlineReport -Raw | ConvertFrom-Json
+        if (-not $observation.passed -or $observation.platform -cne 'windows' -or
+            $observation.observations.kind -cne 'desktop_update_presentation_fixture' -or
+            -not $observation.observations.syntheticFixture -or
+            -not $observation.observations.workerOffline -or
+            -not $observation.observations.webviewResultVisible -or
+            -not $observation.observations.invalidProjectionClearsOldResult -or
+            -not $observation.observations.projectionRecoveryRendered -or
+            $observation.observations.runtimeApplied -ne $false -or
+            $observation.observations.updateId -cne $updateId) {
+            throw 'Offline updater result differs from the explicit presentation fixture'
+        }
+        $result.updaterOffline = $observation
+    }
     $events = @(Get-Content -LiteralPath $desktopLog -Encoding utf8 | ForEach-Object { ($_ | ConvertFrom-Json).event })
     foreach ($required in @('native.start','ui.close.request','native.exit.requested')) {
         if ($required -notin $events) { throw "Desktop diagnostics missed required event: $required" }
     }
     if (-not ($WorkflowAttention -or $HistoryDiagnostics -or $SettingsRetention)) {
-        foreach ($required in @('window.close_requested','native.hide.done','ui.close.timeout','popup.dismiss.begin','popup.dismiss.end')) {
+        foreach ($required in @('window.close_requested','native.hide.done','ui.close.timeout','popup.dismiss.begin','popup.dismiss.end','native.background.duplicate')) {
             if ($required -notin $events) { throw "Desktop recovery diagnostics missed event: $required" }
         }
     }

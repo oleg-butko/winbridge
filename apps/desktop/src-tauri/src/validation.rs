@@ -80,6 +80,42 @@ impl Validation {
     }
 }
 
+async fn run_secondary_desktop(background: bool) -> Result<(), String> {
+    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
+    let status = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
+        let mut command = std::process::Command::new(exe);
+        if background {
+            command.arg("--background");
+        }
+        #[cfg(windows)]
+        {
+            use std::os::windows::process::CommandExt;
+            command.creation_flags(0x08000000); // CREATE_NO_WINDOW: debug console must not appear.
+        }
+        let mut child = command.spawn().map_err(|e| e.to_string())?;
+        let deadline = Instant::now() + std::time::Duration::from_secs(15);
+        loop {
+            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
+                return Ok(status);
+            }
+            if Instant::now() >= deadline {
+                let _ = child.kill();
+                let _ = child.wait();
+                return Err("Secondary desktop did not exit; owned child stopped".into());
+            }
+            std::thread::sleep(std::time::Duration::from_millis(100));
+        }
+    })
+    .await
+    .map_err(|e| e.to_string())??;
+    if !status.success() {
+        return Err(format!(
+            "Secondary desktop failed (background={background})"
+        ));
+    }
+    Ok(())
+}
+
 #[tauri::command]
 pub fn desktop_validation_status(state: tauri::State<'_, Validation>) -> DesktopValidationStatus {
     state.status.lock().unwrap().clone()
@@ -278,26 +314,53 @@ async fn task_page(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
 
 #[path = "validation_settings.rs"]
 mod settings;
-#[allow(clippy::too_many_arguments)]
+mod updater_offline;
+
+#[derive(Clone, Copy)]
+pub enum Scenario {
+    Companion { restart: bool },
+    Targets,
+    History,
+    Settings { restart: bool },
+    UpdaterOffline,
+}
+
+impl Scenario {
+    pub fn from_argument(mode: &str) -> Option<Self> {
+        match mode {
+            "--validate-companion" => Some(Self::Companion { restart: false }),
+            "--validate-companion-restart" => Some(Self::Companion { restart: true }),
+            "--validate-workflow-attention" => Some(Self::Targets),
+            "--validate-history-diagnostics" => Some(Self::History),
+            "--validate-settings-retention" => Some(Self::Settings { restart: false }),
+            "--validate-settings-retention-restart" => Some(Self::Settings { restart: true }),
+            "--validate-updater-offline" => Some(Self::UpdaterOffline),
+            _ => None,
+        }
+    }
+
+    pub fn restart(self) -> bool {
+        matches!(
+            self,
+            Self::Companion { restart: true } | Self::Settings { restart: true }
+        )
+    }
+}
+
 pub fn start(
     app: tauri::AppHandle,
     address: Result<String, String>,
     store: Result<Arc<DesktopDraftStore>, String>,
     report: PathBuf,
-    restart: bool,
-    targets: bool,
-    history: bool,
-    maintenance: bool,
+    scenario: Scenario,
 ) {
     tauri::async_runtime::spawn(async move {
-        let result = if maintenance {
-            settings::run(&app, address, restart).await
-        } else if history {
-            run_history(&app, address).await
-        } else if targets {
-            run_targets(&app, address, store).await
-        } else {
-            run(&app, address, store, restart).await
+        let result = match scenario {
+            Scenario::Companion { restart } => run(&app, address, store, restart).await,
+            Scenario::Targets => run_targets(&app, address, store).await,
+            Scenario::History => run_history(&app, address).await,
+            Scenario::Settings { restart } => settings::run(&app, address, restart).await,
+            Scenario::UpdaterOffline => updater_offline::run(&app).await,
         };
         if app.state::<Validation>().aborted.load(Ordering::SeqCst) {
             return;
@@ -312,7 +375,7 @@ pub fn start(
             },
             result.as_ref().err().cloned(),
         );
-        let report_value = serde_json::json!({"platform":"windows", "passed":passed, "restart":restart, "observations":result.as_ref().ok(), "error":result.err()});
+        let report_value = serde_json::json!({"platform":"windows", "passed":passed, "restart":scenario.restart(), "observations":result.as_ref().ok(), "error":result.err()});
         if let Err(e) = std::fs::write(&report, serde_json::to_vec_pretty(&report_value).unwrap()) {
             eprintln!("Native validation report: {e}");
             app.exit(1);
@@ -380,7 +443,13 @@ async fn run(
             return Err("Restart replayed a presented notification".into());
         }
         let prefs = store.load()?.notification_preferences;
-        if prefs.volume_percent != 25 || prefs.minimum_interval_seconds != 1 {
+        if prefs.volume_percent != 25
+            || prefs.minimum_interval_seconds != 1
+            || !prefs.popup_enabled
+            || !prefs.sound_enabled
+            || prefs.quiet_hours_enabled
+            || !winbridge_core::notifications::includes(&prefs, AttentionSeverity::Warning)
+        {
             return Err("Preferences did not survive restart".into());
         }
         let s = app.state::<super::companion::Companion>().snapshot()?;
@@ -523,34 +592,14 @@ async fn run(
         .allow_close
         .store(false, Ordering::SeqCst);
     app.state::<Validation>()
-        .progress("Повторный запуск открывает прежнее тестовое окно", None);
-    let exe = std::env::current_exe().map_err(|e| e.to_string())?;
-    let secondary = tauri::async_runtime::spawn_blocking(move || -> Result<_, String> {
-        let mut command = std::process::Command::new(exe);
-        #[cfg(windows)]
-        {
-            use std::os::windows::process::CommandExt;
-            command.creation_flags(0x08000000); // CREATE_NO_WINDOW: debug console must not appear.
-        }
-        let mut child = command.spawn().map_err(|e| e.to_string())?;
-        let deadline = Instant::now() + std::time::Duration::from_secs(15);
-        loop {
-            if let Some(status) = child.try_wait().map_err(|e| e.to_string())? {
-                return Ok(status);
-            }
-            if Instant::now() >= deadline {
-                let _ = child.kill();
-                let _ = child.wait();
-                return Err("Secondary desktop did not exit; owned child stopped".into());
-            }
-            std::thread::sleep(std::time::Duration::from_millis(100));
-        }
-    })
-    .await
-    .map_err(|e| e.to_string())??;
-    if !secondary.success() {
-        return Err("Secondary launch failed".into());
+        .progress("Повторный фоновый запуск оставляет окно в трее", None);
+    run_secondary_desktop(true).await?;
+    if main.is_visible().map_err(|e| e.to_string())? {
+        return Err("Background launch reopened the hidden main window".into());
     }
+    app.state::<Validation>()
+        .progress("Повторный запуск открывает прежнее тестовое окно", None);
+    run_secondary_desktop(false).await?;
     wait("single instance reopened main", || {
         main.is_visible().map_err(|e| e.to_string())
     })
@@ -686,7 +735,7 @@ async fn run(
         return Err("Opening popup acknowledged worker attention".into());
     }
     Ok(
-        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
+        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundDuplicateKeepsHidden":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
     )
 }
 

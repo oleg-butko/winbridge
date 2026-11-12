@@ -160,6 +160,8 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         SourceBlocker::decl(&config),
         SourcePlan::decl(&config),
         UpdatePhase::decl(&config),
+        DesktopUpdateState::decl(&config),
+        DesktopUpdateStatus::decl(&config),
         UpdateEvent::decl(&config),
         UpdateSourcePin::decl(&config),
         UpdateInstallationPin::decl(&config),

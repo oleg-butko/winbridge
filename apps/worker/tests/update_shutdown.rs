@@ -2726,7 +2726,10 @@ fn actual_active_worker_bootstraps_next_coordinator() {
 #[test]
 #[ignore = "Explicit Main33 two isolated native generations plus separate v19 refusal; no installed update"]
 fn actual_active_worker_completes_two_isolated_native_update_generations() {
-    assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 25);
+    assert!(matches!(
+        winbridge_update::journal::UPDATE_SCHEMA_VERSION,
+        25 | 26
+    ));
     assert_eq!(winbridge_worker::store::JOURNAL_SCHEMA_VERSION, 19);
     let path = PathBuf::from(
         std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit Main33 input"),
