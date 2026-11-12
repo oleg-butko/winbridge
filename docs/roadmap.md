@@ -39,9 +39,14 @@ acquire. Full3a5e31b7/run20261112-171816-3dbd7f14 succeeded0:35 files twice,
 4 image/5 lease/11 state/3 desktop startup. Actual native UI2fab1a7b/
 run20261112-123756-e4c21968 на том жеc3b passed,24 files twice/5 captures retired.
 Следующий readonly query551b648 прошёл3 lib/2 CLI +actual Linux stateless desktop,
-Clippy/UI/20 Python checks; Windows parser/snapshot тоже passed. Его отдельный
-full e04471ca/run20261112-175258-b5912126 выполняется. PrepareExitContract=null:
-authenticated control/receipt/exact exit/replacement integration ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
+Clippy/UI/20 Python checks; Windows parser/snapshot тоже passed. Full e04471ca/
+run20261112-175258-b5912126 succeeded0:39 files twice,589 updater +2 CLI, actual
+Windows query/OS process binding/7 unchanged files; legacy c3b PE отказ без probe
+bf7af7e3 также passed. Следующий codecf877d8 добавляет client pipe OS peer и held
+process image NAME observations; MSVC Clippy/2 Linux adapters/21 Python passed.
+Его full b5df7c0b/run20261112-183613-15b46a93 выполняется. PrepareExitContract=null:
+worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
+integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.

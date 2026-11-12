@@ -122,16 +122,43 @@ Linux/MSVC updater lib Clippy, generated Rust→TS/typecheck/UI и20 Python test
 passed. Windows parser/snapshot6a7d5df4 прошёл на7 inert files и отверг созданный
 update-state/lease. Это ещё не actual Windows query. prepareExitContract=null;
 старому desktop без marker новый flag не посылается. ArtifactQuery1 не менялся.
-**Текущий full Windows:** e04471ca-3d73-4184-ab55-b1e6f0c9f529,
-run20261112-175258-b5912126, frozen clean551b648,
-`WinBridge/sources/desktop-support-query-205-2026-11-12/winbridge-20261112T175105Z-551b648-492fc1d3.zip`,
-SHA5508f3d49a5ed96e47098e16a9c60052a73065178012a0ed2a6d1f719c1ad8b6.
-Original accepted context в support checkout
-`.winbridge/updater-dev/20261112-175258-b5912126/accepted-run-info.json`, observer69408.
-Наблюдать SAME task, не запускать другой Windows Cargo параллельно. Проверить
-39 expected report files/frozen profile и actual query/image/descriptor/probe,
-config traps/unchanged tree. New full source не заменяет уже закрытые c3b proofs.
-Windows latest actual free26,907,402,240; Debian before submit7,258,583,040 bytes.
+Query551b648 full e04471ca/run20261112-175258-b5912126 **закрыт succeeded0**,
+observer69408 closed0.39 files twice,589 updater +2 new CLI и прежние full groups;
+actual Windows support/descriptor/original probe PID10516 и7 unchanged query
+files/3 invalid config traps проверены. ReportSHA
+4b3aedd5c69a2d75713741c253f3c15f1b97221268e3f0136fe83ed9f170c04f.
+Windows26,813,018,112→26,293,956,608 bytes. Legacy actual c3b PE probebf7af7e3
+тоже passed: marker absent/null/empty process trace, old directory unchanged,
+helper frozen551 и legacy frozen c3b copies SHA сверены; Cargo cache не источник.
+Windows latest26,297,638,912. Никаких новых GUI/network/install effects.
+
+Следующая разработка изолирована в feat/updater-desktop-control-205,
+`/home/user1/winbridge-desktop-control-205`, codecf877d8. Windows connected pipe
+получает server PID из ОС; accepted pipe по-прежнему client PID. Original
+PinnedProcess читает image NAME через held handle и проверяет live до/после;
+это НЕ mapped-image ID/SHA или authority. MSVC all-target platform/transport
+Clippy, Linux Unsupported/Unix peer и21 Python tests passed. Actual distinct-
+process test с ложным payload PID1/ACK/original Job/output retention пока compiled.
+**Текущий full Windows:** taskb5df7c0b-a2ff-4b7c-9843-3f822e107142,
+run20261112-183613-15b46a93, sourcecf877d8,
+`WinBridge/sources/desktop-control-peer-205-2026-11-12/winbridge-20261112T183513Z-cf877d8-96d241d9.zip`,
+SHA068f33495fe382298011d1ece59f7f232c3033b6ddaf4c0e923e0ccf07bb0fb5.
+Original accepted context в control checkout
+`.winbridge/updater-dev/20261112-183613-15b46a93/accepted-run-info.json`, observer73987.
+Наблюдать SAME task; другой Windows Cargo до terminal не запускать. Expected43
+files, desktop-local-peer2 positives/1 ignored helper и desktop-process-image-name1;
+все old full/query selectors сохраняются. Ordinary source48/gen24c…/controller3896
+работают. Перед submit Debian7,195,750,400 bytes; Windows prebuild6GiB guard и
+fresh measurement в отчёте. Windows директории не удалялись, старый204 сохранён.
+
+План actual control только в этой ветке:
+`docs/plans/worker-self-update/desktop-control-205-2026-11-12.md`.
+Worker broker должен проверять current active supervisor/root/owner epoch/config
+по actual OS peer, desktop — callback через свой configured worker. Durable
+exit intent/receipt требуют отдельного schema/migration work, не скрытого schema26
+расширения; startup NoSQL authorization не продлевать. Broker/receiver/ledger и
+pipeline пока отсутствуют, prepareExitContract=null, prototype не сливать как
+готовый auto install. SDK25 foundation остаётся отдельной.
 
 Это ещё не authenticated updater→desktop request, saved receipt/actual original
 process-exit proof и old/new image exclusions в replacement. Public install off;

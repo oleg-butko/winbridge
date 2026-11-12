@@ -89,3 +89,20 @@ original old-process exit → replacement под guards → next desktop launch.
 Readonly query prototype551b648 проверен отдельно на Linux и Windows parser,
 его actual full Windows e04471ca/run20261112-175258-b5912126 пока выполняется.
 Он не создаёт exit authority; prepareExitContract=null. Public install остаётся off.
+
+
+## Query gate завершён, original desktop session ещё впереди
+
+Source551b648 full e04471ca/run20261112-175258-b5912126 succeeded0:
+39 files twice, reportSHA4b3aedd5c69a2d75713741c253f3c15f1b97221268e3f0136fe83ed9f170c04f.
+Windows actual readonly query bind +7 unchanged images/invalid config traps
+проверены, prepareExitContract=null. Legacy actual c3b PE probebf7af7e3 вернулnull
+до нового flag/probe, process trace empty и старый artifact-query dir unchanged.
+Source helper/legacy брались из verified retained artifact-query copies. Windows
+free26,297,638,912 bytes. No GUI/network/install/production runtime updates.
+
+В отдельной feat/updater-desktop-control-205 codecf877d8 добавлены OS peer client
+и held process image name, новый two-process native fixture compiled. Его full
+b5df7c0b/run20261112-183613-15b46a93 выполняется. Это observations, не command
+permission или mapped-file hash. Current scope/owner/epoch authority нужна через
+original worker broker; долговечные intent/receipt и UI request ещё не реализованы.
