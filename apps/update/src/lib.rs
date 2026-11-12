@@ -17,6 +17,7 @@ pub mod compatible_drain;
 #[cfg(any(windows, test))]
 pub mod desktop_session;
 pub mod desktop_support;
+pub mod desktop_exit;
 pub mod drain;
 pub mod health;
 pub mod installed_set;
