@@ -28,9 +28,9 @@ partial runtime, update/update-state/config/activation marker; lease досту�
 Каталог НЕ очищен/не архивирован и НЕ считается готовым к reuse. Ни отсутствие
 процессов, ни закрытие outer Job не заменяет прежний normal closing proof.
 
-U3 рассматривается в отдельной review/updater-desktop-205-20261112/worktree
+U3 прошёл ревью в review/updater-desktop-205-20261112/worktree
 `/home/user1/winbridge-u3-review-205`: current main объединён с origin/
-feat/updater-desktop-background-203. В main код U3 пока не слит. Ревью подтвердило
+feat/updater-desktop-background-203. Ревью подтвердило
 регрессию: пустой восстановленный journal возвращал None, оставляя в desktop
 старый WorkerConfirmed. Фикс очищает только generated presentation под publisher
 lock, с отказом links/directories. Runtime fix `7ffa1bf`: full local1332,
@@ -41,12 +41,24 @@ run20261112-060016-fad41693 passed;24 files twice, cleanupErrors=[], worker surv
 проверка выполняется внутри installation_info, исправление схемы не требовалось.
 Новый independent Main33 task0f63baba-6260-4977-b910-59eb3c40b641,
 run20261112-111915-a970e29c, observer99493, auxiliary controller24596/.205:1144
-принят и ещё выполняется. A11fb2cd/Bd01b6d6/C7ffa1bf, explicit full schema26,
+**закрыт успешно**. A11fb2cd/Bd01b6d6/C7ffa1bf, explicit full schema26,
 отдельный `--network-slot debian-205`, fixed runtime-test-205. Old204 сохранён.
 Original run-info в review `.winbridge/update-preparation/`
 `main33-204-20261112-111915-a970e29c/run-info.json`: legacy namespace204 не меняет
-declared/actual path205. Не повторять argv. Actual connection/publication и полный
-proof ещё ожидаются. Controller/worker обычного runtime оставить работающими.
+declared/actual path205. Не повторять argv. Windows task succeeded0; первый host
+observer вышел1 только на legacy .204 constant в finalization reader. Исправление
+d07f661 передаёт explicit declaration через оба графа; default .204 не изменён,
+другие mode/schema/host/path отклоняются. Readonly audit-v2 прошёл без Windows
+replay:144 files twice,102 Main33 mutations,15 original-session,10 marker и7
+desktop publication mutations. C root7cfd72e2/finalization2 совпал с actual
+archived desktop-status, SHAaa5a8727….4 Jobs retired, архив10 entries; ordinary
+worker source48/gen24c… не изменён. Report SHA
+f0738e88799044661337fc9921eaedd31a4f3ddda7999ac812713769f9cf7605.
+Windows available39,808,675,840→31,880,974,336 bytes. Auxiliary24596 остановлен,
+observer99493 закрыт. Controller3896/worker обычного runtime оставить работать.
+Исторический interrupted .203 run и его old204 partial runtime НЕ изменялись.
+Проверенная часть: background UI, bounded projection и original-owner publication.
+Actual save/exit/launch integration, notification delivery и public install ещё впереди.
 
 `scripts/observe-updater-run-native.py` позволяет читать ту же accepted task после
 обрыва сессии: request SHA/context + exact submission binding, только info/task/
@@ -57,7 +69,8 @@ validationPassed=null. Не завершает auxiliary controller и не за
 Следующая разработка изолирована в `feat/updater-desktop-gate-205`, checkout
 `/home/user1/winbridge-desktop-gate-205`, code d047609. Shared presence/exclusive
 launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group добавлена,
-native ещё НЕ отправлен, ждать terminal Main33. Clean archive SHA0c2c57e5…
+native sourcece295a6 теперь отдельный full Windows run (см. prototype context).
+Clean latest archive SHA5e7a67c0…
 в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
 desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
 План и native intent остаются только в этой экспериментальной ветке:
