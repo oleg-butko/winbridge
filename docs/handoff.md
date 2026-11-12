@@ -1,10 +1,42 @@
 # WinBridge: текущая точка продолжения
 
-Дата: 2026-11-11, .203. Полная цель — автоматическое обновление worker/desktop
+Дата: 2026-11-12, .205. Полная цель — автоматическое обновление worker/desktop
 на постоянных путях с понятными уведомлениями, проверками, восстановлением и
 ручными действиями только после ошибки. Она **не завершена**, public install off.
 [Полный план U0–U4](plans/worker-self-update/README.md),
 [архитектурные требования](architecture.md), [UX](ux.md).
+
+## Возобновление .205, 2026-11-12
+
+Main обновлён через `git pull --ff-only` до a304b7b. Старый WIP5141622 сохранён
+в `feat/keeper-discovery-205`; дальнейшие fencing/closing уже вошли в main.
+Controller.205 запущен PID3896 на192.168.44.205:1143 из сохранённого immutable
+`.winbridge/controller-rescue-205-20261106-8403/winbridge-controller`, SHA256
+2e45d77175b12d04ed192bb6ba73cd876a476aa0c5903094fa62a5c1325543b4,
+с прежним `.winbridge/controller-snapshot.local.json`. Конфигурация не менялась.
+Worker PID3600/source48c834c/generation24c3972c-a544-488d-96a0-f5c52e94f1d0
+connected to.205/idle0/errors=null. Пользователь перезапустил worker.
+
+Последний task96b97604-f3d6-4a97-8bd4-8d491681341b теперь **interrupted**:
+Worker stopping; managed process tree terminated. Exit code неизвестен, итогового
+report.ready/полного proof нет. Output завершился в replacement второго поколения,
+на MovingFiles4/5. Это НЕ успешная проверка automatic publication. Не повторять
+старый task и не реконструировать live custody из его SQLite.
+Readonly Windows inspection29436c80 succeeded0: только обычный worker, Cargo/
+updater/desktop/fixture процессов нет,46GB свободно. В runtime-test-204 остались
+partial runtime, update/update-state/config/activation marker; lease доступна.
+Каталог НЕ очищен/не архивирован и НЕ считается готовым к reuse. Ни отсутствие
+процессов, ни закрытие outer Job не заменяет прежний normal closing proof.
+
+U3 рассматривается в отдельной review/updater-desktop-205-20261112/worktree
+`/home/user1/winbridge-u3-review-205`: current main объединён с origin/
+feat/updater-desktop-background-203. В main код U3 пока не слит. Ревью подтвердило
+регрессию: пустой восстановленный journal возвращал None, оставляя в desktop
+старый WorkerConfirmed. Фикс очищает только generated presentation под publisher
+lock, с отказом links/directories; проверяется полным local/Windows набором.
+Дополнительный тест подтвердил существующий future/foreign-schema refusal:
+проверка выполняется внутри installation_info, исправление схемы не требовалось.
+Новый native publication run следует готовить отдельно, без подмены старого слота.
 
 ## Рабочие деревья и граница SQL
 
@@ -195,7 +227,7 @@ release20261026-182213-6cd81f3e, SHA536d86378b5c5adfc98b135c404e322d1dc9cc7dd19f
 Reader проверит copied `main33-desktop-status.json` против final second-generation
 root/finalization и SHA/size archive snapshot, включая7 semantic mutations.
 
-**Текущий Main33 task `96b97604-f3d6-4a97-8bd4-8d491681341b`, run
+**Исторический, теперь interrupted Main33 task `96b97604-f3d6-4a97-8bd4-8d491681341b`, run
 `20261111-055951-6705aab3`.** Runner79668, aux controller79672:1144.
 Точный argv main `.winbridge/review-2026-11-09/desktop-publication-main33-command-203.json`,
 log `desktop-publication-main33-native-203.log`. U3 run-info
