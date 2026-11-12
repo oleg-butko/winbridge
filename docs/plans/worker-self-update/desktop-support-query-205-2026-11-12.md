@@ -78,3 +78,28 @@ worker source48/gen24c… survives/idle0. Это подтверждает ран
 обычный frontend save/quit, НЕ внешний authenticated updater request/receipt/
 exact exit + image exclusions around replacement. Query source нужно проверять
 собственным clean archive. Не выдавать None prepareExitContract за готовый U3.
+
+
+## Новый frozen query source принят в full Windows
+
+Source551b6481828cff3c515e41559dbcc567c5746261, clean archive
+`WinBridge/sources/desktop-support-query-205-2026-11-12/winbridge-20261112T175105Z-551b648-492fc1d3.zip`,
+SHA5508f3d49a5ed96e47098e16a9c60052a73065178012a0ed2a6d1f719c1ad8b6,
+manifest3e12bfb66ad701b8959a77433035997e48ea877486cb683dc5dcb7c49f1ed263,
+1140 files. Built UI/typecheck обновлены после generated Rust→TS bindings.
+Official full taske04471ca-3d73-4184-ab55-b1e6f0c9f529,
+run20261112-175258-b5912126, observer69408. Original accepted context
+`.winbridge/updater-dev/20261112-175258-b5912126/accepted-run-info.json` в этом
+worktree. Наблюдать SAME task, не повторять Start/не запускать другой Windows
+Cargo до terminal. Debian before submit7,258,583,040 bytes; Windows последний
+actual measurement26,907,402,240 bytes, новые prebuild/storage checks сохраняются.
+User предупреждён: ordinary worker/controller only, no expected windows/network.
+
+При terminal нужен независимый reader/frozen profile,39 expected data files
+(17 прежних compiler commands +новый CLI group, report +support +effects),589
+updater tests (586 baseline+3 query),2 new CLI tests,3 startup/11 state/4 image/
+5 lease, exact image/descriptor/probe binding. Windows lifecycle launch lease1,
+prepareExitContract=null; каждый missing/changed effect/trap — отказ.
+Actual C3 native UI уже пройден на SAME base body GUI; query source собственную
+Windows stateless execution ещё не подтвердил. Authenticated prepare/exit и
+replacement интеграция всё ещё не реализованы, цель не завершена.
