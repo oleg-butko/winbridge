@@ -30,3 +30,16 @@ Fix можно переносить в main независимо от schema27/o
 только crates/build-identity/build.rs; новый Python сценарий диагностический.
 После переноса сверить actual compiled descriptor нового checkout. Остальные
 изменения экспериментальной SDK27 ветки в main этим не переносятся.
+
+
+## Отдельный общий protocol cache после перехода main→SDK27
+
+Второй full d3ce932 остановился на build/E0432 за1.132s: transport source
+импортирует DesktopSessionHello/Reply, которые есть в текущем protocol source,
+но Cargo выбрал cached main26 artifact. WINBRIDGE_BUILD_WORKSPACE уже был exact
+SDK27 path; env до этого обрабатывали только external runtime build scripts.
+Добавлен такой же явный env/source watch в protocol — общую зависимость runtime
+crates. Это не изменение DTO/протокола или обход missing contract. Новый marker
+должен инвалидировать зависимые artifacts при смене checkout с общим target;
+проверить actual main26→SDK27 compile/query на SAME target после переноса.
+Исходные schema/Main33/authority guards не меняются.
