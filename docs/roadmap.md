@@ -17,7 +17,12 @@ invalid-file clearing/recovery, quit/cleanup;24 файла дважды. Readerc
 слоте остался partial runtime, его не очищать/не переиспользовать вслепую.
 Controller.205 запущен, обычный worker подключён. U3 reviewed separately in
 review/updater-desktop-205-20261112; найден stale desktop result после empty
-journal/restore, фикс и полный gate в работе. Код U3 пока вне main.
+journal/restore, fix7ffa1bf full local/Windows и native UI passed. Новая Main33
+task0f63baba/run20261112-111915-a970e29c выполняется в explicit fixed slot205;
+не повторять. Полный publication/retirement proof ещё ожидается. Код U3 вне main.
+Next shared/exclusive desktop lease primitive d047609 изолирован в
+feat/updater-desktop-gate-205:5 Linux tests/Clippy, MSVC Clippy passed;
+Windows execution и save/exit/launch integration ещё впереди.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**

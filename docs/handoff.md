@@ -33,10 +33,34 @@ U3 рассматривается в отдельной review/updater-desktop-2
 feat/updater-desktop-background-203. В main код U3 пока не слит. Ревью подтвердило
 регрессию: пустой восстановленный journal возвращал None, оставляя в desktop
 старый WorkerConfirmed. Фикс очищает только generated presentation под publisher
-lock, с отказом links/directories; проверяется полным local/Windows набором.
+lock, с отказом links/directories. Runtime fix `7ffa1bf`: full local1332,
+Linux/MSVC all-target Clippy и full Windows task9e48b15c/run20261112-103653-0b382405
+passed (20 journal cases,27 files twice). Native UI taskf4bc4874/
+run20261112-060016-fad41693 passed;24 files twice, cleanupErrors=[], worker survives.
 Дополнительный тест подтвердил существующий future/foreign-schema refusal:
 проверка выполняется внутри installation_info, исправление схемы не требовалось.
-Новый native publication run следует готовить отдельно, без подмены старого слота.
+Новый independent Main33 task0f63baba-6260-4977-b910-59eb3c40b641,
+run20261112-111915-a970e29c, observer99493, auxiliary controller24596/.205:1144
+принят и ещё выполняется. A11fb2cd/Bd01b6d6/C7ffa1bf, explicit full schema26,
+отдельный `--network-slot debian-205`, fixed runtime-test-205. Old204 сохранён.
+Original run-info в review `.winbridge/update-preparation/`
+`main33-204-20261112-111915-a970e29c/run-info.json`: legacy namespace204 не меняет
+declared/actual path205. Не повторять argv. Actual connection/publication и полный
+proof ещё ожидаются. Controller/worker обычного runtime оставить работающими.
+
+`scripts/observe-updater-run-native.py` позволяет читать ту же accepted task после
+обрыва сессии: request SHA/context + exact submission binding, только info/task/
+output. Generation mismatch отображается явно, authority не приобретается,
+validationPassed=null. Не завершает auxiliary controller и не заменяет verifier.
+[Ревью, все source pins и контексты](analysis/updater-u3-review-205-2026-11-12.md).
+
+Следующая разработка изолирована в `feat/updater-desktop-gate-205`, checkout
+`/home/user1/winbridge-desktop-gate-205`, code d047609. Shared presence/exclusive
+launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group добавлена,
+native ещё НЕ отправлен, ждать terminal Main33. Clean archive SHA0c2c57e5…
+в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
+desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
+[Выбранный порядок и первый vertical scenario](plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md).
 
 ## Рабочие деревья и граница SQL
 
