@@ -111,6 +111,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         KeeperDiscoveryRequest::decl(&config),
         KeeperDiscoveryResponse::decl(&config),
         UpdaterBootstrapSupport::decl(&config),
+        DesktopLifecycleSupport::decl(&config),
         KeeperProbeResponse::decl(&config),
         KeeperProbeResult::decl(&config),
         KeeperControlRequest::decl(&config),

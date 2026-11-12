@@ -144,6 +144,65 @@ def profile_for_report(meta, source_archive=None):
         return json.loads(archive.read(info))['modes'][meta['mode']]
 
 
+def verify_desktop_support(inspection, artifact, expected):
+    # This records the original owned query process, never a live GUI/exit grant.
+    canonical = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))
+    if (artifact['descriptor'].get('role') != 'desktop'
+            or not isinstance(inspection, dict)
+            or set(inspection) != {'schemaVersion','kind','image','support','probeProcess',
+                                   'readOnly','cleanupVerified','journalBound'}
+            or type(inspection.get('schemaVersion')) is not int or inspection['schemaVersion'] != 1
+            or inspection.get('kind') != 'desktop_lifecycle_support_inspection'
+            or inspection.get('readOnly') is not True or inspection.get('cleanupVerified') is not True
+            or inspection.get('journalBound') is not False
+            or canonical(inspection.get('image')) != canonical(artifact['query']['image'])):
+        raise ValueError('Desktop support inspection image/scope/cleanup differs')
+    support, process = inspection['support'], inspection['probeProcess']
+    if (not isinstance(support, dict)
+            or set(support) != {'schemaVersion','kind','queryContract','descriptor','process',
+                                'launchLeaseContract','prepareExitContract'}
+            or type(support.get('schemaVersion')) is not int or support['schemaVersion'] != 1
+            or support.get('kind') != 'winbridge_desktop_lifecycle_support'
+            or canonical(support.get('descriptor')) != canonical(artifact['descriptor'])
+            or canonical(support.get('process')) != canonical(process)
+            or any(canonical(support.get(key)) != canonical(value) for key,value in expected.items())):
+        raise ValueError('Desktop support descriptor/process/contracts differ')
+    if (not isinstance(process, dict) or set(process) != {'processId','birth','hostId','sessionId'}
+            or type(process.get('processId')) is not int or not 0 < process['processId'] <= 2**32-1
+            or type(process.get('sessionId')) is not int or not 0 <= process['sessionId'] <= 2**32-1
+            or not isinstance(process.get('birth'), str) or not process['birth']
+            or not isinstance(process.get('hostId'), str) or not process['hostId']):
+        raise ValueError('Desktop support original probe process malformed')
+
+
+def verify_desktop_query_effects(effects, artifacts):
+    canonical = lambda value: json.dumps(value, sort_keys=True, separators=(',', ':'))
+    if (not isinstance(effects, dict) or set(effects) != {'schemaVersion','before','after'}
+            or type(effects['schemaVersion']) is not int or effects['schemaVersion'] != 1
+            or not isinstance(effects['before'], list)
+            or canonical(effects['before']) != canonical(effects['after'])):
+        raise ValueError('Desktop query directory effects differ or are missing')
+    roles = [entry['descriptor']['role'] for entry in artifacts]
+    if (len(roles) != 4 or set(roles) != {'worker','updater','fixture','desktop'}
+            or any(type(entry['query']['image']['bytes']) is not int
+                   or entry['query']['image']['bytes'] <= 0 for entry in artifacts)):
+        raise ValueError('Desktop query image coverage/bytes malformed')
+    expected = {entry['descriptor']['role']+'.exe':
+                (entry['query']['image']['bytes'], entry['sha256']) for entry in artifacts}
+    trap = b'{invalid WinBridge readonly-query trap}'
+    for name in ('winbridge-desktop.local.json','winbridge-worker.local.json','winbridge-desktop-state.local.json'):
+        expected[name] = (len(trap), hashlib.sha256(trap).hexdigest())
+    rows = effects['before']
+    if (len(rows) != len(expected) or any(not isinstance(row, dict) or set(row) != {'path','kind','bytes','sha256'} or not isinstance(row['path'], str) for row in rows)
+            or len({row['path'] for row in rows}) != len(rows)):
+        raise ValueError('Unexpected/duplicate desktop query entries')
+    for row in rows:
+        if (row['path'] not in expected or row['kind'] != 'file'
+                or type(row['bytes']) is not int
+                or (row['bytes'],row['sha256']) != expected[row['path']]):
+            raise ValueError('Desktop query image/config trap evidence differs')
+
+
 def verify_report(report, meta, source_archive=None):
     profile = profile_for_report(meta, source_archive)
     commands = report['commands']
@@ -169,6 +228,11 @@ def verify_report(report, meta, source_archive=None):
                 or query['cleanupVerified'] is not True or query['readOnly'] is not True
                 or query['image']['sha256'] != artifact['sha256']):
             raise ValueError('Executable provenance/cleanup differs')
+
+    if 'desktopLifecycleSupport' in profile:
+        desktop, = [entry for entry in report['artifacts'] if entry['descriptor']['role'] == 'desktop']
+        verify_desktop_support(report.get('desktopLifecycleSupport'), desktop, profile['desktopLifecycleSupport'])
+        verify_desktop_query_effects(report.get('desktopLifecycleSupportEffects'), report['artifacts'])
 
 
 def read_verified_report(directory):

@@ -117,6 +117,15 @@ export type UpdaterBootstrapSupport = { schemaVersion: number, kind: string, que
  * Original same-SDK admission/Ready/Handoff; not a migration bridge.
  */
 sameSchemaBootstrapContract: number | null, futureSchemaBridgeContract: number | null, };
+export type DesktopLifecycleSupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess,
+/**
+ * Windows runtime lifetime registration. Existing process exit is separate.
+ */
+launchLeaseContract: number | null,
+/**
+ * None until authenticated external save/exit control is implemented.
+ */
+prepareExitContract: number | null, };
 export type KeeperProbeResponse = { keeperProbeVersion: number, requestId: string | null, result: KeeperProbeResult, };
 export type KeeperProbeResult = { "kind": "observed", binding: KeeperBinding, observedAtMs: number, } | { "kind": "rejected", message: string, };
 export type KeeperControlRequest = { keeperControlVersion: number, updateId: string, launchId: string, requestId: string, expectedCoordinatorRevision: number, token: string, command: KeeperControlCommand, };

@@ -36,9 +36,25 @@ pub struct DesktopSupportInspection {
     pub kind: &'static str,
     pub image: ImageEvidence,
     pub support: DesktopLifecycleSupport,
+    /// Separate original owned query stamp, never a running GUI registration.
+    pub probe_process: SupervisorProcess,
     pub read_only: bool,
     pub cleanup_verified: bool,
     pub journal_bound: bool,
+}
+
+/// Public readonly diagnostic entry. Scan the new marker before executing even
+/// the descriptor query; absence is an observation, not an invitation to probe.
+pub fn inspect_path(path: &Path) -> Result<Option<DesktopSupportInspection>> {
+    let pin = artifact::pin(path)?;
+    if !crate::worker_rehearsal::supports(&pin, DESKTOP_LIFECYCLE_SUPPORT_MARKER)? {
+        return Ok(None);
+    }
+    let identity = artifact::query_image(path, ArtifactRole::Desktop)?;
+    if identity.image != pin.evidence {
+        return Err("Desktop image changed during descriptor discovery".into());
+    }
+    inspect(&pin.evidence, &identity.descriptor)
 }
 
 /// None means no query marker: never try an unknown flag on an older desktop.
@@ -76,6 +92,7 @@ pub fn inspect(
         kind: "desktop_lifecycle_support_inspection",
         image: pin.evidence,
         support,
+        probe_process: process,
         read_only: true,
         cleanup_verified: true,
         journal_bound: false,

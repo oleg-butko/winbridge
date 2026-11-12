@@ -51,7 +51,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
@@ -184,6 +184,73 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertEqual(full[name], arguments)
             for platform in ('local', 'windows'):
                 self.assertNotIn(name, [row['name'] for row in check.plan('updater-dev', platform)['commands']])
+
+    def test_desktop_query_cli_is_headless_daily_but_positive_probe_requires_full(self):
+        for mode in ('updater-dev', 'full'):
+            row, = [r for r in check.plan(mode, 'windows')['commands'] if r['name'] == 'updater-desktop-support-cli']
+            self.assertEqual(row['arguments'][5:], ['--test','desktop_support_cli','--locked','--offline'])
+        profiles = json.loads(check.PROFILES.read_text())['modes']
+        self.assertNotIn('desktopLifecycleSupport', profiles['updater-dev'])
+        self.assertEqual(profiles['full']['desktopLifecycleSupport'], {
+            'queryContract':1,'launchLeaseContract':1,'prepareExitContract':None})
+
+    def test_desktop_support_report_refuses_mixed_image_process_scope_or_claimed_contract(self):
+        artifact = {'descriptor':{'role':'desktop','build':{'buildId':'compiled'}},
+                    'query':{'image':{'path':'owned-desktop.exe','sha256':'a'*64,'bytes':100}}}
+        process = {'processId':100,'birth':'123','hostId':'host','sessionId':1}
+        expected = {'queryContract':1,'launchLeaseContract':1,'prepareExitContract':None}
+        report = {'schemaVersion':1,'kind':'desktop_lifecycle_support_inspection',
+                  'image':copy.deepcopy(artifact['query']['image']), 'probeProcess':process,
+                  'readOnly':True,'cleanupVerified':True,'journalBound':False,
+                  'support':{'schemaVersion':1,'kind':'winbridge_desktop_lifecycle_support',
+                             'descriptor':copy.deepcopy(artifact['descriptor']), 'process':copy.deepcopy(process), **expected}}
+        check.verify_desktop_support(report, artifact, expected)
+        for path, value in [
+            (('schemaVersion',),True), (('schemaVersion',),1.0), (('cleanupVerified',),False),
+            (('journalBound',),True), (('readOnly',),False), (('image','sha256'),'b'*64),
+            (('support','descriptor','build','buildId'),'foreign'),
+            (('support','process','processId'),101), (('support','queryContract'),True),
+            (('support','queryContract'),1.0), (('support','launchLeaseContract'),True),
+            (('support','prepareExitContract'),1), (('support','schemaVersion'),True),
+            (('probeProcess','processId'),True), (('probeProcess','sessionId'),1.0),
+            (('probeProcess','birth'),''), (('canCloseDesktop',),True)]:
+            bad=copy.deepcopy(report);target=bad
+            for key in path[:-1]: target=target[key]
+            target[path[-1]]=value
+            with self.subTest(path=path,value=value),self.assertRaises(ValueError):
+                check.verify_desktop_support(bad,artifact,expected)
+        with self.assertRaises(ValueError):check.verify_desktop_support(None,artifact,expected)
+        for key, value in [('processId',True),('processId',0),('sessionId',1.0),('birth',''),('hostId','')]:
+            bad=copy.deepcopy(report)
+            for process in (bad['probeProcess'],bad['support']['process']): process[key]=value
+            with self.subTest(coherentStamp=key,value=value),self.assertRaises(ValueError):
+                check.verify_desktop_support(bad,artifact,expected)
+        wrong=copy.deepcopy(artifact);wrong['descriptor']['role']='worker'
+        bad=copy.deepcopy(report);bad['support']['descriptor']=copy.deepcopy(wrong['descriptor'])
+        with self.assertRaises(ValueError):check.verify_desktop_support(bad,wrong,expected)
+
+    def test_desktop_query_effects_require_unchanged_exact_images_and_invalid_config_traps(self):
+        artifacts=[{'descriptor':{'role':role},'query':{'image':{'bytes':100}},'sha256':'a'*64}
+                   for role in ('worker','updater','fixture','desktop')]
+        trap=b'{invalid WinBridge readonly-query trap}'
+        rows=[dict(path=row['descriptor']['role']+'.exe',kind='file',bytes=100,sha256='a'*64) for row in artifacts]
+        rows += [dict(path=name,kind='file',bytes=len(trap),sha256=hashlib.sha256(trap).hexdigest())
+                 for name in ('winbridge-desktop.local.json','winbridge-worker.local.json','winbridge-desktop-state.local.json')]
+        good=dict(schemaVersion=1,before=rows,after=copy.deepcopy(rows))
+        check.verify_desktop_query_effects(good,artifacts)
+        for fault in ('changed','new-state','missing','duplicate','bool-bytes','float-bytes','valid-config','schema-bool'):
+            bad=copy.deepcopy(good)
+            if fault=='changed':bad['after'][0]['sha256']='b'*64
+            elif fault=='new-state':bad['after'].append(dict(path='update-state',kind='directory',bytes=0,sha256=None))
+            elif fault=='schema-bool':bad['schemaVersion']=True
+            else:
+                for rows in (bad['before'],bad['after']):
+                    if fault=='missing':rows.pop()
+                    elif fault=='duplicate':rows[-1]=copy.deepcopy(rows[0])
+                    elif fault=='valid-config':rows[-1]['sha256']=hashlib.sha256(b'{}').hexdigest()
+                    else:rows[0]['bytes']=True if fault=='bool-bytes' else 100.0
+            with self.subTest(fault=fault),self.assertRaises(ValueError):check.verify_desktop_query_effects(bad,artifacts)
+        with self.assertRaises(ValueError):check.verify_desktop_query_effects(None,artifacts)
 
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),

@@ -118,6 +118,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-desktop-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_support_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -314,6 +328,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-desktop-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_support_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -322,7 +350,12 @@
         "fixture",
         "controller",
         "desktop"
-      ]
+      ],
+      "desktopLifecycleSupport": {
+        "queryContract": 1,
+        "launchLeaseContract": 1,
+        "prepareExitContract": null
+      }
     }
   }
 }
