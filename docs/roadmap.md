@@ -50,8 +50,11 @@ New original updater admission84823af:6 Linux/Windows-target all-target Clippy/
 22 Python checks passed; Windows updater-dev9c47995a/run20261112-210809-4b494230
 succeeded0,21 files twice/6 origin tests. Current code23a597e добавляет primary
 session endpoint и exact original updater/desktop binding; Linux/MSVC worker
-checks/TS/UI/23 Python passed, full dffe8fe1/run20261112-212611-d4e9c729 pending.
-Actual broker/ledger/save/exit ещё нет. PrepareExitContract=null:
+checks/TS/UI/23 Python passed, full dffe8fe1/run20261112-212611-d4e9c729
+succeeded0,51 files twice/actual Tauri server2. New290f9bc reservation broker +
+source-vs-runtime baseline fix:10 Linux tests/Clippy/24 Python/TS/UI passed;
+daily b6bcdf47/run20261112-220123-545130ae pending (new2 native refusal/close cases).
+Actual supervisor route/ledger/save/exit ещё нет. PrepareExitContract=null:
 worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
 integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;

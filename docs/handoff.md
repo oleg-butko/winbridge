@@ -168,28 +168,49 @@ Linux protocol1/wire2/binding1, MSVC all-target worker/updater/transport Clippy,
 cross-check здесь остановился до Rust на отсутствующем llvm-rc; resources не
 обходились. Native full должен проверить Tauri модуль настоящим Windows compiler.
 
-**Текущий full Windows** taskdffe8fe1-d0af-422a-bb84-60d500e2c6f4,
-run20261112-212611-d4e9c729, observer91352, source23a597e,
-`WinBridge/sources/desktop-live-session-205-2026-11-12/winbridge-20261112T212553Z-23a597e-7f24234d.zip`,
-SHA052385afd2009e16e5c13f9c848e4447268a5269fbd5704d1e2a6f0d11530057,
-manifestdc3782de8cdef0ebf47cca9d6c45a13201258a8b5d89d01c4379c5d568dbe897.
-Original `.winbridge/updater-dev/20261112-212611-d4e9c729/accepted-run-info.json`
-в control checkout. Наблюдать SAME task, другой Windows Cargo не запускать до
-terminal. Expected51 files, new session contract1/wire1/Tauri server2 и updater590,
-origin6/все baseline groups. Unit server не доказывает actual GUI/installed-origin
-save/exit. Debian7,488,409,600 перед submit; fresh Windows6GiB guard в отчёте.
-После удалить только временную symlink deps (уже удалена), никаких Windows dirs.
-Desktop/windows/network не нужны, ordinary worker/controller оставить, old204
-не трогать. Main runtime code не менялся; всё experimental вне main.
+Session23a597e **full Windows** taskdffe8fe1/run20261112-212611-d4e9c729
+закрыт succeeded0.51 files twice/frozen profile, reportSHA
+5d0b8272f582dfeaba450ec0d5a986315df82ee78208e7370cffdfd7bb31bef1;
+actual Tauri test server2/contract1/wire1, updater590, origin6 и baseline groups
+passed. Windows25,573,400,576→24,371,412,992 bytes; queryPID20292,7 entries
+unchanged, prepareExitContract=null. No GUI/network/install. Tauri module реально
+собран/исполнен на Windows; локальный llvm-rc больше не оставляет compile gap для
+этого frozen source. Audit в control `.winbridge/desktop-control-205-20261112/`
+`live-session-native-audit.json`. Ordinary worker/controller оставлены работать.
 
-План actual control только в этой ветке:
+Review новой admission обнаружил важный source-only bug: loaded runtime manifest
+SHA сравнивался с request.expected.baselineManifestSha256, который относится к
+SOURCE snapshot. Верный installed runtime мог отказать. Current290f9bc использует
+validated RuntimeBaseline receipt, exact owner/launch/request/config и original
+physical runtime/worker pins; source и runtime hashes разделены. Новый metadata
+regression допускает различающиеся hashes и отвергает8 mutations. Старые шесть
+origin cases не доказывали positive installed admission. Main runtime bug не
+вносился: весь этот prototype остаётся в feat/updater-desktop-control-205.
+
+Code290f9bc: отдельный reservation broker ONLY for attached runtime guard,
+immutable request/deadline, original requester/desktop handles, busy/lost ACK
+Observe (не создаёт), configured normal worker Info/OS peer +broker same original
+process; counter учитывает callback и live scope до фактического release ссылок.
+Explicit Retire не отправляет GUI-команды и не воскрешает старый ID. Parent
+forwarding/PrepareExit handler/durable ledger ещё отсутствуют; metadata не право
+выхода.10 Linux origin+book, Linux/MSVC all-target Clippy/protocol/wire/24 Python/
+TS/UI/scaffold433 passed.2 new Windows refusal/close cases пока compiled.
+
+**Текущий updater-dev Windows** taskb6bcdf47-da06-48c2-adbf-9cbd2ed299d6,
+run20261112-220123-545130ae, observer24025, source290f9bc,
+`WinBridge/sources/desktop-broker-205-2026-11-12/winbridge-20261112T220053Z-290f9bc-c26c4c87.zip`,
+SHAf27c58487550e7237e2306cd74afb7fb77a09b88a389c3e864691e7edc6ac798,
+manifestb92d9e11b55a1229eef6d7f7bb451834d4e14488cf243ad8d7b3ceac9d97d82e.
+Original `.winbridge/updater-dev/20261112-220123-545130ae/accepted-run-info.json`
+в control checkout. Наблюдать SAME task, другой Windows Cargo не запускать до
+terminal. Expected27 files, protocol1/wire1/book3/origin7/control36+7ignored/
+updater590+35ignored и old daily groups. Before Debian7,457,705,984 bytes; fresh
+Windows6GiB measurement в отчёте. No desktop/windows/network required; ordinary
+worker/controller оставить, old204 не трогать. Никакие Windows dirs не очищались.
+Следующее: actual supervisor route +durable intent/receipt с отдельной schema/
+migration, затем UI save/exit/physical gate/launcher. SDK25 no-SQL foundation не
+менять на SQL fallback. Полный план в control branch
 `docs/plans/worker-self-update/desktop-control-205-2026-11-12.md`.
-Worker broker должен проверять current active supervisor/root/owner epoch/config
-по actual OS peer, desktop — callback через свой configured worker. Durable
-exit intent/receipt требуют отдельного schema/migration work, не скрытого schema26
-расширения; startup NoSQL authorization не продлевать. Broker/receiver/ledger и
-pipeline пока отсутствуют, prepareExitContract=null, prototype не сливать как
-готовый auto install. SDK25 foundation остаётся отдельной.
 
 Это ещё не authenticated updater→desktop request, saved receipt/actual original
 process-exit proof и old/new image exclusions в replacement. Public install off;
