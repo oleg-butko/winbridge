@@ -181,3 +181,20 @@ Debian before local build7,195,254,784, before MSVC6,810,664,960 bytes.
 Следующий код: actual desktop session endpoint +broker original reservation,
 затем новая ledger schema/migration и UI save request. Нельзя выдавать metadata
 этого admission за право закрытия GUI или доказательство physically exited.
+
+
+## Original admission native daily run принят (пока не результат)
+
+Clean source84823af8f65a6e70bfebfcd4b06b3f1704e96be0,
+archive `WinBridge/sources/desktop-origin-205-2026-11-12/winbridge-20261112T210756Z-84823af-add1abbb.zip`,
+SHA1edb7cf682318248781939c121780bec6e4fea9366265fb5e89fb57e6873faac,
+manifestc1186f341b43b0d8d15c9ad92396cd78f9a02009c2194373d4fc1f7e3171bf92.
+Task9c47995a-47e0-440f-b3d8-6f510e30dc7c/run20261112-210809-4b494230,
+observer89717, original accepted context `.winbridge/updater-dev/`
+`20261112-210809-4b494230/accepted-run-info.json` здесь. Official updater-dev,
+no desktop/frontend/controller build. Ordinary worker/controller нужны, никаких
+окон/новых сетевых listeners. Before submit Debian6,787,436,544 bytes; fresh
+Windows measurement в итоговом отчёте. Наблюдать SAME task, не повторять submit,
+не запускать другой Windows Cargo до terminal. Expected daily21 verified files,
+new worker-desktop-origin6 tests (scope/deadline/revocation, не actual installed
+positive path). После оставить ordinary worker/controller. PrepareExit=null.
