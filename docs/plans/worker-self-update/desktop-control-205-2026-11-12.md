@@ -63,7 +63,7 @@ API references: [GetNamedPipeServerProcessId](https://learn.microsoft.com/en-us/
 а **worker broker** подтверждать право этого original supervisor. Для первого
 same-SDK сценария основа — существующий `Worker::control_authority`: actual OS peer,
 Supervisor Active/current owner ID+epoch, generation/build/config/scope и request.
-Нужно также `update_effects_fresh`, разрешённая phase и exact baseline manifest
+Нужно также `require_control_current`/`require_control_config_current`, разрешённая phase и exact baseline manifest
 из request.expected.baselineManifestSha256. Generic clean EXE/same-user/PID/старый
 JSON не заменяют эту проверку.
 
@@ -110,3 +110,27 @@ worker generation/root epoch/desktop session/birth/image/runtime и old recipe
 flag должен быть отказан. Desktop/coordinator/worker crash, late save, duplicate,
 reparse/hardlink, scope rebinding и новым launch между exit/gate нужны actual
 native tests. Public install/U2–U4 и full goal всё ещё не завершены.
+
+
+## Original native peer gate принят
+
+Sourcecf877d8352f3644ac59367df6384cb592c6b20ec, clean archive
+`WinBridge/sources/desktop-control-peer-205-2026-11-12/winbridge-20261112T183513Z-cf877d8-96d241d9.zip`,
+SHA068f33495fe382298011d1ece59f7f232c3033b6ddaf4c0e923e0ccf07bb0fb5,
+manifest147e8af213cc0b2d4059a2c4b0d19f67408e196b54c09b330cebce490755f891.
+Official full taskb5df7c0b-a2ff-4b7c-9843-3f822e107142,
+run20261112-183613-15b46a93, observer73987. Original context
+`.winbridge/updater-dev/20261112-183613-15b46a93/accepted-run-info.json` в этом
+checkout. Наблюдать SAME task, не Start повторно. Код/selector frozen не менять
+задним числом. До terminal — никакого другого Windows Cargo.
+
+Debian before submit7,195,750,400 bytes; last actual Windows26,297,638,912,
+новые prebuild/storage guard measurement в отчёте. User предупреждён: ordinary
+worker/controller only, no visible windows/network. After gate оставить ordinary
+worker/controller. Expected43 data files; новые группы desktop-local-peer2
+Windows positives/1 deliberate ignored helper, desktop-process-image-name1;
+остальные full/query selections и exact no-write snapshots должны пройти.
+MSVC all-target Clippy повторён после ACK/foreign-peer/write-marker changes и
+passed; Linux unsupported/Unix peer tests и21 Python checks passed. Native
+execution сейчас ещё не подтверждено. Minor doc typo имени freshness guard
+исправлен после freeze: production code/архив cf877d8 не подменяются.
