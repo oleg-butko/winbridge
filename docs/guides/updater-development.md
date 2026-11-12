@@ -191,3 +191,29 @@ SHA отчёта `d48f3e95e9aa10dcfacc383db7799657247162ab8a76280c480a98551645a4
 
 Отдельный validation helper не подтверждает полный bridge contract и не входит в
 установочный runtime. [Область original-session fixture](../plans/worker-self-update/original-session-fixture-2026-11-09.md).
+## Наблюдение после прерывания сессии
+
+Для принятого native Main25–Main33 с сохранёнными `run-info.json`,
+`request.json` и `info-before.json` используйте отдельное readonly наблюдение:
+
+```bash
+python3 scripts/observe-updater-run-native.py \
+  --run-info /absolute/path/to/run-info.json \
+  --controller-config /absolute/path/to/controller.local.json \
+  --report-directory /absolute/path/to/new-observation-directory
+```
+
+По умолчанию снимается один срез. `--follow --max-wait-seconds 60` наблюдает
+до terminal состояния или окончания бюджета. Истечение бюджета и Ctrl+C
+не отменяют задачу и не завершают controller/worker. Каталог отчёта должен
+быть новым; исходные файлы run не изменяются. Partial output сохраняется при
+ошибке или прерывании. Для нового наблюдения используйте новый каталог.
+
+Reader проверяет SHA256 исходного запроса, исходный fenced context и точное
+совпадение submission/task ID в журнале. Он вызывает только `info`, `get_task`
+и `read_output`. Несовпадение generation/incarnation выводится явно: историю
+допустимо читать после restart, но она не создаёт live authority или ownership.
+Process ID в отчёте — записанное поле task, а не проверенный живой процесс.
+`validationPassed=null` даже при succeeded0: проверка ready markers, source pins,
+результатов сценария и cleanup выполняется отдельным verifier. Сам observer
+не переиспользует runtime slot и не восстанавливает updater/keeper из истории.

@@ -175,3 +175,19 @@ runtime `K:\_proj-26\winbridge\runtime-test-205`, paths/command/profile свер
 Windows preflight перед сборкой требует6GiB, итоговое измерение ещё ожидается.
 Завершение/publication/actual connection пока не подтверждены. Старый204 сохранён.
 Обычный worker3600 и controller3896 остаются; public install не выполняется.
+
+## Readonly observation без повторной отправки
+
+Добавлен `scripts/observe-updater-run-native.py` для original accepted Main25–33.
+Проверяет request SHA/context и exact task ID/submission; numeric types различаются.
+Only info/get_task/read_output; новые отчёты, исходные run файлы не меняются.
+Follow ограничен observation budget даже при непрерывном output. Прерывание,
+terminal history или смена generation не дают custody и не вызывают cancel,
+перезапуск controller, новое исполнение, slot reuse либо success общего сценария.
+5 targeted tests прошли. Реально проверены текущий task0f63baba (running,
+original generation/context совпали) и старый taske229141c/run20261104-130643-579caad1
+(failed1, original generation f0a8d843…, current24c3972c…, mismatch явно отражён).
+Это только чтение сохранённой истории. Отсутствующий local run-info чужой .203
+не реконструируется и не выдаётся за полученный original context.
+Отчёты `.winbridge/review-205-20261112/readonly-observe-main33-{current,historical}`.
+Windows side effects не повторялись. Текущий Main33 продолжает исходный observer99493.
