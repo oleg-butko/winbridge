@@ -101,3 +101,36 @@ synthetic DDL fixtures; backup/history/owner assertions не удалены.
 Отдельный реальный integration retry после исправления:47 passed/3 ignored,
 5.91s, log .winbridge/desktop-exit-205-20261112/source-transactions-fixed.log.
 Текущий исправленный code ещё должен пройти новый full/native.
+
+
+## 7d3368f: protocol cache исправлен, full local/native приняты
+
+Second local full d3ce932 завершён build101/1,132ms: после main26 Cargo взял old
+protocol artifact без DesktopSessionHello/Reply. Exact workspace env был задан;
+новый protocol build script следит за workspace env и src. Common fixes отдельно
+в main8bb16cb/db26a09, prototype d3ce932/7d3368f; code27/outbox в main не переносился.
+Actual SAME target switch проверен: main db26a09/schema26/dirty=false →prototype
+7d3368f7489bf1f7c2cdee37bf183b8b74ab60b4/schema27/dirty=false. Workspace build0
+55.95s; local full .winbridge/desktop-exit-205-20261112/local-full-7d3368f
+ещё выполняет tests/npm. Proof shared-target-switch-proof.json рядом.
+
+Clean built-UI archive:
+WinBridge/sources/desktop-exit-ledger-205-2026-11-12/
+winbridge-20261112T231828Z-7d3368f-2177854d.zip,
+SHA06fa7fb8befb70ea6e8fd4c802faf09bf7586ad83a0482926f7dc3c74a75f9fb,
+manifest4631e7f428d5e001c1dc0c1c53d74c918c49f29840743bf58f822d69a69a8742.
+1,155 files/3,557,572 bytes. Official FULL Windows task
+2cb6c637-2abe-4c91-8f39-671b75bafe42/run20261112-231911-49ad582e,
+observer64035, accepted context .winbridge/updater-dev/
+20261112-231911-49ad582e/accepted-run-info.json в этом checkout. RUNNING;
+наблюдать SAME task, не replay/ещё один Windows Cargo. Report в shared
+WinBridge/updater-dev/20261112-231911-49ad582e/result, expected57 data files.
+No GUI/network/install, ordinary worker/controller нужны, desktop не требуется,
+рабочие окна можно использовать. PrepareExitContract остаётся null.
+Debian before Windows submit7,554,359,296 bytes, Windows fresh6GiB guard/measurement
+в native runner; предыдущий report23,248,748,544 bytes. Перед local full разрешённо
+удалены6 unused старых ELF test caches при отсутствии Rust build,1,113,021,192bytes.
+Main .winbridge/git-identity-205-20261112/unused-debian-cache-6*.json сохраняет
+manifest/completion. Никакие runtime/config/journal/reports/Windows dirs не удалялись.
+Node26.7.0 через explicit PATH; ignored node_modules directory с links на общий
+identical-lock dependency cache. Git-clean source и exporter dirty=false проверены.

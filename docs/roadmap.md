@@ -1,6 +1,10 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
+7d3368f SDK27: same-target main26→27 compile/query proof passed; local full running.
+Native full2cb6c637/run20261112-231911-49ad582e принят, observe SAME task.
+GUI/native/genuine SDK readiness по этому pending run не утверждается.
+
 
 В этом checkout экспериментальный SDK27 desktop outbox/migration/strict reader
 реализован,9 data/SQLite tests +1 history test и compiled schema27 прошли.

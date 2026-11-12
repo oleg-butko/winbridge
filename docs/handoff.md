@@ -8,6 +8,15 @@
 
 ## Возобновление .205, 2026-11-12
 
+Latest frozen code7d3368f: SAME-target main26→prototype27 compile/query verified,
+оба sourceCommit/dirty=false корректны. Local full-7d3368f running tests/npm.
+Official FULL Windows task2cb6c637/run20261112-231911-49ad582e RUNNING,
+original accepted context .winbridge/updater-dev/20261112-231911-49ad582e/
+accepted-run-info.json в этом checkout, observer64035. Наблюдать SAME task;
+не replay и не запускать ещё один Windows Cargo. No GUI/network/install;
+worker/controller оставить, desktop не нужен. [Все pins/результаты](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+
+
 Текущий checkout — feat/updater-desktop-exit-205, отдельный schema27 WIP вне main.
 Есть durable GUI outbox/data permits/strict replay и additive SQL migration;
 original-opening exact-history projection25→26→27/26→27/27→27 сохранена.
