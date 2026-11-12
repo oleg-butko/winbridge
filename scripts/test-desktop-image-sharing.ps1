@@ -51,7 +51,9 @@ function Invoke-LoadAttempt([string]$Phase,[string]$Image){
 }
 try{
  $source=[IO.File]::Open($SourceImage,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
- $sourceIdentity=[WinBridgeImageSharingProbeV1]::Identity($source.SafeFileHandle)
+ # Cargo may hard-link reproducible output into debug/deps. This is only a
+ # read-only copy source held against writes/deletion and checked by exact SHA.
+ # The owned copy/held image below still require a single-link file identity.
  $hash=[Security.Cryptography.SHA256]::Create()
  try{$actual=[Convert]::ToHexString($hash.ComputeHash($source)).ToLowerInvariant()}finally{$hash.Dispose()}
  if($actual -cne $SourceSha256){throw 'Source image changed'}
@@ -59,7 +61,7 @@ try{
  $target=[IO.File]::Open($image,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
  try{$source.Position=0;$source.CopyTo($target);$target.Flush($true)}finally{$target.Dispose()}
  $source.Dispose();$source=$null
- $report['sourceIdentity']=$sourceIdentity
+ $report['sourceReadOnlyPinned']=$true
  $report.attempts+=Invoke-LoadAttempt 'baseline' $image
  if(-not $report.attempts[0].processCreated){throw 'Baseline loader admission failed; no exclusion inference'}
  $gate=[IO.File]::Open($image,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Delete)
