@@ -8,6 +8,26 @@
 
 ## Возобновление .205, 2026-11-12
 
+Main8bb16cb: исправлен cached BuildIdentity после Git commit без изменения
+рабочих bytes. Script теперь следит за own HEAD/index и shared refs/packed-refs
+worktree, не наследует Git parent импортированного generation. Actual Cargo
+regression воспроизвёл stale old commit/dirty=true на baseline00c73e1 и подтвердил
+new commit/dirty=false на fix; docs-only и pack-refs сохраняют code identity.
+Unit/build-script tests, Clippy-Dwarnings и fmt passed. Собранный main query
+подтвердил schema26/source8bb16cbd1aeaeef017db605252351b55abbe551d/dirty=false,
+standard flavor/public support null. [Ревью и тест](analysis/build-identity-git-watch-205-2026-11-12.md).
+Actual controller3896 остаётся на immutable rescue image; installed worker48
+не менялся. Дополнительная разрешённая очистка6 unused старых ELF test caches
+при отсутствии Cargo освободила1,113,021,192 bytes; free7,832,580,096.
+Manifest/completion .winbridge/git-identity-205-20261112/unused-debian-cache-6*.json;
+runtime/config/journal/reports/Windows directories не очищались.
+SDK27 outbox00c73e1+c3a56e9+d3ce932 остаётся в feat/updater-desktop-exit-205.
+Local lib586/5ignored и source transaction47/3ignored passed; первый full остановлен
+на6 старых migration fixtures (исправлены), второй full local запущен. Новый
+native27/compatibility/GUI exit/launcher ещё не подтверждены; Main33 guards26
+не расширялись. Эти experiment commits не слиты в main.
+
+
 Main обновлён через `git pull --ff-only` до a304b7b. Старый WIP5141622 сохранён
 в `feat/keeper-discovery-205`; дальнейшие fencing/closing уже вошли в main.
 Controller.205 запущен PID3896 на192.168.44.205:1143 из сохранённого immutable

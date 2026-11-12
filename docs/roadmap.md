@@ -1,6 +1,11 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
+Main8bb16cb закрывает stale BuildIdentity после commit: actual Cargo baseline/
+fix regression, tests/Clippy passed; compiled main schema26/source8bb/dirty=false.
+Experimental schema27/outbox00c73e1+c3a56e9+d3ce932 отдельно: lib586 и source47
+passed, новый full/Windows27/genuine compatibility/GUI integration ещё pending.
+
 Opening regression f137467 также завершён: d225d884/run20261111-043951-446115f4,
 SQL26/owner7,193 files twice/13+25 mutations,4 Jobs retired. Owner5/owner7 pre-SQL
 проверки пройдены отдельно. Lost Attest/expiry `7d5df66` ещё source-only.
