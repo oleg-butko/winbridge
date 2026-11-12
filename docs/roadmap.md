@@ -29,6 +29,8 @@ feat/updater-desktop-gate-205:5 Linux tests/Clippy, MSVC Clippy passed;
 Current prototypece295a6:6 Linux tests с original process exit/Job cleanup;
 отдельный full Windows component run отправлен после закрытия Main33.
 Сам prototype и дальнейший save/exit/launch план остаются вне main.
+Main33 second workflow получил start/complete/elapsed markers для семи стадий;
+Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**

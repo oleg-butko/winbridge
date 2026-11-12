@@ -80,6 +80,14 @@ owned process exit/Job cleanup. Новый full archive SHA5e7a67c0… не от
 
 ## Рабочие деревья и граница SQL
 
+После native Main33 выявлен тихий участок second workflow: от lifetime до keeper
+не было отдельных progress markers. Семь стадий теперь показывают start/complete,
+public update ID и monotonic elapsedMs; panic не печатает complete. Изменение
+только test harness, source frozen успешного Main33 не подменяется. Explicit
+MSVC Clippy `--test update_shutdown`/validation и fmt passed; новое логирование
+ещё не исполнялось на Windows. Исходная ветка `fix/main33-stage-visibility-205`.
+
+
 | Назначение | Ветка / каталог | Состояние |
 | --- | --- | --- |
 | Main26 | main, /home/user1/winbridge | источник runtime SQL26; экспериментальные изменения пока отдельны |

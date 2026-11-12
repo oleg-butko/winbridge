@@ -128,6 +128,25 @@ pub(super) struct Completed {
     pub worker: PinnedProcess,
 }
 
+fn observed_stage(
+    name: &str,
+    sup: &Generation,
+    action: impl FnOnce() -> serde_json::Value,
+) -> serde_json::Value {
+    let started = Instant::now();
+    eprintln!(
+        "Main33 second pipeline: phase={name}; updateId={}; state=started",
+        sup.spec.update_id
+    );
+    let proof = action();
+    eprintln!(
+        "Main33 second pipeline: phase={name}; updateId={}; state=completed; elapsedMs={}",
+        sup.spec.update_id,
+        started.elapsed().as_millis()
+    );
+    proof
+}
+
 pub(super) fn execute(
     input: &GateInput,
     root: &FixtureLayout,
@@ -471,22 +490,33 @@ pub(super) fn execute(
     let mut proof = json!({"shutdown":shutdown,"root":root_state,"finalStateBackup":backup,"runtimePreparation":files});
     let before_replacement = proof.clone();
     let replacement = replacement::execute(root, sup, &proof);
-    let writer = activation_state::execute_service(root, sup, &replacement);
+    let writer = observed_stage("activation-state", sup, || {
+        activation_state::execute_service(root, sup, &replacement)
+    });
     let process: SupervisorProcess =
         serde_json::from_value(writer["record"]["created"]["process"].clone()).unwrap();
     let worker = PinnedProcess::live(&process).unwrap();
-    let connection = activation_writer::controller::execute(root, sup, &writer);
-    let lifetime = activation_writer::lifetime::execute(root, sup, true);
-    let resident = activation_writer::resident::execute(root, sup, &lifetime);
-    let finalization = activation_writer::finalization::execute(
-        root,
-        sup,
-        &lifetime,
-        &root.runtime().join("winbridge-worker.local.json"),
-        Some("bootstrap-fixture"),
-    );
-    let selected =
-        activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"));
+    let connection = observed_stage("controller-confirmation", sup, || {
+        activation_writer::controller::execute(root, sup, &writer)
+    });
+    let lifetime = observed_stage("lifetime", sup, || {
+        activation_writer::lifetime::execute(root, sup, true)
+    });
+    let resident = observed_stage("resident-connection", sup, || {
+        activation_writer::resident::execute(root, sup, &lifetime)
+    });
+    let finalization = observed_stage("finalization", sup, || {
+        activation_writer::finalization::execute(
+            root,
+            sup,
+            &lifetime,
+            &root.runtime().join("winbridge-worker.local.json"),
+            Some("bootstrap-fixture"),
+        )
+    });
+    let selected = observed_stage("keeper-retirement", sup, || {
+        activation_writer::keeper::execute(root, sup, &finalization, Some("bootstrap-fixture"))
+    });
     let second_activation = UpdateJournal::inspect_activation(&directory, &sup.spec.update_id)
         .unwrap()
         .unwrap();
@@ -500,7 +530,9 @@ pub(super) fn execute(
         UpdateJournal::inspect_activation_controller(&directory, &sup.spec.update_id)
             .unwrap()
             .unwrap();
-    let queue_proof = queue.after_activation(&rt, &new_controller.command.binding.service_command);
+    let queue_proof = observed_stage("queue-after-activation", sup, || {
+        queue.after_activation(&rt, &new_controller.command.binding.service_command)
+    });
     let current =
         winbridge_worker::store::Store::open_read_only(&root.join("state/journal.sqlite")).unwrap();
     let after_authority = current.state_backup_authority().unwrap();
