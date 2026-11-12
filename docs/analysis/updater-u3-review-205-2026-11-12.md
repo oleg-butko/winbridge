@@ -97,3 +97,39 @@ SHA worker17 подтверждён536d86378b5c5adfc98b135c404e322d1dc9cc7dd19fb
 C для следующего независимого Main33 — этот кандидат7ffa1bf. Новый сетевой слот
 нужно отдельно проверить перед запуском; старый204 partial state сохраняется.
 Native UI/cache reuse и Main33 не запускать параллельно с активным Windows Cargo.
+
+
+## 7ffa1bf: полный Windows gate закрыт
+
+Task9e48b15c-88e3-4e9b-bc8d-bb25a93a84c8/run20261112-103653-0b382405
+terminal succeeded0:586 updater/35 ignored,20 journal/CLI,34 control/7 ignored,
+8 own-worker abort,3 opening cleanup,4 startup,6 bootstrap CLI,3 fixture CLI.
+Desktop/four executable identities проверены.27 report files сверены дважды,
+точные selectors из pinned archive подтверждены; все три новых regressions ok.
+Report SHA256e16c314ae22f823d25a4911225aae7324bbd8e028fb4c93d1c83c08f35987134;
+Windows available45,717,528,576→42,668,920,832 bytes. Observer24246 closed0;
+не повторять. Это component gate, не полный Main33/automatic-publication proof.
+
+Path probea007cc1d подтвердил одинаковые current_exe parents для normal/verbatim
+Windows paths. Desktop уже canonicalize-ит directory, исправление не нужно.
+Пробаbd5bec47 не дала валидных observations из-за stdout/GUI ожидания; её пустой
+ответ не используется как доказательство. В новом runtime-test-205 файлов нет;
+старые runtime-test/runtime-test-204 не изменялись.
+
+Native UI source7ffa1bf теперь taskf4bc4874-3614-44f1-9979-77ab42f9c13b,
+run20261112-060016-fad41693; observer56431, log
+`.winbridge/review-205-20261112/native-ui-fixed.log`. Наблюдать SAME task.
+Первый host invocation отказал до Windows submit: .205 не имела локальной metadata
+старого cache run. Она восстановлена только для cache provenance по immutable
+submission успешного taskb0c8915b из readonly worker history; source archive SHA
+сверен с командой и checksummed report. Не восстанавливается runtime custody,
+исходное исполнение не повторено. Cache chain верифицирован до исходногоd01b6d6;
+новые source/state/tests/report независимы. Пользователю объявлены test windows,
+не трогать их до terminal cleanup. Обычный worker/controller оставить работать.
+
+Для следующего независимого Main33 подготовлен (НЕ отправлен) точный argv:
+`.winbridge/review-205-20261112/main33-next-command.json`. A11fb2cd/Bd01b6d6/
+C7ffa1bf, explicit full worker19/updater26, immutable controller, cache-v1 и
+отдельный fixed network slot runtime-test-205. Worker17 referenceSHA536d8637…
+проверен. Не запускать до terminal UI/cleanup и fresh preflight. Actual connection
+нового EXE/порта обязателен; firewall не менять автоматически. Old204 сохраняется.
