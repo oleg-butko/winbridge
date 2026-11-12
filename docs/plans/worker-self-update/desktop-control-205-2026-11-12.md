@@ -400,3 +400,30 @@ migration/cutover этим прогоном не подтверждаются.
 launcher. Не тратить следующую итерацию на ещё один readonly wrapper: broker
 listener и configured callback уже существуют. Нужен реальный lifecycle request,
 с сохранением SDK25 NoSQL foundation и continuous original ownership.
+
+
+## b6bcdf47 native daily FAILED; cleanup fixture исправлен
+
+Taskb6bcdf47/run20261112-220123-545130ae failed1, observer24025 закрыт.
+11 data files verified дважды; reportSHA
+1b2696d2b9eda7ace4f54a3a267c0e9f8aedb25d41bd2cfa625d1f2b94339430.
+Protocol1/wire1/updater590 прошли; control34 passed/2 failed/7ignored. В обеих
+новых cases panic только в Fixture::stop, update_control.rs:1364:46:
+Option supervisor=None, потому что эти fixtures специально НЕ запускают child
+supervisor. Assertions перед cleanup достигнуты; это не делает suite успешным.
+No installed worker failure/GUI/network/install. Windows24,286,425,088→23,592,079,360.
+Audit `.winbridge/desktop-control-205-20261112/broker-failed-native-audit.json`.
+
+Fix: локальный stop_worker_only asserts no supervisor, stop +await SAME worker
+serve task; обе native cases вызывают его. Counter wait/forged peer/Observe-no-
+create assertions не удалены; последняя counter0 assertion выполняется после
+успешного join. Общий stop для launched fixtures не ослаблялся и не получал
+молчаливый fallback. MSVC all-target worker Clippy послеfix passed;24 Python
+checks passed. Следующий запуск full, потому что broker меняет IPC/protocol;
+daily не считается достаточным. Old task НЕ replay. No Windows cleanup/reuse
+слота204; actual test binary/cargo уже terminal и original reports retained.
+
+Отдельный UNVALIDATED WIP4385608 в feat/updater-desktop-exit-205,
+/home/user1/winbridge-desktop-exit-205: durable two-stage model, schema по-прежнему26,
+не запускается. Schema27/migration/ledger/parent/UI/physical gates ещё впереди;
+никакой готовности из этого WIP не следует. Cleanup fix нужно перенести туда.
