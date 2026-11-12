@@ -69,14 +69,18 @@ validationPassed=null. Не завершает auxiliary controller и не за
 Следующая разработка изолирована в `feat/updater-desktop-gate-205`, checkout
 `/home/user1/winbridge-desktop-gate-205`, code d047609. Shared presence/exclusive
 launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group добавлена,
-native sourcece295a6 теперь отдельный full Windows run (см. prototype context).
+native sourcece295a6 прошёл full Windows task6bbc51b9/
+run20261112-121902-b8dfb1ce:5 physical lease cases,29 files twice. Report SHA
+75ae5a8ff776aac5ee757559abb4b10aa43f90cfae1c9d01e8db552bac176d72.
+Original child/Job exit подтверждён; Window UI/network/install не запускались.
+Windows available31,790,272,512→31,580,045,312 bytes, observer58542 закрыт0.
 Clean latest archive SHA5e7a67c0…
 в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
 desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
 План и native intent остаются только в этой экспериментальной ветке:
 `docs/plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md`.
-Текущий её runtime/test source ce295a6;6 Linux tests, включая actual original
-owned process exit/Job cleanup. Новый full archive SHA5e7a67c0… не отправлен.
+Текущий её runtime/test source ce295a6;6 Linux/5 Windows tests, включая actual
+original owned process exit/Job cleanup. Full archive SHA5e7a67c0… проверен.
 
 ## Рабочие деревья и граница SQL
 

@@ -27,7 +27,8 @@ save/exit/launch integration и доставка уведомления оста
 Next shared/exclusive desktop lease primitive d047609 изолирован в
 feat/updater-desktop-gate-205:5 Linux tests/Clippy, MSVC Clippy passed;
 Current prototypece295a6:6 Linux tests с original process exit/Job cleanup;
-отдельный full Windows component run отправлен после закрытия Main33.
+full Windows task6bbc51b9/run20261112-121902-b8dfb1ce passed:5 native lease
+tests,29 files twice, original child/Job exit. No UI/network/install effects.
 Сам prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
