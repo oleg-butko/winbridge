@@ -1125,6 +1125,8 @@ mod shutdown;
 pub use shutdown::*;
 mod desktop_status;
 pub use desktop_status::*;
+mod desktop_support;
+pub use desktop_support::*;
 
 mod state_backup;
 pub use state_backup::*;

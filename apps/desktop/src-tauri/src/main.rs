@@ -3,6 +3,7 @@
 mod companion;
 mod diagnostics;
 mod launch;
+mod support;
 mod validation;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -291,6 +292,27 @@ fn main() {
             Ok(json) => println!("{json}"),
             Err(e) => {
                 eprintln!("Artifact descriptor: {e}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == "--desktop-support")
+    {
+        if arguments.len() != 1 {
+            eprintln!(
+                "Unsupported desktop support arguments; no configuration, state or UI opened"
+            );
+            std::process::exit(2);
+        }
+        match support::current()
+            .and_then(|report| serde_json::to_string(&report).map_err(|error| error.to_string()))
+        {
+            Ok(json) => println!("{json}"),
+            Err(error) => {
+                eprintln!("Desktop support query: {error}");
                 std::process::exit(1);
             }
         }

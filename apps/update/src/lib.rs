@@ -14,6 +14,7 @@ pub mod candidate;
 pub mod candidate_artifacts;
 pub mod candidate_support;
 pub mod compatible_drain;
+pub mod desktop_support;
 pub mod drain;
 pub mod health;
 pub mod installed_set;
