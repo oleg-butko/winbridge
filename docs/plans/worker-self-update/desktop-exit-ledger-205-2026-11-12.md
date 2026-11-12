@@ -84,3 +84,20 @@ No GUI/network/install. Ordinary worker48/gen24c… active0/errors=null connecte
 к controller.205. Тестовых окон нет; worker/controller оставить работать.
 Archive/source pins и independent audit в control checkout docs и .winbridge/
 desktop-control-205-20261112/broker-fixed-native-audit.json. Старые задачи не replay.
+
+
+## 00c73e1: local full остановлен на prior-schema integration fixtures
+
+Official full .winbridge/desktop-exit-205-20261112/local-full-00c73e1:
+workspace build0/27,927ms; workspace tests101/209,619ms. Schema query27,
+но BuildIdentity сохранил cached a4a4cff/dirty=true после нового commit: build
+script не следил за Git refs/index. Это отдельная build-provenance ошибка,
+исправление изолировано в fix/build-identity-git-watch-205. Новый full нужен
+после фикса; этот отчёт не является успехом или provenance proof для00c73e1.
+Debian7,168,843,776→7,146,303,488 bytes.
+6 failures находятся в source_transaction: fixtures schema1/2/3/4/5/6 оставляли
+новые desktop_exit_* tables. Добавлены только exact new-table drops в старые
+synthetic DDL fixtures; backup/history/owner assertions не удалены.
+Отдельный реальный integration retry после исправления:47 passed/3 ignored,
+5.91s, log .winbridge/desktop-exit-205-20261112/source-transactions-fixed.log.
+Текущий исправленный code ещё должен пройти новый full/native.
