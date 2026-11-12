@@ -12,11 +12,13 @@ run20261111-005205-9c4a4e64, succeeded0. Проверены background, offline 
 invalid-file clearing/recovery, quit/cleanup;24 файла дважды. Readerccf1141
 исправил DateTime trailing zeros, Windows повтор не потребовался.
 
-Теперь ACTIVE explicit Main33 worker19/updater26: task96b97604,
-run20261111-055951-6705aab3, runner79668/aux79672:1144. A11fb2cd/Bd01b6d6/
-C10d1980: real original-owner publication и independent archive/root/finalization
-audit. Наблюдать SAME task; desktop не нужен, окон нет, worker оставить.
-Пины/порядок продолжения в handoff. Public install/U2–U4 пока не завершены.
+2026-11-12/.205: Main33 task96b97604/run20261111-055951-6705aab3 interrupted
+при остановке worker, полного publication/retirement proof нет. В старом stable
+слоте остался partial runtime, его не очищать/не переиспользовать вслепую.
+Controller.205 запущен, обычный worker подключён. U3 reviewed separately in
+review/updater-desktop-205-20261112; найден stale desktop result после empty
+journal/restore, фикс и полный gate в работе. Код U3 пока вне main.
+Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.
 
 **Current source checkpoint999f609: pre-SQL own-worker read/closing observer wired.**
 Experimental main26 branch feat/update-pre-sql-cleanup-203/worktree
