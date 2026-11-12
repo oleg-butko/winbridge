@@ -206,8 +206,19 @@ class Admission(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     p.verify_selection(dict(arguments=bad), log, selected)
 
+    def test_schema26_keeps_the_whole_graph_and_rejects_the_other_profile(self):
+        values = fixtures.two_generations(updater_schema=26)
+        result = p.audit(*values, profile='worker19-updater26')
+        self.assertTrue(result['fullMain33'])
+        self.assertEqual(result['profile'], 'worker19-updater26')
+        with self.assertRaises(ValueError):
+            p.verify(*values, profile='worker19-updater25')
+        with self.assertRaises(ValueError):
+            p.verify(*fixtures.two_generations(), profile='worker19-updater26')
+
     def test_no_inferred_or_legacy_profile(self):
         self.assertEqual(p.profile_schemas(p.PROFILE), (19,25))
+        self.assertEqual(p.profile_schemas('worker19-updater26'), (19,26))
         for profile in (True, None, 'auto', 'worker19-updater24'):
             with self.assertRaises(ValueError):
                 p.profile_schemas(profile)

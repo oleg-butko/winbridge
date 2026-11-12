@@ -69,13 +69,17 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     parser.add_argument('--worker17-reference-sha256')
     parser.add_argument('--worker17-reference', help='Retained worker17 EXE, independent of the installed worker (absolute K: path)')
     parser.add_argument('--test-runtime-directory', required=True)
-    parser.add_argument('--profile', choices=(('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
+    parser.add_argument('--network-slot', choices=('debian-204','debian-205'), default='debian-204',
+                        help='Fixed network EXE declaration; .205 requires schema26 Main33 on .205, never assumes firewall access')
+    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
     parser.add_argument('--controller-config', required=True, type=Path)
     parser.add_argument('--controller-binary', required=True, type=Path)
     parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
     args = parser.parse_args()
     if args.mode != 'full':
         parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
+    if args.network_slot == 'debian-205' and not (two_generations and args.profile == 'worker19-updater26'):
+        parser.error('debian-205 slot requires explicit schema26 Main33')
     native = load('main25_native', 'validate-workflow-native.py')
     health = load('main25_archive', 'validate-update-health-actor-native.py')
     checks = load('main_gate_checks', 'update-two-generations-proof.py' if two_generations else 'update-activation-bootstrap-proof.py' if bootstrap else 'update-activation-keeper-proof.py' if keeper else 'update-activation-finalization-proof.py' if finalization else 'update-activation-resident-proof.py' if resident else 'update-activation-lifetime-ready-loss-proof.py' if ready_loss else ('update-activation-lifetime-proof.py' if lifetime else ('update-activation-controller-proof.py' if controller_gate else 'update-activation-service-proof.py')))
@@ -111,13 +115,19 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     runtime = PureWindowsPath(args.test_runtime_directory)
     checks.need(runtime.is_absolute() and runtime.drive.lower() == 'k:' and '..' not in runtime.parts,
                 'Explicit owned local WinBridge test runtime required')
+    network_slot = None
     if controller_gate:
-        checks.need(runtime==PureWindowsPath(r'K:\_proj-26\winbridge\runtime-test-204'),
-                    'Main26 requires approved stable runtime-test-204; legacy slot is not authorized')
+        selected_slot = load('main_network_slot', 'fixed-network-slot.py').select(
+            args.network_slot, runtime, two_generations=two_generations,
+            profile=args.profile, host=host, node_id=cfg.get('nodeId'))
+        if args.network_slot == 'debian-205':
+            network_slot = selected_slot
     project = next(p for p in before['projects'] if p['id'] == 'snapshot-fixture')
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + uuid.uuid4().hex[:8]
     local = ROOT / '.winbridge/update-preparation' / (namespace+'-' + run)
     local.mkdir(parents=True)
+    if network_slot is not None:
+        write_new(local/'network-slot.json', network_slot)
     shared = Path('/mnt/hgfs/shared/WinBridge/workflow-validation') / run
     shared.mkdir()
     # Main fixtures retain journals, ownership evidence and references after the
@@ -156,6 +166,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
         gate_switch='TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
+        profile_argument = ' -Main33Profile '+ps(args.profile) if two_generations and args.profile == 'worker19-updater26' else ''
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if two_generations else ''
         script = f'''$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -172,7 +183,7 @@ try{{
  $text='WinBridge: retained updater fixture. Contains journals, ownership evidence and references. Keep after task completion until references and process ownership have been reviewed. A failed task does not make this directory disposable. See docs/validation/validation-storage.md.'
  $bytes=[Text.Encoding]::UTF8.GetBytes($text);$guide.Write($bytes,0,$bytes.Length)
 }}finally{{$guide.Dispose()}}
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}{profile_argument}
 exit $LASTEXITCODE
 '''
         submission = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()), 'projectId': 'snapshot-fixture',
@@ -197,6 +208,8 @@ exit $LASTEXITCODE
                 'testRuntimeDirectory': str(runtime), 'workingDirectory': str(work), 'cacheDirectory': str(cache)}
         if two_generations:
             meta.update(secondTarget=second_target,secondTargetArchive=str(args.second_target_archive.resolve()))
+        if network_slot is not None:
+            meta['networkSlot'] = network_slot
         write_new(local / 'run-info.json', meta)
         print(json.dumps({'taskId': task['taskId'], 'runInfo': str(local / 'run-info.json'), 'profile': args.profile}), flush=True)
         sequence = 0

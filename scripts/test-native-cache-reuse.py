@@ -40,6 +40,49 @@ class CacheReceiptTests(unittest.TestCase):
     def check(self):
         return native.verify_reusable_build_cache(self.base, self.run)
 
+    def publish_companion(self, *, cleanup=None):
+        self.result['commands'] = [dict(
+            name='companion-policy-and-persistence', exitCode=101,
+            log='companion-policy-and-persistence.log')]
+        self.publish()
+        raw = b'Finished test profile; missing fixture prerequisite'
+        path = self.report / 'companion-policy-and-persistence.log'
+        path.write_bytes(raw)
+        ready_path = self.report / 'report.ready.json'
+        ready = json.loads(ready_path.read_text())
+        ready['files'].append(dict(path=path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
+        if cleanup is not None:
+            raw = json.dumps(cleanup).encode()
+            path = self.report / 'companion-report.json'
+            path.write_bytes(raw)
+            ready['files'].append(dict(path=path.name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
+        ready_path.write_text(json.dumps(ready))
+
+    def test_failed_companion_cache_is_reusable_without_inheriting_a_test_pass(self):
+        self.publish_companion()
+        receipt = native.verify_reusable_build_cache(self.base, self.run, scenario='companion')
+        self.assertEqual(receipt['runId'], self.run)
+        self.assertNotIn('passed', receipt)
+        with self.assertRaises(ValueError):
+            self.check()
+        self.borrowed_run(receipt)
+        self.publish_companion()
+        self.assertEqual(
+            native.verify_reusable_build_cache(self.base, self.run, scenario='companion'),
+            receipt)
+
+    def test_companion_cache_rejects_unfinished_cleanup_and_changed_log(self):
+        self.publish_companion(cleanup=dict(cleanupErrors=['still alive'], executions=[]))
+        with self.assertRaisesRegex(ValueError, 'cleanup'):
+            native.verify_reusable_build_cache(self.base, self.run, scenario='companion')
+        self.publish_companion(cleanup=dict(cleanupErrors=[], executions=[dict(exitCode=None)]))
+        with self.assertRaisesRegex(ValueError, 'cleanup'):
+            native.verify_reusable_build_cache(self.base, self.run, scenario='companion')
+        self.publish_companion()
+        (self.report / 'companion-policy-and-persistence.log').write_text('changed')
+        with self.assertRaisesRegex(ValueError, 'checksum'):
+            native.verify_reusable_build_cache(self.base, self.run, scenario='companion')
+
     def test_test_failure_can_supply_only_compiler_cache(self):
         receipt = self.check()
         self.assertEqual(receipt['sourceCommit'], 'a' * 40)

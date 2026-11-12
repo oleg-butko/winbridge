@@ -22,6 +22,7 @@ helper = load('two_helper', 'update-two-generations-helper-proof.py')
 support = load('two_production_refusal', 'validate-update-support-actor-native.py')
 need = f.need
 PROFILE = 'worker19-updater25'
+PROFILES = {PROFILE: (19, 25), 'worker19-updater26': (19, 26)}
 KIND = 'activation_two_generations_main_native_proof'
 TEST = 'actual_active_worker_completes_two_isolated_native_update_generations'
 REFUSAL_TEST = 'candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects'
@@ -31,8 +32,8 @@ verify_activity = f.verify_activity
 
 
 def profile_schemas(profile):
-    need(type(profile) is str and profile == PROFILE, 'Main33 requires explicit worker19/updater25')
-    return 19, 25
+    need(type(profile) is str and profile in PROFILES, 'Main33 requires an explicit reviewed worker/updater profile')
+    return PROFILES[profile]
 
 
 def verify_selection(command, log, selected):
@@ -50,10 +51,32 @@ def verify_main_selection(command, log):
     verify_selection(command, log, TEST)
 
 
-def verify_boundaries(commands, files):
+FINALIZATION_PREFIX = 'journal::activation_finalization::tests::'
+ABORT_PREFIX = FINALIZATION_PREFIX + 'keeper_tests::handoff_tests::abort_cleanup_sql_tests::'
+SCHEMA26_MODELS = {
+    'required': (
+        FINALIZATION_PREFIX + 'completion_tests::desktop_result_changes_only_when_the_durable_active_fact_changes',
+        ABORT_PREFIX + 'original_cleanup_retirement_publication_failure_retains_writer_and_retries_only_the_report',
+        ABORT_PREFIX + 'retiring_publication_requires_the_exact_latest_terminal_root_and_is_idempotent',
+    ),
+    'ignored': (
+        'runtime_replacement::physical::activation_files::activation_process::finalization::keeper::predecessor_tests::predecessor_wait_helper',
+        FINALIZATION_PREFIX + 'keeper_tests::opening_retirement_tests::original_no_admission_retirement_retains_same_busy_sqlite_writer_and_outside_lease',
+        FINALIZATION_PREFIX + 'keeper_tests::opening_retirement_tests::original_failed_opening_retirement_preserves_migration_receipt_without_claiming_again',
+        FINALIZATION_PREFIX + 'keeper_tests::opening_retirement_tests::original_opening_retirement_refuses_changed_report_history_and_unresolved_transaction',
+        ABORT_PREFIX + 'reentry_preflight_tests::genuine_prefix_tests::genuine_sdk25_parent5_migrates_admits_aborts_and_reenters_owner8_without_rewriting_selection',
+        ABORT_PREFIX + 'reentry_preflight_tests::genuine_prefix_tests::genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_without_admission_or_unlock',
+    ),
+}
+
+
+def verify_boundaries(commands, files, *, profile=PROFILE):
     # Main33 includes the existing-owner finalization-history regression added
     # in 3cd19c3. Frozen Main32 keeps its original 41-test expectation.
-    bootstrap.verify_boundaries(commands, files, finalization_model_count=42)
+    _, updater_schema = profile_schemas(profile)
+    bootstrap.verify_boundaries(
+        commands, files, finalization_model_count=42,
+        finalization_suite=SCHEMA26_MODELS if updater_schema == 26 else None)
     verify_two_generation_boundaries(commands,files)
 
 
@@ -132,8 +155,8 @@ def verify_archive(report, files):
     return retirement
 
 
-def verify_production_refusal(proof, source, target, expected_root, positive_ids):
-    support.verify(proof, source, target, expected_root, expected_schema=25, production=True, worker_schema=19)
+def verify_production_refusal(proof, source, target, expected_root, positive_ids, *, updater_schema=25):
+    support.verify(proof, source, target, expected_root, expected_schema=updater_schema, production=True, worker_schema=19)
     verify_production_refusal_cleanup(proof, positive_ids)
     return dict(productionRefusalVerified=True, legacyFallbackRefused=True, productionAdmissionPassed=False)
 
@@ -165,13 +188,13 @@ def required_files(scope):
         prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
 
 
-def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False):
-    profile_schemas(profile)
+def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False, network_slot=None):
+    _, updater_schema = profile_schemas(profile)
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
          and len({pin['manifestSha256'] for pin in (source, target, second_target)}) == 3, 'Require three distinct immutable source pins')
-    command1 = k.verify(proof, source, target, reservation, updater_schema=25, kind=KIND, generation=k.Generation.FIRST)
-    command2 = k.verify(proof, source, second_target, reservation, updater_schema=25, kind=KIND, generation=k.Generation.SECOND)
+    command1 = k.verify(proof, source, target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.FIRST, network_slot=network_slot)
+    command2 = k.verify(proof, source, second_target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.SECOND, network_slot=network_slot)
     need(command1 != command2, 'Two cycles reused a finalization command')
     first, = proof['cases']; second = first['secondWorkflow']
     sessions = [case['activationController']['record']['state']['receipt']['session']['sessionId'] for case in (first,second)]
@@ -179,7 +202,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     binding = first['activationKeeper']['first']['binding']
     uid = second['activationKeeper']['first']['binding']['updateId']
     bootstrap.verify_creation(first, target, second_target, second['bootstrap'],
-                              before_key='beforeEffects', keeper_alive_key='originalKeeperAliveAtHandoff')
+                              before_key='beforeEffects', keeper_alive_key='originalKeeperAliveAtHandoff', updater_schema=updater_schema)
     session_report=second['bootstrap']['report']
     session_data=session_report['phases'][0]['data'].get('originalSession')
     session_result=None
@@ -191,7 +214,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     need('activationBootstrap' not in first and 'stopped' not in second['bootstrap']
          and 'remainingNativeAdmissionAndReaderChecks' not in second, 'Main32 explicit Stop/incomplete Main33 cannot pass as two workflows')
     worker_image = first['activationFinalization']['record']['state']['receipt']['compatibility']['identity']['image']
-    pipeline_result = pipeline.verify(second, binding, worker_image['sha256'], target, second_target, reservation, files)
+    pipeline_result = pipeline.verify(second, binding, worker_image['sha256'], target, second_target, reservation, files, updater_schema=updater_schema)
     history_result = history.verify(first, second, target, second_target, files)
     queue_result = queue.verify(second, binding, first['activationKeeper']['infoAfter']['build'],
         reservation['runtimeDirectory'], str(f.windows_path(reservation['runDirectory'])/'None'/'bootstrap-fixture'),
@@ -206,17 +229,17 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         f.service.verify_native_barriers(files, case['activationWriter'], executor_source, scope=scope)
     negative = pipeline.read_json(files, 'main33-production-refusal-proof.json')
     refusal_result = verify_production_refusal(negative, source, second_target,
-        f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid})
+        f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid}, updater_schema=updater_schema)
     return dict(kind='main33_independent_proof', profile=profile, finalizationCommandIds=[command1, command2],
         pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result, helper=helper_result,
         production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False,
         **({'originalSession':session_result} if session_result is not None else {}))
 
 
-def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False):
+def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False,network_slot=None):
     """Re-run the entire graph after deliberate corruptions, never Windows RPC."""
     args = (proof,source,target,second_target,reservation,files,retirement,marker_sha256)
-    options=dict(profile=profile,require_original_session=require_original_session)
+    options=dict(profile=profile,require_original_session=require_original_session,network_slot=network_slot)
     result = verify(*args,**options)
     changes = [
         ('kind',bootstrap.KIND), ('installedRuntimeApplied',True), ('secondTarget/sourceCommit',source['sourceCommit']),

@@ -53,7 +53,7 @@ def strict_counters(value):
 
 def require_profile(expected_schema, worker_schema):
     need(type(expected_schema) is int and type(worker_schema) is int
-         and (worker_schema, expected_schema) in ((16, 16), (16, 17), (19, 25)),
+         and (worker_schema, expected_schema) in ((16, 16), (16, 17), (19, 25), (19, 26)),
          'Select reviewed support actor worker/updater schemas explicitly')
 
 

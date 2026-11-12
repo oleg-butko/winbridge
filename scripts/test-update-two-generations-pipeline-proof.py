@@ -15,7 +15,7 @@ def encoded(value):
     return json.dumps(value, sort_keys=True, ensure_ascii=False).encode()
 
 
-def fixture(*, previous=None, baseline=None, target=None, reservation=None, bootstrap=None, image_sha='a'*64):
+def fixture(*, previous=None, baseline=None, target=None, reservation=None, bootstrap=None, image_sha='a'*64, updater_schema=25):
     previous = previous or dict(context=dict(instanceId='fixture', journalIncarnation='33333333-3333-4333-8333-333333333333'),
                                 worker=dict(processId=10, birth='1000', hostId='fixture-host', sessionId=1), generation='old-worker')
     context, process = previous['context'], previous['worker']
@@ -51,8 +51,8 @@ def fixture(*, previous=None, baseline=None, target=None, reservation=None, boot
         build[stream] = dict(error=None, retainedBytes=len(raw), observedBytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())
     blockers = [dict(kind='validation_executor'),dict(kind='validation_build')]+[dict(kind=kind, contract=contract)
         for contract in ('activation', 'controller_confirmation', 'desktop_update') for kind in ('missing_contract', 'driver_not_implemented')]
-    assessment = dict(schemaVersion=1, policy='same_schema_install_v1', expectedUpdaterJournalSchema=25, blockers=blockers)
-    report = dict(schemaVersion=1, queryContract=1, kind='winbridge_updater_runtime_support', buildFlavor='validation', updaterJournalSchema=25,
+    assessment = dict(schemaVersion=1, policy='same_schema_install_v1', expectedUpdaterJournalSchema=updater_schema, blockers=blockers)
+    report = dict(schemaVersion=1, queryContract=1, kind='winbridge_updater_runtime_support', buildFlavor='validation', updaterJournalSchema=updater_schema,
                   process=dict(processId=20, birth='2000', hostId='fixture-host', sessionId=1),
                   descriptor=dict(schemaVersion=1, queryContract=1, kind='winbridge_artifact', role='updater', targetOs='windows', targetArch='x86_64',
                                   build=dict(buildId='candidate-C', sourceDirty=False, sourceCommit=target['sourceCommit'], sourceManifestSha256=target['manifestSha256'])),

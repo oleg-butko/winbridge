@@ -796,6 +796,10 @@ pub struct CompanionStatus {
     pub pending_count: Option<u64>,
     pub active_task_count: Option<u64>,
     pub error: Option<String>,
+    #[serde(default)]
+    pub desktop_update: Option<update::DesktopUpdateStatus>,
+    #[serde(default)]
+    pub desktop_update_error: bool,
     pub latest_attention: Option<AttentionEvent>,
     pub open_task_id: Option<String>,
     #[serde(default)]

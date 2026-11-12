@@ -1,9 +1,19 @@
 import { Alert, Button, Card, Checkbox, Group, NumberInput, Select, Stack, Text, TextInput, Title } from "@mantine/core";
-import type { CompanionStatus, NotificationPreferences } from "../../runtime/contracts";
+import type { CompanionStatus, DesktopUpdateState, NotificationPreferences } from "../../runtime/contracts";
 import type { DesktopLogStatus } from "../../runtime/desktopEvents";
 
 const time = (minute: number) => `${String(Math.floor(minute / 60)).padStart(2, "0")}:${String(minute % 60).padStart(2, "0")}`;
 const minute = (value: string) => { const [h, m] = value.split(":").map(Number); return h * 60 + m; };
+
+const updateLabels: Record<DesktopUpdateState, string> = {
+  in_progress: "Обновление выполнялось",
+  awaiting_worker_confirmation: "Ожидается подтверждение запуска worker",
+  activation_unknown: "Результат запуска worker неизвестен",
+  worker_confirmed: "Запуск обновлённого worker подтверждён",
+  deferred: "Обновление отложено",
+  failed_before_cutover: "Обновление остановлено до переключения runtime",
+  manual_intervention: "Требуется ручное восстановление",
+};
 
 export function CompanionPanel({ status, preferences: p, closing, error, companionError, preferencesStatus, persist, close, desktopLog }: {
   status: CompanionStatus | null; preferences: NotificationPreferences | null; closing: boolean;
@@ -15,6 +25,13 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
     <Text size="sm">Закрытие окна сохраняет формы и скрывает desktop. Worker выполняет принятые задачи независимо от интерфейса. Сигналы читает фоновый Rust-процесс даже при скрытом окне.</Text>
     <Text size="sm">Tray: {status?.trayReady ? "готов" : "ещё не подтверждён"} · непрочитанное внимание: {status?.pendingCount ?? "неизвестно"} · в очереди / выполняются: {status?.activeTaskCount ?? "неизвестно"}</Text>
     <Text size="xs" c="dimmed">Фоновое подтверждение worker: {status?.lastConfirmedAtMs ? new Date(status.lastConfirmedAtMs).toLocaleString() : "ещё не получено"}{status && !status.workerConnected ? " · нет свежего соединения" : ""}</Text>
+    {status?.desktopUpdate && <Alert data-testid="desktop-update-status" title="Последняя запись об обновлении">
+      {updateLabels[status.desktopUpdate.state]}
+      <Text size="xs">{new Date(status.desktopUpdate.updatedAtMs).toLocaleString()} · commit {status.desktopUpdate.targetSourceCommit.slice(0, 12)} · ID {status.desktopUpdate.updateId}</Text>
+    </Alert>}
+    {status?.desktopUpdateError && <Alert data-testid="desktop-update-error" color="yellow" title="Отчёт об обновлении недоступен">
+      Не удалось прочитать локальный результат обновления.
+    </Alert>}
     {desktopLog?.path && <Text size="xs">Журнал desktop: {desktopLog.path} · пропущено событий: {desktopLog.droppedRecords}</Text>}
     {desktopLog?.error && <Alert color="yellow" title="Журнал desktop недоступен">{desktopLog.error}</Alert>}
     {status?.error && <Alert color="yellow" title="Фоновый companion требует внимания">{status.error}</Alert>}

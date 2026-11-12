@@ -2,6 +2,7 @@
 
 mod companion;
 mod diagnostics;
+mod launch;
 mod validation;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
@@ -263,6 +264,15 @@ fn configured_endpoint() -> Result<String, String> {
 
 fn main() {
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
+    let background = match launch::background_requested(&arguments) {
+        Ok(value) => value,
+        Err(error) => {
+            eprintln!("{error}");
+            std::process::exit(2);
+        }
+    };
+    let background_started_at_ms =
+        background.then(|| chrono::Utc::now().timestamp_millis().max(0) as u64);
     if arguments
         .first()
         .is_some_and(|arg| arg == "--artifact-info")
@@ -302,6 +312,11 @@ fn main() {
             )))
         });
     let mut context = tauri::generate_context!();
+    if background {
+        let main = &mut context.config_mut().app.windows[0];
+        main.visible = false;
+        main.focus = false;
+    }
     let directory = std::env::current_exe()
         .expect("Executable path")
         .parent()
@@ -314,7 +329,7 @@ fn main() {
     );
     context.config_mut().identifier = format!("local.winbridge.desktop.{}", &identity[..16]);
     let diagnostics = diagnostics::Diagnostics::new(&directory);
-    diagnostics.record("native.start",serde_json::json!({"build":winbridge_build_identity::build_identity(),"endpointReady":endpoint.is_ok(),"stateReady":drafts.is_ok()}));
+    diagnostics.record("native.start",serde_json::json!({"build":winbridge_build_identity::build_identity(),"endpointReady":endpoint.is_ok(),"stateReady":drafts.is_ok(),"background":background}));
     if let Ok(log) = &diagnostics.log {
         let log = log.clone();
         let previous = std::panic::take_hook();
@@ -327,25 +342,8 @@ fn main() {
     let background_drafts = drafts.clone();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let validation_report = match args.as_slice() {
-        [mode, report]
-            if matches!(
-                mode.as_str(),
-                "--validate-companion"
-                    | "--validate-companion-restart"
-                    | "--validate-workflow-attention"
-                    | "--validate-history-diagnostics"
-                    | "--validate-settings-retention"
-                    | "--validate-settings-retention-restart"
-            ) =>
-        {
-            Some((
-                std::path::PathBuf::from(report),
-                mode.ends_with("-restart"),
-                mode == "--validate-workflow-attention",
-                mode == "--validate-history-diagnostics",
-                mode.starts_with("--validate-settings-retention"),
-            ))
-        }
+        [mode, report] => validation::Scenario::from_argument(mode)
+            .map(|scenario| (std::path::PathBuf::from(report), scenario)),
         _ => None,
     };
     if validation_report.is_some() {
@@ -353,13 +351,21 @@ fn main() {
             "WinBridge — АВТОМАТИЧЕСКАЯ ПРОВЕРКА (отдельный runtime)".into();
     }
     let validation = validation::Validation::new(
-        validation_report.as_ref().map(|(path, _, _, _, _)| path),
+        validation_report.as_ref().map(|(path, _)| path),
         validation_report
             .as_ref()
-            .is_some_and(|(_, restart, _, _, _)| *restart),
+            .is_some_and(|(_, scenario)| scenario.restart()),
     );
     tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+        .plugin(tauri_plugin_single_instance::init(|app, argv, _| {
+            match launch::background_requested(argv.get(1..).unwrap_or_default()) {
+                Ok(false) => {}
+                Ok(true) => {
+                    diagnostics::event(app, "native.background.duplicate", serde_json::json!({}));
+                    return;
+                }
+                Err(_) => return,
+            }
             if let Err(e) = companion::show_main(app) {
                 diagnostics::event(app,"native.reopen.failed",serde_json::json!({}));
                 eprintln!("{e}");
@@ -388,18 +394,17 @@ fn main() {
             companion::setup(
                 app.handle(),
                 background_endpoint.clone(),
+                directory.join("update-state"),
                 background_drafts.clone(),
-            );
-            if let Some((report, restart, targets, history, maintenance)) = validation_report {
+                background_started_at_ms,
+            ).map_err(std::io::Error::other)?;
+            if let Some((report, scenario)) = validation_report {
                 validation::start(
                     app.handle().clone(),
                     background_endpoint,
                     background_drafts,
                     report,
-                    restart,
-                    targets,
-                    history,
-                    maintenance,
+                    scenario,
                 );
             }
             Ok(())

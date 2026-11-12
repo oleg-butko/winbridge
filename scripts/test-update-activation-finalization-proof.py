@@ -19,7 +19,8 @@ base = load('finalization_fixture_prefix', 'test-update-activation-resident-proo
 
 
 def fixture(updater_schema=23, worker_config_sha256=None, *, case_factory=base.fixture,
-            installation_id=None, replacement_record=None, target_pin=None, shutdown_record=None, root_record=None):
+            installation_id=None, replacement_record=None, target_pin=None, shutdown_record=None, root_record=None,
+            runtime_directory=r'K:\_proj-26\winbridge\runtime-test-204'):
     case = case_factory()
     def schema(v):
         if isinstance(v, dict):
@@ -31,7 +32,7 @@ def fixture(updater_schema=23, worker_config_sha256=None, *, case_factory=base.f
         return v
     case = schema(case)
     w = case['activationWriter']; local = w['record']; life = case['activationLifetime']['record']; old = life['command']; lb = old['binding']
-    identity = local['local']['identity']; identity['image'] = dict(identity.get('image', {}), path=r'K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe')
+    identity = local['local']['identity']; identity['image'] = dict(identity.get('image', {}), path=str(p.PureWindowsPath(runtime_directory)/'winbridge-worker.exe'))
     local['ready'] = dict(identity=copy.deepcopy(identity)); local['created']['process'] = local['stateOwned']['process']
     local['intent']['context'].update(workerJournalSchema=19, updaterJournalSchema=updater_schema)
     case['replacement'] = dict(record=replacement_record or dict(schemaVersion=1, state=dict(phase='files_moved')))
@@ -93,10 +94,24 @@ def fixture(updater_schema=23, worker_config_sha256=None, *, case_factory=base.f
     source = dict(sourceCommit='d'*40,manifestSha256='e'*64)
     proof = dict(schemaVersion=1,kind=p.KIND,platform='windows',passed=True,normalMain=True,actualOldRoles=True,actualCandidateBuild=True,validationFeature=True,runtimeApplied=True,installedRuntimeApplied=False,windowsOpened=False,
         target=target,build=dict(sourceCommit=source['sourceCommit'],sourceManifestSha256=source['manifestSha256'],sourceDirty=False),cases=[case])
-    return json.loads(json.dumps(proof)),source,target,dict(runtimeDirectory=r'K:\_proj-26\winbridge\runtime-test-204')
+    return json.loads(json.dumps(proof)),source,target,dict(runtimeDirectory=runtime_directory)
 
 
 class FinalizationProofTests(unittest.TestCase):
+    def test_explicit_main33_205_declaration_reaches_full_graph_without_weakening_legacy(self):
+        kind = 'activation_two_generations_main_native_proof'
+        proof, source, target, reservation = fixture(updater_schema=26,
+                                                    runtime_directory=r'K:\_proj-26\winbridge\runtime-test-205')
+        proof['kind'] = kind
+        declaration = p.network_slots.select('debian-205', reservation['runtimeDirectory'],
+                    two_generations=True, profile='worker19-updater26', host='192.168.44.205', node_id='debian-205')
+        with self.assertRaises(ValueError):
+            p.verify(proof, source, target, reservation, updater_schema=26, kind=kind)
+        p.verify(proof, source, target, reservation, updater_schema=26, kind=kind, network_slot=declaration)
+        proof['cases'][0]['activationWriter']['record']['ready']['identity']['image']['path'] = r'K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe'
+        with self.assertRaisesRegex(ValueError, 'Worker escaped'):
+            p.verify(proof, source, target, reservation, updater_schema=26, kind=kind, network_slot=declaration)
+
     def test_independent_graph_receipt_real_effect_and_all_negative_audits(self):
         result = p.audit(*fixture())
         self.assertEqual(result['finalizationNegativeAudits'],22)

@@ -47,6 +47,259 @@ fn command(key: &str, revision: u64, event: UpdateEvent) -> UpdateCommand {
 }
 
 #[test]
+fn desktop_status_rejects_future_or_foreign_journal_before_publishing() {
+    for header in [
+        format!(
+            "PRAGMA user_version={};",
+            winbridge_update::journal::UPDATE_SCHEMA_VERSION + 1
+        ),
+        "PRAGMA application_id=0;".into(),
+    ] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("update-state");
+        let mut journal = UpdateJournal::open(&root, SCOPE).unwrap();
+        let request = request(&mut journal, "unsupported-desktop-status");
+        let owner = journal.acquire_owner().unwrap();
+        let accepted = journal.accept(&owner, &request, &request.expected).unwrap();
+        drop(owner);
+        drop(journal);
+        let db = Connection::open(root.join("updates.sqlite")).unwrap();
+        db.execute_batch(&header).unwrap();
+        let before: String = db
+            .query_row(
+                "SELECT record FROM updates WHERE id=?1",
+                [&accepted.update_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(
+            UpdateJournal::inspect_desktop_status(&root, SCOPE, &accepted.update_id)
+                .unwrap_err()
+                .code,
+            C::UnsupportedSchema
+        );
+        assert_eq!(
+            UpdateJournal::publish_desktop_status(&root, SCOPE)
+                .unwrap_err()
+                .code,
+            C::UnsupportedSchema
+        );
+        assert!(!root.join(DesktopUpdateStatus::FILE_NAME).exists());
+        assert!(!root.join("desktop-status.lock").exists());
+        let after: String = db
+            .query_row(
+                "SELECT record FROM updates WHERE id=?1",
+                [&accepted.update_id],
+                |row| row.get(0),
+            )
+            .unwrap();
+        assert_eq!(before, after);
+    }
+}
+
+#[test]
+fn desktop_status_reads_only_the_requested_update_in_the_original_scope() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("update-state");
+    let mut journal = UpdateJournal::open(&root, SCOPE).unwrap();
+    let request = request(&mut journal, "desktop-status");
+    let owner = journal.acquire_owner().unwrap();
+    let accepted = journal.accept(&owner, &request, &request.expected).unwrap();
+    let info = journal.info().unwrap();
+
+    let view = UpdateJournal::inspect_desktop_status(&root, SCOPE, &accepted.update_id).unwrap();
+    assert_eq!(view.update_id, accepted.update_id);
+    assert_eq!(view.state, DesktopUpdateState::InProgress);
+    assert_eq!(view.target_source_commit, request.source.source_commit);
+    assert_eq!(view.finalization_revision, None);
+    assert_eq!(
+        UpdateJournal::inspect_desktop_status(&root, &"b".repeat(64), &accepted.update_id)
+            .unwrap_err()
+            .code,
+        C::ScopeMismatch,
+    );
+    assert_eq!(
+        UpdateJournal::inspect_desktop_status(&root, SCOPE, "missing")
+            .unwrap_err()
+            .code,
+        C::NotFound
+    );
+    let after = journal.info().unwrap();
+    assert_eq!(after.owner_epoch, info.owner_epoch);
+    assert_eq!(after.last_sequence, info.last_sequence);
+    assert_eq!(journal.get(&accepted.update_id).unwrap(), accepted);
+    let failed = journal
+        .advance(
+            &owner,
+            &accepted.update_id,
+            &command("fail", 0, UpdateEvent::Fail),
+        )
+        .unwrap();
+    let failed_view =
+        UpdateJournal::inspect_desktop_status(&root, SCOPE, &accepted.update_id).unwrap();
+    assert_eq!(failed_view.state, DesktopUpdateState::FailedBeforeCutover);
+    assert_eq!(failed_view.root_revision, failed.revision);
+    let absent = temp.path().join("absent");
+    assert!(UpdateJournal::inspect_desktop_status(&absent, SCOPE, &accepted.update_id).is_err());
+    assert!(!absent.exists());
+}
+
+#[test]
+fn publishing_empty_journal_clears_previous_desktop_result() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("update-state");
+    let mut journal = UpdateJournal::open(&root, SCOPE).unwrap();
+    let before = journal.info().unwrap();
+    // Synthetic saved presentation from before a journal reset/restore.
+    // This file is never an Active or installation authority.
+    let previous = DesktopUpdateStatus {
+        schema_version: 1,
+        update_id: "00000000-0000-4000-8000-000000000001".into(),
+        root_revision: 30,
+        finalization_revision: Some(1),
+        phase: UpdatePhase::Committed,
+        state: DesktopUpdateState::WorkerConfirmed,
+        target_source_commit: "c".repeat(40),
+        updated_at_ms: 123456,
+    };
+    fs::write(
+        root.join(DesktopUpdateStatus::FILE_NAME),
+        serde_json::to_vec(&previous).unwrap(),
+    )
+    .unwrap();
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&root).unwrap(),
+        Some(previous.clone())
+    );
+    let lock = winbridge_platform::desktop_update_status::lock_publisher(&root).unwrap();
+    assert!(UpdateJournal::publish_desktop_status(&root, SCOPE).is_err());
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&root).unwrap(),
+        Some(previous)
+    );
+    drop(lock);
+    assert_eq!(
+        UpdateJournal::publish_desktop_status(&root, SCOPE).unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&root).unwrap(),
+        None
+    );
+    assert_eq!(journal.info().unwrap(), before);
+    assert_eq!(
+        UpdateJournal::publish_desktop_status(&root, SCOPE).unwrap(),
+        None
+    );
+}
+
+#[test]
+fn empty_journal_publication_preserves_non_owned_status_destinations() {
+    for directory in [false, true] {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("update-state");
+        let _journal = UpdateJournal::open(&root, SCOPE).unwrap();
+        let destination = root.join(DesktopUpdateStatus::FILE_NAME);
+        let important = temp.path().join("user-data.txt");
+        fs::write(&important, b"preserve this user file").unwrap();
+        if directory {
+            fs::create_dir(&destination).unwrap();
+        } else {
+            fs::hard_link(&important, &destination).unwrap();
+        }
+        assert!(UpdateJournal::publish_desktop_status(&root, SCOPE).is_err());
+        assert!(destination.exists());
+        assert_eq!(fs::read(&important).unwrap(), b"preserve this user file");
+    }
+}
+
+#[test]
+fn published_desktop_status_tracks_latest_transition_without_taking_ownership() {
+    let temp = tempfile::tempdir().unwrap();
+    let root = temp.path().join("update-state");
+    let mut journal = UpdateJournal::open(&root, SCOPE).unwrap();
+    let path = root.join(DesktopUpdateStatus::FILE_NAME);
+    let read = || winbridge_platform::desktop_update_status::read(&root);
+    assert_eq!(read().unwrap(), None);
+    assert_eq!(
+        UpdateJournal::publish_desktop_status(&root, &"b".repeat(64))
+            .unwrap_err()
+            .code,
+        C::ScopeMismatch
+    );
+    assert!(!root.join("desktop-status.lock").exists());
+    assert_eq!(
+        UpdateJournal::publish_desktop_status(&root, SCOPE).unwrap(),
+        None
+    );
+    assert!(!path.exists());
+
+    let owner = journal.acquire_owner().unwrap();
+    let first = request(&mut journal, "first-desktop-status");
+    let first = journal.accept(&owner, &first, &first.expected).unwrap();
+    journal
+        .advance(
+            &owner,
+            &first.update_id,
+            &command("fail", 0, UpdateEvent::Fail),
+        )
+        .unwrap();
+    let failed = UpdateJournal::publish_desktop_status(&root, SCOPE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(failed.state, DesktopUpdateState::FailedBeforeCutover);
+    assert_eq!(read().unwrap(), Some(failed.clone()));
+
+    let latest = request(&mut journal, "latest-desktop-status");
+    let latest = journal.accept(&owner, &latest, &latest.expected).unwrap();
+    let before = journal.info().unwrap();
+    // Publication has a separate single-writer lock and fails without replacing
+    // the last valid projection when another publisher holds it.
+    let lock = fs::OpenOptions::new()
+        .read(true)
+        .write(true)
+        .open(root.join("desktop-status.lock"))
+        .unwrap();
+    fs2::FileExt::try_lock_exclusive(&lock).unwrap();
+    assert!(UpdateJournal::publish_desktop_status(&root, SCOPE).is_err());
+    assert_eq!(read().unwrap(), Some(failed));
+    drop(lock);
+
+    let view = UpdateJournal::publish_desktop_status(&root, SCOPE)
+        .unwrap()
+        .unwrap();
+    assert_eq!(view.update_id, latest.update_id);
+    assert_eq!(view.state, DesktopUpdateState::InProgress);
+    assert_eq!(read().unwrap(), Some(view.clone()));
+    assert_eq!(journal.info().unwrap(), before);
+    assert_eq!(journal.get(&latest.update_id).unwrap(), latest);
+    assert_eq!(
+        journal.get(&first.update_id).unwrap().phase,
+        UpdatePhase::FailedBeforeCutover
+    );
+
+    // Readers discard an invalid snapshot instead of treating it as a fresh result.
+    let mut inconsistent = view;
+    inconsistent.state = DesktopUpdateState::WorkerConfirmed;
+    fs::write(&path, serde_json::to_vec(&inconsistent).unwrap()).unwrap();
+    assert!(read().is_err());
+    fs::write(
+        &path,
+        vec![b' '; DesktopUpdateStatus::MAX_BYTES as usize + 1],
+    )
+    .unwrap();
+    assert!(read().is_err());
+    fs::remove_file(&path).unwrap();
+    let other = root.join("other.json");
+    fs::write(&other, b"keep this file").unwrap();
+    fs::hard_link(&other, &path).unwrap();
+    assert!(read().is_err());
+    assert!(UpdateJournal::publish_desktop_status(&root, SCOPE).is_err());
+    assert_eq!(fs::read(&other).unwrap(), b"keep this file");
+    assert_eq!(journal.info().unwrap(), before);
+}
+
+#[test]
 fn lost_ack_reopen_and_transition_receipts_preserve_identity_before_new_guards() {
     let temp = tempfile::tempdir().unwrap();
     let root = temp.path().join("state");
@@ -602,28 +855,31 @@ fn cli_journal_init_and_inspection_preserve_source_config_and_runtime_payload() 
     fs::write(runtime.join("worker.exe"), "preserve binary").unwrap();
     let config = temp.path().join("updater.json");
     fs::write(&config,serde_json::to_vec(&serde_json::json!({"schemaVersion":1,"sourceDirectory":source,"runtimeDirectory":runtime,"workerConfigPath":worker})).unwrap()).unwrap();
-    let call = |action| {
+    let call = |arguments: &[&str]| {
         Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
             .arg("--config")
             .arg(&config)
-            .args(["journal", action])
+            .arg("journal")
+            .args(arguments)
             .output()
             .unwrap()
     };
-    assert!(!call("status").status.success());
+    assert!(!call(&["status"]).status.success());
+    assert!(!call(&["desktop-status", "missing"]).status.success());
+    assert!(!call(&["publish-desktop-status"]).status.success());
     assert!(!runtime.join("update-state").exists());
-    let first = call("init");
+    let first = call(&["init"]);
     assert!(
         first.status.success(),
         "{}",
         String::from_utf8_lossy(&first.stderr)
     );
     let first: serde_json::Value = serde_json::from_slice(&first.stdout).unwrap();
-    let second = call("init");
+    let second = call(&["init"]);
     assert!(second.status.success());
     let second: serde_json::Value = serde_json::from_slice(&second.stdout).unwrap();
     assert_eq!(first, second);
-    let status = call("status");
+    let status = call(&["status"]);
     assert!(status.status.success());
     let status: serde_json::Value = serde_json::from_slice(&status.stdout).unwrap();
     assert_eq!(status["info"], first["info"]);
@@ -642,4 +898,31 @@ fn cli_journal_init_and_inspection_preserve_source_config_and_runtime_payload() 
         "preserve binary"
     );
     assert!(!runtime.join("update-state/owner.lock").exists());
+
+    let scope = first["info"]["scopeSha256"].as_str().unwrap();
+    let mut journal = UpdateJournal::open(&runtime.join("update-state"), scope).unwrap();
+    let request = request(&mut journal, "offline-desktop-status");
+    let owner = journal.acquire_owner().unwrap();
+    let accepted = journal.accept(&owner, &request, &request.expected).unwrap();
+    let before = journal.info().unwrap();
+    let answer = call(&["desktop-status", &accepted.update_id]);
+    assert!(
+        answer.status.success(),
+        "{}",
+        String::from_utf8_lossy(&answer.stderr)
+    );
+    let result: DesktopUpdateStatus = serde_json::from_slice(&answer.stdout).unwrap();
+    assert_eq!(result.state, DesktopUpdateState::InProgress);
+    assert_eq!(result.update_id, accepted.update_id);
+    let published = call(&["publish-desktop-status"]);
+    assert!(
+        published.status.success(),
+        "{}",
+        String::from_utf8_lossy(&published.stderr)
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&runtime.join("update-state")).unwrap(),
+        Some(result)
+    );
+    assert_eq!(journal.info().unwrap(), before);
 }

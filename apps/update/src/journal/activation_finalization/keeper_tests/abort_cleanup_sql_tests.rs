@@ -491,6 +491,15 @@ fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exac
         retirement
             .try_retire()
             .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+        let status = winbridge_platform::desktop_update_status::read(&directory)
+            .unwrap()
+            .unwrap();
+        assert_eq!(status.state, DesktopUpdateState::FailedBeforeCutover);
+        assert!(matches!(
+            subject,
+            KeeperBridgeClosingSubject::BeforeSourceAborted { ref update_id, .. }
+                if *update_id == status.update_id
+        ));
         drop(owner_lock(&directory).expect("No authority/attempt/gate kept the original OS lease"));
     }
 }
@@ -532,6 +541,108 @@ fn original_cleanup_retirement_unknown_outside_reference_keeps_same_writer_and_l
             .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
         drop(owner_lock(&directory).unwrap());
     }
+}
+
+#[test]
+fn original_cleanup_retirement_publication_failure_retains_writer_and_retries_only_the_report() {
+    let mut f = fixture(true);
+    let mut e = reserve(&mut f);
+    progress(&mut f, &mut e, 3);
+    let directory = f.journal.directory.clone();
+    let before = installation_info(&f.journal.connection).unwrap();
+    let publisher = winbridge_platform::desktop_update_status::lock_publisher(&directory).unwrap();
+    let retirement = f
+        .journal
+        .prepare_original_bridge_abort_retirement(f.owner, f.intent, e);
+    let retirement = retirement
+        .try_retire()
+        .expect_err("Busy presentation writer must be retained");
+    assert_eq!(retirement.diagnostics()["writerHeld"], true);
+    assert_eq!(
+        installation_info(&connection(&directory.join("updates.sqlite"), true).unwrap()).unwrap(),
+        before
+    );
+    assert_eq!(
+        owner_lock(&directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
+    assert!(winbridge_platform::desktop_update_status::read(&directory)
+        .unwrap()
+        .is_none());
+    drop(publisher);
+    retirement
+        .try_retire()
+        .unwrap_or_else(|r| panic!("{}", r.diagnostics()));
+    let status = winbridge_platform::desktop_update_status::read(&directory)
+        .unwrap()
+        .unwrap();
+    assert_eq!(status.state, DesktopUpdateState::FailedBeforeCutover);
+    assert_eq!(
+        installation_info(&connection(&directory.join("updates.sqlite"), true).unwrap()).unwrap(),
+        before
+    );
+    drop(owner_lock(&directory).unwrap());
+}
+
+#[test]
+fn retiring_publication_requires_the_exact_latest_terminal_root_and_is_idempotent() {
+    let mut f = fixture(true);
+    let mut e = reserve(&mut f);
+    let id = f.intent.fixture_spec().update_id;
+    let directory = f.journal.directory.clone();
+    let scope = f.owner.scope_sha256.clone();
+    assert!(f
+        .journal
+        .publish_retiring_desktop_status(&scope, &id, DesktopUpdateState::FailedBeforeCutover)
+        .is_err());
+    progress(&mut f, &mut e, 3);
+    let before = installation_info(&f.journal.connection).unwrap();
+    for (expected_scope, expected_id, state) in [
+        (
+            "b".repeat(64),
+            id.clone(),
+            DesktopUpdateState::FailedBeforeCutover,
+        ),
+        (
+            scope.clone(),
+            Uuid::new_v4().to_string(),
+            DesktopUpdateState::FailedBeforeCutover,
+        ),
+        (
+            scope.clone(),
+            id.clone(),
+            DesktopUpdateState::WorkerConfirmed,
+        ),
+        (scope.clone(), id.clone(), DesktopUpdateState::InProgress),
+    ] {
+        assert!(f
+            .journal
+            .publish_retiring_desktop_status(&expected_scope, &expected_id, state)
+            .is_err());
+        assert!(winbridge_platform::desktop_update_status::read(&directory)
+            .unwrap()
+            .is_none());
+    }
+    let first = f
+        .journal
+        .publish_retiring_desktop_status(&scope, &id, DesktopUpdateState::FailedBeforeCutover)
+        .unwrap();
+    let identity = || {
+        let file = fs::File::open(directory.join(DesktopUpdateStatus::FILE_NAME)).unwrap();
+        winbridge_platform::file_identity(&file).unwrap()
+    };
+    let old_identity = identity();
+    let second = f
+        .journal
+        .publish_retiring_desktop_status(&scope, &id, DesktopUpdateState::FailedBeforeCutover)
+        .unwrap();
+    assert_eq!(first, second);
+    assert_eq!(identity(), old_identity);
+    assert_eq!(installation_info(&f.journal.connection).unwrap(), before);
+    assert_eq!(
+        owner_lock(&directory).unwrap_err().code,
+        JournalErrorCode::OwnerBusy
+    );
 }
 
 #[test]

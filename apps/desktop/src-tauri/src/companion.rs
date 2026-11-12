@@ -1,5 +1,6 @@
 use chrono::Timelike;
 use std::{
+    path::PathBuf,
     sync::{Arc, Mutex},
     time::{Instant, SystemTime, UNIX_EPOCH},
 };
@@ -45,8 +46,10 @@ pub fn show_main(app: &tauri::AppHandle) -> Result<(), String> {
 pub fn setup(
     app: &tauri::AppHandle,
     endpoint: Result<String, String>,
+    update_directory: PathBuf,
     store: Result<Arc<DesktopDraftStore>, String>,
-) {
+    background_started_at_ms: Option<u64>,
+) -> Result<(), String> {
     let result = (|| -> tauri::Result<()> {
         let open =
             tauri::menu::MenuItem::with_id(app, "open", "Открыть журнал", true, None::<&str>)?;
@@ -114,14 +117,43 @@ pub fn setup(
         Err(e) => {
             let message = format!("Tray unavailable; window cannot be hidden: {e}");
             *app.state::<Companion>().tray_error.lock().unwrap() = Some(message.clone());
-            report_error(app, message);
+            report_error(app, message.clone());
+            if background_started_at_ms.is_some() {
+                return Err(message);
+            }
         }
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
         let mut last_signal: Option<Instant> = None;
+        let mut background_reported = false;
         loop {
-            if let Err(e) = poll(&app, &endpoint, &store, &mut last_signal).await {
+            let update = winbridge_platform::desktop_update_status::read(&update_directory);
+            let newly_unavailable = if let Ok(mut status) = app.state::<Companion>().status.lock() {
+                let failed = update.is_err();
+                let changed = failed && !status.desktop_update_error;
+                status.desktop_update_error = failed;
+                status.desktop_update = update.ok().flatten();
+                changed
+            } else {
+                false
+            };
+            if newly_unavailable {
+                super::diagnostics::event(
+                    &app,
+                    "updater.status.unavailable",
+                    serde_json::json!({}),
+                );
+            }
+            if let Err(e) = poll(
+                &app,
+                &endpoint,
+                &store,
+                &mut last_signal,
+                background_started_at_ms,
+            )
+            .await
+            {
                 let state = app.state::<Companion>();
                 if let Ok(mut s) = state.status.lock() {
                     s.worker_connected = false;
@@ -134,14 +166,35 @@ pub fn setup(
                 *app.state::<Companion>().tray_error.lock().unwrap() = Some(e.clone());
                 app.state::<Companion>().status.lock().unwrap().tray_ready = false;
                 report_error(&app, e);
-                // Ensure an unavailable tray never strands a hidden main window.
-                if let Some(w) = app.get_webview_window("main") {
-                    let _ = w.show();
+                // Interactive launches can recover by showing the main window.
+                if background_started_at_ms.is_none() {
+                    if let Some(w) = app.get_webview_window("main") {
+                        let _ = w.show();
+                    }
+                }
+            } else if background_started_at_ms.is_some() && !background_reported {
+                let pending = app
+                    .state::<Companion>()
+                    .snapshot()
+                    .ok()
+                    .filter(|status| status.tray_ready && status.worker_connected)
+                    .and_then(|status| status.pending_count);
+                if let Some(count) = pending {
+                    let visible = app
+                        .get_webview_window("main")
+                        .and_then(|w| w.is_visible().ok());
+                    super::diagnostics::event(
+                        &app,
+                        "native.background.tray",
+                        serde_json::json!({"pendingCount":count,"mainVisible":visible}),
+                    );
+                    background_reported = true;
                 }
             }
             tokio::time::sleep(std::time::Duration::from_secs(2)).await;
         }
     });
+    Ok(())
 }
 
 fn report_error(app: &tauri::AppHandle, error: String) {
@@ -166,6 +219,7 @@ async fn poll(
     endpoint: &Result<String, String>,
     store: &Result<Arc<DesktopDraftStore>, String>,
     last_signal: &mut Option<Instant>,
+    background_started_at_ms: Option<u64>,
 ) -> Result<(), String> {
     let address = endpoint.as_ref().map_err(Clone::clone)?;
     let info = match rpc(address, LocalRequest::Info).await? {
@@ -271,6 +325,11 @@ async fn poll(
         s.preferences = prefs.clone();
     }
     let local = chrono::Local::now();
+    // Prior events remain pending and counted in the tray. Background restart
+    // presents only events created after launch, including after worker reconnect.
+    if let Some(started) = background_started_at_ms {
+        records.retain(|record| record.created_at_ms > started);
+    }
     let (cursor, signal) = notifications::plan(
         &prefs,
         (local.hour() * 60 + local.minute()) as u16,
@@ -287,6 +346,7 @@ async fn poll(
             .map_err(|_| "Companion lock poisoned")?
             .latest_attention = Some(record);
         // Presentation failures remain visible and do not consume the durable cursor.
+        super::diagnostics::event(app, "attention.presentation.begin", serde_json::json!({}));
         let presentation = (|| {
             if prefs.popup_enabled {
                 show_popup(app)?;
@@ -331,8 +391,23 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     let tasks = s
         .active_task_count
         .map_or_else(|| "?".into(), |n| n.to_string());
+    use winbridge_protocol::update::DesktopUpdateState as Update;
+    let update = if s.desktop_update_error {
+        " · отчёт обновления недоступен"
+    } else {
+        match s.desktop_update.as_ref().map(|status| status.state) {
+            Some(Update::InProgress) => " · обновление выполнялось",
+            Some(Update::AwaitingWorkerConfirmation) => " · ожидается итог обновления",
+            Some(Update::ActivationUnknown) => " · итог обновления неизвестен",
+            Some(Update::WorkerConfirmed) => " · запуск worker подтверждён",
+            Some(Update::Deferred) => " · обновление отложено",
+            Some(Update::FailedBeforeCutover) => " · обновление не выполнено",
+            Some(Update::ManualIntervention) => " · требуется восстановление",
+            None => "",
+        }
+    };
     tray.set_tooltip(Some(format!(
-        "WinBridge · {} · внимание {count} · задачи {tasks}",
+        "WinBridge · {} · внимание {count} · задачи {tasks}{update}",
         if s.worker_connected {
             "worker подключён"
         } else {

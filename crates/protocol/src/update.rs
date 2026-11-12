@@ -1123,6 +1123,8 @@ pub struct UpdateCompilerOutputPage {
 }
 mod shutdown;
 pub use shutdown::*;
+mod desktop_status;
+pub use desktop_status::*;
 
 mod state_backup;
 pub use state_backup::*;

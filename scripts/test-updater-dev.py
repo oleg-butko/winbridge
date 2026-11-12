@@ -134,6 +134,16 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertIn('build:ui', [r['name'] for r in plan['commands']])
         self.assertFalse(plan['endToEndUpdateValidated'])
 
+    def test_windows_full_executes_desktop_publication_journal_regressions(self):
+        commands = check.plan('full', 'windows')['commands']
+        row, = [row for row in commands if row['name'] == 'updater-publication-journal']
+        self.assertIn('--test', row['arguments'])
+        self.assertIn('journal', row['arguments'])
+        self.assertNotIn('--ignored', row['arguments'])
+        self.assertNotIn('--no-run', row['arguments'])
+        self.assertNotIn('updater-publication-journal', [
+            row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
+
     def test_full_main_scenario_rejects_default_before_reading_inputs_or_connecting(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-service-main-native.py'),
             '--source-archive','nonexistent','--target-archive','nonexistent',
@@ -141,6 +151,16 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             '--controller-binary','nonexistent'],capture_output=True,text=True)
         self.assertEqual(result.returncode,2)
         self.assertIn('requires --mode full', result.stderr)
+        self.assertNotIn('FileNotFoundError', result.stderr)
+
+    def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
+            '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',
+            '--source-archive','nonexistent','--target-archive','nonexistent',
+            '--second-target-archive','nonexistent','--test-runtime-directory','nonexistent',
+            '--controller-config','nonexistent','--controller-binary','nonexistent'],capture_output=True,text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('debian-205 slot requires explicit schema26 Main33', result.stderr)
         self.assertNotIn('FileNotFoundError', result.stderr)
 
     def test_report_reader_parses_verified_snapshot_even_if_path_changes_after_verification(self):
