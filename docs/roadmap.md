@@ -26,10 +26,15 @@ audit повторён, Windows не переисполнялась. Background/
 save/exit/launch integration и доставка уведомления остаются открыты.
 Next shared/exclusive desktop lease primitive d047609 изолирован в
 feat/updater-desktop-gate-205:5 Linux tests/Clippy, MSVC Clippy passed;
-Current prototypece295a6:6 Linux tests с original process exit/Job cleanup;
-full Windows task6bbc51b9/run20261112-121902-b8dfb1ce passed:5 native lease
-tests,29 files twice, original child/Job exit. No UI/network/install effects.
-Сам prototype и дальнейший save/exit/launch план остаются вне main.
+Prototypece295a6: full Windows6bbc51b9 прошёл5 lifetime lease cases.
+Следующий source204c607/full Windowsf79a1b65/run20261112-164623-d3da334a прошёл
+3 Windows loader exclusion +5 lease cases,31 files twice; no UI/network/install.
+[Image guard evidence](analysis/desktop-image-exclusion-205-2026-11-12.md).
+Current prototype89e5965 включает раннюю регистрацию desktop и freeze state
+после frontend save до выхода;11 core/4 desktop Linux tests/Clippy/UI passed.
+Новый Windows full02889d73/run20261112-170211-74739bff выполняется; затем нужен
+native UI gate. Authenticated control/receipt/exact exit/replacement integration
+ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.

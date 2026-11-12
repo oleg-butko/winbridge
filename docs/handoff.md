@@ -67,20 +67,41 @@ validationPassed=null. Не завершает auxiliary controller и не за
 [Ревью, все source pins и контексты](analysis/updater-u3-review-205-2026-11-12.md).
 
 Следующая разработка изолирована в `feat/updater-desktop-gate-205`, checkout
-`/home/user1/winbridge-desktop-gate-205`, code d047609. Shared presence/exclusive
-launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group добавлена,
-native sourcece295a6 прошёл full Windows task6bbc51b9/
-run20261112-121902-b8dfb1ce:5 physical lease cases,29 files twice. Report SHA
-75ae5a8ff776aac5ee757559abb4b10aa43f90cfae1c9d01e8db552bac176d72.
-Original child/Job exit подтверждён; Window UI/network/install не запускались.
-Windows available31,790,272,512→31,580,045,312 bytes, observer58542 закрыт0.
-Clean latest archive SHA5e7a67c0…
-в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
-desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
-План и native intent остаются только в этой экспериментальной ветке:
+`/home/user1/winbridge-desktop-gate-205`. Presence/exclusive lease sourcece295a6
+прошёл full Windows6bbc51b9/run20261112-121902-b8dfb1ce,5 native cases/29 files twice.
+Выявлена отдельная граница: cooperative lease не мешает загрузке EXE до main.
+Native owned suspended-process probe0108ec1e доказал READ exclusion с разрешённым
+rename: CreateProcess true/false/false/true, errors0/32/32/0; оба original Jobs retired.
+Rust Windows adapter source204c607 затем прошёл full taskf79a1b65/
+run20261112-164623-d3da334a:586 updater,20 journal,5 leases,3 image exclusion,
+34 control и остальные selected groups.31 files twice, reportSHA
+13b118ac90cdf8a98d51b73147a7b802e2ac335d5c08d08800dc3cbdbc0c86a0.
+Windows available31,326,683,136→30,967,726,080 bytes, no UI/network/install.
+[Доказательства и ограничения](analysis/desktop-image-exclusion-205-2026-11-12.md).
+
+Prototype89e5965 подключает early desktop registration до config/state/WebView и
+in-process freeze после frontend save, удерживаемый до actual process exit.
+Deadline native handler проверяется после blocking save/flush, explicit close
+without saving остаётся отдельным user recovery.11 core tests/4 desktop tests,
+Linux desktop/core и MSVC core Clippy, UI/typecheck/scaffold431 прошли.
+MSVC desktop cross-check ограничен отсутствием llvm-rc; native gate нужен.
+**Текущий Windows full:** task02889d73-967d-4d6d-bb60-7f2bfd105116,
+run20261112-170211-74739bff, frozen source89e5965/archiveefdd35c0…
+`WinBridge/sources/desktop-exit-freeze-205-2026-11-12/winbridge-20261112T165952Z-89e5965-9243adbd.zip`.
+Original metadata в prototype `.winbridge/updater-dev/20261112-170211-74739bff/accepted-run-info.json`.
+Observer3817; наблюдать SAME task, не запускать другой Windows Cargo параллельно.
+После terminal — independent frozen-profile/report audit; native UI gate нужен
+отдельно на том же archive. Обычный worker/source48/gen24c… и controller3896
+остаются; сеть connected.204 partial slot не меняется.
+
+Это ещё не authenticated updater→desktop request, saved receipt/actual original
+process-exit proof и old/new image exclusions в replacement. Public install off;
+prototype не сливать как готовый U3. План только в экспериментальной ветке:
 `docs/plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md`.
-Текущий её runtime/test source ce295a6;6 Linux/5 Windows tests, включая actual
-original owned process exit/Job cleanup. Full archive SHA5e7a67c0… проверен.
+Debian после desktop test опустился ниже6GiB; после остановки Rust builds очищены
+33 старых unused test executables, сохранены latest/today/hardlinks/active inodes.
+Свободно8,627,400,704 bytes; exact cleanup manifest/completion в prototype
+`.winbridge/desktop-image-gate-205-20261112/`. Runtime/reports/Windows не удалялись.
 
 ## Рабочие деревья и граница SQL
 

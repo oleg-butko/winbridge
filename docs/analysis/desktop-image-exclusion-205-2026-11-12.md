@@ -1,0 +1,59 @@
+# Desktop loader exclusion: отдельный Windows component gate
+
+2026-11-12, .205. Код остаётся в экспериментальной
+`feat/updater-desktop-gate-205`, `/home/user1/winbridge-desktop-gate-205`;
+main содержит только эту сводку. Actual updater save/exit/replacement не завершён.
+
+Cooperating shared presence/exclusive lease не запрещает Windows загрузить EXE
+до входа в main. Поэтому проверен отдельный read-sharing guard одного exact PE:
+ожидаемые file ID/size/SHA256 проверяются через удерживаемый handle с
+FILE_SHARE_DELETE. Новый READ/loader open запрещён, rename того же файла разрешён.
+Проверка имени под guard использует только FILE_READ_ATTRIBUTES и сверяет identity.
+Guard не удостоверяет уже существующие mappings/process exit и не выдаёт authority.
+
+## Native evidence
+
+Owned disposable probe task0108ec1e-efe9-44d6-afb6-792600576ef5,
+casee5005fd5-fc82-4c0d-941e-a0336ddaa789, source451e490, succeeded0:
+CreateProcess pattern true/false/false/true, codes0/32/32/0, rename identity та же.
+Созданные процессы suspended, ResumeThread не вызывался. Оба original processes
+и Jobs завершены;3 report files twice, SHA
+f8c7259617718f28667b2315d81631c2e7ab42286db667ac6986598c348c646b.
+Предыдущие две диагностические попытки отказали ДО CreateProcess (Cargo hardlink/
+изменяемый cache hash); attempts=[] проверено, reports не удалены. Успешная проба
+использовала frozen artifact-query/fixture.exe sourcece295a6, не mutable cache.
+
+Rust adapter `crates/platform/src/desktop_image_gate.rs`, source204c607,
+clean archive `WinBridge/sources/desktop-image-gate-205-2026-11-12/`
+`winbridge-20261112T163915Z-204c607-2076f229.zip`, SHA
+4b9ed020cceaadcc308ff76f1c1f8e672c5aac70a555a2dc4755c5a732806a25,
+manifest a1e889f26633d32ccbbcb1f5b5777c2025bedf9123785efc9efe70cefba5cf7b.
+MSVC platform all-target Clippy и fmt passed,17 Python selection/reader tests
+прошли позже вместе с profile для следующего desktop source; frozen204 profile
+проверялся своим original составом.
+
+Official `check-updater.py --mode full --platform windows`: task
+f79a1b65-a9f7-4321-a46f-36bab1d4e181, run20261112-164623-d3da334a,
+terminal succeeded0. Exact frozen selectors и31 report files проверены дважды;
+report SHA13b118ac90cdf8a98d51b73147a7b802e2ac335d5c08d08800dc3cbdbc0c86a0.
+586 updater/20 journal/5 lease/3 image/34 control/8 abort/3 opening/4 startup/
+6 bootstrap/3 fixture cases passed;35+7 deliberate ignored. Desktop build и
+4 role image/source/manifest identities проверены. Windows available
+31,326,683,136→30,967,726,080 bytes. Full Main33 этим не запускался.
+
+Image tests проверяют actual loader до/после rename и drop original guard;
+identity/length/hash failures освобождают handles; hardlinks и identical-byte
+name rebinding отвергаются. Управляемые дети никогда не resume; каждый original
+owned Job и process exit подтверждается до следующей попытки. Partial evidence
+retained даже при ошибке, unknown exit не даёт новый слот/повтор.
+
+## Продолжение
+
+Новый frozen89e5965 подключает early lifetime lease в desktop main и in-process
+freeze normal frontend save/quit, но не внешнюю updater authority. Его отдельный
+full Windows02889d73/run20261112-170211-74739bff выполняется, native UI ещё нужен.
+Дальше — request/update/scope + actual peer/process/image, подтверждение сохранения
+и original process exit, обе image guards + launch gate через replacement.
+Обычные artifact read pins конфликтуют с image exclusion: нельзя пропустить
+проверку, нужно использовать held-handle evidence в критическом окне. Старый
+unsupported desktop требует compatibility policy. Public install остаётся off.
