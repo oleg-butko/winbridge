@@ -191,3 +191,12 @@ original generation/context совпали) и старый taske229141c/run2026
 не реконструируется и не выдаётся за полученный original context.
 Отчёты `.winbridge/review-205-20261112/readonly-observe-main33-{current,historical}`.
 Windows side effects не повторялись. Текущий Main33 продолжает исходный observer99493.
+
+Next desktop launch/save/exit plan перемещён из текущего review tree в отдельную
+`feat/updater-desktop-gate-205` (файл там сохраняется с prototype progress).
+Ни идеи этого этапа, ни platform prototype не входят в reviewed U3 result.
+Текущий prototype sourcece295a6:6 Linux tests, включая original process exit/Job,
+Linux/MSVC Clippy и fmt passed. Retained probe context не удаляется; clean next
+full Windows archive SHA5e7a67c0…/manifestdd63f297… (см. prototype plan) НЕ отправлен.
+Main33 сначала должен закончить свою исходную попытку. First generation уже
+прошла Active/retirement/keeper и начала second generation; это ещё не весь proof.

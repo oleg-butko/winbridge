@@ -60,7 +60,10 @@ launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group доб
 native ещё НЕ отправлен, ждать terminal Main33. Clean archive SHA0c2c57e5…
 в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
 desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
-[Выбранный порядок и первый vertical scenario](plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md).
+План и native intent остаются только в этой экспериментальной ветке:
+`docs/plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md`.
+Текущий её runtime/test source ce295a6;6 Linux tests, включая actual original
+owned process exit/Job cleanup. Новый full archive SHA5e7a67c0… не отправлен.
 
 ## Рабочие деревья и граница SQL
 
