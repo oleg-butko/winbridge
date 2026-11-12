@@ -103,6 +103,42 @@ fn git_files(root: &Path) -> Option<Vec<String>> {
     )
 }
 
+fn git_metadata_inputs(root: &Path) -> Option<Vec<PathBuf>> {
+    // An imported generation must not watch an enclosing checkout's metadata.
+    let top = git(root, &["rev-parse", "--show-toplevel"])?;
+    if fs::canonicalize(root).ok()? != fs::canonicalize(top).ok()? {
+        return None;
+    }
+    let resolve = |value: String| {
+        let path = PathBuf::from(value);
+        if path.is_absolute() {
+            path
+        } else {
+            root.join(path)
+        }
+    };
+    let own = resolve(git(root, &["rev-parse", "--absolute-git-dir"])?);
+    let common = resolve(git(root, &["rev-parse", "--git-common-dir"])?);
+    let mut paths = vec![
+        own.join("HEAD"),
+        own.join("index"),
+        own.join("refs"),
+        common.join("refs"),
+        common.join("packed-refs"),
+    ];
+    // Worktrees have a .git pointer file. Their HEAD/index are private, while
+    // branch refs and packed-refs live in the common directory.
+    if root.join(".git").is_file() {
+        paths.push(root.join(".git"));
+    }
+    // Cargo considers nonexistent inputs perpetually dirty. Existing refs
+    // directories detect both new loose refs and pack-refs removing them.
+    paths.retain(|path| path.exists());
+    paths.sort();
+    paths.dedup();
+    Some(paths)
+}
+
 fn main() {
     let root = PathBuf::from(std::env::var_os("CARGO_MANIFEST_DIR").unwrap()).join("../..");
     let manifest_path = root.join("winbridge-source-manifest.json");
@@ -111,6 +147,10 @@ fn main() {
     // Exported build trees already contain it; Git checkouts watch code files.
     if manifest.is_some() {
         println!("cargo:rerun-if-changed={}", manifest_path.display());
+    } else if let Some(paths) = git_metadata_inputs(&root) {
+        for path in paths {
+            println!("cargo:rerun-if-changed={}", path.display());
+        }
     }
     let mut commit = String::new();
     let mut dirty = true;
@@ -176,6 +216,62 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn git_metadata_watchers_cover_private_worktree_state_and_shared_loose_or_packed_refs() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("repo");
+        fs::create_dir(&root).unwrap();
+        assert!(git(&root, &["init", "--quiet"]).is_some());
+        fs::write(root.join("input.rs"), "original").unwrap();
+        assert!(git(&root, &["add", "input.rs"]).is_some());
+        assert!(git(
+            &root,
+            &[
+                "-c",
+                "user.name=Validation",
+                "-c",
+                "user.email=validation@local",
+                "commit",
+                "--quiet",
+                "-m",
+                "original"
+            ]
+        )
+        .is_some());
+        let linked = temp.path().join("linked");
+        assert!(git(
+            &root,
+            &[
+                "worktree",
+                "add",
+                "--quiet",
+                "-b",
+                "linked",
+                linked.to_str().unwrap()
+            ]
+        )
+        .is_some());
+        let common = root.join(".git");
+        let private = PathBuf::from(git(&linked, &["rev-parse", "--absolute-git-dir"]).unwrap());
+        let paths = git_metadata_inputs(&linked).unwrap();
+        assert!(paths.contains(&private.join("HEAD")));
+        assert!(paths.contains(&private.join("index")));
+        assert!(paths.contains(&common.join("refs")));
+        assert!(paths.contains(&linked.join(".git")));
+        assert!(!paths.contains(&common.join("HEAD")));
+        assert!(!paths.contains(&common.join("index")));
+        assert!(paths.iter().all(|p| p.exists()));
+        assert!(!paths.contains(&common.join("packed-refs")));
+        assert!(git(&root, &["pack-refs", "--all"]).is_some());
+        let paths = git_metadata_inputs(&linked).unwrap();
+        assert!(paths.contains(&common.join("packed-refs")));
+        // A nested exported generation must not inherit the enclosing refs.
+        let generation = root.join("generation");
+        fs::create_dir(&generation).unwrap();
+        assert!(git_metadata_inputs(&generation).is_none());
+        assert!(git_metadata_inputs(temp.path()).is_none());
+    }
 
     #[test]
     fn git_identity_requires_own_checkout_and_preserves_dirty_state() {
