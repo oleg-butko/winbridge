@@ -134,3 +134,28 @@ Main .winbridge/git-identity-205-20261112/unused-debian-cache-6*.json сохра
 manifest/completion. Никакие runtime/config/journal/reports/Windows dirs не удалялись.
 Node26.7.0 через explicit PATH; ignored node_modules directory с links на общий
 identical-lock dependency cache. Git-clean source и exporter dirty=false проверены.
+
+
+## Debian full: linker disk exhaustion, безопасная очистка и retry
+
+Local full-7d3368f workspace build0/55.95s, actual schema27/source7d/dirty=false;
+workspace tests остановлены при link lib-test worker/update: ld signal7/Bus error,
+Debian Available0. Code assertion failure не зарегистрирован: исчерпано место
+при создании параллельных test executables. Новые builds остановлены до cleanup.
+Без active cargo/rustc проверены original inodes running processes, single-link
+и ELF headers. Удалены только67 unused hashed test executables сmtime до12 Nov,
+9,752,426,392bytes; free9,735,372,800. Никакие runtime/config/journal/reports или
+Windows dirs не удалялись; running controller rescue image сохранён.
+Manifest/completion main .winbridge/git-identity-205-20261112/
+debian-linker-cache-20261112T232222Z.json*. Начальный create-only manifest записан
+в /dev/shm/winbridge-debian-linker-cache-20261112T232222Z.json до unlink, затем
+сохранён на persistent disk. Backups не затрагивались.
+
+Same code retry official full:
+.winbridge/desktop-exit-205-20261112/local-full-7d3368f-after-cache,
+observer76334, CARGO_BUILD_JOBS=2/RUST_TEST_THREADS=2/CARGO_INCREMENTAL=0,
+один common target и exact workspace env. Меняется parallelism, состав/profile/
+ownership guards не меняются. RUNNING. Windows SAME task2cb6c637 продолжает
+independent full: initial/warm workspace build0, session-contract0; original
+worker48/gen24c… connected to.205, maintenance/recovery=null, active1 expected.
+Повторного Windows запуска нет.

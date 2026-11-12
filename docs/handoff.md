@@ -7,6 +7,12 @@
 [архитектурные требования](architecture.md), [UX](ux.md).
 
 ## Возобновление .205, 2026-11-12
+Local full-7d3368f дошёл до schema27/source7d/dirty=false, но test linker исчерпал
+Debian disk (Available0/Bus error). Safe cleanup67 unused old ELF tests freed
+9.75GB; no runtime/config/journal/reports/Windows cleanup. Retry SAME code:
+local-full-7d3368f-after-cache RUNNING, observer76334, jobs2/testThreads2.
+Windows original task2cb6c637 RUNNING, initial/warm build0; не replay.
+
 
 Latest frozen code7d3368f: SAME-target main26→prototype27 compile/query verified,
 оба sourceCommit/dirty=false корректны. Local full-7d3368f running tests/npm.
