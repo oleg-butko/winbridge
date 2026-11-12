@@ -161,3 +161,17 @@ schema1 и отсутствие утверждения о firewall access; но�
 `.winbridge/review-205-20261112/main33-slot205-command.json`. Старый204 сохраняется;
 новый205 был inspected absent. Это отдельный fixture contract/новый runtime,
 а не подмена пути старого activation run или восстановление его live authority.
+
+## Main33 .205: принят новый независимый full run
+
+Task `0f63baba-6260-4977-b910-59eb3c40b641`, run `20261112-111915-a970e29c`,
+observer session99493, auxiliary controller PID24596/.205:1144. Original run-info:
+`.winbridge/update-preparation/main33-204-20261112-111915-a970e29c/run-info.json`.
+В имени namespace сохранён legacy suffix204; actual explicit networkSlot=debian-205,
+runtime `K:\_proj-26\winbridge\runtime-test-205`, paths/command/profile сверяются.
+Это НОВЫЙ accepted run, не повторять argv. При timeout наблюдать этот же task;
+не завершать auxiliary controller до terminal outcome. A11fb2cd/Bd01b6d6/C7ffa1bf
+и worker17 SHA536d8637… зафиксированы до submit. Local free10,654,363,648 bytes;
+Windows preflight перед сборкой требует6GiB, итоговое измерение ещё ожидается.
+Завершение/publication/actual connection пока не подтверждены. Старый204 сохранён.
+Обычный worker3600 и controller3896 остаются; public install не выполняется.
