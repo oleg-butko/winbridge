@@ -219,7 +219,16 @@ mod tests {
         use std::{thread, time::Duration, time::Instant};
 
         // Keep context/logs even after failure; never erase an unknown child.
-        let root = tempfile::tempdir().unwrap().keep();
+        let root = tempfile::Builder::new()
+            .prefix("winbridge-retained-desktop-lease-process-")
+            .tempdir()
+            .unwrap()
+            .keep();
+        std::fs::write(
+            root.join("README.storage.txt"),
+            b"WinBridge retained lease process proof. Contains image/PID/Job context and partial logs. Do not remove until original process/tree exit has been reviewed. An absent success marker does not authorize reuse or deletion.\n",
+        )
+        .unwrap();
         std::fs::write(
             root.join("lease-probe-input"),
             b"WinBridge desktop lease process probe v1",
