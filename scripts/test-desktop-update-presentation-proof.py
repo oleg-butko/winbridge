@@ -58,6 +58,13 @@ def files(result, rows):
 
 
 class ProofTests(unittest.TestCase):
+    def test_cargo_success_rejects_boolean_and_floating_exit_codes(self):
+        for value in (False, 0.0):
+            result, rows = fixture()
+            result['commands'][0]['exitCode'] = value
+            with self.assertRaises(ValueError):
+                proof.verify(result, files(result, rows))
+
     def test_complete_fixture_is_limited_to_presentation(self):
         result, rows = fixture()
         answer = proof.verify(result, files(result, rows))

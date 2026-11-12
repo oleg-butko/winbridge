@@ -37,7 +37,8 @@ def verify(result, files):
         'updater-publication-and-offline-read', 'worker-attention', 'companion-desktop-build',
     ]
     need([group['name'] for group in result['commands']] == expected
-         and all(group['exitCode'] == 0 for group in result['commands']),
+         and all(type(group['exitCode']) is int and group['exitCode'] == 0
+                 for group in result['commands']),
          'Offline presentation build/publication checks are incomplete')
     companion = json.loads(files['companion-report.json'].decode('utf-8-sig'))
     offline = json.loads(files['companion-updater-offline.json'].decode('utf-8-sig'))
