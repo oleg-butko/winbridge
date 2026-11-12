@@ -8,6 +8,23 @@
 
 ## Возобновление .205, 2026-11-12
 
+Common cache fix также в main db26a09: protocol теперь watches workspace env/src.
+Это устраняет выбор старого DTO artifact после переключения веток с общим target.
+Actual SAME-target main db26a09/schema26/dirty=false →experimental7d3368f/schema27/
+dirty=false/compile0 подтверждены; source schema27/outbox в main НЕ переносился.
+Prototype current official local full-7d3368f running. FULL Windows task
+2cb6c637-2abe-4c91-8f39-671b75bafe42/run20261112-231911-49ad582e RUNNING,
+original context в /home/user1/winbridge-desktop-exit-205/.winbridge/updater-dev/
+20261112-231911-49ad582e/accepted-run-info.json, observer64035. Не повторять.
+Clean source7d3368f, archive WinBridge/sources/desktop-exit-ledger-205-2026-11-12/
+winbridge-20261112T231828Z-7d3368f-2177854d.zip,
+SHA06fa7fb8befb70ea6e8fd4c802faf09bf7586ad83a0482926f7dc3c74a75f9fb,
+manifest4631e7f428d5e001c1dc0c1c53d74c918c49f29840743bf58f822d69a69a8742.
+Debian before submit7,554,359,296bytes, fresh Windows6GiB guard/measurement у runner.
+No GUI/network/install; worker/controller нужны, desktop не требуется. Обычные
+окна можно использовать. Actual GUI/physical exit/launcher/compatibility впереди.
+
+
 Main8bb16cb: исправлен cached BuildIdentity после Git commit без изменения
 рабочих bytes. Script теперь следит за own HEAD/index и shared refs/packed-refs
 worktree, не наследует Git parent импортированного generation. Actual Cargo

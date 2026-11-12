@@ -1,6 +1,10 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
+Main db26a09 добавляет protocol workspace cache watch; actual main26→prototype27
+same-target compile/query passed. Source SDK27/outbox остаётся отдельно7d3368f;
+full local и Windows task2cb6c637/run20261112-231911-49ad582e running. Не replay.
+
 Main8bb16cb закрывает stale BuildIdentity после commit: actual Cargo baseline/
 fix regression, tests/Clippy passed; compiled main schema26/source8bb/dirty=false.
 Experimental schema27/outbox00c73e1+c3a56e9+d3ce932 отдельно: lib586 и source47
