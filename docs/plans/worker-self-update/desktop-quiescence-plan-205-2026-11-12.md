@@ -300,3 +300,43 @@ Debian перед desktop test8,617,717,760 bytes, после6,351,556,608 (<6 G
 original peer/process/image, saved receipt + actual old process exit и held
 old/new image exclusions вокруг replacement остаются впереди. Новый source ещё
 не исполнялся в native desktop Windows; не сливать prototype как готовый U3.
+
+
+## Frozen204 image guard gate закрыт; frozen89 desktop gate выполняется
+
+Official full taskf79a1b65-a9f7-4321-a46f-36bab1d4e181,
+run20261112-164623-d3da334a, source204c607, terminal succeeded0.
+31 files twice и exact frozen selectors проверены;3 expected image exclusion
+и5 lease test names присутствуют.586 updater/20 journal/34 control/8 abort/
+3 opening/4 startup/6 bootstrap/3 fixture passed,35+7 deliberate ignored.
+Report SHA13b118ac90cdf8a98d51b73147a7b802e2ac335d5c08d08800dc3cbdbc0c86a0,
+Windows available31,326,683,136→30,967,726,080 bytes. Observer44778 завершён0.
+No UI/network/install effects. Detailed audit
+`.winbridge/desktop-image-gate-205-20261112/full-native-audit.json`.
+Main documentation commit2650157 содержит отдельную сводку proof; prototype code
+в main не переносился. Main scaffold431 passed.
+
+Новый source89e596584a4977ff70d45a0c3fa68e537f8dbe8b clean archive с rebuilt UI:
+`WinBridge/sources/desktop-exit-freeze-205-2026-11-12/winbridge-20261112T165952Z-89e5965-9243adbd.zip`,
+SHAefdd35c09cb26e09c003569cc021abfcf280343d98187bb79df799914ddc4cf8,
+manifest8992ebc3f20c04ac306a7974e31986da9a16555569974dc9e26beaa6239ff45c.
+Official full Windows task02889d73-967d-4d6d-bb60-7f2bfd105116,
+run20261112-170211-74739bff, observer3817. Original accepted-run-info:
+`.winbridge/updater-dev/20261112-170211-74739bff/accepted-run-info.json`.
+Workspace build/warm passed, updater tests выполняются. Наблюдать SAME task;
+нового Windows Cargo не запускать до terminal и проверки original contexts.
+Debian available8,626,593,792 перед submit; Windows prebuild6GiB guard выполнен,
+exact measurement будет в terminal report. Рабочий worker/source48/gen24c3972c…,
+связь .205 connected, activeTaskCount1 — этот full; maintenance/recovery null.
+
+После terminal проверить frozen profile,31+4 expected report files и новые
+Windows desktop-state-exit11 / desktop-startup-exit3 tests (Unix-only link test
+на Windows не ожидается), все image/lease names и executable provenance. Только
+после этого запускать distinct native UI на ТОМ ЖЕ archive89. Подготовленный,
+ещё НЕ отправленный argv:
+`.winbridge/desktop-exit-freeze-205-20261112/native-ui-intent.json`.
+Он использует host runner review checkout, где есть original verified metadata
+terminal UI f4bc4874/run20261112-060016-fad41693 и cache chain. Переиспользовать
+только Cargo cache, не runtime/state/instance/proofs. Fresh preflight и объявление
+TEST окон обязательны; обычные worker/controller оставить, old204 не трогать.
+Новый full/desktop source ещё не подтверждён native UI; public install off.
