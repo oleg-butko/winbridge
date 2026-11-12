@@ -326,7 +326,10 @@ fn genuine_sdk25_parent5_opening_failure_observes_same_migration6_or_claim7_with
             observation["snapshot"]["info"]["ownerEpoch"],
             if stage == "after_migration" { 6 } else { 7 }
         );
-        assert_eq!(observation["snapshot"]["info"]["schemaVersion"], 26);
+        assert_eq!(
+            observation["snapshot"]["info"]["schemaVersion"],
+            UPDATE_SCHEMA_VERSION
+        );
         assert_eq!(observation["retirementAuthorized"], false);
         assert_eq!(
             failed

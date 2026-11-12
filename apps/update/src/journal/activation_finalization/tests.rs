@@ -29,6 +29,7 @@ CREATE TABLE activation_lifetime_records(id TEXT PRIMARY KEY);").unwrap();
     super::super::keeper::migrate(&c).unwrap();
     super::super::bootstrap::migrate(&c).unwrap();
     super::super::bridge_admission::migrate(&c).unwrap();
+    super::super::desktop_exit::migrate(&c).unwrap();
     c.execute(
         "INSERT INTO installation VALUES(1,?1,?2,?3,?4)",
         params![
@@ -394,7 +395,7 @@ fn schema22_copy_migration_preserves_root_history_and_refuses_live_owner() {
     };
     let saved = old.accept(&authority, &request, &request.expected).unwrap();
     drop(authority);
-    old.connection.execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;DROP TABLE activation_finalization_history;DROP TABLE activation_finalization_records;DROP TABLE activation_finalization_intents;PRAGMA user_version=22;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    old.connection.execute_batch("DROP TABLE desktop_exit_history;DROP TABLE desktop_exit_records;DROP TABLE desktop_exit_intents;DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;DROP TABLE activation_finalization_history;DROP TABLE activation_finalization_records;DROP TABLE activation_finalization_intents;PRAGMA user_version=22;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     let before = old.info().unwrap();
     let lock = owner_lock(directory.path()).unwrap();
     assert_eq!(

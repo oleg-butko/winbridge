@@ -26,6 +26,7 @@ mod activation;
 mod activation_controller;
 mod activation_finalization;
 mod activation_lifetime;
+mod desktop_exit;
 mod desktop_status;
 pub use activation_finalization::{
     ActivationFinalizationIntent, FinalizationConfirmationPermit, FinalizationDecisionAdmission,
@@ -86,7 +87,7 @@ mod shutdown;
 mod source;
 mod state_backup;
 mod supervisor;
-pub const UPDATE_SCHEMA_VERSION: u32 = 26;
+pub const UPDATE_SCHEMA_VERSION: u32 = 27;
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Driver {
     Lifecycle,
@@ -665,6 +666,7 @@ impl UpdateJournal {
             keeper::migrate(&tx)?;
             bootstrap::migrate(&tx)?;
             bridge_admission::migrate(&tx)?;
+            desktop_exit::migrate(&tx)?;
         } else if (1..UPDATE_SCHEMA_VERSION).contains(&schema(&tx)?) {
             if migration_lock.is_none() && original_lock.is_none() {
                 return Err(fail(
@@ -778,6 +780,9 @@ impl UpdateJournal {
             }
             if schema(&tx)? == 25 {
                 bridge_admission::migrate(&tx)?;
+            }
+            if schema(&tx)? == 26 {
+                desktop_exit::migrate(&tx)?;
             }
             if info(&tx)?.owner_epoch != epoch {
                 return Err(fail(
@@ -1246,6 +1251,7 @@ impl UpdateJournal {
             }
         }
         supervisor::require_driver(&tx, authority, id, command.event)?;
+        desktop_exit::before_root(&tx, id, command.event)?;
         if command.event == winbridge_protocol::update::UpdateEvent::BeginShutdown
             && driver != Driver::Shutdown
         {

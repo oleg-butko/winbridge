@@ -47,11 +47,8 @@ fn setup_with_scope(
         .unwrap();
     drop(j);
     drop(a);
-    if version == 25 {
-        let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
-        c.execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
-            .unwrap();
-    }
+    let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
+    desktop_exit::synthetic_prior_schema(&c, version);
     (root, expected, saved)
 }
 
@@ -74,7 +71,10 @@ fn migration_and_acquisition_keep_one_os_lease_and_exact_retained_history() {
         checkpoints,
         vec!["before_migration", "after_migration", "owner_claimed"]
     );
-    assert_eq!((report.from_schema, report.to_schema), (25, 26));
+    assert_eq!(
+        (report.from_schema, report.to_schema),
+        (25, UPDATE_SCHEMA_VERSION)
+    );
     assert_eq!(report.previous_owner_epoch, before.owner_epoch);
     assert_eq!(report.owner_epoch, before.owner_epoch + 2);
     assert_eq!(j.get(&saved.update_id).unwrap(), saved);
@@ -93,7 +93,7 @@ fn migration_and_acquisition_keep_one_os_lease_and_exact_retained_history() {
 
 #[test]
 fn current_schema_has_no_backup_or_migration_epoch_and_refuses_scope_schema_changes() {
-    let (root, expected, _) = setup(26);
+    let (root, expected, _) = setup(UPDATE_SCHEMA_VERSION);
     let before = UpdateJournal::inspect(root.path()).unwrap();
     for (expected, version) in [
         (
@@ -101,7 +101,7 @@ fn current_schema_has_no_backup_or_migration_epoch_and_refuses_scope_schema_chan
                 scope_sha256: "f".repeat(64),
                 ..expected.clone()
             },
-            26,
+            UPDATE_SCHEMA_VERSION,
         ),
         (expected.clone(), 25),
     ] {
@@ -112,7 +112,8 @@ fn current_schema_has_no_backup_or_migration_epoch_and_refuses_scope_schema_chan
         assert_eq!(UpdateJournal::inspect(root.path()).unwrap(), before);
     }
     let (_, a, report) =
-        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, UPDATE_SCHEMA_VERSION)
+            .unwrap();
     assert!(report.backup_path.is_none());
     assert_eq!(a.epoch(), before.owner_epoch + 1);
 }
@@ -143,7 +144,7 @@ fn post_migration_and_owner_uncertainty_retain_the_original_barrier() {
         );
         let current = UpdateJournal::read_snapshot(root.path(), Some(&saved.update_id)).unwrap();
         assert_eq!(current.1, Some(saved));
-        assert_eq!(current.0.schema_version, 26);
+        assert_eq!(current.0.schema_version, UPDATE_SCHEMA_VERSION);
         drop(failure);
         assert!(owner_lock(root.path()).is_ok());
     }
@@ -151,7 +152,10 @@ fn post_migration_and_owner_uncertainty_retain_the_original_barrier() {
 
 #[test]
 fn original_installation_is_rechecked_before_migration_and_before_owner_claim() {
-    for (version, stage) in [(25, "before_migration"), (26, "after_migration")] {
+    for (version, stage) in [
+        (25, "before_migration"),
+        (UPDATE_SCHEMA_VERSION, "after_migration"),
+    ] {
         let (root, expected, _) = setup(version);
         let before = UpdateJournal::inspect(root.path()).unwrap();
         let failure = UpdateJournal::open_existing_for_admission_checked(
@@ -389,7 +393,8 @@ fn actual_sdk25_reader_refuses_the_migrated_schema_without_changing_it() {
     assert!(out.stdout.is_empty());
     let reason = String::from_utf8(out.stderr).unwrap();
     assert!(
-        reason.contains("schema 26") && reason.contains("Unsupported"),
+        reason.contains(&format!("schema {}", UPDATE_SCHEMA_VERSION))
+            && reason.contains("Unsupported"),
         "{reason}"
     );
     assert_eq!(j.info().unwrap(), before);
@@ -420,7 +425,7 @@ fn actual_sdk25_reader_refuses_the_migrated_schema_without_changing_it() {
 
 #[test]
 fn admission_claim_transaction_refuses_changed_owner_after_migration_without_adopting_it() {
-    for version in [25, 26] {
+    for version in [25, 26, UPDATE_SCHEMA_VERSION] {
         for epoch_change in [false, true] {
             let (root, expected, saved) = setup(version);
             let foreign = Uuid::new_v4().to_string();
@@ -446,7 +451,10 @@ fn admission_claim_transaction_refuses_changed_owner_after_migration_without_ado
             .unwrap();
             assert_eq!(failure.error().code, JournalErrorCode::StaleOwner);
             assert!(failure.lease_retained());
-            assert_eq!(failure.possible_backup().is_some(), version == 25);
+            assert_eq!(
+                failure.possible_backup().is_some(),
+                version < UPDATE_SCHEMA_VERSION
+            );
             assert_eq!(
                 owner_lock(root.path()).err().unwrap().code,
                 JournalErrorCode::OwnerBusy
@@ -461,7 +469,7 @@ fn admission_claim_transaction_refuses_changed_owner_after_migration_without_ado
 }
 #[test]
 fn admission_claim_transaction_refuses_new_active_root_after_migration_without_claiming_owner() {
-    for version in [25, 26] {
+    for version in [25, 26, UPDATE_SCHEMA_VERSION] {
         let (root, expected, saved) = setup(version);
         let mut stamp = None;
         let failure = UpdateJournal::open_existing_for_admission_checked(
@@ -497,10 +505,14 @@ fn admission_claim_transaction_refuses_new_active_root_after_migration_without_c
 #[test]
 fn admission_claim_keeps_unclaimed_initial_stamp_and_fences_same_schema7_to8_with_transactional_hook(
 ) {
-    let (root, expected, saved) = setup(26);
+    let (root, expected, saved) = setup(UPDATE_SCHEMA_VERSION);
     for _ in 1..7 {
-        let (j, a, _) =
-            UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+        let (j, a, _) = UpdateJournal::open_existing_for_admission(
+            root.path(),
+            &expected,
+            UPDATE_SCHEMA_VERSION,
+        )
+        .unwrap();
         j.close_owned(&a).unwrap();
         drop(a);
     }
@@ -508,7 +520,7 @@ fn admission_claim_keeps_unclaimed_initial_stamp_and_fences_same_schema7_to8_wit
     let (j, a, r) = UpdateJournal::open_existing_for_admission_guarded(
         root.path(),
         &expected,
-        26,
+        UPDATE_SCHEMA_VERSION,
         |stage, c| {
             if stage == "before_owner_claim" {
                 let c = c.unwrap();
@@ -531,18 +543,20 @@ fn admission_claim_keeps_unclaimed_initial_stamp_and_fences_same_schema7_to8_wit
     let mut pin = expected;
     pin.installation_id = j.info().unwrap().installation_id;
     drop(j);
-    let (_j, _a, r) = UpdateJournal::open_existing_for_admission(initial.path(), &pin, 26).unwrap();
+    let (_j, _a, r) =
+        UpdateJournal::open_existing_for_admission(initial.path(), &pin, UPDATE_SCHEMA_VERSION)
+            .unwrap();
     assert_eq!((r.previous_owner_epoch, r.owner_epoch), (0, 1));
 }
 #[test]
 fn admission_claim_refusal_or_lost_return_retains_same_writer_and_lease_at_exact_owner_stamp() {
     for lost in [false, true] {
-        let (root, expected, saved) = setup(26);
+        let (root, expected, saved) = setup(UPDATE_SCHEMA_VERSION);
         let before = UpdateJournal::inspect(root.path()).unwrap().owner_epoch;
         let failure = UpdateJournal::open_existing_for_admission_guarded(
             root.path(),
             &expected,
-            26,
+            UPDATE_SCHEMA_VERSION,
             |stage, c| {
                 if (lost && stage == "owner_claimed") || (!lost && stage == "before_owner_claim") {
                     if let Some(c) = c {
@@ -704,13 +718,14 @@ fn original_opening_observes_known_migration_and_lost_claim_return_without_new_o
 
 #[test]
 fn original_opening_commit_failure_and_foreign_owner_never_become_a_recovery_permission() {
-    let (root, expected, _) = setup(26);
+    let (root, expected, _) = setup(UPDATE_SCHEMA_VERSION);
     let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
     c.execute_batch("CREATE TABLE deferred_claim_fault(id TEXT REFERENCES updates(id) DEFERRABLE INITIALLY DEFERRED);CREATE TRIGGER deferred_claim_fault AFTER UPDATE ON installation BEGIN INSERT INTO deferred_claim_fault VALUES('absent');END;").unwrap();
     drop(c);
-    let mut failure = UpdateJournal::open_existing_for_admission(root.path(), &expected, 26)
-        .err()
-        .unwrap();
+    let mut failure =
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, UPDATE_SCHEMA_VERSION)
+            .err()
+            .unwrap();
     assert!(failure.progress.claim.is_some());
     assert!(!failure.progress.claim.as_ref().unwrap().acknowledged);
     let first = failure.observe_without_admission().unwrap();
@@ -749,11 +764,11 @@ fn original_opening_commit_failure_and_foreign_owner_never_become_a_recovery_per
 #[test]
 fn original_opening_observation_cannot_undo_acknowledged_or_already_observed_ownership() {
     for lost in [false, true] {
-        let (root, expected, _) = setup(26);
+        let (root, expected, _) = setup(UPDATE_SCHEMA_VERSION);
         let mut failure = UpdateJournal::open_existing_for_admission_using(
             root.path(),
             &expected,
-            26,
+            UPDATE_SCHEMA_VERSION,
             |stage, _| {
                 if stage == "owner_claimed" {
                     Err(storage("caller lost result"))
@@ -799,9 +814,10 @@ fn original_opening_observation_cannot_undo_acknowledged_or_already_observed_own
 #[test]
 fn original_opening_success_keeps_history_without_extra_owner_and_survives_real_sqlite_close_failure(
 ) {
-    let (root, expected, _) = setup(26);
+    let (root, expected, _) = setup(UPDATE_SCHEMA_VERSION);
     let (mut journal, owner, _) =
-        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, UPDATE_SCHEMA_VERSION)
+            .unwrap();
     assert_eq!(
         Arc::strong_count(&owner.lock),
         1,
@@ -870,12 +886,13 @@ fn original_opening_success_keeps_history_without_extra_owner_and_survives_real_
 #[test]
 fn original_opening_history_hash_preserves_types_multiplicity_and_logical_rows_across_reordering() {
     use rusqlite::types::Value;
-    let (root, expected, _) = setup(26);
+    let (root, expected, _) = setup(UPDATE_SCHEMA_VERSION);
     let c = connection(&root.path().join("updates.sqlite"), false).unwrap();
     c.execute_batch("CREATE TABLE proof_values(v); INSERT INTO proof_values VALUES(NULL),(1),(1.0),('1'),(X'31'),(''),(X''),('a|b'),('a|b');").unwrap();
     drop(c);
     let (mut journal, owner, _) =
-        UpdateJournal::open_existing_for_admission(root.path(), &expected, 26).unwrap();
+        UpdateJournal::open_existing_for_admission(root.path(), &expected, UPDATE_SCHEMA_VERSION)
+            .unwrap();
     let before = journal.observe_original_opening(&owner).unwrap();
     let values = journal
         .connection
@@ -942,7 +959,7 @@ fn original_opening_history_hash_preserves_types_multiplicity_and_logical_rows_a
 
 #[test]
 fn original_opening_full_history_rejects_coherent_old_record_ddl_sequence_and_value_changes() {
-    for version in [25, 26] {
+    for version in [25, 26, UPDATE_SCHEMA_VERSION] {
         for fault in 0..5 {
             let (root, expected, saved) = setup(version);
             let mut failure = UpdateJournal::open_existing_for_admission_checked(
@@ -1035,7 +1052,7 @@ fn original_opening_typed_receipt_distinguishes_rollback_migration_and_claim_wit
     use winbridge_protocol::update::KeeperBridgeOpeningPhaseV2;
     for (version, stage, phase, delta) in [
         (
-            26,
+            UPDATE_SCHEMA_VERSION,
             "before_owner_claim",
             KeeperBridgeOpeningPhaseV2::Unchanged,
             0,
@@ -1047,7 +1064,19 @@ fn original_opening_typed_receipt_distinguishes_rollback_migration_and_claim_wit
             1,
         ),
         (25, "owner_claimed", KeeperBridgeOpeningPhaseV2::Claimed, 2),
-        (26, "owner_claimed", KeeperBridgeOpeningPhaseV2::Claimed, 1),
+        (
+            26,
+            "after_migration",
+            KeeperBridgeOpeningPhaseV2::Migrated,
+            1,
+        ),
+        (26, "owner_claimed", KeeperBridgeOpeningPhaseV2::Claimed, 2),
+        (
+            UPDATE_SCHEMA_VERSION,
+            "owner_claimed",
+            KeeperBridgeOpeningPhaseV2::Claimed,
+            1,
+        ),
     ] {
         let (root, expected, _) = setup(version);
         let mut f = UpdateJournal::open_existing_for_admission_guarded(
@@ -1072,7 +1101,7 @@ fn original_opening_typed_receipt_distinguishes_rollback_migration_and_claim_wit
         );
         assert_eq!(
             receipt.before_history_sha256 == receipt.current_history_sha256,
-            version == 26
+            version == UPDATE_SCHEMA_VERSION
         );
         assert_eq!(f.opening_receipt_fixture().unwrap(), receipt);
         assert_eq!(

@@ -2,6 +2,14 @@
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
+В этом checkout экспериментальный SDK27 desktop outbox/migration/strict reader
+реализован,9 data/SQLite tests +1 history test и compiled schema27 прошли.
+Полный Debian updater lib:586 passed/5 ignored. Full workspace/native/genuine SDK compatibility pending; actual save/exit/launch не готовы.
+[Текущий план](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+Broker schema26 fix17c4e79 full56e04042 passed57 files twice, это отдельный gate.
+Main33 SDK26 guards сохранены; SDK27 требует собственного integration scenario.
+
+
 .205 desktop control prototype: session23a597e native full dffe8fe1 закрыт,
 51 files twice/actual Tauri server2. Source broker reservation/callback и fix
 source-vs-runtime baseline добавлены;10 Linux tests/Clippy/profile checks passed,

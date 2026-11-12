@@ -146,7 +146,7 @@ impl Fixture {
                 },
             },
             source: self.request.source.clone(),
-            schema: 26,
+            schema: crate::journal::UPDATE_SCHEMA_VERSION,
             flavor: UpdaterBuildFlavor::Standard,
         }
     }
@@ -207,7 +207,10 @@ fn forward_preparation_and_write_once_input_never_open_updater_sqlite() {
         e.original_journal_schema,
         crate::journal::UPDATE_SCHEMA_VERSION
     );
-    assert_eq!(e.updater_journal_schema, 26);
+    assert_eq!(
+        e.updater_journal_schema,
+        crate::journal::UPDATE_SCHEMA_VERSION
+    );
     assert_eq!(e.token_sha256, crate::sha256(ticket.token.as_bytes()));
     assert_eq!(ticket.envelope.sha256, crate::sha256(&raw));
     assert!(!String::from_utf8(raw.clone())
@@ -279,7 +282,7 @@ fn forward_envelope_rejects_future_rows_aliases_stale_identity_and_budget() {
             2 => e.worker.process.birth = "99".into(),
             3 => e.keeper.selection_sha256 = None,
             4 => e.keeper_owner_epoch = 0,
-            5 => e.original_journal_schema = 27,
+            5 => e.original_journal_schema = e.updater_journal_schema + 1,
             6 => e.updater_descriptor.build.source_dirty = true,
             7 => e.worker.config_sha256 = "0".repeat(64),
             8 => e.worker_config.file_identity = e.image.file_identity.clone(),

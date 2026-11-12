@@ -206,6 +206,16 @@ pub(in crate::journal) fn fixture_receipt(
         loaded_worker,
     }
 }
+/// Metadata/file-backed fixture only; no worker/supervisor was executed.
+pub(in crate::journal) fn shared_fixture() -> (
+    UpdateJournal,
+    UpdateAuthority,
+    SupervisorRecord,
+    tempfile::TempDir,
+) {
+    let f = Fixture::new();
+    (f.journal, f.owner, f.supervisor, f.root)
+}
 // Keep fixture reads on a consistent readonly snapshot through the same reader.
 impl UpdateJournal {
     fn get_readonly_expected(&self, id: &str) -> UpdateInstallationPin {
@@ -487,7 +497,7 @@ fn schema_seven_migration_preserves_old_history_without_inventing_baseline() {
     let mut f = Fixture::new();
     let id = f.supervisor.spec.update_id.clone();
     let before = f.journal.get(&id).unwrap();
-    f.journal.connection.execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines;DROP TABLE runtime_baseline_intents;PRAGMA user_version=7;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    f.journal.connection.execute_batch("DROP TABLE desktop_exit_history;DROP TABLE desktop_exit_records;DROP TABLE desktop_exit_intents;DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines;DROP TABLE runtime_baseline_intents;PRAGMA user_version=7;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     let directory = f.journal.directory.clone();
     let old = UpdateJournal::inspect(&directory).unwrap();
     assert!(UpdateJournal::open(&directory, &old.scope_sha256).is_err());

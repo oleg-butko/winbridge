@@ -8,6 +8,21 @@
 
 ## Возобновление .205, 2026-11-12
 
+Текущий checkout — feat/updater-desktop-exit-205, отдельный schema27 WIP вне main.
+Есть durable GUI outbox/data permits/strict replay и additive SQL migration;
+original-opening exact-history projection25→26→27/26→27/27→27 сохранена.
+9 новых outbox/data cases +1 history case passed; actual compiled schema27.
+Полный updater lib на Debian:586 passed/5 ignored. Full workspace/native/compatibility пока не подтверждены. Дальнейшие старые
+schema26 pins ниже относятся к предыдущим component gates, не к этому WIP.
+Parent route/actual GUI save+freeze+receipt/physical exit/gates/cutover/launcher
+не подключены; prepareExitContract=null. Ledger absence всё ещё legacy flow,
+обязательный headless/live-GUI disposition перед BeginDrain впереди.
+[Текущий код, проверки, ограничения и следующий шаг](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+Broker fix17c4e79 full task56e04042 succeeded0/57 files twice отдельно; reportSHA
+790c78150c3fa006d561366a450685e5a575690cd658c182b6de43fc9e3b2f31.
+Ни он, ни прежний Main33 не подтверждают SDK27 или сквозное GUI-обновление.
+
+
 Experimental `feat/updater-desktop-control-205`: session23a597e full Windows
 dffe8fe1/run20261112-212611-d4e9c729 succeeded0,51 files twice; actual Tauri test
 server2/contract1/wire1 и baseline groups прошли. Original admission84823af daily

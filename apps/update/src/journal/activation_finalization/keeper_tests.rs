@@ -316,7 +316,7 @@ fn schema23_copy_migration_preserves_root_epoch_backup_and_invents_no_keeper() {
     let saved = old.accept(&a, &request, &request.expected).unwrap();
     old.connection
         .execute_batch(
-            "DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;PRAGMA user_version=23;PRAGMA wal_checkpoint(TRUNCATE);",
+            "DROP TABLE desktop_exit_history;DROP TABLE desktop_exit_records;DROP TABLE desktop_exit_intents;DROP TABLE IF EXISTS bridge_admissions;DROP TABLE bootstrap_reservations;DROP TABLE keeper_selections;PRAGMA user_version=23;PRAGMA wal_checkpoint(TRUNCATE);",
         )
         .unwrap();
     let before = old.info().unwrap();
@@ -1381,11 +1381,7 @@ fn bridge_parent_preflight_validates_retained_role_and_exact_old_owner_before_mi
     // Synthetic causal prefix, real SQL, no process/session or migration claim.
     for version in [25, 26] {
         let (_root, mut j, _a, spec, original) = original_bridge_parent_fixture();
-        if version == 25 {
-            j.connection
-                .execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
-                .unwrap();
-        }
+        crate::journal::desktop_exit::synthetic_prior_schema(&j.connection, version);
         crate::journal::bridge_preflight::validate_parent_snapshot(
             &mut j.connection,
             &spec,
@@ -1482,8 +1478,7 @@ fn bridge_parent_missing_or_stale_preflight_cannot_backup_migrate_or_claim_a_new
         drop(j);
         drop(a);
         let c = connection(&target.path().join("updates.sqlite"), false).unwrap();
-        c.execute_batch("DROP TABLE bridge_admissions;PRAGMA user_version=25;")
-            .unwrap();
+        crate::journal::desktop_exit::synthetic_prior_schema(&c, 25);
         drop(c);
         spec.request.expected.installation_id = before.installation_id;
         spec.request.expected.scope_sha256 = before.scope_sha256;

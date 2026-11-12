@@ -23,6 +23,8 @@ fn bridge_fixture_discloses_stubbed_discovery_before_configuration_or_sql() {
     assert!(out.stderr.is_empty());
     let scope: serde_json::Value = serde_json::from_slice(&out.stdout).unwrap();
     assert_eq!(scope["kind"], "winbridge_bridge_opening_fixture");
+    assert_eq!(scope["fixtureContract"], 2);
+    assert_eq!(scope["updaterJournalSchema"], 27);
     assert_eq!(scope["discoveryStubbed"], true);
     assert_eq!(scope["publicInstallEnabled"], false);
     assert_eq!(scope["fullWorkflowProved"], false);

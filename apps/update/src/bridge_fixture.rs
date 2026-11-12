@@ -1,4 +1,5 @@
-//! Explicit validation image for the joined original-session fixture.
+//! Explicit SDK27 validation image. Frozen SDK26/Main33 sources keep their own
+//! exact SDK26 fixture; this image cannot stand in for that scenario.
 //! Only discovery responses are stubbed. The bridge owner is the actual runtime;
 //! normal winbridge-update discovery remains disabled until the full workflow is ready.
 use std::{path::Path, process::ExitCode};
@@ -14,13 +15,13 @@ fn json(value: &impl serde::Serialize) -> Result<(), String> {
 fn run(args: &[String]) -> Result<(), String> {
     let current = winbridge_update::bootstrap_support::current()?;
     if current.build_flavor != UpdaterBuildFlavor::Validation
-        || current.updater_journal_schema != 26
+        || current.updater_journal_schema != 27
     {
-        return Err("Bridge fixture requires validation flavor and SDK26; no work executed".into());
+        return Err("Bridge fixture requires validation flavor and SDK27; no work executed".into());
     }
     match args {
         [op] if op == "--fixture-scope" => json(&serde_json::json!({
-            "schemaVersion":1,"fixtureContract":1,"kind":"winbridge_bridge_opening_fixture",
+            "schemaVersion":1,"fixtureContract":2,"kind":"winbridge_bridge_opening_fixture",
             "discoveryStubbed":true,"actualBridgeOwner":true,
             "updaterJournalSchema":current.updater_journal_schema,
             "fullWorkflowProved":false,"publicInstallEnabled":false

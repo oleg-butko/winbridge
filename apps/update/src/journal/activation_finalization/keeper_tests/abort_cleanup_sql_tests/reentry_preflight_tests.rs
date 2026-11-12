@@ -92,7 +92,7 @@ fn closed(handoff: bool) -> Closed {
     let current = KeeperBridgeCurrentOwner {
         owner_id: f.owner.owner_id.clone(),
         owner_epoch: f.owner.epoch,
-        journal_schema: 26,
+        journal_schema: UPDATE_SCHEMA_VERSION,
         sql_closing: Some(Box::new(report)),
     };
     assert_eq!(historical.owner_epoch, 5);
