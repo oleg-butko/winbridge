@@ -1,0 +1,112 @@
+# U3: actual desktop session и авторизованная подготовка выхода
+
+2026-11-12, .205. Разработка изолирована в `feat/updater-desktop-control-205`,
+`/home/user1/winbridge-desktop-control-205`, от validated query551b648.
+**PrepareExitContract остаётся null.** Broker/receiver/ledger/pipeline ниже ещё
+не реализованы; metadata query и новые OS observations не дают exit authority.
+
+## Authoritative base
+
+Base query551b648 прошёл full e04471ca/run20261112-175258-b5912126:
+39 files twice,589 updater/20 journal/5 lease/4 image/11 state/3 startup/34 control/
+8 abort/3 opening/4 runtime startup/6 bootstrap/3 fixture/2 new CLI passed;
+35+7 deliberate ignored. ReportSHA
+4b3aedd5c69a2d75713741c253f3c15f1b97221268e3f0136fe83ed9f170c04f.
+Actual query PID10516/birth134389806338799737/session1 связан с original probe;
+launchLeaseContract1/prepareExitContract=null.7 query-directory files с3 invalid
+config/state traps не изменились. Windows26,813,018,112→26,293,956,608 bytes.
+No UI/network/install. Source pins остаются в support ветке; c3b native UI отдельно
+прошёл2fab1a7b/24 files twice, normal save/quit и5 original captures retired.
+
+Legacy actual PE probe bf7af7e3-1afa-4efe-b5cb-2a6ede4b1d21 succeeded0:
+helper frozen551 updater copy SHAf28384aba65f3c83098107f2aa1c5bad8de0625678b9c850e83a80a9591e7b49;
+legacy frozen c3b desktop SHA
+cb650e83eff0aee3b9a67f4cb6e3fc97445718c2514ec78f40f9851b030deb43.
+Marker absent, result null, WINBRIDGE_PROCESS_TRACE stderr empty; before/after
+старого artifact-query directory совпали. Helper/old PE брались из verified
+retained copies, не mutable Cargo cache. Windows free26,297,638,912 bytes.
+Original context в support `.winbridge/desktop-support-205-20261112/legacy-3ece574e-9bfb-47a9-9351-87a01cd4d930/`.
+
+## Что добавлено в этом source
+
+LocalPeerStream для Windows NamedPipeClient возвращает server PID через ОС;
+accepted NamedPipeServer по-прежнему возвращает client PID. Public constructor,
+Deserialize и caller-supplied PID отсутствуют. Existing supervisor connect и
+его проверки не меняются. Peer metadata сама не доказывает image/scope/authority.
+
+PinnedProcess::image_path читает имя через original held handle, проверяя live
+до/после. PID lookup/reopen fallback нет. Это НЕ mapped-image file ID/SHA256,
+не installed runtime proof и не право завершать процесс. Caller обязан сверить
+runtime/file pins и compiled desktop session; нельзя объявлять имя mapped bytes.
+Linux adapter возвращает Unsupported, не имитирует Windows guarantees.
+
+MSVC all-target platform/transport Clippy passed; новый cross-process тест
+компилируется, native execution ещё нужен. Он создаёт original suspended child
+в owned Job, сохраняет PID/birth/Job/image SHA/input до resume, обе стороны pipe
+сверяют различные actual PID несмотря на ложный payload PID1. Foreign client
+отвергается до frame. Child ждёт ACK, чтобы не закрыться до peer observation.
+Только тот же owner завершает/ждёт original Job/process и drains output; context
+retained даже при failure. Runtime/config/network/GUI не используются.
+
+Linux unsupported process pin и Unix peer-from-socket tests passed;21 Python
+profile/reader tests passed. Full-only группы desktop-local-peer (2 Windows
+positive +ignored helper) и desktop-process-image-name (1 live self handle test)
+добавлены; daily updater-dev не меняется. Windows group execution ещё впереди.
+
+API references: [GetNamedPipeServerProcessId](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-getnamedpipeserverprocessid),
+[QueryFullProcessImageNameW](https://learn.microsoft.com/en-us/windows/win32/api/winbase/nf-winbase-queryfullprocessimagenamew).
+Оба возвращают наблюдения, не установочную authority.
+
+## Выбранная граница следующего реального сценария
+
+Исходный updater должен отправлять запрос открытой GUI через dedicated local IPC,
+а **worker broker** подтверждать право этого original supervisor. Для первого
+same-SDK сценария основа — существующий `Worker::control_authority`: actual OS peer,
+Supervisor Active/current owner ID+epoch, generation/build/config/scope и request.
+Нужно также `update_effects_fresh`, разрешённая phase и exact baseline manifest
+из request.expected.baselineManifestSha256. Generic clean EXE/same-user/PID/старый
+JSON не заменяют эту проверку.
+
+Worker broker не переиспользует startup authorization как бессрочный grant:
+`accept_original_worker_authorization` связан с remaining_startup и одноразовым
+reserved frame; его deadline/NoSQL bounds не продлевать ради GUI. Genuine SDK25
+foundation и forward NoSQL bridge не менять на SDK26 SQL fallback. Future-SDK
+вариант требует своей original-session проверки; неподдерживаемый отказывает.
+
+Порядок реализации:
+
+1. Dedicated desktop session endpoint: user-only pipe, runtime directory identity,
+   OS peer +original process pin и compiled image/session. Probe process из query
+   не является этой session. Открытие/handshake не меняет forms и не закрывает GUI.
+2. Broker создаёт original in-memory grant только из authenticated updater call,
+   держит original supervisor/desktop pins и root/config bindings. Desktop проверяет
+   grant через СВОЙ configured worker endpoint/actual server PID, а не по адресу,
+   которому предложил доверять caller. Перед frame и окончательным разрешением —
+   fresh root/owner/generation/config/phase +live original processes.
+3. Durable exit-command intent до dispatch/ACK: update/launch/owner/epoch, request
+   UUID, runtime/manifest, desktop stamp/session, ограниченный deadline и отдельный
+   nonce. Ledger/receipt — новое schema изменение с migration/refusal gates, не
+   скрытое расширение schema26. Opaque capabilities из ledger не восстанавливаются.
+4. Backend резервирует pending request до I/O. UI показывает update reason,
+   запрещает новые edits/submits и запускает существующий settings/scoped-save
+   route. Error/dirty settings/timeout => window stays; updater request не получает
+   recovery «без сохранения». Late callback проверяет ТОТ ЖЕ current request.
+5. После save backend удерживает original store freeze +exact state file pin,
+   записывает checked receipt до app.exit и ещё раз проверяет grant/deadline.
+   Отсутствие state file требует явной materialization/absent-state policy;
+   virtual default snapshot текущего core не считается saved-file proof.
+6. Coordinator удерживает original desktop process handle, проверяет saved receipt
+   И реальный exit. Затем получает exclusive launch lease и old/new image read
+   exclusions, освобождая конфликтующие ordinary artifact read pins. Только этот
+   непрерывный opaque guard может дойти до filesystem cutover. Receipt/PID/history
+   сами его не создают; unknown outcome наблюдается в SAME attempt, не replay.
+7. После replacement/worker confirmation/durable publication — отдельно владеть
+   post-retirement exact next desktop launch --background; уведомления и ошибки
+   остаются видимыми. Не менять SQL close → updater authority release ordering.
+
+Lost ACK повторяет только observation исходной попытки; deadline не разрешает
+создать новый grant/закрыть позже/переиспользовать слот. Callback от чужого request,
+worker generation/root epoch/desktop session/birth/image/runtime и old recipe
+flag должен быть отказан. Desktop/coordinator/worker crash, late save, duplicate,
+reparse/hardlink, scope rebinding и новым launch между exit/gate нужны actual
+native tests. Public install/U2–U4 и full goal всё ещё не завершены.

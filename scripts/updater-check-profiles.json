@@ -232,6 +232,30 @@
           ]
         },
         {
+          "name": "desktop-local-peer",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "local_peer::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-process-image-name",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "infrastructure::tests::pinned_process_image_name_uses_its_original_live_handle",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",

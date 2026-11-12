@@ -252,6 +252,17 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             with self.subTest(fault=fault),self.assertRaises(ValueError):check.verify_desktop_query_effects(bad,artifacts)
         with self.assertRaises(ValueError):check.verify_desktop_query_effects(None,artifacts)
 
+    def test_live_desktop_peer_and_original_handle_observation_require_full(self):
+        expected={
+            'desktop-local-peer':['test','-p','winbridge-transport','--lib','local_peer::','--locked','--offline'],
+            'desktop-process-image-name':['test','-p','winbridge-platform','--lib',
+                'infrastructure::tests::pinned_process_image_name_uses_its_original_live_handle','--locked','--offline']}
+        full={row['name']:row['arguments'] for row in check.plan('full','windows')['commands']}
+        for name,arguments in expected.items():
+            self.assertEqual(full[name],arguments)
+            for platform in ('windows','local'):
+                self.assertNotIn(name,[row['name'] for row in check.plan('updater-dev',platform)['commands']])
+
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
             '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',

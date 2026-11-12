@@ -86,6 +86,44 @@ impl PinnedProcess {
     pub fn identity(&self) -> &ProcessStamp {
         &self.identity
     }
+    /// Observe the image name through this ORIGINAL process handle. This is
+    /// neither a mapped-file identity/hash nor installation or exit authority.
+    /// Callers separately verify their runtime/file pins and compiled session.
+    pub fn image_path(&self) -> io::Result<std::path::PathBuf> {
+        #[cfg(windows)]
+        {
+            self.require_live()?;
+            use std::os::windows::{ffi::OsStringExt, io::AsRawHandle};
+            use windows_sys::Win32::System::Threading::QueryFullProcessImageNameW;
+            let mut buffer = [0u16; 32768];
+            let mut length = buffer.len() as u32;
+            if unsafe {
+                QueryFullProcessImageNameW(
+                    self.handle.as_raw_handle(),
+                    0,
+                    buffer.as_mut_ptr(),
+                    &mut length,
+                )
+            } == 0
+            {
+                return Err(io::Error::last_os_error());
+            }
+            if length == 0 || length as usize >= buffer.len() {
+                return Err(io::Error::other("Pinned process image name length invalid"));
+            }
+            let path =
+                std::path::PathBuf::from(std::ffi::OsString::from_wide(&buffer[..length as usize]));
+            self.require_live()?;
+            Ok(path)
+        }
+        #[cfg(not(windows))]
+        {
+            Err(io::Error::new(
+                io::ErrorKind::Unsupported,
+                "Exact process image observation requires Windows",
+            ))
+        }
+    }
     pub fn require_live(&self) -> io::Result<()> {
         if self.exited()? {
             Err(io::Error::new(
@@ -520,6 +558,22 @@ mod tests {
         };
         assert!(pin.require_outside_job("unsupported").is_err());
         assert!(pin.require_job_membership("unsupported").is_err());
+        assert_eq!(
+            pin.image_path().unwrap_err().kind(),
+            io::ErrorKind::Unsupported
+        );
+    }
+    #[cfg(windows)]
+    #[test]
+    fn pinned_process_image_name_uses_its_original_live_handle() {
+        let identity = stamp(std::process::id()).unwrap();
+        let pin = PinnedProcess::live(&identity).unwrap();
+        assert_eq!(
+            pin.image_path().unwrap().canonicalize().unwrap(),
+            std::env::current_exe().unwrap().canonicalize().unwrap()
+        );
+        assert_eq!(pin.identity(), &identity);
+        pin.require_live().unwrap();
     }
     #[cfg(windows)]
     #[test]
