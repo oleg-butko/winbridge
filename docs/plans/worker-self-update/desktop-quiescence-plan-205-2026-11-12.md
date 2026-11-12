@@ -131,3 +131,25 @@ manifest `dd63f297ce596c9399479caf113992ef197da33f75a49874beb07a435386ef2f`.
 healthy idle worker. Native group должен исполнить5 Windows tests этого module
 filter; helper запускается самим тестом в original owned Job, сеть/UI не открывает.
 Это отдельная component проверка; frozen C7ffa1bf текущего Main33 не меняется.
+
+## Physical lease full Windows gate закрыт
+
+Task6bbc51b9-f852-4107-b1c0-94a0544d6be8, run20261112-121902-b8dfb1ce,
+sourcece295a6/archive5e7a67c0…, terminal succeeded0; observer58542 closed0.
+Original context `.winbridge/updater-dev/20261112-121902-b8dfb1ce/accepted-run-info.json`.
+Full586 updater/20 journal/5 physical desktop lease/34 worker-control/8 abort/
+3 opening/4 startup/6 bootstrapCLI/3 fixtureCLI passed;35+7 deliberate ignored.
+Все пять expected Windows lease test names и exact selected filter сверены.
+Оригинальный child/Job завершён, shared lease освобождена без unlock command;
+file identity/rebinding/hardlink/nonempty guards исполнены на Windows.
+29 files twice, report SHA75ae5a8ff776aac5ee757559abb4b10aa43f90cfae1c9d01e8db552bac176d72.
+Windows available31,790,272,512→31,580,045,312 bytes. No UI/network/install effects;
+это component gate, не desktop save/exit integration. Reports/context retained;
+подробный audit `.winbridge/desktop-gate-205-20261112/full-native-audit.json`.
+
+Следующее действие — actual cooperating desktop IPC: scope/request + original
+OS peer/process/image; UI save/quit; подтверждение exit и held launch gate.
+Marker-gated readonly capability query не запускает UI/config/journals. Старый
+desktop без контракта требует отдельную compatibility policy; не завершать его
+по имени и не посылать неизвестные флаги. Включение в updater pipeline и rollback/
+ошибки остаются открытыми. Обычный Windows worker/controller остаются работать.
