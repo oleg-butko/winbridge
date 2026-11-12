@@ -98,8 +98,9 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     and task['submission']['idempotencyKey']==('native-main33-204-' if two_generations else 'native-main32-204-' if bootstrap else 'native-main31-204-' if keeper else 'native-main30-204-' if finalization else 'native-main29-204-' if resident else 'native-main28-204-' if ready_loss else ('native-main27-204-' if lifetime else 'native-main26-204-'))+meta['run'], 'Main26 admission/context/task identity changed')
     files = reader.verified_files(Path(meta['reportDirectory']))
     report = json.loads(files['report.json'].decode('utf-8-sig'))
+    network_slot = None
     if two_generations:
-        load('verified_main_network_slot', 'fixed-network-slot.py').verify(
+        network_slot = load('verified_main_network_slot', 'fixed-network-slot.py').verify(
             meta, before, report['activationReservation'], request,
             two_generations=True, profile=args.profile)
     checks.need(report['kind'] == ('activation_two_generations_main_native_gate' if two_generations else 'activation_bootstrap_main_native_gate' if bootstrap else 'activation_keeper_main_native_gate' if keeper else 'activation_finalization_main_native_gate' if finalization else 'activation_resident_main_native_gate' if resident else 'activation_lifetime_ready_loss_main_native_gate' if ready_loss else ('activation_lifetime_main_native_gate' if lifetime else ('activation_controller_main_native_gate' if controller else 'activation_service_main_native_gate'))) and report['passed'] is True
@@ -134,7 +135,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         retirement = checks.verify_archive(report,files)
         result = checks.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,
                               report['activationMarkerSha256'],profile=args.profile,
-                              require_original_session=original_session_required(args.target_archive))
+                              require_original_session=original_session_required(args.target_archive),
+                              network_slot=network_slot)
         if args.profile == 'worker19-updater26':
             publication = load('desktop_terminal', 'update-desktop-terminal-proof.py')
             result['desktopPublication'] = publication.audit(proof, files)

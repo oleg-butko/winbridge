@@ -29,6 +29,24 @@ def fixture():
 
 
 class SlotTests(unittest.TestCase):
+    def test_finalization_keeps_legacy_default_and_requires_explicit_205_main33(self):
+        kind = 'activation_two_generations_main_native_proof'
+        reservation = dict(runtimeDirectory=str(slots.SLOTS['debian-205']))
+        declaration = selected()
+        self.assertEqual(slots.proof_runtime(reservation, declaration, kind=kind, updater_schema=26),
+                         slots.SLOTS['debian-205'])
+        for changes in (dict(declaration=None), dict(kind='activation_finalization_main_native_proof'),
+                        dict(updater_schema=25), dict(updater_schema=True),
+                        dict(reservation=dict(runtimeDirectory=str(slots.SLOTS['debian-204']))),
+                        dict(declaration=dict(declaration, schemaVersion=True)),
+                        dict(declaration=dict(declaration, firewallAccessAssumed=True))):
+            args = dict(reservation=reservation, declaration=declaration, kind=kind, updater_schema=26)
+            args.update(changes)
+            with self.subTest(changes=changes), self.assertRaises(ValueError):
+                slots.proof_runtime(**args)
+        self.assertEqual(slots.proof_runtime(dict(runtimeDirectory=str(slots.SLOTS['debian-204'])),
+                                           None, kind='legacy', updater_schema=23), slots.SLOTS['debian-204'])
+
     def test_legacy_slot_is_unchanged_and_does_not_assume_firewall_access(self):
         value = selected('debian-204', profile='worker19-updater25', host='192.168.44.203', node_id='debian-203')
         self.assertEqual(value['workerExecutable'], r'K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe')

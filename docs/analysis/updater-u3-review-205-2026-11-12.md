@@ -191,3 +191,43 @@ original generation/context совпали) и старый taske229141c/run2026
 не реконструируется и не выдаётся за полученный original context.
 Отчёты `.winbridge/review-205-20261112/readonly-observe-main33-{current,historical}`.
 Windows side effects не повторялись. Текущий Main33 продолжает исходный observer99493.
+
+Next desktop launch/save/exit plan перемещён из текущего review tree в отдельную
+`feat/updater-desktop-gate-205` (файл там сохраняется с prototype progress).
+Ни идеи этого этапа, ни platform prototype не входят в reviewed U3 result.
+Текущий prototype sourcece295a6:6 Linux tests, включая original process exit/Job,
+Linux/MSVC Clippy и fmt passed. Retained probe context не удаляется; clean next
+full Windows archive SHA5e7a67c0…/manifestdd63f297… (см. prototype plan) НЕ отправлен.
+Main33 сначала должен закончить свою исходную попытку. First generation уже
+прошла Active/retirement/keeper и начала second generation; это ещё не весь proof.
+
+## Main33 закрыт: исходная Windows попытка + corrected readonly audit
+
+Task0f63baba/run20261112-111915-a970e29c Windows succeeded0. Host observer99493
+вышел1: нижний finalization reader ещё содержал literal .204. Не менялся runtime,
+не повторялись Windows/команды/activation. Fixd07f661 передаёт исходную verified
+network declaration из admission через оба keeper/finalization graph. Legacy
+без declaration по-прежнему требует .204; explicit .205 только Main33/schema26/
+node+host205/exact constant path.4 slot/4 finalization/2 keeper/12 Main33 tests
+прошли; положительный full graph .205 и его wrong-image отказ проверены.
+
+Readonly `independent-audit-slot205-v2.stdout` passed, observerCommitd07f661 clean:
+144 files twice;102 Main33/15 original-session/10 marker/7 desktop negative audits.
+C original update7cfd72e2-039d-438b-862d-d1479f1ed4fd, finalization revision2,
+source7ffa1bf; copied status SHAaa5a87270a5bec460d031a5591a3b3402248a00a3b0a356b4896052b6813c835.
+Сверены exact archived bytes/root/finalization. Four actual Jobs retired, 10-entry
+runtime archive retained. Both generations actual connection/Active/retirement
+проверены, ordinary workersource48/generation24c… unchanged/idle0/errors=null.
+Auxiliary24596 stopped0. Original failed audit files сохраняются. Дополнительный
+closure-slot205.json объясняет host exit1/Windows success без подмены старого run.
+
+Report SHA f0738e88799044661337fc9921eaedd31a4f3ddda7999ac812713769f9cf7605,
+proof SHA4be801d0003cda67b8fb443ac2bb27fdec1a2d7217bb022952982079384164e5.
+Windows available39,808,675,840→31,880,974,336 bytes. Raw report/ready в исходном
+shared run;144 files/3061 controller observations/14 activity records проверены.
+Рабочий worker/controller3896 оставить работать. Test windows не остаются.
+Публичная установка и оставшийся U3/U4 этим не завершены. Old204 не изменялся.
+
+После fresh idle preflight отправлен separate full Windows component gate для
+experimental lease sourcece295a6/archiveSHA5e7a67c0…, в его feature worktree.
+Он не меняет runtime205 и не открывает UI/network. Его успех ещё ожидается.

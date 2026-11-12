@@ -20,6 +20,9 @@ _generation_spec.loader.exec_module(generations)
 _suite_spec = importlib.util.spec_from_file_location('native_model_suite', Path(__file__).with_name('native-model-suite-proof.py'))
 model_suite = importlib.util.module_from_spec(_suite_spec)
 _suite_spec.loader.exec_module(model_suite)
+_slot_spec = importlib.util.spec_from_file_location('finalization_network_slot', Path(__file__).with_name('fixed-network-slot.py'))
+network_slots = importlib.util.module_from_spec(_slot_spec)
+_slot_spec.loader.exec_module(network_slots)
 Generation = generations.Generation
 service, controller = resident.service, resident.controller
 need, canonical, digest = service.need, service.canonical, service.digest
@@ -87,7 +90,7 @@ def windows_path(value):
     return PureWindowsPath(value[4:] if value.startswith('\\\\?\\') else value)
 
 
-def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, generation=Generation.FIRST):
+def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, generation=Generation.FIRST, network_slot=None):
     service.strict(proof)
     controller.typed(proof)
     need(proof['schemaVersion'] == 1 and proof['kind'] == kind and proof['platform'] == 'windows' and proof['passed'] is True, 'Not a completed Main30 proof')
@@ -104,9 +107,9 @@ def verify(proof, source, target, reservation, *, updater_schema=23, kind=KIND, 
     writer = case['activationWriter']; local = writer['record']; context = local['intent']['context']
     need(context['workerJournalSchema'] == 19 and context['updaterJournalSchema'] == updater_schema
          and context['startupTimeoutMs'] == 240000, 'Main30 source contract/startup window differs')
-    runtime = PureWindowsPath(reservation['runtimeDirectory'])
-    need(runtime == PureWindowsPath(r'K:\_proj-26\winbridge\runtime-test-204')
-         and windows_path(local['ready']['identity']['image']['path']) == runtime/'winbridge-worker.exe', 'Worker escaped approved stable network slot')
+    runtime = network_slots.proof_runtime(reservation, network_slot, kind=kind, updater_schema=updater_schema)
+    need(windows_path(local['ready']['identity']['image']['path']) == runtime/'winbridge-worker.exe',
+         'Worker escaped approved stable network slot')
     physical = local['stateOwned']
     need(writer['actualProcess'] == physical['process'] == local['created']['process'] == entry['compatibility']['identity']['process']
          and writer['actualJob']['jobName'] == local['created']['jobName'] == original['binding']['jobName']
