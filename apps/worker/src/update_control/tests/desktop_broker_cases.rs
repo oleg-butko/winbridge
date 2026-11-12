@@ -2,6 +2,14 @@
 use super::*;
 use winbridge_transport::desktop_broker as wire;
 
+async fn stop_worker_only(fixture: &mut Fixture) {
+    // These two cases intentionally never launch a supervisor. Do not use the
+    // shared stop(), whose original-process cleanup requires a launch handle.
+    assert!(fixture.supervisor.is_none());
+    fixture.worker.stop();
+    (&mut fixture.server).await.unwrap().unwrap();
+}
+
 #[tokio::test]
 async fn desktop_broker_uses_configured_normal_worker_and_refuses_payload_supervisor_pid() {
     let mut fixture = Fixture::new(None).await;
@@ -65,7 +73,7 @@ async fn desktop_broker_uses_configured_normal_worker_and_refuses_payload_superv
     assert!(message.contains("observation never creates"), "{message}");
     drop(lookup);
     server.close().await;
-    fixture.stop().await;
+    stop_worker_only(&mut fixture).await;
 }
 
 #[tokio::test]
@@ -120,6 +128,6 @@ async fn closing_control_waits_for_original_broker_callback_after_observer_abort
     assert_eq!(reg.in_flight.load(Ordering::Acquire), 1);
     release.send(()).unwrap();
     assert!(client.await.unwrap().is_err());
-    fixture.stop().await;
+    stop_worker_only(&mut fixture).await;
     assert_eq!(reg.in_flight.load(Ordering::Acquire), 0);
 }
