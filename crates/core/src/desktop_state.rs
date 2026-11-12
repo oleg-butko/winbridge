@@ -6,7 +6,7 @@ use std::{
     path::PathBuf,
     sync::{
         atomic::{AtomicU64, Ordering},
-        Mutex,
+        Arc, Mutex, MutexGuard,
     },
     time::{SystemTime, UNIX_EPOCH},
 };
@@ -22,15 +22,65 @@ static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
 
 pub struct DesktopDraftStore {
     path: PathBuf,
-    lock: Mutex<()>,
+    // Every writer, including notification cursors, uses this same barrier.
+    lock: Mutex<bool>,
+}
+
+/// Original in-process write barrier. Keep it until exit or drop it on a
+/// failed/expired exit attempt to restore editing. No receipt can recreate it.
+#[must_use = "dropping the freeze immediately permits state writes again"]
+pub struct DesktopDraftFreeze {
+    store: Arc<DesktopDraftStore>,
+    snapshot: DesktopDraftState,
+}
+
+impl DesktopDraftFreeze {
+    pub fn snapshot(&self) -> &DesktopDraftState {
+        &self.snapshot
+    }
+}
+
+impl Drop for DesktopDraftFreeze {
+    fn drop(&mut self) {
+        // Poison remains fail-closed: no writer can acquire a poisoned mutex.
+        if let Ok(mut guard) = self.store.lock.lock() {
+            *guard = false;
+        }
+    }
 }
 
 impl DesktopDraftStore {
     pub fn new(path: PathBuf) -> Self {
         Self {
             path,
-            lock: Mutex::new(()),
+            lock: Mutex::new(false),
         }
+    }
+
+    fn write_guard(&self) -> Result<MutexGuard<'_, bool>> {
+        let guard = self
+            .lock
+            .lock()
+            .map_err(|_| "desktop state lock poisoned")?;
+        if *guard {
+            return Err("Desktop state is frozen while preparing interface exit".into());
+        }
+        Ok(guard)
+    }
+
+    /// Call only after the frontend has confirmed every queued save. This
+    /// barrier drains writers already holding the store lock, validates the
+    /// resulting state and rejects all later writes through this store.
+    /// It does not prove frontend saves, disk identity or process exit. Every
+    /// in-process writer must share this Arc; another store is not excluded.
+    pub fn freeze_for_exit(self: &Arc<Self>) -> Result<DesktopDraftFreeze> {
+        let mut guard = self.write_guard()?;
+        let snapshot = self.read()?;
+        *guard = true;
+        Ok(DesktopDraftFreeze {
+            store: Arc::clone(self),
+            snapshot,
+        })
     }
 
     pub fn load(&self) -> Result<DesktopDraftState> {
@@ -43,10 +93,7 @@ impl DesktopDraftStore {
 
     pub fn save(&self, draft: CommandDraft) -> Result<()> {
         validate_draft(&draft)?;
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| "desktop state lock poisoned")?;
+        let _guard = self.write_guard()?;
         let mut state = self.read()?;
         state.drafts.retain(|saved| !same_scope(saved, &draft));
         state.drafts.push(draft);
@@ -58,10 +105,7 @@ impl DesktopDraftStore {
 
     pub fn save_delivery(&self, draft: DeliveryDraft) -> Result<()> {
         validate_delivery_draft(&draft)?;
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| "desktop state lock poisoned")?;
+        let _guard = self.write_guard()?;
         let mut state = self.read()?;
         state.delivery_drafts.retain(|saved| {
             saved.worker_instance_id != draft.worker_instance_id
@@ -85,10 +129,7 @@ impl DesktopDraftStore {
 
     pub fn save_workflow(&self, profile: WorkflowProfile) -> Result<()> {
         validate_workflow_profile(&profile)?;
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| "desktop state lock poisoned")?;
+        let _guard = self.write_guard()?;
         let mut state = self.read()?;
         state.workflow_profiles.retain(|p| {
             p.worker_instance_id != profile.worker_instance_id
@@ -105,10 +146,7 @@ impl DesktopDraftStore {
 
     pub fn save_preferences(&self, preferences: NotificationPreferences) -> Result<()> {
         crate::notifications::validate(&preferences)?;
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| "desktop state lock poisoned")?;
+        let _guard = self.write_guard()?;
         let mut state = self.read()?;
         state.notification_preferences = preferences;
         self.write_state(&state)
@@ -116,10 +154,7 @@ impl DesktopDraftStore {
 
     pub fn save_cursor(&self, cursor: NotificationCursor) -> Result<()> {
         validate_cursor(&cursor)?;
-        let _guard = self
-            .lock
-            .lock()
-            .map_err(|_| "desktop state lock poisoned")?;
+        let _guard = self.write_guard()?;
         let mut state = self.read()?;
         if let Some(saved) = state.notification_cursors.iter_mut().find(|saved| {
             saved.worker_instance_id == cursor.worker_instance_id && saved.node_id == cursor.node_id
@@ -298,6 +333,116 @@ fn validate_delivery_draft(draft: &DeliveryDraft) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn exit_freeze_blocks_all_writers_and_drop_restores_same_store() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(DESKTOP_STATE_FILE);
+        let store = Arc::new(DesktopDraftStore::new(path.clone()));
+        store.save(draft("project")).unwrap();
+        let before = fs::read(&path).unwrap();
+        let frozen = store.freeze_for_exit().unwrap();
+        assert_eq!(frozen.snapshot().drafts, vec![draft("project")]);
+        assert_eq!(store.load().unwrap(), *frozen.snapshot());
+        assert!(store.freeze_for_exit().is_err());
+        let delivery = DeliveryDraft {
+            worker_instance_id: "worker-1".into(),
+            project_id: "project".into(),
+            workspace_root: r"K:\project".into(),
+            snapshot_id: None,
+        };
+        let profile = WorkflowProfile {
+            worker_instance_id: "worker-1".into(),
+            project_id: "project".into(),
+            workspace_root: r"K:\project".into(),
+            name: "Привет ✓".into(),
+            parameters_json: "{\"unfinished\":".into(),
+        };
+        let cursor = NotificationCursor {
+            worker_instance_id: "worker-1".into(),
+            node_id: "windows".into(),
+            after_sequence: 99,
+        };
+        for result in [
+            store.save(draft("later")),
+            store.save_delivery(delivery.clone()),
+            store.save_workflow(profile.clone()),
+            store.save_preferences(Default::default()),
+            store.save_cursor(cursor.clone()),
+        ] {
+            assert!(result.unwrap_err().contains("frozen"));
+        }
+        assert_eq!(fs::read(&path).unwrap(), before);
+        drop(frozen);
+        store.save(draft("later")).unwrap();
+        store.save_delivery(delivery).unwrap();
+        store.save_workflow(profile).unwrap();
+        store.save_preferences(Default::default()).unwrap();
+        store.save_cursor(cursor).unwrap();
+        assert_eq!(store.load().unwrap().drafts.len(), 2);
+        let second = store.freeze_for_exit().unwrap();
+        assert_eq!(second.snapshot().notification_cursors[0].after_sequence, 99);
+    }
+
+    #[test]
+    fn racing_save_is_either_in_frozen_snapshot_or_rejected_without_a_write() {
+        for _ in 0..32 {
+            let root = tempfile::tempdir().unwrap();
+            let path = root.path().join(DESKTOP_STATE_FILE);
+            let store = Arc::new(DesktopDraftStore::new(path.clone()));
+            store.save(draft("initial")).unwrap();
+            let start = Arc::new(std::sync::Barrier::new(2));
+            let writer = Arc::clone(&store);
+            let writer_start = Arc::clone(&start);
+            let racing = std::thread::spawn(move || {
+                writer_start.wait();
+                writer.save(draft("racing"))
+            });
+            start.wait();
+            let frozen = store.freeze_for_exit().unwrap();
+            let saved = racing.join().unwrap().is_ok();
+            assert_eq!(
+                frozen
+                    .snapshot()
+                    .drafts
+                    .iter()
+                    .any(|draft| draft.project_id == "racing"),
+                saved
+            );
+            let on_disk: DesktopDraftState =
+                serde_json::from_slice(&fs::read(path).unwrap()).unwrap();
+            assert_eq!(on_disk, *frozen.snapshot());
+        }
+    }
+
+    #[test]
+    fn failed_exit_freeze_preserves_invalid_file_and_does_not_lock_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(DESKTOP_STATE_FILE);
+        fs::write(&path, b"incomplete state").unwrap();
+        let store = Arc::new(DesktopDraftStore::new(path.clone()));
+        assert!(store.freeze_for_exit().is_err());
+        assert_eq!(fs::read(&path).unwrap(), b"incomplete state");
+        fs::remove_file(&path).unwrap();
+        store.save(draft("project")).unwrap();
+        assert!(store.freeze_for_exit().is_ok());
+    }
+
+    #[test]
+    fn exit_freeze_on_missing_state_is_readonly_and_releases_across_threads() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(DESKTOP_STATE_FILE);
+        let store = Arc::new(DesktopDraftStore::new(path.clone()));
+        let frozen = store.freeze_for_exit().unwrap();
+        assert!(frozen.snapshot().drafts.is_empty());
+        assert!(!path.exists());
+        let writer = Arc::clone(&store);
+        std::thread::spawn(move || assert!(writer.save(draft("other-thread")).is_err()))
+            .join()
+            .unwrap();
+        std::thread::spawn(move || drop(frozen)).join().unwrap();
+        store.save(draft("after-release")).unwrap();
+    }
 
     #[test]
     fn preferences_and_monotonic_cursors_preserve_forms_and_legacy_defaults() {

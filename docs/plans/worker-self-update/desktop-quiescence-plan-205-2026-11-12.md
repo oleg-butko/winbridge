@@ -223,3 +223,30 @@ Windows tests проверяют loader/read exclusion/rename/release, failed ac
 old/prepared-new image exclusion + replacement + background launch. IPC authorization
 должна исходить от текущего original updater/worker; same-user PID/JSON/receipt
 не заменяют этого. Protocol и migration/rollback этой интеграции ещё впереди.
+
+
+## In-process draft freeze перед выходом — отдельный prototype
+
+После frozen source204c607 добавлен `DesktopDraftStore::freeze_for_exit`.
+Original RAII object держит Arc того же store и validated snapshot. Все пять
+путей записи (command/delivery/workflow/preferences/notification cursor)
+проверяют одну блокировку. Freeze дожидается уже выполняющегося writer;
+последующие writers получают ошибку. Drop после failed/expired exit возвращает
+возможность сохранять. Повторный freeze не создаёт второй guard; read/load
+разрешены. Ошибка чтения не оставляет store замороженным, invalid file сохраняется.
+
+Это только in-process барьер: его нельзя восстановить из snapshot/JSON; другой
+DesktopDraftStore или внешний процесс им не защищён. Он не удостоверяет file ID,
+сохранение frontend queue, авторизацию updater, process exit или cutover. Отсутствие
+файла даёт readonly default snapshot, а не доказательство сохранённых форм.
+Интеграция в frontend save/quit ещё не выполнена. Guard нужно держать до exit,
+а не освобождать после возврата Tauri handler; на deadline/отказе — освободить.
+
+11 desktop_state tests passed на Debian, включая concurrent save vs freeze,
+все пять writers, nested freeze rejection, failed read и cross-thread drop.
+Первый узкий запуск использовал прежний worktree target; последующий запуск
+явно переиспользует `/home/user1/winbridge/target`, CARGO_INCREMENTAL=0.
+Этот core код НЕ входит в уже принятый Windows run20261112-164623-d3da334a.
+Его source204c607/archive4b9ed020… остаются неизменными; taskf79a1b65-a9f7-4321-a46f-36bab1d4e181
+наблюдается по original accepted-run-info. Не менять profile до окончания
+original observer, который проверяет ожидаемый состав selected checks.
