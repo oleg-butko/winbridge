@@ -113,3 +113,21 @@ tooltip. Отдельное уведомление, его дедупликац�
 save/exit/launch guards и их включение в updater pipeline ещё не реализованы.
 Публичная установка U2–U4 остаётся закрытой. Ветки genuine SDK25/pre-SQL
 экспериментов не смешиваются с этой desktop задачей и schema26 main.
+
+Текущий runtime/test source `ce295a6d69aaa3c80dd4fe269cb41905ddb11a96`.
+Retained Linux probe: `/tmp/winbridge-retained-desktop-lease-process-jbBahu`,
+original process exit/empty tree подтверждены;6 tests passed в
+`.winbridge/desktop-gate-205-20261112/tests-retained-context.log`.
+Linux/MSVC Clippy повторно прошли для explicit retained namespace/README.
+
+Clean archive с built UI (UI source совпадает с проверенным7ffa1bf):
+`WinBridge/sources/desktop-gate-experiment-205-2026-11-12/winbridge-20261112T114903Z-ce295a6-1ad75ac0.zip`,
+SHA256 `5e7a67c052f62de73c3747014c8bc075de7084a85b644582585ef2cd8ec7f51f`,
+manifest `dd63f297ce596c9399479caf113992ef197da33f75a49874beb07a435386ef2f`.
+Все1133 manifest rows проверены. Ещё НЕ отправленный full Windows argv:
+`.winbridge/desktop-gate-205-20261112/native-full-retained-context-intent.json`.
+Он заменяет прежний unsubmitted d047609 intent, не удаляя снимки/контексты.
+Выполнять только после terminal Main33/проверки его процессов и fresh ordinary
+healthy idle worker. Native group должен исполнить5 Windows tests этого module
+filter; helper запускается самим тестом в original owned Job, сеть/UI не открывает.
+Это отдельная component проверка; frozen C7ffa1bf текущего Main33 не меняется.
