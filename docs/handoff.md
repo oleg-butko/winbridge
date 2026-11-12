@@ -132,24 +132,36 @@ Windows26,813,018,112→26,293,956,608 bytes. Legacy actual c3b PE probebf7af7e3
 helper frozen551 и legacy frozen c3b copies SHA сверены; Cargo cache не источник.
 Windows latest26,297,638,912. Никаких новых GUI/network/install effects.
 
-Следующая разработка изолирована в feat/updater-desktop-control-205,
-`/home/user1/winbridge-desktop-control-205`, codecf877d8. Windows connected pipe
-получает server PID из ОС; accepted pipe по-прежнему client PID. Original
-PinnedProcess читает image NAME через held handle и проверяет live до/после;
-это НЕ mapped-image ID/SHA или authority. MSVC all-target platform/transport
-Clippy, Linux Unsupported/Unix peer и21 Python tests passed. Actual distinct-
-process test с ложным payload PID1/ACK/original Job/output retention пока compiled.
-**Текущий full Windows:** taskb5df7c0b-a2ff-4b7c-9843-3f822e107142,
-run20261112-183613-15b46a93, sourcecf877d8,
-`WinBridge/sources/desktop-control-peer-205-2026-11-12/winbridge-20261112T183513Z-cf877d8-96d241d9.zip`,
-SHA068f33495fe382298011d1ece59f7f232c3033b6ddaf4c0e923e0ccf07bb0fb5.
-Original accepted context в control checkout
-`.winbridge/updater-dev/20261112-183613-15b46a93/accepted-run-info.json`, observer73987.
-Наблюдать SAME task; другой Windows Cargo до terminal не запускать. Expected43
-files, desktop-local-peer2 positives/1 ignored helper и desktop-process-image-name1;
-все old full/query selectors сохраняются. Ordinary source48/gen24c…/controller3896
-работают. Перед submit Debian7,195,750,400 bytes; Windows prebuild6GiB guard и
-fresh measurement в отчёте. Windows директории не удалялись, старый204 сохранён.
+Разработка изолирована в feat/updater-desktop-control-205,
+`/home/user1/winbridge-desktop-control-205`. Sourcecf877d8 full Windows
+b5df7c0b/run20261112-183613-15b46a93 **succeeded0**:43 files verified twice;
+2 distinct-process pipe tests +1 original process-handle name test passed.
+Full589 updater/20 journal/5 lease/4 image/11 state/3 startup/34 control/
+8 abort/3 opening/4 runtime startup/6 bootstrap/3 fixture/2 query CLI passed;
+35+7 deliberate ignored. ReportSHA
+ce37b43fbe4d76df4fbe14033137462caabf984593d0531b6530be845585fbff.
+Query PID3988/birth134389831493875369, launchLease1/prepareExit=null;
+7 image/config trap entries unchanged. Windows26,204,057,600→25,846,960,128 bytes.
+Full original accepted context и independent audit сохранены в control checkout;
+observer73987 завершён. No GUI/network/install, ordinary worker/controller работают.
+
+Следующий code84823af: original updater admission, trusted Rust only. Actual
+local stream → original supervisor handle/current registration/loaded runtime/
+config pins/exact active root+revision, max30s wall+monotonic deadline; первая
+ошибка необратимо отзывает объект, concurrent checks serialized. Это ещё НЕ
+broker endpoint/desktop grant/UUID dedup registry/intent/receipt.6 Linux tests,
+MSVC all-target worker Clippy-Dwarnings,22 Python profile/reader checks passed.
+Новый **updater-dev Windows** task9c47995a-47e0-440f-b3d8-6f510e30dc7c,
+run20261112-210809-4b494230, observer89717, source84823af,
+`WinBridge/sources/desktop-origin-205-2026-11-12/winbridge-20261112T210756Z-84823af-add1abbb.zip`,
+SHA1edb7cf682318248781939c121780bec6e4fea9366265fb5e89fb57e6873faac,
+manifestc1186f341b43b0d8d15c9ad92396cd78f9a02009c2194373d4fc1f7e3171bf92.
+Original `.winbridge/updater-dev/20261112-210809-4b494230/accepted-run-info.json`
+в control checkout. Наблюдать SAME task, не запускать другой Windows Cargo до
+terminal. Daily selects new worker-desktop-origin6 cases, но они не доказывают
+positive actual installed-session admission/desktop exit. Debian6,787,436,544
+перед submit; Windows runner сохраняет fresh prebuild6GiB measurement. Старый204
+не трогать. UI/windows/network не нужны; ordinary worker/controller оставить.
 
 План actual control только в этой ветке:
 `docs/plans/worker-self-update/desktop-control-205-2026-11-12.md`.

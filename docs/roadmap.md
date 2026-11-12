@@ -44,7 +44,11 @@ run20261112-175258-b5912126 succeeded0:39 files twice,589 updater +2 CLI, actual
 Windows query/OS process binding/7 unchanged files; legacy c3b PE отказ без probe
 bf7af7e3 также passed. Следующий codecf877d8 добавляет client pipe OS peer и held
 process image NAME observations; MSVC Clippy/2 Linux adapters/21 Python passed.
-Его full b5df7c0b/run20261112-183613-15b46a93 выполняется. PrepareExitContract=null:
+Его full b5df7c0b/run20261112-183613-15b46a93 succeeded0:43 files twice,
+2 pipe +1 process-name native tests passed; all old full/query groups passed.
+New original updater admission84823af:6 Linux/Windows-target all-target Clippy/
+22 Python checks passed; Windows updater-dev9c47995a/run20261112-210809-4b494230
+выполняется. Actual desktop/broker/ledger ещё нет. PrepareExitContract=null:
 worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
 integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
