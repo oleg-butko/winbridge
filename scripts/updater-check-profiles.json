@@ -171,6 +171,18 @@
           ]
         },
         {
+          "name": "desktop-launch-gate",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_launch_gate::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",

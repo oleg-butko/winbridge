@@ -5,6 +5,22 @@
 остаётся неизменным. Его component/full Windows и native UI gates пройдены;
 новый Main33 `20261112-111915-a970e29c` ещё выполняется.
 
+Эксперимент вынесен в `feat/updater-desktop-gate-205`, checkout
+`/home/user1/winbridge-desktop-gate-205`. Новый platform primitive
+`desktop_launch_gate` удерживает shared presence/exclusive gate на одном
+пустом фиксированном lock-файле. Проверяет directory/file identities, single
+link, regular/empty file; Windows handles запрещают rename/delete. Unix
+development adapter обнаруживает rebinding при revalidate, не обещает
+Windows deny-delete semantics. API не создаёт update authority и не подтверждает
+save/exit/compatibility старого desktop. Пока НИ desktop, НИ updater его не вызывают.
+
+5 Linux tests прошли; Linux и MSVC all-target Clippy-D warnings прошли, fmt
+исправлен/проверен. Debian available10,650,267,648→10,577,690,624 bytes; основному
+target уделяется один Cargo процесс. Это НЕ Windows execution. Full Windows
+profile теперь явно запускает `desktop-launch-gate`; updater-dev не меняется.
+Следующий native запуск ждать до terminal текущего Main33. Нужны ещё actual
+process-exit/crash tests, control capability и интеграция с existing save/quit.
+
 ## Существующий путь сохранения
 
 `ui/src/features/tasks/NativeWorkbench.tsx::requestClose` уже проверяет незакрытые

@@ -5,6 +5,7 @@ use std::{
 };
 use winbridge_protocol::ResolvedCommand;
 
+pub mod desktop_launch_gate;
 pub mod desktop_update_status;
 pub mod event_log;
 pub mod execution_domain;

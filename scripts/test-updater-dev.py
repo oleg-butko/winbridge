@@ -153,6 +153,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertIn('requires --mode full', result.stderr)
         self.assertNotIn('FileNotFoundError', result.stderr)
 
+    def test_windows_full_runs_physical_desktop_launch_gate_tests(self):
+        row, = [row for row in check.plan('full', 'windows')['commands']
+                if row['name'] == 'desktop-launch-gate']
+        self.assertEqual(row['arguments'], [
+            'test', '-p', 'winbridge-platform', '--lib', 'desktop_launch_gate::tests',
+            '--locked', '--offline'])
+        self.assertNotIn('desktop-launch-gate', [
+            row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
+
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
             '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',
