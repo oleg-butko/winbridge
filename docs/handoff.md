@@ -8,6 +8,14 @@
 
 ## Возобновление .205, 2026-11-12
 
+Experimental `feat/updater-desktop-control-205`: cf877d8 full Windows peer gate
+b5df7c0b/run20261112-183613-15b46a93 succeeded0,43 files twice;2 pipe/1 process-name
+native tests passed. Новый original updater admission удерживает actual stream,
+process/runtime/config/root и отзывается после первой ошибки;6 Linux tests,
+MSVC all-target Clippy и22 profile checks passed. Broker listener, actual desktop
+session и durable save/exit ещё отсутствуют; prepareExitContract=null. Точные pins
+и ограничения: [control continuation](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+
 Main обновлён через `git pull --ff-only` до a304b7b. Старый WIP5141622 сохранён
 в `feat/keeper-discovery-205`; дальнейшие fencing/closing уже вошли в main.
 Controller.205 запущен PID3896 на192.168.44.205:1143 из сохранённого immutable

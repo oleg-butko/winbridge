@@ -51,7 +51,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-desktop-origin','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
@@ -251,6 +251,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                     else:rows[0]['bytes']=True if fault=='bool-bytes' else 100.0
             with self.subTest(fault=fault),self.assertRaises(ValueError):check.verify_desktop_query_effects(bad,artifacts)
         with self.assertRaises(ValueError):check.verify_desktop_query_effects(None,artifacts)
+
+    def test_desktop_origin_admission_is_executed_in_daily_and_full_worker_checks(self):
+        for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
+            row,=[row for row in check.plan(mode,platform)['commands']
+                  if row['name']=='worker-desktop-origin']
+            self.assertEqual(row['arguments'][:3],['test','-p','winbridge-worker'])
+            self.assertIn('update_control::desktop_origin::tests',row['arguments'])
+            self.assertNotIn('--ignored',row['arguments'])
+            self.assertNotIn('--no-run',row['arguments'])
 
     def test_live_desktop_peer_and_original_handle_observation_require_full(self):
         expected={

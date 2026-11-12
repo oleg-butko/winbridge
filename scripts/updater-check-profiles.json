@@ -50,6 +50,20 @@
           ]
         },
         {
+          "name": "worker-desktop-origin",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_origin::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-original-abort",
           "arguments": [
             "test",
@@ -265,6 +279,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-origin",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_origin::tests",
             "--locked",
             "--offline"
           ]

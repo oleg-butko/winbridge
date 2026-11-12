@@ -3,12 +3,16 @@
 use crate::{Result, Worker};
 #[cfg(any(windows, test))]
 mod bootstrap;
+#[cfg(any(windows, test))]
+mod desktop_origin;
 mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
     WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
+#[cfg(windows)]
+pub use desktop_origin::DesktopExitOrigin;
 #[cfg(feature = "update-validation")]
 pub mod validation;
 use std::{

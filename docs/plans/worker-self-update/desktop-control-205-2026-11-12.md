@@ -134,3 +134,50 @@ MSVC all-target Clippy повторён после ACK/foreign-peer/write-marker
 passed; Linux unsupported/Unix peer tests и21 Python checks passed. Native
 execution сейчас ещё не подтверждено. Minor doc typo имени freshness guard
 исправлен после freeze: production code/архив cf877d8 не подменяются.
+
+
+## cf877d8 native peer gate завершён
+
+Original full b5df7c0b/run20261112-183613-15b46a93 succeeded0;43 files verified
+дважды, frozen archive profile принят. ReportSHA
+ce37b43fbe4d76df4fbe14033137462caabf984593d0531b6530be845585fbff.
+Named-pipe group:2 passed/1 deliberate original-child helper ignored; distinct
+actual client/server PIDs и forged payload PID1 проверены. Original handle image
+name:1 passed.589 updater/20 journal/5 lease/4 image/11 state/3 startup/34 control/
+8 abort/3 opening/4 runtime startup/6 bootstrap/3 fixture/2 query CLI passed;
+35 updater+7 control ignored остаются explicit native cases, не успехи.
+Actual query PID3988/birth134389831493875369, imageSHA
+70b34bef08e7d5a5dd875e8f1bbfd7bd9464e9e2556096550259ec4d3795af48;
+launchLease1/prepareExit=null, прежние7 config/image entries unchanged.
+Windows free26,204,057,600→25,846,960,128 bytes. No GUI/network/install.
+Audit `.winbridge/desktop-control-205-20261112/full-native-audit.json`.
+Ordinary worker generation24c3972c remains connected; controller left running.
+
+## Новый original updater admission (ещё НЕ broker/desktop grant)
+
+`Worker::admit_desktop_exit_origin` — trusted Rust entry, Windows only. Принимает
+sealed actual local stream, а не caller PID. Exact Observe contract/current
+supervisor/root/owner epoch связываются с original PinnedProcess, Arc registration,
+loaded RuntimeGuard и отдельными original config pins. Требуются verified candidate
+(CandidateVerified/Draining/Quiesced), exact active root/revision и baseline manifest
+SHA actual loaded worker. Before/after blocking verification проверяются same
+root/epoch/config/Active/readiness/process. Failed check необратимо отзывает этот
+объект; concurrent checks serialized.30-second maximum ceiling включает hashing/
+SQL; wall rollback не продлевает original monotonic deadline. Drop не закрывает
+процессы и не пишет SQL. Pins нужно освободить до последующего cutover.
+
+Это НЕ слушающий endpoint, не desktop session, не UUID deduplication registry,
+не durable save intent/receipt и не exit permission. Новый объект не должен
+подменять broker actor reservation/ledger. Genuine SDK25 bootstrap/forward NoSQL
+path и startup authorization не менялись; новый API использует только legacy
+same-SDK authority. `PrepareExitContract=null` остаётся обязательным.
+
+6 Linux tests passed: exact Observe/canonical ID,18 lifecycle phases, bounded
+clock/late verification/rollback, permanent revoke и concurrent revoke. MSVC
+all-target worker Clippy-Dwarnings passed; Windows admission execution и positive
+actual installed-session path пока НЕ проверены. Daily/full profiles теперь
+явно выбирают worker-desktop-origin;22 Python reader/selection checks passed.
+Debian before local build7,195,254,784, before MSVC6,810,664,960 bytes.
+Следующий код: actual desktop session endpoint +broker original reservation,
+затем новая ledger schema/migration и UI save request. Нельзя выдавать metadata
+этого admission за право закрытия GUI или доказательство physically exited.
