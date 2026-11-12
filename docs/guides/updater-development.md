@@ -57,6 +57,11 @@ python3 scripts/check-updater.py --dry-run
 не подтверждает schema встроенного runtime. Для прямых Cargo команд также
 задавать `WINBRIDGE_BUILD_WORKSPACE` абсолютным путём текущего checkout.
 Не запускать Cargo SDK25 и SDK26 одновременно над одним target.
+Source protocol также имеет explicit workspace/source watch: после перехода между
+ветками Cargo иначе может выбрать старый DTO artifact по более новым timestamps.
+Проверять не только schema, но и actual compiled sourceCommit/dirty; stale identity
+после commit исправляется Git HEAD/index/refs watchers, а не metadata override.
+
 [Воспроизведение проблемы и границы проверки](../plans/worker-self-update/runtime-shared-cache-2026-11-06.md).
 
 ## Проверка на Windows
