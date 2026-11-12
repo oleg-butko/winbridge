@@ -371,3 +371,32 @@ or silently accept a changed revision. Parent supervisor still needs to retain
 its own original desktop handle across dispatch and actual exit; worker's JSON
 reservation cannot recreate it. SDK/schema migration and old SDK25 NoSQL path
 remain explicit separate work, not “covered” by a daily/component pass.
+
+
+## 290f9bc broker/native daily принят
+
+Clean source290f9bc5383523651e482bf7ff14e1deebd6139a,
+archive `WinBridge/sources/desktop-broker-205-2026-11-12/winbridge-20261112T220053Z-290f9bc-c26c4c87.zip`,
+SHAf27c58487550e7237e2306cd74afb7fb77a09b88a389c3e864691e7edc6ac798,
+manifestb92d9e11b55a1229eef6d7f7bb451834d4e14488cf243ad8d7b3ceac9d97d82e.
+Taskb6bcdf47-da06-48c2-adbf-9cbd2ed299d6/run20261112-220123-545130ae,
+observer24025. Original accepted context
+`.winbridge/updater-dev/20261112-220123-545130ae/accepted-run-info.json` здесь.
+Official updater-dev,27 expected files; protocol1/wire1/book3/origin7 and native
+worker control36/7ignored (forged peer/absent Observe +close-after-aborted-observer),
+updater590/35ignored and old daily groups. Наблюдать SAME task; не повторять submit
+и не запускать другой Windows Cargo до terminal. Desktop/windows/network не нужны;
+ordinary worker/controller оставить работать. User предупреждён. Debian before
+submit7,457,705,984 bytes; Windows last24,371,412,992, fresh prebuild6GiB guard
+в отчёте. No Windows dirs/runtime/config cleanup/install. PrepareExitContract=null.
+Final source MSVC all-target worker Clippy passed after the new test-only pause
+and extra Observe refusal check; Linux all-target worker Clippy passed. Source
+contracts regenerated;24 Python/typecheck/build UI/scaffold433 passed. Daily gate
+ещё pending; positive actual original supervisor→broker→GUI/save/exit и full
+migration/cutover этим прогоном не подтверждаются.
+
+Следующая разработка: original parent/supervisor route и durable exit intent/receipt
+со schema/migration/refusal guards, затем UI save/exit и original OS exit/gates/
+launcher. Не тратить следующую итерацию на ещё один readonly wrapper: broker
+listener и configured callback уже существуют. Нужен реальный lifecycle request,
+с сохранением SDK25 NoSQL foundation и continuous original ownership.
