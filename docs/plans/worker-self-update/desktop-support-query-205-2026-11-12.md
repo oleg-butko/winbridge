@@ -103,3 +103,34 @@ prepareExitContract=null; каждый missing/changed effect/trap — отка�
 Actual C3 native UI уже пройден на SAME base body GUI; query source собственную
 Windows stateless execution ещё не подтвердил. Authenticated prepare/exit и
 replacement интеграция всё ещё не реализованы, цель не завершена.
+
+
+## Query551b648 full/legacy gates закрыты
+
+Full e04471ca/run20261112-175258-b5912126 succeeded0, observer69408 closed0.
+39 files twice/frozen profile +actual support/effects records проверены:
+589 updater/20 journal/5 lease/4 image/11 state/3 startup/34 control/8 abort/
+3 opening/4 runtime startup/6 bootstrap/3 fixture/2 query CLI passed,35+7 ignored.
+ReportSHA4b3aedd5c69a2d75713741c253f3c15f1b97221268e3f0136fe83ed9f170c04f.
+Actual Windows query PID10516/birth134389806338799737/session1 совпал с original
+probe; source image SHA26092e3961a5d63d3a6fbc3ff99df027da75897da66f6460cbfcb6e428ded4ec.
+Launch lease1, prepareExitContract=null.7 exact images/traps до/после query
+совпали, config/state/lease/log writes не было. Windows26,813,018,112→26,293,956,608.
+No network/UI/install. Audit `.winbridge/desktop-support-205-20261112/full-native-audit.json`.
+
+Отдельный legacy actual PE probe bf7af7e3-1afa-4efe-b5cb-2a6ede4b1d21 succeeded0,
+retained frozen551 updater copy SHA
+f28384aba65f3c83098107f2aa1c5bad8de0625678b9c850e83a80a9591e7b49;
+retained c3b desktop SHAcb650e83eff0aee3b9a67f4cb6e3fc97445718c2514ec78f40f9851b030deb43.
+Marker absent/result null, process trace enabled только в owned PS/helper;
+stderr empty, old query directory byte-for-byte unchanged. Original context
+`.winbridge/desktop-support-205-20261112/legacy-3ece574e-9bfb-47a9-9351-87a01cd4d930/`.
+Windows free26,297,638,912. Working runtime не изменён, новых окон нет.
+
+Продолжение в feat/updater-desktop-control-205/worktree
+`/home/user1/winbridge-desktop-control-205`. Sourcecf877d8 добавляет OS peer для
+client pipe и original held-process image NAME observation (не mapped bytes /
+permission), cross-process native fixture; Clippy MSVC compiled, два Linux
+adapters/21 Python passed. Full b5df7c0b/run20261112-183613-15b46a93 выполняется,
+observer73987. PrepareExitContract всё ещё null; worker broker/ledger/UI external
+request/pipeline ещё не реализованы, SDK26 schema не расширялась.
