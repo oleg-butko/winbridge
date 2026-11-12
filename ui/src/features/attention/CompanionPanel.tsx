@@ -11,7 +11,7 @@ const updateLabels: Record<DesktopUpdateState, string> = {
   activation_unknown: "Результат запуска worker неизвестен",
   worker_confirmed: "Запуск обновлённого worker подтверждён",
   deferred: "Обновление отложено",
-  failed_before_cutover: "Ошибка до переключения runtime",
+  failed_before_cutover: "Обновление остановлено до переключения runtime",
   manual_intervention: "Требуется ручное восстановление",
 };
 

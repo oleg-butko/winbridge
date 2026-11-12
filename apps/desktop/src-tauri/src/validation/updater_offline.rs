@@ -28,7 +28,7 @@ async fn require_ui(
     let expression = format!(
         r#"const status = document.querySelector('[data-testid="desktop-update-status"]');
            const error = document.querySelector('[data-testid="desktop-update-error"]');
-           return {{status:!!status, error:!!error, matches:!!status && status.textContent.includes({expected_id}) && status.textContent.includes("Ошибка до переключения runtime")}};"#
+           return {{status:!!status, error:!!error, matches:!!status && status.textContent.includes({expected_id}) && status.textContent.includes("Обновление остановлено до переключения runtime")}};"#
     );
     for _ in 0..40 {
         let view = js(app, "main", "offline-updater-dom", &expression).await?;

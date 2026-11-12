@@ -157,6 +157,20 @@
           ]
         },
         {
+          "name": "updater-publication-journal",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "journal",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",

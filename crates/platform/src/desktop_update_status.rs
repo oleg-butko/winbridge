@@ -52,6 +52,25 @@ pub fn read(directory: &Path) -> io::Result<Option<DesktopUpdateStatus>> {
     Ok(Some(status))
 }
 
+/// Remove a stale projection while the publisher lock is held. Never touches
+/// either journal, and refuses links/directories just like the reader.
+pub fn clear(directory: &Path) -> io::Result<()> {
+    let pin = PinnedDirectory::acquire(directory, None)?;
+    let path = directory.join(DesktopUpdateStatus::FILE_NAME);
+    let mut options = fs::OpenOptions::new();
+    options.read(true);
+    let file = match open_regular(&path, options) {
+        Ok(file) => file,
+        Err(error) if error.kind() == io::ErrorKind::NotFound => return pin.revalidate(),
+        Err(error) => return Err(error),
+    };
+    pin.revalidate()?;
+    fs::remove_file(&path)?;
+    drop(file);
+    pin.revalidate()?;
+    crate::source_files::sync_parent(&path)
+}
+
 fn open_regular(path: &Path, mut options: fs::OpenOptions) -> io::Result<fs::File> {
     crate::require_safe_path(path)?;
     #[cfg(unix)]

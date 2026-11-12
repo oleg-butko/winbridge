@@ -134,6 +134,16 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertIn('build:ui', [r['name'] for r in plan['commands']])
         self.assertFalse(plan['endToEndUpdateValidated'])
 
+    def test_windows_full_executes_desktop_publication_journal_regressions(self):
+        commands = check.plan('full', 'windows')['commands']
+        row, = [row for row in commands if row['name'] == 'updater-publication-journal']
+        self.assertIn('--test', row['arguments'])
+        self.assertIn('journal', row['arguments'])
+        self.assertNotIn('--ignored', row['arguments'])
+        self.assertNotIn('--no-run', row['arguments'])
+        self.assertNotIn('updater-publication-journal', [
+            row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
+
     def test_full_main_scenario_rejects_default_before_reading_inputs_or_connecting(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-service-main-native.py'),
             '--source-archive','nonexistent','--target-archive','nonexistent',

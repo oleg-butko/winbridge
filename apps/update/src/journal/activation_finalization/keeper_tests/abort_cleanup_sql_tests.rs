@@ -556,8 +556,7 @@ fn original_cleanup_retirement_publication_failure_retains_writer_and_retries_on
         .prepare_original_bridge_abort_retirement(f.owner, f.intent, e);
     let retirement = retirement
         .try_retire()
-        .err()
-        .expect("Busy presentation writer must be retained");
+        .expect_err("Busy presentation writer must be retained");
     assert_eq!(retirement.diagnostics()["writerHeld"], true);
     assert_eq!(
         installation_info(&connection(&directory.join("updates.sqlite"), true).unwrap()).unwrap(),

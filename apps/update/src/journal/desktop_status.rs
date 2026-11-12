@@ -114,6 +114,9 @@ impl UpdateJournal {
         tx.commit().map_err(storage)?;
         if let Some(view) = &status {
             publish_file(directory, &pin, view)?;
+        } else {
+            pin.revalidate().map_err(storage)?;
+            desktop_update_status::clear(directory).map_err(storage)?;
         }
         Ok(status)
     }
