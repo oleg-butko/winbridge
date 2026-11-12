@@ -32,9 +32,13 @@ Prototypece295a6: full Windows6bbc51b9 прошёл5 lifetime lease cases.
 [Image guard evidence](analysis/desktop-image-exclusion-205-2026-11-12.md).
 Current prototype89e5965 включает раннюю регистрацию desktop и freeze state
 после frontend save до выхода;11 core/4 desktop Linux tests/Clippy/UI passed.
-Новый Windows full02889d73/run20261112-170211-74739bff выполняется; затем нужен
-native UI gate. Authenticated control/receipt/exact exit/replacement integration
-ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
+Frozen89 full02889d73 failed на transient sharing conflict после original
+baseline exit; readonly inspection подтвердил retirement и позже доступный guard.
+Test-only bounded same-image waitc3b0336 не перезапускает процесс/не меняет production
+acquire. Новый full3a5e31b7/run20261112-171816-3dbd7f14 выполняется; затем native UI
+на том же новом source. Отдельный readonly query WIPa59684a имеет3 Debian tests,
+prepare_exit_contract=None. Authenticated control/receipt/exact exit/replacement
+integration ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.

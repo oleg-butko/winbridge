@@ -51,7 +51,13 @@ retained даже при ошибке, unknown exit не даёт новый с�
 
 Новый frozen89e5965 подключает early lifetime lease в desktop main и in-process
 freeze normal frontend save/quit, но не внешнюю updater authority. Его отдельный
-full Windows02889d73/run20261112-170211-74739bff выполняется, native UI ещё нужен.
+full Windows02889d73/run20261112-170211-74739bff failed на initial guard acquire
+code32 после original baseline retirement; native UI не отправлялся. Ни прежний
+successful204 proof, ни failure89 не подменяют новый gate. Readonly inspection
+4b5df213 подтвердил original retired marker/пустые logs и позже доступный same-image
+read exclusion с тем же hash. Test fixc3b0336 ждёт только code32 того же image до10s,
+не повторяет baseline процесс. Production acquire и updater deadlines не меняются.
+Новый full3a5e31b7/run20261112-171816-3dbd7f14 выполняется, затем native UI наc3b.
 Дальше — request/update/scope + actual peer/process/image, подтверждение сохранения
 и original process exit, обе image guards + launch gate через replacement.
 Обычные artifact read pins конфликтуют с image exclusion: нельзя пропустить
