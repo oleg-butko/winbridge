@@ -60,7 +60,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
             'update-two-generations-pipeline-proof.py','update-two-generations-history-proof.py','update-two-generations-queue-proof.py',
             'update-two-generations-sentinel-proof.py','update-native-trace-proof.py',
             'validate-update-support-actor-native.py','validate-update-support-native.py',
-            'update-two-generations-helper-proof.py','native-model-suite-proof.py','update-desktop-terminal-proof.py')
+            'update-two-generations-helper-proof.py','native-model-suite-proof.py','update-desktop-terminal-proof.py',
+            'fixed-network-slot.py')
     observer_files = {name: hashlib.sha256((ROOT/'scripts'/name).read_bytes()).hexdigest() for name in observer_names}
     local = args.run_info.resolve().parent
     meta = json.loads(args.run_info.read_text())
@@ -97,6 +98,10 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                     and task['submission']['idempotencyKey']==('native-main33-204-' if two_generations else 'native-main32-204-' if bootstrap else 'native-main31-204-' if keeper else 'native-main30-204-' if finalization else 'native-main29-204-' if resident else 'native-main28-204-' if ready_loss else ('native-main27-204-' if lifetime else 'native-main26-204-'))+meta['run'], 'Main26 admission/context/task identity changed')
     files = reader.verified_files(Path(meta['reportDirectory']))
     report = json.loads(files['report.json'].decode('utf-8-sig'))
+    if two_generations:
+        load('verified_main_network_slot', 'fixed-network-slot.py').verify(
+            meta, before, report['activationReservation'], request,
+            two_generations=True, profile=args.profile)
     checks.need(report['kind'] == ('activation_two_generations_main_native_gate' if two_generations else 'activation_bootstrap_main_native_gate' if bootstrap else 'activation_keeper_main_native_gate' if keeper else 'activation_finalization_main_native_gate' if finalization else 'activation_resident_main_native_gate' if resident else 'activation_lifetime_ready_loss_main_native_gate' if ready_loss else ('activation_lifetime_main_native_gate' if lifetime else ('activation_controller_main_native_gate' if controller else 'activation_service_main_native_gate'))) and report['passed'] is True
                 and report['error'] is None and report['sourceCommit'] == source['sourceCommit']
                 and report['sourceArchiveSha256'] == source['archiveSha256'] and report['target'] == target

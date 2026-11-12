@@ -153,6 +153,16 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertIn('requires --mode full', result.stderr)
         self.assertNotIn('FileNotFoundError', result.stderr)
 
+    def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
+        result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
+            '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',
+            '--source-archive','nonexistent','--target-archive','nonexistent',
+            '--second-target-archive','nonexistent','--test-runtime-directory','nonexistent',
+            '--controller-config','nonexistent','--controller-binary','nonexistent'],capture_output=True,text=True)
+        self.assertEqual(result.returncode, 2)
+        self.assertIn('debian-205 slot requires explicit schema26 Main33', result.stderr)
+        self.assertNotIn('FileNotFoundError', result.stderr)
+
     def test_report_reader_parses_verified_snapshot_even_if_path_changes_after_verification(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)

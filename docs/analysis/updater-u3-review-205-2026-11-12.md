@@ -133,3 +133,31 @@ C7ffa1bf, explicit full worker19/updater26, immutable controller, cache-v1 и
 отдельный fixed network slot runtime-test-205. Worker17 referenceSHA536d8637…
 проверен. Не запускать до terminal UI/cleanup и fresh preflight. Actual connection
 нового EXE/порта обязателен; firewall не менять автоматически. Old204 сохраняется.
+
+## Native UI закрыт; новый fixed-slot contract для .205
+
+UI taskf4bc4874/run20261112-060016-fad41693 terminal succeeded0. Initial/restart,
+background/duplicate, offline DOM, invalid-file clearing/recovery и cleanup прошли.
+24 файла сверены дважды. Report SHA256afaa6a5fb1e03a9ddf8fd828b2fd0fe8ca035bc1c5666c02ba505b83123b8519.
+Reader дополнительно отвергает False/0.0 вместо integer Cargo exit0 (a434c41,
+6 synthetic reader tests; два mutations отклонены на настоящем saved report).
+Это усиление reader, Windows side effects не повторялись. Observer56431 closed0.
+Тестовые окна/процессы завершены; обычный worker и controller остаются.
+
+Первая Main33 invocation не отправила Windows задачу: host guard разрешал только
+старый runtime-test-204. Он не обойдён. Добавлен отдельный **явный**
+`--network-slot debian-205` только для Main33 worker19-updater26, literal host
+192.168.44.205 и nodeId debian-205. Путь фиксирован заранее:
+`K:\_proj-26\winbridge\runtime-test-205\winbridge-worker.exe`.
+Legacy default/путь204 и старые metadata не изменяются. Ни arbitrary path,
+ни другой host/node/profile/Main32 не могут воспользоваться новым slot.
+Declaration записывается ДО submit; verifier сверяет её с исходным Info,
+фактической runtime reservation и exact saved command. Проверяется integer
+schema1 и отсутствие утверждения о firewall access; новый reader hash сохраняется.
+3 slot contract tests,14 runner/profile tests,4 pipeline и12 Main33 reader tests
+прошли. Firewall/системные настройки не меняются, actual connection обязательна.
+
+Новый argv хранится отдельно, без изменения прежнего rejected intent:
+`.winbridge/review-205-20261112/main33-slot205-command.json`. Старый204 сохраняется;
+новый205 был inspected absent. Это отдельный fixture contract/новый runtime,
+а не подмена пути старого activation run или восстановление его live authority.
