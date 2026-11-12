@@ -173,3 +173,22 @@ execute при разрешённом rename через FILE_SHARE_DELETE — п
 не считать cooperative lease его более узкой заменой. Production support/launch
 и legacy compatibility ещё не реализованы. Следующий шаг — этот физический probe,
 затем тот же user-visible сценарий с настоящим frontend save/quit.
+
+### Loader-sharing probe source
+
+`scripts/test-desktop-image-sharing.ps1` + `lib/desktop-image-sharing-probe.cs`
+используют только fresh disposable copy проверенного fixture PE. Четыре попытки:
+baseline, held-before-rename, held-after-rename, released-after-rename. Process
+создаётся CREATE_SUSPENDED|EXTENDED_STARTUPINFO_PRESENT с original Job list;
+ResumeThread отсутствует. Подтверждается исходный process exit и empty Job до
+следующей попытки. Unknown cleanup наблюдает тот же объект до outer deadline,
+не освобождает handles и не переходит к следующей попытке. File identity/hash
+сверяются у удерживаемого handle и по renamed path. Source/runtime не заменяются.
+
+ProbeCompleted не равно loaderExclusionProved: отрицательный результат гипотезы
+также сохраняется без выдачи install/launch authority. Требуются baseline/released
+admission, denied CreateProcess под handle (5/32) и успешный rename того же file ID.
+Источники API: [CreateFileW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew),
+[File Security and Access Rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights).
+Sharing и FILE_EXECUTE — разные понятия; вывод о loader делается по native API,
+не по успешному Open/Read. Source native compilation/execution ещё впереди.
