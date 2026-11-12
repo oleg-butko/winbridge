@@ -192,3 +192,34 @@ admission, denied CreateProcess под handle (5/32) и успешный rename 
 [File Security and Access Rights](https://learn.microsoft.com/en-us/windows/win32/fileio/file-security-and-access-rights).
 Sharing и FILE_EXECUTE — разные понятия; вывод о loader делается по native API,
 не по успешному Open/Read. Source native compilation/execution ещё впереди.
+
+### Native loader hypothesis подтверждена, Rust adapter ещё проверяется
+
+Task0108ec1e-efe9-44d6-afb6-792600576ef5/casee5005fd5-fc82-4c0d-941e-a0336ddaa789,
+probe source451e490, succeeded0. CreateProcess pattern true/false/false/true,
+errors0/32/32/0: до guard и после release процессы созданы suspended; под guard
+до/после rename API отказал до создания. Оба original atomic Jobs/processes retired,
+ни один thread не resumed. Held identity2765797879:1114112:769682 сохранилась.
+Три report файла дважды проверены, SHAf8c7259617718f28667b2315d81631c2e7ab42286db667ac6986598c348c646b.
+Audit `.winbridge/desktop-image-probe-205-20261112/native-audit.json`.
+Source fixture из immutable query-copy sourcece295a6/SHAe6514401… . Прежние
+bc7cdce8 и f42cb4a2 отказали до первого CreateProcess (source single-link/cache hash);
+их reports/roots не удалены. Mutable Cargo bin не использовать как frozen reference.
+
+Добавлен Windows-only `DesktopImageExclusion`: exact expected file ID/length/SHA,
+read через original read-handle с FILE_SHARE_DELETE, single-link/reparse checks,
+attributes-only require_at после rename. Не доказывает existing process exit,
+save/authority или pathname после внешнего rebinding. Важно: существующие обычные
+read-pins должны быть retired до acquire; future runtime validation должна читать
+через удерживаемый guard, а не заново открывать desktop image. Иначе собственный
+reader получит sharing violation. Не ослаблять ни original pin/owner fences,
+ни pre/post-cutover validation ради обхода этого ограничения.
+
+MSVC all-target Clippy и fmt прошли;16 runner/profile tests passed. Три новых
+Windows tests проверяют loader/read exclusion/rename/release, failed acquisition
+без утечки handles, hardlink и равнобайтовый rebinding. Rust guard пока не исполнялся
+на Windows. Он и cooperative lease ещё не подключены к desktop/updater pipeline.
+Следом native Rust gate, затем исходный user-visible save/quit + exact old exit +
+old/prepared-new image exclusion + replacement + background launch. IPC authorization
+должна исходить от текущего original updater/worker; same-user PID/JSON/receipt
+не заменяют этого. Protocol и migration/rollback этой интеграции ещё впереди.

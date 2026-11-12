@@ -17,7 +17,7 @@ function Assert-PlainPath([string]$Path){
  }
 }
 Assert-PlainPath $rootPath;Assert-PlainPath $SourceImage
-if(-not ([IO.Path]::GetFullPath($SourceImage)).Equals('K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-dev-20261112-121902-b8dfb1ce\artifact-query\fixture.exe',[StringComparison]::OrdinalIgnoreCase)){throw 'Frozen verified fixture query-copy required'}
+if(([IO.Path]::GetFullPath($SourceImage)) -notmatch '^K:\\_proj-26\\winbridge\\workspaces\\snapshot-fixture\\workflow-validation\\retained-updater-dev-[0-9]{8}-[0-9]{6}-[0-9a-f]{8}\\artifact-query\\fixture\.exe$'){throw 'Frozen verified fixture query-copy required'}
 if([IO.DriveInfo]::new('K:\').DriveType -ne [IO.DriveType]::Fixed){throw 'Local fixed disk required'}
 $native=Join-Path $PSScriptRoot 'lib/desktop-image-sharing-probe.cs'
 Assert-PlainPath $native

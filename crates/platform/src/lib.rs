@@ -5,6 +5,8 @@ use std::{
 };
 use winbridge_protocol::ResolvedCommand;
 
+#[cfg(windows)]
+pub mod desktop_image_gate;
 pub mod desktop_launch_gate;
 pub mod desktop_update_status;
 pub mod event_log;

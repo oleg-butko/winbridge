@@ -162,6 +162,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertNotIn('desktop-launch-gate', [
             row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
+    def test_windows_full_runs_image_exclusion_tests_without_daily_gui_builds(self):
+        row, = [row for row in check.plan('full', 'windows')['commands']
+                if row['name'] == 'desktop-image-gate']
+        self.assertEqual(row['arguments'], [
+            'test', '-p', 'winbridge-platform', '--lib', 'desktop_image_gate::tests',
+            '--locked', '--offline'])
+        self.assertNotIn('desktop-image-gate', [
+            row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
+
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
             '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',

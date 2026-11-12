@@ -183,6 +183,18 @@
           ]
         },
         {
+          "name": "desktop-image-gate",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_image_gate::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",
