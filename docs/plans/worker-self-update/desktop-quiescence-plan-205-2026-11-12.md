@@ -21,6 +21,17 @@ profile теперь явно запускает `desktop-launch-gate`; updater-
 Следующий native запуск ждать до terminal текущего Main33. Нужны ещё actual
 process-exit/crash tests, control capability и интеграция с existing save/quit.
 
+Добавлен отдельный process-exit component test. Оригинальный managed child
+удерживает presence; parent подтверждает отсутствие exclusive gate, завершает
+ТОТ ЖЕ owned Job, ждёт process exit/empty tree и проверяет, что gate доступен
+без команды unlock. Input/image SHA/PID/native process identity/Job и stdout/
+stderr остаются в отдельном retained temp directory даже при ошибке. Unknown
+exit не разрешает повтор/очистку: исходный context сохраняется. Child helper
+ignored отдельно и не входит в обычный filter `desktop_launch_gate::tests`.
+Теперь6 Linux tests passed; Linux/MSVC all-target Clippy и fmt повторно прошли
+для нового process test. Windows runtime ещё не исполнял этот код. Этот тест
+проверяет ОС lease release, не desktop saved forms, не UI exit и не install.
+
 ## Существующий путь сохранения
 
 `ui/src/features/tasks/NativeWorkbench.tsx::requestClose` уже проверяет незакрытые

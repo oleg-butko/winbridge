@@ -121,6 +121,21 @@ impl DesktopLaunchGate {
 }
 
 #[cfg(test)]
+#[test]
+#[ignore = "Owned child helper only; requires a fresh explicit lease probe cwd"]
+fn process_presence_probe() {
+    let root = std::env::current_dir().unwrap();
+    assert_eq!(
+        std::fs::read(root.join("lease-probe-input")).unwrap(),
+        b"WinBridge desktop lease process probe v1"
+    );
+    let _lease = DesktopPresenceLease::try_register(&root).unwrap();
+    std::fs::write(root.join("lease-probe-ready"), b"registered").unwrap();
+    // Parent observes this same process, then terminates its original owned Job.
+    std::thread::sleep(std::time::Duration::from_secs(30));
+}
+
+#[cfg(test)]
 mod tests {
     use super::*;
 
@@ -196,6 +211,115 @@ mod tests {
             std::fs::write(path, b"").unwrap();
             assert!(gate.revalidate().is_err());
         }
+    }
+
+    #[test]
+    fn original_owned_process_exit_releases_presence_without_an_unlock_command() {
+        use sha2::{Digest, Sha256};
+        use std::{thread, time::Duration, time::Instant};
+
+        // Keep context/logs even after failure; never erase an unknown child.
+        let root = tempfile::tempdir().unwrap().keep();
+        std::fs::write(
+            root.join("lease-probe-input"),
+            b"WinBridge desktop lease process probe v1",
+        )
+        .unwrap();
+        let image = std::env::current_exe().unwrap();
+        let image_sha256 = format!("{:x}", Sha256::digest(std::fs::read(&image).unwrap()));
+        let job = format!(
+            "WinBridge-desktop-lease-{}-{}",
+            std::process::id(),
+            root.file_name().unwrap().to_string_lossy()
+        );
+        let command = winbridge_protocol::ResolvedCommand {
+            executable: image.to_string_lossy().into(),
+            arguments: vec![
+                "--ignored".into(),
+                "--exact".into(),
+                "desktop_launch_gate::process_presence_probe".into(),
+                "--nocapture".into(),
+            ],
+            working_directory: root.to_string_lossy().into(),
+            timeout_ms: 30000,
+        };
+        let stdout = File::create_new(root.join("child-stdout.log")).unwrap();
+        let stderr = File::create_new(root.join("child-stderr.log")).unwrap();
+        std::fs::write(
+            root.join("input.json"),
+            serde_json::to_vec(&serde_json::json!({
+                "image":image,"imageSha256":image_sha256,"jobName":job,
+                "command":command,"updateAuthorityGranted":false
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let (mut child, mut out, mut err) =
+            crate::ManagedChild::prepare_atomic_executable(&command, Some(&job), None)
+                .unwrap_or_else(|error| panic!("Retained {}: {error}", root.display()));
+        let out = thread::spawn(move || std::io::copy(&mut out, &mut { stdout }));
+        let err = thread::spawn(move || std::io::copy(&mut err, &mut { stderr }));
+        let admitted = (|| -> io::Result<()> {
+            std::fs::write(
+                root.join("process.json"),
+                serde_json::to_vec(&serde_json::json!({
+                    "pid":child.id(),"identity":child.identity(),"jobName":job
+                }))?,
+            )?;
+            child.resume()?;
+            let until = Instant::now() + Duration::from_secs(10);
+            loop {
+                if std::fs::read(root.join("lease-probe-ready"))
+                    .ok()
+                    .as_deref()
+                    == Some(b"registered")
+                {
+                    break;
+                }
+                if child.try_wait()?.is_some() || Instant::now() >= until {
+                    return Err(io::Error::other("Owned registration did not become ready"));
+                }
+                thread::sleep(Duration::from_millis(10));
+            }
+            if DesktopLaunchGate::try_acquire(&root).is_ok() {
+                return Err(io::Error::other(
+                    "Live registered child did not exclude gate",
+                ));
+            }
+            Ok(())
+        })();
+        // On every outcome, reconcile the same owned process and complete Job.
+        let termination = child.terminate_tree();
+        let until = Instant::now() + Duration::from_secs(10);
+        let closed = loop {
+            if matches!(child.try_wait(), Ok(Some(_))) && child.tree_is_empty().unwrap_or(false) {
+                break true;
+            }
+            if Instant::now() >= until {
+                break false;
+            }
+            thread::sleep(Duration::from_millis(10));
+        };
+        if !closed {
+            child.close_unconfirmed();
+            panic!(
+                "Owned exit unconfirmed; retain {} and do not reuse the probe",
+                root.display()
+            );
+        }
+        out.join().unwrap().unwrap();
+        err.join().unwrap().unwrap();
+        termination.unwrap();
+        admitted.unwrap_or_else(|error| panic!("Retained {}: {error}", root.display()));
+        DesktopLaunchGate::try_acquire(&root)
+            .unwrap()
+            .revalidate()
+            .unwrap();
+        std::fs::write(
+            root.join("owned-exit-confirmed"),
+            b"process exited; Job empty",
+        )
+        .unwrap();
     }
 
     #[cfg(unix)]
