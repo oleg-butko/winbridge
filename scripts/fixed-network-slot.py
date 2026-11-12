@@ -48,3 +48,26 @@ def verify(meta, before, reservation, request, *, two_generations, profile):
     marker = "-TestRuntimeDirectory '"+str(runtime).replace("'", "''")+"'"
     if script.count(marker) != 1:
         raise ValueError('Saved native command does not use its declared fixed slot')
+    return declaration
+
+
+def proof_runtime(reservation, declaration, *, kind, updater_schema):
+    """Pass the explicit, previously verified slot through the full graph.
+
+    Frozen direct readers retain .204. Only schema26 Main33 may select .205;
+    this never accepts an arbitrary runtime path or infers firewall access.
+    """
+    runtime = PureWindowsPath(reservation['runtimeDirectory'])
+    expected_runtime = SLOTS['debian-204']
+    if declaration is not None:
+        expected = select(declaration['id'], runtime,
+                          two_generations=kind == 'activation_two_generations_main_native_proof',
+                          profile='worker19-updater'+str(updater_schema),
+                          host=declaration['controllerHost'], node_id=declaration['controllerNodeId'])
+        if (declaration != expected or type(declaration.get('schemaVersion')) is not int
+                or declaration.get('firewallAccessAssumed') is not False):
+            raise ValueError('Finalization requires the exact verified network declaration')
+        expected_runtime = SLOTS[declaration['id']]
+    if runtime != expected_runtime:
+        raise ValueError('Worker escaped explicitly declared stable network slot')
+    return runtime
