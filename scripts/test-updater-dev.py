@@ -171,6 +171,20 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertNotIn('desktop-image-gate', [
             row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
+    def test_desktop_exit_state_and_bootstrap_tests_require_explicit_full(self):
+        expected = {
+            'desktop-state-exit': ['test', '-p', 'winbridge-core', '--lib',
+                                   'desktop_state::tests', '--locked', '--offline'],
+            'desktop-startup-exit': ['test', '--manifest-path',
+                                   'apps/desktop/src-tauri/Cargo.toml', 'launch::tests',
+                                   '--locked', '--offline'],
+        }
+        full = {row['name']: row['arguments'] for row in check.plan('full', 'windows')['commands']}
+        for name, arguments in expected.items():
+            self.assertEqual(full[name], arguments)
+            for platform in ('local', 'windows'):
+                self.assertNotIn(name, [row['name'] for row in check.plan('updater-dev', platform)['commands']])
+
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
             '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',

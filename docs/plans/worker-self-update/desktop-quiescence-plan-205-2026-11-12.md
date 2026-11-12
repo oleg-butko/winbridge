@@ -250,3 +250,53 @@ DesktopDraftStore или внешний процесс им не защищён.
 Его source204c607/archive4b9ed020… остаются неизменными; taskf79a1b65-a9f7-4321-a46f-36bab1d4e181
 наблюдается по original accepted-run-info. Не менять profile до окончания
 original observer, который проверяет ожидаемый состав selected checks.
+
+
+## Ранняя регистрация desktop и freeze обычного save/quit подключены в prototype
+
+После core3ebcf5d `main` desktop получает presence до config/state/diagnostics,
+WebView и single-instance forwarding, держит original lease до возврата Tauri
+loop. Readonly `--artifact-info` по-прежнему выходит раньше регистрации и не
+создаёт state. Занятый gate/небезопасный update-state даёт exit3 до UI/state;
+никакого MessageBox под held gate нет. Новый desktop создаёт только свой
+`update-state/desktop-launch.lock`; это не запись updater authority/journal.
+
+Существующий frontend requestClose после всех scoped saves передаёт saveState
+и короткий absolute deadline. Native normal quit валидирует/замораживает тот же
+Arc<DesktopDraftStore> на blocking executor, проверяет deadline после freeze и
+flush, затем сохраняет opaque freeze в Tauri managed state до actual exit.
+Ошибка/expired request до app.exit освобождает local freeze и оставляет окно.
+Explicit recovery «Закрыть без сохранения» не получает saved-state claim.
+Titlebar hide не держит freeze. Deadline ограничен wall clock и original Instant;
+Promise.race сам по себе не отменяет native handler. app.exit всё ещё request,
+а не OS exit receipt: original coordinator должен отдельно подтвердить процесс.
+
+На Debian4 desktop launch tests прошли (registration lifetime/busy gate, symlink
+refusal, deadline, forwarded argument rules);11 core state tests passed. Desktop
+all-target Linux Clippy-D warnings, TypeScript, built UI и scaffold431 passed.
+MSVC core Clippy passed. Cross-check всего desktop дошёл до известного отсутствия
+llvm-rc в Debian; SDK/global config не менялись, native проверка нужна отдельно.
+Full profile дополнен explicit desktop-state-exit/desktop-startup-exit; daily
+updater-dev не меняется,17 Python selection/reader tests passed. Live observer
+первого gate читает profile из frozen accepted archive, поэтому этот новый
+состав не выдаётся за coverage source204c607.
+
+Найдено и исправлено следствие ранней регистрации в native UI harness:
+`test-companion-native.ps1` раньше безусловно создавал update-state перед offline
+fixture; теперь он принимает только уже созданную директорию с единственным
+regular empty desktop-launch.lock, отвергает reparse/прочие файлы. Все captured
+desktops к этому моменту должны завершиться по прежним проверкам. Runtime новый
+на каждый run; existing partial runtime не переиспользуется.
+
+Debian перед desktop test8,617,717,760 bytes, после6,351,556,608 (<6 GiB): новые
+сборки остановлены. После завершения всех Rust процессов очищены33 устаревших
+неиспользуемых ELF test executables в main target/debug/deps (2,278,439,376 bytes).
+Сохранены свежий executable каждого target, сегодняшние outputs, hardlinks,
+активные process inodes, runtime/controller, reports и Windows directories.
+Свободно8,627,400,704 bytes; exact cleanup manifest/completion в
+`.winbridge/desktop-image-gate-205-20261112/debian-stale-executables-cleanup*.json`.
+
+Это ещё не внешний authenticated desktop control: updater request/update/scope,
+original peer/process/image, saved receipt + actual old process exit и held
+old/new image exclusions вокруг replacement остаются впереди. Новый source ещё
+не исполнялся в native desktop Windows; не сливать prototype как готовый U3.

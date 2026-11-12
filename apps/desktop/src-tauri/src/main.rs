@@ -16,6 +16,10 @@ use winbridge_protocol::{
 
 struct WorkerEndpoint(Result<String, String>);
 struct DesktopState(Result<Arc<DesktopDraftStore>, String>);
+#[derive(Default)]
+struct DesktopExitFreeze(
+    std::sync::Mutex<Option<winbridge_core::desktop_state::DesktopDraftFreeze>>,
+);
 struct DiagnosticDirectory(Result<std::path::PathBuf, String>);
 
 #[tauri::command]
@@ -292,6 +296,20 @@ fn main() {
         }
         return;
     }
+    let runtime_directory = std::env::current_exe()
+        .expect("Executable path")
+        .parent()
+        .expect("Executable directory")
+        .to_path_buf();
+    // This must precede every state/config/diagnostics read and UI/plugin setup.
+    // Keep the original registration alive across the entire Tauri event loop.
+    let _desktop_presence = match launch::register_runtime_presence(&runtime_directory) {
+        Ok(presence) => presence,
+        Err(error) => {
+            eprintln!("WinBridge interface could not register its runtime: {error}. An update may be preparing replacement; this interface launch was stopped before opening state or UI.");
+            std::process::exit(3);
+        }
+    };
     let report_directory = std::env::current_exe()
         .map_err(|e| e.to_string())
         .and_then(|exe| {
@@ -317,12 +335,7 @@ fn main() {
         main.visible = false;
         main.focus = false;
     }
-    let directory = std::env::current_exe()
-        .expect("Executable path")
-        .parent()
-        .expect("Executable directory")
-        .canonicalize()
-        .expect("Runtime directory");
+    let directory = runtime_directory.canonicalize().expect("Runtime directory");
     let identity = format!(
         "{:x}",
         Sha256::digest(directory.to_string_lossy().as_bytes())
@@ -374,6 +387,7 @@ fn main() {
         .manage(WorkerEndpoint(endpoint))
         .manage(diagnostics)
         .manage(DesktopState(drafts))
+        .manage(DesktopExitFreeze::default())
         .manage(DiagnosticDirectory(report_directory))
         .manage(companion::Companion::new())
         .manage(validation)

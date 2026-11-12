@@ -195,6 +195,29 @@
           ]
         },
         {
+          "name": "desktop-state-exit",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-core",
+            "--lib",
+            "desktop_state::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-startup-exit",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "launch::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",

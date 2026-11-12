@@ -183,7 +183,7 @@ export function NativeWorkbench() {
         desktopEvent("close.saved", source, quit, phase);
       }
       phase = "native"; desktopEvent("close.invoke", source, quit, phase);
-      await closeDeadline(invoke("companion_close", { quit }), "native");
+      await closeDeadline(invoke("companion_close", { quit, saveState: !skipSaves, deadlineMs: Date.now() + 9000 }), "native");
       desktopEvent("close.done", source, quit, phase, 0, Math.round(performance.now() - started));
       setCloseError(null);
     } catch (error) {
