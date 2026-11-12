@@ -2,11 +2,11 @@
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
-.205 desktop control prototype: native peer/process-name gate cf877d8 закрыт,
-43 verified files; original updater admission84823af daily9c47995a тоже passed,
-21 files/6 origin tests. Current primary desktop session source Linux/MSVC worker
-checks прошёл; Tauri Windows gate впереди. [План](plans/worker-self-update/desktop-control-205-2026-11-12.md).
-Broker/ledger/UI save/physical exit/cutover/launcher всё ещё открыты;
+.205 desktop control prototype: session23a597e native full dffe8fe1 закрыт,
+51 files twice/actual Tauri server2. Source broker reservation/callback и fix
+source-vs-runtime baseline добавлены;10 Linux tests/Clippy/profile checks passed,
+new native broker tests pending. [План](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+Parent forwarding/ledger/UI save/physical exit/cutover/launcher всё ещё открыты;
 support prepareExitContract=null, public install выключен.
 Opening regression f137467 также завершён: d225d884/run20261111-043951-446115f4,
 SQL26/owner7,193 files twice/13+25 mutations,4 Jobs retired. Owner5/owner7 pre-SQL

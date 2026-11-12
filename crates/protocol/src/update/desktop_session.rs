@@ -17,7 +17,7 @@ impl DesktopSessionHello {
     }
 }
 
-fn canonical_id(value: &str) -> bool {
+pub(super) fn canonical_id(value: &str) -> bool {
     value.len() == 36
         && value.bytes().enumerate().all(|(i, byte)| {
             if [8, 13, 18, 23].contains(&i) {

@@ -8,16 +8,22 @@
 
 ## Возобновление .205, 2026-11-12
 
-Experimental `feat/updater-desktop-control-205`: cf877d8 full Windows peer gate
-b5df7c0b/run20261112-183613-15b46a93 succeeded0,43 files twice;2 pipe/1 process-name
-native tests passed. Original admission84823af daily9c47995a/run20261112-210809-
-4b494230 succeeded0,21 files twice/6 origin cases; source-bound report577d8244.
-Новый session source подключает SID-only readonly endpoint к primary Tauri setup,
-связывает original updater с actual running desktop process/image/runtime. Linux
-contract1/wire2/binding1, worker/updater/transport MSVC all-target Clippy и23 Python
-checks passed. Tauri Windows compilation ещё нужна (на Debian нет llvm-rc).
-Broker listener/dedup и durable save/exit ещё отсутствуют; prepareExitContract=null.
-Точные pins/ограничения: [control continuation](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+Experimental `feat/updater-desktop-control-205`: session23a597e full Windows
+dffe8fe1/run20261112-212611-d4e9c729 succeeded0,51 files twice; actual Tauri test
+server2/contract1/wire1 и baseline groups прошли. Original admission84823af daily
+9c47995a тоже passed21 files/6 origin cases. Эти проверки не доказывают positive
+installed admission/save/exit. Review нашёл source-only bug: source manifest hash
+ошибочно сравнивался с runtime manifest hash. Current исправление использует
+validated RuntimeBaseline +original loaded runtime pins; новый тест допускает
+разные source/runtime hashes и отклоняет8 mutations.
+Новый broker actor подключён только при attached runtime guard, держит original
+reservation/handles до explicit Retire, lost ACK Observe не создаёт попытку,
+configured normal worker/actual broker peer проверяются. Counter включает callbacks
+и live scopes до освобождения Worker/file handles. Parent forwarding/GUI exit и
+новый durable intent/receipt ещё не подключены; prepareExitContract=null.
+10 Linux origin/book tests, Linux+MSVC all-target worker Clippy, protocol/wire
+checks и24 Python checks passed;2 new native broker refusal/close cases compiled,
+их исполнение ещё нужно. [Точные pins/план](plans/worker-self-update/desktop-control-205-2026-11-12.md).
 
 Main обновлён через `git pull --ff-only` до a304b7b. Старый WIP5141622 сохранён
 в `feat/keeper-discovery-205`; дальнейшие fencing/closing уже вошли в main.

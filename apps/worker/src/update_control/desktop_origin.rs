@@ -85,6 +85,51 @@ fn require_phase(phase: UpdatePhase) -> Result<()> {
     Ok(())
 }
 
+/// The journal reader validates transitions/receipt structure. This binds its
+/// saved baseline to the original LIVE runtime guard, not to another hash domain
+/// (request.expected.baseline_manifest_sha256 identifies SOURCE, not runtime).
+fn require_baseline(
+    root: &UpdateRecord,
+    request: &WorkerUpdateControlRequest,
+    config_sha256: &str,
+    loaded: &winbridge_protocol::LoadedWorkerIdentity,
+    installed: &winbridge_update::installed_set::InstalledSetObservation,
+    baseline: &winbridge_update::runtime_baseline::RuntimeBaselineSnapshot,
+) -> Result<()> {
+    let intent = baseline
+        .intent
+        .as_ref()
+        .ok_or("Desktop origin runtime baseline intent missing")?;
+    let receipt = baseline
+        .receipt
+        .as_ref()
+        .ok_or("Desktop origin verified runtime baseline missing")?;
+    if root.update_id != request.update_id
+        || intent.update_id != root.update_id
+        || intent.launch_id != request.launch_id
+        || intent.owner_id != request.updater_owner_id
+        || intent.owner_epoch != request.updater_epoch
+        || intent.worker != request.binding
+        || intent.config_sha256 != config_sha256
+        || intent.request_sha256
+            != winbridge_update::sha256(
+                &serde_json::to_vec(&root.request).map_err(|e| e.to_string())?,
+            )
+        || receipt.update_id != root.update_id
+        || receipt.loaded_worker != *loaded
+        || receipt.installed != *installed
+        || loaded.process != request.binding.process
+        || loaded.descriptor.build != request.binding.build
+        || loaded.manifest_sha256 != installed.manifest_file.sha256
+    {
+        return Err(
+            "Desktop origin original runtime differs from its verified baseline/owner/request"
+                .into(),
+        );
+    }
+    Ok(())
+}
+
 #[cfg(windows)]
 mod native {
     use super::*;
@@ -251,14 +296,18 @@ mod native {
                 .require_update_location(&reg.config_path, &reg.directory, &reg.scope)?;
             self.runtime
                 .require_installation(&self.root.request.expected.installation_id, &reg.scope)?;
-            let loaded = self.runtime.identity();
-            if loaded.process != reg.binding.process
-                || loaded.descriptor.build != reg.binding.build
-                || loaded.manifest_sha256 != self.root.request.expected.baseline_manifest_sha256
-            {
-                return Err("Desktop origin loaded worker/baseline manifest differs".into());
-            }
             self.runtime.revalidate()?;
+            let baseline =
+                UpdateJournal::inspect_runtime_baseline(&reg.directory, &self.root.update_id)
+                    .map_err(|e| e.to_string())?;
+            require_baseline(
+                &self.root,
+                &self.request,
+                &reg.config_sha256,
+                self.runtime.identity(),
+                self.runtime.installed_set().observation(),
+                &baseline,
+            )?;
             let current = worker.control_authority(
                 reg,
                 &self.request,
@@ -305,6 +354,181 @@ pub use native::{DesktopExitOrigin, DesktopExitSession};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn desktop_runtime_uses_verified_baseline_while_source_manifest_hash_is_distinct() {
+        // Binding-only metadata fixture. Production first uses the validating
+        // journal reader and actual RuntimeGuard/files; this grants no authority.
+        use winbridge_update::{installed_set::*, runtime_baseline::*};
+        let id = "ab234567-89ab-4cde-8f01-23456789abcd";
+        let process = infrastructure::stamp(std::process::id()).unwrap();
+        let descriptor = crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Worker);
+        let image = winbridge_protocol::RuntimeImageEvidence {
+            path: "runtime/winbridge-worker.exe".into(),
+            bytes: 1,
+            sha256: "a".repeat(64),
+            file_identity: "worker-file".into(),
+            query_supported: true,
+        };
+        let installed = InstalledSetObservation {
+            schema_version: 1,
+            kind: "installed_set_observation".into(),
+            read_only: true,
+            runtime_directory: "runtime".into(),
+            runtime_identity: "runtime-file".into(),
+            manifest_file: winbridge_protocol::RuntimeImageEvidence {
+                path: "runtime/winbridge-installed-set.json".into(),
+                bytes: 1,
+                sha256: "b".repeat(64),
+                file_identity: "manifest-file".into(),
+                query_supported: false,
+            },
+            manifest: InstalledSetManifest {
+                schema_version: 1,
+                kind: "winbridge_installed_set".into(),
+                set_id: id.into(),
+                installation_id: id.into(),
+                scope_sha256: "c".repeat(64),
+                artifacts: vec![InstalledArtifact {
+                    name: "winbridge-worker.exe".into(),
+                    bytes: 1,
+                    sha256: image.sha256.clone(),
+                    descriptor: descriptor.clone(),
+                }],
+            },
+            images: vec![image.clone()],
+        };
+        let loaded = winbridge_protocol::LoadedWorkerIdentity {
+            schema_version: 1,
+            kind: "loaded_worker_identity".into(),
+            process: process.clone(),
+            runtime_identity: installed.runtime_identity.clone(),
+            set_id: id.into(),
+            manifest_sha256: installed.manifest_file.sha256.clone(),
+            descriptor: descriptor.clone(),
+            image,
+        };
+        let request = WorkerUpdateControlRequest {
+            control_version: 1,
+            binding: SupervisorWorkerBinding {
+                context: winbridge_protocol::RequestContext {
+                    instance_id: "baseline-binding-fixture".into(),
+                    journal_incarnation: id.into(),
+                },
+                generation: id.into(),
+                build: descriptor.build.clone(),
+                process: process.clone(),
+                config_sha256: "d".repeat(64),
+                endpoint: "fixture".into(),
+            },
+            update_id: id.into(),
+            launch_id: id.into(),
+            supervisor: process,
+            updater_owner_id: id.into(),
+            updater_epoch: 1,
+            command: WorkerUpdateControlCommand::Observe,
+        };
+        let root = UpdateRecord {
+            update_id: id.into(),
+            revision: 10,
+            phase: UpdatePhase::CandidateVerified,
+            request: UpdateRequest {
+                contract_version: 1,
+                idempotency_key: "source-and-runtime".into(),
+                source: UpdateSourcePin {
+                    archive_name: "fixture.zip".into(),
+                    archive_sha256: "e".repeat(64),
+                    manifest_sha256: "f".repeat(64),
+                    source_commit: "1".repeat(40),
+                },
+                expected: UpdateInstallationPin {
+                    installation_id: id.into(),
+                    scope_sha256: "c".repeat(64),
+                    worker_build_id: descriptor.build.build_id.clone(),
+                    worker_config_sha256: "d".repeat(64),
+                    baseline_manifest_sha256: "2".repeat(64),
+                },
+            },
+            accepted_at_ms: 1,
+            updated_at_ms: 2,
+            reason: None,
+        };
+        assert_ne!(
+            root.request.expected.baseline_manifest_sha256,
+            loaded.manifest_sha256
+        );
+        let intent = RuntimeBaselineIntent {
+            schema_version: 1,
+            update_id: id.into(),
+            owner_id: id.into(),
+            owner_epoch: 1,
+            launch_id: id.into(),
+            worker: request.binding.clone(),
+            config_sha256: "3".repeat(64),
+            request_sha256: winbridge_update::sha256(&serde_json::to_vec(&root.request).unwrap()),
+            parent_revision: 2,
+            admitted_at_ms: 1,
+        };
+        let receipt = RuntimeBaselineReceipt {
+            schema_version: 1,
+            update_id: id.into(),
+            intent_sha256: winbridge_update::sha256(&serde_json::to_vec(&intent).unwrap()),
+            parent_revision: 3,
+            observed_at_ms: 2,
+            installed: installed.clone(),
+            loaded_worker: loaded.clone(),
+        };
+        let baseline = RuntimeBaselineSnapshot {
+            intent: Some(intent),
+            receipt: Some(receipt),
+        };
+        let check = |baseline: &RuntimeBaselineSnapshot| {
+            require_baseline(
+                &root,
+                &request,
+                &"3".repeat(64),
+                &loaded,
+                &installed,
+                baseline,
+            )
+        };
+        assert!(check(&baseline).is_ok());
+        for fault in 0..8 {
+            let mut bad = baseline.clone();
+            match fault {
+                0 => bad.receipt = None,
+                1 => bad.intent.as_mut().unwrap().owner_epoch += 1,
+                2 => bad.intent.as_mut().unwrap().request_sha256 = "0".repeat(64),
+                3 => {
+                    bad.receipt.as_mut().unwrap().loaded_worker.manifest_sha256 =
+                        root.request.expected.baseline_manifest_sha256.clone()
+                }
+                4 => bad
+                    .receipt
+                    .as_mut()
+                    .unwrap()
+                    .installed
+                    .runtime_identity
+                    .push('0'),
+                5 => bad.receipt.as_mut().unwrap().installed.images[0]
+                    .file_identity
+                    .push('0'),
+                6 => bad
+                    .receipt
+                    .as_mut()
+                    .unwrap()
+                    .loaded_worker
+                    .process
+                    .birth
+                    .push('0'),
+                _ => {
+                    bad.intent.as_mut().unwrap().launch_id =
+                        "00000000-0000-0000-0000-000000000000".into()
+                }
+            }
+            assert!(check(&bad).is_err(), "fault {fault}");
+        }
+    }
 
     #[test]
     fn desktop_origin_accepts_only_canonical_id_and_exact_observe_contract() {

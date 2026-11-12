@@ -170,6 +170,8 @@ pub struct UpdateInstallationPin {
     pub scope_sha256: String,
     pub worker_build_id: String,
     pub worker_config_sha256: String,
+    /// Existing SOURCE snapshot manifest. The installed runtime manifest is a
+    /// separate pin, recorded by RuntimeBaseline; their hashes normally differ.
     pub baseline_manifest_sha256: String,
 }
 
@@ -893,7 +895,7 @@ pub enum WorkerUpdateControlCommand {
 }
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
-#[derive(Clone, Debug, Serialize, Deserialize)]
+#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct WorkerUpdateControlRequest {
     pub control_version: u16,
@@ -1129,6 +1131,8 @@ mod desktop_support;
 pub use desktop_support::*;
 mod desktop_session;
 pub use desktop_session::*;
+mod desktop_broker;
+pub use desktop_broker::*;
 
 mod state_backup;
 pub use state_backup::*;

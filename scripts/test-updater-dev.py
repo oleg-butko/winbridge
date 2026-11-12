@@ -51,7 +51,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-desktop-origin','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
@@ -284,6 +284,18 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             if row['name'] in selected:
                 self.assertNotIn('--no-run',row['arguments'])
                 self.assertNotIn('--ignored',row['arguments'])
+
+    def test_broker_storage_contract_and_wire_are_selected_without_daily_gui_build(self):
+        expected={'worker-desktop-broker':'update_control::desktop_broker::tests',
+                  'desktop-broker-contract':'update::desktop_broker::tests',
+                  'desktop-broker-wire':'desktop_broker::tests'}
+        for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
+            commands=check.plan(mode,platform)['commands']
+            for name,selection in expected.items():
+                row,=[row for row in commands if row['name']==name]
+                self.assertIn(selection,row['arguments'])
+                self.assertNotIn('--ignored',row['arguments'])
+                self.assertNotIn('--no-run',row['arguments'])
 
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),

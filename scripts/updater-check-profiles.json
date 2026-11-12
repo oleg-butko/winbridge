@@ -23,6 +23,30 @@
       "desktop": false,
       "tests": [
         {
+          "name": "desktop-broker-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-broker-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
@@ -59,6 +83,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::desktop_origin::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-broker",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_broker::tests",
             "--locked",
             "--offline"
           ]
@@ -207,6 +245,30 @@
           ]
         },
         {
+          "name": "desktop-broker-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-broker-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
@@ -328,6 +390,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::desktop_origin::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-broker",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_broker::tests",
             "--locked",
             "--offline"
           ]

@@ -2,8 +2,9 @@
 
 2026-11-12, .205. Разработка изолирована в `feat/updater-desktop-control-205`,
 `/home/user1/winbridge-desktop-control-205`, от validated query551b648.
-**PrepareExitContract остаётся null.** Broker/PrepareExit receiver/ledger/pipeline ниже ещё
-не реализованы; metadata query и новые OS observations не дают exit authority.
+**PrepareExitContract остаётся null.** Reservation broker реализован отдельно
+ниже; Parent forwarding/PrepareExit receiver/ledger/pipeline ещё не реализованы.
+Metadata query, broker observations и OS observations не дают exit authority.
 
 ## Authoritative base
 
@@ -63,8 +64,9 @@ API references: [GetNamedPipeServerProcessId](https://learn.microsoft.com/en-us/
 а **worker broker** подтверждать право этого original supervisor. Для первого
 same-SDK сценария основа — существующий `Worker::control_authority`: actual OS peer,
 Supervisor Active/current owner ID+epoch, generation/build/config/scope и request.
-Нужно также `require_control_current`/`require_control_config_current`, разрешённая phase и exact baseline manifest
-из request.expected.baselineManifestSha256. Generic clean EXE/same-user/PID/старый
+Нужно также `require_control_current`/`require_control_config_current`, разрешённая phase и exact installed-set manifest
+из validated RuntimeBaseline receipt +original runtime guard. Request expected
+baselineManifestSha256 относится к SOURCE manifest, не runtime. Generic clean EXE/same-user/PID/старый
 JSON не заменяют эту проверку.
 
 Worker broker не переиспользует startup authorization как бессрочный grant:
@@ -292,3 +294,80 @@ passed, generated TypeScript соответствует new DTO. Source code sta
 callback по configured endpoint; никакие readonly observations или объект
 DesktopExitSession сами не разрешают save/exit. Новый durable intent/receipt
 и physical original exit/cutover/launcher всё ещё нужны, public install off.
+
+
+## 23a597e session full gate завершён
+
+Original taskdffe8fe1/run20261112-212611-d4e9c729 succeeded0.51 data files verified
+дважды, frozen20-test profile accepted. ReportSHA
+5d0b8272f582dfeaba450ec0d5a986315df82ee78208e7370cffdfd7bb31bef1.
+New protocol1/wire1/actual Tauri test server2 passed;590 updater/35ignored,
+34 legacy control/7ignored,6 origin,20 journal,5 lease,4 image,11 state,3 startup,
+2 peer/1ignored helper,1 image-name,8 abort,3 opening,4 runtime startup,6 bootstrap,
+3 fixture,2 query CLI passed. Windows25,573,400,576→24,371,412,992 bytes.
+Query PID20292/birth134389935227557893, imageSHA
+9b928c05586dac059c642297091e6bbe641f87b65ce8929dd9b1b70322755a22,
+prepareExitContract=null,7 trap/image entries unchanged. No GUI/network/install.
+Audit `.winbridge/desktop-control-205-20261112/live-session-native-audit.json`.
+Actual Tauri server unit execution removes the local llvm-rc compile limitation
+for THAT frozen source. This does not prove original installed admission, broker,
+save/exit/physical cutover. Ordinary worker/controller left running.
+
+## Broker source и найденный regression в original admission
+
+Broker отдельный от legacy supervisor v1–6. Endpoint derives from configured
+normal worker, SID-only ACL inherited. It is started ONLY for an attached loaded
+runtime guard; binding the listener never opens/migrates SQLite. Original book
+reserves before desktop I/O, retains one active attempt, immutable request/root/
+deadline and original requester/process/runtime/config handles. Same ID with new
+payload refuses; lost ACK observation never inserts/reissues. Explicit Retire
+only releases a reservation (contract cannot dispatch GUI); retains tombstone,
+no old ID resurrection.64 observation bound, no eviction. Invalid caller never
+consumes slot. Callback checks actual desktop pipe peer +original held process,
+exact session/correlation and current root/config/epoch/deadline. Serialized DTO
+alone creates no authority. Shutdown aborts/joins actor, then waits callbacks AND
+live admitted scopes to drop Worker/file references before flight reaches0.
+This prevents a cancelled blocking observer from retaining locks after a claimed
+control shutdown. Live scopes are not stored in Worker/Registration (no Arc cycle).
+
+Configured callback first pins original worker, authenticates the configured
+normal pipe and Info build/generation/context, then the broker of that SAME
+process. An updater payload cannot nominate another worker endpoint. No malformed
+reply/timeout triggers replay. The reply remains only a reservation observation,
+not PrepareExit permission. Parent supervisor forwarding and GUI PrepareExit are
+not yet wired; no durable intent/receipt is silently added to schema26.
+
+Review caught an important source-only admission bug: it compared loaded runtime
+manifest SHA with UpdateRequest.expected.baselineManifestSha256, which is the
+SOURCE snapshot manifest. Valid installations would refuse. The corrected check
+uses the existing validating RuntimeBaseline reader, binds its exact owner/
+launch/request/config/loaded-worker/installed-set receipt to the original current
+RuntimeGuard, and independently revalidates physical pins. Source and runtime
+hashes stay separate. New binding regression accepts differing source/runtime
+hashes and refuses8 owner/request/manifest/runtime/file/birth/launch mutations.
+The test is metadata binding only; it creates no process/installation authority.
+The previously green six origin cases did not cover this positive binding and
+are NOT evidence that the old admission could run. Protocol field now documents
+its SOURCE domain explicitly. Genuine SDK25 no-SQL foundation is unchanged.
+
+
+Broker/source-baseline checks:10 Linux origin+book cases, protocol1/wire1,
+Linux worker all-target Clippy и MSVC worker/updater/transport all-target Clippy
+passed. Configured callback's camelCase fields explicitly tested and generated;
+24 Python selection/reader cases passed.2 Windows native broker cases compiled:
+actual configured-worker exchange/refused forged PID +Observe missing without
+creation, and original callback retained after observer abort while global control
+close waits flight. Test-only pause absent in production; no counters weakened.
+Their actual Windows execution ещё pending. TypeScript/UI/scaffold checked before
+freeze. Default daily now selects broker contract/wire/book without GUI/controller;
+next daily expects27 data files, worker control36/7ignored (new2 native cases),
+origin7 (baseline regression), book3/protocol1/wire1, updater590/35ignored.
+
+Durable exit intent must precede any GUI-save dispatch. Current original scope
+pins exact root revision; a later revision is revoked. When wiring the ledger,
+commit the matching intent before reservation (using original desktop observation),
+or add an explicit original-custody transition; never refresh root from history
+or silently accept a changed revision. Parent supervisor still needs to retain
+its own original desktop handle across dispatch and actual exit; worker's JSON
+reservation cannot recreate it. SDK/schema migration and old SDK25 NoSQL path
+remain explicit separate work, not “covered” by a daily/component pass.
