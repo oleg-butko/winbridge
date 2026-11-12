@@ -14,6 +14,8 @@ pub mod candidate;
 pub mod candidate_artifacts;
 pub mod candidate_support;
 pub mod compatible_drain;
+#[cfg(any(windows, test))]
+pub mod desktop_session;
 pub mod desktop_support;
 pub mod drain;
 pub mod health;

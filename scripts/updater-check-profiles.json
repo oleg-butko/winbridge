@@ -172,6 +172,41 @@
       "desktop": true,
       "tests": [
         {
+          "name": "desktop-session-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-session-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-live-session",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",

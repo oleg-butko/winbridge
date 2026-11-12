@@ -272,6 +272,19 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             for platform in ('windows','local'):
                 self.assertNotIn(name,[row['name'] for row in check.plan('updater-dev',platform)['commands']])
 
+    def test_desktop_session_server_wire_and_contract_run_first_in_full(self):
+        full=check.plan('full','windows')['commands']
+        selected=[row['name'] for row in full if row['name'].startswith('desktop-session-') or row['name']=='desktop-live-session']
+        self.assertEqual(selected,['desktop-session-contract','desktop-session-wire','desktop-live-session'])
+        for mode in ('local','windows'):
+            self.assertTrue(all(row['name'] not in selected for row in check.plan('updater-dev',mode)['commands']))
+        tests=json.loads(check.PROFILES.read_text())['modes']['full']['tests']
+        self.assertEqual([row['name'] for row in tests[:3]],selected)
+        for row in full:
+            if row['name'] in selected:
+                self.assertNotIn('--no-run',row['arguments'])
+                self.assertNotIn('--ignored',row['arguments'])
+
     def test_205_slot_cannot_be_used_by_a_legacy_schema_before_reading_inputs(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-two-generations-main-native.py'),
             '--mode','full','--profile','worker19-updater25','--network-slot','debian-205',

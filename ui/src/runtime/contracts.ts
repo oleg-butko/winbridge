@@ -126,6 +126,9 @@ launchLeaseContract: number | null,
  * None until authenticated external save/exit control is implemented.
  */
 prepareExitContract: number | null, };
+export type DesktopSessionHello = { contractVersion: number, challenge: string, };
+export type DesktopSessionBinding = { sessionId: string, process: SupervisorProcess, descriptor: ArtifactDescriptor, runtimeDirectory: string, runtimeIdentity: string, };
+export type DesktopSessionReply = { contractVersion: number, challenge: string, session: DesktopSessionBinding, };
 export type KeeperProbeResponse = { keeperProbeVersion: number, requestId: string | null, result: KeeperProbeResult, };
 export type KeeperProbeResult = { "kind": "observed", binding: KeeperBinding, observedAtMs: number, } | { "kind": "rejected", message: string, };
 export type KeeperControlRequest = { keeperControlVersion: number, updateId: string, launchId: string, requestId: string, expectedCoordinatorRevision: number, token: string, command: KeeperControlCommand, };

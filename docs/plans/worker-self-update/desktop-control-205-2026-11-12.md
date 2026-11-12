@@ -2,7 +2,7 @@
 
 2026-11-12, .205. Разработка изолирована в `feat/updater-desktop-control-205`,
 `/home/user1/winbridge-desktop-control-205`, от validated query551b648.
-**PrepareExitContract остаётся null.** Broker/receiver/ledger/pipeline ниже ещё
+**PrepareExitContract остаётся null.** Broker/PrepareExit receiver/ledger/pipeline ниже ещё
 не реализованы; metadata query и новые OS observations не дают exit authority.
 
 ## Authoritative base
@@ -198,3 +198,72 @@ Windows measurement в итоговом отчёте. Наблюдать SAME ta
 не запускать другой Windows Cargo до terminal. Expected daily21 verified files,
 new worker-desktop-origin6 tests (scope/deadline/revocation, не actual installed
 positive path). После оставить ordinary worker/controller. PrepareExit=null.
+
+
+## 84823af admission daily gate завершён
+
+Task9c47995a/run20261112-210809-4b494230 succeeded0;21 ready data files verified
+дважды с frozen profile source84823af. ReportSHA
+577d82440276ef032477bef294991b57350e690420d7ef23aaea8614da07dd28.
+589 updater/35 ignored,34 legacy control/7 ignored,6 desktop-origin,8 abort,
+3 opening,4 runtime startup,6 bootstrap,3 fixture,2 readonly query CLI passed.
+Windows26,048,466,944→25,666,473,984 bytes. No GUI/network/install; ordinary
+worker generation24c3972c остаётся connected, controller3896 работает. Audit
+`.winbridge/desktop-control-205-20261112/original-admission-native-audit.json`.
+6 admission cases проверяют request/deadline/phases/revocation; это НЕ positive
+actual installed origin/desktop/receipt/exit/cutover proof.
+
+## Actual primary session: текущая реализация
+
+Primary Tauri setup открывает dedicated SID-only pipe по original runtime file
+identity, удерживая PinnedDirectory. SessionUUID создаётся в процессе; descriptor
+compiled, PID/birth/host/session — current process. --artifact-info/--desktop-support
+возвращаются до Tauri setup, следовательно endpoint не создают. Shared runtime
+presence всё ещё регистрируется до config/state. Handshake только readonly;
+unknown/duplicate fields и exit command не проходят typed Hello DTO. Single
+bounded exchange32/64KiB/3s, serialized listener; failed/busy/missing pipe НЕ
+доказывает exit. Diagnostic ready/unavailable сохраняется, launch при ошибке
+этого optional control channel не закрывает UI.
+
+Updater observe принимает original PinnedInstalledSet, сам выбирает desktop
+role/runtime/endpoint. ДО frame OS server PID → actual process stamp → original
+PinnedProcess; проверяются process image NAME +separate held installed file
+identity/bytes/hash/single-link. После random UUID challenge ответ обязан совпасть
+с original process, exact compiled descriptor и runtime. Никакого stateless probe
+или повторной команды/launch при отказе. Original process/image/directory pins
+сохраняются в opaque ObservedDesktopSession. Image name отдельно не объявляется
+mapped-image proof. Scope current pins и known set остаются обязательными.
+
+DesktopExitOrigin::bind_desktop потребляет original updater admission и связывает
+его с этой actual session; DesktopExitSession повторно проверяет обе стороны
+под permanent-revocation guard и тем же deadline. Caller не выбирает PID/path
+через payload. Это ещё НЕ broker listener/reservation/dedup/save intent/receipt;
+PrepareExitContract=null, закрытия GUI/cutover нет. Genuine SDK25 foundation не
+менялась. Read pins будут требовать явного освобождения перед image exclusions.
+
+Новые full-only группы: desktop-session-contract, desktop-session-wire,
+desktop-live-session идут первыми, до длительных updater cases. Последняя
+исполняет реальный Tauri session server в test process (без GUI): original peer,
+повторные challenges/same session, duplicate-listener refusal, exit-field rejection,
+no draft/log/state writes и explicit server-task join. Actual GUI/installed origin
+full scenario остаётся отдельным будущим proof, не подменяется этими unit tests.
+23 Python profile/reader checks passed. Локальный desktop MSVC Clippy остановился
+на отсутствующем llvm-rc в Tauri build script, до Rust module checking; resources
+не обходились, build.rs/системные инструменты не менялись. Native Windows full
+должен проверить этот модуль настоящим Windows resource compiler.
+
+Debian before new checks7,673,270,272 bytes. Разрешённая очистка6 старых unused ELF
+test executables (<2026-11-04) освободила1,030,453,184 bytes. No active Rust build,
+controller/running process inodes excluded; manifest main checkout
+`.winbridge/desktop-control-205-20261112/debian-unused-test-cache-20261112T211213Z.json`.
+Windows validation dirs/runtime/config/reports не очищались.
+
+
+Проверки session source: Linux contract1/wire2/binding1 passed, MSVC all-target
+worker/updater/transport Clippy-Dwarnings passed после явного типа параметра
+closure в mutation test. Rust→TS contracts regenerated; typecheck/build UI и
+scaffold проверяются до source freeze. Desktop excluded workspace отдельно
+отформатирован `cargo fmt --manifest-path apps/desktop/src-tauri/Cargo.toml --all`.
+Native full должен дать51 verified data files, new protocol1/wire1/Tauri server2,
+updater590, original admission6; legacy groups/counts сохраняются. Positive actual
+GUI/installed origin admission и Save/Exit/U2–U4 этими проверками не закрываются.

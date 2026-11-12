@@ -12,7 +12,7 @@ pub use bootstrap::{
     WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
 #[cfg(windows)]
-pub use desktop_origin::DesktopExitOrigin;
+pub use desktop_origin::{DesktopExitOrigin, DesktopExitSession};
 #[cfg(feature = "update-validation")]
 pub mod validation;
 use std::{

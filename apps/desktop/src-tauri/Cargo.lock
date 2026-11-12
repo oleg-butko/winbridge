@@ -4425,6 +4425,7 @@ dependencies = [
  "tauri-plugin-single-instance",
  "tempfile",
  "tokio",
+ "uuid",
  "winbridge-build-identity",
  "winbridge-core",
  "winbridge-platform",

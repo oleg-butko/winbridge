@@ -109,6 +109,32 @@ mod native {
         validity: Validity,
     }
 
+    /// Original updater plus the exact running desktop. Binding alone grants
+    /// no save/exit: the broker still needs its original reservation and ledger.
+    #[must_use = "Keep original updater and desktop handles together"]
+    pub struct DesktopExitSession {
+        origin: DesktopExitOrigin,
+        desktop: winbridge_update::desktop_session::ObservedDesktopSession,
+    }
+    impl DesktopExitSession {
+        pub fn desktop(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
+            self.desktop.binding()
+        }
+        pub fn request_id(&self) -> &str {
+            self.origin.request_id()
+        }
+        pub fn deadline_at_ms(&self) -> u64 {
+            self.origin.deadline_at_ms()
+        }
+        pub fn require_current(&self) -> Result<()> {
+            self.origin.validity.check(|| {
+                self.origin.check_current()?;
+                self.desktop.require_current()?;
+                self.origin.check_current()
+            })
+        }
+    }
+
     impl Worker {
         /// Trusted local broker entry only. This method performs NO desktop
         /// operation and issues no serialized permission. The stream must remain
@@ -169,6 +195,19 @@ mod native {
     }
 
     impl DesktopExitOrigin {
+        /// Connect only to this worker's actual installed desktop. No payload
+        /// can nominate another directory, image, endpoint or process PID.
+        pub async fn bind_desktop(self) -> Result<DesktopExitSession> {
+            self.require_current()?;
+            let desktop =
+                winbridge_update::desktop_session::observe(self.runtime.installed_set()).await?;
+            let session = DesktopExitSession {
+                origin: self,
+                desktop,
+            };
+            session.require_current()?;
+            Ok(session)
+        }
         pub fn request_id(&self) -> &str {
             &self.request_id
         }
@@ -261,7 +300,7 @@ mod native {
     }
 }
 #[cfg(windows)]
-pub use native::DesktopExitOrigin;
+pub use native::{DesktopExitOrigin, DesktopExitSession};
 
 #[cfg(test)]
 mod tests {

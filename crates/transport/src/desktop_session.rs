@@ -1,0 +1,113 @@
+//! Same-user desktop session channel. A successful connection is not authority;
+//! bind its OS peer to an original process BEFORE transmitting the handshake.
+use crate::supervisor::{self, ClientStream};
+use sha2::{Digest, Sha256};
+use std::{io, path::Path};
+use winbridge_protocol::update::{DesktopSessionHello, DesktopSessionReply};
+
+/// Identity is from the caller's held runtime directory, never a path in a reply.
+/// No filesystem access or cleanup is performed here.
+pub fn endpoint(runtime: &Path, identity: &str) -> io::Result<String> {
+    if identity.is_empty()
+        || identity.len() > 128
+        || !identity
+            .bytes()
+            .all(|b| b.is_ascii_graphic() && !b"/\\".contains(&b))
+    {
+        return Err(io::Error::other("Invalid desktop runtime identity"));
+    }
+    let hash = format!("{:x}", Sha256::digest(identity.as_bytes()));
+    #[cfg(windows)]
+    {
+        let _ = runtime;
+        Ok(format!(
+            r"\\.\pipe\WinBridge-{}-desktop-{}",
+            crate::windows::user_sid()?,
+            &hash[..32]
+        ))
+    }
+    #[cfg(unix)]
+    {
+        Ok(runtime
+            .join("update-state")
+            .join(format!("d-{}.sock", &hash[..24]))
+            .to_string_lossy()
+            .into_owned())
+    }
+}
+
+/// Connect without trusting a payload PID. The caller must immediately capture
+/// local_peer() and retain its original process handle, then use handshake().
+/// Busy-pipe retries send no frame. No request/ACK is ever replayed.
+pub async fn connect(address: &str) -> io::Result<ClientStream> {
+    tokio::time::timeout(supervisor::TIMEOUT, async {
+        #[cfg(windows)]
+        loop {
+            match tokio::net::windows::named_pipe::ClientOptions::new().open(address) {
+                Ok(stream) => return Ok(stream),
+                Err(e) if e.raw_os_error() == Some(231) => {
+                    tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+                }
+                Err(e) => return Err(e),
+            }
+        }
+        #[cfg(unix)]
+        {
+            tokio::net::UnixStream::connect(address).await
+        }
+    })
+    .await
+    .map_err(|_| io::Error::other("Desktop session connection timeout; no handshake sent"))?
+}
+
+pub async fn handshake(
+    stream: &mut ClientStream,
+    hello: &DesktopSessionHello,
+) -> io::Result<DesktopSessionReply> {
+    if !hello.valid() {
+        return Err(io::Error::other(
+            "Invalid desktop session challenge; no frame sent",
+        ));
+    }
+    tokio::time::timeout(supervisor::TIMEOUT, supervisor::exchange(stream, hello))
+        .await
+        .map_err(|_| io::Error::other("Desktop session handshake unconfirmed; no replay"))?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn runtime_identity_selects_separate_bounded_endpoint_names() {
+        let root = Path::new("/fixture");
+        assert_eq!(
+            endpoint(root, "device:1").unwrap(),
+            endpoint(root, "device:1").unwrap()
+        );
+        assert_ne!(
+            endpoint(root, "device:1").unwrap(),
+            endpoint(root, "device:2").unwrap()
+        );
+        for invalid in ["", "../runtime", "dir\\runtime", "two words", "line\n"] {
+            assert!(endpoint(root, invalid).is_err());
+        }
+        assert!(endpoint(root, &"a".repeat(129)).is_err());
+    }
+
+    #[cfg(unix)]
+    #[tokio::test]
+    async fn invalid_hello_sends_nothing_to_the_connected_session() {
+        use tokio::io::AsyncReadExt;
+        let (mut caller, mut accepted) = tokio::net::UnixStream::pair().unwrap();
+        let bad = DesktopSessionHello {
+            contract_version: 1,
+            challenge: "bad".into(),
+        };
+        assert!(handshake(&mut caller, &bad).await.is_err());
+        assert!(
+            tokio::time::timeout(std::time::Duration::from_millis(50), accepted.read_u32_le())
+                .await
+                .is_err()
+        );
+    }
+}

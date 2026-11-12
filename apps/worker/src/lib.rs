@@ -34,9 +34,9 @@ mod update;
 mod update_control;
 #[cfg(feature = "update-validation")]
 pub use update_control::validation as update_validation;
-#[cfg(windows)]
-pub use update_control::DesktopExitOrigin;
 pub use update_control::WorkerSupervisorLaunch;
+#[cfg(windows)]
+pub use update_control::{DesktopExitOrigin, DesktopExitSession};
 #[cfg(windows)]
 pub use update_control::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,

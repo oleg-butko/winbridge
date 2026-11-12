@@ -1127,6 +1127,8 @@ mod desktop_status;
 pub use desktop_status::*;
 mod desktop_support;
 pub use desktop_support::*;
+mod desktop_session;
+pub use desktop_session::*;
 
 mod state_backup;
 pub use state_backup::*;

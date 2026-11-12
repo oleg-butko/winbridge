@@ -1,6 +1,8 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod companion;
+#[cfg(windows)]
+mod desktop_session;
 mod diagnostics;
 mod launch;
 mod support;
@@ -434,6 +436,8 @@ fn main() {
                 background_drafts.clone(),
                 background_started_at_ms,
             ).map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            desktop_session::setup(app.handle(), &directory);
             if let Some((report, scenario)) = validation_report {
                 validation::start(
                     app.handle().clone(),
