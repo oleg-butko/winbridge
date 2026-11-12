@@ -267,3 +267,28 @@ scaffold проверяются до source freeze. Desktop excluded workspace �
 Native full должен дать51 verified data files, new protocol1/wire1/Tauri server2,
 updater590, original admission6; legacy groups/counts сохраняются. Positive actual
 GUI/installed origin admission и Save/Exit/U2–U4 этими проверками не закрываются.
+
+
+## Primary session native full принят
+
+Source23a597eb592c19ed4d1fd10de9a3c38d01bf22d9, clean built-UI archive
+`WinBridge/sources/desktop-live-session-205-2026-11-12/winbridge-20261112T212553Z-23a597e-7f24234d.zip`,
+SHA052385afd2009e16e5c13f9c848e4447268a5269fbd5704d1e2a6f0d11530057,
+manifestdc3782de8cdef0ebf47cca9d6c45a13201258a8b5d89d01c4379c5d568dbe897.
+Taskdffe8fe1-d0af-422a-bb84-60d500e2c6f4/run20261112-212611-d4e9c729,
+original observer91352, accepted context
+`.winbridge/updater-dev/20261112-212611-d4e9c729/accepted-run-info.json` здесь.
+Сейчас это pending gate, не результат. Наблюдать SAME task, не submit повторно,
+не выполнять другой Windows Cargo до terminal/retirement. Expected51 verified
+files; new session protocol1/wire1/server2; updater590/35 ignored, origin6,
+old peers2/1 helper ignored и остальные baseline selections. Daily9c47995a уже
+закрыт succeeded0. User предупреждён: ordinary worker/controller only; никаких
+GUI windows/network/install, desktop запускать не требуется. После оставить
+ordinary worker/controller. Debian before submit7,488,409,600 bytes; Windows
+last25,666,473,984, runner делает fresh6GiB check. Typecheck/build UI/scaffold433
+passed, generated TypeScript соответствует new DTO. Source code stays branch-only.
+
+После native gate перейти к actual worker broker reservation/dedup и desktop
+callback по configured endpoint; никакие readonly observations или объект
+DesktopExitSession сами не разрешают save/exit. Новый durable intent/receipt
+и physical original exit/cutover/launcher всё ещё нужны, public install off.
