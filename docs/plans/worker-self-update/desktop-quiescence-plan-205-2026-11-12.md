@@ -153,3 +153,23 @@ Marker-gated readonly capability query не запускает UI/config/journal
 desktop без контракта требует отдельную compatibility policy; не завершать его
 по имени и не посылать неизвестные флаги. Включение в updater pipeline и rollback/
 ошибки остаются открытыми. Обычный Windows worker/controller остаются работать.
+
+## Следующий native риск: загрузчик EXE до регистрации lease
+
+Presence/exclusive lease защищает cooperating registration и state access, но
+сам `CreateProcess` происходит раньше входа в main. Поэтому его нельзя объявлять
+доказательством отсутствия новых mappings desktop EXE в окне replacement.
+Особенно нельзя удерживать новый отклонённый desktop живым в MessageBox, пока
+updater считает launch gate свободным от процессов. Требуется отдельный native
+image exclusion guard для старого/подготовленного нового desktop image, либо
+другое решение с настоящим доказательством Windows loader exclusion.
+
+Перед UI integration проверить на owned disposable PE: handle с проверкой exact
+file identity/hash и Windows sharing, попытка загрузки до/после rename и release,
+оригинальный process/Job и ошибки no-start/unknown. Возможность запретить READ/
+execute при разрешённом rename через FILE_SHARE_DELETE — пока гипотеза, её надо
+проверить на Windows и по API. В Linux не моделировать такой запрет как настоящий.
+После этого исходный сценарий UI save/exit + gate + replacement остаётся целью;
+не считать cooperative lease его более узкой заменой. Production support/launch
+и legacy compatibility ещё не реализованы. Следующий шаг — этот физический probe,
+затем тот же user-visible сценарий с настоящим frontend save/quit.
