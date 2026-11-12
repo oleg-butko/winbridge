@@ -53,7 +53,9 @@ session endpoint и exact original updater/desktop binding; Linux/MSVC worker
 checks/TS/UI/23 Python passed, full dffe8fe1/run20261112-212611-d4e9c729
 succeeded0,51 files twice/actual Tauri server2. New290f9bc reservation broker +
 source-vs-runtime baseline fix:10 Linux tests/Clippy/24 Python/TS/UI passed;
-daily b6bcdf47/run20261112-220123-545130ae pending (new2 native refusal/close cases).
+daily b6bcdf47 failed fixture cleanup; fix17c4e79 full Windows56e04042 passed,
+57 files twice,control36/origin7/book3. New schema27/model/SQL WIP изолирован
+в feat/updater-desktop-exit-205; его native/migration gate ещё не выполнен.
 Actual supervisor route/ledger/save/exit ещё нет. PrepareExitContract=null:
 worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
 integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.

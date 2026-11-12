@@ -196,17 +196,30 @@ forwarding/PrepareExit handler/durable ledger ещё отсутствуют; met
 выхода.10 Linux origin+book, Linux/MSVC all-target Clippy/protocol/wire/24 Python/
 TS/UI/scaffold433 passed.2 new Windows refusal/close cases пока compiled.
 
-**Текущий updater-dev Windows** taskb6bcdf47-da06-48c2-adbf-9cbd2ed299d6,
-run20261112-220123-545130ae, observer24025, source290f9bc,
-`WinBridge/sources/desktop-broker-205-2026-11-12/winbridge-20261112T220053Z-290f9bc-c26c4c87.zip`,
-SHAf27c58487550e7237e2306cd74afb7fb77a09b88a389c3e864691e7edc6ac798,
-manifestb92d9e11b55a1229eef6d7f7bb451834d4e14488cf243ad8d7b3ceac9d97d82e.
-Original `.winbridge/updater-dev/20261112-220123-545130ae/accepted-run-info.json`
-в control checkout. Наблюдать SAME task, другой Windows Cargo не запускать до
-terminal. Expected27 files, protocol1/wire1/book3/origin7/control36+7ignored/
-updater590+35ignored и old daily groups. Before Debian7,457,705,984 bytes; fresh
-Windows6GiB measurement в отчёте. No desktop/windows/network required; ordinary
-worker/controller оставить, old204 не трогать. Никакие Windows dirs не очищались.
+Daily b6bcdf47/run20261112-220123-545130ae failed1: обе новые native cases
+дошли до cleanup fixtures без supervisor и вызвали None.unwrap. Failed11 files
+проверены дважды; assertions не удалены, общий launched-fixture cleanup сохранён.
+Fix17c4e79 прошёл новый **full Windows** task56e04042-3545-4cfb-91e5-51ece580a48d,
+run20261112-222600-2aeefe86 succeeded0. Independent57 files twice/exact frozen
+profile/provenance/query effects passed; reportSHA
+790c78150c3fa006d561366a450685e5a575690cd658c182b6de43fc9e3b2f31.
+Updater590/35ignored,control36/7ignored,origin7,broker-book3,оба contract/wire по1,
+actual Tauri session2 и прежние groups passed. Clean source17c4e797bf302945f2566df1b38920e0933c63e1,
+archive WinBridge/sources/desktop-broker-cleanup-205-2026-11-12/
+winbridge-20261112T222510Z-17c4e79-2be09327.zip,
+SHA38a62319084e80b5f4f3a715bf8d300d637c7496e699a1b3353d0032f2162697,
+manifest50fe5e156187e5d58440554e813a15aca9cd31484493c55f7c0589931e18c349.
+Original context/audit в control checkout: .winbridge/updater-dev/
+20261112-222600-2aeefe86/accepted-run-info.json и
+.winbridge/desktop-control-205-20261112/broker-fixed-native-audit.json.
+Windows23,522,115,584→23,248,748,544 bytes; Debian before7,431,528,448.
+No GUI/network/install; queryPID18272/birth134389969706021270,imageSHA
+73b8c4985770b2c29e87e91d7c10525476d93125f8592640c6f8b3ad74f6c38b,
+prepareExitContract=null,7 traps unchanged. Ordinary worker48/gen24c… active0,
+connected to.205/errors=null; worker/controller оставить работать. Test окон нет.
+Новая feat/updater-desktop-exit-205/checkout winbridge-desktop-exit-205 содержит
+UNVALIDATED schema27/model/SQL WIP; этот native gate её не подтверждает. Main
+runtime/schema не менялись; prototype code не слит.
 Следующее: actual supervisor route +durable intent/receipt с отдельной schema/
 migration, затем UI save/exit/physical gate/launcher. SDK25 no-SQL foundation не
 менять на SQL fallback. Полный план в control branch
