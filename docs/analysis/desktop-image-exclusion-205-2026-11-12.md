@@ -63,3 +63,29 @@ read exclusion с тем же hash. Test fixc3b0336 ждёт только code32
 Обычные artifact read pins конфликтуют с image exclusion: нельзя пропустить
 проверку, нужно использовать held-handle evidence в критическом окне. Старый
 unsupported desktop требует compatibility policy. Public install остаётся off.
+
+
+## Исправленный full и native UI c3b0336 закрыты
+
+Full3a5e31b7/run20261112-171816-3dbd7f14 succeeded0,35 files twice,
+4 image/5 lease/11 state/3 desktop startup и586 updater/20 journal/34 control,
+прочие selected groups passed. ReportSHA
+f562ff1b0fe820e7094ce4e958636cdf722fe05a2f9ee08c380289953c5dd443.
+Windows free30,617,653,248→27,334,123,520. Observer55729 closed0. Same c3b archive
+`winbridge-20261112T171755Z-c3b0336-71090739.zip`, SHA
+fb6b07c4cc125f5010c000809b45e074fc646cda4ccccf089cf16a8722156fce,
+manifest5db20b2fabbe69e88cec78a1d7dfc3578141f6046b59206d899a058475a95575.
+
+Native UI2fab1a7b/run20261112-123756-e4c21968 (host local run ID) succeeded0,
+24 files twice; SHA352c6f9ddb79b541500ac1172024e64444cd97cc8159d793bf1a175d20782659.
+Initial/restart/background/duplicate/offline corruption/recovery, native windows
+и existing frontend save/quit прошли.5 original captured processes retired,
+cleanupErrors=[], worker survives; source48/gen24c… healthy/idle0 после gate.
+Observer67018 closed0, тестовые окна закрыты. Original failed89/retained baseline
+не переисполнялись и не удалены. Новые guards работают в standalone prototype,
+но ещё не включены в authenticated updater request → saved receipt → actual
+original old-process exit → replacement под guards → next desktop launch.
+
+Readonly query prototype551b648 проверен отдельно на Linux и Windows parser,
+его actual full Windows e04471ca/run20261112-175258-b5912126 пока выполняется.
+Он не создаёт exit authority; prepareExitContract=null. Public install остаётся off.

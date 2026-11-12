@@ -84,7 +84,8 @@ in-process freeze после frontend save, удерживаемый до actual
 Deadline native handler проверяется после blocking save/flush, explicit close
 without saving остаётся отдельным user recovery.11 core tests/4 desktop tests,
 Linux desktop/core и MSVC core Clippy, UI/typecheck/scaffold431 прошли.
-MSVC desktop cross-check ограничен отсутствием llvm-rc; native gate нужен.
+MSVC desktop cross-check ограничен отсутствием llvm-rc; actual Windows build/UI
+подтверждены затем на c3b0336 ниже.
 Frozen89 full02889d73/run20261112-170211-74739bff **failed1** на image guard
 acquisition code32 после baseline PID6132/Job retirement.13 files twice, SHA
 63ac921b183a977361af0c21317e2a13f47769e18546fe9d98be129edd5cddfe;
@@ -97,23 +98,40 @@ read handle/section teardown не установлена. Original context/retai
 Test fixc3b0336 до10s наблюдает same image identity/hash на code32 и сохраняет
 trace каждого результата; production acquire не меняется и занятому файлу
 отказывает. Новый четвёртый Windows test удерживает read handle до sharing failure.
-**Текущий Windows full:** task3a5e31b7-fa5d-4c0c-94b5-3d5f9676f063,
-run20261112-171816-3dbd7f14, frozen sourcec3b0336,
-`WinBridge/sources/desktop-exit-sharing-wait-205-2026-11-12/winbridge-20261112T171755Z-c3b0336-71090739.zip`,
-SHAfb6b07c4cc125f5010c000809b45e074fc646cda4ccccf089cf16a8722156fce.
-Original context в prototype
-`.winbridge/updater-dev/20261112-171816-3dbd7f14/accepted-run-info.json`, observer55729.
-Наблюдать SAME task; до terminal не запускать другой Windows Cargo. Затем exact
-frozen coverage audit (4 image/5 lease/11 state/3 desktop startup) и отдельный
-native UI gate на новом archivec3b. Старый UI intent89 помечен unsubmitted/невалидным
-после full failure; не запускать его. Обычный worker/source48/gen24c… и
-controller3896 остаются работать. Old204 partial runtime не меняется.
+Full3a5e31b7/run20261112-171816-3dbd7f14, sourcec3b0336, **закрыт succeeded0**.
+35 files twice/exact frozen profile;4 image/5 lease/11 state/3 desktop startup,
+586 updater/20 journal/34 control и остальные selected groups passed.
+ReportSHAf562ff1b0fe820e7094ce4e958636cdf722fe05a2f9ee08c380289953c5dd443;
+Windows available30,617,653,248→27,334,123,520 bytes. Observer55729 closed0.
+Native UI SAME c3b archivefb6b07c4… task2fab1a7b-751f-4384-a855-e44c6951bf2c,
+run20261112-123756-e4c21968, **succeeded0**, observer67018 closed0.24 files twice,
+reader verify; reportSHA352c6f9ddb79b541500ac1172024e64444cd97cc8159d793bf1a175d20782659.
+Initial/restart, timeout/late-save recovery, titlebar hide, normal save/quit,
+duplicate/background actual native windows и offline corruption/recovery прошли.
+Все5 captured processes retired; cleanupErrors=[], independent worker survives.
+Ordinary source48/gen24c… healthy connected/idle0 после завершения; controller3896
+остаётся. Test windows закрыты; old204 и old failed89 contexts сохранены.
+Это подтверждает hook ранней регистрации и обычный frontend save/quit с freeze,
+ещё не external updater control или replacement. Коды остаются в prototype.
 
-Readonly DesktopLifecycleSupport query WIP a59684a сохранён отдельно в
+Readonly DesktopLifecycleSupport query теперь source551b648 в отдельной
 feat/updater-desktop-support-205, `/home/user1/winbridge-desktop-support-205`.
-3 Debian updater lib tests passed, actual Desktop CLI/Windows пока не проверены;
-prepare_exit_contract=None. Не смешан с текущим native sourcec3b. Это будущая
-проверка возможностей до нового флага на старом desktop, не external authority.
+3 lib +2 CLI Linux tests, actual copied/debug-stripped desktop stateless query
+с invalid config/state traps и exact image/original probe process прошли.
+Linux/MSVC updater lib Clippy, generated Rust→TS/typecheck/UI и20 Python tests
+passed. Windows parser/snapshot6a7d5df4 прошёл на7 inert files и отверг созданный
+update-state/lease. Это ещё не actual Windows query. prepareExitContract=null;
+старому desktop без marker новый flag не посылается. ArtifactQuery1 не менялся.
+**Текущий full Windows:** e04471ca-3d73-4184-ab55-b1e6f0c9f529,
+run20261112-175258-b5912126, frozen clean551b648,
+`WinBridge/sources/desktop-support-query-205-2026-11-12/winbridge-20261112T175105Z-551b648-492fc1d3.zip`,
+SHA5508f3d49a5ed96e47098e16a9c60052a73065178012a0ed2a6d1f719c1ad8b6.
+Original accepted context в support checkout
+`.winbridge/updater-dev/20261112-175258-b5912126/accepted-run-info.json`, observer69408.
+Наблюдать SAME task, не запускать другой Windows Cargo параллельно. Проверить
+39 expected report files/frozen profile и actual query/image/descriptor/probe,
+config traps/unchanged tree. New full source не заменяет уже закрытые c3b proofs.
+Windows latest actual free26,907,402,240; Debian before submit7,258,583,040 bytes.
 
 Это ещё не authenticated updater→desktop request, saved receipt/actual original
 process-exit proof и old/new image exclusions в replacement. Public install off;

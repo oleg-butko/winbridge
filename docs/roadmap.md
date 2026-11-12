@@ -35,10 +35,13 @@ Current prototype89e5965 включает раннюю регистрацию de
 Frozen89 full02889d73 failed на transient sharing conflict после original
 baseline exit; readonly inspection подтвердил retirement и позже доступный guard.
 Test-only bounded same-image waitc3b0336 не перезапускает процесс/не меняет production
-acquire. Новый full3a5e31b7/run20261112-171816-3dbd7f14 выполняется; затем native UI
-на том же новом source. Отдельный readonly query WIPa59684a имеет3 Debian tests,
-prepare_exit_contract=None. Authenticated control/receipt/exact exit/replacement
-integration ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
+acquire. Full3a5e31b7/run20261112-171816-3dbd7f14 succeeded0:35 files twice,
+4 image/5 lease/11 state/3 desktop startup. Actual native UI2fab1a7b/
+run20261112-123756-e4c21968 на том жеc3b passed,24 files twice/5 captures retired.
+Следующий readonly query551b648 прошёл3 lib/2 CLI +actual Linux stateless desktop,
+Clippy/UI/20 Python checks; Windows parser/snapshot тоже passed. Его отдельный
+full e04471ca/run20261112-175258-b5912126 выполняется. PrepareExitContract=null:
+authenticated control/receipt/exact exit/replacement integration ещё не готовы. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.
