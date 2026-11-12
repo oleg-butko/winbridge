@@ -17,7 +17,7 @@ function Assert-PlainPath([string]$Path){
  }
 }
 Assert-PlainPath $rootPath;Assert-PlainPath $SourceImage
-if(-not ([IO.Path]::GetFullPath($SourceImage)).Equals('K:\_proj-26\winbridge\cache\validation-v1\targets\tests\debug\winbridge-fixture.exe',[StringComparison]::OrdinalIgnoreCase)){throw 'Pinned disposable fixture source required'}
+if(-not ([IO.Path]::GetFullPath($SourceImage)).Equals('K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-dev-20261112-121902-b8dfb1ce\artifact-query\fixture.exe',[StringComparison]::OrdinalIgnoreCase)){throw 'Frozen verified fixture query-copy required'}
 if([IO.DriveInfo]::new('K:\').DriveType -ne [IO.DriveType]::Fixed){throw 'Local fixed disk required'}
 $native=Join-Path $PSScriptRoot 'lib/desktop-image-sharing-probe.cs'
 Assert-PlainPath $native
@@ -51,11 +51,12 @@ function Invoke-LoadAttempt([string]$Phase,[string]$Image){
 }
 try{
  $source=[IO.File]::Open($SourceImage,[IO.FileMode]::Open,[IO.FileAccess]::Read,[IO.FileShare]::Read)
- # Cargo may hard-link reproducible output into debug/deps. This is only a
- # read-only copy source held against writes/deletion and checked by exact SHA.
+ # Use the verified retained query copy: Cargo debug output is mutable. This
+ # read-only copy source is held against writes/deletion and checked by exact SHA.
  # The owned copy/held image below still require a single-link file identity.
  $hash=[Security.Cryptography.SHA256]::Create()
  try{$actual=[Convert]::ToHexString($hash.ComputeHash($source)).ToLowerInvariant()}finally{$hash.Dispose()}
+ $report['actualSourceSha256']=$actual
  if($actual -cne $SourceSha256){throw 'Source image changed'}
  $image=Join-Path $rootPath 'probe.exe';$renamed=Join-Path $rootPath 'renamed.exe'
  $target=[IO.File]::Open($image,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
