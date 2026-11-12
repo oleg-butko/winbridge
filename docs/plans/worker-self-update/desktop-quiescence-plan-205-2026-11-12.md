@@ -375,3 +375,37 @@ Readonly support query WIP сохранён отдельно в feat/updater-des
 a59684a,3 Debian lib tests passed; actual Desktop CLI/Windows не проверены.
 Он НЕ включён в следующий исправленный desktop gate. Это не control authority;
 prepare_exit_contract=None. Вернуться после закрытия исходного physical/UI шага.
+
+
+## c3b0336 full и actual native UI завершены
+
+Full3a5e31b7-fa5d-4c0c-94b5-3d5f9676f063/run20261112-171816-3dbd7f14
+succeeded0; observer55729 closed0.35 files twice, exact frozen selectors и4
+image/5 lease/11 state/3 desktop startup names проверены;586 updater/20 journal/
+34 control/8 abort/3 opening/4 startup/6 bootstrap/3 fixture passed,35+7 ignored.
+ReportSHAf562ff1b0fe820e7094ce4e958636cdf722fe05a2f9ee08c380289953c5dd443.
+Windows available30,617,653,248→27,334,123,520 bytes. Warm desktop повторно
+собрал1 bin; source/image identities passed, warm workspace rebuilt0. Результат
+фиксирует этот performance факт, не обещает zero-rebuild desktop.
+
+Native UI2fab1a7b-751f-4384-a855-e44c6951bf2c,
+run20261112-123756-e4c21968 (host run ID local time), SAME archivec3b/fb6b07c4…,
+succeeded0. Observer67018 closed0.24 files twice, reader verify и source/archive
+pins совпали; reportSHA352c6f9ddb79b541500ac1172024e64444cd97cc8159d793bf1a175d20782659.
+Initial/restart, save timeout/late-save recovery, titlebar hide, normal UI save/quit,
+duplicate/background/native hidden-window samples и offline status invalid-file
+clearing/recovery прошли.3 нормальных test desktop завершились0; background и
+isolated worker stopped по исходным captured Process handles, exit-1. Всего5
+captures retired, cleanupErrors=[], workerSurvivesQuit=true. Ordinary worker48/
+gen24c3972c… healthy connected idle0; controller3896 остаётся. Test windows закрыты.
+Audit `.winbridge/desktop-exit-sharing-wait-205-20261112/native-ui-audit.json`.
+
+Это подтверждает раннюю регистрацию + обычный frontend save/quit route с freeze.
+Не подтверждает внешний updater request/авторизацию, receipt и process-exit guard
+оригинального coordinator, replacement под old/new image exclusions и post-update
+background launcher. Эти части — следующий реальный U3 сценарий, public install off.
+Readonly query разработка остаётся отдельной feat/updater-desktop-support-205;
+source551b648, full e04471ca/run20261112-175258-b5912126 выполняется из её checkout,
+observer69408. Он не подменяет закрытые c3b Windows/UI proofs. Next native source
+query должен доказать marker/descriptor/process binding и отсутствие state writes;
+prepareExitContract пока null. Не сливать prototype в main как готовую установку.
