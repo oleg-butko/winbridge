@@ -79,3 +79,28 @@ gate query images instead. Product baseline/candidate remain exact f41e58d;
 independent harness/library delivery is separated from unchanged source inputs,
 with executed PS bytes SHA256 recorded in original task metadata and report.
 No root/lease/ownership/profile guard is relaxed. New actual GUI proof pending.
+
+2026-11-13/.205: actual GUI f41e58d attempt9768ae93/run20261113-180409-8743ffaa
+reached real queues/admission closure/visible backend Saved, then refused exact
+form validation: deliveryDrafts was empty. GUI exited1; original abort/Released
+worker lease/supervisor Stopped and whole owned root Job cleanup confirmed.
+25 failed-report files verified twice, reportSHA058329e55554b720ed1edb879e4e394af5ca69b96f4f03919c15ef3b1dcb4367.
+No updater Exit/install/network claim; ordinary worker/controller unchanged.
+Read-only byte/Base64 diagnostics confirmed Unicode intact; native state log
+showed command/workflow/preferences writes but no delivery handler invocation.
+Browser reproduction with full UI and a held save ACK selected a hidden foreign
+Mantine option. Scrolling +visible aria-controls-owned list fixed it and produced
+the real delivery write. Native test helper now uses the same checked expression
+and verifies actual controlled input value before admitting updater Save.
+Corrected source in fix/updater-desktop-select-probe-205 still needs full/native
+and a fresh GUI scenario. No persistence/root/lease/ownership guard is weakened.
+
+The shared native expression in validation/desktop_select.js passed the browser
+regression scripts/test-desktop-select-probe.mjs: mounted hidden foreign option
+refused, visible aria-controls-owned Mantine list produces exactly one scoped
+Unicode-root delivery save. Full UI reproduction with a held first command ACK
+also changed empty deliveryDrafts to one exact secondary entry after ACK release.
+The explicit Windows scenario scrolls its preparation pane into view and checks
+its actual viewport bounds for WaitingFrontend and Saved; no OS focus/show call.
+Typecheck/UI build,20 data mutation cases and24 profile tests passed. New full
+component/archive and actual Windows GUI run remain required.

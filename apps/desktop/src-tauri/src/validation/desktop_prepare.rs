@@ -17,9 +17,25 @@ pub(super) fn publish(path: &Path, value: &serde_json::Value) -> Result<(), Stri
         .map_err(|e| e.to_string())
 }
 async fn dropdown(app: &tauri::AppHandle, id: &str, value: &str) -> Result<(), String> {
+    let selector =
+        serde_json::to_string(&format!("[data-testid=\"{id}\"]")).map_err(|e| e.to_string())?;
+    ui_value(app, "desktop-delivery-scroll", &format!("const field=document.querySelector({selector});if(!field || field.disabled)return false;field.scrollIntoView({{block:'center'}});return true;")).await?;
+    pause().await;
     click(app, "main", id).await?;
     let value = serde_json::to_string(value).map_err(|e| e.to_string())?;
-    ui_value(app, "desktop-delivery-option", &format!("const option=[...document.querySelectorAll('[role=option]')].find(e=>e.textContent==={value});if(!option)return false;option.click();return true;")).await?;
+    let selection = format!(
+        "const field=document.querySelector({selector});const expected={value};{}",
+        include_str!("desktop_select.js")
+    );
+    ui_value(app, "desktop-delivery-option", &selection).await?;
+    // An attempted click is not proof that the controlled field accepted it.
+    // Fail before starting updater Save when the real producer did not change.
+    ui_value(
+        app,
+        "desktop-delivery-selected",
+        &format!("return document.querySelector({selector})?.value === {value};"),
+    )
+    .await?;
     Ok(())
 }
 pub(super) async fn run(
@@ -141,7 +157,7 @@ pub(super) async fn run(
             .is_some_and(|v| v.phase == DesktopGuiPhase::WaitingFrontend))
     })
     .await?;
-    ui_value(app,"desktop-admission-closed","return !!document.querySelector('#desktop-update-preparation') && document.querySelector('[data-testid=command-arguments]').disabled && document.querySelector('[data-testid=prepare-workflow-json]').disabled;").await?;
+    ui_value(app,"desktop-admission-closed","const pane=document.querySelector('#desktop-update-preparation');if(!pane)return false;pane.scrollIntoView({block:'center'});const box=pane.getBoundingClientRect();return box.height>0 && box.top<innerHeight && box.bottom>0 && document.querySelector('[data-testid=command-arguments]').disabled && document.querySelector('[data-testid=prepare-workflow-json]').disabled;").await?;
     let before = store.load()?;
     if before
         .drafts
@@ -164,7 +180,7 @@ pub(super) async fn run(
             .is_some_and(|v| v.phase == DesktopGuiPhase::Saved))
     })
     .await?;
-    ui_value(app,"desktop-saved-visible","return document.querySelector('#desktop-update-preparation')?.textContent.includes('Файл сохранён.') && document.querySelector('[data-testid=command-arguments]').disabled && document.querySelector('[data-testid=prepare-workflow-json]').disabled;").await?;
+    ui_value(app,"desktop-saved-visible","const pane=document.querySelector('#desktop-update-preparation');const box=pane?.getBoundingClientRect();return pane?.textContent.includes('Файл сохранён.') && box.height>0 && box.top<innerHeight && box.bottom>0 && document.querySelector('[data-testid=command-arguments]').disabled && document.querySelector('[data-testid=prepare-workflow-json]').disabled;").await?;
     let state = store.load()?;
     require_state(&state)?;
     let observed = super::super::desktop_prepare::validation_observation(app)?

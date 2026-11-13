@@ -1,5 +1,21 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: actual GUI f41e58d attempt9768ae93/run20261113-180409-8743ffaa
+reached real queues/admission closure/visible backend Saved, then refused exact
+form validation: deliveryDrafts was empty. GUI exited1; original abort/Released
+worker lease/supervisor Stopped and whole owned root Job cleanup confirmed.
+25 failed-report files verified twice, reportSHA058329e55554b720ed1edb879e4e394af5ca69b96f4f03919c15ef3b1dcb4367.
+No updater Exit/install/network claim; ordinary worker/controller unchanged.
+Read-only byte/Base64 diagnostics confirmed Unicode intact; native state log
+showed command/workflow/preferences writes but no delivery handler invocation.
+Browser reproduction with full UI and a held save ACK selected a hidden foreign
+Mantine option. Scrolling +visible aria-controls-owned list fixed it and produced
+the real delivery write. Native test helper now uses the same checked expression
+and verifies actual controlled input value before admitting updater Save.
+Corrected source in fix/updater-desktop-select-probe-205 still needs full/native
+and a fresh GUI scenario. No persistence/root/lease/ownership guard is weakened.
+
+
 2026-11-13/.205: **f41e58d full component gate passed**: native task
 4e695da6/run20261113-174305-1619b70f succeeded0;67 files twice, report
 1ad998714db22d780b4ca86ea634ee92ea8445787c82746befcb2c5fc2aa769c.
