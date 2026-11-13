@@ -15,7 +15,7 @@ use windows_sys::Win32::Storage::FileSystem::{
 mod read_handoff;
 pub use read_handoff::{RuntimeReadHandoffFailure, RuntimeReadPin};
 mod image_exclusion;
-pub use image_exclusion::OwnedDesktopImage;
+pub use image_exclusion::{DesktopReadTransferFailure, OwnedDesktopImage};
 
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum ReadSharing {

@@ -2,6 +2,8 @@
 //! is not an update grant, original GUI exit proof or headless disposition.
 use super::*;
 use crate::source_files::PinnedDirectory;
+mod read_transfer;
+pub use read_transfer::DesktopReadTransferFailure;
 
 /// Retain through old/new image moves. No Clone, serialization, conversion to a
 /// generic read pin or pathname-only move. Caller retains its separate original

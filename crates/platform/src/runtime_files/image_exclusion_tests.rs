@@ -130,6 +130,133 @@ fn next_job_suffix() -> String {
     )
 }
 
+fn strict_read(f: &Image) -> File {
+    OpenOptions::new()
+        .read(true)
+        .share_mode(FILE_SHARE_READ)
+        .open(&f.path)
+        .unwrap()
+}
+
+#[test]
+fn original_read_transfer_denies_writes_continuously_then_excludes_actual_loader() {
+    let f = Image::new();
+    let mut checkpoint = 0;
+    let owner = OwnedDesktopImage::from_read_pin_checked(
+        strict_read(&f),
+        &f.path,
+        &f.identity,
+        f.bytes,
+        &f.sha256,
+        || {
+            checkpoint += 1;
+            assert!(OpenOptions::new().write(true).open(&f.path).is_err());
+            assert_eq!(File::open(&f.path).is_ok(), checkpoint < 4);
+            Ok(())
+        },
+    )
+    .unwrap();
+    assert_eq!(checkpoint, 4);
+    Image::read_denied(&f.path);
+    assert!(!f.loader(&f.path, "transferred-denied"));
+    drop(owner);
+    assert!(f.loader(&f.path, "transferred-released"));
+}
+
+#[test]
+fn failed_original_read_transfer_retains_each_actual_stage_without_replay() {
+    for stop in 1..=4 {
+        let f = Image::new();
+        let mut checkpoint = 0;
+        let failure = OwnedDesktopImage::from_read_pin_checked(
+            strict_read(&f),
+            &f.path,
+            &f.identity,
+            f.bytes,
+            &f.sha256,
+            || {
+                checkpoint += 1;
+                if checkpoint == stop {
+                    Err(error("Original authority expired"))
+                } else {
+                    Ok(())
+                }
+            },
+        )
+        .err()
+        .unwrap();
+        assert_eq!(checkpoint, stop);
+        assert_eq!(failure.original_read_retained(), stop <= 2);
+        assert_eq!(failure.loader_exclusion_retained(), stop == 4);
+        assert_eq!(File::open(&f.path).is_ok(), stop < 4);
+        assert!(OpenOptions::new().write(true).open(&f.path).is_err());
+        if stop == 4 {
+            assert!(!f.loader(&f.path, "failed-transfer-owner-denied"));
+        }
+        drop(failure);
+        assert!(OpenOptions::new().write(true).open(&f.path).is_ok());
+    }
+}
+
+#[test]
+fn same_bytes_rebound_name_is_refused_while_original_metadata_still_denies_writes() {
+    let f = Image::new();
+    let original_bytes = std::fs::read(&f.path).unwrap();
+    let moved = f.root.join("foreign-displaced.exe");
+    let mut checkpoint = 0;
+    let failure = OwnedDesktopImage::from_read_pin_checked(
+        strict_read(&f),
+        &f.path,
+        &f.identity,
+        f.bytes,
+        &f.sha256,
+        || {
+            checkpoint += 1;
+            if checkpoint == 3 {
+                std::fs::rename(&f.path, &moved)?;
+                std::fs::write(&f.path, &original_bytes)?;
+            }
+            Ok(())
+        },
+    )
+    .err()
+    .unwrap();
+    assert_eq!(checkpoint, 3);
+    assert!(!failure.original_read_retained());
+    assert!(!failure.loader_exclusion_retained());
+    assert!(OpenOptions::new().write(true).open(&moved).is_err());
+    assert_eq!(std::fs::read(&f.path).unwrap(), original_bytes);
+    assert_ne!(
+        crate::file_identity(&File::open(&f.path).unwrap()).unwrap(),
+        f.identity
+    );
+    drop(failure);
+    assert!(OpenOptions::new().write(true).open(&moved).is_ok());
+}
+
+#[test]
+fn outstanding_read_pin_prevents_transfer_and_failure_keeps_original_write_denial() {
+    let f = Image::new();
+    let extra = strict_read(&f);
+    let failure = OwnedDesktopImage::from_read_pin_checked(
+        strict_read(&f),
+        &f.path,
+        &f.identity,
+        f.bytes,
+        &f.sha256,
+        || Ok(()),
+    )
+    .err()
+    .unwrap();
+    assert!(!failure.original_read_retained());
+    assert!(!failure.loader_exclusion_retained());
+    drop(extra);
+    assert!(File::open(&f.path).is_ok());
+    assert!(OpenOptions::new().write(true).open(&f.path).is_err());
+    drop(failure);
+    assert!(OpenOptions::new().write(true).open(&f.path).is_ok());
+}
+
 #[test]
 fn original_image_owner_denies_loader_before_and_after_its_one_owned_rename() {
     let f = Image::new();
