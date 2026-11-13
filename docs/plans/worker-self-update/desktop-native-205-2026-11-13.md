@@ -29,3 +29,12 @@ runner additions; TS/UI build passed. New full local/Windows and actual GUI gate
 are still required. prepareExitContract=null and public install remain disabled.
 After this gate: explicit headless disposition; continuous image-exclusion and
 read-pin custody through cutover; keeper/launcher handoff; genuine SDK25/26 gates.
+
+Independent verifier follow-up in fix/updater-desktop-native-proof-205 cross-checks
+canonical intent digest, original worker/supervisor/GUI/owner, matching SQL
+Saved/Exited receipts, exact physical process birth/host/session/owned Job,
+original deadline, saved file hash and scoped Unicode form contents/reopen.
+Data-only positive +16 mutation regressions passed; these do not claim Windows
+execution. Product/archive under component validation remains0cb5082; no runtime
+or GUI hook source is changed by this independent reader follow-up. Actual report
+still needed before crediting its physical claims.

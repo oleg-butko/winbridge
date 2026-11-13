@@ -36,6 +36,92 @@ def endpoint(config):
     return Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
 
 
+def verify_original_chain(data, proof, source):
+    """Cross-check exported native observations; no process/dispatch authority."""
+    saved, exited = proof['saved'], proof['exited']
+    before, after = saved['outbox'], exited['outbox']
+    intent = before['intent']
+    binding = intent['binding']
+    desktop = binding['desktop']
+    delivery, finished = before['delivery'], after['delivery']
+    receipt = delivery['receipt']
+    observation = data('gui-prepare.saved.json')['observation']
+    supervisor = data('desktop-supervisor.json')
+    armed, restored = data('gui-prepare.json'), data('gui-restored.json')
+    def need(value, message):
+        if not value:
+            raise ValueError(message)
+    need(before['schemaVersion'] == after['schemaVersion'] == intent['schemaVersion'] == 1,
+         'Desktop outbox schema differs')
+    need(after['intent'] == intent and after['revision'] > before['revision']
+         and delivery['state'] == 'saved' and finished['state'] == 'exited'
+         and finished['receipt'] == receipt, 'Save/Exit durable lineage differs')
+    canonical = json.dumps([1, intent['requestId'], binding, intent['reason']],
+                           ensure_ascii=False, sort_keys=True, separators=(',', ':')).encode()
+    need(intent['intentSha256'] == hashlib.sha256(b'winbridge.desktop-exit.v1\n' + canonical).hexdigest(),
+         'Desktop original intent digest differs')
+    need(intent['requestId'] == proof['requestId'] == receipt['requestId'] == observation['requestId']
+         and receipt['intentSha256'] == observation['intentSha256'] == intent['intentSha256']
+         and receipt['desktop'] == desktop
+         and observation['sessionId'] == desktop['sessionId'] and observation['phase'] == 'saved'
+         and observation['saved'] == receipt and observation['error'] is None,
+         'Original GUI Saved receipt/session differs')
+    need(saved['launchId'] == exited['launchId'] == binding['launchId'] == supervisor['spec']['launchId']
+         and binding['updateId'] == supervisor['spec']['updateId']
+         and binding['supervisor'] == supervisor['process']
+         and binding['worker'] == supervisor['spec']['worker']
+         and binding['ownerId'] == supervisor['ownerId'] and binding['ownerEpoch'] == supervisor['ownerEpoch'],
+         'Original worker/supervisor/owner lineage differs')
+    need(desktop['process'] == armed['process'] == finished['physical']['process']
+         and finished['physical']['exactProcessExited'] is True
+         and finished['physical']['runtimeIdentity'] == desktop['runtimeIdentity'],
+         'Physical exit is not the originally observed GUI')
+    need(desktop['descriptor']['build']['sourceCommit'] == source['sourceCommit']
+         and desktop['descriptor']['build']['sourceManifestSha256'] == source['manifestSha256']
+         and desktop['descriptor']['build']['sourceDirty'] is False
+         and binding['worker']['build'] == proof['sourceBuild'], 'GUI/worker compiled source differs')
+    need(0 < binding['deadlineAtMs'] - binding['admittedAtMs'] <= 30000
+         and binding['admittedAtMs'] <= receipt['savedAtMs'] < binding['deadlineAtMs']
+         and receipt['savedAtMs'] <= delivery['atMs'] <= finished['physical']['observedAtMs'] <= finished['atMs']
+         and observation['deadlineAtMs'] == binding['deadlineAtMs'], 'Original save/exit time window differs')
+    state_file = receipt['stateFile']
+    need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
+         and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])
+         and state_file['querySupported'] is False and state_file['sha256'] == proof['stateSha256'],
+         'Actual saved file evidence differs')
+    state = data('gui-prepare.saved.json')['state']
+    context = binding['worker']['context']
+    instance = context['instanceId']
+    need(instance.startswith('desktop-gate-205-'), 'GUI state belongs to another worker')
+    def scoped(rows, project):
+        return [r for r in rows if r['workerInstanceId'] == instance and r['projectId'] == project]
+    commands = scoped(state['drafts'], 'source')
+    need(len(commands) == 1 and commands[0]['argumentsJson'] == armed['expectedArguments']
+         and commands[0]['executable'] == 'cmd.exe', 'Queued Unicode command scope/content differs')
+    deliveries = scoped(state['deliveryDrafts'], 'secondary')
+    profiles = scoped(state['workflowProfiles'], 'source')
+    need(len(deliveries) == 1 and PureWindowsPath(deliveries[0]['workspaceRoot']).name == 'secondary-доставка-🧪'
+         and any(p['name'] == armed['expectedName'] and p['parametersJson'] == armed['expectedProfile']
+                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
+         and any(p['name'] == '' and p['parametersJson'] == armed['expectedDraft']
+                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
+         and state['notificationPreferences']['volumePercent'] == 37,
+         'Queued delivery/workflow/preferences scope/content differs')
+    need(not any(d.get('argumentsJson') == armed['expectedArguments']
+                 for d in data('gui-prepare.waiting.json')['state']['drafts']),
+         'Held queue tail was already persisted before release')
+    need(restored['process'] != desktop['process'] and restored['state'] == state,
+         'Reopen reused the original process or lost Saved forms')
+    for name, stamp in [('gui-prepare', desktop['process']), ('gui-restored', restored['process']),
+                        ('worker', binding['worker']['process'])]:
+        process = data(name + '-process.json')
+        original = process['identity']
+        need(process['pid'] == original['processId'] == stamp['processId']
+             and str(original['creationTime']) == stamp['birth'] and original['hostId'] == stamp['hostId']
+             and original['sessionId'] == stamp['sessionId'] and original['jobName'] == process['jobName'],
+             'Original owned process/Job identity differs: ' + name)
+
+
 def verify(files, source):
     def data(name):
         return json.loads(files[name].decode('utf-8-sig'))
@@ -79,6 +165,7 @@ def verify(files, source):
         raise ValueError('Original worker and whole Job cleanup not confirmed')
     if any('.private.' in name for name in files):
         raise ValueError('Private fixture capability leaked into reports')
+    verify_original_chain(data, proof, source)
     return dict(passed=True, filesVerifiedTwice=len(files),
                 reportSha256=hashlib.sha256(files['report.json']).hexdigest(), requestId=proof['requestId'])
 
