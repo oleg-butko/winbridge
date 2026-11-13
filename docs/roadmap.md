@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **51e6c0a full gates passed**. Local1387/19ignored/142groups,
+contracts/TS/UI passed. Windows97ecc0bc/run20261113-095615-835a361e succeeded0:
+61 файлов дважды, updater602, state12/file7/coupled3 и Tauri build passed.
+Query prepareExitContract=null; без GUI/network/install. Это компонентная
+проверка обычного quit/file custody, не внешний GUI handshake/OS exit.
+Ordinary worker48c834c/gen24c3972c active0 healthy, controller.205 оставлен.
+Продолжение receiver/auth/UI — в отдельной feat/updater-desktop-prepare-auth-205,
+ещё unvalidated; main SDK26 не менялся. [Pins](plans/worker-self-update/desktop-prepare-205-2026-11-13.md).
+
+
 2026-11-13/.205: SDK27 component full native1e9b7c4 завершён успешно
 (task616d5d30,57 файлов дважды); прежний timeout2cb6c637 — отдельный failed run.
 Продолжение GUI save/freeze изолировано в feat/updater-desktop-prepare-205:

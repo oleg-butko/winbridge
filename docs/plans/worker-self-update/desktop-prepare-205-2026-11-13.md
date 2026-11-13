@@ -60,3 +60,22 @@ SDK26 Main33 не распространяется на эту новую схе
 
 Ordinary worker source48c834c00c658f11feec066c9ae4650a4e6cff7a/generation24c3972c
 и controller.205 остаются прежними; runtime/config не устанавливались.
+
+
+## Gate51e6c0a закрыт
+
+Official full local:1387 passed/19ignored/142groups, contracts/typecheck/UI passed.
+Debian9,758,150,656→9,628,307,456 bytes. Windows task
+97ecc0bc-2d1e-46f2-b478-18b2419f1658/run20261113-095615-835a361e succeeded0;
+61 файлов дважды проверены независимо, frozen profile/provenance/effects verified.
+ReportSHA c71523563185b80ab96feff65a941c6b0ced5913c086c12060fc49e3ee2e758b.
+Native updater602/35ignored, core state12, platform state-file7, coupled GUI
+state3, Tauri session2, worker control36/7ignored. Все остальные selectors и
+итоговые desktop build/warm build тоже успешны. Query prepareExitContract=null;
+GUI/network/install false. Windows32,054,611,968→31,922,958,336 bytes.
+Audit .winbridge/desktop-prepare-205-20261113/native-full-independent-audit.json;
+ordinary runtime-after-full.json: worker48c834c/gen24c3972c, active0, no recovery.
+No test windows; ordinary worker/controller.205 оставлены. Это не actual GUI
+save/exit/launcher proof и не genuine SDK compatibility. Следующее продолжение
+в feat/updater-desktop-prepare-auth-205, исходная основа тот же51e6c0a;
+незавершённые auth/receiver изменения не входят в этот validated archive.
