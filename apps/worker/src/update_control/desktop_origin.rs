@@ -130,6 +130,43 @@ fn require_baseline(
     Ok(())
 }
 
+/// Select only the command already committed. An uncertain Save can be observed
+/// but never dispatched as a fresh Save; an uncertain Exit is observation-only.
+fn control_delivery(
+    delivery: &winbridge_update::desktop_exit::DesktopExitDelivery,
+    action: DesktopControlAction,
+) -> Result<(
+    Option<u64>,
+    Option<winbridge_protocol::RuntimeImageEvidence>,
+)> {
+    use winbridge_update::desktop_exit::DesktopExitDelivery as D;
+    use DesktopControlAction as A;
+    match (action, delivery) {
+        (A::PrepareSave, D::SaveIssued { at_ms }) => Ok((Some(*at_ms), None)),
+        (A::ExitSaved, D::ExitIssued { at_ms, receipt }) => {
+            Ok((Some(*at_ms), Some(receipt.state_file.clone())))
+        }
+        (A::Observe, D::SaveIssued { at_ms }) => Ok((Some(*at_ms), None)),
+        (A::Observe, D::SaveUncertain { issued_at_ms, .. }) => Ok((Some(*issued_at_ms), None)),
+        (
+            A::Observe,
+            D::Saved { receipt, .. }
+            | D::ExitIssued { receipt, .. }
+            | D::ExitUncertain { receipt, .. },
+        ) => Ok((None, Some(receipt.state_file.clone()))),
+        (
+            A::ReleaseBeforeExit,
+            D::Prepared
+            | D::SaveIssued { .. }
+            | D::SaveUncertain { .. }
+            | D::Saved { .. }
+            | D::Cancelled { .. }
+            | D::Abandoned { .. },
+        ) => Ok((None, None)),
+        _ => Err("Desktop command has no matching committed delivery; no dispatch/replay".into()),
+    }
+}
+
 #[cfg(windows)]
 mod native {
     use super::*;
@@ -164,6 +201,62 @@ mod native {
     impl DesktopExitSession {
         pub fn desktop(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
             self.desktop.binding()
+        }
+        /// Read-only authorization of one committed command under THIS original
+        /// runtime/root/GUI reservation. No cold row can recreate this object.
+        pub fn inspect_control(
+            &self,
+            request: &DesktopControlInspection,
+        ) -> Result<DesktopControlAuthorization> {
+            self.require_current()?;
+            let origin = &self.origin;
+            let record = UpdateJournal::inspect_desktop_exit(
+                &origin.registration.directory,
+                &origin.root.update_id,
+            )
+            .map_err(|e| e.to_string())?
+            .ok_or("Committed desktop intent missing")?;
+            let intent = &record.intent;
+            let b = &intent.binding;
+            if !request.valid()
+                || request.request_id != origin.request_id
+                || request.request_id != intent.request_id
+                || request.intent_sha256 != intent.intent_sha256
+                || request.session_id != self.desktop().session_id
+                || b.update_id != origin.root.update_id
+                || b.launch_id != origin.request.launch_id
+                || b.owner_id != origin.request.updater_owner_id
+                || b.owner_epoch != origin.request.updater_epoch
+                || b.root_revision != origin.root.revision
+                || origin.root.phase != UpdatePhase::CandidateVerified
+                || b.updater_config_sha256 != origin.registration.config_sha256
+                || b.worker != origin.registration.binding
+                || b.supervisor != origin.request.supervisor
+                || b.desktop != *self.desktop()
+                || b.deadline_at_ms != origin.deadline.wall
+            {
+                return Err(
+                    "Committed desktop intent differs from original scope/session/command".into(),
+                );
+            }
+            let (issued_at_ms, saved_state) = control_delivery(&record.delivery, request.action)?;
+            self.require_current()?;
+            Ok(DesktopControlAuthorization {
+                request: request.clone(),
+                update_id: b.update_id.clone(),
+                launch_id: b.launch_id.clone(),
+                owner_id: b.owner_id.clone(),
+                owner_epoch: b.owner_epoch,
+                root_revision: b.root_revision,
+                reason: intent.reason.clone(),
+                admitted_at_ms: b.admitted_at_ms,
+                deadline_at_ms: b.deadline_at_ms,
+                issued_at_ms,
+                worker: b.worker.clone(),
+                supervisor: b.supervisor.clone(),
+                desktop: b.desktop.clone(),
+                saved_state,
+            })
         }
         pub fn request_id(&self) -> &str {
             self.origin.request_id()
@@ -354,6 +447,77 @@ pub use native::{DesktopExitOrigin, DesktopExitSession};
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn control_dispatch_requires_exact_committed_command_and_never_replays_unknown_delivery() {
+        use winbridge_update::desktop_exit::{DesktopExitDelivery as D, DesktopSavedReceipt};
+        use DesktopControlAction as A;
+        let id = "ab234567-89ab-4cde-8f01-23456789abcd";
+        let receipt = Box::new(DesktopSavedReceipt {
+            schema_version: 1,
+            request_id: id.into(),
+            intent_sha256: "a".repeat(64),
+            desktop: DesktopSessionBinding {
+                session_id: id.into(),
+                process: infrastructure::stamp(std::process::id()).unwrap(),
+                descriptor: crate::artifact_descriptor(winbridge_protocol::ArtifactRole::Desktop),
+                runtime_directory: "fixture".into(),
+                runtime_identity: "runtime".into(),
+            },
+            state_file: winbridge_protocol::RuntimeImageEvidence {
+                path: "fixture/state".into(),
+                bytes: 1,
+                sha256: "b".repeat(64),
+                file_identity: "original-file".into(),
+                query_supported: false,
+            },
+            saved_at_ms: 3,
+        });
+        assert!(control_delivery(&D::Prepared, A::PrepareSave).is_err());
+        assert!(control_delivery(&D::Prepared, A::ExitSaved).is_err());
+        assert_eq!(
+            control_delivery(&D::SaveIssued { at_ms: 1 }, A::PrepareSave).unwrap(),
+            (Some(1), None)
+        );
+        let unknown_save = D::SaveUncertain {
+            at_ms: 2,
+            issued_at_ms: 1,
+            reason: "lost ACK".into(),
+        };
+        assert!(control_delivery(&unknown_save, A::PrepareSave).is_err());
+        assert_eq!(
+            control_delivery(&unknown_save, A::Observe).unwrap(),
+            (Some(1), None)
+        );
+        assert!(control_delivery(&unknown_save, A::ReleaseBeforeExit).is_ok());
+        let saved = D::Saved {
+            at_ms: 3,
+            receipt: receipt.clone(),
+        };
+        assert!(control_delivery(&saved, A::PrepareSave).is_err());
+        assert!(control_delivery(&saved, A::ExitSaved).is_err());
+        let exit = D::ExitIssued {
+            at_ms: 4,
+            receipt: receipt.clone(),
+        };
+        assert_eq!(
+            control_delivery(&exit, A::ExitSaved).unwrap(),
+            (Some(4), Some(receipt.state_file.clone()))
+        );
+        assert!(control_delivery(&exit, A::ReleaseBeforeExit).is_err());
+        let unknown_exit = D::ExitUncertain {
+            at_ms: 5,
+            receipt,
+            reason: "lost ACK".into(),
+        };
+        assert!(control_delivery(&unknown_exit, A::ExitSaved).is_err());
+        assert!(control_delivery(&unknown_exit, A::PrepareSave).is_err());
+        assert!(control_delivery(&unknown_exit, A::ReleaseBeforeExit).is_err());
+        assert!(control_delivery(&unknown_exit, A::Observe)
+            .unwrap()
+            .1
+            .is_some());
+    }
 
     #[test]
     fn desktop_runtime_uses_verified_baseline_while_source_manifest_hash_is_distinct() {

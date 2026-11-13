@@ -27,6 +27,7 @@ import { HistoryPanel } from "../history/HistoryPanel";
 import { OperationPagePanel } from "../history/OperationPagePanel";
 import type { HistoryEntry } from "../../runtime/contracts";
 import type { WorkflowSnapshot } from "../workflows/WorkflowWorkbench";
+import { useDesktopPreparation } from "../../runtime/desktopPreparation";
 import { DesktopSaveQueue } from "../../runtime/desktopSaveQueue";
 import { closeDeadline, CloseTimeout, desktopEvent } from "../../runtime/desktopEvents";
 import type { ClosePhase, CloseSource, DesktopLogStatus } from "../../runtime/desktopEvents";
@@ -119,13 +120,14 @@ export function NativeWorkbench() {
   const [saveStatus, setSaveStatus] = useState("Поля пока не сохранены");
   const [saveError, setSaveError] = useState<string | null>(null);
   const [closeError, setCloseError] = useState<string | null>(null);
-  const [closing, setClosing] = useState(false);
+  const [closing, setClosing] = useState(true);
   const [closeReady, setCloseReady] = useState(false);
-  const closingRef = useRef(false);
+  const closingRef = useRef(true);
   const closeQuit = useRef(false);
   const closeHandler = useRef<(quit: boolean, source: CloseSource) => Promise<void>>(async () => {});
   const [desktopLog, setDesktopLog] = useState<DesktopLogStatus | null>(null);
   const settingsBlocked = useRef(false);
+  const preparation = useDesktopPreparation(saveQueue, closingRef, settingsBlocked, setClosing);
   const blockSettingsClose = useCallback((blocked:boolean)=>{settingsBlocked.current=blocked;},[]);
   const [companion, setCompanion] = useState<CompanionStatus | null>(null);
   const [preferences, setPreferences] = useState<NotificationPreferences | null>(null);
@@ -193,7 +195,7 @@ export function NativeWorkbench() {
       setCloseError(String(error));
       requestAnimationFrame(() => document.getElementById("desktop-close-error")?.scrollIntoView({ block: "center" }));
     }
-    finally { freeze?.release(); closingRef.current = false; setClosing(false); }
+    finally { freeze?.release(); if (!preparation.holdsAdmission()) { closingRef.current = false; setClosing(false); } }
   }
   closeHandler.current = requestClose;
   useEffect(() => {
@@ -343,6 +345,11 @@ export function NativeWorkbench() {
     {info && <HistoryPanel key={`history:${info.instanceId}:${info.nodeId}`} info={info} connected={connected} closing={closing} onOpen={(entry)=>void openHistory(entry)} />}
     {info && <OperationPagePanel key={`operations:${info.instanceId}:${info.fencedRequests?.context.journalIncarnation ?? "legacy"}`} info={info} connected={connected} onOpen={(entry) => void openHistory(entry)} />}
     {info && <SettingsPanel key={`settings:${info.instanceId}:${info.nodeId}`} info={info} connected={connected} closing={closing} onBlocked={blockSettingsClose} />}
+    {preparation.preparation && <Alert id="desktop-update-preparation" color={preparation.preparation.phase === "failed" ? "red" : preparation.preparation.phase === "saved" ? "teal" : "blue"} title="Подготовка интерфейса к обновлению">
+      <Text>{preparation.preparation.reason}</Text>
+      <Text>{({waiting_frontend:"Ожидание сохранения форм и настроек…",freezing:"Сохранение файла состояния и проверка записи…",saved:"Файл сохранён. Ожидается отдельная команда завершения интерфейса.",released:"Подготовка отменена до выхода. Редактирование доступно.",failed:"Подготовка остановлена. Сохранение и выход для обновления не подтверждены.",exit_requested:"Команда выхода принята. Завершение процесса ещё не подтверждено."})[preparation.preparation.phase]}</Text>
+      {(preparation.preparation.error || preparation.error) && <Text mt="xs">{preparation.preparation.error ?? preparation.error}</Text>}
+    </Alert>}
     {closeError && <Alert id="desktop-close-error" color="yellow" title="Окно осталось открытым: закрытие не подтверждено">{closeError}
       <Button mt="sm" variant="light" disabled={closing} onClick={() => void requestClose(closeQuit.current, "recovery", true)}>Закрыть без сохранения</Button>
     </Alert>}

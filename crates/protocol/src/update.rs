@@ -1133,6 +1133,8 @@ mod desktop_session;
 pub use desktop_session::*;
 mod desktop_broker;
 pub use desktop_broker::*;
+mod desktop_control;
+pub use desktop_control::*;
 
 mod state_backup;
 pub use state_backup::*;

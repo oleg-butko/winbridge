@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: source WIP GUI receiver/frontend в feat/updater-desktop-prepare-auth-205.
+Базовый51e6c0a full local1387 и Windows97ecc0bc/61 файлов дважды прошёл отдельно.
+Новые auth/receiver изменения ещё не имеют Windows/GUI proof. prepareExitContract
+null; parent original-owner route, physical Exited/gates/cutover/launcher и genuine
+SDK compatibility остаются открытыми. [План](plans/worker-self-update/desktop-prepare-auth-205-2026-11-13.md).
+
+
 2026-11-13/.205: SDK27 component full native1e9b7c4 завершён успешно
 (task616d5d30,57 файлов дважды); прежний timeout2cb6c637 — отдельный failed run.
 Продолжение GUI save/freeze изолировано в feat/updater-desktop-prepare-205:

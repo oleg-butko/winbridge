@@ -9,9 +9,9 @@ use winbridge_protocol::{
 };
 use winbridge_transport::{desktop_session as wire, supervisor as ipc};
 
-struct LiveSession {
-    binding: DesktopSessionBinding,
-    runtime: PinnedDirectory,
+pub(super) struct LiveSession {
+    pub(super) binding: DesktopSessionBinding,
+    pub(super) runtime: Arc<PinnedDirectory>,
 }
 impl LiveSession {
     fn capture(runtime: &Path) -> io::Result<Self> {
@@ -29,8 +29,15 @@ impl LiveSession {
         };
         Ok(Self {
             binding,
-            runtime: pin,
+            runtime: Arc::new(pin),
         })
+    }
+    pub(super) fn require_current(&self) -> io::Result<()> {
+        self.runtime.revalidate()?;
+        if !infrastructure::matches(&self.binding.process)? {
+            return Err(io::Error::other("Original desktop session process changed"));
+        }
+        Ok(())
     }
     fn reply(&self, hello: &DesktopSessionHello) -> io::Result<DesktopSessionReply> {
         if !hello.valid() {
@@ -103,6 +110,7 @@ impl SessionServer {
 pub fn setup(app: &tauri::AppHandle, runtime: &Path) {
     match tauri::async_runtime::block_on(SessionServer::start(runtime)) {
         Ok(server) => {
+            super::desktop_prepare::setup(app, server.session.clone());
             super::diagnostics::event(
                 app,
                 "desktop.session.ready",

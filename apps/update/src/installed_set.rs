@@ -1,10 +1,9 @@
 //! Known installed bytes and the loaded worker binding. No install/write authority.
 use crate::artifact::{ImageEvidence, Pinned};
-use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use winbridge_platform::source_files::directory_identity;
+use winbridge_protocol::ArtifactRole;
 pub use winbridge_protocol::LoadedWorkerIdentity;
-use winbridge_protocol::{ArtifactDescriptor, ArtifactRole};
 mod revalidation;
 type Result<T> = std::result::Result<T, String>;
 pub const MANIFEST_NAME: &str = "winbridge-installed-set.json";
@@ -18,36 +17,7 @@ const FILES: [(&str, ArtifactRole); 4] = [
 fn err(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InstalledArtifact {
-    pub name: String,
-    pub bytes: u64,
-    pub sha256: String,
-    pub descriptor: ArtifactDescriptor,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InstalledSetManifest {
-    pub schema_version: u16,
-    pub kind: String,
-    pub set_id: String,
-    pub installation_id: String,
-    pub scope_sha256: String,
-    pub artifacts: Vec<InstalledArtifact>,
-}
-#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct InstalledSetObservation {
-    pub schema_version: u16,
-    pub kind: String,
-    pub read_only: bool,
-    pub runtime_directory: String,
-    pub runtime_identity: String,
-    pub manifest_file: ImageEvidence,
-    pub manifest: InstalledSetManifest,
-    pub images: Vec<ImageEvidence>,
-}
+pub use winbridge_protocol::{InstalledArtifact, InstalledSetManifest, InstalledSetObservation};
 /// Keep all five Windows handles open until the caller explicitly drops this guard.
 /// They deny write/delete; an observation alone never grants later replacement.
 pub struct PinnedInstalledSet {

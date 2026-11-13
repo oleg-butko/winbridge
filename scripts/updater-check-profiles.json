@@ -257,6 +257,18 @@
           ]
         },
         {
+          "name": "desktop-control-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "desktop-broker-wire",
           "arguments": [
             "test",

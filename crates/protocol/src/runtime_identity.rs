@@ -28,3 +28,35 @@ pub struct LoadedWorkerIdentity {
     pub descriptor: ArtifactDescriptor,
     pub image: RuntimeImageEvidence,
 }
+
+// Installed metadata shared by the updater and GUI physical readers.
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledArtifact {
+    pub name: String,
+    pub bytes: u64,
+    pub sha256: String,
+    pub descriptor: ArtifactDescriptor,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledSetManifest {
+    pub schema_version: u16,
+    pub kind: String,
+    pub set_id: String,
+    pub installation_id: String,
+    pub scope_sha256: String,
+    pub artifacts: Vec<InstalledArtifact>,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstalledSetObservation {
+    pub schema_version: u16,
+    pub kind: String,
+    pub read_only: bool,
+    pub runtime_directory: String,
+    pub runtime_identity: String,
+    pub manifest_file: RuntimeImageEvidence,
+    pub manifest: InstalledSetManifest,
+    pub images: Vec<RuntimeImageEvidence>,
+}

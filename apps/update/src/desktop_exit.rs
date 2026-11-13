@@ -2,7 +2,7 @@
 //! an original process, store freeze, file pin, or permission to close a window.
 use serde::{Deserialize, Serialize};
 use winbridge_core::update::{valid_hash, MAX_UPDATE_COUNTER};
-use winbridge_protocol::{update::*, RuntimeImageEvidence};
+use winbridge_protocol::update::*;
 type Result<T> = std::result::Result<T, String>;
 
 pub const CONTRACT: u16 = 1;
@@ -146,18 +146,7 @@ impl DesktopExitIntent {
     }
 }
 
-#[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
-pub struct DesktopSavedReceipt {
-    pub schema_version: u16,
-    pub request_id: String,
-    pub intent_sha256: String,
-    pub desktop: DesktopSessionBinding,
-    /// Hash/identity of the materialized, flushed file. Virtual default data
-    /// and an absent state file cannot create a saved receipt.
-    pub state_file: RuntimeImageEvidence,
-    pub saved_at_ms: u64,
-}
+pub use winbridge_protocol::update::DesktopSavedReceipt;
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopExitEvidence {

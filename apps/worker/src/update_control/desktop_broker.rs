@@ -179,6 +179,38 @@ mod native {
             }
             Ok(Some(entry.view.clone()))
         }
+        fn inspect_control(
+            &self,
+            peer: &LocalPeer,
+            request: &DesktopControlInspection,
+        ) -> Result<DesktopControlAuthorization> {
+            if !request.valid() {
+                return Err("Invalid desktop control inspection".into());
+            }
+            let entry = self
+                .book
+                .entries
+                .get(&request.request_id)
+                .ok_or("Original desktop control reservation not found")?;
+            if entry.view.state != DesktopExitReservationState::Bound
+                || entry.view.correlation != request.correlation
+                || entry.view.desktop.as_ref().map(|d| d.session_id.as_str())
+                    != Some(request.session_id.as_str())
+            {
+                return Err(
+                    "Desktop control inspection differs from original bound reservation".into(),
+                );
+            }
+            let scope = entry
+                .capability
+                .scope
+                .as_ref()
+                .ok_or("Original desktop scope missing")?;
+            if peer.process_id() != scope.desktop().process.process_id {
+                return Err("Desktop control OS peer differs from original GUI".into());
+            }
+            scope.inspect_control(request)
+        }
         async fn command(
             &mut self,
             worker: &Arc<Worker>,
@@ -288,6 +320,12 @@ mod native {
         }
     }
 
+    #[derive(serde::Serialize)]
+    #[serde(untagged)]
+    enum Reply {
+        Observation(DesktopExitBrokerReply),
+        Control(DesktopControlInspectionReply),
+    }
     pub(in crate::update_control) struct Server {
         task: tokio::task::JoinHandle<()>,
     }
@@ -318,24 +356,14 @@ mod native {
                         Ok(peer) => peer,
                         Err(_) => continue,
                     };
-                    let request: DesktopExitBrokerRequest = match ipc::read(&mut stream).await {
+                    let bytes = match ipc::read_bytes(&mut stream).await {
+                        Ok(bytes) => bytes,
+                        Err(_) => continue,
+                    };
+                    let request = match parse_desktop_broker_frame(&bytes) {
                         Ok(request) => request,
                         Err(_) => continue,
                     };
-                    if !request.valid() {
-                        let _ = ipc::write(
-                            &mut stream,
-                            &DesktopExitBrokerReply {
-                                contract_version: 1,
-                                worker: reg.binding.clone(),
-                                outcome: DesktopExitBrokerOutcome::Error {
-                                    message: "Invalid desktop broker contract/request".into(),
-                                },
-                            },
-                        )
-                        .await;
-                        continue;
-                    }
                     let callback = Callback {
                         worker: worker.clone(),
                         _flight: Flight::new(reg.clone()),
@@ -346,25 +374,53 @@ mod native {
                     // If the async observer is cancelled, dropping that result
                     // retires its original capabilities before flight reaches0.
                     let result = tokio::task::spawn_blocking(move || {
-                        let result = callback_ready(&registration).and_then(|()| {
-                            runtime.block_on(state.command(
-                                &callback.worker,
-                                &registration,
-                                &stream,
-                                &peer,
-                                request.command,
-                            ))
-                        });
-                        let outcome = match result {
-                            Ok(reservation) => DesktopExitBrokerOutcome::Observation {
-                                reservation: Box::new(reservation),
-                            },
-                            Err(message) => DesktopExitBrokerOutcome::Error { message },
-                        };
-                        let reply = DesktopExitBrokerReply {
-                            contract_version: 1,
-                            worker: registration.binding.clone(),
-                            outcome,
+                        let reply = match request {
+                            DesktopBrokerFrame::Observation(request) => {
+                                let result = callback_ready(&registration).and_then(|()| {
+                                    if !request.valid() {
+                                        return Err(
+                                            "Invalid desktop broker contract/request".into()
+                                        );
+                                    }
+                                    runtime.block_on(state.command(
+                                        &callback.worker,
+                                        &registration,
+                                        &stream,
+                                        &peer,
+                                        request.command,
+                                    ))
+                                });
+                                let outcome = match result {
+                                    Ok(reservation) => DesktopExitBrokerOutcome::Observation {
+                                        reservation: Box::new(reservation),
+                                    },
+                                    Err(message) => DesktopExitBrokerOutcome::Error { message },
+                                };
+                                Reply::Observation(DesktopExitBrokerReply {
+                                    contract_version: 1,
+                                    worker: registration.binding.clone(),
+                                    outcome,
+                                })
+                            }
+                            DesktopBrokerFrame::Control(request) => {
+                                let result = callback_ready(&registration)
+                                    .and_then(|()| state.inspect_control(&peer, &request));
+                                let outcome = match result {
+                                    Ok(authorization) => {
+                                        DesktopControlInspectionOutcome::Authorized {
+                                            authorization: Box::new(authorization),
+                                        }
+                                    }
+                                    Err(message) => {
+                                        DesktopControlInspectionOutcome::Error { message }
+                                    }
+                                };
+                                Reply::Control(DesktopControlInspectionReply {
+                                    contract_version: 2,
+                                    worker: registration.binding.clone(),
+                                    outcome,
+                                })
+                            }
                         };
                         drop(callback);
                         (state, stream, reply)

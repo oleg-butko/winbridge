@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: продолжение в `feat/updater-desktop-prepare-auth-205`, checkout
+`/home/user1/winbridge-desktop-prepare-auth-205`, основа51e6c0a. Предыдущий full
+97ecc0bc закрыт:61 файлов дважды/report c7152356, local1387. Новая ветка добавляет
+broker v2 committed-intent inspection, GUI receiver + frontend drainage/status,
+независимый startup configured-worker handle и manifest/image pins. Это WIP:
+parent route/physical exit writer/cutover/launcher не подключены; support=null.
+Protocol1/wire3/origin8 tests после shared DTO переноса прошли; Linux
+all-target updater/worker Clippy после переноса passed. Локальные focused проверки завершены;
+Windows компиляция нового receiver/GUI и actual GUI workflow ещё не подтверждены.
+[План](plans/worker-self-update/desktop-prepare-auth-205-2026-11-13.md).
+
+
 2026-11-13/.205: новый эксперимент `feat/updater-desktop-prepare-205`, checkout
 `/home/user1/winbridge-desktop-prepare-205`, продолжает clean SDK27 `1e9b7c4`.
 Предыдущий SDK27 full Windows gate **закрыт**: task616d5d30/run20261113-090838-e19e5043,

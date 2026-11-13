@@ -2,12 +2,16 @@
 
 mod companion;
 #[cfg(windows)]
+mod desktop_prepare;
+#[cfg(windows)]
 mod desktop_session;
 mod diagnostics;
 mod launch;
 mod saved_state;
 mod support;
 mod validation;
+#[cfg(windows)]
+mod worker_identity;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tauri::Manager;
@@ -475,6 +479,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_build,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_status,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_ready,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_failed,
             diagnostics::desktop_log_status,
             diagnostics::desktop_ui_event,
             diagnostic_directory,

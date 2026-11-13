@@ -78,6 +78,28 @@ pub async fn handshake(
 mod tests {
     use super::*;
     #[test]
+    fn control_endpoint_is_bound_to_original_session_and_cannot_alias_readonly_discovery() {
+        let runtime = Path::new("/fixture");
+        let first = "ab234567-89ab-4cde-8f01-23456789abcd";
+        let second = "bb234567-89ab-4cde-8f01-23456789abcd";
+        let a = control_endpoint(runtime, "original-file", first).unwrap();
+        assert_ne!(a, endpoint(runtime, "original-file").unwrap());
+        assert_eq!(
+            a,
+            control_endpoint(runtime, "original-file", first).unwrap()
+        );
+        assert_ne!(
+            a,
+            control_endpoint(runtime, "original-file", second).unwrap()
+        );
+        assert_ne!(a, control_endpoint(runtime, "another-file", first).unwrap());
+        for bad in ["", "../foreign", "AB234567-89ab-4cde-8f01-23456789abcd"] {
+            assert!(control_endpoint(runtime, "original-file", bad).is_err());
+        }
+        assert!(control_endpoint(runtime, "../foreign", first).is_err());
+    }
+
+    #[test]
     fn runtime_identity_selects_separate_bounded_endpoint_names() {
         let root = Path::new("/fixture");
         assert_eq!(
@@ -110,4 +132,23 @@ mod tests {
                 .is_err()
         );
     }
+}
+
+/// A distinct endpoint for this one randomly generated primary GUI session.
+/// Readonly discovery still refuses every control field and command.
+pub fn control_endpoint(
+    runtime: &std::path::Path,
+    identity: &str,
+    session_id: &str,
+) -> std::io::Result<String> {
+    let hello = winbridge_protocol::update::DesktopSessionHello {
+        contract_version: 1,
+        challenge: session_id.into(),
+    };
+    if !hello.valid() {
+        return Err(std::io::Error::other("Invalid primary GUI session ID"));
+    }
+    let _ = endpoint(runtime, identity)?;
+    let payload = serde_json::to_vec(&("winbridge.desktop-control.v1", identity, session_id))?;
+    endpoint(runtime, &format!("control:{:x}", Sha256::digest(payload)))
 }

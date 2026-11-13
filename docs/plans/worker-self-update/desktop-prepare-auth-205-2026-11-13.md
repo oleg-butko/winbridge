@@ -1,0 +1,69 @@
+# Intent-aware GUI preparation: текущая разработка
+
+2026-11-13/.205, feat/updater-desktop-prepare-auth-205, основа51e6c0a. Работа
+изолирована; main остаётся SDK26. Не устанавливать этот WIP в ordinary runtime.
+
+База51e6c0a прошла official full local1387/19ignored/142groups +contracts/TS/UI;
+Windows97ecc0bc-2d1e-46f2-b478-18b2419f1658/run20261113-095615-835a361e succeeded0,
+61 файлов дважды, reportSHA c71523563185b80ab96feff65a941c6b0ced5913c086c12060fc49e3ee2e758b.
+Updater602/state12/file7/coupled3/Tauri build passed. Windows GUI/network/install
+false. База НЕ содержит новый receiver/auth/frontend этой ветки.
+
+## Новый source
+
+Отдельный broker inspection2 не меняет reservation-only v1. Парсинг маршрута
+выбирает версию, typed parser затем читает исходные bytes: duplicate/unknown
+fields не теряются через JSON Value. Вход разрешён только исходному OS peer GUI
+под live broker reservation. Strict SQL27 reader сверяет committed intent,
+историю и runtime baseline. Original root revision/owner/epoch/config, supervisor,
+worker, session и исходный deadline должны совпасть. Только SaveIssued даёт
+PrepareSave, только ExitIssued даёт ExitSaved. SaveUncertain/ExitUncertain не
+выдают новую команду; наблюдение не продлевает срок и не создаёт попытку.
+
+GUI receiver имеет отдельный endpoint, привязанный к runtime identity и
+случайному primary session UUID. Исходный OS supervisor handle захватывается
+до чтения payload. Настроенный normal worker независимо захватывается при
+startup receiver, затем сверяется с fixed image/config и installed manifest,
+связанным с actual compiled GUI descriptor. Worker/process из пакета не выбирает
+этот сервер. Original worker handle не меняется после restart: нужен новый GUI
+session. Manifest/worker/GUI read handles удерживаются, write/delete запрещены;
+worker config проверяется кратким pin/hash и не блокируется на всю жизнь GUI.
+Отсутствие manifest/worker не ломает обычный offline UI: control unavailable.
+
+GUI attempt book хранит до64 tombstones без eviction и один active attempt.
+Дубликат возвращает исходное состояние, не Save/Exit повторно. Admission
+записан в памяти до renderer event. Frontend drains все queue scopes, основной
+window ACK проверяет существующий attempt; ACK сам не создаёт authority.
+Backend rechecks broker before/after файловой операции, сохраняя исходный
+wall+monotonic deadline, store freeze и materialized file pin. Unknown ACK
+не отменяет background save. Пока blocking save не вернулся, слот не освобождается.
+
+Только retained SavedDesktopState + committed ExitIssued + original bindings
+могут вызвать App.exit. Ответ ExitRequested не является OS exit proof. Expiry
+до Exit освобождает file pin прежде store freeze; ExitRequested не размораживается
+автоматически. Renderer показывает реальные waiting/freezing/saved/failure
+состояния backend, после WebView reload восстанавливает admission barrier и
+не повторяет Ready для уже Freezing/Saved. Ошибка IPC не снимает live barrier.
+
+Shared InstalledSet metadata и DesktopSavedReceipt перенесены в protocol без
+изменения JSON/SQL shape; прежние updater пути сохранены re-export. Миграция
+остаётся schema27. Full profile добавляет desktop-control-contract; old guards
+и SDK26 Main33 не ослаблены.
+
+## Проверено и что дальше
+
+Protocol routing1/origin delivery8 tests прошли; после shared DTO переноса Linux
+all-target worker/updater Clippy-D warnings прошёл. Повторные protocol1/wire3/origin8 tests прошли, TS/UI также passed. Новые Windows-specific receiver/image pins пока не
+скомпилированы: native full требуется до любых выводов о работоспособности.
+В Debian отсутствует llvm-rc; системные инструменты не меняются, actual Windows
+compiler доступен через ordinary worker runner. Debian available около9.2GB.
+
+Нужны: Windows component full, actual GUI Unicode save/exit/reload/negative-peer
+тест в отдельном runtime и original supervisor parent route. Затем physical
+Exited writer должен потреблять SAME original process handle, headless disposition,
+exclusive launch gate и continuous old/new image exclusion. Ни SQL запись, ни
+PID lookup/свежий open не создают cutover custody. Launcher, public install и
+genuine SDK25/26 compatibility остаются открытыми. prepareExitContract=null.
+
+Ordinary worker48c834c/gen24c3972c active0 healthy и controller.205 продолжают
+работать. Windows directories не удалялись; runtime/config не устанавливались.

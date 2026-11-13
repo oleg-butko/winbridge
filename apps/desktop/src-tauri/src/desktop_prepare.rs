@@ -1,0 +1,581 @@
+//! The live primary GUI owns every attempt and its original handles. History or
+//! a repeated frame never recreates a save/exit dispatch. Capability advertising
+//! remains disabled until the whole original-supervisor workflow is validated.
+use super::{desktop_session::LiveSession, saved_state::SavedDesktopState};
+use std::{
+    collections::BTreeMap,
+    io,
+    sync::{Arc, Mutex},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+use tauri::{Emitter, Manager};
+use winbridge_platform::infrastructure::{self, PinnedProcess};
+use winbridge_protocol::update::*;
+use winbridge_transport::{
+    desktop_broker as broker, desktop_session as wire, local_peer::LocalPeerStream,
+    supervisor as ipc,
+};
+
+fn now() -> Result<u64, String> {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_err(|e| e.to_string())?
+        .as_millis()
+        .try_into()
+        .map_err(|_| "Desktop clock overflow".into())
+}
+struct Attempt {
+    request: DesktopGuiRequest,
+    authorization: DesktopControlAuthorization,
+    supervisor: PinnedProcess,
+    worker: broker::ControlInspectionObservation,
+    deadline: Instant,
+    observation: DesktopGuiObservation,
+    saved: Option<SavedDesktopState>,
+}
+impl Attempt {
+    fn require_current(&self, session: &LiveSession) -> Result<(), String> {
+        if now()? >= self.authorization.deadline_at_ms || Instant::now() >= self.deadline {
+            return Err(
+                "Исходный срок подготовки интерфейса истёк; автоматического повтора нет.".into(),
+            );
+        }
+        self.supervisor.require_live().map_err(|e| e.to_string())?;
+        self.worker
+            .require_worker_live()
+            .map_err(|e| e.to_string())?;
+        session.require_current().map_err(|e| e.to_string())
+    }
+    fn fail(&mut self, error: String) {
+        // Dropping the file pin unlocks the actual file before the store barrier.
+        drop(self.saved.take());
+        self.observation.phase = DesktopGuiPhase::Failed;
+        self.observation.error = Some(error);
+    }
+}
+#[derive(Default)]
+struct Book {
+    attempts: BTreeMap<String, Attempt>,
+    active: Option<String>,
+    last: Option<String>,
+}
+impl Book {
+    fn existing(
+        &self,
+        request: &DesktopGuiRequest,
+        peer: &PinnedProcess,
+    ) -> Result<Option<&Attempt>, String> {
+        let Some(attempt) = self.attempts.get(&request.inspection.request_id) else {
+            return Ok(None);
+        };
+        if !attempt.request.same_attempt(request)
+            || attempt.supervisor.identity() != peer.identity()
+        {
+            return Err(
+                "Desktop request ID reused by another command binding/original peer".into(),
+            );
+        }
+        attempt
+            .supervisor
+            .require_live()
+            .map_err(|e| e.to_string())?;
+        Ok(Some(attempt))
+    }
+    fn original(&mut self, request_id: &str, intent_sha256: &str) -> Result<&mut Attempt, String> {
+        let a = self
+            .attempts
+            .get_mut(request_id)
+            .ok_or("Original GUI preparation absent")?;
+        if a.request.inspection.intent_sha256 != intent_sha256 {
+            return Err("Original GUI preparation digest differs".into());
+        }
+        Ok(a)
+    }
+    fn fail(&mut self, id: &str, error: String) {
+        if let Some(a) = self.attempts.get_mut(id) {
+            if a.observation.phase == DesktopGuiPhase::ExitRequested {
+                return;
+            }
+            a.fail(error);
+            if self.active.as_deref() == Some(id) {
+                self.active = None;
+            }
+        }
+    }
+}
+struct PrepareState {
+    session: Arc<LiveSession>,
+    endpoint: String,
+    files: super::worker_identity::WorkerFiles,
+    configured: broker::ConfiguredWorkerObservation,
+    binding: SupervisorWorkerBinding,
+    store: Arc<winbridge_core::desktop_state::DesktopDraftStore>,
+    book: Mutex<Book>,
+}
+pub struct Preparation(Arc<PrepareState>);
+impl PrepareState {
+    fn lock(&self) -> Result<std::sync::MutexGuard<'_, Book>, String> {
+        self.book
+            .lock()
+            .map_err(|_| "GUI preparation lock poisoned".into())
+    }
+    fn status(&self, id: Option<&str>) -> Result<Option<DesktopGuiObservation>, String> {
+        let book = self.lock()?;
+        let id = id.or(book.last.as_deref());
+        Ok(id
+            .and_then(|id| book.attempts.get(id))
+            .map(|a| a.observation.clone()))
+    }
+    async fn inspect(
+        &self,
+        packet: &DesktopGuiRequest,
+    ) -> Result<broker::ControlInspectionObservation, String> {
+        if packet.worker != self.binding {
+            return Err(
+                "Incoming worker binding differs from the independently captured configured server"
+                    .into(),
+            );
+        }
+        self.files
+            .require_worker(self.configured.process(), &self.binding)?;
+        broker::inspect_configured(&self.endpoint, &self.binding, &packet.inspection)
+            .await
+            .map_err(|e| e.to_string())
+    }
+    async fn command(
+        &self,
+        app: &tauri::AppHandle,
+        peer: PinnedProcess,
+        packet: DesktopGuiRequest,
+    ) -> Result<DesktopGuiObservation, String> {
+        if packet.worker != self.binding {
+            return Err("Worker binding differs from original configured GUI scope".into());
+        }
+        self.files
+            .require_worker(self.configured.process(), &self.binding)?;
+        if !packet.valid() || packet.inspection.session_id != self.session.binding.session_id {
+            return Err("Invalid control packet/original primary GUI session".into());
+        }
+        {
+            let book = self.lock()?;
+            if let Some(attempt) = book.existing(&packet, &peer)? {
+                if matches!(
+                    packet.inspection.action,
+                    DesktopControlAction::PrepareSave | DesktopControlAction::Observe
+                ) || attempt.observation.phase == DesktopGuiPhase::ExitRequested
+                {
+                    return Ok(attempt.observation.clone()); // Observation only, never redispatch.
+                }
+            } else if packet.inspection.action != DesktopControlAction::PrepareSave {
+                return Err(
+                    "Original GUI attempt absent; observation/exit cannot create one".into(),
+                );
+            }
+        }
+        let worker = self.inspect(&packet).await?;
+        let DesktopControlInspectionOutcome::Authorized { authorization } = &worker.reply().outcome
+        else {
+            return Err("Configured worker refused committed GUI command authority".into());
+        };
+        if authorization.request != packet.inspection
+            || authorization.desktop != self.session.binding
+            || authorization.supervisor != *peer.identity()
+            || authorization.worker != packet.worker
+        {
+            return Err("Actual GUI/supervisor/worker differs from committed authorization".into());
+        }
+        peer.require_live().map_err(|e| e.to_string())?;
+        self.session.require_current().map_err(|e| e.to_string())?;
+        let id = packet.inspection.request_id.clone();
+        match packet.inspection.action {
+            DesktopControlAction::PrepareSave => {
+                let authorization = authorization.as_ref().clone();
+                let wall = now()?;
+                let remaining = authorization
+                    .deadline_at_ms
+                    .checked_sub(wall)
+                    .filter(|r| *r > 0 && *r <= 30_000)
+                    .ok_or("Original preparation deadline expired/unbounded")?;
+                if authorization.admitted_at_ms > wall
+                    || authorization
+                        .issued_at_ms
+                        .is_none_or(|issued| issued < authorization.admitted_at_ms || issued > wall)
+                {
+                    return Err("Original committed save issue time rejected".into());
+                }
+                let observation = DesktopGuiObservation {
+                    contract_version: 1,
+                    request_id: id.clone(),
+                    intent_sha256: packet.inspection.intent_sha256.clone(),
+                    session_id: packet.inspection.session_id.clone(),
+                    phase: DesktopGuiPhase::WaitingFrontend,
+                    reason: authorization.reason.clone(),
+                    deadline_at_ms: authorization.deadline_at_ms,
+                    saved: None,
+                    error: None,
+                };
+                {
+                    let mut book = self.lock()?;
+                    if book.active.is_some() || book.attempts.len() >= 64 {
+                        return Err("GUI preparation busy/history retained; no eviction".into());
+                    }
+                    book.attempts.insert(
+                        id.clone(),
+                        Attempt {
+                            request: packet,
+                            authorization,
+                            supervisor: peer,
+                            worker,
+                            deadline: Instant::now() + Duration::from_millis(remaining),
+                            observation: observation.clone(),
+                            saved: None,
+                        },
+                    );
+                    book.active = Some(id.clone());
+                    book.last = Some(id.clone());
+                }
+                // Admission is recorded BEFORE the first renderer effect.
+                if let Err(error) = app.emit_to("main", "desktop-prepare-save", &observation) {
+                    self.lock()?.fail(
+                        &id,
+                        format!("Renderer preparation delivery unconfirmed: {error}"),
+                    );
+                }
+                self.status(Some(&id))?
+                    .ok_or("Original preparation disappeared".into())
+            }
+            DesktopControlAction::ReleaseBeforeExit => {
+                let mut book = self.lock()?;
+                let a = book.original(&id, &packet.inspection.intent_sha256)?;
+                a.require_current(&self.session)?;
+                if matches!(
+                    a.observation.phase,
+                    DesktopGuiPhase::Freezing | DesktopGuiPhase::ExitRequested
+                ) {
+                    return Err("Original save/exit still executing; no early release".into());
+                }
+                drop(a.saved.take());
+                a.observation.phase = DesktopGuiPhase::Released;
+                let view = a.observation.clone();
+                book.active = None;
+                Ok(view)
+            }
+            DesktopControlAction::ExitSaved => {
+                let view = {
+                    let mut book = self.lock()?;
+                    let a = book.original(&id, &packet.inspection.intent_sha256)?;
+                    a.require_current(&self.session)?;
+                    if a.observation.phase != DesktopGuiPhase::Saved {
+                        return Err("GUI has no original retained saved state".into());
+                    }
+                    let saved = a
+                        .saved
+                        .as_ref()
+                        .ok_or("Original GUI state/file custody missing")?;
+                    saved.require_current()?;
+                    if authorization.saved_state.as_ref() != Some(saved.evidence()) {
+                        return Err(
+                            "Committed exit receipt differs from original retained GUI file".into(),
+                        );
+                    }
+                    a.require_current(&self.session)?;
+                    a.observation.phase = DesktopGuiPhase::ExitRequested;
+                    a.observation.clone()
+                };
+                // This requests GUI shutdown only. The coordinator must observe
+                // the SAME original process handle; this reply is not OS proof.
+                super::diagnostics::event(
+                    app,
+                    "native.updater.exit.requested",
+                    serde_json::json!({}),
+                );
+                app.exit(0);
+                Ok(view)
+            }
+            DesktopControlAction::Observe => Err("Observation never creates an attempt".into()),
+        }
+    }
+    fn require_original(&self, id: &str, hash: &str) -> Result<DesktopGuiRequest, String> {
+        let mut book = self.lock()?;
+        let a = book.original(id, hash)?;
+        a.require_current(&self.session)?;
+        if a.observation.phase != DesktopGuiPhase::Freezing {
+            return Err("Original preparation no longer saving".into());
+        }
+        let mut packet = a.request.clone();
+        packet.inspection.action = DesktopControlAction::Observe;
+        Ok(packet)
+    }
+    async fn complete_save(&self, id: &str, hash: &str) -> Result<SavedDesktopState, String> {
+        let packet = self.require_original(id, hash)?;
+        let observation = self.inspect(&packet).await?;
+        if !matches!(
+            observation.reply().outcome,
+            DesktopControlInspectionOutcome::Authorized { .. }
+        ) {
+            return Err("Original save authority revoked before filesystem effect".into());
+        }
+        self.require_original(id, hash)?;
+        let (original_wall, original_monotonic) = {
+            let book = self.lock()?;
+            let a = book
+                .attempts
+                .get(id)
+                .ok_or("Original preparation disappeared")?;
+            (a.authorization.deadline_at_ms, a.deadline)
+        };
+        let runtime = self.session.runtime.clone();
+        let store = self.store.clone();
+        let save_id = id.to_owned();
+        let saved = tauri::async_runtime::spawn_blocking(move || {
+            let check = || {
+                if now()? >= original_wall || Instant::now() >= original_monotonic {
+                    return Err(
+                        "Original save deadline expired before filesystem effect".to_string()
+                    );
+                }
+                Ok(())
+            };
+            check()?;
+            let freeze = store.freeze_for_exit()?;
+            check()?;
+            SavedDesktopState::capture(runtime, freeze, &save_id)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        self.require_original(id, hash)?;
+        let after = self.inspect(&packet).await?;
+        match &after.reply().outcome {
+            DesktopControlInspectionOutcome::Authorized { authorization }
+                if authorization
+                    .saved_state
+                    .as_ref()
+                    .is_none_or(|state| state == saved.evidence()) => {}
+            _ => return Err("Original saved state authority/committed receipt changed".into()),
+        }
+        self.require_original(id, hash)?;
+        saved.require_current()?;
+        Ok(saved)
+    }
+    async fn save(self: Arc<Self>, id: String, hash: String) {
+        let result = self.complete_save(&id, &hash).await;
+        let Ok(mut book) = self.lock() else {
+            return;
+        };
+        match result {
+            Ok(saved) => {
+                let result = (|| {
+                    let a = book.original(&id, &hash)?;
+                    a.require_current(&self.session)?;
+                    if a.observation.phase != DesktopGuiPhase::Freezing {
+                        return Err("Original preparation changed during save".into());
+                    }
+                    let saved_at_ms = now()?;
+                    if saved_at_ms >= a.authorization.deadline_at_ms {
+                        return Err("Original save receipt deadline expired".into());
+                    }
+                    a.require_current(&self.session)?;
+                    let receipt = DesktopSavedReceipt {
+                        schema_version: 1,
+                        request_id: id.clone(),
+                        intent_sha256: hash,
+                        desktop: self.session.binding.clone(),
+                        state_file: saved.evidence().clone(),
+                        saved_at_ms,
+                    };
+                    a.saved = Some(saved);
+                    a.observation.saved = Some(receipt);
+                    a.observation.phase = DesktopGuiPhase::Saved;
+                    Ok::<_, String>(())
+                })();
+                if let Err(error) = result {
+                    book.fail(&id, error);
+                }
+            }
+            Err(error) => book.fail(&id, error),
+        }
+    }
+}
+
+#[tauri::command]
+pub fn desktop_prepare_status(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Preparation>,
+    request_id: Option<String>,
+) -> Result<Option<DesktopGuiObservation>, String> {
+    super::main_only(&window)?;
+    state.0.status(request_id.as_deref())
+}
+#[tauri::command]
+pub fn desktop_prepare_ready(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Preparation>,
+    request_id: String,
+    intent_sha256: String,
+) -> Result<(), String> {
+    super::main_only(&window)?;
+    {
+        let mut book = state.0.lock()?;
+        let a = book.original(&request_id, &intent_sha256)?;
+        a.require_current(&state.0.session)?;
+        if a.observation.phase != DesktopGuiPhase::WaitingFrontend {
+            return Err("Original renderer save ACK already consumed; observe only".into());
+        }
+        a.observation.phase = DesktopGuiPhase::Freezing;
+    }
+    let preparation = state.0.clone();
+    // Original task continues if the frontend loses this ACK. A second ready
+    // does not create another backend write; observe this SAME attempt instead.
+    tauri::async_runtime::spawn(preparation.save(request_id, intent_sha256));
+    Ok(())
+}
+#[tauri::command]
+pub fn desktop_prepare_failed(
+    window: tauri::WebviewWindow,
+    state: tauri::State<'_, Preparation>,
+    request_id: String,
+    intent_sha256: String,
+) -> Result<(), String> {
+    super::main_only(&window)?;
+    let mut book = state.0.lock()?;
+    let a = book.original(&request_id, &intent_sha256)?;
+    if a.observation.phase != DesktopGuiPhase::WaitingFrontend {
+        return Err("Backend save/exit already started; observe original outcome".into());
+    }
+    book.fail(
+        &request_id,
+        "Формы или настройки не подтвердили сохранение. Обновление интерфейса остановлено.".into(),
+    );
+    Ok(())
+}
+struct Server {
+    listener: tauri::async_runtime::JoinHandle<()>,
+    monitor: tauri::async_runtime::JoinHandle<()>,
+}
+impl Drop for Server {
+    fn drop(&mut self) {
+        self.listener.abort();
+        self.monitor.abort();
+    }
+}
+pub(super) fn setup(app: &tauri::AppHandle, session: Arc<LiveSession>) {
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        setup_live(&app, session).await;
+    });
+}
+async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
+    let result = async {
+        let endpoint = app
+            .state::<super::WorkerEndpoint>()
+            .0
+            .as_ref()
+            .map_err(Clone::clone)?
+            .clone();
+        let store = app
+            .state::<super::DesktopState>()
+            .0
+            .as_ref()
+            .map_err(Clone::clone)?
+            .clone();
+        let address = wire::control_endpoint(
+            session.runtime.path(),
+            &session.binding.runtime_identity,
+            &session.binding.session_id,
+        )
+        .map_err(|e| e.to_string())?;
+        let runtime = session.runtime.clone();
+        let descriptor = session.binding.descriptor.clone();
+        let files = tauri::async_runtime::spawn_blocking(move || {
+            super::worker_identity::WorkerFiles::capture(runtime, &descriptor)
+        })
+        .await
+        .map_err(|e| e.to_string())??;
+        let configured = broker::capture_configured(&endpoint)
+            .await
+            .map_err(|e| e.to_string())?;
+        let binding = configured
+            .binding(files.config_sha256())
+            .map_err(|e| e.to_string())?;
+        files.require_worker(configured.process(), &binding)?;
+        let listener = ipc::Listener::bind(&address).map_err(|e| e.to_string())?;
+        Ok::<_, String>((
+            Arc::new(PrepareState {
+                session,
+                endpoint,
+                files,
+                configured,
+                binding,
+                store,
+                book: Mutex::new(Book::default()),
+            }),
+            listener,
+        ))
+    }
+    .await;
+    let Ok((state, mut listener)) = result else {
+        super::diagnostics::event(app, "desktop.prepare.unavailable", serde_json::json!({}));
+        return;
+    };
+    let incoming = state.clone();
+    let handle = app.clone();
+    let task = tauri::async_runtime::spawn(async move {
+        loop {
+            let (mut stream, _) = match listener.accept().await {
+                Ok(peer) => peer,
+                Err(e) if e.kind() == io::ErrorKind::ConnectionAborted => continue,
+                Err(_) => break,
+            };
+            // Capture the actual accepted OS process BEFORE any payload read.
+            let peer = match stream
+                .local_peer()
+                .and_then(|p| infrastructure::stamp(p.process_id()))
+                .and_then(|s| PinnedProcess::live(&s))
+            {
+                Ok(peer) => peer,
+                Err(_) => continue,
+            };
+            let packet: DesktopGuiRequest = match ipc::read(&mut stream).await {
+                Ok(packet) => packet,
+                Err(_) => continue,
+            };
+            let reply = match incoming.command(&handle, peer, packet).await {
+                Ok(observation) => DesktopGuiReply::Observation {
+                    observation: Box::new(observation),
+                },
+                Err(message) => DesktopGuiReply::Error { message },
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+        }
+    });
+    let watched = state.clone();
+    let monitor = tauri::async_runtime::spawn(async move {
+        loop {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            let Ok(mut book) = watched.lock() else {
+                break;
+            };
+            let Some(id) = book.active.clone() else {
+                continue;
+            };
+            let Some(a) = book.attempts.get(&id) else {
+                break;
+            };
+            // Never release a still executing file operation or unknown Exit.
+            if matches!(
+                a.observation.phase,
+                DesktopGuiPhase::WaitingFrontend | DesktopGuiPhase::Saved
+            ) {
+                if let Err(error) = a.require_current(&watched.session) {
+                    book.fail(&id, error);
+                }
+            }
+        }
+    });
+    app.manage(Preparation(state));
+    app.manage(Server {
+        listener: task,
+        monitor,
+    });
+    super::diagnostics::event(app, "desktop.prepare.ready", serde_json::json!({}));
+}
