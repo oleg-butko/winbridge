@@ -74,6 +74,24 @@ pub async fn handshake(
         .map_err(|_| io::Error::other("Desktop session handshake unconfirmed; no replay"))?
 }
 
+/// One exchange on an ALREADY authenticated original GUI connection. The
+/// coordinator commits its fresh issue before sending any command bytes.
+/// Losing this ACK never retries a frame or creates a new connection.
+pub async fn control_exchange(
+    stream: &mut ClientStream,
+    packet: &winbridge_protocol::update::DesktopGuiRequest,
+) -> io::Result<winbridge_protocol::update::DesktopGuiReply> {
+    if !packet.valid() {
+        return Err(io::Error::other("Invalid GUI packet; no frame sent"));
+    }
+    tokio::time::timeout(
+        supervisor::CONTROL_TIMEOUT,
+        supervisor::exchange(stream, packet),
+    )
+    .await
+    .map_err(|_| io::Error::other("GUI command ACK unknown; observe original attempt, no replay"))?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

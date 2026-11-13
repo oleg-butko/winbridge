@@ -269,6 +269,18 @@
           ]
         },
         {
+          "name": "desktop-supervisor-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_supervisor::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "desktop-broker-wire",
           "arguments": [
             "test",

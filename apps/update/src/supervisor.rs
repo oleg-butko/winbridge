@@ -163,6 +163,8 @@ fn activation_view(
 }
 
 mod activation_files;
+#[cfg(windows)]
+mod desktop;
 mod finalization_control;
 mod keeper_control;
 pub(crate) mod keeper_launch;
@@ -1634,6 +1636,51 @@ impl SupervisorHandle {
         }
         Ok(record)
     }
+    #[cfg(windows)]
+    pub async fn desktop_control(
+        &mut self,
+        command: DesktopSupervisorCommand,
+    ) -> Result<DesktopSupervisorReply> {
+        if self.record.phase != SupervisorPhase::Active
+            || self.record.spec.worker.is_none()
+            || self.child.exited().map_err(error)?
+            || infrastructure::stamp(std::process::id()).map_err(error)? != self.record.spec.parent
+        {
+            return Err(
+                "Desktop control requires the SAME live supervisor child and original parent"
+                    .into(),
+            );
+        }
+        let request = DesktopSupervisorRequest {
+            desktop_supervisor_version: 1,
+            launch_id: self.record.spec.launch_id.clone(),
+            expected_revision: self.record.revision,
+            token: self.token.clone(),
+            command,
+        };
+        if !request.valid() {
+            return Err("Invalid desktop supervisor request; no frame sent".into());
+        }
+        let endpoint =
+            winbridge_transport::desktop_supervisor::endpoint(&self.directory, &request.launch_id)
+                .map_err(error)?;
+        let reply: DesktopSupervisorReply = ipc::call_with_timeout(
+            &endpoint,
+            self.child.identity.process_id,
+            &request,
+            ipc::CONTROL_TIMEOUT,
+        )
+        .await
+        .map_err(error)?;
+        if self.child.exited().map_err(error)?
+            || reply.desktop_supervisor_version != 1
+            || reply.launch_id != request.launch_id
+            || reply.request_id != request.command.request_id()
+        {
+            return Err("Original desktop supervisor reply scope/process changed; no retry".into());
+        }
+        Ok(reply)
+    }
     /// The child, not the caller, uses its own OS identity/epoch on the worker channel.
     pub async fn worker_control(
         &mut self,
@@ -2142,6 +2189,11 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         checkpoint("legacy_main_fault_scope_retired");
     }
     let mut listener = ipc::Listener::bind(&r.spec.endpoint).map_err(error)?;
+    #[cfg(windows)]
+    let mut desktop_listener = ipc::Listener::bind(
+        &winbridge_transport::desktop_supervisor::endpoint(&directory, id).map_err(error)?,
+    )
+    .map_err(error)?;
     checkpoint("listener_bound");
     let scope = installation_scope(&cfg)?;
     #[cfg(windows)]
@@ -2201,6 +2253,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     let control_authority = Arc::new(owner);
     let mut idle = Some((journal, control_authority.clone()));
     enum DriverCompletion {
+        #[cfg(windows)]
+        Desktop(desktop::Completion),
         Complete(Result<()>),
         ShutdownPrepared(Result<Box<crate::shutdown::Prepared>>),
         BackupAdmitted(Result<crate::state_backup::StateBackupAdmission>),
@@ -2286,6 +2340,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     }
     type Work = tokio::task::JoinHandle<(UpdateJournal, Arc<UpdateAuthority>, DriverCompletion)>;
     let mut work: Option<Work> = None;
+    #[cfg(windows)]
+    let mut desktop_actor = desktop::Actor::default();
     let mut artifacts_active = false;
     let mut preimages_active = false;
     let mut health_active = false;
@@ -2363,6 +2419,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 drop(replacement_signal);
                 drop(files_actor);
                 drop(runtime_reads);
+                drop(desktop_actor);
+                drop(desktop_listener);
                 let resources =
                     attempt.bind_coordinator(journal, owner, control_authority, predecessor);
                 return keeper_control::run(listener, r, resources, keeper_reply.take()).await;
@@ -2374,6 +2432,11 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             let mut support_permit = None;
             let mut compatible_permit = None;
             let outcome = match outcome {
+                #[cfg(windows)]
+                DriverCompletion::Desktop(completion) => {
+                    desktop_actor.complete(completion);
+                    Ok(())
+                }
                 DriverCompletion::Complete(outcome) => outcome,
                 DriverCompletion::ShutdownPrepared(Ok(value)) => {
                     prepared = Some(value);
@@ -2968,8 +3031,22 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 .map_err(error)?;
             return Ok(());
         }
-        let accepted = tokio::time::timeout(Duration::from_millis(100), listener.accept()).await;
-        let Ok(connection) = accepted else { continue };
+        #[cfg(windows)]
+        let accepted = tokio::time::timeout(Duration::from_millis(100), async {
+            tokio::select! {
+                result = listener.accept() => (false, result),
+                result = desktop_listener.accept() => (true, result),
+            }
+        })
+        .await;
+        #[cfg(not(windows))]
+        let accepted = tokio::time::timeout(Duration::from_millis(100), async {
+            (false, listener.accept().await)
+        })
+        .await;
+        let Ok((desktop_channel, connection)) = accepted else {
+            continue;
+        };
         let (mut stream, pid) = match connection {
             Ok(v) => v,
             Err(e) if e.kind() == std::io::ErrorKind::ConnectionAborted => {
@@ -2978,6 +3055,147 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             }
             Err(e) => return Err(error(e)),
         };
+        #[cfg(windows)]
+        if desktop_channel {
+            // Kernel parent captured BEFORE any command payload; no JSON PID.
+            let peer = match infrastructure::stamp(pid)
+                .and_then(|stamp| infrastructure::PinnedProcess::live(&stamp))
+            {
+                Ok(peer) => peer,
+                Err(_) => continue,
+            };
+            let q: DesktopSupervisorRequest = match ipc::read(&mut stream).await {
+                Ok(q) => q,
+                Err(_) => continue,
+            };
+            if let Err(error) = desktop::authorize_parent(&r, &q, &peer) {
+                // Authenticate before ANY SQLite/status read, not only before
+                // dispatch. A forged parent never learns the original outbox.
+                let _ = ipc::write(
+                    &mut stream,
+                    &DesktopSupervisorReply {
+                        desktop_supervisor_version: 1,
+                        launch_id: r.spec.launch_id.clone(),
+                        request_id: q.command.request_id().into(),
+                        phase: DesktopSupervisorPhase::Indeterminate,
+                        driver_active: false,
+                        exit_custody_held: false,
+                        outbox: None,
+                        error: Some(error),
+                    },
+                )
+                .await;
+                continue;
+            }
+            let mut outcome = Ok(());
+            if outcome.is_ok() {
+                match &q.command {
+                    DesktopSupervisorCommand::StartSave { request_id, reason } => {
+                        match desktop_actor.existing_start(request_id, reason) {
+                            Ok(true) => {} // Original in-memory operation, no redispatch.
+                            Err(error) => outcome = Err(error),
+                            Ok(false)
+                                if work.is_some()
+                                    || !runtime_reads.is_empty()
+                                    || pending_abort.is_some() =>
+                            {
+                                outcome =
+                                    Err("Coordinator busy; no second desktop admission".into())
+                            }
+                            Ok(false) => {
+                                let (mut journal, owner) = idle
+                                    .take()
+                                    .ok_or("Original desktop journal owner unavailable")?;
+                                let spec = r.clone();
+                                let request_id = request_id.clone();
+                                let reason = reason.clone();
+                                desktop_actor.begin(request_id.clone(), reason.clone());
+                                let io = tokio::runtime::Handle::current();
+                                work = Some(tokio::task::spawn_blocking(move || {
+                                    let result = desktop::start_save(
+                                        &mut journal,
+                                        &owner,
+                                        &spec,
+                                        request_id,
+                                        reason,
+                                        io,
+                                    );
+                                    (journal, owner, DriverCompletion::Desktop(result))
+                                }));
+                            }
+                        }
+                    }
+                    DesktopSupervisorCommand::RequestExit { request_id } => {
+                        if work.is_some() || !runtime_reads.is_empty() || pending_abort.is_some() {
+                            outcome =
+                                Err("Coordinator busy; observe original desktop attempt".into());
+                        } else {
+                            match desktop_actor.take_for_exit(request_id) {
+                                Err(error) => outcome = Err(error),
+                                Ok(driver) => {
+                                    let (mut journal, owner) = idle
+                                        .take()
+                                        .ok_or("Original desktop exit owner unavailable")?;
+                                    let io = tokio::runtime::Handle::current();
+                                    work = Some(tokio::task::spawn_blocking(move || {
+                                        let result =
+                                            desktop::request_exit(driver, &mut journal, &owner, io);
+                                        (journal, owner, DriverCompletion::Desktop(result))
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                    DesktopSupervisorCommand::ObserveSaved { request_id }
+                    | DesktopSupervisorCommand::ObserveExit { request_id } => {
+                        if work.is_some() || !runtime_reads.is_empty() {
+                            outcome = Err("Coordinator busy; original observation retained".into());
+                        } else {
+                            let exit =
+                                matches!(&q.command, DesktopSupervisorCommand::ObserveExit { .. });
+                            match desktop_actor.take_for_observation(request_id, exit) {
+                                Err(error) => outcome = Err(error),
+                                Ok(driver) => {
+                                    let (mut journal, owner) = idle
+                                        .take()
+                                        .ok_or("Original desktop observation owner unavailable")?;
+                                    let io = tokio::runtime::Handle::current();
+                                    work = Some(tokio::task::spawn_blocking(move || {
+                                        let result = desktop::observe_owned(
+                                            driver,
+                                            &mut journal,
+                                            &owner,
+                                            io,
+                                            exit,
+                                        );
+                                        (journal, owner, DriverCompletion::Desktop(result))
+                                    }));
+                                }
+                            }
+                        }
+                    }
+                    DesktopSupervisorCommand::Observe { .. } => {} // Never Start/Exit.
+                }
+            }
+            let reply = desktop_actor.view(&directory, &r, q.command.request_id(), outcome.err());
+            let reply = match reply {
+                Ok(reply) => reply,
+                Err(error) => DesktopSupervisorReply {
+                    desktop_supervisor_version: 1,
+                    launch_id: r.spec.launch_id.clone(),
+                    request_id: q.command.request_id().into(),
+                    phase: DesktopSupervisorPhase::Indeterminate,
+                    driver_active: false,
+                    exit_custody_held: false,
+                    outbox: None,
+                    error: Some(error),
+                },
+            };
+            let _ = ipc::write(&mut stream, &reply).await;
+            continue;
+        }
+        #[cfg(not(windows))]
+        let _ = desktop_channel;
         let bytes = match ipc::read_bytes(&mut stream).await {
             Ok(v) => v,
             Err(_) => continue,
@@ -3074,6 +3292,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                         "Writer-close retry requires an already selected original retirement owner"
                             .into(),
                     );
+                }
+                #[cfg(windows)]
+                if desktop_actor.request_id().is_some() {
+                    return Err("Original desktop custody has no keeper transfer yet; coordinator retirement blocked".into());
                 }
                 if pending_abort.is_some() || !files_actor.can_retire_keeper() {
                     return Err("Keeper retirement requires original confirmed finalization custody and no pending admission".into());
@@ -3213,6 +3435,16 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             request.action,
             SupervisorAction::ReplaceRuntime | SupervisorAction::ObserveRuntimeReplacement
         ) {
+            #[cfg(windows)]
+            if request.action == SupervisorAction::ReplaceRuntime
+                && desktop_actor.request_id().is_some()
+            {
+                let response = SupervisorResponse { contract_version: 17, launch_id: r.spec.launch_id.clone(), record: None,
+                    worker_control: None, preparation: None, error: Some("Original desktop image/read-pin handoff to replacement custody is not implemented; no move dispatched".into()) };
+                let _ = ipc::write(&mut stream, &response).await;
+                continue;
+            }
+
             let mut start = false;
             let outcome = (|| -> Result<UpdatePreparationView> {
                 authorize(&r, &request.token, pid, request.action)?;

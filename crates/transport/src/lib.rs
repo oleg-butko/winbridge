@@ -7,6 +7,7 @@ use winbridge_protocol::{
 
 pub mod desktop_broker;
 pub mod desktop_session;
+pub mod desktop_supervisor;
 pub mod local_peer;
 mod readiness;
 pub mod supervisor;

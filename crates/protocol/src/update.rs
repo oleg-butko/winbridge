@@ -1135,6 +1135,8 @@ mod desktop_broker;
 pub use desktop_broker::*;
 mod desktop_control;
 pub use desktop_control::*;
+mod desktop_supervisor;
+pub use desktop_supervisor::*;
 
 mod state_backup;
 pub use state_backup::*;

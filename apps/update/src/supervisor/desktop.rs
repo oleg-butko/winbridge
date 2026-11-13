@@ -1,0 +1,298 @@
+//! Separate original-parent control. The actor keeps the actual driver; replies
+//! contain observations only. Legacy SupervisorRequest has no new actions.
+use super::*;
+use crate::desktop_driver::{DesktopDriver, DesktopDriverAdmission};
+use winbridge_platform::infrastructure::PinnedProcess;
+
+pub(super) struct Completion {
+    driver: Option<Box<DesktopDriver>>,
+    phase: DesktopSupervisorPhase,
+    error: Option<String>,
+}
+#[derive(Default)]
+pub(super) struct Actor {
+    spec: Option<(String, String)>,
+    driver: Option<Box<DesktopDriver>>,
+    phase: Option<DesktopSupervisorPhase>,
+    error: Option<String>,
+    active: bool,
+}
+pub(super) fn authorize_parent(
+    record: &SupervisorRecord,
+    request: &DesktopSupervisorRequest,
+    peer: &PinnedProcess,
+) -> Result<()> {
+    peer.require_live().map_err(error)?;
+    if !request.valid()
+        || request.launch_id != record.spec.launch_id
+        || request.expected_revision != record.revision
+        || sha256(request.token.as_bytes()) != record.spec.token_sha256
+        || peer.identity() != &record.spec.parent
+        || record.phase != SupervisorPhase::Active
+        || record.spec.worker.is_none()
+    {
+        return Err(
+            "Desktop mailbox requires the SAME original Active supervisor parent/nonce/revision"
+                .into(),
+        );
+    }
+    Ok(())
+}
+impl Actor {
+    pub(super) fn request_id(&self) -> Option<&str> {
+        self.spec.as_ref().map(|(id, _)| id.as_str())
+    }
+    pub(super) fn existing_start(&self, id: &str, reason: &str) -> Result<bool> {
+        match &self.spec {
+            Some((old, old_reason)) if old == id && old_reason == reason => Ok(true),
+            Some(_) => Err(
+                "Original desktop request already bound; no payload/deadline replacement".into(),
+            ),
+            None => Ok(false),
+        }
+    }
+    pub(super) fn begin(&mut self, id: String, reason: String) {
+        self.spec = Some((id, reason));
+        self.phase = Some(DesktopSupervisorPhase::PreparingSave);
+        self.active = true;
+        self.error = None;
+    }
+    pub(super) fn take_for_exit(&mut self, id: &str) -> Result<Box<DesktopDriver>> {
+        if self.active
+            || self.request_id() != Some(id)
+            || self.phase != Some(DesktopSupervisorPhase::Saved)
+        {
+            return Err(
+                "Original saved desktop driver unavailable/busy; observe same attempt".into(),
+            );
+        }
+        let driver = self
+            .driver
+            .take()
+            .ok_or("Original desktop custody missing; history cannot recreate it")?;
+        if driver.window_remaining().is_zero() {
+            self.driver = Some(driver);
+            return Err("Original desktop Exit window expired; no renewed dispatch".into());
+        }
+        self.active = true;
+        self.phase = Some(DesktopSupervisorPhase::RequestingExit);
+        self.error = None;
+        Ok(driver)
+    }
+    pub(super) fn take_for_observation(
+        &mut self,
+        id: &str,
+        exit: bool,
+    ) -> Result<Box<DesktopDriver>> {
+        if self.active || self.request_id() != Some(id) {
+            return Err("Original desktop observation unavailable/busy".into());
+        }
+        let driver = self
+            .driver
+            .take()
+            .ok_or("No original desktop driver; history cannot recreate it")?;
+        if (exit && !driver.exit_started())
+            || (!exit && (!driver.save_started() || driver.exit_started()))
+        {
+            self.driver = Some(driver);
+            return Err("No matching original issued command to observe".into());
+        }
+        self.active = true;
+        self.phase = Some(if exit {
+            DesktopSupervisorPhase::RequestingExit
+        } else {
+            DesktopSupervisorPhase::PreparingSave
+        });
+        self.error = None;
+        Ok(driver)
+    }
+    pub(super) fn complete(&mut self, completion: Completion) {
+        self.driver = completion.driver;
+        self.phase = Some(completion.phase);
+        self.error = completion.error;
+        self.active = false;
+    }
+    pub(super) fn view(
+        &self,
+        directory: &Path,
+        supervisor: &SupervisorRecord,
+        request_id: &str,
+        error_override: Option<String>,
+    ) -> Result<DesktopSupervisorReply> {
+        if self.request_id().is_some_and(|id| id != request_id) {
+            return Err("Status request belongs to another original desktop attempt".into());
+        }
+        let record = UpdateJournal::inspect_desktop_exit(directory, &supervisor.spec.update_id)
+            .map_err(error)?;
+        if record
+            .as_ref()
+            .is_some_and(|r| r.intent.request_id != request_id)
+        {
+            return Err("Desktop history belongs to another request; no adoption".into());
+        }
+        Ok(DesktopSupervisorReply {
+            desktop_supervisor_version: 1,
+            launch_id: supervisor.spec.launch_id.clone(),
+            request_id: request_id.into(),
+            phase: self.phase.unwrap_or(DesktopSupervisorPhase::Historical),
+            driver_active: self.active,
+            exit_custody_held: self.driver.is_some()
+                && self.phase == Some(DesktopSupervisorPhase::Exited),
+            outbox: record
+                .map(serde_json::to_value)
+                .transpose()
+                .map_err(error)?,
+            error: error_override.or_else(|| self.error.clone()),
+        })
+    }
+}
+pub(super) fn start_save(
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    id: String,
+    reason: String,
+    io: tokio::runtime::Handle,
+) -> Completion {
+    let driver = DesktopDriver::admit(journal, owner, supervisor, id, reason, io.clone());
+    let mut driver = match driver {
+        Ok(DesktopDriverAdmission::Fresh(driver)) => driver,
+        Ok(DesktopDriverAdmission::Observed(_)) => {
+            return Completion {
+                driver: None,
+                phase: DesktopSupervisorPhase::Historical,
+                error: Some("Desktop intent is historical; no live driver reconstructed".into()),
+            }
+        }
+        Err(error) => {
+            return Completion {
+                driver: None,
+                phase: DesktopSupervisorPhase::Indeterminate,
+                error: Some(error),
+            }
+        }
+    };
+    // Exactly one Save send. Losing its ACK changes observation, never dispatch.
+    let issued = driver.request_save(journal, owner, io.clone());
+    loop {
+        if driver.window_remaining().is_zero() {
+            return Completion {
+                driver: Some(driver),
+                phase: DesktopSupervisorPhase::Indeterminate,
+                error: Some("Original Save deadline expired; retain same context/handles".into()),
+            };
+        }
+        match driver.observe_saved(journal, owner, io.clone()) {
+            Ok(view) if view.phase == DesktopGuiPhase::Saved => {
+                return Completion {
+                    driver: Some(driver),
+                    phase: DesktopSupervisorPhase::Saved,
+                    error: None,
+                }
+            }
+            Ok(view)
+                if matches!(
+                    view.phase,
+                    DesktopGuiPhase::WaitingFrontend | DesktopGuiPhase::Freezing
+                ) =>
+            {
+                std::thread::sleep(Duration::from_millis(100))
+            }
+            Ok(view) => {
+                return Completion {
+                    driver: Some(driver),
+                    phase: DesktopSupervisorPhase::Indeterminate,
+                    error: view.error.or(Some(
+                        "Original GUI preparation stopped; no Exit issue".into(),
+                    )),
+                }
+            }
+            Err(error) => {
+                return Completion {
+                    driver: Some(driver),
+                    phase: DesktopSupervisorPhase::Indeterminate,
+                    error: Some(issued.err().unwrap_or(error)),
+                }
+            }
+        }
+    }
+}
+pub(super) fn request_exit(
+    mut driver: Box<DesktopDriver>,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    io: tokio::runtime::Handle,
+) -> Completion {
+    let issued = driver.request_exit(journal, owner, io);
+    loop {
+        match driver.observe_exited(journal, owner) {
+            Ok(true) => {
+                return Completion {
+                    driver: Some(driver),
+                    phase: DesktopSupervisorPhase::Exited,
+                    error: None,
+                }
+            }
+            Ok(false) if !driver.window_remaining().is_zero() => {
+                std::thread::sleep(Duration::from_millis(100))
+            }
+            Ok(false) => return Completion {
+                driver: Some(driver),
+                phase: DesktopSupervisorPhase::Indeterminate,
+                error: Some(
+                    "Original GUI exit unconfirmed; retain SAME process/gate context, no resend"
+                        .into(),
+                ),
+            },
+            Err(error) => {
+                return Completion {
+                    driver: Some(driver),
+                    phase: DesktopSupervisorPhase::Indeterminate,
+                    error: Some(issued.err().unwrap_or(error)),
+                }
+            }
+        }
+    }
+}
+
+pub(super) fn observe_owned(
+    mut driver: Box<DesktopDriver>,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    io: tokio::runtime::Handle,
+    exit: bool,
+) -> Completion {
+    let result = if exit {
+        driver.observe_exited(journal, owner).map(|exited| {
+            if exited {
+                DesktopSupervisorPhase::Exited
+            } else {
+                DesktopSupervisorPhase::Indeterminate
+            }
+        })
+    } else {
+        driver.observe_saved(journal, owner, io).map(|view| {
+            if view.phase == DesktopGuiPhase::Saved {
+                DesktopSupervisorPhase::Saved
+            } else {
+                DesktopSupervisorPhase::Indeterminate
+            }
+        })
+    };
+    match result {
+        Ok(phase) => Completion {
+            driver: Some(driver),
+            phase,
+            error: if phase == DesktopSupervisorPhase::Indeterminate {
+                Some("Original operation remains unconfirmed; no command replay".into())
+            } else {
+                None
+            },
+        },
+        Err(error) => Completion {
+            driver: Some(driver),
+            phase: DesktopSupervisorPhase::Indeterminate,
+            error: Some(error),
+        },
+    }
+}

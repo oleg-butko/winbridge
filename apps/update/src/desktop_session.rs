@@ -59,6 +59,22 @@ mod native {
         pub fn binding(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
             &self.binding
         }
+        pub(crate) fn original_exited(&self) -> Result<bool> {
+            self.process.exited().map_err(|e| e.to_string())
+        }
+        pub(crate) fn require_exited(&self) -> Result<()> {
+            if !self.original_exited()? {
+                return Err("Original GUI process is still live/unconfirmed".into());
+            }
+            self.runtime.revalidate().map_err(|e| e.to_string())?;
+            winbridge_platform::require_single_link_handle(&self.image.file)
+                .map_err(|e| e.to_string())?;
+            if artifact::inspect_image(Path::new(&self.image.evidence.path))? != self.image.evidence
+            {
+                return Err("Original exited GUI image changed".into());
+            }
+            Ok(())
+        }
         pub fn require_current(&self) -> Result<()> {
             self.process.require_live().map_err(|e| e.to_string())?;
             self.runtime.revalidate().map_err(|e| e.to_string())?;

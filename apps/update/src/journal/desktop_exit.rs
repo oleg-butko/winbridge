@@ -256,6 +256,36 @@ fn persist(c: &Connection, old: &DesktopExitRecord, next: &DesktopExitRecord) ->
     Ok(())
 }
 impl UpdateJournal {
+    #[cfg(windows)]
+    pub(crate) fn complete_desktop_exited(
+        &mut self,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        p: &DesktopExitPermit,
+        custody: &crate::desktop_driver::OriginalDesktopExitGuard<'_>,
+    ) -> Result<DesktopExitRecord> {
+        custody.require_current().map_err(bad)?;
+        let record = self.desktop_data_step(a, s, p, |old| {
+            use DesktopExitDelivery as D;
+            let receipt = match &old.delivery {
+                D::ExitIssued { receipt, .. }
+                | D::ExitUncertain { receipt, .. }
+                | D::Exited { receipt, .. } => receipt,
+                _ => return Err("Original Exit was not committed".into()),
+            };
+            if receipt.as_ref() != custody.receipt() {
+                return Err("Physical custody belongs to another Saved receipt".into());
+            }
+            if matches!(old.delivery, D::Exited { .. }) {
+                custody.require_current()?;
+                return Ok(old.clone());
+            }
+            let now = now_ms().map_err(|e| e.to_string())?;
+            old.exited(now, custody.evidence(now)?)
+        })?;
+        custody.require_current().map_err(bad)?;
+        Ok(record)
+    }
     pub fn inspect_desktop_exit(directory: &Path, id: &str) -> Result<Option<DesktopExitRecord>> {
         check_files(directory)?;
         let mut c = connection(&directory.join("updates.sqlite"), true)?;

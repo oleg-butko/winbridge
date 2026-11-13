@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: feat/updater-desktop-driver-205 добавляет original supervisor
+Save/Exit driver +physical Exited writer через borrowed kernel/file/gate guard,
+отдельный authenticated parent mailbox. No replay/renewal/cold grant; opted-in
+ReplaceRuntime/keeper retirement пока блокируются до typed custody transfer.
+Protocol1, Linux/MSVC all-target Clippy, TS/UI passed; новый native full и actual
+GUI workflow ещё нужны. GUI receiver basea0d40e9 full63 закрыт отдельно; main23eb932
+не содержит driver/schema27. [План](plans/worker-self-update/desktop-driver-205-2026-11-13.md).
+
+
 2026-11-13/.205: **a0d40e9 full Windows component gate passed**:
 5946ecc4/run20261113-104327-5ac94e40 succeeded0,63 файлов дважды,
 report0e1f6770; updater602/control36/origin8, GUI build и все selectors passed.
