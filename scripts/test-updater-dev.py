@@ -164,6 +164,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
 
     def test_windows_full_runs_image_exclusion_tests_without_daily_gui_builds(self):
         expected = {
+            'directory-name-pins': 'source_files::tests',
             'desktop-image-gate': 'desktop_image_gate::tests',
             'desktop-owned-move-exclusion': 'runtime_files::',
         }

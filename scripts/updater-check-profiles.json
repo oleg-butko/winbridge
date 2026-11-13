@@ -293,6 +293,30 @@
           ]
         },
         {
+          "name": "directory-name-pins",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "source_files::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-owned-move-exclusion",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "runtime_files::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
@@ -339,18 +363,6 @@
             "winbridge-platform",
             "--lib",
             "desktop_image_gate::tests",
-            "--locked",
-            "--offline"
-          ]
-        },
-        {
-          "name": "desktop-owned-move-exclusion",
-          "arguments": [
-            "test",
-            "-p",
-            "winbridge-platform",
-            "--lib",
-            "runtime_files::",
             "--locked",
             "--offline"
           ]

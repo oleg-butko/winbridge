@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: review found metadata-only directory handles did not enforce
+claimed no-delete/rename sharing. fix/windows-directory-pin-sharing-205 requests
+FILE_LIST_DIRECTORY for actual sharing participation in common ancestor/runtime,
+shutdown and backup-parent pins. Native regressions and full selector added;
+new validation pending, no old proof credited to this fix. Rejected metadata-only
+read-transfer prototype remains only on experiment/desktop-metadata-transfer-205.
+[Plan](plans/worker-self-update/directory-pin-sharing-205-2026-11-13.md).
+
 2026-11-13/.205: new file-custody primitive WIP in
 feat/updater-desktop-move-exclusion-205: OwnedDesktopImage excludes new data/loader
 opens and performs the one original-handle rename, with same-handle hashing and
