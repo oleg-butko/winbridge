@@ -1,12 +1,30 @@
 # WinBridge: текущая точка продолжения
 
-Дата: 2026-11-12, .205. Полная цель — автоматическое обновление worker/desktop
+Дата: 2026-11-13, .205. Полная цель — автоматическое обновление worker/desktop
 на постоянных путях с понятными уведомлениями, проверками, восстановлением и
 ручными действиями только после ошибки. Она **не завершена**, public install off.
 [Полный план U0–U4](plans/worker-self-update/README.md),
 [архитектурные требования](architecture.md), [UX](ux.md).
 
 ## Возобновление .205, 2026-11-12
+
+2026-11-13 latest: SDK27 prototype1e9b7c4 full Windows task616d5d30/
+run20261113-090838-e19e5043 PASSED0,57 files twice/frozen profile/effects/provenance.
+600 updater/36control/7origin/3book/2Tauri server/allCLI/desktop builds passed.
+ReportSHA8d72af92fc185decf2ed95b1a685abd8d65a3e7b796ef9a6b3385d058b75dd6e.
+No GUI/network/install; prepareExitContract=null. Ordinary worker48/gen24c… idle0,
+errors=null; worker/controller3896 оставить. Frozen context/audit в exit checkout
+.winbridge/updater-dev/20261113-090838-e19e5043/accepted-run-info.json и
+.winbridge/desktop-exit-205-20261112/schema27-full-native-audit.json.
+Local full7d1374/19ignored/141 groups+contracts/TS/UI и Linux/MSVC Clippy passed.
+Earlier2cb6c637 failed20min task timeout: cleanup/source48 ProcessTreeEmpty и
+readonly9c414250 cache leases/processes=[] подтверждены;46 partial logs verified
+separately. Full budget fix main6479cab даёт30min, daily20/startup deadlines прежние.
+SDK27/outbox в main не переносился; следующая feat/updater-desktop-prepare-205
+от1e9b7c4 содержит UNVALIDATED recovery/freeze-handle WIP дляactual GUI save,
+не подтверждённый этим gate. Parent route/save/physical exit/gates/launcher и
+настоящая SDK compatibility впереди. Старые ACTIVE ниже — история, не replay.
+
 
 Common cache fix также в main db26a09: protocol теперь watches workspace env/src.
 Это устраняет выбор старого DTO artifact после переключения веток с общим target.

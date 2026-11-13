@@ -1,6 +1,12 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
+
+2026-11-13: SDK27 component full1e9b7c4/task616d5d30 PASSED0,57 files twice,
+600 updater/36control/allCLI/desktop. Local1374 иLinux/MSVC Clippy passed.
+Prototype остаётся отдельно; actual GUI pipeline/physical gates/launcher и
+mixed-SDK integration не подтверждены. Next feat/updater-desktop-prepare-205.
+
 Main db26a09 добавляет protocol workspace cache watch; actual main26→prototype27
 same-target compile/query passed. Source SDK27/outbox остаётся отдельно7d3368f;
 full local и Windows task2cb6c637/run20261112-231911-49ad582e running. Не replay.
