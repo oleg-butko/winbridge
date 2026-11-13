@@ -163,13 +163,18 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
     def test_windows_full_runs_image_exclusion_tests_without_daily_gui_builds(self):
-        row, = [row for row in check.plan('full', 'windows')['commands']
-                if row['name'] == 'desktop-image-gate']
-        self.assertEqual(row['arguments'], [
-            'test', '-p', 'winbridge-platform', '--lib', 'desktop_image_gate::tests',
-            '--locked', '--offline'])
-        self.assertNotIn('desktop-image-gate', [
-            row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
+        expected = {
+            'desktop-image-gate': 'desktop_image_gate::tests',
+            'desktop-owned-move-exclusion': 'runtime_files::',
+        }
+        for name, selector in expected.items():
+            row, = [row for row in check.plan('full', 'windows')['commands']
+                    if row['name'] == name]
+            self.assertEqual(row['arguments'], [
+                'test', '-p', 'winbridge-platform', '--lib', selector,
+                '--locked', '--offline'])
+            self.assertNotIn(name, [
+                row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
     def test_desktop_exit_state_and_bootstrap_tests_require_explicit_full(self):
         expected = {

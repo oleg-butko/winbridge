@@ -8,11 +8,20 @@ use std::{
     path::{Path, PathBuf},
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES,
-    FILE_RENAME_INFO, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_BACKUP_SEMANTICS,
+    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
+    FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 mod read_handoff;
 pub use read_handoff::{RuntimeReadHandoffFailure, RuntimeReadPin};
+mod image_exclusion;
+pub use image_exclusion::OwnedDesktopImage;
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum ReadSharing {
+    Allowed,
+    Excluded,
+}
 
 /// Non-Serde ownership of one actual file; not an installation permission.
 pub struct OwnedRuntimeFile {
@@ -22,6 +31,7 @@ pub struct OwnedRuntimeFile {
     bytes: u64,
     sha256: String,
     attempted: bool,
+    read_sharing: ReadSharing,
 }
 fn error(reason: &str) -> io::Error {
     io::Error::other(reason)
@@ -65,6 +75,15 @@ impl OwnedRuntimeFile {
     /// Acquires read+DELETE, denying other writers/deleters, then verifies that
     /// same handle. A previously held no-delete read pin must be handed off first.
     pub fn acquire(path: &Path, identity: &str, bytes: u64, sha256: &str) -> io::Result<Self> {
+        Self::acquire_with_sharing(path, identity, bytes, sha256, ReadSharing::Allowed)
+    }
+    fn acquire_with_sharing(
+        path: &Path,
+        identity: &str,
+        bytes: u64,
+        sha256: &str,
+        read_sharing: ReadSharing,
+    ) -> io::Result<Self> {
         crate::require_local_path_prefix(path)?;
         crate::require_safe_path(path)?;
         crate::require_local_disk(path)?;
@@ -77,11 +96,16 @@ impl OwnedRuntimeFile {
         {
             return Err(error("Invalid runtime file evidence"));
         }
-        let file = OpenOptions::new()
-            // GENERIC_READ | DELETE; explicit access avoids requesting write.
-            .access_mode(0x8000_0000 | 0x0001_0000)
-            .share_mode(FILE_SHARE_READ)
-            .open(path)?;
+        let mut options = OpenOptions::new();
+        // GENERIC_READ | DELETE; explicit access avoids requesting write.
+        options.access_mode(0x8000_0000 | 0x0001_0000);
+        match read_sharing {
+            ReadSharing::Allowed => options.share_mode(FILE_SHARE_READ),
+            ReadSharing::Excluded => options
+                .share_mode(0)
+                .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT),
+        };
+        let file = options.open(path)?;
         let mut owned = Self {
             file,
             path: path.canonicalize()?,
@@ -89,6 +113,7 @@ impl OwnedRuntimeFile {
             bytes,
             sha256: sha256.into(),
             attempted: false,
+            read_sharing,
         };
         owned.revalidate()?;
         Ok(owned)
@@ -102,10 +127,28 @@ impl OwnedRuntimeFile {
     pub fn revalidate(&mut self) -> io::Result<()> {
         crate::require_safe_path(&self.path)?;
         let m = self.file.metadata()?;
+        let current = match self.read_sharing {
+            ReadSharing::Allowed => File::open(&self.path)?,
+            ReadSharing::Excluded => {
+                use std::os::windows::fs::MetadataExt;
+                use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+                crate::require_single_link_handle(&self.file)?;
+                let current = OpenOptions::new()
+                    .access_mode(FILE_READ_ATTRIBUTES)
+                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+                    .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+                    .open(&self.path)?;
+                crate::require_single_link_handle(&current)?;
+                if current.metadata()?.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0 {
+                    return Err(error("Reparse runtime image name refused"));
+                }
+                current
+            }
+        };
         if !m.is_file()
             || m.len() != self.bytes
             || crate::file_identity(&self.file)? != self.identity
-            || crate::file_identity(&File::open(&self.path)?)? != self.identity
+            || crate::file_identity(&current)? != self.identity
             || hash(&mut self.file, self.bytes)? != self.sha256
         {
             return Err(error("Owned runtime file/path/id/hash differs"));

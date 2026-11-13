@@ -344,6 +344,18 @@
           ]
         },
         {
+          "name": "desktop-owned-move-exclusion",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "runtime_files::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "desktop-state-exit",
           "arguments": [
             "test",

@@ -1,5 +1,14 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: new file-custody primitive WIP in
+feat/updater-desktop-move-exclusion-205: OwnedDesktopImage excludes new data/loader
+opens and performs the one original-handle rename, with same-handle hashing and
+attributes-only name/ID revalidation. Generic read handoff refuses to drop that
+exclusion. New real loader/move/rebind tests added to full profile; final checks
+pending. Replacement/keeper still blocked; no new runtime/GUI/install claim.
+[Plan](plans/worker-self-update/desktop-move-exclusion-205-2026-11-13.md).
+
+
 2026-11-13/.205: **actual GUI Save/Exit/reopen gate passed for ffdae15**.
 Task391a7787-f0f1-47ef-9aa1-cfe1a9b5a92f/run20261113-184502-47aec425
 succeeded0.39 public report files verified twice, independent original-chain
