@@ -2,6 +2,11 @@
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
+2026-11-13 native SDK27/full1e9b7c4/616d5d30 PASSED0,57 files twice;600 updater,
+36 control,allCLI/desktop passed. Linux/MSVC Clippy passed. Следующая prepare
+ветка —actual save/recovery pipeline, GUI exit/gates/launcher ещё не реализованы.
+
+
 2026-11-13: SDK27 full local1374/19ignored/141 groups+contracts/TS/UI passed,
 Linux Clippy passed. Native2cb6c637 terminal timeout20m (partial600 updater/36
 control passed); original cleanup/leases confirmed. Новый full будет сouter30m;

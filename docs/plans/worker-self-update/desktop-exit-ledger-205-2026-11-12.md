@@ -188,3 +188,40 @@ Budget fix e15e738 (main6479cab): full30min/daily20min, startup/RPC/GUI deadline
 profile checks passed. MSVC Clippy и новый full Windows всё ещё необходимы.
 Parent route/actual GUI save+freeze/physical exit/gates/launcher/SDK compatibility
 не подключены и не считаются готовыми по этим component checks.
+
+
+## 2026-11-13: full native1e9b7c4 PASSED и независимый аудит
+
+Task616d5d30-aa23-42c9-9f08-ea4b1f750cb4/run20261113-090838-e19e5043
+succeeded0; resolved task timeout1,800,000ms подтверждён через actual task.
+Source1e9b7c442003fca70cc38a9c5bbba514a70453cf, clean built-UI archive
+WinBridge/sources/desktop-exit-ledger-205-2026-11-13/
+winbridge-20261113T090745Z-1e9b7c4-4015fc1c.zip,
+SHA167bb2229535642ffd267a17f28d76a81a18326a9abdaea3e4d43bc64ad3ebf8,
+manifest58070ecf075f891a3e753e9c821704410ba28e181f64d56fd3a13a28497e798a.
+57 files verified twice, exact frozen profile/provenance/read-only query/effects
+passed; reportSHA8d72af92fc185decf2ed95b1a685abd8d65a3e7b796ef9a6b3385d058b75dd6e.
+Audit .winbridge/desktop-exit-205-20261112/schema27-full-native-audit.json.
+Updater600/35ignored,publication20,control36/7ignored,origin7,book3,actual Tauri
+server2, session/broker contract+wire по1,lease5,image4,state11,startup3,
+peer2/1ignored,image-name1,abort8,opening3,runtimeStartup4,bootstrapCLI6,
+fixtureCLI3,desktopSupportCLI2 passed. Desktop final/warm build0.
+QueryPID10924/birth134390355383729723/session1, imageSHA
+88f0654f55a0e5e45bc822ec7b748d79cda1c06afd413e24c4f507f8cff53e38.
+PrepareExitContract=null;7 effect traps unchanged. Windows32,150,151,168→
+32,153,075,712bytes; Debian before11,158,175,744. No GUI/network/install;
+ordinary worker48/gen24c… active0/errors=null connected to.205.
+Worker/controller оставить; тестовых окон нет, ничего закрывать не требуется.
+
+Linux+MSVC all-target updater/worker Clippy-Dwarnings и fmt passed. Local full
+1374/19ignored/141 groups относится кpre-style7d, compiled27/source7d/dirty=false;
+range lint change эквивалентен. Python24 passed послеouter budget fix.
+Эти проверки подтверждают SDK27 component/migration foundation, не genuine
+mixed-SDK bridge или GUI exit/cutover/launcher. Main33 guards26 не менялись.
+
+Следующая feat/updater-desktop-prepare-205, checkout
+/home/user1/winbridge-desktop-prepare-205 от1e9b7c4. В ней отдельный WIP recovery:
+Root abort до ExitIssued атомарно отзывает live issue permit, не переименовывая
+unknown Save вCancelled; после ExitIssued/ExitUncertain abort остаётся запрещён.
+Core freeze сохраняет exact original read file handle, либоNone дляvirtual default.
+Это изменение НЕ входило вnative1e9b7c4: новые prepare tests/native ещё впереди.

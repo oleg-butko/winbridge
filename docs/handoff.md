@@ -8,6 +8,17 @@
 
 ## Возобновление .205, 2026-11-12
 
+Latest native1e9b7c4 FULL task616d5d30/run20261113-090838-e19e5043 PASSED0,
+57 files twice/frozen profile/provenance/effects passed,600 updater/36 control/
+7 origin/3 book/2 Tauri server и всеCLI/desktop builds passed. ReportSHA
+8d72af92fc185decf2ed95b1a685abd8d65a3e7b796ef9a6b3385d058b75dd6e.
+No GUI/network/install, prepareExitContract=null. Worker48/gen24c… idle0/healthy,
+controller3896 оставить работать. MSVC/Linux Clippy passed. [Точные pins](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+Новая отдельная feat/updater-desktop-prepare-205 содержит WIP abort-before-Exit
+и original freeze file handle; native1e их НЕ подтверждает. GUI save pipeline,
+physical exit/gates/cutover/launcher и genuine SDK compatibility ещё не готовы.
+
+
 2026-11-13 latest: local full-7d3368f-reserve PASSED1374/19ignored/141 groups,
 compiled27/source7d/dirty=false, contracts/typecheck/UI0. Linux all-target
 updater+worker Clippy-Dwarnings passed. Native2cb6c637 FAILED20min timeout:
