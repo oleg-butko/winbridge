@@ -152,6 +152,11 @@ python3 scripts/export-source.py --include-built-ui --output-directory /mnt/hgfs
 python3 scripts/check-updater.py --mode full --platform windows --source-archive /mnt/hgfs/shared/WinBridge/updater-dev/sources/ИМЯ_АРХИВА.zip
 ```
 
+Windows task budget: updater-dev —20 минут, full —30 минут с учётом cold build
+всех компонентов. Выбранный timeout сохраняется в accepted metadata и request.
+Это budget внешнего compiler/test task; updater startup/IPC/ownership deadlines
+не меняются. Timeout прерывает прогон, частичные тесты не означают full success.
+
 Windows full собирает весь workspace и desktop, проверяет EXE identities,
 запускает перечисленные backend-тесты и проверяет линковку worker harness.
 Произвольные сетевые Cargo test binaries не запускаются: для таких сценариев

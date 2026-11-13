@@ -327,8 +327,11 @@ if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
 }}
 exit $code
 '''
+    # Cold full builds include desktop and every native group. This is the
+    # outer compiler/test task budget, not an updater startup/RPC deadline.
+    task_timeout_ms = 1800000 if args.mode == 'full' else 1200000
     request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId=project['id'],
-                   idempotencyKey='updater-dev-'+run, timeoutMs=1200000,
+                   idempotencyKey='updater-dev-'+run, timeoutMs=task_timeout_ms,
                    command=dict(kind='direct', executable='pwsh.exe',
                                 arguments=['-NoProfile','-NonInteractive','-Command',script], workingDirectory='.'))
     envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'],
@@ -337,9 +340,10 @@ exit $code
     meta = dict(schemaVersion=1, mode=args.mode, components=selected['components'], taskId=None, source=pin,
                 sourceArchivePath=str(args.source_archive.resolve()),
                 controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
-                availableBytesBefore=free)
+                availableBytesBefore=free, taskTimeoutMs=task_timeout_ms)
     save(local/'run-info.json', meta)
-    print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode, flush=True)
+    print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode
+          +'; task timeout='+str(task_timeout_ms)+'ms', flush=True)
     print('Saved request: '+str(local/'run-info.json'), flush=True)
     reply = common.submit_fenced(native, endpoint, envelope)
     save(local/'acceptance.json', reply)
