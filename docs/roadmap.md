@@ -1,5 +1,16 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: fix в отдельной `fix/updater-desktop-worker-binding-205`, checkout
+`/home/user1/winbridge-desktop-binding-205`, основа747eb70. Его native full
+2b9fd94c/run20261113-102752-f237710f failed при initial workspace compile:
+E0063, независимый ConfiguredWorkerObservation не заполнил update-control endpoint.
+3 failed-report файла дважды проверены, report b5d2b1b1; GUI/install не запускались.
+Endpoint теперь выводится из pinned physical worker config/stateDirectory и actual
+normal server generation; caller endpoint не принимается. Normal endpoint/instance
+сверяются с тем же config. Новый native full ещё не запускался; исправление не
+объявлять проверенным по старому51e6c0a. Linux full747eb70 продолжает original run.
+
+
 2026-11-13/.205: source WIP GUI receiver/frontend в feat/updater-desktop-prepare-auth-205.
 Базовый51e6c0a full local1387 и Windows97ecc0bc/61 файлов дважды прошёл отдельно.
 Новые auth/receiver изменения ещё не имеют Windows/GUI proof. prepareExitContract

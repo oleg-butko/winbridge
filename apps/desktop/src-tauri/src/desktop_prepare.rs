@@ -491,11 +491,17 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
         })
         .await
         .map_err(|e| e.to_string())??;
+        if files.normal_endpoint()? != endpoint {
+            return Err(
+                "GUI configured endpoint differs from its original installed worker configuration"
+                    .into(),
+            );
+        }
         let configured = broker::capture_configured(&endpoint)
             .await
             .map_err(|e| e.to_string())?;
         let binding = configured
-            .binding(files.config_sha256())
+            .binding(files.config_sha256(), files.state_directory())
             .map_err(|e| e.to_string())?;
         files.require_worker(configured.process(), &binding)?;
         let listener = ipc::Listener::bind(&address).map_err(|e| e.to_string())?;

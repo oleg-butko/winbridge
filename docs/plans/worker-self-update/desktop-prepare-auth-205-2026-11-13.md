@@ -67,3 +67,23 @@ genuine SDK25/26 compatibility остаются открытыми. prepareExitC
 
 Ordinary worker48c834c/gen24c3972c active0 healthy и controller.205 продолжают
 работать. Windows directories не удалялись; runtime/config не устанавливались.
+
+
+## Native747eb70: обнаружен Windows-only compile error
+
+Task2b9fd94c-8ad1-4402-ba8e-66e79d90de45/run20261113-102752-f237710f failed1;
+initial-workspace-build cargo101/E0063: ConfiguredWorkerObservation::binding
+не заполнил SupervisorWorkerBinding.endpoint. 3 файла failed report дважды,
+SHA b5d2b1b11213df12cae6fb7a55fd68f71b3dd6ca0cf0ddf8ad322708a8040f45,
+passed=false; никакого native GUI/receiver proof. Windows31,821,987,840→32,951,365,632.
+Это source compile error, ordinary worker не затронут. Исходная попытка terminal,
+повторной отправки её idempotency key нет. Linux747eb70 идёт на original source.
+
+Fix вынесен в fix/updater-desktop-worker-binding-205:
+GUI читает WorkerConfig под original config pin, запоминает stateDirectory,
+instanceId и SHA. Update-control endpoint выводится через ipc::endpoint из этих
+trusted inputs и independently observed server generation. Normal endpoint
+должен совпасть с actual desktop config; reply binding сверяет instance/control
+endpoint. Конфигурация не закрепляется deny-write на всю жизнь GUI.
+TS/UI checks passed; native compile/full для fix ещё нужен. Старые archives,
+Windows directories и source reports сохранены.

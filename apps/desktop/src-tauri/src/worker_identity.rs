@@ -97,6 +97,8 @@ pub struct WorkerFiles {
     desktop: Pin,
     config_path: PathBuf,
     config_sha256: String,
+    state_directory: PathBuf,
+    instance_id: String,
     runtime: Arc<PinnedDirectory>,
     descriptor: ArtifactDescriptor,
 }
@@ -182,6 +184,9 @@ impl WorkerFiles {
             return Err("Primary GUI process image path differs from its pinned runtime".into());
         }
         let config = Pin::capture(&runtime.path().join("winbridge-worker.local.json"), 65536)?;
+        // Parse under this ORIGINAL deny-write/delete handle, not from a
+        // caller's IPC path. The long-lived authority retains its digest only.
+        let worker_config = winbridge_core::config::WorkerConfig::load(&config.path)?;
         let config_path = config.path.clone();
         let config_sha256 = config.sha256.clone();
         drop(config);
@@ -191,6 +196,8 @@ impl WorkerFiles {
             desktop,
             config_path,
             config_sha256,
+            state_directory: worker_config.state_directory,
+            instance_id: worker_config.instance_id,
             runtime,
             descriptor: value.artifacts[0].descriptor.clone(),
         };
@@ -217,6 +224,13 @@ impl WorkerFiles {
         if process.identity() != &binding.process
             || binding.build != self.descriptor.build
             || binding.config_sha256 != self.config_sha256
+            || binding.context.instance_id != self.instance_id
+            || binding.endpoint
+                != winbridge_transport::supervisor::endpoint(
+                    &self.state_directory,
+                    &binding.generation,
+                )
+                .map_err(|e| e.to_string())?
             || process
                 .image_path()
                 .map_err(|e| e.to_string())?
@@ -229,6 +243,13 @@ impl WorkerFiles {
             );
         }
         self.require_current()
+    }
+    pub fn state_directory(&self) -> &Path {
+        &self.state_directory
+    }
+    pub fn normal_endpoint(&self) -> Result<String, String> {
+        winbridge_transport::endpoint(&self.state_directory, &self.instance_id)
+            .map_err(|e| e.to_string())
     }
     pub fn config_sha256(&self) -> &str {
         &self.config_sha256

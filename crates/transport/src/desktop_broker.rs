@@ -48,7 +48,11 @@ mod native {
         pub fn process(&self) -> &PinnedProcess {
             &self.process
         }
-        pub fn binding(&self, config_sha256: &str) -> io::Result<SupervisorWorkerBinding> {
+        pub fn binding(
+            &self,
+            config_sha256: &str,
+            worker_state_directory: &std::path::Path,
+        ) -> io::Result<SupervisorWorkerBinding> {
             self.process.require_live()?;
             Ok(SupervisorWorkerBinding {
                 process: self.process.identity().clone(),
@@ -66,6 +70,7 @@ mod native {
                     .clone(),
                 generation: self.info.generation.clone(),
                 config_sha256: config_sha256.into(),
+                endpoint: ipc::endpoint(worker_state_directory, &self.info.generation)?,
             })
         }
     }
