@@ -24,7 +24,7 @@ def fixture():
     desktop = dict(sessionId='session', process=gui, runtimeDirectory=runtime,
                    runtimeIdentity='directory', descriptor=dict(build=build))
     binding = dict(launchId='launch', updateId='update', supervisor=supervisor, worker=worker,
-                   ownerId='owner', ownerEpoch=2, desktop=desktop, admittedAtMs=100, deadlineAtMs=30100)
+                   ownerId='owner', ownerEpoch=2, desktop=desktop, admittedAtMs=100, deadlineAtMs=30100, rootRevision=9)
     intent = dict(schemaVersion=1, requestId='request', binding=binding, reason='Проверка 🚀')
     encoded = json.dumps([1, 'request', binding, intent['reason']], sort_keys=True,
                          separators=(',', ':'), ensure_ascii=False).encode()
@@ -37,8 +37,8 @@ def fixture():
     finished = copy.deepcopy(outbox)
     finished.update(revision=4, delivery=dict(state='exited', receipt=receipt, atMs=240,
         physical=dict(process=gui, exactProcessExited=True, runtimeIdentity='directory', observedAtMs=240)))
-    proof = dict(requestId='request', saved=dict(outbox=outbox, launchId='launch'),
-                 exited=dict(outbox=finished, launchId='launch'), stateSha256='d'*64, sourceBuild=build)
+    proof = dict(requestId='request', saved=dict(outbox=outbox, launchId='launch', phase='saved', driverActive=False, exitCustodyHeld=False),
+                 exited=dict(outbox=finished, launchId='launch', phase='exited', driverActive=False, exitCustodyHeld=True), stateSha256='d'*64, sourceBuild=build)
     command = dict(workerInstanceId=worker['context']['instanceId'], projectId='source',
                    workspaceRoot='K:\\fixture\\source', executable='cmd.exe', argumentsJson='["echo", "保存 🚀"]')
     profile = lambda name, raw: dict(workerInstanceId=worker['context']['instanceId'], projectId='source',
@@ -47,7 +47,7 @@ def fixture():
         projectId='secondary', workspaceRoot='K:\\fixture\\desktop-case\\secondary-доставка-🧪')],
         workflowProfiles=[profile('保存', '{"profile":true}'), profile('', '{"draft":')],
         notificationPreferences=dict(volumePercent=37))
-    files = {'desktop-abort.json':dict(phase='completed', cleanupVerified=True, spec=dict(updateId='update', ownerId='owner', ownerEpoch=2, originalPhase='candidate_verified'), workerReleased=dict(phase='released')),
+    files = {'desktop-abort.json':dict(phase='completed', cleanupVerified=True, spec=dict(updateId='update', ownerId='owner', ownerEpoch=2, originalPhase='quiesced'), workerReleased=dict(phase='released')),
              'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker),
                 process=supervisor, ownerId='owner', ownerEpoch=2),
              'gui-prepare.json':dict(process=gui, expectedArguments=command['argumentsJson'],
@@ -57,6 +57,26 @@ def fixture():
                 error=None, deadlineAtMs=30100)),
              'gui-prepare.waiting.json':dict(state=dict(drafts=[])),
              'gui-restored.json':dict(state=state, process=restored)}
+    lease = dict(spec=dict(instanceId='desktop-gate-205-test'), revision=1, phase='source_held')
+    original = dict(updateId='update', revision=9, phase='candidate_verified', request=dict(key='original'))
+    early_view = dict(update=original, candidateDrain=dict(phase='not_admitted'))
+    empty = dict(intent=None, commands=[], quiescedRevision=None)
+    files['desktop-early-drain-refused.json'] = dict(before=early_view, after=early_view,
+        drainBefore=empty, drainAfter=empty, workerBefore=dict(lease=lease), workerAfter=dict(lease=lease),
+        error='Drain requires idle original confirmed Desktop Exit; no early admission',
+        compatibleError='Desktop-bound compatible drain has no original custody transfer yet')
+    drain_intent = dict(attemptId='drain', binding=dict(updateId='update', launchId='launch', ownerId='owner',
+        ownerEpoch=2, parentRevision=9, acceptedAtMs=250), commands=[])
+    rows = []
+    for i, (action, phase) in enumerate(zip(('begin_drain', 'close_dispatch', 'confirm_quiesced'), ('draining', 'quiescing', 'quiesced'))):
+        command = dict(action=action, expectedRevision=lease['revision']+i)
+        drain_intent['commands'].append(command)
+        rows.append(dict(updateId='update', attemptId='drain', ordinal=i, command=command,
+            delivery=dict(state='confirmed', atMs=260+i, receipt=dict(spec=lease['spec'], phase=phase, revision=2+i))))
+    q = dict(update=dict(**{**original, 'phase':'quiesced', 'revision':11}), driverActive=False, driverError=None,
+        candidateDrain=dict(phase='quiesced', confirmedCommands=3, quiescedRevision=11, attemptId='drain'))
+    files['desktop-drain-confirmed.json'] = dict(quiesced=q, duplicate=q, desktop=proof['exited'],
+        record=dict(intent=drain_intent, commands=rows, quiescedRevision=11))
     for name, process in [('gui-prepare', gui), ('gui-restored', restored), ('worker', parent)]:
         files[name+'-process.json'] = dict(pid=process['processId'], jobName=name,
             identity=dict(processId=process['processId'], creationTime=int(process['birth']),
@@ -72,6 +92,17 @@ class Proof(unittest.TestCase):
 
     def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
         cases = [
+            ('early-drain-root-changed', lambda f,p: f['desktop-early-drain-refused.json']['after']['update'].__setitem__('revision', 10)),
+            ('early-drain-admitted', lambda f,p: f['desktop-early-drain-refused.json']['drainAfter'].__setitem__('intent', {})),
+            ('early-worker-mutated', lambda f,p: f['desktop-early-drain-refused.json']['workerAfter']['lease'].__setitem__('revision', 2)),
+            ('wrong-drain-parent', lambda f,p: f['desktop-drain-confirmed.json']['record']['intent']['binding'].__setitem__('parentRevision', 8)),
+            ('drain-before-exit', lambda f,p: f['desktop-drain-confirmed.json']['record']['intent']['binding'].__setitem__('acceptedAtMs', 230)),
+            ('custody-lost', lambda f,p: f['desktop-drain-confirmed.json']['desktop'].__setitem__('exitCustodyHeld', False)),
+            ('drain-not-quiesced', lambda f,p: f['desktop-drain-confirmed.json']['quiesced']['update'].__setitem__('phase', 'draining')),
+            ('drain-replayed', lambda f,p: f['desktop-drain-confirmed.json']['duplicate']['update'].__setitem__('revision', 12)),
+            ('drain-command-swapped', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'][0]['command'].__setitem__('action', 'release')),
+            ('drain-foreign-worker', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'][0]['delivery']['receipt']['spec'].__setitem__('instanceId', 'foreign')),
+            ('drain-missing-command', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'].pop()),
             ('abort-not-completed', lambda f,p: f['desktop-abort.json'].__setitem__('phase', 'blocked')),
             ('lease-not-released', lambda f,p: f['desktop-abort.json']['workerReleased'].__setitem__('phase', 'source')),
             ('foreign-abort-owner', lambda f,p: f['desktop-abort.json']['spec'].__setitem__('ownerEpoch', 3)),

@@ -21,6 +21,8 @@ use winbridge_platform::{
 use winbridge_protocol::{update::*, DesktopDraftState};
 use winbridge_transport::{desktop_broker as broker, desktop_session as gui, supervisor as ipc};
 type Result<T> = std::result::Result<T, String>;
+mod quiescence;
+pub(crate) use quiescence::DesktopQuiescence;
 fn now() -> Result<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

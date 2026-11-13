@@ -2262,6 +2262,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     enum DriverCompletion {
         #[cfg(windows)]
         Desktop(desktop::Completion),
+        #[cfg(windows)]
+        DesktopDrain(Box<desktop::DrainCompletion>),
         Complete(Result<()>),
         ShutdownPrepared(Result<Box<crate::shutdown::Prepared>>),
         BackupAdmitted(Result<crate::state_backup::StateBackupAdmission>),
@@ -2443,6 +2445,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 DriverCompletion::Desktop(completion) => {
                     desktop_actor.complete(completion);
                     Ok(())
+                }
+                #[cfg(windows)]
+                DriverCompletion::DesktopDrain(completion) => {
+                    desktop_actor.complete_drain(*completion)
                 }
                 DriverCompletion::Complete(outcome) => outcome,
                 DriverCompletion::ShutdownPrepared(Ok(value)) => {
@@ -4558,6 +4564,13 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 {
                     return Err("Production drain needs idle native verified candidate and terminal support".into());
                 }
+                #[cfg(windows)]
+                if desktop_actor.request_id().is_some() {
+                    return Err(
+                        "Desktop-bound compatible drain has no original custody transfer yet"
+                            .into(),
+                    );
+                }
                 start = true;
                 Ok(view)
             })();
@@ -4598,6 +4611,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             SupervisorAction::DrainCandidate | SupervisorAction::ObserveCandidateDrain
         ) {
             let mut admitted = None;
+            #[cfg(windows)]
+            let mut desktop_drain = None;
             let outcome = async {
                 authorize(&r, &request.token, pid, request.action)?;
                 if request.contract_version != 13
@@ -4630,6 +4645,14 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     return Err(
                         "Active driver or unresolved failure prevents drain admission".into(),
                     );
+                }
+                #[cfg(windows)]
+                if desktop_actor.request_id().is_some() {
+                    // Before SQL admission or worker mutation. The original
+                    // driver moves into one owned blocking preflight callback.
+                    desktop_drain = Some(desktop_actor.take_for_drain()?);
+                    view.driver_active = true;
+                    return Ok(view);
                 }
                 let lease = forward_worker(&r, WorkerUpdateControlCommand::Observe)
                     .await?
@@ -4665,6 +4688,26 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             };
             let dispatch = response.error.is_none();
             let _ = ipc::write(&mut stream, &response).await;
+            #[cfg(windows)]
+            if let Some(driver) = desktop_drain {
+                let (mut journal, owner) =
+                    idle.take().ok_or("Original Desktop drain owner missing")?;
+                let spec = r.clone();
+                let io = tokio::runtime::Handle::current();
+                drain_telemetry = crate::drain::Telemetry::default();
+                let telemetry = drain_telemetry.clone();
+                driver_error = None;
+                drain_active = true;
+                work = Some(tokio::task::spawn_blocking(move || {
+                    let completion =
+                        desktop::drain(driver, &mut journal, &owner, &spec, io, telemetry);
+                    (
+                        journal,
+                        owner,
+                        DriverCompletion::DesktopDrain(Box::new(completion)),
+                    )
+                }));
+            }
             if let Some(permit) = admitted.filter(|_| dispatch) {
                 let (mut journal, owner) =
                     idle.take().ok_or("Drain owner missing after admission")?;

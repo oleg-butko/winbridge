@@ -346,6 +346,51 @@ async fn drive_session(
     if gui_saved["passed"] != true {
         return Err("GUI did not confirm exact scoped state".into());
     }
+    let before_drain = h.candidate_drain(false).await?;
+    let drain_before =
+        UpdateJournal::inspect_drain(&runtime.join("update-state"), &h.record.spec.update_id)
+            .map_err(|e| e.to_string())?;
+    let worker_before_drain = h.worker_drain_observation().await?;
+    let early_error = h
+        .candidate_drain(true)
+        .await
+        .err()
+        .ok_or("Drain admitted before original GUI Exit")?;
+    let compatible_error = h
+        .compatible_drain(true)
+        .await
+        .err()
+        .ok_or("Compatible drain bypassed original GUI Exit")?;
+    let after_drain = h.candidate_drain(false).await?;
+    let drain_after =
+        UpdateJournal::inspect_drain(&runtime.join("update-state"), &h.record.spec.update_id)
+            .map_err(|e| e.to_string())?;
+    let worker_after_drain = h.worker_drain_observation().await?;
+    if drain_before != drain_after
+        || drain_after.intent.is_some()
+        || !drain_after.commands.is_empty()
+        || before_drain.update != after_drain.update
+        || before_drain.update.phase != UpdatePhase::CandidateVerified
+        || after_drain
+            .candidate_drain
+            .as_ref()
+            .is_none_or(|v| v.phase != CandidateDrainPhase::NotAdmitted)
+        || worker_before_drain.lease != worker_after_drain.lease
+        || worker_after_drain
+            .lease
+            .as_ref()
+            .is_none_or(|v| v.phase != WorkerUpdatePhase::SourceHeld)
+    {
+        return Err("Early drain refusal changed the root or original worker lease".into());
+    }
+    publish(
+        root,
+        "desktop-early-drain-refused.json",
+        &serde_json::json!({
+            "before":before_drain,"after":after_drain,"workerBefore":worker_before_drain,
+        "workerAfter":worker_after_drain,"drainBefore":drain_before,"drainAfter":drain_after,"error":early_error,"compatibleError":compatible_error
+        }),
+    )?;
     let exit = h
         .desktop_control(DesktopSupervisorCommand::RequestExit {
             request_id: id.clone(),
@@ -357,6 +402,40 @@ async fn drive_session(
     if !exited.exit_custody_held || !guis[0].closed(15).await?.success() {
         return Err("Original GUI/Job or held gate not confirmed".into());
     }
+    publish(
+        root,
+        "desktop-drain-accepted.json",
+        &h.candidate_drain(true).await?,
+    )?;
+    idle(h, Some(UpdatePhase::Quiesced), 60).await?;
+    let quiesced = h.candidate_drain(false).await?;
+    let held = h
+        .desktop_control(DesktopSupervisorCommand::Observe {
+            request_id: id.clone(),
+        })
+        .await?;
+    if quiesced
+        .candidate_drain
+        .as_ref()
+        .is_none_or(|v| v.phase != CandidateDrainPhase::Quiesced || v.confirmed_commands != 3)
+        || !held.exit_custody_held
+        || held.driver_active
+        || held.outbox != exited.outbox
+    {
+        return Err("Original GUI exit custody did not survive drain/quiescence".into());
+    }
+    let duplicate = h.candidate_drain(true).await?;
+    if duplicate.update != quiesced.update || duplicate.driver_active {
+        return Err("Duplicate drain changed original quiesced attempt".into());
+    }
+    let drain_record =
+        UpdateJournal::inspect_drain(&runtime.join("update-state"), &h.record.spec.update_id)
+            .map_err(|e| e.to_string())?;
+    publish(
+        root,
+        "desktop-drain-confirmed.json",
+        &serde_json::json!({"quiesced":quiesced,"desktop":held,"duplicate":duplicate,"record":drain_record}),
+    )?;
     let state = fs::read(runtime.join(winbridge_protocol::DESKTOP_STATE_FILE))
         .map_err(|e| e.to_string())?;
     let state_sha = winbridge_update::sha256(&state);

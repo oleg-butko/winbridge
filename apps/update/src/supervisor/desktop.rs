@@ -1,7 +1,7 @@
 //! Separate original-parent control. The actor keeps the actual driver; replies
 //! contain observations only. Legacy SupervisorRequest has no new actions.
 use super::*;
-use crate::desktop_driver::{DesktopDriver, DesktopDriverAdmission};
+use crate::desktop_driver::{DesktopDriver, DesktopDriverAdmission, DesktopQuiescence};
 use winbridge_platform::infrastructure::PinnedProcess;
 
 pub(super) struct Completion {
@@ -9,10 +9,16 @@ pub(super) struct Completion {
     phase: DesktopSupervisorPhase,
     error: Option<String>,
 }
+pub(super) struct DrainCompletion {
+    driver: Option<Box<DesktopDriver>>,
+    quiescence: Option<DesktopQuiescence>,
+    result: Result<()>,
+}
 #[derive(Default)]
 pub(super) struct Actor {
     spec: Option<(String, String)>,
     driver: Option<Box<DesktopDriver>>,
+    quiescence: Option<DesktopQuiescence>,
     phase: Option<DesktopSupervisorPhase>,
     error: Option<String>,
     active: bool,
@@ -39,6 +45,30 @@ pub(super) fn authorize_parent(
     Ok(())
 }
 impl Actor {
+    pub(super) fn take_for_drain(&mut self) -> Result<Box<DesktopDriver>> {
+        if self.active
+            || self.phase != Some(DesktopSupervisorPhase::Exited)
+            || self.quiescence.is_some()
+        {
+            return Err(
+                "Drain requires idle original confirmed Desktop Exit; no early admission".into(),
+            );
+        }
+        let driver = self
+            .driver
+            .take()
+            .ok_or("Original Desktop Exit custody missing; no historical adoption")?;
+        self.active = true;
+        self.error = None;
+        Ok(driver)
+    }
+    pub(super) fn complete_drain(&mut self, completion: DrainCompletion) -> Result<()> {
+        self.driver = completion.driver;
+        self.quiescence = completion.quiescence;
+        self.error = completion.result.as_ref().err().cloned();
+        self.active = false;
+        completion.result
+    }
     pub(super) fn request_id(&self) -> Option<&str> {
         self.spec.as_ref().map(|(id, _)| id.as_str())
     }
@@ -136,7 +166,7 @@ impl Actor {
             request_id: request_id.into(),
             phase: self.phase.unwrap_or(DesktopSupervisorPhase::Historical),
             driver_active: self.active,
-            exit_custody_held: self.driver.is_some()
+            exit_custody_held: (self.driver.is_some() || self.quiescence.is_some() || self.active)
                 && self.phase == Some(DesktopSupervisorPhase::Exited),
             outbox: record
                 .map(serde_json::to_value)
@@ -144,6 +174,52 @@ impl Actor {
                 .map_err(error)?,
             error: error_override.or_else(|| self.error.clone()),
         })
+    }
+}
+pub(super) fn drain(
+    driver: Box<DesktopDriver>,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    io: tokio::runtime::Handle,
+    telemetry: crate::drain::Telemetry,
+) -> DrainCompletion {
+    let custody = match driver.into_quiescence(journal, owner) {
+        Ok(custody) => custody,
+        Err(failure) => {
+            return DrainCompletion {
+                driver: Some(failure.driver),
+                quiescence: None,
+                result: Err(failure.error),
+            }
+        }
+    };
+    let result = (|| {
+        custody.require_current(journal, owner)?;
+        let lease = io
+            .block_on(forward_worker(
+                supervisor,
+                WorkerUpdateControlCommand::Observe,
+            ))?
+            .into_lease()?
+            .ok_or("Drain source lease missing")?;
+        custody.require_current(journal, owner)?;
+        let crate::drain::DrainAdmission::Fresh(permit) = journal
+            .admit_drain(owner, supervisor, &lease)
+            .map_err(error)?
+        else {
+            return Err("Existing drain is observation only; original GUI custody retained".into());
+        };
+        let result = crate::preparation::drain_with_desktop(
+            journal, owner, supervisor, *permit, io, telemetry, &custody,
+        );
+        custody.require_current(journal, owner)?;
+        result
+    })();
+    DrainCompletion {
+        driver: None,
+        quiescence: Some(custody),
+        result,
     }
 }
 pub(super) fn start_save(

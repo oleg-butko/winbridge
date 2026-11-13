@@ -77,6 +77,57 @@ pub(crate) fn drain(
     };
     crate::drain::execute(j, a, s, p, &mut control, telemetry)
 }
+#[cfg(windows)]
+pub(crate) fn drain_with_desktop(
+    j: &mut UpdateJournal,
+    a: &UpdateAuthority,
+    s: &SupervisorRecord,
+    p: crate::drain::DrainPermit,
+    io: Handle,
+    telemetry: crate::drain::Telemetry,
+    desktop: &crate::desktop_driver::DesktopQuiescence,
+) -> Result<()> {
+    // Check retained physical custody before EVERY drain RPC, including a
+    // read-only reconciliation after an unknown mutation. No Exit re-dispatch.
+    struct Guarded<'a> {
+        control: Control,
+        desktop: &'a crate::desktop_driver::DesktopQuiescence,
+    }
+    impl crate::drain::Control for Guarded<'_> {
+        fn compatibility(&mut self) -> Result<winbridge_protocol::WorkerRuntimeCompatibility> {
+            self.desktop.require_physical()?;
+            crate::drain::Control::compatibility(&mut self.control)
+        }
+        fn advance(&mut self, command: WorkerUpdateCommand) -> Result<WorkerUpdateLease> {
+            self.desktop.require_physical()?;
+            crate::drain::Control::advance(&mut self.control, command)
+        }
+        fn receipt(&mut self, command: &WorkerUpdateCommand) -> Result<Option<WorkerUpdateLease>> {
+            self.desktop.require_physical()?;
+            crate::drain::Control::receipt(&mut self.control, command)
+        }
+        fn observation(&mut self) -> Result<WorkerDrainObservation> {
+            self.desktop.require_physical()?;
+            crate::drain::Control::observation(&mut self.control)
+        }
+    }
+    let cfg = configuration(s)?;
+    let mut guarded = Guarded {
+        control: Control {
+            worker: WorkerSourceControl::new(
+                s.spec
+                    .worker
+                    .clone()
+                    .ok_or("Drain worker binding missing")?,
+                &cfg.worker_config_path,
+                io,
+            )?,
+            record: s.clone(),
+        },
+        desktop,
+    };
+    crate::drain::execute(j, a, s, p, &mut guarded, telemetry)
+}
 impl SourceControl for Control {
     fn observe_worker(&mut self) -> Result<WorkerInfo> {
         configuration(&self.record)?;

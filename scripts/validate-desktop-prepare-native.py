@@ -90,9 +90,52 @@ def verify_original_chain(data, proof, source):
     need(abort['phase'] == 'completed' and abort['cleanupVerified'] is True
          and abort['spec']['updateId'] == binding['updateId']
          and abort['spec']['ownerId'] == binding['ownerId'] and abort['spec']['ownerEpoch'] == binding['ownerEpoch']
-         and abort['spec']['originalPhase'] == 'candidate_verified'
+         and abort['spec']['originalPhase'] == 'quiesced'
          and abort['workerReleased']['phase'] == 'released',
          'Original abort/worker lease release was not confirmed before reopen')
+    early, drained = data('desktop-early-drain-refused.json'), data('desktop-drain-confirmed.json')
+    original = early['before']['update']
+    need(original == early['after']['update'] and original['phase'] == 'candidate_verified'
+         and original['updateId'] == binding['updateId'] and original['revision'] == binding['rootRevision']
+         and early['before']['candidateDrain']['phase'] == early['after']['candidateDrain']['phase'] == 'not_admitted'
+         and early['drainBefore'] == early['drainAfter']
+         and early['drainAfter'] == dict(intent=None, commands=[], quiescedRevision=None)
+         and early['workerBefore']['lease'] == early['workerAfter']['lease']
+         and early['workerAfter']['lease']['phase'] == 'source_held'
+         and 'original confirmed Desktop Exit' in early['error']
+         and 'no original custody transfer' in early['compatibleError'],
+         'Early drain refusal changed original root/SQL/worker or bypassed Desktop gate')
+    q, duplicate, held, record = (drained[k] for k in ('quiesced', 'duplicate', 'desktop', 'record'))
+    db = record['intent']['binding']
+    need(q['update'] == duplicate['update'] and q['update']['phase'] == 'quiesced'
+         and q['update']['updateId'] == original['updateId']
+         and q['update']['request'] == original['request']
+         and q['update']['revision'] > original['revision']
+         and q['driverActive'] is False and duplicate['driverActive'] is False
+         and q['driverError'] is None and duplicate['driverError'] is None
+         and q['candidateDrain'] == duplicate['candidateDrain']
+         and q['candidateDrain']['phase'] == 'quiesced' and q['candidateDrain']['confirmedCommands'] == 3
+         and q['candidateDrain']['quiescedRevision'] == record['quiescedRevision'] == q['update']['revision']
+         and held == exited and held['exitCustodyHeld'] is True and held['driverActive'] is False,
+         'Original physical Desktop custody/drain revision did not survive root transition')
+    need(db['updateId'] == binding['updateId'] and db['launchId'] == binding['launchId']
+         and db['ownerId'] == binding['ownerId'] and db['ownerEpoch'] == binding['ownerEpoch']
+         and db['parentRevision'] == binding['rootRevision']
+         and db['acceptedAtMs'] >= finished['atMs']
+         and q['candidateDrain']['attemptId'] == record['intent']['attemptId']
+         and len(record['commands']) == len(record['intent']['commands']) == 3,
+         'Drain was not admitted after the SAME original physical GUI Exit')
+    lease = early['workerAfter']['lease']
+    for ordinal, (row, command, action, phase) in enumerate(zip(record['commands'], record['intent']['commands'],
+            ('begin_drain', 'close_dispatch', 'confirm_quiesced'), ('draining', 'quiescing', 'quiesced'))):
+        drain_receipt = row['delivery']['receipt']
+        need(row['updateId'] == binding['updateId'] and row['attemptId'] == record['intent']['attemptId']
+             and row['ordinal'] == ordinal and row['command'] == command
+             and command['action'] == action and command['expectedRevision'] == lease['revision'] + ordinal
+             and row['delivery']['state'] == 'confirmed' and row['delivery']['atMs'] >= db['acceptedAtMs']
+             and drain_receipt['spec'] == lease['spec'] and drain_receipt['phase'] == phase
+             and drain_receipt['revision'] == command['expectedRevision'] + 1,
+             'Drain original command/receipt scope differs')
     state_file = receipt['stateFile']
     need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
          and type(state_file['bytes']) is int and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])

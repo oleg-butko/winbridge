@@ -1,5 +1,14 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: **Desktop Exit → drain custody WIP**, отдельная ветка
+feat/updater-desktop-quiescence-205. Ранний drain блокируется до SQL/worker
+mutation; исходный driver после физического Exit потребляется в resident
+quiescence, сохраняющий process/state/launch/image handles при смене root.
+Compatible drain с Desktop пока закрыт. ReplaceRuntime/keeper по-прежнему закрыты.
+MSVC strict all-target Clippy и reader regressions passed; full/native GUI pending.
+Main ad093c3 имеет завершённый SDK26 directory-sharing hotfix и Main33 proof.
+[План и ограничения](plans/worker-self-update/desktop-quiescence-205-2026-11-13.md).
+
 2026-11-13/.205: **b86d6a6 directory pin full gate passed**.
 Native task89c55689-b3e4-457c-bc93-692f00be87b1/run20261113-193302-d6d40f8d
 succeeded0;71 files verified twice, reportSHA16169a3864cd59f69ba99e790f9b1573e2d79ed10c6aac056e834c0c0f8ae663.
