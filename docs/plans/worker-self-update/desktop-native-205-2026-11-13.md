@@ -29,3 +29,16 @@ runner additions; TS/UI build passed. New full local/Windows and actual GUI gate
 are still required. prepareExitContract=null and public install remain disabled.
 After this gate: explicit headless disposition; continuous image-exclusion and
 read-pin custody through cutover; keeper/launcher handoff; genuine SDK25/26 gates.
+
+2026-11-13/.205: **0cb5082 full component gate passed**, actual GUI not run.
+Native9db5ae4e/run20261113-172453-0a2b8d4c succeeded0;67 report files verified
+twice, reportSHAf97f723d7d474ab036ec28a8c33e307b501132b45b0830143a5349d60a533b30.
+All frozen-profile selections/provenance/query effects passed, including native
+GUI fixture link and Tauri builds; no GUI/network/install. Local1391/19ignored/
+143groups plus contracts/TS/UI passed. Debian8242884608→8059654144 bytes;
+Windows31634829312→31021916160. Ordinary gen24c3972c active0 healthy unchanged.
+Pre-GUI review found missing Executable selector and invalid fixture Stop with
+outstanding source lease. Follow-up in fix/updater-desktop-native-proof-205 adds
+actual selector/readiness, original abort+Released lease teardown, and stricter
+independent report lineage checks. This corrected source still needs full/native
+and actual GUI execution. Main23eb932 remains unchanged.
