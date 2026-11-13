@@ -1,5 +1,17 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **47c6934 full component gate passed**. Native task
+1f5325db-eede-4296-b862-75534d85f2d8/run20261113-113106-74795770 succeeded0;
+65 файлов проверены дважды, report SHA256
+0b2d9821b3e5e0557841e767fbae2362cf986f1f0c16d6c6c1f90188b24e9868.
+Frozen archive/profile, all role provenance and query effects independently checked.
+Updater602, worker-control36, desktop core12/file7/coupled3, parent protocol1,
+Tauri session2 and all selected tests/builds passed. GUI/network/install false;
+prepareExitContract=null. Ordinary worker gen24c3972c active0 unchanged.
+Actual GUI scenario is separate WIP in feat/updater-desktop-native-205; this
+component proof does not cover its new hooks or real Save/Exit/reopen behavior.
+
+
 2026-11-13/.205: feat/updater-desktop-driver-205 добавляет original supervisor
 Save/Exit driver +physical Exited writer через borrowed kernel/file/gate guard,
 отдельный authenticated parent mailbox. No replay/renewal/cold grant; opted-in

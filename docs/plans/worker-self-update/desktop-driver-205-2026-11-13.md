@@ -62,3 +62,16 @@ test context/Job; при unknown cleanup сохранить PID/birth/image hash
 переиспользовать слот. Windows directories не удалять. Ordinary worker48/gen24c
 и controller.205 остаются прежними. Дальше — headless disposition, continuous
 image exclusion/cutover transfer, keeper/launcher и genuine SDK25/26 coverage.
+
+2026-11-13/.205: **47c6934 full component gate passed**. Native task
+1f5325db-eede-4296-b862-75534d85f2d8/run20261113-113106-74795770 succeeded0;
+65 файлов проверены дважды, report SHA256
+0b2d9821b3e5e0557841e767fbae2362cf986f1f0c16d6c6c1f90188b24e9868.
+Frozen archive/profile, all role provenance and query effects independently checked.
+Updater602, worker-control36, desktop core12/file7/coupled3, parent protocol1,
+Tauri session2 and all selected tests/builds passed. GUI/network/install false;
+prepareExitContract=null. Ordinary worker gen24c3972c active0 unchanged.
+Actual GUI scenario is separate WIP in feat/updater-desktop-native-205; this
+component proof does not cover its new hooks or real Save/Exit/reopen behavior.
+
+Local full: 1391 passed, 19 ignored, 142 groups; contracts/TS/UI passed. Debian free 8448966656→8397221888 bytes. Windows storage: `{'availableBytesBefore': 32283054080, 'availableBytesAfter': 31762501632}`.
