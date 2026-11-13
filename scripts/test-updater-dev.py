@@ -144,6 +144,14 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertNotIn('updater-publication-journal', [
             row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
+    def test_windows_full_executes_directory_name_and_runtime_move_regressions(self):
+        for name, selector in (('directory-name-pins', 'source_files::tests'),
+                               ('runtime-file-custody', 'runtime_files::')):
+            row, = [r for r in check.plan('full', 'windows')['commands'] if r['name'] == name]
+            self.assertEqual(row['arguments'], [
+                'test', '-p', 'winbridge-platform', '--lib', selector, '--locked', '--offline'])
+            self.assertNotIn(name, [r['name'] for r in check.plan('updater-dev', 'windows')['commands']])
+
     def test_full_main_scenario_rejects_default_before_reading_inputs_or_connecting(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-service-main-native.py'),
             '--source-archive','nonexistent','--target-archive','nonexistent',

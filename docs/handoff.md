@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: review fix WIP отдельно от GUI/SDK27:
+fix/windows-directory-pin-main-205. Metadata-only Windows directory handles
+не обеспечивали заявленный no-delete/rename sharing. Общий directory pin теперь
+использует FILE_LIST_DIRECTORY; добавлены реальные Windows регрессии и full
+selectors для source_files/runtime_files. Собственный полный прогон этого main-
+снимка ещё нужен; ранние результаты SDK27 не подменяют его. Public install off.
+[План](plans/worker-self-update/directory-pin-main-205-2026-11-13.md).
+
 2026-11-13/.205: independent renderer save race fix: close синхронно запрещает
 новые queue admissions до await всех scopes. Late callback больше не создаёт
 запись после snapshot pending saves. Failed scope сохраняется до явной новой

@@ -144,6 +144,30 @@
       "desktop": true,
       "tests": [
         {
+          "name": "directory-name-pins",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "source_files::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "runtime-file-custody",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "runtime_files::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
