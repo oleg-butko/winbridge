@@ -104,3 +104,16 @@ The explicit Windows scenario scrolls its preparation pane into view and checks
 its actual viewport bounds for WaitingFrontend and Saved; no OS focus/show call.
 Typecheck/UI build,20 data mutation cases and24 profile tests passed. New full
 component/archive and actual Windows GUI run remain required.
+
+2026-11-13/.205: **ffdae15 full component gate passed**. Native task
+494445c0/run20261113-182935-9b22e3b7 succeeded0;67 files verified twice,
+reportSHAe61b73c5d023061d47ae454380dbac8573ed4e68e410f161477b7b117516e169.
+Frozen archive/profile, role provenance and query effects passed; all selected
+tests/builds passed, no GUI/network/install. Local1391/19ignored/143groups plus
+contracts/TS/UI passed. Debian7843053568→7842201600; Windows27683356672→27546112000.
+Ordinary gen24c3972c active0 healthy unchanged after full. Browser regression
+executes the exact included native selection JS and passed separately.
+Fresh GUI task391a7787/run20261113-184502-47aec425 is RUNNING; only its future
+terminal/native report may establish actual Save/Exit/reopen. Product source
+stays exact ffdae15; independently hashed PS harness77ea2a55 is retained in
+original request metadata. No component result substitutes for this GUI gate.
