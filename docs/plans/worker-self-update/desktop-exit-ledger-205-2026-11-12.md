@@ -159,3 +159,32 @@ ownership guards не меняются. RUNNING. Windows SAME task2cb6c637 пр�
 independent full: initial/warm workspace build0, session-contract0; original
 worker48/gen24c… connected to.205, maintenance/recovery=null, active1 expected.
 Повторного Windows запуска нет.
+
+
+## 2026-11-13: local full passed; native timeout/reconciliation закрыты
+
+Official local full-7d3368f-reserve PASSED:1374 tests/19 ignored/141 groups,
+compiled schema27/source7d/dirty=false; contracts/typecheck/UI build0.
+Build10.101s, workspace512.818s, contracts63.626s, typecheck7.355s, UI1.660s.
+Debian11,348,332,544→11,209,248,768bytes. Последний cache retry до этого получил
+14 штатных reserve refusals при6,077,xxx,xxx bytes, не code failures. После его
+terminal удалены60 оставшихся old unused ELF tests:5,272,315,672bytes,
+free11,348,373,504. Manifest main .winbridge/git-identity-205-20261112/
+debian-unused-old-tests-20261112T232910Z.json*. Guards6GiB не ослаблены.
+
+Native2cb6c637 failed ровно на20-minute outer task timeout, exitCode=null:
+Command timeout; managed process tree terminated.600 updater/35ignored,
+control36/7ignored,origin7,book3 и предыдущие groups passed, финальные CLI/desktop
+не закончены. Partial46 files verified twice, audit здесь
+.winbridge/desktop-exit-205-20261112/native-timeout-partial-audit.json.
+Readonly task9c414250 succeeded0, cache leases acquired/processes=[]/owner marker
+valid, Windows32,243,892,224bytes. Source48 task cleanup подтверждает parent
+reaped+Job empty до durable terminal; это не просто отсутствие PID.
+[Исправленный внешний budget и закрытие](../../analysis/updater-full-budget-205-2026-11-13.md).
+
+Budget fix e15e738 (main6479cab): full30min/daily20min, startup/RPC/GUI deadlines
+не менялись. Linux all-target updater+worker Clippy-Dwarnings passed после
+семантически эквивалентного schema pattern25|26|27→25..=27. Fmt и24 Python
+profile checks passed. MSVC Clippy и новый full Windows всё ещё необходимы.
+Parent route/actual GUI save+freeze/physical exit/gates/launcher/SDK compatibility
+не подключены и не считаются готовыми по этим component checks.

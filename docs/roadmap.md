@@ -1,6 +1,12 @@
 # Постепенная реализация и расширение
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
+
+2026-11-13: SDK27 full local1374/19ignored/141 groups+contracts/TS/UI passed,
+Linux Clippy passed. Native2cb6c637 terminal timeout20m (partial600 updater/36
+control passed); original cleanup/leases confirmed. Новый full будет сouter30m;
+GUI/compatibility/physical exit и launcher остаются открытыми.
+
 7d3368f SDK27: same-target main26→27 compile/query proof passed; local full running.
 Native full2cb6c637/run20261112-231911-49ad582e принят, observe SAME task.
 GUI/native/genuine SDK readiness по этому pending run не утверждается.

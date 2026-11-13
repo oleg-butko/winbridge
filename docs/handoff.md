@@ -1,12 +1,22 @@
 # WinBridge: текущая точка продолжения
 
-Дата: 2026-11-12, .205. Полная цель — автоматическое обновление worker/desktop
+Дата: 2026-11-13, .205. Полная цель — автоматическое обновление worker/desktop
 на постоянных путях с понятными уведомлениями, проверками, восстановлением и
 ручными действиями только после ошибки. Она **не завершена**, public install off.
 [Полный план U0–U4](plans/worker-self-update/README.md),
 [архитектурные требования](architecture.md), [UX](ux.md).
 
 ## Возобновление .205, 2026-11-12
+
+2026-11-13 latest: local full-7d3368f-reserve PASSED1374/19ignored/141 groups,
+compiled27/source7d/dirty=false, contracts/typecheck/UI0. Linux all-target
+updater+worker Clippy-Dwarnings passed. Native2cb6c637 FAILED20min timeout:
+600 updater/control36 passed, full final CLI/desktop incomplete.46 partial files
+verified twice. Original task cleanup +readonly9c414250 confirmed cache leases,
+no owned processes; можно новый RUN после script fix. Full task budget теперь30min,
+daily20min/startup deadlines unchanged. Новый native full ещё не принят.
+[Контекст и next](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+
 Local full-7d3368f дошёл до schema27/source7d/dirty=false, но test linker исчерпал
 Debian disk (Available0/Bus error). Safe cleanup67 unused old ELF tests freed
 9.75GB; no runtime/config/journal/reports/Windows cleanup. Retry SAME code:
