@@ -40,7 +40,7 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
       <Checkbox label="Показывать popup" checked={p.popupEnabled} disabled={closing} onChange={(e) => persist({ ...p, popupEnabled: e.currentTarget.checked })} />
       <Checkbox label="Встроенный звук Windows" checked={p.soundEnabled} disabled={closing} onChange={(e) => persist({ ...p, soundEnabled: e.currentTarget.checked })} />
       <Group grow>
-        <NumberInput label="Громкость сигнала, %" value={p.volumePercent} min={0} max={100} disabled={closing} onChange={(n) => persist({ ...p, volumePercent: Number(n) })} />
+        <NumberInput data-testid="prepare-volume" label="Громкость сигнала, %" value={p.volumePercent} min={0} max={100} disabled={closing} onChange={(n) => persist({ ...p, volumePercent: Number(n) })} />
         <NumberInput label="Интервал сигналов, секунд" value={p.minimumIntervalSeconds} min={1} max={3600} disabled={closing} onChange={(n) => persist({ ...p, minimumIntervalSeconds: Number(n) })} />
         <Select label="Минимальная важность" value={p.minimumSeverity} data={[{value:"info",label:"Информация"},{value:"warning",label:"Предупреждение"},{value:"error",label:"Ошибка"}]} disabled={closing} onChange={(s) => { if (s) persist({...p, minimumSeverity:s as NotificationPreferences["minimumSeverity"]}); }} />
       </Group>

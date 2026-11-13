@@ -585,3 +585,11 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
     });
     super::diagnostics::event(app, "desktop.prepare.ready", serde_json::json!({}));
 }
+
+/// The isolated in-process native scenario reads observations, never authority.
+pub(super) fn validation_observation(
+    app: &tauri::AppHandle,
+) -> Result<Option<DesktopGuiObservation>, String> {
+    app.try_state::<Preparation>()
+        .map_or(Ok(None), |state| state.0.status(None))
+}

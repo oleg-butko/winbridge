@@ -1636,6 +1636,10 @@ impl SupervisorHandle {
         }
         Ok(record)
     }
+    #[cfg(feature = "update-validation")]
+    pub fn validation_original_process_exited(&mut self) -> Result<bool> {
+        self.child.exited().map_err(error)
+    }
     #[cfg(windows)]
     pub async fn desktop_control(
         &mut self,
@@ -2097,6 +2101,9 @@ pub fn run<'a>(
     Box::pin(run_inner(config_path, id, token))
 }
 async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
+    // Retire this explicit fixture selection before any compiler/health child.
+    std::env::remove_var("WINBRIDGE_DESKTOP_MAIN_INPUT");
+    std::env::remove_var("WINBRIDGE_DESKTOP_MAIN_INPUT_SHA256");
     let startup_started = Instant::now();
     if token.len() != 64 {
         return Err("Invalid supervisor startup token".into());

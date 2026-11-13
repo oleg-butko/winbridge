@@ -498,6 +498,21 @@
           ]
         },
         {
+          "name": "worker-desktop-native-fixture-link",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_prepare_native",
+            "--no-run",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-test-link",
           "arguments": [
             "test",

@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: actual GUI save/exit fixture source WIP in separate
+feat/updater-desktop-native-205. Real DOM queues/held ACK/wrong parent,
+Save→visible Saved→separate Exit→held gate→reopen. Uses real clean candidate
+build/helpers without installation/network. New full and actual GUI execution
+still pending; previous47c6934 component proof does not cover this source.
+[Plan](plans/worker-self-update/desktop-native-205-2026-11-13.md).
+
+
 2026-11-13/.205: **47c6934 full component gate passed**. Native task
 1f5325db-eede-4296-b862-75534d85f2d8/run20261113-113106-74795770 succeeded0;
 65 файлов проверены дважды, report SHA256

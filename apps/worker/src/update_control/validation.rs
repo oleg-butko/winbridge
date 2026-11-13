@@ -10,9 +10,13 @@ use std::{
     time::{Duration, Instant},
 };
 use winbridge_update::shutdown::ShutdownDeliveryState;
+#[cfg(windows)]
+mod desktop;
 mod layout;
 mod network;
 mod owner_stack;
+#[cfg(windows)]
+pub use desktop::attach as attach_desktop;
 pub use layout::{FixtureLayout, FixtureRuntimePin};
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
