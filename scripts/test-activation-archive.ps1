@@ -14,12 +14,40 @@ $env:TEMP=Join-Path $WorkDirectory 'compiler-temp';$env:TMP=$env:TEMP
 $scopes=[Collections.Generic.List[object]]::new();$child=$null;$locked=$null
 $roleJobs=[Collections.Generic.List[IDisposable]]::new()
 $checks=[Collections.Generic.List[string]]::new()
+$directoryPin=$null;$directoryChain=$null
 function Refuses([scriptblock]$Action){
  $rejected=$false;try{& $Action|Out-Null}catch{$rejected=$true}
  if(-not $rejected){throw "Archive policy accepted unsafe action: $Action"}
 }
 try{
  . (Join-Path $PSScriptRoot 'lib/test-activation-archive.ps1')
+ # No child file handles may accidentally supply the directory exclusion.
+ $empty=Join-Path $WorkDirectory 'empty-pinned-directory'
+ $emptyMoved=Join-Path $WorkDirectory 'released-empty-directory'
+ [IO.Directory]::CreateDirectory($empty)|Out-Null
+ $directoryPin=[WinBridgeTestArchiveV1]::PinDirectory($empty)
+ $directoryId=[WinBridgeTestArchiveV1]::Identity($directoryPin)
+ Refuses {[WinBridgeTestArchiveV1]::MoveNew($empty,$emptyMoved)}
+ if(-not [IO.Directory]::Exists($empty) -or [IO.Directory]::Exists($emptyMoved)){throw 'Directory pin did not retain original name'}
+ $directoryPin.Dispose();$directoryPin=$null
+ [WinBridgeTestArchiveV1]::MoveNew($empty,$emptyMoved)
+ $directoryPin=[WinBridgeTestArchiveV1]::PinDirectory($emptyMoved)
+ if([WinBridgeTestArchiveV1]::Identity($directoryPin) -cne $directoryId){throw 'Released directory move changed File ID'}
+ $directoryPin.Dispose();$directoryPin=$null
+ $checks.Add('empty-directory-native-pin-excludes-rename-until-release')
+
+ $ancestor=Join-Path $WorkDirectory 'pinned-ancestor'
+ $leaf=Join-Path $ancestor 'leaf'
+ $ancestorMoved=Join-Path $WorkDirectory 'released-ancestor'
+ [IO.Directory]::CreateDirectory($leaf)|Out-Null
+ $directoryChain=Open-TestArchiveDirectoryChain $leaf
+ Refuses {[WinBridgeTestArchiveV1]::MoveNew($ancestor,$ancestorMoved)}
+ [IO.File]::WriteAllText((Join-Path $leaf 'live-child.txt'),'child writes remain allowed')
+ if([IO.File]::ReadAllText((Join-Path $leaf 'live-child.txt')) -cne 'child writes remain allowed'){throw 'Child write failed while directory chain pinned'}
+ foreach($pin in $directoryChain.pins){$pin.Dispose()};$directoryChain=$null
+ [WinBridgeTestArchiveV1]::MoveNew($ancestor,$ancestorMoved)
+ if([IO.File]::ReadAllText((Join-Path $ancestorMoved 'leaf/live-child.txt')) -cne 'child writes remain allowed'){throw 'Ancestor move changed child bytes'}
+ $checks.Add('directory-chain-freezes-ancestor-and-permits-child-writes')
  & (Join-Path $PSScriptRoot 'test-activation-retirement-profile.ps1')
  $installed=Join-Path $WorkDirectory 'production/winbridge-worker.exe'
  $sha=(Get-FileHash -LiteralPath $Fixture -Algorithm SHA256).Hash.ToLowerInvariant()
@@ -163,6 +191,8 @@ try{
  $checks.Add('same-executable-path-fresh-reservation-after-archive')
  Write-Output ('ACTIVATION_ARCHIVE_POLICY '+(@{schemaVersion=1;passed=$true;checks=@($checks.ToArray());checksPassed=$checks.Count;archiveDirectory=$archived.directory;planSha256=$archived.planSha256;actualNamedJob=$true;processStopped=$true;oldPathsNotRewritten=$true;installedRuntimeApplied=$false;windowsOpened=$false;fullMain25=$false}|ConvertTo-Json -Compress -Depth 8))
 }finally{
+ if($null -ne $directoryPin){$directoryPin.Dispose()}
+ if($null -ne $directoryChain){foreach($pin in $directoryChain.pins){$pin.Dispose()}}
  if($null -ne $locked){$locked.Dispose()}
  if($null -ne $child){if(-not $child.HasExited){$child.Kill()};[void]$child.WaitForExit(15000);$child.Dispose()}
  foreach($scope in $scopes){$scope.job.Dispose();Close-TestWorkerActivationRuntime $scope.reservation}

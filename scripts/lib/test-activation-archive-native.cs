@@ -53,7 +53,9 @@ public static class WinBridgeTestArchiveV1 {
     }
     // Ancestor pins deny rename/delete of the path used by MoveFileExW.
     public static SafeFileHandle PinDirectory(string path) {
-        var h=CreateFileW(LongPath(path),0x80,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
+        // FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES participates in sharing;
+        // attributes-only access (0x80) cannot enforce FILE_SHARE_DELETE denial.
+        var h=CreateFileW(LongPath(path),0x81,3,IntPtr.Zero,3,0x02200000,IntPtr.Zero);
         if (h.IsInvalid) { int error=Marshal.GetLastWin32Error(); h.Dispose(); throw new Win32Exception(error); }
         try {
             if ((Info(h).Attributes & 0x10)==0) throw new IOException("Directory required");
