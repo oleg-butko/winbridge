@@ -32,7 +32,9 @@ public static class WinBridgeCompilerSourcePinsV1 {
     static SafeFileHandle Open(string path,bool directory) {
         path=Path.GetFullPath(path);
         if(!path.StartsWith(@"\\?\",StringComparison.Ordinal)) path=@"\\?\"+path;
-        var handle=CreateFileW(path,directory?0x80u:0x80000000u,directory?3u:1u,IntPtr.Zero,3,0x00200000u|(directory?0x02000000u:0u),IntPtr.Zero);
+        // LIST_DIRECTORY participates in sharing; attributes-only (0x80)
+        // cannot retain the directory name against a concurrent DELETE open.
+        var handle=CreateFileW(path,directory?0x81u:0x80000000u,directory?3u:1u,IntPtr.Zero,3,0x00200000u|(directory?0x02000000u:0u),IntPtr.Zero);
         try {
             if(handle.IsInvalid) throw new Win32Exception();
             Info info;
