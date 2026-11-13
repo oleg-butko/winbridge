@@ -1,5 +1,16 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: **a0d40e9 full Windows component gate passed**:
+5946ecc4/run20261113-104327-5ac94e40 succeeded0,63 файлов дважды,
+report0e1f6770; updater602/control36/origin8, GUI build и все selectors passed.
+Local747eb70 full1390/19ignored/142groups+contracts/TS/UI passed; две последующие
+правки Windows-only проверены native. Query prepareExitContract=null,
+GUI/network/install false. Ordinary worker48c834c/gen24c3972c active0 healthy.
+Далее feat/updater-desktop-driver-205: original kernel/file/gate driver и parent
+mailbox source WIP, ещё без native/actual GUI proof. Эти изменения НЕ входят в
+validated a0d40e9; main23eb932 содержит только независимый renderer queue fix.
+
+
 2026-11-13/.205: native9b60caf/21184576 (run20261113-103416-1d30e3fd) прошёл
 workspace/Tauri compile +session/protocol/control tests, затем updater lib-test
 compile failed: Windows-only native_revalidation потерял parent Serialize import

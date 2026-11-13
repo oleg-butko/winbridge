@@ -96,3 +96,26 @@ Windows native_revalidation benchmark derived Serialize through parent import,
 removed by DTO move. Fixed direct serde::{Deserialize,Serialize} in THAT test
 module; no selector/assertion/guard skipped. Failed report verified twice;
 full success не утверждается. Новый clean archive/native full нужен.
+
+
+## a0d40e9 component gate closed
+
+Native task5946ecc4-75be-446e-90fa-79f9e61a08a1,
+run20261113-104327-5ac94e40, sourcea0d40e90e14e97dce844a008e3b0023bdc549144,
+archive96bf19ec52ac7a640c6dbbcca1ed02452b8c992f96252eb1b880e233edb53c55,
+manifest00e7a6015e6b2ff06eb4d48b63fc019993c44d0ff37f4f1769e9ecdc3a610b6f.
+Succeeded0;63 files verified twice; frozen profile/provenance/effects checked.
+Report0e1f6770451f27086d73f51068ef85a1675b2f5e84bb85bb08c289375a374f6f;
+audit .winbridge/desktop-binding-205-20261113/native-full-authority-audit.json.
+Updater602/35ignored, control36/7ignored, origin8, broker3, core state12,
+file7/coupled3, control protocol1, Tauri session2, final/warm GUI builds passed.
+Windows32,727,007,232→32,383,492,096 bytes. No GUI/network/install; prepareExitContract
+null, query trap effects unchanged. Ordinary worker48/gen24c active0, healthy;
+controller.205 unchanged. Failed747/9b reports and Windows directories preserved.
+
+Original local747 full1390/19ignored/142groups, contracts/TS/UI passed,
+Debian9,018,822,656→8,655,650,816 bytes. Sourcea0 adds only Windows binding/import
+fixes. No actual GUI preparation/cancellation/reload/exit proof is claimed.
+Next driver work isolated in feat/updater-desktop-driver-205; it is NOT covered
+by this component gate. Public install, physical cutover/launcher and genuine
+SDK25/26 compatibility remain open.
