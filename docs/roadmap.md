@@ -1,5 +1,20 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **b86d6a6 directory pin full gate passed**.
+Native task89c55689-b3e4-457c-bc93-692f00be87b1/run20261113-193302-d6d40f8d
+succeeded0;71 files verified twice, reportSHA16169a3864cd59f69ba99e790f9b1573e2d79ed10c6aac056e834c0c0f8ae663.
+Windows directory5 and runtime move13 tests passed, updater604, publication20,
+worker-control36 and every selected component/GUI-link/build check passed.
+Metadata-only control allowed rename, corrected pins denied actual DELETE and
+rename at each tested ancestor. No GUI/network/install. Ordinary worker48/
+gen24c3972c active0 healthy connected unchanged. Windows26066313216→25541279744.
+Local1391/19ignored/143groups+contracts/TS/UI passed;
+Debian7462670336→7263432704. MSVC all-target platform/updater/worker Clippy passed.
+Independent main-baseline core fix5a5c6e4 now has own full task4b8dc8e9/
+run20261113-194905-45f6d02f pending. Related C# archive PinDirectory metadata-only
+bug fixed separately935c963, native policy/Main33 proof still pending. Main remains
+23eb932; no desktop/keeper/launcher handoff or public installation claim.
+
 2026-11-13/.205: review found metadata-only directory handles did not enforce
 claimed no-delete/rename sharing. fix/windows-directory-pin-sharing-205 requests
 FILE_LIST_DIRECTORY for actual sharing participation in common ancestor/runtime,
