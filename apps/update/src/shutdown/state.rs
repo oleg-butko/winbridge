@@ -24,6 +24,9 @@ pub struct ShutdownStateObservation {
     pins: ShutdownStatePins,
 }
 fn open(path: &Path, directory: bool, write: bool) -> io::Result<File> {
+    if directory {
+        return winbridge_platform::source_files::pin_directory_handle(path);
+    }
     winbridge_platform::require_safe_path(path)?;
     winbridge_platform::require_local_disk(path)?;
     let mut opts = OpenOptions::new();
@@ -31,19 +34,13 @@ fn open(path: &Path, directory: bool, write: bool) -> io::Result<File> {
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::{
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        };
+        use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
         // Retain names throughout the proof; SQLite can still read/write WAL.
         opts.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
-        if directory {
-            opts.custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-                .access_mode(FILE_READ_ATTRIBUTES);
-        }
     }
     let file = opts.open(path)?;
     let meta = file.metadata()?;
-    if (directory && !meta.is_dir()) || (!directory && !meta.is_file()) {
+    if !meta.is_file() {
         return Err(io::Error::other("Unexpected shutdown state file type"));
     }
     winbridge_platform::require_safe_path(path)?;
@@ -159,6 +156,18 @@ impl ShutdownStateObservation {
 mod tests {
     use super::*;
     use std::fs;
+    #[cfg(windows)]
+    #[test]
+    fn empty_state_directory_pin_itself_excludes_rename_without_child_file_assistance() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("empty-state");
+        let moved = root.path().join("moved-state");
+        fs::create_dir(&path).unwrap();
+        let pin = open(&path, true, false).unwrap();
+        assert!(fs::rename(&path, &moved).is_err());
+        drop(pin);
+        fs::rename(&path, &moved).unwrap();
+    }
     #[test]
     fn state_pin_never_creates_files_and_existing_owner_blocks_lock_until_release() {
         let root = tempfile::tempdir().unwrap();
