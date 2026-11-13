@@ -87,3 +87,12 @@ trusted inputs и independently observed server generation. Normal endpoint
 endpoint. Конфигурация не закрепляется deny-write на всю жизнь GUI.
 TS/UI checks passed; native compile/full для fix ещё нужен. Старые archives,
 Windows directories и source reports сохранены.
+
+
+Native9b60caf/21184576-133c-46c4-ab43-5ec1e843ddbf,
+run20261113-103416-1d30e3fd: initial workspace +Tauri receiver/session tests и
+protocol/control groups passed. Updater lib-test compile failed101: private
+Windows native_revalidation benchmark derived Serialize through parent import,
+removed by DTO move. Fixed direct serde::{Deserialize,Serialize} in THAT test
+module; no selector/assertion/guard skipped. Failed report verified twice;
+full success не утверждается. Новый clean archive/native full нужен.

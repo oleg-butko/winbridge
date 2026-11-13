@@ -1,7 +1,7 @@
 //! Opt-in readonly experiment on a completed owned-test runtime archive.
 //! This cannot bind a running identity, enter Active or open either journal.
 use super::*;
-use serde::Deserialize;
+use serde::{Deserialize, Serialize};
 use std::{fs, io::Write, time::Instant};
 
 #[derive(Deserialize, Serialize)]

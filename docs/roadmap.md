@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: native9b60caf/21184576 (run20261113-103416-1d30e3fd) прошёл
+workspace/Tauri compile +session/protocol/control tests, затем updater lib-test
+compile failed: Windows-only native_revalidation потерял parent Serialize import
+после DTO move. В тесте добавлен явный импорт, selectors/guards сохранены.
+Новый full ещё нужен; предыдущие failures сохранены. Source fix остаётся вне main.
+
+
 2026-11-13/.205: fix в отдельной `fix/updater-desktop-worker-binding-205`, checkout
 `/home/user1/winbridge-desktop-binding-205`, основа747eb70. Его native full
 2b9fd94c/run20261113-102752-f237710f failed при initial workspace compile:
