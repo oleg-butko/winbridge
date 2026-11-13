@@ -51,7 +51,7 @@ def verify_original_chain(data, proof, source):
     def need(value, message):
         if not value:
             raise ValueError(message)
-    need(before['schemaVersion'] == after['schemaVersion'] == intent['schemaVersion'] == 1,
+    need(all(type(v) is int and v == 1 for v in (before['schemaVersion'], after['schemaVersion'], intent['schemaVersion'])),
          'Desktop outbox schema differs')
     need(after['intent'] == intent and after['revision'] > before['revision']
          and delivery['state'] == 'saved' and finished['state'] == 'exited'
@@ -80,13 +80,14 @@ def verify_original_chain(data, proof, source):
          and desktop['descriptor']['build']['sourceManifestSha256'] == source['manifestSha256']
          and desktop['descriptor']['build']['sourceDirty'] is False
          and binding['worker']['build'] == proof['sourceBuild'], 'GUI/worker compiled source differs')
-    need(0 < binding['deadlineAtMs'] - binding['admittedAtMs'] <= 30000
+    need(all(type(v) is int for v in (binding['deadlineAtMs'], binding['admittedAtMs'], receipt['savedAtMs'], delivery['atMs'], finished['physical']['observedAtMs'], finished['atMs']))
+         and 0 < binding['deadlineAtMs'] - binding['admittedAtMs'] <= 30000
          and binding['admittedAtMs'] <= receipt['savedAtMs'] < binding['deadlineAtMs']
          and receipt['savedAtMs'] <= delivery['atMs'] <= finished['physical']['observedAtMs'] <= finished['atMs']
          and observation['deadlineAtMs'] == binding['deadlineAtMs'], 'Original save/exit time window differs')
     state_file = receipt['stateFile']
     need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
-         and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])
+         and type(state_file['bytes']) is int and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])
          and state_file['querySupported'] is False and state_file['sha256'] == proof['stateSha256'],
          'Actual saved file evidence differs')
     state = data('gui-prepare.saved.json')['state']

@@ -71,6 +71,7 @@ class Proof(unittest.TestCase):
 
     def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
         cases = [
+            ('boolean-schema', lambda f,p: p['saved']['outbox'].__setitem__('schemaVersion', True)),
             ('intent-reason', lambda f,p: p['saved']['outbox']['intent'].__setitem__('reason', 'forged')),
             ('cold-exit-intent', lambda f,p: p['exited']['outbox']['intent']['binding'].__setitem__('ownerEpoch', 3)),
             ('another-gui', lambda f,p: f['gui-prepare.json']['process'].__setitem__('birth', '999')),
