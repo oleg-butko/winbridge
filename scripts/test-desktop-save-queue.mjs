@@ -1,0 +1,54 @@
+import assert from "node:assert/strict";
+import { readFile } from "node:fs/promises";
+import ts from "typescript";
+
+const source = await readFile(new URL("../ui/src/runtime/desktopSaveQueue.ts", import.meta.url), "utf8");
+const compiled = ts.transpileModule(source, { compilerOptions: { target: ts.ScriptTarget.ES2022, module: ts.ModuleKind.ESNext } }).outputText;
+const { DesktopSaveQueue } = await import(`data:text/javascript;base64,${Buffer.from(compiled).toString("base64")}`);
+const deferred = () => {
+  let resolve;
+  const promise = new Promise((done) => { resolve = done; });
+  return { promise, resolve };
+};
+const queue = new DesktopSaveQueue();
+const original = deferred();
+const calls = [];
+const first = queue.enqueue("command:a", async () => { calls.push("command"); await original.promise; });
+const second = queue.enqueue("delivery:b", async () => { calls.push("delivery"); });
+const frozen = queue.freeze();
+assert.equal(frozen.pendingCount, 2);
+let drained = false;
+const draining = frozen.drain().then(() => { drained = true; });
+await assert.rejects(queue.enqueue("workflow:c", async () => { calls.push("unexpected"); }), /заблокировано/);
+await Promise.resolve();
+assert.equal(drained, false);
+assert.throws(() => queue.freeze(), /уже/);
+original.resolve();
+await Promise.all([first, second, draining]);
+assert.deepEqual(calls, ["command", "delivery"]);
+frozen.release(); frozen.release();
+await queue.enqueue("command:a", async () => { throw new Error("disk unavailable"); }).catch(() => {});
+await queue.enqueue("preferences", async () => { calls.push("preferences"); });
+const failed = queue.freeze();
+await assert.rejects(failed.drain(), /disk unavailable/);
+failed.release();
+await queue.enqueue("command:a", async () => { calls.push("explicit correction"); });
+const corrected = queue.freeze();
+await corrected.drain();
+frozen.release(); // A stale owner must not release the new barrier.
+await assert.rejects(queue.enqueue("late", async () => {}), /заблокировано/);
+corrected.release();
+const unknown = deferred();
+let issued = 0;
+const pending = queue.enqueue("workflow", async () => { issued += 1; await unknown.promise; });
+const abandoned = queue.freeze();
+const waiting = abandoned.drain();
+abandoned.release(); // Timeout/failed close does not cancel or replay a write.
+unknown.resolve();
+await pending;
+await assert.rejects(waiting, /после снятия/);
+assert.equal(issued, 1);
+await assert.rejects(abandoned.drain(), /уже снята/);
+const resumed = queue.freeze();
+await resumed.drain(); resumed.release();
+console.log("Desktop save queue: late admission refused, all scopes drained, failures retained, explicit correction, original ownership and unknown writes never replayed.");

@@ -1,5 +1,14 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: independent renderer save race fix: close синхронно запрещает
+новые queue admissions до await всех scopes. Late callback больше не создаёт
+запись после snapshot pending saves. Failed scope сохраняется до явной новой
+записи той же scope; timeout не отменяет/не повторяет исходную запись.
+Это только UI queue fix: IPC companion_close/backend и SDK26 сохранены.
+npm run test:desktop-save-queue, TypeScript и build:ui прошли; проверены late
+admission, failed scopes, stale release и unknown write без повторного dispatch. GUI receiver/SQL27 эксперименты остаются вне main.
+
+
 Дата: 2026-11-13, .205. Полная цель — автоматическое обновление worker/desktop
 на постоянных путях с понятными уведомлениями, проверками, восстановлением и
 ручными действиями только после ошибки. Она **не завершена**, public install off.

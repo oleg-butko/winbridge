@@ -27,6 +27,7 @@ import { HistoryPanel } from "../history/HistoryPanel";
 import { OperationPagePanel } from "../history/OperationPagePanel";
 import type { HistoryEntry } from "../../runtime/contracts";
 import type { WorkflowSnapshot } from "../workflows/WorkflowWorkbench";
+import { DesktopSaveQueue } from "../../runtime/desktopSaveQueue";
 import { closeDeadline, CloseTimeout, desktopEvent } from "../../runtime/desktopEvents";
 import type { ClosePhase, CloseSource, DesktopLogStatus } from "../../runtime/desktopEvents";
 import { TaskDetail, statuses } from "./TaskDetail";
@@ -113,8 +114,7 @@ export function NativeWorkbench() {
   const [desktopBuild, setDesktopBuild] = useState<import("../../runtime/contracts").BuildIdentity | null>(null);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
   const loadedScopeRef = useRef<string | null>(null);
-  const saveQueue = useRef<Promise<void>>(Promise.resolve());
-  const scopedSaves = useRef(new Map<string, Promise<void>>());
+  const saveQueue = useRef(new DesktopSaveQueue());
   const saveSequence = useRef(0);
   const [saveStatus, setSaveStatus] = useState("Поля пока не сохранены");
   const [saveError, setSaveError] = useState<string | null>(null);
@@ -175,11 +175,13 @@ export function NativeWorkbench() {
     if (closingRef.current) { desktopEvent("close.busy", source, quit); return; }
     closingRef.current = true; closeQuit.current = quit; setClosing(true);
     const started = performance.now(); let phase: ClosePhase = "settings";
+    let freeze: ReturnType<DesktopSaveQueue["freeze"]> | undefined;
     try {
+      freeze = saveQueue.current.freeze();
       if(!skipSaves && settingsBlocked.current)throw new Error("Сохраните или отмените изменения конфигурации и дождитесь завершения очистки в разделе «Проекты, соединение и хранение».");
       if (!skipSaves) {
-        phase = "saves"; desktopEvent("close.wait", source, quit, phase, scopedSaves.current.size);
-        await closeDeadline(Promise.all(scopedSaves.current.values()), "saves");
+        phase = "saves"; desktopEvent("close.wait", source, quit, phase, freeze.pendingCount);
+        await closeDeadline(freeze.drain(), "saves");
         desktopEvent("close.saved", source, quit, phase);
       }
       phase = "native"; desktopEvent("close.invoke", source, quit, phase);
@@ -191,7 +193,7 @@ export function NativeWorkbench() {
       setCloseError(String(error));
       requestAnimationFrame(() => document.getElementById("desktop-close-error")?.scrollIntoView({ block: "center" }));
     }
-    finally { closingRef.current = false; setClosing(false); }
+    finally { freeze?.release(); closingRef.current = false; setClosing(false); }
   }
   closeHandler.current = requestClose;
   useEffect(() => {
@@ -214,10 +216,10 @@ export function NativeWorkbench() {
     void poll(); return () => { disposed = true; clearTimeout(timer); };
   }, []);
   function persistPreferences(next: NotificationPreferences) {
+    if (closingRef.current) return;
     setPreferences(next); setPreferencesError(null); setCloseError(null);
     const sequence = ++preferencesSequence.current; setPreferencesStatus("Сохранение настроек…");
-    const pendingSave = saveQueue.current.catch(() => {}).then(() => invoke<void>("save_notification_preferences", {preferences:next}));
-    saveQueue.current = pendingSave; scopedSaves.current.set("notifications", pendingSave);
+    const pendingSave = saveQueue.current.enqueue("notifications", () => invoke<void>("save_notification_preferences", {preferences:next}));
     void pendingSave.then(() => { if (sequence === preferencesSequence.current) setPreferencesStatus("Настройки сохранены"); }).catch((error) => { if (sequence === preferencesSequence.current) { setPreferencesError(String(error)); setPreferencesStatus("Настройки не сохранены"); } });
   }
   useEffect(() => {
@@ -260,16 +262,14 @@ export function NativeWorkbench() {
   }, [scopeKey, drafts]);
   const formReady = scopeKey !== null && loadedScope === scopeKey;
   function updateForm(change: Partial<CommandForm>) {
-    if (!scope || !formReady) return;
+    if (closingRef.current || !scope || !formReady) return;
     const next = { ...form, ...change };
     setForm(next);
     const draft: CommandDraft = { ...scope, ...next };
     setDrafts((saved) => [...(saved ?? []).filter((previous) => !sameDraftScope(previous, scope)), draft]);
     const sequence = ++saveSequence.current;
     setSaveStatus("Сохранение полей…"); setSaveError(null); setCloseError(null);
-    const pendingSave = saveQueue.current.catch(() => {}).then(() => saveCommandDraft(draft));
-    saveQueue.current = pendingSave;
-    scopedSaves.current.set(`command:${scopeKey}`, pendingSave);
+    const pendingSave = saveQueue.current.enqueue(`command:${scopeKey}`, () => saveCommandDraft(draft));
     void pendingSave.then(() => {
       if (sequence === saveSequence.current) setSaveStatus("Поля сохранены");
     }).catch((error) => {
@@ -277,21 +277,19 @@ export function NativeWorkbench() {
     });
   }
   function persistDelivery(draft: DeliveryDraft): Promise<void> {
+    if (closingRef.current) return Promise.reject(new Error("Интерфейс ожидает сохранения перед закрытием."));
     setDeliveryDrafts((saved) => [...(saved ?? []).filter((previous) => previous.workerInstanceId !== draft.workerInstanceId
       || previous.projectId !== draft.projectId || previous.workspaceRoot !== draft.workspaceRoot), draft]);
     setCloseError(null);
-    const pendingSave = saveQueue.current.catch(() => {}).then(() => saveDeliveryDraft(draft));
-    saveQueue.current = pendingSave;
-    scopedSaves.current.set(`delivery:${JSON.stringify([draft.workerInstanceId, draft.projectId, draft.workspaceRoot])}`, pendingSave);
+    const pendingSave = saveQueue.current.enqueue(`delivery:${JSON.stringify([draft.workerInstanceId, draft.projectId, draft.workspaceRoot])}`, () => saveDeliveryDraft(draft));
     return pendingSave;
   }
   function persistWorkflow(profile: import("../../runtime/contracts").WorkflowProfile): Promise<void> {
+    if (closingRef.current) return Promise.reject(new Error("Интерфейс ожидает сохранения перед закрытием."));
     setWorkflowProfiles((saved) => [...(saved ?? []).filter((p) => p.workerInstanceId !== profile.workerInstanceId
       || p.projectId !== profile.projectId || p.workspaceRoot !== profile.workspaceRoot || p.name !== profile.name), profile]);
     setCloseError(null);
-    const pendingSave = saveQueue.current.catch(() => {}).then(() => saveWorkflowProfile(profile));
-    saveQueue.current = pendingSave;
-    scopedSaves.current.set(`workflow:${JSON.stringify([profile.workerInstanceId, profile.projectId, profile.workspaceRoot, profile.name])}`, pendingSave);
+    const pendingSave = saveQueue.current.enqueue(`workflow:${JSON.stringify([profile.workerInstanceId, profile.projectId, profile.workspaceRoot, profile.name])}`, () => saveWorkflowProfile(profile));
     return pendingSave;
   }
   async function send(request: TaskSubmission, bound?: BoundWorkerRequest<{ method: "submit"; request: TaskSubmission }>) {

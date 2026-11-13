@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: independent renderer save race fix: close синхронно запрещает
+новые queue admissions до await всех scopes. Late callback больше не создаёт
+запись после snapshot pending saves. Failed scope сохраняется до явной новой
+записи той же scope; timeout не отменяет/не повторяет исходную запись.
+Это только UI queue fix: IPC companion_close/backend и SDK26 сохранены.
+npm run test:desktop-save-queue, TypeScript и build:ui прошли; проверены late
+admission, failed scopes, stale release и unknown write без повторного dispatch. GUI receiver/SQL27 эксперименты остаются вне main.
+
+
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
 2026-11-13: SDK27 component full1e9b7c4/task616d5d30 PASSED0,57 files twice,
