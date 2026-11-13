@@ -59,7 +59,7 @@ pub(super) async fn run(
         "Проверка настоящих очередей форм; команды не выполняются",
         None,
     );
-    ui_value(app,"desktop-form-ready","return !document.querySelector('[data-testid=command-executable]')?.disabled && !!document.querySelector('[data-testid=prepare-workflow-json]');").await?;
+    ui_value(app,"desktop-form-ready","const command=document.querySelector('[data-testid=command-executable]');return !!command && !command.disabled && !!document.querySelector('[data-testid=prepare-workflow-json]');").await?;
     if restore {
         ui_value(
             app,

@@ -38,3 +38,9 @@ Data-only positive +16 mutation regressions passed; these do not claim Windows
 execution. Product/archive under component validation remains0cb5082; no runtime
 or GUI hook source is changed by this independent reader follow-up. Actual report
 still needed before crediting its physical claims.
+
+Pre-GUI review found missing command-executable selector in actual UI. Added
+its data-testid and made readiness require the actual input to exist (rather
+than accepting !undefined). Source0cb5082 component run remains independent;
+its GUI scenario will not be executed with the known missing selector. A new
+clean full component snapshot is required for this corrected GUI fixture.
