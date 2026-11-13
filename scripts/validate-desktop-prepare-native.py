@@ -85,6 +85,13 @@ def verify_original_chain(data, proof, source):
          and binding['admittedAtMs'] <= receipt['savedAtMs'] < binding['deadlineAtMs']
          and receipt['savedAtMs'] <= delivery['atMs'] <= finished['physical']['observedAtMs'] <= finished['atMs']
          and observation['deadlineAtMs'] == binding['deadlineAtMs'], 'Original save/exit time window differs')
+    abort = data('desktop-abort.json')
+    need(abort['phase'] == 'completed' and abort['cleanupVerified'] is True
+         and abort['spec']['updateId'] == binding['updateId']
+         and abort['spec']['ownerId'] == binding['ownerId'] and abort['spec']['ownerEpoch'] == binding['ownerEpoch']
+         and abort['spec']['originalPhase'] == 'candidate_verified'
+         and abort['workerReleased']['phase'] == 'released',
+         'Original abort/worker lease release was not confirmed before reopen')
     state_file = receipt['stateFile']
     need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
          and type(state_file['bytes']) is int and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])

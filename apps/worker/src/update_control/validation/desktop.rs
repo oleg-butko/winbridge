@@ -219,10 +219,25 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
         return Err("Desktop fixture requires a fresh actual supervisor".into());
     };
     let mut guis = Vec::new();
-    let mut stop_issued = false;
-    let result = drive_session(&worker, input, &mut h, &mut guis, &mut stop_issued).await;
+    let mut teardown_issued = false;
+    let mut desktop_request = None;
+    let result = drive_session(
+        &worker,
+        input,
+        &mut h,
+        &mut guis,
+        &mut teardown_issued,
+        &mut desktop_request,
+    )
+    .await;
     if result.is_err() {
-        let cleanup = cleanup_original(&mut h, &mut guis, &mut stop_issued).await;
+        let cleanup = cleanup_original(
+            &mut h,
+            &mut guis,
+            &mut teardown_issued,
+            &mut desktop_request,
+        )
+        .await;
         publish(
             &input.root,
             "desktop-cleanup.json",
@@ -244,7 +259,8 @@ async fn drive_session(
     input: &Input,
     h: &mut SupervisorHandle,
     guis: &mut Vec<Gui>,
-    stop_issued: &mut bool,
+    teardown_issued: &mut bool,
+    desktop_request: &mut Option<String>,
 ) -> Result<()> {
     let root = &input.root;
     let runtime = root.join("runtime");
@@ -278,6 +294,7 @@ async fn drive_session(
         &idle(h, Some(UpdatePhase::CandidateVerified), 90).await?,
     )?;
     let id = uuid::Uuid::new_v4().to_string();
+    *desktop_request = Some(id.clone());
     let reason = "Автоматическая проверка: сохранение Unicode форм перед обновлением";
     let private = h.validation_private_client()?;
     let request = DesktopSupervisorRequest {
@@ -360,8 +377,20 @@ async fn drive_session(
         }
     }
     let before = worker_info(worker)?;
-    *stop_issued = true;
-    h.command(SupervisorAction::Stop).await?;
+    *teardown_issued = true;
+    let aborted = h.abort_before_cutover().await?;
+    if !aborted.cleanup_verified
+        || aborted
+            .worker_released
+            .as_ref()
+            .is_none_or(|lease| lease.phase != WorkerUpdatePhase::Released)
+    {
+        return Err(
+            "Original abort did not confirm compiler/source cleanup and worker lease release"
+                .into(),
+        );
+    }
+    publish(root, "desktop-abort.json", &aborted)?;
     let until = Instant::now() + Duration::from_secs(15);
     while !h.validation_original_process_exited()? {
         if Instant::now() >= until {
@@ -408,7 +437,8 @@ fn worker_info(worker: &Worker) -> Result<Box<WorkerInfo>> {
 async fn cleanup_original(
     h: &mut SupervisorHandle,
     guis: &mut [Gui],
-    stop_issued: &mut bool,
+    teardown_issued: &mut bool,
+    desktop_request: &mut Option<String>,
 ) -> Result<()> {
     // Terminate only Jobs created and still owned by this exact fixture.
     // Always confirm both the parent handle and Job accounting before return.
@@ -432,11 +462,33 @@ async fn cleanup_original(
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    // One Stop issue only. Unknown ACK is reconciled against the same original
-    // owned kernel handle, never by issuing Stop again or looking up a PID.
-    if !*stop_issued {
-        *stop_issued = true;
-        let _ack = h.command(SupervisorAction::Stop).await;
+    if !*teardown_issued {
+        if let Some(id) = desktop_request.as_ref() {
+            let view = h
+                .desktop_control(DesktopSupervisorCommand::Observe {
+                    request_id: id.clone(),
+                })
+                .await?;
+            let issued = view
+                .outbox
+                .as_ref()
+                .and_then(|outbox| outbox.get("delivery"))
+                .and_then(|delivery| delivery.get("state"))
+                .and_then(serde_json::Value::as_str);
+            if matches!(issued, Some("exit_issued" | "exit_uncertain")) {
+                // Settle only the SAME retained driver after our owned GUI Job
+                // was confirmed empty. No new Exit frame or cold reconstruction.
+                h.desktop_control(DesktopSupervisorCommand::ObserveExit {
+                    request_id: id.clone(),
+                })
+                .await?;
+                phase(h, id, DesktopSupervisorPhase::Exited).await?;
+            }
+        }
+        *teardown_issued = true;
+        // Exactly one original abort issue. It owns source/compiler cleanup,
+        // worker lease release and supervisor Stop; unknown ACK is not replayed.
+        let _ack = h.abort_before_cutover().await;
     }
     let until = Instant::now() + Duration::from_secs(15);
     while !h.validation_original_process_exited()? {

@@ -44,3 +44,24 @@ its data-testid and made readiness require the actual input to exist (rather
 than accepting !undefined). Source0cb5082 component run remains independent;
 its GUI scenario will not be executed with the known missing selector. A new
 clean full component snapshot is required for this corrected GUI fixture.
+
+Further pre-run review caught invalid fixture teardown: ordinary supervisor Stop
+must reject an outstanding worker source lease. After physical GUI Exited and
+blocked-launch checks, the fixture now issues its one original abort-before-
+cutover, verifies cleanup/Released lease and actual supervisor exit, then reopens
+GUI against the surviving worker. Error cleanup retains the same handles and
+observes an already issued Exit before abort; unknown abort is never reissued.
+No production Stop/lease/root guards are weakened. Corrected source needs full.
+
+2026-11-13/.205: **0cb5082 full component gate passed**, actual GUI not run.
+Native9db5ae4e/run20261113-172453-0a2b8d4c succeeded0;67 report files verified
+twice, reportSHAf97f723d7d474ab036ec28a8c33e307b501132b45b0830143a5349d60a533b30.
+All frozen-profile selections/provenance/query effects passed, including native
+GUI fixture link and Tauri builds; no GUI/network/install. Local1391/19ignored/
+143groups plus contracts/TS/UI passed. Debian8242884608→8059654144 bytes;
+Windows31634829312→31021916160. Ordinary gen24c3972c active0 healthy unchanged.
+Pre-GUI review found missing Executable selector and invalid fixture Stop with
+outstanding source lease. Follow-up in fix/updater-desktop-native-proof-205 adds
+actual selector/readiness, original abort+Released lease teardown, and stricter
+independent report lineage checks. This corrected source still needs full/native
+and actual GUI execution. Main23eb932 remains unchanged.

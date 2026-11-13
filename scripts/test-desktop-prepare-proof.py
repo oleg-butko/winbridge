@@ -47,7 +47,8 @@ def fixture():
         projectId='secondary', workspaceRoot='K:\\fixture\\desktop-case\\secondary-доставка-🧪')],
         workflowProfiles=[profile('保存', '{"profile":true}'), profile('', '{"draft":')],
         notificationPreferences=dict(volumePercent=37))
-    files = {'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker),
+    files = {'desktop-abort.json':dict(phase='completed', cleanupVerified=True, spec=dict(updateId='update', ownerId='owner', ownerEpoch=2, originalPhase='candidate_verified'), workerReleased=dict(phase='released')),
+             'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker),
                 process=supervisor, ownerId='owner', ownerEpoch=2),
              'gui-prepare.json':dict(process=gui, expectedArguments=command['argumentsJson'],
                 expectedName='保存', expectedProfile='{"profile":true}', expectedDraft='{"draft":'),
@@ -71,6 +72,9 @@ class Proof(unittest.TestCase):
 
     def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
         cases = [
+            ('abort-not-completed', lambda f,p: f['desktop-abort.json'].__setitem__('phase', 'blocked')),
+            ('lease-not-released', lambda f,p: f['desktop-abort.json']['workerReleased'].__setitem__('phase', 'source')),
+            ('foreign-abort-owner', lambda f,p: f['desktop-abort.json']['spec'].__setitem__('ownerEpoch', 3)),
             ('boolean-schema', lambda f,p: p['saved']['outbox'].__setitem__('schemaVersion', True)),
             ('intent-reason', lambda f,p: p['saved']['outbox']['intent'].__setitem__('reason', 'forged')),
             ('cold-exit-intent', lambda f,p: p['exited']['outbox']['intent']['binding'].__setitem__('ownerEpoch', 3)),
