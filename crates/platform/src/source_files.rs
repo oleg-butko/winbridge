@@ -50,6 +50,13 @@ impl PinnedDirectory {
             .expect("canonical directory includes root")
             .2
     }
+    pub fn path(&self) -> &Path {
+        &self
+            .chain
+            .last()
+            .expect("canonical directory includes root")
+            .0
+    }
     pub fn revalidate(&self) -> io::Result<()> {
         for (path, file, id) in &self.chain {
             if !file.metadata()?.is_dir()

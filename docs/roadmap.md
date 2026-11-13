@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: SDK27 component full native1e9b7c4 завершён успешно
+(task616d5d30,57 файлов дважды); прежний timeout2cb6c637 — отдельный failed run.
+Продолжение GUI save/freeze изолировано в feat/updater-desktop-prepare-205:
+renderer admission barrier + retained materialized state file + pre-exit abort.
+Новый source ещё не прошёл полный native gate. Prepare receiver/parent route,
+физический exit/cutover, launcher и genuine SDK compatibility остаются открытыми.
+[План](plans/worker-self-update/desktop-prepare-205-2026-11-13.md).
+
+
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
 2026-11-13: SDK27 full local1374/19ignored/141 groups+contracts/TS/UI passed,

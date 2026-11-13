@@ -5,6 +5,7 @@ mod companion;
 mod desktop_session;
 mod diagnostics;
 mod launch;
+mod saved_state;
 mod support;
 mod validation;
 use sha2::{Digest, Sha256};
@@ -20,9 +21,7 @@ use winbridge_protocol::{
 struct WorkerEndpoint(Result<String, String>);
 struct DesktopState(Result<Arc<DesktopDraftStore>, String>);
 #[derive(Default)]
-struct DesktopExitFreeze(
-    std::sync::Mutex<Option<winbridge_core::desktop_state::DesktopDraftFreeze>>,
-);
+struct DesktopExitFreeze(std::sync::Mutex<Option<saved_state::SavedDesktopState>>);
 struct DiagnosticDirectory(Result<std::path::PathBuf, String>);
 
 #[tauri::command]
@@ -412,6 +411,7 @@ fn main() {
         .manage(diagnostics)
         .manage(DesktopState(drafts))
         .manage(DesktopExitFreeze::default())
+        .manage(saved_state::StateRuntime::new(&directory))
         .manage(DiagnosticDirectory(report_directory))
         .manage(companion::Companion::new())
         .manage(validation)

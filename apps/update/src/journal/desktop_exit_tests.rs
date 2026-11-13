@@ -97,6 +97,23 @@ impl Fixture {
             .unwrap()
             .unwrap()
     }
+    fn abort_spec(&self) -> crate::abort::AbortSpec {
+        let root = record(&self.j.connection, &self.s.spec.update_id).unwrap();
+        let (source_digest, build_digest, candidate_digest) =
+            self.j.abort_evidence(&root.update_id).unwrap();
+        crate::abort::AbortSpec {
+            update_id: root.update_id,
+            owner_id: self.a.owner_id().into(),
+            owner_epoch: self.a.epoch(),
+            original_phase: root.phase,
+            runtime_directory: self.desktop.runtime_directory.clone(),
+            runtime_identity: self.desktop.runtime_identity.clone(),
+            source_digest,
+            build_digest,
+            candidate_digest,
+            accepted_at_ms: now_ms().unwrap(),
+        }
+    }
 }
 #[test]
 fn outbox_keeps_root_revision_blocks_unrelated_transition_and_cancel_never_authorizes_drain() {
@@ -292,6 +309,73 @@ fn saved_timestamp_must_follow_original_issue_even_after_uncertain_ack() {
         *issued_at_ms = at + 1;
     }
     assert!(valid_step(&issued, &forged).is_err());
+}
+
+#[test]
+fn original_abort_before_exit_issue_fences_the_live_permit_without_rewriting_save_outcome() {
+    for stage in 0..4 {
+        let mut f = Fixture::new();
+        let p = f.admit();
+        if stage >= 1 {
+            f.j.issue_desktop_save(&f.a, &f.s, &p).unwrap();
+        }
+        if stage >= 2 {
+            f.j.mark_desktop_exit_uncertain(&f.a, &f.s, &p, "Save ACK unknown".into())
+                .unwrap();
+        }
+        if stage == 3 {
+            f.j.acknowledge_desktop_saved(&f.a, &f.s, &p, Fixture::saved(&p))
+                .unwrap();
+        }
+        let before = f.current();
+        let root = f.j.get(&f.s.spec.update_id).unwrap();
+        let spec = f.abort_spec();
+        let (abort, fresh) = f.j.admit_abort(&f.a, spec).unwrap();
+        assert!(fresh);
+        assert_eq!(abort.phase, crate::abort::AbortPhase::Intent);
+        let aborted = f.j.get(&root.update_id).unwrap();
+        assert_eq!(aborted.phase, UpdatePhase::Aborting);
+        assert_eq!(f.current(), before, "Root abort is not GUI cancellation");
+        assert!(f.j.issue_desktop_exit(&f.a, &f.s, &p).is_err());
+        assert!(f.j.issue_desktop_save(&f.a, &f.s, &p).is_err());
+        assert_eq!(f.current(), before);
+    }
+}
+
+#[test]
+fn committed_exit_issue_blocks_abort_and_keeps_the_exact_original_root_and_delivery() {
+    for uncertain in [false, true] {
+        let mut f = Fixture::new();
+        let p = f.admit();
+        f.j.issue_desktop_save(&f.a, &f.s, &p).unwrap();
+        f.j.acknowledge_desktop_saved(&f.a, &f.s, &p, Fixture::saved(&p))
+            .unwrap();
+        assert!(matches!(
+            f.j.issue_desktop_exit(&f.a, &f.s, &p).unwrap(),
+            DesktopExitIssue::Fresh(_)
+        ));
+        if uncertain {
+            f.j.mark_desktop_exit_uncertain(&f.a, &f.s, &p, "Exit ACK unknown".into())
+                .unwrap();
+        }
+        let before = f.current();
+        let root = f.j.get(&f.s.spec.update_id).unwrap();
+        let spec = f.abort_spec();
+        let error = f.j.admit_abort(&f.a, spec).unwrap_err();
+        assert_eq!(error.code, JournalErrorCode::InstallationBusy);
+        assert_eq!(f.j.get(&f.s.spec.update_id).unwrap(), root);
+        assert_eq!(f.current(), before);
+        assert_eq!(
+            f.j.connection
+                .query_row(
+                    "SELECT count(*) FROM update_aborts WHERE id=?1",
+                    [&root.update_id],
+                    |r| r.get::<_, i64>(0)
+                )
+                .unwrap(),
+            0
+        );
+    }
 }
 
 fn synthetic_schema26() -> (

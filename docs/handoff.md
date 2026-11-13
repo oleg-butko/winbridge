@@ -1,5 +1,20 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: новый эксперимент `feat/updater-desktop-prepare-205`, checkout
+`/home/user1/winbridge-desktop-prepare-205`, продолжает clean SDK27 `1e9b7c4`.
+Предыдущий SDK27 full Windows gate **закрыт**: task616d5d30/run20261113-090838-e19e5043,
+57 файлов дважды, updater600/control36; query prepareExitContract=null,
+без GUI/network/install. Это не доказательство новых изменений этой ветки.
+Новые изменения: recovery/abort до ExitIssued под тем же SQLite writer lock,
+оригинальный read handle формы, materialize/flush/deny-write/delete file pin,
+общий владелец file pin + store freeze и синхронная renderer save queue.
+Обычный quit использует новый объект; updater receiver/auth ещё не подключён.
+Linux platform7/core12/renderer queue, TypeScript/build UI и platform/core MSVC
+Clippy и coupled custody3 прошли. Desktop MSVC остановлен отсутствующим
+Debian llvm-rc до компиляции приложения; дальше нужен actual Windows full.
+[Актуальный план и границы](plans/worker-self-update/desktop-prepare-205-2026-11-13.md).
+
+
 Дата: 2026-11-13, .205. Полная цель — автоматическое обновление worker/desktop
 на постоянных путях с понятными уведомлениями, проверками, восстановлением и
 ручными действиями только после ошибки. Она **не завершена**, public install off.

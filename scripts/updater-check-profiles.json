@@ -332,6 +332,29 @@
           ]
         },
         {
+          "name": "desktop-state-file",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_state_file::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-saved-state",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "saved_state::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "desktop-startup-exit",
           "arguments": [
             "test",

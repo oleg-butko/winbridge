@@ -191,7 +191,16 @@ pub(super) fn before_root(c: &Connection, id: &str, event: UpdateEvent) -> Resul
     };
     let allowed = match outbox.delivery {
         DesktopExitDelivery::Exited { .. } => true,
-        DesktopExitDelivery::Cancelled { .. } | DesktopExitDelivery::Abandoned { .. } => matches!(
+        // No exit permission exists in these states. Abort/fail/defer competes
+        // with issue_desktop_exit in the same SQLite writer transaction: once
+        // the root moves, that original permit can never issue Exit. Retain the
+        // original save outcome verbatim; abort does not claim a GUI cancellation.
+        DesktopExitDelivery::Prepared
+        | DesktopExitDelivery::SaveIssued { .. }
+        | DesktopExitDelivery::SaveUncertain { .. }
+        | DesktopExitDelivery::Saved { .. }
+        | DesktopExitDelivery::Cancelled { .. }
+        | DesktopExitDelivery::Abandoned { .. } => matches!(
             event,
             UpdateEvent::BeginAbort
                 | UpdateEvent::AbortCompleted

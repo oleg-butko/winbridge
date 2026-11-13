@@ -26,7 +26,8 @@
     "check:scaffold": "node scripts/check-scaffold.mjs",
     "check:rust": "cargo check --workspace --locked",
     "test:rust": "cargo test --workspace --locked",
-    "format:check": "cargo fmt --all -- --check"
+    "format:check": "cargo fmt --all -- --check",
+    "test:desktop-save-queue": "node scripts/test-desktop-save-queue.mjs"
   },
   "dependencies": {
     "@mantine/core": "^8.3.16",

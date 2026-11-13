@@ -15,7 +15,7 @@ use winbridge_protocol::{
     WorkflowProfile,
 };
 
-pub const DESKTOP_STATE_FILE: &str = "winbridge-desktop-state.local.json";
+pub use winbridge_protocol::DESKTOP_STATE_FILE;
 const MAX_BYTES: usize = 1024 * 1024;
 const MAX_DRAFTS: usize = 128;
 static TEMP_COUNTER: AtomicU64 = AtomicU64::new(0);
@@ -32,11 +32,20 @@ pub struct DesktopDraftStore {
 pub struct DesktopDraftFreeze {
     store: Arc<DesktopDraftStore>,
     snapshot: DesktopDraftState,
+    original_file: Option<fs::File>,
 }
 
 impl DesktopDraftFreeze {
     pub fn snapshot(&self) -> &DesktopDraftState {
         &self.snapshot
+    }
+    pub fn path(&self) -> &std::path::Path {
+        &self.store.path
+    }
+    /// The exact file read while draining writers, or None for a virtual
+    /// default. A later file at the same name must never be adopted as this one.
+    pub fn original_file(&self) -> Option<&fs::File> {
+        self.original_file.as_ref()
     }
 }
 
@@ -75,11 +84,12 @@ impl DesktopDraftStore {
     /// in-process writer must share this Arc; another store is not excluded.
     pub fn freeze_for_exit(self: &Arc<Self>) -> Result<DesktopDraftFreeze> {
         let mut guard = self.write_guard()?;
-        let snapshot = self.read()?;
+        let (snapshot, original_file) = self.read_snapshot()?;
         *guard = true;
         Ok(DesktopDraftFreeze {
             store: Arc::clone(self),
             snapshot,
+            original_file,
         })
     }
 
@@ -174,22 +184,30 @@ impl DesktopDraftStore {
     }
 
     fn read(&self) -> Result<DesktopDraftState> {
-        let file = match fs::File::open(&self.path) {
+        self.read_snapshot().map(|(state, _)| state)
+    }
+
+    fn read_snapshot(&self) -> Result<(DesktopDraftState, Option<fs::File>)> {
+        let mut file = match fs::File::open(&self.path) {
             Ok(file) => file,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
-                return Ok(DesktopDraftState {
-                    schema_version: 1,
-                    drafts: Vec::new(),
-                    delivery_drafts: Vec::new(),
-                    workflow_profiles: Vec::new(),
-                    notification_preferences: Default::default(),
-                    notification_cursors: Vec::new(),
-                });
+                return Ok((
+                    DesktopDraftState {
+                        schema_version: 1,
+                        drafts: Vec::new(),
+                        delivery_drafts: Vec::new(),
+                        workflow_profiles: Vec::new(),
+                        notification_preferences: Default::default(),
+                        notification_cursors: Vec::new(),
+                    },
+                    None,
+                ));
             }
             Err(error) => return Err(format!("desktop state {}: {error}", self.path.display())),
         };
         let mut bytes = Vec::new();
-        file.take(MAX_BYTES as u64 + 1)
+        (&mut file)
+            .take(MAX_BYTES as u64 + 1)
             .read_to_end(&mut bytes)
             .map_err(|e| format!("desktop state {}: {e}", self.path.display()))?;
         if bytes.len() > MAX_BYTES {
@@ -224,7 +242,7 @@ impl DesktopDraftStore {
         for cursor in &state.notification_cursors {
             validate_cursor(cursor)?;
         }
-        Ok(state)
+        Ok((state, Some(file)))
     }
 
     fn write(&self, bytes: &[u8]) -> Result<()> {
@@ -343,6 +361,8 @@ mod tests {
         let before = fs::read(&path).unwrap();
         let frozen = store.freeze_for_exit().unwrap();
         assert_eq!(frozen.snapshot().drafts, vec![draft("project")]);
+        assert_eq!(frozen.path(), path);
+        assert!(frozen.original_file().is_some());
         assert_eq!(store.load().unwrap(), *frozen.snapshot());
         assert!(store.freeze_for_exit().is_err());
         let delivery = DeliveryDraft {
@@ -435,6 +455,7 @@ mod tests {
         let store = Arc::new(DesktopDraftStore::new(path.clone()));
         let frozen = store.freeze_for_exit().unwrap();
         assert!(frozen.snapshot().drafts.is_empty());
+        assert!(frozen.original_file().is_none());
         assert!(!path.exists());
         let writer = Arc::clone(&store);
         std::thread::spawn(move || assert!(writer.save(draft("other-thread")).is_err()))
@@ -442,6 +463,29 @@ mod tests {
             .unwrap();
         std::thread::spawn(move || drop(frozen)).join().unwrap();
         store.save(draft("after-release")).unwrap();
+    }
+
+    #[test]
+    fn freeze_retains_the_actual_read_file_even_if_another_store_replaces_its_name() {
+        use std::io::{Seek, SeekFrom};
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join(DESKTOP_STATE_FILE);
+        let store = Arc::new(DesktopDraftStore::new(path.clone()));
+        store.save(draft("original")).unwrap();
+        let before = fs::read(&path).unwrap();
+        let freeze = store.freeze_for_exit().unwrap();
+        // Another store is outside this in-process write barrier. Physical
+        // publication must compare this original file, not just equal content.
+        DesktopDraftStore::new(path.clone())
+            .save(draft("foreign"))
+            .unwrap();
+        assert_ne!(fs::read(path).unwrap(), before);
+        let mut original = freeze.original_file().unwrap().try_clone().unwrap();
+        original.seek(SeekFrom::Start(0)).unwrap();
+        let mut bytes = Vec::new();
+        original.read_to_end(&mut bytes).unwrap();
+        assert_eq!(bytes, before);
+        assert_eq!(freeze.snapshot().drafts, vec![draft("original")]);
     }
 
     #[test]
