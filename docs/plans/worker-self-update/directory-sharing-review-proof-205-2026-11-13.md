@@ -21,8 +21,17 @@ Native file-only probe6fdd11f3-df14-4462-98ad-ac22edc271ff/
 run20261113-200620-0661bb4b passed3: same-ID rename after release, ancestor/child
 writes, preexisting DELETE refusal. No process/network/runtime/GUI action in
 its cases and no Windows context deletion. Fresh full native87468cd task
-5e8a10e6-3dc7-4806-a7f2-306c488b1d46/run20261113-200635-591f7bbf is still
-running. Do not credit earlier full proof to this later compiler-helper source.
-Next: verify this exact full result, then explicit SDK26 Main33 with three
-independent frozen source pins in fixed runtime-test-205; old204 untouched.
+5e8a10e6-3dc7-4806-a7f2-306c488b1d46/run20261113-200635-591f7bbf succeeded0;
+31 files verified twice, reportSHA228ff995982ebd9a0e9c485bb52e4f167549ee8b0bdeecd6e223abea6a78b010.
+All selected tests/builds and unchanged-source warm build passed; no GUI/network/
+installation. Windows24971710464→24660721664 bytes. Rust files are unchanged
+from5a5c6e4 local1333 proof; this later Windows gate covers both C# source pins.
+Explicit SDK26 Main33 is now running: task7d33f6c4-7f05-43ff-bc2b-469fb31b6dcf,
+run20261113-202021-691f3af0, fixed runtime-test-205, aux controller281877/.205:1144
+with immutable5a5c6e4 controller. A87468cd/B935c963/C5a5c6e4 are distinct REAL code
+snapshots with709 identical runtime Rust inputs. Docs-only exports intentionally
+retain the prior code commit; no metadata override/dummy source revision used.
+This scenario tests real consecutive runtime exchanges with the same corrected
+Rust implementation; outer A includes both C# fixes. Outcome is pending; do not
+replay argv or reuse the slot after unknown cleanup. Old204 remains untouched.
 No typed SDK27 desktop/keeper/launcher handoff or public installation claim.
