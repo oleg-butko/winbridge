@@ -268,16 +268,16 @@ if([IO.DriveInfo]::new('K:\\').AvailableFreeSpace -lt 6GB){{throw 'Less than 6 G
 $copy=Join-Path $work ([IO.Path]::GetFileName($archive));[IO.File]::Copy($archive,$copy,$false)
 if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(source['archiveSha256'])}){{throw 'Copied source changed'}}
 Expand-Archive -LiteralPath $copy -DestinationPath $work
-+# Keep the full-gate product sources byte-for-byte unchanged. The independent
-+# harness uses pinned libraries from that archive plus its own explicit hash.
-+$harness=Join-Path $work 'harness';[void][IO.Directory]::CreateDirectory($harness)
-+Copy-Item -LiteralPath (Join-Path $work 'winbridge/scripts/lib') -Destination (Join-Path $harness 'lib') -Recurse
-+$gate=Join-Path $harness 'gate.ps1'
-+$bytes=[Convert]::FromBase64String({ps(encoded_harness)})
-+$file=[IO.File]::Open($gate,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
-+try{{$file.Write($bytes,0,$bytes.Length);$file.Flush($true)}}finally{{$file.Dispose()}}
-+if((Get-FileHash -LiteralPath $gate -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(harness_sha)}){{throw 'GUI harness copy changed'}}
-+& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports')
+# Keep the full-gate product sources byte-for-byte unchanged. The independent
+# harness uses pinned libraries from that archive plus its own explicit hash.
+$harness=Join-Path $work 'harness';[void][IO.Directory]::CreateDirectory($harness)
+Copy-Item -LiteralPath (Join-Path $work 'winbridge/scripts/lib') -Destination (Join-Path $harness 'lib') -Recurse
+$gate=Join-Path $harness 'gate.ps1'
+$bytes=[Convert]::FromBase64String({ps(encoded_harness)})
+$file=[IO.File]::Open($gate,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
+try{{$file.Write($bytes,0,$bytes.Length);$file.Flush($true)}}finally{{$file.Dispose()}}
+if((Get-FileHash -LiteralPath $gate -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(harness_sha)}){{throw 'GUI harness copy changed'}}
+& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports')
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
