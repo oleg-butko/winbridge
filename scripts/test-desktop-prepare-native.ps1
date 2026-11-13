@@ -20,7 +20,7 @@ if(Test-Path -LiteralPath $ReportDirectory){throw 'Preserve existing desktop run
 $root=Join-Path (Split-Path $ReportDirectory -Parent) 'gui'
 if(Test-Path -LiteralPath $root){throw 'Fresh owned GUI namespace required'}
 [void][IO.Directory]::CreateDirectory($root)
-$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
+$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;harnessScriptSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
 try {
     if((Get-FileHash -LiteralPath $SourceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $SourceArchiveSha256){throw 'Source archive changed'}
     if((Get-FileHash -LiteralPath $ComponentReport -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ComponentReportSha256){throw 'Component report changed'}
@@ -33,10 +33,10 @@ try {
     foreach($role in @('worker','updater','fixture','desktop')){
         $matches=@($component.artifacts|Where-Object {$_.descriptor.role -ceq $role})
         if($matches.Count -ne 1){throw 'Missing/duplicate full component role'}
-        $entry=$matches[0];Assert-WorkflowCachePath $entry.image
+        $entry=$matches[0];Assert-WorkflowCachePath $entry.query.image.path
         if($entry.descriptor.build.sourceDirty -or $entry.descriptor.build.sourceCommit -cne $manifest.sourceCommit -or $entry.descriptor.build.sourceManifestSha256 -cne $manifestSha){throw 'Full component provenance differs'}
         $name=if($role -ceq 'updater'){'winbridge-update.exe'}else{'winbridge-'+$role+'.exe'}
-        $copy=Join-Path $images $name;[IO.File]::Copy($entry.image,$copy,$false)
+        $copy=Join-Path $images $name;[IO.File]::Copy($entry.query.image.path,$copy,$false)
         if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne $entry.sha256){throw 'Component image changed before GUI copy'}
     }
     # The independent baseline is the exact exported source, never a cache
@@ -52,7 +52,7 @@ try {
     $value=@{root=(Join-Path $root 'desktop-case');source=(Join-Path $root 'source');archive=$SourceArchive;target=@{archiveName=[IO.Path]::GetFileName($SourceArchive);archiveSha256=$SourceArchiveSha256;sourceCommit=$manifest.sourceCommit;manifestSha256=$manifestSha};images=$images;powershell=(Get-Command pwsh.exe).Source;validationCache=$CacheRoot}
     [IO.File]::WriteAllText($input,($value|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false))
     $env:WINBRIDGE_DESKTOP_GATE_INPUT=$input
-    $report.windowsOpened=$true
+    $report.windowsOpened=$null # GUI may start; absence of its marker is not proof of no window.
     & cargo.exe test -p winbridge-worker --features 'winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation' --test desktop_prepare_native --locked --offline -- --ignored --exact desktop_prepare_save_exit_reopen --test-threads=1 --nocapture 1> (Join-Path $ReportDirectory 'gui-test-stdout.log') 2> (Join-Path $ReportDirectory 'gui-test-stderr.log')
     $report.exitCode=$LASTEXITCODE
     if($LASTEXITCODE -ne 0){throw 'Actual GUI test failed; original context and logs preserved'}
@@ -68,6 +68,7 @@ finally {
     $env:CARGO_INCREMENTAL=$oldIncremental;$env:CARGO_TARGET_DIR=$oldTarget;$env:WINBRIDGE_DESKTOP_GATE_INPUT=$oldInput
     $case=Join-Path $root 'desktop-case'
     if(Test-Path -LiteralPath $case){
+        if(Test-Path -LiteralPath (Join-Path $case 'gui-prepare.json')){$report.windowsOpened=$true}
         # Flat public evidence only. In particular never export the private
         # original-parent probe/nonce or runtime/config/journal directories.
         foreach($file in Get-ChildItem -LiteralPath $case -File){

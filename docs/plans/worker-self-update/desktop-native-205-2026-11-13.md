@@ -65,3 +65,17 @@ outstanding source lease. Follow-up in fix/updater-desktop-native-proof-205 adds
 actual selector/readiness, original abort+Released lease teardown, and stricter
 independent report lineage checks. This corrected source still needs full/native
 and actual GUI execution. Main23eb932 remains unchanged.
+
+2026-11-13/.205: **f41e58d full component gate passed**: native task
+4e695da6/run20261113-174305-1619b70f succeeded0;67 files twice, report
+1ad998714db22d780b4ca86ea634ee92ea8445787c82746befcb2c5fc2aa769c.
+Local1391/19ignored/143groups+contracts/TS/UI passed. Debian8062955520→8058363904;
+Windows30923132928→30452080640. Ordinary gen24c3972c active0 healthy unchanged.
+Actual GUI attemptb1b05f15/run20261113-175910-d4a7ec04 failed BEFORE copied
+worker/GUI start: mutable Cargo cache image changed after full-gate queries.
+Its one failed report verified twice, SHAf87c6c75; no owned GUI/worker launched.
+Follow-up fix/updater-desktop-harness-copy-205 copies the stable original full-
+gate query images instead. Product baseline/candidate remain exact f41e58d;
+independent harness/library delivery is separated from unchanged source inputs,
+with executed PS bytes SHA256 recorded in original task metadata and report.
+No root/lease/ownership/profile guard is relaxed. New actual GUI proof pending.

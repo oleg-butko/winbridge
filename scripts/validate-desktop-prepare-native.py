@@ -1,6 +1,7 @@
 #!/usr/bin/env python3
 """Actual owned Windows GUI gate, after the same source's full component gate."""
 import argparse
+import base64
 import hashlib
 import importlib.util
 import json
@@ -130,10 +131,12 @@ def verify_original_chain(data, proof, source):
              'Original owned process/Job identity differs: ' + name)
 
 
-def verify(files, source):
+def verify(files, source, harness_sha):
     def data(name):
         return json.loads(files[name].decode('utf-8-sig'))
     report, proof = data('report.json'), data('desktop-validation.json')
+    if report.get('harnessScriptSha256') != harness_sha:
+        raise ValueError('Executed GUI harness script differs from original saved request')
     if report.get('passed') is not True or report.get('exitCode') != 0:
         raise ValueError('Actual GUI test did not pass')
     for document in (report, proof):
@@ -202,7 +205,7 @@ def observe(meta_path):
     first, second = reader.verified_files(directory), reader.verified_files(directory)
     if first != second:
         raise ValueError('Published GUI report changed between verification reads')
-    print(json.dumps(verify(first, meta['source']), ensure_ascii=False), flush=True)
+    print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256']), ensure_ascii=False), flush=True)
 
 
 def main():
@@ -246,6 +249,9 @@ def main():
     work = PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / ('retained-desktop-' + run)
     archive = PureWindowsPath('K:/VMs/shared') / args.source_archive.resolve().relative_to('/mnt/hgfs/shared')
     component_path = PureWindowsPath('K:/VMs/shared') / Path(component_meta['reportDirectory']).relative_to('/mnt/hgfs/shared') / 'report.json'
+    harness_bytes = (ROOT / 'scripts/test-desktop-prepare-native.ps1').read_bytes()
+    harness_sha = hashlib.sha256(harness_bytes).hexdigest()
+    encoded_harness = base64.b64encode(harness_bytes).decode('ascii')
     ps = rpc.ps_string
     script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
@@ -262,7 +268,16 @@ if([IO.DriveInfo]::new('K:\\').AvailableFreeSpace -lt 6GB){{throw 'Less than 6 G
 $copy=Join-Path $work ([IO.Path]::GetFileName($archive));[IO.File]::Copy($archive,$copy,$false)
 if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(source['archiveSha256'])}){{throw 'Copied source changed'}}
 Expand-Archive -LiteralPath $copy -DestinationPath $work
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-desktop-prepare-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports')
++# Keep the full-gate product sources byte-for-byte unchanged. The independent
++# harness uses pinned libraries from that archive plus its own explicit hash.
++$harness=Join-Path $work 'harness';[void][IO.Directory]::CreateDirectory($harness)
++Copy-Item -LiteralPath (Join-Path $work 'winbridge/scripts/lib') -Destination (Join-Path $harness 'lib') -Recurse
++$gate=Join-Path $harness 'gate.ps1'
++$bytes=[Convert]::FromBase64String({ps(encoded_harness)})
++$file=[IO.File]::Open($gate,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
++try{{$file.Write($bytes,0,$bytes.Length);$file.Flush($true)}}finally{{$file.Dispose()}}
++if((Get-FileHash -LiteralPath $gate -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(harness_sha)}){{throw 'GUI harness copy changed'}}
++& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports')
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -277,7 +292,7 @@ exit $code
     envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'], request=dict(method='submit', request=request))
     save(local / 'request.json', envelope)
     meta = dict(schemaVersion=1, taskId=None, source=source, controllerConfig=str(cfg_path),
-                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free)
+                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free, harnessScriptSha256=harness_sha)
     save(local / 'run-info.json', meta)
     print('GUI gate: ordinary worker/controller stay running; separate automatic windows, do not touch. ' + str(local / 'run-info.json'), flush=True)
     reply = common.submit_fenced(rpc, ep, envelope)
