@@ -1,5 +1,19 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: **4e70d16 move-exclusion full component gate passed**.
+Native task444533d1-b743-49be-9067-54f4ae46ce10/run20261113-191615-47e95de0
+succeeded0;69 files verified twice, reportSHAe26b4ca5a166bc0b64f501269d87a8373c892aeeb3edbfda06a4757746b9a8fc.
+Actual runtime_files13 passed, including6 new suspended loader/move/custody
+regressions. Every original owned child/Job cleanup was confirmed. No GUI,
+network listener or runtime installation. Ordinary worker48/gen24c3972c active0
+healthy connected unchanged after full. Windows26720587776→26162491392 bytes.
+Local1391/19ignored/143groups plus contracts/TS/UI passed;
+Debian7664967680→7462780928. This proves the tested source only, not the later
+review fix: metadata-only directory pins do not enforce no-delete sharing.
+Correction is WIP on fix/windows-directory-pin-sharing-205/b86d6a6 with new
+full local/native task89c55689/run20261113-193302-d6d40f8d pending. Do not credit
+this gate to that source or to typed desktop/keeper/launcher cutover handoff.
+
 2026-11-13/.205: new file-custody primitive WIP in
 feat/updater-desktop-move-exclusion-205: OwnedDesktopImage excludes new data/loader
 opens and performs the one original-handle rename, with same-handle hashing and
