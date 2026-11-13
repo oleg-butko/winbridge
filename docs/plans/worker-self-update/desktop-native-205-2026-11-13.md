@@ -117,3 +117,21 @@ Fresh GUI task391a7787/run20261113-184502-47aec425 is RUNNING; only its future
 terminal/native report may establish actual Save/Exit/reopen. Product source
 stays exact ffdae15; independently hashed PS harness77ea2a55 is retained in
 original request metadata. No component result substitutes for this GUI gate.
+
+2026-11-13/.205: **actual GUI Save/Exit/reopen gate passed for ffdae15**.
+Task391a7787-f0f1-47ef-9aa1-cfe1a9b5a92f/run20261113-184502-47aec425
+succeeded0.39 public report files verified twice, independent original-chain
+verifier passed; reportSHA62710f1811588d8177139284eef765556e60df619e267ae3044526cadda34f06.
+Correct-nonce wrong OS parent refused before SQL; actual Unicode command,
+delivery, named/raw workflow and preferences queued behind held first save ACK;
+visible WaitingFrontend/closed admission and visible actual Saved confirmed.
+Separate original-parent Exit reached original kernel Exited +held exclusive
+launch gate. Foreground/background launches refused while gate held. Original
+abort confirmed Released worker lease and supervisor exit; reopened actual DOM
+and scoped state restored; normal quit left worker generation/task count intact.
+Original GUI/worker Jobs empty confirmed. Windows27453235200→26747748352 bytes.
+Ordinary worker48/gen24c3972c active0 healthy connected unchanged; no test windows
+remain. No network/installation/genuine SDK25/26 compatibility claim. Public
+install and prepareExitContract remain disabled/null. GUI reload/lost-ACK faults,
+mandatory headless disposition, continuous old/new image exclusions through
+cutover and typed keeper/launcher custody handoff remain unfinished.
