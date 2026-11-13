@@ -8,9 +8,8 @@ use std::{
     path::{Path, PathBuf},
 };
 use windows_sys::Win32::Storage::FileSystem::{
-    FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_BACKUP_SEMANTICS,
-    FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES, FILE_RENAME_INFO, FILE_SHARE_DELETE,
-    FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
+    FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
 };
 mod read_handoff;
 pub use read_handoff::{RuntimeReadHandoffFailure, RuntimeReadPin};
@@ -37,18 +36,7 @@ fn error(reason: &str) -> io::Error {
     io::Error::other(reason)
 }
 fn directory(path: &Path) -> io::Result<File> {
-    crate::require_local_path_prefix(path)?;
-    crate::require_safe_path(path)?;
-    crate::require_local_disk(path)?;
-    let f = OpenOptions::new()
-        .access_mode(FILE_READ_ATTRIBUTES)
-        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-        .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-        .open(path)?;
-    if !f.metadata()?.is_dir() {
-        return Err(error("Runtime move requires a directory"));
-    }
-    Ok(f)
+    crate::source_files::pin_directory_handle(path)
 }
 fn hash(file: &mut File, expected_bytes: u64) -> io::Result<String> {
     file.rewind()?;

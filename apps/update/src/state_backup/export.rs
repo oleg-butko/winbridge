@@ -7,10 +7,7 @@ use crate::{
     journal::{UpdateJournal, UpdateJournalInfo},
     shutdown::ShutdownStateObservation,
 };
-use std::{
-    fs::{File, OpenOptions},
-    path::Path,
-};
+use std::{fs::File, path::Path};
 use winbridge_core::config::WorkerConfig;
 use winbridge_platform::infrastructure::PinnedProcess;
 
@@ -33,27 +30,20 @@ pub struct StateBackupExportGuard {
 fn error(e: impl std::fmt::Display) -> String {
     e.to_string()
 }
+#[cfg(all(windows, test))]
+#[test]
+fn empty_backup_parent_pin_itself_excludes_rename_without_other_handles() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("backup-parent");
+    let moved = root.path().join("moved-parent");
+    std::fs::create_dir(&path).unwrap();
+    let pin = parent_pin(&path).unwrap();
+    assert!(std::fs::rename(&path, &moved).is_err());
+    drop(pin);
+    std::fs::rename(&path, &moved).unwrap();
+}
 pub(super) fn parent_pin(path: &Path) -> Result<File> {
-    winbridge_platform::require_safe_path(path).map_err(error)?;
-    winbridge_platform::require_local_disk(path).map_err(error)?;
-    let mut options = OpenOptions::new();
-    options.read(true);
-    #[cfg(windows)]
-    {
-        use std::os::windows::fs::OpenOptionsExt;
-        use windows_sys::Win32::Storage::FileSystem::{
-            FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
-        };
-        options
-            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
-            .access_mode(FILE_READ_ATTRIBUTES)
-            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
-    }
-    let file = options.open(path).map_err(error)?;
-    if !file.metadata().map_err(error)?.is_dir() {
-        return Err("Expected existing backup policy directory".into());
-    }
-    Ok(file)
+    winbridge_platform::source_files::pin_directory_handle(path).map_err(error)
 }
 impl StateBackupExportGuard {
     pub fn intent(&self) -> &StateBackupIntent {

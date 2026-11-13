@@ -1,6 +1,35 @@
 //! Local source moves never overwrite a destination or fall back to copy/delete.
 use std::{io, path::Path};
 
+/// Hold one real directory name against rename/delete. Attributes-only access
+/// does NOT participate in Windows sharing checks; FILE_LIST_DIRECTORY does.
+/// This is a file resource, never an updater or process execution permission.
+pub fn pin_directory_handle(path: &Path) -> io::Result<std::fs::File> {
+    crate::require_local_path_prefix(path)?;
+    crate::require_safe_path(path)?;
+    crate::require_local_disk(path)?;
+    let mut options = std::fs::OpenOptions::new();
+    options.read(true);
+    #[cfg(windows)]
+    {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_LIST_DIRECTORY, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
+            FILE_SHARE_WRITE,
+        };
+        options
+            .access_mode(FILE_LIST_DIRECTORY | FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
+    }
+    let file = options.open(path)?;
+    if !file.metadata()?.is_dir() {
+        return Err(io::Error::other("Expected local directory pin"));
+    }
+    crate::require_safe_path(path)?;
+    Ok(file)
+}
+
 /// Retain every ancestor while creating children. Windows handles deny rename/
 /// delete of the chain; other platforms additionally detect rebinding on check.
 pub struct PinnedDirectory {
@@ -15,24 +44,7 @@ impl PinnedDirectory {
         let mut chain = Vec::new();
         for directory in path.ancestors().collect::<Vec<_>>().into_iter().rev() {
             crate::require_safe_path(directory)?;
-            let mut options = std::fs::OpenOptions::new();
-            options.read(true);
-            #[cfg(windows)]
-            {
-                use std::os::windows::fs::OpenOptionsExt;
-                use windows_sys::Win32::Storage::FileSystem::{
-                    FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ,
-                    FILE_SHARE_WRITE,
-                };
-                options
-                    .access_mode(FILE_READ_ATTRIBUTES)
-                    .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
-                    .custom_flags(FILE_FLAG_BACKUP_SEMANTICS);
-            }
-            let file = options.open(directory)?;
-            if !file.metadata()?.is_dir() {
-                return Err(io::Error::other("Expected local directory"));
-            }
+            let file = pin_directory_handle(directory)?;
             let id = crate::file_identity(&file)?;
             chain.push((directory.to_path_buf(), file, id));
         }
@@ -164,6 +176,83 @@ pub fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    #[cfg(windows)]
+    fn delete_open(path: &std::path::Path) -> std::io::Result<std::fs::File> {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        std::fs::OpenOptions::new()
+            .access_mode(0x0001_0000)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(path)
+    }
+    #[cfg(windows)]
+    #[test]
+    fn attributes_only_directory_handle_is_not_a_no_delete_pin() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows_sys::Win32::Storage::FileSystem::{
+            FILE_FLAG_BACKUP_SEMANTICS, FILE_READ_ATTRIBUTES, FILE_SHARE_READ, FILE_SHARE_WRITE,
+        };
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("metadata-only");
+        let moved = root.path().join("metadata-only-moved");
+        std::fs::create_dir(&path).unwrap();
+        let metadata = std::fs::OpenOptions::new()
+            .access_mode(FILE_READ_ATTRIBUTES)
+            .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE)
+            .custom_flags(FILE_FLAG_BACKUP_SEMANTICS)
+            .open(&path)
+            .unwrap();
+        let id = crate::file_identity(&metadata).unwrap();
+        drop(delete_open(&path).expect("Attributes-only sharing does not exclude DELETE"));
+        std::fs::rename(&path, &moved).expect("Metadata handle does not freeze the name");
+        assert_eq!(super::directory_identity(&moved).unwrap(), id);
+    }
+    #[cfg(windows)]
+    #[test]
+    fn directory_chain_pin_excludes_actual_delete_and_rename_at_each_private_ancestor() {
+        let root = tempfile::tempdir().unwrap();
+        let first = root.path().join("first");
+        let second = first.join("second");
+        let third = second.join("third");
+        std::fs::create_dir_all(&third).unwrap();
+        let pin = super::PinnedDirectory::acquire(&third, None).unwrap();
+        for (i, path) in [&first, &second, &third].into_iter().enumerate() {
+            let blocked = delete_open(path).unwrap_err();
+            assert_eq!(blocked.raw_os_error(), Some(32));
+            assert!(std::fs::rename(path, root.path().join(format!("displaced-{i}"))).is_err());
+            pin.revalidate().unwrap();
+        }
+        // Ordinary child creation/writes and independent listing remain usable.
+        std::fs::write(third.join("live-write"), b"allowed").unwrap();
+        assert_eq!(std::fs::read_dir(&third).unwrap().count(), 1);
+        drop(pin);
+        drop(delete_open(&first).unwrap());
+        std::fs::rename(&first, root.path().join("released")).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn preexisting_delete_handle_prevents_acquiring_a_false_directory_chain_pin() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("parent");
+        let child = parent.join("child");
+        std::fs::create_dir_all(&child).unwrap();
+        let deleter = delete_open(&parent).unwrap();
+        assert_eq!(
+            super::PinnedDirectory::acquire(&child, None)
+                .err()
+                .unwrap()
+                .raw_os_error(),
+            Some(32)
+        );
+        drop(deleter);
+        super::PinnedDirectory::acquire(&child, None)
+            .unwrap()
+            .revalidate()
+            .unwrap();
+    }
     #[test]
     fn directory_pin_rejects_wrong_identity_and_denies_or_detects_rebinding() {
         let root = tempfile::tempdir().unwrap();
