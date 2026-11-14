@@ -37,11 +37,7 @@ fn command(f: &Fixture, mode: &str) -> ResolvedCommand {
             .to_str()
             .unwrap()
             .into(),
-        // The tree fixture must actually start its nested child before this
-        // configured command deadline fires. Hashing/pinning this test image
-        // can exceed 1.5s on a busy VM. The nested child sleeps for 60s; the
-        // unchanged test still requires TimedOut and verified descendant exit.
-        timeout_ms: 20000,
+        timeout_ms: if mode == "tree" { 1500 } else { 20000 },
     }
 }
 fn ready(root: &Path) -> Fixture {
@@ -221,7 +217,9 @@ fn compiler_process_helper() {
                 ])
                 .spawn()
                 .unwrap();
-            println!(
+            // libtest prefixes stdout with its test name in serial mode.
+            // Keep this machine-readable PID frame on its separate stream.
+            eprintln!(
                 "compiler-child {}",
                 serde_json::to_string(&infrastructure::stamp(child.id()).unwrap()).unwrap()
             );
@@ -408,14 +406,14 @@ fn compiler_failure_and_timeout_have_verified_owned_tree_cleanup() {
             assert_eq!(r.exit_code, Some(7));
         } else {
             assert_eq!(r.outcome, Some(UpdateBuildOutcome::TimedOut));
-            let out = String::from_utf8(fs::read(log(&r, "stdout")).unwrap()).unwrap();
-            let json = out
+            let marker = String::from_utf8(fs::read(log(&r, "stderr")).unwrap()).unwrap();
+            let json = marker
                 .lines()
                 .find_map(|l| l.strip_prefix("compiler-child "))
                 .unwrap_or_else(|| {
-                    let err = fs::read(log(&r, "stderr")).unwrap();
+                    let out = fs::read(log(&r, "stdout")).unwrap();
                     let retained = tmp.keep();
-                    panic!("Child PID marker missing; original fixture retained at {}; record={r:?}; stdout={out:?}; stderr={:?}", retained.display(), String::from_utf8_lossy(&err));
+                    panic!("Child PID marker missing; original fixture retained at {}; record={r:?}; stdout={:?}; stderr={marker:?}", retained.display(), String::from_utf8_lossy(&out));
                 });
             let child: SupervisorProcess = serde_json::from_str(json).unwrap();
             assert!(!infrastructure::matches(&child).unwrap_or(false));
