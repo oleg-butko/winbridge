@@ -1,3 +1,13 @@
+2026-11-14/.204: review выявил нехватку места между стадиями локального
+full runner. Начальных13,622,063,104 bytes хватило для build, но после compile/tests
+осталось2,085,097,472;14 preimage/preparation tests корректно отказали ниже6GiB.
+Runner теперь проверяет резерв перед КАЖДОЙ следующей стадией, сохраняет
+before/after bytes и blockedBefore вместо запуска нового тяжёлого этапа.
+Regression suite16/16 passed. Удалены165 старых воспроизводимых Debian test
+executables, контроллер/runtime/журналы/отчёты сохранены; свободно22GiB.
+SDK27 review и Desktop read-cohort разрабатываются в отдельных ветках;
+полная установка updater по-прежнему не заявлена.
+
 # WinBridge: текущая точка продолжения
 
 2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,

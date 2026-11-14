@@ -91,12 +91,20 @@ def local_check(selected, output):
     env = dict(os.environ, CARGO_INCREMENTAL='0', WINBRIDGE_BUILD_WORKSPACE=str(ROOT))
     try:
         for command in selected['commands']:
+            available = shutil.disk_usage(ROOT).free
+            if available < 6 * 1024**3:
+                report['blockedBefore'] = command['name']
+                report['availableBytesAtBlock'] = available
+                raise RuntimeError('Less than 6 GiB free before '+command['name']
+                                   +'; no next stage started; see '+str(output))
             print(command['name']+': '+str([command['executable'], *command['arguments']]), flush=True)
             start = time.monotonic()
             with (output/(command['name']+'.log')).open('w') as log:
                 result = subprocess.run([command['executable'], *command['arguments']], cwd=ROOT,
                                         env=env, stdout=log, stderr=subprocess.STDOUT)
             report['results'].append(dict(name=command['name'], exitCode=result.returncode,
+                                          availableBytesBefore=available,
+                                          availableBytesAfter=shutil.disk_usage(ROOT).free,
                                           elapsedMs=round((time.monotonic()-start)*1000)))
             if result.returncode == 0 and command['executable'] == 'cargo' and command['arguments'][0] == 'test' and '--no-run' not in command['arguments']:
                 text = (output/(command['name']+'.log')).read_text()

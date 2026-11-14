@@ -19,6 +19,26 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_local_runner_stops_before_next_stage_if_build_consumes_reserve(self):
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d)/'report'
+            selected = dict(commands=[
+                dict(name='build', executable='cargo', arguments=['build']),
+                dict(name='tests', executable='cargo', arguments=['test']),
+            ])
+            free = iter([8, 8, 2, 2, 2])
+            with mock.patch.object(check.shutil, 'disk_usage', side_effect=lambda _: SimpleNamespace(free=next(free)*1024**3)), \
+                    mock.patch.object(check.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run, \
+                    mock.patch.object(check, 'check_compiled_schema', return_value=26):
+                with self.assertRaisesRegex(RuntimeError, 'before tests'):
+                    check.local_check(selected, output)
+            self.assertEqual(run.call_count, 1)
+            report = json.loads((output/'report.json').read_text())
+            self.assertFalse(report['passed'])
+            self.assertEqual(report['blockedBefore'], 'tests')
+            self.assertEqual(report['results'][0]['availableBytesAfter'], 2*1024**3)
+            self.assertFalse((output/'tests.log').exists())
+
     def test_actual_compiled_schema_guard_refuses_mixed_sdk_and_malformed_queries(self):
         good = dict(schemaVersion=1, kind='winbridge_updater_bootstrap_support',
                     queryContract=1, updaterJournalSchema=26, descriptor={'role':'updater'})
