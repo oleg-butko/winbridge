@@ -3,16 +3,16 @@
 use super::*;
 
 #[must_use = "retain original GUI, state, launch and installed-image handles"]
-pub(crate) struct DesktopQuiescence {
-    driver: Box<DesktopDriver>,
-    request: UpdateRequest,
+pub struct DesktopQuiescence {
+    pub(super) driver: Box<DesktopDriver>,
+    pub(super) request: UpdateRequest,
 }
-pub(crate) struct TransferFailure {
-    pub(crate) driver: Box<DesktopDriver>,
-    pub(crate) error: String,
+pub struct TransferFailure {
+    pub driver: Box<DesktopDriver>,
+    pub error: String,
 }
 impl DesktopDriver {
-    pub(crate) fn into_quiescence(
+    pub fn into_quiescence(
         mut self: Box<Self>,
         journal: &mut UpdateJournal,
         owner: &UpdateAuthority,
@@ -45,7 +45,7 @@ impl DesktopDriver {
             })),
         }
     }
-    fn exit_custody(&self) -> Result<OriginalDesktopExitGuard<'_>> {
+    pub(super) fn exit_custody(&self) -> Result<OriginalDesktopExitGuard<'_>> {
         Ok(OriginalDesktopExitGuard {
             session: &self.session,
             launch: self.launch.as_ref().ok_or("Original launch gate missing")?,

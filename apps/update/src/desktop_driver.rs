@@ -22,7 +22,9 @@ use winbridge_protocol::{update::*, DesktopDraftState};
 use winbridge_transport::{desktop_broker as broker, desktop_session as gui, supervisor as ipc};
 type Result<T> = std::result::Result<T, String>;
 mod quiescence;
-pub(crate) use quiescence::DesktopQuiescence;
+pub use quiescence::{DesktopQuiescence, TransferFailure};
+mod replacement;
+pub(crate) use replacement::DesktopReplacementCustody;
 fn now() -> Result<u64> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

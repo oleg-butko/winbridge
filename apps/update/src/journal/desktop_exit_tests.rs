@@ -1,6 +1,40 @@
 //! Real SQLite transactions with synthetic graph/GUI metadata. These cases do
 //! not prove execution, a GUI save, or an OS exit and never mint a physical guard.
 use super::*;
+#[test]
+fn desktop_shutdown_scope_rejects_different_worker_owner_runtime_or_earlier_edge() {
+    let mut fixture = Fixture::new();
+    let desktop = fixture.admit().intent.binding;
+    // Synthetic metadata only; this test cannot construct physical exit custody.
+    let mut shutdown = crate::shutdown::tests::fixture().0.binding;
+    shutdown.update_id = desktop.update_id.clone();
+    shutdown.launch_id = desktop.launch_id.clone();
+    shutdown.owner_id = desktop.owner_id.clone();
+    shutdown.owner_epoch = desktop.owner_epoch;
+    shutdown.worker = desktop.worker.clone();
+    shutdown.loaded_worker.runtime_identity = desktop.desktop.runtime_identity.clone();
+    shutdown.parent_revision = desktop.root_revision + 2;
+    shutdown.admitted_at_ms = desktop.admitted_at_ms + 1;
+    desktop.require_shutdown_scope(&shutdown).unwrap();
+    for fault in 0..9 {
+        let mut bad = shutdown.clone();
+        match fault {
+            0 => bad.update_id = Uuid::new_v4().to_string(),
+            1 => bad.launch_id = Uuid::new_v4().to_string(),
+            2 => bad.owner_id = Uuid::new_v4().to_string(),
+            3 => bad.owner_epoch += 1,
+            4 => bad.worker.process.birth.push('0'),
+            5 => bad.worker.config_sha256 = "f".repeat(64),
+            6 => bad.loaded_worker.runtime_identity.push('x'),
+            7 => bad.parent_revision = desktop.root_revision,
+            _ => bad.admitted_at_ms = desktop.admitted_at_ms - 1,
+        }
+        assert!(
+            desktop.require_shutdown_scope(&bad).is_err(),
+            "fault {fault}"
+        );
+    }
+}
 struct Fixture {
     j: UpdateJournal,
     a: UpdateAuthority,

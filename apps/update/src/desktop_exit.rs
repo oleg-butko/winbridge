@@ -53,6 +53,28 @@ pub struct DesktopExitBinding {
     pub admitted_at_ms: u64,
     pub deadline_at_ms: u64,
 }
+impl DesktopExitBinding {
+    /// Data consistency only. The caller must separately retain and check the
+    /// original ShutdownExitGuard; this comparison grants no physical custody.
+    #[cfg(any(windows, test))]
+    pub(crate) fn require_shutdown_scope(
+        &self,
+        shutdown: &crate::shutdown::ShutdownBinding,
+    ) -> Result<()> {
+        if self.update_id != shutdown.update_id
+            || self.launch_id != shutdown.launch_id
+            || self.owner_id != shutdown.owner_id
+            || self.owner_epoch != shutdown.owner_epoch
+            || self.worker != shutdown.worker
+            || self.desktop.runtime_identity != shutdown.loaded_worker.runtime_identity
+            || shutdown.parent_revision <= self.root_revision
+            || shutdown.admitted_at_ms < self.admitted_at_ms
+        {
+            return Err("Desktop and shutdown belong to different original scopes".into());
+        }
+        Ok(())
+    }
+}
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct DesktopExitIntent {

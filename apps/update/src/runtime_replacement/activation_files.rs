@@ -6,7 +6,7 @@ use crate::{
     installed_set::{pin_installed_set, PinnedInstalledSet},
 };
 use std::collections::VecDeque;
-use winbridge_platform::runtime_files::{RuntimeReadHandoffFailure, RuntimeReadPin};
+use winbridge_platform::runtime_files::RuntimeReadPin;
 #[path = "activation_process.rs"]
 mod activation_process;
 pub use activation_process::{
@@ -26,9 +26,9 @@ pub struct ActivationFilesGuard {
 struct BindingWork {
     preparation: ActivationPreparation,
     original: Box<RuntimeReplacementGuard>,
-    pending: VecDeque<OwnedRuntimeFile>,
+    pending: VecDeque<ReplacementFile>,
     pins: Vec<RuntimeReadPin>,
-    failed_file: Option<RuntimeReadHandoffFailure>,
+    failed_file: Option<ReadFailure>,
 }
 /// Dropping this loses live resources, never permits automatic adoption/replay.
 /// Keep the failure resident until explicit reconciliation/owner termination.

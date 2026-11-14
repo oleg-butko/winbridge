@@ -1,12 +1,16 @@
 //! Native custody conversion, never reconstructed from a saved record.
 //! Each native effect requires the exact already-committed intent and one owner.
 use super::*;
+use crate::desktop_driver::{DesktopQuiescence, DesktopReplacementCustody};
 use crate::{
     journal::{AdmissionPins, UpdateAuthority, UpdateJournal},
     shutdown::{ExitedStateCustody, ShutdownExitGuard},
 };
 use std::path::Path;
-use winbridge_platform::{runtime_files::OwnedRuntimeFile, source_files::PinnedDirectory};
+use winbridge_platform::source_files::PinnedDirectory;
+#[path = "file_custody.rs"]
+mod file_custody;
+use file_custody::{ReadFailure, ReplacementFile};
 use winbridge_protocol::update::SupervisorRecord;
 #[path = "activation_files.rs"]
 mod activation_files;
@@ -36,10 +40,12 @@ fn exact_names(
 pub struct RuntimeReplacementGuard {
     permit: RuntimeReplacementPermit,
     original: Option<ShutdownExitGuard>,
+    desktop: Option<DesktopQuiescence>,
+    desktop_exit: Option<DesktopReplacementCustody>,
     exited: Option<ExitedStateCustody>,
     anchors: Option<AdmissionPins>,
-    old: Vec<OwnedRuntimeFile>,
-    prepared: Vec<OwnedRuntimeFile>,
+    old: Vec<ReplacementFile>,
+    prepared: Vec<ReplacementFile>,
     retained: Option<PinnedDirectory>,
     directory_attempted: bool,
     error: Option<String>,
@@ -75,9 +81,35 @@ impl RuntimeReplacementGuard {
         s: &SupervisorRecord,
         signal: CustodySignal,
     ) -> std::result::Result<Self, RuntimeReplacementFailure> {
+        Self::acquire_inner_owner(original, None, permit, j, a, s, signal)
+    }
+    /// Original same-process GUI custody joins the same one-use replacement
+    /// permit. No mailbox route or automatic Desktop launch is enabled here.
+    pub fn acquire_with_desktop(
+        original: ShutdownExitGuard,
+        desktop: DesktopQuiescence,
+        permit: RuntimeReplacementPermit,
+        j: &UpdateJournal,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        signal: CustodySignal,
+    ) -> std::result::Result<Self, RuntimeReplacementFailure> {
+        Self::acquire_inner_owner(original, Some(desktop), permit, j, a, s, signal)
+    }
+    fn acquire_inner_owner(
+        original: ShutdownExitGuard,
+        desktop: Option<DesktopQuiescence>,
+        permit: RuntimeReplacementPermit,
+        j: &UpdateJournal,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        signal: CustodySignal,
+    ) -> std::result::Result<Self, RuntimeReplacementFailure> {
         let mut guard = Self {
             permit,
             original: Some(original),
+            desktop,
+            desktop_exit: None,
             exited: None,
             anchors: None,
             old: Vec::new(),
@@ -113,6 +145,9 @@ impl RuntimeReplacementGuard {
             .as_ref()
             .ok_or("Original custody missing before conversion")?;
         original.require(self.permit.shutdown_intent())?;
+        if let Some(desktop) = &self.desktop {
+            desktop.require_replacement(j, a, s, original, &self.permit)?;
+        }
         self.signal
             .0
             .store(true, std::sync::atomic::Ordering::Release);
@@ -129,13 +164,8 @@ impl RuntimeReplacementGuard {
                 .map_err(|e| e.to_string())?;
             let image = &file.spec.prepared;
             self.prepared.push(
-                OwnedRuntimeFile::acquire(
-                    Path::new(&image.path),
-                    &image.file_identity,
-                    image.bytes,
-                    &image.sha256,
-                )
-                .map_err(|e| e.to_string())?,
+                ReplacementFile::acquire(image, file.spec.file, self.desktop.is_some())
+                    .map_err(|e| e.to_string())?,
             );
         }
         self.original
@@ -150,25 +180,37 @@ impl RuntimeReplacementGuard {
             .map_err(|e| e.to_string())?;
         // From this point no failure drops the original process/state/instance
         // locks: either success or the Failure object owns the same resources.
+        if let Some(desktop) = &self.desktop {
+            desktop.require_replacement(
+                j,
+                a,
+                s,
+                self.original.as_ref().ok_or("Original custody missing")?,
+                &self.permit,
+            )?;
+        }
         let original = self
             .original
             .take()
             .ok_or("Original custody already consumed")?;
         let (exited, old_read_pins) = original.into_replacement_parts();
         self.exited = Some(exited);
-        drop(old_read_pins);
+        let desktop_read_pins = self.desktop.take().map(|desktop| {
+            let (custody, installed, image) =
+                desktop.into_replacement_parts(self.permit.shutdown_intent());
+            self.desktop_exit = Some(custody);
+            (installed, image)
+        });
+        // Close ALL original readers (worker set, GUI driver set and the GUI's
+        // separate image pin). No state/process/config/gate resource is dropped.
+        drop((old_read_pins, desktop_read_pins));
         for file in &record.batch.files {
             j.require_runtime_replacement_current(a, s, &record, &self.permit)
                 .map_err(|e| e.to_string())?;
             let image = &file.spec.old;
             self.old.push(
-                OwnedRuntimeFile::acquire(
-                    Path::new(&image.path),
-                    &image.file_identity,
-                    image.bytes,
-                    &image.sha256,
-                )
-                .map_err(|e| e.to_string())?,
+                ReplacementFile::acquire(image, file.spec.file, self.desktop_exit.is_some())
+                    .map_err(|e| e.to_string())?,
             );
         }
         self.require_progress(&record)?;
@@ -316,6 +358,9 @@ impl RuntimeReplacementGuard {
     }
     /// Custody is independent of success: failed acquisition still keeps locks.
     pub fn require_exit_custody(&self) -> Result<()> {
+        if let Some(desktop) = &self.desktop_exit {
+            desktop.require(self.permit.shutdown_intent())?;
+        }
         match (&self.original, &self.exited) {
             (Some(original), None) => original.require_exit_state(self.permit.shutdown_intent()),
             (None, Some(exited)) => exited.require(self.permit.shutdown_intent()),

@@ -113,6 +113,10 @@ impl ShutdownExitGuard {
         }
         Ok(())
     }
+    #[cfg(windows)]
+    pub(crate) fn runtime(&self) -> &PinnedInstalledSet {
+        &self.runtime
+    }
     pub(crate) fn require_exit_state(&self, intent: &ShutdownIntent) -> Result<(), String> {
         intent.validate()?;
         if self.intent != *intent

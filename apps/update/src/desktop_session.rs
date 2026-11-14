@@ -55,7 +55,35 @@ mod native {
         image: Pinned,
         runtime: PinnedDirectory,
     }
+    pub(crate) struct ExitedDesktopSession {
+        binding: winbridge_protocol::update::DesktopSessionBinding,
+        process: PinnedProcess,
+        runtime: PinnedDirectory,
+    }
+    impl ExitedDesktopSession {
+        pub(crate) fn require_exited(&self) -> Result<()> {
+            if self.process.identity() != &self.binding.process
+                || !self.process.exited().map_err(|e| e.to_string())?
+                || self.runtime.identity() != self.binding.runtime_identity
+            {
+                return Err("Transferred original GUI process/runtime differs".into());
+            }
+            self.runtime.revalidate().map_err(|e| e.to_string())
+        }
+    }
     impl ObservedDesktopSession {
+        // Only the original verified owner calls this consuming split. The
+        // image read pin joins the complete cohort; the process/directory stay.
+        pub(crate) fn into_exit_parts(self) -> (ExitedDesktopSession, Pinned) {
+            (
+                ExitedDesktopSession {
+                    binding: self.binding,
+                    process: self.process,
+                    runtime: self.runtime,
+                },
+                self.image,
+            )
+        }
         pub fn binding(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
             &self.binding
         }
@@ -165,6 +193,8 @@ mod native {
         Ok(session)
     }
 }
+#[cfg(windows)]
+pub(crate) use native::ExitedDesktopSession;
 #[cfg(windows)]
 pub use native::{observe, ObservedDesktopSession};
 
