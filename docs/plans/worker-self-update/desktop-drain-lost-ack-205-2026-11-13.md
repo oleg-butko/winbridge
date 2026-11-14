@@ -52,3 +52,29 @@ TimedOut, exact child no-longer-live, cleanup_verified and duplicate/no-replay
 assertions remain mandatory. No production/startup/ownership timeout is renewed
 or relaxed. A new source full run must validate these corrections; old reports
 remain preserved with their actual failed outcome.
+
+## Compiler fixture root cause established from original output
+
+Serial full8ce9dc4 still failed with20s command budget. Diagnostic commitde541e4
+retained original fixture `/home/user1/winbridge/target/debug/deps/.tmpJrHFOr`.
+Its actual stdout contained `test compiler::compiler_process_helper ... ` before
+`compiler-child` on the SAME line. Child PID341870/birth14315985 existed, parent
+PID341866, TimedOut/cleanup_verified=true; both were no longer live. Missing
+prefix match did not mean child absence. Old1.5s budget was not established as
+the cause. Serial libtest formatting caused the parse failure.
+
+47415fe moved only the machine PID marker to stderr and restored the original
+1500ms tree command timeout. The diagnostic closure then exposed its own TempDir
+capture/drop error before duplicate lookup;31dc1eb changed it to an explicit
+match, retaining the original directory only on an actual failure branch.
+Current corrected case passed with both1 and2 test threads (same compiled binary,
+1500ms timeout, same exact child/cleanup/duplicate assertions). No production
+or startup deadline changed. Gate staging15s/mailbox2s is a separate fixture fix.
+
+8ce9dc4 Windows full task04023915 succeeded0,71 files twice,
+report52073b4364a9cda7818c3dc54c67fd340a8f48dcbf97b33d5dbf6999a1956b15;
+Windows15544725504→15006445568 bytes. Frozen source8ce9dc4 actual GUI ACK-body-loss
+run20261114-012912-b9ff871d now pending; do not submit again. It does not contain
+the later Linux-only integration fixture parser change; scopes stay explicit.
+New full Linux validation of31dc1eb remains required, not credited from failed
+runs. Original retained failure and every failed report remain preserved.
