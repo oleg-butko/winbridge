@@ -130,6 +130,115 @@ fn next_job_suffix() -> String {
     )
 }
 
+/// A genuine image view in THIS process, with its file/mapping handles closed.
+/// No PE entrypoint, process, GUI, network or updater authority is involved.
+struct ImageView(Option<windows_sys::Win32::System::Memory::MEMORY_MAPPED_VIEW_ADDRESS>);
+impl ImageView {
+    fn acquire(path: &Path) -> io::Result<Self> {
+        use windows_sys::Win32::{Foundation::CloseHandle, System::Memory::*};
+        let file = File::open(path)?;
+        let section = unsafe {
+            CreateFileMappingW(
+                file.as_raw_handle(),
+                std::ptr::null(),
+                PAGE_READONLY | SEC_IMAGE,
+                0,
+                0,
+                std::ptr::null(),
+            )
+        };
+        if section.is_null() {
+            return Err(io::Error::last_os_error());
+        }
+        let view = unsafe { MapViewOfFile(section, FILE_MAP_READ, 0, 0, 0) };
+        let mapped = if view.Value.is_null() {
+            Err(io::Error::last_os_error())
+        } else {
+            Ok(Self(Some(view)))
+        };
+        if unsafe { CloseHandle(section) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        // The view keeps the image section alive independently of these opens.
+        drop(file);
+        mapped
+    }
+    fn close(&mut self) -> io::Result<()> {
+        if let Some(view) = self.0 {
+            if unsafe { windows_sys::Win32::System::Memory::UnmapViewOfFile(view) } == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            self.0 = None;
+        }
+        Ok(())
+    }
+}
+impl Drop for ImageView {
+    fn drop(&mut self) {
+        if let Err(error) = self.close() {
+            eprintln!(
+                "Original image view release unconfirmed; retain mapped-view context: {error}"
+            );
+        }
+    }
+}
+
+#[test]
+fn mapped_image_without_file_handles_requires_write_access_for_quiescence_check() {
+    let f = Image::new();
+    let mut view = ImageView::acquire(&f.path).unwrap();
+    let control = OwnedDesktopImage::acquire(&f.path, &f.identity, f.bytes, &f.sha256);
+    let control_allowed = control.is_ok();
+    let control_error = control.as_ref().err().and_then(io::Error::raw_os_error);
+    drop(control);
+    // No byte is written. FILE_WRITE_DATA requests the OS image-section check.
+    let writer = OpenOptions::new()
+        .access_mode(0x8000_0000 | 0x0001_0000 | 0x2)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&f.path);
+    let writer_allowed = writer.is_ok();
+    let writer_error = writer.as_ref().err().and_then(io::Error::raw_os_error);
+    drop(writer);
+    std::fs::write(
+        f.root.join("mapped-view.json"),
+        serde_json::to_vec_pretty(&serde_json::json!({
+            "image":f.path,"fileIdentity":f.identity,"imageSha256":f.sha256,
+            "actualImageView":true,"fileAndSectionHandlesClosed":true,
+            "readDeleteControlAllowed":control_allowed,"readDeleteControlError":control_error,
+            "writeDataAllowed":writer_allowed,"writeDataError":writer_error,
+            "noEntrypointExecuted":true,"noProcessCreated":true
+        }))
+        .unwrap(),
+    )
+    .unwrap();
+    view.close().unwrap();
+    std::fs::write(
+        f.root.join("mapped-view-retired"),
+        b"Original view unmapped; no process or entrypoint executed",
+    )
+    .unwrap();
+    // Assert only after the ORIGINAL mapped view has actually been retired.
+    assert!(
+        control_allowed,
+        "Experiment control must expose READ+DELETE's missing image check"
+    );
+    assert!(!writer_allowed);
+    assert_eq!(writer_error, Some(32));
+    let mut file = OpenOptions::new()
+        .access_mode(0x8000_0000 | 0x0001_0000 | 0x2)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&f.path)
+        .unwrap();
+    assert_eq!(hash(&mut file, f.bytes).unwrap(), f.sha256);
+    assert_eq!(crate::file_identity(&file).unwrap(), f.identity);
+    Image::read_denied(&f.path);
+    assert!(!f.loader(&f.path, "mapped-view-write-owner-denied"));
+    drop(file);
+    assert!(f.loader(&f.path, "mapped-view-write-owner-released"));
+}
+
 #[test]
 fn original_image_owner_denies_loader_before_and_after_its_one_owned_rename() {
     let f = Image::new();
