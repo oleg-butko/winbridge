@@ -41,3 +41,27 @@ GUI lost ACK-body,42 files, reportSHA349720c6697504738536e8f6846969c100897b3f221
 Worker generation3d78c949-3775-48da-89ed-78bbceec69b5, idle0/errors null при
 восстановлении соединения. Для новых сетевых fixture только runtime-test-204;
 слот runtime-test-205 не используется. Системные настройки/firewall не менялись.
+
+Полный Windows gate нового main30f3657 завершён: task
+30d51b23-cc63-4aa7-ab4a-0e1baddde5e5, run20261114-233900-3b721644.
+71 files проверены после runner независимым reader; reportSHA
+ d7ab223dcb9952313e634fcfff174960c40973b6d306707350e8a905e73a53b4.
+Updater604/35ignored, worker-control36/7ignored, runtime_files14/0ignored;
+остальные выбранные группы также passed. Основная сборка74.1s, warm1.8s,
+updater tests512.3s, worker control224.8s, Desktop build42.1s/warm18.6s.
+Windows available31,080,464,384→27,539,070,976 bytes. Компоненты worker/updater/
+fixture/Desktop подтвердили source30f3657 и frozen manifest1b57dd6d.
+Archive: WinBridge/sources/updater-review-204-2026-11-14/
+winbridge-20261114T233827Z-30f3657-4f59c47c.zip,
+SHA8048f565738ae1be6c4cb8dc1728b3b1a50ec1eccd87dc99daf4c66d8a24a07c.
+Это полный component gate, не Main33/installation/migration proof. Окон/сетевых
+listeners не было; обычный worker48/gen3d78c949 после прогона idle0/errors null.
+
+Первый рабочий вертикальный путь ограничиваем обновлением worker с безопасным
+сохранением/выходом Desktop; повторное открытие Desktop пока вручную. Его
+автоматический запуск/восстановление не должен задерживать этот первый результат.
+Для typed image→read перехода сохраняется исходная metadata handle reference,
+затем новый strict read pin обязан подтвердить тот же FileID/bytes/hash под
+исходным launch gate. Close/reopen не атомарен; изменение/чужой writer/утрата
+owner останавливают ту же попытку с оставшимися ресурсами. Generic conversion
+не ослабляется. Этот новый путь ещё WIP отдельно; main installation остаётся off.

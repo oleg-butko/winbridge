@@ -2,7 +2,8 @@
 
 2026-11-14/.204: SDK27 Desktop Save/Exit/drain интегрированы с main после ревью.
 Linux1391 tests, contracts/TS/UI, Linux+MSVC Clippy passed. Исправлены initial IPC
-admission race и disk reserve между стадиями. Native merge gate пока pending.
+admission race и disk reserve между стадиями. Native30f3657 full тоже passed:
+71 verified files, updater604, worker-control36, runtime_files14; установка не выполнялась.
 Ближайшая функциональная задача — original read-cohort handoff и последующие
 activation/keeper/launcher, затем genuine compatibility и public admission.
 WIP остаётся отдельно в feat/updater-desktop-cohort-204. Дополнительную диагностику,
