@@ -205,6 +205,51 @@ async fn phase(
         tokio::time::sleep(Duration::from_millis(50)).await;
     }
 }
+/// Lose only the ACK body, after the original server has accepted/authenticated
+/// our frame. Closing before reading a response header could lose the request.
+/// This never parses an ACK or resends; subsequent calls observe the SAME root.
+async fn drain_without_ack(h: &SupervisorHandle) -> Result<serde_json::Value> {
+    use tokio::io::AsyncReadExt;
+    let parent =
+        winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e| e.to_string())?;
+    if parent != h.record.spec.parent {
+        return Err("Lost-ACK fixture requires the SAME original supervisor parent".into());
+    }
+    let mut request = h.validation_private_client()?;
+    request.contract_version = 13;
+    request.action = SupervisorAction::DrainCandidate;
+    let payload = serde_json::to_vec(&request).map_err(|e| e.to_string())?;
+    let server = h
+        .record
+        .process
+        .as_ref()
+        .ok_or("Original supervisor process missing")?;
+    let mut stream =
+        winbridge_transport::supervisor::connect(&h.record.spec.endpoint, server.process_id)
+            .await
+            .map_err(|e| e.to_string())?;
+    let bytes = tokio::time::timeout(Duration::from_secs(15), async {
+        winbridge_transport::write_frame(&mut stream, &payload).await?;
+        stream.read_u32_le().await
+    })
+    .await
+    .map_err(|_| "Original drain ACK unavailable; observe same attempt, no resend")?
+    .map_err(|e| e.to_string())?;
+    // No response body byte is consumed. Even a rejected request is unknown
+    // here; only original later physical/SQL observations may settle it.
+    drop(stream);
+    if bytes == 0 || bytes > 64 * 1024 {
+        return Err("Original drain ACK frame bound differs; no resend".into());
+    }
+    Ok(serde_json::json!({
+        "kind":"desktop_drain_lost_ack","contractVersion":request.contract_version,
+        "action":request.action,"launchId":request.launch_id,
+        "expectedSupervisorRevision":request.expected_revision,
+        "originalParent":parent,"originalServer":server,
+        "initialRequestFramesSent":1,"requestSha256":winbridge_update::sha256(&payload),
+        "replyHeaderBytesRead":4,"replyBodyBytesRead":0,"replyBodyBytesDiscarded":bytes
+    }))
+}
 async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> Result<()> {
     let until = Instant::now() + Duration::from_secs(15);
     while !reg.ready.load(Ordering::Acquire) {
@@ -404,8 +449,8 @@ async fn drive_session(
     }
     publish(
         root,
-        "desktop-drain-accepted.json",
-        &h.candidate_drain(true).await?,
+        "desktop-drain-unacknowledged.json",
+        &drain_without_ack(h).await?,
     )?;
     idle(h, Some(UpdatePhase::Quiesced), 60).await?;
     let quiesced = h.candidate_drain(false).await?;

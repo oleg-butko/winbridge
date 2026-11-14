@@ -106,6 +106,18 @@ def verify_original_chain(data, proof, source):
          and 'no original custody transfer' in early['compatibleError'],
          'Early drain refusal changed original root/SQL/worker or bypassed Desktop gate')
     q, duplicate, held, record = (drained[k] for k in ('quiesced', 'duplicate', 'desktop', 'record'))
+    lost = data('desktop-drain-unacknowledged.json')
+    need(lost['kind'] == 'desktop_drain_lost_ack' and lost['contractVersion'] == 13
+         and lost['action'] == 'drain_candidate' and lost['launchId'] == binding['launchId']
+         and lost['expectedSupervisorRevision'] == supervisor['revision']
+         and lost['originalParent'] == supervisor['spec']['parent'] == binding['worker']['process']
+         and lost['originalServer'] == supervisor['process']
+         and type(lost['initialRequestFramesSent']) is int and lost['initialRequestFramesSent'] == 1
+         and type(lost['replyHeaderBytesRead']) is int and lost['replyHeaderBytesRead'] == 4
+         and type(lost['replyBodyBytesRead']) is int and lost['replyBodyBytesRead'] == 0
+         and type(lost['replyBodyBytesDiscarded']) is int and 0 < lost['replyBodyBytesDiscarded'] <= 65536
+         and len(lost['requestSha256']) == 64 and all(c in '0123456789abcdef' for c in lost['requestSha256']),
+         'Original drain ACK was not discarded by the SAME original parent/server')
     db = record['intent']['binding']
     need(q['update'] == duplicate['update'] and q['update']['phase'] == 'quiesced'
          and q['update']['updateId'] == original['updateId']

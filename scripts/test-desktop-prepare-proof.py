@@ -48,8 +48,8 @@ def fixture():
         workflowProfiles=[profile('保存', '{"profile":true}'), profile('', '{"draft":')],
         notificationPreferences=dict(volumePercent=37))
     files = {'desktop-abort.json':dict(phase='completed', cleanupVerified=True, spec=dict(updateId='update', ownerId='owner', ownerEpoch=2, originalPhase='quiesced'), workerReleased=dict(phase='released')),
-             'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker),
-                process=supervisor, ownerId='owner', ownerEpoch=2),
+             'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker, parent=parent),
+                process=supervisor, ownerId='owner', ownerEpoch=2, revision=2),
              'gui-prepare.json':dict(process=gui, expectedArguments=command['argumentsJson'],
                 expectedName='保存', expectedProfile='{"profile":true}', expectedDraft='{"draft":'),
              'gui-prepare.saved.json':dict(state=state, observation=dict(requestId='request',
@@ -77,6 +77,10 @@ def fixture():
         candidateDrain=dict(phase='quiesced', confirmedCommands=3, quiescedRevision=11, attemptId='drain'))
     files['desktop-drain-confirmed.json'] = dict(quiesced=q, duplicate=q, desktop=proof['exited'],
         record=dict(intent=drain_intent, commands=rows, quiescedRevision=11))
+    files['desktop-drain-unacknowledged.json'] = dict(kind='desktop_drain_lost_ack', contractVersion=13,
+        action='drain_candidate', launchId='launch', expectedSupervisorRevision=2,
+        originalParent=parent, originalServer=supervisor, initialRequestFramesSent=1,
+        requestSha256='f'*64, replyHeaderBytesRead=4, replyBodyBytesRead=0, replyBodyBytesDiscarded=999)
     for name, process in [('gui-prepare', gui), ('gui-restored', restored), ('worker', parent)]:
         files[name+'-process.json'] = dict(pid=process['processId'], jobName=name,
             identity=dict(processId=process['processId'], creationTime=int(process['birth']),
@@ -92,6 +96,13 @@ class Proof(unittest.TestCase):
 
     def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
         cases = [
+            ('another-ack-parent', lambda f,p: f['desktop-drain-unacknowledged.json']['originalParent'].__setitem__('birth', '999')),
+            ('another-ack-server', lambda f,p: f['desktop-drain-unacknowledged.json']['originalServer'].__setitem__('birth', '999')),
+            ('ack-body-consumed', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyBodyBytesRead', 1)),
+            ('request-not-confirmed-by-header', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyHeaderBytesRead', 0)),
+            ('request-resent-while-unknown', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('initialRequestFramesSent', 2)),
+            ('boolean-frame-count', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('initialRequestFramesSent', True)),
+            ('empty-ack-body', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyBodyBytesDiscarded', 0)),
             ('early-drain-root-changed', lambda f,p: f['desktop-early-drain-refused.json']['after']['update'].__setitem__('revision', 10)),
             ('early-drain-admitted', lambda f,p: f['desktop-early-drain-refused.json']['drainAfter'].__setitem__('intent', {})),
             ('early-worker-mutated', lambda f,p: f['desktop-early-drain-refused.json']['workerAfter']['lease'].__setitem__('revision', 2)),

@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: WIP **Desktop drain ACK-body loss** в отдельной ветке
+test/desktop-drain-lost-ack-205. Private actual GUI fixture посылает один original
+frame, читает только bounded response header и закрывает body, затем наблюдает
+ту же попытку до Quiesced без повторной отправки. Reader связывает byte counts
+и exact original parent/server с root/outbox/3 receipts.2 data-only tests и38
+negative cases passed; new MSVC/full/native fault validation pending.
+Base882def1 mapping fix gates отдельно pending; ничего не объявлено production-ready.
+[Scope и исходная попытка](plans/worker-self-update/desktop-drain-lost-ack-205-2026-11-13.md).
+
 2026-11-13/.205: **review found preexisting image-mapping gap**, isolated
 native experiment0f0c9ca/taskb152dc6f succeeded0,10 files twice. Existing actual
 OwnedDesktopImage READ+DELETE opened while SEC_IMAGE view remained mapped with
