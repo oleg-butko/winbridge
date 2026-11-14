@@ -23,6 +23,8 @@ $report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';plat
 $leases=@();$pins=@();$location=Get-Location
 $oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
 function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
+    $available=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace
+    if($available -lt 6GB){$report.blockedBefore=$Name;$report.availableBytesAtBlock=$available;throw ('Less than 6 GiB free before '+$Name+'; no next stage started')}
     Write-Output ('Compiler experiment: '+$Name+' starting')
     Write-Output ('cargo '+($CargoArguments -join ' '))
     $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
@@ -36,7 +38,7 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
             if($value.fresh){$fresh++}else{$rebuilt+=@{package=$value.package_id;target=$value.target.name;kind=$value.target.kind}}
         }
     }
-    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
     Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
     if($code -eq 0 -and $CargoArguments[0] -ceq 'test' -and $CargoArguments -cnotcontains '--no-run'){
         $summary=[regex]::Matches([IO.File]::ReadAllText($stdout),'test result: ok\. ([0-9]+) passed; 0 failed;')

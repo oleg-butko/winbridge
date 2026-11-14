@@ -92,6 +92,25 @@ pub async fn control_exchange(
     .map_err(|_| io::Error::other("GUI command ACK unknown; observe original attempt, no replay"))?
 }
 
+/// A distinct endpoint for this one randomly generated primary GUI session.
+/// Readonly discovery still refuses every control field and command.
+pub fn control_endpoint(
+    runtime: &std::path::Path,
+    identity: &str,
+    session_id: &str,
+) -> std::io::Result<String> {
+    let hello = winbridge_protocol::update::DesktopSessionHello {
+        contract_version: 1,
+        challenge: session_id.into(),
+    };
+    if !hello.valid() {
+        return Err(std::io::Error::other("Invalid primary GUI session ID"));
+    }
+    let _ = endpoint(runtime, identity)?;
+    let payload = serde_json::to_vec(&("winbridge.desktop-control.v1", identity, session_id))?;
+    endpoint(runtime, &format!("control:{:x}", Sha256::digest(payload)))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -150,23 +169,4 @@ mod tests {
                 .is_err()
         );
     }
-}
-
-/// A distinct endpoint for this one randomly generated primary GUI session.
-/// Readonly discovery still refuses every control field and command.
-pub fn control_endpoint(
-    runtime: &std::path::Path,
-    identity: &str,
-    session_id: &str,
-) -> std::io::Result<String> {
-    let hello = winbridge_protocol::update::DesktopSessionHello {
-        contract_version: 1,
-        challenge: session_id.into(),
-    };
-    if !hello.valid() {
-        return Err(std::io::Error::other("Invalid primary GUI session ID"));
-    }
-    let _ = endpoint(runtime, identity)?;
-    let payload = serde_json::to_vec(&("winbridge.desktop-control.v1", identity, session_id))?;
-    endpoint(runtime, &format!("control:{:x}", Sha256::digest(payload)))
 }

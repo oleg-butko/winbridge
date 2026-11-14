@@ -44,6 +44,7 @@ export function useDesktopPreparation(
         if (active?.requestId === observation.requestId && active.hash === observation.intentSha256) {
           active.freeze.release(); owner.current = null;
           closing.current = false; setClosing(false);
+          if (observation.phase === "released") setError(null);
         }
         return;
       }
@@ -83,11 +84,18 @@ export function useDesktopPreparation(
     async function poll() {
       try {
         const observation = await invoke<DesktopPreparation | null>("desktop_prepare_status", { requestId: owner.current?.requestId });
-        if (!disposed) { initializedStatus(); if (observation) accept(observation); }
-      } catch {
-        // Older GUI/backend has no prepare receiver. Initial UI admission can
-        // open; an existing original preparation is NEVER thawed on IPC loss.
-        if (!disposed && !owner.current) initializedStatus();
+        if (observation !== null && observation.contractVersion !== 1) throw new Error("Неподдерживаемая версия состояния подготовки обновления.");
+        if (!disposed) {
+          if (!owner.current) setError(null);
+          initializedStatus();
+          if (observation) accept(observation);
+        }
+      } catch (cause) {
+        // The embedded frontend/backend share this contract. A failed status
+        // query cannot prove the absence of an already frozen backend attempt,
+        // especially after a renderer reload. Keep the initial gate closed.
+        if (!disposed) setError("Не удалось подтвердить состояние подготовки обновления: " + String(cause)
+          + (closing.current ? " Редактирование пока заблокировано." : ""));
       }
       if (!disposed) timer = setTimeout(() => void poll(), 250);
     }

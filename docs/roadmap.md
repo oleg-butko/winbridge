@@ -1,5 +1,81 @@
 # Постепенная реализация и расширение
 
+2026-11-14/.204: SDK27 Desktop Save/Exit/drain интегрированы с main после ревью.
+Linux1391 tests, contracts/TS/UI, Linux+MSVC Clippy passed. Исправлены initial IPC
+admission race и disk reserve между стадиями. Native merge gate пока pending.
+Ближайшая функциональная задача — original read-cohort handoff и последующие
+activation/keeper/launcher, затем genuine compatibility и public admission.
+WIP остаётся отдельно в feat/updater-desktop-cohort-204. Дополнительную диагностику,
+широкий рефакторинг и необязательные fault permutations отложить до рабочего пути.
+[Приоритеты и доказательства ревью](analysis/updater-review-204-2026-11-14.md).
+
+2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,
+14 runtime_files tests); исходные mapped-view bytes подтверждают corrected
+owner error32 и original cleanup. Два Linux full reports failed на fixtures,
+не объявлены passed. Follow-up8ce9dc4 (test/desktop-drain-lost-ack-205) исправляет
+только fixture inputs и добавляет потерю ACK-body; сейчас выполняются новые
+full gates, native original task04023915. GUI fault пока не исполнен.
+[Текущие метаданные и дальнейшие шаги](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
+2026-11-13/.205: после main hotfix продолжается SDK27 в отдельных ветках.
+**Actual GUI Save/Exit→drain→abort→reopen прошёл** для963990d:42 files twice,
+full component71 files twice; original custody пережила Quiesced, новые GUI
+отказали, duplicate drain no-op. Затем isolated SEC_IMAGE experiment выявил,
+что старый READ+DELETE owner не исключал уже существующий image mapping.
+Исправление882def1 проходит новые full gates; native original task03512fa6
+ещё pending, не повторять. Main code остаётся SDK26, GUI replacement/keeper
+не объявлены готовыми. Обычные worker48 и controller3896 оставлены работать.
+[Точные ветки, proof и текущая попытка](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
+2026-11-13/.205: **исправление Windows directory sharing завершено и проверено**.
+Metadata-only handles не блокировали rename/delete. Общий Rust directory pin и
+оба C# helper теперь используют FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES с
+запретом DELETE sharing. Исправлены ancestor/runtime/state/backup pins, архиватор
+тестового runtime и compiler source mirror. Результат подтверждён реальными
+Windows rename/DELETE проверками; child writes/listing остаются доступны.
+
+SDK26 source5a5c6e4: full Linux1333/18ignored/140groups + contracts/TS/UI,
+MSVC all-target Clippy; full Windows31 files twice, report8bb0114b.
+Archive935c963: native15 checks passed; compiler87468cd: native3 checks passed.
+Combined87468cd: fresh Windows full31 files twice, report228ff995; same709 Rust
+inputs as the Linux-validated source. Public install remains disabled.
+
+**Main33 SDK26 passed**: task7d33f6c4-7f05-43ff-bc2b-469fb31b6dcf,
+run20261113-202021-691f3af0, fixed runtime-test-205, A87468cd/B935c963/C5a5c6e4.
+Both real5/5 replacements, Ready/StateOwned, actual controller connections,
+lifetime/finalization/keeper, second-generation bootstrap and queue conservation
+passed.144 report files verified twice;102 graph,15 original-session,10 marker
+and7 desktop-publication negative audits passed. ReportSHA
+0d52c82f47c4a1de7ff6f1d7599983dca5148ba2894adcb13fa4010c2547c113.
+Four original Jobs retired;10-entry runtime archive retained, planSHA6b3a7094.
+Windows24572514304→17353924608 bytes; Debian7414202368→7408316416.
+Ordinary worker48/gen24c3972c active0 healthy connected unchanged. Aux281877
+stopped cleanly; ordinary controller3896/.205:1143 stays running. No test windows.
+Old204 contexts untouched; no Windows validation directory cleanup or system /
+firewall change. Genuine SDK25/26 guards unchanged, no source metadata override.
+
+This closes the directory-sharing review fix, not the entire updater. Production
+admission remains false. SDK27 GUI/desktop image exclusion/keeper/launcher work
+stays on its separate branches; mandatory headless disposition and original typed
+custody handoff still need implementation and genuine compatibility coverage.
+[Полный отчёт](plans/worker-self-update/directory-sharing-review-proof-205-2026-11-13.md).
+
+2026-11-13/.205: review fix WIP отдельно от GUI/SDK27:
+fix/windows-directory-pin-main-205. Metadata-only Windows directory handles
+не обеспечивали заявленный no-delete/rename sharing. Общий directory pin теперь
+использует FILE_LIST_DIRECTORY; добавлены реальные Windows регрессии и full
+selectors для source_files/runtime_files. Собственный полный прогон этого main-
+снимка ещё нужен; ранние результаты SDK27 не подменяют его. Public install off.
+[План](plans/worker-self-update/directory-pin-main-205-2026-11-13.md).
+
+2026-11-13/.205: independent renderer save race fix: close синхронно запрещает
+новые queue admissions до await всех scopes. Late callback больше не создаёт
+запись после snapshot pending saves. Failed scope сохраняется до явной новой
+записи той же scope; timeout не отменяет/не повторяет исходную запись.
+Это только UI queue fix: IPC companion_close/backend и SDK26 сохранены.
+npm run test:desktop-save-queue, TypeScript и build:ui прошли; проверены late
+admission, failed scopes, stale release и unknown write без повторного dispatch. GUI receiver/SQL27 эксперименты остаются вне main.
+
 2026-11-13/.205: WIP **Desktop drain ACK-body loss** в отдельной ветке
 test/desktop-drain-lost-ack-205. Private actual GUI fixture посылает один original
 frame, читает только bounded response header и закрывает body, затем наблюдает
@@ -232,6 +308,21 @@ renderer admission barrier + retained materialized state file + pre-exit abort.
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
+2026-11-13: SDK27 component full1e9b7c4/task616d5d30 PASSED0,57 files twice,
+600 updater/36control/allCLI/desktop. Local1374 иLinux/MSVC Clippy passed.
+Prototype остаётся отдельно; actual GUI pipeline/physical gates/launcher и
+mixed-SDK integration не подтверждены. Next feat/updater-desktop-prepare-205.
+
+Main db26a09 добавляет protocol workspace cache watch; actual main26→prototype27
+same-target compile/query passed. Source SDK27/outbox остаётся отдельно7d3368f;
+full local и Windows task2cb6c637/run20261112-231911-49ad582e running. Не replay.
+
+Main8bb16cb закрывает stale BuildIdentity после commit: actual Cargo baseline/
+fix regression, tests/Clippy passed; compiled main schema26/source8bb/dirty=false.
+Experimental schema27/outbox00c73e1+c3a56e9+d3ce932 отдельно: lib586 и source47
+passed, новый full/Windows27/genuine compatibility/GUI integration ещё pending.
+
+
 2026-11-13: SDK27 full local1374/19ignored/141 groups+contracts/TS/UI passed,
 Linux Clippy passed. Native2cb6c637 terminal timeout20m (partial600 updater/36
 control passed); original cleanup/leases confirmed. Новый full будет сouter30m;
@@ -281,9 +372,39 @@ audit повторён, Windows не переисполнялась. Background/
 save/exit/launch integration и доставка уведомления остаются открыты.
 Next shared/exclusive desktop lease primitive d047609 изолирован в
 feat/updater-desktop-gate-205:5 Linux tests/Clippy, MSVC Clippy passed;
-Current prototypece295a6:6 Linux tests с original process exit/Job cleanup;
-отдельный full Windows component run отправлен после закрытия Main33.
-Сам prototype и дальнейший save/exit/launch план остаются вне main.
+Prototypece295a6: full Windows6bbc51b9 прошёл5 lifetime lease cases.
+Следующий source204c607/full Windowsf79a1b65/run20261112-164623-d3da334a прошёл
+3 Windows loader exclusion +5 lease cases,31 files twice; no UI/network/install.
+[Image guard evidence](analysis/desktop-image-exclusion-205-2026-11-12.md).
+Current prototype89e5965 включает раннюю регистрацию desktop и freeze state
+после frontend save до выхода;11 core/4 desktop Linux tests/Clippy/UI passed.
+Frozen89 full02889d73 failed на transient sharing conflict после original
+baseline exit; readonly inspection подтвердил retirement и позже доступный guard.
+Test-only bounded same-image waitc3b0336 не перезапускает процесс/не меняет production
+acquire. Full3a5e31b7/run20261112-171816-3dbd7f14 succeeded0:35 files twice,
+4 image/5 lease/11 state/3 desktop startup. Actual native UI2fab1a7b/
+run20261112-123756-e4c21968 на том жеc3b passed,24 files twice/5 captures retired.
+Следующий readonly query551b648 прошёл3 lib/2 CLI +actual Linux stateless desktop,
+Clippy/UI/20 Python checks; Windows parser/snapshot тоже passed. Full e04471ca/
+run20261112-175258-b5912126 succeeded0:39 files twice,589 updater +2 CLI, actual
+Windows query/OS process binding/7 unchanged files; legacy c3b PE отказ без probe
+bf7af7e3 также passed. Следующий codecf877d8 добавляет client pipe OS peer и held
+process image NAME observations; MSVC Clippy/2 Linux adapters/21 Python passed.
+Его full b5df7c0b/run20261112-183613-15b46a93 succeeded0:43 files twice,
+2 pipe +1 process-name native tests passed; all old full/query groups passed.
+New original updater admission84823af:6 Linux/Windows-target all-target Clippy/
+22 Python checks passed; Windows updater-dev9c47995a/run20261112-210809-4b494230
+succeeded0,21 files twice/6 origin tests. Current code23a597e добавляет primary
+session endpoint и exact original updater/desktop binding; Linux/MSVC worker
+checks/TS/UI/23 Python passed, full dffe8fe1/run20261112-212611-d4e9c729
+succeeded0,51 files twice/actual Tauri server2. New290f9bc reservation broker +
+source-vs-runtime baseline fix:10 Linux tests/Clippy/24 Python/TS/UI passed;
+daily b6bcdf47 failed fixture cleanup; fix17c4e79 full Windows56e04042 passed,
+57 files twice,control36/origin7/book3. New schema27/model/SQL WIP изолирован
+в feat/updater-desktop-exit-205; его native/migration gate ещё не выполнен.
+Actual supervisor route/ledger/save/exit ещё нет. PrepareExitContract=null:
+worker broker/desktop receiver/durable intent/receipt/exact exit/replacement
+integration ещё не готовы, schema26 не расширялась. Prototype и дальнейший save/exit/launch план остаются вне main.
 Main33 second workflow получил start/complete/elapsed markers для семи стадий;
 Windows-target integration harness Clippy и fmt passed, native rerun не выполнялся.
 Точные observations и следующий запуск — в handoff. Public install/U2–U4 открыты.

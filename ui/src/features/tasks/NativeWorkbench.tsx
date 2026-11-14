@@ -345,6 +345,7 @@ export function NativeWorkbench() {
     {info && <HistoryPanel key={`history:${info.instanceId}:${info.nodeId}`} info={info} connected={connected} closing={closing} onOpen={(entry)=>void openHistory(entry)} />}
     {info && <OperationPagePanel key={`operations:${info.instanceId}:${info.fencedRequests?.context.journalIncarnation ?? "legacy"}`} info={info} connected={connected} onOpen={(entry) => void openHistory(entry)} />}
     {info && <SettingsPanel key={`settings:${info.instanceId}:${info.nodeId}`} info={info} connected={connected} closing={closing} onBlocked={blockSettingsClose} />}
+    {!preparation.preparation && preparation.error && <Alert color="red" title="Состояние подготовки обновления не подтверждено">{preparation.error}</Alert>}
     {preparation.preparation && <Alert id="desktop-update-preparation" color={preparation.preparation.phase === "failed" ? "red" : preparation.preparation.phase === "saved" ? "teal" : "blue"} title="Подготовка интерфейса к обновлению">
       <Text>{preparation.preparation.reason}</Text>
       <Text>{({waiting_frontend:"Ожидание сохранения форм и настроек…",freezing:"Сохранение файла состояния и проверка записи…",saved:"Файл сохранён. Ожидается отдельная команда завершения интерфейса.",released:"Подготовка отменена до выхода. Редактирование доступно.",failed:"Подготовка остановлена. Сохранение и выход для обновления не подтверждены.",exit_requested:"Команда выхода принята. Завершение процесса ещё не подтверждено."})[preparation.preparation.phase]}</Text>

@@ -25,3 +25,7 @@ UI/build inputs are identical and this branch changes only archive scripts/docs.
 No generated frontend from the SDK27 GUI branch is used.
 
 [MS-FSA sharing checks](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/8c0e3f4f-0729-49f4-a14d-7f7add593819).
+
+Completed: original935c963 native policy taskab4aa178 passed15 checks with
+confirmed actual child/Job exit; combined87468cd full Windows and Main33 passed.
+[Final source/proof receipts](directory-sharing-review-proof-205-2026-11-13.md).

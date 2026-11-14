@@ -305,7 +305,7 @@
           ]
         },
         {
-          "name": "desktop-owned-move-exclusion",
+          "name": "runtime-file-custody",
           "arguments": [
             "test",
             "-p",

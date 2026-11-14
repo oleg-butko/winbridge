@@ -19,6 +19,26 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_local_runner_stops_before_next_stage_if_build_consumes_reserve(self):
+        with tempfile.TemporaryDirectory() as d:
+            output = Path(d)/'report'
+            selected = dict(commands=[
+                dict(name='build', executable='cargo', arguments=['build']),
+                dict(name='tests', executable='cargo', arguments=['test']),
+            ])
+            free = iter([8, 8, 2, 2, 2])
+            with mock.patch.object(check.shutil, 'disk_usage', side_effect=lambda _: SimpleNamespace(free=next(free)*1024**3)), \
+                    mock.patch.object(check.subprocess, 'run', return_value=SimpleNamespace(returncode=0)) as run, \
+                    mock.patch.object(check, 'check_compiled_schema', return_value=26):
+                with self.assertRaisesRegex(RuntimeError, 'before tests'):
+                    check.local_check(selected, output)
+            self.assertEqual(run.call_count, 1)
+            report = json.loads((output/'report.json').read_text())
+            self.assertFalse(report['passed'])
+            self.assertEqual(report['blockedBefore'], 'tests')
+            self.assertEqual(report['results'][0]['availableBytesAfter'], 2*1024**3)
+            self.assertFalse((output/'tests.log').exists())
+
     def test_actual_compiled_schema_guard_refuses_mixed_sdk_and_malformed_queries(self):
         good = dict(schemaVersion=1, kind='winbridge_updater_bootstrap_support',
                     queryContract=1, updaterJournalSchema=26, descriptor={'role':'updater'})
@@ -144,6 +164,14 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertNotIn('updater-publication-journal', [
             row['name'] for row in check.plan('updater-dev', 'windows')['commands']])
 
+    def test_windows_full_executes_directory_name_and_runtime_move_regressions(self):
+        for name, selector in (('directory-name-pins', 'source_files::tests'),
+                               ('runtime-file-custody', 'runtime_files::')):
+            row, = [r for r in check.plan('full', 'windows')['commands'] if r['name'] == name]
+            self.assertEqual(row['arguments'], [
+                'test', '-p', 'winbridge-platform', '--lib', selector, '--locked', '--offline'])
+            self.assertNotIn(name, [r['name'] for r in check.plan('updater-dev', 'windows')['commands']])
+
     def test_full_main_scenario_rejects_default_before_reading_inputs_or_connecting(self):
         result = subprocess.run([sys.executable, str(ROOT/'scripts/run-update-service-main-native.py'),
             '--source-archive','nonexistent','--target-archive','nonexistent',
@@ -166,7 +194,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         expected = {
             'directory-name-pins': 'source_files::tests',
             'desktop-image-gate': 'desktop_image_gate::tests',
-            'desktop-owned-move-exclusion': 'runtime_files::',
+            'runtime-file-custody': 'runtime_files::',
         }
         for name, selector in expected.items():
             row, = [row for row in check.plan('full', 'windows')['commands']

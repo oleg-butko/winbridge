@@ -22,3 +22,8 @@ Rust/SDK26 source remains the already separately tested5a5c6e4 code; no schema,
 source-custody or genuine compatibility guard is relaxed.
 
 [MS-FSA sharing checks](https://learn.microsoft.com/en-us/openspecs/windows_protocols/ms-fsa/8c0e3f4f-0729-49f4-a14d-7f7add593819).
+
+Completed: original87468cd file-only probe6fdd11f3 passed3; fresh official
+Windows full5e8a10e6 passed31 verified files; related Main33 task7d33f6c4
+passed144 verified files/two actual runtime exchanges and original retirement.
+[Final source/proof receipts](directory-sharing-review-proof-205-2026-11-13.md).

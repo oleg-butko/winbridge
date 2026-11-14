@@ -1,5 +1,96 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-14/.204: SDK27 Desktop-изменения .205 интегрированы с актуальным main.
+Объединённый код:1391 Rust tests/19ignored/143groups, contracts/TS/UI,
+Linux+MSVC all-target Clippy и fmt прошли. Исправлен риск несохранённых правок:
+ошибка initial Desktop status IPC больше не открывает редактирование после reload;
+ошибка видна, подтверждённый Released снимает блокировку, команды не повторяются.
+Regression падает на прежнем hook и проходит на новом; включён в full local.
+Сохранены main fixes для directory sharing, build identity и save queue.
+Native Windows нового merge ещё pending; public installation не включена.
+Следующий шаг — полный Desktop read-cohort→replacement→activation/launch handoff,
+WIP отдельно в feat/updater-desktop-cohort-204. Дополнительные fault permutations,
+широкий рефакторинг и косметика отложены. Рабочий worker48 не менялся;
+контроллер .204 PID4117 запущен. Использовать runtime-test-204, не205.
+[Ревью, приоритеты и точные проверки](analysis/updater-review-204-2026-11-14.md).
+
+2026-11-14/.204: review выявил нехватку места между стадиями локального
+full runner. Начальных13,622,063,104 bytes хватило для build, но после compile/tests
+осталось2,085,097,472;14 preimage/preparation tests корректно отказали ниже6GiB.
+Runner теперь проверяет резерв перед КАЖДОЙ следующей стадией, сохраняет
+before/after bytes и blockedBefore вместо запуска нового тяжёлого этапа.
+Regression suite16/16 passed. Удалены165 старых воспроизводимых Debian test
+executables, контроллер/runtime/журналы/отчёты сохранены; свободно22GiB.
+SDK27 review и Desktop read-cohort разрабатываются в отдельных ветках;
+полная установка updater по-прежнему не заявлена.
+
+2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,
+14 runtime_files tests); исходные mapped-view bytes подтверждают corrected
+owner error32 и original cleanup. Два Linux full reports failed на fixtures,
+не объявлены passed. Follow-up8ce9dc4 (test/desktop-drain-lost-ack-205) исправляет
+только fixture inputs и добавляет потерю ACK-body; сейчас выполняются новые
+full gates, native original task04023915. GUI fault пока не исполнен.
+[Текущие метаданные и дальнейшие шаги](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
+2026-11-13/.205: после main hotfix продолжается SDK27 в отдельных ветках.
+**Actual GUI Save/Exit→drain→abort→reopen прошёл** для963990d:42 files twice,
+full component71 files twice; original custody пережила Quiesced, новые GUI
+отказали, duplicate drain no-op. Затем isolated SEC_IMAGE experiment выявил,
+что старый READ+DELETE owner не исключал уже существующий image mapping.
+Исправление882def1 проходит новые full gates; native original task03512fa6
+ещё pending, не повторять. Main code остаётся SDK26, GUI replacement/keeper
+не объявлены готовыми. Обычные worker48 и controller3896 оставлены работать.
+[Точные ветки, proof и текущая попытка](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
+2026-11-13/.205: **исправление Windows directory sharing завершено и проверено**.
+Metadata-only handles не блокировали rename/delete. Общий Rust directory pin и
+оба C# helper теперь используют FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES с
+запретом DELETE sharing. Исправлены ancestor/runtime/state/backup pins, архиватор
+тестового runtime и compiler source mirror. Результат подтверждён реальными
+Windows rename/DELETE проверками; child writes/listing остаются доступны.
+
+SDK26 source5a5c6e4: full Linux1333/18ignored/140groups + contracts/TS/UI,
+MSVC all-target Clippy; full Windows31 files twice, report8bb0114b.
+Archive935c963: native15 checks passed; compiler87468cd: native3 checks passed.
+Combined87468cd: fresh Windows full31 files twice, report228ff995; same709 Rust
+inputs as the Linux-validated source. Public install remains disabled.
+
+**Main33 SDK26 passed**: task7d33f6c4-7f05-43ff-bc2b-469fb31b6dcf,
+run20261113-202021-691f3af0, fixed runtime-test-205, A87468cd/B935c963/C5a5c6e4.
+Both real5/5 replacements, Ready/StateOwned, actual controller connections,
+lifetime/finalization/keeper, second-generation bootstrap and queue conservation
+passed.144 report files verified twice;102 graph,15 original-session,10 marker
+and7 desktop-publication negative audits passed. ReportSHA
+0d52c82f47c4a1de7ff6f1d7599983dca5148ba2894adcb13fa4010c2547c113.
+Four original Jobs retired;10-entry runtime archive retained, planSHA6b3a7094.
+Windows24572514304→17353924608 bytes; Debian7414202368→7408316416.
+Ordinary worker48/gen24c3972c active0 healthy connected unchanged. Aux281877
+stopped cleanly; ordinary controller3896/.205:1143 stays running. No test windows.
+Old204 contexts untouched; no Windows validation directory cleanup or system /
+firewall change. Genuine SDK25/26 guards unchanged, no source metadata override.
+
+This closes the directory-sharing review fix, not the entire updater. Production
+admission remains false. SDK27 GUI/desktop image exclusion/keeper/launcher work
+stays on its separate branches; mandatory headless disposition and original typed
+custody handoff still need implementation and genuine compatibility coverage.
+[Полный отчёт](plans/worker-self-update/directory-sharing-review-proof-205-2026-11-13.md).
+
+2026-11-13/.205: review fix WIP отдельно от GUI/SDK27:
+fix/windows-directory-pin-main-205. Metadata-only Windows directory handles
+не обеспечивали заявленный no-delete/rename sharing. Общий directory pin теперь
+использует FILE_LIST_DIRECTORY; добавлены реальные Windows регрессии и full
+selectors для source_files/runtime_files. Собственный полный прогон этого main-
+снимка ещё нужен; ранние результаты SDK27 не подменяют его. Public install off.
+[План](plans/worker-self-update/directory-pin-main-205-2026-11-13.md).
+
+2026-11-13/.205: independent renderer save race fix: close синхронно запрещает
+новые queue admissions до await всех scopes. Late callback больше не создаёт
+запись после snapshot pending saves. Failed scope сохраняется до явной новой
+записи той же scope; timeout не отменяет/не повторяет исходную запись.
+Это только UI queue fix: IPC companion_close/backend и SDK26 сохранены.
+npm run test:desktop-save-queue, TypeScript и build:ui прошли; проверены late
+admission, failed scopes, stale release и unknown write без повторного dispatch. GUI receiver/SQL27 эксперименты остаются вне main.
+
 2026-11-13/.205: WIP **Desktop drain ACK-body loss** в отдельной ветке
 test/desktop-drain-lost-ack-205. Private actual GUI fixture посылает один original
 frame, читает только bounded response header и закрывает body, затем наблюдает
@@ -249,6 +340,62 @@ Debian llvm-rc до компиляции приложения; дальше ну
 
 ## Возобновление .205, 2026-11-12
 
+2026-11-13 latest: SDK27 prototype1e9b7c4 full Windows task616d5d30/
+run20261113-090838-e19e5043 PASSED0,57 files twice/frozen profile/effects/provenance.
+600 updater/36control/7origin/3book/2Tauri server/allCLI/desktop builds passed.
+ReportSHA8d72af92fc185decf2ed95b1a685abd8d65a3e7b796ef9a6b3385d058b75dd6e.
+No GUI/network/install; prepareExitContract=null. Ordinary worker48/gen24c… idle0,
+errors=null; worker/controller3896 оставить. Frozen context/audit в exit checkout
+.winbridge/updater-dev/20261113-090838-e19e5043/accepted-run-info.json и
+.winbridge/desktop-exit-205-20261112/schema27-full-native-audit.json.
+Local full7d1374/19ignored/141 groups+contracts/TS/UI и Linux/MSVC Clippy passed.
+Earlier2cb6c637 failed20min task timeout: cleanup/source48 ProcessTreeEmpty и
+readonly9c414250 cache leases/processes=[] подтверждены;46 partial logs verified
+separately. Full budget fix main6479cab даёт30min, daily20/startup deadlines прежние.
+SDK27/outbox в main не переносился; следующая feat/updater-desktop-prepare-205
+от1e9b7c4 содержит UNVALIDATED recovery/freeze-handle WIP дляactual GUI save,
+не подтверждённый этим gate. Parent route/save/physical exit/gates/launcher и
+настоящая SDK compatibility впереди. Старые ACTIVE ниже — история, не replay.
+
+
+Common cache fix также в main db26a09: protocol теперь watches workspace env/src.
+Это устраняет выбор старого DTO artifact после переключения веток с общим target.
+Actual SAME-target main db26a09/schema26/dirty=false →experimental7d3368f/schema27/
+dirty=false/compile0 подтверждены; source schema27/outbox в main НЕ переносился.
+Prototype current official local full-7d3368f running. FULL Windows task
+2cb6c637-2abe-4c91-8f39-671b75bafe42/run20261112-231911-49ad582e RUNNING,
+original context в /home/user1/winbridge-desktop-exit-205/.winbridge/updater-dev/
+20261112-231911-49ad582e/accepted-run-info.json, observer64035. Не повторять.
+Clean source7d3368f, archive WinBridge/sources/desktop-exit-ledger-205-2026-11-12/
+winbridge-20261112T231828Z-7d3368f-2177854d.zip,
+SHA06fa7fb8befb70ea6e8fd4c802faf09bf7586ad83a0482926f7dc3c74a75f9fb,
+manifest4631e7f428d5e001c1dc0c1c53d74c918c49f29840743bf58f822d69a69a8742.
+Debian before submit7,554,359,296bytes, fresh Windows6GiB guard/measurement у runner.
+No GUI/network/install; worker/controller нужны, desktop не требуется. Обычные
+окна можно использовать. Actual GUI/physical exit/launcher/compatibility впереди.
+
+
+Main8bb16cb: исправлен cached BuildIdentity после Git commit без изменения
+рабочих bytes. Script теперь следит за own HEAD/index и shared refs/packed-refs
+worktree, не наследует Git parent импортированного generation. Actual Cargo
+regression воспроизвёл stale old commit/dirty=true на baseline00c73e1 и подтвердил
+new commit/dirty=false на fix; docs-only и pack-refs сохраняют code identity.
+Unit/build-script tests, Clippy-Dwarnings и fmt passed. Собранный main query
+подтвердил schema26/source8bb16cbd1aeaeef017db605252351b55abbe551d/dirty=false,
+standard flavor/public support null. [Ревью и тест](analysis/build-identity-git-watch-205-2026-11-12.md).
+Actual controller3896 остаётся на immutable rescue image; installed worker48
+не менялся. Дополнительная разрешённая очистка6 unused старых ELF test caches
+при отсутствии Cargo освободила1,113,021,192 bytes; free7,832,580,096.
+Manifest/completion .winbridge/git-identity-205-20261112/unused-debian-cache-6*.json;
+runtime/config/journal/reports/Windows directories не очищались.
+SDK27 outbox00c73e1+c3a56e9+d3ce932 остаётся в feat/updater-desktop-exit-205.
+Local lib586/5ignored и source transaction47/3ignored passed; первый full остановлен
+на6 старых migration fixtures (исправлены), второй full local запущен. Новый
+native27/compatibility/GUI exit/launcher ещё не подтверждены; Main33 guards26
+не расширялись. Эти experiment commits не слиты в main.
+
+
+
 2026-11-13 latest: local full-7d3368f-reserve PASSED1374/19ignored/141 groups,
 compiled27/source7d/dirty=false, contracts/typecheck/UI0. Linux all-target
 updater+worker Clippy-Dwarnings passed. Native2cb6c637 FAILED20min timeout:
@@ -368,16 +515,172 @@ validationPassed=null. Не завершает auxiliary controller и не за
 [Ревью, все source pins и контексты](analysis/updater-u3-review-205-2026-11-12.md).
 
 Следующая разработка изолирована в `feat/updater-desktop-gate-205`, checkout
-`/home/user1/winbridge-desktop-gate-205`, code d047609. Shared presence/exclusive
-launch leases:5 Linux tests, Linux/MSVC Clippy passed; full Windows group добавлена,
-native sourcece295a6 теперь отдельный full Windows run (см. prototype context).
-Clean latest archive SHA5e7a67c0…
-в WinBridge/sources/desktop-gate-experiment-205-2026-11-12. Это primitive без
-desktop/updater integration, не save/exit/compatibility proof. Не сливать в main.
-План и native intent остаются только в этой экспериментальной ветке:
+`/home/user1/winbridge-desktop-gate-205`. Presence/exclusive lease sourcece295a6
+прошёл full Windows6bbc51b9/run20261112-121902-b8dfb1ce,5 native cases/29 files twice.
+Выявлена отдельная граница: cooperative lease не мешает загрузке EXE до main.
+Native owned suspended-process probe0108ec1e доказал READ exclusion с разрешённым
+rename: CreateProcess true/false/false/true, errors0/32/32/0; оба original Jobs retired.
+Rust Windows adapter source204c607 затем прошёл full taskf79a1b65/
+run20261112-164623-d3da334a:586 updater,20 journal,5 leases,3 image exclusion,
+34 control и остальные selected groups.31 files twice, reportSHA
+13b118ac90cdf8a98d51b73147a7b802e2ac335d5c08d08800dc3cbdbc0c86a0.
+Windows available31,326,683,136→30,967,726,080 bytes, no UI/network/install.
+[Доказательства и ограничения](analysis/desktop-image-exclusion-205-2026-11-12.md).
+
+Prototype89e5965 подключает early desktop registration до config/state/WebView и
+in-process freeze после frontend save, удерживаемый до actual process exit.
+Deadline native handler проверяется после blocking save/flush, explicit close
+without saving остаётся отдельным user recovery.11 core tests/4 desktop tests,
+Linux desktop/core и MSVC core Clippy, UI/typecheck/scaffold431 прошли.
+MSVC desktop cross-check ограничен отсутствием llvm-rc; actual Windows build/UI
+подтверждены затем на c3b0336 ниже.
+Frozen89 full02889d73/run20261112-170211-74739bff **failed1** на image guard
+acquisition code32 после baseline PID6132/Job retirement.13 files twice, SHA
+63ac921b183a977361af0c21317e2a13f47769e18546fe9d98be129edd5cddfe;
+новые desktop state/startup группы ещё не выполнялись, native UI не отправлялся.
+Readonly inspection4b5df213 подтвердил saved original exit/empty Job и исчезновение
+sharing conflict того же image/hash; только ordinary worker3600. Причина чужого
+read handle/section teardown не установлена. Original context/retained files
+сохранены, baseline не перезапускался.
+
+Test fixc3b0336 до10s наблюдает same image identity/hash на code32 и сохраняет
+trace каждого результата; production acquire не меняется и занятому файлу
+отказывает. Новый четвёртый Windows test удерживает read handle до sharing failure.
+Full3a5e31b7/run20261112-171816-3dbd7f14, sourcec3b0336, **закрыт succeeded0**.
+35 files twice/exact frozen profile;4 image/5 lease/11 state/3 desktop startup,
+586 updater/20 journal/34 control и остальные selected groups passed.
+ReportSHAf562ff1b0fe820e7094ce4e958636cdf722fe05a2f9ee08c380289953c5dd443;
+Windows available30,617,653,248→27,334,123,520 bytes. Observer55729 closed0.
+Native UI SAME c3b archivefb6b07c4… task2fab1a7b-751f-4384-a855-e44c6951bf2c,
+run20261112-123756-e4c21968, **succeeded0**, observer67018 closed0.24 files twice,
+reader verify; reportSHA352c6f9ddb79b541500ac1172024e64444cd97cc8159d793bf1a175d20782659.
+Initial/restart, timeout/late-save recovery, titlebar hide, normal save/quit,
+duplicate/background actual native windows и offline corruption/recovery прошли.
+Все5 captured processes retired; cleanupErrors=[], independent worker survives.
+Ordinary source48/gen24c… healthy connected/idle0 после завершения; controller3896
+остаётся. Test windows закрыты; old204 и old failed89 contexts сохранены.
+Это подтверждает hook ранней регистрации и обычный frontend save/quit с freeze,
+ещё не external updater control или replacement. Коды остаются в prototype.
+
+Readonly DesktopLifecycleSupport query теперь source551b648 в отдельной
+feat/updater-desktop-support-205, `/home/user1/winbridge-desktop-support-205`.
+3 lib +2 CLI Linux tests, actual copied/debug-stripped desktop stateless query
+с invalid config/state traps и exact image/original probe process прошли.
+Linux/MSVC updater lib Clippy, generated Rust→TS/typecheck/UI и20 Python tests
+passed. Windows parser/snapshot6a7d5df4 прошёл на7 inert files и отверг созданный
+update-state/lease. Это ещё не actual Windows query. prepareExitContract=null;
+старому desktop без marker новый flag не посылается. ArtifactQuery1 не менялся.
+Query551b648 full e04471ca/run20261112-175258-b5912126 **закрыт succeeded0**,
+observer69408 closed0.39 files twice,589 updater +2 new CLI и прежние full groups;
+actual Windows support/descriptor/original probe PID10516 и7 unchanged query
+files/3 invalid config traps проверены. ReportSHA
+4b3aedd5c69a2d75713741c253f3c15f1b97221268e3f0136fe83ed9f170c04f.
+Windows26,813,018,112→26,293,956,608 bytes. Legacy actual c3b PE probebf7af7e3
+тоже passed: marker absent/null/empty process trace, old directory unchanged,
+helper frozen551 и legacy frozen c3b copies SHA сверены; Cargo cache не источник.
+Windows latest26,297,638,912. Никаких новых GUI/network/install effects.
+
+Разработка изолирована в feat/updater-desktop-control-205,
+`/home/user1/winbridge-desktop-control-205`. Sourcecf877d8 full Windows
+b5df7c0b/run20261112-183613-15b46a93 **succeeded0**:43 files verified twice;
+2 distinct-process pipe tests +1 original process-handle name test passed.
+Full589 updater/20 journal/5 lease/4 image/11 state/3 startup/34 control/
+8 abort/3 opening/4 runtime startup/6 bootstrap/3 fixture/2 query CLI passed;
+35+7 deliberate ignored. ReportSHA
+ce37b43fbe4d76df4fbe14033137462caabf984593d0531b6530be845585fbff.
+Query PID3988/birth134389831493875369, launchLease1/prepareExit=null;
+7 image/config trap entries unchanged. Windows26,204,057,600→25,846,960,128 bytes.
+Full original accepted context и independent audit сохранены в control checkout;
+observer73987 завершён. No GUI/network/install, ordinary worker/controller работают.
+
+Следующий code84823af: original updater admission, trusted Rust only. Actual
+local stream → original supervisor handle/current registration/loaded runtime/
+config pins/exact active root+revision, max30s wall+monotonic deadline; первая
+ошибка необратимо отзывает объект, concurrent checks serialized. Это ещё НЕ
+broker endpoint/desktop grant/UUID dedup registry/intent/receipt.6 Linux tests,
+MSVC all-target worker Clippy-Dwarnings,22 Python profile/reader checks passed.
+Original admission84823af daily Windows task9c47995a/run20261112-210809-
+4b494230 **succeeded0**.21 files twice/frozen profile, reportSHA
+577d82440276ef032477bef294991b57350e690420d7ef23aaea8614da07dd28;
+589 updater/34 control/6 origin/8 abort/3 opening/4 startup/6 bootstrap/3 fixture/
+2 query CLI passed,35+7 ignored. Windows26,048,466,944→25,666,473,984 bytes.
+No GUI/network/install, ordinary worker/controller оставлены работать.
+
+Новый code23a597e в той же experimental ветке: dedicated readonly primary Tauri
+session endpoint по actual runtime identity, compiled descriptor/current process
+и random challenge. Stateless query не открывает endpoint. Original updater
+admission связывается с actual OS pipe server/PinnedProcess и known desktop file
+pins. Missing endpoint не считается exit. Broker/dedup/exit ledger ещё нет.
+Linux protocol1/wire2/binding1, MSVC all-target worker/updater/transport Clippy,
+23 Python tests, Rust→TS/typecheck/build UI/scaffold433 passed. Desktop MSVC
+cross-check здесь остановился до Rust на отсутствующем llvm-rc; resources не
+обходились. Native full должен проверить Tauri модуль настоящим Windows compiler.
+
+Session23a597e **full Windows** taskdffe8fe1/run20261112-212611-d4e9c729
+закрыт succeeded0.51 files twice/frozen profile, reportSHA
+5d0b8272f582dfeaba450ec0d5a986315df82ee78208e7370cffdfd7bb31bef1;
+actual Tauri test server2/contract1/wire1, updater590, origin6 и baseline groups
+passed. Windows25,573,400,576→24,371,412,992 bytes; queryPID20292,7 entries
+unchanged, prepareExitContract=null. No GUI/network/install. Tauri module реально
+собран/исполнен на Windows; локальный llvm-rc больше не оставляет compile gap для
+этого frozen source. Audit в control `.winbridge/desktop-control-205-20261112/`
+`live-session-native-audit.json`. Ordinary worker/controller оставлены работать.
+
+Review новой admission обнаружил важный source-only bug: loaded runtime manifest
+SHA сравнивался с request.expected.baselineManifestSha256, который относится к
+SOURCE snapshot. Верный installed runtime мог отказать. Current290f9bc использует
+validated RuntimeBaseline receipt, exact owner/launch/request/config и original
+physical runtime/worker pins; source и runtime hashes разделены. Новый metadata
+regression допускает различающиеся hashes и отвергает8 mutations. Старые шесть
+origin cases не доказывали positive installed admission. Main runtime bug не
+вносился: весь этот prototype остаётся в feat/updater-desktop-control-205.
+
+Code290f9bc: отдельный reservation broker ONLY for attached runtime guard,
+immutable request/deadline, original requester/desktop handles, busy/lost ACK
+Observe (не создаёт), configured normal worker Info/OS peer +broker same original
+process; counter учитывает callback и live scope до фактического release ссылок.
+Explicit Retire не отправляет GUI-команды и не воскрешает старый ID. Parent
+forwarding/PrepareExit handler/durable ledger ещё отсутствуют; metadata не право
+выхода.10 Linux origin+book, Linux/MSVC all-target Clippy/protocol/wire/24 Python/
+TS/UI/scaffold433 passed.2 new Windows refusal/close cases пока compiled.
+
+Daily b6bcdf47/run20261112-220123-545130ae failed1: обе новые native cases
+дошли до cleanup fixtures без supervisor и вызвали None.unwrap. Failed11 files
+проверены дважды; assertions не удалены, общий launched-fixture cleanup сохранён.
+Fix17c4e79 прошёл новый **full Windows** task56e04042-3545-4cfb-91e5-51ece580a48d,
+run20261112-222600-2aeefe86 succeeded0. Independent57 files twice/exact frozen
+profile/provenance/query effects passed; reportSHA
+790c78150c3fa006d561366a450685e5a575690cd658c182b6de43fc9e3b2f31.
+Updater590/35ignored,control36/7ignored,origin7,broker-book3,оба contract/wire по1,
+actual Tauri session2 и прежние groups passed. Clean source17c4e797bf302945f2566df1b38920e0933c63e1,
+archive WinBridge/sources/desktop-broker-cleanup-205-2026-11-12/
+winbridge-20261112T222510Z-17c4e79-2be09327.zip,
+SHA38a62319084e80b5f4f3a715bf8d300d637c7496e699a1b3353d0032f2162697,
+manifest50fe5e156187e5d58440554e813a15aca9cd31484493c55f7c0589931e18c349.
+Original context/audit в control checkout: .winbridge/updater-dev/
+20261112-222600-2aeefe86/accepted-run-info.json и
+.winbridge/desktop-control-205-20261112/broker-fixed-native-audit.json.
+Windows23,522,115,584→23,248,748,544 bytes; Debian before7,431,528,448.
+No GUI/network/install; queryPID18272/birth134389969706021270,imageSHA
+73b8c4985770b2c29e87e91d7c10525476d93125f8592640c6f8b3ad74f6c38b,
+prepareExitContract=null,7 traps unchanged. Ordinary worker48/gen24c… active0,
+connected to.205/errors=null; worker/controller оставить работать. Test окон нет.
+Новая feat/updater-desktop-exit-205/checkout winbridge-desktop-exit-205 содержит
+UNVALIDATED schema27/model/SQL WIP; этот native gate её не подтверждает. Main
+runtime/schema не менялись; prototype code не слит.
+Следующее: actual supervisor route +durable intent/receipt с отдельной schema/
+migration, затем UI save/exit/physical gate/launcher. SDK25 no-SQL foundation не
+менять на SQL fallback. Полный план в control branch
+`docs/plans/worker-self-update/desktop-control-205-2026-11-12.md`.
+
+Это ещё не authenticated updater→desktop request, saved receipt/actual original
+process-exit proof и old/new image exclusions в replacement. Public install off;
+prototype не сливать как готовый U3. План только в экспериментальной ветке:
 `docs/plans/worker-self-update/desktop-quiescence-plan-205-2026-11-12.md`.
-Текущий её runtime/test source ce295a6;6 Linux tests, включая actual original
-owned process exit/Job cleanup. Новый full archive SHA5e7a67c0… не отправлен.
+Debian после desktop test опустился ниже6GiB; после остановки Rust builds очищены
+33 старых unused test executables, сохранены latest/today/hardlinks/active inodes.
+Свободно8,627,400,704 bytes; exact cleanup manifest/completion в prototype
+`.winbridge/desktop-image-gate-205-20261112/`. Runtime/reports/Windows не удалялись.
 
 ## Рабочие деревья и граница SQL
 
@@ -391,7 +694,7 @@ MSVC Clippy `--test update_shutdown`/validation и fmt passed; новое лог
 
 | Назначение | Ветка / каталог | Состояние |
 | --- | --- | --- |
-| Main26 | main, /home/user1/winbridge | источник runtime SQL26; экспериментальные изменения пока отдельны |
+| Main27 | main, /home/user1/winbridge | источник runtime SQL27; Desktop Save/Exit/drain интегрированы, replacement/launcher ещё закрыты |
 | Pre-SQL producer/client | feat/update-pre-sql-cleanup-203, /home/user1/winbridge-pre-sql-203 | f137467 query3 закреплён в Windows run. 7d5df66 удерживает попытку Attest |
 | SDK25 no-SQL/admitted proof | feat/original-session-admitted-203, /home/user1/winbridge-admitted-203 | docs8e02810, code dfc214f, обе старые native проверки пройдены |
 | SDK25 pre-SQL gate | feat/original-session-pre-sql-203, /home/user1/winbridge-presql-sdk25-203 | owner5 пройден на 8b07ddc. owner7 пройден на ef64661 и атомарных маркерах из d4342c6 |
