@@ -41,3 +41,13 @@ launch gate остаётся непрерывным. При неясном ис�
 ReOpenFile всё равно подчиняется sharing существующих opens; metadata-only
 bridge уже отвергнут отдельным экспериментом. Oplock не следует считать
 безусловным запретом loader без отдельного контракта и native проверки.
+
+Добавлен отдельный тест с настоящим SEC_IMAGE view в текущем test process:
+исходные file/section handles закрываются, mapping остаётся до explicit Unmap.
+READ+DELETE контроль сравнивается с FILE_WRITE_DATA, затем проверяется успешное
+открытие после подтверждённого Unmap и отказ нового suspended loader при owner.
+Тест никогда не исполняет entrypoint; единственный разрешённый loader probe
+создаётся атомарно suspended и original Job должен быть подтверждён empty.
+MSVC all-target platform Clippy passed; native execution ещё pending.
+Изолированный test-desktop-image-mapping-native.ps1 не подменяет full gate;
+compiler lease, source pins, immutable reports и retained contexts обязательны.
