@@ -3265,7 +3265,9 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         let accepted = h.preparation(true).await.unwrap();
         assert_eq!(accepted.update.phase, UpdatePhase::Preparing);
         assert!(accepted.driver_active);
-        tokio::time::timeout(Duration::from_secs(5), entered_rx)
+        // Readonly image/source preflight precedes the controlled pause. This
+        // is fixture staging, not the mailbox responsiveness assertion below.
+        tokio::time::timeout(Duration::from_secs(15), entered_rx)
             .await
             .unwrap()
             .unwrap();

@@ -37,7 +37,11 @@ fn command(f: &Fixture, mode: &str) -> ResolvedCommand {
             .to_str()
             .unwrap()
             .into(),
-        timeout_ms: if mode == "tree" { 1500 } else { 20000 },
+        // The tree fixture must actually start its nested child before this
+        // configured command deadline fires. Hashing/pinning this test image
+        // can exceed 1.5s on a busy VM. The nested child sleeps for 60s; the
+        // unchanged test still requires TimedOut and verified descendant exit.
+        timeout_ms: 20000,
     }
 }
 fn ready(root: &Path) -> Fixture {
