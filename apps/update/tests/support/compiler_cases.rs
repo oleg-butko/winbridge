@@ -407,14 +407,17 @@ fn compiler_failure_and_timeout_have_verified_owned_tree_cleanup() {
         } else {
             assert_eq!(r.outcome, Some(UpdateBuildOutcome::TimedOut));
             let marker = String::from_utf8(fs::read(log(&r, "stderr")).unwrap()).unwrap();
-            let json = marker
+            let json = match marker
                 .lines()
                 .find_map(|l| l.strip_prefix("compiler-child "))
-                .unwrap_or_else(|| {
+            {
+                Some(json) => json,
+                None => {
                     let out = fs::read(log(&r, "stdout")).unwrap();
                     let retained = tmp.keep();
                     panic!("Child PID marker missing; original fixture retained at {}; record={r:?}; stdout={:?}; stderr={marker:?}", retained.display(), String::from_utf8_lossy(&out));
-                });
+                }
+            };
             let child: SupervisorProcess = serde_json::from_str(json).unwrap();
             assert!(!infrastructure::matches(&child).unwrap_or(false));
         }
