@@ -1,5 +1,15 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: после main hotfix продолжается SDK27 в отдельных ветках.
+**Actual GUI Save/Exit→drain→abort→reopen прошёл** для963990d:42 files twice,
+full component71 files twice; original custody пережила Quiesced, новые GUI
+отказали, duplicate drain no-op. Затем isolated SEC_IMAGE experiment выявил,
+что старый READ+DELETE owner не исключал уже существующий image mapping.
+Исправление882def1 проходит новые full gates; native original task03512fa6
+ещё pending, не повторять. Main code остаётся SDK26, GUI replacement/keeper
+не объявлены готовыми. Обычные worker48 и controller3896 оставлены работать.
+[Точные ветки, proof и текущая попытка](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
 2026-11-13/.205: **исправление Windows directory sharing завершено и проверено**.
 Metadata-only handles не блокировали rename/delete. Общий Rust directory pin и
 оба C# helper теперь используют FILE_LIST_DIRECTORY|FILE_READ_ATTRIBUTES с
