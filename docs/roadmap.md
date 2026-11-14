@@ -1,5 +1,23 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **Desktop Exit → drain → abort → reopen native proof passed**
+для963990d, отдельная feat/updater-desktop-quiescence-205. Native full task
+2162c96a/run20261113-214352-a35cd1a3 succeeded0,71 files twice,
+report40ed3cd5e33ad3caf89997a168925120b43acee9d461b82b5e6735fddf27cb67.
+Actual GUI task7ad7e605/run20261114-001829-ba69acf8 succeeded0,42 files twice,
+report21c78fa0a60ba32208f9b9aa0e7bdbb4d49501925466413c7ee6b9fba7fd30c2.
+Оба early drain отказали до SQL/worker mutation; original GUI kernel Exited,
+resident process/state/launch/image custody пережила root10→12/Quiesced,
+3 original receipts и duplicate no-op проверены. Gate отказал foreground/background;
+original abort из Quiesced подтвердил Released/Stopped; reopen восстановил формы.
+Local1391/19ignored/143groups+contracts/TS/UI, strict MSVC Clippy passed.
+Все owned GUI/worker Jobs retired, обычный worker48/gen24c3972c active0 здоров,
+controller3896 продолжает работать. Windows GUI16979894272→16261308416 bytes.
+ReplaceRuntime/keeper для Desktop всё ещё закрыты, headless/launcher/SDK
+compatibility/public install не завершены. Эксперимент существующего SEC_IMAGE
+mapping сохранён отдельно в experiment/desktop-write-owner-205, native ещё pending.
+[Proof и ограничения](plans/worker-self-update/desktop-quiescence-205-2026-11-13.md).
+
 2026-11-13/.205: **Desktop Exit → drain custody WIP**, отдельная ветка
 feat/updater-desktop-quiescence-205. Ранний drain блокируется до SQL/worker
 mutation; исходный driver после физического Exit потребляется в resident
