@@ -168,7 +168,11 @@ async fn write_response<S: AsyncWrite + Unpin, R: Serialize>(
     }
     super::write_frame(stream, &bytes).await
 }
-async fn exchange<S: AsyncRead + AsyncWrite + Unpin, Q: Serialize, R: DeserializeOwned>(
+pub(crate) async fn exchange<
+    S: AsyncRead + AsyncWrite + Unpin,
+    Q: Serialize,
+    R: DeserializeOwned,
+>(
     mut stream: S,
     request: &Q,
 ) -> io::Result<R> {

@@ -1,9 +1,17 @@
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
 mod companion;
+#[cfg(windows)]
+mod desktop_prepare;
+#[cfg(windows)]
+mod desktop_session;
 mod diagnostics;
 mod launch;
+mod saved_state;
+mod support;
 mod validation;
+#[cfg(windows)]
+mod worker_identity;
 use sha2::{Digest, Sha256};
 use std::sync::Arc;
 use tauri::Manager;
@@ -16,6 +24,8 @@ use winbridge_protocol::{
 
 struct WorkerEndpoint(Result<String, String>);
 struct DesktopState(Result<Arc<DesktopDraftStore>, String>);
+#[derive(Default)]
+struct DesktopExitFreeze(std::sync::Mutex<Option<saved_state::SavedDesktopState>>);
 struct DiagnosticDirectory(Result<std::path::PathBuf, String>);
 
 #[tauri::command]
@@ -292,6 +302,41 @@ fn main() {
         }
         return;
     }
+    if arguments
+        .first()
+        .is_some_and(|arg| arg == "--desktop-support")
+    {
+        if arguments.len() != 1 {
+            eprintln!(
+                "Unsupported desktop support arguments; no configuration, state or UI opened"
+            );
+            std::process::exit(2);
+        }
+        match support::current()
+            .and_then(|report| serde_json::to_string(&report).map_err(|error| error.to_string()))
+        {
+            Ok(json) => println!("{json}"),
+            Err(error) => {
+                eprintln!("Desktop support query: {error}");
+                std::process::exit(1);
+            }
+        }
+        return;
+    }
+    let runtime_directory = std::env::current_exe()
+        .expect("Executable path")
+        .parent()
+        .expect("Executable directory")
+        .to_path_buf();
+    // This must precede every state/config/diagnostics read and UI/plugin setup.
+    // Keep the original registration alive across the entire Tauri event loop.
+    let _desktop_presence = match launch::register_runtime_presence(&runtime_directory) {
+        Ok(presence) => presence,
+        Err(error) => {
+            eprintln!("WinBridge interface could not register its runtime: {error}. An update may be preparing replacement; this interface launch was stopped before opening state or UI.");
+            std::process::exit(3);
+        }
+    };
     let report_directory = std::env::current_exe()
         .map_err(|e| e.to_string())
         .and_then(|exe| {
@@ -317,12 +362,7 @@ fn main() {
         main.visible = false;
         main.focus = false;
     }
-    let directory = std::env::current_exe()
-        .expect("Executable path")
-        .parent()
-        .expect("Executable directory")
-        .canonicalize()
-        .expect("Runtime directory");
+    let directory = runtime_directory.canonicalize().expect("Runtime directory");
     let identity = format!(
         "{:x}",
         Sha256::digest(directory.to_string_lossy().as_bytes())
@@ -374,6 +414,8 @@ fn main() {
         .manage(WorkerEndpoint(endpoint))
         .manage(diagnostics)
         .manage(DesktopState(drafts))
+        .manage(DesktopExitFreeze::default())
+        .manage(saved_state::StateRuntime::new(&directory))
         .manage(DiagnosticDirectory(report_directory))
         .manage(companion::Companion::new())
         .manage(validation)
@@ -398,6 +440,8 @@ fn main() {
                 background_drafts.clone(),
                 background_started_at_ms,
             ).map_err(std::io::Error::other)?;
+            #[cfg(windows)]
+            desktop_session::setup(app.handle(), &directory);
             if let Some((report, scenario)) = validation_report {
                 validation::start(
                     app.handle().clone(),
@@ -435,6 +479,12 @@ fn main() {
         })
         .invoke_handler(tauri::generate_handler![
             desktop_build,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_status,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_ready,
+            #[cfg(windows)]
+            desktop_prepare::desktop_prepare_failed,
             diagnostics::desktop_log_status,
             diagnostics::desktop_ui_event,
             diagnostic_directory,

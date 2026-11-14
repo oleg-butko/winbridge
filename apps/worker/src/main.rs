@@ -229,9 +229,15 @@ async fn run() -> Result<(), String> {
             }
             #[cfg(feature = "update-validation")]
             let validation = winbridge_worker::update_validation::attach(&worker)?;
+            #[cfg(all(windows, feature = "update-validation"))]
+            let desktop_validation = winbridge_worker::update_validation::attach_desktop(&worker)?;
             let outcome = winbridge_worker::serve(worker).await;
             #[cfg(feature = "update-validation")]
             if let Some(validation) = validation {
+                validation.await.map_err(|e| e.to_string())??;
+            }
+            #[cfg(all(windows, feature = "update-validation"))]
+            if let Some(validation) = desktop_validation {
                 validation.await.map_err(|e| e.to_string())??;
             }
             outcome

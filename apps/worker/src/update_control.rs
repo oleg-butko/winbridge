@@ -3,12 +3,18 @@
 use crate::{Result, Worker};
 #[cfg(any(windows, test))]
 mod bootstrap;
+#[cfg(any(windows, test))]
+mod desktop_broker;
+#[cfg(any(windows, test))]
+mod desktop_origin;
 mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
     WorkerReentrySession, WorkerUpdateBridge, WorkerUpdateBridgeFailure,
 };
+#[cfg(windows)]
+pub use desktop_origin::{DesktopExitOrigin, DesktopExitSession};
 #[cfg(feature = "update-validation")]
 pub mod validation;
 use std::{
@@ -698,11 +704,17 @@ fn require_parent_phase(phase: UpdatePhase, action: WorkerUpdateAction) -> Resul
 pub(crate) struct ControlServer {
     task: tokio::task::JoinHandle<()>,
     reg: Arc<Registration>,
+    #[cfg(windows)]
+    broker: Option<desktop_broker::Server>,
 }
 impl Drop for ControlServer {
     fn drop(&mut self) {
         self.reg.ready.store(false, Ordering::Release);
         self.task.abort();
+        #[cfg(windows)]
+        if let Some(broker) = &self.broker {
+            broker.abort();
+        }
     }
 }
 impl ControlServer {
@@ -712,6 +724,10 @@ impl ControlServer {
     }
     pub(crate) async fn close(mut self) {
         self.reg.ready.store(false, Ordering::Release);
+        #[cfg(windows)]
+        if let Some(broker) = self.broker.take() {
+            broker.close().await;
+        }
         self.task.abort();
         let _ = (&mut self.task).await;
         // spawn_blocking cannot be aborted. Do not claim instance-lock release
@@ -731,6 +747,25 @@ pub(crate) fn start(worker: Arc<Worker>) -> Result<Option<ControlServer>> {
         return Ok(None);
     };
     let mut listener = ipc::Listener::bind(&reg.binding.endpoint).map_err(|e| e.to_string())?;
+    // Development/legacy workers without a loaded installed set expose no
+    // desktop broker. Binding the optional channel never reads/migrates SQL.
+    #[cfg(windows)]
+    let broker = if worker
+        .runtime_guard
+        .lock()
+        .map_err(|_| "Runtime guard lock poisoned")?
+        .is_some()
+    {
+        match desktop_broker::Server::start(worker.clone(), reg.clone()) {
+            Ok(server) => Some(server),
+            Err(error) => {
+                eprintln!("Desktop exit broker unavailable; external exit disabled: {error}");
+                None
+            }
+        }
+    } else {
+        None
+    };
     let state = reg.clone();
     reg.ready.store(true, Ordering::Release);
     let task = tokio::spawn(async move {
@@ -873,7 +908,12 @@ pub(crate) fn start(worker: Arc<Worker>) -> Result<Option<ControlServer>> {
             drop(stop_after_reply);
         }
     });
-    Ok(Some(ControlServer { task, reg }))
+    Ok(Some(ControlServer {
+        task,
+        reg,
+        #[cfg(windows)]
+        broker,
+    }))
 }
 
 #[cfg(any(test, feature = "update-validation"))]
@@ -897,6 +937,9 @@ mod tests {
     use super::*;
     #[path = "bootstrap_control_cases.rs"]
     mod bootstrap;
+    #[cfg(windows)]
+    #[path = "desktop_broker_cases.rs"]
+    mod desktop_broker;
     #[path = "health_control_cases.rs"]
     mod health;
     #[path = "runtime_control_cases.rs"]
@@ -3222,7 +3265,9 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         let accepted = h.preparation(true).await.unwrap();
         assert_eq!(accepted.update.phase, UpdatePhase::Preparing);
         assert!(accepted.driver_active);
-        tokio::time::timeout(Duration::from_secs(5), entered_rx)
+        // Readonly image/source preflight precedes the controlled pause. This
+        // is fixture staging, not the mailbox responsiveness assertion below.
+        tokio::time::timeout(Duration::from_secs(15), entered_rx)
             .await
             .unwrap()
             .unwrap();

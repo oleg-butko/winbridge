@@ -23,6 +23,8 @@ $report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';plat
 $leases=@();$pins=@();$location=Get-Location
 $oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
 function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
+    $available=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace
+    if($available -lt 6GB){$report.blockedBefore=$Name;$report.availableBytesAtBlock=$available;throw ('Less than 6 GiB free before '+$Name+'; no next stage started')}
     Write-Output ('Compiler experiment: '+$Name+' starting')
     Write-Output ('cargo '+($CargoArguments -join ' '))
     $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
@@ -36,7 +38,7 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
             if($value.fresh){$fresh++}else{$rebuilt+=@{package=$value.package_id;target=$value.target.name;kind=$value.target.kind}}
         }
     }
-    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
     Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
     if($code -eq 0 -and $CargoArguments[0] -ceq 'test' -and $CargoArguments -cnotcontains '--no-run'){
         $summary=[regex]::Matches([IO.File]::ReadAllText($stdout),'test result: ok\. ([0-9]+) passed; 0 failed;')
@@ -44,6 +46,20 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     }
     if($code -ne 0){Get-Content -LiteralPath $stderr -Tail 35|Write-Output;Get-Content -LiteralPath $stdout -Tail 8|Write-Output;throw ('Compiler experiment failed: '+$Name)}
     if($Name -ceq 'warm-workspace-build' -and $rebuilt.Count){throw 'Unchanged source unexpectedly rebuilt'}
+}
+function Get-DesktopQuerySnapshot([string]$Directory) {
+    $rows=@();$pending=[Collections.Generic.Stack[string]]::new();$pending.Push($Directory)
+    while($pending.Count){
+        $queryPart=$pending.Pop()
+        foreach($item in Get-ChildItem -LiteralPath $queryPart -Force){
+            if($item.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked query effect preserved'}
+            $row=[ordered]@{path=[IO.Path]::GetRelativePath($Directory,$item.FullName);kind='file';bytes=0;sha256=$null}
+            if($item.PSIsContainer){$row.kind='directory';$pending.Push($item.FullName)}
+            else{$row.bytes=$item.Length;$row.sha256=(Get-FileHash -LiteralPath $item.FullName -Algorithm SHA256).Hash.ToLowerInvariant()}
+            $rows+=,$row
+        }
+    }
+    return @($rows|Sort-Object -Property path)
 }
 function Query-CompilerImage([string]$Role,[string]$Image) {
     $directory=Join-Path (Split-Path $ReportDirectory -Parent) 'artifact-query'
@@ -101,6 +117,39 @@ try {
         $descriptor=$query.descriptor
         if($descriptor.role -cne 'desktop' -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Desktop source identity differs'}
         $report.artifacts+=@{image=$image;descriptor=$descriptor;query=$query;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
+        if ($profile.PSObject.Properties.Name -ccontains 'desktopLifecycleSupport') {
+            $copy=Join-Path (Split-Path $ReportDirectory -Parent) 'artifact-query/desktop.exe'
+            $helper=Join-Path $layout.testTarget 'debug/winbridge-update.exe'
+            $queryDirectory=Split-Path $copy -Parent
+            $trap=[Text.UTF8Encoding]::new($false).GetBytes('{invalid WinBridge readonly-query trap}')
+            foreach($name in @('winbridge-desktop.local.json','winbridge-worker.local.json','winbridge-desktop-state.local.json')){
+                $file=[IO.File]::Open((Join-Path $queryDirectory $name),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+                try{$file.Write($trap,0,$trap.Length);$file.Flush($true)}finally{$file.Dispose()}
+            }
+            $before=@(Get-DesktopQuerySnapshot $queryDirectory)
+            $text=& $helper desktop-support $copy
+            if($LASTEXITCODE -ne 0){throw 'Desktop support inspection failed'}
+            $support=($text -join "`n")|ConvertFrom-Json
+            if($null -eq $support -or $support.readOnly -ne $true -or $support.cleanupVerified -ne $true -or
+                $support.journalBound -ne $false -or $support.image.sha256 -cne $query.image.sha256 -or
+                $support.support.descriptor.build.buildId -cne $descriptor.build.buildId -or
+                $support.support.queryContract -ne $profile.desktopLifecycleSupport.queryContract -or
+                $support.support.launchLeaseContract -ne $profile.desktopLifecycleSupport.launchLeaseContract -or
+                $support.support.prepareExitContract -ne $profile.desktopLifecycleSupport.prepareExitContract){
+                throw 'Desktop support source/contracts/cleanup differs'
+            }
+            $after=@(Get-DesktopQuerySnapshot $queryDirectory)
+            $effects=@{schemaVersion=1;before=$before;after=$after}
+            $effectsJson=$effects|ConvertTo-Json -Depth 12 -Compress
+            [IO.File]::WriteAllText((Join-Path $ReportDirectory 'desktop-lifecycle-support-effects.json'),$effectsJson,[Text.UTF8Encoding]::new($false))
+            if(($before|ConvertTo-Json -Depth 10 -Compress) -cne ($after|ConvertTo-Json -Depth 10 -Compress)){
+                throw 'Desktop support query modified its image/config/state directory; evidence preserved'
+            }
+            $report.desktopLifecycleSupportEffects=$effects
+            $report.desktopLifecycleSupport=$support
+            [IO.File]::WriteAllText((Join-Path $ReportDirectory 'desktop-lifecycle-support.json'),
+                ($text -join "`n"),[Text.UTF8Encoding]::new($false))
+        }
     }
     $report.passed=$true
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}

@@ -5,6 +5,9 @@ use winbridge_protocol::{
     FencedRequest, FencedResponse, LocalRequest, LocalResponse, WireRequest, WireResponse,
 };
 
+pub mod desktop_broker;
+pub mod desktop_session;
+pub mod desktop_supervisor;
 pub mod local_peer;
 mod readiness;
 pub mod supervisor;

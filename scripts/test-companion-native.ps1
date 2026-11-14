@@ -163,7 +163,22 @@ try {
         # The real publication CLI and journal invariants run in the preceding group.
         Complete-Captured $workerCapture $true
         $updateState = Join-Path $runtime 'update-state'
-        New-Item -ItemType Directory -Path $updateState | Out-Null
+        # Supporting desktop now creates and retains its lifetime lease here.
+        # Reuse only that expected directory after all captured desktops exited.
+        if (Test-Path -LiteralPath $updateState) {
+            $stateItem = Get-Item -LiteralPath $updateState -Force
+            if (-not $stateItem.PSIsContainer -or ($stateItem.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Unexpected linked/non-directory desktop update-state preserved'
+            }
+            $entries = @(Get-ChildItem -LiteralPath $updateState -Force)
+            if ($entries.Count -ne 1 -or $entries[0].Name -cne 'desktop-launch.lock' -or
+                $entries[0].PSIsContainer -or $entries[0].Length -ne 0 -or
+                ($entries[0].Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw 'Unexpected existing desktop update-state contents preserved'
+            }
+        } else {
+            New-Item -ItemType Directory -Path $updateState | Out-Null
+        }
         $updateId = [guid]::NewGuid().ToString()
         $projection = @{schemaVersion=1;updateId=$updateId;rootRevision=1;finalizationRevision=$null;
                         phase='failed_before_cutover';state='failed_before_cutover';

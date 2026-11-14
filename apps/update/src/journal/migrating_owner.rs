@@ -170,7 +170,7 @@ fn inspect_expected(
         ));
     }
     let snapshot = Snapshot::with_info(&tx, &value)?;
-    if let Some(slot) = history.filter(|_| matches!(from, 25 | 26)) {
+    if let Some(slot) = history.filter(|_| matches!(from, 25..=27)) {
         *slot = Some(History::capture(&tx)?);
     }
     tx.commit().map_err(storage)?;

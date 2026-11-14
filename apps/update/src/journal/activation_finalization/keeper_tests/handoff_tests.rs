@@ -116,8 +116,8 @@ fn handoff_sql_fixture_for_epoch(
         request: spec.request.clone(),
         original_owner_id: parent.selected.owner_id.unwrap(),
         original_owner_epoch: parent.selected.owner_epoch.unwrap(),
-        from_schema: if migrated { 25 } else { 26 },
-        to_schema: 26,
+        from_schema: if migrated { 25 } else { UPDATE_SCHEMA_VERSION },
+        to_schema: UPDATE_SCHEMA_VERSION,
         owner_id: a.owner_id.clone(),
         owner_epoch: a.epoch,
         update_id: admission.record().update.update_id.clone(),
@@ -210,7 +210,7 @@ mod abort_cleanup_sql_tests;
 
 fn complete_bridge_schema(journal: &mut UpdateJournal) {
     // Keep the synthetic causal prefix untouched. Supply missing layout
-    // objects from a real production-created schema26, never hand-written
+    // objects from a real production-created current schema, never hand-written
     // empty stand-ins or relaxed production readers.
     let template_root = tempfile::tempdir().unwrap();
     let template = UpdateJournal::open(template_root.path(), &"a".repeat(64)).unwrap();

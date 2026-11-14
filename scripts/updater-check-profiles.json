@@ -23,6 +23,30 @@
       "desktop": false,
       "tests": [
         {
+          "name": "desktop-broker-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-broker-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
@@ -45,6 +69,34 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-origin",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_origin::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-broker",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_broker::tests",
             "--locked",
             "--offline"
           ]
@@ -118,6 +170,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-desktop-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_support_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -143,6 +209,89 @@
       ],
       "desktop": true,
       "tests": [
+        {
+          "name": "desktop-session-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-session-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-live-session",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "desktop_session::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-broker-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-control-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-supervisor-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::desktop_supervisor::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-broker-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
         {
           "name": "directory-name-pins",
           "arguments": [
@@ -195,6 +344,100 @@
           ]
         },
         {
+          "name": "desktop-launch-gate",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_launch_gate::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-image-gate",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_image_gate::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-state-exit",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-core",
+            "--lib",
+            "desktop_state::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-state-file",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "desktop_state_file::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-saved-state",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "saved_state::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-startup-exit",
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "launch::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-local-peer",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "local_peer::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "desktop-process-image-name",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-platform",
+            "--lib",
+            "infrastructure::tests::pinned_process_image_name_uses_its_original_live_handle",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-update-control",
           "arguments": [
             "test",
@@ -204,6 +447,34 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-origin",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_origin::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-desktop-broker",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::desktop_broker::tests",
             "--locked",
             "--offline"
           ]
@@ -251,6 +522,21 @@
           ]
         },
         {
+          "name": "worker-desktop-native-fixture-link",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_prepare_native",
+            "--no-run",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-test-link",
           "arguments": [
             "test",
@@ -291,6 +577,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-desktop-support-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "desktop_support_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -299,7 +599,12 @@
         "fixture",
         "controller",
         "desktop"
-      ]
+      ],
+      "desktopLifecycleSupport": {
+        "queryContract": 1,
+        "launchLeaseContract": 1,
+        "prepareExitContract": null
+      }
     }
   }
 }

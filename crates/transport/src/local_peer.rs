@@ -13,7 +13,8 @@ impl LocalPeer {
 mod sealed {
     pub trait Sealed {}
 }
-/// Only the actual accepted local stream implementations can attest a peer.
+/// Only actual accepted/connected local streams can observe the OS peer.
+/// A PID observation alone is not process-image/scope or command authority.
 pub trait LocalPeerStream: sealed::Sealed {
     fn local_peer(&self) -> io::Result<LocalPeer>;
 }
@@ -61,6 +62,29 @@ impl LocalPeerStream for tokio::net::windows::named_pipe::NamedPipeServer {
     }
 }
 
+#[cfg(windows)]
+impl sealed::Sealed for tokio::net::windows::named_pipe::NamedPipeClient {}
+#[cfg(windows)]
+impl LocalPeerStream for tokio::net::windows::named_pipe::NamedPipeClient {
+    fn local_peer(&self) -> io::Result<LocalPeer> {
+        use std::os::windows::io::AsRawHandle;
+        let mut process_id = 0;
+        if unsafe {
+            windows_sys::Win32::System::Pipes::GetNamedPipeServerProcessId(
+                self.as_raw_handle(),
+                &mut process_id,
+            )
+        } == 0
+        {
+            return Err(io::Error::last_os_error());
+        }
+        if process_id == 0 {
+            return Err(io::Error::other("Local IPC server PID missing"));
+        }
+        Ok(LocalPeer { process_id })
+    }
+}
+
 #[cfg(all(test, unix))]
 mod tests {
     use super::*;
@@ -99,10 +123,18 @@ mod windows_tests {
                 .unwrap()
         });
         accepted.connect().await.unwrap();
-        let _caller = client.await.unwrap();
+        let caller = client.await.unwrap();
+        assert_eq!(
+            caller.local_peer().unwrap().process_id(),
+            std::process::id()
+        );
         assert_eq!(
             accepted.local_peer().unwrap().process_id(),
             std::process::id()
         );
     }
 }
+
+#[cfg(all(test, windows))]
+#[path = "local_peer_process_tests.rs"]
+mod process_tests;

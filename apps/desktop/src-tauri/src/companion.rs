@@ -596,11 +596,43 @@ pub async fn companion_close(
     app: tauri::AppHandle,
     window: tauri::WebviewWindow,
     quit: bool,
+    save_state: bool,
+    deadline_ms: u64,
 ) -> Result<(), String> {
     super::main_only(&window)?;
+    let deadline = super::launch::CloseDeadline::new(deadline_ms)?;
     super::diagnostics::event(&app, "native.close.begin", serde_json::json!({"quit":quit}));
     app.state::<super::validation::Validation>().guard_close()?;
     if quit {
+        let saved = if save_state {
+            let store = app
+                .state::<super::DesktopState>()
+                .0
+                .as_ref()
+                .map_err(Clone::clone)?
+                .clone();
+            let runtime = app
+                .state::<super::saved_state::StateRuntime>()
+                .0
+                .as_ref()
+                .map_err(Clone::clone)?
+                .clone();
+            Some(
+                tauri::async_runtime::spawn_blocking(move || {
+                    let freeze = store.freeze_for_exit()?;
+                    super::saved_state::SavedDesktopState::capture(
+                        runtime,
+                        freeze,
+                        &uuid::Uuid::new_v4().to_string(),
+                    )
+                })
+                .await
+                .map_err(|error| error.to_string())??,
+            )
+        } else {
+            None // Explicit user recovery: close without a saved-forms claim.
+        };
+        deadline.check()?;
         super::diagnostics::event(&app, "native.exit.requested", serde_json::json!({}));
         let log = app
             .state::<super::diagnostics::Diagnostics>()
@@ -614,6 +646,22 @@ pub async fn companion_close(
             })
             .await;
         }
+        deadline.check()?;
+        if let Some(saved) = saved {
+            saved.require_current()?;
+            // Log only fixed metadata, never form values or file contents.
+            super::diagnostics::event(
+                &app,
+                "native.state.flushed",
+                serde_json::json!({"bytes":saved.evidence().bytes}),
+            );
+            // A local handler variable would drop before the actual process exit.
+            // Keep this original barrier for the remaining application lifetime.
+            *app.state::<super::DesktopExitFreeze>()
+                .0
+                .lock()
+                .map_err(|_| "Desktop exit freeze lock poisoned")? = Some(saved);
+        }
         app.exit(0);
         return Ok(());
     }
@@ -622,6 +670,7 @@ pub async fn companion_close(
             "Tray unavailable: window stays open. Use ‘Завершить интерфейс’ to exit".into(),
         );
     }
+    deadline.check()?;
     window.hide().map_err(|e| e.to_string())?;
     super::diagnostics::event(&app, "native.hide.done", serde_json::json!({}));
     Ok(())

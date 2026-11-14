@@ -726,6 +726,8 @@ pub struct CommandDraft {
     pub timeout_seconds: String,
 }
 
+pub const DESKTOP_STATE_FILE: &str = "winbridge-desktop-state.local.json";
+
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]

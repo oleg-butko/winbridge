@@ -316,13 +316,23 @@ async fn task_page(app: &tauri::AppHandle, id: &str) -> Result<(), String> {
 mod settings;
 mod updater_offline;
 
+#[cfg(windows)]
+mod desktop_prepare;
 #[derive(Clone, Copy)]
 pub enum Scenario {
-    Companion { restart: bool },
+    Companion {
+        restart: bool,
+    },
     Targets,
     History,
-    Settings { restart: bool },
+    Settings {
+        restart: bool,
+    },
     UpdaterOffline,
+    #[cfg(windows)]
+    DesktopPrepare,
+    #[cfg(windows)]
+    DesktopRestore,
 }
 
 impl Scenario {
@@ -335,6 +345,10 @@ impl Scenario {
             "--validate-settings-retention" => Some(Self::Settings { restart: false }),
             "--validate-settings-retention-restart" => Some(Self::Settings { restart: true }),
             "--validate-updater-offline" => Some(Self::UpdaterOffline),
+            #[cfg(windows)]
+            "--validate-desktop-prepare" => Some(Self::DesktopPrepare),
+            #[cfg(windows)]
+            "--validate-desktop-restore" => Some(Self::DesktopRestore),
             _ => None,
         }
     }
@@ -355,12 +369,42 @@ pub fn start(
     scenario: Scenario,
 ) {
     tauri::async_runtime::spawn(async move {
+        #[cfg(windows)]
+        if matches!(
+            scenario,
+            Scenario::DesktopPrepare | Scenario::DesktopRestore
+        ) {
+            if let Err(error) = desktop_prepare::run(
+                &app,
+                address,
+                store,
+                &report,
+                matches!(scenario, Scenario::DesktopRestore),
+            )
+            .await
+            {
+                app.state::<Validation>().progress(
+                    "GUI save/exit validation failed; preserve original context",
+                    Some(error.clone()),
+                );
+                let _ = desktop_prepare::publish(
+                    &report.with_extension("error.json"),
+                    &serde_json::json!({"passed":false,"error":error}),
+                );
+                app.exit(1);
+            }
+            return;
+        }
         let result = match scenario {
             Scenario::Companion { restart } => run(&app, address, store, restart).await,
             Scenario::Targets => run_targets(&app, address, store).await,
             Scenario::History => run_history(&app, address).await,
             Scenario::Settings { restart } => settings::run(&app, address, restart).await,
             Scenario::UpdaterOffline => updater_offline::run(&app).await,
+            #[cfg(windows)]
+            Scenario::DesktopPrepare | Scenario::DesktopRestore => {
+                unreachable!("Handled by own retained scenario")
+            }
         };
         if app.state::<Validation>().aborted.load(Ordering::SeqCst) {
             return;

@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-14/.204: SDK27 Desktop Save/Exit/drain интегрированы с main после ревью.
+Linux1391 tests, contracts/TS/UI, Linux+MSVC Clippy passed. Исправлены initial IPC
+admission race и disk reserve между стадиями. Native merge gate пока pending.
+Ближайшая функциональная задача — original read-cohort handoff и последующие
+activation/keeper/launcher, затем genuine compatibility и public admission.
+WIP остаётся отдельно в feat/updater-desktop-cohort-204. Дополнительную диагностику,
+широкий рефакторинг и необязательные fault permutations отложить до рабочего пути.
+[Приоритеты и доказательства ревью](analysis/updater-review-204-2026-11-14.md).
+
 2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,
 14 runtime_files tests); исходные mapped-view bytes подтверждают corrected
 owner error32 и original cleanup. Два Linux full reports failed на fixtures,
@@ -67,6 +76,235 @@ selectors для source_files/runtime_files. Собственный полный
 npm run test:desktop-save-queue, TypeScript и build:ui прошли; проверены late
 admission, failed scopes, stale release и unknown write без повторного dispatch. GUI receiver/SQL27 эксперименты остаются вне main.
 
+2026-11-13/.205: WIP **Desktop drain ACK-body loss** в отдельной ветке
+test/desktop-drain-lost-ack-205. Private actual GUI fixture посылает один original
+frame, читает только bounded response header и закрывает body, затем наблюдает
+ту же попытку до Quiesced без повторной отправки. Reader связывает byte counts
+и exact original parent/server с root/outbox/3 receipts.2 data-only tests и38
+negative cases passed; new MSVC/full/native fault validation pending.
+Base882def1 mapping fix gates отдельно pending; ничего не объявлено production-ready.
+[Scope и исходная попытка](plans/worker-self-update/desktop-drain-lost-ack-205-2026-11-13.md).
+
+2026-11-13/.205: **review found preexisting image-mapping gap**, isolated
+native experiment0f0c9ca/taskb152dc6f succeeded0,10 files twice. Existing actual
+OwnedDesktopImage READ+DELETE opened while SEC_IMAGE view remained mapped with
+file handles closed. WRITE_DATA refused native32; after original Unmap owner
+acquired and denied loader. Fix WIP in fix/desktop-mapped-image-custody-205 adds
+WRITE_DATA only to typed Desktop exclusion; no byte writes, generic move unchanged.
+New regression compares legacy control and actual corrected type. New full gates
+pending; no replacement/keeper/install permission enabled.
+[Experiment and evidence](plans/worker-self-update/desktop-write-owner-experiment-205-2026-11-13.md).
+
+2026-11-13/.205: **Desktop Exit → drain → abort → reopen native proof passed**
+для963990d, отдельная feat/updater-desktop-quiescence-205. Native full task
+2162c96a/run20261113-214352-a35cd1a3 succeeded0,71 files twice,
+report40ed3cd5e33ad3caf89997a168925120b43acee9d461b82b5e6735fddf27cb67.
+Actual GUI task7ad7e605/run20261114-001829-ba69acf8 succeeded0,42 files twice,
+report21c78fa0a60ba32208f9b9aa0e7bdbb4d49501925466413c7ee6b9fba7fd30c2.
+Оба early drain отказали до SQL/worker mutation; original GUI kernel Exited,
+resident process/state/launch/image custody пережила root10→12/Quiesced,
+3 original receipts и duplicate no-op проверены. Gate отказал foreground/background;
+original abort из Quiesced подтвердил Released/Stopped; reopen восстановил формы.
+Local1391/19ignored/143groups+contracts/TS/UI, strict MSVC Clippy passed.
+Все owned GUI/worker Jobs retired, обычный worker48/gen24c3972c active0 здоров,
+controller3896 продолжает работать. Windows GUI16979894272→16261308416 bytes.
+ReplaceRuntime/keeper для Desktop всё ещё закрыты, headless/launcher/SDK
+compatibility/public install не завершены. Эксперимент существующего SEC_IMAGE
+mapping сохранён отдельно в experiment/desktop-write-owner-205, native ещё pending.
+[Proof и ограничения](plans/worker-self-update/desktop-quiescence-205-2026-11-13.md).
+
+2026-11-13/.205: **Desktop Exit → drain custody WIP**, отдельная ветка
+feat/updater-desktop-quiescence-205. Ранний drain блокируется до SQL/worker
+mutation; исходный driver после физического Exit потребляется в resident
+quiescence, сохраняющий process/state/launch/image handles при смене root.
+Compatible drain с Desktop пока закрыт. ReplaceRuntime/keeper по-прежнему закрыты.
+MSVC strict all-target Clippy и reader regressions passed; full/native GUI pending.
+Main ad093c3 имеет завершённый SDK26 directory-sharing hotfix и Main33 proof.
+[План и ограничения](plans/worker-self-update/desktop-quiescence-205-2026-11-13.md).
+
+2026-11-13/.205: **b86d6a6 directory pin full gate passed**.
+Native task89c55689-b3e4-457c-bc93-692f00be87b1/run20261113-193302-d6d40f8d
+succeeded0;71 files verified twice, reportSHA16169a3864cd59f69ba99e790f9b1573e2d79ed10c6aac056e834c0c0f8ae663.
+Windows directory5 and runtime move13 tests passed, updater604, publication20,
+worker-control36 and every selected component/GUI-link/build check passed.
+Metadata-only control allowed rename, corrected pins denied actual DELETE and
+rename at each tested ancestor. No GUI/network/install. Ordinary worker48/
+gen24c3972c active0 healthy connected unchanged. Windows26066313216→25541279744.
+Local1391/19ignored/143groups+contracts/TS/UI passed;
+Debian7462670336→7263432704. MSVC all-target platform/updater/worker Clippy passed.
+Independent main-baseline core fix5a5c6e4 now has own full task4b8dc8e9/
+run20261113-194905-45f6d02f pending. Related C# archive PinDirectory metadata-only
+bug fixed separately935c963, native policy/Main33 proof still pending. Main remains
+23eb932; no desktop/keeper/launcher handoff or public installation claim.
+
+2026-11-13/.205: review found metadata-only directory handles did not enforce
+claimed no-delete/rename sharing. fix/windows-directory-pin-sharing-205 requests
+FILE_LIST_DIRECTORY for actual sharing participation in common ancestor/runtime,
+shutdown and backup-parent pins. Native regressions and full selector added;
+new validation pending, no old proof credited to this fix. Rejected metadata-only
+read-transfer prototype remains only on experiment/desktop-metadata-transfer-205.
+[Plan](plans/worker-self-update/directory-pin-sharing-205-2026-11-13.md).
+
+2026-11-13/.205: new file-custody primitive WIP in
+feat/updater-desktop-move-exclusion-205: OwnedDesktopImage excludes new data/loader
+opens and performs the one original-handle rename, with same-handle hashing and
+attributes-only name/ID revalidation. Generic read handoff refuses to drop that
+exclusion. New real loader/move/rebind tests added to full profile; final checks
+pending. Replacement/keeper still blocked; no new runtime/GUI/install claim.
+[Plan](plans/worker-self-update/desktop-move-exclusion-205-2026-11-13.md).
+
+
+2026-11-13/.205: **actual GUI Save/Exit/reopen gate passed for ffdae15**.
+Task391a7787-f0f1-47ef-9aa1-cfe1a9b5a92f/run20261113-184502-47aec425
+succeeded0.39 public report files verified twice, independent original-chain
+verifier passed; reportSHA62710f1811588d8177139284eef765556e60df619e267ae3044526cadda34f06.
+Correct-nonce wrong OS parent refused before SQL; actual Unicode command,
+delivery, named/raw workflow and preferences queued behind held first save ACK;
+visible WaitingFrontend/closed admission and visible actual Saved confirmed.
+Separate original-parent Exit reached original kernel Exited +held exclusive
+launch gate. Foreground/background launches refused while gate held. Original
+abort confirmed Released worker lease and supervisor exit; reopened actual DOM
+and scoped state restored; normal quit left worker generation/task count intact.
+Original GUI/worker Jobs empty confirmed. Windows27453235200→26747748352 bytes.
+Ordinary worker48/gen24c3972c active0 healthy connected unchanged; no test windows
+remain. No network/installation/genuine SDK25/26 compatibility claim. Public
+install and prepareExitContract remain disabled/null. GUI reload/lost-ACK faults,
+mandatory headless disposition, continuous old/new image exclusions through
+cutover and typed keeper/launcher custody handoff remain unfinished.
+
+
+2026-11-13/.205: **ffdae15 full component gate passed**. Native task
+494445c0/run20261113-182935-9b22e3b7 succeeded0;67 files verified twice,
+reportSHAe61b73c5d023061d47ae454380dbac8573ed4e68e410f161477b7b117516e169.
+Frozen archive/profile, role provenance and query effects passed; all selected
+tests/builds passed, no GUI/network/install. Local1391/19ignored/143groups plus
+contracts/TS/UI passed. Debian7843053568→7842201600; Windows27683356672→27546112000.
+Ordinary gen24c3972c active0 healthy unchanged after full. Browser regression
+executes the exact included native selection JS and passed separately.
+Fresh GUI task391a7787/run20261113-184502-47aec425 is RUNNING; only its future
+terminal/native report may establish actual Save/Exit/reopen. Product source
+stays exact ffdae15; independently hashed PS harness77ea2a55 is retained in
+original request metadata. No component result substitutes for this GUI gate.
+
+
+2026-11-13/.205: actual GUI f41e58d attempt9768ae93/run20261113-180409-8743ffaa
+reached real queues/admission closure/visible backend Saved, then refused exact
+form validation: deliveryDrafts was empty. GUI exited1; original abort/Released
+worker lease/supervisor Stopped and whole owned root Job cleanup confirmed.
+25 failed-report files verified twice, reportSHA058329e55554b720ed1edb879e4e394af5ca69b96f4f03919c15ef3b1dcb4367.
+No updater Exit/install/network claim; ordinary worker/controller unchanged.
+Read-only byte/Base64 diagnostics confirmed Unicode intact; native state log
+showed command/workflow/preferences writes but no delivery handler invocation.
+Browser reproduction with full UI and a held save ACK selected a hidden foreign
+Mantine option. Scrolling +visible aria-controls-owned list fixed it and produced
+the real delivery write. Native test helper now uses the same checked expression
+and verifies actual controlled input value before admitting updater Save.
+Corrected source in fix/updater-desktop-select-probe-205 still needs full/native
+and a fresh GUI scenario. No persistence/root/lease/ownership guard is weakened.
+
+
+2026-11-13/.205: **f41e58d full component gate passed**: native task
+4e695da6/run20261113-174305-1619b70f succeeded0;67 files twice, report
+1ad998714db22d780b4ca86ea634ee92ea8445787c82746befcb2c5fc2aa769c.
+Local1391/19ignored/143groups+contracts/TS/UI passed. Debian8062955520→8058363904;
+Windows30923132928→30452080640. Ordinary gen24c3972c active0 healthy unchanged.
+Actual GUI attemptb1b05f15/run20261113-175910-d4a7ec04 failed BEFORE copied
+worker/GUI start: mutable Cargo cache image changed after full-gate queries.
+Its one failed report verified twice, SHAf87c6c75; no owned GUI/worker launched.
+Follow-up fix/updater-desktop-harness-copy-205 copies the stable original full-
+gate query images instead. Product baseline/candidate remain exact f41e58d;
+independent harness/library delivery is separated from unchanged source inputs,
+with executed PS bytes SHA256 recorded in original task metadata and report.
+No root/lease/ownership/profile guard is relaxed. New actual GUI proof pending.
+
+
+2026-11-13/.205: **0cb5082 full component gate passed**, actual GUI not run.
+Native9db5ae4e/run20261113-172453-0a2b8d4c succeeded0;67 report files verified
+twice, reportSHAf97f723d7d474ab036ec28a8c33e307b501132b45b0830143a5349d60a533b30.
+All frozen-profile selections/provenance/query effects passed, including native
+GUI fixture link and Tauri builds; no GUI/network/install. Local1391/19ignored/
+143groups plus contracts/TS/UI passed. Debian8242884608→8059654144 bytes;
+Windows31634829312→31021916160. Ordinary gen24c3972c active0 healthy unchanged.
+Pre-GUI review found missing Executable selector and invalid fixture Stop with
+outstanding source lease. Follow-up in fix/updater-desktop-native-proof-205 adds
+actual selector/readiness, original abort+Released lease teardown, and stricter
+independent report lineage checks. This corrected source still needs full/native
+and actual GUI execution. Main23eb932 remains unchanged.
+
+
+2026-11-13/.205: actual GUI save/exit fixture source WIP in separate
+feat/updater-desktop-native-205. Real DOM queues/held ACK/wrong parent,
+Save→visible Saved→separate Exit→held gate→reopen. Uses real clean candidate
+build/helpers without installation/network. New full and actual GUI execution
+still pending; previous47c6934 component proof does not cover this source.
+[Plan](plans/worker-self-update/desktop-native-205-2026-11-13.md).
+
+
+2026-11-13/.205: **47c6934 full component gate passed**. Native task
+1f5325db-eede-4296-b862-75534d85f2d8/run20261113-113106-74795770 succeeded0;
+65 файлов проверены дважды, report SHA256
+0b2d9821b3e5e0557841e767fbae2362cf986f1f0c16d6c6c1f90188b24e9868.
+Frozen archive/profile, all role provenance and query effects independently checked.
+Updater602, worker-control36, desktop core12/file7/coupled3, parent protocol1,
+Tauri session2 and all selected tests/builds passed. GUI/network/install false;
+prepareExitContract=null. Ordinary worker gen24c3972c active0 unchanged.
+Actual GUI scenario is separate WIP in feat/updater-desktop-native-205; this
+component proof does not cover its new hooks or real Save/Exit/reopen behavior.
+
+
+2026-11-13/.205: feat/updater-desktop-driver-205 добавляет original supervisor
+Save/Exit driver +physical Exited writer через borrowed kernel/file/gate guard,
+отдельный authenticated parent mailbox. No replay/renewal/cold grant; opted-in
+ReplaceRuntime/keeper retirement пока блокируются до typed custody transfer.
+Protocol1, Linux/MSVC all-target Clippy, TS/UI passed; новый native full и actual
+GUI workflow ещё нужны. GUI receiver basea0d40e9 full63 закрыт отдельно; main23eb932
+не содержит driver/schema27. [План](plans/worker-self-update/desktop-driver-205-2026-11-13.md).
+
+
+2026-11-13/.205: **a0d40e9 full Windows component gate passed**:
+5946ecc4/run20261113-104327-5ac94e40 succeeded0,63 файлов дважды,
+report0e1f6770; updater602/control36/origin8, GUI build и все selectors passed.
+Local747eb70 full1390/19ignored/142groups+contracts/TS/UI passed; две последующие
+правки Windows-only проверены native. Query prepareExitContract=null,
+GUI/network/install false. Ordinary worker48c834c/gen24c3972c active0 healthy.
+Далее feat/updater-desktop-driver-205: original kernel/file/gate driver и parent
+mailbox source WIP, ещё без native/actual GUI proof. Эти изменения НЕ входят в
+validated a0d40e9; main23eb932 содержит только независимый renderer queue fix.
+
+
+2026-11-13/.205: native9b60caf/21184576 (run20261113-103416-1d30e3fd) прошёл
+workspace/Tauri compile +session/protocol/control tests, затем updater lib-test
+compile failed: Windows-only native_revalidation потерял parent Serialize import
+после DTO move. В тесте добавлен явный импорт, selectors/guards сохранены.
+Новый full ещё нужен; предыдущие failures сохранены. Source fix остаётся вне main.
+
+
+2026-11-13/.205: fix в отдельной `fix/updater-desktop-worker-binding-205`, checkout
+`/home/user1/winbridge-desktop-binding-205`, основа747eb70. Его native full
+2b9fd94c/run20261113-102752-f237710f failed при initial workspace compile:
+E0063, независимый ConfiguredWorkerObservation не заполнил update-control endpoint.
+3 failed-report файла дважды проверены, report b5d2b1b1; GUI/install не запускались.
+Endpoint теперь выводится из pinned physical worker config/stateDirectory и actual
+normal server generation; caller endpoint не принимается. Normal endpoint/instance
+сверяются с тем же config. Новый native full ещё не запускался; исправление не
+объявлять проверенным по старому51e6c0a. Linux full747eb70 продолжает original run.
+
+
+2026-11-13/.205: source WIP GUI receiver/frontend в feat/updater-desktop-prepare-auth-205.
+Базовый51e6c0a full local1387 и Windows97ecc0bc/61 файлов дважды прошёл отдельно.
+Новые auth/receiver изменения ещё не имеют Windows/GUI proof. prepareExitContract
+null; parent original-owner route, physical Exited/gates/cutover/launcher и genuine
+SDK compatibility остаются открытыми. [План](plans/worker-self-update/desktop-prepare-auth-205-2026-11-13.md).
+
+
+2026-11-13/.205: SDK27 component full native1e9b7c4 завершён успешно
+(task616d5d30,57 файлов дважды); прежний timeout2cb6c637 — отдельный failed run.
+Продолжение GUI save/freeze изолировано в feat/updater-desktop-prepare-205:
+renderer admission barrier + retained materialized state file + pre-exit abort.
+Новый source ещё не прошёл полный native gate. Prepare receiver/parent route,
+физический exit/cutover, launcher и genuine SDK compatibility остаются открытыми.
+[План](plans/worker-self-update/desktop-prepare-205-2026-11-13.md).
+
 
 **Текущая точка входа — [краткий handoff](handoff.md), не исторические ACTIVE ниже.**
 
@@ -84,6 +322,31 @@ fix regression, tests/Clippy passed; compiled main schema26/source8bb/dirty=fals
 Experimental schema27/outbox00c73e1+c3a56e9+d3ce932 отдельно: lib586 и source47
 passed, новый full/Windows27/genuine compatibility/GUI integration ещё pending.
 
+
+2026-11-13: SDK27 full local1374/19ignored/141 groups+contracts/TS/UI passed,
+Linux Clippy passed. Native2cb6c637 terminal timeout20m (partial600 updater/36
+control passed); original cleanup/leases confirmed. Новый full будет сouter30m;
+GUI/compatibility/physical exit и launcher остаются открытыми.
+
+7d3368f SDK27: same-target main26→27 compile/query proof passed; local full running.
+Native full2cb6c637/run20261112-231911-49ad582e принят, observe SAME task.
+GUI/native/genuine SDK readiness по этому pending run не утверждается.
+
+
+В этом checkout экспериментальный SDK27 desktop outbox/migration/strict reader
+реализован,9 data/SQLite tests +1 history test и compiled schema27 прошли.
+Полный Debian updater lib:586 passed/5 ignored. Full workspace/native/genuine SDK compatibility pending; actual save/exit/launch не готовы.
+[Текущий план](plans/worker-self-update/desktop-exit-ledger-205-2026-11-12.md).
+Broker schema26 fix17c4e79 full56e04042 passed57 files twice, это отдельный gate.
+Main33 SDK26 guards сохранены; SDK27 требует собственного integration scenario.
+
+
+.205 desktop control prototype: session23a597e native full dffe8fe1 закрыт,
+51 files twice/actual Tauri server2. Source broker reservation/callback и fix
+source-vs-runtime baseline добавлены;10 Linux tests/Clippy/profile checks passed,
+new native broker tests pending. [План](plans/worker-self-update/desktop-control-205-2026-11-12.md).
+Parent forwarding/ledger/UI save/physical exit/cutover/launcher всё ещё открыты;
+support prepareExitContract=null, public install выключен.
 Opening regression f137467 также завершён: d225d884/run20261111-043951-446115f4,
 SQL26/owner7,193 files twice/13+25 mutations,4 Jobs retired. Owner5/owner7 pre-SQL
 проверки пройдены отдельно. Lost Attest/expiry `7d5df66` ещё source-only.

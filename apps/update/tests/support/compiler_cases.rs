@@ -217,7 +217,9 @@ fn compiler_process_helper() {
                 ])
                 .spawn()
                 .unwrap();
-            println!(
+            // libtest prefixes stdout with its test name in serial mode.
+            // Keep this machine-readable PID frame on its separate stream.
+            eprintln!(
                 "compiler-child {}",
                 serde_json::to_string(&infrastructure::stamp(child.id()).unwrap()).unwrap()
             );
@@ -404,11 +406,18 @@ fn compiler_failure_and_timeout_have_verified_owned_tree_cleanup() {
             assert_eq!(r.exit_code, Some(7));
         } else {
             assert_eq!(r.outcome, Some(UpdateBuildOutcome::TimedOut));
-            let out = String::from_utf8(fs::read(log(&r, "stdout")).unwrap()).unwrap();
-            let json = out
+            let marker = String::from_utf8(fs::read(log(&r, "stderr")).unwrap()).unwrap();
+            let json = match marker
                 .lines()
                 .find_map(|l| l.strip_prefix("compiler-child "))
-                .expect("Child was launched before timeout");
+            {
+                Some(json) => json,
+                None => {
+                    let out = fs::read(log(&r, "stdout")).unwrap();
+                    let retained = tmp.keep();
+                    panic!("Child PID marker missing; original fixture retained at {}; record={r:?}; stdout={:?}; stderr={marker:?}", retained.display(), String::from_utf8_lossy(&out));
+                }
+            };
             let child: SupervisorProcess = serde_json::from_str(json).unwrap();
             assert!(!infrastructure::matches(&child).unwrap_or(false));
         }
@@ -749,7 +758,7 @@ fn schema_three_migration_backs_up_history_and_does_not_rebind_source_owner() {
     let mut f = ready(tmp.path());
     let cmd = command(&f, "success");
     let directory = f.config.runtime_directory.join("update-state");
-    f.db().execute_batch("DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines; DROP TABLE runtime_baseline_intents; DROP TABLE candidate_artifact_sets; DROP TABLE update_build_reports; DROP TABLE update_build_report_intents; DROP TABLE update_abort_receipts; DROP TABLE update_aborts; DROP TABLE update_build_receipts; DROP TABLE update_builds; PRAGMA user_version=3; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
+    f.db().execute_batch("DROP TABLE desktop_exit_history;DROP TABLE desktop_exit_records;DROP TABLE desktop_exit_intents;DROP TABLE IF EXISTS bridge_admissions;DROP TABLE IF EXISTS bootstrap_reservations;DROP TABLE IF EXISTS keeper_selections;DROP TABLE IF EXISTS activation_finalization_history;DROP TABLE IF EXISTS activation_finalization_records;DROP TABLE IF EXISTS activation_finalization_intents;DROP TABLE IF EXISTS activation_lifetime_history;DROP TABLE IF EXISTS activation_lifetime_records;DROP TABLE IF EXISTS activation_lifetime_intents;DROP TABLE IF EXISTS activation_controller_history;DROP TABLE IF EXISTS activation_controller_records;DROP TABLE IF EXISTS activation_controller_intents;DROP TABLE activation_service_history;DROP TABLE activation_service_records;DROP TABLE activation_service_intents;DROP TABLE activation_writer_history;DROP TABLE activation_writer_records;DROP TABLE activation_writer_intents;DROP TABLE activation_history; DROP TABLE activation_records; DROP TABLE activation_intents; DROP TABLE compatible_drain_records; DROP TABLE candidate_support_history; DROP TABLE candidate_support_records; DROP TABLE candidate_support_intents; DROP TABLE runtime_replacement_history; DROP TABLE runtime_replacement_records; DROP TABLE runtime_replacement_intents; DROP TABLE runtime_preparation_history; DROP TABLE runtime_preparation_records; DROP TABLE runtime_preparation_intents; DROP TABLE state_backup_history; DROP TABLE state_backup_records; DROP TABLE state_backup_intents; DROP TABLE shutdown_history; DROP TABLE shutdown_records; DROP TABLE shutdown_intents; DROP TABLE drain_history; DROP TABLE drain_commands; DROP TABLE drain_intents; DROP TABLE candidate_health; DROP TABLE runtime_preimages; DROP TABLE runtime_preimage_intents; DROP TABLE runtime_baselines; DROP TABLE runtime_baseline_intents; DROP TABLE candidate_artifact_sets; DROP TABLE update_build_reports; DROP TABLE update_build_report_intents; DROP TABLE update_abort_receipts; DROP TABLE update_aborts; DROP TABLE update_build_receipts; DROP TABLE update_builds; PRAGMA user_version=3; PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     let old = UpdateJournal::inspect(&directory).unwrap();
     assert_eq!(old.schema_version, 3);
     assert!(UpdateJournal::open(&directory, &old.scope_sha256).is_err()); // owner lock still held

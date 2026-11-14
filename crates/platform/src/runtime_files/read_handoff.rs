@@ -105,6 +105,12 @@ impl OwnedRuntimeFile {
         mut self,
         mut checkpoint: impl FnMut() -> io::Result<()>,
     ) -> Result<RuntimeReadPin, RuntimeReadHandoffFailure> {
+        if self.read_sharing == ReadSharing::Excluded {
+            return Err(RuntimeReadHandoffFailure::owned(
+                error("Desktop image exclusion requires its separate original launch transfer"),
+                self,
+            ));
+        }
         if let Err(reason) = checkpoint().and_then(|_| self.revalidate()) {
             return Err(RuntimeReadHandoffFailure::owned(reason, self));
         }

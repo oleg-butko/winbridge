@@ -117,6 +117,25 @@ export type UpdaterBootstrapSupport = { schemaVersion: number, kind: string, que
  * Original same-SDK admission/Ready/Handoff; not a migration bridge.
  */
 sameSchemaBootstrapContract: number | null, futureSchemaBridgeContract: number | null, };
+export type DesktopLifecycleSupport = { schemaVersion: number, kind: string, queryContract: number, descriptor: ArtifactDescriptor, process: SupervisorProcess,
+/**
+ * Windows runtime lifetime registration. Existing process exit is separate.
+ */
+launchLeaseContract: number | null,
+/**
+ * None until authenticated external save/exit control is implemented.
+ */
+prepareExitContract: number | null, };
+export type DesktopSessionHello = { contractVersion: number, challenge: string, };
+export type DesktopSessionBinding = { sessionId: string, process: SupervisorProcess, descriptor: ArtifactDescriptor, runtimeDirectory: string, runtimeIdentity: string, };
+export type DesktopSessionReply = { contractVersion: number, challenge: string, session: DesktopSessionBinding, };
+export type DesktopExitReserveSpec = { requestId: string, deadlineAtMs: number, origin: WorkerUpdateControlRequest, };
+export type DesktopExitBrokerCommand = { "kind": "reserve", "data": { spec: DesktopExitReserveSpec, } } | { "kind": "observe", "data": { spec: DesktopExitReserveSpec, } } | { "kind": "inspect", "data": { requestId: string, correlation: string, sessionId: string, } } | { "kind": "retire", "data": { requestId: string, correlation: string, } };
+export type DesktopExitBrokerRequest = { contractVersion: number, command: DesktopExitBrokerCommand, };
+export type DesktopExitReservationState = "binding" | "bound" | "failed" | "retired";
+export type DesktopExitReservation = { request: DesktopExitReserveSpec, correlation: string, state: DesktopExitReservationState, desktop: DesktopSessionBinding | null, error: string | null, };
+export type DesktopExitBrokerOutcome = { "kind": "observation", "data": { reservation: DesktopExitReservation, } } | { "kind": "error", "data": { message: string, } };
+export type DesktopExitBrokerReply = { contractVersion: number, worker: SupervisorWorkerBinding, outcome: DesktopExitBrokerOutcome, };
 export type KeeperProbeResponse = { keeperProbeVersion: number, requestId: string | null, result: KeeperProbeResult, };
 export type KeeperProbeResult = { "kind": "observed", binding: KeeperBinding, observedAtMs: number, } | { "kind": "rejected", message: string, };
 export type KeeperControlRequest = { keeperControlVersion: number, updateId: string, launchId: string, requestId: string, expectedCoordinatorRevision: number, token: string, command: KeeperControlCommand, };
@@ -190,7 +209,12 @@ export type UpdateSourcePin = {
  * Filename only. The installed policy chooses the source delivery directory.
  */
 archiveName: string, archiveSha256: string, manifestSha256: string, sourceCommit: string, };
-export type UpdateInstallationPin = { installationId: string, scopeSha256: string, workerBuildId: string, workerConfigSha256: string, baselineManifestSha256: string, };
+export type UpdateInstallationPin = { installationId: string, scopeSha256: string, workerBuildId: string, workerConfigSha256: string,
+/**
+ * Existing SOURCE snapshot manifest. The installed runtime manifest is a
+ * separate pin, recorded by RuntimeBaseline; their hashes normally differ.
+ */
+baselineManifestSha256: string, };
 export type UpdateRequest = { contractVersion: number, idempotencyKey: string, source: UpdateSourcePin, expected: UpdateInstallationPin, };
 export type UpdateRecord = { updateId: string, revision: number, phase: UpdatePhase, request: UpdateRequest, acceptedAtMs: number, updatedAtMs: number, reason: string | null, };
 export type UpdateCommand = { idempotencyKey: string, expectedRevision: number, event: UpdateEvent, reason: string, };

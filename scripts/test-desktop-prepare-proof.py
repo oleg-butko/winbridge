@@ -1,0 +1,147 @@
+#!/usr/bin/env python3
+"""Data-only verifier regressions. These fixtures do not prove native behavior."""
+import copy
+import hashlib
+import importlib.util
+import json
+from pathlib import Path
+import unittest
+
+spec = importlib.util.spec_from_file_location('gui_gate', Path(__file__).with_name('validate-desktop-prepare-native.py'))
+gate = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(gate)
+
+
+def fixture():
+    source = dict(sourceCommit='a'*40, manifestSha256='b'*64)
+    build = dict(**source, sourceManifestSha256=source['manifestSha256'], sourceDirty=False)
+    build.pop('manifestSha256')
+    stamp = lambda pid: dict(processId=pid, birth=str(1000+pid), hostId='c'*64, sessionId=1)
+    gui, parent, supervisor, restored = map(stamp, (10, 20, 30, 40))
+    runtime = 'K:\\fixture\\desktop-case\\runtime'
+    worker = dict(context=dict(instanceId='desktop-gate-205-test', journalIncarnation='journal'),
+                  process=parent, build=build)
+    desktop = dict(sessionId='session', process=gui, runtimeDirectory=runtime,
+                   runtimeIdentity='directory', descriptor=dict(build=build))
+    binding = dict(launchId='launch', updateId='update', supervisor=supervisor, worker=worker,
+                   ownerId='owner', ownerEpoch=2, desktop=desktop, admittedAtMs=100, deadlineAtMs=30100, rootRevision=9)
+    intent = dict(schemaVersion=1, requestId='request', binding=binding, reason='Проверка 🚀')
+    encoded = json.dumps([1, 'request', binding, intent['reason']], sort_keys=True,
+                         separators=(',', ':'), ensure_ascii=False).encode()
+    intent['intentSha256'] = hashlib.sha256(b'winbridge.desktop-exit.v1\n'+encoded).hexdigest()
+    receipt = dict(requestId='request', intentSha256=intent['intentSha256'], desktop=desktop, savedAtMs=200,
+                   stateFile=dict(path=runtime+'\\winbridge-desktop-state.local.json', bytes=123,
+                                  fileIdentity='state-file', querySupported=False, sha256='d'*64))
+    outbox = dict(schemaVersion=1, intent=intent, revision=2,
+                  delivery=dict(state='saved', receipt=receipt, atMs=210))
+    finished = copy.deepcopy(outbox)
+    finished.update(revision=4, delivery=dict(state='exited', receipt=receipt, atMs=240,
+        physical=dict(process=gui, exactProcessExited=True, runtimeIdentity='directory', observedAtMs=240)))
+    proof = dict(requestId='request', saved=dict(outbox=outbox, launchId='launch', phase='saved', driverActive=False, exitCustodyHeld=False),
+                 exited=dict(outbox=finished, launchId='launch', phase='exited', driverActive=False, exitCustodyHeld=True), stateSha256='d'*64, sourceBuild=build)
+    command = dict(workerInstanceId=worker['context']['instanceId'], projectId='source',
+                   workspaceRoot='K:\\fixture\\source', executable='cmd.exe', argumentsJson='["echo", "保存 🚀"]')
+    profile = lambda name, raw: dict(workerInstanceId=worker['context']['instanceId'], projectId='source',
+                                    workspaceRoot=command['workspaceRoot'], name=name, parametersJson=raw)
+    state = dict(drafts=[command], deliveryDrafts=[dict(workerInstanceId=worker['context']['instanceId'],
+        projectId='secondary', workspaceRoot='K:\\fixture\\desktop-case\\secondary-доставка-🧪')],
+        workflowProfiles=[profile('保存', '{"profile":true}'), profile('', '{"draft":')],
+        notificationPreferences=dict(volumePercent=37))
+    files = {'desktop-abort.json':dict(phase='completed', cleanupVerified=True, spec=dict(updateId='update', ownerId='owner', ownerEpoch=2, originalPhase='quiesced'), workerReleased=dict(phase='released')),
+             'desktop-supervisor.json':dict(spec=dict(launchId='launch', updateId='update', worker=worker, parent=parent),
+                process=supervisor, ownerId='owner', ownerEpoch=2, revision=2),
+             'gui-prepare.json':dict(process=gui, expectedArguments=command['argumentsJson'],
+                expectedName='保存', expectedProfile='{"profile":true}', expectedDraft='{"draft":'),
+             'gui-prepare.saved.json':dict(state=state, observation=dict(requestId='request',
+                intentSha256=intent['intentSha256'], sessionId='session', phase='saved', saved=receipt,
+                error=None, deadlineAtMs=30100)),
+             'gui-prepare.waiting.json':dict(state=dict(drafts=[])),
+             'gui-restored.json':dict(state=state, process=restored)}
+    lease = dict(spec=dict(instanceId='desktop-gate-205-test'), revision=1, phase='source_held')
+    original = dict(updateId='update', revision=9, phase='candidate_verified', request=dict(key='original'))
+    early_view = dict(update=original, candidateDrain=dict(phase='not_admitted'))
+    empty = dict(intent=None, commands=[], quiescedRevision=None)
+    files['desktop-early-drain-refused.json'] = dict(before=early_view, after=early_view,
+        drainBefore=empty, drainAfter=empty, workerBefore=dict(lease=lease), workerAfter=dict(lease=lease),
+        error='Drain requires idle original confirmed Desktop Exit; no early admission',
+        compatibleError='Desktop-bound compatible drain has no original custody transfer yet')
+    drain_intent = dict(attemptId='drain', binding=dict(updateId='update', launchId='launch', ownerId='owner',
+        ownerEpoch=2, parentRevision=9, acceptedAtMs=250), commands=[])
+    rows = []
+    for i, (action, phase) in enumerate(zip(('begin_drain', 'close_dispatch', 'confirm_quiesced'), ('draining', 'quiescing', 'quiesced'))):
+        command = dict(action=action, expectedRevision=lease['revision']+i)
+        drain_intent['commands'].append(command)
+        rows.append(dict(updateId='update', attemptId='drain', ordinal=i, command=command,
+            delivery=dict(state='confirmed', atMs=260+i, receipt=dict(spec=lease['spec'], phase=phase, revision=2+i))))
+    q = dict(update=dict(**{**original, 'phase':'quiesced', 'revision':11}), driverActive=False, driverError=None,
+        candidateDrain=dict(phase='quiesced', confirmedCommands=3, quiescedRevision=11, attemptId='drain'))
+    files['desktop-drain-confirmed.json'] = dict(quiesced=q, duplicate=q, desktop=proof['exited'],
+        record=dict(intent=drain_intent, commands=rows, quiescedRevision=11))
+    files['desktop-drain-unacknowledged.json'] = dict(kind='desktop_drain_lost_ack', contractVersion=13,
+        action='drain_candidate', launchId='launch', expectedSupervisorRevision=2,
+        originalParent=parent, originalServer=supervisor, initialRequestFramesSent=1,
+        requestSha256='f'*64, replyHeaderBytesRead=4, replyBodyBytesRead=0, replyBodyBytesDiscarded=999)
+    for name, process in [('gui-prepare', gui), ('gui-restored', restored), ('worker', parent)]:
+        files[name+'-process.json'] = dict(pid=process['processId'], jobName=name,
+            identity=dict(processId=process['processId'], creationTime=int(process['birth']),
+                          hostId=process['hostId'], sessionId=1, jobName=name))
+    # Serialize each public document separately, as the native publisher does.
+    return json.loads(json.dumps(files)), json.loads(json.dumps(proof)), source
+
+
+class Proof(unittest.TestCase):
+    def test_matching_data_only_chain(self):
+        files, proof, source = fixture()
+        gate.verify_original_chain(files.__getitem__, proof, source)
+
+    def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
+        cases = [
+            ('another-ack-parent', lambda f,p: f['desktop-drain-unacknowledged.json']['originalParent'].__setitem__('birth', '999')),
+            ('another-ack-server', lambda f,p: f['desktop-drain-unacknowledged.json']['originalServer'].__setitem__('birth', '999')),
+            ('ack-body-consumed', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyBodyBytesRead', 1)),
+            ('request-not-confirmed-by-header', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyHeaderBytesRead', 0)),
+            ('request-resent-while-unknown', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('initialRequestFramesSent', 2)),
+            ('boolean-frame-count', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('initialRequestFramesSent', True)),
+            ('empty-ack-body', lambda f,p: f['desktop-drain-unacknowledged.json'].__setitem__('replyBodyBytesDiscarded', 0)),
+            ('early-drain-root-changed', lambda f,p: f['desktop-early-drain-refused.json']['after']['update'].__setitem__('revision', 10)),
+            ('early-drain-admitted', lambda f,p: f['desktop-early-drain-refused.json']['drainAfter'].__setitem__('intent', {})),
+            ('early-worker-mutated', lambda f,p: f['desktop-early-drain-refused.json']['workerAfter']['lease'].__setitem__('revision', 2)),
+            ('wrong-drain-parent', lambda f,p: f['desktop-drain-confirmed.json']['record']['intent']['binding'].__setitem__('parentRevision', 8)),
+            ('drain-before-exit', lambda f,p: f['desktop-drain-confirmed.json']['record']['intent']['binding'].__setitem__('acceptedAtMs', 230)),
+            ('custody-lost', lambda f,p: f['desktop-drain-confirmed.json']['desktop'].__setitem__('exitCustodyHeld', False)),
+            ('drain-not-quiesced', lambda f,p: f['desktop-drain-confirmed.json']['quiesced']['update'].__setitem__('phase', 'draining')),
+            ('drain-replayed', lambda f,p: f['desktop-drain-confirmed.json']['duplicate']['update'].__setitem__('revision', 12)),
+            ('drain-command-swapped', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'][0]['command'].__setitem__('action', 'release')),
+            ('drain-foreign-worker', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'][0]['delivery']['receipt']['spec'].__setitem__('instanceId', 'foreign')),
+            ('drain-missing-command', lambda f,p: f['desktop-drain-confirmed.json']['record']['commands'].pop()),
+            ('abort-not-completed', lambda f,p: f['desktop-abort.json'].__setitem__('phase', 'blocked')),
+            ('lease-not-released', lambda f,p: f['desktop-abort.json']['workerReleased'].__setitem__('phase', 'source')),
+            ('foreign-abort-owner', lambda f,p: f['desktop-abort.json']['spec'].__setitem__('ownerEpoch', 3)),
+            ('boolean-schema', lambda f,p: p['saved']['outbox'].__setitem__('schemaVersion', True)),
+            ('intent-reason', lambda f,p: p['saved']['outbox']['intent'].__setitem__('reason', 'forged')),
+            ('cold-exit-intent', lambda f,p: p['exited']['outbox']['intent']['binding'].__setitem__('ownerEpoch', 3)),
+            ('another-gui', lambda f,p: f['gui-prepare.json']['process'].__setitem__('birth', '999')),
+            ('another-supervisor', lambda f,p: f['desktop-supervisor.json']['process'].__setitem__('birth', '999')),
+            ('another-receipt', lambda f,p: f['gui-prepare.saved.json']['observation']['saved'].__setitem__('savedAtMs', 201)),
+            ('no-physical-exit', lambda f,p: p['exited']['outbox']['delivery']['physical'].__setitem__('exactProcessExited', False)),
+            ('wrong-state-hash', lambda f,p: p.__setitem__('stateSha256', 'e'*64)),
+            ('expired-gui', lambda f,p: f['gui-prepare.saved.json']['observation'].__setitem__('deadlineAtMs', 30200)),
+            ('wrong-command-scope', lambda f,p: f['gui-prepare.saved.json']['state']['drafts'][0].__setitem__('workerInstanceId', 'foreign')),
+            ('wrong-project-root', lambda f,p: f['gui-prepare.saved.json']['state']['workflowProfiles'][0].__setitem__('workspaceRoot', 'K:\\foreign')),
+            ('lost-draft', lambda f,p: f['gui-prepare.saved.json']['state']['workflowProfiles'].pop()),
+            ('lost-preferences', lambda f,p: f['gui-prepare.saved.json']['state']['notificationPreferences'].__setitem__('volumePercent', 25)),
+            ('tail-before-release', lambda f,p: f['gui-prepare.waiting.json']['state']['drafts'].append(f['gui-prepare.saved.json']['state']['drafts'][0])),
+            ('same-gui-reused', lambda f,p: f['gui-restored.json'].__setitem__('process', f['gui-prepare.json']['process'])),
+            ('new-job-identity', lambda f,p: f['gui-prepare-process.json']['identity'].__setitem__('jobName', 'foreign')),
+            ('pid-reused', lambda f,p: f['worker-process.json']['identity'].__setitem__('creationTime', 999)),
+        ]
+        for name, mutate in cases:
+            with self.subTest(name=name):
+                files, proof, source = fixture()
+                mutate(files, proof)
+                with self.assertRaises(ValueError):
+                    gate.verify_original_chain(files.__getitem__, proof, source)
+
+
+if __name__ == '__main__':
+    unittest.main()

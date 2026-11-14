@@ -16,6 +16,10 @@ pub struct RuntimeGuard {
 }
 impl RuntimeGuard {
     #[cfg(windows)]
+    pub(crate) fn installed_set(&self) -> &PinnedInstalledSet {
+        &self.pin
+    }
+    #[cfg(windows)]
     pub(crate) fn require_update_location(
         &self,
         config: &Path,
