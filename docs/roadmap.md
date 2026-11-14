@@ -1,5 +1,15 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **review found preexisting image-mapping gap**, isolated
+native experiment0f0c9ca/taskb152dc6f succeeded0,10 files twice. Existing actual
+OwnedDesktopImage READ+DELETE opened while SEC_IMAGE view remained mapped with
+file handles closed. WRITE_DATA refused native32; after original Unmap owner
+acquired and denied loader. Fix WIP in fix/desktop-mapped-image-custody-205 adds
+WRITE_DATA only to typed Desktop exclusion; no byte writes, generic move unchanged.
+New regression compares legacy control and actual corrected type. New full gates
+pending; no replacement/keeper/install permission enabled.
+[Experiment and evidence](plans/worker-self-update/desktop-write-owner-experiment-205-2026-11-13.md).
+
 2026-11-13/.205: **Desktop Exit → drain → abort → reopen native proof passed**
 для963990d, отдельная feat/updater-desktop-quiescence-205. Native full task
 2162c96a/run20261113-214352-a35cd1a3 succeeded0,71 files twice,

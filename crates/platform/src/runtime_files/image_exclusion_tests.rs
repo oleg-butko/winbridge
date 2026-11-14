@@ -187,10 +187,19 @@ impl Drop for ImageView {
 fn mapped_image_without_file_handles_requires_write_access_for_quiescence_check() {
     let f = Image::new();
     let mut view = ImageView::acquire(&f.path).unwrap();
-    let control = OwnedDesktopImage::acquire(&f.path, &f.identity, f.bytes, &f.sha256);
+    // Preserve the old READ+DELETE behavior as a real OS counterexample.
+    let control = OpenOptions::new()
+        .access_mode(0x8000_0000 | 0x0001_0000)
+        .share_mode(0)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(&f.path);
     let control_allowed = control.is_ok();
     let control_error = control.as_ref().err().and_then(io::Error::raw_os_error);
     drop(control);
+    let desktop = OwnedDesktopImage::acquire(&f.path, &f.identity, f.bytes, &f.sha256);
+    let desktop_allowed = desktop.is_ok();
+    let desktop_error = desktop.as_ref().err().and_then(io::Error::raw_os_error);
+    drop(desktop);
     // No byte is written. FILE_WRITE_DATA requests the OS image-section check.
     let writer = OpenOptions::new()
         .access_mode(0x8000_0000 | 0x0001_0000 | 0x2)
@@ -206,6 +215,7 @@ fn mapped_image_without_file_handles_requires_write_access_for_quiescence_check(
             "image":f.path,"fileIdentity":f.identity,"imageSha256":f.sha256,
             "actualImageView":true,"fileAndSectionHandlesClosed":true,
             "readDeleteControlAllowed":control_allowed,"readDeleteControlError":control_error,
+            "desktopOwnerAllowed":desktop_allowed,"desktopOwnerError":desktop_error,
             "writeDataAllowed":writer_allowed,"writeDataError":writer_error,
             "noEntrypointExecuted":true,"noProcessCreated":true
         }))
@@ -225,17 +235,14 @@ fn mapped_image_without_file_handles_requires_write_access_for_quiescence_check(
     );
     assert!(!writer_allowed);
     assert_eq!(writer_error, Some(32));
-    let mut file = OpenOptions::new()
-        .access_mode(0x8000_0000 | 0x0001_0000 | 0x2)
-        .share_mode(0)
-        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
-        .open(&f.path)
-        .unwrap();
-    assert_eq!(hash(&mut file, f.bytes).unwrap(), f.sha256);
-    assert_eq!(crate::file_identity(&file).unwrap(), f.identity);
+    assert!(!desktop_allowed);
+    assert_eq!(desktop_error, Some(32));
+    let mut owner = f.owner();
+    owner.revalidate().unwrap();
+    assert_eq!(owner.identity(), f.identity);
     Image::read_denied(&f.path);
     assert!(!f.loader(&f.path, "mapped-view-write-owner-denied"));
-    drop(file);
+    drop(owner);
     assert!(f.loader(&f.path, "mapped-view-write-owner-released"));
 }
 

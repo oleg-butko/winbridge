@@ -51,3 +51,27 @@ READ+DELETE контроль сравнивается с FILE_WRITE_DATA, зат
 MSVC all-target platform Clippy passed; native execution ещё pending.
 Изолированный test-desktop-image-mapping-native.ps1 не подменяет full gate;
 compiler lease, source pins, immutable reports и retained contexts обязательны.
+
+## Native experiment confirmed (before fix)
+
+Source0f0c9ca, taskb152dc6f-2839-43ec-bd49-a8316aae9d6c,
+run20261114-002812-63c63a76 succeeded0.10 files verified twice, report
+ efe74c3c57bed9ec155c2e5aacd2432edefee44e674e078e7f41c2e98161926b.
+Archive815ee582cda692427855221a1de8db1cb1ed29c4bd729a8024182352424cae1b,
+manifest3dd346b12a0e8839495338cc2faffd40d1d11ac54c31bf66feb45c9a35882ced.
+Existing SEC_IMAGE view survived original file/section handle closure.
+Old actual OwnedDesktopImage READ+DELETE/share0 acquired successfully;
+WRITE_DATA open refused with native32. After original Unmap succeeded, write
+owner acquired same hash/ID and denied new loader; after release suspended
+PID18108/birth134390897723909149/Job WinBridge-desktop-move-10868-1 was retired,
+never resumed, whole Job empty. Retained context
+K:\Temp\SYS_TMP\winbridge-retained-desktop-move-X1kHlC. Windows
+16166649856→16158138368 bytes. No GUI/network/runtime install. This isolated
+experiment proves the missing precondition, not the corrected implementation.
+
+Branch fix/desktop-mapped-image-custody-205 now requests WRITE_DATA only for
+Excluded/OwnedDesktopImage, never writes bytes and preserves generic move mode.
+Regression retains explicit legacy raw READ+DELETE control, then checks actual
+corrected typed acquisition denial and successful same-ID owner after Unmap.
+All old/new moves and generic-handoff-denial tests remain selected. Full new
+source validation pending; replacement/keeper/public install stay closed.

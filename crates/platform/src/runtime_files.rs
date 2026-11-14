@@ -9,7 +9,7 @@ use std::{
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
-    FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE,
+    FILE_RENAME_INFO, FILE_SHARE_DELETE, FILE_SHARE_READ, FILE_SHARE_WRITE, FILE_WRITE_DATA,
 };
 mod read_handoff;
 pub use read_handoff::{RuntimeReadHandoffFailure, RuntimeReadPin};
@@ -85,8 +85,16 @@ impl OwnedRuntimeFile {
             return Err(error("Invalid runtime file evidence"));
         }
         let mut options = OpenOptions::new();
-        // GENERIC_READ | DELETE; explicit access avoids requesting write.
-        options.access_mode(0x8000_0000 | 0x0001_0000);
+        // Generic moves keep READ+DELETE. Desktop exclusion additionally
+        // requests WRITE_DATA: the OS must reject an existing mapped image,
+        // even after its loader's file handles have already been closed.
+        // No API writes through this owner; the access is retained through move.
+        let image_check = if read_sharing == ReadSharing::Excluded {
+            FILE_WRITE_DATA
+        } else {
+            0
+        };
+        options.access_mode(0x8000_0000 | 0x0001_0000 | image_check);
         match read_sharing {
             ReadSharing::Allowed => options.share_mode(FILE_SHARE_READ),
             ReadSharing::Excluded => options

@@ -1,4 +1,6 @@
-//! Owned rename handle which also excludes new data/loader opens. This object
+//! Owned read/write/delete handle excludes existing images and new loader opens.
+//! The write access performs the OS image-section check; no bytes are written.
+//! This object
 //! is not an update grant, original GUI exit proof or headless disposition.
 use super::*;
 use crate::source_files::PinnedDirectory;
@@ -15,6 +17,8 @@ impl OwnedDesktopImage {
     /// All existing data read pins must already have been handed off under the
     /// caller's original physical custody. A failure grants no retry/permission.
     /// This constructor never closes someone else's pin or infers process exit.
+    /// Acquisition also fails while a foreign image section remains mapped;
+    /// denying new opens alone cannot establish that necessary precondition.
     pub fn acquire(path: &Path, identity: &str, bytes: u64, sha256: &str) -> io::Result<Self> {
         let parent = path
             .parent()

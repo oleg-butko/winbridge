@@ -42,7 +42,7 @@ try {
     }
     if($report.exitCode -ne 0 -or $stdout -notmatch 'test result: ok\. 1 passed; 0 failed; 0 ignored;'){throw 'Exact native mapping test did not pass; preserve original context'}
     $proof=Get-Content -LiteralPath (Join-Path $ReportDirectory 'mapped-view.json') -Raw|ConvertFrom-Json
-    if(-not $proof.actualImageView -or -not $proof.fileAndSectionHandlesClosed -or -not $proof.readDeleteControlAllowed -or $proof.writeDataAllowed -or $proof.writeDataError -ne 32 -or -not $proof.noEntrypointExecuted -or -not $proof.noProcessCreated){throw 'Native image mapping evidence incomplete'}
+    if(-not $proof.actualImageView -or -not $proof.fileAndSectionHandlesClosed -or -not $proof.readDeleteControlAllowed -or $proof.desktopOwnerAllowed -or $proof.desktopOwnerError -ne 32 -or $proof.writeDataAllowed -or $proof.writeDataError -ne 32 -or -not $proof.noEntrypointExecuted -or -not $proof.noProcessCreated){throw 'Native image mapping evidence incomplete'}
     if(-not (Test-Path -LiteralPath (Join-Path $ReportDirectory 'mapped-view-retired')) -or -not (Test-Path -LiteralPath (Join-Path $ReportDirectory 'mapped-view-write-owner-released-retired'))){throw 'Original mapped view/owned loader Job retirement not confirmed'}
     $report.passed=$true
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}
