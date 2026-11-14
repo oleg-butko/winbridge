@@ -51,3 +51,25 @@ READ+DELETE контроль сравнивается с FILE_WRITE_DATA, зат
 MSVC all-target platform Clippy passed; native execution ещё pending.
 Изолированный test-desktop-image-mapping-native.ps1 не подменяет full gate;
 compiler lease, source pins, immutable reports и retained contexts обязательны.
+
+## Native result: hypothesis confirmed
+
+0f0c9ca taskb152dc6f-2839-43ec-bd49-a8316aae9d6c,
+run20261114-002812-63c63a76 succeeded0.10 public files verified twice,
+reportefe74c3c57bed9ec155c2e5aacd2432edefee44e674e078e7f41c2e98161926b.
+Actual old typed READ+DELETE/share0 owner acquired while SEC_IMAGE view remained
+mapped with original file/section handles closed. WRITE_DATA refused native32.
+After original Unmap succeeded, write owner opened with exact same image hash/ID,
+new loader was refused32; after release suspended PID18108/birth134390897723909149
+Job WinBridge-desktop-move-10868-1 retired empty, never resumed.
+Retained K:\Temp\SYS_TMP\winbridge-retained-desktop-move-X1kHlC;
+Windows16166649856→16158138368 bytes. No GUI/network/runtime application.
+Immutable original request/acceptance/terminal/audit under this worktree
+`.winbridge/image-mapping/20261114-002812-63c63a76` and
+`.winbridge/image-mapping-native-audit.json`.
+
+This proves the missing precondition in the old primitive. Corrected code882def1
+is isolated in fix/desktop-mapped-image-custody-205, native full task03512fa6
+pending. This experimental branch retains the original before-fix control;
+do not substitute its passing experiment for validation of corrected code.
+Main remains SDK26; no runtime replacement/keeper permission enabled.
