@@ -75,3 +75,32 @@ Regression retains explicit legacy raw READ+DELETE control, then checks actual
 corrected typed acquisition denial and successful same-ID owner after Unmap.
 All old/new moves and generic-handoff-denial tests remain selected. Full new
 source validation pending; replacement/keeper/public install stay closed.
+
+## Corrected882def1 Windows full gate
+
+Task03512fa6-d4e3-44be-994e-73998d2c2e26/run20261114-003845-dbaa97b1
+succeeded0,71 files twice, report1d0f0338ab9fdc0f8a6251d1075c655a1e606de0ca4b8f5a433254ed59528ae3.
+All14 runtime_files tests passed, including the new mapped-image precondition;
+all old/new rename, retained failure and generic read-handoff denial cases passed.
+Windows16068395008→15617753088 bytes. Full archive
+304e257d78cf8be9cdda1ac330afac33aa5ee96dada854a6fe2a9fbd592ad84a,
+manifestec4d29f759a5785aed2c44a7cceb72693feebeb49f9fc5af77185d5227e9bff3.
+Read-only taskec78262d-af70-4366-a45d-793c4e83fc34 (ASCII task ID starts ec78262d)
+collected original case K:\Temp\SYS_TMP\winbridge-retained-desktop-move-PIkhs6,
+using only8 exact context paths from hash-verified full report. No tests replayed.
+Original data confirms legacyControlAllowed=true, desktopOwnerAllowed=false/
+native32, writeDataAllowed=false/native32, actual original Unmap and owned Job
+retirement. Exact file ID2765797879:393216:1094607, image hash
+90fc8c78873e5f120f9e8b25e70053970ca507c16b7c39220694fee5fcfd931c.
+Local immutable files `.winbridge/mapped-original-case-205` and native audit
+`.winbridge/mapped-image-full-native-audit.json` retain the original bytes.
+
+Linux full attempts for882def1 remain failed: parallel2 hit5s fixture gate
+staging, isolated recheck passed; serial1 timed out tree command1.5s without
+nested-child PID marker. Tree cleanup_verified was true; absence of a marker
+is not evidence no child existed. These do not invalidate the separately proven
+Windows mapping fix but are not a green Linux gate. Private test branch
+ test/desktop-drain-lost-ack-205/code8ce9dc4 corrects fixture budgets (gate15s,
+mailbox2s unchanged, tree command20s vs60s child) and adds real ACK-body-loss case.
+Its new full gates are pending, native task04023915-d202-425c-9c03-698fe10c2359.
+No production/startup/ownership deadline changed. Source882def1 is not installed.

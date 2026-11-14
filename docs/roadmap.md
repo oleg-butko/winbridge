@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-13/.205: **882def1 Windows full passed**, task03512fa6/run20261114-003845-dbaa97b1,
+71 files twice; all14 runtime_files cases passed. Original mapped-view bytes
+also read independently: legacy allowed, corrected owner refused native32;
+original Unmap/Job retirement confirmed. Linux full attempts remain failed on
+fixture staging/PID-marker assumptions; they are NOT credited as passed.
+Follow-up8ce9dc4 in test/desktop-drain-lost-ack-205 adjusts fixture inputs only
+and adds ACK-body loss. New full/native GUI validation pending. Main SDK26/
+public installation and Desktop replacement/keeper guards remain unchanged.
+
 2026-11-13/.205: **review found preexisting image-mapping gap**, isolated
 native experiment0f0c9ca/taskb152dc6f succeeded0,10 files twice. Existing actual
 OwnedDesktopImage READ+DELETE opened while SEC_IMAGE view remained mapped with
