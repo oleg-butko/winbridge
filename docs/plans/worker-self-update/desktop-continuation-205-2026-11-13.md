@@ -72,3 +72,45 @@ lost-ACK/reload faults, keeper/launcher, genuine compatibility и installation
 не обновлялся; после probe active0, maintenance/recovery null, connected205.
 До новой heavy build проверять обе disks>=6GiB. Старые retained Windows contexts
 не удалять. Main33 .205 fixed slot не занят; .204 не затрагивать. Push не выполнялся.
+
+## Обновление: mapping fix native passed, follow-up запущен
+
+882def1 Windows full task03512fa6 succeeded0:71 files twice,
+report1d0f0338ab9fdc0f8a6251d1075c655a1e606de0ca4b8f5a433254ed59528ae3.
+14 runtime_files tests passed. Read-only original-case taskec78262d
+(полный ASCII IDec78262d-af70-4366-a45d-793c4e83fc34) подтвердил на том же
+SEC_IMAGE mapping legacyControlAllowed=true, corrected desktopOwnerAllowed=false/
+native32, original Unmap и retired Job. Новых тестов этот reader не запускал.
+
+Linux full882def1 не passed: первый attempt истёк на5s fixture gate staging,
+exact isolated recheck passed; serial attempt получил TimedOut/cleanup_verified
+без nested-child PID marker. Сам запуск child не подтверждён. Сохранены оба
+FAILED отчёта; не считать повторный serial gate зелёным.
+
+Текущее продолжение `/home/user1/winbridge-desktop-drain-ack-205`, branch
+`test/desktop-drain-lost-ack-205`, code8ce9dc4. Вход в fixture gate теперь15s,
+assertion mailbox responsiveness остаётся2s; tree fixture command20s, nested
+child60s, все TimedOut/exact child exit/cleanup/no-replay assertions сохранены.
+Это только test inputs, production/startup/ownership deadlines не изменены.
+Новый real GUI scenario отправляет original DrainCandidate один раз, читает
+только4-byte response header, закрывает body без чтения и наблюдает SAME root
+до Quiesced. Никаких новых public contracts или cold authority. MSVC all-target
+strict Clippy и2 data-only reader tests/38 negative cases passed; native GUI
+fault пока НЕ исполнен.
+
+Новые full gates работают, не submit заново:
+
+- local `/tmp/winbridge-desktop-drain-ack-205-local-full.log`;
+- native task04023915-d202-425c-9c03-698fe10c2359/run20261114-010548-ac18d2e2;
+- accepted metadata внутри drain-ack WT
+  `.winbridge/updater-dev/20261114-010548-ac18d2e2/accepted-run-info.json`;
+- archive `/mnt/hgfs/shared/WinBridge/sources/desktop-drain-ack-205-2026-11-13/winbridge-20261114T010441Z-8ce9dc4-35dbc3a7.zip`,
+  SHA7c03c596af4fb3b97197bf639b0c96af7e84aed7a7641de7c158cc3128a28e3b,
+  manifestd00f71a68b3ead9f77c9389a1f16a9144d36842741090a6fa77f9dd79d12396e.
+
+После actual full success выполнить fresh actual GUI через тот же frozen archive
+и accepted component metadata. Пользователю заранее сообщить тестовые окна и
+оставить обычный worker/controller; после завершения проверить все original
+Jobs и ordinary worker. Replacement/keeper всё ещё закрыты; следующий core этап
+— весь read-pin cohort и original GUI/worker exit custody через cutover, затем
+mandatory headless, keeper/launcher и genuine compatibility. Push не выполнен.

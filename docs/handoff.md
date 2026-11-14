@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,
+14 runtime_files tests); исходные mapped-view bytes подтверждают corrected
+owner error32 и original cleanup. Два Linux full reports failed на fixtures,
+не объявлены passed. Follow-up8ce9dc4 (test/desktop-drain-lost-ack-205) исправляет
+только fixture inputs и добавляет потерю ACK-body; сейчас выполняются новые
+full gates, native original task04023915. GUI fault пока не исполнен.
+[Текущие метаданные и дальнейшие шаги](plans/worker-self-update/desktop-continuation-205-2026-11-13.md).
+
 2026-11-13/.205: после main hotfix продолжается SDK27 в отдельных ветках.
 **Actual GUI Save/Exit→drain→abort→reopen прошёл** для963990d:42 files twice,
 full component71 files twice; original custody пережила Quiesced, новые GUI
