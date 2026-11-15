@@ -141,3 +141,23 @@ revalidation (GUI observation остаётся45s). Это не обновляе
 не создаёт новую permission. Actual preparationElapsedMs сохраняется в proof.
 Полный профиль также выполняет exact actor6+SQL1 selectors; public installation
 и genuine Standard positive admission остаются отдельными следующими шагами.
+
+
+## Полный native прогон принят (результат pending)
+
+Original task `8d207c36-30b5-4b17-b54c-eaa38f3365bd`, run
+`20261115-161111-557e7aee`; auxiliary controller PID76777/.204:1144.
+Run-info, исходный fenced request и наблюдения находятся в
+`.winbridge/update-preparation/main33-204-20261115-161111-557e7aee/`
+headless worktree. Наблюдать только эту попытку; observation timeout не разрешает
+повторную отправку или переиспользование слота.
+
+A: clean ba8fa53b77cdde3fbd569ffd14d7285de1916a05, ZIP
+`winbridge-20261115T160718Z-ba8fa53-46ddfd2d.zip`, SHA
+84d97841a6dfbc9f86322bb014140818666c24935e9dbff78d4420b83b7f7273,
+manifest b893027f3fc3489ec9b000640ff2a3584287daad5c31e0c3dcc89ce81de69178.
+B30f3657/C8ce9dc4 и cold worker17 reference прежние genuine archives.
+Native actor6+SQL1 прошли: первая группа139651ms, Cargo136000ms, bodies0ms;
+SQL1701ms/Cargo840ms/body630ms. Основной physical headless сценарий pending,
+успех этих7 проверок не объявляет весь Main33 passed. Public install off.
+Debian перед запуском19978784768 bytes; Windows storage сохраняется в raw report.

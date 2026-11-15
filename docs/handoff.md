@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: full headless Main33 source ba8fa53 ЗАПУЩЕН, результат pending.
+Original task8d207c36-30b5-4b17-b54c-eaa38f3365bd, run20261115-161111-557e7aee;
+не отправлять повторно. Run-info в .winbridge/update-preparation/main33-204-
+20261115-161111-557e7aee/ текущего headless worktree; aux controller76777/.204:1144.
+Первые native actor6+SQL1 прошли; original physical cutover ещё не подтверждён.
+Тот же A archive84d97841, genuine B30f3657/C8ce9dc4, fixed runtime-test-204;
+обычный controller4117/.1143 и worker48/gen3d78c949 остаются прежними.
+
 2026-11-15/.204 latest WIP: подготовлен worker19-updater27-headless Main33:
 real original-parent PrepareHeadless→blocked actual GUI launches→native replacement,
 separate headless archive/reader. MSVC/Linux Clippy,3 new reader/16 graph/3 wiring
