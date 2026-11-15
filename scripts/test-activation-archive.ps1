@@ -203,6 +203,17 @@ try{
  $guiLeaseSnapshot=Get-TestArchiveSnapshot $guiLease
  $guiEvidence=[pscustomobject]@{schemaVersion=1;kind='main33_original_desktop_exit';passed=$true;ownedGuiJobEmpty=$true;automaticReopen=$false;runtimeDirectory=$guiCase.root;
   stateFile=@{path=$guiState;fileIdentity=$guiStateSnapshot[0].identity;bytes=$guiStateSnapshot[0].bytes;sha256=$guiStateSnapshot[0].sha256};launchLeaseIdentity=$guiLeaseSnapshot[0].identity}
+ if((ConvertTo-TestArchiveEvidenceLocalPath $guiCase.root) -cne $guiCase.root -or
+  (ConvertTo-TestArchiveEvidenceLocalPath ('\\?\'+$guiCase.root)) -cne $guiCase.root){throw 'Ordinary/verbatim local evidence paths differ'}
+ foreach($badPath in @('\\?\UNC\server\share\state.json',($guiCase.root+'\..\winbridge-desktop-state.local.json'),($guiState+':alternate'),($guiState+'.'))){
+  $guiEvidence.stateFile.path=$badPath
+  Refuses {Archive-TestWorkerActivationRuntime $guiCase.reservation $guiCase.proof $guiCase.proofSha256 -DesktopEvidence $guiEvidence}
+  if($null -ne $guiCase.reservation.archive -or -not [IO.File]::Exists($guiState)){throw 'Rejected GUI path changed original files/plan'}
+ }
+ $checks.Add('ambiguous-device-traversal-stream-and-trailing-dot-gui-paths-refused')
+ $guiEvidence.runtimeDirectory='\\?\'+$guiCase.root
+ $guiEvidence.stateFile.path='\\?\'+$guiState
+ $checks.Add('ordinary-and-rust-verbatim-gui-evidence-paths-bound-to-same-local-files')
  Refuses {Run-Archive $guiCase}
  $checks.Add('undeclared-gui-data-preserved')
  $guiExpectedHash=$guiEvidence.stateFile.sha256

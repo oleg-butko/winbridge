@@ -32,6 +32,18 @@ function Assert-TestArchiveNoProcesses([string]$Root) {
  }
 }
 
+function ConvertTo-TestArchiveEvidenceLocalPath([string]$Path) {
+ # Rust canonical paths use the verbatim drive prefix. Normalize ONLY that
+ # spelling, never UNC/device paths or verbatim-only dot/stream semantics.
+ if($Path -cmatch '^\\\\\?\\[A-Za-z]:\\'){$Path=$Path.Substring(4)}
+ if($Path -notmatch '^[A-Za-z]:[\\/]' -or
+  $Path -match '(^|[\\/])\.{1,2}([\\/]|$)' -or
+  $Path.Substring(2).Contains(':') -or $Path -match '(^|[\\/])[^\\/]*[ .]([\\/]|$)'){
+  throw 'Archive evidence requires an unambiguous local drive path without traversal or streams'
+ }
+ return [IO.Path]::GetFullPath($Path).TrimEnd('\','/')
+}
+
 function Get-TestArchiveSnapshot([string]$Path,[bool]$SharedMarker=$false) {
  $entries=[Collections.Generic.List[object]]::new()
  function Visit([string]$Current,[string]$Relative){
@@ -128,8 +140,8 @@ function Archive-TestWorkerActivationRuntime {
    if($null -ne $DesktopEvidence){
     if($DesktopEvidence.schemaVersion -ne 1 -or $DesktopEvidence.kind -cne 'main33_original_desktop_exit' -or
      $DesktopEvidence.passed -ne $true -or $DesktopEvidence.ownedGuiJobEmpty -ne $true -or $DesktopEvidence.automaticReopen -ne $false -or
-     -not [IO.Path]::GetFullPath($DesktopEvidence.runtimeDirectory).Equals($root,[StringComparison]::OrdinalIgnoreCase) -or
-     -not [IO.Path]::GetFullPath($DesktopEvidence.stateFile.path).Equals((Join-Path $root 'winbridge-desktop-state.local.json'),[StringComparison]::OrdinalIgnoreCase) -or
+     -not (ConvertTo-TestArchiveEvidenceLocalPath $DesktopEvidence.runtimeDirectory).Equals($root,[StringComparison]::OrdinalIgnoreCase) -or
+     -not (ConvertTo-TestArchiveEvidenceLocalPath $DesktopEvidence.stateFile.path).Equals((Join-Path $root 'winbridge-desktop-state.local.json'),[StringComparison]::OrdinalIgnoreCase) -or
      $DesktopEvidence.stateFile.fileIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or
      $DesktopEvidence.stateFile.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $DesktopEvidence.stateFile.bytes -le 0 -or $DesktopEvidence.stateFile.bytes -gt 1MB -or
      $DesktopEvidence.launchLeaseIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$'){throw 'Original GUI state evidence differs; preserve all'}

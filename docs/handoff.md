@@ -1,26 +1,35 @@
 # WinBridge: текущая точка продолжения
 
-2026-11-15/.204: следующий headless блок WIP отдельно в
-feat/updater-headless-disposition-204: original launch/config/process/image custody
-и потребляющий replacement factory. MSVC Clippy и1 Linux SQL regression passed;
-actor/mandatory admission и настоящий Windows headless gate ещё НЕ подключены.
-GUI Main33 source969ca77 task6ae861d0/run20261115-104327-eb51a503 продолжает
-второй цикл; исходный первый GUI cycle/finalization/keeper прошёл, полный gate
-пока не объявлять passed. [Headless scope и следующий шаг](analysis/updater-headless-disposition-204-2026-11-15.md).
+2026-11-15/.204: original Desktop read cohort→replacement→activation→keeper
+проверен реальным Windows-сценарием source969ca77. Оба последовательных workflow,
+Save/Exit скрытого GUI в первом цикле,5/5 native moves в каждом, новые реальные
+controller sessions, finalization, keeper/bootstrap и сохранность очереди прошли.
+377 native tests/69 commands дали exit0. Независимый execution reader подтвердил
+102 corruption refusals,15 original-session и10 marker audits; worker17→19
+проверен отдельно как cold migration. Linux updater-dev671 tests/8ignored passed.
 
-2026-11-15/.204 latest: third full GUI Main33 source969ca77 RUNNING,
-original task6ae861d0-dff2-4d00-82b9-984b799e7a87,
-run20261115-104327-eb51a503, feature worktree run-info under
-.winbridge/update-preparation/main33-204-20261115-104327-eb51a503/.
-Observe this SAME task; no replay or slot cleanup while it owns the attempt.
-Native observer969ca77 passed2 tests,3 verified files, reportSHAb55e1136.
-MSVC Clippy and16 independent-reader tests passed. Actual hashes deferred until
-original finalization verification retirement; owner sharing unchanged.
-Previous failed runtime archived by taskdf117034,13 entries/362579040 total bytes,
-FileIDs/hashes preserved; archiveSHAca2a5585. Slot reused through ordinary fresh
-reservation, not cold adoption. User permission for all3 test slots persists in
-main AGENTS.md dfde372. Public install still off; latest native full not passed.
+ВАЖНО: внешний full Main33 report НЕ passed: после исполнения архиватор ошибочно
+сравнил K:\... и Rust \\?\K:\... как разные пути. Raw report881e7a47 сохранён
+неизменным,141 файлов проверены дважды; original task6ae861d0/run20261115-104327-eb51a503
+завершён failed/1. Отдельно исправлены нормализация/20 Windows archive checks и
+явный schema27 support reader. Original execution proof восстановлен readonly,
+не запуском workflow. Execution audit прошёл; он не меняет failed full report.
+Разрешённый архив task8f13cd8f сохранил13 записей/643890222 bytes, все FileID/hash;
+исходные4 Jobs и GUI Job пусты, fixed runtime-test-204 содержит только два ownership
+файла и свободен для НОВОЙ reservation. Журналы/пути внутри архива не переписаны.
 
+Обычный worker48/gen3d78c949 здоров, idle0, controller4117/.204:1143 работает.
+Aux controller60387 завершён, тестовых окон/процессов не осталось. Рабочий worker
+оставить запущенным. User permission на все3 test runtime folders сохраняется.
+
+Следующий обязательный шаг — production compatible-drain и явный headless
+admission. WIP отдельно в feat/updater-headless-disposition-204 (feecfae/bd7ed68):
+original headless gate/config/process/image custody и replacement factory есть,
+MSVC Clippy/SQL regression passed; headless actor routing/native proof ещё pending.
+GUI automatic reopen отложен: после успешного commit Desktop пока открывают вручную.
+Public install остаётся off; isolated v13 proof не означает production v19 readiness.
+[Точные evidence, ошибки и время](analysis/updater-desktop-cohort-204-2026-11-14.md).
+Следующие датированные записи исторические; не повторять их завершённые tasks.
 
 2026-11-15/.204: GUI Main33 source3b3625e FAILED в test observer после
 реальной замены5/5 файлов, до activation. Taska54386d1-d4e3-4bf0-a747-a82d73270361,

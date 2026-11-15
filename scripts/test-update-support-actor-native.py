@@ -15,9 +15,9 @@ class CounterChecks(unittest.TestCase):
         self.assertEqual(inspect.signature(actor.verify).parameters['worker_schema'].default, 16)
         self.assertEqual(inspect.signature(actor.verify).parameters['expected_schema'].default, 16)
         self.assertEqual(inspect.signature(actor.audit).parameters['worker_schema'].default, 16)
-        for worker, updater in ((16,16),(16,17),(19,25)):
+        for worker, updater in ((16,16),(16,17),(19,25),(19,26),(19,27)):
             actor.require_profile(updater, worker)
-        for worker, updater in ((16,25),(19,17),(True,25),(19,'25'),(19,True),(20,25)):
+        for worker, updater in ((16,25),(19,17),(True,25),(19,'25'),(19,True),(20,25),(19,28),(20,27)):
             with self.assertRaises(ValueError):
                 actor.require_profile(updater, worker)
     def test_nested_optional_counters_preserve_real_boolean_status(self):
