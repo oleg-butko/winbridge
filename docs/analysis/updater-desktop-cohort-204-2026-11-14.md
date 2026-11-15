@@ -41,3 +41,23 @@ Native тесты этого нового пути и сквозной GUI→wor
 scripts/test-desktop-read-handoff-native.ps1,6 tests, no GUI/network/install.
 Затем нужны actual GUI Main33 и явное безопасное headless disposition; отсутствие
 GUI endpoint/PID само по себе не должно становиться разрешением на замену.
+
+Native primitive gate fcc9a43 прошёл: taskb8a6a29a-f7d4-4f88-9bd8-9e1b9459264b,
+run20261115-001458-830a5c53,6 tests,7 verified files. ReportSHA
+69fb92ef3ea046b64e16a958393e9be4dc53f9407d289caea712588964511d00.
+Source archive WinBridge/sources/desktop-cohort-204-2026-11-14/
+winbridge-20261115T001243Z-fcc9a43-b53175fc.zip, SHA
+cb009889c235f8b6d97c7165f244a923982a1747d65fc5e2c784f40ebe614289,
+manifestf004a250f6fef472f4f961b2c2b86e447fc879839228d2043e40f34e28ffa873.
+Все три группы дали exact positive counts3+2+1. Native sharing/gap/writer/identity
+cases подтвердились. Windows27,443,548,160→27,143,131,136 bytes; GUI/network/
+installation не запускались, test slot204 не использовался. Обычный worker оставить.
+Linux updater-dev также passed; updater599/5ignored, остальные выбранные группы
+положительные. Отчёт .winbridge/review-204-2026-11-14/cohort-updater-dev/report.json.
+Это подтверждает primitives, не GUI→cutover/activation или public readiness.
+
+Следующий обнаруженный функциональный разрыв: production compatible drain пока
+отвергает Desktop custody. Нужно передать её через его fresh admission и тот же
+обычный drain driver, сохранив candidate-support eligibility и existing guards.
+Только после этого делать один полный SDK27 GUI Main33 вместо отдельных повторов
+старого abort/reopen сценария. Автоматический GUI reopen остаётся отложенным.
