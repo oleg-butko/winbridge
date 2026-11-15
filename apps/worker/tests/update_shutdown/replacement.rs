@@ -61,6 +61,70 @@ pub(super) fn observe_owned_file(path: &Path) -> ImageEvidence {
     }
 }
 
+/// Metadata access participates in no DATA read. The original Desktop owner
+/// keeps its write/image exclusion; actual hashes are read only after the
+/// original finalization reports verification pins retired.
+pub(super) fn observe_desktop_metadata(image: &ImageEvidence) -> serde_json::Value {
+    use std::os::windows::fs::OpenOptionsExt;
+    // FILE_READ_ATTRIBUTES; share READ|WRITE|DELETE. No DATA access requested.
+    const FILE_READ_ATTRIBUTES: u32 = 0x80;
+    const FILE_SHARE_READ: u32 = 1;
+    const FILE_SHARE_WRITE: u32 = 2;
+    const FILE_SHARE_DELETE: u32 = 4;
+    const FILE_FLAG_OPEN_REPARSE_POINT: u32 = 0x0020_0000;
+    let path = Path::new(&image.path);
+    winbridge_platform::require_safe_path(path).unwrap();
+    let file = fs::OpenOptions::new()
+        .access_mode(FILE_READ_ATTRIBUTES)
+        .share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE | FILE_SHARE_DELETE)
+        .custom_flags(FILE_FLAG_OPEN_REPARSE_POINT)
+        .open(path)
+        .unwrap();
+    winbridge_platform::require_single_link_handle(&file).unwrap();
+    let metadata = file.metadata().unwrap();
+    let identity = winbridge_platform::file_identity(&file).unwrap();
+    assert!(metadata.is_file());
+    assert_eq!(identity, image.file_identity);
+    assert_eq!(metadata.len(), image.bytes);
+    json!({"path":path.canonicalize().unwrap(),"fileIdentity":identity,
+        "bytes":metadata.len(),"metadataOnly":true})
+}
+
+#[test]
+fn observer_reads_only_metadata_until_the_original_desktop_exclusion_is_retired() {
+    use winbridge_platform::runtime_files::OwnedDesktopImage;
+    let temp = tempfile::tempdir().unwrap();
+    let path = temp.path().join("winbridge-desktop.exe");
+    fs::write(
+        &path,
+        [
+            winbridge_protocol::ARTIFACT_QUERY_MARKER,
+            b"exact Desktop bytes",
+        ]
+        .concat(),
+    )
+    .unwrap();
+    let expected = inspect_image(&path).unwrap();
+    let owner = OwnedDesktopImage::acquire(
+        &path,
+        &expected.file_identity,
+        expected.bytes,
+        &expected.sha256,
+    )
+    .unwrap();
+    let observed = observe_desktop_metadata(&expected);
+    assert_eq!(observed["fileIdentity"], expected.file_identity);
+    assert!(observed.get("sha256").is_none());
+    assert_eq!(
+        fs::File::open(&path).err().unwrap().raw_os_error(),
+        Some(32)
+    );
+    assert!(fs::OpenOptions::new().write(true).open(&path).is_err());
+    assert!(fs::remove_file(&path).is_err());
+    drop(owner);
+    assert_eq!(observe_owned_file(&path), expected);
+}
+
 #[test]
 fn observer_reads_owned_file_without_weakening_owner() {
     use winbridge_platform::runtime_files::OwnedRuntimeFile;
@@ -119,9 +183,17 @@ fn history(directory: &Path, id: &str) -> Vec<RuntimeReplacementRecord> {
         .map(|r| serde_json::from_str(&r.unwrap()).unwrap())
         .collect()
 }
-fn retained_files(r: &RuntimeReplacementRecord) -> (Vec<ImageEvidence>, Vec<ImageEvidence>) {
+fn retained_files(
+    r: &RuntimeReplacementRecord,
+    desktop_excluded: bool,
+) -> (
+    Vec<Option<ImageEvidence>>,
+    Vec<Option<ImageEvidence>>,
+    Vec<serde_json::Value>,
+) {
     let mut old = Vec::new();
     let mut new = Vec::new();
+    let mut metadata = Vec::new();
     for file in &r.batch.files {
         let FileExchangeState::Installed {
             retained,
@@ -130,12 +202,30 @@ fn retained_files(r: &RuntimeReplacementRecord) -> (Vec<ImageEvidence>, Vec<Imag
         else {
             panic!("Missing native move receipt");
         };
-        assert_eq!(observe_owned_file(Path::new(&retained.path)), *retained);
-        assert_eq!(observe_owned_file(Path::new(&installed.path)), *installed);
+        if desktop_excluded
+            && file.spec.file == winbridge_update::runtime_exchange::RuntimeFile::Desktop
+        {
+            for image in [retained, installed] {
+                let mut observed = observe_desktop_metadata(image);
+                let error = fs::File::open(&image.path)
+                    .expect_err("Desktop DATA read must remain excluded");
+                assert_eq!(error.raw_os_error(), Some(32));
+                observed["dataReadDenied"] = json!(true);
+                observed["nativeReadError"] = json!(32);
+                metadata.push(observed);
+            }
+            old.push(None);
+            new.push(None);
+        } else {
+            let actual_old = observe_owned_file(Path::new(&retained.path));
+            let actual_new = observe_owned_file(Path::new(&installed.path));
+            assert_eq!(actual_old, *retained);
+            assert_eq!(actual_new, *installed);
+            old.push(Some(actual_old));
+            new.push(Some(actual_new));
+        }
         assert_eq!(retained.file_identity, file.spec.old.file_identity);
         assert_eq!(installed.file_identity, file.spec.prepared.file_identity);
-        old.push(retained.clone());
-        new.push(installed.clone());
     }
     assert_eq!(
         fs::read_dir(r.intent.preparation.plan.directory())
@@ -155,7 +245,7 @@ fn retained_files(r: &RuntimeReplacementRecord) -> (Vec<ImageEvidence>, Vec<Imag
             .unwrap(),
         *directory_identity
     );
-    (old, new)
+    (old, new, metadata)
 }
 fn preserved(root: &FixtureLayout, before: &serde_json::Value) -> serde_json::Value {
     let images: Vec<ImageEvidence> =
@@ -188,6 +278,7 @@ pub(super) fn execute(
     root: &FixtureLayout,
     sup: &Generation,
     before: &serde_json::Value,
+    desktop_excluded: bool,
 ) -> serde_json::Value {
     let directory = root.runtime().join("update-state");
     let id = &sup.spec.update_id;
@@ -331,7 +422,7 @@ pub(super) fn execute(
         }
     }
     assert_eq!(records.last(), Some(&r));
-    let (old, new) = retained_files(&r);
+    let (old, new, desktop_metadata) = retained_files(&r, desktop_excluded);
     let actual_manifest: InstalledSetManifest =
         serde_json::from_slice(&fs::read(root.runtime().join(MANIFEST_NAME)).unwrap()).unwrap();
     assert_eq!(actual_manifest, r.intent.preparation.plan.manifest);
@@ -360,12 +451,51 @@ pub(super) fn execute(
         .unwrap();
     assert!(legacy["error"].is_null());
     assert!(legacy["preparation"].get("runtimeReplacement").is_none());
-    json!({"beforeAdmission":initial,"admitted":admitted,"duplicateActive":duplicate_active,"view":done,"duplicate":duplicate,
+    let mut result = json!({"beforeAdmission":initial,"admitted":admitted,"duplicateActive":duplicate_active,"view":done,"duplicate":duplicate,
         "record":r,"history":records,"observedRevisions":revisions,"actualRetainedFiles":old,"actualInstalledFiles":new,"preservation":preservation,
         "actualManifest":actual_manifest,"workerBytesBefore":bytes,"workerBytesAfter":journal_bytes(root),
         "wrongVersionRefused":true,"intentBeforeAck":true,"originalInstanceLockHeld":true,"oldViewsOmitReplacement":true,
         "preparedDirectoryEmpty":true,"sourcePayloadUnchanged":true,"preimagesUnchanged":true,"finalBackupUnchanged":true,
-        "activationStarted":false,"installedRuntimeApplied":false})
+        "activationStarted":false,"installedRuntimeApplied":false});
+    if desktop_excluded {
+        assert_eq!(desktop_metadata.len(), 2);
+        result["desktopObservation"] = json!({"schemaVersion":1,"beforeRetirement":desktop_metadata,
+            "completedAfterFinalization":false});
+    }
+    result
+}
+
+pub(super) fn complete_desktop_observation(
+    replacement: &mut serde_json::Value,
+    finalization: &serde_json::Value,
+) {
+    assert_eq!(
+        finalization["first"]["activationFinalization"]["verificationPinsRetired"],
+        true
+    );
+    assert_eq!(
+        replacement["desktopObservation"]["completedAfterFinalization"],
+        false
+    );
+    let record: RuntimeReplacementRecord =
+        serde_json::from_value(replacement["record"].clone()).unwrap();
+    let (old, new, metadata) = retained_files(&record, false);
+    assert!(metadata.is_empty());
+    for (name, actual) in [("actualRetainedFiles", old), ("actualInstalledFiles", new)] {
+        let values = serde_json::to_value(actual).unwrap();
+        for index in [0, 1, 3, 4] {
+            assert_eq!(replacement[name][index], values[index]);
+        }
+        assert!(replacement[name][2].is_null());
+        replacement[name] = values;
+    }
+    replacement["desktopObservation"]["completedAfterFinalization"] = json!(true);
+    replacement["desktopObservation"]["finalizationCommandId"] =
+        finalization["record"]["command"]["commandId"].clone();
+    replacement["desktopObservation"]["observedAtMs"] = json!(std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis() as u64);
 }
 pub(super) fn after_owned_exit(
     root: &FixtureLayout,
@@ -451,7 +581,7 @@ fn after_exit(
             .unwrap()
             .physical_custody_held
     );
-    let actual = retained_files(&r);
+    let actual = retained_files(&r, false);
     assert_eq!(
         serde_json::to_value(actual.0).unwrap(),
         proof["actualRetainedFiles"]

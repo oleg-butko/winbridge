@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$SourceDirectory,
     [Parameter(Mandatory)][string]$ReportDirectory,
-    [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1'
+    [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
+    [switch]$ObserverOnly
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -28,11 +29,14 @@ try {
         @{name='read-cohort';package='winbridge-update';filter='runtime_replacement::physical::file_custody::tests::';expected=2},
         @{name='shutdown-scope';package='winbridge-update';filter='journal::desktop_exit::tests::desktop_shutdown_scope_rejects_different_worker_owner_runtime_or_earlier_edge';expected=1}
     )
+    if($ObserverOnly){$groups=@(@{name='desktop-observer';package='winbridge-worker';target='update_shutdown';filter='replacement::observer_';expected=2})}
     foreach($group in $groups){
         $available=[IO.DriveInfo]::new('K:\').AvailableFreeSpace
         if($available -lt 6GB){$report.blockedBefore=$group.name;throw 'Less than 6 GiB before next handoff group'}
-        $arguments=@('test','-p',$group.package,'--lib',$group.filter)
-        if($group.package -ceq 'winbridge-update'){$arguments+=@('--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation')}
+        $arguments=@('test','-p',$group.package)
+        if($group.ContainsKey('target')){$arguments+=@('--test',$group.target)}else{$arguments+='--lib'}
+        $arguments+=$group.filter
+        if($group.package -cin @('winbridge-update','winbridge-worker')){$arguments+=@('--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation')}
         $arguments+=@('--locked','--offline','--','--test-threads=1','--nocapture')
         Write-Output ('Native handoff group: '+$group.name)
         $timer=[Diagnostics.Stopwatch]::StartNew()

@@ -489,7 +489,7 @@ pub(super) fn execute(
     let files = prepare_runtime(root, sup, PreparationFault::None);
     let mut proof = json!({"shutdown":shutdown,"root":root_state,"finalStateBackup":backup,"runtimePreparation":files});
     let before_replacement = proof.clone();
-    let replacement = replacement::execute(root, sup, &proof);
+    let replacement = replacement::execute(root, sup, &proof, false);
     let writer = observed_stage("activation-state", sup, || {
         activation_state::execute_service(root, sup, &replacement)
     });

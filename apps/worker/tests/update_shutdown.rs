@@ -1666,6 +1666,7 @@ fn case(
     let mut activation_child = None;
     let mut second_worker = None;
     let next_bootstrap_input = input.next_bootstrap.then_some(input);
+    let desktop_preparation = input.desktop_preparation;
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
             assert!(status.is_none());
@@ -1838,7 +1839,7 @@ fn case(
         if replacement_requested {
             proof["runtimeReplacement"] =
                 if replacement_fault == replacement::ReplacementFault::None {
-                    replacement::execute(&root, &sup, &proof)
+                    replacement::execute(&root, &sup, &proof, desktop_preparation)
                 } else {
                     replacement::execute_fault(&root, &sup, &proof, replacement_fault)
                 };
@@ -1892,6 +1893,13 @@ fn case(
                                     &config,
                                     next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
+                            if desktop_preparation {
+                                let finalized = proof["activationFinalization"].clone();
+                                replacement::complete_desktop_observation(
+                                    &mut proof["runtimeReplacement"],
+                                    &finalized,
+                                );
+                            }
                             timing.mark("finalization_complete", None, None);
                             if retire_keeper {
                                 timing.mark("keeper_begin", None, None);

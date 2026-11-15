@@ -269,5 +269,30 @@ class Admission(unittest.TestCase):
                 p.profile_schemas(profile)
 
 
+
+class DesktopFileObservation(unittest.TestCase):
+    def fixture(self):
+        old = dict(path=r'K:/runtime/update/displaced/winbridge-desktop.exe',fileIdentity='1:2:3',bytes=123,sha256='a'*64)
+        new = dict(path=r'K:/runtime/winbridge-desktop.exe',fileIdentity='1:2:4',bytes=456,sha256='b'*64)
+        metadata = [dict(path=x['path'],fileIdentity=x['fileIdentity'],bytes=x['bytes'],metadataOnly=True,dataReadDenied=True,nativeReadError=32) for x in (old,new)]
+        command='12345678-1234-4234-9234-123456789abc'
+        return dict(replacement=dict(actualRetainedFiles=[None,None,old,None,None],actualInstalledFiles=[None,None,new,None,None],desktopObservation=dict(schemaVersion=1,beforeRetirement=metadata,completedAfterFinalization=True,finalizationCommandId=command,observedAtMs=101)),activationFinalization=dict(first=dict(activationFinalization=dict(verificationPinsRetired=True)),record=dict(command=dict(commandId=command),state=dict(receipt=dict(compatibility=dict(observedAtMs=100))))))
+
+    def test_metadata_is_distinct_from_actual_hashes_after_original_retirement(self):
+        p.verify_desktop_file_observation(self.fixture())
+
+    def test_foreign_metadata_early_reads_and_forged_completion_are_rejected(self):
+        for kind in ('early','different-command','not-retired','incomplete','data-hash-claim','wrong-id','wrong-size','not-sharing-error'):
+            case=self.fixture();ob=case['replacement']['desktopObservation'];meta=ob['beforeRetirement'][0]
+            if kind=='early': ob['observedAtMs']=99
+            elif kind=='different-command': ob['finalizationCommandId']='22345678-1234-4234-9234-123456789abc'
+            elif kind=='not-retired': case['activationFinalization']['first']['activationFinalization']['verificationPinsRetired']=False
+            elif kind=='incomplete': ob['completedAfterFinalization']=False
+            elif kind=='data-hash-claim': meta['sha256']='a'*64
+            elif kind=='wrong-id': meta['fileIdentity']='1:2:9'
+            elif kind=='wrong-size': meta['bytes']=12
+            elif kind=='not-sharing-error': meta['nativeReadError']=5
+            with self.subTest(kind=kind),self.assertRaises(ValueError): p.verify_desktop_file_observation(case)
+
 if __name__ == '__main__':
     unittest.main()

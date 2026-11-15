@@ -216,10 +216,16 @@ pub(super) fn execute(
         } => [retained, installed],
         _ => panic!("Incomplete replacement"),
     }) {
-        assert_eq!(
-            replacement::observe_owned_file(Path::new(&image.path)),
-            *image
-        );
+        if replacement.get("desktopObservation").is_some()
+            && Path::new(&image.path).file_name().unwrap() == "winbridge-desktop.exe"
+        {
+            replacement::observe_desktop_metadata(image);
+        } else {
+            assert_eq!(
+                replacement::observe_owned_file(Path::new(&image.path)),
+                *image
+            );
+        }
     }
     let mut old = request;
     old.contract_version = 19;

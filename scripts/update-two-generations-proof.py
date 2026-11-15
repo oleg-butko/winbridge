@@ -176,6 +176,27 @@ def verify_desktop(proof, source, reservation, files):
     return gui
 
 
+def verify_desktop_file_observation(case):
+    replacement, finalization = case['replacement'], case['activationFinalization']
+    observed = replacement['desktopObservation']
+    need(f.integer(observed['schemaVersion'], 1) and observed['completedAfterFinalization'] is True
+         and finalization['first']['activationFinalization']['verificationPinsRetired'] is True
+         and f.uuid_string(observed['finalizationCommandId'])
+         and observed['finalizationCommandId'] == finalization['record']['command']['commandId']
+         and f.integer(observed['observedAtMs'])
+         and observed['observedAtMs'] >= finalization['record']['state']['receipt']['compatibility']['observedAtMs'],
+         'Desktop DATA hashes must follow original verification retirement')
+    metadata = observed['beforeRetirement']
+    need(len(metadata) == 2, 'Original old/new Desktop metadata missing')
+    for meta, image in zip(metadata, (replacement['actualRetainedFiles'][2], replacement['actualInstalledFiles'][2])):
+        need(meta['metadataOnly'] is True and meta['dataReadDenied'] is True
+             and f.integer(meta['nativeReadError'], 32) and 'sha256' not in meta
+             and f.windows_path(meta['path']) == f.windows_path(image['path'])
+             and meta['fileIdentity'] == image['fileIdentity']
+             and f.integer(meta['bytes']) and meta['bytes'] > 0 and meta['bytes'] == image['bytes'],
+             'Original Desktop metadata/actual late DATA read binding differs')
+
+
 def verify_archive(report, files, *, profile=PROFILE):
     retirement = pipeline.read_json(files,'main33-runtime-retirement.json')
     plan = pipeline.read_json(files,'main33-runtime-archive-plan.json')
@@ -253,6 +274,7 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     _, updater_schema = profile_schemas(profile)
     if profile == 'worker19-updater27-desktop':
         verify_desktop(proof, source, reservation, files)
+        verify_desktop_file_observation(proof['cases'][0])
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
          and len({pin['manifestSha256'] for pin in (source, target, second_target)}) == 3, 'Require three distinct immutable source pins')

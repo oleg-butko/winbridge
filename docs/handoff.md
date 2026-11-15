@@ -1,12 +1,17 @@
 # WinBridge: текущая точка продолжения
 
-2026-11-15/.204: полный GUI Main33 source3b3625e RUNNING, не passed.
-Original taska54386d1-d4e3-4bf0-a747-a82d73270361,
-run20261115-094035-ef4235d4; metadata в feature worktree
-.winbridge/update-preparation/main33-204-20261115-094035-ef4235d4/run-info.json.
-Наблюдать эту попытку; не повторять submission и не очищать занятый слот.
-A3b3625e/B30f3657/C8ce9dc4, worker19/updater27, profile
-worker19-updater27-desktop, fixed runtime-test-204, full mode.
+2026-11-15/.204: GUI Main33 source3b3625e FAILED в test observer после
+реальной замены5/5 файлов, до activation. Taska54386d1-d4e3-4bf0-a747-a82d73270361,
+run20261115-094035-ef4235d4 terminal;86 verified files, reportSHAab6aef1bd3e11896d37d3b08ef559772e140ebc86cd58aa167655f555373cfab.
+GUI Save/Exit, drain, old-worker exit, backup и FilesMoved22 прошли. Observer
+ошибочно открывал Desktop DATA под намеренным write/image exclusion и получил32.
+Исправление WIP: metadata-only до retirement, actual hashes только после original
+finalization verificationPinsRetired; проверены scope/time/command correlation.
+Production owner sharing не менять. MSVC Clippy и16 reader tests passed;
+следующий короткий native gate --ObserverOnly (2 tests, no GUI/network), затем
+полный GUI Main33 заново. Не считать runtime-test-204 свободным: сначала original
+Jobs/processes и разрешённый поэлементный архив текущей неудачной попытки.
+[Подробности](analysis/updater-desktop-cohort-204-2026-11-14.md).
 
 Исправлен неправильный уровень Desktop gate: реальный lease лежит в update-state,
 а EXE и saved state — в runtime. Native6 primitive tests +18 archive checks passed,

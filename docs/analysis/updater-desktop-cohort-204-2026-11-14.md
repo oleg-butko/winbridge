@@ -167,3 +167,25 @@ taska54386d1-d4e3-4bf0-a747-a82d73270361, run20261115-094035-ef4235d4.
 Original run-info/request/context saved in this worktree
 .winbridge/update-preparation/main33-204-20261115-094035-ef4235d4/.
 Observe same task, no slot reuse until original cleanup confirmed.
+
+Second full GUI Main33 source3b3625e FAILED after REAL5/5 replacement, revision22,
+before activation. Taska54386d1/run20261115-094035-ef4235d4 terminal1,86 verified
+files; reportSHAab6aef1bd3e11896d37d3b08ef559772e140ebc86cd58aa167655f555373cfab.
+GUI Save/Exit, exclusive launch gate, drain, original worker exit and final backup
+passed. RuntimePreparation5/5 and replacement10 original/prepared owners plus
+all native moves succeeded. The historical test observer assumed READ+DELETE
+sharing for Desktop and attempted a new DATA read; actual exclusive Desktop
+owner correctly refused native32. This is a fixture read issue, not authority
+to weaken the original owner, and not a completed activation/install proof.
+
+Fix keeps early Desktop observations to real metadata FileID/size (and proves
+DATA open refused32), with no claimed early hash. Ordinary four files still hash
+normally. Actual Desktop hashes are read after original finalization confirms
+verification pins retired, before second workflow changes installed paths.
+Independent reader binds both metadata observations to those actual files and
+same finalization command/time. Added a native fake-image observer regression
+and --ObserverOnly file-only selection (2 tests). Strict MSVC Clippy passed;
+16 Python tests passed including8 corrupted late-read correlations. No production
+custody/SQL/API or startup deadlines changed. Native observer and repeated full
+GUI gate still pending. Failed runtime remains retained until actual exit audit
+and user-authorized per-entry archival; no further permission needed for slots.
