@@ -163,6 +163,8 @@ fn activation_view(
 }
 
 mod activation_files;
+#[cfg(any(windows, test))]
+mod coordinator;
 #[cfg(windows)]
 mod desktop;
 mod finalization_control;
@@ -1392,6 +1394,74 @@ impl SupervisorHandle {
             Ok(None)
         }
     }
+    /// Continue a verified compatible candidate using the SAME original
+    /// supervisor after this worker exits. A lost reply is observation-only.
+    #[cfg(windows)]
+    pub async fn continue_verified_update(
+        &self,
+        request_id: &str,
+        reason: &str,
+    ) -> Result<CoordinatorStatus> {
+        self.coordinator_request(
+            request_id,
+            CoordinatorCommand::Continue {
+                reason: reason.into(),
+            },
+        )
+        .await
+    }
+    #[cfg(windows)]
+    pub async fn observe_continuation(&self, request_id: &str) -> Result<CoordinatorStatus> {
+        self.coordinator_request(request_id, CoordinatorCommand::Observe)
+            .await
+    }
+    #[cfg(windows)]
+    async fn coordinator_request(
+        &self,
+        request_id: &str,
+        command: CoordinatorCommand,
+    ) -> Result<CoordinatorStatus> {
+        if self.record.phase != SupervisorPhase::Active
+            || infrastructure::stamp(std::process::id()).map_err(error)? != self.record.spec.parent
+            || !infrastructure::matches(&self.child.identity).map_err(error)?
+        {
+            return Err("Continuation requires the original live parent and supervisor".into());
+        }
+        let q = CoordinatorRequest {
+            coordinator_control_version: 1,
+            update_id: self.record.spec.update_id.clone(),
+            launch_id: self.record.spec.launch_id.clone(),
+            request_id: request_id.into(),
+            expected_revision: self.record.revision,
+            token: self.token.clone(),
+            command,
+        };
+        if !q.valid() {
+            return Err("Invalid continuation request; no command sent".into());
+        }
+        let reply: CoordinatorResponse = ipc::call_with_timeout(
+            &self.record.spec.endpoint,
+            self.child.identity.process_id,
+            &q,
+            ipc::CONTROL_TIMEOUT,
+        )
+        .await
+        .map_err(|_| {
+            "Continuation outcome unconfirmed; observe the SAME request, never repeat Start"
+                .to_string()
+        })?;
+        if reply.coordinator_control_version != 1
+            || reply.update_id != q.update_id
+            || reply.launch_id != q.launch_id
+            || reply.request_id != q.request_id
+        {
+            return Err("Continuation reply changed scope; preserve original attempt".into());
+        }
+        if let Some(message) = reply.error {
+            return Err(message);
+        }
+        Ok(reply.status)
+    }
     /// V19 is the production prerequisite route; there is no fallback to v13.
     pub async fn compatible_drain(&self, start: bool) -> Result<UpdatePreparationView> {
         if !infrastructure::matches(&self.child.identity).map_err(error)? {
@@ -2356,6 +2426,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     let mut work: Option<Work> = None;
     #[cfg(windows)]
     let mut desktop_actor = desktop::Actor::default();
+    #[cfg(windows)]
+    let mut coordinator = coordinator::Actor::default();
     let mut artifacts_active = false;
     let mut preimages_active = false;
     let mut health_active = false;
@@ -2437,7 +2509,14 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 drop(desktop_listener);
                 let resources =
                     attempt.bind_coordinator(journal, owner, control_authority, predecessor);
-                return keeper_control::run(listener, r, resources, keeper_reply.take()).await;
+                return keeper_control::run(
+                    listener,
+                    r,
+                    resources,
+                    keeper_reply.take(),
+                    coordinator,
+                )
+                .await;
             }
             let mut prepared = None;
             let mut backup_permit = None;
@@ -3182,6 +3261,13 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 continue;
             }
             let mut outcome = Ok(());
+            if coordinator.selected()
+                && !matches!(q.command, DesktopSupervisorCommand::Observe { .. })
+            {
+                outcome = Err(
+                    "Original automatic continuation owns Desktop custody; observe only".into(),
+                );
+            }
             if outcome.is_ok() {
                 match &q.command {
                     DesktopSupervisorCommand::StartSave { request_id, reason } => {
@@ -3326,6 +3412,58 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             Ok(v) => v,
             Err(_) => continue,
         };
+        #[cfg(windows)]
+        if value.get("coordinatorControlVersion").is_some() {
+            let q: CoordinatorRequest = match serde_json::from_slice(&bytes) {
+                Ok(q) => q,
+                Err(_) => continue,
+            };
+            let outcome = (|| -> Result<()> {
+                let peer = infrastructure::stamp(pid)
+                    .and_then(|stamp| infrastructure::PinnedProcess::live(&stamp))
+                    .map_err(error)?;
+                coordinator::authorize_parent(&r, &q, &peer)?;
+                if coordinator.existing(&q)? || q.command == CoordinatorCommand::Observe {
+                    return Ok(());
+                }
+                if work.is_some()
+                    || !runtime_reads.is_empty()
+                    || pending_abort.is_some()
+                    || driver_error.is_some()
+                {
+                    return Err("Original coordinator busy; continuation was not accepted".into());
+                }
+                let (journal, owner) = idle.as_ref().ok_or("Original coordinator owner missing")?;
+                journal.check_source_authority(owner).map_err(error)?;
+                let view = UpdateJournal::candidate_support_snapshot(
+                    &directory,
+                    &r.spec.update_id,
+                    false,
+                    None,
+                )
+                .map_err(error)?;
+                if view.update.phase != UpdatePhase::CandidateVerified {
+                    return Err(
+                        "Continuation requires the original verified candidate before drain".into(),
+                    );
+                }
+                let support = journal
+                    .candidate_support(&r.spec.update_id)
+                    .map_err(error)?
+                    .ok_or("Production support must complete before continuation")?;
+                if crate::compatible_drain::blocked(&support)?.is_some() {
+                    return Err(
+                        "Production compatibility is blocked; no continuation or worker stop"
+                            .into(),
+                    );
+                }
+                crate::compatible_drain::revalidate_executor(&r, &support)?;
+                desktop_actor.require_coordinator_ready()?;
+                coordinator.start(&r, &q)
+            })();
+            let _ = ipc::write(&mut stream, &coordinator.response(&q, outcome.err())).await;
+            continue;
+        }
         if value.get("keeperDiscoveryVersion").is_some() {
             let q = serde_json::from_slice::<KeeperDiscoveryRequest>(&bytes).ok();
             let reply = keeper_probe::discovery::respond(None, q.as_ref(), pid, |_, _| {
@@ -3392,6 +3530,15 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             let mut dispatch = false;
             let result = (|| -> Result<KeeperControlResult> {
                 keeper_control::validate(&r, &q, pid, false)?;
+                #[cfg(windows)]
+                if coordinator.selected()
+                    && pid != std::process::id()
+                    && q.command != KeeperControlCommand::Observe
+                {
+                    return Err(
+                        "Original automatic continuation owns retirement; observe only".into(),
+                    );
+                }
                 if r.phase != SupervisorPhase::Active || r.spec.worker.is_none() {
                     return Err(
                         "Keeper retirement requires the original Active worker-bound coordinator"
@@ -3458,6 +3605,19 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             Ok(q) => q,
             Err(_) => continue,
         };
+        #[cfg(windows)]
+        if coordinator.selected()
+            && pid != std::process::id()
+            && !coordinator::readonly(request.action)
+            && !(request.action == SupervisorAction::AbortBeforeCutover
+                && coordinator.explicit_abort_available())
+        {
+            let response = SupervisorResponse { contract_version: request.contract_version,
+                launch_id: r.spec.launch_id.clone(), record: None, worker_control: None,
+                preparation: None, error: Some("Original automatic continuation owns this attempt; effects cannot be interleaved".into()) };
+            let _ = ipc::write(&mut stream, &response).await;
+            continue;
+        }
         if matches!(
             request.action,
             SupervisorAction::ShutdownCandidate

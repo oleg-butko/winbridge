@@ -285,6 +285,7 @@ async fn keeper_helper() {
         State::Keeper(Box::new(custody)),
         actor,
         None,
+        coordinator::Actor::default(),
     )
     .await
     .unwrap();

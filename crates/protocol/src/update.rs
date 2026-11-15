@@ -1137,6 +1137,8 @@ mod desktop_control;
 pub use desktop_control::*;
 mod desktop_supervisor;
 pub use desktop_supervisor::*;
+mod coordinator_control;
+pub use coordinator_control::*;
 
 mod state_backup;
 pub use state_backup::*;

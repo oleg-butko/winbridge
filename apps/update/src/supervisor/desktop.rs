@@ -132,6 +132,25 @@ impl Actor {
     pub(super) fn has_original_custody(&self) -> bool {
         self.driver.is_some() || self.quiescence.is_some() || self.active
     }
+    pub(super) fn require_coordinator_ready(&self) -> Result<()> {
+        if self.active {
+            return Err("Original Desktop preparation is still active".into());
+        }
+        if self.spec.is_some()
+            && self.phase == Some(DesktopSupervisorPhase::Exited)
+            && self.driver.is_some()
+            && self.quiescence.is_none()
+        {
+            return Ok(());
+        }
+        self.require_quiescence_ready()?;
+        if self.quiescence.is_none() {
+            return Err(
+                "Continuation requires original GUI/headless custody; no legacy fallback".into(),
+            );
+        }
+        Ok(())
+    }
 
     pub(super) fn complete_compatible_admission(
         &mut self,
