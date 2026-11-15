@@ -19,6 +19,11 @@ pub(crate) struct DesktopReplacementCustody {
     receipt: Option<DesktopSavedReceipt>,
 }
 impl DesktopReplacementCustody {
+    pub(crate) fn launch_gate(&self) -> Result<&DesktopLaunchGate> {
+        self.launch
+            .as_ref()
+            .ok_or_else(|| "Original desktop launch gate missing".into())
+    }
     pub(crate) fn require(&self, shutdown: &ShutdownIntent) -> Result<()> {
         if &self.shutdown != shutdown
             || self.parent.identity() != &shutdown.binding.worker.process
@@ -70,24 +75,16 @@ impl DesktopQuiescence {
             .map_err(|e| e.to_string())?;
         let b = &self.driver.permit.intent().binding;
         b.require_shutdown_scope(&shutdown.binding)?;
-        let root = journal.get(&b.update_id).map_err(|e| e.to_string())?;
+        let (root, desktop) = journal
+            .desktop_replacement_snapshot(owner, supervisor)
+            .map_err(|e| e.to_string())?;
         if root.request != self.request
             || root.phase != UpdatePhase::Replacing
             || root.revision <= b.root_revision
             || owner.owner_id() != b.owner_id
             || owner.epoch() != b.owner_epoch
             || &self.driver.supervisor != supervisor
-            || journal
-                .supervisor(&b.launch_id)
-                .map_err(|e| e.to_string())?
-                != *supervisor
-            || UpdateJournal::inspect_desktop_exit(
-                &Path::new(&supervisor.spec.runtime_directory).join("update-state"),
-                &b.update_id,
-            )
-            .map_err(|e| e.to_string())?
-            .as_ref()
-                != Some(&self.driver.record)
+            || desktop != self.driver.record
             || self.driver.parent.identity() != &shutdown.binding.worker.process
             || !self.driver.parent.exited().map_err(|e| e.to_string())?
             || self.driver.own_process.identity() != &b.supervisor

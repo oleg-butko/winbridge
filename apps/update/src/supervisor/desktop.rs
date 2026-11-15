@@ -45,6 +45,33 @@ pub(super) fn authorize_parent(
     Ok(())
 }
 impl Actor {
+    pub(super) fn require_replacement_ready(&self) -> Result<()> {
+        if self.spec.is_some()
+            && (self.active
+                || self.driver.is_some()
+                || self.phase != Some(DesktopSupervisorPhase::Exited)
+                || self.quiescence.is_none())
+        {
+            return Err("Replacement requires the idle original Desktop quiescence; no historical/headless fallback".into());
+        }
+        Ok(())
+    }
+    pub(super) fn take_for_replacement(&mut self) -> Result<Option<Box<DesktopQuiescence>>> {
+        self.require_replacement_ready()?;
+        let custody = self.quiescence.take().map(Box::new);
+        if custody.is_some() {
+            self.active = true;
+        }
+        Ok(custody)
+    }
+    pub(super) fn complete_replacement(&mut self, custody: Option<Box<DesktopQuiescence>>) {
+        self.quiescence = custody.map(|custody| *custody);
+        self.active = false;
+    }
+    pub(super) fn has_original_custody(&self) -> bool {
+        self.driver.is_some() || self.quiescence.is_some() || self.active
+    }
+
     pub(super) fn take_for_drain(&mut self) -> Result<Box<DesktopDriver>> {
         if self.active
             || self.phase != Some(DesktopSupervisorPhase::Exited)

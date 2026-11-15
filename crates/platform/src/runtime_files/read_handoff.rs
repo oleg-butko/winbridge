@@ -6,11 +6,11 @@ use windows_sys::Win32::Storage::FileSystem::FILE_SHARE_DELETE;
 /// Exact file held for reading while denying new writers and deleters.
 /// This resource alone grants no updater or worker startup authority.
 pub struct RuntimeReadPin {
-    file: File,
-    path: PathBuf,
-    identity: String,
-    bytes: u64,
-    sha256: String,
+    pub(super) file: File,
+    pub(super) path: PathBuf,
+    pub(super) identity: String,
+    pub(super) bytes: u64,
+    pub(super) sha256: String,
 }
 
 enum FailedCustody {
@@ -61,7 +61,13 @@ impl RuntimeReadHandoffFailure {
         }
     }
 }
-fn exact(file: &mut File, path: &Path, identity: &str, bytes: u64, sha256: &str) -> io::Result<()> {
+pub(super) fn exact(
+    file: &mut File,
+    path: &Path,
+    identity: &str,
+    bytes: u64,
+    sha256: &str,
+) -> io::Result<()> {
     crate::require_safe_path(path)?;
     let meta = file.metadata()?;
     if !meta.is_file()

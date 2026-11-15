@@ -21,6 +21,8 @@ mod activation_process_custody_tests;
 mod activation_process_validation_tests;
 #[cfg(all(windows, feature = "update-validation"))]
 mod validation;
+#[cfg(windows)]
+pub(crate) use driver::execute_with_desktop;
 pub(crate) use driver::{execute, ReplacementOutcome};
 /// Live-object observation only; never an execution permission or durable fact.
 #[derive(Clone, Default)]

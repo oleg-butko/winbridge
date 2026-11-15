@@ -101,7 +101,13 @@ impl BindingWork {
             timing.mark("file_before", Some(index), None);
             // The file itself is now exclusively owned by this call. On any
             // failure its opaque error retains the residual kernel resource.
-            let result = file.into_read_pin_checked(|| {
+            let gate = self
+                .original
+                .desktop_exit
+                .as_ref()
+                .map(|desktop| desktop.launch_gate())
+                .transpose()?;
+            let result = file.into_read_pin_checked(gate, || {
                 checkpoint += 1;
                 timing.mark("checkpoint_graph_before", Some(index), Some(checkpoint));
                 j.require_activation_prepared(a, s, &self.preparation)

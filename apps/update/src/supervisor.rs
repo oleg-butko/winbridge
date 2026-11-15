@@ -2576,6 +2576,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 DriverCompletion::ReplacementDone(outcome) => {
                     #[cfg(windows)]
                     {
+                        desktop_actor.complete_replacement(outcome.desktop);
                         replacement_guard = outcome.guard;
                     }
                     outcome.error.map_or(Ok(()), Err)
@@ -2979,6 +2980,14 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 let _ = ipc::write(&mut stream, &response).await;
                 // Lost ACK does not revoke this already-committed one-use permit.
                 if let Some(permit) = replacement_permit.filter(|_| dispatch) {
+                    #[cfg(windows)]
+                    let desktop = match desktop_actor.take_for_replacement() {
+                        Ok(custody) => custody,
+                        Err(reason) => {
+                            driver_error = Some(reason);
+                            continue;
+                        }
+                    };
                     let (mut journal, owner) =
                         idle.take().ok_or("Replacement driver owner missing")?;
                     let spec = r.clone();
@@ -2986,6 +2995,27 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     replacement_signal = crate::runtime_replacement::CustodySignal::default();
                     let signal = replacement_signal.clone();
                     work = Some(tokio::task::spawn_blocking(move || {
+                        #[cfg(windows)]
+                        let result = match desktop {
+                            Some(desktop) => crate::runtime_replacement::execute_with_desktop(
+                                &mut journal,
+                                &owner,
+                                &spec,
+                                *permit,
+                                &custody,
+                                signal,
+                                desktop,
+                            ),
+                            None => crate::runtime_replacement::execute(
+                                &mut journal,
+                                &owner,
+                                &spec,
+                                *permit,
+                                &custody,
+                                signal,
+                            ),
+                        };
+                        #[cfg(not(windows))]
                         let result = crate::runtime_replacement::execute(
                             &mut journal,
                             &owner,
@@ -3307,8 +3337,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     );
                 }
                 #[cfg(windows)]
-                if desktop_actor.request_id().is_some() {
-                    return Err("Original desktop custody has no keeper transfer yet; coordinator retirement blocked".into());
+                if desktop_actor.has_original_custody() {
+                    return Err("Original desktop custody has not joined replacement; coordinator retirement blocked".into());
                 }
                 if pending_abort.is_some() || !files_actor.can_retire_keeper() {
                     return Err("Keeper retirement requires original confirmed finalization custody and no pending admission".into());
@@ -3448,16 +3478,6 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             request.action,
             SupervisorAction::ReplaceRuntime | SupervisorAction::ObserveRuntimeReplacement
         ) {
-            #[cfg(windows)]
-            if request.action == SupervisorAction::ReplaceRuntime
-                && desktop_actor.request_id().is_some()
-            {
-                let response = SupervisorResponse { contract_version: 17, launch_id: r.spec.launch_id.clone(), record: None,
-                    worker_control: None, preparation: None, error: Some("Original desktop image/read-pin handoff to replacement custody is not implemented; no move dispatched".into()) };
-                let _ = ipc::write(&mut stream, &response).await;
-                continue;
-            }
-
             let mut start = false;
             let outcome = (|| -> Result<UpdatePreparationView> {
                 authorize(&r, &request.token, pid, request.action)?;
@@ -3506,6 +3526,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 {
                     return Err("Replacement needs native Windows, idle original custody and verified preparation/backup".into());
                 }
+                #[cfg(windows)]
+                desktop_actor.require_replacement_ready()?;
                 start = true;
                 Ok(view)
             })();

@@ -1,8 +1,10 @@
 //! A desktop move keeps its image exclusion; it cannot use the generic read handoff.
 use crate::{artifact::ImageEvidence, runtime_exchange::RuntimeFile};
 use std::{io, path::Path};
+use winbridge_platform::desktop_launch_gate::DesktopLaunchGate;
 use winbridge_platform::runtime_files::{
-    OwnedDesktopImage, OwnedRuntimeFile, RuntimeReadHandoffFailure, RuntimeReadPin,
+    DesktopReadHandoffFailure, OwnedDesktopImage, OwnedRuntimeFile, RuntimeReadHandoffFailure,
+    RuntimeReadPin,
 };
 
 pub(super) enum ReplacementFile {
@@ -11,13 +13,15 @@ pub(super) enum ReplacementFile {
 }
 pub(super) enum ReadFailure {
     Ordinary(RuntimeReadHandoffFailure),
-    Desktop(OwnedDesktopImage),
+    Desktop(Box<DesktopReadHandoffFailure>),
+    MissingGate(Box<OwnedDesktopImage>),
 }
 impl std::fmt::Display for ReadFailure {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         match self {
             Self::Ordinary(error) => error.fmt(f),
-            Self::Desktop(owner) => write!(
+            Self::Desktop(error) => error.fmt(f),
+            Self::MissingGate(owner) => write!(
                 f,
                 "Original desktop launch transfer is required; image exclusion retained: {}",
                 owner.path().display()
@@ -66,13 +70,19 @@ impl ReplacementFile {
     }
     pub(super) fn into_read_pin_checked(
         self,
+        gate: Option<&DesktopLaunchGate>,
         checkpoint: impl FnMut() -> io::Result<()>,
     ) -> Result<RuntimeReadPin, ReadFailure> {
         match self {
             Self::Ordinary(owner) => owner
                 .into_read_pin_checked(checkpoint)
                 .map_err(ReadFailure::Ordinary),
-            Self::Desktop(owner) => Err(ReadFailure::Desktop(owner)),
+            Self::Desktop(owner) => match gate {
+                Some(gate) => owner
+                    .into_activation_read_pin_checked(gate, checkpoint)
+                    .map_err(ReadFailure::Desktop),
+                None => Err(ReadFailure::MissingGate(Box::new(owner))),
+            },
         }
     }
 }
@@ -153,7 +163,7 @@ mod tests {
         let root = tempfile::tempdir().unwrap();
         let image = fixture(root.path(), RuntimeFile::Desktop);
         let owner = ReplacementFile::acquire(&image, RuntimeFile::Desktop, true).unwrap();
-        let result = owner.into_read_pin_checked(|| panic!("Generic handoff must not run"));
+        let result = owner.into_read_pin_checked(None, || panic!("Generic handoff must not run"));
         let failure = match result {
             Err(error) => error,
             Ok(_) => panic!("Desktop exclusion lost"),

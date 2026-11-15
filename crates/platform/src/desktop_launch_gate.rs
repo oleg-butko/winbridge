@@ -118,6 +118,18 @@ impl DesktopLaunchGate {
     pub fn revalidate(&self) -> io::Result<()> {
         self.0.revalidate()
     }
+
+    #[cfg(windows)]
+    pub(crate) fn pin_runtime_directory(&self, path: &Path) -> io::Result<PinnedDirectory> {
+        self.revalidate()?;
+        let pin = PinnedDirectory::acquire(path, Some(self.0.directory.identity()))?;
+        if pin.path() != self.0.directory.path() {
+            return Err(io::Error::other(
+                "Desktop handoff belongs to another launch runtime",
+            ));
+        }
+        Ok(pin)
+    }
 }
 
 #[cfg(test)]

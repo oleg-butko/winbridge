@@ -256,6 +256,27 @@ fn persist(c: &Connection, old: &DesktopExitRecord, next: &DesktopExitRecord) ->
     Ok(())
 }
 impl UpdateJournal {
+    /// Read the original source connection as one snapshot before consuming
+    /// physical GUI custody. These rows alone cannot construct that custody.
+    #[cfg(windows)]
+    pub(crate) fn desktop_replacement_snapshot(
+        &self,
+        owner: &UpdateAuthority,
+        supervisor: &SupervisorRecord,
+    ) -> Result<(UpdateRecord, DesktopExitRecord)> {
+        self.check_source_authority(owner)?;
+        let tx = self.connection.unchecked_transaction().map_err(storage)?;
+        if super::supervisor::read(&tx, &supervisor.spec.launch_id)? != *supervisor {
+            return Err(bad(
+                "Original desktop supervisor changed before replacement",
+            ));
+        }
+        let root = record(&tx, &supervisor.spec.update_id)?;
+        let desktop =
+            read(&tx, &root.update_id)?.ok_or_else(|| bad("Original desktop outbox missing"))?;
+        tx.commit().map_err(storage)?;
+        Ok((root, desktop))
+    }
     #[cfg(windows)]
     pub(crate) fn complete_desktop_exited(
         &mut self,

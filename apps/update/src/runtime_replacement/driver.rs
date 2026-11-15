@@ -8,6 +8,8 @@ use winbridge_protocol::update::SupervisorRecord;
 pub(crate) struct ReplacementOutcome {
     #[cfg(windows)]
     pub guard: Option<Box<RuntimeReplacementGuard>>,
+    #[cfg(windows)]
+    pub desktop: Option<Box<crate::desktop_driver::DesktopQuiescence>>,
     pub error: Option<String>,
 }
 #[cfg(windows)]
@@ -61,74 +63,107 @@ pub(crate) fn execute(
     }
     #[cfg(windows)]
     {
-        let original = match custody.take_for_replacement(j, a, s, &permit) {
-            Ok(original) => original,
-            Err(reason) => {
-                uncertainty(j, a, s, &permit, &reason);
-                return ReplacementOutcome {
-                    guard: None,
-                    error: Some(reason),
-                };
-            }
-        };
-        let mut guard = match RuntimeReplacementGuard::acquire(original, permit, j, a, s, signal) {
-            Ok(guard) => Box::new(guard),
-            Err(failure) => {
-                uncertainty(j, a, s, failure.custody.permit(), &failure.reason);
-                return ReplacementOutcome {
-                    guard: Some(failure.custody),
-                    error: Some(failure.reason),
-                };
-            }
-        };
-        let result = (|| -> Result<()> {
-            let mut r = RuntimeReplacementRecord::planned(guard.permit().intent().clone())?;
-            loop {
-                let next = match &r.state {
-                    RuntimeReplacementState::Planned {} => r.issue_directory()?,
-                    RuntimeReplacementState::DirectoryIssued {} => {
-                        guard.create_retained_directory(j, a, s, &r)?
-                    }
-                    RuntimeReplacementState::Replacing { .. } => {
-                        let i = r
-                            .batch
-                            .next_file()?
-                            .ok_or("Replacement missing terminal phase")?;
-                        match &r.batch.files[i].state {
-                            FileExchangeState::Prepared {} => {
-                                r.advance_file(i, r.batch.files[i].issue_retire()?)?
-                            }
-                            FileExchangeState::Retired { .. } => {
-                                r.advance_file(i, r.batch.files[i].issue_place()?)?
-                            }
-                            FileExchangeState::RetireIssued {}
-                            | FileExchangeState::PlaceIssued { .. } => {
-                                guard.execute_next_move(j, a, s, &r)?
-                            }
-                            _ => return Err("Unknown replacement prefix; no replay".into()),
+        execute_native(j, a, s, permit, custody, signal, None)
+    }
+}
+#[cfg(windows)]
+pub(crate) fn execute_with_desktop(
+    j: &mut UpdateJournal,
+    a: &UpdateAuthority,
+    s: &SupervisorRecord,
+    permit: RuntimeReplacementPermit,
+    custody: &Custody,
+    signal: CustodySignal,
+    desktop: Box<crate::desktop_driver::DesktopQuiescence>,
+) -> ReplacementOutcome {
+    execute_native(j, a, s, permit, custody, signal, Some(desktop))
+}
+#[cfg(windows)]
+fn execute_native(
+    j: &mut UpdateJournal,
+    a: &UpdateAuthority,
+    s: &SupervisorRecord,
+    permit: RuntimeReplacementPermit,
+    custody: &Custody,
+    signal: CustodySignal,
+    desktop: Option<Box<crate::desktop_driver::DesktopQuiescence>>,
+) -> ReplacementOutcome {
+    let original = match custody.take_for_replacement(j, a, s, &permit) {
+        Ok(original) => original,
+        Err(reason) => {
+            uncertainty(j, a, s, &permit, &reason);
+            return ReplacementOutcome {
+                guard: None,
+                desktop,
+                error: Some(reason),
+            };
+        }
+    };
+    let acquired = match desktop {
+        Some(desktop) => RuntimeReplacementGuard::acquire_with_desktop(
+            original, *desktop, permit, j, a, s, signal,
+        ),
+        None => RuntimeReplacementGuard::acquire(original, permit, j, a, s, signal),
+    };
+    let mut guard = match acquired {
+        Ok(guard) => Box::new(guard),
+        Err(failure) => {
+            uncertainty(j, a, s, failure.custody.permit(), &failure.reason);
+            return ReplacementOutcome {
+                guard: Some(failure.custody),
+                desktop: None,
+                error: Some(failure.reason),
+            };
+        }
+    };
+    let result = (|| -> Result<()> {
+        let mut r = RuntimeReplacementRecord::planned(guard.permit().intent().clone())?;
+        loop {
+            let next = match &r.state {
+                RuntimeReplacementState::Planned {} => r.issue_directory()?,
+                RuntimeReplacementState::DirectoryIssued {} => {
+                    guard.create_retained_directory(j, a, s, &r)?
+                }
+                RuntimeReplacementState::Replacing { .. } => {
+                    let i = r
+                        .batch
+                        .next_file()?
+                        .ok_or("Replacement missing terminal phase")?;
+                    match &r.batch.files[i].state {
+                        FileExchangeState::Prepared {} => {
+                            r.advance_file(i, r.batch.files[i].issue_retire()?)?
                         }
+                        FileExchangeState::Retired { .. } => {
+                            r.advance_file(i, r.batch.files[i].issue_place()?)?
+                        }
+                        FileExchangeState::RetireIssued {}
+                        | FileExchangeState::PlaceIssued { .. } => {
+                            guard.execute_next_move(j, a, s, &r)?
+                        }
+                        _ => return Err("Unknown replacement prefix; no replay".into()),
                     }
-                    RuntimeReplacementState::FilesMoved { .. } => {
-                        j.finish_runtime_replacement(a, s, &r, &mut guard)
-                            .map_err(|e| e.to_string())?;
-                        return Ok(());
-                    }
-                    RuntimeReplacementState::Indeterminate { .. } => {
-                        return Err("Replacement indeterminate; observe only".into())
-                    }
-                };
-                r = j
-                    .update_runtime_replacement(a, s, &r, next, &mut guard)
-                    .map_err(|e| e.to_string())?;
-            }
-        })();
-        if let Err(reason) = &result {
-            guard.stop(reason.clone());
-            uncertainty(j, a, s, guard.permit(), reason);
+                }
+                RuntimeReplacementState::FilesMoved { .. } => {
+                    j.finish_runtime_replacement(a, s, &r, &mut guard)
+                        .map_err(|e| e.to_string())?;
+                    return Ok(());
+                }
+                RuntimeReplacementState::Indeterminate { .. } => {
+                    return Err("Replacement indeterminate; observe only".into())
+                }
+            };
+            r = j
+                .update_runtime_replacement(a, s, &r, next, &mut guard)
+                .map_err(|e| e.to_string())?;
         }
-        ReplacementOutcome {
-            guard: Some(guard),
-            error: result.err(),
-        }
+    })();
+    if let Err(reason) = &result {
+        guard.stop(reason.clone());
+        uncertainty(j, a, s, guard.permit(), reason);
+    }
+    ReplacementOutcome {
+        guard: Some(guard),
+        desktop: None,
+        error: result.err(),
     }
 }
