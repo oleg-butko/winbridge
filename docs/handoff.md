@@ -1,5 +1,12 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: второй clean full headless Main33 d93c055 RUNNING.
+Task9bc1ff5f-f08b-4840-91e2-5c6d0b994488, run20261115-200554-2c264f4c,
+aux controller84536/.204:1144; run-info в .winbridge/update-preparation/
+main33-204-20261115-200554-2c264f4c/ headless worktree. Наблюдать эту же попытку,
+не запускать повторно. Архив source c11b0859/manifest2dc51a13, genuine B/C прежние.
+Result pending. Обычный worker48 и controller4117 остаются работать.
+
 2026-11-15/.204: первый full headless Main33 task8d207c36 завершён FAILED/1,
 не возобновлять. Raw report12f137f5,88 файлов проверены дважды; установка/замена
 не началась. Причина — fixture принимала доставленный reply с error за разрешение
