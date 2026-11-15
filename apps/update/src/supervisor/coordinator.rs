@@ -222,6 +222,7 @@ impl Client {
         .await
         {
             Ok(reply) => reply,
+            Err(failure) if known_transport_refusal(&failure) => return Err(error(failure)),
             Err(_) => return Ok(Observation::Unconfirmed),
         };
         self.process.require_live().map_err(error)?;
@@ -283,6 +284,11 @@ impl Client {
                 ipc::CONTROL_TIMEOUT,
             )
             .await;
+            if let Err(failure) = &reply {
+                if known_transport_refusal(failure) {
+                    return Err(error(failure));
+                }
+            }
             if let Ok(reply) = reply {
                 if reply.keeper_control_version != KEEPER_CONTROL_CONTRACT
                     || reply.update_id != request.update_id
@@ -299,8 +305,12 @@ impl Client {
                             && status.authority_released
                             && status.original_custody_held == Some(true)
                             && status.worker_alive == Some(true)
+                            && status.reason.is_none()
                         {
                             return Ok(());
+                        }
+                        if let (KeeperPhase::Keeper, Some(reason)) = (status.phase, &status.reason) {
+                            return Err(reason.clone());
                         }
                         if matches!(
                             status.phase,
@@ -321,6 +331,16 @@ impl Client {
             tokio::time::sleep(Duration::from_millis(250)).await;
         }
     }
+}
+
+#[cfg(windows)]
+fn known_transport_refusal(failure: &std::io::Error) -> bool {
+    matches!(
+        failure.kind(),
+        std::io::ErrorKind::PermissionDenied
+            | std::io::ErrorKind::InvalidInput
+            | std::io::ErrorKind::InvalidData
+    )
 }
 
 #[cfg(any(windows, test))]

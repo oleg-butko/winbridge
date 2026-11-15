@@ -57,3 +57,12 @@ positive на runtime-test-204, затем единый manual bootstrap package
 preparation и GUI Save/Exit перед Continue используют существующие оригинальные
 parent APIs; их нельзя подменить test-only private token export. Готовность U2–U4
 не заявлена.
+
+
+Повторный default updater-dev после интеграции decoder fix прошёл676 tests/
+8 ignored (updater lib604/5 ignored); report main .winbridge/review-204-2026-11-14/
+production-coordinator-updater-dev/report.json, availableBytes19901362176→19895857152.
+Rust/UI contracts совпали. Дополнительный review отделяет известные peer/decoder
+refusals от неизвестного transport outcome и запрещает Completed при keeper
+error. Standard MSVC all-target Clippy повторён после этих изменений; прошёл.
+Это по-прежнему не native Standard execution и не public install readiness.
