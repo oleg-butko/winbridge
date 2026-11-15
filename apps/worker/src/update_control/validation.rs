@@ -55,12 +55,17 @@ pub struct Input {
     pub backup_fault: BackupFault,
     #[serde(default)]
     pub candidate_support: bool,
+    #[serde(default, skip_serializing_if = "desktop_not_requested")]
+    pub desktop_preparation: bool,
     #[serde(default)]
     pub compatible_drain: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub runtime: Option<FixtureRuntimePin>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub controller_url: Option<String>,
+}
+fn desktop_not_requested(value: &bool) -> bool {
+    !*value
 }
 impl Input {
     pub fn fixture_layout(&self) -> Result<FixtureLayout> {
@@ -304,6 +309,18 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
         "06-health.json",
         &idle(&h, Some(UpdatePhase::CandidateVerified), 90).await?,
     )?;
+    if input.desktop_preparation {
+        if !input.final_backup
+            || input.runtime.is_none()
+            || input.controller_url.is_none()
+            || input.candidate_support
+            || input.compatible_drain
+            || winbridge_update::journal::UPDATE_SCHEMA_VERSION != 27
+        {
+            return Err("Desktop cutover requires explicit same-schema27 Main33 fixture".into());
+        }
+        desktop::prepare_cutover(&mut h, input).await?;
+    }
     if input.candidate_support {
         return candidate_support::drive(weak, *h, reg, input).await;
     }

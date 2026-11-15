@@ -56,8 +56,17 @@ Linux updater-dev также passed; updater599/5ignored, остальные в�
 положительные. Отчёт .winbridge/review-204-2026-11-14/cohort-updater-dev/report.json.
 Это подтверждает primitives, не GUI→cutover/activation или public readiness.
 
-Следующий обнаруженный функциональный разрыв: production compatible drain пока
-отвергает Desktop custody. Нужно передать её через его fresh admission и тот же
-обычный drain driver, сохранив candidate-support eligibility и existing guards.
-Только после этого делать один полный SDK27 GUI Main33 вместо отдельных повторов
-старого abort/reopen сценария. Автоматический GUI reopen остаётся отложенным.
+Следующий gate подготовлен в явном профиле worker19-updater27-desktop:
+нормальный hidden GUI Save/Exit перед первым cutover, затем два существующих
+Main33 replacement/finalization/bootstrap цикла. Новое доказательство связывает
+исходные GUI process/Save receipt/state FileID/hash с worker и первым shutdown.
+Архиватор принимает два дополнительных фиксированных файла только с этим
+доказательством; без него прежний unknown-file отказ сохранён. Native archive
+policy и полный GUI Main33 ещё pending, публичная готовность не заявлена.
+
+Production compatible-drain wiring сохранён отдельно в experiment/
+desktop-compatible-drain-204. Он не нужен для первого Main33, который намеренно
+использует isolated v13 и отдельно проверяет production v19 refusal. Эти guards
+не менять ради успешного теста. Автоматическое GUI reopen и дополнительные
+fault permutations отложены; сейчас обязательны реальный успешный cutover,
+сохранение state и подтверждённая очистка original Jobs.

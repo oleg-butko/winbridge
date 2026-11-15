@@ -1,4 +1,4 @@
-//! Independent IPC-only GUI fixture. Main33 input/layout/guards are unchanged.
+//! Owned GUI validation: a dedicated IPC-only fixture and explicit SDK27 Main33 preparation.
 use super::*;
 use winbridge_platform::ManagedChild;
 use winbridge_protocol::{LocalRequest, LocalResponse, ResolvedCommand, WorkerInfo};
@@ -44,6 +44,7 @@ pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Res
         || input.final_backup
         || input.candidate_support
         || input.compatible_drain
+        || input.desktop_preparation
         || !worker.config.instance_id.starts_with("desktop-gate-205-")
         || worker.config.node_id != "desktop-validation"
         || worker.config.worker.topology()?.is_some()
@@ -622,4 +623,101 @@ async fn cleanup_original(
         tokio::time::sleep(Duration::from_millis(25)).await;
     }
     Ok(())
+}
+
+/// First Main33 cycle only. A normal hidden GUI participates in the ORIGINAL
+/// supervisor's Save/Exit; no renderer automation, private restore grant or new
+/// desktop is created after cutover. The existing Main33 guardian owns cleanup.
+pub(super) async fn prepare_cutover(h: &mut SupervisorHandle, input: &Input) -> Result<()> {
+    use winbridge_update::{
+        desktop_exit::{DesktopExitDelivery, DesktopExitRecord},
+        installed_set,
+    };
+    let layout = input.fixture_layout()?;
+    let runtime = layout.runtime();
+    if !input.desktop_preparation || winbridge_update::journal::UPDATE_SCHEMA_VERSION != 27 {
+        return Err("Explicit Desktop schema27 fixture required".into());
+    }
+    let cfg = winbridge_update::load_config(&runtime.join("winbridge-update.local.json"))?;
+    let installed = installed_set::pin_installed_set(
+        runtime,
+        &input.request.expected.installation_id,
+        &input.request.expected.scope_sha256,
+    )?;
+    let mut gui = Gui::spawn(&input.root, runtime, "main33", vec!["--background".into()])?;
+    let original = gui
+        .child
+        .identity()
+        .cloned()
+        .ok_or("Original GUI identity missing")?;
+    let until = Instant::now() + Duration::from_secs(60);
+    loop {
+        match winbridge_update::desktop_session::observe(&installed).await {
+            Ok(session) => {
+                if session.binding().process.process_id != gui.child.id() {
+                    return Err("Main33 GUI discovery selected another original process".into());
+                }
+                break;
+            }
+            Err(error) => {
+                if Instant::now() >= until
+                    || gui.child.try_wait().map_err(|e| e.to_string())?.is_some()
+                {
+                    return Err(format!("Original Main33 GUI session unavailable: {error}"));
+                }
+                tokio::time::sleep(Duration::from_millis(100)).await;
+            }
+        }
+    }
+    // This local verification reader must NOT remain open through replacement.
+    drop(installed);
+    let id = uuid::Uuid::new_v4().to_string();
+    h.desktop_control(DesktopSupervisorCommand::StartSave {
+        request_id: id.clone(),
+        reason: "Main33: сохранить Desktop перед обновлением worker".into(),
+    })
+    .await?;
+    let saved = phase(h, &id, DesktopSupervisorPhase::Saved).await?;
+    h.desktop_control(DesktopSupervisorCommand::RequestExit {
+        request_id: id.clone(),
+    })
+    .await?;
+    let exited = phase(h, &id, DesktopSupervisorPhase::Exited).await?;
+    let record: DesktopExitRecord =
+        serde_json::from_value(exited.outbox.clone().ok_or("GUI outbox missing")?)
+            .map_err(|e| e.to_string())?;
+    let DesktopExitDelivery::Exited {
+        receipt, physical, ..
+    } = &record.delivery
+    else {
+        return Err("Original Main33 GUI kernel exit unconfirmed".into());
+    };
+    if physical.process.process_id != original.process_id
+        || !physical.exact_process_exited
+        || receipt.state_file.path
+            != runtime
+                .join(winbridge_core::desktop_state::DESKTOP_STATE_FILE)
+                .to_string_lossy()
+        || !exited.exit_custody_held
+        || record.intent.binding.update_id != h.record.spec.update_id
+    {
+        return Err("Main33 original GUI/state scope changed".into());
+    }
+    let status = gui.closed(15).await?;
+    if !status.success() {
+        return Err("Original Main33 GUI exited unsuccessfully".into());
+    }
+    let lease = fs::File::open(runtime.join("desktop-launch.lock")).map_err(|e| e.to_string())?;
+    let lease_id = winbridge_platform::file_identity(&lease).map_err(|e| e.to_string())?;
+    drop(lease);
+    publish(
+        &input.root,
+        "desktop-cutover.json",
+        &serde_json::json!({
+            "schemaVersion":1,"kind":"main33_original_desktop_exit","passed":true,
+            "background":true,"automaticReopen":false,"originalGui":original,
+            "saved":saved,"exited":exited,"stateFile":receipt.state_file,
+            "launchLeaseIdentity":lease_id,"ownedGuiJobEmpty":true,"runtimeDirectory":cfg.runtime_directory,
+        }),
+    )
 }

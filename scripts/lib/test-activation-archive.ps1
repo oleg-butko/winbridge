@@ -91,7 +91,7 @@ function Assert-TestArchiveRetirement($Reservation,$Proof){
 
 function Archive-TestWorkerActivationRuntime {
  param([Parameter(Mandatory)]$Reservation,[Parameter(Mandatory)][string]$RetirementProof,[Parameter(Mandatory)][string]$RetirementProofSha256,
-  [scriptblock]$AfterMoveForTest=$null)
+  [scriptblock]$AfterMoveForTest=$null,$DesktopEvidence=$null)
  # The caller must still hold its original FileStream, not reopen from JSON.
  if($Reservation.phase -notin @('image_released','archiving','archive_failed') -or
   $Reservation.runtime.lease.SafeFileHandle.IsClosed){throw 'Original live slot lease required; no cold adoption'}
@@ -125,14 +125,33 @@ function Archive-TestWorkerActivationRuntime {
     (Get-FileHash -LiteralPath $Reservation.marker -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Reservation.markerSha256){throw 'Original declaration pin differs'}
    $files=@('winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
     'winbridge-worker.local.json','winbridge-update.local.json','winbridge-desktop.local.json','winbridge-installed-set.json','winbridge-activation-runtime.json')
+   if($null -ne $DesktopEvidence){
+    if($DesktopEvidence.schemaVersion -ne 1 -or $DesktopEvidence.kind -cne 'main33_original_desktop_exit' -or
+     $DesktopEvidence.passed -ne $true -or $DesktopEvidence.ownedGuiJobEmpty -ne $true -or $DesktopEvidence.automaticReopen -ne $false -or
+     -not [IO.Path]::GetFullPath($DesktopEvidence.runtimeDirectory).Equals($root,[StringComparison]::OrdinalIgnoreCase) -or
+     -not [IO.Path]::GetFullPath($DesktopEvidence.stateFile.path).Equals((Join-Path $root 'winbridge-desktop-state.local.json'),[StringComparison]::OrdinalIgnoreCase) -or
+     $DesktopEvidence.stateFile.fileIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or
+     $DesktopEvidence.stateFile.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $DesktopEvidence.stateFile.bytes -le 0 -or $DesktopEvidence.stateFile.bytes -gt 1MB -or
+     $DesktopEvidence.launchLeaseIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$'){throw 'Original GUI state evidence differs; preserve all'}
+    $files+=@('winbridge-desktop-state.local.json','desktop-launch.lock')
+   }
    $dirs=@('update','update-state')
    $skip=@('winbridge-test-runtime.json','.winbridge-test-runtime.lock')
    $items=[Collections.Generic.List[object]]::new()
    foreach($entry in @(Get-ChildItem -Force -LiteralPath $root|Sort-Object Name)){
     if($entry.Name -cin $skip){continue}
     if(($entry.PSIsContainer -and $entry.Name -cnotin $dirs) -or (-not $entry.PSIsContainer -and $entry.Name -cnotin $files)){throw 'Unknown runtime entry preserved; no archive'}
-    $items.Add([ordered]@{name=$entry.Name;snapshot=Get-TestArchiveSnapshot $entry.FullName ($entry.Name -ceq 'winbridge-activation-runtime.json')})
+    $snapshot=Get-TestArchiveSnapshot $entry.FullName ($entry.Name -ceq 'winbridge-activation-runtime.json')
+    if($entry.Name -ceq 'winbridge-desktop-state.local.json'){
+     if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $DesktopEvidence.stateFile.fileIdentity -or
+      $snapshot[0].sha256 -cne $DesktopEvidence.stateFile.sha256 -or $snapshot[0].bytes -ne $DesktopEvidence.stateFile.bytes){throw 'Saved GUI file changed before archive'}
+    }
+    if($entry.Name -ceq 'desktop-launch.lock'){
+     if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $DesktopEvidence.launchLeaseIdentity -or $snapshot[0].bytes -ne 0){throw 'Original GUI lease changed before archive'}
+    }
+    $items.Add([ordered]@{name=$entry.Name;snapshot=$snapshot})
    }
+   if($null -ne $DesktopEvidence -and @($items|Where-Object {$_.name -cin @('winbridge-desktop-state.local.json','desktop-launch.lock')}).Count -ne 2){throw 'Original GUI archive entries missing'}
    $ordered=@($items|Where-Object {$_.name -cne 'winbridge-activation-runtime.json'})+@($items|Where-Object {$_.name -ceq 'winbridge-activation-runtime.json'})
    $archive=Join-Path $run ('runtime-archive-'+$Reservation.binding.reservationId)
    Assert-SessionDirectory $archive

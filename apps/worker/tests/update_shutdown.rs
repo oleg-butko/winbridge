@@ -74,6 +74,8 @@ struct GateInput {
     #[serde(default)]
     candidate_support: bool,
     #[serde(default)]
+    desktop_preparation: bool,
+    #[serde(default)]
     compatible_drain: bool,
     #[serde(default)]
     activation_preparation: bool,
@@ -350,6 +352,17 @@ fn setup(
         );
         fs::copy(&next.archive, root.join("packages").join(name)).unwrap();
     }
+    if input.desktop_preparation {
+        assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 27);
+        assert!(input.runtime.is_some() && input.second_target.is_some());
+        write(
+            &runtime.join("winbridge-desktop.local.json"),
+            &json!({
+                "schemaVersion":1, "workerConfigPath":"winbridge-worker.local.json",
+                "reportDirectory":root.join("desktop-diagnostics")
+            }),
+        );
+    }
     let worker_config = runtime.join("winbridge-worker.local.json");
     let mut worker_settings = json!({"schemaVersion":1,"instanceId":input.instance_id.clone().unwrap_or_else(||format!("shutdown-{}",uuid::Uuid::new_v4())),"nodeId":"shutdown-main-test","stateDirectory":root.join("state"),"worker":{"keepRunningOnUiExit":true},"projects":[{"id":"source","workspaceRoot":input.root.join("source"),"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]});
     if input.next_bootstrap {
@@ -438,6 +451,7 @@ fn setup(
             final_backup: input.final_backup,
             backup_fault,
             candidate_support: input.candidate_support,
+            desktop_preparation: input.desktop_preparation,
             compatible_drain: input.compatible_drain,
             runtime: input.runtime.clone(),
             controller_url: input.controller_url.clone(),
@@ -2728,7 +2742,7 @@ fn actual_active_worker_bootstraps_next_coordinator() {
 fn actual_active_worker_completes_two_isolated_native_update_generations() {
     assert!(matches!(
         winbridge_update::journal::UPDATE_SCHEMA_VERSION,
-        25 | 26
+        25..=27
     ));
     assert_eq!(winbridge_worker::store::JOURNAL_SCHEMA_VERSION, 19);
     let path = PathBuf::from(
@@ -2973,6 +2987,23 @@ fn run_gate_selected(
     let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
+    }
+    if input.desktop_preparation {
+        let desktop: serde_json::Value = serde_json::from_slice(
+            &fs::read(input.root.join("None").join("desktop-cutover.json")).unwrap(),
+        )
+        .unwrap();
+        let state = PathBuf::from(desktop["stateFile"]["path"].as_str().unwrap());
+        assert_eq!(
+            state.file_name().unwrap(),
+            winbridge_core::desktop_state::DESKTOP_STATE_FILE
+        );
+        assert_eq!(
+            winbridge_platform::file_identity(&fs::File::open(&state).unwrap()).unwrap(),
+            desktop["stateFile"]["fileIdentity"]
+        );
+        assert_eq!(cached_build_sha256(&state), desktop["stateFile"]["sha256"]);
+        proof["desktop"] = desktop;
     }
     write(&input.root.join("proof.json"), &proof);
 }

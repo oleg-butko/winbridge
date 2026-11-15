@@ -216,6 +216,51 @@ class Admission(unittest.TestCase):
         with self.assertRaises(ValueError):
             p.verify(*fixtures.two_generations(), profile='worker19-updater26')
 
+    def test_schema27_desktop_profile_requires_its_original_gui_evidence(self):
+        self.assertEqual(p.profile_schemas('worker19-updater27-desktop'), (19,27))
+        with self.assertRaises((KeyError, ValueError)):
+            p.verify(*fixtures.two_generations(updater_schema=27), profile='worker19-updater27-desktop')
+        with self.assertRaises(ValueError):
+            p.profile_schemas('worker19-updater27')
+
+    def test_desktop_proof_binds_original_exit_saved_file_and_shutdown_order(self):
+        # Synthetic report data only; it cannot create native GUI/file custody.
+        values = fixtures.two_generations(updater_schema=27)
+        proof, source, reservation, files = values[0], values[1], values[4], values[5]
+        first = proof['cases'][0]
+        keeper = first['activationKeeper']['first']['binding']
+        process = dict(processId=789, birth='100', hostId='a'*64, sessionId=1)
+        worker = dict(processId=456, birth='90', hostId='a'*64, sessionId=1)
+        desktop = dict(process=process, descriptor=dict(role='desktop', build=dict(sourceCommit=source['sourceCommit'], sourceManifestSha256=source['manifestSha256'])), runtimeDirectory=reservation['runtimeDirectory'])
+        state = dict(path=str(p.f.windows_path(reservation['runtimeDirectory'])/'winbridge-desktop-state.local.json'),
+                     fileIdentity='1:2:3', bytes=128, sha256='b'*64, querySupported=False)
+        binding = dict(updateId=keeper['updateId'], launchId=keeper['launchId'], supervisor=keeper['coordinator'],
+                       worker=dict(process=worker), ownerId='owner', ownerEpoch=2, desktop=desktop)
+        receipt = dict(desktop=desktop, stateFile=state, savedAtMs=1000)
+        intent = dict(binding=binding)
+        saved = dict(phase='saved', driverActive=False, outbox=dict(intent=intent,delivery=dict(state='saved',receipt=receipt)))
+        exited = dict(phase='exited', driverActive=False, exitCustodyHeld=True,
+                      outbox=dict(intent=intent,delivery=dict(state='exited',receipt=receipt,physical=dict(process=process,exactProcessExited=True,observedAtMs=1100))))
+        gui = dict(schemaVersion=1,kind='main33_original_desktop_exit',passed=True,background=True,automaticReopen=False,
+                   ownedGuiJobEmpty=True,saved=saved,exited=exited,stateFile=state,launchLeaseIdentity='1:2:4',
+                   runtimeDirectory=reservation['runtimeDirectory'],originalGui=dict(processId=789,creationTime=100,hostId='a'*64,sessionId=1))
+        first['beforeReplacement']['shutdown']['delivery']['receipt'].update(
+            process=worker,updaterOwnerId='owner',updaterEpoch=2,acceptedAtMs=1200)
+        def verify(value):
+            proof['desktop'] = value
+            files['None-desktop-cutover.json'] = fixtures.encoded(value)
+            return p.verify_desktop(proof,source,reservation,files)
+        verify(gui)
+        for path,value in [('ownedGuiJobEmpty',False),('automaticReopen',True),
+                           ('originalGui/processId',999),('stateFile/path',r'K:\foreign\state.json'),
+                           ('exited/outbox/delivery/physical/exactProcessExited',False),
+                           ('exited/outbox/delivery/physical/observedAtMs',1300)]:
+            bad=copy.deepcopy(gui);node=bad
+            parts=path.split('/')
+            for key in parts[:-1]:node=node[key]
+            node[parts[-1]]=value
+            with self.subTest(path=path),self.assertRaises(ValueError):verify(bad)
+
     def test_no_inferred_or_legacy_profile(self):
         self.assertEqual(p.profile_schemas(p.PROFILE), (19,25))
         self.assertEqual(p.profile_schemas('worker19-updater26'), (19,26))

@@ -189,6 +189,28 @@ try{
   if($next.runtime.executable -cne $case.reservation.runtime.executable -or $next.binding.reservationId -ceq $case.reservation.binding.reservationId){throw 'Stable path/new generation scope changed'}
  }finally{Close-TestWorkerActivationRuntime $next}
  $checks.Add('same-executable-path-fresh-reservation-after-archive')
+ # GUI state is accepted only with evidence of the exact owned files.
+ $guiCase=New-ArchiveCase 'desktop-state-evidence'
+ $guiState=Join-Path $guiCase.root 'winbridge-desktop-state.local.json'
+ $guiLease=Join-Path $guiCase.root 'desktop-launch.lock'
+ [IO.File]::WriteAllText($guiState,'{"scope":"owned archive fixture"}')
+ [IO.File]::WriteAllBytes($guiLease,[byte[]]@())
+ $guiStateSnapshot=Get-TestArchiveSnapshot $guiState
+ $guiLeaseSnapshot=Get-TestArchiveSnapshot $guiLease
+ $guiEvidence=[pscustomobject]@{schemaVersion=1;kind='main33_original_desktop_exit';passed=$true;ownedGuiJobEmpty=$true;automaticReopen=$false;runtimeDirectory=$guiCase.root;
+  stateFile=@{path=$guiState;fileIdentity=$guiStateSnapshot[0].identity;bytes=$guiStateSnapshot[0].bytes;sha256=$guiStateSnapshot[0].sha256};launchLeaseIdentity=$guiLeaseSnapshot[0].identity}
+ Refuses {Run-Archive $guiCase}
+ $checks.Add('undeclared-gui-data-preserved')
+ $guiExpectedHash=$guiEvidence.stateFile.sha256
+ $guiEvidence.stateFile.sha256='0'*64
+ Refuses {Archive-TestWorkerActivationRuntime $guiCase.reservation $guiCase.proof $guiCase.proofSha256 -DesktopEvidence $guiEvidence}
+ if(-not [IO.File]::Exists($guiState) -or -not [IO.File]::Exists($guiLease) -or $null -ne $guiCase.reservation.archive){throw 'Bad GUI evidence changed original runtime/plan'}
+ $guiEvidence.stateFile.sha256=$guiExpectedHash
+ $checks.Add('wrong-gui-state-hash-refused-before-moves')
+ $guiArchive=Archive-TestWorkerActivationRuntime $guiCase.reservation $guiCase.proof $guiCase.proofSha256 -DesktopEvidence $guiEvidence
+ Assert-TestArchiveSnapshot $guiStateSnapshot (Join-Path $guiArchive.directory 'winbridge-desktop-state.local.json')
+ Assert-TestArchiveSnapshot $guiLeaseSnapshot (Join-Path $guiArchive.directory 'desktop-launch.lock')
+ $checks.Add('exact-gui-file-identities-and-bytes-archived')
  Write-Output ('ACTIVATION_ARCHIVE_POLICY '+(@{schemaVersion=1;passed=$true;checks=@($checks.ToArray());checksPassed=$checks.Count;archiveDirectory=$archived.directory;planSha256=$archived.planSha256;actualNamedJob=$true;processStopped=$true;oldPathsNotRewritten=$true;installedRuntimeApplied=$false;windowsOpened=$false;fullMain25=$false}|ConvertTo-Json -Compress -Depth 8))
 }finally{
  if($null -ne $directoryPin){$directoryPin.Dispose()}

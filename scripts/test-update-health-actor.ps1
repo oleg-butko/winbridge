@@ -32,7 +32,7 @@ param(
   [switch]$KeeperRetirementGate,
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
-  [ValidateSet('worker19-updater25','worker19-updater26')][string]$Main33Profile='worker19-updater25',
+  [ValidateSet('worker19-updater25','worker19-updater26','worker19-updater27-desktop')][string]$Main33Profile='worker19-updater25',
   [string]$SecondTargetArchivePath,
   [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
@@ -48,7 +48,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 if(-not $TwoGenerationsGate -and $Main33Profile -cne 'worker19-updater25'){throw 'Schema26 profile requires explicit Main33 mode'}
-$main33UpdaterSchema=if($Main33Profile -ceq 'worker19-updater26'){26}else{25}
+$main33UpdaterSchema=@{'worker19-updater25'=25;'worker19-updater26'=26;'worker19-updater27-desktop'=27}[$Main33Profile]
 if($TwoGenerationsGate){if($NextBootstrapGate){throw 'Select Main33 explicitly'};$NextBootstrapGate=$true}
 if(-not $TwoGenerationsGate -and ($SecondTargetArchivePath -or $SecondTargetArchiveSha256)){throw 'Third source requires explicit Main33 mode'}
 if($TwoGenerationsGate -and (-not $SecondTargetArchivePath -or -not $SecondTargetArchiveSha256)){throw 'Main33 requires both third ZIP path and SHA256'}
@@ -200,6 +200,7 @@ try {
     $oldStage=Join-Path (Split-Path $source -Parent) 'shutdown-old-set'
     $shutdownInput=Join-Path (Split-Path $source -Parent) 'shutdown-main-input.json'
     $shutdownArguments=@{root=$caseRoot;target=$pin;archive=[IO.Path]::GetFullPath($TargetArchivePath);oldImages=(Join-Path $oldStage 'payload');powershell=$pwsh;validationCache=$cache;supplemental=[bool]$ShutdownMainSupplemental;finalBackup=[bool]$FinalStateBackupGate;backupFaults=[bool]$FinalStateBackupFaults}
+    if($TwoGenerationsGate -and $Main33Profile -ceq 'worker19-updater27-desktop'){$shutdownArguments.desktopPreparation=$true}
     if($RuntimePreparationGate){$shutdownArguments.runtimePreparation=$true}
     if($RuntimeReplacementGate){$shutdownArguments.runtimeReplacement=$true}
     if($ActivationPreparationGate){$shutdownArguments.activationPreparation=$true;$report.kind='activation_preparation_main_native_gate'}
@@ -462,9 +463,14 @@ try {
         $retirement=Join-Path $caseRoot 'runtime-retirement.json'
         if(Test-Path -LiteralPath $retirement -PathType Leaf){
           $retirementSha=(Get-FileHash -LiteralPath $retirement -Algorithm SHA256).Hash.ToLowerInvariant()
-          $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha
+          $desktopEvidence=$null
+          if($TwoGenerationsGate -and $Main33Profile -ceq 'worker19-updater27-desktop'){
+            $desktopEvidence=(Get-Content -LiteralPath (Join-Path $caseRoot 'proof.json') -Raw|ConvertFrom-Json).desktop
+            Copy-Main33PublicEvidence -Path (Join-Path $caseRoot 'None/desktop-cutover.json') -ReportDirectory $ReportDirectory -Name 'None-desktop-cutover.json' -Limit 65536
+          }
+          $archive=Archive-TestWorkerActivationRuntime -Reservation $activationReservation -RetirementProof $retirement -RetirementProofSha256 $retirementSha -DesktopEvidence $desktopEvidence
           $report.runtimeArchive=$archive
-          if($TwoGenerationsGate -and $Main33Profile -ceq 'worker19-updater26'){
+          if($TwoGenerationsGate -and $Main33Profile -cin @('worker19-updater26','worker19-updater27-desktop')){
             Copy-Main33PublicEvidence -Path (Join-Path $archive.directory 'update-state/desktop-status.json') -ReportDirectory $ReportDirectory -Name 'main33-desktop-status.json' -Limit 4096
           }
         }else{throw 'Native retirement evidence missing; test slot preserved and blocked, no automatic new runtime'}

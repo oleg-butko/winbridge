@@ -22,7 +22,7 @@ helper = load('two_helper', 'update-two-generations-helper-proof.py')
 support = load('two_production_refusal', 'validate-update-support-actor-native.py')
 need = f.need
 PROFILE = 'worker19-updater25'
-PROFILES = {PROFILE: (19, 25), 'worker19-updater26': (19, 26)}
+PROFILES = {PROFILE: (19, 25), 'worker19-updater26': (19, 26), 'worker19-updater27-desktop': (19, 27)}
 KIND = 'activation_two_generations_main_native_proof'
 TEST = 'actual_active_worker_completes_two_isolated_native_update_generations'
 REFUSAL_TEST = 'candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects'
@@ -76,7 +76,7 @@ def verify_boundaries(commands, files, *, profile=PROFILE):
     _, updater_schema = profile_schemas(profile)
     bootstrap.verify_boundaries(
         commands, files, finalization_model_count=42,
-        finalization_suite=SCHEMA26_MODELS if updater_schema == 26 else None)
+        finalization_suite=SCHEMA26_MODELS if updater_schema in (26, 27) else None)
     verify_two_generation_boundaries(commands,files)
 
 
@@ -131,7 +131,52 @@ def verify_resident_activity(rows, proof):
                  'Missing actual Debian connection for one of the two resident generations')
 
 
-def verify_archive(report, files):
+def verify_desktop(proof, source, reservation, files):
+    gui = pipeline.read_json(files, 'None-desktop-cutover.json')
+    need(sentinel.same(gui, proof['desktop']) and f.integer(gui['schemaVersion'],1)
+         and gui['kind'] == 'main33_original_desktop_exit' and gui['passed'] is True
+         and gui['background'] is True and gui['automaticReopen'] is False
+         and gui['ownedGuiJobEmpty'] is True, 'Original GUI execution/retirement evidence missing')
+    saved, exited = gui['saved'], gui['exited']
+    record, old = exited['outbox'], saved['outbox']
+    binding, delivery = record['intent']['binding'], record['delivery']
+    receipt = delivery['receipt']
+    physical, original = delivery['physical'], gui['originalGui']
+    first = proof['cases'][0]
+    keeper = first['activationKeeper']['first']['binding']
+    shutdown = first['beforeReplacement']['shutdown']['delivery']['receipt']
+    runtime = f.windows_path(reservation['runtimeDirectory'])
+    need(saved['phase'] == 'saved' and exited['phase'] == 'exited'
+         and saved['driverActive'] is False and exited['driverActive'] is False
+         and exited['exitCustodyHeld'] is True and old['intent'] == record['intent']
+         and old['delivery']['state'] == 'saved' and delivery['state'] == 'exited'
+         and old['delivery']['receipt'] == receipt
+         and binding['updateId'] == keeper['updateId'] and binding['launchId'] == keeper['launchId']
+         and binding['supervisor'] == keeper['coordinator']
+         and binding['worker']['process'] == shutdown['process']
+         and binding['ownerId'] == shutdown['updaterOwnerId'] and binding['ownerEpoch'] == shutdown['updaterEpoch'],
+         'GUI save/exit belongs to another original owner/worker/update')
+    process = binding['desktop']['process']
+    build = binding['desktop']['descriptor']['build']
+    need(process == physical['process'] and receipt['desktop'] == binding['desktop']
+         and process['processId'] == original['processId'] and process['birth'] == str(original['creationTime'])
+         and process['hostId'] == original['hostId'] and process['sessionId'] == original['sessionId']
+         and physical['exactProcessExited'] is True
+         and receipt['savedAtMs'] <= physical['observedAtMs'] <= shutdown['acceptedAtMs']
+         and build['sourceCommit'] == source['sourceCommit'] and build['sourceManifestSha256'] == source['manifestSha256']
+         and binding['desktop']['descriptor']['role'] == 'desktop', 'Original GUI process/source/exit ordering differs')
+    state = gui['stateFile']
+    need(state == receipt['stateFile'] and f.windows_path(state['path']) == runtime/'winbridge-desktop-state.local.json'
+         and f.windows_path(gui['runtimeDirectory']) == runtime
+         and state['querySupported'] is False and f.integer(state['bytes']) and 0 < state['bytes'] <= 1024**2
+         and re.fullmatch(r'[0-9a-f]{64}', state['sha256']) is not None
+         and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+', state['fileIdentity']) is not None
+         and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+', gui['launchLeaseIdentity']) is not None,
+         'Saved GUI state/runtime/identity evidence differs')
+    return gui
+
+
+def verify_archive(report, files, *, profile=PROFILE):
     retirement = pipeline.read_json(files,'main33-runtime-retirement.json')
     plan = pipeline.read_json(files,'main33-runtime-archive-plan.json')
     complete = pipeline.read_json(files,'main33-runtime-archive-complete.json')
@@ -139,6 +184,20 @@ def verify_archive(report, files):
     required = {'winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
         'winbridge-worker.local.json','winbridge-update.local.json','winbridge-installed-set.json','winbridge-activation-runtime.json',
         'update','update-state'}
+    desktop = profile == 'worker19-updater27-desktop'
+    if desktop:
+        required |= {'winbridge-desktop.local.json','winbridge-desktop-state.local.json','desktop-launch.lock'}
+        gui = pipeline.read_json(files, 'None-desktop-cutover.json')
+        for entry in plan['entries']:
+            if entry['name'] in ('winbridge-desktop-state.local.json','desktop-launch.lock'):
+                need(len(entry['snapshot']) == 1, 'GUI archive snapshot is not one original file')
+                item = entry['snapshot'][0]
+                need(item['path'] == '' and item['directory'] is False, 'GUI archive must retain one regular root file')
+                if entry['name'] == 'desktop-launch.lock':
+                    need(item['identity'] == gui['launchLeaseIdentity'] and item['bytes'] == 0, 'GUI lease changed before archive')
+                else:
+                    state = gui['stateFile']
+                    need((item['identity'],item['bytes'],item['sha256']) == (state['fileIdentity'],state['bytes'],state['sha256']), 'Saved GUI state changed before archive')
     names = [entry['name'] for entry in plan['entries']]
     need(len(names) == len(set(names)) and required <= set(names) <= required|{'winbridge-desktop.local.json'}
          and names[-1] == 'winbridge-activation-runtime.json', 'Archive omitted/repeated an original runtime entry')
@@ -190,6 +249,8 @@ def required_files(scope):
 
 def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False, network_slot=None):
     _, updater_schema = profile_schemas(profile)
+    if profile == 'worker19-updater27-desktop':
+        verify_desktop(proof, source, reservation, files)
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
          and len({pin['manifestSha256'] for pin in (source, target, second_target)}) == 3, 'Require three distinct immutable source pins')

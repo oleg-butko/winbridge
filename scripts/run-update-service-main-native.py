@@ -71,7 +71,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     parser.add_argument('--test-runtime-directory', required=True)
     parser.add_argument('--network-slot', choices=('debian-204','debian-205'), default='debian-204',
                         help='Fixed network EXE declaration; .205 requires schema26 Main33 on .205, never assumes firewall access')
-    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
+    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26', 'worker19-updater27-desktop') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller_gate else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller_gate else 'worker17-updater20')))
     parser.add_argument('--controller-config', required=True, type=Path)
     parser.add_argument('--controller-binary', required=True, type=Path)
     parser.add_argument('--mode', choices=('updater-dev','full'), default='updater-dev', help='This complete-candidate scenario requires explicit full mode')
@@ -166,7 +166,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         migration_arg = (' -Worker17Reference ' + ps(str(reference))
                          + ' -Worker17ReferenceSha256 ' + ps(args.worker17_reference_sha256)) if reference else ''
         gate_switch='TwoGenerationsGate' if two_generations else 'NextBootstrapGate' if bootstrap else 'KeeperRetirementGate' if keeper else 'ActivationFinalizationGate' if finalization else 'ResidentConnectionGate' if resident else 'ActivationLifetimeReadyLossGate' if ready_loss else ('ActivationLifetimeGate' if lifetime else ('ActivationControllerGate' if controller_gate else 'ActivationServiceGate'))
-        profile_argument = ' -Main33Profile '+ps(args.profile) if two_generations and args.profile == 'worker19-updater26' else ''
+        profile_argument = ' -Main33Profile '+ps(args.profile) if two_generations and args.profile in ('worker19-updater26', 'worker19-updater27-desktop') else ''
         second_arg = (' -SecondTargetArchivePath '+ps(archives[2])+' -SecondTargetArchiveSha256 '+ps(second_target['archiveSha256'])) if two_generations else ''
         script = f'''$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'

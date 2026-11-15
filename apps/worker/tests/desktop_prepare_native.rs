@@ -189,6 +189,7 @@ fn desktop_prepare_save_exit_reopen() {
             final_backup: false,
             backup_fault: BackupFault::None,
             candidate_support: false,
+            desktop_preparation: false,
             compatible_drain: false,
             runtime: None,
             controller_url: None,
