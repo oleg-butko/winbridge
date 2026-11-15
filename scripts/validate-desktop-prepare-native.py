@@ -103,7 +103,7 @@ def verify_original_chain(data, proof, source):
          and early['workerBefore']['lease'] == early['workerAfter']['lease']
          and early['workerAfter']['lease']['phase'] == 'source_held'
          and 'original confirmed Desktop Exit' in early['error']
-         and 'no original custody transfer' in early['compatibleError'],
+         and 'original confirmed Desktop Exit' in early['compatibleError'],
          'Early drain refusal changed original root/SQL/worker or bypassed Desktop gate')
     q, duplicate, held, record = (drained[k] for k in ('quiesced', 'duplicate', 'desktop', 'record'))
     lost = data('desktop-drain-unacknowledged.json')

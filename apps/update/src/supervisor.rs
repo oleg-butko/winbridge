@@ -2264,6 +2264,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         Desktop(desktop::Completion),
         #[cfg(windows)]
         DesktopDrain(Box<desktop::DrainCompletion>),
+        #[cfg(windows)]
+        DesktopCompatibleAdmitted(Box<desktop::CompatibleAdmission>),
         Complete(Result<()>),
         ShutdownPrepared(Result<Box<crate::shutdown::Prepared>>),
         BackupAdmitted(Result<crate::state_backup::StateBackupAdmission>),
@@ -2496,6 +2498,20 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     crate::candidate_support::CandidateSupportAdmission::Existing(_),
                 )) => Ok(()),
                 DriverCompletion::SupportAdmitted(Err(e)) => Err(e),
+                #[cfg(windows)]
+                DriverCompletion::DesktopCompatibleAdmitted(completion) => {
+                    match desktop_actor.complete_compatible_admission(*completion) {
+                        Ok(crate::compatible_drain::CompatibleDrainAdmission::Fresh(p)) => {
+                            compatible_permit = Some(p);
+                            Ok(())
+                        }
+                        Ok(
+                            crate::compatible_drain::CompatibleDrainAdmission::Blocked(_)
+                            | crate::compatible_drain::CompatibleDrainAdmission::Observed(_),
+                        ) => Ok(()),
+                        Err(error) => Err(error),
+                    }
+                }
                 DriverCompletion::CompatibleAdmitted(Ok(
                     crate::compatible_drain::CompatibleDrainAdmission::Fresh(p),
                 )) => {
@@ -2735,6 +2751,14 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 }
                 let _ = ipc::write(&mut stream, &response).await;
                 if let Some(permit) = compatible_permit.filter(|_| dispatch) {
+                    #[cfg(windows)]
+                    let desktop = match desktop_actor.take_quiescence() {
+                        Ok(custody) => custody,
+                        Err(reason) => {
+                            driver_error = Some(reason);
+                            continue;
+                        }
+                    };
                     let (mut journal, owner) =
                         idle.take().ok_or("Production drain owner missing")?;
                     let spec = r.clone();
@@ -2743,6 +2767,23 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     drain_telemetry = telemetry.clone();
                     drain_active = true;
                     work = Some(tokio::task::spawn_blocking(move || {
+                        #[cfg(windows)]
+                        if let Some(custody) = desktop {
+                            let completion = desktop::drain_admitted(
+                                *custody,
+                                &mut journal,
+                                &owner,
+                                &spec,
+                                *permit,
+                                io,
+                                telemetry,
+                            );
+                            return (
+                                journal,
+                                owner,
+                                DriverCompletion::DesktopDrain(Box::new(completion)),
+                            );
+                        }
                         let result = crate::preparation::drain(
                             &mut journal,
                             &owner,
@@ -2981,7 +3022,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 // Lost ACK does not revoke this already-committed one-use permit.
                 if let Some(permit) = replacement_permit.filter(|_| dispatch) {
                     #[cfg(windows)]
-                    let desktop = match desktop_actor.take_for_replacement() {
+                    let desktop = match desktop_actor.take_quiescence() {
                         Ok(custody) => custody,
                         Err(reason) => {
                             driver_error = Some(reason);
@@ -3527,7 +3568,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     return Err("Replacement needs native Windows, idle original custody and verified preparation/backup".into());
                 }
                 #[cfg(windows)]
-                desktop_actor.require_replacement_ready()?;
+                desktop_actor.require_quiescence_ready()?;
                 start = true;
                 Ok(view)
             })();
@@ -4550,6 +4591,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             SupervisorAction::DrainCompatibleCandidate | SupervisorAction::ObserveCompatibleDrain
         ) {
             let mut start = false;
+            #[cfg(windows)]
+            let mut desktop_compatible = None;
             let outcome = (|| -> Result<UpdatePreparationView> {
                 authorize(&r, &request.token, pid, request.action)?;
                 if request.contract_version != 19
@@ -4588,10 +4631,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 }
                 #[cfg(windows)]
                 if desktop_actor.request_id().is_some() {
-                    return Err(
-                        "Desktop-bound compatible drain has no original custody transfer yet"
-                            .into(),
-                    );
+                    desktop_compatible = Some(desktop_actor.take_for_drain()?);
                 }
                 start = true;
                 Ok(view)
@@ -4607,6 +4647,16 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 drain_active = true;
                 driver_error = None;
                 work = Some(tokio::task::spawn_blocking(move || {
+                    #[cfg(windows)]
+                    if let Some(driver) = desktop_compatible {
+                        let completion =
+                            desktop::admit_compatible(driver, &mut journal, &owner, &spec, io);
+                        return (
+                            journal,
+                            owner,
+                            DriverCompletion::DesktopCompatibleAdmitted(Box::new(completion)),
+                        );
+                    }
                     let result =
                         crate::preparation::compatible_drain(&mut journal, &owner, &spec, io);
                     (journal, owner, DriverCompletion::CompatibleAdmitted(result))

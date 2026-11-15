@@ -64,7 +64,7 @@ def fixture():
     files['desktop-early-drain-refused.json'] = dict(before=early_view, after=early_view,
         drainBefore=empty, drainAfter=empty, workerBefore=dict(lease=lease), workerAfter=dict(lease=lease),
         error='Drain requires idle original confirmed Desktop Exit; no early admission',
-        compatibleError='Desktop-bound compatible drain has no original custody transfer yet')
+        compatibleError='Drain requires idle original confirmed Desktop Exit; no early admission')
     drain_intent = dict(attemptId='drain', binding=dict(updateId='update', launchId='launch', ownerId='owner',
         ownerEpoch=2, parentRevision=9, acceptedAtMs=250), commands=[])
     rows = []
