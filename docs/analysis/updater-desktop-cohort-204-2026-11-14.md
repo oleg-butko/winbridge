@@ -113,3 +113,17 @@ activationJobs=[], no runtime replacement. Aux controller52483 is absent;
 ordinary worker generation3d78c949/source48 still healthy idle, unchanged.
 Failed runtime-test-204 retained; original reservation is closed, never cold-adopt.
 Do not rerun until fixed primitive gate and explicit archival/reuse are resolved.
+
+Corrected-layout native gate3b3625e PASSED: task4586c3d2-aaad-4d97-8d01-18d5d4842b5f,
+run20261115-044719-58634203;6 primitive tests plus18 archive-policy checks,
+9 files twice verified, reportSHA
+0aef67e17d4eb11199f304b1b3bd381c65364dacd1b439df836cada59d1ff8a3.
+Actual state-directory gate is retained; same-runtime WRONG root-level gate
+refused. Metadata/read/writer/FileID failure cases unchanged. GUI archive keeps
+normal logs plus root saved state and nested update-state/desktop-launch.lock.
+No GUI/network/install; original failed slot unchanged. Native group times:
+56.3s image tests;253.2s read cohort (includes recompilation);3.9s SQL scope;
+15.2s archive policy. Windows19,386,847,232→19,389,497,344 bytes.
+MSVC Clippy passed;14 Python graph tests passed. Full Main33 still failed,
+not promoted to main. Archive plan for original failed runtime prepared separately;
+manual archival must not pretend to reacquire original execution reservation.
