@@ -2,6 +2,27 @@
 //! not prove execution, a GUI save, or an OS exit and never mint a physical guard.
 use super::*;
 #[test]
+fn headless_snapshot_requires_original_supervisor_owner_and_no_desktop_history() {
+    let mut f = Fixture::new();
+    let root = f.j.get(&f.s.spec.update_id).unwrap();
+    assert_eq!(f.j.headless_desktop_snapshot(&f.a, &f.s).unwrap(), root);
+    let mut foreign = f.s.clone();
+    foreign.revision += 1;
+    assert!(f.j.headless_desktop_snapshot(&f.a, &foreign).is_err());
+    let other = Fixture::new();
+    assert!(f.j.headless_desktop_snapshot(&other.a, &f.s).is_err());
+    let permit = f.admit();
+    let prepared = f.current();
+    assert!(f.j.headless_desktop_snapshot(&f.a, &f.s).is_err());
+    assert_eq!(f.current(), prepared);
+    f.j.cancel_desktop_before_exit(&f.a, &f.s, &permit, "No command issued".into())
+        .unwrap();
+    let cancelled = f.current();
+    assert!(f.j.headless_desktop_snapshot(&f.a, &f.s).is_err());
+    assert_eq!(f.current(), cancelled);
+    assert_eq!(f.j.get(&f.s.spec.update_id).unwrap(), root);
+}
+#[test]
 fn desktop_shutdown_scope_rejects_different_worker_owner_runtime_or_earlier_edge() {
     let mut fixture = Fixture::new();
     let desktop = fixture.admit().intent.binding;

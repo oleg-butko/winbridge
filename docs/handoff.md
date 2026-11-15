@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: следующий headless блок WIP отдельно в
+feat/updater-headless-disposition-204: original launch/config/process/image custody
+и потребляющий replacement factory. MSVC Clippy и1 Linux SQL regression passed;
+actor/mandatory admission и настоящий Windows headless gate ещё НЕ подключены.
+GUI Main33 source969ca77 task6ae861d0/run20261115-104327-eb51a503 продолжает
+второй цикл; исходный первый GUI cycle/finalization/keeper прошёл, полный gate
+пока не объявлять passed. [Headless scope и следующий шаг](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204 latest: third full GUI Main33 source969ca77 RUNNING,
 original task6ae861d0-dff2-4d00-82b9-984b799e7a87,
 run20261115-104327-eb51a503, feature worktree run-info under

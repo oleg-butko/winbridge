@@ -1,7 +1,11 @@
 //! Native custody conversion, never reconstructed from a saved record.
 //! Each native effect requires the exact already-committed intent and one owner.
 use super::*;
-use crate::desktop_driver::{DesktopQuiescence, DesktopReplacementCustody};
+use crate::{
+    desktop_disposition::{DesktopDisposition, ReplacementDesktopCustody},
+    desktop_driver::DesktopQuiescence,
+    desktop_headless::HeadlessDesktop,
+};
 use crate::{
     journal::{AdmissionPins, UpdateAuthority, UpdateJournal},
     shutdown::{ExitedStateCustody, ShutdownExitGuard},
@@ -40,8 +44,8 @@ fn exact_names(
 pub struct RuntimeReplacementGuard {
     permit: RuntimeReplacementPermit,
     original: Option<ShutdownExitGuard>,
-    desktop: Option<DesktopQuiescence>,
-    desktop_exit: Option<DesktopReplacementCustody>,
+    desktop: Option<DesktopDisposition>,
+    desktop_exit: Option<ReplacementDesktopCustody>,
     exited: Option<ExitedStateCustody>,
     anchors: Option<AdmissionPins>,
     old: Vec<ReplacementFile>,
@@ -94,11 +98,40 @@ impl RuntimeReplacementGuard {
         s: &SupervisorRecord,
         signal: CustodySignal,
     ) -> std::result::Result<Self, RuntimeReplacementFailure> {
-        Self::acquire_inner_owner(original, Some(desktop), permit, j, a, s, signal)
+        Self::acquire_inner_owner(
+            original,
+            Some(DesktopDisposition::Exited(Box::new(desktop))),
+            permit,
+            j,
+            a,
+            s,
+            signal,
+        )
+    }
+    /// Headless uses the same image exclusion and activation handoff as an
+    /// exited GUI. It cannot use the legacy ordinary Desktop file owner.
+    pub fn acquire_headless(
+        original: ShutdownExitGuard,
+        desktop: HeadlessDesktop,
+        permit: RuntimeReplacementPermit,
+        j: &UpdateJournal,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        signal: CustodySignal,
+    ) -> std::result::Result<Self, RuntimeReplacementFailure> {
+        Self::acquire_inner_owner(
+            original,
+            Some(DesktopDisposition::Headless(Box::new(desktop))),
+            permit,
+            j,
+            a,
+            s,
+            signal,
+        )
     }
     fn acquire_inner_owner(
         original: ShutdownExitGuard,
-        desktop: Option<DesktopQuiescence>,
+        desktop: Option<DesktopDisposition>,
         permit: RuntimeReplacementPermit,
         j: &UpdateJournal,
         a: &UpdateAuthority,

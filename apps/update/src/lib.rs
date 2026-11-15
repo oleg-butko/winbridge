@@ -15,8 +15,12 @@ pub mod candidate_artifacts;
 pub mod candidate_support;
 pub mod compatible_drain;
 #[cfg(windows)]
+mod desktop_disposition;
+#[cfg(windows)]
 pub mod desktop_driver;
 pub mod desktop_exit;
+#[cfg(windows)]
+pub mod desktop_headless;
 #[cfg(any(windows, test))]
 pub mod desktop_session;
 pub mod desktop_support;

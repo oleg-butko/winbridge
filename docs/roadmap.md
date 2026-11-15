@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204: headless disposition — отдельная WIP ветка
+feat/updater-headless-disposition-204; typed original gate/read cohort→replacement
+factory добавлен, MSVC Clippy/1 SQL regression passed. Actor и Windows proof pending;
+public install остаётся off. [Границы](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-14/.204: SDK27 Desktop Save/Exit/drain интегрированы с main после ревью.
 Linux1391 tests, contracts/TS/UI, Linux+MSVC Clippy passed. Исправлены initial IPC
 admission race и disk reserve между стадиями. Native30f3657 full тоже passed:

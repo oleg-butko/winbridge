@@ -256,6 +256,26 @@ fn persist(c: &Connection, old: &DesktopExitRecord, next: &DesktopExitRecord) ->
     Ok(())
 }
 impl UpdateJournal {
+    /// One original-owner snapshot: absent outbox is a necessary condition,
+    /// never physical no-GUI proof. The caller must still hold its launch gate.
+    #[cfg(any(windows, test))]
+    pub(crate) fn headless_desktop_snapshot(
+        &self,
+        owner: &UpdateAuthority,
+        supervisor: &SupervisorRecord,
+    ) -> Result<UpdateRecord> {
+        self.check_source_authority(owner)?;
+        let tx = self.connection.unchecked_transaction().map_err(storage)?;
+        if super::supervisor::read(&tx, &supervisor.spec.launch_id)? != *supervisor {
+            return Err(bad("Original headless supervisor changed"));
+        }
+        let root = record(&tx, &supervisor.spec.update_id)?;
+        if read(&tx, &root.update_id)?.is_some() {
+            return Err(bad("Existing Desktop intent forbids headless fallback"));
+        }
+        tx.commit().map_err(storage)?;
+        Ok(root)
+    }
     /// Read the original source connection as one snapshot before consuming
     /// physical GUI custody. These rows alone cannot construct that custody.
     #[cfg(windows)]
