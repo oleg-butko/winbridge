@@ -678,11 +678,13 @@ pub(super) async fn prepare_cutover(h: &mut SupervisorHandle, input: &Input) -> 
     })
     .await?;
     let saved = phase(h, &id, DesktopSupervisorPhase::Saved).await?;
+    publish(&input.root, "desktop-cutover-saved.json", &saved)?;
     h.desktop_control(DesktopSupervisorCommand::RequestExit {
         request_id: id.clone(),
     })
     .await?;
     let exited = phase(h, &id, DesktopSupervisorPhase::Exited).await?;
+    publish(&input.root, "desktop-cutover-exited.json", &exited)?;
     let record: DesktopExitRecord =
         serde_json::from_value(exited.outbox.clone().ok_or("GUI outbox missing")?)
             .map_err(|e| e.to_string())?;
@@ -707,7 +709,8 @@ pub(super) async fn prepare_cutover(h: &mut SupervisorHandle, input: &Input) -> 
     if !status.success() {
         return Err("Original Main33 GUI exited unsuccessfully".into());
     }
-    let lease = fs::File::open(runtime.join("desktop-launch.lock")).map_err(|e| e.to_string())?;
+    let lease = fs::File::open(runtime.join("update-state/desktop-launch.lock"))
+        .map_err(|e| e.to_string())?;
     let lease_id = winbridge_platform::file_identity(&lease).map_err(|e| e.to_string())?;
     drop(lease);
     publish(

@@ -92,3 +92,24 @@ Added explicit non-Windows refusal; strict workspace Clippy recheck passed.
 This changes no compiled Windows path in frozen source916e343; its native run
 continues under the original task. Linux log:
 .winbridge/review-204-2026-11-14/gui-main33-linux-clippy-recheck.log in main worktree.
+
+Main33 source916e343 FAILED before cutover. Report86 files independently verified;
+task c13bdfb1 exit1, native pipeline0 passed/1failed. Candidate build and health
+passed, actual fixed-slot TCP session9814c507 confirmed, then new fixture tried
+runtime/desktop-launch.lock. Actual registration is update-state/desktop-launch.lock.
+The same wrong-root assumption also existed in the new typed handoff primitive;
+its tests had copied that assumption. Correcting both to the real layout and
+making the native wrong-gate case reject a same-runtime but wrong-level gate.
+Normal GUI also creates runtime/logs, which must be conserved by the explicit
+GUI archival profile (legacy unknown-entry refusal remains unchanged).
+
+Read-only original-case task34b42c46-4e07-4c10-b408-b3ca4f53914c succeeded0:
+both original named Jobs and original GUI Job empty; full exclusive file inventory
+captured1423 entries/281724776 bytes. Root state265 bytes and original lease
+under update-state confirmed. Raw inspection SHA
+7da7b09bf5d8fed86ed059bdd8ec1e3e8e31b033822570df99348ce188837a9a.
+Original full-run retirement says nativeExitConfirmed=true, executionBodyCompleted=false,
+activationJobs=[], no runtime replacement. Aux controller52483 is absent;
+ordinary worker generation3d78c949/source48 still healthy idle, unchanged.
+Failed runtime-test-204 retained; original reservation is closed, never cold-adopt.
+Do not rerun until fixed primitive gate and explicit archival/reuse are resolved.

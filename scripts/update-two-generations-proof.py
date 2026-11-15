@@ -186,18 +186,20 @@ def verify_archive(report, files, *, profile=PROFILE):
         'update','update-state'}
     desktop = profile == 'worker19-updater27-desktop'
     if desktop:
-        required |= {'winbridge-desktop.local.json','winbridge-desktop-state.local.json','desktop-launch.lock'}
+        required |= {'winbridge-desktop.local.json','winbridge-desktop-state.local.json','logs'}
         gui = pipeline.read_json(files, 'None-desktop-cutover.json')
         for entry in plan['entries']:
-            if entry['name'] in ('winbridge-desktop-state.local.json','desktop-launch.lock'):
+            if entry['name'] == 'winbridge-desktop-state.local.json':
                 need(len(entry['snapshot']) == 1, 'GUI archive snapshot is not one original file')
                 item = entry['snapshot'][0]
                 need(item['path'] == '' and item['directory'] is False, 'GUI archive must retain one regular root file')
-                if entry['name'] == 'desktop-launch.lock':
-                    need(item['identity'] == gui['launchLeaseIdentity'] and item['bytes'] == 0, 'GUI lease changed before archive')
-                else:
-                    state = gui['stateFile']
-                    need((item['identity'],item['bytes'],item['sha256']) == (state['fileIdentity'],state['bytes'],state['sha256']), 'Saved GUI state changed before archive')
+                state = gui['stateFile']
+                need((item['identity'],item['bytes'],item['sha256']) == (state['fileIdentity'],state['bytes'],state['sha256']), 'Saved GUI state changed before archive')
+            elif entry['name'] == 'update-state':
+                leases = [item for item in entry['snapshot'] if item['path'] == 'desktop-launch.lock']
+                need(len(leases) == 1 and leases[0]['directory'] is False
+                     and leases[0]['identity'] == gui['launchLeaseIdentity'] and leases[0]['bytes'] == 0,
+                     'GUI lease changed before archive')
     names = [entry['name'] for entry in plan['entries']]
     need(len(names) == len(set(names)) and required <= set(names) <= required|{'winbridge-desktop.local.json'}
          and names[-1] == 'winbridge-activation-runtime.json', 'Archive omitted/repeated an original runtime entry')

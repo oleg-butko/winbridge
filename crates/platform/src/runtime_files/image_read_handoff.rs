@@ -167,6 +167,7 @@ mod tests {
             let path = root.path().join("winbridge-desktop.exe");
             let bytes = b"original approved desktop bytes".to_vec();
             std::fs::write(&path, &bytes).unwrap();
+            std::fs::create_dir(root.path().join("update-state")).unwrap();
             let id = crate::file_identity(&File::open(&path).unwrap()).unwrap();
             let sha = format!("{:x}", Sha256::digest(&bytes));
             Self {
@@ -178,7 +179,8 @@ mod tests {
             }
         }
         fn gate(&self) -> DesktopLaunchGate {
-            DesktopLaunchGate::try_acquire(self.path.parent().unwrap()).unwrap()
+            DesktopLaunchGate::try_acquire(&self.path.parent().unwrap().join("update-state"))
+                .unwrap()
         }
         fn owner(&self) -> OwnedDesktopImage {
             OwnedDesktopImage::acquire(&self.path, &self.id, self.bytes.len() as u64, &self.sha)
@@ -200,14 +202,14 @@ mod tests {
         assert!(std::fs::remove_file(&f.path).is_err());
         assert!(
             crate::desktop_launch_gate::DesktopPresenceLease::try_register(
-                f.path.parent().unwrap()
+                &f.path.parent().unwrap().join("update-state")
             )
             .is_err()
         );
         drop(gate);
         assert!(
             crate::desktop_launch_gate::DesktopPresenceLease::try_register(
-                f.path.parent().unwrap()
+                &f.path.parent().unwrap().join("update-state")
             )
             .is_ok()
         );
@@ -217,8 +219,9 @@ mod tests {
         for stop in [0, 1, 3, 4] {
             let f = Fixture::new();
             let gate = f.gate();
-            let other = tempfile::tempdir().unwrap();
-            let other_gate = DesktopLaunchGate::try_acquire(other.path()).unwrap();
+            // A gate in the image directory is the same runtime but the wrong
+            // registration level; old fixtures accidentally accepted this.
+            let other_gate = DesktopLaunchGate::try_acquire(f.path.parent().unwrap()).unwrap();
             let mut point = 0;
             let result = f.owner().into_activation_read_pin_checked(
                 if stop == 0 { &other_gate } else { &gate },
@@ -242,7 +245,7 @@ mod tests {
             );
             assert!(
                 crate::desktop_launch_gate::DesktopPresenceLease::try_register(
-                    f.path.parent().unwrap()
+                    &f.path.parent().unwrap().join("update-state")
                 )
                 .is_err()
             );
@@ -294,7 +297,7 @@ mod tests {
             assert!(!failure.exclusive_owner_retained());
             assert!(
                 crate::desktop_launch_gate::DesktopPresenceLease::try_register(
-                    f.path.parent().unwrap()
+                    &f.path.parent().unwrap().join("update-state")
                 )
                 .is_err()
             );

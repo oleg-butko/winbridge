@@ -192,7 +192,11 @@ try{
  # GUI state is accepted only with evidence of the exact owned files.
  $guiCase=New-ArchiveCase 'desktop-state-evidence'
  $guiState=Join-Path $guiCase.root 'winbridge-desktop-state.local.json'
- $guiLease=Join-Path $guiCase.root 'desktop-launch.lock'
+ [void][IO.Directory]::CreateDirectory((Join-Path $guiCase.root 'logs'))
+ [IO.File]::WriteAllText((Join-Path $guiCase.root 'logs/desktop.jsonl'),'owned GUI diagnostic')
+ [IO.File]::WriteAllBytes((Join-Path $guiCase.root 'logs/desktop.lock'),[byte[]]@())
+ [void][IO.Directory]::CreateDirectory((Join-Path $guiCase.root 'update-state'))
+ $guiLease=Join-Path $guiCase.root 'update-state/desktop-launch.lock'
  [IO.File]::WriteAllText($guiState,'{"scope":"owned archive fixture"}')
  [IO.File]::WriteAllBytes($guiLease,[byte[]]@())
  $guiStateSnapshot=Get-TestArchiveSnapshot $guiState
@@ -209,7 +213,7 @@ try{
  $checks.Add('wrong-gui-state-hash-refused-before-moves')
  $guiArchive=Archive-TestWorkerActivationRuntime $guiCase.reservation $guiCase.proof $guiCase.proofSha256 -DesktopEvidence $guiEvidence
  Assert-TestArchiveSnapshot $guiStateSnapshot (Join-Path $guiArchive.directory 'winbridge-desktop-state.local.json')
- Assert-TestArchiveSnapshot $guiLeaseSnapshot (Join-Path $guiArchive.directory 'desktop-launch.lock')
+ Assert-TestArchiveSnapshot $guiLeaseSnapshot (Join-Path $guiArchive.directory 'update-state/desktop-launch.lock')
  $checks.Add('exact-gui-file-identities-and-bytes-archived')
  Write-Output ('ACTIVATION_ARCHIVE_POLICY '+(@{schemaVersion=1;passed=$true;checks=@($checks.ToArray());checksPassed=$checks.Count;archiveDirectory=$archived.directory;planSha256=$archived.planSha256;actualNamedJob=$true;processStopped=$true;oldPathsNotRewritten=$true;installedRuntimeApplied=$false;windowsOpened=$false;fullMain25=$false}|ConvertTo-Json -Compress -Depth 8))
 }finally{

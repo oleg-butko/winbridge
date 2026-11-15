@@ -122,12 +122,16 @@ impl DesktopLaunchGate {
     #[cfg(windows)]
     pub(crate) fn pin_runtime_directory(&self, path: &Path) -> io::Result<PinnedDirectory> {
         self.revalidate()?;
-        let pin = PinnedDirectory::acquire(path, Some(self.0.directory.identity()))?;
-        if pin.path() != self.0.directory.path() {
+        let pin = PinnedDirectory::acquire(path, None)?;
+        // Desktop registration lives below the installed images. The original
+        // gate pins this entire ancestor chain against replacement.
+        if pin.path().join("update-state") != self.0.directory.path() {
             return Err(io::Error::other(
                 "Desktop handoff belongs to another launch runtime",
             ));
         }
+        self.revalidate()?;
+        pin.revalidate()?;
         Ok(pin)
     }
 }

@@ -133,9 +133,10 @@ function Archive-TestWorkerActivationRuntime {
      $DesktopEvidence.stateFile.fileIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or
      $DesktopEvidence.stateFile.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $DesktopEvidence.stateFile.bytes -le 0 -or $DesktopEvidence.stateFile.bytes -gt 1MB -or
      $DesktopEvidence.launchLeaseIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$'){throw 'Original GUI state evidence differs; preserve all'}
-    $files+=@('winbridge-desktop-state.local.json','desktop-launch.lock')
+    $files+=@('winbridge-desktop-state.local.json')
    }
    $dirs=@('update','update-state')
+   if($null -ne $DesktopEvidence){$dirs+=@('logs')}
    $skip=@('winbridge-test-runtime.json','.winbridge-test-runtime.lock')
    $items=[Collections.Generic.List[object]]::new()
    foreach($entry in @(Get-ChildItem -Force -LiteralPath $root|Sort-Object Name)){
@@ -146,12 +147,13 @@ function Archive-TestWorkerActivationRuntime {
      if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $DesktopEvidence.stateFile.fileIdentity -or
       $snapshot[0].sha256 -cne $DesktopEvidence.stateFile.sha256 -or $snapshot[0].bytes -ne $DesktopEvidence.stateFile.bytes){throw 'Saved GUI file changed before archive'}
     }
-    if($entry.Name -ceq 'desktop-launch.lock'){
-     if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $DesktopEvidence.launchLeaseIdentity -or $snapshot[0].bytes -ne 0){throw 'Original GUI lease changed before archive'}
+    if($null -ne $DesktopEvidence -and $entry.Name -ceq 'update-state'){
+     $leases=@($snapshot|Where-Object {$_.path -ceq 'desktop-launch.lock' -and -not $_.directory})
+     if($leases.Count -ne 1 -or $leases[0].identity -cne $DesktopEvidence.launchLeaseIdentity -or $leases[0].bytes -ne 0){throw 'Original GUI lease changed before archive'}
     }
     $items.Add([ordered]@{name=$entry.Name;snapshot=$snapshot})
    }
-   if($null -ne $DesktopEvidence -and @($items|Where-Object {$_.name -cin @('winbridge-desktop-state.local.json','desktop-launch.lock')}).Count -ne 2){throw 'Original GUI archive entries missing'}
+   if($null -ne $DesktopEvidence -and @($items|Where-Object {$_.name -cin @('winbridge-desktop-state.local.json','update-state','logs')}).Count -ne 3){throw 'Original GUI archive entries missing'}
    $ordered=@($items|Where-Object {$_.name -cne 'winbridge-activation-runtime.json'})+@($items|Where-Object {$_.name -ceq 'winbridge-activation-runtime.json'})
    $archive=Join-Path $run ('runtime-archive-'+$Reservation.binding.reservationId)
    Assert-SessionDirectory $archive
