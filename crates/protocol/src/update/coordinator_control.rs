@@ -6,6 +6,7 @@ use serde::{Deserialize, Serialize};
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(tag = "kind", rename_all = "snake_case", deny_unknown_fields)]
 pub enum CoordinatorCommand {
+    PrepareCandidate { reason: String },
     Continue { reason: String },
     Observe,
 }
@@ -33,7 +34,8 @@ impl CoordinatorRequest {
                 .bytes()
                 .all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
             && match &self.command {
-                CoordinatorCommand::Continue { reason } => {
+                CoordinatorCommand::PrepareCandidate { reason }
+                | CoordinatorCommand::Continue { reason } => {
                     !reason.is_empty()
                         && reason.len() <= 2048
                         && !reason.chars().any(char::is_control)
@@ -47,6 +49,7 @@ impl CoordinatorRequest {
 pub enum CoordinatorPhase {
     Historical,
     Running,
+    Prepared,
     Indeterminate,
     Completed,
 }

@@ -1394,6 +1394,24 @@ impl SupervisorHandle {
             Ok(None)
         }
     }
+    /// Prepare source/build/artifacts/health/support in the SAME original
+    /// supervisor. Does not stop the worker or Desktop. Observe this request
+    /// after a lost ACK; select the original GUI/headless disposition only after
+    /// Prepared, then continue_verified_update with the SAME ID and reason.
+    #[cfg(windows)]
+    pub async fn prepare_update_candidate(
+        &self,
+        request_id: &str,
+        reason: &str,
+    ) -> Result<CoordinatorStatus> {
+        self.coordinator_request(
+            request_id,
+            CoordinatorCommand::PrepareCandidate {
+                reason: reason.into(),
+            },
+        )
+        .await
+    }
     /// Continue a verified compatible candidate using the SAME original
     /// supervisor after this worker exits. A lost reply is observation-only.
     #[cfg(windows)]
@@ -3261,7 +3279,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 continue;
             }
             let mut outcome = Ok(());
-            if coordinator.selected()
+            if coordinator.desktop_reserved()
                 && !matches!(q.command, DesktopSupervisorCommand::Observe { .. })
             {
                 outcome = Err(
@@ -3441,30 +3459,47 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 }
                 let (journal, owner) = idle.as_ref().ok_or("Original coordinator owner missing")?;
                 journal.check_source_authority(owner).map_err(error)?;
-                let view = UpdateJournal::candidate_support_snapshot(
-                    &directory,
-                    &r.spec.update_id,
-                    false,
-                    None,
-                )
-                .map_err(error)?;
-                if view.update.phase != UpdatePhase::CandidateVerified {
-                    return Err(
-                        "Continuation requires the original verified candidate before drain".into(),
-                    );
+                if matches!(q.command, CoordinatorCommand::PrepareCandidate { .. }) {
+                    let view = UpdateJournal::preparation_snapshot(
+                        &directory,
+                        &r.spec.update_id,
+                        false,
+                        None,
+                    )
+                    .map_err(error)?;
+                    if view.update.phase != UpdatePhase::Requested
+                        || view.source.is_some()
+                        || view.build.is_some()
+                    {
+                        return Err("Automatic preparation requires the fresh original Requested update; no historical resume".into());
+                    }
+                } else {
+                    let view = UpdateJournal::candidate_support_snapshot(
+                        &directory,
+                        &r.spec.update_id,
+                        false,
+                        None,
+                    )
+                    .map_err(error)?;
+                    if view.update.phase != UpdatePhase::CandidateVerified {
+                        return Err(
+                            "Continuation requires the original verified candidate before drain"
+                                .into(),
+                        );
+                    }
+                    let support = journal
+                        .candidate_support(&r.spec.update_id)
+                        .map_err(error)?
+                        .ok_or("Production support must complete before continuation")?;
+                    if crate::compatible_drain::blocked(&support)?.is_some() {
+                        return Err(
+                            "Production compatibility is blocked; no continuation or worker stop"
+                                .into(),
+                        );
+                    }
+                    crate::compatible_drain::revalidate_executor(&r, &support)?;
+                    desktop_actor.require_coordinator_ready()?;
                 }
-                let support = journal
-                    .candidate_support(&r.spec.update_id)
-                    .map_err(error)?
-                    .ok_or("Production support must complete before continuation")?;
-                if crate::compatible_drain::blocked(&support)?.is_some() {
-                    return Err(
-                        "Production compatibility is blocked; no continuation or worker stop"
-                            .into(),
-                    );
-                }
-                crate::compatible_drain::revalidate_executor(&r, &support)?;
-                desktop_actor.require_coordinator_ready()?;
                 coordinator.start(&r, &q)
             })();
             let _ = ipc::write(&mut stream, &coordinator.response(&q, outcome.err())).await;

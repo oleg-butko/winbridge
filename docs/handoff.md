@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204 WIP, НЕ main: feat/updater-production-coordinator-204 теперь
+содержит prepare_update_candidate: original supervisor выполняет baseline/source/
+build/artifacts/health/support одной операцией и возвращает Prepared перед GUI/
+headless disposition/Continue. Exact duplicates и unknown ACK не повторяют эффект;
+compiler observation использует frozen v2 projection. Seven control tests и Standard
+MSVC/Linux и Validation MSVC all-target Clippy, full local1401 tests/19 ignored
+и Rust/UI checks passed. Native control пока pending.
+Public install/aggregate capabilities НЕ включены. Ближайший шаг — явный normal
+installation/management entry и genuine Standard positive, затем следующий normal
+update; не повторять isolated headless gate вместо этой проверки.
+[Детали](analysis/updater-production-coordinator-204-2026-11-15.md).
+
 2026-11-15/.204: headless native cutover source d93c055 ПРОВЕРЕН.
 Task9bc1ff5f-f08b-4840-91e2-5c6d0b994488 SUCCEEDED/0, raw report passed=true,
 SHAa77b1df3,151 files twice,384 native test executions/71 commands. Оба update

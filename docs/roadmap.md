@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204 WIP feat/updater-production-coordinator-204: автоматическая
+подготовка source/build/artifacts/health/support перенесена в original supervisor.
+Prepared — отдельная точка перед original GUI/headless custody и production
+Continue с тем же requestId/reason. Mutation-once/readonly reconciliation и
+реальные blockers сохранены; installer/normal entry/Standard Windows positive
+ещё не готовы. Main06dc802 содержит только отдельно проверенный headless path.
+[Scope и проверки](analysis/updater-production-coordinator-204-2026-11-15.md).
+
 2026-11-15/.204: original headless preparation→два update cycles→keeper прошли
 actual Windows task9bc1ff5f.151 files twice/384 executions, archive12 и unchanged
 installed worker подтверждены. SDK27 named peer-suite reader исправлен и прошёл

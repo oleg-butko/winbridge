@@ -8,6 +8,8 @@ use std::sync::Mutex;
 #[derive(Default)]
 pub(super) struct Actor {
     request: Option<(String, String)>,
+    preparing: bool,
+    continuing: bool,
     status: Option<Arc<Mutex<CoordinatorStatus>>>,
     task: Option<tokio::task::JoinHandle<()>>,
 }
@@ -20,19 +22,17 @@ impl Actor {
         self.task.as_ref().is_some_and(|task| task.is_finished())
             && self.status().phase == CoordinatorPhase::Indeterminate
     }
+    pub(super) fn desktop_reserved(&self) -> bool {
+        self.selected() && self.status().phase != CoordinatorPhase::Prepared
+    }
     pub(super) fn existing(&self, q: &CoordinatorRequest) -> Result<bool> {
-        match (&self.request, &q.command) {
-            (Some((id, reason)), CoordinatorCommand::Continue { reason: supplied })
-                if id == &q.request_id && reason == supplied =>
-            {
-                Ok(true)
-            }
-            (Some((id, _)), CoordinatorCommand::Observe) if id == &q.request_id => Ok(true),
-            (Some(_), _) => {
-                Err("Original continuation already bound; observe the same request".into())
-            }
-            (None, _) => Ok(false),
-        }
+        decision(
+            self.request.as_ref(),
+            self.preparing,
+            self.continuing,
+            self.status().phase,
+            q,
+        )
     }
     pub(super) fn status(&self) -> CoordinatorStatus {
         let Some(shared) = &self.status else {
@@ -60,11 +60,13 @@ impl Actor {
         record: &SupervisorRecord,
         q: &CoordinatorRequest,
     ) -> Result<()> {
-        if self.selected() {
-            return Err("Continuation cannot be dispatched twice".into());
+        if self.existing(q)? {
+            return Err("Original operation cannot be dispatched twice".into());
         }
-        let CoordinatorCommand::Continue { reason } = &q.command else {
-            return Err("Only a fresh continuation can start work".into());
+        let (prepare, reason) = match &q.command {
+            CoordinatorCommand::PrepareCandidate { reason } => (true, reason),
+            CoordinatorCommand::Continue { reason } => (false, reason),
+            CoordinatorCommand::Observe => return Err("Observe cannot start work".into()),
         };
         let current = infrastructure::stamp(std::process::id()).map_err(error)?;
         if record.process.as_ref() != Some(&current) {
@@ -73,7 +75,14 @@ impl Actor {
         let pin = infrastructure::PinnedProcess::live(&current).map_err(error)?;
         let status = Arc::new(Mutex::new(CoordinatorStatus {
             phase: CoordinatorPhase::Running,
-            stage: Some("production-drain".into()),
+            stage: Some(
+                if prepare {
+                    "runtime-baseline"
+                } else {
+                    "production-drain"
+                }
+                .into(),
+            ),
             error: None,
         }));
         let client = Client {
@@ -83,12 +92,22 @@ impl Actor {
             status: status.clone(),
         };
         self.request = Some((q.request_id.clone(), reason.clone()));
+        self.preparing |= prepare;
+        self.continuing |= !prepare;
         self.status = Some(status);
         self.task = Some(tokio::spawn(async move {
-            let outcome = client.run().await;
+            let outcome = if prepare {
+                client.prepare().await
+            } else {
+                client.run().await
+            };
             let mut status = client.status.lock().unwrap_or_else(|e| e.into_inner());
             status.phase = if outcome.is_ok() {
-                CoordinatorPhase::Completed
+                if prepare {
+                    CoordinatorPhase::Prepared
+                } else {
+                    CoordinatorPhase::Completed
+                }
             } else {
                 CoordinatorPhase::Indeterminate
             };
@@ -116,6 +135,45 @@ impl Actor {
             status: self.status(),
             error,
         }
+    }
+}
+
+/// Exact duplicates observe. A preparation can progress to cutover only through
+/// the SAME request after its original task has confirmed Prepared.
+#[cfg(any(windows, test))]
+fn decision(
+    bound: Option<&(String, String)>,
+    preparing: bool,
+    continuing: bool,
+    phase: CoordinatorPhase,
+    q: &CoordinatorRequest,
+) -> Result<bool> {
+    let Some((id, reason)) = bound else {
+        return Ok(false);
+    };
+    if id != &q.request_id {
+        return Err("Original operation already bound; observe the same request".into());
+    }
+    match &q.command {
+        CoordinatorCommand::Observe => Ok(true),
+        CoordinatorCommand::PrepareCandidate { reason: supplied }
+            if reason == supplied && preparing =>
+        {
+            Ok(true)
+        }
+        CoordinatorCommand::Continue { reason: supplied } if reason == supplied => {
+            if continuing {
+                Ok(true)
+            } else if preparing && phase == CoordinatorPhase::Prepared {
+                Ok(false)
+            } else {
+                Err(
+                    "Original candidate preparation is not confirmed; observe without replay"
+                        .into(),
+                )
+            }
+        }
+        _ => Err("Original operation payload/mode changed; no new execution".into()),
     }
 }
 
@@ -247,8 +305,15 @@ impl Client {
         let mut control = self;
         drive_step(&stage, &mut control).await
     }
+    async fn prepare(&self) -> Result<()> {
+        self.run_steps(preparation_steps()).await
+    }
     async fn run(&self) -> Result<()> {
-        for step in steps() {
+        self.run_steps(steps()).await?;
+        self.retire().await
+    }
+    async fn run_steps(&self, stages: Vec<Step>) -> Result<()> {
+        for step in stages {
             let name = step.name;
             let started = Instant::now();
             let result = self.step(step).await;
@@ -262,7 +327,7 @@ impl Client {
             );
             result?;
         }
-        self.retire().await
+        Ok(())
     }
     async fn retire(&self) -> Result<()> {
         self.stage("retiring-coordinator");
@@ -371,16 +436,50 @@ async fn drive_step(stage: &Step, control: &mut impl StepControl) -> Result<()> 
                 if (stage.completed)(view) {
                     return Ok(());
                 }
+                let detail = match stage.start {
+                    SupervisorAction::CaptureCandidateSupport => {
+                        view.candidate_support.as_ref().map(|s| {
+                            if let Some(a) =
+                                s.assessment.as_ref().filter(|a| !a.blockers.is_empty())
+                            {
+                                format!("production compatibility blocked: {:?}", a.blockers)
+                            } else {
+                                s.reason.clone().unwrap_or_else(|| {
+                                    format!("support {:?}, cleanup={}", s.phase, s.cleanup_verified)
+                                })
+                            }
+                        })
+                    }
+                    SupervisorAction::BuildCandidate => {
+                        view.build.as_ref().map(|b| b.reason.clone())
+                    }
+                    SupervisorAction::ValidateCandidateHealth => view
+                        .candidate_health
+                        .as_ref()
+                        .and_then(|h| h.reason.clone()),
+                    SupervisorAction::PrepareSource => {
+                        view.source.as_ref().and_then(|s| s.reason.clone())
+                    }
+                    _ => None,
+                };
                 return Err(format!(
-                    "{} stopped without the required original result; no replay",
-                    stage.name
+                    "{} stopped without the required original result; {}; no replay",
+                    stage.name,
+                    detail.as_deref().unwrap_or("original result unconfirmed")
                 ));
             }
         }
         // No coordinator timer refreshes the driver's startup/lease window.
         // A communication failure is observation-only, never a new attempt.
         tokio::time::sleep(Duration::from_millis(250)).await;
-        observed = control.call(stage.version, stage.observe).await?;
+        // Frozen v3 has no readonly ObservePreparation route; the shared
+        // schema1 preparation projection is observed through its original v2.
+        let observe_version = if stage.observe == SupervisorAction::ObservePreparation {
+            2
+        } else {
+            stage.version
+        };
+        observed = control.call(observe_version, stage.observe).await?;
     }
 }
 
@@ -393,6 +492,104 @@ struct Step {
     observe: SupervisorAction,
     completed: fn(&UpdatePreparationView) -> bool,
 }
+#[cfg(any(windows, test))]
+fn preparation_steps() -> Vec<Step> {
+    use SupervisorAction as A;
+    vec![
+        Step {
+            name: "runtime-baseline",
+            version: 7,
+            view_schema: 2,
+            start: A::CaptureRuntimeBaseline,
+            observe: A::ObserveRuntimeBaseline,
+            completed: |v| {
+                matches!(
+                    v.runtime_baseline,
+                    Some(RuntimeBaselineView::Verified { .. })
+                )
+            },
+        },
+        Step {
+            name: "runtime-preimages",
+            version: 8,
+            view_schema: 3,
+            start: A::ArchiveRuntimePreimages,
+            observe: A::ObserveRuntimePreimages,
+            completed: |v| {
+                matches!(
+                    v.runtime_preimages,
+                    Some(RuntimePreimagesView::Verified { .. })
+                )
+            },
+        },
+        Step {
+            name: "preparing-source",
+            version: 2,
+            view_schema: 1,
+            start: A::PrepareSource,
+            observe: A::ObservePreparation,
+            completed: |v| {
+                v.update.phase == UpdatePhase::Building
+                    && v.source
+                        .as_ref()
+                        .is_some_and(|s| s.phase == SourceTransactionPhase::Verified)
+            },
+        },
+        Step {
+            name: "building-candidate",
+            version: 3,
+            view_schema: 1,
+            start: A::BuildCandidate,
+            observe: A::ObservePreparation,
+            completed: |v| {
+                v.update.phase == UpdatePhase::Building
+                    && v.build.as_ref().is_some_and(|b| {
+                        b.phase == UpdateBuildPhase::Completed
+                            && b.outcome == Some(UpdateBuildOutcome::Succeeded)
+                            && b.exit_code == Some(0)
+                            && b.cleanup_verified
+                    })
+            },
+        },
+        Step {
+            name: "verifying-artifacts",
+            version: 5,
+            view_schema: 1,
+            start: A::VerifyCandidateArtifacts,
+            observe: A::ObservePreparation,
+            completed: |v| v.update.phase == UpdatePhase::ValidatingCandidate,
+        },
+        Step {
+            name: "checking-candidate-health",
+            version: 10,
+            view_schema: 4,
+            start: A::ValidateCandidateHealth,
+            observe: A::ObserveCandidateHealth,
+            completed: |v| {
+                v.update.phase == UpdatePhase::CandidateVerified
+                    && v.candidate_health.as_ref().is_some_and(|h| {
+                        h.phase == CandidateHealthPhase::Verified && h.cleanup_verified
+                    })
+            },
+        },
+        Step {
+            name: "checking-production-support",
+            version: 18,
+            view_schema: 10,
+            start: A::CaptureCandidateSupport,
+            observe: A::ObserveCandidateSupport,
+            completed: |v| {
+                v.update.phase == UpdatePhase::CandidateVerified
+                    && v.candidate_support.as_ref().is_some_and(|s| {
+                        s.phase == CandidateSupportViewPhase::Checked
+                            && s.cleanup_verified
+                            && s.assessment.as_ref().is_some_and(|a| a.blockers.is_empty())
+                    })
+            },
+        },
+    ]
+}
+
 #[cfg(any(windows, test))]
 fn steps() -> Vec<Step> {
     use SupervisorAction as A;
@@ -618,6 +815,163 @@ mod tests {
                         "scopeSha256":"d".repeat(64),"workerBuildId":"fixture",
                         "workerConfigSha256":"e".repeat(64),"baselineManifestSha256":"f".repeat(64)}}}
         })).unwrap())
+    }
+    fn request(command: CoordinatorCommand) -> CoordinatorRequest {
+        CoordinatorRequest {
+            coordinator_control_version: 1,
+            update_id: "ab234567-89ab-4cde-8f01-23456789abcd".into(),
+            launch_id: "bb234567-89ab-4cde-8f01-23456789abcd".into(),
+            request_id: "cb234567-89ab-4cde-8f01-23456789abcd".into(),
+            expected_revision: 2,
+            token: "a".repeat(64),
+            command,
+        }
+    }
+    #[test]
+    fn preparation_can_continue_once_only_after_original_prepared_result() {
+        let prepare = request(CoordinatorCommand::PrepareCandidate {
+            reason: "update".into(),
+        });
+        let bound = (prepare.request_id.clone(), "update".into());
+        let continue_ = request(CoordinatorCommand::Continue {
+            reason: "update".into(),
+        });
+        for phase in [CoordinatorPhase::Running, CoordinatorPhase::Indeterminate] {
+            assert!(decision(Some(&bound), true, false, phase, &prepare).unwrap());
+            assert!(decision(Some(&bound), true, false, phase, &continue_).is_err());
+        }
+        assert!(!decision(
+            Some(&bound),
+            true,
+            false,
+            CoordinatorPhase::Prepared,
+            &continue_
+        )
+        .unwrap());
+        // Every exact duplicate remains observation after continuation starts.
+        for phase in [
+            CoordinatorPhase::Running,
+            CoordinatorPhase::Indeterminate,
+            CoordinatorPhase::Completed,
+        ] {
+            assert!(decision(Some(&bound), true, true, phase, &continue_).unwrap());
+            assert!(decision(Some(&bound), true, true, phase, &prepare).unwrap());
+        }
+        let different = request(CoordinatorCommand::Continue {
+            reason: "another".into(),
+        });
+        assert!(decision(
+            Some(&bound),
+            true,
+            false,
+            CoordinatorPhase::Prepared,
+            &different
+        )
+        .is_err());
+        let mut other = continue_.clone();
+        other.request_id = uuid::Uuid::new_v4().to_string();
+        assert!(decision(
+            Some(&bound),
+            true,
+            false,
+            CoordinatorPhase::Prepared,
+            &other
+        )
+        .is_err());
+        // Direct continuation cannot later switch back to preparation.
+        assert!(decision(
+            Some(&bound),
+            false,
+            true,
+            CoordinatorPhase::Completed,
+            &prepare
+        )
+        .is_err());
+    }
+    #[test]
+    fn automatic_preparation_stops_before_desktop_drain_or_replacement() {
+        let steps = preparation_steps();
+        assert_eq!(
+            steps.iter().map(|s| s.start).collect::<Vec<_>>(),
+            vec![
+                SupervisorAction::CaptureRuntimeBaseline,
+                SupervisorAction::ArchiveRuntimePreimages,
+                SupervisorAction::PrepareSource,
+                SupervisorAction::BuildCandidate,
+                SupervisorAction::VerifyCandidateArtifacts,
+                SupervisorAction::ValidateCandidateHealth,
+                SupervisorAction::CaptureCandidateSupport,
+            ]
+        );
+        assert!(steps.iter().all(|s| readonly(s.observe)));
+        let mut view = ready();
+        view.update.phase = UpdatePhase::CandidateVerified;
+        let step = steps.last().unwrap();
+        assert!(!(step.completed)(&view));
+        view.candidate_support = Some(CandidateSupportView {
+            phase: CandidateSupportViewPhase::Checked,
+            cleanup_verified: true,
+            assessment: Some(UpdaterCompatibilityAssessment {
+                schema_version: 1,
+                policy: UpdaterCompatibilityPolicy::SameSchemaInstallV1,
+                expected_updater_journal_schema: 27,
+                blockers: vec![],
+            }),
+            revision: None,
+            attempt_id: None,
+            command: None,
+            process: None,
+            report: None,
+            reason: None,
+        });
+        assert!((step.completed)(&view));
+        view.candidate_support
+            .as_mut()
+            .unwrap()
+            .assessment
+            .as_mut()
+            .unwrap()
+            .blockers
+            .push(UpdaterCompatibilityBlocker::ValidationExecutor {});
+        assert!(!(step.completed)(&view));
+        view.candidate_support
+            .as_mut()
+            .unwrap()
+            .assessment
+            .as_mut()
+            .unwrap()
+            .blockers
+            .clear();
+        view.candidate_support.as_mut().unwrap().cleanup_verified = false;
+        assert!(!(step.completed)(&view));
+    }
+    #[tokio::test]
+    async fn compiler_dispatch_is_once_and_readonly_projection_uses_legacy_v2() {
+        let mut active = ready();
+        active.schema_version = 1;
+        active.driver_active = true;
+        let mut stopped = active.clone();
+        stopped.driver_active = false;
+        stopped.driver_error = Some("compiler failed; retain original attempt".into());
+        let mut control = Control {
+            calls: vec![],
+            replies: VecDeque::from([
+                Ok(Observation::Unconfirmed),
+                Ok(Observation::View(Some(active))),
+                Ok(Observation::View(Some(stopped))),
+            ]),
+        };
+        assert!(drive_step(&preparation_steps().remove(3), &mut control)
+            .await
+            .is_err());
+        assert_eq!(
+            control.calls,
+            vec![
+                (3, SupervisorAction::BuildCandidate),
+                (2, SupervisorAction::ObservePreparation),
+                (2, SupervisorAction::ObservePreparation)
+            ]
+        );
     }
     #[tokio::test]
     async fn lost_dispatch_ack_and_lost_observations_never_repeat_the_mutation() {

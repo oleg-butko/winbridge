@@ -1,8 +1,9 @@
 # Автоматическое продолжение в original supervisor
 
 2026-11-15/.204. WIP в feat/updater-production-coordinator-204; public install
-НЕ включён. Ветка основана на headless implementation, чей отдельный второй
-native gate task9bc1ff5f пока выполняется. Никакого нового normal Windows runtime
+НЕ включён. Ветка включает main06dc802 с проверенным headless gate task9bc1ff5f:
+151 raw files twice,384 native test executions, readonly fullMain33=true.
+Этот gate не исполнял новый coordinator control. Никакого нового normal Windows runtime
 эта ветка не запускала и installed worker не меняла.
 
 ## Что связано в коде
@@ -66,3 +67,33 @@ Rust/UI contracts совпали. Дополнительный review отдел
 refusals от неизвестного transport outcome и запрещает Completed при keeper
 error. Standard MSVC all-target Clippy повторён после этих изменений; прошёл.
 Это по-прежнему не native Standard execution и не public install readiness.
+
+## Подготовка одной исходной операцией
+
+Добавлен `SupervisorHandle::prepare_update_candidate(request_id, reason)`.
+Исходный supervisor сам последовательно выполняет baseline → preimages → source
+→ managed build → artifact verification → health → production support. Он
+использует те же durable drivers и отправляет каждую mutation один раз. Неизвестный
+ответ означает только readonly observation; source/build не запускаются заново.
+Frozen compiler v3 не принимает ObservePreparation: общий schema1 view читается
+через исходный v2, без изменения старого сервера/контракта.
+
+`Prepared` означает CandidateVerified и завершённый совместимый support с cleanup.
+Этот этап НЕ останавливает worker/Desktop и НЕ разрешает замену. После него
+исходный parent выбирает реальный GUI Save/Exit либо headless custody и отправляет
+Continue с тем же requestId/reason. Пока подготовка работает или исход неизвестен,
+этот переход запрещён; exact duplicate Prepare/Continue лишь наблюдает исходную
+попытку. После continuation нельзя переключиться обратно к новой подготовке.
+Failures показывают actual build/source/health reason или production blockers.
+
+Это убирает внешнюю ручную orchestration подготовки, но public management entry,
+installation opt-in, genuine Standard positive и второй normal update ещё нужны.
+Aggregate advertised contracts остаются None; Validation и старые candidates
+по-прежнему блокируются. Seven control tests passed; Standard MSVC all-target
+Clippy прошёл. Full local validation passed:1401 Rust tests/19 ignored,
+143 groups, contracts/desktop preparation/TypeScript/UI все exit0. Report:
+main .winbridge/review-204-2026-11-14/production-preparation-full-local/report.json;
+availableBytes19345776640→19471831040. Build27.691s, workspace tests341.579s,
+contracts45.050s, desktop preparation0.950s, TypeScript6.540s, UI1.867s.
+Standard Linux и Validation MSVC all-target Clippy тоже passed (53.85s для
+последнего). Windows execution новой команды не подтверждён: никакого изменения installed runtime не было.
