@@ -189,3 +189,27 @@ and --ObserverOnly file-only selection (2 tests). Strict MSVC Clippy passed;
 custody/SQL/API or startup deadlines changed. Native observer and repeated full
 GUI gate still pending. Failed runtime remains retained until actual exit audit
 and user-authorized per-entry archival; no further permission needed for slots.
+
+Observer-only969ca77 native PASSED: task2ef83b92-2f59-4adf-b92e-32a84bc0484f,
+run20261115-103441-21b04947,2 tests,3 files twice verified. ReportSHA
+b55e113673a9abed18ab1fdfd7c7970d8cd521e09ff05d57878bdba95df6f1c9;
+195029ms includes compilation. Source archive desktop-observer-204-2026-11-15/
+winbridge-20261115T103222Z-969ca77-dd8ea1ba.zip, SHA
+71b5458f9e28878414fc5495c7fa806df4f4156fbf97605e81904e8490de6432,
+manifestf3a44cf7058cdb2959160f41488941f5e75c6a6a3396e3a39a8a3d7c8d578c3a.
+Windows17526702080→17154101248 bytes, no GUI/network/install.
+
+Fresh original-case Unicode inspection8e415604 confirmed all3 old Jobs empty
+and1434 inventory entries/362579040 bytes. Authorized archival taskdf117034-
+7f6d-4c65-83d3-4fb70ebf9994 succeeded0,13 data entries conserved, two ownership
+markers retained. Archive rawSHAca2a5585ad8faa0d8e9e84167ef3695390fcf38c7eb7357b5336dc3d97bdb819,
+destination original retained-main33-204-20261115-094035-ef4235d4/
+runtime-failed-1e0ff7e1-8d0c-460e-871d-07cc2475f332. No original file deleted,
+no installed runtime changed, no further approval requested.
+
+Third full GUI gate source969ca77 RUNNING: task6ae861d0-dff2-4d00-82b9-984b799e7a87,
+run20261115-104327-eb51a503. A969ca77/B30f3657/C8ce9dc4; same explicit full
+worker19-updater27-desktop profile, fixed runtime-test-204. Original run-info/
+request/context are in .winbridge/update-preparation/main33-204-20261115-104327-eb51a503/.
+Not passed; observe original task and preserve any partial outcome. Do not weaken
+ownership, production-refusal or genuine source/schema checks for green output.
