@@ -38,3 +38,10 @@ production/startup deadlines и установленный runtime не меня
 
 Автоматический GUI reopen, дополнительные fault permutations и общий рефакторинг
 отложены до завершения рабочего production пути.
+
+
+Follow-up: исходная GUI compatible-drain проводка3ace9d2 перенесена в эту ветку
+какbd7ed68. Strict MSVC all-target Clippy и2 reader regressions прошли повторно
+(headless-compatible-msvc-clippy.log). Это сохраняет original GUI custody через
+production decision/ACK; headless actor routing всё ещё pending. Current native
+GUI Main33 выполняется из969ca77 и НЕ подтверждает новый production v19 путь.
