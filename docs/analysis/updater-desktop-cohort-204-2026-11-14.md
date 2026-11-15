@@ -213,3 +213,28 @@ worker19-updater27-desktop profile, fixed runtime-test-204. Original run-info/
 request/context are in .winbridge/update-preparation/main33-204-20261115-104327-eb51a503/.
 Not passed; observe original task and preserve any partial outcome. Do not weaken
 ownership, production-refusal or genuine source/schema checks for green output.
+
+
+2026-11-15, third attempt in progress: first real GUI cycle reached durable
+Committed/Confirmed, original verification pins retired and permanent keeper
+conversion completed. The actual late Desktop data/hash observations also passed;
+this is stronger than the earlier FilesMoved-only failure. First-cycle measured
+stages: runtime preparation27.6s, replacement138.8s, activation146.6s,
+controller confirmation31.8s, lifetime107.5s (includes intentional original-deadline
+wait), resident connection30.2s, finalization28.5s, keeper11.5s. These are sequential
+fixture checkpoint intervals, not a claim that every interval is pure product work.
+Actual replacement-worker generation4a8ca5e7-d82c-4e64-9866-e58538563ebf connected
+on auxiliary204:1144, sessiona0d68871-6daa-44a0-b61a-fd9d16476600.
+Second generation is now running under the SAME task6ae861d0/run20261115-104327-eb51a503;
+full report, independent audit and all original Job retirement remain unproven.
+Do not merge/declare the whole GUI Main33 passed from this partial observation.
+
+Current branch Linux updater-dev PASSED:671 selected tests,8 ignored; updater599,
+worker-control33 and all other selected broker/original-parent/abort/opening/CLI
+checks passed. Report in main worktree
+.winbridge/review-204-2026-11-14/cohort-final-updater-dev/report.json;
+available bytes20323233792→20321988608. Build29.1s, updater group118.7s
+(includes compilation; actual test body53.9s), worker-control46.1s
+(actual test body25.6s). Graph reader16 tests, Desktop preparation reader2 tests,
+and Main33 runner wiring3 tests passed. MSVC/native observer evidence above
+still applies; no product source changed after source969ca77.
