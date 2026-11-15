@@ -9,6 +9,11 @@ pub(super) struct Completion {
     phase: DesktopSupervisorPhase,
     error: Option<String>,
 }
+pub(super) struct CompatibleAdmission {
+    driver: Option<Box<DesktopDriver>>,
+    quiescence: Option<DesktopQuiescence>,
+    admission: Result<crate::compatible_drain::CompatibleDrainAdmission>,
+}
 pub(super) struct DrainCompletion {
     driver: Option<Box<DesktopDriver>>,
     quiescence: Option<DesktopQuiescence>,
@@ -45,19 +50,19 @@ pub(super) fn authorize_parent(
     Ok(())
 }
 impl Actor {
-    pub(super) fn require_replacement_ready(&self) -> Result<()> {
+    pub(super) fn require_quiescence_ready(&self) -> Result<()> {
         if self.spec.is_some()
             && (self.active
                 || self.driver.is_some()
                 || self.phase != Some(DesktopSupervisorPhase::Exited)
                 || self.quiescence.is_none())
         {
-            return Err("Replacement requires the idle original Desktop quiescence; no historical/headless fallback".into());
+            return Err("Operation requires idle original Desktop quiescence; no historical/headless fallback".into());
         }
         Ok(())
     }
-    pub(super) fn take_for_replacement(&mut self) -> Result<Option<Box<DesktopQuiescence>>> {
-        self.require_replacement_ready()?;
+    pub(super) fn take_quiescence(&mut self) -> Result<Option<Box<DesktopQuiescence>>> {
+        self.require_quiescence_ready()?;
         let custody = self.quiescence.take().map(Box::new);
         if custody.is_some() {
             self.active = true;
@@ -72,6 +77,16 @@ impl Actor {
         self.driver.is_some() || self.quiescence.is_some() || self.active
     }
 
+    pub(super) fn complete_compatible_admission(
+        &mut self,
+        completion: CompatibleAdmission,
+    ) -> Result<crate::compatible_drain::CompatibleDrainAdmission> {
+        self.driver = completion.driver;
+        self.quiescence = completion.quiescence;
+        self.error = completion.admission.as_ref().err().cloned();
+        self.active = false;
+        completion.admission
+    }
     pub(super) fn take_for_drain(&mut self) -> Result<Box<DesktopDriver>> {
         if self.active
             || self.phase != Some(DesktopSupervisorPhase::Exited)
@@ -201,6 +216,62 @@ impl Actor {
                 .map_err(error)?,
             error: error_override.or_else(|| self.error.clone()),
         })
+    }
+}
+/// Preserve the original GUI resources while production eligibility commits
+/// its one fresh DrainPermit. No worker mutation precedes the normal admission.
+pub(super) fn admit_compatible(
+    driver: Box<DesktopDriver>,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    io: tokio::runtime::Handle,
+) -> CompatibleAdmission {
+    let custody = match driver.into_quiescence(journal, owner) {
+        Ok(custody) => custody,
+        Err(failure) => {
+            return CompatibleAdmission {
+                driver: Some(failure.driver),
+                quiescence: None,
+                admission: Err(failure.error),
+            }
+        }
+    };
+    let admission = (|| {
+        custody.require_current(journal, owner)?;
+        let admitted = crate::preparation::compatible_drain(journal, owner, supervisor, io)?;
+        custody.require_current(journal, owner)?;
+        Ok(admitted)
+    })();
+    CompatibleAdmission {
+        driver: None,
+        quiescence: Some(custody),
+        admission,
+    }
+}
+/// Consume only the original fresh production permit after the admission ACK.
+/// Lost ACK never recreates either a permit or the retired Save/Exit driver.
+pub(super) fn drain_admitted(
+    custody: DesktopQuiescence,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    permit: crate::drain::DrainPermit,
+    io: tokio::runtime::Handle,
+    telemetry: crate::drain::Telemetry,
+) -> DrainCompletion {
+    let result = (|| {
+        custody.require_current(journal, owner)?;
+        let result = crate::preparation::drain_with_desktop(
+            journal, owner, supervisor, permit, io, telemetry, &custody,
+        );
+        custody.require_current(journal, owner)?;
+        result
+    })();
+    DrainCompletion {
+        driver: None,
+        quiescence: Some(custody),
+        result,
     }
 }
 pub(super) fn drain(
