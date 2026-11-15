@@ -319,7 +319,10 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
         {
             return Err("Desktop cutover requires explicit same-schema27 Main33 fixture".into());
         }
+        #[cfg(windows)]
         desktop::prepare_cutover(&mut h, input).await?;
+        #[cfg(not(windows))]
+        return Err("Original Desktop cutover fixture requires native Windows".into());
     }
     if input.candidate_support {
         return candidate_support::drive(weak, *h, reg, input).await;

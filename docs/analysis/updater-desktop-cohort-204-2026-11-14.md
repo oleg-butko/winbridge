@@ -85,3 +85,10 @@ in this worktree. A916e343/B30f3657/C8ce9dc4 all genuine worker19/updater27;
 explicit worker17 reference536d8637 remains separate cold migration gate.
 Fixed runtime-test-204; original controller4117 and ordinary worker48 unchanged.
 Do not resubmit or reuse slot until actual original retirement is confirmed.
+
+All-target Linux Clippy with both validation features found one new cross-platform
+compile error in the fixture: Windows-only desktop module called without cfg.
+Added explicit non-Windows refusal; strict workspace Clippy recheck passed.
+This changes no compiled Windows path in frozen source916e343; its native run
+continues under the original task. Linux log:
+.winbridge/review-204-2026-11-14/gui-main33-linux-clippy-recheck.log in main worktree.
