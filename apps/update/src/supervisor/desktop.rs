@@ -12,6 +12,9 @@ pub(super) struct Completion {
     phase: DesktopSupervisorPhase,
     error: Option<String>,
 }
+pub(super) struct HeadlessCompletion {
+    custody: Result<Box<crate::desktop_headless::HeadlessDesktop>>,
+}
 pub(super) struct CompatibleAdmission {
     driver: Option<Box<DesktopDriver>>,
     quiescence: Option<DesktopDisposition>,
@@ -25,6 +28,7 @@ pub(super) struct DrainCompletion {
 #[derive(Default)]
 pub(super) struct Actor {
     spec: Option<(String, String)>,
+    headless_spec: Option<(String, String)>,
     driver: Option<Box<DesktopDriver>>,
     quiescence: Option<DesktopDisposition>,
     phase: Option<DesktopSupervisorPhase>,
@@ -55,6 +59,49 @@ pub(super) fn authorize_parent(
     Ok(())
 }
 impl Actor {
+    pub(super) fn has_gui_request(&self) -> bool {
+        self.spec.is_some()
+    }
+    pub(super) fn has_headless_request(&self) -> bool {
+        self.headless_spec.is_some()
+    }
+    pub(super) fn existing_headless_start(&self, id: &str, reason: &str) -> Result<bool> {
+        if self.spec.is_some() {
+            return Err("Original GUI attempt cannot switch to headless".into());
+        }
+        match &self.headless_spec {
+            Some((old, old_reason)) if old == id && old_reason == reason => Ok(true),
+            Some(_) => {
+                Err("Original headless request already bound; no new payload/acquisition".into())
+            }
+            None if self.headless_selected => {
+                Err("Headless custody already selected internally; no adoption".into())
+            }
+            None => Ok(false),
+        }
+    }
+    pub(super) fn begin_headless(&mut self, id: String, reason: String) {
+        self.headless_spec = Some((id, reason));
+        self.headless_selected = true;
+        self.phase = Some(DesktopSupervisorPhase::PreparingHeadless);
+        self.active = true;
+        self.error = None;
+    }
+    pub(super) fn complete_headless(&mut self, completion: HeadlessCompletion) -> Result<()> {
+        self.active = false;
+        match completion.custody {
+            Ok(custody) => {
+                self.quiescence = Some(DesktopDisposition::Headless(custody));
+                self.phase = Some(DesktopSupervisorPhase::Headless);
+                Ok(())
+            }
+            Err(reason) => {
+                self.phase = Some(DesktopSupervisorPhase::Indeterminate);
+                self.error = Some(reason.clone());
+                Err(reason)
+            }
+        }
+    }
     pub(super) fn require_quiescence_ready(&self) -> Result<()> {
         if self.active
             || self.driver.is_some()
@@ -125,7 +172,10 @@ impl Actor {
         completion.result
     }
     pub(super) fn request_id(&self) -> Option<&str> {
-        self.spec.as_ref().map(|(id, _)| id.as_str())
+        self.spec
+            .as_ref()
+            .or(self.headless_spec.as_ref())
+            .map(|(id, _)| id.as_str())
     }
     pub(super) fn existing_start(&self, id: &str, reason: &str) -> Result<bool> {
         if self.headless_selected {
@@ -234,6 +284,36 @@ impl Actor {
                 .map_err(error)?,
             error: error_override.or_else(|| self.error.clone()),
         })
+    }
+}
+pub(super) fn prepare_headless(
+    journal: &UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+) -> HeadlessCompletion {
+    HeadlessCompletion {
+        custody: crate::desktop_headless::HeadlessDesktop::admit(journal, owner, supervisor)
+            .map(Box::new),
+    }
+}
+
+pub(super) fn admit_prepared_compatible(
+    custody: DesktopDisposition,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    io: tokio::runtime::Handle,
+) -> CompatibleAdmission {
+    let admission = (|| {
+        custody.require_current(journal, owner)?;
+        let result = crate::preparation::compatible_drain(journal, owner, supervisor, io);
+        custody.require_current(journal, owner)?;
+        result
+    })();
+    CompatibleAdmission {
+        driver: None,
+        quiescence: Some(custody),
+        admission,
     }
 }
 /// The unsupported-candidate decision stays effect-free. A compatible candidate
@@ -346,6 +426,16 @@ pub(super) fn drain(
         }
     };
     let custody = DesktopDisposition::Exited(Box::new(custody));
+    drain_prepared(custody, journal, owner, supervisor, io, telemetry)
+}
+pub(super) fn drain_prepared(
+    custody: DesktopDisposition,
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    io: tokio::runtime::Handle,
+    telemetry: crate::drain::Telemetry,
+) -> DrainCompletion {
     let result = (|| {
         custody.require_current(journal, owner)?;
         let lease = io
@@ -360,7 +450,9 @@ pub(super) fn drain(
             .admit_drain(owner, supervisor, &lease)
             .map_err(error)?
         else {
-            return Err("Existing drain is observation only; original GUI custody retained".into());
+            return Err(
+                "Existing drain is observation only; original Desktop custody retained".into(),
+            );
         };
         let result = crate::preparation::drain_with_desktop(
             journal, owner, supervisor, *permit, io, telemetry, &custody,
@@ -528,6 +620,37 @@ pub(super) fn observe_owned(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn headless_prepare_duplicates_observe_the_original_request_even_after_failure() {
+        let mut actor = Actor::default();
+        assert!(!actor.existing_headless_start("request", "reason").unwrap());
+        actor.begin_headless("request".into(), "reason".into());
+        assert!(actor.existing_headless_start("request", "reason").unwrap());
+        assert!(actor.existing_headless_start("another", "reason").is_err());
+        assert!(actor.existing_headless_start("request", "changed").is_err());
+        assert!(actor.existing_start("request", "reason").is_err());
+        assert!(actor
+            .complete_headless(HeadlessCompletion {
+                custody: Err("Gate unavailable".into())
+            })
+            .is_err());
+        assert!(actor.existing_headless_start("request", "reason").unwrap());
+        assert_eq!(actor.phase, Some(DesktopSupervisorPhase::Indeterminate));
+        assert!(actor.take_production_disposition().is_err());
+    }
+    #[test]
+    fn gui_request_and_implicitly_selected_headless_custody_cannot_be_rebound() {
+        let mut gui = Actor::default();
+        gui.begin("gui".into(), "reason".into());
+        assert!(gui.existing_headless_start("headless", "reason").is_err());
+        let implicit = Actor {
+            headless_selected: true,
+            ..Actor::default()
+        };
+        assert!(implicit
+            .existing_headless_start("headless", "reason")
+            .is_err());
+    }
     #[test]
     fn production_drain_never_uses_the_legacy_missing_disposition_path() {
         let mut actor = Actor::default();

@@ -33,7 +33,7 @@ try {
     )
     if($ObserverOnly){$groups=@(@{name='desktop-observer';package='winbridge-worker';target='update_shutdown';filter='replacement::observer_';expected=2})}
     if($HeadlessOnly){$groups=@(
-        @{name='headless-actor';package='winbridge-update';filter='supervisor::desktop::tests::';expected=4},
+        @{name='headless-actor';package='winbridge-update';filter='supervisor::desktop::tests::';expected=6},
         @{name='headless-snapshot';package='winbridge-update';filter='journal::desktop_exit::tests::headless_snapshot_requires_original_supervisor_owner_and_no_desktop_history';expected=1}
     )}
     foreach($group in $groups){

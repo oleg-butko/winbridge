@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204 latest WIP: headless actor c120dc7 прошёл672 Linux tests,
+strict Linux/MSVC Clippy и5 actual Windows actor/SQL checks (report02b7501d).
+Follow-up добавляет private PrepareHeadless с exact-request dedup, без GUI Save/Exit,
+передачу original guard в v13/v19; Clippy Linux/MSVC и contracts passed. Новый7-test
+subset и actual headless cutover пока pending; full/standard production не доказаны.
+Main6207252 остаётся проверенным GUI isolated execution, public install off.
+[Evidence и следующий native шаг](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204 WIP в feat/updater-headless-disposition-204: headless original
 custody подключена к production admission→drain→replacement, пустая/переданная
 custody не даёт legacy fallback или GUI Start. Linux/MSVC all-target Clippy passed;

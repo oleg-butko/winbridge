@@ -2263,6 +2263,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         #[cfg(windows)]
         Desktop(desktop::Completion),
         #[cfg(windows)]
+        HeadlessPrepared(Box<desktop::HeadlessCompletion>),
+        #[cfg(windows)]
         DesktopDrain(Box<desktop::DrainCompletion>),
         #[cfg(windows)]
         DesktopCompatibleAdmitted(Box<desktop::CompatibleAdmission>),
@@ -2499,6 +2501,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     crate::candidate_support::CandidateSupportAdmission::Existing(_),
                 )) => Ok(()),
                 DriverCompletion::SupportAdmitted(Err(e)) => Err(e),
+                #[cfg(windows)]
+                DriverCompletion::HeadlessPrepared(completion) => {
+                    desktop_actor.complete_headless(*completion)
+                }
                 #[cfg(windows)]
                 DriverCompletion::DesktopCompatibleAdmitted(completion) => {
                     match desktop_actor.complete_compatible_admission(*completion) {
@@ -3209,6 +3215,34 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                                         io,
                                     );
                                     (journal, owner, DriverCompletion::Desktop(result))
+                                }));
+                            }
+                        }
+                    }
+                    DesktopSupervisorCommand::PrepareHeadless { request_id, reason } => {
+                        match desktop_actor.existing_headless_start(request_id, reason) {
+                            Ok(true) => {} // Same original gate, observation only.
+                            Err(error) => outcome = Err(error),
+                            Ok(false)
+                                if work.is_some()
+                                    || !runtime_reads.is_empty()
+                                    || pending_abort.is_some() =>
+                            {
+                                outcome =
+                                    Err("Coordinator busy; no second headless admission".into());
+                            }
+                            Ok(false) => {
+                                let (journal, owner) =
+                                    idle.take().ok_or("Original headless owner unavailable")?;
+                                let spec = r.clone();
+                                desktop_actor.begin_headless(request_id.clone(), reason.clone());
+                                work = Some(tokio::task::spawn_blocking(move || {
+                                    let result = desktop::prepare_headless(&journal, &owner, &spec);
+                                    (
+                                        journal,
+                                        owner,
+                                        DriverCompletion::HeadlessPrepared(Box::new(result)),
+                                    )
                                 }));
                             }
                         }
@@ -4597,6 +4631,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             let mut start = false;
             #[cfg(windows)]
             let mut desktop_compatible = None;
+            #[cfg(windows)]
+            let mut prepared_compatible = None;
             let outcome = (|| -> Result<UpdatePreparationView> {
                 authorize(&r, &request.token, pid, request.action)?;
                 if request.contract_version != 19
@@ -4634,8 +4670,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     return Err("Production drain needs idle native verified candidate and terminal support".into());
                 }
                 #[cfg(windows)]
-                if desktop_actor.request_id().is_some() {
+                if desktop_actor.has_gui_request() {
                     desktop_compatible = Some(desktop_actor.take_for_drain()?);
+                } else if desktop_actor.has_headless_request() {
+                    prepared_compatible = Some(desktop_actor.take_production_disposition()?);
                 }
                 start = true;
                 Ok(view)
@@ -4653,12 +4691,29 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 work = Some(tokio::task::spawn_blocking(move || {
                     #[cfg(windows)]
                     {
-                        let completion = match desktop_compatible {
-                            Some(driver) => {
-                                desktop::admit_compatible(driver, &mut journal, &owner, &spec, io)
-                            }
-                            None => {
-                                desktop::admit_headless_compatible(&mut journal, &owner, &spec, io)
+                        let completion = if let Some(custody) = prepared_compatible {
+                            desktop::admit_prepared_compatible(
+                                *custody,
+                                &mut journal,
+                                &owner,
+                                &spec,
+                                io,
+                            )
+                        } else {
+                            match desktop_compatible {
+                                Some(driver) => desktop::admit_compatible(
+                                    driver,
+                                    &mut journal,
+                                    &owner,
+                                    &spec,
+                                    io,
+                                ),
+                                None => desktop::admit_headless_compatible(
+                                    &mut journal,
+                                    &owner,
+                                    &spec,
+                                    io,
+                                ),
                             }
                         };
                         (
@@ -4698,6 +4753,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             let mut admitted = None;
             #[cfg(windows)]
             let mut desktop_drain = None;
+            #[cfg(windows)]
+            let mut prepared_drain = None;
             let outcome = async {
                 authorize(&r, &request.token, pid, request.action)?;
                 if request.contract_version != 13
@@ -4732,10 +4789,16 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     );
                 }
                 #[cfg(windows)]
-                if desktop_actor.request_id().is_some() {
+                if desktop_actor.has_gui_request() {
                     // Before SQL admission or worker mutation. The original
                     // driver moves into one owned blocking preflight callback.
                     desktop_drain = Some(desktop_actor.take_for_drain()?);
+                    view.driver_active = true;
+                    return Ok(view);
+                }
+                #[cfg(windows)]
+                if desktop_actor.has_headless_request() {
+                    prepared_drain = Some(desktop_actor.take_production_disposition()?);
                     view.driver_active = true;
                     return Ok(view);
                 }
@@ -4786,6 +4849,32 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 work = Some(tokio::task::spawn_blocking(move || {
                     let completion =
                         desktop::drain(driver, &mut journal, &owner, &spec, io, telemetry);
+                    (
+                        journal,
+                        owner,
+                        DriverCompletion::DesktopDrain(Box::new(completion)),
+                    )
+                }));
+            }
+            #[cfg(windows)]
+            if let Some(custody) = prepared_drain {
+                let (mut journal, owner) =
+                    idle.take().ok_or("Original headless drain owner missing")?;
+                let spec = r.clone();
+                let io = tokio::runtime::Handle::current();
+                drain_telemetry = crate::drain::Telemetry::default();
+                let telemetry = drain_telemetry.clone();
+                driver_error = None;
+                drain_active = true;
+                work = Some(tokio::task::spawn_blocking(move || {
+                    let completion = desktop::drain_prepared(
+                        *custody,
+                        &mut journal,
+                        &owner,
+                        &spec,
+                        io,
+                        telemetry,
+                    );
                     (
                         journal,
                         owner,

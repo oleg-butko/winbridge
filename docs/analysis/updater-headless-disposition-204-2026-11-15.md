@@ -55,3 +55,49 @@ Follow-up: исходная GUI compatible-drain проводка3ace9d2 пер�
 (headless-compatible-msvc-clippy.log). Это сохраняет original GUI custody через
 production decision/ACK; headless actor routing всё ещё pending. Current native
 GUI Main33 выполняется из969ca77 и НЕ подтверждает новый production v19 путь.
+
+
+## Подтверждённый actor checkpoint и явная preparation
+
+Sourcec120dc7: Linux updater-dev672 passed/8ignored (updater600), strict Linux
+и MSVC Clippy passed. Native taskeef64e62-d298-47ce-a80b-4e62ecb99c02/run
+20261115-150539-5ab9a552 passed5 tests (actor4 +SQL1),5 files verified twice.
+ReportSHA02b7501ddab161c589b39d81418724bcf81156e75f304c1b0a54c55e84256e07.
+Archive sources/headless-actor-204-2026-11-15/
+winbridge-20261115T150508Z-c120dc7-54d1842d.zip, SHA
+0e97fc003d550cd269604282d0da053e6a3fa6740ed226644e761c5ed2bfd65d,
+manifest25656d3447816fa4c7f8b1e86efddfd7fb0d6c74bbb772096ef010cdd014a348.
+Windows14257594368→14293676032 bytes. First group257.6s includes253s compilation;
+actual4 actor tests0.00s, next SQL group1.72s including startup. Это НЕ доказательство
+физического headless cutover: networkStarted/windowsOpened/runtimeApplied=false.
+Local report main .winbridge/review-204-2026-11-14/headless-actor-updater-dev/report.json,
+bytes20003647488→20007170048. Обычный worker оставлен, окон/тестовых runtimes нет.
+
+Follow-up source добавляет private original-parent PrepareHeadless(requestId,reason)
+в DesktopSupervisorCommand и состояния PreparingHeadless/Headless. GUI Save/Exit
+не выдаются и outbox не создаётся. Binding/authentication остаются такими же,
+как в отдельном Desktop mailbox; неизвестный старому SDK command получает отказ,
+capability advertising не расширялось. Exact duplicate наблюдает original attempt
+даже после failure, другой ID/reason и GUI switching запрещены. Новые2 actor
+regressions добавлены (всего6; native subset теперь7 с SQL).
+
+Явно подготовленный guard переносится через v19 compatible admission либо
+существующий isolated v13 drain, потом через ту же replacement custody. Без
+PrepareHeadless прежний isolated v13 путь сохранён: disjoint production-refusal
+и legacy-fallback guards не изменялись. Ни один validation executor/candidate
+не переименован в Standard. Strict MSVC/Linux updater+worker all-target Clippy,
+fmt и Rust/UI contracts passed; логи headless-explicit-*.log. Новые7 native tests
+и сам PrepareHeadless RPC пока не исполнены на Windows. Стандартный production
+positive gate и public install по-прежнему pending.
+
+Следующий реальный scenario: добавить optional headless_preparation Input flag
+с omission false для frozen B/C, отдельный worker19-updater27-headless профиль.
+Original worker вызывает новый private PrepareHeadless до v13 drain; actual
+foreground/background GUI registrations должны получить отказ с confirmed whole
+Job exit. Headless proof не изображает GUI Saved/Exited receipt. Existing observer
+использует Desktop image exclusion и deferred actual hashes также в этом профиле.
+Archive получает отдельный headless evidence path (без подделки GUI evidence),
+сохраняет state/config/logs и identity/hash; legacy whitelist остаётся строгим.
+Потом explicit --mode full с genuine A/B30f3657/C8ce9dc4, теми же worker17 reference
+и stable runtime-test-204, без ослабления production refusal. Обычный worker
+остаётся runner; сначала этот реальный сценарий, затем genuine standard admission.

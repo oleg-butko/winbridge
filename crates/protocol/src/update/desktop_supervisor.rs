@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 )]
 pub enum DesktopSupervisorCommand {
     StartSave { request_id: String, reason: String },
+    PrepareHeadless { request_id: String, reason: String },
     RequestExit { request_id: String },
     Observe { request_id: String },
     ObserveSaved { request_id: String },
@@ -21,6 +22,7 @@ impl DesktopSupervisorCommand {
     pub fn request_id(&self) -> &str {
         match self {
             Self::StartSave { request_id, .. }
+            | Self::PrepareHeadless { request_id, .. }
             | Self::RequestExit { request_id }
             | Self::Observe { request_id }
             | Self::ObserveSaved { request_id }
@@ -49,7 +51,8 @@ impl DesktopSupervisorRequest {
                 .bytes()
                 .all(|b| b.is_ascii_digit() || (b'a'..=b'f').contains(&b))
             && match &self.command {
-                DesktopSupervisorCommand::StartSave { reason, .. } => {
+                DesktopSupervisorCommand::StartSave { reason, .. }
+                | DesktopSupervisorCommand::PrepareHeadless { reason, .. } => {
                     !reason.is_empty()
                         && reason.len() <= 2048
                         && !reason.chars().any(char::is_control)
@@ -61,6 +64,8 @@ impl DesktopSupervisorRequest {
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum DesktopSupervisorPhase {
+    PreparingHeadless,
+    Headless,
     PreparingSave,
     Saved,
     RequestingExit,
