@@ -7,7 +7,9 @@ Linux+MSVC all-target Clippy и fmt прошли. Исправлен риск н
 ошибка видна, подтверждённый Released снимает блокировку, команды не повторяются.
 Regression падает на прежнем hook и проходит на новом; включён в full local.
 Сохранены main fixes для directory sharing, build identity и save queue.
-Native Windows нового merge ещё pending; public installation не включена.
+Native Windows30f3657 full тоже passed: task30d51b23/run20261114-233900-3b721644,
+71 verified files; updater604, worker-control36, runtime_files14. Worker48 после
+прогона здоров/idle0, generation3d78c949. Public installation не включена.
 Следующий шаг — полный Desktop read-cohort→replacement→activation/launch handoff,
 WIP отдельно в feat/updater-desktop-cohort-204. Дополнительные fault permutations,
 широкий рефакторинг и косметика отложены. Рабочий worker48 не менялся;
