@@ -309,7 +309,8 @@ impl Client {
                         {
                             return Ok(());
                         }
-                        if let (KeeperPhase::Keeper, Some(reason)) = (status.phase, &status.reason) {
+                        if let (KeeperPhase::Keeper, Some(reason)) = (status.phase, &status.reason)
+                        {
                             return Err(reason.clone());
                         }
                         if matches!(
