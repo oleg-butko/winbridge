@@ -1,5 +1,71 @@
 # Desktop read cohort, .204, 2026-11-14
 
+## Текущий итог, 2026-11-15
+
+Реальный isolated GUI cutover и оба native workflow source969ca77 прошли:
+original task6ae861d0-dff2-4d00-82b9-984b799e7a87, run20261115-104327-eb51a503.
+377 tests,69 commands,65 test summaries — все exit0. Original GUI Save/Exit,
+5/5 moves, actual Ready/StateOwned/controller sessions, finalization/keeper,
+следующий bootstrap и очередь проверены. Windows17154183168→14482563072 bytes.
+Ниже WIP/RUNNING записи — история промежуточных попыток.
+
+Внешняя оболочка FAILED ПОСЛЕ этих эффектов: archive policy сравнила обычный
+K:\... и canonical Rust \\?\K:\... как разные строки. До сверки saved-state
+hash/bytes она не дошла. Original failed reportSHA
+881e7a47f5a88cf4f3e738428cf148230caa463caef3be97910c1d846bd27469,
+141 files verified twice, не изменён и НЕ объявляется passed.
+
+Исправлен только lexical drive-prefix binding: UNC/device, traversal, streams
+и trailing-dot names по-прежнему запрещены; реальные FileID/hash guards сохранены.
+Native archive policy taskb38e095f-8e44-4759-a1e9-d4b79b0949d8 passed20 checks,
+raw outputSHA795411400087ebbdf5d58c1bfa598aa9e3e042a11c133b8b95af7dff5022e67f.
+Явная support actor pair19/27 добавлена без смены frozen defaults; unknown28 и
+другие worker schemas отвергаются. Python support4 и Main33 graph16 tests passed.
+
+Readonly task7eb69264 восстановил исходный proof, который оболочка не успела
+скопировать после archive exception. Supplemental proofSHA
+337d64e596e0ab9524b44412829dab2ab0e4cf0fb60256db26b5f411a0dc3395;
+это копия завершённого исполнения, не новый запуск. Independent execution audit
+подтвердил оба полных графа,102 corrupted-graph refusals,15 original-session,
+10 marker cases, cold17→19 migration и actual resident connections. Publication
+сверена с final committed root/confirmed fact и сохранённым native file hash.
+Это execution/publication evidence, не исправленный задним числом successful
+full wrapper. Reconciliation JSONs в main worktree
+.winbridge/review-204-2026-11-14/third-main33-*.json.
+
+Авторизованный manual archive task8f13cd8f-11a2-4280-8085-3d51d85a76c4 succeeded0:
+13 data entries,643890222 bytes (~614 MiB), все original FileID/bytes/hash сохранены,
+0 original files deleted. Raw outputSHA
+f70b14f8ca050be56162873f14fdcc43925c9e19078c220e0dd622561c005e5b.
+Destination original retained-main33-204-20261115-104327-eb51a503/
+runtime-failed-1073a1ef-940c-4f73-9a85-cc1417a2e9ba. Все4 исходных Jobs и GUI Job
+пусты. Два постоянных marker/lease файла остаются; новая обычная reservation
+разрешена, исходная execution custody НЕ восстановлена из JSON.
+
+| Измерение | Время |
+| --- | ---: |
+| Native command window целиком | 54 мин 12.9 с |
+| Два workflow внутри Main test, включая вложенные builds/ожидания | 30 мин 43.8 с |
+| Остальные commands и промежутки | 23 мин 29.1 с |
+| Cargo reported build intervals (перекрывают строки выше) | 11 мин 53.9 с |
+| Первый цикл: замена5 файлов | 138.8 с |
+| Первый цикл: activation до writer/service | 146.6 с |
+| Первый цикл: controller confirmation | 31.8 с |
+| Первый цикл: lifetime, включая намеренное ожидание original deadline | 107.5 с |
+| Первый цикл: resident/finalization/keeper | 30.2 /28.5 /11.5 с |
+
+Reported test-body times включают вложенные команды; не складывать их с build
+как независимые затраты. Обнаружено медленное продвижение файловых/SQL проверок,
+но hashes первого replacement занимали лишь~1.1s из138.8s; хеширование не объясняет
+весь этот интервал. Приоритет сейчас — production admission/headless, profiling
+каждого SQL/disk вызова и расширенный fault matrix отложены.
+
+Обычный worker48/gen3d78c949/fenced context не менялся, healthy/idle0; ordinary
+controller4117/.204:1143 оставлен работать, aux60387 завершён. Тестовых окон нет.
+Public install off. Новый headless/compatible-drain блок остаётся в отдельной
+feat/updater-headless-disposition-204 и пока не является production capability.
+
+
 WIP в feat/updater-desktop-cohort-204. Реализован потребляющий factory
 RuntimeReplacementGuard::acquire_with_desktop: сравнивает original GUI driver,
 исходный ShutdownExitGuard, request/owner/supervisor/worker/runtime и SQL outbox.

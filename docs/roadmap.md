@@ -1,14 +1,20 @@
 # Постепенная реализация и расширение
 
-2026-11-14/.204: SDK27 Desktop Save/Exit/drain интегрированы с main после ревью.
-Linux1391 tests, contracts/TS/UI, Linux+MSVC Clippy passed. Исправлены initial IPC
-admission race и disk reserve между стадиями. Native30f3657 full тоже passed:
-71 verified files, updater604, worker-control36, runtime_files14; установка не выполнялась.
-Ближайшая функциональная задача — original read-cohort handoff и последующие
-activation/keeper/launcher, затем genuine compatibility и public admission.
-WIP остаётся отдельно в feat/updater-desktop-cohort-204. Дополнительную диагностику,
-широкий рефакторинг и необязательные fault permutations отложить до рабочего пути.
-[Приоритеты и доказательства ревью](analysis/updater-review-204-2026-11-14.md).
+2026-11-15/.204: original Desktop cohort→replacement→activation→keeper доказан
+actual Windows source969ca77: два последовательных workflow/377 tests, original GUI
+Save/Exit, full5/5 replacements, real controller sessions и очередь сохранены.
+Execution reader:102 corruption/15 original-session/10 marker audits passed.
+Linux updater-dev671/8ignored passed. Full wrapper report остаётся FAILED на
+последующем архивировании (verbatim-path comparison); native20 archive checks
+исправления и отдельное разрешённое сохранение всех исходных файлов прошли.
+Не выдавать восстановленный execution audit за successful full wrapper run.
+[Evidence и timing](analysis/updater-desktop-cohort-204-2026-11-14.md).
+
+Ближайший обязательный блок — production compatible-drain + явный headless
+admission, WIP отдельно в feat/updater-headless-disposition-204; original guard/
+replacement factory добавлен, MSVC/1 SQL regression passed, actor/native pending.
+Public installation и genuine SDK25/26 coverage ещё не завершены. Automatic GUI
+reopen, дополнительные fault permutations и общий рефакторинг отложены.
 
 2026-11-13/.205: mapping fix882def1 **Windows full passed** (71 files twice,
 14 runtime_files tests); исходные mapped-view bytes подтверждают corrected
