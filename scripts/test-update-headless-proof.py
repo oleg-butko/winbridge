@@ -30,6 +30,9 @@ def fixture():
         duplicate=copy.deepcopy(prepared),registrationError=33,rejectedGuiStart='Original headless disposition already selected',
         runtimeDirectory=str(runtime),stateFile=state,launchLeaseIdentity='1:2:5',blockedLaunches=[])
     h['worker']['build'] = dict(sourceCommit=source['sourceCommit'],sourceManifestSha256=source['manifestSha256'])
+    h['rejectedGuiReply'] = dict(desktopSupervisorVersion=1, launchId=uid(2),requestId=uid(99),
+        phase='indeterminate',outbox=None,driverActive=False,exitCustodyHeld=False,error=h['rejectedGuiStart'])
+    h['afterRejectedGuiStart'] = copy.deepcopy(prepared)
     files = {}
     for n,(name,args) in enumerate((('headless-blocked-foreground',[]),('headless-blocked-background',['--background']))):
         identity = dict(processId=211+n,creationTime=3100+n,hostId='a'*64,sessionId=1,jobName='WinBridge-desktop-fixture-111-'+uid(10+n))
@@ -64,6 +67,10 @@ class Headless(unittest.TestCase):
             lambda h: h['worker']['process'].update(birth='foreign'),
             lambda h: h['duplicate'].update(requestId='00000000-0000-4000-8000-000000000099'),
             lambda h: h.update(registrationError=True),
+            lambda h: h['rejectedGuiReply'].update(error=None),
+            lambda h: h['rejectedGuiReply'].update(outbox={}),
+            lambda h: h['rejectedGuiReply'].update(requestId=h['prepared']['requestId']),
+            lambda h: h['afterRejectedGuiStart'].update(phase='saved'),
             lambda h: h['stateFile'].update(path='K:/outside/state.json'),
             lambda h: h['blockedLaunches'][0].update(ownedJobEmpty=False),
             lambda h: h['blockedLaunches'][0].update(stderr='Unrelated crash'),

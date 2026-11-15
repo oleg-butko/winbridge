@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: первый full headless Main33 task8d207c36 завершён FAILED/1,
+не возобновлять. Raw report12f137f5,88 файлов проверены дважды; установка/замена
+не началась. Причина — fixture принимала доставленный reply с error за разрешение
+GUI Save. Исправлены чтение application error и сохранение первичной причины;
+reader теперь требует полный отказ и неизменность исходного headless reply.
+Clippy Linux/MSVC all-target и3 headless/16 graph/3 wiring Python tests passed.
+Архив исходного слота taskb438df79 SUCCEEDED/0:12 записей/282486897 bytes,
+все FileIDs/bytes сохранены,0 удалений; slot готов для новой обычной reservation.
+Следом новый clean full Main33; прежний task не повторять.
+WIP автоматического continuation отдельно в /home/user1/winbridge-production-coordinator-204,
+feat/updater-production-coordinator-204: НЕ проверен, в main не переносить.
+
 2026-11-15/.204: full headless Main33 source ba8fa53 ЗАПУЩЕН, результат pending.
 Original task8d207c36-30b5-4b17-b54c-eaa38f3365bd, run20261115-161111-557e7aee;
 не отправлять повторно. Run-info в .winbridge/update-preparation/main33-204-

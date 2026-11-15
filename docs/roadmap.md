@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204: первый full headless Main33 task8d207c36 FAILED до replacement:
+fixture перепутала application refusal с transport error. Decoder/диагностика
+исправлены, Clippy Linux/MSVC и19 reader+3 wiring tests passed. Native actor6+SQL1
+прошли в failed full; физический headless cutover ещё pending. Original slot
+по разрешению пользователя архивирован taskb438df79:12 entries,FileIDs/hash
+сохранены; новый full запускать с чистым source. Public install off.
+[Разбор и доказательства](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204 latest WIP: подготовлен worker19-updater27-headless Main33:
 real original-parent PrepareHeadless→blocked actual GUI launches→native replacement,
 separate headless archive/reader. MSVC/Linux Clippy,3 new reader/16 graph/3 wiring

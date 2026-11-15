@@ -3385,7 +3385,13 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     DesktopSupervisorCommand::Observe { .. } => {} // Never Start/Exit.
                 }
             }
-            let reply = desktop_actor.view(&directory, &r, q.command.request_id(), outcome.err());
+            let command_error = outcome.err();
+            let reply = desktop_actor.view(
+                &directory,
+                &r,
+                q.command.request_id(),
+                command_error.clone(),
+            );
             let reply = match reply {
                 Ok(reply) => reply,
                 Err(error) => DesktopSupervisorReply {
@@ -3396,7 +3402,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     driver_active: false,
                     exit_custody_held: false,
                     outbox: None,
-                    error: Some(error),
+                    error: Some(command_error.unwrap_or(error)),
                 },
             };
             let _ = ipc::write(&mut stream, &reply).await;

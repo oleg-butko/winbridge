@@ -784,14 +784,30 @@ pub(super) async fn prepare_headless_cutover(
     if prepared != duplicate || prepared.outbox.is_some() || prepared.exit_custody_held {
         return Err("Headless duplicate changed scope or claimed GUI Save/Exit".into());
     }
-    let rejected_gui = h
+    let rejected_gui_reply = h
         .desktop_control(DesktopSupervisorCommand::StartSave {
             request_id: uuid::Uuid::new_v4().to_string(),
             reason: "Must not replace original headless mode".into(),
         })
-        .await
-        .err()
+        .await?;
+    // A successfully transported reply may contain an application refusal.
+    // Transport success does not mean StartSave was accepted by the actor.
+    let rejected_gui = rejected_gui_reply
+        .error
+        .clone()
         .ok_or("GUI Save accepted after headless selection")?;
+    let after_rejected_gui = h
+        .desktop_control(DesktopSupervisorCommand::Observe {
+            request_id: id.clone(),
+        })
+        .await?;
+    if rejected_gui_reply.outbox.is_some()
+        || rejected_gui_reply.driver_active
+        || rejected_gui_reply.exit_custody_held
+        || after_rejected_gui != prepared
+    {
+        return Err("Rejected GUI request changed the original headless attempt".into());
+    }
     let registration =
         winbridge_platform::desktop_launch_gate::DesktopPresenceLease::try_register(&directory)
             .err()
@@ -852,7 +868,8 @@ pub(super) async fn prepare_headless_cutover(
             "schemaVersion":1,"kind":"main33_original_headless_preparation","passed":true,
             "automaticReopen":false,"noGuiSaveOrExit":true,"prepared":prepared,"duplicate":duplicate,
         "preparationElapsedMs":preparation_elapsed_ms,
-            "rejectedGuiStart":rejected_gui,"registrationError":registration.raw_os_error(),
+            "rejectedGuiStart":rejected_gui,"rejectedGuiReply":rejected_gui_reply,
+            "afterRejectedGuiStart":after_rejected_gui,"registrationError":registration.raw_os_error(),
             "blockedLaunches":launches,"stateFile":original_state,"launchLeaseIdentity":lease_id,
             "runtimeDirectory":runtime,"rootBefore":before,"rootAfter":after,
             "worker":h.record.spec.worker,"supervisor":h.record.process,"launchId":h.record.spec.launch_id,
