@@ -206,3 +206,59 @@ all original FileIDs/hash preserved,0 deleted files; original slot FileID пре
 Предварительные readonly maintenance scripts имели ошибки сбора snapshot/
 PowerShell Measure-Object, ничего в исходном runtime не меняли; окончательная
 inventory task1c1a2e0d и архив выше succeeded. Все failed observations сохранены.
+
+
+## Второй native: оба цикла и архив succeeded, SDK27 reader проверен readonly
+
+Source d93c0551d165af6f061028b6690da39bd28a5fe8; original task
+9bc1ff5f-f08b-4840-91e2-5c6d0b994488/run20261115-200554-2c264f4c SUCCEEDED/0.
+Raw report passed=true/error=null, SHA
+ a77b1df33c3cbe8705435b4802408313529827258095afd1b2d9d00b35fa8dc0;
+151 ready-listed files проверены дважды.384 Rust test executions/9 ignored
+checks,71 commands, all exit0. Ignored включает standalone helpers и отдельные
+genuine-SDK scenarios; эти SDK25/future-schema сценарии этим прогоном не доказаны. Оба actual updates,5/5 moves в каждом, два blocked
+GUI launches перед первым drain, исходный state FileID/hash, actual fresh controller
+sessions, original-session/keeper и очередь с одним эффектом прошли. Отдельный cold
+worker17→19 migration proof проверен; это НЕ active/future-updater migration.
+
+Автоархив перенёс12 entries в original run/shutdown-main-cases/
+runtime-archive-e26326a3-a489-4cc6-82de-9db80efbc255, planSHA
+0ab19b478653a6f017b83cb1811bababa3e8389f731108e42075d4273f296adc.
+Сохранены serialized paths, FileIDs/bytes/hash и state; исходные4 runtime Jobs и2
+blocked GUI Jobs пусты, fixed slot снова содержит только ownership declaration/
+lease. Aux controller84536 завершился0. Установленный worker48/gen3d78c949
+и context прежние; controller4117/.1143 оставить, тестовых окон/процессов нет.
+
+Первый outer Python runner завершился1 ПОСЛЕ успешной native task/архива:
+legacy resident-os-peer boundary требовала1 passed/0 ignored, SDK27 добавил
+actual both-pipe-directions test и специально ignored child helper (parent
+реально запускает его внутри своего owned Job). Raw log:2 passed/1 ignored.
+Старые independent-audit.stderr/stdout и report не переписаны. Исправление
+reader привязано только к explicit schema27 profiles: точные2 fully-qualified
+passed names, exact ignored helper, один header/summary, без missing/extra/
+renamed/duplicated cases; default старых schemas остаётся1/0.44 Python tests
+по затронутой цепочке readers passed, включая9 новых peer-log corruption cases.
+Нового Windows execution из-за reader-only правки не было.
+
+Readonly повтор всего independent audit на неизменённом raw dataset прошёл:
+fullMain33=true, productionAdmissionPassed=false, installedWorkerUnchanged=true;
+102 graph corruptions +15 original-session +10 marker +7 desktop-publication
+negative audits. WIP observer receipt сохранён отдельно, финальный clean reader
+receipt — main .winbridge/review-204-2026-11-14/headless-second-reviewed-audit-final.json;
+его observerCommit/observerFiles фиксируют именно проверяющий код. Native source
+остаётся d93c055, не metadata override и не новый compilation proof.
+
+Timing window3222460ms (53m42.5s), sum recorded commands3217168ms; Cargo reported
+700380ms включает52970ms nested build, reported test bodies2497690ms включают
+вложенную работу: категории НЕ складывать. Main body1779.60s (29m39.6s).
+Первый цикл: replacement136929ms (hash1023ms), activation140763ms,
+controller29249ms, lifetime115993ms (тест намеренно ждёт expiry БЕЗ renewal),
+resident29189ms, finalization28092ms, keeper11240ms. Во втором цикле activation
+170992ms, controller39333ms, finalization32174ms, keeper14507ms. Windows free
+12416479232→10033131520 bytes, выше6GiB. Это проверка, не benchmark normal update.
+
+Следом normal caller/explicit installation policy и настоящий Standard positive;
+для activated worker использовать original keeper/bootstrap API, а не fixture
+external-Job bypass. Headless gate выше isolated v13, production v19 refusal
+остался обязательным; новый automatic continuation находится в отдельной ветке.
+Public install off; auto GUI reopen и широкая fault matrix отложены.

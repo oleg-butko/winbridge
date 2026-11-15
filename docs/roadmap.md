@@ -1,5 +1,14 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204: original headless preparation→два update cycles→keeper прошли
+actual Windows task9bc1ff5f.151 files twice/384 executions, archive12 и unchanged
+installed worker подтверждены. SDK27 named peer-suite reader исправлен и прошёл
+readonly full audit102+15+10+7 negatives на неизменённом raw reporta77b1df3;
+первый wrapper audit failure сохранён. Normal entry/genuine Standard positive
+ещё впереди; continuation WIP отдельно в feat/updater-production-coordinator-204,
+full Linux1398/19ignored passed, public install off.
+[Результат, оговорки и время](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204: первый full headless Main33 task8d207c36 FAILED до replacement:
 fixture перепутала application refusal с transport error. Decoder/диагностика
 исправлены, Clippy Linux/MSVC и19 reader+3 wiring tests passed. Native actor6+SQL1

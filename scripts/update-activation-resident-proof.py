@@ -29,7 +29,20 @@ def verify_main_selection(command, log):
          and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;'), 'Main29 did not execute exactly once')
 
 
-def verify_boundaries(commands, files, *, resident_model_count=13):
+def verify_peer_suite(log, suite):
+    passed, ignored = suite['required'], suite['ignored']
+    need(re.findall(r'^running (\d+) tests?\s*$', log, re.M) == [str(len(passed)+len(ignored))],
+         'SDK27 peer suite did not execute exactly once')
+    need(re.findall(r'^test result: ok\. (\d+) passed; 0 failed; (\d+) ignored;', log, re.M)
+         == [(str(len(passed)), str(len(ignored)))], 'SDK27 peer suite summary differs')
+    actual = re.findall(r'^test (\S+) \.\.\. ok\s*$', log, re.M)
+    skipped = re.findall(r'^test (\S+) \.\.\. ignored(?:,[^\r\n]*)?\s*$', log, re.M)
+    need(len(actual) == len(passed) and set(actual) == set(passed)
+         and len(skipped) == len(ignored) and set(skipped) == set(ignored),
+         'SDK27 actual peer tests/helper differ')
+
+
+def verify_boundaries(commands, files, *, resident_model_count=13, peer_suite=None):
     ready.verify_boundaries(commands, files)
     definitions = [
         ('resident-model-and-actor', 'winbridge-update', ['--features','bundled-sqlite,update-validation','--lib','resident'], resident_model_count,
@@ -59,6 +72,9 @@ def verify_boundaries(commands, files, *, resident_model_count=13):
         expected += ['--test-threads=1','--nocapture']
         need(command['arguments'] == expected, 'Resident boundary selection differs: '+name)
         log = files[command['log']].decode('utf-8-sig')
+        if name == 'resident-os-peer' and peer_suite is not None:
+            verify_peer_suite(log, peer_suite)
+            continue
         need(f'test result: ok. {count} passed; 0 failed; 0 ignored;' in log, 'Resident boundary count differs: '+name)
         for case in required: need(case+' ... ok' in log, 'Missing native resident case: '+case)
 
