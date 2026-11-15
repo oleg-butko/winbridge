@@ -61,8 +61,7 @@ Linux updater-dev также passed; updater599/5ignored, остальные в�
 Main33 replacement/finalization/bootstrap цикла. Новое доказательство связывает
 исходные GUI process/Save receipt/state FileID/hash с worker и первым shutdown.
 Архиватор принимает два дополнительных фиксированных файла только с этим
-доказательством; без него прежний unknown-file отказ сохранён. Native archive
-policy и полный GUI Main33 ещё pending, публичная готовность не заявлена.
+доказательством; без него прежний unknown-file отказ сохранён. Полный GUI Main33 ещё pending, публичная готовность не заявлена.
 
 Production compatible-drain wiring сохранён отдельно в experiment/
 desktop-compatible-drain-204. Он не нужен для первого Main33, который намеренно
@@ -70,3 +69,19 @@ desktop-compatible-drain-204. Он не нужен для первого Main33,
 не менять ради успешного теста. Автоматическое GUI reopen и дополнительные
 fault permutations отложены; сейчас обязательны реальный успешный cutover,
 сохранение state и подтверждённая очистка original Jobs.
+
+Archive policy 3114b7d actual Windows passed18 checks. Task
+5d19e4a0-6cf3-4fcb-85ce-6a710fbf2439, run20261115-013337-95eee786;
+raw output SHA c355879a9204c6345320077fc709f4309e73bd6f9524a243d1eaf648a54efaff.
+Default unknown GUI data, changed state SHA and occupied actual Jobs refused;
+exact state/lease identities and bytes preserved by archive. Original processes
+stopped. Previous attempt ecf7247c failed before fixture process creation because
+of an escaped generated path; original failed metadata retained, not replayed.
+
+Full GUI Main33 source916e343 is RUNNING, not passed. Original task
+c13bdfb1-192d-494b-bd64-d5267a8e902a, run20261115-041008-c2c74886,
+metadata .winbridge/update-preparation/main33-204-20261115-041008-c2c74886/run-info.json
+in this worktree. A916e343/B30f3657/C8ce9dc4 all genuine worker19/updater27;
+explicit worker17 reference536d8637 remains separate cold migration gate.
+Fixed runtime-test-204; original controller4117 and ordinary worker48 unchanged.
+Do not resubmit or reuse slot until actual original retirement is confirmed.
