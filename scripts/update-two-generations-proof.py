@@ -69,6 +69,14 @@ SCHEMA26_MODELS = {
     ),
 }
 
+SCHEMA27_PEERS = {
+    'required': (
+        'local_peer::process_tests::both_pipe_directions_observe_distinct_original_processes_despite_payload_pid',
+        'local_peer::windows_tests::accepted_named_pipe_authenticates_the_real_client_pid',
+    ),
+    'ignored': ('local_peer::process_tests::client_peer_helper',),
+}
+
 
 def verify_boundaries(commands, files, *, profile=PROFILE):
     # Main33 includes the existing-owner finalization-history regression added
@@ -76,7 +84,8 @@ def verify_boundaries(commands, files, *, profile=PROFILE):
     _, updater_schema = profile_schemas(profile)
     bootstrap.verify_boundaries(
         commands, files, finalization_model_count=42,
-        finalization_suite=SCHEMA26_MODELS if updater_schema in (26, 27) else None)
+        finalization_suite=SCHEMA26_MODELS if updater_schema in (26, 27) else None,
+        resident_peer_suite=SCHEMA27_PEERS if updater_schema == 27 else None)
     verify_two_generation_boundaries(commands,files)
     if profile == 'worker19-updater27-headless':
         for name,selected,count in (
