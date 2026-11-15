@@ -161,3 +161,48 @@ Native actor6+SQL1 прошли: первая группа139651ms, Cargo136000m
 SQL1701ms/Cargo840ms/body630ms. Основной physical headless сценарий pending,
 успех этих7 проверок не объявляет весь Main33 passed. Public install off.
 Debian перед запуском19978784768 bytes; Windows storage сохраняется в raw report.
+
+
+## Первый full headless: FAILED до replacement, исправлен fixture decoder
+
+Original task8d207c36-30b5-4b17-b54c-eaa38f3365bd terminal FAILED/1.
+Report SHA12f137f56cddace10f0a79f2999a4e544cb5c03bc5255a1e61314139f5efb4d4;
+88 raw files verified twice. `None-validation-error.json`:
+`GUI Save accepted after headless selection`. На самом деле original actor
+отказал в StartSave: `desktop_control` возвращает успешно доставленный typed
+reply с `error`, а fixture ошибочно ожидала transport Err. Отдельно status-query
+для чужого requestId скрывал исходную причину отказа своим scope error.
+
+Исправлено без изменения разрешений: fixture читает reply.error; supervisor
+сохраняет command error при невозможности выдать scoped status, не выдавая чужой
+outbox. Proof/reader требуют полный отвергнутый reply и повторное наблюдение
+исходного headless режима без изменения. Добавлены4 corruption cases для
+ошибочно принятого ответа/чужого ID/outbox/смены режима. Clippy Linux/MSVC
+all-target passed;3 headless,16 graph и3 wiring Python tests passed.
+
+Полный window1799554ms (29m59.6s), сумма stages1794405ms; Cargo reported783680ms,
+test bodies940910ms, категории НЕ складывать из-за вложенной работы. Main body
+завершился через223240ms до GUI launch/worker shutdown/replacement. RuntimeApplied
+в raw report остаётся null, конкретный validation error runtimeApplied=false;
+успех/новую активацию не заявлять. Windows14329847808→12522127360 bytes.
+
+Readonly inventory task1c1a2e0d подтвердил оба original Job пустыми,0 runtime
+процессов, исходный directory FileID2765797879:1835008:72775,1420 entries/
+282486897 bytes. План SHAaff5fd283ee34864c2e35d91b1f4102fe70e9a0435346970d1c4c48b35f45e38.
+Разрешённый manual archive taskb438df79-2f40-4173-9ddf-28e2013f9d05 переносит12
+верхних записей в original retained run/runtime-failed-2e7cbc88-a0fe-4ab0-b12f-e404cb062ae5;
+не удаляет журналы/config и не переписывает serialized paths. До terminal и
+проверки результата не переиспользовать fixed slot. После этого новый clean
+full run, не replay прежнего task.
+
+
+Archive taskb438df79 завершён SUCCEEDED/0:12 записей/282486897 source bytes,
+all original FileIDs/hash preserved,0 deleted files; original slot FileID прежний,
+остались только2 ownership files. Raw outputSHA
+7136b6e6ceaf10151670cc00f825aa3d9533eb16eb350a94001e6aeb442a81f9;
+проверены terminal/outputBytes/no truncation/точное соответствие original plan.
+Оба original Jobs пусты; fixed runtime-test-204 готов для новой reservation.
+Рабочий worker48/gen3d78c949 и controller4117 не изменялись; окон не осталось.
+Предварительные readonly maintenance scripts имели ошибки сбора snapshot/
+PowerShell Measure-Object, ничего в исходном runtime не меняли; окончательная
+inventory task1c1a2e0d и архив выше succeeded. Все failed observations сохранены.

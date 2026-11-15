@@ -207,13 +207,20 @@ def verify_headless(proof, source, reservation, files):
          and worker['build']['sourceManifestSha256'] == source['manifestSha256'],
          'Headless preparation belongs to another original root/owner/worker')
     ready = h['prepared']
+    rejected = h['rejectedGuiReply']
     need(sentinel.same(ready, h['duplicate']) and ready['desktopSupervisorVersion'] == 1
          and type(ready['desktopSupervisorVersion']) is int and ready['launchId'] == h['launchId']
          and f.uuid_string(ready['requestId']) and ready['phase'] == 'headless'
          and ready['driverActive'] is False and ready['exitCustodyHeld'] is False
          and ready['outbox'] is None and ready['error'] is None
          and type(h['registrationError']) is int and h['registrationError'] == 33
-         and type(h['rejectedGuiStart']) is str and 'headless' in h['rejectedGuiStart'],
+         and type(h['rejectedGuiStart']) is str and 'headless' in h['rejectedGuiStart']
+         and rejected['error'] == h['rejectedGuiStart']
+         and type(rejected['desktopSupervisorVersion']) is int and rejected['desktopSupervisorVersion'] == 1
+         and rejected['launchId'] == h['launchId'] and f.uuid_string(rejected['requestId'])
+         and rejected['requestId'] != ready['requestId'] and rejected['phase'] == 'indeterminate'
+         and rejected['outbox'] is None and rejected['driverActive'] is False and rejected['exitCustodyHeld'] is False
+         and sentinel.same(ready, h['afterRejectedGuiStart']),
          'Headless original preparation/dedup/registration refusal differs')
     runtime = f.windows_path(reservation['runtimeDirectory'])
     state = h['stateFile']
