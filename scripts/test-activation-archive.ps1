@@ -226,6 +226,39 @@ try{
  Assert-TestArchiveSnapshot $guiStateSnapshot (Join-Path $guiArchive.directory 'winbridge-desktop-state.local.json')
  Assert-TestArchiveSnapshot $guiLeaseSnapshot (Join-Path $guiArchive.directory 'update-state/desktop-launch.lock')
  $checks.Add('exact-gui-file-identities-and-bytes-archived')
+ # Closed Desktop state is conserved under distinct headless evidence, with no
+ # synthetic GUI Saved/Exited receipt and no required logs directory.
+ $headlessCase=New-ArchiveCase 'headless-state-evidence'
+ $headlessState=Join-Path $headlessCase.root 'winbridge-desktop-state.local.json'
+ [IO.File]::WriteAllText($headlessState,'{"schemaVersion":1,"drafts":[]}')
+ [void][IO.Directory]::CreateDirectory((Join-Path $headlessCase.root 'update-state'))
+ $headlessLease=Join-Path $headlessCase.root 'update-state/desktop-launch.lock'
+ [IO.File]::WriteAllBytes($headlessLease,[byte[]]@())
+ $stateSnapshot=Get-TestArchiveSnapshot $headlessState
+ $leaseSnapshot=Get-TestArchiveSnapshot $headlessLease
+ $ready=[pscustomobject]@{phase='headless';driverActive=$false;exitCustodyHeld=$false;outbox=$null}
+ $blocked=@()
+ foreach($index in @(1,2)){
+  $jobName='WinBridge-desktop-fixture-'+$PID+'-'+[guid]::NewGuid().ToString()
+  $job=[WinBridgeTestArchiveV1+FixtureJob]::new($jobName);$roleJobs.Add($job)
+  $blocked+=@([pscustomobject]@{exitCode=3;ownedJobEmpty=$true;identity=@{jobName=$jobName}})
+ }
+ $headlessEvidence=[pscustomobject]@{schemaVersion=1;kind='main33_original_headless_preparation';passed=$true;
+  noGuiSaveOrExit=$true;automaticReopen=$false;runtimeDirectory=('\\?\'+$headlessCase.root);prepared=$ready;duplicate=$ready;blockedLaunches=$blocked;
+  stateFile=@{path=('\\?\'+$headlessState);fileIdentity=$stateSnapshot[0].identity;bytes=$stateSnapshot[0].bytes;sha256=$stateSnapshot[0].sha256};launchLeaseIdentity=$leaseSnapshot[0].identity}
+ Refuses {Run-Archive $headlessCase}
+ Refuses {Archive-TestWorkerActivationRuntime $headlessCase.reservation $headlessCase.proof $headlessCase.proofSha256 -DesktopEvidence $guiEvidence -HeadlessEvidence $headlessEvidence}
+ $checks.Add('headless-state-requires-one-explicit-disposition')
+ $headlessEvidence.stateFile.sha256='0'*64
+ Refuses {Archive-TestWorkerActivationRuntime $headlessCase.reservation $headlessCase.proof $headlessCase.proofSha256 -HeadlessEvidence $headlessEvidence}
+ if($null -ne $headlessCase.reservation.archive){throw 'Wrong headless state created archive plan'}
+ $headlessEvidence.stateFile.sha256=$stateSnapshot[0].sha256
+ $checks.Add('wrong-headless-state-refused-before-moves')
+ $headlessArchive=Archive-TestWorkerActivationRuntime $headlessCase.reservation $headlessCase.proof $headlessCase.proofSha256 -HeadlessEvidence $headlessEvidence
+ Assert-TestArchiveSnapshot $stateSnapshot (Join-Path $headlessArchive.directory 'winbridge-desktop-state.local.json')
+ Assert-TestArchiveSnapshot $leaseSnapshot (Join-Path $headlessArchive.directory 'update-state/desktop-launch.lock')
+ if(Test-Path -LiteralPath (Join-Path $headlessArchive.directory 'logs')){throw 'Headless archive manufactured GUI logs'}
+ $checks.Add('headless-state-and-lease-conserved-without-GUI-receipts-or-logs')
  Write-Output ('ACTIVATION_ARCHIVE_POLICY '+(@{schemaVersion=1;passed=$true;checks=@($checks.ToArray());checksPassed=$checks.Count;archiveDirectory=$archived.directory;planSha256=$archived.planSha256;actualNamedJob=$true;processStopped=$true;oldPathsNotRewritten=$true;installedRuntimeApplied=$false;windowsOpened=$false;fullMain25=$false}|ConvertTo-Json -Compress -Depth 8))
 }finally{
  if($null -ne $directoryPin){$directoryPin.Dispose()}

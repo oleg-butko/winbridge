@@ -190,6 +190,7 @@ fn desktop_prepare_save_exit_reopen() {
             backup_fault: BackupFault::None,
             candidate_support: false,
             desktop_preparation: false,
+            headless_preparation: false,
             compatible_drain: false,
             runtime: None,
             controller_url: None,

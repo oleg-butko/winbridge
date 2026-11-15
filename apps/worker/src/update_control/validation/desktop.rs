@@ -45,6 +45,7 @@ pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Res
         || input.candidate_support
         || input.compatible_drain
         || input.desktop_preparation
+        || input.headless_preparation
         || !worker.config.instance_id.starts_with("desktop-gate-205-")
         || worker.config.node_id != "desktop-validation"
         || worker.config.worker.topology()?.is_some()
@@ -184,7 +185,14 @@ async fn phase(
     id: &str,
     wanted: DesktopSupervisorPhase,
 ) -> Result<DesktopSupervisorReply> {
-    let until = Instant::now() + Duration::from_secs(45);
+    // Headless performs bounded readonly support probes and full file/scope
+    // checks. This observation budget does not renew any updater startup window.
+    let seconds = if wanted == DesktopSupervisorPhase::Headless {
+        90
+    } else {
+        45
+    };
+    let until = Instant::now() + Duration::from_secs(seconds);
     loop {
         let view = h
             .desktop_control(DesktopSupervisorCommand::Observe {
@@ -721,6 +729,134 @@ pub(super) async fn prepare_cutover(h: &mut SupervisorHandle, input: &Input) -> 
             "background":true,"automaticReopen":false,"originalGui":original,
             "saved":saved,"exited":exited,"stateFile":receipt.state_file,
             "launchLeaseIdentity":lease_id,"ownedGuiJobEmpty":true,"runtimeDirectory":cfg.runtime_directory,
+        }),
+    )
+}
+
+/// Real first-cycle headless preparation. The original worker alone calls its
+/// supervisor mailbox; the harness cannot substitute its own PID/nonce.
+pub(super) async fn prepare_headless_cutover(
+    h: &mut SupervisorHandle,
+    input: &Input,
+) -> Result<()> {
+    use winbridge_update::{artifact, journal::UpdateJournal};
+    let layout = input.fixture_layout()?;
+    let runtime = layout.runtime();
+    if !input.headless_preparation
+        || input.desktop_preparation
+        || winbridge_update::journal::UPDATE_SCHEMA_VERSION != 27
+    {
+        return Err("Explicit headless schema27 fixture required".into());
+    }
+    // Materialize a valid pre-existing draft. The updater must never save or
+    // rewrite this fixture; no GUI Saved receipt is manufactured for it.
+    let state_path = runtime.join(winbridge_protocol::DESKTOP_STATE_FILE);
+    let state: winbridge_protocol::DesktopDraftState =
+        serde_json::from_value(serde_json::json!({"schemaVersion":1,"drafts":[]}))
+            .map_err(|e| e.to_string())?;
+    let mut file = fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(&state_path)
+        .map_err(|e| e.to_string())?;
+    serde_json::to_writer(&mut file, &state).map_err(|e| e.to_string())?;
+    file.sync_all().map_err(|e| e.to_string())?;
+    drop(file);
+    let original_state = artifact::inspect_image(&state_path)?;
+    let directory = runtime.join("update-state");
+    let id = uuid::Uuid::new_v4().to_string();
+    let before = UpdateJournal::read_snapshot(&directory, Some(&h.record.spec.update_id))
+        .map_err(|e| e.to_string())?
+        .1
+        .ok_or("Original headless root missing")?;
+    if before.phase != UpdatePhase::CandidateVerified {
+        return Err("Headless preparation must precede drain".into());
+    }
+    let command = DesktopSupervisorCommand::PrepareHeadless {
+        request_id: id.clone(),
+        reason: "Main33: закрытый Desktop, удержать исходный launch gate".into(),
+    };
+    let preparation_started = Instant::now();
+    h.desktop_control(command.clone()).await?;
+    let prepared = phase(h, &id, DesktopSupervisorPhase::Headless).await?;
+    let preparation_elapsed_ms = preparation_started.elapsed().as_millis() as u64;
+    let duplicate = h.desktop_control(command).await?;
+    if prepared != duplicate || prepared.outbox.is_some() || prepared.exit_custody_held {
+        return Err("Headless duplicate changed scope or claimed GUI Save/Exit".into());
+    }
+    let rejected_gui = h
+        .desktop_control(DesktopSupervisorCommand::StartSave {
+            request_id: uuid::Uuid::new_v4().to_string(),
+            reason: "Must not replace original headless mode".into(),
+        })
+        .await
+        .err()
+        .ok_or("GUI Save accepted after headless selection")?;
+    let registration =
+        winbridge_platform::desktop_launch_gate::DesktopPresenceLease::try_register(&directory)
+            .err()
+            .ok_or("Original headless gate failed to reject a new registration")?;
+    if registration.raw_os_error() != fs2::lock_contended_error().raw_os_error() {
+        return Err(format!(
+            "Registration refused for an unrelated reason: {registration}"
+        ));
+    }
+    let mut launches = Vec::new();
+    for (name, args) in [
+        ("headless-blocked-foreground", vec![]),
+        ("headless-blocked-background", vec!["--background".into()]),
+    ] {
+        let mut gui = Gui::spawn(&input.root, runtime, name, args.clone())?;
+        let identity = gui
+            .child
+            .identity()
+            .cloned()
+            .ok_or("Owned blocked GUI identity missing")?;
+        let status = gui.closed(15).await?;
+        let stderr_path = input.root.join(format!("{name}-stderr.log"));
+        if fs::metadata(&stderr_path).map_err(|e| e.to_string())?.len() > 32768 {
+            return Err("Unexpected blocked-launch diagnostics; preserve original logs".into());
+        }
+        let stderr = fs::read_to_string(&stderr_path).map_err(|e| e.to_string())?;
+        if status.code() != Some(3)
+            || !stderr.contains("WinBridge interface could not register its runtime:")
+            || !stderr.contains("stopped before opening state or UI")
+            || artifact::inspect_image(&state_path)? != original_state
+        {
+            return Err("Headless GUI refusal/state preservation not proved".into());
+        }
+        launches.push(
+            serde_json::json!({"name":name,"arguments":args,"identity":identity,
+            "exitCode":3,"ownedJobEmpty":true,"stderr":stderr}),
+        );
+    }
+    if UpdateJournal::inspect_desktop_exit(&directory, &h.record.spec.update_id)
+        .map_err(|e| e.to_string())?
+        .is_some()
+    {
+        return Err("Headless preparation unexpectedly created a GUI outbox".into());
+    }
+    let after = UpdateJournal::read_snapshot(&directory, Some(&h.record.spec.update_id))
+        .map_err(|e| e.to_string())?
+        .1
+        .ok_or("Original headless root disappeared")?;
+    if after != before {
+        return Err("Headless preparation changed the original root before drain".into());
+    }
+    let lease = fs::File::open(directory.join("desktop-launch.lock")).map_err(|e| e.to_string())?;
+    let lease_id = winbridge_platform::file_identity(&lease).map_err(|e| e.to_string())?;
+    publish(
+        &input.root,
+        "headless-cutover.json",
+        &serde_json::json!({
+            "schemaVersion":1,"kind":"main33_original_headless_preparation","passed":true,
+            "automaticReopen":false,"noGuiSaveOrExit":true,"prepared":prepared,"duplicate":duplicate,
+        "preparationElapsedMs":preparation_elapsed_ms,
+            "rejectedGuiStart":rejected_gui,"registrationError":registration.raw_os_error(),
+            "blockedLaunches":launches,"stateFile":original_state,"launchLeaseIdentity":lease_id,
+            "runtimeDirectory":runtime,"rootBefore":before,"rootAfter":after,
+            "worker":h.record.spec.worker,"supervisor":h.record.process,"launchId":h.record.spec.launch_id,
+            "ownerId":h.record.owner_id,"ownerEpoch":h.record.owner_epoch,
         }),
     )
 }

@@ -57,6 +57,8 @@ pub struct Input {
     pub candidate_support: bool,
     #[serde(default, skip_serializing_if = "desktop_not_requested")]
     pub desktop_preparation: bool,
+    #[serde(default, skip_serializing_if = "desktop_not_requested")]
+    pub headless_preparation: bool,
     #[serde(default)]
     pub compatible_drain: bool,
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -73,6 +75,9 @@ impl Input {
         FixtureLayout::bind(&self.root, self.runtime.as_ref(), &crate::build_identity())
     }
     fn validate_layout_contract(&self) -> Result<()> {
+        if self.desktop_preparation && self.headless_preparation {
+            return Err("Select one explicit GUI/headless preparation mode".into());
+        }
         match (self.schema_version, self.runtime.as_ref()) {
             (1, None) if self.controller_url.is_none() => {}
             (2, Some(_)) => {
@@ -309,7 +314,7 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
         "06-health.json",
         &idle(&h, Some(UpdatePhase::CandidateVerified), 90).await?,
     )?;
-    if input.desktop_preparation {
+    if input.desktop_preparation || input.headless_preparation {
         if !input.final_backup
             || input.runtime.is_none()
             || input.controller_url.is_none()
@@ -320,7 +325,11 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
             return Err("Desktop cutover requires explicit same-schema27 Main33 fixture".into());
         }
         #[cfg(windows)]
-        desktop::prepare_cutover(&mut h, input).await?;
+        if input.headless_preparation {
+            desktop::prepare_headless_cutover(&mut h, input).await?;
+        } else {
+            desktop::prepare_cutover(&mut h, input).await?;
+        }
         #[cfg(not(windows))]
         return Err("Original Desktop cutover fixture requires native Windows".into());
     }

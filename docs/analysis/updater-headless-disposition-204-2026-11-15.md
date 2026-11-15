@@ -101,3 +101,43 @@ Archive получает отдельный headless evidence path (без по�
 Потом explicit --mode full с genuine A/B30f3657/C8ce9dc4, теми же worker17 reference
 и stable runtime-test-204, без ослабления production refusal. Обычный worker
 остаётся runner; сначала этот реальный сценарий, затем genuine standard admission.
+
+
+## Headless Main33 подготовлен
+
+Добавлен отдельный явный worker19-updater27-headless профиль. Inner Input
+headless_preparation исключается из JSON при false, чтобы genuine frozen B/C
+не получали неизвестных полей. GUI/headless flags mutually exclusive.
+Первый original worker вызывает PrepareHeadless; duplicate обязан совпасть,
+новый GUI Start отвергается до outbox. Состояние форм материализуется fixture
+ДО подготовки; это не updater Save. Scope/root сравниваются до/после preflight.
+
+Actual foreground/background desktop executable должен завершиться exit3 с
+registration diagnostic до state/UI; whole owned Job проверяется исходным child
+handle. Отдельная настоящая registration attempt обязана дать native lock error.
+Process/image/Job/argv/raw stderr exports проверяются независимым headless reader
+против original worker/supervisor/shutdown и replacement.old Desktop ImageEvidence.
+Оба цикла по-прежнему isolated v13; production v19 refusal, validation flavor и
+cold worker17 reference guards не обходятся. После commit используется прежняя
+настоящая deferred DATA/hash observation для Desktop exclusion.
+
+Archive имеет отдельный HeadlessEvidence, не принимает поддельный GUI Saved
+receipt; сохраняет state FileID/hash и исходный lease. В headless logs допустимы,
+но не обязательны: real GUI launch блокируется ДО diagnostics initialization.
+Legacy unknown-file отказ и original live reservation/Job guards сохранены.
+Native archive-policy task19368dcd-2f72-458b-a07c-4ed136e318e3 PASSED23 checks
+(20 прежних +3 headless), raw outputSHA
+6c9af9b783a107771847369fc7f98d5ae37c572b68cba17817cf816a82f187bb.
+Результат касается исполненных PS/C# bytes из отдельно hashed dirty harness,
+не является compiler/source or headless workflow proof. Новый3-test data reader
+(10 corruption cases+missing traces), прежние16 graph tests и3 wiring tests passed.
+Strict worker all-target MSVC и Linux Clippy passed после новых Input/helper;
+логи headless-fixture-msvc-clippy-final.log и headless-fixture-linux-clippy.log.
+UI assets собраны для full candidate ZIP, это не запуск Desktop. Source implementation
+не меняет advertised contracts или installed worker. Full headless ещё НЕ запускался.
+
+Headless preflight имеет90s observation budget для readonly probes+file/SQL
+revalidation (GUI observation остаётся45s). Это не обновляет startup deadline и
+не создаёт новую permission. Actual preparationElapsedMs сохраняется в proof.
+Полный профиль также выполняет exact actor6+SQL1 selectors; public installation
+и genuine Standard positive admission остаются отдельными следующими шагами.

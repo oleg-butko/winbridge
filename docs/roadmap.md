@@ -1,5 +1,13 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204 latest WIP: подготовлен worker19-updater27-headless Main33:
+real original-parent PrepareHeadless→blocked actual GUI launches→native replacement,
+separate headless archive/reader. MSVC/Linux Clippy,3 new reader/16 graph/3 wiring
+и23 actual Windows archive checks passed. Full headless пока НЕ запускался;
+public install/Standard positive pending. Source worktree
+/home/user1/winbridge-headless-disposition-204, branch feat/updater-headless-disposition-204.
+[Scope/proof](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204 latest WIP: headless actor c120dc7 прошёл672 Linux tests,
 strict Linux/MSVC Clippy и5 actual Windows actor/SQL checks (report02b7501d).
 Follow-up добавляет private PrepareHeadless с exact-request dedup, без GUI Save/Exit,

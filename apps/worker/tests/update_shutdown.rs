@@ -76,6 +76,8 @@ struct GateInput {
     #[serde(default)]
     desktop_preparation: bool,
     #[serde(default)]
+    headless_preparation: bool,
+    #[serde(default)]
     compatible_drain: bool,
     #[serde(default)]
     activation_preparation: bool,
@@ -352,7 +354,8 @@ fn setup(
         );
         fs::copy(&next.archive, root.join("packages").join(name)).unwrap();
     }
-    if input.desktop_preparation {
+    if input.desktop_preparation || input.headless_preparation {
+        assert!(!(input.desktop_preparation && input.headless_preparation));
         assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 27);
         assert!(input.runtime.is_some() && input.second_target.is_some());
         write(
@@ -452,6 +455,7 @@ fn setup(
             backup_fault,
             candidate_support: input.candidate_support,
             desktop_preparation: input.desktop_preparation,
+            headless_preparation: input.headless_preparation,
             compatible_drain: input.compatible_drain,
             runtime: input.runtime.clone(),
             controller_url: input.controller_url.clone(),
@@ -1666,7 +1670,7 @@ fn case(
     let mut activation_child = None;
     let mut second_worker = None;
     let next_bootstrap_input = input.next_bootstrap.then_some(input);
-    let desktop_preparation = input.desktop_preparation;
+    let desktop_exclusion = input.desktop_preparation || input.headless_preparation;
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
             assert!(status.is_none());
@@ -1839,7 +1843,7 @@ fn case(
         if replacement_requested {
             proof["runtimeReplacement"] =
                 if replacement_fault == replacement::ReplacementFault::None {
-                    replacement::execute(&root, &sup, &proof, desktop_preparation)
+                    replacement::execute(&root, &sup, &proof, desktop_exclusion)
                 } else {
                     replacement::execute_fault(&root, &sup, &proof, replacement_fault)
                 };
@@ -1893,7 +1897,7 @@ fn case(
                                     &config,
                                     next_bootstrap_input.map(|_| "bootstrap-fixture"),
                                 );
-                            if desktop_preparation {
+                            if desktop_exclusion {
                                 let finalized = proof["activationFinalization"].clone();
                                 replacement::complete_desktop_observation(
                                     &mut proof["runtimeReplacement"],
@@ -2996,11 +3000,14 @@ fn run_gate_selected(
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }
-    if input.desktop_preparation {
-        let desktop: serde_json::Value = serde_json::from_slice(
-            &fs::read(input.root.join("None").join("desktop-cutover.json")).unwrap(),
-        )
-        .unwrap();
+    if input.desktop_preparation || input.headless_preparation {
+        let (name, key) = if input.headless_preparation {
+            ("headless-cutover.json", "headless")
+        } else {
+            ("desktop-cutover.json", "desktop")
+        };
+        let desktop: serde_json::Value =
+            serde_json::from_slice(&fs::read(input.root.join("None").join(name)).unwrap()).unwrap();
         let state = PathBuf::from(desktop["stateFile"]["path"].as_str().unwrap());
         assert_eq!(
             state.file_name().unwrap(),
@@ -3011,7 +3018,7 @@ fn run_gate_selected(
             desktop["stateFile"]["fileIdentity"]
         );
         assert_eq!(cached_build_sha256(&state), desktop["stateFile"]["sha256"]);
-        proof["desktop"] = desktop;
+        proof[key] = desktop;
     }
     write(&input.root.join("proof.json"), &proof);
 }

@@ -33,7 +33,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     lifetime = lifetime or ready_loss
     controller = controller or lifetime
     parser = argparse.ArgumentParser(description='Readonly native audit; no Windows commands or replay.')
-    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26', 'worker19-updater27-desktop') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller else 'worker17-updater20')))
+    parser.add_argument('--profile', choices=(('worker19-updater25', 'worker19-updater26', 'worker19-updater27-desktop','worker19-updater27-headless') if two_generations else ('worker19-updater25',) if bootstrap else ('worker19-updater24',) if keeper else ('worker19-updater23',) if finalization else ('worker19-updater22',) if lifetime else (('worker19-updater21',) if controller else ('worker17-updater20', 'worker19-updater20'))), default=('worker19-updater25' if bootstrap else 'worker19-updater24' if keeper else 'worker19-updater23' if finalization else 'worker19-updater22' if lifetime else ('worker19-updater21' if controller else 'worker17-updater20')))
     parser.add_argument('--run-info', required=True, type=Path)
     parser.add_argument('--source-archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
@@ -137,13 +137,13 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                               report['activationMarkerSha256'],profile=args.profile,
                               require_original_session=original_session_required(args.target_archive),
                               network_slot=network_slot)
-        if args.profile in ('worker19-updater26','worker19-updater27-desktop'):
+        if args.profile in ('worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless'):
             publication = load('desktop_terminal', 'update-desktop-terminal-proof.py')
             result['desktopPublication'] = publication.audit(proof, files)
     else:
         result = checks.audit(proof, source, target, report['activationReservation'], profile=args.profile)
     result.update(checks.audit_auxiliary(files, proof, source))
-    if args.profile in ('worker19-updater20','worker19-updater21','worker19-updater22','worker19-updater23','worker19-updater24','worker19-updater25','worker19-updater26','worker19-updater27-desktop'):
+    if args.profile in ('worker19-updater20','worker19-updater21','worker19-updater22','worker19-updater23','worker19-updater24','worker19-updater25','worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless'):
         epoch_commands = [c for c in commands if c['name'] == 'service-history-epoch-check']
         checks.need(len(epoch_commands) == 1, 'Missing policy epoch/history corruption regression')
         epoch_log = files[epoch_commands[0]['log']].decode('utf-8-sig')

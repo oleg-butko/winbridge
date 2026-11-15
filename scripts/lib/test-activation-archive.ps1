@@ -103,7 +103,9 @@ function Assert-TestArchiveRetirement($Reservation,$Proof){
 
 function Archive-TestWorkerActivationRuntime {
  param([Parameter(Mandatory)]$Reservation,[Parameter(Mandatory)][string]$RetirementProof,[Parameter(Mandatory)][string]$RetirementProofSha256,
-  [scriptblock]$AfterMoveForTest=$null,$DesktopEvidence=$null)
+  [scriptblock]$AfterMoveForTest=$null,$DesktopEvidence=$null,$HeadlessEvidence=$null)
+ if($null -ne $DesktopEvidence -and $null -ne $HeadlessEvidence){throw 'Select one original GUI/headless archive disposition'}
+ $stateEvidence=if($null -ne $DesktopEvidence){$DesktopEvidence}else{$HeadlessEvidence}
  # The caller must still hold its original FileStream, not reopen from JSON.
  if($Reservation.phase -notin @('image_released','archiving','archive_failed') -or
   $Reservation.runtime.lease.SafeFileHandle.IsClosed){throw 'Original live slot lease required; no cold adoption'}
@@ -145,10 +147,29 @@ function Archive-TestWorkerActivationRuntime {
      $DesktopEvidence.stateFile.fileIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or
      $DesktopEvidence.stateFile.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $DesktopEvidence.stateFile.bytes -le 0 -or $DesktopEvidence.stateFile.bytes -gt 1MB -or
      $DesktopEvidence.launchLeaseIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$'){throw 'Original GUI state evidence differs; preserve all'}
-    $files+=@('winbridge-desktop-state.local.json')
    }
+   if($null -ne $HeadlessEvidence){
+    if($HeadlessEvidence.schemaVersion -ne 1 -or $HeadlessEvidence.kind -cne 'main33_original_headless_preparation' -or
+     $HeadlessEvidence.passed -isnot [bool] -or -not $HeadlessEvidence.passed -or
+     $HeadlessEvidence.noGuiSaveOrExit -isnot [bool] -or -not $HeadlessEvidence.noGuiSaveOrExit -or
+     $HeadlessEvidence.automaticReopen -isnot [bool] -or $HeadlessEvidence.automaticReopen -or
+     $HeadlessEvidence.prepared.phase -cne 'headless' -or $HeadlessEvidence.prepared.driverActive -ne $false -or
+     $HeadlessEvidence.prepared.exitCustodyHeld -ne $false -or $null -ne $HeadlessEvidence.prepared.outbox -or
+     ($HeadlessEvidence.prepared|ConvertTo-Json -Depth 16 -Compress) -cne ($HeadlessEvidence.duplicate|ConvertTo-Json -Depth 16 -Compress) -or
+     -not (ConvertTo-TestArchiveEvidenceLocalPath $HeadlessEvidence.runtimeDirectory).Equals($root,[StringComparison]::OrdinalIgnoreCase) -or
+     -not (ConvertTo-TestArchiveEvidenceLocalPath $HeadlessEvidence.stateFile.path).Equals((Join-Path $root 'winbridge-desktop-state.local.json'),[StringComparison]::OrdinalIgnoreCase) -or
+     $HeadlessEvidence.stateFile.fileIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or
+     $HeadlessEvidence.stateFile.sha256 -cnotmatch '^[0-9a-f]{64}$' -or $HeadlessEvidence.stateFile.bytes -le 0 -or $HeadlessEvidence.stateFile.bytes -gt 1MB -or
+     $HeadlessEvidence.launchLeaseIdentity -cnotmatch '^[0-9]+:[0-9]+:[0-9]+$' -or @($HeadlessEvidence.blockedLaunches).Count -ne 2){throw 'Original headless state/gate evidence differs'}
+    foreach($launch in $HeadlessEvidence.blockedLaunches){
+     if($launch.exitCode -ne 3 -or $launch.ownedJobEmpty -ne $true -or
+      $launch.identity.jobName -cnotmatch '^WinBridge-desktop-fixture-[0-9]+-[0-9a-f-]{36}$' -or
+      [WinBridgeTestArchiveV1]::ActiveProcesses($launch.identity.jobName) -ne 0){throw 'Original blocked GUI Job still occupied or unproved'}
+    }
+   }
+   if($null -ne $stateEvidence){$files+=@('winbridge-desktop-state.local.json')}
    $dirs=@('update','update-state')
-   if($null -ne $DesktopEvidence){$dirs+=@('logs')}
+   if($null -ne $stateEvidence){$dirs+=@('logs')}
    $skip=@('winbridge-test-runtime.json','.winbridge-test-runtime.lock')
    $items=[Collections.Generic.List[object]]::new()
    foreach($entry in @(Get-ChildItem -Force -LiteralPath $root|Sort-Object Name)){
@@ -156,16 +177,17 @@ function Archive-TestWorkerActivationRuntime {
     if(($entry.PSIsContainer -and $entry.Name -cnotin $dirs) -or (-not $entry.PSIsContainer -and $entry.Name -cnotin $files)){throw 'Unknown runtime entry preserved; no archive'}
     $snapshot=Get-TestArchiveSnapshot $entry.FullName ($entry.Name -ceq 'winbridge-activation-runtime.json')
     if($entry.Name -ceq 'winbridge-desktop-state.local.json'){
-     if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $DesktopEvidence.stateFile.fileIdentity -or
-      $snapshot[0].sha256 -cne $DesktopEvidence.stateFile.sha256 -or $snapshot[0].bytes -ne $DesktopEvidence.stateFile.bytes){throw 'Saved GUI file changed before archive'}
+     if($snapshot.Count -ne 1 -or $snapshot[0].identity -cne $stateEvidence.stateFile.fileIdentity -or
+      $snapshot[0].sha256 -cne $stateEvidence.stateFile.sha256 -or $snapshot[0].bytes -ne $stateEvidence.stateFile.bytes){throw 'Original Desktop state file changed before archive'}
     }
-    if($null -ne $DesktopEvidence -and $entry.Name -ceq 'update-state'){
+    if($null -ne $stateEvidence -and $entry.Name -ceq 'update-state'){
      $leases=@($snapshot|Where-Object {$_.path -ceq 'desktop-launch.lock' -and -not $_.directory})
-     if($leases.Count -ne 1 -or $leases[0].identity -cne $DesktopEvidence.launchLeaseIdentity -or $leases[0].bytes -ne 0){throw 'Original GUI lease changed before archive'}
+     if($leases.Count -ne 1 -or $leases[0].identity -cne $stateEvidence.launchLeaseIdentity -or $leases[0].bytes -ne 0){throw 'Original Desktop lease changed before archive'}
     }
     $items.Add([ordered]@{name=$entry.Name;snapshot=$snapshot})
    }
    if($null -ne $DesktopEvidence -and @($items|Where-Object {$_.name -cin @('winbridge-desktop-state.local.json','update-state','logs')}).Count -ne 3){throw 'Original GUI archive entries missing'}
+   if($null -ne $HeadlessEvidence -and @($items|Where-Object {$_.name -cin @('winbridge-desktop-state.local.json','update-state')}).Count -ne 2){throw 'Original headless state/lease entries missing'}
    $ordered=@($items|Where-Object {$_.name -cne 'winbridge-activation-runtime.json'})+@($items|Where-Object {$_.name -ceq 'winbridge-activation-runtime.json'})
    $archive=Join-Path $run ('runtime-archive-'+$Reservation.binding.reservationId)
    Assert-SessionDirectory $archive

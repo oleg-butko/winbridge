@@ -22,7 +22,7 @@ helper = load('two_helper', 'update-two-generations-helper-proof.py')
 support = load('two_production_refusal', 'validate-update-support-actor-native.py')
 need = f.need
 PROFILE = 'worker19-updater25'
-PROFILES = {PROFILE: (19, 25), 'worker19-updater26': (19, 26), 'worker19-updater27-desktop': (19, 27)}
+PROFILES = {PROFILE: (19, 25), 'worker19-updater26': (19, 26), 'worker19-updater27-desktop': (19, 27), 'worker19-updater27-headless': (19, 27)}
 KIND = 'activation_two_generations_main_native_proof'
 TEST = 'actual_active_worker_completes_two_isolated_native_update_generations'
 REFUSAL_TEST = 'candidate_support::actual_main_blocks_incompatible_production_drain_before_worker_effects'
@@ -78,6 +78,16 @@ def verify_boundaries(commands, files, *, profile=PROFILE):
         commands, files, finalization_model_count=42,
         finalization_suite=SCHEMA26_MODELS if updater_schema in (26, 27) else None)
     verify_two_generation_boundaries(commands,files)
+    if profile == 'worker19-updater27-headless':
+        for name,selected,count in (
+                ('headless-actor-admission','supervisor::desktop::tests::',6),
+                ('headless-snapshot-admission','journal::desktop_exit::tests::headless_snapshot_requires_original_supervisor_owner_and_no_desktop_history',1)):
+            matches = [c for c in commands if c['name'] == name]
+            need(len(matches) == 1, 'Missing/repeated native headless admission selector')
+            command, = matches
+            need(command['arguments'] == ['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib',selected,'--locked','--offline','--','--test-threads=1','--nocapture'], 'Wrong headless admission selector')
+            log = files[command['log']].decode('utf-8-sig')
+            need(re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed; 0 ignored;',log) == [str(count)], 'Native headless admission tests did not execute')
 
 
 BOUNDARIES = (
@@ -176,6 +186,73 @@ def verify_desktop(proof, source, reservation, files):
     return gui
 
 
+def verify_headless(proof, source, reservation, files):
+    h = pipeline.read_json(files, 'None-headless-cutover.json')
+    need(sentinel.same(h, proof['headless']) and type(h['schemaVersion']) is int and h['schemaVersion'] == 1
+         and h['kind'] == 'main33_original_headless_preparation' and h['passed'] is True
+         and h['automaticReopen'] is False and h['noGuiSaveOrExit'] is True
+         and 'saved' not in h and 'exited' not in h, 'Original headless proof missing or claims GUI Save/Exit')
+    case = proof['cases'][0]
+    binding = case['activationKeeper']['first']['binding']
+    shutdown = case['beforeReplacement']['shutdown']['delivery']['receipt']
+    before, after = h['rootBefore'], h['rootAfter']
+    worker = h['worker']
+    need(sentinel.same(before, after) and before['phase'] == 'candidate_verified'
+         and before['updateId'] == binding['updateId'] and f.integer(before['revision'])
+         and sentinel.same(before['request'], case['activationFinalization']['updaterAfter'][1]['request'])
+         and h['launchId'] == binding['launchId'] and sentinel.same(h['supervisor'], binding['coordinator'])
+         and h['ownerId'] == shutdown['updaterOwnerId'] and h['ownerEpoch'] == shutdown['updaterEpoch']
+         and type(h['ownerEpoch']) is int and sentinel.same(worker['process'], shutdown['process'])
+         and worker['build']['sourceCommit'] == source['sourceCommit']
+         and worker['build']['sourceManifestSha256'] == source['manifestSha256'],
+         'Headless preparation belongs to another original root/owner/worker')
+    ready = h['prepared']
+    need(sentinel.same(ready, h['duplicate']) and ready['desktopSupervisorVersion'] == 1
+         and type(ready['desktopSupervisorVersion']) is int and ready['launchId'] == h['launchId']
+         and f.uuid_string(ready['requestId']) and ready['phase'] == 'headless'
+         and ready['driverActive'] is False and ready['exitCustodyHeld'] is False
+         and ready['outbox'] is None and ready['error'] is None
+         and type(h['registrationError']) is int and h['registrationError'] == 33
+         and type(h['rejectedGuiStart']) is str and 'headless' in h['rejectedGuiStart'],
+         'Headless original preparation/dedup/registration refusal differs')
+    runtime = f.windows_path(reservation['runtimeDirectory'])
+    state = h['stateFile']
+    need(f.windows_path(h['runtimeDirectory']) == runtime
+         and f.windows_path(state['path']) == runtime/'winbridge-desktop-state.local.json'
+         and state['querySupported'] is False and f.integer(state['bytes']) and 0 < state['bytes'] <= 1024**2
+         and re.fullmatch(r'[0-9a-f]{64}', state['sha256']) is not None
+         and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+', state['fileIdentity']) is not None
+         and re.fullmatch(r'[0-9]+:[0-9]+:[0-9]+', h['launchLeaseIdentity']) is not None,
+         'Headless original state/lease/runtime differs')
+    need(len(h['blockedLaunches']) == 2, 'Both actual GUI launch forms must be refused')
+    seen = set()
+    for row, (name, arguments) in zip(h['blockedLaunches'], (
+            ('headless-blocked-foreground', []), ('headless-blocked-background', ['--background']))):
+        original = pipeline.read_json(files, 'None-'+name+'-process.json')
+        identity, command = original['identity'], original['command']
+        job_prefix = 'WinBridge-desktop-fixture-'+str(worker['process']['processId'])+'-'
+        stderr = files['None-'+name+'-stderr.log'].decode('utf-8-sig')
+        need(row['name'] == name and row['arguments'] == arguments
+             and type(row['exitCode']) is int and row['exitCode'] == 3 and row['ownedJobEmpty'] is True
+             and sentinel.same(row['identity'], identity) and identity['processId'] == original['pid']
+             and type(identity['processId']) is int and identity['processId'] > 0 and identity['processId'] not in seen
+             and identity['processId'] not in (worker['process']['processId'], h['supervisor']['processId'])
+             and type(identity['creationTime']) is int and 0 < identity['creationTime'] < 2**64
+             and type(identity['sessionId']) is int
+             and type(command['timeoutMs']) is int and command['timeoutMs'] == 120000
+             and identity['hostId'] == worker['process']['hostId'] and identity['sessionId'] == worker['process']['sessionId']
+             and original['jobName'] == identity['jobName'] and identity['jobName'].startswith(job_prefix)
+             and f.uuid_string(identity['jobName'][len(job_prefix):])
+             and f.windows_path(command['executable']) == runtime/'winbridge-desktop.exe'
+             and f.windows_path(command['workingDirectory']) == runtime and command['arguments'] == arguments
+             and sentinel.same(original['image'], case['replacement']['record']['batch']['files'][2]['spec']['old'])
+             and stderr == row['stderr'] and 'WinBridge interface could not register its runtime:' in stderr
+             and 'stopped before opening state or UI' in stderr,
+             'Actual blocked GUI image/process/Job/registration diagnostics differ')
+        seen.add(identity['processId'])
+    return h
+
+
 def verify_desktop_file_observation(case):
     replacement, finalization = case['replacement'], case['activationFinalization']
     observed = replacement['desktopObservation']
@@ -205,10 +282,11 @@ def verify_archive(report, files, *, profile=PROFILE):
     required = {'winbridge-worker.exe','winbridge-fixture.exe','winbridge-desktop.exe','winbridge-update.exe',
         'winbridge-worker.local.json','winbridge-update.local.json','winbridge-installed-set.json','winbridge-activation-runtime.json',
         'update','update-state'}
-    desktop = profile == 'worker19-updater27-desktop'
+    desktop = profile in ('worker19-updater27-desktop','worker19-updater27-headless')
     if desktop:
-        required |= {'winbridge-desktop.local.json','winbridge-desktop-state.local.json','logs'}
-        gui = pipeline.read_json(files, 'None-desktop-cutover.json')
+        required |= {'winbridge-desktop.local.json','winbridge-desktop-state.local.json'}
+        if profile == 'worker19-updater27-desktop': required.add('logs')
+        gui = pipeline.read_json(files, 'None-headless-cutover.json' if profile == 'worker19-updater27-headless' else 'None-desktop-cutover.json')
         for entry in plan['entries']:
             if entry['name'] == 'winbridge-desktop-state.local.json':
                 need(len(entry['snapshot']) == 1, 'GUI archive snapshot is not one original file')
@@ -222,7 +300,7 @@ def verify_archive(report, files, *, profile=PROFILE):
                      and leases[0]['identity'] == gui['launchLeaseIdentity'] and leases[0]['bytes'] == 0,
                      'GUI lease changed before archive')
     names = [entry['name'] for entry in plan['entries']]
-    need(len(names) == len(set(names)) and required <= set(names) <= required|{'winbridge-desktop.local.json'}
+    need(len(names) == len(set(names)) and required <= set(names) <= required|({'winbridge-desktop.local.json','logs'} if desktop else {'winbridge-desktop.local.json'})
          and names[-1] == 'winbridge-activation-runtime.json', 'Archive omitted/repeated an original runtime entry')
     need(f.integer(plan['schemaVersion'],1) and plan['kind'] == 'winbridge_test_runtime_archive'
          and sentinel.same(plan['binding'],reservation) and plan['markerSha256'] == report['activationMarkerSha256']
@@ -274,6 +352,9 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     _, updater_schema = profile_schemas(profile)
     if profile == 'worker19-updater27-desktop':
         verify_desktop(proof, source, reservation, files)
+    if profile == 'worker19-updater27-headless':
+        verify_headless(proof, source, reservation, files)
+    if profile in ('worker19-updater27-desktop','worker19-updater27-headless'):
         verify_desktop_file_observation(proof['cases'][0])
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
