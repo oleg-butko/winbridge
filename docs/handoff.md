@@ -1,5 +1,13 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204 WIP в feat/updater-headless-disposition-204: headless original
+custody подключена к production admission→drain→replacement, пустая/переданная
+custody не даёт legacy fallback или GUI Start. Linux/MSVC all-target Clippy passed;
+native5 actor/SQL и настоящий headless/standard-production gate ещё pending.
+Public install и advertised driver capabilities сохранены. Main6207252 ниже
+подтверждает GUI isolated execution, не готовность этого нового headless пути.
+[Текущая граница](analysis/updater-headless-disposition-204-2026-11-15.md).
+
 2026-11-15/.204: original Desktop read cohort→replacement→activation→keeper
 проверен реальным Windows-сценарием source969ca77. Оба последовательных workflow,
 Save/Exit скрытого GUI в первом цикле,5/5 native moves в каждом, новые реальные

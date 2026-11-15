@@ -85,13 +85,13 @@ pub(crate) fn drain_with_desktop(
     p: crate::drain::DrainPermit,
     io: Handle,
     telemetry: crate::drain::Telemetry,
-    desktop: &crate::desktop_driver::DesktopQuiescence,
+    desktop: &crate::desktop_disposition::DesktopDisposition,
 ) -> Result<()> {
     // Check retained physical custody before EVERY drain RPC, including a
     // read-only reconciliation after an unknown mutation. No Exit re-dispatch.
     struct Guarded<'a> {
         control: Control,
-        desktop: &'a crate::desktop_driver::DesktopQuiescence,
+        desktop: &'a crate::desktop_disposition::DesktopDisposition,
     }
     impl crate::drain::Control for Guarded<'_> {
         fn compatibility(&mut self) -> Result<winbridge_protocol::WorkerRuntimeCompatibility> {

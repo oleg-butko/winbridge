@@ -2273,6 +2273,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
         ReplacementAdmitted(Result<crate::runtime_replacement::RuntimeReplacementAdmission>),
         ReplacementDone(crate::runtime_replacement::ReplacementOutcome),
         SupportAdmitted(Result<crate::candidate_support::CandidateSupportAdmission>),
+        #[cfg(not(windows))]
         CompatibleAdmitted(Result<crate::compatible_drain::CompatibleDrainAdmission>),
         #[cfg(windows)]
         ActivationPrepared {
@@ -2512,16 +2513,19 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                         Err(error) => Err(error),
                     }
                 }
+                #[cfg(not(windows))]
                 DriverCompletion::CompatibleAdmitted(Ok(
                     crate::compatible_drain::CompatibleDrainAdmission::Fresh(p),
                 )) => {
                     compatible_permit = Some(p);
                     Ok(())
                 }
+                #[cfg(not(windows))]
                 DriverCompletion::CompatibleAdmitted(Ok(
                     crate::compatible_drain::CompatibleDrainAdmission::Blocked(_)
                     | crate::compatible_drain::CompatibleDrainAdmission::Observed(_),
                 )) => Ok(()),
+                #[cfg(not(windows))]
                 DriverCompletion::CompatibleAdmitted(Err(e)) => Err(e),
                 #[cfg(windows)]
                 DriverCompletion::ActivationPrepared { guard, result } => {
@@ -2752,8 +2756,8 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 let _ = ipc::write(&mut stream, &response).await;
                 if let Some(permit) = compatible_permit.filter(|_| dispatch) {
                     #[cfg(windows)]
-                    let desktop = match desktop_actor.take_quiescence() {
-                        Ok(custody) => custody,
+                    let desktop = match desktop_actor.take_production_disposition() {
+                        Ok(custody) => Some(custody),
                         Err(reason) => {
                             driver_error = Some(reason);
                             continue;
@@ -4648,18 +4652,27 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 driver_error = None;
                 work = Some(tokio::task::spawn_blocking(move || {
                     #[cfg(windows)]
-                    if let Some(driver) = desktop_compatible {
-                        let completion =
-                            desktop::admit_compatible(driver, &mut journal, &owner, &spec, io);
-                        return (
+                    {
+                        let completion = match desktop_compatible {
+                            Some(driver) => {
+                                desktop::admit_compatible(driver, &mut journal, &owner, &spec, io)
+                            }
+                            None => {
+                                desktop::admit_headless_compatible(&mut journal, &owner, &spec, io)
+                            }
+                        };
+                        (
                             journal,
                             owner,
                             DriverCompletion::DesktopCompatibleAdmitted(Box::new(completion)),
-                        );
+                        )
                     }
-                    let result =
-                        crate::preparation::compatible_drain(&mut journal, &owner, &spec, io);
-                    (journal, owner, DriverCompletion::CompatibleAdmitted(result))
+                    #[cfg(not(windows))]
+                    {
+                        let result =
+                            crate::preparation::compatible_drain(&mut journal, &owner, &spec, io);
+                        (journal, owner, DriverCompletion::CompatibleAdmitted(result))
+                    }
                 }));
             } else {
                 let (preparation, error) = match outcome {

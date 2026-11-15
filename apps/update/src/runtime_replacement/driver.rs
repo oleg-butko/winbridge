@@ -9,7 +9,7 @@ pub(crate) struct ReplacementOutcome {
     #[cfg(windows)]
     pub guard: Option<Box<RuntimeReplacementGuard>>,
     #[cfg(windows)]
-    pub desktop: Option<Box<crate::desktop_driver::DesktopQuiescence>>,
+    pub desktop: Option<Box<crate::desktop_disposition::DesktopDisposition>>,
     pub error: Option<String>,
 }
 #[cfg(windows)]
@@ -74,7 +74,7 @@ pub(crate) fn execute_with_desktop(
     permit: RuntimeReplacementPermit,
     custody: &Custody,
     signal: CustodySignal,
-    desktop: Box<crate::desktop_driver::DesktopQuiescence>,
+    desktop: Box<crate::desktop_disposition::DesktopDisposition>,
 ) -> ReplacementOutcome {
     execute_native(j, a, s, permit, custody, signal, Some(desktop))
 }
@@ -86,7 +86,7 @@ fn execute_native(
     permit: RuntimeReplacementPermit,
     custody: &Custody,
     signal: CustodySignal,
-    desktop: Option<Box<crate::desktop_driver::DesktopQuiescence>>,
+    desktop: Option<Box<crate::desktop_disposition::DesktopDisposition>>,
 ) -> ReplacementOutcome {
     let original = match custody.take_for_replacement(j, a, s, &permit) {
         Ok(original) => original,
@@ -100,8 +100,14 @@ fn execute_native(
         }
     };
     let acquired = match desktop {
-        Some(desktop) => RuntimeReplacementGuard::acquire_with_desktop(
-            original, *desktop, permit, j, a, s, signal,
+        Some(desktop) => RuntimeReplacementGuard::acquire_inner_owner(
+            original,
+            Some(*desktop),
+            permit,
+            j,
+            a,
+            s,
+            signal,
         ),
         None => RuntimeReplacementGuard::acquire(original, permit, j, a, s, signal),
     };

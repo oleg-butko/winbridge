@@ -28,13 +28,23 @@ Prepared и Cancelled Desktop history, отсутствие изменения r
 Логи main worktree .winbridge/review-204-2026-11-14/headless-msvc-clippy-check.log
 и headless-snapshot-linux.log. Это НЕ native headless/cutover proof.
 
-Следующий обязательный шаг: сохранить этот guard в original supervisor actor
-перед production drain и передать тот же экземпляр в replacement; запретить
-GUI Start после выбора headless. Нужен отдельный настоящий Windows headless gate,
-включая отказ при живой регистрации, запуске GUI во время gate и старом capability.
-Сейчас actor НЕ подключён: legacy isolated paths сохранены, mandatory production
-disposition ещё не завершён, public install off. SQL schema/DTO/capabilities,
-production/startup deadlines и установленный runtime не менялись.
+Production actor wiring теперь реализована в этой WIP ветке: перед совместимым
+admission приобретается оригинальный headless guard; unsupported candidate остаётся
+обычным Blocked без создания headless gate. Тот же экземпляр переносится через
+ACK/drain/replacement; failure сохраняет его в actor или replacement failure.
+Общая DesktopDisposition различает Exited GUI и Headless, без Saved/Exited
+утверждений для второго. Каждый drain RPC проверяет retained physical custody.
+
+Production dispatch требует непустой original disposition. После передачи headless
+постоянный флаг запрещает None→legacy fallback и новое GUI Start. Добавлены4 actor
+regressions для missing/transferred/active/history-without-custody ситуаций.
+Strict updater all-target Clippy Linux и MSVC прошли после wiring; логи
+headless-actor-linux-clippy.log и headless-actor-msvc-clippy.log. Нужны native5
+actor/SQL checks (`test-desktop-read-handoff-native.ps1 -HeadlessOnly`), затем
+реальный headless cutover. Отдельный стандартный production executor/candidate
+gate ещё нужен: ValidationBuild/ValidationExecutor refusal не обходить и не
+подменять metadata ради допуска. Activation/controller/desktop capabilities пока
+не рекламируются, public install off, установленный runtime не менялся.
 
 Автоматический GUI reopen, дополнительные fault permutations и общий рефакторинг
 отложены до завершения рабочего production пути.

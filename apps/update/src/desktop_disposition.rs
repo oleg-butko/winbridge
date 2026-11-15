@@ -22,6 +22,25 @@ pub(crate) enum ReplacementDesktopCustody {
     Headless(Box<HeadlessReplacementCustody>),
 }
 impl DesktopDisposition {
+    pub(crate) fn is_headless(&self) -> bool {
+        matches!(self, Self::Headless(_))
+    }
+    pub(crate) fn require_physical(&self) -> Result<()> {
+        match self {
+            Self::Exited(gui) => gui.require_physical(),
+            Self::Headless(no_gui) => no_gui.require_physical(),
+        }
+    }
+    pub(crate) fn require_current(
+        &self,
+        journal: &mut UpdateJournal,
+        owner: &UpdateAuthority,
+    ) -> Result<()> {
+        match self {
+            Self::Exited(gui) => gui.require_current(journal, owner),
+            Self::Headless(no_gui) => no_gui.require_current(journal, owner),
+        }
+    }
     pub(crate) fn require_replacement(
         &self,
         journal: &UpdateJournal,

@@ -129,7 +129,7 @@ impl RuntimeReplacementGuard {
             signal,
         )
     }
-    fn acquire_inner_owner(
+    pub(crate) fn acquire_inner_owner(
         original: ShutdownExitGuard,
         desktop: Option<DesktopDisposition>,
         permit: RuntimeReplacementPermit,

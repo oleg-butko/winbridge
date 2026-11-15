@@ -3,9 +3,11 @@ param(
     [Parameter(Mandatory)][string]$SourceDirectory,
     [Parameter(Mandatory)][string]$ReportDirectory,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
-    [switch]$ObserverOnly
+    [switch]$ObserverOnly,
+    [switch]$HeadlessOnly
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
+if($ObserverOnly -and $HeadlessOnly){throw 'Select exactly one native handoff subset'}
 $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 foreach($path in @($SourceDirectory,$ReportDirectory,$CacheRoot)){Assert-WorkflowCachePath $path}
@@ -30,6 +32,10 @@ try {
         @{name='shutdown-scope';package='winbridge-update';filter='journal::desktop_exit::tests::desktop_shutdown_scope_rejects_different_worker_owner_runtime_or_earlier_edge';expected=1}
     )
     if($ObserverOnly){$groups=@(@{name='desktop-observer';package='winbridge-worker';target='update_shutdown';filter='replacement::observer_';expected=2})}
+    if($HeadlessOnly){$groups=@(
+        @{name='headless-actor';package='winbridge-update';filter='supervisor::desktop::tests::';expected=4},
+        @{name='headless-snapshot';package='winbridge-update';filter='journal::desktop_exit::tests::headless_snapshot_requires_original_supervisor_owner_and_no_desktop_history';expected=1}
+    )}
     foreach($group in $groups){
         $available=[IO.DriveInfo]::new('K:\').AvailableFreeSpace
         if($available -lt 6GB){$report.blockedBefore=$group.name;throw 'Less than 6 GiB before next handoff group'}

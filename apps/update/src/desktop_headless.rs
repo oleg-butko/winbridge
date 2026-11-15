@@ -170,7 +170,15 @@ impl HeadlessDesktop {
         ) {
             return Err("Original headless disposition is outside the pre-shutdown phase".into());
         }
-        self.parent.require_live().map_err(crate::error)
+        self.require_physical()
+    }
+
+    pub(crate) fn require_physical(&self) -> Result<()> {
+        self.parent.require_live().map_err(crate::error)?;
+        self.own_process.require_live().map_err(crate::error)?;
+        self.configurations.require_current()?;
+        self.gate.revalidate().map_err(crate::error)?;
+        self.installed.revalidate()
     }
 
     pub(crate) fn require_replacement(

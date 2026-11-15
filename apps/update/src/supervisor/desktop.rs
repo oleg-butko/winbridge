@@ -1,7 +1,10 @@
 //! Separate original-parent control. The actor keeps the actual driver; replies
 //! contain observations only. Legacy SupervisorRequest has no new actions.
 use super::*;
-use crate::desktop_driver::{DesktopDriver, DesktopDriverAdmission, DesktopQuiescence};
+use crate::{
+    desktop_disposition::DesktopDisposition,
+    desktop_driver::{DesktopDriver, DesktopDriverAdmission},
+};
 use winbridge_platform::infrastructure::PinnedProcess;
 
 pub(super) struct Completion {
@@ -11,22 +14,24 @@ pub(super) struct Completion {
 }
 pub(super) struct CompatibleAdmission {
     driver: Option<Box<DesktopDriver>>,
-    quiescence: Option<DesktopQuiescence>,
+    quiescence: Option<DesktopDisposition>,
     admission: Result<crate::compatible_drain::CompatibleDrainAdmission>,
 }
 pub(super) struct DrainCompletion {
     driver: Option<Box<DesktopDriver>>,
-    quiescence: Option<DesktopQuiescence>,
+    quiescence: Option<DesktopDisposition>,
     result: Result<()>,
 }
 #[derive(Default)]
 pub(super) struct Actor {
     spec: Option<(String, String)>,
     driver: Option<Box<DesktopDriver>>,
-    quiescence: Option<DesktopQuiescence>,
+    quiescence: Option<DesktopDisposition>,
     phase: Option<DesktopSupervisorPhase>,
     error: Option<String>,
     active: bool,
+    // Never treat a transferred/lost headless resource as the legacy None path.
+    headless_selected: bool,
 }
 pub(super) fn authorize_parent(
     record: &SupervisorRecord,
@@ -51,17 +56,16 @@ pub(super) fn authorize_parent(
 }
 impl Actor {
     pub(super) fn require_quiescence_ready(&self) -> Result<()> {
-        if self.spec.is_some()
-            && (self.active
-                || self.driver.is_some()
-                || self.phase != Some(DesktopSupervisorPhase::Exited)
-                || self.quiescence.is_none())
+        if self.active
+            || self.driver.is_some()
+            || (self.spec.is_some() && self.phase != Some(DesktopSupervisorPhase::Exited))
+            || ((self.spec.is_some() || self.headless_selected) && self.quiescence.is_none())
         {
             return Err("Operation requires idle original Desktop quiescence; no historical/headless fallback".into());
         }
         Ok(())
     }
-    pub(super) fn take_quiescence(&mut self) -> Result<Option<Box<DesktopQuiescence>>> {
+    pub(super) fn take_quiescence(&mut self) -> Result<Option<Box<DesktopDisposition>>> {
         self.require_quiescence_ready()?;
         let custody = self.quiescence.take().map(Box::new);
         if custody.is_some() {
@@ -69,7 +73,12 @@ impl Actor {
         }
         Ok(custody)
     }
-    pub(super) fn complete_replacement(&mut self, custody: Option<Box<DesktopQuiescence>>) {
+    pub(super) fn take_production_disposition(&mut self) -> Result<Box<DesktopDisposition>> {
+        self.take_quiescence()?.ok_or_else(|| {
+            "Production drain requires original GUI/headless custody; no legacy fallback".into()
+        })
+    }
+    pub(super) fn complete_replacement(&mut self, custody: Option<Box<DesktopDisposition>>) {
         self.quiescence = custody.map(|custody| *custody);
         self.active = false;
     }
@@ -82,6 +91,10 @@ impl Actor {
         completion: CompatibleAdmission,
     ) -> Result<crate::compatible_drain::CompatibleDrainAdmission> {
         self.driver = completion.driver;
+        self.headless_selected |= completion
+            .quiescence
+            .as_ref()
+            .is_some_and(DesktopDisposition::is_headless);
         self.quiescence = completion.quiescence;
         self.error = completion.admission.as_ref().err().cloned();
         self.active = false;
@@ -115,6 +128,11 @@ impl Actor {
         self.spec.as_ref().map(|(id, _)| id.as_str())
     }
     pub(super) fn existing_start(&self, id: &str, reason: &str) -> Result<bool> {
+        if self.headless_selected {
+            return Err(
+                "Original headless disposition already selected; no GUI Save/Exit fallback".into(),
+            );
+        }
         match &self.spec {
             Some((old, old_reason)) if old == id && old_reason == reason => Ok(true),
             Some(_) => Err(
@@ -218,6 +236,40 @@ impl Actor {
         })
     }
 }
+/// The unsupported-candidate decision stays effect-free. A compatible candidate
+/// must acquire and retain actual headless custody BEFORE fresh drain admission.
+pub(super) fn admit_headless_compatible(
+    journal: &mut UpdateJournal,
+    owner: &UpdateAuthority,
+    supervisor: &SupervisorRecord,
+    io: tokio::runtime::Handle,
+) -> CompatibleAdmission {
+    let mut custody = None;
+    let admission = (|| {
+        let support = journal
+            .candidate_support(&supervisor.spec.update_id)
+            .map_err(error)?
+            .ok_or("Candidate support must finish before headless admission")?;
+        if crate::compatible_drain::blocked(&support)?.is_some() {
+            return crate::preparation::compatible_drain(journal, owner, supervisor, io);
+        }
+        custody = Some(DesktopDisposition::Headless(Box::new(
+            crate::desktop_headless::HeadlessDesktop::admit(journal, owner, supervisor)?,
+        )));
+        let original = custody
+            .as_ref()
+            .ok_or("Original headless custody missing")?;
+        original.require_current(journal, owner)?;
+        let result = crate::preparation::compatible_drain(journal, owner, supervisor, io);
+        original.require_current(journal, owner)?;
+        result
+    })();
+    CompatibleAdmission {
+        driver: None,
+        quiescence: custody,
+        admission,
+    }
+}
 /// Preserve the original GUI resources while production eligibility commits
 /// its one fresh DrainPermit. No worker mutation precedes the normal admission.
 pub(super) fn admit_compatible(
@@ -237,6 +289,7 @@ pub(super) fn admit_compatible(
             }
         }
     };
+    let custody = DesktopDisposition::Exited(Box::new(custody));
     let admission = (|| {
         custody.require_current(journal, owner)?;
         let admitted = crate::preparation::compatible_drain(journal, owner, supervisor, io)?;
@@ -252,7 +305,7 @@ pub(super) fn admit_compatible(
 /// Consume only the original fresh production permit after the admission ACK.
 /// Lost ACK never recreates either a permit or the retired Save/Exit driver.
 pub(super) fn drain_admitted(
-    custody: DesktopQuiescence,
+    custody: DesktopDisposition,
     journal: &mut UpdateJournal,
     owner: &UpdateAuthority,
     supervisor: &SupervisorRecord,
@@ -292,6 +345,7 @@ pub(super) fn drain(
             }
         }
     };
+    let custody = DesktopDisposition::Exited(Box::new(custody));
     let result = (|| {
         custody.require_current(journal, owner)?;
         let lease = io
@@ -468,5 +522,54 @@ pub(super) fn observe_owned(
             phase: DesktopSupervisorPhase::Indeterminate,
             error: Some(error),
         },
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn production_drain_never_uses_the_legacy_missing_disposition_path() {
+        let mut actor = Actor::default();
+        assert!(actor.take_production_disposition().is_err());
+        assert!(!actor.has_original_custody());
+        assert!(actor.take_quiescence().unwrap().is_none());
+    }
+    #[test]
+    fn transferred_headless_custody_cannot_be_recreated_or_switched_to_gui() {
+        // Models a resource already transferred to replacement, not an OS proof.
+        let mut actor = Actor {
+            headless_selected: true,
+            ..Actor::default()
+        };
+        assert!(actor.take_quiescence().is_err());
+        assert!(actor.take_production_disposition().is_err());
+        assert!(actor
+            .existing_start("another-request", "new payload")
+            .is_err());
+        actor.complete_replacement(None);
+        assert!(actor.take_quiescence().is_err());
+        assert!(actor
+            .existing_start("another-request", "new payload")
+            .is_err());
+    }
+    #[test]
+    fn active_desktop_callback_without_gui_spec_is_not_an_idle_legacy_path() {
+        let mut actor = Actor {
+            active: true,
+            ..Actor::default()
+        };
+        assert!(actor.take_quiescence().is_err());
+        assert!(actor.has_original_custody());
+    }
+    #[test]
+    fn exited_gui_history_without_original_custody_cannot_admit_replacement() {
+        let mut actor = Actor {
+            spec: Some(("original".into(), "reason".into())),
+            phase: Some(DesktopSupervisorPhase::Exited),
+            ..Actor::default()
+        };
+        assert!(actor.take_quiescence().is_err());
+        assert!(actor.take_production_disposition().is_err());
     }
 }
