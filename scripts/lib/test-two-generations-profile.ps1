@@ -16,7 +16,7 @@ function Read-Main33ArchiveText {
 }
 
 function Get-Main33SecondSourcePin {
-  param([string]$ArchivePath,[string]$ArchiveSha256,[string]$ProducerCommit,$BaselinePin,[ValidateSet(25,26)][int]$UpdaterSchema=25)
+  param([string]$ArchivePath,[string]$ArchiveSha256,[string]$ProducerCommit,$BaselinePin,[ValidateSet(25,26,27)][int]$UpdaterSchema=25)
   Assert-SessionDirectory (Split-Path $ArchivePath -Parent)
   Assert-SessionFile $ArchivePath
   if($ArchiveSha256 -cnotmatch '^[0-9a-f]{64}$' -or (Get-Item -LiteralPath $ArchivePath).Length -gt 512MB -or

@@ -41,6 +41,12 @@ $good=New-SyntheticZip 'winbridge-good.zip' $manifest
 $pin=Get-Main33SecondSourcePin $good.path $good.sha ('a'*40) $baseline
 if($pin.manifestSha256 -cne $good.manifestSha -or $pin.sourceCommit -cne $manifest.sourceCommit){throw 'Positive third pin differs'}
 $checks.Add('valid-third-pin')
+$gui=New-SyntheticZip 'winbridge-desktop27.zip' $manifest 19 27
+$pin=Get-Main33SecondSourcePin $gui.path $gui.sha ('a'*40) $baseline -UpdaterSchema 27
+if($pin.manifestSha256 -cne $gui.manifestSha){throw 'Explicit schema27 pin differs'}
+$checks.Add('explicit-desktop27-third-pin')
+Refuses 'schema27-needs-explicit-selection' {Get-Main33SecondSourcePin $gui.path $gui.sha ('a'*40) $baseline}
+Refuses 'schema25-rejected-by-desktop27' {Get-Main33SecondSourcePin $good.path $good.sha ('a'*40) $baseline -UpdaterSchema 27}
 $bom=New-SyntheticZip 'winbridge-bom.zip' $manifest 19 25 $true
 $pin=Get-Main33SecondSourcePin $bom.path $bom.sha ('a'*40) $baseline
 if($pin.manifestSha256 -cne $bom.manifestSha){throw 'Raw BOM manifest SHA was normalized'}
