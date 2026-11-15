@@ -146,3 +146,24 @@ PlanSHA77fd70c1eff437ce5d637954570a947efcceae144ae09539696832bed6a331d9;
 scriptSHAc5b416e1c92123add189399c8e19b8a52e57e78125569f73cf6d468ba4d589c6.
 Both delivered under WinBridge/maintenance/failed-main33-204-20261115-c13bdfb1.
 No archive/slot reuse authorized or executed at this checkpoint.
+
+2026-11-15 user explicitly authorized future archival/cleanup of runtime-test-204,
+then runtime-test and runtime-test-205 as well. Persisted in main AGENTS.md,
+commits74cb3bb/dfde372, merged into feature. No further approval for these slots;
+actual ownership/lease/Job checks still required.
+
+Original failed runtime archival succeeded in taskbbd0b686-a4fa-410c-8125-2b3d9351b3e2.
+A missing helper import and denied whole-directory rename stopped earlier attempts
+before any move. Used normal per-entry conservation instead: retain exclusive
+slot lease and two reusable ownership files, move13 data entries, verify every
+original FileID/bytes/hash. No sharing or normal reservation guard was weakened.
+ReportSHAeb5c98778d7ce30c98336b0d9e5a2840e36d0610ce26ae6202509826fbb1a7bb,
+281724776 total inventoried bytes,1423 original entries, deletedOriginalFiles0.
+Archive under the original retained run, runtime-failed-0d973cf9-410f-4e07-a18d-2dee05f6063f.
+Historical serialized paths unchanged; no cold execution authority reconstructed.
+
+Fresh full GUI Main33 is RUNNING, source3b3625e/B30f3657/C8ce9dc4:
+taska54386d1-d4e3-4bf0-a747-a82d73270361, run20261115-094035-ef4235d4.
+Original run-info/request/context saved in this worktree
+.winbridge/update-preparation/main33-204-20261115-094035-ef4235d4/.
+Observe same task, no slot reuse until original cleanup confirmed.

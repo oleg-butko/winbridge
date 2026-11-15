@@ -1,26 +1,28 @@
 # WinBridge: текущая точка продолжения
 
-2026-11-15/.204: Desktop replacement WIP в feat/updater-desktop-cohort-204,
-latest code3b3625e. Full Main33 source916e343 FAILED before cutover:
-new fixture looked for root desktop-launch.lock, but real lease is below
-update-state. The same wrong-level assumption in typed image handoff is fixed;
-6 real Windows primitive tests +18 archive checks passed, report0aef67e1.
-Normal GUI logs/state are preserved. Public install still off; no core promotion.
+2026-11-15/.204: полный GUI Main33 source3b3625e RUNNING, не passed.
+Original taska54386d1-d4e3-4bf0-a747-a82d73270361,
+run20261115-094035-ef4235d4; metadata в feature worktree
+.winbridge/update-preparation/main33-204-20261115-094035-ef4235d4/run-info.json.
+Наблюдать эту попытку; не повторять submission и не очищать занятый слот.
+A3b3625e/B30f3657/C8ce9dc4, worker19/updater27, profile
+worker19-updater27-desktop, fixed runtime-test-204, full mode.
 
-Failed slot runtime-test-204 retains15 top-level entries/281724776 bytes.
-Original taskc13bdfb1, run20261115-041008-c2c74886 is terminal; all3 original
-Jobs empty. Working worker48/gen3d78c949 and controller4117 unchanged.
-Explicit manual archival permission is pending: no cold reservation adoption,
-no automatic slot replay. Prepared read-only archive validation taskd8673135
-succeeded0; planSHA77fd70c1eff437ce5d637954570a947efcceae144ae09539696832bed6a331d9.
-Plan/script in main worktree .winbridge/review-204-2026-11-14/ and delivered
-WinBridge/maintenance/failed-main33-204-20261115-c13bdfb1. Native UTF-8 inventory
-used base64: plain PowerShell stdout had replaced Привет.txt with question marks.
-All names/FileIDs/bytes/hashes now checked; no archive performed yet.
-After permission: archive whole failed directory, create fresh empty fixed slot,
-then full GUI Main33 A3b3625e/B30f3657/C8ce9dc4. Leave installed worker running;
-background test Desktop requires no user windows. .205 slot must stay untouched.
-[Detailed facts and original tasks](analysis/updater-desktop-cohort-204-2026-11-14.md).
+Исправлен неправильный уровень Desktop gate: реальный lease лежит в update-state,
+а EXE и saved state — в runtime. Native6 primitive tests +18 archive checks passed,
+report0aef67e1. Public install off; core WIP в feat/updater-desktop-cohort-204.
+User2026-11-15 разрешил без повторного согласования перенос/очистку runtime-test,
+runtime-test-204 и runtime-test-205; записано в AGENTS.md/main dfde372.
+Проверки leases/ownership/actual Job exit остаются обязательными.
+
+Failed runtime предыдущего taskc13bdfb1 перенесён поэлементно, task
+bbd0b686-a4fa-410c-8125-2b3d9351b3e2 succeeded0:13 entries/281724776 total bytes,
+исходные FileIDs/bytes/hash сохранены. Архив в retained-main33-204-
+20261115-041008-c2c74886/runtime-failed-0d973cf9-410f-4e07-a18d-2dee05f6063f;
+два постоянных ownership файла оставлены для новой обычной reservation.
+Raw archiveSHAeb5c98778d7ce30c98336b0d9e5a2840e36d0610ce26ae6202509826fbb1a7bb.
+Working worker48/gen3d78c949 и controller4117 не менялись.
+[Подробности, proof и ограничения](analysis/updater-desktop-cohort-204-2026-11-14.md).
 
 2026-11-14/.204: SDK27 Desktop-изменения .205 интегрированы с актуальным main.
 Объединённый код:1391 Rust tests/19ignored/143groups, contracts/TS/UI,
