@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: Desktop replacement WIP в feat/updater-desktop-cohort-204,
+latest code3b3625e. Full Main33 source916e343 FAILED before cutover:
+new fixture looked for root desktop-launch.lock, but real lease is below
+update-state. The same wrong-level assumption in typed image handoff is fixed;
+6 real Windows primitive tests +18 archive checks passed, report0aef67e1.
+Normal GUI logs/state are preserved. Public install still off; no core promotion.
+
+Failed slot runtime-test-204 retains15 top-level entries/281724776 bytes.
+Original taskc13bdfb1, run20261115-041008-c2c74886 is terminal; all3 original
+Jobs empty. Working worker48/gen3d78c949 and controller4117 unchanged.
+Explicit manual archival permission is pending: no cold reservation adoption,
+no automatic slot replay. Prepared read-only archive validation taskd8673135
+succeeded0; planSHA77fd70c1eff437ce5d637954570a947efcceae144ae09539696832bed6a331d9.
+Plan/script in main worktree .winbridge/review-204-2026-11-14/ and delivered
+WinBridge/maintenance/failed-main33-204-20261115-c13bdfb1. Native UTF-8 inventory
+used base64: plain PowerShell stdout had replaced Привет.txt with question marks.
+All names/FileIDs/bytes/hashes now checked; no archive performed yet.
+After permission: archive whole failed directory, create fresh empty fixed slot,
+then full GUI Main33 A3b3625e/B30f3657/C8ce9dc4. Leave installed worker running;
+background test Desktop requires no user windows. .205 slot must stay untouched.
+[Detailed facts and original tasks](analysis/updater-desktop-cohort-204-2026-11-14.md).
+
 2026-11-14/.204: SDK27 Desktop-изменения .205 интегрированы с актуальным main.
 Объединённый код:1391 Rust tests/19ignored/143groups, contracts/TS/UI,
 Linux+MSVC all-target Clippy и fmt прошли. Исправлен риск несохранённых правок:

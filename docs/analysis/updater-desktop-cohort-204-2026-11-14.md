@@ -127,3 +127,22 @@ No GUI/network/install; original failed slot unchanged. Native group times:
 MSVC Clippy passed;14 Python graph tests passed. Full Main33 still failed,
 not promoted to main. Archive plan for original failed runtime prepared separately;
 manual archival must not pretend to reacquire original execution reservation.
+
+2026-11-15 continuation: explicit Windows archival approval requested, pending.
+Prepared manual script does not open journals, recreate execution custody or
+weaken normal runtime reservation guards. It conserves the WHOLE closed failed
+runtime (15 top-level entries,281724776 bytes) under its original retained run,
+checks original Jobs/processes and full native inventory before/after rename,
+then creates a fresh empty slot. Source and archive FileIDs/bytes remain intact;
+serialized paths stay historical, never executable adoption evidence.
+
+Original read-only inventories over plain stdout lost the Unicode Привет.txt
+name. All FileIDs/hashes stayed equal; refusal prevented any move. Fresh task
+61356ae3-d068-4990-9e64-6653f06ee788 returned base64 of UTF-8 JSON, preserving
+all1423 names. Prepared plan now uses this inventory and checks typed fields,
+not JSON object-property order. Read-only dry run d8673135-58a6-4ef6-b21e-34250837e4e3
+succeeded0, rawSHA6e56b257b7bd9e0ee2335e54598447f56e1ae7d3a94d7e279bb39b8a1c072778.
+PlanSHA77fd70c1eff437ce5d637954570a947efcceae144ae09539696832bed6a331d9;
+scriptSHAc5b416e1c92123add189399c8e19b8a52e57e78125569f73cf6d468ba4d589c6.
+Both delivered under WinBridge/maintenance/failed-main33-204-20261115-c13bdfb1.
+No archive/slot reuse authorized or executed at this checkpoint.
