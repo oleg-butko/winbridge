@@ -38,6 +38,8 @@ struct BuildReport {
     #[serde(default, rename = "validationCacheDirectory")]
     _validation_cache_directory: Option<PathBuf>,
     // Non-authoritative build diagnostics; old reports may omit these fields.
+    #[serde(default, rename = "compilerCacheDirectory")]
+    _compiler_cache_directory: Option<PathBuf>,
     #[serde(default, rename = "compilerSourceMirror")]
     _compiler_source_mirror: Option<serde_json::Value>,
     #[serde(default, rename = "buildSourceDirectory")]

@@ -130,3 +130,26 @@ its diagnostic expected5 instead of4; no candidate/runtime effect. Original repo
 preserved. Corrected preparation731653b0-443a-47c9-8ffc-341e90cac7ce repeats this
 small group and builds genuine Standard artifacts in a new directory. Do not
 report the first outer attempt as successful or adopt its directory for install.
+
+## Important native refusal before runtime preparation
+
+Corrected preparation731653b0-443a-47c9-8ffc-341e90cac7ce ran management4/0 again
+(actual execution0.74s). Standard Rust build89.315s and production Desktop149.446s
+completed and all four identity queries passed. Final exact-file inspection safely
+rejected `unknown field compilerCacheDirectory`: the newly emitted runtime cache
+diagnostic had not been declared in the strict Rust BuildReport parser. This is
+an installation blocker, not a performance or cleanup issue. Task ended failed1;
+no runtime slot was changed. Failure evidence collected read-only in task
+5d4ff6b8-4b08-4cc5-982d-f6741c917dd2 (succeeded0), under shared
+installed-management-204/20261116-22365d2-v2-failure; original bytes preserved.
+
+Fix adds only the optional typed compilerCacheDirectory diagnostic. It grants no
+cache/payload/installation authority; unknown fields and every original exact-file
+check remain. Candidate-artifact suite7/0 passed, including changed-payload refusal
+with this field present. The baseline package must be rebuilt from the new clean
+source; do not edit the old report or relabel its artifacts to continue.
+
+After the parser fix, Windows MSVC workspace/all-target Clippy passed without
+update-validation/bundled-SQLite confusion (bundled not used for cross compile).
+Fmt/diff-check passed. Original22365d2 and aa5b096 snapshots lack this fix and
+must not be used as the baseline or target of the normal installation gate.

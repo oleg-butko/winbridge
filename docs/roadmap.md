@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204: native Standard build достиг final exact-file inspection и
+выявил несовпадение writer/parser по compilerCacheDirectory. Guard отказал до
+изменения runtime. Optional diagnostic добавлен в parser, regression suite7/0
+passed; clean Standard rebuild и normal installation ещё обязательны.
+
 2026-11-15/.204 WIP: normal installed management добавлен в feature branch:
 config4 policy + fixed installed manifest, CLI/same-user IPC, immutable proposal
 ledger, original coordinator и retained keeper bootstrap для следующего update.

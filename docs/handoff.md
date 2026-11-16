@@ -1,5 +1,15 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204 native Standard preparation выявила важный defect: writer выдавал
+compilerCacheDirectory, strict BuildReport parser его отвергал. Все4 EXE собраны
+и queried (Rust89.315s/Desktop149.446s), затем final check отказал; runtime-test-204
+НЕ изменён, working48 прежний. Parser исправлен, candidate_artifacts7/0 passed;
+нужен rebuild нового clean snapshot, не изменение старого report. Management4/0
+также прошли повторно. Existing full native proof относится только к22365d2.
+Следом Windows compile/rebuild, readonly test runtime assembly, затем ordinary
+cold Standard A→B. Для cold positive нужен manual outside-Job start после того,
+как готовый пакет действительно проверен. Старый отказ не обходить.
+
 2026-11-15/.204 WIP: ordinary installed management реализован в feature branch
 feat/updater-production-coordinator-204: config4 opt-in, отдельный same-user IPC,
 CLI update-info/update/update-status/update-abort, create-only request/origin/result
