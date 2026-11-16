@@ -11,6 +11,7 @@ pub mod desktop_supervisor;
 pub mod local_peer;
 mod readiness;
 pub mod supervisor;
+pub mod update_management;
 pub mod websocket;
 pub use readiness::netwatch_health;
 

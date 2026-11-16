@@ -13,12 +13,16 @@ param(
   [Parameter(Mandatory)][string]$StagingDirectory,
   [string]$VerifierExecutable = 'K:\_proj-26\winbridge\runtime\winbridge-update.exe',
   [string]$ValidationCacheDirectory = '',
+  [string]$CompilerCacheDirectory = '',
+  [string]$CargoExecutable = 'cargo.exe',
   [switch]$ValidationWorkerBootstrap
 )
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 if ($env:OS -ne 'Windows_NT') { throw 'Native Windows candidate build requires Windows' }
 if ($ValidationWorkerBootstrap -and -not $ValidationCacheDirectory) { throw 'Bootstrap fixture feature requires explicit native validation cache' }
+if ($ValidationCacheDirectory -and $CompilerCacheDirectory) { throw 'Choose one compiler cache mode' }
+$cacheDirectory=if($CompilerCacheDirectory){$CompilerCacheDirectory}else{$ValidationCacheDirectory}
 $PSNativeCommandUseErrorActionPreference = $false
 . (Join-Path $PSScriptRoot 'lib/update-stage.ps1')
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
@@ -42,10 +46,10 @@ $workspaceTarget = Join-Path $source 'target'
 $desktopTarget = Join-Path $source 'apps/desktop/src-tauri/target'
 $validationCacheLease = $null
 $compilerSourcePins=@()
-if ($ValidationCacheDirectory) {
-  $ValidationCacheDirectory = [IO.Path]::GetFullPath($ValidationCacheDirectory)
-  Assert-SessionDirectory $ValidationCacheDirectory
-  $cacheLayout = Get-ValidationCompilerCacheLayout -Root $ValidationCacheDirectory -Initialize
+if ($cacheDirectory) {
+  $cacheDirectory = [IO.Path]::GetFullPath($cacheDirectory)
+  Assert-SessionDirectory $cacheDirectory
+  $cacheLayout = Get-ValidationCompilerCacheLayout -Root $cacheDirectory -Initialize -RuntimeCache:([bool]$CompilerCacheDirectory)
   $workspaceTarget = $cacheLayout.workspaceTarget
   $desktopTarget = $cacheLayout.desktopTarget
   foreach ($cachePath in @($workspaceTarget,$desktopTarget)) {
@@ -57,20 +61,23 @@ Assert-UpdateBuildPaths -Source $source -WorkspaceTarget $workspaceTarget -Deskt
 $report = [ordered]@{schemaVersion=1;kind='winbridge-update-candidate';status='preparing';runtimeApplied=$false;candidateVerified=$false;sourceDirectory=$source;manifestSha256=$ManifestSha256;storage=@{sourceAvailableBytesBefore=$drive.AvailableFreeSpace;stagingAvailableBytesBefore=$stageDrive.AvailableFreeSpace};commands=@();artifacts=@();error=$null}
 [IO.Directory]::CreateDirectory($stage) | Out-Null
 $oldIncremental = $env:CARGO_INCREMENTAL
+$oldBuildWorkspace=$env:WINBRIDGE_BUILD_WORKSPACE
+$oldCargoPath=$env:PATH
 $oldUpdateConsoleEncoding = [Console]::OutputEncoding
 $oldUpdatePipelineEncoding = $OutputEncoding
 Push-Location $source
 try {
   [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
   $OutputEncoding = [Text.UTF8Encoding]::new($false)
-  if ($ValidationCacheDirectory) {
-    $cacheDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($ValidationCacheDirectory))
+  if ($cacheDirectory) {
+    $cacheDrive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($cacheDirectory))
     $report.storage.validationCacheAvailableBytesBefore = $cacheDrive.AvailableFreeSpace
     if ($cacheDrive.AvailableFreeSpace -lt 6GB) { throw 'Less than 6 GiB free in validation compiler cache; no build started' }
     $leasePath = $cacheLayout.candidateLock
     Assert-SessionFile $leasePath
     $validationCacheLease = [IO.File]::Open($leasePath,[IO.FileMode]::OpenOrCreate,[IO.FileAccess]::ReadWrite,[IO.FileShare]::None)
-    $report.validationCacheDirectory = $ValidationCacheDirectory
+    if($ValidationCacheDirectory){$report.validationCacheDirectory=$cacheDirectory}
+    else{$report.compilerCacheDirectory=$cacheDirectory}
   }
   if ($drive.AvailableFreeSpace -lt 6GB -or $stageDrive.AvailableFreeSpace -lt 6GB) { throw 'Less than 6 GiB free; no build started and no cache deleted' }
   $verifiedText = & $VerifierExecutable verify-source $source $ManifestSha256
@@ -81,7 +88,7 @@ try {
   $buildSource=$source
   # npm writes node_modules/build outputs; sources without prebuilt UI keep the
   # original isolated tree rather than adding those outputs to the owned mirror.
-  if ($ValidationCacheDirectory -and $verified.includesBuiltUi) {
+  if ($cacheDirectory -and $verified.includesBuiltUi) {
     $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $cacheLayout -Role runtime -SourceDirectory $source -Lease $validationCacheLease -PinnedFiles ([ref]$compilerSourcePins)
     $buildSource=$report.compilerSourceMirror.source
     $mirrorVerified=& $VerifierExecutable verify-source $buildSource $ManifestSha256
@@ -90,7 +97,9 @@ try {
     Set-Location -LiteralPath $buildSource
   }
   $env:CARGO_INCREMENTAL = '0'
-  $commands = @(@{name='rust';executable='cargo.exe';arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite','--target-dir',$workspaceTarget)})
+  $env:WINBRIDGE_BUILD_WORKSPACE=$buildSource
+  if([IO.Path]::IsPathRooted($CargoExecutable)) { Assert-SessionFile $CargoExecutable; $env:PATH=(Split-Path $CargoExecutable -Parent)+';'+$env:PATH }
+  $commands = @(@{name='rust';executable=$CargoExecutable;arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite','--target-dir',$workspaceTarget)})
   if($ValidationWorkerBootstrap){$commands[0].arguments=@('build','--workspace','--locked','--features','winbridge-worker/bundled-sqlite,winbridge-worker/update-validation','--target-dir',$workspaceTarget)}
   if (-not $verified.includesBuiltUi) {
     $commands += @{name='npm-ci';executable='npm.cmd';arguments=@('ci')}
@@ -99,8 +108,9 @@ try {
   . (Join-Path $PSScriptRoot 'lib/update-build-profile.ps1')
   $desktopArguments=@(Get-UpdateDesktopBuildArguments -TargetDirectory $desktopTarget -NativeValidation:([bool]$ValidationCacheDirectory))
   if ($ValidationCacheDirectory) { Write-Host 'WinBridge native validation: desktop local crates opt0; release/custom-protocol/check flags preserved; no production profile change' }
-  $commands += @{name='desktop';executable='cargo.exe';arguments=$desktopArguments}
+  $commands += @{name='desktop';executable=$CargoExecutable;arguments=$desktopArguments}
   foreach ($command in $commands) {
+    if($drive.AvailableFreeSpace -lt 6GB -or $stageDrive.AvailableFreeSpace -lt 6GB -or ($cacheDirectory -and $cacheDrive.AvailableFreeSpace -lt 6GB)) { throw ('Less than 6 GiB before '+$command.name+'; no next build started and no cache deleted') }
     Write-Host "WinBridge candidate: $($command.name); installed runtime remains active"
     $exe = $command.executable
     $arguments = $command.arguments
@@ -111,7 +121,7 @@ try {
     $report.commands += @{name=$command.name;executable=$exe;arguments=$arguments;exitCode=$code;startedAt=$commandStarted.ToString('o');elapsedMs=$commandTimer.ElapsedMilliseconds;log=([IO.Path]::GetFileName($log))}
     if ($code -ne 0) { throw "Candidate build failed: $($command.name), exit $code" }
   }
-  if ($ValidationCacheDirectory) {
+  if ($cacheDirectory) {
     & $VerifierExecutable verify-source $buildSource $ManifestSha256 | Out-Null
     if($LASTEXITCODE -ne 0){throw 'Compiler source mirror changed during build'}
   }
@@ -170,10 +180,12 @@ try {
   foreach($pin in $compilerSourcePins){$pin.Dispose()}
   if ($validationCacheLease) { $validationCacheLease.Dispose() }
   $env:CARGO_INCREMENTAL = $oldIncremental
+  $env:WINBRIDGE_BUILD_WORKSPACE=$oldBuildWorkspace
+  $env:PATH=$oldCargoPath
   Pop-Location
   $report.storage.sourceAvailableBytesAfter = $drive.AvailableFreeSpace
   $report.storage.stagingAvailableBytesAfter = $stageDrive.AvailableFreeSpace
-  if ($ValidationCacheDirectory) { $report.storage.validationCacheAvailableBytesAfter = $cacheDrive.AvailableFreeSpace }
+  if ($cacheDirectory) { $report.storage.validationCacheAvailableBytesAfter = $cacheDrive.AvailableFreeSpace }
   Write-NewJson (Join-Path $stage 'candidate-report.json') $report
 }
 # Validate the published exact report against the actual four payload files. This

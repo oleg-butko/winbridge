@@ -40,7 +40,12 @@ fn fixture() -> (
         controller_confirmation_contract: None,
         desktop_update_contract: None,
     };
+    // Frozen isolated profiles describe the historical partial executor, not
+    // whatever contracts a later installed-management image advertises.
     let mut drivers = UpdaterDriverContracts::implemented_windows();
+    drivers.activation = None;
+    drivers.controller_confirmation = None;
+    drivers.desktop_update = None;
     drivers.build_flavor = UpdaterBuildFlavor::Validation;
     let assessment =
         winbridge_core::update::assess_updater_compatibility_with_drivers(&report, 25, &drivers);

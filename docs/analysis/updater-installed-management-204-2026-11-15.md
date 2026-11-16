@@ -1,0 +1,99 @@
+# Обычный вход updater через установленный worker
+
+2026-11-15/.204. WIP в feat/updater-production-coordinator-204, поверх064f4d4.
+Main06dc802 и установленный worker48 остаются прежними. Новый Windows путь ещё
+не исполнен: Linux full1406 tests/19 ignored + contracts/TS/UI passed; MSVC
+all-target Clippy завершён без замечаний для Linux и Windows MSVC.
+Это НЕ готовый release и НЕ доказательство обычной установки.
+
+## Что подключено
+
+Updater config schema4 содержит явную installation policy1: absolute local
+Cargo executable и отдельный local compiler cache. Schema1–3 не включают новый
+management server. Обычный serve получает updater path/hash из SAME проверенного
+installed set; activation готовит такой же listener до Active, но Start до
+действительного Active отвергается. Validation worker не запускает ordinary
+installation. Неизвестный внешний Job cold worker по-прежнему запрещает launch;
+никакого breakaway или ослабления этого guard нет.
+
+Отдельный same-user endpoint выведен из configured worker pipe, не из JSON.
+CLI update-info/update/update-status/update-abort захватывает реального server
+process и передаёт его исходную generation/build/context/config binding.
+Legacy LocalRequest и private SupervisorRequest не меняют смысла. Запрос задаёт
+source pin, installation preconditions, reason и явный headless/save_and_exit;
+EXE paths, policy, nonce или native custody принять в нём нельзя.
+
+До эффектов create-only записываются request.json и origin.json под SHA256 key
+в runtime/update-state/management. Exact duplicate наблюдает тот же Entry;
+другой payload/mode или новый key при незавершённом original Entry запрещены.
+Сохранённый запрос после рестарта — только history, включая случай без root
+COMMIT. Незавершённый historical helper запрещает новый key и reuse cache;
+отсутствие root не выдаётся за доказательство отсутствия compiler process. Из него нельзя заново построить helper, получить owner или запустить
+supervisor. Result receipts immutable; исторический error не подменяет actual
+Committed root. Config pins и original handles удерживаются после неизвестного
+исхода; холодное восстановление native полномочий из JSON не добавлено.
+
+Cold worker сохраняет SupervisorHandle до Ready/Handoff. Activated worker берёт
+OriginalUpdaterSession, собирает genuine Standard fresh updater из requested
+verified archive в owned compiler Job, затем использует existing keeper bootstrap
+и SAME session.finish(). Helper build завершается до bounded startup grant;
+stdout/stderr читаются параллельно, исходный cache lease удерживается до actual
+root/tree exit и reader joins. Unknown cleanup наблюдает тот же Job, не новый run.
+
+После этого original supervisor готовит candidate одной командой. При Prepared
+worker выбирает настоящую GUI/headless custody и отправляет один Continue.
+Дальнейшую цепь ведёт исходный supervisor после parent exit. Manager продолжает
+readonly наблюдение до выхода старого worker; он не держит Worker Arc, который
+мог бы задержать освобождение instance lock. Ошибка до stop видна через status
+и позволяет explicit original pre-cutover abort. Lost Start/Ready/Handoff ACK
+проверяются Observe, повтор mutation не разрешается. Исходные startup deadlines
+не обновляются, общего 120-second timer нет.
+
+В этой WIP ветке aggregate activation/controller/desktop support=1 означает
+installed-management v1 с полной цепью и original GUI/headless paths. Это отдельные
+aggregate contracts, не private stage numbers20–29. SameSchemaInstallV1 остаётся
+полным набором; старые missing contracts, Validation и неверные версии по-прежнему
+блокируют production. Старые synthetic isolated profiles теперь явно сохраняют
+свои partial executor snapshots, не подменяют историю latest defaults.
+
+## Cache и обычный build
+
+CompilerCacheDirectory — отдельный параметр fixed build script. Он сохраняет
+normal Desktop build profile. ValidationCacheDirectory и ValidationWorkerBootstrap
+по-прежнему явно обозначают тестовый путь; смешивать cache modes нельзя.
+Helper и candidate используют общий cache lease/source mirror, Cargo path из
+installation policy, CARGO_INCREMENTAL=0 и исходный build timeout. Workspace env
+задаётся дочернему PowerShell, глобальные настройки инструментов не меняются.
+Перед каждым тяжёлым command проверяются6GiB; неизвестный nonempty unmarked cache
+не усыновляется. Поддержан отдельный runtime cache marker с тем же compiler-only
+layout; старые validation markers/lock paths сохраняются.
+
+## Что ещё обязательно
+
+1. Actual Windows full/component checks, включая четыре новых management history/
+   duplicate cases и parser/cache checks. Linux tests не исполняют Windows actor.
+2. Genuine Standard normal operation и следующий normal update на runtime-test-204.
+   Isolated Validation seed или старый v13 Main33 не являются таким proof.
+3. Cold Standard worker нельзя автоматически выдать за outside-Job процесс,
+   запущенный owned test harness. Если потребуется ручной старт, сначала подготовить
+   полный проверенный пакет и простую команду, затем сообщить точную причину.
+4. Coherent manual bootstrap package, recovery-инструкция и проверка обычного GUI
+   пути. Первый helper/launch failure без acknowledged supervisor пока удерживает
+   original custody и отказывает abort вместо недоказанного discard; эту границу
+   нельзя объявлять автоматическим recovery.
+5. Future updater-schema bridge пока не подключён к этому same-schema normal
+   entry. Не заявлять SDK migration/весь updater готовым по этому milestone.
+
+Дополнительный fault matrix, automatic GUI reopen и общий mailbox refactoring
+отложены. Current working runtime и firewall этим изменением не затронуты.
+
+Review дополнительно восстановил исходную launch reservation через весь Spawn/
+Ready/Handoff: bundled result и manager Resources удерживают guard до known Active
+или original cleanup. Это не даёт второму запросу украсть owner epoch в startup gap.
+45 actual Linux worker-control tests/3 ignored passed, включая новый real-process
+reservation case. Headless completion проверяет отсутствие GUI Exit receipt; GUI
+mode требует свой Exited/custody/outbox. Explicit abort разрешён и в Prepared,
+чтобы не оставлять SourceHeld после failed Desktop; running continuation по-прежнему
+не допускает interleaving. Targeted coordinator8 tests passed после этих правок. Final Linux и MSVC
+all-target Clippy, fmt и diff-check passed. Actual Windows checks ещё нужны;
+прежний full report не выдаётся за их native proof.

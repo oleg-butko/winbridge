@@ -19,8 +19,10 @@ impl Actor {
         self.request.is_some()
     }
     pub(super) fn explicit_abort_available(&self) -> bool {
-        self.task.as_ref().is_some_and(|task| task.is_finished())
-            && self.status().phase == CoordinatorPhase::Indeterminate
+        abort_allowed(
+            self.status().phase,
+            self.task.as_ref().is_some_and(|task| task.is_finished()),
+        )
     }
     pub(super) fn desktop_reserved(&self) -> bool {
         self.selected() && self.status().phase != CoordinatorPhase::Prepared
@@ -136,6 +138,15 @@ impl Actor {
             error,
         }
     }
+}
+
+// Prepared has completed every effect and only hands the decision back to the
+// parent for Desktop. A failed Desktop must not strand the source lease behind
+// the continuation fence. Actual abort still uses all existing native guards.
+#[cfg(any(windows, test))]
+fn abort_allowed(phase: CoordinatorPhase, task_finished: bool) -> bool {
+    phase == CoordinatorPhase::Prepared
+        || (task_finished && phase == CoordinatorPhase::Indeterminate)
 }
 
 /// Exact duplicates observe. A preparation can progress to cutover only through
@@ -825,6 +836,20 @@ mod tests {
             expected_revision: 2,
             token: "a".repeat(64),
             command,
+        }
+    }
+    #[test]
+    fn desktop_failure_after_preparation_can_abort_without_interleaving_a_running_continuation() {
+        assert!(abort_allowed(CoordinatorPhase::Prepared, false));
+        assert!(abort_allowed(CoordinatorPhase::Prepared, true));
+        assert!(!abort_allowed(CoordinatorPhase::Indeterminate, false));
+        assert!(abort_allowed(CoordinatorPhase::Indeterminate, true));
+        for phase in [
+            CoordinatorPhase::Historical,
+            CoordinatorPhase::Running,
+            CoordinatorPhase::Completed,
+        ] {
+            assert!(!abort_allowed(phase, true));
         }
     }
     #[test]

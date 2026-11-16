@@ -275,7 +275,7 @@ pub(crate) fn build_command(
     {
         return Err("Pinned supervisor verifier image changed; no build".into());
     }
-    let cmd = winbridge_protocol::ResolvedCommand {
+    let mut cmd = winbridge_protocol::ResolvedCommand {
         executable: tool_path(
             &policy
                 .powershell_executable
@@ -305,6 +305,14 @@ pub(crate) fn build_command(
         working_directory: source.to_str().ok_or("Build cwd must be UTF-8")?.to_owned(),
         timeout_ms: policy.timeout_ms,
     };
+    if let Some(installation) = &cfg.installation {
+        cmd.arguments.extend([
+            "-CompilerCacheDirectory".into(),
+            tool_path(&installation.compiler_cache_directory)?,
+            "-CargoExecutable".into(),
+            tool_path(&installation.cargo_executable)?,
+        ]);
+    }
     Ok((cfg, cmd))
 }
 pub(crate) fn compiler(

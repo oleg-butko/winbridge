@@ -1241,3 +1241,6 @@ pub use updater_bridge_reentry_ready::*;
 
 mod updater_bridge_opening_cleanup_v2;
 pub use updater_bridge_opening_cleanup_v2::*;
+
+mod management;
+pub use management::*;

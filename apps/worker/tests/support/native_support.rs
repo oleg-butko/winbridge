@@ -43,7 +43,12 @@ pub fn require_isolated_report(
     {
         return Err("Isolated support must describe the exact clean C/current partial SDK; no production claim".into());
     }
+    // Frozen isolated profiles describe the historical partial executor, not
+    // whatever contracts a later installed-management image advertises.
     let mut drivers = UpdaterDriverContracts::implemented_windows();
+    drivers.activation = None;
+    drivers.controller_confirmation = None;
+    drivers.desktop_update = None;
     drivers.build_flavor = UpdaterBuildFlavor::Validation;
     let expected =
         winbridge_core::update::assess_updater_compatibility_with_drivers(report, schema, &drivers);

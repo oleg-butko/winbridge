@@ -1,0 +1,107 @@
+# Команды установленного updater
+
+Статус 2026-11-15: экспериментальная реализация в
+`feat/updater-production-coordinator-204`. Полный normal Standard Windows gate
+ещё не пройден; установленный рабочий runtime пока не переключать. Для .204
+проверяется отдельный `K:\_proj-26\winbridge\runtime-test-204`.
+
+## Условия запуска
+
+Нужен согласованный комплект worker/fixture/desktop/updater, известный
+`winbridge-installed-set.json`, локальные journals и соответствующий исходный
+snapshot. Текущие произвольные EXE автоматически не усыновляются. First bootstrap
+доставляется целым проверенным пакетом; существующий worker0.2.0 этой команды
+может не иметь. Сборка updater-dev не подтверждает готовность такого комплекта.
+
+Явное разрешение хранится в `winbridge-update.local.json` schema4 рядом с EXE:
+
+```json
+{
+  "schemaVersion": 4,
+  "sourceDirectory": "K:\\_proj-26\\winbridge\\updater-source",
+  "runtimeDirectory": "K:\\_proj-26\\winbridge\\runtime-test-204",
+  "workerConfigPath": "K:\\_proj-26\\winbridge\\runtime-test-204\\winbridge-worker.local.json",
+  "sourcePackagesDirectory": "K:\\VMs\\shared\\WinBridge\\sources\\installed-updates",
+  "build": {
+    "powershellExecutable": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "timeoutMs": 1800000
+  },
+  "installation": {
+    "schemaVersion": 1,
+    "cargoExecutable": "C:\\Users\\USER\\.cargo\\bin\\cargo.exe",
+    "compilerCacheDirectory": "K:\\_proj-26\\winbridge\\cache\\installed-updates"
+  }
+}
+```
+
+Пути задаются установкой, подставляются под конкретный проверенный пакет и не
+передаются в update request. Cache root должен существовать и быть отдельным от
+source/runtime; пустой dedicated root получает compiler-only marker. Неизвестный
+nonempty unmarked root сохраняется с ошибкой. Schema1–3 не включают management.
+После изменения привязанных конфигов требуется обычный перезапуск worker.
+
+## Отправка и наблюдение
+
+Обычный запуск остаётся простой командой `winbridge-worker.exe --config PATH serve`.
+При известном комплекте и явной policy он поднимает отдельный management endpoint.
+Все команды ниже выполняются **Windows worker CLI**, подключаются к настоящему
+настроенному процессу и выводят JSON. Desktop для headless проверки запускать
+не требуется.
+
+```powershell
+$runtime = 'K:\_proj-26\winbridge\runtime-test-204'
+$worker = Join-Path $runtime 'winbridge-worker.exe'
+$config = Join-Path $runtime 'winbridge-worker.local.json'
+& $worker --config $config update-info
+& $worker --config $config update 'K:\path\request.json'
+& $worker --config $config update-status 'my-update-key'
+```
+
+`request.json` содержит `request` (UpdateRequest contract1), `desktop` и `reason`.
+`request.expected` берётся из `update-info.installation`; `request.source` — из
+verified source publication: archiveName, archiveSha256, manifestSha256,
+sourceCommit. Архив с этим именем должен находиться в sourcePackagesDirectory.
+`request.idempotencyKey` сохраняется до отправки и используется во всех дальнейших
+наблюдениях. Mode `headless` требует настоящей exclusive headless custody;
+`save_and_exit` сохраняет форму и завершает original GUI. Force-kill режима нет.
+
+Повтор с тем же key и payload наблюдает исходную операцию. Смена source, expected,
+reason или Desktop mode под тем же key отвергается. Потеря ответа не разрешает
+новый key или повтор процессов. После выхода старого worker старый IPC исчезает;
+новый worker показывает сохранённый запрос как `historical`. Успех проверяется по
+действительному `update.phase = committed`, а не по возврату первоначальной команды.
+Сохранённая история не даёт права восстановить original authority и возобновить
+установку после crash.
+
+Не удерживайте внутри обновляемого worker долгую accepted task, которая ждёт
+завершения собственного обновления: drain должен дождаться её выхода. При вызове
+через обычный runner отправьте короткий Start и завершите эту task; наблюдение
+выполняется отдельными короткими readonly запросами.
+
+## Ошибки и границы
+
+`update-status` показывает последний original stage/error и journal root. Логи
+helper находятся под runtime/update-state/management/SHA256(key); candidate build
+и supervisor сохраняют собственные output/journal records. Они не удаляются
+автоматически при неудаче. Внутри proposal directory `tmp-fresh-updater` содержит
+воспроизводимые helper source/build copies; удалять его можно после завершения
+попытки и подтверждённого process/Job cleanup. Сам management directory, request/
+origin/result receipts и journals не являются disposable cache.
+
+Если original attempt остановился до cutover и его acknowledged supervisor
+сохранился, явный `update-abort KEY` использует existing pre-cutover driver и ждёт
+actual original process exit. Unknown helper/launch без такого supervisor пока
+удерживает custody и отказывает discard; нужен разбор сохранённой попытки.
+После cutover этот abort не является rollback. Не удаляйте runtime/config/journal
+или guards для обхода ошибки.
+
+Cold worker внутри неизвестного внешнего Job не имеет права запускать updater
+через breakaway. Native test harness поэтому не подтверждает обычный cold-start
+простым запуском Standard EXE в своём Job. Для такого gate может потребоваться
+один ручной запуск подготовленного тестового worker; точная команда сообщается
+после подготовки пакета. Activated worker использует original keeper и свежий
+managed updater, без этого обхода.
+
+Текущий ordinary entry использует SameSchemaInstallV1. Future updater-schema
+bridge, automatic GUI reopen и полная установка/миграция подтверждаются отдельными
+этапами. [Реализация и состояние проверок](../analysis/updater-installed-management-204-2026-11-15.md).

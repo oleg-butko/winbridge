@@ -45,6 +45,7 @@ impl Fixture {
         )
         .unwrap();
         let cfg = UpdateConfig {
+            installation: None,
             schema_version: 1,
             source_directory: source,
             runtime_directory: runtime.clone(),

@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204 WIP: normal installed management добавлен в feature branch:
+config4 policy + fixed installed manifest, CLI/same-user IPC, immutable proposal
+ledger, original coordinator и retained keeper bootstrap для следующего update.
+Linux full1406/19ignored passed. Native Standard positive и ordinary GUI/recovery
+ещё не подтверждены; branch contracts1 не означают готовую поставку в main.
+[Состояние](analysis/updater-installed-management-204-2026-11-15.md).
+
 2026-11-15/.204 WIP feat/updater-production-coordinator-204: автоматическая
 подготовка source/build/artifacts/health/support перенесена в original supervisor.
 Prepared — отдельная точка перед original GUI/headless custody и production

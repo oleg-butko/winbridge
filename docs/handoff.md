@@ -1,5 +1,20 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204 WIP: ordinary installed management реализован в feature branch
+feat/updater-production-coordinator-204: config4 opt-in, отдельный same-user IPC,
+CLI update-info/update/update-status/update-abort, create-only request/origin/result
+ledger, retained original handle/keeper bootstrap и genuine Standard helper build.
+Source capabilities для activation/controller/desktop в этой ветке теперь1;
+main06dc802 остаётся прежним. Full Linux1406/19ignored + Rust/UI checks passed;
+После review: worker-control45/3 ignored, coordinator8/0 ignored, final Linux
+и MSVC all-target Clippy, fmt/diff-check passed. Actual
+Windows management tests/normal Standard update пока НЕ выполнялись; release НЕ
+готов. Следом actual Windows full checks и coherent Standard test package для
+runtime-test-204. Рабочий worker48/controller4117 оставить. Для cold Standard
+positive может понадобиться manual outside-Job start: этот guard не обходить.
+[Scope/остатки](analysis/updater-installed-management-204-2026-11-15.md),
+[команды](guides/installed-updates.md).
+
 2026-11-15/.204 WIP, НЕ main: feat/updater-production-coordinator-204 теперь
 содержит prepare_update_candidate: original supervisor выполняет baseline/source/
 build/artifacts/health/support одной операцией и возвращает Prepared перед GUI/

@@ -1,5 +1,5 @@
 //! Trusted standalone launcher and authenticated source preparation mailbox.
-//! Runtime installation and public update commands remain disabled.
+//! Installed management enters through the explicitly opted-in original worker.
 use crate::{
     installation_scope,
     journal::{JournalErrorCode, UpdateAuthority, UpdateJournal, UpdateJournalInfo},
@@ -1724,9 +1724,13 @@ impl SupervisorHandle {
         }
         Ok(record)
     }
+    /// Observe the same retained child/pin, never a PID supplied by a caller.
+    pub fn original_process_exited(&mut self) -> Result<bool> {
+        self.child.exited().map_err(error)
+    }
     #[cfg(feature = "update-validation")]
     pub fn validation_original_process_exited(&mut self) -> Result<bool> {
-        self.child.exited().map_err(error)
+        self.original_process_exited()
     }
     #[cfg(windows)]
     pub async fn desktop_control(
@@ -2175,7 +2179,7 @@ fn authorize(r: &SupervisorRecord, token: &str, pid: u32, action: SupervisorActi
     Ok(())
 }
 /// Gated internal entry; source preparation requires a v2 action and frozen policy.
-/// Public installation stays disabled; effects use their versioned internal drivers.
+/// Ordinary installed updates use worker management; effects retain their versioned drivers.
 /// Allocate before polling, outside the caller's executor frame. The Windows
 /// Main thread must not retain a second large mailbox future on its stack while
 /// synchronous admission/serde calls use that same stack. Keep construction in
