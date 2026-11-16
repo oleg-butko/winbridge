@@ -1,5 +1,31 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-16/.204 CURRENT: первый normal Standard97→7ea committed (670001ms),
+но второй normal key normal-204-7ea36f7-to-83ef9b8-v1 FAILED до создания root:
+helper Cargo успешно завершился0, processExited/jobEmpty/readersJoined=true,
+затем strict image guard отверг hard-linked compiler export (link count2).
+Attempt-result Indeterminate, update=null. Current test worker3736/source7ea
+и original keeper18052/source97 остаются живыми; working worker17980/source48
+не менялся. Не повторять Start, не удалять ledger и не выдавать JSON cleanup
+за новую live authority. Старый manager не умеет abort helper-only failure;
+после подготовки исправленного пакета потребуется явное test-runtime recovery.
+
+Fix: RuntimeCompilerLease копирует только fixed compiler export в create-only
+независимый helper. Source допускает Cargo hard links только как input под cache
+lease; Windows read handle запрещает запись/удаление через aliases, ancestor pins
+удерживаются до sync/revalidation. Destination и FreshUpdater сохраняют прежние
+single-link/image/source проверки. Generic executable guard не ослаблен.
+Linux copy regression3/0 и updater-dev687/8ignored passed; Windows native copy
+checks ещё обязательны. Cross MSVC Clippy passed; native bytes не подменять.
+
+Stack fix83ef9b8 уже собран как genuine Standard: три actual readonly CLI queries
+на SAME populated committed SDK27 journal прошли, DB SHA до/после совпадает.
+19 report files сверены дважды; proof root review normal-cli-stack-native-regression-proof.json.
+Worker verify-runtime после доставки stack fix ещё не проверен: второй update
+не дошёл до replacement. Feature остаётся отдельно от main06dc802.
+Последний native failure: shared installed-management-204/normal-cycle-2-83ef9b8/
+helper-diagnostic-1; helper process1244, Job WinBridge-managed-helper-8b423ce8-109d-454e-bb9b-0aa1dcb9cff9.
+
 2026-11-16/.204: ПЕРВЫЙ NORMAL STANDARD UPDATE ПОДТВЕРЖДЁН:97d41ab→7ea36f7,
 request key normal-204-97d41ab-to-7ea36f7-v1, update8a1e8593-5fe0-49ef-ad87-692deaf2c936,
 accepted→committed670001ms. User launch through Windows Run/conhost was actually

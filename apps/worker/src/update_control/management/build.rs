@@ -65,8 +65,8 @@ pub(super) fn prepare(
     write_new(&directory.join("helper-source.json"), &staged)?;
     let source = work.join("source");
     let layout = initialize_runtime_compiler_cache(&policy.compiler_cache_directory)?;
-    let _lease = RuntimeCompilerLease::acquire(&policy.compiler_cache_directory)?;
-    let mirror = _lease.mirror(&source, &update.request.source.manifest_sha256)?;
+    let lease = RuntimeCompilerLease::acquire(&policy.compiler_cache_directory)?;
+    let mirror = lease.mirror(&source, &update.request.source.manifest_sha256)?;
     let available =
         fs2::available_space(&policy.compiler_cache_directory).map_err(|e| e.to_string())?;
     if available < 6 * 1024 * 1024 * 1024 {
@@ -232,21 +232,6 @@ pub(super) fn prepare(
     if image.try_exists().map_err(|e| e.to_string())? {
         return Err("Fresh helper destination exists; preserved".into());
     }
-    let cached = layout.workspace_target.join("debug/winbridge-update.exe");
-    winbridge_platform::require_safe_path(&cached).map_err(|e| e.to_string())?;
-    let mut cached = std::fs::OpenOptions::new()
-        .read(true)
-        .share_mode(1)
-        .open(cached)
-        .map_err(|e| e.to_string())?;
-    let mut output = std::fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(&image)
-        .map_err(|e| e.to_string())?;
-    std::io::copy(&mut cached, &mut output)
-        .and_then(|_| output.sync_all())
-        .map_err(|e| e.to_string())?;
-    drop(output);
+    lease.copy_updater_image(&image)?;
     FreshUpdater::from_managed_build(&directory, &image, &update.request.source)
 }

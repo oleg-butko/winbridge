@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-16/.204: first normal Standard cycle committed; native CLI stack fix83
+passed on actual committed journal. Second normal cycle failed after successful
+helper compilation, before root: Cargo export is hard-linked. Independent leased
+copy fix in progress; generic execution guards unchanged. Native copy check and
+test-runtime recovery/next normal cycle required; main not merged.
+
 2026-11-16/.204: first genuine normal Standard97→7ea update committed; actual
 controller/dispatch/history preserved; original supervisor retired to keeper.
 Standalone CLI after full graph exposed1MiB Windows stack overflow. Bounded8MiB

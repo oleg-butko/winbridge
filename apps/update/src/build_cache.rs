@@ -189,6 +189,100 @@ mod tests {
         )
         .unwrap();
     }
+
+    fn compiler_export(root: &Path) -> PathBuf {
+        let debug = root.join("targets/runtime/debug");
+        fs::create_dir_all(&debug).unwrap();
+        debug.join(if cfg!(windows) {
+            "winbridge-update.exe"
+        } else {
+            "winbridge-update"
+        })
+    }
+
+    #[test]
+    fn compiler_export_hardlink_becomes_independent_without_relaxing_image_guards() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cache");
+        cache(&root);
+        let export = compiler_export(&root);
+        fs::write(&export, b"original compiler output").unwrap();
+        let alias = export.with_extension("cargo-alias");
+        fs::hard_link(&export, &alias).unwrap();
+        assert!(winbridge_platform::require_safe_path(&export).is_err());
+        let lease = RuntimeCompilerLease::acquire(&root).unwrap();
+        let destination = temp.path().join("helper.exe");
+        lease.copy_updater_image(&destination).unwrap();
+        winbridge_platform::require_safe_path(&destination).unwrap();
+        let original = fs::File::open(&export).unwrap();
+        let copied = fs::File::open(&destination).unwrap();
+        assert_ne!(
+            winbridge_platform::file_identity(&original).unwrap(),
+            winbridge_platform::file_identity(&copied).unwrap()
+        );
+        winbridge_platform::require_single_link_handle(&copied).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"original compiler output");
+        drop(original);
+        fs::write(alias, b"next build").unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"original compiler output");
+        assert!(winbridge_platform::require_safe_path(&export).is_err());
+    }
+
+    #[test]
+    fn compiler_export_preserves_existing_destination_and_refuses_empty_input() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        let destination = temp.path().join("helper.exe");
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        fs::write(&export, b"compiler output").unwrap();
+        fs::write(&destination, b"preserve").unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"preserve");
+        fs::write(&export, []).unwrap();
+        let absent = temp.path().join("absent.exe");
+        assert!(lease.copy_updater_image(&absent).is_err());
+        assert!(!absent.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn compiler_export_refuses_an_alias_with_an_open_writer() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        fs::write(&export, b"compiler output").unwrap();
+        let alias = export.with_extension("cargo-alias");
+        fs::hard_link(&export, &alias).unwrap();
+        let writer = fs::OpenOptions::new().write(true).open(alias).unwrap();
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        let destination = temp.path().join("helper.exe");
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert!(!destination.exists());
+        drop(writer);
+        lease.copy_updater_image(&destination).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), b"compiler output");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn compiler_export_refuses_linked_leaf_and_parent() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        let foreign = temp.path().join("foreign");
+        fs::write(&foreign, b"preserve").unwrap();
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        let destination = temp.path().join("helper.exe");
+        std::os::unix::fs::symlink(&foreign, &export).unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        fs::remove_file(&export).unwrap();
+        fs::remove_dir(export.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(temp.path(), export.parent().unwrap()).unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert!(!destination.exists());
+        assert_eq!(fs::read(foreign).unwrap(), b"preserve");
+    }
     #[test]
     fn runtime_cache_has_explicit_ownership_and_preserves_unknown_trees() {
         let root = tempfile::tempdir().unwrap();

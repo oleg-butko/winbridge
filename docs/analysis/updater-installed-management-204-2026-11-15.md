@@ -1,5 +1,17 @@
 # Обычный вход updater через установленный worker
 
+2026-11-16/.204 checkpoint: genuine Standard97→7ea normal update committed,
+history/output and new dispatch preserved, original supervisor retired to keeper.
+Next normal7ea→83 failed BEFORE any new root: compiler exited0/Job empty/readers
+joined, but Cargo's hard-linked export was rejected before independent copy.
+The fix copies only the fixed compiler export under its original cache lease;
+execution still requires an independent single-link image and FreshUpdater checks.
+Windows copy regression and another genuine normal update remain mandatory.
+The old running manager cannot abort this helper-only failed attempt: retain
+its ledger and processes until explicit test-runtime recovery, never fake cleanup.
+Native committed-journal CLI stack regression83 passed separately; GUI/future
+schema and full release remain open. Earlier statuses below are historical.
+
 2026-11-15/.204. WIP в feat/updater-production-coordinator-204, поверх064f4d4.
 Main06dc802 и установленный worker48 остаются прежними. Linux full1406 tests/19
 ignored + contracts/TS/UI passed; final Linux/MSVC all-target Clippy passed.
