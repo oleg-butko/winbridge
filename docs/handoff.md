@@ -1,5 +1,37 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204 resumed: пользователь запустил Standard97d41ab, actual connection
+.204:1144 confirmed, generation8c3fe6ff-c74c-4cd6-ab75-7844710a4e09, PID15088.
+Management update-info passed; short fixture4a5e47d1-eec1-437a-8f53-09ce31e1225e
+succeeded0/3chunks/83bytes. First normal Start key
+normal-204-97d41ab-to-7ea36f7-v1 was KNOWN REJECTED before acceptance, operation=null:
+external Job. Readonly diagnostic: worker15088→pwsh8512→WindowsTerminal18476 all
+Job=yes; proposal directory absent; update-status=null/no error. No supervisor,
+compiler/source/runtime effect. Root working worker48 still untouched.
+
+User was asked to Ctrl+C ONLY test worker, then Windows Run (Win+R, not a Terminal
+tab): `conhost.exe K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.local.json serve`.
+Wait for actual new PID/generation/Job=no/connection before retrying. Do not assume
+another PowerShell tab is outside Job; do not relax guards or add breakaway.
+Same semantic request/key may only be sent after confirming prior known refusal
+and no proposal/root; never replay an unknown outcome. Existing request and receipts:
+shared `WinBridge/installed-management-204/normal-cycle-1-7ea36f7/`. Native scripts,
+accepted task contexts/outputs and refusal audit: root review directory.
+
+IPC-only observer client copied from pinned Standard97 payload to
+`retained-installed-management-204-20261116-97d41ab/ipc-cli-cycle-1/winbridge-worker.exe`.
+Hash/pointer in shared observer-client.json; update-status worked from this copy.
+Use it for subsequent info/status/Start observations, so a CLI process cannot hold
+SEC_IMAGE on the mutable runtime worker path during replacement. It opens no TCP;
+actual worker network path remains fixed runtime-test-204/winbridge-worker.exe.
+
+New source prints a cold external-Job warning at normal startup, before any
+update attempt. Activated worker is excluded from this diagnostic; actual Start
+guard unchanged. Windows worker/all-target Clippy and fmt/diff-check passed; native
+warning not yet run. This small change can be the genuine next target after7ea36f7
+for a second normal cycle, once the first actual update succeeds. Feature only;
+normal Standard A→B and next cycle remain unproved.
+
 2026-11-15/.204: coherent Standard test runtime97d41ab ПОДГОТОВЛЕН и readonly
 verified в `K:\_proj-26\winbridge\runtime-test-204`; ещё НЕ запущен, normal update
 ещё НЕ проверен. Actual Standard build taskaeeb533e-506f-4ecf-9efe-543133b5f69f

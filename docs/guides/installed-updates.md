@@ -110,6 +110,19 @@ Cold worker внутри неизвестного внешнего Job не им
 после подготовки пакета. Activated worker использует original keeper и свежий
 managed updater, без этого обхода.
 
+Windows Terminal также может помещать PowerShell и worker в Job. Поэтому новая
+вкладка Terminal не гарантирует независимый cold start. В подтверждённом случае
+на .204 worker15088, pwsh8512 и WindowsTerminal18476 все имели Job membership;
+Start был отклонён до создания proposal. Новая source-версия worker заранее
+выводит `self-update blocked for this cold start`, если видит этот случай; native
+проверка этой диагностики ещё впереди.
+Для отдельного тестового запуска сначала завершите только тестовый worker через
+Ctrl+C. Через **Win+R**, вне вкладки Terminal, можно явно запустить классическую
+консоль: `conhost.exe K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.local.json serve`.
+После этого повторно подтвердите фактическую Job membership и соединение;
+смена консоли сама по себе не является native доказательством или разрешением
+повторить неизвестный исход. Не закрывайте весь Terminal с другими worker.
+
 Текущий ordinary entry использует SameSchemaInstallV1. Future updater-schema
 bridge, automatic GUI reopen и полная установка/миграция подтверждаются отдельными
 этапами. [Реализация и состояние проверок](../analysis/updater-installed-management-204-2026-11-15.md).

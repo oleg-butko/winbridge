@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-15/.204 resumed Standard97: actual connection + management info + fixture
+passed. First normal Start safely refused external Job before proposal; confirmed
+Terminal→pwsh→worker membership. Await independent Windows Run/conhost startup
+and actual Job/connection recheck. Added startup warning (cross MSVC passed),
+prepared IPC-only observer outside runtime; no update proof or main merge yet.
+
 2026-11-15/.204: Standard97d41ab compiled/query/file-verified; test runtime-test-204
 initialized and actual readonly verified. Still no normal update proof. Separate
 controller158981/.204:1144 is waiting for the manual outside-Job cold worker start;

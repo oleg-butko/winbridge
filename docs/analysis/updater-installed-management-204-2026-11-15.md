@@ -175,3 +175,25 @@ parser fix + management bind log, not the obsolete22365d2/aa5b096. Confirm actua
 network connection before any bounded updater grant. Normal A→B/next update,
 GUI path and future schema remain unproved; do not merge into main or mark updater
 complete from this package. See top handoff for exact command/owner/reports.
+
+## Resumed manual start: real connection, external-Job refusal
+
+User-started97d41ab connected to .204:1144 with generation8c3fe6ff/PID15088.
+Management info captured real installation9e18f358-9f11-400a-838e-424787dde77f;
+fixture4a5e47d1-eec1-437a-8f53-09ce31e1225e succeeded0/83bytes before update.
+Start normal-204-97d41ab-to-7ea36f7-v1 was known rejected before any proposal:
+external Job, operation=null. Readonly Win32 Job/CIM query confirmed all three
+live processes worker15088→pwsh8512→WindowsTerminal18476 have Job membership;
+parent18860 had already exited, no claim about it. Original operation directory
+absent; separate update-status returned null/errorNone. No update occurred.
+
+Manual PowerShell startup alone therefore was insufficient. Asked for Ctrl+C
+only test worker and explicit conhost launch through Windows Run, then actual
+new process Job/connection observation. No global terminal setting change,
+elevation or automatic breakaway. Source startup diagnostic now warns for cold
+Job membership; native Start and activated-worker keeper rules remain unchanged.
+Cross MSVC worker/all-target Clippy and fmt/diff-check passed. IPC-only observer
+runs from independent pinned copy outside the mutable runtime, avoiding an
+additional loaded image during replacement. Original failed Start/context/output,
+request bytes, job diagnostic and observer pointer preserved in shared normal-cycle
+report directory. Normal update and second cycle are still required.

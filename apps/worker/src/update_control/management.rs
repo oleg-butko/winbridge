@@ -895,6 +895,18 @@ impl Worker {
             return Ok(false);
         }
         self.enable_update_control(&config, &sha)?;
+        if self.local_activation.is_none() {
+            let registration = self.control_registration()?;
+            match infrastructure::job_observation(&registration.binding.process) {
+                Ok(Some(true)) => eprintln!(
+                    "WinBridge self-update blocked for this cold start: the worker belongs to an external Windows Job (terminal/runner). Start the runtime independently through Windows Run/Explorer."
+                ),
+                Err(error) => eprintln!(
+                    "WinBridge cold-start Job observation unavailable: {error}; update Start will validate the original process again"
+                ),
+                _ => {}
+            }
+        }
         Ok(true)
     }
 }
