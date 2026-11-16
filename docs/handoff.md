@@ -1,5 +1,41 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-15/.204: coherent Standard test runtime97d41ab ПОДГОТОВЛЕН и readonly
+verified в `K:\_proj-26\winbridge\runtime-test-204`; ещё НЕ запущен, normal update
+ещё НЕ проверен. Actual Standard build taskaeeb533e-506f-4ecf-9efe-543133b5f69f
+succeeded0: Rust51.434s/Desktop79.632s,4 queried artifacts, final exact-file proof,
+12 reports twice. Initial config correctly refused hard-linked rustup shim14;
+only our never-started generated config was preserved/moved and corrected to
+actual `rustup which cargo` (no hard-link guard relaxation). Final task
+4679a05c-4f8f-4f66-ab35-926ce5a8505b succeeded0: journal init + known manifest +
+actual verify-runtime (no worker journal/scheduler/authority),6 reports twice.
+Working worker48/controller4117 unchanged/leave running; no Windows test windows.
+
+Test controller158981 is live `.204:1144`, instance/node installed-management-test-204;
+actual status waiting/no peer/no error. Immutable binary source22365d2; owner/config/
+log at root checkout `.winbridge/review-204-2026-11-14/installed-management-controller/`:
+`owner-v2.json`, `controller-test.json`, `controller-v2.log`. First startup failed
+because new empty temp dir had0755; terminal1 recorded, dir tightened0700 before
+this distinct successful process. Do not restart/adopt original controller from
+its old owner.json. Ordinary controller4117/.204:1143 remains independent.
+
+NEXT: user must manually start prepared cold Standard worker outside the runner's
+unverified external Job. Do not add breakaway/Validation seed or weaken guard.
+Simple command (new PowerShell; leave working worker running):
+`& 'K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe' --config 'K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.local.json' serve`
+Then verify actual connection/Outpost permission before any updater startup grant;
+observe same process/run if connection is pending. Run short management CLI via
+ordinary installed runner, never a long task on the worker being drained. Capture
+live update-info pin, submit once, observe same key. First target7ea36f7 includes
+the cache-report fix + actual bind diagnostic (MSVC worker/all-target Clippy passed),
+clean archive `sources/installed-management-204-2026-11-15/winbridge-20261116T031407Z-7ea36f7-bfd1e7a0.zip`.
+Baseline97 archive `winbridge-20261116T030720Z-97d41ab-0fe19a9f.zip` in same dir.
+Original22365d2/aa5b096 archives contain the parser defect: do not use as targets.
+Detailed immutable audits/local scripts live in root `.winbridge/review-204-2026-11-14/`;
+shared Standard/runtime-final reports: `WinBridge/installed-management-204/20261116-97d41ab{,-runtime-final}`.
+Main stays06dc802; feature7ea36f7 NOT merged pending ordinary Standard proof.
+Future-schema bridge/GUI full operation/recovery and actual next update are open.
+
 2026-11-15/.204 native Standard preparation выявила важный defect: writer выдавал
 compilerCacheDirectory, strict BuildReport parser его отвергал. Все4 EXE собраны
 и queried (Rust89.315s/Desktop149.446s), затем final check отказал; runtime-test-204

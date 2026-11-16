@@ -28,7 +28,7 @@ snapshot. Текущие произвольные EXE автоматически
   },
   "installation": {
     "schemaVersion": 1,
-    "cargoExecutable": "C:\\Users\\USER\\.cargo\\bin\\cargo.exe",
+    "cargoExecutable": "C:\\Users\\USER\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe",
     "compilerCacheDirectory": "K:\\_proj-26\\winbridge\\cache\\installed-updates"
   }
 }
@@ -39,6 +39,11 @@ snapshot. Текущие произвольные EXE автоматически
 source/runtime; пустой dedicated root получает compiler-only marker. Неизвестный
 nonempty unmarked root сохраняется с ошибкой. Schema1–3 не включают management.
 После изменения привязанных конфигов требуется обычный перезапуск worker.
+
+Для Cargo используйте путь из `rustup which cargo`, затем проверьте `--version`.
+`Get-Command cargo.exe` может вернуть rustup-прокси с несколькими hard links;
+такой файл намеренно не проходит проверку локального executable. Указывайте
+настоящий Cargo установленного toolchain, не ослабляйте проверку hard links.
 
 ## Отправка и наблюдение
 

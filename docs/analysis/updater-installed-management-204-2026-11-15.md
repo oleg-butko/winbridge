@@ -153,3 +153,25 @@ After the parser fix, Windows MSVC workspace/all-target Clippy passed without
 update-validation/bundled-SQLite confusion (bundled not used for cross compile).
 Fmt/diff-check passed. Original22365d2 and aa5b096 snapshots lack this fix and
 must not be used as the baseline or target of the normal installation gate.
+
+## Standard package and manual-start boundary
+
+Fixed clean source97d41ab built/query-verified all four genuine Standard images:
+taskaeeb533e-506f-4ecf-9efe-543133b5f69f succeeded0, Rust51.434s/Desktop79.632s,
+12 report files verified twice; candidate report SHA256
+635963d405bb252cfdf68ed280fa772f483ecd1d6f5a05f4c86c4d3c6b55757f.
+Initial config preparation1208a740-6bac-4a8f-9e6e-a8e028f30d07 refused linked
+rustup shim14 before journal init. Only our never-started initial test config was
+preserved and corrected to actual toolchain Cargo, leaving the hard-link check.
+Final preparation4679a05c-4f8f-4f66-ab35-926ce5a8505b succeeded0;6 reports verified
+twice, report SHA25648f807af2ea7d8beedb8b7942219a8abbaffd7dbac7cfc90124aa79a66b16393.
+Known installed manifest verified by actual worker; no worker journal/scheduler/
+update authority started. Test runtime ready for one manual outside-Job start.
+This is bootstrap preparation, not an installed update proof.
+
+Separate controller158981/.204:1144 is live and waiting (no peer/error). Working
+worker48/controller4117 unchanged. First ordinary target is genuine7ea36f7 with
+parser fix + management bind log, not the obsolete22365d2/aa5b096. Confirm actual
+network connection before any bounded updater grant. Normal A→B/next update,
+GUI path and future schema remain unproved; do not merge into main or mark updater
+complete from this package. See top handoff for exact command/owner/reports.
