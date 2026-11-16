@@ -7,10 +7,11 @@ ledger, retained original handle/keeper bootstrap и genuine Standard helper bui
 Source capabilities для activation/controller/desktop в этой ветке теперь1;
 main06dc802 остаётся прежним. Full Linux1406/19ignored + Rust/UI checks passed;
 После review: worker-control45/3 ignored, coordinator8/0 ignored, final Linux
-и MSVC all-target Clippy, fmt/diff-check passed. Actual
-Windows management tests/normal Standard update пока НЕ выполнялись; release НЕ
-готов. Следом actual Windows full checks и coherent Standard test package для
-runtime-test-204. Рабочий worker48/controller4117 оставить. Для cold Standard
+и MSVC all-target Clippy, fmt/diff-check passed.
+Windows component gate22365d2:786 passed/43 ignored,71 files twice; отдельная
+management group4/0 passed (первый outer helper неверно ожидал5, preserved).
+Normal Standard update пока НЕ выполнялся; release НЕ готов. Следом coherent
+Standard test package для runtime-test-204. Рабочий worker48/controller4117 оставить. Для cold Standard
 positive может понадобиться manual outside-Job start: этот guard не обходить.
 [Scope/остатки](analysis/updater-installed-management-204-2026-11-15.md),
 [команды](guides/installed-updates.md).

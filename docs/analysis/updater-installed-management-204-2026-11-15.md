@@ -1,9 +1,10 @@
 # Обычный вход updater через установленный worker
 
 2026-11-15/.204. WIP в feat/updater-production-coordinator-204, поверх064f4d4.
-Main06dc802 и установленный worker48 остаются прежними. Новый Windows путь ещё
-не исполнен: Linux full1406 tests/19 ignored + contracts/TS/UI passed; MSVC
-all-target Clippy завершён без замечаний для Linux и Windows MSVC.
+Main06dc802 и установленный worker48 остаются прежними. Linux full1406 tests/19
+ignored + contracts/TS/UI passed; final Linux/MSVC all-target Clippy passed.
+Windows full component gate исходного22365d2:786 passed/43 ignored,71 report files
+verified twice. Новый normal update путь ещё не исполнен.
 Это НЕ готовый release и НЕ доказательство обычной установки.
 
 ## Что подключено
@@ -70,8 +71,8 @@ layout; старые validation markers/lock paths сохраняются.
 
 ## Что ещё обязательно
 
-1. Actual Windows full/component checks, включая четыре новых management history/
-   duplicate cases и parser/cache checks. Linux tests не исполняют Windows actor.
+1. Windows full/component checks исходного22365d2 passed. Четыре новых management
+   cases дополнительно исполняются отдельной явной группой; это не normal actor proof.
 2. Genuine Standard normal operation и следующий normal update на runtime-test-204.
    Isolated Validation seed или старый v13 Main33 не являются таким proof.
 3. Cold Standard worker нельзя автоматически выдать за outside-Job процесс,
@@ -97,3 +98,35 @@ mode требует свой Exited/custody/outbox. Explicit abort разреш�
 не допускает interleaving. Targeted coordinator8 tests passed после этих правок. Final Linux и MSVC
 all-target Clippy, fmt и diff-check passed. Actual Windows checks ещё нужны;
 прежний full report не выдаётся за их native proof.
+
+Review выбора тестов: прежний `update_control::tests` не выбирает новый соседний
+`update_control::management::tests`. В daily/full добавлена отдельная Windows-only
+группа worker-installed-management; local runner не запускает её с нулём тестов.
+27 Python runner tests passed, включая frozen-profile audit. Native run исходного
+22365d2 сохраняет свой прежний профиль; четыре новых cases выполняются отдельно
+перед Standard build с тем же clean snapshot и compiler lease. Успех прежнего
+профиля сам по себе не выдаётся за выполнение новой группы.
+
+## Native component gate 22365d2
+
+Task68d1e0f8-59e5-4283-9a21-0e983894a1c1, updater-dev/20261116-023023-d1626d9d,
+mode full, succeeded0. Report SHA256
+e670be61da8a14cd6c5aea259fce27214277236917ca64014ef3631448edbcdf.
+786 successful test executions/43 ignored;71 files verified twice. Real free
+Windows bytes11181461504→11120545792. No runtime install/Main33/GUI/network probe.
+
+| Этап | Секунды |
+| --- | ---: |
+| Workspace build |88.038|
+| Unchanged workspace build / rebuilt0 |4.710|
+| Updater unit group, включая compile |531.003|
+| Worker control group, включая compile |226.804|
+| Native validation Desktop build |59.700|
+| Unchanged Desktop build / rebuilt0 |4.588|
+
+Separate explicit management selection in task44af7abf-787f-4117-8116-b41ae0fb878e:
+four tests passed/0 ignored, actual execution0.88s. Outer preparation failed because
+its diagnostic expected5 instead of4; no candidate/runtime effect. Original report
+preserved. Corrected preparation731653b0-443a-47c9-8ffc-341e90cac7ce repeats this
+small group and builds genuine Standard artifacts in a new directory. Do not
+report the first outer attempt as successful or adopt its directory for install.

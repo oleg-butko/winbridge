@@ -103,6 +103,7 @@ try {
       Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
     } else {
       foreach($test in $profile.tests){
+        if(($test.PSObject.Properties.Name -ccontains 'platforms') -and $test.platforms -cnotcontains 'windows'){continue}
         $arguments=@($test.arguments)+@('--message-format=json')
         if($arguments -cnotcontains '--no-run'){$arguments+=@('--','--test-threads=1')}
         Measure-Cargo $test.name $arguments

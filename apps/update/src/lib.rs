@@ -1,5 +1,5 @@
 // Update preparation and its independent durable journal.
-// Effects require trusted internal drivers; public runtime installation remains disabled.
+// Explicit installed management drives same-schema updates through trusted native drivers.
 pub mod abort;
 pub mod activation;
 pub mod archive;

@@ -73,6 +73,18 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual({r['name'] for r in plan['commands']},
                          {'build','updater-unit-tests','worker-update-control','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
 
+    def test_windows_management_cases_are_selected_without_an_empty_linux_run(self):
+        for mode in ('updater-dev', 'full'):
+            windows = check.plan(mode, 'windows')
+            group, = [row for row in windows['commands'] if row['name'] == 'worker-installed-management']
+            self.assertIn('update_control::management::tests', group['arguments'])
+            self.assertNotIn('--no-run', group['arguments'])
+            local = check.plan(mode, 'local')
+            self.assertNotIn('worker-installed-management', [row['name'] for row in local['commands']])
+        profile = json.loads(check.PROFILES.read_text())['modes']['full']
+        self.assertIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'windows')])
+        self.assertNotIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'local')])
+
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
             with self.subTest(mode=mode,platform=platform):
