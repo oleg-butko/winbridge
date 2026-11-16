@@ -2,8 +2,46 @@ use std::{path::Path, process::ExitCode};
 use winbridge_core::config::WorkerConfig;
 use winbridge_protocol::{LocalRequest, LocalResponse};
 
-#[tokio::main]
-async fn main() -> ExitCode {
+// Full committed activation graphs need the same bounded stack as the native
+// activation owner. This also covers normal restart and management handlers.
+const COMMAND_STACK_BYTES: usize = 8 * 1024 * 1024;
+
+fn main() -> ExitCode {
+    let result = std::thread::Builder::new()
+        .name("winbridge-worker-command".into())
+        .stack_size(COMMAND_STACK_BYTES)
+        .spawn(main_inner)
+        .map_err(|e| format!("Cannot create worker command thread: {e}"))
+        .and_then(|thread| {
+            thread
+                .join()
+                .map_err(|_| "Worker command panicked; preserve the original attempt".to_owned())
+        });
+    match result {
+        Ok(code) => code,
+        Err(error) => {
+            eprintln!("WinBridge: {error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn main_inner() -> ExitCode {
+    let runtime = match tokio::runtime::Builder::new_multi_thread()
+        .enable_all()
+        .thread_stack_size(COMMAND_STACK_BYTES)
+        .build()
+    {
+        Ok(runtime) => runtime,
+        Err(error) => {
+            eprintln!("WinBridge: Cannot create worker runtime: {error}");
+            return ExitCode::FAILURE;
+        }
+    };
+    runtime.block_on(command())
+}
+
+async fn command() -> ExitCode {
     winbridge_build_identity::build_identity();
     match run().await {
         Ok(()) => ExitCode::SUCCESS,

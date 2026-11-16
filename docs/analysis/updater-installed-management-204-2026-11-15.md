@@ -197,3 +197,41 @@ runs from independent pinned copy outside the mutable runtime, avoiding an
 additional loaded image during replacement. Original failed Start/context/output,
 request bytes, job diagnostic and observer pointer preserved in shared normal-cycle
 report directory. Normal update and second cycle are still required.
+
+## 2026-11-16: first normal Standard cycle completed
+
+Independent conhost launch worker6004→conhost1456→Explorer5492 actually had no Job.
+Exact first request, previously known refused with no proposal, was admitted once
+with fresh original generation0b18661a. Update8a1e8593-5fe0-49ef-ad87-692deaf2c936
+97d41ab→7ea36f7 committed revision17 after670001ms. All coordinator stages confirmed;
+original supervisor18052 then logged keeper/roleSelectionKnown/writerClosed/
+authorityReleased and completed. New worker3736/generation46e23b83 connected;
+original task output exactly preserved; post-update fixturebb0d30e0 succeeded.
+This is actual standard management/cutover, not Main33 or a validation seed.
+
+| Stage | Seconds |
+| --- | ---: |
+| Baseline/preimages/source |1.761 /8.729 /28.515|
+| Candidate build |154.904|
+| Artifact/health/support |5.667 /19.646 /15.702|
+| Drain/old-worker stop/state backup |34.398 /10.964 /6.160|
+| Prepare runtime/replacement |23.449 /129.992|
+| Activation preparation/files/launch |6.975 /43.174 /18.914|
+| State/writer/service |14.122 /16.153 /33.017|
+| Controller/lifetime/resident |26.164 /39.162 /15.017|
+| Finalization |21.693|
+
+Runtime trace preserves all hash/graph checkpoints; no deadline was refreshed.
+The disconnected interval was real backup/replacement/activation work. A passive
+observer task alone was cancelled after its original process tree finished; root
+supervisor/new worker were not killed. Final sourceD actual dispatch works.
+
+Additional standalone CLI regression found stack overflow with this fully populated
+journal: old updater status variants and runtime worker verify-runtime. PE headers
+measured exactly1MiB reserve/4KiB commit for both old images. Native graph owners
+already use8MiB, hence their successful actual update does not prove small-stack
+CLI/cold restart. Fix applies bounded8MiB command owners to both binaries and8MiB
+Tokio handler stacks in normal worker; process identity, grants, native owners,
+protocols and global thread/environment settings remain unchanged. Linux updater-dev
+684 passed/8 ignored; Linux/MSVC workspace all-target Clippy passed. Need actual
+same-journal native CLI regression and second ordinary update before merge.

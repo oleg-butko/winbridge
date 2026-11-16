@@ -1,5 +1,11 @@
 # Постепенная реализация и расширение
 
+2026-11-16/.204: first genuine normal Standard97→7ea update committed; actual
+controller/dispatch/history preserved; original supervisor retired to keeper.
+Standalone CLI after full graph exposed1MiB Windows stack overflow. Bounded8MiB
+command/runtime fix passes Linux updater-dev684 and both Clippy targets. Native
+CLI regression + second normal keeper update still mandatory; main not merged.
+
 2026-11-15/.204 resumed Standard97: actual connection + management info + fixture
 passed. First normal Start safely refused external Job before proposal; confirmed
 Terminal→pwsh→worker membership. Await independent Windows Run/conhost startup

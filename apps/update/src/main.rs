@@ -355,6 +355,31 @@ fn run() -> Result<bool, String> {
     }
 }
 fn main() -> ExitCode {
+    // The CLI can read the same complete committed graph as the native owner.
+    // Keep it off the small Windows initial stack, without global stack flags.
+    let result = std::thread::Builder::new()
+        .name("winbridge-update-command".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(main_inner)
+        .map_err(|e| format!("Cannot create updater command thread: {e}"))
+        .and_then(|thread| {
+            thread
+                .join()
+                .map_err(|_| "Updater command panicked; preserve the original attempt".to_owned())
+        });
+    match result {
+        Ok(code) => code,
+        Err(message) => {
+            eprintln!(
+                "{}",
+                serde_json::json!({"schemaVersion":1,"kind":"error","message":message})
+            );
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn main_inner() -> ExitCode {
     winbridge_build_identity::build_identity();
     match run() {
         Ok(true) => ExitCode::SUCCESS,

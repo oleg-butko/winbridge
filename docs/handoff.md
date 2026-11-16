@@ -1,5 +1,40 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-16/.204: ПЕРВЫЙ NORMAL STANDARD UPDATE ПОДТВЕРЖДЁН:97d41ab→7ea36f7,
+request key normal-204-97d41ab-to-7ea36f7-v1, update8a1e8593-5fe0-49ef-ad87-692deaf2c936,
+accepted→committed670001ms. User launch through Windows Run/conhost was actually
+outside Job (worker6004/conhost1456/Explorer5492 Job=no). Far9352/20336 remained
+in Job before that; no update was accepted there. Original supervisor18052
+completed every stage and retired to keeper (writerClosed/authorityReleased true).
+New worker3736, generation46e23b83-61e5-4b96-b747-c3769f3e90a0, source7ea36f7,
+connected1144/errors null. Original task4a5e47d1 retained exact three output chunks;
+new taskbb0d30e0 succeeded after update, proving dispatch is released. Main working
+worker48 untouched. No user window needs a restart; test worker now runs headless.
+
+IMPORTANT BUG found by standalone verification: old worker verify-runtime and
+updater journal status/supervisor-status/build-status overflow their initial
+Windows stack after the full committed graph exists. Both original PE files
+reserve1MiB (actual header measured), while native owners already use8MiB.
+Management RPC/actual activation worked on their dedicated owner stack. Current
+fix gives worker command owner + Tokio pool and updater command owner a bounded
+8MiB stack; no linker/global/environment setting or startup-deadline changes.
+Linux updater-dev684/8ignored, Linux/MSVC workspace/all-target Clippy and fmt passed.
+Native regression still pending; do not merge or claim cold restart ready yet.
+
+Next: build a genuine Standard clean package with stack fix, query its updater
+CLI against SAME existing populated SDK27 journal (read-only), then normal SECOND
+update from running7ea36f7 through its original keeper. After delivery, actual
+runtime worker verify-runtime must pass, then verify both task histories/dispatch.
+No second manual cold start needed for this normal keeper route. Preserve current
+processes and update-state; do not reset completed first cycle. Raw proof/timings:
+root `.winbridge/review-204-2026-11-14/normal-cycle-1-proof.json`,
+normal-cycle-1-stage-timings.json. Shared `installed-management-204/normal-cycle-1-7ea36f7/`.
+Runtime old query failures are preserved in native-complete-1; management-info there
+succeeded. Native stdout/stderr full logs show keeper/coordinator completion.
+First passive observer was cancelled ONLY after its own tree termination was
+confirmed; updater process never cancelled/restarted. Use IPC client outside
+mutable runtime for observation; do not load runtime EXE during replacement.
+
 2026-11-15/.204 resumed: пользователь запустил Standard97d41ab, actual connection
 .204:1144 confirmed, generation8c3fe6ff-c74c-4cd6-ab75-7844710a4e09, PID15088.
 Management update-info passed; short fixture4a5e47d1-eec1-437a-8f53-09ce31e1225e

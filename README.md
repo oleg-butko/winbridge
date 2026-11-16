@@ -36,7 +36,7 @@ worker, updater, fixture и связанные тесты; desktop/frontend/Wind
 не собираются. `--mode full` включает расширенную проверку. Полный Main33
 запускается отдельно и требует явный `--mode full`.
 [Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
-Текущий этап в `feat/updater-production-coordinator-204`: обычный вход обновления через worker CLI, подготовка candidate и передача управления через исходный coordinator. [Команды и ограничения](docs/guides/installed-updates.md), [состояние проверок](docs/analysis/updater-installed-management-204-2026-11-15.md). Обычный Standard Windows update и последующее обновление ещё не подтверждены; установленный рабочий runtime пока не переключать. Проверенный isolated Main33 не заменяет этот этап.
+Текущий этап в `feat/updater-production-coordinator-204`: обычный вход обновления через worker CLI, подготовка candidate и передача управления через исходный coordinator. [Команды и ограничения](docs/guides/installed-updates.md), [состояние проверок](docs/analysis/updater-installed-management-204-2026-11-15.md). Первый обычный Standard Windows update подтверждён; исправляется stack overflow отдельных CLI после заполнения журнала, затем проверяется следующий обычный update через keeper. Установленный рабочий runtime пока не переключать. Проверенный isolated Main33 не заменяет этот этап.
 
 ## Что готово
 
