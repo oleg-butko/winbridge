@@ -790,6 +790,10 @@ impl Server {
             root,
             entries: std::sync::Mutex::new(BTreeMap::new()),
         });
+        eprintln!(
+            "WinBridge installed update management bound: {address}; contract 1; worker PID {}",
+            state.reg.binding.process.process_id
+        );
         let task = tokio::spawn(async move {
             loop {
                 let (mut stream, _) = match listener.accept().await {

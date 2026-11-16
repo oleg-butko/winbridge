@@ -44,6 +44,9 @@ nonempty unmarked root сохраняется с ошибкой. Schema1–3 н�
 
 Обычный запуск остаётся простой командой `winbridge-worker.exe --config PATH serve`.
 При известном комплекте и явной policy он поднимает отдельный management endpoint.
+После успешного bind worker пишет `WinBridge installed update management bound`
+с адресом IPC, версией контракта и своим PID. Эта строка подтверждает только bind;
+результат установки проверяется отдельно через статус операции и журнал.
 Все команды ниже выполняются **Windows worker CLI**, подключаются к настоящему
 настроенному процессу и выводят JSON. Desktop для headless проверки запускать
 не требуется.
