@@ -1,6 +1,36 @@
 # WinBridge: текущая точка продолжения
 
-2026-11-16/.204 CURRENT: первый normal Standard97→7ea committed (670001ms),
+2026-11-16/.204 LATEST: fix706575a native passed: Linux687/8ignored,
+Windows708/42ignored (29 files twice), Linux/MSVC Clippy. New coherent Standard
+four-EXE set built/queried/verified (19 files twice), committed-journal readonly
+CLI regression passed. Full second normal update пока НЕ подтверждён; main06dc802
+не менялся. [Полный scope, timings и recovery](analysis/updater-normal-recovery-204-2026-11-16.md).
+
+Старые test worker3736/keeper18052 ФИЗИЧЕСКИ завершены по exact native handles.
+Helper Job empty и no-runtime-processes подтверждены. По разрешению пользователя
+manual archive-only task599e2ee3 сохранил11 entries/2466files/363752360bytes в
+retained-installed-management-204-20261116-706575a/archived-first-normal-and-failed-helper;
+paths/IDs/hashes сохранены, cold authority не восстанавливалась. Первый retirement
+task3d57f5a2 завершил процессы, но отказал до transfer из-за missing helper;
+не повторять его kill, distinct archive-only success подтверждён. Старый worker-state97 сохранён.
+
+Taskc2f2d613 подготовил СВЕЖИЙ runtime-test-204 source706575a (new baseline/state,
+known set/journal/config); actual readonly verify-runtime/bootstrap passed,
+7 reports twice. Serve ещё НЕ запускался. User получил Win+R command через async:
+`conhost.exe K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.local.json serve`.
+Подтвердить actual новый worker/source/generation/Job=no и соединение1144.
+Test controller158981 остаётся исходным; после намеренной остановки прежнего
+worker его status disconnected/reset-peer ожидаем, не перезапускать controller.
+Working worker17980/source48/controller4117 не менялись; оставить работать.
+
+Next: genuine normal cycle и следующий normal keeper update с новым copier,
+actual committed runtime verify-runtime и task/output/dispatch. Не подменять их
+component tests/manual reset. Feature НЕ сливать до этого. GUI/future SDK остаются
+отдельно. Observed CPU sample3736=121% одного ядра при лёгкой sampling task;
+это pending performance diagnosis, не установленная причина и не чистый idle proof.
+Ниже — исторические checkpoint, включая уже остановленные процессы.
+
+2026-11-16/.204 BEFORE MANUAL RESET: первый normal Standard97→7ea committed (670001ms),
 но второй normal key normal-204-7ea36f7-to-83ef9b8-v1 FAILED до создания root:
 helper Cargo успешно завершился0, processExited/jobEmpty/readersJoined=true,
 затем strict image guard отверг hard-linked compiler export (link count2).

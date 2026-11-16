@@ -1,5 +1,12 @@
 # Постепенная реализация и расширение
 
+2026-11-16/.204 latest: Cargo helper independent-copy fix706575a прошёл actual
+Windows708/42ignored + Linux687/8ignored; Standard four-EXE/readonly CLI gate passed.
+Old failed helper attempt preserved by explicit manual test archive, fresh test
+runtime prepared. Await Win+R cold start; normal update/next keeper cycle still
+required before merge. Manual reset is not normal crash recovery.
+[Evidence/next/timings](analysis/updater-normal-recovery-204-2026-11-16.md).
+
 2026-11-16/.204: first normal Standard cycle committed; native CLI stack fix83
 passed on actual committed journal. Second normal cycle failed after successful
 helper compilation, before root: Cargo export is hard-linked. Independent leased

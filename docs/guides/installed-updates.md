@@ -126,3 +126,11 @@ Ctrl+C. Через **Win+R**, вне вкладки Terminal, можно явн�
 Текущий ordinary entry использует SameSchemaInstallV1. Future updater-schema
 bridge, automatic GUI reopen и полная установка/миграция подтверждаются отдельными
 этапами. [Реализация и состояние проверок](../analysis/updater-installed-management-204-2026-11-15.md).
+
+Проверенный первый normal Standard97→7ea цикл и ошибка второго7ea→83 описаны в
+[native checkpoint 2026-11-16](../analysis/updater-normal-recovery-204-2026-11-16.md).
+Compiler hard links теперь копируются в независимый helper под cache lease;
+execution guards сохраняются. Helper-only failure старой версии до acknowledged
+supervisor пока не имеет normal abort/recovery: смена key или удаление ledger
+не является исправлением. Выполненный manual test reset с архивом не означает
+поддержку автоматического восстановления рабочей установки.
