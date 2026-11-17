@@ -1,5 +1,21 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-17/.204 CURRENT: пользователь запустил Standard706575a. Actual connection
+1144/source/generation9e7cbb4d-6633-487a-8fb8-1dc81bdba399 confirmed, PID3304,
+journal incarnationdfcb0822-438d-4148-8ffd-2af1b964dbb0. Worker/conhost2244/Explorer5492
+вне Job; errors null/idle0. Рабочий worker17980/source48 остаётся прежним.
+Cold proof: root review-204-2026-11-17/cold-start-proof.log, shared
+installed-management-204/20261117-706575a-cold-ready. Windows15.2GB free, Debian18GiB.
+Тестовый worker больше не перезапускать; продолжить normal update/keeper cycle.
+
+Небольшой reliability follow-up в fix/updater-helper-diagnostics-204: отказ ОС
+создать output reader thread теперь возвращается как Result, чтобы исходный
+compiler Job остался в обычном termination/exit/readers observation path;
+std::thread::spawn раньше мог unwind и потерять этот путь. Cleanup/abort guards
+не ослаблены. Native positive через normal keeper update ещё обязателен.
+Эта ветка включает прежнюю feature; main по-прежнему не сливать до normal gate.
+Следующий target добавит общий preparation elapsed отдельно от compiler elapsed.
+
 2026-11-16/.204 LATEST: fix706575a native passed: Linux687/8ignored,
 Windows708/42ignored (29 files twice), Linux/MSVC Clippy. New coherent Standard
 four-EXE set built/queried/verified (19 files twice), committed-journal readonly

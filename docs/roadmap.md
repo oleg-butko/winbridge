@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-17/.204: prepared Standard706575a cold worker3304 реально подключён,
+Job=no/healthy. Reader thread creation теперь имеет Result path, без unwind
+исходного compiler owner. Далее normal update и следующий keeper update;
+ручной старт больше не блокирует. Main merge pending native normal gate.
+
 2026-11-16/.204 latest: Cargo helper independent-copy fix706575a прошёл actual
 Windows708/42ignored + Linux687/8ignored; Standard four-EXE/readonly CLI gate passed.
 Old failed helper attempt preserved by explicit manual test archive, fresh test

@@ -16,32 +16,35 @@ fn capture(reader: OutputReader, path: PathBuf) -> Result<std::thread::JoinHandl
         .create_new(true)
         .open(path)
         .map_err(|e| e.to_string())?;
-    Ok(std::thread::spawn(move || {
-        let mut reader = reader;
-        let mut buffer = [0; 16 * 1024];
-        let mut retained = 0;
-        let mut failure = None;
-        loop {
-            match reader.read(&mut buffer) {
-                Ok(0) => break,
-                Ok(n) => {
-                    let keep = n.min((16 * 1024 * 1024usize).saturating_sub(retained));
-                    if failure.is_none() {
-                        if let Err(e) = output.write_all(&buffer[..keep]) {
-                            failure = Some(e.to_string());
+    std::thread::Builder::new()
+        .name("winbridge-helper-log".into())
+        .spawn(move || {
+            let mut reader = reader;
+            let mut buffer = [0; 16 * 1024];
+            let mut retained = 0;
+            let mut failure = None;
+            loop {
+                match reader.read(&mut buffer) {
+                    Ok(0) => break,
+                    Ok(n) => {
+                        let keep = n.min((16 * 1024 * 1024usize).saturating_sub(retained));
+                        if failure.is_none() {
+                            if let Err(e) = output.write_all(&buffer[..keep]) {
+                                failure = Some(e.to_string());
+                            }
                         }
+                        retained += keep;
                     }
-                    retained += keep;
-                }
-                Err(e) => {
-                    failure = Some(e.to_string());
-                    break;
+                    Err(e) => {
+                        failure = Some(e.to_string());
+                        break;
+                    }
                 }
             }
-        }
-        output.sync_all().map_err(|e| e.to_string())?;
-        failure.map_or(Ok(()), Err)
-    }))
+            output.sync_all().map_err(|e| e.to_string())?;
+            failure.map_or(Ok(()), Err)
+        })
+        .map_err(|e| format!("Compiler output reader could not start: {e}"))
 }
 pub(super) fn prepare(
     worker: Arc<Worker>,
