@@ -96,6 +96,15 @@ helper находятся под runtime/update-state/management/SHA256(key); ca
 попытки и подтверждённого process/Job cleanup. Сам management directory, request/
 origin/result receipts и journals не являются disposable cache.
 
+Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
+archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
+compiler-cleanup-observed, helper-image-copied и verified/rejected. Это измерение
+реально достигнутых точек, не выдача startup grant или подтверждение установки.
+`helper-cleanup.json.elapsedMs` по-прежнему измеряет compiler/cleanup; отдельное
+`preparationElapsedMs` включает предшествующие archive/mirror/config операции.
+После cleanup ещё выполняются source verification, independent copy и query:
+их время видно в следующих checkpoints. Startup/RPC deadlines этим не меняются.
+
 Если original attempt остановился до cutover и его acknowledged supervisor
 сохранился, явный `update-abort KEY` использует existing pre-cutover driver и ждёт
 actual original process exit. Unknown helper/launch без такого supervisor пока

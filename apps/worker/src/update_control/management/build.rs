@@ -53,6 +53,23 @@ pub(super) fn prepare(
     update: ManagedUpdate,
     directory: PathBuf,
 ) -> Result<FreshUpdater> {
+    // This clock includes archive/mirror/copy/query work. It is diagnostic and
+    // never creates or extends the later keeper startup grant.
+    let preparation_started = Instant::now();
+    let mut checkpoint_at = preparation_started;
+    let mut checkpoint = |phase: &str| {
+        let now = Instant::now();
+        eprintln!(
+            "WinBridge helper preparation {}",
+            serde_json::json!({
+                "key":update.request.idempotency_key,"phase":phase,
+                "elapsedMs":now.duration_since(preparation_started).as_millis(),
+                "stepMs":now.duration_since(checkpoint_at).as_millis(),
+                "automaticReplay":false
+            })
+        );
+        checkpoint_at = now;
+    };
     worker.require_control_current(&reg)?;
     let policy = cfg
         .installation
@@ -66,6 +83,7 @@ pub(super) fn prepare(
     let work = directory.join("tmp-fresh-updater");
     let staged = winbridge_update::archive::stage_archive(&archive, &update.request.source, &work)?;
     write_new(&directory.join("helper-source.json"), &staged)?;
+    checkpoint("archive-staged");
     let source = work.join("source");
     let layout = initialize_runtime_compiler_cache(&policy.compiler_cache_directory)?;
     let lease = RuntimeCompilerLease::acquire(&policy.compiler_cache_directory)?;
@@ -126,6 +144,7 @@ pub(super) fn prepare(
         }),
     )?;
     worker.require_control_current(&reg)?;
+    checkpoint("compiler-start-ready");
     let prepared = {
         let domain = worker
             .execution_domain
@@ -158,6 +177,11 @@ pub(super) fn prepare(
         failure = child.resume().err().map(|e| e.to_string());
     }
     let started = Instant::now();
+    checkpoint(if failure.is_none() {
+        "compiler-resume-confirmed"
+    } else {
+        "compiler-start-failed"
+    });
     let mut progress = Instant::now();
     let mut terminated = false;
     let mut status = None;
@@ -193,7 +217,7 @@ pub(super) fn prepare(
         if progress.elapsed() >= Duration::from_secs(5) {
             eprintln!(
                 "WinBridge helper build {}",
-                serde_json::json!({"job":job,"elapsedMs":started.elapsed().as_millis(),"rootExited":status.is_some(),"error":failure,"automaticReplay":false})
+                serde_json::json!({"job":job,"elapsedMs":started.elapsed().as_millis(),"preparationElapsedMs":preparation_started.elapsed().as_millis(),"rootExited":status.is_some(),"error":failure,"automaticReplay":false})
             );
             progress = Instant::now();
         }
@@ -218,9 +242,10 @@ pub(super) fn prepare(
         &serde_json::json!({
             "commandSha256":digest,"identity":identity,"processExited":true,"jobEmpty":true,
             "readersJoined":readers_created,"exitCode":status.code(),"terminationAttempted":terminated,"error":failure,
-            "elapsedMs":started.elapsed().as_millis(),"availableBytesAfter":fs2::available_space(&policy.compiler_cache_directory).ok()
+            "elapsedMs":started.elapsed().as_millis(),"preparationElapsedMs":preparation_started.elapsed().as_millis(),"availableBytesAfter":fs2::available_space(&policy.compiler_cache_directory).ok()
         }),
     )?;
+    checkpoint("compiler-cleanup-observed");
     if !status.success() || failure.is_some() || terminated {
         return Err(format!(
             "Fresh helper build failed: {failure:?}; exit={:?}; see {}",
@@ -236,5 +261,12 @@ pub(super) fn prepare(
         return Err("Fresh helper destination exists; preserved".into());
     }
     lease.copy_updater_image(&image)?;
-    FreshUpdater::from_managed_build(&directory, &image, &update.request.source)
+    checkpoint("helper-image-copied");
+    let fresh = FreshUpdater::from_managed_build(&directory, &image, &update.request.source);
+    checkpoint(if fresh.is_ok() {
+        "helper-image-verified"
+    } else {
+        "helper-image-rejected"
+    });
+    fresh
 }

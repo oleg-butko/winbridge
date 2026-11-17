@@ -1,5 +1,19 @@
 # WinBridge: текущая точка продолжения
 
+2026-11-17/.204 RUNNING: первый новый normal cycle706575a→7814125, key
+normal-204-706575a-to-7814125-20261117, rootbbf784f6-6672-4278-a8b9-2783addfad22.
+Start принят once, latest phase building/preparing_candidate без error.
+Readonly observer идёт отдельной task на рабочем worker48; не повторять Start
+по observer timeout. Root review-204-2026-11-17/cycle-1-{request,start,observe}.
+Original test worker3304 пока нужен; его остановка во время cutover ожидаема.
+Baseline task22af1793 succeeded0,3chunks/81bytes сохранены для проверки после cycles.
+
+Следующий source добавляет helper preparation checkpoints и полный elapsed
+отдельно от compiler/cleanup elapsed. Они только диагностические; startup grant,
+SQL/ownership guards и deadlines не меняются. Linux/MSVC worker all-target Clippy
+passed; actual timing checkpoints пока не исполнялись на Windows. Source будет
+вторым genuine target после7814125, если первый root действительно committed.
+
 2026-11-17/.204 CURRENT: пользователь запустил Standard706575a. Actual connection
 1144/source/generation9e7cbb4d-6633-487a-8fb8-1dc81bdba399 confirmed, PID3304,
 journal incarnationdfcb0822-438d-4148-8ffd-2af1b964dbb0. Worker/conhost2244/Explorer5492

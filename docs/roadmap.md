@@ -1,5 +1,10 @@
 # Постепенная реализация и расширение
 
+2026-11-17/.204: normal706575a→7814125 реально принят/rootbbf784f6 building;
+mutation replay запрещён, baseline history task сохранена. Следующий target
+содержит helper preparation timing, без изменения startup deadlines. Native
+committed/second keeper cycle ещё не заявлять; main не merged.
+
 2026-11-17/.204: prepared Standard706575a cold worker3304 реально подключён,
 Job=no/healthy. Reader thread creation теперь имеет Result path, без unwind
 исходного compiler owner. Далее normal update и следующий keeper update;
