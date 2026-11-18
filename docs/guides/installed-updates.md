@@ -64,15 +64,45 @@ nonempty unmarked root сохраняется с ошибкой. Schema1–3 н�
 
 ## Переход с уже работающей установки
 
-Проверку новой версии сначала проводят в отдельном `runtime-test`. Для рабочего
-перехода нужно остановить старые worker и desktop после завершения принятых задач,
-сохранить прежние файлы runtime и проверить расположение worker state. Если state
-снаружи runtime, новый worker может использовать тот же проверенный локальный путь.
-Если state внутри runtime, требуется согласованный бэкап и перенос после выхода
-старого процесса. Первый новый запуск проверяют на копии state, затем сверяют
-историю, конфигурацию, формы и настоящее подключение. Не запускайте две установки
-с одним stateDirectory или instanceId. Сценарий пустого runtime отдельно не
-переносит state и не переключает рабочую установку.
+Для первого перехода с legacy worker укажите `-LegacyWorkerSha256` и новый
+`-ArchiveDirectory` на том же локальном диске. Используйте именно JSON из
+команды `serve` прежнего worker в `-WorkerConfigTemplate`. Для работающего
+на .203 экземпляра это `winbridge-worker.multi-controller.json`. Дождитесь
+завершения задач, импортов и workflow, остановите управляемые приложения и
+закройте старые worker и Desktop.
+
+```powershell
+.\scripts\initialize-windows-updater.ps1 `
+  -RuntimeDirectory $runtime -SourceDirectory $source -CandidateDirectory $candidate `
+  -ManifestSha256 $manifestSha -CandidateReportSha256 $reportSha `
+  -WorkerConfigTemplate $previousWorkerConfig -SourcePackagesDirectory $packages `
+  -CompilerCacheDirectory $cache -CargoExecutable (rustup which cargo) `
+  -LegacyWorkerSha256 $previousWorkerSha -ArchiveDirectory $newArchive
+```
+
+Сценарий берёт блокировку `stateDirectory\worker.lock` и проверяет, что процессы
+с этого пути завершились. В архив переносится только прежний набор заменяемых
+файлов. `stateDirectory`, проекты, отчёты и формы сохраняются на своих путях,
+в том числе при `stateDirectory = runtime\state`. Активный JSON переносится
+в новый `winbridge-worker.local.json` с теми же байтами. Desktop получает новый
+путь к этому JSON и сохраняет прежний `reportDirectory`. Сценарий печатает
+результат `verify-runtime`. Проверку первого запуска и подключений выполняют
+после отдельного запуска нового worker по прежнему пути EXE с новым JSON.
+
+При сбое после создания `.winbridge-bootstrap.json` сохраните каталог установки
+и новый архив. В архивном `legacy-runtime.json` перечислены исходные файлы и
+их SHA-256. Для ручного восстановления до первого запуска нового worker сначала
+проверьте оригиналы по этому плану и убедитесь, что все процессы из runtime
+завершены. Переместите новые файлы bootstrap в отдельный каталог, затем верните
+исходные файлы каждый на своё место без перезаписи. `stateDirectory` при этом
+остаётся на месте. Если новый worker уже запускался, сначала проверьте состояние
+журнала и сохраните его через согласованный процесс восстановления.
+
+Проверка на Windows использует прежний опубликованный worker, локальный IPC и
+отдельный тестовый журнал. В ней подтверждаются отказ при живом worker,
+переход с `runtime\state`, сохранение конфигурации, форм, истории и новый запуск.
+Переход рабочего экземпляра с его сетевой конфигурацией должен пройти свою
+проверку подключений. [Сценарий проверки](../../scripts/test-windows-updater-legacy-bootstrap.ps1)
 
 ## Отправка и наблюдение
 
