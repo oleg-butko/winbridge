@@ -1062,10 +1062,10 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         archive: PathBuf,
         pin: UpdateSourcePin,
     }
-    struct Fixture {
-        worker: Arc<Worker>,
+    pub(super) struct Fixture {
+        pub(super) worker: Arc<Worker>,
         server: tokio::task::JoinHandle<Result<()>>,
-        supervisor: Option<Box<SupervisorHandle>>,
+        pub(super) supervisor: Option<Box<SupervisorHandle>>,
         request: UpdateRequest,
         config: PathBuf,
         updater_config: PathBuf,
@@ -1073,7 +1073,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         _root: Option<tempfile::TempDir>,
     }
     impl Fixture {
-        async fn new(actual: Option<PathBuf>) -> Self {
+        pub(super) async fn new(actual: Option<PathBuf>) -> Self {
             Self::with_source_policy(actual, false).await
         }
         async fn with_source_policy(actual: Option<PathBuf>, enabled: bool) -> Self {
@@ -1325,7 +1325,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
                 _root: owned_root,
             }
         }
-        async fn launch(&mut self) {
+        pub(super) async fn launch(&mut self) {
             let WorkerSupervisorLaunch::Started(h) = self
                 .worker
                 .launch_supervisor_inner(&self.request, true)
@@ -1406,7 +1406,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
                 .unwrap()
                 .occupied_slots
         }
-        async fn stop(&mut self) {
+        pub(super) async fn stop(&mut self) {
             let h = self.supervisor.as_mut().unwrap();
             let process = h.record.process.clone().unwrap();
             if h.record.phase != SupervisorPhase::Stopped {

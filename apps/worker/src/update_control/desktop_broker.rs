@@ -191,6 +191,8 @@ mod native {
                     .map_err(|error| error.to_string())?;
             if supervisor.phase != SupervisorPhase::Stopped
                 || supervisor.spec.update_id != origin.update_id
+                || supervisor.spec.launch_id != origin.launch_id
+                || supervisor.spec.worker.as_ref() != Some(&origin.binding)
                 || supervisor.process.as_ref() != Some(&origin.supervisor)
                 || supervisor.owner_id.as_deref() != Some(origin.updater_owner_id.as_str())
                 || supervisor.owner_epoch != Some(origin.updater_epoch)
@@ -374,6 +376,9 @@ mod native {
             }
         }
     }
+
+    #[cfg(test)]
+    mod tests;
 
     #[derive(serde::Serialize)]
     #[serde(untagged)]

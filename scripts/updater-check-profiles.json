@@ -113,7 +113,7 @@
             "--features",
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
-            "update_control::desktop_broker::tests",
+            "update_control::desktop_broker::",
             "--locked",
             "--offline"
           ]
@@ -508,7 +508,7 @@
             "--features",
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
-            "update_control::desktop_broker::tests",
+            "update_control::desktop_broker::",
             "--locked",
             "--offline"
           ]
