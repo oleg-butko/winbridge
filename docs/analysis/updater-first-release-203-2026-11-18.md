@@ -136,3 +136,22 @@ timeout и пишет компактный итог Save dispatch. Подгот�
 
 Эксперимент по CPU вынесен в `experiment/updater-idle-cadence-203` на49295e6.
 Он прошёл 29 тестов очереди/workflow и MSVC check, Windows-замер ещё впереди.
+
+После abort бинарники остались на `1ae8349`, а sourceDirectory уже содержал
+кандидат `0b5864b`. Запрос `ordinary-203-save-exit-retry-1ae8349-to-2b6af07`
+не дошёл до supervisor и не получил root. Существующий keeper отклонил его
+из-за несовпадения исходников. Task `1380c8e8-ac37-4343-8e26-00d42206e8bd`
+подтвердил abort этого запроса и отсутствие активного root. Он сохранил папку
+кандидата и восстановил отдельно проверенные исходники `1ae8349`. PID2960
+продолжил работу. Новая проверка management сравнивает manifest с исходниками
+запущенного worker до сохранения запроса и создания helper. MSVC all-targets
+check прошёл. Механизм проверки keeper сохраняется.
+
+Повтор после восстановления идёт с новым ключом
+`ordinary-203-save-exit-restored-1ae8349-to-2b6af07`, task
+`11d74725-8af8-4628-8526-0dff4e17d1a7`. Desktop PID17000, рабочий worker9832,
+тестовый PID2960 и его keeper18984. Start подтверждён, `building_fresh_updater`.
+Наблюдать ту же попытку через `save-exit-runtime-retry-v3.log`. Target
+`winbridge-20261118T103503Z-2b6af07-be32c072.zip`, SHA-256
+`535c98d615bb4ff7cbda1e1b74af0c15f5417af580416da8ad0b511f79597da2`,
+manifest SHA-256 `58611cc32a2b2fd791a73cbd346aea9713bd124b5a6f0405c6587e07673ce7af`.
