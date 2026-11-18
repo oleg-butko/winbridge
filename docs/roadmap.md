@@ -2,9 +2,9 @@
 
 Текущая точка .203 за 2026-11-18 описана в [handoff](handoff.md).
 Обычный Standard management прошёл два последовательных обновления на .204.
-На .203 проверена подготовка нового Standard комплекта в `runtime-test`.
-Дальше первое обновление этого слота, перенос рабочего state/config и проверка
-открытого Desktop. Исторические статусы ниже не заменяют эти результаты.
+На .203 обычное 706575a→1ae8349 прошло в `runtime-test` после проверенного
+bootstrap. Подтверждены committed и новый worker, исходная история и новая задача.
+Дальше обычный Save/Exit и перенос рабочего state/config. Исторические статусы ниже не заменяют эти результаты.
 
 2026-11-15/.204: original headless preparation→два update cycles→keeper прошли
 actual Windows task9bc1ff5f.151 files twice/384 executions, archive12 и unchanged
