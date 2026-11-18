@@ -22,13 +22,25 @@ Task d87467a2 прошёл `verify-runtime`, повтор2bc2fefb отказал
 conhost.exe K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
 ```
 
-Оба worker оставить запущенными, desktop не нужен. Test controller PID4498
-слушает .203:1144, записи владельца и команд в
-`.winbridge/review-2026-11-18`. Следом подтвердить факт подключения и членство
-в Job, выполнить контрольную задачу и отправить **один** Start на Standard1ae8349.
-Сценарий Start уже подготовлен в `start-runtime-test-update.ps1`.
-При потере ответа наблюдать тот же key и task. Не повторять предыдущие
-завершённые .204 запуски. Main пока не включает этот production driver.
+Запуск подтвердился. Test controller PID4498 слушает .203:1144. Тестовый
+worker706575a PID15316, generation7a1fe606, вне внешнего Job. Контрольная
+задача10a0292d прошла и сохранила83 байта stdout/stderr. Start task64a0422b
+принял ключ `ordinary-203-706575a-to-1ae8349`. Update ID
+`4b0209b6-c4c6-4fbf-b010-ee61ea05fd2b`. Текущий readonly observer task
+`0ebf2d1a-1778-43de-a0c1-0f91d3ecbcee` уже видит сборку кандидата.
+Наблюдать тот же ключ в `.winbridge/review-2026-11-18/observe-runtime-test-update.log`.
+После подтверждения worker проверить соединение и выполнить
+`python3 .winbridge/review-2026-11-18/fixture-check-203.py --after-update`.
+Main пока не включает этот production driver.
+
+Commit0b5864b в той же ветке исправляет management history. Root committed
+может предшествовать подтверждённому Active. Статус читает durable confirmation,
+новый ключ останавливается при unresolved journal. Updater-dev 687 тестов
+прошли, Windows worker all-targets MSVC check прошёл. Источник этого фикса
+экспортирован с UI для дальнейшего нормального Save/Exit gate:
+`WinBridge/sources/bootstrap-203-2026-11-18/winbridge-20261118T100322Z-0b5864b-6cc2456f.zip`.
+Exact hashes в `.winbridge/review-2026-11-18/future-save-exit-target.json`.
+Новые Windows сборки только после завершения текущего прогона.
 
 До первой поставки нужны сохранение истории при bootstrap существующего
 runtime, обычный Save/Exit открытого Desktop, подтверждение new Active
