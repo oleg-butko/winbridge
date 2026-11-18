@@ -16,7 +16,8 @@ driver. Два Standard обновления 706575a→7814125→1ae8349 про�
 подготовил Standard706575a в `K:\_proj-26\winbridge\runtime-test`.
 Task d87467a2 прошёл `verify-runtime`, повтор2bc2fefb отказался писать
 в заполненный runtime и сохранил manifest SHA. Рабочий runtime не заменялся.
-Открыть тестовый worker через Win+R:
+Команда первоначального холодного запуска через Win+R. Сейчас тестовый worker
+уже работает через keeper, эту команду повторять не требуется.
 
 ```text
 conhost.exe K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
@@ -32,21 +33,58 @@ generatione801ec21, переоткрыл соединение в sessionc2942aca
 10a0292d и83 байта вывода совпали. Новая задача655f7631 завершилась 0.
 Все receipts в `.winbridge/review-2026-11-18`. Не повторять этот Start.
 
-Commit0b5864b в той же ветке исправляет management history. Root committed
-может предшествовать подтверждённому Active. Статус читает durable confirmation,
-новый ключ останавливается при unresolved journal. Updater-dev 687 тестов
-прошли, Windows worker all-targets MSVC check прошёл. Источник этого фикса
-экспортирован с UI для дальнейшего нормального Save/Exit gate:
-`WinBridge/sources/bootstrap-203-2026-11-18/winbridge-20261118T100322Z-0b5864b-6cc2456f.zip`.
-Exact hashes в `.winbridge/review-2026-11-18/future-save-exit-target.json`.
-Следующий отдельный этап проверяет обычный Save/Exit на этом же тестовом worker.
+Обычный GUI Save/Exit остаётся открытым. Первая попытка `b8db5921` истекла
+после выдачи Save, до замены файлов. Штатный abort сохранил worker1ae8349.
+Следующий запрос встретил сдвинутый source manifest. В тестовой папке
+сохранена копия кандидата и восстановлен исходный manifest1ae8349, task1380c8e8.
+Commit572013d отказывает при таком несовпадении до запуска helper и описывает
+восстановление. Commit0b5864b требует durable worker confirmation в истории.
 
-До первой поставки нужны сохранение истории при bootstrap существующего
-runtime, обычный Save/Exit открытого Desktop, подтверждение new Active
-и инструкция восстановления. Автоматическое открытие Desktop, будущие схемы
-и дополнительные режимы тестирования отложены. CPU после cutover измерять
-на том же worker в простое. Выводы о причине нагрузки пока не подтверждены.
-Подробности в branch файле `docs/analysis/updater-first-release-203-2026-11-18.md`.
+Последняя попытка `11d74725-8af8-4628-8526-0dff4e17d1a7` завершилась failed1.
+Ключ `ordinary-203-save-exit-restored-1ae8349-to-2b6af07`, update
+`40177111-9bd9-4ae4-bc34-aa78caea6de8`. Helper собран, Job пуст и процесс вышел.
+Журнал показывает `Requested/0`, подготовка получила `Bootstrap Store
+busy/poisoned`. Папка нового supervisor создана, stdout/stderr пусты,
+Desktop PID17000 отсутствует. На 1144 отвечает прежний 1ae8349, keeper18984
+жив. Установленный рабочий worker PID9832 на 1143 сохранён. Слот удерживает
+исходную попытку: текущий `update-abort` требует acknowledged supervisor.
+Использовать сохранённые `save-exit-runtime-retry-v3` и
+`bootstrap-contention-observation` из `.winbridge/review-2026-11-18`.
+Не начинать новый Start поверх текущего root и не править журнал вручную.
+
+В `feat/updater-first-release-203` на `aed8eb0` подготовительная проверка
+кратко ждёт временно занятый Store до keeper probe. Повторяется только чтение
+текущего состояния. Callback внутри SQL с прежними неблокирующими проверками.
+Пять Linux bootstrap-тестов и Windows MSVC all-targets check прошли.
+Финальный Debian updater-dev для `aed8eb0` прошёл 687 тестов, 8 ignored,
+schema 27. Отчёт `final-updater-dev/report.json` в local review.
+Первая Windows-сборка `67b400d1` собрала все EXE, её внешний проверяющий
+скрипт ожидал статус `verified` вместо `built`. Readonly task `433e3aa7`
+перечитал отчёт и проверил все четыре файла без пересборки, exit0.
+Готовый комплект Windows находится под
+`K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-bootstrap-203-aed8eb0`.
+Использовать `baseline\winbridge` и `candidate` для пустого runtime после
+архивирования старого тестового слота. SHA-256 `candidate-report.json`
+`c9b73cde00a487679f41077c4751695ef14e2ebf21a9ab5d2363d7058afe796f`.
+`next-baseline-pin.json` и `verify-next-baseline/result.json` в local review.
+Windows build и чтение артефактов не запускали новый worker и Desktop.
+
+До первой рабочей поставки нужны проверенный переход существующей установки
+с её state, понятная остановка до замены и проверка CPU после активации.
+На `runtime-test` воспроизведено 87.21% одного ядра в простое. Гипотеза и
+ограниченный эксперимент на `experiment/updater-idle-cadence-203` на `d4a0919`,
+без Windows подтверждения. Кандидат отличается от `aed8eb0` только изменением
+idle и его описанием. Оба исходника в `WinBridge/sources/bootstrap-203-2026-11-18`,
+пины в `next-baseline-pin.json` и `idle-candidate-pin.json`. На следующем
+headless update можно измерить idle, запуск и отмену задачи, затем повторить
+обновление через keeper. Если первый релиз ограничен закрытым Desktop, это
+должно быть явным условием. Автооткрытие Desktop и будущие схемы отложены.
+Следующий native шаг: сохранить старый тестовый слот после подтверждённого
+выхода именно его worker/keeper, подготовить baseline с исправлениями и
+проверить следующий update с фактическим соединением и сохранением истории.
+Для отдельного GUI gate проверить Save/Exit на новом baseline.
+Подробности в `docs/analysis/updater-first-release-203-2026-11-18.md` ветки
+`feat/updater-first-release-203`.
 
 2026-11-15/.204: headless native cutover source d93c055 ПРОВЕРЕН.
 Task9bc1ff5f-f08b-4840-91e2-5c6d0b994488 SUCCEEDED/0, raw report passed=true,
