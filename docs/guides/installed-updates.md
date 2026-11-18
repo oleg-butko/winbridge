@@ -137,8 +137,12 @@ compiler-cleanup-observed, helper-image-copied и verified/rejected. Это из
 
 Если original attempt остановился до cutover и его acknowledged supervisor
 сохранился, явный `update-abort KEY` использует existing pre-cutover driver и ждёт
-actual original process exit. Unknown helper/launch без такого supervisor пока
-удерживает custody и отказывает discard; нужен разбор сохранённой попытки.
+actual original process exit. Если helper уже подготовлен, а исходный worker
+ещё не отправлял запрос keeper, `update-abort KEY` завершает тот же `Requested`
+в журнале и сохраняет подготовленные файлы для диагностики. Этот вариант
+требует живого исходного worker, его исходного владельца журнала и отсутствия
+записи supervisor или reservation. При неизвестном исходе запуска сохраняется
+исходная попытка и её ресурсы для разбора.
 После cutover этот abort не является rollback. Не удаляйте runtime/config/journal
 или guards для обхода ошибки.
 
