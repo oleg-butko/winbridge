@@ -202,6 +202,9 @@ mod native {
         pub fn desktop(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
             self.desktop.binding()
         }
+        pub(in crate::update_control) fn original_desktop_exited(&self) -> Result<bool> {
+            self.desktop.original_exited()
+        }
         /// Read-only authorization of one committed command under THIS original
         /// runtime/root/GUI reservation. No cold row can recreate this object.
         pub fn inspect_control(

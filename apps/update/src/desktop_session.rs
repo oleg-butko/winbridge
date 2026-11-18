@@ -87,7 +87,7 @@ mod native {
         pub fn binding(&self) -> &winbridge_protocol::update::DesktopSessionBinding {
             &self.binding
         }
-        pub(crate) fn original_exited(&self) -> Result<bool> {
+        pub fn original_exited(&self) -> Result<bool> {
             self.process.exited().map_err(|e| e.to_string())
         }
         pub(crate) fn require_exited(&self) -> Result<()> {
