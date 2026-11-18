@@ -725,12 +725,17 @@ impl Worker {
         }
     }
     pub fn schedule(self: &Arc<Self>) -> Result<()> {
+        self.schedule_poll().map(|_| ())
+    }
+
+    /// Returns true only after an authoritative scheduler pass saw an empty queue.
+    fn schedule_poll(self: &Arc<Self>) -> Result<bool> {
         if self.activation_read_only() {
-            return Ok(());
+            return Ok(false);
         }
         let mut timing = scheduler_diagnostics::Tick::new(&self.scheduler_diagnostics);
         if self.stop.load(Ordering::Acquire) || self.journal_recovery_required()?.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         self.automatic_output_cleanup()?;
         timing.phase(scheduler_diagnostics::Phase::Recovery);
@@ -742,7 +747,7 @@ impl Worker {
             if last.elapsed() >= Duration::from_secs(1) {
                 let mut store = self.store()?;
                 if store.update_frozen()? {
-                    return Ok(());
+                    return Ok(false);
                 }
                 let result = store.reconcile_process_resources();
                 if let Err(error) = result {
@@ -751,7 +756,7 @@ impl Worker {
                         "physical cleanup result was not committed",
                         &error,
                     );
-                    return Ok(());
+                    return Ok(false);
                 }
                 *last = Instant::now();
             }
@@ -764,10 +769,10 @@ impl Worker {
         // Journal and project admission are inspected while holding both locks.
         let mut store = self.store()?;
         if store.update_frozen()? {
-            return Ok(());
+            return Ok(false);
         }
         if self.journal_recovery_required()?.is_some() {
-            return Ok(());
+            return Ok(false);
         }
         timing.phase(scheduler_diagnostics::Phase::Workflows);
         self.advance_workflows(&mut store, &mut active)?;
@@ -777,10 +782,13 @@ impl Worker {
         let imports = store.pending_imports()?;
         timing.pending(tasks.len(), imports.len(), workflows.len());
         timing.phase(scheduler_diagnostics::Phase::Dispatch);
+        if tasks.is_empty() && imports.is_empty() && workflows.is_empty() {
+            return Ok(true);
+        }
         if !tasks.iter().any(|t| t.status == TaskStatus::Queued)
             && !imports.iter().any(|i| i.status == TaskStatus::Queued)
         {
-            return Ok(());
+            return Ok(false);
         }
         let projects =
             if self.config.work_scheduling.is_some() || self.config.resource_scheduling.is_some() {
@@ -1010,7 +1018,7 @@ impl Worker {
                 });
             }
         }
-        Ok(())
+        Ok(false)
     }
     fn journal_recovery_required(&self) -> Result<Option<String>> {
         if self.inspection {
@@ -1513,9 +1521,18 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
             _ = &mut shutdown => break,
             _ = interval.tick() => {
                 if worker.stop.load(Ordering::Acquire) { break; }
-                if let Err(error) = worker.schedule() {
-                    worker.record_journal_fault("scheduler", &error, "scheduling failed; new launches suspended");
-                    eprintln!("WinBridge scheduling paused; IPC and accepted process owners remain active: {error}");
+                match worker.schedule_poll() {
+                    Ok(true) if worker.local_activation.is_some() => {
+                        // The activated Store reopens/pins state paths on every pass.
+                        // Keep those checks, and poll less often only after a verified
+                        // empty queue. A busy pass returns to the original interval.
+                        interval.reset_after(Duration::from_millis(200));
+                    }
+                    Ok(_) => {}
+                    Err(error) => {
+                        worker.record_journal_fault("scheduler", &error, "scheduling failed; new launches suspended");
+                        eprintln!("WinBridge scheduling paused; IPC and accepted process owners remain active: {error}");
+                    }
                 }
             },
             result = accept_local(&mut listener, &address) => {
