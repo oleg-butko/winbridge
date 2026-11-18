@@ -230,3 +230,25 @@ updater. Подготовить его отдельно от работающе�
 данные `prepare_save`, `saved`, `exit_issued`, `exited` и сверить
 `committed`, `worker_confirmed`, reconnect, сохранение stdout/stderr и
 фактический exit 0 GUI. Успешный headless на той же установке уже подтверждён.
+
+### Оптимизированный cold baseline установлен
+
+Windows build task `7d101e7c-9379-43ad-a8a4-7191262dc519` проверила все четыре
+EXE Standard `57263d8`. Candidate report SHA-256
+`12c4a7f2f16b00cf9272da58d98c0c65a79b829d9d74563b273639c664cf814a`.
+Task `e1f02221` завершила тестовые PID 9432 и 16092 после подтверждения
+владельца и точного Job. Task `5bfcb7bb` сохранила 13 записей/5726 узлов
+в `archived-runtime-test-3f3e4584` прежнего work root. SHA-256 архивного
+updater journal
+`fe6e51d93c0f2ec39a00b78066ad07133f8c83952c7ae51fff4ca8e8eb1bd092`.
+
+Task `de3508ef-a4fd-4991-b854-c9e28511956c` установила новую сборку
+в `K:\_proj-26\winbridge\runtime-test` и прочитала `verify-runtime`.
+Installed set `b327bd28-25ca-4e58-a644-8d76bc4b1924`, SHA-256 его
+манифеста `45564f5bba2ad5454ff2ea3a04cb1b4cf1d265a8bd253c600d1cd61533e6a5fa`.
+Свободно 21 065 347 072 байта. Артефакты
+`.winbridge/review-2026-11-18/optimized-gui-baseline-*`.
+Ожидается запуск тестового worker через Win+R, с обычным `conhost.exe` вне
+Job. Затем выполнить `optimized-gui-fixture-baseline203.py`, собрать
+wrapper `optimized-gui-proof203.template.ps1` с точными set/generation/target
+и наблюдать одну принятую задачу. Тестовых окон до запуска сценария нет.
