@@ -527,6 +527,12 @@ fn delegation_setup() -> (Fixture, crate::bootstrap::BootstrapIntent, Supervisor
 #[test]
 fn bootstrap_reservation_and_supervisor_intent_commit_atomically_without_creation() {
     let (mut f, intent, spec) = delegation_setup();
+    let predecessor = &intent.previous.launch_id;
+    assert!(
+        crate::journal::bootstrap::read_for_keeper(&f.c, predecessor)
+            .unwrap()
+            .is_none()
+    );
     let tx = f.c.transaction().unwrap();
     let mut checks = 0;
     let crate::journal::bootstrap::ReservationWrite::New(saved) =
@@ -550,6 +556,15 @@ fn bootstrap_reservation_and_supervisor_intent_commit_atomically_without_creatio
     assert_eq!(
         crate::journal::bootstrap::read(&f.c, &intent.launch_id).unwrap(),
         Some(saved.clone())
+    );
+    assert_eq!(
+        crate::journal::bootstrap::read_for_keeper(&f.c, predecessor).unwrap(),
+        Some(saved.clone())
+    );
+    assert!(
+        crate::journal::bootstrap::read_for_keeper(&f.c, &intent.launch_id)
+            .unwrap()
+            .is_none()
     );
     assert_eq!(
         supervisor::read(&f.c, &intent.launch_id).unwrap(),

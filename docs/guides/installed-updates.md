@@ -185,6 +185,13 @@ actual original process exit. Если helper уже подготовлен, а 
 `winbridge-update.exe verify-source SOURCE_DIRECTORY EXPECTED_MANIFEST_SHA256`.
 Отправляйте запрос с новым ключом только после совпадения этих SHA-256.
 
+При отказе `Keeper already delegated update …` проверьте указанный update ID.
+Standard keeper пока удерживает одну запись делегирования на время своей
+жизни, в том числе после завершённого abort. Для нового старта требуется
+разбор состояния и согласованный перезапуск без внешнего Job. Сохраните
+worker и updater journals. Ранний отказ выдаётся до записи нового запроса
+и запуска сборки. Обычные команды worker могут продолжать работу.
+
 Cold worker внутри неизвестного внешнего Job не имеет права запускать updater
 через breakaway. Native test harness поэтому не подтверждает обычный cold-start
 простым запуском Standard EXE в своём Job. Для такого gate может потребоваться

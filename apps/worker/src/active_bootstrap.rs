@@ -142,6 +142,22 @@ pub struct ActiveWorkerBootstrap {
 }
 #[cfg(windows)]
 impl Worker {
+    pub(crate) fn require_unused_standard_keeper(&self, journal: &std::path::Path) -> Result<()> {
+        let original = ActiveModeWitness::capture(self)?;
+        let launch_id = &original.active.resident.command.binding.launch_id;
+        let previous = winbridge_update::journal::UpdateJournal::inspect_bootstrap_successor(
+            journal, launch_id,
+        )
+        .map_err(|error| error.to_string())?;
+        original.require_current(self)?;
+        if let Some(update_id) = previous {
+            return Err(format!(
+                "Keeper already delegated update {update_id}. Inspect that update before retrying; no new request or build was started"
+            ));
+        }
+        Ok(())
+    }
+
     /// Trusted Rust driver only; no CLI/MCP/network route. Ordinary workers
     /// keep the existing refusal to launch from an unverified external Job.
     pub fn active_worker_bootstrap(self: &Arc<Self>) -> Result<ActiveWorkerBootstrap> {

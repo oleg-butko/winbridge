@@ -288,6 +288,9 @@ impl State {
         if worker.activation_read_only() {
             return Err("Worker has not entered Active; no management request accepted".into());
         }
+        if worker.local_activation.is_some() {
+            worker.require_unused_standard_keeper(&self.reg.directory)?;
+        }
         if worker.local_activation.is_none()
             && infrastructure::job_observation(&self.reg.binding.process)
                 .map_err(|e| e.to_string())?
