@@ -49,6 +49,11 @@ python3 scripts/check-updater.py --dry-run
 
 ## Общий target и разные SDK
 
+В Windows `scripts/clear-validation-compiler-cache.ps1 -Target tests` показывает
+только выходные файлы тестового компилятора. С `-Apply` очищается этот target
+под блокировками кэша. Выбор `tests` сохраняет кэши сборки runtime и Desktop,
+исходники, журналы и отчёты.
+
 При последовательной локальной работе из SDK25/SDK26 с общим target runner задаёт
 `WINBRIDGE_BUILD_WORKSPACE` текущим абсолютным корнем. Runtime build scripts
 учитывают этот путь и внешние каталоги исходников apps. После сборки runner
