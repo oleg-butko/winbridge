@@ -1,5 +1,32 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-18. Готовность канала и освобождение Desktop reservation
+
+`57263d8` запустился в тестовом слоте вне внешнего Job. Первая попытка
+`f1832b1f-a48b-4638-a71e-8f6cd2e53097` обнаружила окно с
+`desktop.prepare.unavailable`, но GUI control pipe отсутствовал. Abort
+`43e6f295` завершил исходный supervisor. `bcda8cd` добавляет причину в
+desktop log, проверку точного control pipe до выдачи Save intent и ожидание
+readiness в нативном сценарии до отправки запроса.
+
+Повтор `199ed0ea-9f52-43ed-aa16-2d2c3db26722` подтвердил readiness, затем
+получил `Desktop reservation busy` от прежнего in-memory broker. Abort
+`8d8800f7` прошёл до cutover. `8fe7ad1` разрешает retire старого слота
+после подтверждённого abort и выхода исходных supervisor/GUI. Windows
+поведение retire ещё требует отдельной проверки. MSVC worker/updater
+all-targets и 11 Desktop unit-тестов прошли.
+
+После согласованного перезапуска test worker PID 20476 вне Job,
+generation `197bbc45-9ced-42b0-8c2a-cef062a1dcca`, прежняя инкарнация
+`f2772ad9-421e-4495-ad50-ff8df736b4ad`. Задача `85d2b28e` и 83 байта
+вывода совпали, новая `b2edc47c` успешна. Наблюдать принятую Windows
+task `fd7c1f6d-0006-43bf-9610-9fa61a95fc44`, key
+`ordinary-203-save-exit-optimized-restarted-57263d8-to-8fe7ad1`.
+Тестовое окно PID 10092 прошло readiness. Текущие лог и receipts в
+`.winbridge/review-2026-11-18/optimized-gui-restarted-proof203*`.
+Target `8fe7ad1` с pin `retired-slot-final-target-pin.json`
+проверяется на том же 1144. Рабочий worker на 1143.
+
 ## 2026-11-18. Original Save доставлен, подготовка более быстрой проверки
 
 GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`, update
