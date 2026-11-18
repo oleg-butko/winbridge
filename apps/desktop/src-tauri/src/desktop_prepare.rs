@@ -523,9 +523,16 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
         ))
     }
     .await;
-    let Ok((state, mut listener)) = result else {
-        super::diagnostics::event(app, "desktop.prepare.unavailable", serde_json::json!({}));
-        return;
+    let (state, mut listener) = match result {
+        Ok(ready) => ready,
+        Err(error) => {
+            super::diagnostics::event(
+                app,
+                "desktop.prepare.unavailable",
+                serde_json::json!({"error": error}),
+            );
+            return;
+        }
     };
     let incoming = state.clone();
     let handle = app.clone();

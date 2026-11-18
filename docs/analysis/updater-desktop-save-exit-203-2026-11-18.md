@@ -252,3 +252,30 @@ Installed set `b327bd28-25ca-4e58-a644-8d76bc4b1924`, SHA-256 его
 Job. Затем выполнить `optimized-gui-fixture-baseline203.py`, собрать
 wrapper `optimized-gui-proof203.template.ps1` с точными set/generation/target
 и наблюдать одну принятую задачу. Тестовых окон до запуска сценария нет.
+
+### Канал Save/Exit проверяется отдельно от наличия окна
+
+После холодного запуска `57263d8` worker PID 20660 вне внешнего Job
+подключился на 1144. Fixture `85d2b28e` завершился успешно и сохранил 83 байта.
+Task `31ad6086-2289-44ea-b3ad-f73a9276f7f6`, update
+`f1832b1f-a48b-4638-a71e-8f6cd2e53097` готовили повторное применение
+той же версии. Экспорт исключает изменение только в документации из
+sourceCommit, поэтому исходный и целевой manifest совпали.
+
+У Desktop PID 5788 были окно и read-only discovery. В раннем логе
+зафиксировано `desktop.prepare.unavailable` без причины, control pipe
+не появился. Save не получил соединения. Task `43e6f295` подтвердила abort
+до замены и завершение supervisor 14712.
+
+Внесены три связанных изменения. Desktop записывает причину
+`desktop.prepare.unavailable`. Supervisor до записи исходного Save intent
+проверяет доступность control pipe и точный PID, не посылая кадр.
+Сценарий проверяет `desktop.prepare.ready` от своего PID до отправки
+обычного запроса. MSVC all-targets updater прошёл. Потребуется нативная
+сборка Desktop с новой диагностикой.
+
+Повтор после штатного abort использует тот же холодный worker и тот же
+source pin. В `.winbridge/review-2026-11-18/optimized-gui-ready-proof203*`
+новый тестовый Desktop PID 19532 успешно прошёл readiness. Только после
+этого отправлен key `ordinary-203-save-exit-optimized-ready-57263d8`.
+Тест заново не запускать при потере связи, наблюдать принятый task.

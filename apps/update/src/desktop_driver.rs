@@ -172,6 +172,14 @@ impl DesktopDriver {
         let own_process = PinnedProcess::live(&own).map_err(|e| e.to_string())?;
         // Discovery is readonly. No GUI save/window effect precedes SQL intent.
         let session = io.block_on(desktop_session::observe(&installed))?;
+        // The discovery endpoint can be alive while setup of the command
+        // endpoint failed. Authenticate a connection without sending a
+        // frame before recording intent or starting the original deadline.
+        io.block_on(ipc::connect(
+            &Self::endpoint(&session)?,
+            session.binding().process.process_id,
+        ))
+        .map_err(|error| format!("Original Desktop Save/Exit channel unavailable: {error}"))?;
         let config = winbridge_core::config::WorkerConfig::load(&cfg.worker_config_path)?;
         let normal_worker =
             winbridge_transport::endpoint(&config.state_directory, &config.instance_id)
@@ -356,8 +364,8 @@ impl DesktopDriver {
             },
         })
     }
-    fn endpoint(&self) -> Result<String> {
-        let s = self.session.binding();
+    fn endpoint(session: &ObservedDesktopSession) -> Result<String> {
+        let s = session.binding();
         gui::control_endpoint(
             Path::new(&s.runtime_directory),
             &s.runtime_identity,
@@ -394,7 +402,7 @@ impl DesktopDriver {
         io: &tokio::runtime::Handle,
     ) -> Result<DesktopGuiObservation> {
         let packet = self.packet(action)?;
-        let address = self.endpoint()?;
+        let address = Self::endpoint(&self.session)?;
         let pid = self.session.binding().process.process_id;
         let remaining = self.window_remaining();
         if remaining.is_zero() {
@@ -540,7 +548,7 @@ impl DesktopDriver {
         self.session.require_current()?;
         let mut stream = io
             .block_on(ipc::connect(
-                &self.endpoint()?,
+                &Self::endpoint(&self.session)?,
                 self.session.binding().process.process_id,
             ))
             .map_err(|e| e.to_string())?;

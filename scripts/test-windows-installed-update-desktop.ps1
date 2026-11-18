@@ -111,6 +111,26 @@ try {
         Start-Sleep -Milliseconds 250
     }
     Write-Output "Marked Desktop PID $($desktop.Id)"
+    $desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
+    $desktopStartedAt = ([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds()
+    $ready = $false
+    while (-not $ready -and -not $desktop.HasExited -and $startup.Elapsed.TotalSeconds -lt 45) {
+        foreach ($line in (Get-Content -LiteralPath $desktopLog -Tail 200 -ErrorAction SilentlyContinue)) {
+            try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+            if ($event.pid -ne $desktop.Id -or $event.timestampMs -lt $desktopStartedAt) { continue }
+            if ($event.event -ceq 'desktop.prepare.unavailable') {
+                Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
+                throw "Desktop opened but its Save/Exit channel is unavailable. $($event.details.error)"
+            }
+            if ($event.event -ceq 'desktop.prepare.ready') {
+                Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
+                $ready = $true
+                break
+            }
+        }
+        if (-not $ready) { Start-Sleep -Milliseconds 250 }
+    }
+    if (-not $ready) { throw 'Desktop Save/Exit channel readiness was not confirmed. Update was not started.' }
     $start = & $observer --config $config update (Join-Path $report 'request.json')
     Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
     $clock = [Diagnostics.Stopwatch]::StartNew()

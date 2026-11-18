@@ -155,6 +155,10 @@ reason или Desktop mode под тем же key отвергается. Пот
 `-ReportDirectory`, а также `-ExpectedSetId`, `-ExpectedGeneration` и
 `-ExpectedSourceCommit` исходного worker. Observer должен работать независимо
 от обновляемого экземпляра, чтобы его ожидание не препятствовало drain.
+Сценарий ждёт `desktop.prepare.ready` от PID открытого тестового окна перед
+отправкой запроса. При `desktop.prepare.unavailable` он сохраняет событие
+в `desktop-readiness.json` и завершает проверку. Причина регистрации
+канала сохраняется в `logs/desktop.jsonl`.
 
 Успех подтверждают тот же update ID в `committed` и `worker_confirmed`,
 выход исходного Desktop с кодом 0 и фактический `verify-runtime` кандидата.
