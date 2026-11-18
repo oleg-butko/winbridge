@@ -1,5 +1,42 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-18. Повторное обычное обновление на .203
+
+Тестовые worker PID2960 и keeper PID18984 завершены, их Job пуст. После
+отказа переноса каталога целиком task `ec31f974-38d3-4e3d-8f9f-9ab0e26506ca`
+архивировал 12 записей и проверил FileID/SHA-256 для 5663 узлов дерева.
+Архив `archived-runtime-test-40177111` лежит в прежнем work root
+`workspaces\snapshot-fixture\workflow-validation\retained-updater-bootstrap-203-20261118`.
+Журнал `40177111`, внешний state и исходники сохранены. SHA-256 сохранённой
+SQLite `f93aee11eb6b5914d7c4141b1e10b30e6a4afd0e0b99d5e2ca6767d15531b8f2`.
+
+Bootstrap `65bb567a-061d-4ac6-9e92-ef61fc2b0fbb` установил `aed8eb0` в пустой
+`runtime-test`, actual `verify-runtime` прошёл. Worker подключился к1144,
+generation `f9ce2319-e6fc-4d97-bf9c-b3e2ff2100ab`, journal incarnation
+`728445d4-159d-4462-a544-fbc89e81618c`. Контрольная задача
+`150dd38e-c3db-4d80-9ef7-fcfb261b2da5` сохранила 83 байта output и exit0.
+Запрос `ordinary-203-aed8eb0-to-d4a0919` принят, task
+`7f6d7523-d62e-4848-a948-e1f93a8aef7d`, update
+`82b3a44c-43f4-46ca-a21a-d1165003773d`. Task завершился succeeded0.
+Зафиксированы committed17 и worker_confirmed1, настоящий `verify-runtime`
+прошёл. 683.314s от принятия root до подтверждения нового worker. Сейчас
+`d4a0919` PID13052, keeper PID2192, generation
+`3a569348-5e9d-448c-8b59-1a625a0a986d`, сессия на1144
+`04107278-49ee-4505-8e52-8a78467c5923`. Инкарнация прежняя, сверены полная
+исходная задача и все 83 байта вывода. Новая задача `ae06d838` успешна.
+Readonly idle task `7b782ba3` за два интервала около 15s измерил 30.06% и
+29.71% одного ядра (прежде 87.21%). Эксперимент снизил нагрузку, 30% в
+простое остаётся проблемой перед рабочей поставкой. Слот оставить живым
+для проверки следующего обновления через keeper. Рабочий `48c834c`
+подключён к1143, тестовых окон нет.
+
+Код нового `update-abort` для `Requested/0` после staging до keeper probe
+в `feat/updater-first-release-203` на `57f419a`. Сохраняет прежний worker и
+его исходные дескрипторы, проверяет отсутствие supervisor/reservation.
+MSVC all-targets и Debian updater-dev 687/8 ignored прошли. Этот код
+ещё не исполнен на Windows. Native receipts `idle-cadence-cutover203`,
+`idle-cadence-cpu203` и `idle-cadence-post-fixture203` в local review.
+
 ## 2026-11-18. Первый Standard комплект на .203
 
 Controller .203 снова запущен, рабочий worker 48c834c подключён к1143.
@@ -16,8 +53,8 @@ driver. Два Standard обновления 706575a→7814125→1ae8349 про�
 подготовил Standard706575a в `K:\_proj-26\winbridge\runtime-test`.
 Task d87467a2 прошёл `verify-runtime`, повтор2bc2fefb отказался писать
 в заполненный runtime и сохранил manifest SHA. Рабочий runtime не заменялся.
-Команда первоначального холодного запуска через Win+R. Сейчас тестовый worker
-уже работает через keeper, эту команду повторять не требуется.
+Команда первоначального холодного запуска через Win+R. Статус актуального
+тестового worker приведён в верхнем разделе.
 
 ```text
 conhost.exe K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
@@ -45,9 +82,9 @@ Commit572013d отказывает при таком несовпадении д
 `40177111-9bd9-4ae4-bc34-aa78caea6de8`. Helper собран, Job пуст и процесс вышел.
 Журнал показывает `Requested/0`, подготовка получила `Bootstrap Store
 busy/poisoned`. Папка нового supervisor создана, stdout/stderr пусты,
-Desktop PID17000 отсутствует. На 1144 отвечает прежний 1ae8349, keeper18984
-жив. Установленный рабочий worker PID9832 на 1143 сохранён. Слот удерживает
-исходную попытку: текущий `update-abort` требует acknowledged supervisor.
+Desktop PID17000 отсутствовал. На момент наблюдения отвечал 1ae8349, keeper18984
+был жив. Установленный рабочий worker PID9832 на 1143 сохранён. Слот удерживал
+исходную попытку: в этой версии `update-abort` требовал acknowledged supervisor.
 Использовать сохранённые `save-exit-runtime-retry-v3` и
 `bootstrap-contention-observation` из `.winbridge/review-2026-11-18`.
 Не начинать новый Start поверх текущего root и не править журнал вручную.
@@ -79,9 +116,7 @@ idle и его описанием. Оба исходника в `WinBridge/sourc
 headless update можно измерить idle, запуск и отмену задачи, затем повторить
 обновление через keeper. Если первый релиз ограничен закрытым Desktop, это
 должно быть явным условием. Автооткрытие Desktop и будущие схемы отложены.
-Следующий native шаг: сохранить старый тестовый слот после подтверждённого
-выхода именно его worker/keeper, подготовить baseline с исправлениями и
-проверить следующий update с фактическим соединением и сохранением истории.
+Старый тестовый слот сохранён, следующий update описан в верхнем разделе.
 Для отдельного GUI gate проверить Save/Exit на новом baseline.
 Подробности в `docs/analysis/updater-first-release-203-2026-11-18.md` ветки
 `feat/updater-first-release-203`.
