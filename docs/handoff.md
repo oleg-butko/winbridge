@@ -1,6 +1,29 @@
 # WinBridge: текущая точка продолжения
 
-## 2026-11-18. Холодный Standard обновился, проверяется чистый выход Desktop
+## 2026-11-18. Original Save доставлен, подготовка более быстрой проверки
+
+GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`, update
+`3f3e4584-1fac-4229-a50a-d116f8f0a91e`, проверила кандидат и доставила
+`PrepareSave`. В момент отправки оставалось 18 153 мс, при ответе
+`waiting_frontend` осталось 8 366 мс. Первоначальный срок истёк до
+`Saved`. Сценарий сохранил результат без подтверждения exit 0. Штатный
+abort `0dd3e92d` закрыл исходный supervisor 20800 до cutover.
+На том же worker `31c86b9` task `d5412cbe` подтвердила раннее сообщение
+занятого keeper с ID предыдущего update и отсутствие новой операции и
+proposal. Рабочий 9832, тестовый worker 9432 и keeper 16092 живы. Окон нет.
+
+`57263d8` в `feat/updater-desktop-save-deadline-203` убирает повторное
+хеширование внутри одной broker inspection. Сохраняются исходная проверка
+комплекта и точного GUI, проверка authority после SQL и окно 30 секунд.
+Прошли MSVC worker/updater all-targets и 32 Desktop unit-теста. Windows
+build-only task `7d101e7c-9379-43ad-a8a4-7191262dc519` принята. Она готовит
+новую версию в отдельном work root, без замены тестового runtime.
+Наблюдать `.winbridge/review-2026-11-18/optimized-gui-baseline-build203{,.log}`.
+Точный source pin в `desktop-control-inspect-pin.json`. После сборки нужно
+подготовить cold тестовый старт именно этой версии, чтобы проверить изменение
+в реально работающем worker. Проход headless MVP уже доказан.
+
+## 2026-11-18. Холодный Standard обновился, проверен путь Save до истечения срока
 
 Прогон `3b7a102e-487e-42b4-89c1-32d59ccdd4c5` показал настоящее
 сохранение 333-байтовой формы Desktop и запись `exit_issued`. Старый worker
@@ -18,8 +41,8 @@ Task `cd159939-3e28-40f9-800d-78a800137e31`, update
 Тестовые worker 9432 и keeper 16092 живы. Сохранена задача `57d21e62`
 и все 82 байта её вывода. Новая задача `2781cd6a` успешна.
 
-Наблюдать принятый GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`,
-key `ordinary-203-save-exit-31c86b9-to-3da9412`, в
+Локальный GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`,
+key `ordinary-203-save-exit-31c86b9-to-3da9412`, сохранён в
 `.winbridge/review-2026-11-18/ordinary-desktop-proof203{,.log,.ps1}`.
 Тестовый Desktop PID 11972 помечен `WinBridge - TEST: update Save/Exit`.
 Сценарий `test-windows-installed-update-desktop.ps1` из `3da9412` требует
