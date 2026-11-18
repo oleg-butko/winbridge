@@ -390,26 +390,72 @@ impl DesktopDriver {
     /// recovery exchanges have their own budgets and may observe later.
     fn dispatch_gui(
         &mut self,
-        stream: &mut ipc::ClientStream,
         action: DesktopControlAction,
         io: &tokio::runtime::Handle,
     ) -> Result<DesktopGuiObservation> {
         let packet = self.packet(action)?;
+        let address = self.endpoint()?;
+        let pid = self.session.binding().process.process_id;
         let remaining = self.window_remaining();
         if remaining.is_zero() {
             self.dispatch_valid = false;
             return Err("Original desktop deadline expired before command dispatch".into());
         }
+        // The GUI starts a short frame-read timer as soon as it accepts a
+        // connection. Open it only after all hashing and the durable issue;
+        // holding an idle pipe across either can consume that timer.
+        let mut connected = false;
         let reply = match io.block_on(async {
-            tokio::time::timeout(remaining, gui::control_exchange(stream, &packet)).await
+            tokio::time::timeout(remaining, async {
+                let mut stream = loop {
+                    match ipc::connect(&address, pid).await {
+                        Ok(stream) => break stream,
+                        Err(error)
+                            if action == DesktopControlAction::PrepareSave
+                                && matches!(error.raw_os_error(), Some(2 | 3)) =>
+                        {
+                            tokio::time::sleep(Duration::from_millis(20)).await;
+                        }
+                        Err(error) => return Err(error),
+                    }
+                };
+                connected = true;
+                if self
+                    .session
+                    .original_exited()
+                    .map_err(std::io::Error::other)?
+                {
+                    return Err(std::io::Error::other(
+                        "Original Desktop exited before dispatch",
+                    ));
+                }
+                if let Err(error) =
+                    now().and_then(|wall| self.permit.require_original_deadline(wall))
+                {
+                    self.dispatch_valid = false;
+                    return Err(std::io::Error::other(error));
+                }
+                eprintln!(
+                    "WinBridge Desktop dispatch {}",
+                    serde_json::json!({
+                        "updateId": self.permit.intent().binding.update_id,
+                        "action": action,
+                        "remainingMs": self.window_remaining().as_millis(),
+                    })
+                );
+                gui::control_exchange(&mut stream, &packet).await
+            })
+            .await
         }) {
             Ok(reply) => reply.map_err(|error| error.to_string())?,
             Err(_) => {
                 self.dispatch_valid = false;
-                return Err(
+                return Err(if connected {
                     "Original desktop deadline expired while waiting for the same command ACK"
-                        .into(),
-                );
+                } else {
+                    "Original desktop deadline expired before connecting to the same GUI"
+                }
+                .into());
             }
         };
         self.observation(reply)
@@ -446,25 +492,6 @@ impl DesktopDriver {
             self.reserve_started = true;
             self.broker_reservation(&io, false)?;
         }
-        let address = self.endpoint()?;
-        let pid = self.session.binding().process.process_id;
-        // The connect authenticates the exact PID and sends no command bytes.
-        // Recheck the full installed set before the durable issue and again
-        // before dispatch. Hashing it twice more before connect consumes the
-        // original Save budget without guarding an effect.
-        let mut stream = loop {
-            if let Err(error) = now().and_then(|wall| self.permit.require_original_deadline(wall)) {
-                self.dispatch_valid = false;
-                return Err(error);
-            }
-            match io.block_on(ipc::connect(&address, pid)) {
-                Ok(stream) => break stream,
-                Err(e) if matches!(e.raw_os_error(), Some(2 | 3)) => {
-                    std::thread::sleep(Duration::from_millis(20))
-                }
-                Err(e) => return Err(e.to_string()),
-            }
-        };
         self.require_dispatch(journal, owner)?;
         self.save_started = true; // Never clear, including a lost COMMIT return.
         let issue = match journal.issue_desktop_save(owner, &self.supervisor, &self.permit) {
@@ -484,7 +511,7 @@ impl DesktopDriver {
         self.record = issue.record().clone();
         let result = (|| {
             self.require_dispatch(journal, owner)?;
-            self.dispatch_gui(&mut stream, DesktopControlAction::PrepareSave, &io)
+            self.dispatch_gui(DesktopControlAction::PrepareSave, &io)
         })();
         if result.is_err() {
             self.mark_unknown(
@@ -584,12 +611,6 @@ impl DesktopDriver {
         if artifact::inspect_image(Path::new(&pin.evidence.path))? != pin.evidence {
             return Err("Original saved state changed before Exit".into());
         }
-        let mut stream = io
-            .block_on(ipc::connect(
-                &self.endpoint()?,
-                self.session.binding().process.process_id,
-            ))
-            .map_err(|e| e.to_string())?;
         self.require_dispatch(journal, owner)?;
         self.exit_started = true;
         let issue = match journal.issue_desktop_exit(owner, &self.supervisor, &self.permit) {
@@ -609,7 +630,7 @@ impl DesktopDriver {
         self.record = issue.record().clone();
         let result = (|| {
             self.require_dispatch(journal, owner)?;
-            self.dispatch_gui(&mut stream, DesktopControlAction::ExitSaved, &io)
+            self.dispatch_gui(DesktopControlAction::ExitSaved, &io)
         })();
         if result.is_err() {
             self.mark_unknown(
