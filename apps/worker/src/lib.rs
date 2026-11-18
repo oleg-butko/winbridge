@@ -145,6 +145,7 @@ pub struct Worker {
     readiness_scans: Mutex<HashMap<String, (u64, Vec<u8>)>>,
     recovery_scan: Mutex<Instant>,
     scheduler_diagnostics: Mutex<scheduler_diagnostics::Diagnostics>,
+    scheduler_wakeup: tokio::sync::Notify,
     checks: Mutex<HashMap<String, Option<Result<workflows::CheckResult>>>>,
     stop: AtomicBool,
     controllers: Option<Arc<Mutex<controller_links::Links>>>,
@@ -407,12 +408,12 @@ impl Worker {
                     return Err("Workflow queue limit reached (128)".into());
                 }
                 let pins = winbridge_core::workflow::recipe_pins(&self.config, &request)?;
+                let workflow =
+                    store.accept_workflow_attributed(*request, Some(pins), Some(creator))?;
+                drop(store);
+                self.wake_scheduler();
                 Ok(LocalResponse::Workflow {
-                    workflow: Box::new(store.accept_workflow_attributed(
-                        *request,
-                        Some(pins),
-                        Some(creator),
-                    )?),
+                    workflow: Box::new(workflow),
                 })
             }
             LocalRequest::ListWorkflows => {
@@ -623,13 +624,16 @@ impl Worker {
                 winbridge_workspace_sync::validate_submission(&request)?;
                 let (shared, local) =
                     self.import_paths(&request.project_id, &request.snapshot_id)?;
+                let import = store.accept_import_attributed(
+                    request,
+                    shared.to_string_lossy().into(),
+                    local.to_string_lossy().into(),
+                    Some(creator),
+                )?;
+                drop(store);
+                self.wake_scheduler();
                 Ok(LocalResponse::Import {
-                    import: Box::new(store.accept_import_attributed(
-                        request,
-                        shared.to_string_lossy().into(),
-                        local.to_string_lossy().into(),
-                        Some(creator),
-                    )?),
+                    import: Box::new(import),
                 })
             }
             LocalRequest::ListImports => {
@@ -683,14 +687,17 @@ impl Worker {
                 }
                 let command = self.resolve_task(&request)?;
                 let origin = winbridge_runner::recipe_origin(&self.config, &request)?;
+                let task = store.accept_attributed(
+                    request.clone(),
+                    command,
+                    self.snapshot_reference(&request)?,
+                    origin,
+                    Some(creator),
+                )?;
+                drop(store);
+                self.wake_scheduler();
                 Ok(LocalResponse::Task {
-                    task: Box::new(store.accept_attributed(
-                        request.clone(),
-                        command,
-                        self.snapshot_reference(&request)?,
-                        origin,
-                        Some(creator),
-                    )?),
+                    task: Box::new(task),
                 })
             }
             LocalRequest::GetTask { task_id } => {
@@ -1383,6 +1390,12 @@ impl Worker {
     }
     pub fn stop(&self) {
         self.stop.store(true, Ordering::Release);
+        self.wake_scheduler();
+    }
+    fn wake_scheduler(&self) {
+        if self.local_activation.is_some() {
+            self.scheduler_wakeup.notify_one();
+        }
     }
     pub fn is_idle(&self) -> bool {
         self.active_jobs.load(Ordering::Acquire) == 0
@@ -1516,23 +1529,32 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
         tokio::signal::ctrl_c().await
     };
     tokio::pin!(shutdown);
+    let mut scheduler_idle = false;
     loop {
+        let schedule_tick = async {
+            tokio::select! {
+                _ = interval.tick() => {}
+                _ = worker.scheduler_wakeup.notified(), if scheduler_idle => {
+                    interval.reset();
+                }
+            }
+        };
         tokio::select! {
             _ = &mut shutdown => break,
-            _ = interval.tick() => {
+            _ = schedule_tick => {
                 if worker.stop.load(Ordering::Acquire) { break; }
-                match worker.schedule_poll() {
-                    Ok(true) if worker.local_activation.is_some() => {
-                        // The activated Store reopens/pins state paths on every pass.
-                        // Keep those checks, and poll less often only after a verified
-                        // empty queue. A busy pass returns to the original interval.
-                        interval.reset_after(Duration::from_millis(200));
-                    }
-                    Ok(_) => {}
+                scheduler_idle = match worker.schedule_poll() {
+                    Ok(idle) => idle && worker.local_activation.is_some(),
                     Err(error) => {
                         worker.record_journal_fault("scheduler", &error, "scheduling failed; new launches suspended");
                         eprintln!("WinBridge scheduling paused; IPC and accepted process owners remain active: {error}");
+                        false
                     }
+                };
+                if scheduler_idle {
+                    // Keep the activated Store checks on each pass. New work
+                    // wakes the idle loop after its journal commit.
+                    interval.reset_after(Duration::from_secs(1));
                 }
             },
             result = accept_local(&mut listener, &address) => {
