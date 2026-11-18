@@ -75,3 +75,34 @@ bootstrap, отказ на неизвестном исходе, подтверж
 тестового runtime снять две выборки его thread CPU, наблюдая из рабочего worker,
 и отделить холодный idle от состояния после cutover. До этого не снижать частоту
 проверок владения в попытке уменьшить CPU.
+
+## Standard обновление в runtime-test подтверждено
+
+Update `4b0209b6-c4c6-4fbf-b010-ee61ea05fd2b` дошёл до committed17 и
+публикации worker_confirmed1. Observer `0ebf2d1a-1778-43de-a0c1-0f91d3ecbcee`
+завершился succeeded0. В локальном receipt результат настоящего verify-runtime,
+installed manifest SHA243d9e5e и исходный ID установки. SHA-256 полного сохранённого
+observer result `a1023e0d8d9c7b3ae45683f9bdb0d80cb2d6a1219c8fe799edcb3ab2dd4ba030`.
+Новый worker PID2960/generation e801ec21 принял новую сессию controller
+c2942aca. Сверены полная исходная задача и её83 байта вывода. Новая fixture
+655f7631 завершилась exit0. На Windows после прогона свободно15366438912 bytes.
+Рабочий worker48c834c подключён. Не повторять завершённый Start.
+
+Сразу после прогона readonly task `0986f9e7-99e1-44d5-bbb1-5274f1a6caf1`
+из рабочего worker измерил CPU тестового worker без задач. За15.193s PID2960
+использовал87.21% одного ядра. Thread19376 израсходовал12.75 CPU seconds.
+Это подтверждает проблему idle, но не её причину. Перед рабочей поставкой
+проверить отдельный эксперимент с задержкой только после пустого scheduler pass.
+Его результат измерить на том же сценарии после успешного обновления.
+Тестовый слот `runtime-test`, остальные слоты и Windows данные не очищались.
+
+Обычный GUI Save/Exit запущен через существующий keeper. Task
+`afdda324-9d68-4768-b887-3baacac0f7ae`, Desktop PID2464 с заголовком
+WinBridge - TEST: updating runtime-test, key
+`ordinary-203-save-exit-1ae8349-to-0b5864b`. Target
+`winbridge-20261118T100322Z-0b5864b-6cc2456f.zip`, SHA-256
+`9ae405b819ed4cac08613124483ac8774b7e07d3ed4f950bf0a3a63e47ba145a`,
+manifest SHA-256
+`384cab4004d5ec2a0d3efdb03da95f284633ea891825a44d6cf4d2ade37e0522`.
+Этот native task содержит observer той же операции. При потере наблюдения не
+отправлять новый Start. Лог main `.winbridge/review-2026-11-18/save-exit-runtime-test.log`.
