@@ -106,3 +106,33 @@ manifest SHA-256
 `384cab4004d5ec2a0d3efdb03da95f284633ea891825a44d6cf4d2ade37e0522`.
 Этот native task содержит observer той же операции. При потере наблюдения не
 отправлять новый Start. Лог main `.winbridge/review-2026-11-18/save-exit-runtime-test.log`.
+
+## Открытый Desktop: отказ и восстановление до замены
+
+Task `afdda324-9d68-4768-b887-3baacac0f7ae` завершился failed1.
+Update `b8db5921-4d9f-4e77-99da-7f39a22dd1e2` проверил кандидата, затем
+истёк срок Save. Рабочий и тестовый worker остались на своих версиях.
+Readonly outbox task `7941bfd6-b09b-4b14-9355-ad740d2696cf` видит Prepared и
+SaveIssued. На момент записи Issue осталось 17.790s. Saved и Exit отсутствуют.
+Desktop diagnostics `ee7b2ba5-efe9-4f6d-9753-54d111ba71c3` подтверждает
+исходный Desktop startup, tray/prepare ready и heartbeat. Причина отсутствия
+Save ACK пока не подтверждена.
+
+Штатный abort task `b076e6fa-ba8d-445d-8c8a-ab148c158c69` завершился exit0,
+получен failed_before_cutover.
+Исходный supervisor10600 завершён, PID2960 и его установленный комплект на 1ae8349.
+Закрывать тестовое окно больше не нужно, его процесс отсутствует. Старый
+запрос завершён и не подлежит replay. Локальные отчёты в .winbridge/review-2026-11-18.
+Новый запуск разрешён только с новым проверенным source и своим ключом.
+
+Исправление для повтора сохраняет точную ошибку первого обмена вместо общего
+timeout и пишет компактный итог Save dispatch. Подготовительное соединение
+без командных байтов проверяет PID и исходный deadline. Сохраняются полные
+проверки scope перед записью SaveIssued и перед фактической отправкой Save.
+Исходный срок сохраняется; при истечении выдача команды блокируется окончательно.
+Прошёл 21 updater desktop test и целевой MSVC check. Native эффект правки
+подлежит проверке, прежний failed
+прогон остаётся в отчёте.
+
+Эксперимент по CPU вынесен в `experiment/updater-idle-cadence-203` на49295e6.
+Он прошёл 29 тестов очереди/workflow и MSVC check, Windows-замер ещё впереди.
