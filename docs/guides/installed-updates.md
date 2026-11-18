@@ -146,6 +146,22 @@ reason или Desktop mode под тем же key отвергается. Пот
 через обычный runner отправьте короткий Start и завершите эту task; наблюдение
 выполняется отдельными короткими readonly запросами.
 
+### Проверка открытого Desktop в тестовом слоте
+
+`scripts/test-windows-installed-update-desktop.ps1` один раз отправляет готовый
+запрос `save_and_exit`, открывает окно `WinBridge - TEST: update Save/Exit` и
+сохраняет отдельный отчёт. Передайте тестовый `-RuntimeDirectory`, независимый
+`-ObserverWorkerExecutable`, подготовленный `-RequestPath`, новый
+`-ReportDirectory`, а также `-ExpectedSetId`, `-ExpectedGeneration` и
+`-ExpectedSourceCommit` исходного worker. Observer должен работать независимо
+от обновляемого экземпляра, чтобы его ожидание не препятствовало drain.
+
+Успех подтверждают тот же update ID в `committed` и `worker_confirmed`,
+выход исходного Desktop с кодом 0 и фактический `verify-runtime` кандидата.
+При отказе отчёт запоминает, успел ли Desktop завершиться до выхода
+наблюдателя. Повторное подключение к Debian и сохранность прежних задач
+проверяются отдельно через controller.
+
 ## Ошибки и границы
 
 `update-status` показывает последний original stage/error и journal root. Логи
