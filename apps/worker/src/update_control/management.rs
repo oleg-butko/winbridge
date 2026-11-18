@@ -679,14 +679,11 @@ impl State {
         }
         let mut exit_sent = false;
         loop {
-            let observation = if exit_sent {
-                DesktopSupervisorCommand::ObserveExit {
-                    request_id: id.clone(),
-                }
-            } else {
-                DesktopSupervisorCommand::Observe {
-                    request_id: id.clone(),
-                }
+            // RequestExit already runs the physical wait on the original
+            // handle. Poll its view without starting a second observation
+            // callback while the first still owns the journal.
+            let observation = DesktopSupervisorCommand::Observe {
+                request_id: id.clone(),
             };
             if let Ok(reply) = handle.desktop_control(observation).await {
                 if let Some(error) = &reply.error {
