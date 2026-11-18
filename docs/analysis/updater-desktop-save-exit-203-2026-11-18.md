@@ -176,3 +176,27 @@ tasks `91ad7aaf` и `7ee9c97a` в `gui-save-exit-cold-*`. Штатный abort
 исправленный management. После него нужен GUI цикл из уже обновлённой пары.
 Так init path проверяется один раз и дальнейший GUI gate использует код
 с исправленным наблюдением.
+
+### Холодное обновление без Desktop прошло
+
+`31c86b9` содержит исправление наблюдения Exit. После подтверждённого abort
+`a4fce456` и восстановления исходников task `3b1691a1`, обычный
+`3d62683 → 31c86b9` прошёл в `headless`. Task
+`cd159939-3e28-40f9-800d-78a800137e31` завершилась exit 0. Key
+`ordinary-203-headless-cold-3d62683-to-31c86b9`, update
+`9cd32dd0-5655-4e88-9706-d932245b85f2`. Зафиксированы `committed`,
+`worker_confirmed` и `verify-runtime`. Новый worker PID 9432, keeper PID
+16092, generation `a9cb205a-d0f8-4fab-9fab-8cd632bdf684`, installed set
+`cc9dd561-b672-46d7-a7d4-dad9d71d94ff`. Контроллер 1144 прочитал прежнюю
+задачу `57d21e62` и все 82 байта вывода без отличий. Новая задача
+`2781cd6a` выполнилась с exit 0 и сохранила 83 байта. Инкарнация прежняя.
+Рабочий controller и worker на 1143 отвечали. SHA-256 полного результата
+`adf84ad2599f20a01136e11c8f6716e6f95685261851a885c38878e57775a759`.
+
+Повторяемая проверка `scripts/test-windows-installed-update-desktop.ps1`
+в `3da9412` регистрирует код выхода Desktop до освобождения Job
+наблюдателя. Парсер PowerShell и компиляция native window helper проверены
+task `6f03dc51`. Принятый GUI прогон `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`
+использует исправленный worker `31c86b9` в качестве исходной версии.
+Key `ordinary-203-save-exit-31c86b9-to-3da9412`. Целевой архив зафиксирован
+в `ordinary-desktop-proof-pin.json`, лог `ordinary-desktop-proof203.log`.
