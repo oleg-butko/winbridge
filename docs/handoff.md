@@ -1,5 +1,34 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-18. Обычный Windows Standard Save/Exit прошёл
+
+`57263d8 → 8fe7ad1` в `K:\_proj-26\winbridge\runtime-test` завершился
+`committed`, `worker_confirmed` и успешным `verify-runtime`.
+Task `fd7c1f6d-0006-43bf-9610-9fa61a95fc44`, update
+`43a0e19b-7a23-47fa-8732-6de401d05ac2`, key
+`ordinary-203-save-exit-optimized-restarted-57263d8-to-8fe7ad1`.
+Окно PID 10092 сохранило форму и завершилось с кодом 0, до выхода
+наблюдателя. Durable `saved` через 6 828 мс и `exited` через 10 736 мс
+из исходных 30 секунд. Сверены все 265 байт формы и outbox до и после
+замены. Обе старые задачи и 83/83 байта вывода совпали.
+Новая задача `bb5f64e4` прошла на 1144.
+
+Тестовый worker 4412, keeper 9500, generation
+`f787ec0e-92df-4724-a5bd-a67cac5813e7`. Keeper удерживает Job нового
+worker. Состояние `committed`, `activeUpdateId` пуст. Пару сохранить
+для следующего прогона. Тестовых окон нет. Рабочий 9832 отвечает на 1143.
+Debian updater-dev на `8fe7ad1` прошёл 687 проверок и 8 ignored.
+Подробности в `docs/analysis/updater-desktop-save-exit-203-2026-11-18.md`
+ветки `feat/updater-desktop-save-deadline-203`. Локальные материалы
+`.winbridge/review-2026-11-18/optimized-gui-restarted-proof203*`,
+`optimized-gui-restarted-post-*` и `final-desktop-updater-dev/`.
+
+Отдельно проверить native readiness и автоматический retire после известного
+abort на уже загруженном новом worker. Обычный успешный Save/Exit использовал
+`57263d8` как исходный writer, затем загрузил `8fe7ad1`.
+Автоматический запуск Desktop в tray и переход рабочего legacy runtime
+не входят в подтверждённые сценарии. На K: 18 544 312 320 байт.
+
 ## 2026-11-18. Готовность канала и освобождение Desktop reservation
 
 `57263d8` запустился в тестовом слоте вне внешнего Job. Первая попытка
@@ -19,13 +48,13 @@ all-targets и 11 Desktop unit-тестов прошли.
 После согласованного перезапуска test worker PID 20476 вне Job,
 generation `197bbc45-9ced-42b0-8c2a-cef062a1dcca`, прежняя инкарнация
 `f2772ad9-421e-4495-ad50-ff8df736b4ad`. Задача `85d2b28e` и 83 байта
-вывода совпали, новая `b2edc47c` успешна. Наблюдать принятую Windows
+вывода совпали, новая `b2edc47c` успешна. Принятая Windows
 task `fd7c1f6d-0006-43bf-9610-9fa61a95fc44`, key
 `ordinary-203-save-exit-optimized-restarted-57263d8-to-8fe7ad1`.
 Тестовое окно PID 10092 прошло readiness. Текущие лог и receipts в
 `.winbridge/review-2026-11-18/optimized-gui-restarted-proof203*`.
 Target `8fe7ad1` с pin `retired-slot-final-target-pin.json`
-проверяется на том же 1144. Рабочий worker на 1143.
+проверен на том же 1144. Рабочий worker на 1143.
 
 ## 2026-11-18. Original Save доставлен, подготовка более быстрой проверки
 
