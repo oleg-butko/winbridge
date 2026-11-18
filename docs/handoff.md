@@ -10,18 +10,22 @@ GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`, update
 abort `0dd3e92d` закрыл исходный supervisor 20800 до cutover.
 На том же worker `31c86b9` task `d5412cbe` подтвердила раннее сообщение
 занятого keeper с ID предыдущего update и отсутствие новой операции и
-proposal. Рабочий 9832, тестовый worker 9432 и keeper 16092 живы. Окон нет.
+proposal. Тестовая пара 9432/16092 после этого остановлена и сохранена в
+архиве `archived-runtime-test-3f3e4584` через task `5bfcb7bb`. Job пуст.
+Рабочий 9832 отвечает на 1143. Окон нет.
 
 `57263d8` в `feat/updater-desktop-save-deadline-203` убирает повторное
 хеширование внутри одной broker inspection. Сохраняются исходная проверка
 комплекта и точного GUI, проверка authority после SQL и окно 30 секунд.
 Прошли MSVC worker/updater all-targets и 32 Desktop unit-теста. Windows
-build-only task `7d101e7c-9379-43ad-a8a4-7191262dc519` принята. Она готовит
-новую версию в отдельном work root, без замены тестового runtime.
-Наблюдать `.winbridge/review-2026-11-18/optimized-gui-baseline-build203{,.log}`.
-Точный source pin в `desktop-control-inspect-pin.json`. После сборки нужно
-подготовить cold тестовый старт именно этой версии, чтобы проверить изменение
-в реально работающем worker. Проход headless MVP уже доказан.
+build-only task `7d101e7c-9379-43ad-a8a4-7191262dc519` прошла. Task
+`de3508ef-a4fd-4991-b854-c9e28511956c` установила `57263d8` в стабильный
+тестовый runtime и подтвердила `verify-runtime`. Installed set
+`b327bd28-25ca-4e58-a644-8d76bc4b1924`. Ожидается cold запуск пользователем
+через Win+R, проверка на 1144 и автоматический Save/Exit. До запуска
+desktop не нужен. Артефакты `.winbridge/review-2026-11-18/optimized-gui-*`,
+точный source pin `desktop-control-inspect-pin.json`. Проход headless MVP
+уже доказан.
 
 ## 2026-11-18. Холодный Standard обновился, проверен путь Save до истечения срока
 
