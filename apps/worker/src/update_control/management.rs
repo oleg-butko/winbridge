@@ -763,21 +763,21 @@ impl State {
                     && resources.supervisor.is_none()
                 {
                     resources.original.take();
-                    resources.configs.take();
-                    running.phase(ManagedUpdatePhase::Aborted);
-                    running
-                        .view
-                        .lock()
-                        .map_err(|_| "Status lock poisoned")?
-                        .error = None;
-                    return Ok(());
-                }
-                let handle = resources.supervisor.as_mut().ok_or(
-                    "No acknowledged original supervisor; preserve bootstrap/helper custody",
-                )?;
-                handle.abort_before_cutover().await?;
-                while !handle.original_process_exited()? {
-                    tokio::time::sleep(Duration::from_millis(100)).await;
+                } else if let Some(bootstrap) = resources
+                    .bootstrap
+                    .as_mut()
+                    .filter(|bootstrap| bootstrap.can_abort_staged())
+                {
+                    bootstrap.abort_staged()?;
+                    resources.bootstrap.take();
+                } else {
+                    let handle = resources.supervisor.as_mut().ok_or(
+                        "No acknowledged original supervisor; preserve bootstrap/helper custody",
+                    )?;
+                    handle.abort_before_cutover().await?;
+                    while !handle.original_process_exited()? {
+                        tokio::time::sleep(Duration::from_millis(100)).await;
+                    }
                 }
                 resources.configs.take();
                 resources.initial_launch.take();
