@@ -147,11 +147,38 @@ timeout и пишет компактный итог Save dispatch. Подгот�
 запущенного worker до сохранения запроса и создания helper. MSVC all-targets
 check прошёл. Механизм проверки keeper сохраняется.
 
-Повтор после восстановления идёт с новым ключом
+Повтор после восстановления использовал новый ключ
 `ordinary-203-save-exit-restored-1ae8349-to-2b6af07`, task
 `11d74725-8af8-4628-8526-0dff4e17d1a7`. Desktop PID17000, рабочий worker9832,
-тестовый PID2960 и его keeper18984. Start подтверждён, `building_fresh_updater`.
-Наблюдать ту же попытку через `save-exit-runtime-retry-v3.log`. Target
+тестовый PID2960 и его keeper18984. Target
 `winbridge-20261118T103503Z-2b6af07-be32c072.zip`, SHA-256
 `535c98d615bb4ff7cbda1e1b74af0c15f5417af580416da8ad0b511f79597da2`,
 manifest SHA-256 `58611cc32a2b2fd791a73cbd346aea9713bd124b5a6f0405c6587e07673ce7af`.
+
+Task завершился failed1. Update `40177111-9bd9-4ae4-bc34-aa78caea6de8` сохранился
+на `Requested`, revision0. Helper compiler завершился exit0 за53.578s, полная
+подготовка заняла85.125s, `processExited`, `jobEmpty`, `readersJoined` true.
+Readonly task `4b905933-5c2a-45cc-97d2-d6dead38cdf4` подтвердил такую запись,
+наличие образа и пустых stdout/stderr нового supervisor, отсутствие тестового
+Desktop PID17000. До GUI Save второй запуск не дошёл. `save-exit-runtime-retry-v3`
+и `bootstrap-contention-observation` в `.winbridge/review-2026-11-18` сохраняют
+обе записи. Рабочий worker подключён на1143, прежний тестовый на1144. Диск K:
+имел12613513216 свободных байт при последнем наблюдении. Текущий `update-abort`
+требует live supervisor, поэтому слот с этим root удерживается для восстановления.
+
+При подготовке файлов до keeper probe повторяется только проверка текущего
+состояния, если `Store.try_lock()` вернул `WouldBlock`. Окно ожидания 250ms,
+проверки сохраняют исходную привязку и освобождают held guards перед ожиданием.
+Ошибка poisoned lock и остальные ошибки завершают попытку сразу. SQL callbacks,
+keeper deadline, root acceptance и запуск процессов этому повтору не подлежат.
+Пять целевых Linux тестов bootstrap, MSVC all-targets и fmt прошли. Эффект
+этой правки на Windows и причина задержки первого Save пока открыты.
+
+Следующий прогон начать с отдельной копии данных. Сначала сохранить текущий
+слот после подтверждённого выхода только тестового worker и его keeper;
+сохранить незавершённый root и внешний state. Собрать новый baseline с правками,
+подготовить пустой `runtime-test` штатным bootstrap, подтвердить реальное
+соединение. Проверить обычное обновление с сохранением history и измерить idle
+после cutover. Отдельно проверить открытый Desktop. Для первой рабочей выдачи
+явный headless режим позволяет двигаться без автозапуска GUI, когда переход
+рабочей установки и устойчивость worker будут проверены.

@@ -125,26 +125,22 @@ async fn bootstrap_checkpoints_refuse_contended_worker_locks_without_waiting() {
     {
         let _held = worker.store.lock().unwrap();
         assert!(ActiveModeWitness::capture(worker).is_err());
-        assert!(witness
-            .require_current(worker)
-            .unwrap_err()
-            .contains("Store busy"));
+        assert!(matches!(
+            witness.require_current(worker),
+            Err(ActiveCheckFailure::StoreBusy)
+        ));
     }
     {
         let _held = scope.lifetime.lock().unwrap();
         assert!(ActiveModeWitness::capture(worker).is_err());
-        assert!(witness
-            .require_current(worker)
-            .unwrap_err()
-            .contains("mode busy"));
+        let error = String::from(witness.require_current(worker).unwrap_err());
+        assert!(error.contains("mode busy"));
     }
     {
         let _held = worker.unreconciled_tasks.lock().unwrap();
         assert!(ActiveModeWitness::capture(worker).is_err());
-        assert!(witness
-            .require_current(worker)
-            .unwrap_err()
-            .contains("registry busy"));
+        let error = String::from(witness.require_current(worker).unwrap_err());
+        assert!(error.contains("registry busy"));
     }
     witness.require_current(worker).unwrap();
     running.close().await.unwrap();
