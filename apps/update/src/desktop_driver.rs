@@ -259,10 +259,10 @@ impl DesktopDriver {
         if !self.dispatch_valid {
             return Err("Original GUI dispatch permanently revoked".into());
         }
-        let result = self
-            .permit
-            .require_original_deadline(now()?)
-            .and_then(|()| self.session.require_current());
+        let result = now()
+            .and_then(|wall| self.permit.require_original_deadline(wall))
+            .and_then(|()| self.session.require_current())
+            .and_then(|()| now().and_then(|wall| self.permit.require_original_deadline(wall)));
         if result.is_err() {
             self.dispatch_valid = false;
         }
@@ -307,8 +307,13 @@ impl DesktopDriver {
             ))
             .map_err(|e| e.to_string())?;
         reply.require_worker_live().map_err(|e| e.to_string())?;
-        let DesktopExitBrokerOutcome::Observation { reservation } = &reply.reply().outcome else {
-            return Err("Original worker refused desktop reservation".into());
+        let reservation = match &reply.reply().outcome {
+            DesktopExitBrokerOutcome::Observation { reservation } => reservation,
+            DesktopExitBrokerOutcome::Error { message } => {
+                return Err(format!(
+                    "Original worker refused desktop reservation: {message}"
+                ));
+            }
         };
         if reservation.request != self.reserve_spec()?
             || reservation.state != DesktopExitReservationState::Bound
@@ -361,8 +366,13 @@ impl DesktopDriver {
         .map_err(|e| e.to_string())
     }
     fn observation(&self, reply: DesktopGuiReply) -> Result<DesktopGuiObservation> {
-        let DesktopGuiReply::Observation { observation } = reply else {
-            return Err("Original GUI refused command/observation".into());
+        let observation = match reply {
+            DesktopGuiReply::Observation { observation } => observation,
+            DesktopGuiReply::Error { message } => {
+                return Err(format!(
+                    "Original GUI refused command/observation: {message}"
+                ));
+            }
         };
         let intent = self.permit.intent();
         if observation.contract_version != 1
@@ -375,6 +385,34 @@ impl DesktopDriver {
             return Err("GUI reply differs from exact original intent/session".into());
         }
         Ok(*observation)
+    }
+    /// Effectful Save/Exit use the original mutation window. Read-only and
+    /// recovery exchanges have their own budgets and may observe later.
+    fn dispatch_gui(
+        &mut self,
+        stream: &mut ipc::ClientStream,
+        action: DesktopControlAction,
+        io: &tokio::runtime::Handle,
+    ) -> Result<DesktopGuiObservation> {
+        let packet = self.packet(action)?;
+        let remaining = self.window_remaining();
+        if remaining.is_zero() {
+            self.dispatch_valid = false;
+            return Err("Original desktop deadline expired before command dispatch".into());
+        }
+        let reply = match io.block_on(async {
+            tokio::time::timeout(remaining, gui::control_exchange(stream, &packet)).await
+        }) {
+            Ok(reply) => reply.map_err(|error| error.to_string())?,
+            Err(_) => {
+                self.dispatch_valid = false;
+                return Err(
+                    "Original desktop deadline expired while waiting for the same command ACK"
+                        .into(),
+                );
+            }
+        };
+        self.observation(reply)
     }
     fn mark_unknown(
         &mut self,
@@ -446,13 +484,7 @@ impl DesktopDriver {
         self.record = issue.record().clone();
         let result = (|| {
             self.require_dispatch(journal, owner)?;
-            self.observation(
-                io.block_on(gui::control_exchange(
-                    &mut stream,
-                    &self.packet(DesktopControlAction::PrepareSave)?,
-                ))
-                .map_err(|e| e.to_string())?,
-            )
+            self.dispatch_gui(&mut stream, DesktopControlAction::PrepareSave, &io)
         })();
         if result.is_err() {
             self.mark_unknown(
@@ -577,13 +609,7 @@ impl DesktopDriver {
         self.record = issue.record().clone();
         let result = (|| {
             self.require_dispatch(journal, owner)?;
-            self.observation(
-                io.block_on(gui::control_exchange(
-                    &mut stream,
-                    &self.packet(DesktopControlAction::ExitSaved)?,
-                ))
-                .map_err(|e| e.to_string())?,
-            )
+            self.dispatch_gui(&mut stream, DesktopControlAction::ExitSaved, &io)
         })();
         if result.is_err() {
             self.mark_unknown(

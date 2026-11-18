@@ -173,9 +173,13 @@ impl PrepareState {
             }
         }
         let worker = self.inspect(&packet).await?;
-        let DesktopControlInspectionOutcome::Authorized { authorization } = &worker.reply().outcome
-        else {
-            return Err("Configured worker refused committed GUI command authority".into());
+        let authorization = match &worker.reply().outcome {
+            DesktopControlInspectionOutcome::Authorized { authorization } => authorization,
+            DesktopControlInspectionOutcome::Error { message } => {
+                return Err(format!(
+                    "Configured worker refused committed GUI command authority: {message}"
+                ));
+            }
         };
         if authorization.request != packet.inspection
             || authorization.desktop != self.session.binding
