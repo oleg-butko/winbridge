@@ -142,6 +142,15 @@ actual original process exit. Unknown helper/launch без такого supervis
 После cutover этот abort не является rollback. Не удаляйте runtime/config/journal
 или guards для обхода ошибки.
 
+До замены бинарников сбой может оставить в sourceDirectory исходники кандидата.
+Когда abort подтверждён и `activeUpdateId` отсутствует, сравните
+`update-info.installation.baselineManifestSha256` с
+`update-info.worker.build.sourceManifestSha256`. Если они различаются,
+сохраните папку исходников кандидата и восстановите из проверенного архива
+исходники запущенного worker. Проверьте восстановленный каталог командой
+`winbridge-update.exe verify-source SOURCE_DIRECTORY EXPECTED_MANIFEST_SHA256`.
+Отправляйте запрос с новым ключом только после совпадения этих SHA-256.
+
 Cold worker внутри неизвестного внешнего Job не имеет права запускать updater
 через breakaway. Native test harness поэтому не подтверждает обычный cold-start
 простым запуском Standard EXE в своём Job. Для такого gate может потребоваться

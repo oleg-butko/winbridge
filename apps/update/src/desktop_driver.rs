@@ -408,13 +408,17 @@ impl DesktopDriver {
             self.reserve_started = true;
             self.broker_reservation(&io, false)?;
         }
-        self.require_dispatch(journal, owner)?;
         let address = self.endpoint()?;
         let pid = self.session.binding().process.process_id;
-        // Connection-only waits precede ALL command bytes. Keep the successful
-        // stream across the fresh SQL issue; do not drop it and reconnect.
+        // The connect authenticates the exact PID and sends no command bytes.
+        // Recheck the full installed set before the durable issue and again
+        // before dispatch. Hashing it twice more before connect consumes the
+        // original Save budget without guarding an effect.
         let mut stream = loop {
-            self.require_dispatch(journal, owner)?;
+            if let Err(error) = now().and_then(|wall| self.permit.require_original_deadline(wall)) {
+                self.dispatch_valid = false;
+                return Err(error);
+            }
             match io.block_on(ipc::connect(&address, pid)) {
                 Ok(stream) => break stream,
                 Err(e) if matches!(e.raw_os_error(), Some(2 | 3)) => {

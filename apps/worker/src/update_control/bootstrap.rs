@@ -90,8 +90,18 @@ mod native {
             &self.request
         }
         pub fn require_current(&self) -> Result<()> {
+            self.check_current(false)
+        }
+        fn require_current_during_staging(&self) -> Result<()> {
+            self.check_current(true)
+        }
+        fn check_current(&self, staging: bool) -> Result<()> {
             let started = std::time::Instant::now();
-            let active = self.active.require_request(&self.request);
+            let active = if staging {
+                self.active.require_request_during_staging(&self.request)
+            } else {
+                self.active.require_request(&self.request)
+            };
             let active_ms = started.elapsed().as_millis();
             let result = active.and_then(|()| {
                 let reg = &self.registration.guard.0;
@@ -353,7 +363,7 @@ mod native {
                     files: Box::new(files),
                     probe_attempted: false,
                 };
-                original.context.require_current()?;
+                original.context.require_current_during_staging()?;
                 Ok(None)
             })();
             match result {
@@ -432,7 +442,7 @@ mod native {
             result
         }
         pub async fn admit(&mut self) -> Result<()> {
-            self.context.require_current()?;
+            self.context.require_current_during_staging()?;
             match &mut self.stage {
                 Stage::Files { probe_attempted, .. } if !*probe_attempted => *probe_attempted = true,
                 _ => return Err("Original bootstrap admission/probe already attempted or unavailable; no fresh capture/replay".into()),

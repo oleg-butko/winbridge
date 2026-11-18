@@ -298,6 +298,23 @@ impl State {
         if input.request.expected != self.installation()? {
             return Err("Installed update preconditions changed; no launch".into());
         }
+        // A pre-cutover abort can leave the candidate sources on disk. The
+        // resident keeper still admits updates from the loaded worker's source.
+        if worker.local_activation.is_some()
+            && self.reg.binding.build.source_manifest_sha256.as_deref()
+                != Some(input.request.expected.baseline_manifest_sha256.as_str())
+        {
+            let commit = self
+                .reg
+                .binding
+                .build
+                .source_commit
+                .as_deref()
+                .unwrap_or("unknown");
+            return Err(format!(
+                "Updater sources differ from the running worker (commit {commit}). Restore the verified sources for this worker before requesting another update; no helper started"
+            ));
+        }
         let guard = worker
             .runtime_guard
             .lock()

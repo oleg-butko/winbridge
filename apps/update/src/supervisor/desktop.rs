@@ -513,12 +513,26 @@ pub(super) fn start_save(
     };
     // Exactly one Save send. Losing its ACK changes observation, never dispatch.
     let issued = driver.request_save(journal, owner, io.clone());
+    eprintln!(
+        "WinBridge desktop Save {}",
+        serde_json::json!({
+            "updateId": supervisor.spec.update_id,
+            "remainingMs": driver.window_remaining().as_millis(),
+            "phase": issued.as_ref().ok().map(|view| view.phase),
+            "error": issued.as_ref().err()
+        })
+    );
     loop {
         if driver.window_remaining().is_zero() {
             return Completion {
                 driver: Some(driver),
                 phase: DesktopSupervisorPhase::Indeterminate,
-                error: Some("Original Save deadline expired; retain same context/handles".into()),
+                error: Some(match issued.as_ref().err() {
+                    Some(error) => format!(
+                        "Original Save deadline expired after: {error}; retain same context/handles"
+                    ),
+                    None => "Original Save deadline expired; retain same context/handles".into(),
+                }),
             };
         }
         match driver.observe_saved(journal, owner, io.clone()) {

@@ -75,3 +75,110 @@ bootstrap, отказ на неизвестном исходе, подтверж
 тестового runtime снять две выборки его thread CPU, наблюдая из рабочего worker,
 и отделить холодный idle от состояния после cutover. До этого не снижать частоту
 проверок владения в попытке уменьшить CPU.
+
+## Standard обновление в runtime-test подтверждено
+
+Update `4b0209b6-c4c6-4fbf-b010-ee61ea05fd2b` дошёл до committed17 и
+публикации worker_confirmed1. Observer `0ebf2d1a-1778-43de-a0c1-0f91d3ecbcee`
+завершился succeeded0. В локальном receipt результат настоящего verify-runtime,
+installed manifest SHA243d9e5e и исходный ID установки. SHA-256 полного сохранённого
+observer result `a1023e0d8d9c7b3ae45683f9bdb0d80cb2d6a1219c8fe799edcb3ab2dd4ba030`.
+Новый worker PID2960/generation e801ec21 принял новую сессию controller
+c2942aca. Сверены полная исходная задача и её83 байта вывода. Новая fixture
+655f7631 завершилась exit0. На Windows после прогона свободно15366438912 bytes.
+Рабочий worker48c834c подключён. Не повторять завершённый Start.
+
+Сразу после прогона readonly task `0986f9e7-99e1-44d5-bbb1-5274f1a6caf1`
+из рабочего worker измерил CPU тестового worker без задач. За15.193s PID2960
+использовал87.21% одного ядра. Thread19376 израсходовал12.75 CPU seconds.
+Это подтверждает проблему idle, но не её причину. Перед рабочей поставкой
+проверить отдельный эксперимент с задержкой только после пустого scheduler pass.
+Его результат измерить на том же сценарии после успешного обновления.
+Тестовый слот `runtime-test`, остальные слоты и Windows данные не очищались.
+
+Обычный GUI Save/Exit запущен через существующий keeper. Task
+`afdda324-9d68-4768-b887-3baacac0f7ae`, Desktop PID2464 с заголовком
+WinBridge - TEST: updating runtime-test, key
+`ordinary-203-save-exit-1ae8349-to-0b5864b`. Target
+`winbridge-20261118T100322Z-0b5864b-6cc2456f.zip`, SHA-256
+`9ae405b819ed4cac08613124483ac8774b7e07d3ed4f950bf0a3a63e47ba145a`,
+manifest SHA-256
+`384cab4004d5ec2a0d3efdb03da95f284633ea891825a44d6cf4d2ade37e0522`.
+Этот native task содержит observer той же операции. При потере наблюдения не
+отправлять новый Start. Лог main `.winbridge/review-2026-11-18/save-exit-runtime-test.log`.
+
+## Открытый Desktop: отказ и восстановление до замены
+
+Task `afdda324-9d68-4768-b887-3baacac0f7ae` завершился failed1.
+Update `b8db5921-4d9f-4e77-99da-7f39a22dd1e2` проверил кандидата, затем
+истёк срок Save. Рабочий и тестовый worker остались на своих версиях.
+Readonly outbox task `7941bfd6-b09b-4b14-9355-ad740d2696cf` видит Prepared и
+SaveIssued. На момент записи Issue осталось 17.790s. Saved и Exit отсутствуют.
+Desktop diagnostics `ee7b2ba5-efe9-4f6d-9753-54d111ba71c3` подтверждает
+исходный Desktop startup, tray/prepare ready и heartbeat. Причина отсутствия
+Save ACK пока не подтверждена.
+
+Штатный abort task `b076e6fa-ba8d-445d-8c8a-ab148c158c69` завершился exit0,
+получен failed_before_cutover.
+Исходный supervisor10600 завершён, PID2960 и его установленный комплект на 1ae8349.
+Закрывать тестовое окно больше не нужно, его процесс отсутствует. Старый
+запрос завершён и не подлежит replay. Локальные отчёты в .winbridge/review-2026-11-18.
+Новый запуск разрешён только с новым проверенным source и своим ключом.
+
+Исправление для повтора сохраняет точную ошибку первого обмена вместо общего
+timeout и пишет компактный итог Save dispatch. Подготовительное соединение
+без командных байтов проверяет PID и исходный deadline. Сохраняются полные
+проверки scope перед записью SaveIssued и перед фактической отправкой Save.
+Исходный срок сохраняется; при истечении выдача команды блокируется окончательно.
+Прошёл 21 updater desktop test и целевой MSVC check. Native эффект правки
+подлежит проверке, прежний failed
+прогон остаётся в отчёте.
+
+Эксперимент по CPU вынесен в `experiment/updater-idle-cadence-203` на49295e6.
+Он прошёл 29 тестов очереди/workflow и MSVC check, Windows-замер ещё впереди.
+
+После abort бинарники остались на `1ae8349`, а sourceDirectory уже содержал
+кандидат `0b5864b`. Запрос `ordinary-203-save-exit-retry-1ae8349-to-2b6af07`
+не дошёл до supervisor и не получил root. Существующий keeper отклонил его
+из-за несовпадения исходников. Task `1380c8e8-ac37-4343-8e26-00d42206e8bd`
+подтвердил abort этого запроса и отсутствие активного root. Он сохранил папку
+кандидата и восстановил отдельно проверенные исходники `1ae8349`. PID2960
+продолжил работу. Новая проверка management сравнивает manifest с исходниками
+запущенного worker до сохранения запроса и создания helper. MSVC all-targets
+check прошёл. Механизм проверки keeper сохраняется.
+
+Повтор после восстановления использовал новый ключ
+`ordinary-203-save-exit-restored-1ae8349-to-2b6af07`, task
+`11d74725-8af8-4628-8526-0dff4e17d1a7`. Desktop PID17000, рабочий worker9832,
+тестовый PID2960 и его keeper18984. Target
+`winbridge-20261118T103503Z-2b6af07-be32c072.zip`, SHA-256
+`535c98d615bb4ff7cbda1e1b74af0c15f5417af580416da8ad0b511f79597da2`,
+manifest SHA-256 `58611cc32a2b2fd791a73cbd346aea9713bd124b5a6f0405c6587e07673ce7af`.
+
+Task завершился failed1. Update `40177111-9bd9-4ae4-bc34-aa78caea6de8` сохранился
+на `Requested`, revision0. Helper compiler завершился exit0 за53.578s, полная
+подготовка заняла85.125s, `processExited`, `jobEmpty`, `readersJoined` true.
+Readonly task `4b905933-5c2a-45cc-97d2-d6dead38cdf4` подтвердил такую запись,
+наличие образа и пустых stdout/stderr нового supervisor, отсутствие тестового
+Desktop PID17000. До GUI Save второй запуск не дошёл. `save-exit-runtime-retry-v3`
+и `bootstrap-contention-observation` в `.winbridge/review-2026-11-18` сохраняют
+обе записи. Рабочий worker подключён на1143, прежний тестовый на1144. Диск K:
+имел12613513216 свободных байт при последнем наблюдении. Текущий `update-abort`
+требует live supervisor, поэтому слот с этим root удерживается для восстановления.
+
+При подготовке файлов до keeper probe повторяется только проверка текущего
+состояния, если `Store.try_lock()` вернул `WouldBlock`. Окно ожидания 250ms,
+проверки сохраняют исходную привязку и освобождают held guards перед ожиданием.
+Ошибка poisoned lock и остальные ошибки завершают попытку сразу. SQL callbacks,
+keeper deadline, root acceptance и запуск процессов этому повтору не подлежат.
+Пять целевых Linux тестов bootstrap, MSVC all-targets и fmt прошли. Эффект
+этой правки на Windows и причина задержки первого Save пока открыты.
+
+Следующий прогон начать с отдельной копии данных. Сначала сохранить текущий
+слот после подтверждённого выхода только тестового worker и его keeper;
+сохранить незавершённый root и внешний state. Собрать новый baseline с правками,
+подготовить пустой `runtime-test` штатным bootstrap, подтвердить реальное
+соединение. Проверить обычное обновление с сохранением history и измерить idle
+после cutover. Отдельно проверить открытый Desktop. Для первой рабочей выдачи
+явный headless режим позволяет двигаться без автозапуска GUI, когда переход
+рабочей установки и устойчивость worker будут проверены.
