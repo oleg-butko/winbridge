@@ -108,11 +108,10 @@ mod native {
             self.runtime.revalidate().map_err(|e| e.to_string())?;
             winbridge_platform::require_single_link_handle(&self.image.file)
                 .map_err(|e| e.to_string())?;
-            if artifact::inspect_image(Path::new(&self.image.evidence.path))? != self.image.evidence
-            {
-                return Err("Original desktop image changed".into());
-            }
+            // This checks the original verified path as well as the process
+            // image. Both point to the same held file, so hash its bytes once.
             require_image_name(&self.process, &self.image)?;
+            self.runtime.revalidate().map_err(|e| e.to_string())?;
             self.process.require_live().map_err(|e| e.to_string())
         }
     }
@@ -123,6 +122,7 @@ mod native {
             || actual.file_identity != image.evidence.file_identity
             || actual.bytes != image.evidence.bytes
             || actual.sha256 != image.evidence.sha256
+            || actual.query_supported != image.evidence.query_supported
         {
             return Err(
                 "Original desktop process image name/file differs from installed desktop".into(),

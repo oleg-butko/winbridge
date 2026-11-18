@@ -240,7 +240,13 @@ mod native {
                 );
             }
             let (issued_at_ms, saved_state) = control_delivery(&record.delivery, request.action)?;
-            self.require_current()?;
+            // The original pinned files and desktop image were verified
+            // around the scope check above. Reauthenticate the live owner
+            // after reading SQL within the same deadline, without hashing
+            // that unchanged set a second time in the same inspection.
+            self.origin
+                .validity
+                .check(|| self.origin.require_current_authority())?;
             Ok(DesktopControlAuthorization {
                 request: request.clone(),
                 update_id: b.update_id.clone(),
@@ -425,6 +431,12 @@ mod native {
                 return Err("Desktop origin lost its exact active root".into());
             }
             // Reauthenticate after the blocking physical/configuration checks.
+            self.require_current_authority()
+        }
+
+        fn require_current_authority(&self) -> Result<()> {
+            let worker = &self.worker;
+            let reg = &self.registration;
             if worker.control_authority(
                 reg,
                 &self.request,
