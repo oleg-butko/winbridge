@@ -332,7 +332,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 self.assertNotIn('--ignored',row['arguments'])
 
     def test_broker_storage_contract_and_wire_are_selected_without_daily_gui_build(self):
-        expected={'worker-desktop-broker':'update_control::desktop_broker::tests',
+        expected={'worker-desktop-broker':'update_control::desktop_broker::',
                   'desktop-broker-contract':'update::desktop_broker::tests',
                   'desktop-broker-wire':'desktop_broker::tests'}
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):
