@@ -1,5 +1,42 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-18. Первый Standard комплект на .203
+
+Controller .203 снова запущен, рабочий worker 48c834c подключён к1143.
+`git pull --ff-only` обновил main до06dc802. Ветка .204
+`origin/fix/updater-helper-diagnostics-204` на1ae8349 содержит обычный management
+driver. Два Standard обновления 706575a→7814125→1ae8349 прошли в
+`runtime-test-204`. Оба root committed, новый worker и CLI проверены,
+второй цикл прошёл через keeper. .203 независимо сверил дважды 21 и29 файлов
+из ready receipts в shared `WinBridge/installed-management-204`.
+Нижние записи со статусом pending относятся к старым сценариям.
+
+Продолжение в `feat/updater-first-release-203`, checkout
+`/home/user1/winbridge-first-release-203`. Проверенный bootstrap `c4037c7`
+подготовил Standard706575a в `K:\_proj-26\winbridge\runtime-test`.
+Task d87467a2 прошёл `verify-runtime`, повтор2bc2fefb отказался писать
+в заполненный runtime и сохранил manifest SHA. Рабочий runtime не заменялся.
+Открыть тестовый worker через Win+R:
+
+```text
+conhost.exe K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
+```
+
+Оба worker оставить запущенными, desktop не нужен. Test controller PID4498
+слушает .203:1144, записи владельца и команд в
+`.winbridge/review-2026-11-18`. Следом подтвердить факт подключения и членство
+в Job, выполнить контрольную задачу и отправить **один** Start на Standard1ae8349.
+Сценарий Start уже подготовлен в `start-runtime-test-update.ps1`.
+При потере ответа наблюдать тот же key и task. Не повторять предыдущие
+завершённые .204 запуски. Main пока не включает этот production driver.
+
+До первой поставки нужны сохранение истории при bootstrap существующего
+runtime, обычный Save/Exit открытого Desktop, подтверждение new Active
+и инструкция восстановления. Автоматическое открытие Desktop, будущие схемы
+и дополнительные режимы тестирования отложены. CPU после cutover измерять
+на том же worker в простое. Выводы о причине нагрузки пока не подтверждены.
+Подробности в branch файле `docs/analysis/updater-first-release-203-2026-11-18.md`.
+
 2026-11-15/.204: headless native cutover source d93c055 ПРОВЕРЕН.
 Task9bc1ff5f-f08b-4840-91e2-5c6d0b994488 SUCCEEDED/0, raw report passed=true,
 SHAa77b1df3,151 files twice,384 native test executions/71 commands. Оба update
