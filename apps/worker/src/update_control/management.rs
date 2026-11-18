@@ -142,11 +142,26 @@ impl State {
         }
         let update = UpdateJournal::find_request(&self.reg.directory, &input.request)
             .map_err(|e| e.to_string())?;
-        let error = if update
+        let error = if let Some(update) = update
             .as_ref()
-            .is_some_and(|u| u.phase == UpdatePhase::Committed)
+            .filter(|u| u.phase == UpdatePhase::Committed)
         {
-            None
+            let outcome = UpdateJournal::inspect_desktop_status(
+                &self.reg.directory,
+                &self.reg.scope,
+                &update.update_id,
+            )
+            .map_err(|e| e.to_string())?;
+            match outcome.state {
+                DesktopUpdateState::WorkerConfirmed => None,
+                DesktopUpdateState::AwaitingWorkerConfirmation => {
+                    Some("Runtime committed; waiting for confirmation of the new worker".into())
+                }
+                DesktopUpdateState::ActivationUnknown => {
+                    Some("Runtime committed; new worker outcome is unknown. Preserve the original attempt for recovery".into())
+                }
+                _ => return Err("Committed update returned an inconsistent finalization state".into()),
+            }
         } else {
             let result_path = self.record_directory(key).join("attempt-result.json");
             winbridge_platform::require_safe_path(&result_path).map_err(|e| e.to_string())?;
@@ -259,6 +274,12 @@ impl State {
             return Err("Original management attempt still owns this slot; observe it".into());
         }
         self.require_resolved_history(key)?;
+        if let Some(active) = UpdateJournal::inspect(&self.reg.directory)
+            .map_err(|e| e.to_string())?
+            .active_update_id
+        {
+            return Err(format!("Original update {active} still requires completion or recovery; no new helper started"));
+        }
         if cfg!(feature = "update-validation") {
             return Err("Validation worker cannot start ordinary installed updates".into());
         }
