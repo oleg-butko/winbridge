@@ -1,5 +1,33 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-18. Холодный Standard обновился, проверяется чистый выход Desktop
+
+Прогон `3b7a102e-487e-42b4-89c1-32d59ccdd4c5` показал настоящее
+сохранение 333-байтовой формы Desktop и запись `exit_issued`. Старый worker
+вызвал `ObserveExit`, пока supervisor исполнял исходный `RequestExit`, и
+завершил management с `Coordinator busy`. Физический выход зафиксирован
+после завершения тестовой задачи, код 0 Desktop не подтверждён. Abort
+`a4fce456` завершил supervisor без cutover. Task `3b1691a1` восстановила
+исходный source. В `31c86b9` worker читает обычный `Observe` до подтверждения
+выхода и удержания custody. `RequestExit` отправляется один раз.
+
+Обычный холодный `3d62683 → 31c86b9` без Desktop прошёл с exit 0.
+Task `cd159939-3e28-40f9-800d-78a800137e31`, update
+`9cd32dd0-5655-4e88-9706-d932245b85f2`. `committed`, `worker_confirmed`,
+`verify-runtime` и реальное подключение на 1144 подтверждены.
+Тестовые worker 9432 и keeper 16092 живы. Сохранена задача `57d21e62`
+и все 82 байта её вывода. Новая задача `2781cd6a` успешна.
+
+Наблюдать принятый GUI task `9d0ee8b3-d567-4f8d-ab1e-1772458cb4b4`,
+key `ordinary-203-save-exit-31c86b9-to-3da9412`, в
+`.winbridge/review-2026-11-18/ordinary-desktop-proof203{,.log,.ps1}`.
+Тестовый Desktop PID 11972 помечен `WinBridge - TEST: update Save/Exit`.
+Сценарий `test-windows-installed-update-desktop.ps1` из `3da9412` требует
+exit 0 исходного Desktop, `committed`, `worker_confirmed` и
+`verify-runtime`. После него проверить прежние задачи и новый fixture на
+1144. Рабочий worker для наблюдателя остаётся на 1143. Код и подробный отчёт
+в `feat/updater-desktop-save-deadline-203`.
+
 ## 2026-11-18. Save/Exit на .203 после ревью срока и порядка IPC
 
 Только кэш тестового компилятора очищен с разрешения пользователя. На K:
@@ -38,9 +66,9 @@ task `f3621990`. После запуска пользователем через
 порт 1144, 82 байта fixture `57d21e62` и отсутствие внешнего Job
 у нового worker PID 1324.
 
-Активная задача `bbfa5d31-e2f5-405f-9642-e22a6d627d68` открыла тестовый
+Задача `bbfa5d31-e2f5-405f-9642-e22a6d627d68` открыла тестовый
 Desktop PID 11356. Key `ordinary-203-save-exit-cold-3d62683-to-179613f`,
-update `3b7a102e-487e-42b4-89c1-32d59ccdd4c5`. Наблюдать ту же задачу
+update `3b7a102e-487e-42b4-89c1-32d59ccdd4c5`. Исходные данные
 в `.winbridge/review-2026-11-18/gui-save-exit-cold203{,.log}`.
 Первый cold запуск использует установленный supervisor `3d62683`.
 Исправление порядка IPC находится в candidate `179613f` и требует
