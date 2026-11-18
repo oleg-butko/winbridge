@@ -19,13 +19,38 @@ source `3d62683` в активном тестовом sourceDirectory и сох�
 
 `bec8ed7` открывает аутентифицированный GUI pipe после полных проверок
 и записи команды, чтобы проверка файлов не расходовала трёхсекундный таймер
-чтения кадра. MSVC all-targets прошёл. Повтор с тем же исходным слотом и
-отдельным key `ordinary-203-save-exit-3d62683-to-bec8ed7` запущен единожды.
-Наблюдать принятую task `c2163149-68df-409c-919b-501e3e089eab`, исходный
-тестовый Desktop PID 5320. Локальные request, acceptance и лог в
-`.winbridge/review-2026-11-18/gui-save-exit-connect203{,.log}`. Результат
-установки ещё не подтверждён. Рабочий controller на 1143, отдельный
-тестовый на 1144. Рабочий Desktop можно держать закрытым.
+чтения кадра. Повтор `ordinary-203-save-exit-3d62683-to-bec8ed7`,
+task `c2163149-68df-409c-919b-501e3e089eab`, остановился до Save с
+`KeyConflict: Keeper already reserved for another bootstrap payload`.
+Read-only task `f76b2276` подтвердила retained reservation после аборта.
+Повторная запись `1ce32b1c-98cf-479c-8512-912e15b47370` в `requested`,
+без supervisor/reservation для нового ключа. Тестовых окон нет.
+
+Коммит `179613f` проверяет занятый same-schema слот перед записью нового
+запроса и сборкой. MSVC all-targets worker/updater и 16 тестов bootstrap
+прошли. Подробности в `docs/analysis/updater-desktop-save-exit-203-2026-11-18.md`
+ветки. Локальные receipts в `.winbridge/review-2026-11-18/gui-save-exit-*`.
+Тестовые процессы 1656/6088 завершены. Task `10952083` сохранила runtime,
+сверила 8492 узла и пустой Job. Архив `archived-runtime-test-1ce32b1c`
+находится под прежним work root. Прежний worker state остался отдельно.
+Свежий Standard `3d62683` установлен на тот же стабильный путь и проверен
+task `f3621990`. После запуска пользователем через Win+R подтверждены
+порт 1144, 82 байта fixture `57d21e62` и отсутствие внешнего Job
+у нового worker PID 1324.
+
+Активная задача `bbfa5d31-e2f5-405f-9642-e22a6d627d68` открыла тестовый
+Desktop PID 11356. Key `ordinary-203-save-exit-cold-3d62683-to-179613f`,
+update `3b7a102e-487e-42b4-89c1-32d59ccdd4c5`. Наблюдать ту же задачу
+в `.winbridge/review-2026-11-18/gui-save-exit-cold203{,.log}`.
+Первый cold запуск использует установленный supervisor `3d62683`.
+Исправление порядка IPC находится в candidate `179613f` и требует
+отдельной проверки после его загрузки. Рабочий controller на 1143,
+тестовый на 1144.
+
+Пользователь разрешил при необходимости освобождать место в
+`K:\_proj-26\winbridge\cache`, очищать устаревшие записи в
+`K:\_proj-26\winbridge\workspaces` и `K:\VMs\shared\WinBridge` без запроса.
+Активные ресурсы, журналы и свежие доказательства прогонов сохраняются.
 
 ## 2026-11-18. Первая установка поверх legacy worker проверена на копии
 
