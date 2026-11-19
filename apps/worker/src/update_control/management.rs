@@ -1,5 +1,6 @@
 //! Explicit installed-management entry. The same worker retains each original
 //! launch across an unknown reply; persisted requests are observation-only.
+use super::management_status;
 use super::*;
 use serde::Serialize;
 use std::{
@@ -63,7 +64,10 @@ struct Entry {
 }
 impl Entry {
     fn phase(&self, phase: ManagedUpdatePhase) {
-        self.view.lock().unwrap_or_else(|e| e.into_inner()).phase = phase;
+        management_status::enter_phase(
+            &mut self.view.lock().unwrap_or_else(|e| e.into_inner()),
+            phase,
+        );
         eprintln!(
             "WinBridge managed update {}",
             serde_json::json!({
@@ -86,8 +90,7 @@ impl Entry {
     fn finish(&self, outcome: Result<()>) {
         if let Err(error) = outcome {
             let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
-            view.phase = ManagedUpdatePhase::Indeterminate;
-            view.error = Some(error.chars().take(2000).collect());
+            management_status::record_failure(&mut view, self.input.desktop, error);
         }
         let name = if self.abort_sent.load(Ordering::Acquire) {
             "abort-result.json"
@@ -177,7 +180,12 @@ impl State {
             } else {
                 None
             };
-            update.as_ref().and_then(|u| u.reason.clone()).or(saved).or_else(|| Some("Historical request only; original live management session is unavailable, no replay".into()))
+            management_status::historical_error(
+                update.as_ref().map(|record| record.phase),
+                update.as_ref().and_then(|record| record.reason.clone()),
+                saved,
+            )
+            .or_else(|| Some("Historical request only; original live management session is unavailable, no replay".into()))
         };
         Ok(Some(ManagedUpdateView {
             key: key.into(),
@@ -782,11 +790,6 @@ impl State {
                 resources.configs.take();
                 resources.initial_launch.take();
                 running.phase(ManagedUpdatePhase::Aborted);
-                running
-                    .view
-                    .lock()
-                    .map_err(|_| "Status lock poisoned")?
-                    .error = None;
                 Ok(())
             }
             .await;

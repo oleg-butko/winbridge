@@ -10,6 +10,8 @@ mod desktop_broker;
 mod desktop_origin;
 #[cfg(windows)]
 mod management;
+#[cfg(any(windows, test))]
+mod management_status;
 mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
