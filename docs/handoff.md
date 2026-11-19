@@ -20,13 +20,18 @@ authority и подтверждённую finalization с keeper selection. Guar
 существующими блокировками. Она требует совпадения установленного комплекта,
 состояния worker, записи о завершении, текущей lease и authority, завершения
 старых процессов и пустого activation Job. Guard перемещается в уникальный
-архив. Linux и Windows cross-check проверяют код. До фактического Windows gate
-не переносить исправление в штатную установку.
+архив. Linux updater-dev прошёл 13 команд, MSVC cross-check и Windows сборка
+прошли. Нативные тесты `f3cf056` идут в задаче `ea49606c-3eed-451d-a607-0dd71a149fa9`.
+Отчёт ожидается в `WinBridge/updater-dev/20261119-150241-10de432d/result`.
+До фактического Windows gate не переносить исправление в штатную установку.
 
-Для текущего `6802878` собрать отдельный проверенный worker через
-`scripts/check-updater.py --platform windows`. Его локальной командой
-`reconcile-completed-restart RUNTIME UPDATE_ID` сначала проверить отказ при
-чужом ID, затем архивировать ровно guard выше. Сверить SHA-256 архива
+Для текущего `6802878` с включённым tray подготовлена ветка
+`test/restart-with-tray-203`, архив `winbridge-20261119T150334Z-b0082f1-5a77e280.zip`
+в `WinBridge/updater-dev/sources`. Собрать helper через `scripts/check-updater.py
+--platform windows`. `scripts/test-windows-completed-restart.ps1` проверён
+парсером PowerShell в задаче `970b2a89`. Он сверяет отказ при чужом ID,
+архивирует ровно guard выше, подтверждает сохранность обоих журналов и
+отказ при повторе. Сверить SHA-256 архива
 `299ba8925a1c2f7dc8447f9c6dd744b38c1954ac2e47a52a18e5570e12bbc69b`,
 убедиться в сохранности обеих баз, затем подтвердить cold start старого EXE
 на 1144 и старые задачи. Для Win+R использовать `conhost.exe cmd.exe /d /k ...`,
