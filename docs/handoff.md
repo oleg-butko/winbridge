@@ -28,7 +28,9 @@ Windows updater-dev `f3cf056`, задача `ea49606c-3eed-451d-a607-0dd71a149fa
 
 Сборка `b0082f1` в `test/restart-with-tray-203` понимает включённую
 настройку тестового runtime. Задача `f99815fd-8cf2-4293-b419-e178af458193`
-собрала helper; её остальной профиль выполняется отдельно. Нативная задача
+завершила 14 команд: 710 тестов прошли и 42 пропущены. Отчёт
+`WinBridge/updater-dev/20261119-152000-fe4bc138/result/report.json` имеет SHA-256
+`c8373f944f718ad639b5561bad3803e5f21a04e666a425dd18df5c1aed8e158a`. Нативная задача
 `56bcb626-b2b1-42ed-b347-f69e3e16aec6` через
 `scripts/test-windows-completed-restart.ps1` отказала чужому ID и повтору,
 архивировала ровно guard `2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468`,
@@ -49,6 +51,10 @@ Windows updater-dev `f3cf056`, задача `ea49606c-3eed-451d-a607-0dd71a149fa
 тестовый каталог пакетов `WinBridge/sources/bootstrap-203-2026-11-18`.
 SHA-256 ZIP `0bb5571086e9bafdd912ff97cf77a2d269b5abef4ab8129f53ccd197bec8ddbf`,
 манифеста `9cc1c6b0fdfdbb677d0bd94c03eaba118d7069c4e63e6eecfdfbb1391bea87d5`.
+Задача `75eb544b` сверила архив прямо из настроенного каталога Windows,
+обнаружила сохранённый архив guard и подтвердила отсутствие активного guard.
+После завершения всех тестов задача `97ef9dc5` очистила только
+`cache/validation-v1/targets/tests`. Свободно 12 716 392 448 байт.
 Готовая обвязка `.winbridge/review-2026-11-19/tray-and-restart-target203.ps1`
 обновляет `6802878 → b0082f1` с включённым tray. Её SHA-256
 `fa34a7d5a8bc4cd4515e98cc3eeddfba963974c9d5137bcdfd0956f74df8dc9a`.
