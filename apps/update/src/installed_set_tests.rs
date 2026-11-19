@@ -35,6 +35,47 @@ fn fixture() -> (tempfile::TempDir, InstalledSetManifest) {
     (root, manifest)
 }
 
+#[cfg(windows)]
+#[test]
+fn held_image_revalidation_checks_the_original_windows_file_ids() {
+    let (root, manifest) = fixture();
+    let worker = root.path().join(FILES[0].0);
+    let writer = fs::OpenOptions::new().write(true).open(&worker).unwrap();
+    assert!(pin_installed_set(
+        root.path(),
+        &manifest.installation_id,
+        &manifest.scope_sha256
+    )
+    .is_err());
+    drop(writer);
+    let mut installed = pin_installed_set(
+        root.path(),
+        &manifest.installation_id,
+        &manifest.scope_sha256,
+    )
+    .unwrap();
+    installed.revalidate_held_images().unwrap();
+    assert!(fs::OpenOptions::new().write(true).open(&worker).is_err());
+    assert!(fs::rename(&worker, root.path().join("moved.exe")).is_err());
+
+    // A new handle with identical bytes/size/marker cannot stand in for the
+    // original pinned image. Other files and the manifest remain valid.
+    let duplicate = root.path().join("duplicate.exe");
+    fs::copy(&worker, &duplicate).unwrap();
+    let mut foreign = crate::artifact::pin(&duplicate).unwrap();
+    assert_eq!(
+        foreign.evidence.sha256,
+        installed.observation.images[0].sha256
+    );
+    assert_ne!(
+        foreign.evidence.file_identity,
+        installed.observation.images[0].file_identity
+    );
+    foreign.evidence = installed.observation.images[0].clone();
+    installed._images[0] = foreign;
+    assert!(installed.revalidate_held_images().is_err());
+}
+
 fn candidate(
     old: &InstalledSetManifest,
 ) -> (

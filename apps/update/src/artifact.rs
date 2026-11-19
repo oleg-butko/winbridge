@@ -51,6 +51,33 @@ pub(crate) struct Pinned {
     pub(crate) evidence: ImageEvidence,
 }
 impl Pinned {
+    /// On Windows `open` keeps write and delete access excluded for the life
+    /// of this handle. Check that the current name still resolves to the same
+    /// object whose bytes were hashed at acquisition.
+    #[cfg(windows)]
+    pub(crate) fn require_current_name(&self) -> Result<()> {
+        winbridge_platform::require_local_path_prefix(&self.path).map_err(error)?;
+        winbridge_platform::require_safe_path(&self.path).map_err(error)?;
+        winbridge_platform::require_local_disk(&self.path).map_err(error)?;
+        if self.path.canonicalize().map_err(error)? != self.path {
+            return Err("Pinned artifact no longer has its original canonical path".into());
+        }
+        let current = open(&self.path)?;
+        for file in [&self.file, &current] {
+            winbridge_platform::require_single_link_handle(file).map_err(error)?;
+            let meta = file.metadata().map_err(error)?;
+            if !meta.is_file()
+                || meta.len() != self.evidence.bytes
+                || winbridge_platform::file_identity(file).map_err(error)?
+                    != self.evidence.file_identity
+            {
+                return Err("Pinned artifact file identity or size changed".into());
+            }
+        }
+        winbridge_platform::require_safe_path(&self.path).map_err(error)?;
+        Ok(())
+    }
+
     /// Read the original held object, with the same size/hash/link checks as its
     /// captured evidence. Path freshness remains the scope owner's responsibility.
     #[cfg(any(windows, test))]

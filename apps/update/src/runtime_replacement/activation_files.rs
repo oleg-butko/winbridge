@@ -69,7 +69,7 @@ impl BindingWork {
             .anchors
             .as_ref()
             .ok_or("Original anchors missing")?
-            .revalidate()?;
+            .revalidate_held()?;
         self.original
             .retained
             .as_ref()
@@ -220,13 +220,18 @@ impl ActivationFilesGuard {
         j.require_activation_prepared(a, s, &self.preparation)
             .map_err(|e| e.to_string())?;
         self.original.require_exit_custody()?;
+        self.revalidate_images_and_anchors()?;
+        self.preparation.require_live_window()
+    }
+
+    fn revalidate_images_and_anchors(&self) -> Result<()> {
         self.original
             .anchors
             .as_ref()
             .ok_or("Activation anchors missing")?
             .revalidate()?;
         self.installed.revalidate()?;
-        self.preparation.require_live_window()
+        Ok(())
     }
 }
 impl UpdateJournal {

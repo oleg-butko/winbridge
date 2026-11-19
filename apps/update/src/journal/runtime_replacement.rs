@@ -161,13 +161,27 @@ pub(crate) struct AdmissionPins {
 #[cfg(windows)]
 impl AdmissionPins {
     pub(crate) fn revalidate(&self) -> std::result::Result<(), String> {
+        self.revalidate_with(|file| {
+            if crate::artifact::inspect_image(Path::new(&file.evidence.path))? != file.evidence {
+                return Err("Replacement fixed file/config pin changed".into());
+            }
+            Ok(())
+        })
+    }
+
+    pub(crate) fn revalidate_held(&self) -> std::result::Result<(), String> {
+        self.revalidate_with(crate::artifact::Pinned::require_current_name)
+    }
+
+    fn revalidate_with(
+        &self,
+        check_file: impl Fn(&crate::artifact::Pinned) -> std::result::Result<(), String>,
+    ) -> std::result::Result<(), String> {
         for directory in &self._directories {
             directory.revalidate().map_err(|e| e.to_string())?;
         }
         for file in &self._files {
-            if crate::artifact::inspect_image(Path::new(&file.evidence.path))? != file.evidence {
-                return Err("Replacement fixed file/config pin changed".into());
-            }
+            check_file(file)?;
         }
         self._backup.revalidate()
     }

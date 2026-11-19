@@ -238,6 +238,20 @@ impl ActivationProcessGuard {
         Ok(r)
     }
     fn require_fixed_custody(&self, grant: bool) -> Result<()> {
+        self.require_fixed_scope()?;
+        self.files
+            .original
+            .anchors
+            .as_ref()
+            .ok_or("Activation anchors missing")?
+            .revalidate_held()?;
+        self.files.installed.revalidate_held_images()?;
+        if grant {
+            self.files.preparation.require_live_window()?;
+        }
+        Ok(())
+    }
+    fn require_fixed_scope(&self) -> Result<()> {
         match &self.released {
             Some(custody) => {
                 custody.require_released(self.files.original.permit.shutdown_intent())?
@@ -246,22 +260,11 @@ impl ActivationProcessGuard {
         }
         self.files
             .original
-            .anchors
-            .as_ref()
-            .ok_or("Activation anchors missing")?
-            .revalidate()?;
-        self.files
-            .original
             .retained
             .as_ref()
             .ok_or("Activation retained directory missing")?
             .revalidate()
-            .map_err(|e| e.to_string())?;
-        self.files.installed.revalidate()?;
-        if grant {
-            self.files.preparation.require_live_window()?;
-        }
-        Ok(())
+            .map_err(|e| e.to_string())
     }
     async fn handoff_state(
         &mut self,
