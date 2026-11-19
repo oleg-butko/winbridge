@@ -184,6 +184,11 @@ impl ActivationKeeperAttempt {
     }
 }
 impl CoordinatorRetirement {
+    #[cfg(windows)]
+    pub(crate) fn activation_source(&self) -> &crate::activation::ActivationSource {
+        &self.guard.activation().intent.source
+    }
+
     pub fn try_close(
         mut self: Box<Self>,
     ) -> std::result::Result<Box<ActivationKeeperCustody>, Box<Self>> {

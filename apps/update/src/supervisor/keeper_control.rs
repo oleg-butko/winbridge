@@ -1,5 +1,7 @@
 //! Minimal local keeper control. Closed keepers never read an updater schema.
 use super::*;
+#[cfg(windows)]
+mod desktop_tray;
 
 pub(super) fn validate(
     r: &SupervisorRecord,
@@ -76,6 +78,17 @@ impl State {
             v => v,
         }
     }
+    fn notify_tray(&self, pending: &mut Option<desktop_tray::Launch>) {
+        let Self::Keeper(keeper) = self else {
+            return;
+        };
+        if let Some(launch) = pending.take() {
+            let binding = keeper.bootstrap_binding().clone();
+            // Reporting can take time to verify the installed bytes. Keep
+            // custody and the IPC loop independent of this one-shot action.
+            tokio::task::spawn_blocking(move || launch.report(binding));
+        }
+    }
 }
 #[cfg(windows)]
 #[derive(Default)]
@@ -123,7 +136,12 @@ pub(super) async fn run(
     resources: Box<crate::activation::CoordinatorRetirement>,
     initial: Option<(ipc::Stream, KeeperControlRequest)>,
     coordinator: coordinator::Actor,
+    notify_desktop_in_tray: bool,
 ) -> Result<()> {
+    let tray = notify_desktop_in_tray.then(|| desktop_tray::Launch {
+        source: resources.activation_source().clone(),
+        config_path: PathBuf::from(&r.spec.config_path),
+    });
     run_state(
         listener,
         r,
@@ -131,6 +149,7 @@ pub(super) async fn run(
         keeper_launch::Actor::default(),
         initial,
         coordinator,
+        tray,
     )
     .await
 }
@@ -142,6 +161,7 @@ async fn run_state(
     mut launch: keeper_launch::Actor,
     initial: Option<(ipc::Stream, KeeperControlRequest)>,
     coordinator: coordinator::Actor,
+    mut tray: Option<desktop_tray::Launch>,
 ) -> Result<()> {
     std::hint::black_box(KEEPER_CONTROL_MARKER);
     let mut root = RootExitWatch::default();
@@ -164,6 +184,7 @@ async fn run_state(
         .await;
     }
     loop {
+        state.notify_tray(&mut tray);
         // Retain the same in-process continuation until this original keeper
         // exits. A failed task reports uncertainty without dropping its Job.
         let _ = coordinator.status();

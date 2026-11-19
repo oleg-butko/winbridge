@@ -251,7 +251,11 @@ impl DesktopDriver {
             self.parent.require_live().map_err(|e| e.to_string())?;
             self.own_process.require_live().map_err(|e| e.to_string())?;
             self.configurations.require_current()?;
-            self.installed.revalidate()
+            // Admission hashed the entire set, and these same Windows handles
+            // deny writes and deletes until the driver transfers custody.
+            // Check the live names and file IDs without rereading all EXEs
+            // on every Save poll and immediately after committing Exit.
+            self.installed.revalidate_held_images()
         })();
         if result.is_err() {
             self.scope_valid = false;

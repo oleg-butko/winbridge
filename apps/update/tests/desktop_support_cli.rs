@@ -46,3 +46,32 @@ fn extra_or_missing_arguments_fail_before_config_and_state_access() {
         assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 0);
     }
 }
+
+#[test]
+fn background_marker_is_detected_without_starting_an_image() {
+    let root = tempfile::tempdir().unwrap();
+    let image = root.path().join("inert-desktop");
+    for (bytes, expected) in [
+        (b"Unsupported".as_slice(), false),
+        (
+            winbridge_protocol::update::DESKTOP_BACKGROUND_START_MARKER,
+            true,
+        ),
+    ] {
+        std::fs::write(&image, bytes).unwrap();
+        let result = Command::new(env!("CARGO_BIN_EXE_winbridge-update"))
+            .current_dir(root.path())
+            .arg("desktop-background-support")
+            .arg(&image)
+            .output()
+            .unwrap();
+        assert!(result.status.success(), "{:?}", result);
+        assert!(result.stderr.is_empty());
+        assert_eq!(
+            serde_json::from_slice::<bool>(&result.stdout).unwrap(),
+            expected
+        );
+        assert_eq!(std::fs::read(&image).unwrap(), bytes);
+        assert_eq!(std::fs::read_dir(root.path()).unwrap().count(), 1);
+    }
+}

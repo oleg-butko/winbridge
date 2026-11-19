@@ -3,10 +3,18 @@ use crate::artifact::{self, ImageEvidence};
 use serde::Serialize;
 use std::path::Path;
 use winbridge_protocol::{
-    update::{DesktopLifecycleSupport, SupervisorProcess, DESKTOP_LIFECYCLE_SUPPORT_MARKER},
+    update::{
+        DesktopLifecycleSupport, SupervisorProcess, DESKTOP_BACKGROUND_START_MARKER,
+        DESKTOP_LIFECYCLE_SUPPORT_MARKER,
+    },
     ArtifactDescriptor, ArtifactRole,
 };
 type Result<T> = std::result::Result<T, String>;
+
+pub fn supports_background_start(path: &Path) -> Result<bool> {
+    let pin = artifact::pin(path)?;
+    crate::worker_rehearsal::supports(&pin, DESKTOP_BACKGROUND_START_MARKER)
+}
 
 fn require_binding(
     support: &DesktopLifecycleSupport,

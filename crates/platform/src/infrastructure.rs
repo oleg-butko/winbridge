@@ -343,6 +343,30 @@ pub fn stamp(pid: u32) -> io::Result<ProcessStamp> {
 pub fn matches(expected: &ProcessStamp) -> io::Result<bool> {
     Ok(stamp(expected.process_id)? == *expected)
 }
+
+/// A missing or reused PID is distinct from an access or observation error.
+#[cfg(windows)]
+pub fn require_process_gone(expected: &ProcessStamp) -> io::Result<()> {
+    use windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER;
+    if expected.process_id == 0 {
+        return Err(io::Error::other("Invalid original process ID"));
+    }
+    match stamp(expected.process_id) {
+        Ok(observed)
+            if observed.host_id == expected.host_id && observed.birth != expected.birth =>
+        {
+            Ok(())
+        }
+        Ok(_) => Err(io::Error::other("Original process is still running")),
+        Err(error)
+            if error.kind() == io::ErrorKind::NotFound
+                || error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) =>
+        {
+            Ok(())
+        }
+        Err(error) => Err(error),
+    }
+}
 pub fn require_parent_outside(domain: Option<&ExecutionDomain>) -> io::Result<()> {
     #[cfg(windows)]
     {

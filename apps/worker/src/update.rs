@@ -8,6 +8,10 @@ use std::{
     sync::atomic::Ordering,
 };
 use winbridge_protocol::update::*;
+#[cfg(windows)]
+mod completed_restart;
+#[cfg(windows)]
+pub use completed_restart::reconcile_installed_restart;
 pub const UPDATE_STARTUP_GUARD: &str = "worker-update-guard.json";
 const MAX_GUARD_BYTES: u64 = 32 * 1024;
 
@@ -30,18 +34,21 @@ fn read_guard(state: &Path) -> Result<Option<StartupGuard>> {
     file.take(MAX_GUARD_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(|e| e.to_string())?;
+    decode_guard(&bytes).map(Some)
+}
+fn decode_guard(bytes: &[u8]) -> Result<StartupGuard> {
     if bytes.len() as u64 > MAX_GUARD_BYTES {
         return Err(
             "Update startup guard exceeds limit; preserve it and inspect updater journal".into(),
         );
     }
-    let guard: StartupGuard = serde_json::from_slice(&bytes).map_err(|_| {
+    let guard: StartupGuard = serde_json::from_slice(bytes).map_err(|_| {
         "Update startup guard is incomplete/unsupported; preserve it and inspect updater journal"
     })?;
     if guard.schema_version != 1 {
         return Err("Unsupported update startup guard; normal startup is blocked".into());
     }
-    Ok(Some(guard))
+    Ok(guard)
 }
 pub(crate) fn reject_start(state: &Path) -> Result<()> {
     if let Some(guard) = read_guard(state)? {

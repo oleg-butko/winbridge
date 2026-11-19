@@ -223,24 +223,31 @@ fn wide(value: &str) -> Vec<u16> {
 pub fn observe_domain(
     identity: &super::execution_domain::DomainIdentity,
 ) -> super::process_identity::ProcessObservation {
+    observe_global_job(&identity.job_name, &identity.host_id)
+}
+
+pub(super) fn observe_global_job(
+    name: &str,
+    host_id: &str,
+) -> super::process_identity::ProcessObservation {
     use super::process_identity::ProcessObservation::{Empty, Occupied, Unknown};
     match host_binding() {
-        Ok((host, _)) if host == identity.host_id => {}
+        Ok((host, _)) if host == host_id => {}
         Ok(_) => return Unknown("Execution domain belongs to another Windows host".into()),
         Err(error) => return Unknown(error.to_string()),
     }
-    let handle = unsafe { OpenJobObjectW(JOB_OBJECT_QUERY, 0, wide(&identity.job_name).as_ptr()) };
+    let handle = unsafe { OpenJobObjectW(JOB_OBJECT_QUERY, 0, wide(name).as_ptr()) };
     if handle.is_null() {
         let error = io::Error::last_os_error();
         return if error.raw_os_error() == Some(ERROR_FILE_NOT_FOUND as i32) {
-            Empty("Covered global execution Job no longer exists".into())
+            Empty("Saved global Windows Job no longer exists".into())
         } else {
             Unknown(error.to_string())
         };
     }
     match owned(handle).and_then(|handle| Job(handle).is_empty()) {
-        Ok(true) => Empty("Covered global execution Job is empty".into()),
-        Ok(false) => Occupied("Covered global execution Job still contains processes".into()),
+        Ok(true) => Empty("Saved global Windows Job is empty".into()),
+        Ok(false) => Occupied("Saved global Windows Job still contains processes".into()),
         Err(error) => Unknown(error.to_string()),
     }
 }

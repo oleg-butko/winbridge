@@ -24,6 +24,8 @@ pub mod desktop_headless;
 #[cfg(any(windows, test))]
 pub mod desktop_session;
 pub mod desktop_support;
+#[cfg(windows)]
+pub mod desktop_tray;
 pub mod drain;
 pub mod health;
 pub mod installed_set;
@@ -87,6 +89,8 @@ pub struct InstallationPolicy {
     pub schema_version: u16,
     pub cargo_executable: PathBuf,
     pub compiler_cache_directory: PathBuf,
+    #[serde(default)]
+    pub notify_desktop_in_tray: bool,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -308,10 +312,22 @@ mod installation_policy_tests {
             "sourcePackagesDirectory":root.path().join("packages"),
             "build":{"powershellExecutable":tool,"timeoutMs":900000},
             "installation":{"schemaVersion":1,"cargoExecutable":tool,"compilerCacheDirectory":root.path().join("cache")}});
-        assert!(config_from_bytes(&serde_json::to_vec(&base).unwrap())
-            .unwrap()
-            .installation
-            .is_some());
+        assert!(
+            !config_from_bytes(&serde_json::to_vec(&base).unwrap())
+                .unwrap()
+                .installation
+                .unwrap()
+                .notify_desktop_in_tray
+        );
+        let mut notify = base.clone();
+        notify["installation"]["notifyDesktopInTray"] = true.into();
+        assert!(
+            config_from_bytes(&serde_json::to_vec(&notify).unwrap())
+                .unwrap()
+                .installation
+                .unwrap()
+                .notify_desktop_in_tray
+        );
         for mode in 0..6 {
             let mut bad = base.clone();
             match mode {

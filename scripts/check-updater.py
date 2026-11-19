@@ -246,6 +246,8 @@ def verify_report(report, meta, source_archive=None):
         desktop, = [entry for entry in report['artifacts'] if entry['descriptor']['role'] == 'desktop']
         verify_desktop_support(report.get('desktopLifecycleSupport'), desktop, profile['desktopLifecycleSupport'])
         verify_desktop_query_effects(report.get('desktopLifecycleSupportEffects'), report['artifacts'])
+    if profile.get('desktopBackgroundSupport') and report.get('desktopBackgroundSupport') is not True:
+        raise ValueError('Compiled Desktop background support proof missing')
 
 
 def read_verified_report(directory):

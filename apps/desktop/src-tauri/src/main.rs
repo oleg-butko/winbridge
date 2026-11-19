@@ -273,6 +273,9 @@ fn configured_endpoint() -> Result<String, String> {
 }
 
 fn main() {
+    std::hint::black_box(winbridge_protocol::update::DESKTOP_BACKGROUND_START_MARKER);
+    std::hint::black_box(winbridge_protocol::update::DESKTOP_EARLY_ATTEMPT_MARKER);
+    std::hint::black_box(winbridge_protocol::update::DESKTOP_ROOTED_ATTEMPT_MARKER);
     let arguments: Vec<_> = std::env::args_os().skip(1).collect();
     let background = match launch::background_requested(&arguments) {
         Ok(value) => value,
@@ -462,6 +465,10 @@ fn main() {
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 diagnostics::event(window.app_handle(),"window.close_requested",serde_json::json!({"window":window.label()}));
+                #[cfg(windows)]
+                if window.label().starts_with(desktop_prepare::NOTICE_PREFIX) {
+                    return;
+                }
                 api.prevent_close();
                 let state = window.app_handle().state::<validation::Validation>();
                 if state.enabled {

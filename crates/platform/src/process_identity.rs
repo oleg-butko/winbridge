@@ -29,3 +29,13 @@ pub fn observe_process(identity: &ProcessIdentity) -> ProcessObservation {
         ProcessObservation::Unknown("Windows Job Object нельзя проверить на этой платформе".into())
     }
 }
+
+/// Only the updater's named activation Jobs are checked across logon sessions.
+#[cfg(windows)]
+pub fn observe_activation_job(job_name: &str, host_id: &str) -> ProcessObservation {
+    let suffix = job_name.strip_prefix("Global\\WinBridge-Activation-");
+    if !suffix.is_some_and(|s| s.len() == 64 && s.bytes().all(|b| b.is_ascii_hexdigit())) {
+        return ProcessObservation::Unknown("Invalid activation Job identity".into());
+    }
+    super::windows::observe_global_job(job_name, host_id)
+}
