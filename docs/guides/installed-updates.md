@@ -255,6 +255,12 @@ reason или Desktop mode под тем же key отвергается. Пот
 `native.updater.notice.shown` с PID исходного Desktop, ID обновления и сроком
 Save, затем проверяет обычное завершение обновления. Подходящие записи из
 текущего и ротированных логов сохраняются в `result.json.preparationNotice`.
+Проверка также наблюдает видимое тестовое предупреждение через Win32 каждые
+40 мс. В `result.json.noticeFocus` записано, сколько раз предупреждение было
+видно и какое окно имело фокус. Для продолжения из уже запущенного тестового
+трея укажите `-ExistingDesktopPid` и `-ExistingDesktopStartedAtMs`.
+Сценарий сверит EXE и время запуска и откроет главное окно того же процесса
+с тестовым заголовком. [Получение текущего окна с фокусом](https://learn.microsoft.com/en-us/windows/win32/api/winuser/nf-winuser-getforegroundwindow)
 Если предупреждение недоступно, Desktop записывает `native.updater.notice.unavailable`
 и продолжает исходную обработку Save. В headless-режиме эта команда Desktop
 не отправляется.

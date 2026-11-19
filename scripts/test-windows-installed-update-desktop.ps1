@@ -10,6 +10,8 @@ param(
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceCommit,
     [switch]$ExpectBackgroundTray,
     [switch]$ExpectPreparationNotice,
+    [int]$ExistingDesktopPid,
+    [long]$ExistingDesktopStartedAtMs,
     [ValidateRange(60, 2400)][int]$TimeoutSeconds = 1920
 )
 $ErrorActionPreference = 'Stop'
@@ -37,8 +39,11 @@ $inputData = Get-Content -LiteralPath $RequestPath -Raw | ConvertFrom-Json
 $key = $inputData.request.idempotencyKey
 $target = $inputData.request.source.sourceCommit
 $saveAndExit = $inputData.desktop -ceq 'save_and_exit'
+$reuseDesktop = $PSBoundParameters.ContainsKey('ExistingDesktopPid') -or
+    $PSBoundParameters.ContainsKey('ExistingDesktopStartedAtMs')
 if ((-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or -not $ExpectBackgroundTray)) -or
     ($ExpectPreparationNotice -and -not $saveAndExit) -or
+    ($reuseDesktop -and (-not $saveAndExit -or $ExistingDesktopPid -le 0 -or $ExistingDesktopStartedAtMs -le 0)) -or
     -not $key -or $target -cnotmatch '^[0-9a-f]{40}$') {
     throw 'Expected a pinned Save/Exit or headless tray notification request'
 }
@@ -158,8 +163,12 @@ foreach ($field in @('installationId', 'scopeSha256', 'workerBuildId', 'workerCo
 }
 $previous = Read-WorkerJson $observer @('update-status', $key)
 if ($previous.operation -or $previous.error) { throw 'Original key already exists or cannot be checked. Observe it first.' }
-if (Get-Process -Name winbridge-desktop -ErrorAction SilentlyContinue |
-    Where-Object { $_.Path -and $_.Path.Replace('\\?\', '') -ieq $desktopPath }) {
+$existing = @(Get-Process -Name winbridge-desktop -ErrorAction SilentlyContinue |
+    Where-Object { $_.Path -and $_.Path.Replace('\\?\', '') -ieq $desktopPath })
+if ($reuseDesktop -and ($existing.Count -ne 1 -or $existing[0].Id -ne $ExistingDesktopPid)) {
+    throw 'Existing Save/Exit requires the exact original test Desktop PID'
+}
+if (-not $reuseDesktop -and $existing.Count) {
     throw 'An existing test Desktop is already running'
 }
 Write-NewJson (Join-Path $report 'request.json') $inputData
@@ -169,25 +178,31 @@ Write-NewJson (Join-Path $report 'baseline.json') @{
 }
 
 $desktop = $null
+$noticeProbe = $null
 try {
     if ($saveAndExit) {
         Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
+using System.Threading.Tasks;
 public static class WinBridgeUpdateTestWindow {
     private delegate bool Visit(IntPtr window, IntPtr parameter);
     [DllImport("user32.dll")] private static extern bool EnumWindows(Visit visit, IntPtr parameter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
+    [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int count);
+    [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetWindowText(IntPtr window, string title);
-    public static bool Mark(uint pid) {
+    public static bool Mark(uint pid, bool reveal) {
         IntPtr found = IntPtr.Zero;
         int count = 0;
         bool scanned = EnumWindows((window, parameter) => {
             GetWindowThreadProcessId(window, out uint owner);
-            if (owner == pid && IsWindowVisible(window)) {
+            if (owner == pid && (reveal || IsWindowVisible(window))) {
                 var name = new StringBuilder(256);
                 if (GetClassName(window, name, name.Capacity) != 0 && name.ToString() == "Tauri Window") {
                     found = window;
@@ -196,14 +211,59 @@ public static class WinBridgeUpdateTestWindow {
             }
             return true;
         }, IntPtr.Zero);
-        return scanned && count == 1 && SetWindowText(found, "WinBridge - TEST: update Save/Exit");
+        if (!scanned || count != 1 || !SetWindowText(found, "WinBridge - TEST: update Save/Exit")) return false;
+        if (IsWindowVisible(found)) return true;
+        if (reveal) ShowWindowAsync(found, 4); // SW_SHOWNOACTIVATE
+        return false;
+    }
+
+    public sealed class NoticeProbe : IDisposable {
+        private readonly CancellationTokenSource stop = new CancellationTokenSource();
+        private readonly Task sampling;
+        public int VisibleSamples { get; private set; }
+        public int ForegroundSamples { get; private set; }
+        public int OtherForegroundSamples { get; private set; }
+        public NoticeProbe(uint pid) {
+            sampling = Task.Run(() => {
+                var title = new StringBuilder(160);
+                while (!stop.IsCancellationRequested) {
+                    if (!EnumWindows((window, parameter) => {
+                        GetWindowThreadProcessId(window, out uint owner);
+                        if (owner != pid || !IsWindowVisible(window) || GetWindowText(window, title, title.Capacity) == 0 ||
+                            title.ToString() != "WinBridge · ТЕСТОВОЕ обновление") return true;
+                        VisibleSamples++;
+                        IntPtr foreground = GetForegroundWindow();
+                        if (foreground == window) ForegroundSamples++;
+                        else if (foreground != IntPtr.Zero) OtherForegroundSamples++;
+                        return true;
+                    }, IntPtr.Zero)) throw new InvalidOperationException("Could not enumerate notice windows");
+                    stop.Token.WaitHandle.WaitOne(40);
+                }
+            });
+        }
+        public void Stop() {
+            stop.Cancel();
+            sampling.GetAwaiter().GetResult();
+        }
+        public void Dispose() {
+            try { Stop(); } finally { stop.Dispose(); }
+        }
     }
 }
 '@
 
-        $desktop = Start-Process -FilePath $desktopPath -PassThru
+        if ($reuseDesktop) {
+            $desktop = $existing[0]
+            $null = $desktop.Handle
+            if ($desktop.HasExited -or ([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds() -ne $ExistingDesktopStartedAtMs -or
+                $desktop.MainModule.FileName.Replace('\\?\', '') -ine $desktopPath) {
+                throw 'Existing test Desktop is no longer the original process'
+            }
+        } else {
+            $desktop = Start-Process -FilePath $desktopPath -PassThru
+        }
         $startup = [Diagnostics.Stopwatch]::StartNew()
-        while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id)) {
+        while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id, $reuseDesktop)) {
             if ($desktop.HasExited -or $startup.Elapsed.TotalSeconds -ge 45) {
                 throw 'Test Desktop did not expose its visible Tauri window'
             }
@@ -229,6 +289,9 @@ public static class WinBridgeUpdateTestWindow {
             if (-not $ready) { Start-Sleep -Milliseconds 250 }
         }
         if (-not $ready) { throw 'Desktop Save/Exit channel readiness was not confirmed. Update was not started.' }
+        if ($ExpectPreparationNotice) {
+            $noticeProbe = [WinBridgeUpdateTestWindow+NoticeProbe]::new([uint32]$desktop.Id)
+        }
     }
     $requestStartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $start = & $observer --config $config update (Join-Path $report 'request.json')
@@ -286,8 +349,13 @@ public static class WinBridgeUpdateTestWindow {
                                 $desktopExitedAt = ([DateTimeOffset]$desktop.ExitTime).ToUnixTimeMilliseconds()
                                 $noticeArguments = @($desktopLog, $desktop.Id, ([guid]$op.update.updateId), $requestStartedAt, $desktopExitedAt)
                                 $result.preparationNotice = Read-PreparationNotice @noticeArguments
+                                $noticeProbe.Stop()
+                                $result.noticeFocus = @{ visibleSamples = $noticeProbe.VisibleSamples
+                                    foregroundSamples = $noticeProbe.ForegroundSamples; otherForegroundSamples = $noticeProbe.OtherForegroundSamples }
                                 if (-not $result.preparationNotice.passed) {
                                     $result.preparationNoticeError = 'Original Desktop did not log exactly one on-time notice for this update'
+                                } elseif ($noticeProbe.ForegroundSamples -gt 0 -or $noticeProbe.OtherForegroundSamples -eq 0) {
+                                    $result.preparationNoticeError = 'The preparation notice foreground check did not pass'
                                 }
                             } catch { $result.preparationNoticeError = $_.Exception.Message }
                             if ($result.preparationNoticeError) { $result.passed = $false }
@@ -330,5 +398,6 @@ public static class WinBridgeUpdateTestWindow {
     }
     throw "Observation expired. Keep the original key $key for status and recovery."
 } finally {
+    if ($noticeProbe) { $noticeProbe.Dispose() }
     if ($desktop) { $desktop.Dispose() }
 }
