@@ -173,20 +173,21 @@ pub fn setup(
                     }
                 }
             } else if background_started_at_ms.is_some() && !background_reported {
-                let pending = app
+                let snapshot = app
                     .state::<Companion>()
                     .snapshot()
                     .ok()
-                    .filter(|status| status.tray_ready && status.worker_connected)
-                    .and_then(|status| status.pending_count);
-                if let Some(count) = pending {
+                    .filter(|status| status.tray_ready && status.worker_connected);
+                if let Some(status) = snapshot.filter(|status| status.pending_count.is_some()) {
                     let visible = app
                         .get_webview_window("main")
                         .and_then(|w| w.is_visible().ok());
                     super::diagnostics::event(
                         &app,
                         "native.background.tray",
-                        serde_json::json!({"pendingCount":count,"mainVisible":visible}),
+                        serde_json::json!({"pendingCount":status.pending_count,"mainVisible":visible,
+                            "desktopUpdateId":status.desktop_update.as_ref().map(|update| &update.update_id),
+                            "desktopUpdateState":status.desktop_update.as_ref().map(|update| update.state)}),
                     );
                     background_reported = true;
                 }
@@ -417,7 +418,18 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if let Some(base) = app.default_window_icon() {
         let mut rgba = base.rgba().to_vec();
-        if !s.worker_connected || s.pending_count.is_some_and(|n| n > 0) {
+        let badge = if !s.worker_connected {
+            Some([140, 140, 140, 255])
+        } else if s.pending_count.is_some_and(|n| n > 0) {
+            Some([255, 140, 40, 255])
+        } else if s.desktop_update.as_ref().map(|status| status.state)
+            == Some(Update::WorkerConfirmed)
+        {
+            Some([34, 160, 95, 255])
+        } else {
+            None
+        };
+        if let Some(color) = badge {
             let (w, h) = (base.width() as usize, base.height() as usize);
             let radius = w.min(h) / 5;
             for y in h.saturating_sub(2 * radius)..h {
@@ -425,13 +437,7 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
                     let dx = x as isize - (w - radius) as isize;
                     let dy = y as isize - (h - radius) as isize;
                     if dx * dx + dy * dy <= (radius * radius) as isize {
-                        rgba[4 * (y * w + x)..4 * (y * w + x) + 4].copy_from_slice(
-                            if s.worker_connected {
-                                &[255, 140, 40, 255]
-                            } else {
-                                &[140, 140, 140, 255]
-                            },
-                        );
+                        rgba[4 * (y * w + x)..4 * (y * w + x) + 4].copy_from_slice(&color);
                     }
                 }
             }

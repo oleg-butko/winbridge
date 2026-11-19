@@ -1,5 +1,5 @@
-<# Exercise the ordinary Save/Exit entry once in a prepared Windows test slot.
-   Run through an independent observer worker. One marked test window opens. #>
+<# Exercise the ordinary Desktop update entry once in a prepared test slot.
+   Save/Exit opens one marked test window. Headless tray validation opens no window. #>
 param(
     [Parameter(Mandatory)][string]$RuntimeDirectory,
     [Parameter(Mandatory)][string]$ObserverWorkerExecutable,
@@ -8,6 +8,7 @@ param(
     [Parameter(Mandatory)][guid]$ExpectedSetId,
     [Parameter(Mandatory)][guid]$ExpectedGeneration,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceCommit,
+    [switch]$ExpectBackgroundTray,
     [ValidateRange(60, 2400)][int]$TimeoutSeconds = 1920
 )
 $ErrorActionPreference = 'Stop'
@@ -34,17 +35,66 @@ if ($freeBytes -lt 6GB) {
 $inputData = Get-Content -LiteralPath $RequestPath -Raw | ConvertFrom-Json
 $key = $inputData.request.idempotencyKey
 $target = $inputData.request.source.sourceCommit
-if ($inputData.desktop -cne 'save_and_exit' -or -not $key -or $target -cnotmatch '^[0-9a-f]{40}$') {
-    throw 'Expected a pinned Save/Exit update request'
+$saveAndExit = $inputData.desktop -ceq 'save_and_exit'
+if ((-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or -not $ExpectBackgroundTray)) -or
+    -not $key -or $target -cnotmatch '^[0-9a-f]{40}$') {
+    throw 'Expected a pinned Save/Exit or headless tray notification request'
 }
 $worker = Join-Path $runtime 'winbridge-worker.exe'
 $config = Join-Path $runtime 'winbridge-worker.local.json'
 $desktopPath = Join-Path $runtime 'winbridge-desktop.exe'
+$desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
 $projectionPath = Join-Path $runtime 'update-state/desktop-status.json'
+if ($ExpectBackgroundTray) {
+    $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
+    Assert-SessionFile $updaterConfig
+    $updaterSettings = Get-Content -LiteralPath $updaterConfig -Raw | ConvertFrom-Json
+    if ($true -ne $updaterSettings.installation.notifyDesktopInTray) {
+        throw 'Test installation has not enabled background tray notification'
+    }
+}
 function Read-WorkerJson([string]$Image, [string[]]$Arguments) {
     $raw = & $Image --config $config @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $($Arguments[0])" }
     ($raw -join "`n") | ConvertFrom-Json
+}
+function Wait-BackgroundTray([guid]$UpdateId) {
+    $log = Join-Path $runtime "update/$UpdateId/supervisor/stderr.log"
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    while ($clock.Elapsed.TotalSeconds -lt 60) {
+        $launches = @(foreach ($line in (Get-Content -LiteralPath $log -Tail 200 -ErrorAction SilentlyContinue)) {
+            $prefix = 'WinBridge Desktop tray '
+            if ($line.StartsWith($prefix, [StringComparison]::Ordinal)) {
+                $event = $line.Substring($prefix.Length) | ConvertFrom-Json
+                if ($event.updateId -ceq [string]$UpdateId) { $event }
+            }
+        })
+        if ($launches.Count -gt 1) { throw 'Background action ran more than once for the same update' }
+        if ($launches.Count -eq 1) {
+            $launch = $launches[0]
+            if ($launch.event -cne 'post_update_desktop_launch' -or -not $launch.processCreated -or $launch.error) {
+                throw "Original background launch failed. $($launch.error)"
+            }
+            $process = Get-Process -Id $launch.processId -ErrorAction Stop
+            if (-not $process.Path -or $process.Path.Replace('\\?\', '') -ine $desktopPath) {
+                throw 'Background process differs from the installed Desktop image path'
+            }
+            $started = ([DateTimeOffset]$process.StartTime).ToUnixTimeMilliseconds()
+            foreach ($line in (Get-Content -LiteralPath $desktopLog -Tail 200 -ErrorAction SilentlyContinue)) {
+                try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($event.pid -ne $launch.processId -or $event.timestampMs -lt $started -or
+                    $event.event -cne 'native.background.tray') { continue }
+                if ($event.details.mainVisible -ne $false -or $process.MainWindowHandle -ne 0 -or
+                    $event.details.desktopUpdateId -cne [string]$UpdateId -or
+                    $event.details.desktopUpdateState -cne 'worker_confirmed') {
+                    throw 'Background tray did not present the exact update with its main window hidden'
+                }
+                return @{ supervisor = $launch; desktop = $event }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'The new Desktop did not confirm background tray readiness within 60 seconds'
 }
 $verified = Read-WorkerJson $worker @('verify-runtime')
 $info = Read-WorkerJson $observer @('update-info')
@@ -71,7 +121,10 @@ Write-NewJson (Join-Path $report 'baseline.json') @{
     setId = $ExpectedSetId; sourceCommit = $ExpectedSourceCommit; freeBytes = $freeBytes
 }
 
-Add-Type @'
+$desktop = $null
+try {
+    if ($saveAndExit) {
+        Add-Type @'
 using System;
 using System.Runtime.InteropServices;
 using System.Text;
@@ -101,36 +154,35 @@ public static class WinBridgeUpdateTestWindow {
 }
 '@
 
-$desktop = Start-Process -FilePath $desktopPath -PassThru
-try {
-    $startup = [Diagnostics.Stopwatch]::StartNew()
-    while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id)) {
-        if ($desktop.HasExited -or $startup.Elapsed.TotalSeconds -ge 45) {
-            throw 'Test Desktop did not expose its visible Tauri window'
-        }
-        Start-Sleep -Milliseconds 250
-    }
-    Write-Output "Marked Desktop PID $($desktop.Id)"
-    $desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
-    $desktopStartedAt = ([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds()
-    $ready = $false
-    while (-not $ready -and -not $desktop.HasExited -and $startup.Elapsed.TotalSeconds -lt 45) {
-        foreach ($line in (Get-Content -LiteralPath $desktopLog -Tail 200 -ErrorAction SilentlyContinue)) {
-            try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
-            if ($event.pid -ne $desktop.Id -or $event.timestampMs -lt $desktopStartedAt) { continue }
-            if ($event.event -ceq 'desktop.prepare.unavailable') {
-                Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
-                throw "Desktop opened but its Save/Exit channel is unavailable. $($event.details.error)"
+        $desktop = Start-Process -FilePath $desktopPath -PassThru
+        $startup = [Diagnostics.Stopwatch]::StartNew()
+        while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id)) {
+            if ($desktop.HasExited -or $startup.Elapsed.TotalSeconds -ge 45) {
+                throw 'Test Desktop did not expose its visible Tauri window'
             }
-            if ($event.event -ceq 'desktop.prepare.ready') {
-                Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
-                $ready = $true
-                break
-            }
+            Start-Sleep -Milliseconds 250
         }
-        if (-not $ready) { Start-Sleep -Milliseconds 250 }
+        Write-Output "Marked Desktop PID $($desktop.Id)"
+        $desktopStartedAt = ([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds()
+        $ready = $false
+        while (-not $ready -and -not $desktop.HasExited -and $startup.Elapsed.TotalSeconds -lt 45) {
+            foreach ($line in (Get-Content -LiteralPath $desktopLog -Tail 200 -ErrorAction SilentlyContinue)) {
+                try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+                if ($event.pid -ne $desktop.Id -or $event.timestampMs -lt $desktopStartedAt) { continue }
+                if ($event.event -ceq 'desktop.prepare.unavailable') {
+                    Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
+                    throw "Desktop opened but its Save/Exit channel is unavailable. $($event.details.error)"
+                }
+                if ($event.event -ceq 'desktop.prepare.ready') {
+                    Write-NewJson (Join-Path $report 'desktop-readiness.json') $event
+                    $ready = $true
+                    break
+                }
+            }
+            if (-not $ready) { Start-Sleep -Milliseconds 250 }
+        }
+        if (-not $ready) { throw 'Desktop Save/Exit channel readiness was not confirmed. Update was not started.' }
     }
-    if (-not $ready) { throw 'Desktop Save/Exit channel readiness was not confirmed. Update was not started.' }
     $start = & $observer --config $config update (Join-Path $report 'request.json')
     Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -150,9 +202,9 @@ try {
                 if ($op.phase -in @('indeterminate', 'aborted') -or
                     $op.update.phase -in @('failed_before_cutover', 'manual_intervention', 'deferred')) {
                     # Record the actual exit before the enclosing runner can release its Job.
-                    $exited = $desktop.WaitForExit(30000)
+                    $exited = $desktop -and $desktop.WaitForExit(30000)
                     Write-NewJson (Join-Path $report 'result.json') @{
-                        status = $status; passed = $false; desktopPid = $desktop.Id
+                        status = $status; passed = $false; desktopPid = if ($desktop) { $desktop.Id } else { $null }
                         desktopExitCode = if ($exited) { $desktop.ExitCode } else { $null }
                     }
                     throw "Original update requires inspection for key $key. $($op.error)"
@@ -163,15 +215,21 @@ try {
                     if ($projection.updateId -ceq $op.update.updateId -and $projection.state -ceq 'worker_confirmed' -and
                         $projection.targetSourceCommit -ceq $target) {
                         $installed = Read-WorkerJson $worker @('verify-runtime')
-                        $passed = $desktop.HasExited -and $desktop.ExitCode -eq 0 -and
+                        $exitedCleanly = -not $desktop -or ($desktop.HasExited -and $desktop.ExitCode -eq 0)
+                        $passed = $exitedCleanly -and
                             $installed.identity.descriptor.build.sourceCommit -ceq $target
-                        $result = @{ kind = 'terminal'; passed = $passed; desktopPid = $desktop.Id
-                            desktopExitCode = if ($desktop.HasExited) { $desktop.ExitCode } else { $null }
+                        $result = @{ kind = 'terminal'; passed = $passed
+                            desktopPid = if ($desktop) { $desktop.Id } else { $null }
+                            desktopExitCode = if ($desktop -and $desktop.HasExited) { $desktop.ExitCode } else { $null }
                             projection = $projection; status = $status; runtime = $installed
                             freeBytes = $drive.AvailableFreeSpace }
+                        if ($passed -and $ExpectBackgroundTray) {
+                            try { $result.backgroundTray = Wait-BackgroundTray ([guid]$op.update.updateId) }
+                            catch { $result.passed = $false; $result.backgroundTrayError = $_.Exception.Message }
+                        }
                         Write-NewJson (Join-Path $report 'result.json') $result
                         $result | ConvertTo-Json -Depth 20 -Compress
-                        if (-not $passed) { throw 'The original Desktop exit code or installed build failed verification' }
+                        if (-not $result.passed) { throw "Installed build, original Exit or background tray verification failed. $($result.backgroundTrayError)" }
                         return
                     }
                 }
@@ -181,5 +239,5 @@ try {
     }
     throw "Observation expired. Keep the original key $key for status and recovery."
 } finally {
-    $desktop.Dispose()
+    if ($desktop) { $desktop.Dispose() }
 }
