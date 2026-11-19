@@ -74,6 +74,8 @@ mod drain;
 mod existing_owner;
 mod health;
 mod keeper;
+#[cfg(windows)]
+pub use keeper::CompletedRestartEvidence;
 pub use keeper::{
     KeeperSelection, KeeperSelectionAdmission, KeeperSelectionCommit, KeeperSelectionPermit,
 };
@@ -461,9 +463,17 @@ fn check_owner_identity(connection: &Connection, authority: &UpdateAuthority) ->
 }
 
 fn owner_lock(directory: &Path) -> Result<File> {
+    open_owner_lock(directory, true)
+}
+
+fn open_owner_lock(directory: &Path, create: bool) -> Result<File> {
     check_files(directory)?;
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
+    options
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
