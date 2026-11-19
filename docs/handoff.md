@@ -1,5 +1,34 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-19. Автоматический запуск Desktop в tray после обновления
+
+Код в `feat/updater-tray-launch-203`, worktree
+`/home/user1/winbridge-updater-tray-launch-203`. `261e0c4` добавляет локальный
+opt-in `installation.notifyDesktopInTray`, запуск после закрытия writer и
+проверку поддержки до первой записи bootstrap. `583461c` проверяет актуальный
+`worker_confirmed` перед запуском. `6802878` проверяет маркер в собранном
+Windows Desktop, `8096dbd` добавляет проверку точного нового PID, update ID и
+скрытого окна к обычному Windows-сценарию. Проверки MSVC updater/worker и
+локальные тесты policy, readonly CLI и профиля прошли.
+
+Windows `--mode full` на `6802878` принят как task
+`52cc3557-a58f-48a6-918c-3e317bc215a6`. Наблюдать тот же task через
+`scripts/check-updater.py --observe .winbridge/updater-dev/20261119-092833-63c72ba6/accepted-run-info.json`
+из tray worktree. Замороженный архив
+`WinBridge/updater-dev/sources/winbridge-20261119T092807Z-6802878-14367e46.zip`.
+Отчёт ожидается в shared `WinBridge/updater-dev/20261119-092833-63c72ba6/result`.
+Runtime не меняется, тестовых окон нет. Рабочий worker на 1143 и тестовый
+`8fe7ad1` на 1144 можно оставить запущенными.
+
+После полного build/check нужен обычный `headless` update с явно включённым
+tray и кандидатом, содержащим `8096dbd` или более новый эквивалент.
+`scripts/test-windows-installed-update-desktop.ps1 -ExpectBackgroundTray`
+сохраняет доказательства в `result.json`. Старый `8fe7ad1` ещё не принимает
+новое поле конфига. Сперва нужен поддерживающий исходный комплект, затем
+обычный перезапуск после изменения локального конфига. Установленный legacy
+worker этим сценарием не заменять. Уведомление при неудаче с закрытым Desktop
+остаётся отдельной задачей. Успешный spawn отличать от готового tray.
+
 ## 2026-11-19. Проверка отмены Desktop reservation на Windows
 
 `81e03ae` подтвердил освобождение слота после сбоя привязки Desktop с
