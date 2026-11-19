@@ -11,6 +11,7 @@ use std::{
 };
 use winbridge_update::bootstrap::BootstrapConfigPins;
 mod build;
+mod presentation;
 
 fn write_new(path: &Path, value: &impl Serialize) -> Result<()> {
     winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
@@ -83,7 +84,7 @@ impl Entry {
         view.elapsed_ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         Ok(view)
     }
-    fn finish(&self, outcome: Result<()>) {
+    fn finish(&self, outcome: Result<()>) -> Option<String> {
         if let Err(error) = outcome {
             let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
             view.phase = ManagedUpdatePhase::Indeterminate;
@@ -96,10 +97,15 @@ impl Entry {
         };
         let mut result = self.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
         result.elapsed_ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        if let Err(error) = write_new(&self.directory.join(name), &result) {
-            eprintln!("Original management result could not be persisted: {error}; keep the same key and journal");
-        }
+        let error = match write_new(&self.directory.join(name), &result) {
+            Ok(()) => result.error,
+            Err(error) => {
+                eprintln!("Original management result could not be persisted: {error}; keep the same key and journal");
+                None
+            }
+        };
         self.running.store(false, Ordering::Release);
+        error
     }
 }
 struct State {
@@ -390,106 +396,11 @@ impl State {
                     "Original management task failed; retained attempt: {e}"
                 ))
             });
-            running.finish(result);
-            if running.input.desktop == UpdateDesktopMode::Headless {
-                // UI startup must not delay the recorded result or recovery.
-                tokio::task::spawn_blocking(move || {
-                    let (pid, error) = match state.show_failed_update_in_tray(&running) {
-                        Ok(None) => return,
-                        Ok(Some(pid)) => (Some(pid), None),
-                        Err(error) => (None, Some(error)),
-                    };
-                    eprintln!(
-                        "WinBridge Desktop tray {}",
-                        serde_json::json!({"event":"failed_update_desktop_launch",
-                            "key":running.input.request.idempotency_key,
-                            "processId":pid,"error":error})
-                    );
-                });
-            }
+            let persisted_error = running.finish(result);
+            // UI startup must not delay the recorded result or recovery.
+            tokio::task::spawn_blocking(move || state.present_failure(&running, persisted_error));
         });
         Ok(entry)
-    }
-
-    fn show_failed_update_in_tray(&self, entry: &Entry) -> Result<Option<u32>> {
-        let Some(update) = UpdateJournal::find_request(&self.reg.directory, &entry.input.request)
-            .map_err(|e| e.to_string())?
-            .filter(|update| {
-                matches!(
-                    update.phase,
-                    UpdatePhase::FailedBeforeCutover | UpdatePhase::Deferred
-                )
-            })
-        else {
-            return Ok(None);
-        };
-        let worker = self
-            .worker
-            .upgrade()
-            .ok_or("Original worker is no longer active")?;
-        worker.require_control_config_current(&self.reg)?;
-        if worker.activation_read_only() {
-            return Err("Original worker is no longer active".into());
-        }
-        let worker_config = worker
-            .config_path
-            .lock()
-            .map_err(|_| "Config lock poisoned")?
-            .clone()
-            .ok_or("Worker config missing")?;
-        let pins = BootstrapConfigPins::acquire(
-            &self.reg.config_path,
-            &self.reg.config_sha256,
-            &worker_config,
-            &self.reg.binding.config_sha256,
-        )?;
-        let config = winbridge_update::load_config(&self.reg.config_path)?;
-        if !config
-            .installation
-            .is_some_and(|policy| policy.notify_desktop_in_tray)
-        {
-            return Ok(None);
-        }
-        let guard = worker
-            .runtime_guard
-            .lock()
-            .map_err(|_| "Runtime guard poisoned")?
-            .clone()
-            .ok_or("Known installed set missing")?;
-        guard.require_installation(
-            &entry.input.request.expected.installation_id,
-            &self.reg.scope,
-        )?;
-        guard.require_update_location(
-            &self.reg.config_path,
-            &self.reg.directory,
-            &self.reg.scope,
-        )?;
-        let Some(status) = UpdateJournal::publish_failed_desktop_status(
-            &self.reg.directory,
-            &self.reg.scope,
-            &update.update_id,
-        )
-        .map_err(|e| e.to_string())?
-        else {
-            return Ok(None);
-        };
-        let tray = winbridge_update::desktop_tray::BackgroundTray::prepare(
-            guard.installed_set(),
-            &worker_config,
-        )?;
-        pins.require_current()?;
-        worker.require_control_config_current(&self.reg)?;
-        // A new local attempt can be admitted before it has an updater journal
-        // root. Keep that admission out of the final check and spawn.
-        let entries = self
-            .entries
-            .lock()
-            .map_err(|_| "Management registry poisoned")?;
-        if entries.values().any(|other| other.started > entry.started) {
-            return Ok(None);
-        }
-        tray.launch(&status).map(Some)
     }
 
     async fn run(&self, entry: &Entry) -> Result<()> {
@@ -852,7 +763,7 @@ impl State {
             );
         }
         entry.abort_sent.store(true, Ordering::Release);
-        let running = entry.clone();
+        let (state, running) = (self.clone(), entry.clone());
         tokio::spawn(async move {
             let mut resources = running.resources.lock().await;
             let result = async {
@@ -888,7 +799,11 @@ impl State {
                 Ok(())
             }
             .await;
+            let aborted = result.is_ok();
             running.finish(result);
+            if aborted {
+                state.clear_early_attempt(&running);
+            }
         });
         Ok(entry)
     }

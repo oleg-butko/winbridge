@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Group, NumberInput, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Card, Checkbox, Code, Group, NumberInput, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import type { CompanionStatus, DesktopUpdateState, NotificationPreferences } from "../../runtime/contracts";
 import type { DesktopLogStatus } from "../../runtime/desktopEvents";
 
@@ -20,11 +20,18 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
   error: string | null; companionError: string | null; preferencesStatus: string; persist: (p: NotificationPreferences) => void; close: (quit: boolean) => void;
   desktopLog: DesktopLogStatus | null;
 }) {
+  const earlyAttempt = status?.desktopEarlyUpdateAttempt;
   return <Card id="native-companion" tabIndex={-1} withBorder><Stack>
     <Title order={3}>Tray и уведомления</Title>
     <Text size="sm">Закрытие окна сохраняет формы и скрывает desktop. Worker выполняет принятые задачи независимо от интерфейса. Сигналы читает фоновый Rust-процесс даже при скрытом окне.</Text>
     <Text size="sm">Tray: {status?.trayReady ? "готов" : "ещё не подтверждён"} · непрочитанное внимание: {status?.pendingCount ?? "неизвестно"} · в очереди / выполняются: {status?.activeTaskCount ?? "неизвестно"}</Text>
     <Text size="xs" c="dimmed">Фоновое подтверждение worker: {status?.lastConfirmedAtMs ? new Date(status.lastConfirmedAtMs).toLocaleString() : "ещё не получено"}{status && !status.workerConnected ? " · нет свежего соединения" : ""}</Text>
+    {earlyAttempt && <Alert data-testid="desktop-early-update-attempt" color="yellow" title="Попытка обновления требует проверки">
+      <Text size="sm">{earlyAttempt.detail}</Text>
+      <Text size="xs">{new Date(earlyAttempt.reportedAtMs).toLocaleString()} · commit {earlyAttempt.targetSourceCommit.slice(0, 12)}</Text>
+      <Text size="sm">Передайте ключ в команду worker <Code>update-status</Code>, чтобы проверить эту попытку.</Text>
+      <Code block>{earlyAttempt.key}</Code>
+    </Alert>}
     {status?.desktopUpdate && <Alert data-testid="desktop-update-status" title="Последняя запись об обновлении">
       {updateLabels[status.desktopUpdate.state]}
       <Text size="xs">{new Date(status.desktopUpdate.updatedAtMs).toLocaleString()} · commit {status.desktopUpdate.targetSourceCommit.slice(0, 12)} · ID {status.desktopUpdate.updateId}</Text>

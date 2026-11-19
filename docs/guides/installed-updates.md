@@ -198,6 +198,12 @@ reason или Desktop mode под тем же key отвергается. Пот
 
 ## Ошибки и границы
 
+При ошибке до появления ID обновления Desktop показывает «Попытка обновления
+требует проверки», причину и ключ принятого запроса. Передайте этот ключ в
+команду `winbridge-worker.exe --config PATH update-status KEY`, чтобы прочитать
+состояние исходной попытки. Если Desktop был закрыт и включена настройка
+`notifyDesktopInTray`, совместимая версия запускается свёрнутой в трей.
+
 `update-status` показывает последний original stage/error и journal root. Логи
 helper находятся под runtime/update-state/management/SHA256(key); candidate build
 и supervisor сохраняют собственные output/journal records. Они не удаляются

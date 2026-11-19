@@ -203,6 +203,12 @@ canApply: boolean, };
 export type UpdatePhase = "requested" | "preparing" | "source_applying" | "building" | "validating_candidate" | "candidate_verified" | "draining" | "quiesced" | "stopping" | "replacing" | "verifying_local" | "awaiting_controller" | "aborting" | "committed" | "deferred" | "failed_before_cutover" | "manual_intervention";
 export type DesktopUpdateState = "in_progress" | "awaiting_worker_confirmation" | "activation_unknown" | "worker_confirmed" | "deferred" | "failed_before_cutover" | "manual_intervention";
 export type DesktopUpdateStatus = { schemaVersion: number, updateId: string, rootRevision: number, finalizationRevision: number | null, phase: UpdatePhase, state: DesktopUpdateState, targetSourceCommit: string, updatedAtMs: number, };
+export type DesktopEarlyUpdateAttempt = { schemaVersion: number, attemptId: string, key: string, targetSourceCommit: string, detail: string, reportedAtMs: number,
+/**
+ * Display this warning only while the underlying journal presentation
+ * is the one that preceded it. Clock adjustments do not change ordering.
+ */
+previousOutcome: DesktopUpdateStatus | null, };
 export type UpdateEvent = { "kind": "runtime_baseline_admitted" } | { "kind": "runtime_baseline_verified" } | { "kind": "runtime_preimages_admitted" } | { "kind": "runtime_preimages_verified" } | { "kind": "begin_preparation" } | { "kind": "begin_source_apply" } | { "kind": "source_verified" } | { "kind": "build_succeeded" } | { "kind": "candidate_health_admitted" } | { "kind": "candidate_accepted" } | { "kind": "begin_drain" } | { "kind": "quiesce", "data": { dispatchClosed: boolean, acceptedOperations: number, physicalOwners: number, uncertainOwners: number, } } | { "kind": "begin_shutdown" } | { "kind": "shutdown_verified" } | { "kind": "files_verified" } | { "kind": "local_health_verified" } | { "kind": "controller_confirmed" } | { "kind": "begin_abort" } | { "kind": "abort_completed" } | { "kind": "defer" } | { "kind": "fail" };
 export type UpdateSourcePin = {
 /**
@@ -677,7 +683,7 @@ export type DesktopDraftState = { schemaVersion: number,
 drafts: Array<CommandDraft>, deliveryDrafts: Array<DeliveryDraft>, workflowProfiles?: Array<WorkflowProfile>, notificationPreferences: NotificationPreferences, notificationCursors?: Array<NotificationCursor>, };
 export type NotificationPreferences = { popupEnabled: boolean, soundEnabled: boolean, volumePercent: number, minimumSeverity: AttentionSeverity, minimumIntervalSeconds: number, quietHoursEnabled: boolean, quietStartMinute: number, quietEndMinute: number, };
 export type NotificationCursor = { workerInstanceId: string, nodeId: string, afterSequence: number, };
-export type CompanionStatus = { trayReady: boolean, workerConnected: boolean, lastConfirmedAtMs: number | null, pendingCount: number | null, activeTaskCount: number | null, error: string | null, desktopUpdate: DesktopUpdateStatus | null, desktopUpdateError: boolean, latestAttention: AttentionEvent | null, openTaskId: string | null, openTarget: AttentionTarget | null, openTaskSequence: number, quitRequestSequence: number, preferences: NotificationPreferences, };
+export type CompanionStatus = { trayReady: boolean, workerConnected: boolean, lastConfirmedAtMs: number | null, pendingCount: number | null, activeTaskCount: number | null, error: string | null, desktopUpdate: DesktopUpdateStatus | null, desktopEarlyUpdateAttempt: DesktopEarlyUpdateAttempt | null, desktopUpdateError: boolean, latestAttention: AttentionEvent | null, openTaskId: string | null, openTarget: AttentionTarget | null, openTaskSequence: number, quitRequestSequence: number, preferences: NotificationPreferences, };
 export type AttentionTarget = { "kind": "task", taskId: string, } | { "kind": "workflow", workflowId: string, } | { "kind": "application", applicationId: string, workflowId: string, };
 export type AttentionEvent = { attentionId: string, sequence: number, projectId: string, target: AttentionTarget, severity: AttentionSeverity, message: string, origin: string, createdAtMs: number, acknowledgedAtMs: number | null, };
 export type AttentionEventPage = { records: Array<AttentionEvent>, nextSequence: number, hasMore: boolean, pendingCount: number, };

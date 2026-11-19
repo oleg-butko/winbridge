@@ -7,7 +7,8 @@ use std::{
 use winbridge_core::config::{DesktopConfig, DESKTOP_CONFIG_FILE};
 use winbridge_platform::{desktop_launch_gate::DesktopPresenceLease, desktop_update_status};
 use winbridge_protocol::update::{
-    DesktopUpdateState, DesktopUpdateStatus, DESKTOP_BACKGROUND_START_MARKER,
+    DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus,
+    DESKTOP_BACKGROUND_START_MARKER, DESKTOP_EARLY_ATTEMPT_MARKER,
 };
 use windows_sys::Win32::{
     System::StationsAndDesktops::{
@@ -94,10 +95,31 @@ impl<'a> BackgroundTray<'a> {
         ) {
             return Err("Background tray requires a settled update result".into());
         }
-        self.presence.revalidate().map_err(crate::error)?;
         if self.status()? != *expected {
             return Err("Desktop status changed before the background launch".into());
         }
+        self.spawn()
+    }
+
+    pub fn launch_early_attempt(self, expected: &DesktopEarlyUpdateAttempt) -> Result<u32> {
+        if !crate::worker_rehearsal::supports(&self.desktop, DESKTOP_EARLY_ATTEMPT_MARKER)? {
+            return Err("Installed Desktop cannot show an early update attempt".into());
+        }
+        let directory = self.runtime.join("update-state");
+        if desktop_update_status::read_early_attempt(&directory)
+            .map_err(crate::error)?
+            .as_ref()
+            != Some(expected)
+            || desktop_update_status::read(&directory).map_err(crate::error)?
+                != expected.previous_outcome
+        {
+            return Err("Early update warning changed before the background launch".into());
+        }
+        self.spawn()
+    }
+
+    fn spawn(self) -> Result<u32> {
+        self.presence.revalidate().map_err(crate::error)?;
         // Ordinary token/session and inherited Job. No shell or overrides.
         Ok(Command::new(&self.desktop.evidence.path)
             .arg("--background")

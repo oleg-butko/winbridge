@@ -5,7 +5,7 @@ use std::{
     io::{self, Read},
     path::Path,
 };
-use winbridge_protocol::update::DesktopUpdateStatus;
+use winbridge_protocol::update::{DesktopEarlyUpdateAttempt, DesktopUpdateStatus};
 
 /// Take the publication lock while the caller retains the directory pin.
 pub fn lock_publisher(directory: &Path) -> io::Result<fs::File> {
@@ -23,9 +23,37 @@ pub fn lock_publisher(directory: &Path) -> io::Result<fs::File> {
 }
 
 pub fn read(directory: &Path) -> io::Result<Option<DesktopUpdateStatus>> {
+    let status = read_file::<DesktopUpdateStatus>(
+        directory,
+        DesktopUpdateStatus::FILE_NAME,
+        DesktopUpdateStatus::MAX_BYTES,
+    )?;
+    if status.as_ref().is_some_and(|value| !value.is_valid()) {
+        return Err(io::Error::other("Inconsistent desktop update status"));
+    }
+    Ok(status)
+}
+
+pub fn read_early_attempt(directory: &Path) -> io::Result<Option<DesktopEarlyUpdateAttempt>> {
+    let attempt = read_file::<DesktopEarlyUpdateAttempt>(
+        directory,
+        DesktopEarlyUpdateAttempt::FILE_NAME,
+        DesktopEarlyUpdateAttempt::MAX_BYTES,
+    )?;
+    if attempt.as_ref().is_some_and(|value| !value.is_valid()) {
+        return Err(io::Error::other("Inconsistent early update attempt"));
+    }
+    Ok(attempt)
+}
+
+fn read_file<T: serde::de::DeserializeOwned>(
+    directory: &Path,
+    filename: &str,
+    limit: u64,
+) -> io::Result<Option<T>> {
     crate::require_local_path_prefix(directory)?;
     crate::require_safe_path(directory)?;
-    let path = directory.join(DesktopUpdateStatus::FILE_NAME);
+    let path = directory.join(filename);
     match fs::symlink_metadata(&path) {
         Ok(_) => {}
         Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
@@ -35,28 +63,32 @@ pub fn read(directory: &Path) -> io::Result<Option<DesktopUpdateStatus>> {
     let mut options = fs::OpenOptions::new();
     options.read(true);
     let file = open_regular(&path, options)?;
-    if file.metadata()?.len() > DesktopUpdateStatus::MAX_BYTES {
+    if file.metadata()?.len() > limit {
         return Err(io::Error::other("Desktop update status is too large"));
     }
     let mut bytes = Vec::new();
-    file.take(DesktopUpdateStatus::MAX_BYTES + 1)
-        .read_to_end(&mut bytes)?;
+    file.take(limit + 1).read_to_end(&mut bytes)?;
     pin.revalidate()?;
-    if bytes.len() as u64 > DesktopUpdateStatus::MAX_BYTES {
+    if bytes.len() as u64 > limit {
         return Err(io::Error::other("Desktop update status is too large"));
     }
-    let status: DesktopUpdateStatus = serde_json::from_slice(&bytes)?;
-    if !status.is_valid() {
-        return Err(io::Error::other("Inconsistent desktop update status"));
-    }
-    Ok(Some(status))
+    Ok(Some(serde_json::from_slice(&bytes)?))
 }
 
 /// Remove a stale projection while the publisher lock is held. Never touches
 /// either journal, and refuses links/directories just like the reader.
 pub fn clear(directory: &Path) -> io::Result<()> {
+    clear_file(directory, DesktopUpdateStatus::FILE_NAME)
+}
+
+/// The caller retains the publisher lock and matched the original attempt.
+pub fn clear_early_attempt(directory: &Path) -> io::Result<()> {
+    clear_file(directory, DesktopEarlyUpdateAttempt::FILE_NAME)
+}
+
+fn clear_file(directory: &Path, filename: &str) -> io::Result<()> {
     let pin = PinnedDirectory::acquire(directory, None)?;
-    let path = directory.join(DesktopUpdateStatus::FILE_NAME);
+    let path = directory.join(filename);
     let mut options = fs::OpenOptions::new();
     options.read(true);
     let file = match open_regular(&path, options) {

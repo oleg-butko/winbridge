@@ -3,7 +3,9 @@ use super::*;
 use crate::activation::finalization::{ActivationFinalizationRecord, ActivationFinalizationState};
 use std::io::Write;
 use winbridge_platform::{desktop_update_status, require_safe_path, source_files::PinnedDirectory};
-use winbridge_protocol::update::{DesktopUpdateState, DesktopUpdateStatus};
+use winbridge_protocol::update::{
+    DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus,
+};
 
 pub(super) fn project(
     root: UpdateRecord,
@@ -81,6 +83,54 @@ fn read_view(connection: &Connection, id: &str) -> Result<DesktopUpdateStatus> {
 }
 
 impl UpdateJournal {
+    /// Presentation for one persisted attempt before its root has appeared.
+    /// The existing journal remains the authority for an attempt with a root.
+    pub fn publish_early_desktop_attempt(
+        directory: &Path,
+        expected_scope: &str,
+        request: &UpdateRequest,
+        mut attempt: DesktopEarlyUpdateAttempt,
+    ) -> Result<Option<DesktopEarlyUpdateAttempt>> {
+        let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
+        check_files(directory)?;
+        let conn = connection(&directory.join("updates.sqlite"), true)?;
+        check_scope(&conn, expected_scope)?;
+        let _publisher = desktop_update_status::lock_publisher(directory).map_err(storage)?;
+        if Self::find_request(directory, request)?.is_some() {
+            return Ok(None);
+        }
+        attempt.previous_outcome = desktop_update_status::read(directory).map_err(storage)?;
+        let bytes = serde_json::to_vec(&attempt).map_err(storage)?;
+        if !attempt.is_valid()
+            || attempt.key != request.idempotency_key
+            || attempt.target_source_commit != request.source.source_commit
+            || bytes.len() as u64 > DesktopEarlyUpdateAttempt::MAX_BYTES
+        {
+            return Err(storage(
+                "Early update attempt presentation differs from the request",
+            ));
+        }
+        publish_bytes(
+            directory,
+            &pin,
+            DesktopEarlyUpdateAttempt::FILE_NAME,
+            &bytes,
+        )?;
+        Ok(Some(attempt))
+    }
+
+    pub fn clear_early_desktop_attempt(directory: &Path, attempt_id: &str) -> Result<()> {
+        let _pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
+        let _publisher = desktop_update_status::lock_publisher(directory).map_err(storage)?;
+        if desktop_update_status::read_early_attempt(directory)
+            .map_err(storage)?
+            .is_some_and(|attempt| attempt.attempt_id == attempt_id)
+        {
+            desktop_update_status::clear_early_attempt(directory).map_err(storage)?;
+        }
+        Ok(())
+    }
+
     pub fn inspect_desktop_status(
         directory: &Path,
         expected_scope: &str,
@@ -202,8 +252,6 @@ fn publish_file(
     pin: &PinnedDirectory,
     status: &DesktopUpdateStatus,
 ) -> Result<()> {
-    let path = directory.join(DesktopUpdateStatus::FILE_NAME);
-    require_safe_path(&path).map_err(storage)?;
     if desktop_update_status::read(directory)
         .ok()
         .flatten()
@@ -212,15 +260,26 @@ fn publish_file(
     {
         return pin.revalidate().map_err(storage);
     }
-    let pending = directory.join(format!("desktop-status-{}.pending", Uuid::new_v4()));
     let bytes = serde_json::to_vec(status).map_err(storage)?;
+    publish_bytes(directory, pin, DesktopUpdateStatus::FILE_NAME, &bytes)
+}
+
+fn publish_bytes(
+    directory: &Path,
+    pin: &PinnedDirectory,
+    filename: &str,
+    bytes: &[u8],
+) -> Result<()> {
+    let path = directory.join(filename);
+    require_safe_path(&path).map_err(storage)?;
+    let pending = directory.join(format!("desktop-status-{}.pending", Uuid::new_v4()));
     pin.revalidate().map_err(storage)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
         .open(&pending)
         .map_err(storage)?;
-    let written = file.write_all(&bytes).and_then(|()| file.sync_all());
+    let written = file.write_all(bytes).and_then(|()| file.sync_all());
     drop(file);
     let result = written
         .and_then(|()| pin.revalidate())

@@ -173,6 +173,7 @@ fn main() -> Result<(), Box<dyn std::error::Error>> {
         UpdatePhase::decl(&config),
         DesktopUpdateState::decl(&config),
         DesktopUpdateStatus::decl(&config),
+        DesktopEarlyUpdateAttempt::decl(&config),
         UpdateEvent::decl(&config),
         UpdateSourcePin::decl(&config),
         UpdateInstallationPin::decl(&config),

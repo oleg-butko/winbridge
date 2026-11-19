@@ -3,6 +3,7 @@
 use super::*;
 use crate::abort::{AbortPhase, AbortRecord};
 use crate::journal::{BridgeAbortCleanupExecution, BridgeAbortIntentExecution};
+use winbridge_protocol::update::DesktopEarlyUpdateAttempt;
 
 struct Fixture {
     journal: UpdateJournal,
@@ -459,6 +460,70 @@ fn original_cleanup_sql_refuses_foreign_worker_receipts_before_any_cleanup_write
             AbortPhase::Intent
         );
     }
+}
+
+#[test]
+fn early_attempt_has_no_update_id_and_clears_only_for_its_owner() {
+    let mut f = fixture(false);
+    let directory = f.journal.directory.clone();
+    let scope = installation_info(&f.journal.connection)
+        .unwrap()
+        .scope_sha256;
+    let id = f.intent.fixture_spec().update_id.clone();
+    let rooted = f.journal.get(&id).unwrap().request;
+    let previous = UpdateJournal::publish_desktop_status(&directory, &scope).unwrap();
+    assert!(previous.is_some());
+    let attempt_id = Uuid::new_v4().to_string();
+    let mut attempt = DesktopEarlyUpdateAttempt {
+        schema_version: 1,
+        attempt_id: attempt_id.clone(),
+        key: rooted.idempotency_key.clone(),
+        target_source_commit: rooted.source.source_commit.clone(),
+        detail: "Original helper build failed".into(),
+        reported_at_ms: 200,
+        previous_outcome: None,
+    };
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(&directory, &scope, &rooted, attempt.clone())
+            .unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        None
+    );
+    let mut unrooted = rooted;
+    unrooted.idempotency_key = "helper-failure".into();
+    assert!(UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &unrooted,
+        attempt.clone()
+    )
+    .is_err());
+    attempt.key.clone_from(&unrooted.idempotency_key);
+    let saved =
+        UpdateJournal::publish_early_desktop_attempt(&directory, &scope, &unrooted, attempt)
+            .unwrap()
+            .unwrap();
+    assert_eq!(saved.previous_outcome, previous);
+    assert!(UpdateJournal::find_request(&directory, &unrooted)
+        .unwrap()
+        .is_none());
+    UpdateJournal::clear_early_desktop_attempt(&directory, &Uuid::new_v4().to_string()).unwrap();
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        Some(saved)
+    );
+    UpdateJournal::clear_early_desktop_attempt(&directory, &attempt_id).unwrap();
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+        previous
+    );
 }
 
 #[test]
