@@ -67,6 +67,42 @@ nonempty unmarked root сохраняется с ошибкой. Schema1–3 н�
 
 ## Переход с уже работающей установки
 
+Если штатный `src` содержит другую ревизию, подготовьте новую копию заранее.
+`prepare-windows-updater-source.ps1` принимает ZIP, его SHA-256, SHA-256
+манифеста и точный commit. Сценарий проверяет копию ZIP и распакованное дерево,
+затем пишет `prepared.json`. Используйте проверенный `winbridge-update.exe`
+из Standard кандидата и заранее известный SHA-256 этого EXE.
+
+```powershell
+$common = @{
+  StageDirectory = $stage
+  VerifierExecutable = $verifier
+  VerifierSha256 = $verifierSha
+  ManifestSha256 = $manifestSha
+  SourceCommit = $commit
+}
+.\scripts\prepare-windows-updater-source.ps1 @common `
+  -SourceArchive $zip -ArchiveSha256 $zipSha
+```
+
+Во время согласованного переключения дождитесь освобождения `src` сборками и
+задачами. Получите SHA-256 манифеста прежнего дерева и укажите новый каталог
+архива на том же локальном диске. `-Publish` переносит прежний `src` целиком и
+помещает подготовленное дерево на штатный путь.
+
+```powershell
+.\scripts\prepare-windows-updater-source.ps1 @common -Publish `
+  -SourceDirectory $source -ArchiveDirectory $oldSourceArchive `
+  -PreviousManifestSha256 $previousManifestSha
+```
+
+При прерывании проверьте пути в `publication-intent.json`. Если путь `src`
+свободен, а архив содержит исходный манифест с указанным SHA-256, переместите архив обратно
+на прежний путь. Если `src` занят, сохраните оба дерева для проверки. Итоговый
+`publication-result.json` появляется после сверки опубликованных файлов.
+
+### Проверка и установка runtime
+
 Для первого перехода с legacy worker укажите `-LegacyWorkerSha256` и новый
 `-ArchiveDirectory` на том же локальном диске. Используйте именно JSON из
 команды `serve` прежнего worker в `-WorkerConfigTemplate`. Для работающего
