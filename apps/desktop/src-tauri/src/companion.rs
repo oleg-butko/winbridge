@@ -418,13 +418,22 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if let Some(base) = app.default_window_icon() {
         let mut rgba = base.rgba().to_vec();
-        let badge = if !s.worker_connected {
-            Some([140, 140, 140, 255])
-        } else if s.pending_count.is_some_and(|n| n > 0) {
+        let update_state = s.desktop_update.as_ref().map(|status| status.state);
+        let update_needs_attention = matches!(
+            update_state,
+            Some(
+                Update::FailedBeforeCutover
+                    | Update::Deferred
+                    | Update::ManualIntervention
+                    | Update::ActivationUnknown
+            )
+        );
+        let task_needs_attention = s.worker_connected && s.pending_count.is_some_and(|n| n > 0);
+        let badge = if update_needs_attention || task_needs_attention {
             Some([255, 140, 40, 255])
-        } else if s.desktop_update.as_ref().map(|status| status.state)
-            == Some(Update::WorkerConfirmed)
-        {
+        } else if !s.worker_connected {
+            Some([140, 140, 140, 255])
+        } else if update_state == Some(Update::WorkerConfirmed) {
             Some([34, 160, 95, 255])
         } else {
             None

@@ -101,6 +101,23 @@ impl UpdateJournal {
         directory: &Path,
         expected_scope: &str,
     ) -> Result<Option<DesktopUpdateStatus>> {
+        Self::publish_latest_desktop_status(directory, expected_scope, None)
+    }
+
+    /// A late or unfamiliar failure cannot replace the current presentation.
+    pub fn publish_failed_desktop_status(
+        directory: &Path,
+        expected_scope: &str,
+        id: &str,
+    ) -> Result<Option<DesktopUpdateStatus>> {
+        Self::publish_latest_desktop_status(directory, expected_scope, Some(id))
+    }
+
+    fn publish_latest_desktop_status(
+        directory: &Path,
+        expected_scope: &str,
+        failure_id: Option<&str>,
+    ) -> Result<Option<DesktopUpdateStatus>> {
         let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
         check_files(directory)?;
         let mut connection = connection(&directory.join("updates.sqlite"), true)?;
@@ -112,6 +129,17 @@ impl UpdateJournal {
         check_scope(&tx, expected_scope)?;
         let status = latest_view(&tx)?;
         tx.commit().map_err(storage)?;
+        if failure_id.is_some_and(|id| {
+            !status.as_ref().is_some_and(|view| {
+                view.update_id == id
+                    && matches!(
+                        view.state,
+                        DesktopUpdateState::FailedBeforeCutover | DesktopUpdateState::Deferred
+                    )
+            })
+        }) {
+            return Ok(None);
+        }
         if let Some(view) = &status {
             publish_file(directory, &pin, view)?;
         } else {

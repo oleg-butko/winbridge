@@ -24,6 +24,8 @@ pub mod desktop_headless;
 #[cfg(any(windows, test))]
 pub mod desktop_session;
 pub mod desktop_support;
+#[cfg(windows)]
+pub mod desktop_tray;
 pub mod drain;
 pub mod health;
 pub mod installed_set;

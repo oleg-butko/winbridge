@@ -467,6 +467,19 @@ fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exac
     for handoff in [false, true] {
         let mut f = fixture(handoff);
         let mut e = reserve(&mut f);
+        let scope = installation_info(&f.journal.connection)
+            .unwrap()
+            .scope_sha256;
+        let id = f.intent.fixture_spec().update_id.clone();
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(&f.journal.directory, &scope, &id)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            winbridge_platform::desktop_update_status::read(&f.journal.directory).unwrap(),
+            None
+        );
         assert!(f
             .journal
             .original_bridge_abort_closing_subject(&mut e)
@@ -500,6 +513,23 @@ fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exac
             KeeperBridgeClosingSubject::BeforeSourceAborted { ref update_id, .. }
                 if *update_id == status.update_id
         ));
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(
+                &directory,
+                &scope,
+                &Uuid::new_v4().to_string()
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+            Some(status.clone())
+        );
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(&directory, &scope, &id).unwrap(),
+            Some(status)
+        );
         drop(owner_lock(&directory).expect("No authority/attempt/gate kept the original OS lease"));
     }
 }
