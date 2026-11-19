@@ -44,6 +44,8 @@ if ((-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or -not $Expect
 }
 $worker = Join-Path $runtime 'winbridge-worker.exe'
 $config = Join-Path $runtime 'winbridge-worker.local.json'
+$updater = Join-Path $runtime 'winbridge-update.exe'
+$updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
 $desktopPath = Join-Path $runtime 'winbridge-desktop.exe'
 $desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
 $projectionPath = Join-Path $runtime 'update-state/desktop-status.json'
@@ -52,7 +54,6 @@ if ($ExpectBackgroundTray) {
     Assert-SessionDirectory (Split-Path -Parent $windowProbe)
     Assert-SessionFile $windowProbe
     . $windowProbe
-    $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
     Assert-SessionFile $updaterConfig
     $updaterSettings = Get-Content -LiteralPath $updaterConfig -Raw | ConvertFrom-Json
     if ($true -ne $updaterSettings.installation.notifyDesktopInTray) {
@@ -63,6 +64,21 @@ function Read-WorkerJson([string]$Image, [string[]]$Arguments) {
     $raw = & $Image --config $config @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $($Arguments[0])" }
     ($raw -join "`n") | ConvertFrom-Json
+}
+function Read-CoordinatorStop([string]$LogPath, [guid]$UpdateId) {
+    Assert-SessionDirectory (Split-Path -Parent $LogPath)
+    Assert-SessionFile $LogPath
+    $prefix = 'WinBridge updater coordinator '
+    $observed = @(foreach ($line in (Get-Content -LiteralPath $LogPath -Tail 300 -ErrorAction SilentlyContinue)) {
+        if (-not $line.StartsWith($prefix, [StringComparison]::Ordinal)) { continue }
+        try { $event = $line.Substring($prefix.Length) | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+        if ($event.updateId -ceq [string]$UpdateId -and $event.automaticReplay -is [bool] -and -not $event.automaticReplay -and
+            $event.status.phase -ceq 'indeterminate' -and $event.status.stage -and $event.status.error) {
+            $event
+        }
+    })
+    if ($observed.Count -gt 1) { throw 'Multiple terminal records for the original coordinator' }
+    if ($observed.Count -eq 1) { return $observed[0] }
 }
 function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$UpdateId, [long]$StartedAt, [long]$ExitedAt) {
     $directory = Split-Path -Parent $LogPath
@@ -219,12 +235,22 @@ public static class WinBridgeUpdateTestWindow {
     Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastPhase = ''
+    $observedUpdateId = $null
+    $observedStatus = $null
     while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         $raw = & $observer --config $config update-status $key 2>$null
         if ($LASTEXITCODE -eq 0) {
             $status = ($raw -join "`n") | ConvertFrom-Json
             $op = $status.operation
             if ($op) {
+                if ($op.update -and $op.key -ceq $key -and $op.update.request.idempotencyKey -ceq $key) {
+                    $currentUpdateId = [guid]$op.update.updateId
+                    if ($observedUpdateId -and $currentUpdateId -ne $observedUpdateId) {
+                        throw 'The managed key returned a different update ID'
+                    }
+                    $observedUpdateId = $currentUpdateId
+                    $observedStatus = $status
+                }
                 $phase = "$($op.phase) $($op.update.phase) $($op.coordinator.stage)"
                 if ($phase -cne $lastPhase) {
                     @{ phase = $op.phase; rootPhase = $op.update.phase; stage = $op.coordinator.stage
@@ -274,6 +300,28 @@ public static class WinBridgeUpdateTestWindow {
                         $result | ConvertTo-Json -Depth 20 -Compress
                         if (-not $result.passed) { throw "Installed build, original Exit or Desktop notification verification failed. $($result.preparationNoticeError) $($result.backgroundTrayError)" }
                         return
+                    }
+                }
+            }
+        }
+        # The original worker can exit before its management endpoint reports
+        # the coordinator failure. Pair that event with the durable launch.
+        if ($observedUpdateId) {
+            $logPath = Join-Path $runtime "update/$observedUpdateId/supervisor/stderr.log"
+            $stop = Read-CoordinatorStop $logPath $observedUpdateId
+            if ($stop) {
+                Assert-SessionFile $updater
+                Assert-SessionFile $updaterConfig
+                $rawSupervisor = & $updater --config $updaterConfig journal supervisor-status $observedUpdateId 2>$null
+                if ($LASTEXITCODE -eq 0) {
+                    $supervisor = ($rawSupervisor -join "`n") | ConvertFrom-Json
+                    if ($stop.launchId -and $supervisor.record.spec.launchId -ceq $stop.launchId -and
+                        $supervisor.record.spec.updateId -ceq [string]$observedUpdateId) {
+                        Write-NewJson (Join-Path $report 'result.json') @{ kind = 'coordinator_stopped'; passed = $false
+                            coordinator = $stop; launch = $supervisor.record; lastWorkerStatus = $observedStatus
+                            desktopPid = if ($desktop) { $desktop.Id } else { $null }
+                            desktopExitCode = if ($desktop -and $desktop.HasExited) { $desktop.ExitCode } else { $null } }
+                        throw "Original update requires inspection for key $key. $($stop.status.error)"
                     }
                 }
             }
