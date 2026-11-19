@@ -24,9 +24,13 @@
 Запуск через Win+R подтвердил соединение 1144, generation `435b2263`,
 новый journal incarnation `9874625f` и `fixture-success` `45bac277`, exit 0.
 
-Начат нативный `ac98710 → d96150e`, task `7423161d-f3b1-4fc1-ab85-b9840dd9e8b3`.
-Сохранённые запрос и ACK лежат в `.winbridge/review-2026-11-19/headroom-tray-dispatch203-pinned/`.
-Ключ `ordinary-203-tray-opted-in-ac98710-to-d96150e` отправлен один раз.
+Предварительная задача `7423161d` остановилась до отправки обновления.
+Проверка `9f41612e` подтвердила пустой журнал, отсутствие запроса и разные
+хеши `baselineManifestSha256` исходников и `verify-runtime` установленного
+набора. Оба хеша закреплены в `headroom-tray-dispatch203-v2.ps1`.
+Далее начат нативный `ac98710 → d96150e`, task `5e3f2e29-1446-4164-b719-d9cb80499b81`.
+Запрос и ACK лежат в `.winbridge/review-2026-11-19/headroom-tray-dispatch203-v2/`.
+Ключ обновления `ordinary-203-tray-opted-in-ac98710-to-d96150e`.
 Ветка `test/updater-activation-headroom-203` содержит улучшенный наблюдатель
 `d96150e`. Его ветка ошибки сверена с реальным прежним отказом в Windows
 задачей `ca104291`. Для подтверждения нового прогона нужны нативные `committed`,
