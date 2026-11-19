@@ -107,6 +107,12 @@ manifest `064ae9e8c052427acf324ba32022670e8c2219356488b3734ec29425ff2644db`.
 Задача `f45096fc-3b3c-4d8d-a7cd-4d150b9c2e07` проверила конфиг, отсутствие
 процессов, guard и активного update ID, opt-in tray и синтаксис шаблона
 PowerShell. Сценарий Save/Exit пока не отправлен.
+Локальный `updater-dev` для `0eec996` завершился успешно, 12 тестовых групп,
+690 выполнений тестов и 8 пометок ignored. Набор updater unit tests отдельно
+дал 616 passed. Отчёт
+`.winbridge/review-2026-11-19/desktop-exit-fix-local-updater-dev/report.json`
+указывает `endToEndUpdateValidated=false`. Windows Save/Exit остаётся
+проверить в следующей нативной задаче.
 Рабочий worker всё ещё подключён к 1143. Контроллер тестового слота слушает
 1144. Пользователь временно недоступен для Win+R. До его возвращения
 оставить тестовые worker и Desktop закрытыми.
