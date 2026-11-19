@@ -4,7 +4,7 @@
 Реализованы
 [прямые сессии до четырёх Debian controller к одному worker](docs/plans/multi-controller-runtime.md).
 Worker0.2.0 установлен пользователем; [оба Debian одновременно подключены](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
-Runtime updater развивается отдельно.
+Обычное обновление Standard доступно в `main` и проверено в тестовом runtime на Windows.
 Сетевой runtime новой функции подключён в main и проверен на Debian;
 Windows gate с4 отдельными controller процессами на.204 пройден; actual deployment
 .203+.204 затем подтверждён через новый readonly connections query.
@@ -36,7 +36,11 @@ worker, updater, fixture и связанные тесты; desktop/frontend/Wind
 не собираются. `--mode full` включает расширенную проверку. Полный Main33
 запускается отдельно и требует явный `--mode full`.
 [Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
-Текущий этап в `feat/updater-production-coordinator-204`: обычный вход обновления через worker CLI, подготовка candidate и передача управления через исходный coordinator. [Команды и ограничения](docs/guides/installed-updates.md), [состояние проверок](docs/analysis/updater-installed-management-204-2026-11-15.md). Первый обычный Standard Windows update подтверждён; исправляется stack overflow отдельных CLI после заполнения журнала, затем проверяется следующий обычный update через keeper. Установленный рабочий runtime пока не переключать. Проверенный isolated Main33 не заменяет этот этап.
+Standard в `main` поддерживает обычное обновление через worker CLI. На Windows
+проверены последовательные обновления, сохранение истории и Save/Exit открытого
+Desktop. В отдельном тестовом слоте готовится сквозная проверка фонового tray.
+Первая поставка в рабочую установку требует согласованного окна на Windows.
+[Команды установки](docs/guides/installed-updates.md) и [текущая точка](docs/handoff.md).
 
 ## Что готово
 
