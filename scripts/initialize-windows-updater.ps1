@@ -7,6 +7,8 @@ configs, updater journal and installed-set manifest. Prints a verification recei
 An existing legacy installation requires its exact worker hash and a new archive.
 Worker and Desktop must already be stopped. Leaves existing state in place and
 never starts either process.
+For a legacy installation, -PlanOnly checks the same inputs while it is running.
+Pass the reported config hash as -LegacyConfigSha256 at installation time.
 #>
 [CmdletBinding(DefaultParameterSetName='Fresh')]
 param(
@@ -21,7 +23,9 @@ param(
     [Parameter(Mandatory)][string]$CompilerCacheDirectory,
     [Parameter(Mandatory)][string]$CargoExecutable,
     [Parameter(Mandatory, ParameterSetName='Legacy')][ValidatePattern('^[0-9a-f]{64}$')][string]$LegacyWorkerSha256,
-    [Parameter(Mandatory, ParameterSetName='Legacy')][string]$ArchiveDirectory
+    [Parameter(Mandatory, ParameterSetName='Legacy')][string]$ArchiveDirectory,
+    [Parameter(ParameterSetName='Legacy')][ValidatePattern('^[0-9a-f]{64}$')][string]$LegacyConfigSha256,
+    [Parameter(ParameterSetName='Legacy')][switch]$PlanOnly
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -49,14 +53,21 @@ function Paths-Overlap([string]$First, [string]$Second) {
         $First.StartsWith($Second.TrimEnd('\')+'\', [StringComparison]::OrdinalIgnoreCase) -or
         $Second.StartsWith($First.TrimEnd('\')+'\', [StringComparison]::OrdinalIgnoreCase)
 }
-function Assert-LegacyStopped([string]$Runtime) {
+function Get-LegacyRuntimeProcesses([string]$Runtime) {
     foreach ($process in Get-CimInstance Win32_Process -Filter "Name='winbridge-worker.exe' OR Name='winbridge-desktop.exe' OR Name='winbridge-fixture.exe' OR Name='winbridge-update.exe'") {
         $path = [string]$process.ExecutablePath
         if (!$path) { throw 'Cannot identify a live WinBridge process; preserve the existing installation' }
         if ($path -cmatch '^\\\\\?\\[A-Za-z]:\\') { $path = $path.Substring(4) }
         if ([IO.Path]::GetFullPath($path).StartsWith($Runtime+'\', [StringComparison]::OrdinalIgnoreCase)) {
-            throw "Stop the existing WinBridge processes before installing. PID $($process.ProcessId) is still running: $path"
+            @{ processId = $process.ProcessId; executablePath = $path }
         }
+    }
+}
+function Assert-LegacyStopped([string]$Runtime) {
+    $processes = @(Get-LegacyRuntimeProcesses $Runtime)
+    if ($processes.Count) {
+        $process = $processes[0]
+        throw "Stop the existing WinBridge processes before installing. PID $($process.processId) is still running: $($process.executablePath)"
     }
 }
 function Assert-LegacyStateReady([string]$State) {
@@ -123,7 +134,7 @@ $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
 $archive = $null
 $originalFiles = @()
 if ($legacy) {
-    Assert-LegacyStopped $runtime
+    if (!$PlanOnly) { Assert-LegacyStopped $runtime }
     foreach ($path in @($claimPath, $manifest, $pending, $updaterConfig, (Join-Path $runtime 'winbridge-update.exe'), (Join-Path $runtime 'update-state'))) {
         if (Test-Path -LiteralPath $path) { throw "Existing updater or incomplete bootstrap preserved: $path" }
     }
@@ -205,11 +216,27 @@ function Assert-WorkerConfiguration([string]$ConfigPath, [string]$ExpectedSha256
     $null = Read-CommandJson $verifier @('check-worker-config', (Join-Path $candidate 'payload/winbridge-worker.exe'),
         $inspection.artifacts[0].image.sha256, $ConfigPath, $ExpectedSha256)
 }
+if ($legacy) {
+    $configSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($workerBytes)).ToLowerInvariant()
+    if ($LegacyConfigSha256 -and $LegacyConfigSha256 -cne $configSha256) {
+        throw 'Legacy worker configuration differs from the supplied configuration hash'
+    }
+    Assert-WorkerConfiguration $template $configSha256
+    if ($PlanOnly) {
+        @{schemaVersion=1; kind='winbridge_updater_legacy_plan'; readOnly=$true
+            runtimeDirectory=$runtime; sourceDirectory=$source; sourceCommit=$inspection.source.sourceCommit
+            candidateReportSha256=$CandidateReportSha256; manifestSha256=$ManifestSha256
+            legacyWorkerSha256=$LegacyWorkerSha256; legacyConfigSha256=$configSha256
+            legacyConfigPath=$template; stateDirectory=$state; archiveDirectory=$archive
+            archiveFiles=$originalFiles; liveProcesses=@(Get-LegacyRuntimeProcesses $runtime)
+            availableBytes=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($runtime)).AvailableFreeSpace
+        } | ConvertTo-Json -Depth 10
+        return
+    }
+}
 $stateLock = $null
 try {
     if ($legacy) {
-        $configSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($workerBytes)).ToLowerInvariant()
-        Assert-WorkerConfiguration $template $configSha256
         $stateLock = [IO.File]::Open($stateLockPath, [IO.FileMode]::Open, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None)
         Assert-LegacyStopped $runtime
         Assert-LegacyStateReady $state

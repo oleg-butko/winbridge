@@ -70,9 +70,14 @@ nonempty unmarked root сохраняется с ошибкой. Schema1–3 н�
 Для первого перехода с legacy worker укажите `-LegacyWorkerSha256` и новый
 `-ArchiveDirectory` на том же локальном диске. Используйте именно JSON из
 команды `serve` прежнего worker в `-WorkerConfigTemplate`. Для работающего
-на .203 экземпляра это `winbridge-worker.multi-controller.json`. Дождитесь
-завершения задач, импортов и workflow, остановите управляемые приложения и
-закройте старые worker и Desktop.
+на .203 экземпляра это `winbridge-worker.multi-controller.json`. Пока старый
+worker работает, выполните команду ниже с `-PlanOnly` вместо
+`-LegacyConfigSha256 $configSha`. Она проверит кандидата, исходники и конфиг и
+вернёт JSON со списком файлов для архива, запущенными процессами и
+`legacyConfigSha256`. Сохраните этот SHA-256 в `$configSha` для установки.
+
+Перед установкой дождитесь завершения задач, импортов и workflow, остановите
+управляемые приложения и закройте старые worker и Desktop.
 
 ```powershell
 .\scripts\initialize-windows-updater.ps1 `
@@ -80,12 +85,14 @@ nonempty unmarked root сохраняется с ошибкой. Schema1–3 н�
   -ManifestSha256 $manifestSha -CandidateReportSha256 $reportSha `
   -WorkerConfigTemplate $previousWorkerConfig -SourcePackagesDirectory $packages `
   -CompilerCacheDirectory $cache -CargoExecutable (rustup which cargo) `
-  -LegacyWorkerSha256 $previousWorkerSha -ArchiveDirectory $newArchive
+  -LegacyWorkerSha256 $previousWorkerSha -ArchiveDirectory $newArchive `
+  -LegacyConfigSha256 $configSha
 ```
 
-Сценарий берёт блокировку `stateDirectory\worker.lock` и проверяет, что процессы
-с этого пути завершились. В архив переносится только прежний набор заменяемых
-файлов. `stateDirectory`, проекты, отчёты и формы сохраняются на своих путях,
+При установке сценарий сверяет хеш конфига с планом, берёт блокировку
+`stateDirectory\worker.lock` и проверяет завершение процессов. В архив
+переносится только прежний набор заменяемых файлов. `stateDirectory`, проекты,
+отчёты и формы сохраняются на своих путях,
 в том числе при `stateDirectory = runtime\state`. Активный JSON переносится
 в новый `winbridge-worker.local.json` с теми же байтами. Desktop получает новый
 путь к этому JSON и сохраняет прежний `reportDirectory`. Сценарий печатает

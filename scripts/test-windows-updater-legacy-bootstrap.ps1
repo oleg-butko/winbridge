@@ -132,6 +132,15 @@ try {
     $output = Read-JsonCommand $worker @('--config',$legacyConfig,'output',$task.taskId,'0')
     if (@($output.chunks | Where-Object stream -CEQ 'stdout').Count -eq 0 -or
         @($output.chunks | Where-Object stream -CEQ 'stderr').Count -eq 0) { throw 'Expected both legacy output streams' }
+    $plan = ((& $initializer @boot -PlanOnly) -join "`n") | ConvertFrom-Json
+    if ($plan.kind -cne 'winbridge_updater_legacy_plan' -or $plan.readOnly -ne $true -or
+        $plan.legacyConfigSha256 -cne $oldConfigSha -or $plan.archiveDirectory -ine $archive -or
+        $plan.stateDirectory -ine $state -or $old.Id -notin $plan.liveProcesses.processId -or
+        @($plan.archiveFiles).Count -ne 5 -or $old.HasExited -or (Test-Path -LiteralPath $archive) -or
+        (Test-Path -LiteralPath (Join-Path $runtime '.winbridge-bootstrap.json')) -or
+        (Test-Path -LiteralPath (Join-Path $runtime 'update-state')) -or (Sha256 $worker) -cne $LegacyWorkerSha256) {
+        throw 'Read-only planning did not verify the expected live installation and archive'
+    }
     $refusal = $null
     try { $null = & $initializer @boot } catch { $refusal = $_.Exception.Message }
     if ($refusal -notlike '*still running*' -or (Test-Path -LiteralPath $archive) -or (Sha256 $worker) -cne $LegacyWorkerSha256) {
@@ -161,7 +170,13 @@ try {
     if ($refusal -notlike '*Resolve the existing state guard*' -or (Test-Path -LiteralPath $archive) -or
         (Test-Path -LiteralPath (Join-Path $runtime '.winbridge-bootstrap.json'))) { throw 'Bootstrap must preserve an existing recovery barrier' }
 } finally { [IO.File]::Delete($guard) }
-$result = ((& $initializer @boot) -join "`n") | ConvertFrom-Json
+$refusal = $null
+try { $null = & $initializer @boot -LegacyConfigSha256 ('0'*64) } catch { $refusal = $_.Exception.Message }
+if ($refusal -notlike '*differs from the supplied configuration hash*' -or
+    (Test-Path -LiteralPath $archive) -or (Test-Path -LiteralPath (Join-Path $runtime '.winbridge-bootstrap.json'))) {
+    throw 'Bootstrap must refuse a changed configuration before writes'
+}
+$result = ((& $initializer @boot -LegacyConfigSha256 $plan.legacyConfigSha256) -join "`n") | ConvertFrom-Json
 if (!$result.passed -or $result.workerStarted -or $result.legacyArchive -ine $archive -or
     (Sha256 $journal) -cne $journalSha -or (Sha256 $legacyConfig) -cne $oldConfigSha -or (Sha256 $fixedConfig) -cne $oldConfigSha -or
     (Sha256 $desktopState) -cne $oldDesktopStateSha -or (Sha256 (Join-Path $archive 'winbridge-worker.exe')) -cne $LegacyWorkerSha256 -or
@@ -185,6 +200,7 @@ try {
 $proof = @{kind='legacy-bootstrap-test';passed=$true;sourceCommit=$result.sourceCommit;legacyTask=$task.taskId;newTask=$nextTask.taskId
     deliveredBytes=($output.chunks | ForEach-Object {$_.bytes.Count} | Measure-Object -Sum).Sum
     journalIncarnation=$newInfo.fencedRequests.context.journalIncarnation;legacyArchive=$archive;stateDirectory=$state
+    livePlanReadOnly=$true;refusedWrongConfigHash=$true
     refusedLive=$true;refusedWrongImage=$true;refusedRecovery=$true;freshRefusedOccupied=$true
     freeBytesBefore=$freeBytesBefore;freeBytesAfter=$drive.AvailableFreeSpace}
 Write-NewJson (Join-Path $run 'legacy-bootstrap-proof.json') $proof
