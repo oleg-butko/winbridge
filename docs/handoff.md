@@ -7,6 +7,34 @@
 [отчёте .204](analysis/updater-normal-recovery-204-2026-11-16.md).
 Первую реальную замену рабочего legacy runtime согласовать отдельно.
 
+## 2026-11-19. Новый сквозной прогон .203
+
+Задача `bdc828ff` завершила тестовые PID 22628/14100 после проверки
+исходного `indeterminate`, birth stamps и состава Job. Job пуст. Прежний
+`runtime-test` сохранён по тому же File ID в `retained-updater-headroom-203-20261119-ac98710/retired-runtime-804510df`
+под Windows `workspaces/snapshot-fixture/workflow-validation`. Обе базы, WAL
+и внешний test worker state сверены. Прежний guard сохранён. Результат в
+`.winbridge/review-2026-11-19/headroom-slot-retire203/result.json`.
+
+Сборка `080db1c7` подготовила и сверила четыре EXE `ac98710`. Задача
+`105ab229` установила комплект в `runtime-test` с новым журналом,
+`notifyDesktopInTray` и `verify-runtime`. Set ID
+`32a7966a-e84a-472d-a163-cc6301f1377a`, manifest SHA-256
+`89a2c3cd6b8ea2b42795a0a74b41089ee42f7eeba2e14465e52ddac4c8c97665`.
+Запуск через Win+R подтвердил соединение 1144, generation `435b2263`,
+новый journal incarnation `9874625f` и `fixture-success` `45bac277`, exit 0.
+
+Начат нативный `ac98710 → d96150e`, task `7423161d-f3b1-4fc1-ab85-b9840dd9e8b3`.
+Сохранённые запрос и ACK лежат в `.winbridge/review-2026-11-19/headroom-tray-dispatch203-pinned/`.
+Ключ `ordinary-203-tray-opted-in-ac98710-to-d96150e` отправлен один раз.
+Ветка `test/updater-activation-headroom-203` содержит улучшенный наблюдатель
+`d96150e`. Его ветка ошибки сверена с реальным прежним отказом в Windows
+задачей `ca104291`. Для подтверждения нового прогона нужны нативные `committed`,
+`worker_confirmed`, соединение 1144, сохранность `45bac277`, новый fixture,
+один запуск в tray и скрытое главное окно. У окна активации прежний лимит
+240 секунд. Отдельно сравнить `bind_files`, `process_custody`, `lifetime_entry`
+с `804510df`. Рабочий worker на 1143 остаётся запущенным.
+
 ## 2026-11-19. Итог сквозного прогона .203
 
 Установленный тестовый worker `6802878` отказал при холодном запуске из-за
