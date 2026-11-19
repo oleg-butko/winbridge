@@ -42,8 +42,19 @@ Windows updater-dev `f3cf056`, задача `ea49606c-3eed-451d-a607-0dd71a149fa
 `conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve`.
 Наблюдатель `.winbridge/review-2026-11-19/completed-restart-post-fixture203.py`
 проверяет новое поколение, прежние четыре задачи с исходным выводом и новую
-задачу. Затем продолжить обычную tray-проверку. Отдельно понадобится Windows
-cold start уже с исправленным EXE, чтобы подтвердить встроенный путь `serve`.
+задачу. После этого для следующего обычного обновления есть единый кандидат
+`b0082f1` с треем и исправлением перезапуска. Пакет с собранным UI
+`winbridge-20261119T152651Z-b0082f1-c245d049.zip` опубликован в
+`WinBridge/sources/bootstrap-203-2026-11-19` и скопирован в действующий
+тестовый каталог пакетов `WinBridge/sources/bootstrap-203-2026-11-18`.
+SHA-256 ZIP `0bb5571086e9bafdd912ff97cf77a2d269b5abef4ab8129f53ccd197bec8ddbf`,
+манифеста `9cc1c6b0fdfdbb677d0bd94c03eaba118d7069c4e63e6eecfdfbb1391bea87d5`.
+Готовая обвязка `.winbridge/review-2026-11-19/tray-and-restart-target203.ps1`
+обновляет `6802878 → b0082f1` с включённым tray. Её SHA-256
+`fa34a7d5a8bc4cd4515e98cc3eeddfba963974c9d5137bcdfd0956f74df8dc9a`.
+Для теста нужен подключённый worker на 1144, исходный Desktop закрыт.
+После сквозного обновления проверить отсутствие окна, сохранность журнала и
+cold start уже с исправленным EXE. Это подтверждает встроенный путь `serve`.
 
 Архив guard сохранён в тестовом state. До первого успешного запуска можно
 вернуть его, если нужна исходная диагностическая блокировка и исходного файла
