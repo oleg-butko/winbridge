@@ -577,6 +577,15 @@ pub(super) fn request_exit(
     io: tokio::runtime::Handle,
 ) -> Completion {
     let issued = driver.request_exit(journal, owner, io);
+    eprintln!(
+        "WinBridge desktop Exit {}",
+        serde_json::json!({
+            "updateId": driver.record().intent.binding.update_id,
+            "remainingMs": driver.window_remaining().as_millis(),
+            "phase": issued.as_ref().ok().map(|view| view.phase),
+            "error": issued.as_ref().err()
+        })
+    );
     loop {
         match driver.observe_exited(journal, owner) {
             Ok(true) => {
@@ -592,10 +601,12 @@ pub(super) fn request_exit(
             Ok(false) => return Completion {
                 driver: Some(driver),
                 phase: DesktopSupervisorPhase::Indeterminate,
-                error: Some(
-                    "Original GUI exit unconfirmed; retain SAME process/gate context, no resend"
-                        .into(),
-                ),
+                error: Some(match issued.as_ref().err() {
+                    Some(error) => format!(
+                        "Original GUI exit unconfirmed after: {error}; retain same context, no resend"
+                    ),
+                    None => "Original GUI exit unconfirmed; retain same context, no resend".into(),
+                }),
             },
             Err(error) => {
                 return Completion {
