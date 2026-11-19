@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+## 2026-11-19. Проверка отмены Desktop reservation на Windows
+
+`81e03ae` подтвердил освобождение слота после сбоя привязки Desktop с
+настоящими supervisor, IPC abort и SQLite. Слот сохраняется при живом
+supervisor, отсутствующем abort, несовпадающем владельце и подстановке
+update ID вместо launch ID. Итог прогона `78704e97-b5f2-4e22-a210-9c0e91720d2e`
+в shared `WinBridge/updater-dev/20261118-230420-dccfdaea/result`. Прошли 709
+проверок, 42 пропущены. Отмена после Save с реальным Desktop и повторный
+вызов обычного update остаются следующей сквозной проверкой. Подробности в
+`docs/analysis/updater-desktop-save-exit-203-2026-11-18.md` той же ветки.
+Рабочий и тестовый worker можно оставить запущенными. Окон этого прогона нет.
+
 ## 2026-11-18. Обычный Windows Standard Save/Exit прошёл
 
 `57263d8 → 8fe7ad1` в `K:\_proj-26\winbridge\runtime-test` завершился
