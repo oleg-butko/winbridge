@@ -480,9 +480,13 @@ fn open_owner_lock(directory: &Path, create: bool) -> Result<File> {
         use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
         options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
     }
-    let lock = options
-        .open(directory.join("owner.lock"))
-        .map_err(storage)?;
+    let path = directory.join("owner.lock");
+    let lock = options.open(&path).map_err(|error| {
+        storage(format!(
+            "Open updater owner lock {}: {error}",
+            path.display()
+        ))
+    })?;
     lock.try_lock_exclusive().map_err(|e| {
         if e.kind() == std::io::ErrorKind::WouldBlock
             || e.raw_os_error()

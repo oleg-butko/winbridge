@@ -52,7 +52,9 @@ fn decode_guard(bytes: &[u8]) -> Result<StartupGuard> {
 }
 
 pub(crate) fn update_start_blocked(update_id: Option<&str>, reason: &str) -> String {
-    let id = update_id.and_then(|value| uuid::Uuid::parse_str(value).ok());
+    let id = update_id.filter(|value| {
+        uuid::Uuid::parse_str(value).is_ok_and(|parsed| parsed.to_string() == *value)
+    });
     let (summary, argument) = match id {
         Some(id) => (format!("обновлением {id}"), format!(" {id}")),
         None => ("состоянием журнала обновлений".into(), String::new()),
@@ -80,7 +82,12 @@ pub(crate) fn reject_start(state: &Path) -> Result<()> {
 fn startup_diagnostic_uses_only_a_valid_update_id_in_the_command() {
     let update_id = "2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468";
     let reason = "Сохранённый Windows Job ещё содержит процессы.";
-    for valid_id in [None, Some("bad-id\nother command"), Some(update_id)] {
+    for valid_id in [
+        None,
+        Some("bad-id\nother command"),
+        Some("{2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468}"),
+        Some(update_id),
+    ] {
         let message = update_start_blocked(valid_id, reason);
         assert!(message.contains(reason), "{message}");
         assert!(!message.contains("other command"), "{message}");

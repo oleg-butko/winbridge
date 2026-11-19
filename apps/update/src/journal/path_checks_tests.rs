@@ -149,6 +149,16 @@ fn persistent_sidecar_denial_is_bounded_and_required_files_are_not_retried() {
         assert!(error.message.contains(name));
     }
 }
+
+#[test]
+fn opening_an_existing_owner_reports_a_missing_lock_without_creating_one() {
+    let root = tempfile::tempdir().unwrap();
+    let error = open_owner_lock(root.path(), false).unwrap_err();
+    assert_eq!(error.code, JournalErrorCode::Storage);
+    assert!(error.message.contains("owner.lock"));
+    assert!(!root.path().join("owner.lock").exists());
+}
+
 #[cfg(windows)]
 #[test]
 fn actual_delete_pending_sidecar_is_revalidated_after_last_handle_closes() {
