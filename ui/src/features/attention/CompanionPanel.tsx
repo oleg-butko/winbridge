@@ -26,9 +26,13 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
     <Text size="sm">Закрытие окна сохраняет формы и скрывает desktop. Worker выполняет принятые задачи независимо от интерфейса. Сигналы читает фоновый Rust-процесс даже при скрытом окне.</Text>
     <Text size="sm">Tray: {status?.trayReady ? "готов" : "ещё не подтверждён"} · непрочитанное внимание: {status?.pendingCount ?? "неизвестно"} · в очереди / выполняются: {status?.activeTaskCount ?? "неизвестно"}</Text>
     <Text size="xs" c="dimmed">Фоновое подтверждение worker: {status?.lastConfirmedAtMs ? new Date(status.lastConfirmedAtMs).toLocaleString() : "ещё не получено"}{status && !status.workerConnected ? " · нет свежего соединения" : ""}</Text>
-    {earlyAttempt && <Alert data-testid="desktop-early-update-attempt" color="yellow" title="Попытка обновления требует проверки">
+    {earlyAttempt && <Alert data-testid="desktop-early-update-attempt" color="yellow" title={
+      earlyAttempt.update?.state === "manual_intervention" ? "Требуется ручное восстановление"
+      : earlyAttempt.update ? "Итог обновления не подтверждён" : "Попытка обновления требует проверки"
+    }>
       <Text size="sm">{earlyAttempt.detail}</Text>
       <Text size="xs">{new Date(earlyAttempt.reportedAtMs).toLocaleString()} · commit {earlyAttempt.targetSourceCommit.slice(0, 12)}</Text>
+      {earlyAttempt.update && <Text size="xs">ID обновления <Code>{earlyAttempt.update.updateId}</Code></Text>}
       <Text size="sm">Передайте ключ в команду worker <Code>update-status</Code>, чтобы проверить эту попытку.</Text>
       <Code block>{earlyAttempt.key}</Code>
     </Alert>}

@@ -8,7 +8,7 @@ use winbridge_core::config::{DesktopConfig, DESKTOP_CONFIG_FILE};
 use winbridge_platform::{desktop_launch_gate::DesktopPresenceLease, desktop_update_status};
 use winbridge_protocol::update::{
     DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus,
-    DESKTOP_BACKGROUND_START_MARKER, DESKTOP_EARLY_ATTEMPT_MARKER,
+    DESKTOP_BACKGROUND_START_MARKER, DESKTOP_EARLY_ATTEMPT_MARKER, DESKTOP_ROOTED_ATTEMPT_MARKER,
 };
 use windows_sys::Win32::{
     System::StationsAndDesktops::{
@@ -102,8 +102,13 @@ impl<'a> BackgroundTray<'a> {
     }
 
     pub fn launch_early_attempt(self, expected: &DesktopEarlyUpdateAttempt) -> Result<u32> {
-        if !crate::worker_rehearsal::supports(&self.desktop, DESKTOP_EARLY_ATTEMPT_MARKER)? {
-            return Err("Installed Desktop cannot show an early update attempt".into());
+        let marker = if expected.update.is_some() {
+            DESKTOP_ROOTED_ATTEMPT_MARKER
+        } else {
+            DESKTOP_EARLY_ATTEMPT_MARKER
+        };
+        if !crate::worker_rehearsal::supports(&self.desktop, marker)? {
+            return Err("Installed Desktop cannot show this update attempt".into());
         }
         let directory = self.runtime.join("update-state");
         if desktop_update_status::read_early_attempt(&directory)

@@ -31,16 +31,14 @@ impl State {
         let request = &entry.input.request;
         let update =
             UpdateJournal::find_request(&self.reg.directory, request).map_err(|e| e.to_string())?;
-        match &update {
-            Some(record)
-                if matches!(
-                    record.phase,
-                    UpdatePhase::FailedBeforeCutover | UpdatePhase::Deferred
-                ) => {}
-            None if persisted_error
-                .as_ref()
-                .is_some_and(|text| !text.is_empty()) => {}
-            _ => return Ok(None),
+        let settled = update.as_ref().filter(|record| {
+            matches!(
+                record.phase,
+                UpdatePhase::FailedBeforeCutover | UpdatePhase::Deferred
+            )
+        });
+        if settled.is_none() && persisted_error.as_ref().is_none_or(String::is_empty) {
+            return Ok(None);
         }
         let worker = self
             .worker
@@ -90,7 +88,7 @@ impl State {
             if !still_current(&entries, entry)? {
                 return Ok(None);
             }
-            if let Some(update) = update {
+            if let Some(update) = settled {
                 UpdateJournal::publish_failed_desktop_status(
                     &self.reg.directory,
                     &self.reg.scope,
@@ -108,6 +106,7 @@ impl State {
                     &self.reg.directory,
                     &self.reg.scope,
                     request,
+                    update.as_ref().map(|record| record.update_id.as_str()),
                     DesktopEarlyUpdateAttempt {
                         schema_version: 1,
                         attempt_id: entry.request_id.clone(),
@@ -115,6 +114,7 @@ impl State {
                         target_source_commit: request.source.source_commit.clone(),
                         detail,
                         reported_at_ms: crate::store::now_ms(),
+                        update: None,
                         previous_outcome: None,
                     },
                 )
@@ -137,7 +137,20 @@ impl State {
         }
         match status {
             Failure::Update(status) => tray.launch(&status),
-            Failure::Early(attempt) => tray.launch_early_attempt(&attempt),
+            Failure::Early(attempt) => {
+                if let Some(expected) = &attempt.update {
+                    let current = UpdateJournal::inspect_desktop_status(
+                        &self.reg.directory,
+                        &self.reg.scope,
+                        &expected.update_id,
+                    )
+                    .map_err(|e| e.to_string())?;
+                    if current != *expected {
+                        return Ok(None);
+                    }
+                }
+                tray.launch_early_attempt(&attempt)
+            }
         }
         .map(Some)
     }

@@ -463,7 +463,7 @@ fn original_cleanup_sql_refuses_foreign_worker_receipts_before_any_cleanup_write
 }
 
 #[test]
-fn early_attempt_has_no_update_id_and_clears_only_for_its_owner() {
+fn attempt_warning_matches_the_journal_root_and_clears_only_for_its_owner() {
     let mut f = fixture(false);
     let directory = f.journal.directory.clone();
     let scope = installation_info(&f.journal.connection)
@@ -481,31 +481,76 @@ fn early_attempt_has_no_update_id_and_clears_only_for_its_owner() {
         target_source_commit: rooted.source.source_commit.clone(),
         detail: "Original helper build failed".into(),
         reported_at_ms: 200,
+        update: None,
         previous_outcome: None,
     };
     assert_eq!(
-        UpdateJournal::publish_early_desktop_attempt(&directory, &scope, &rooted, attempt.clone())
-            .unwrap(),
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            None,
+            attempt.clone()
+        )
+        .unwrap(),
         None
     );
     assert_eq!(
         winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
         None
     );
-    let mut unrooted = rooted;
+    let foreign = Uuid::new_v4().to_string();
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            Some(&foreign),
+            attempt.clone()
+        )
+        .unwrap(),
+        None
+    );
+    let rooted_notice = UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &rooted,
+        Some(&id),
+        attempt.clone(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(rooted_notice.update, previous);
+    assert_eq!(rooted_notice.previous_outcome, previous);
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        Some(rooted_notice)
+    );
+    let mut unrooted = rooted.clone();
     unrooted.idempotency_key = "helper-failure".into();
     assert!(UpdateJournal::publish_early_desktop_attempt(
         &directory,
         &scope,
         &unrooted,
+        None,
         attempt.clone()
     )
     .is_err());
     attempt.key.clone_from(&unrooted.idempotency_key);
-    let saved =
-        UpdateJournal::publish_early_desktop_attempt(&directory, &scope, &unrooted, attempt)
-            .unwrap()
-            .unwrap();
+    let saved = UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &unrooted,
+        None,
+        attempt.clone(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(saved.update.is_none());
+    assert!(serde_json::to_value(&saved)
+        .unwrap()
+        .get("update")
+        .is_none());
     assert_eq!(saved.previous_outcome, previous);
     assert!(UpdateJournal::find_request(&directory, &unrooted)
         .unwrap()
@@ -523,6 +568,30 @@ fn early_attempt_has_no_update_id_and_clears_only_for_its_owner() {
     assert_eq!(
         winbridge_platform::desktop_update_status::read(&directory).unwrap(),
         previous
+    );
+
+    let mut cleanup = reserve(&mut f);
+    progress(&mut f, &mut cleanup, 3);
+    let settled = UpdateJournal::publish_desktop_status(&directory, &scope).unwrap();
+    assert_eq!(
+        settled.as_ref().unwrap().state,
+        DesktopUpdateState::FailedBeforeCutover
+    );
+    attempt.key.clone_from(&rooted.idempotency_key);
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            Some(&id),
+            attempt
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+        settled
     );
 }
 

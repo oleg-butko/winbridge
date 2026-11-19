@@ -203,7 +203,7 @@ canApply: boolean, };
 export type UpdatePhase = "requested" | "preparing" | "source_applying" | "building" | "validating_candidate" | "candidate_verified" | "draining" | "quiesced" | "stopping" | "replacing" | "verifying_local" | "awaiting_controller" | "aborting" | "committed" | "deferred" | "failed_before_cutover" | "manual_intervention";
 export type DesktopUpdateState = "in_progress" | "awaiting_worker_confirmation" | "activation_unknown" | "worker_confirmed" | "deferred" | "failed_before_cutover" | "manual_intervention";
 export type DesktopUpdateStatus = { schemaVersion: number, updateId: string, rootRevision: number, finalizationRevision: number | null, phase: UpdatePhase, state: DesktopUpdateState, targetSourceCommit: string, updatedAtMs: number, };
-export type DesktopEarlyUpdateAttempt = { schemaVersion: number, attemptId: string, key: string, targetSourceCommit: string, detail: string, reportedAtMs: number,
+export type DesktopEarlyUpdateAttempt = { schemaVersion: number, attemptId: string, key: string, targetSourceCommit: string, detail: string, reportedAtMs: number, update?: DesktopUpdateStatus,
 /**
  * Display this warning only while the underlying journal presentation
  * is the one that preceded it. Clock adjustments do not change ordering.

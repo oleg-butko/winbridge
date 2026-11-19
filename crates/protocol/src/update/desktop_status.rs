@@ -3,6 +3,7 @@ use super::UpdatePhase;
 use serde::{Deserialize, Serialize};
 
 pub const DESKTOP_EARLY_ATTEMPT_MARKER: &[u8] = b"\0WinBridge.Desktop.EarlyAttempt.v1\0";
+pub const DESKTOP_ROOTED_ATTEMPT_MARKER: &[u8] = b"\0WinBridge.Desktop.RootedAttempt.v1\0";
 
 fn hexadecimal(byte: u8) -> bool {
     byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte)
@@ -56,6 +57,16 @@ impl DesktopUpdateStatus {
     pub const FILE_NAME: &'static str = "desktop-status.json";
     pub const MAX_BYTES: u64 = 4096;
 
+    pub fn needs_attempt_diagnosis(&self) -> bool {
+        matches!(
+            self.state,
+            DesktopUpdateState::InProgress
+                | DesktopUpdateState::AwaitingWorkerConfirmation
+                | DesktopUpdateState::ActivationUnknown
+                | DesktopUpdateState::ManualIntervention
+        )
+    }
+
     pub fn is_valid(&self) -> bool {
         use DesktopUpdateState as State;
         use UpdatePhase as Phase;
@@ -90,8 +101,8 @@ impl DesktopUpdateStatus {
     }
 }
 
-/// A persisted management attempt without an updater journal root. Its key
-/// identifies the diagnostic lookup, while its attempt ID is not an update ID.
+/// A persisted management error before the result can be confirmed. The key
+/// identifies the diagnostic lookup. A known journal root is included separately.
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Debug, Deserialize, Serialize, PartialEq, Eq)]
@@ -103,6 +114,9 @@ pub struct DesktopEarlyUpdateAttempt {
     pub target_source_commit: String,
     pub detail: String,
     pub reported_at_ms: u64,
+    #[cfg_attr(feature = "typescript", ts(optional))]
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub update: Option<DesktopUpdateStatus>,
     /// Display this warning only while the underlying journal presentation
     /// is the one that preceded it. Clock adjustments do not change ordering.
     pub previous_outcome: Option<DesktopUpdateStatus>,
@@ -121,6 +135,11 @@ impl DesktopEarlyUpdateAttempt {
             && (1..=2048).contains(&self.detail.len())
             && !self.detail.chars().any(char::is_control)
             && (1..=MAX_SAFE_INTEGER).contains(&self.reported_at_ms)
+            && self.update.as_ref().is_none_or(|update| {
+                update.is_valid()
+                    && update.needs_attempt_diagnosis()
+                    && update.target_source_commit == self.target_source_commit
+            })
             && self
                 .previous_outcome
                 .as_ref()

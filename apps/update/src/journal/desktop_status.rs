@@ -83,22 +83,37 @@ fn read_view(connection: &Connection, id: &str) -> Result<DesktopUpdateStatus> {
 }
 
 impl UpdateJournal {
-    /// Presentation for one persisted attempt before its root has appeared.
-    /// The existing journal remains the authority for an attempt with a root.
+    /// Publish an attempt warning using one read-only snapshot of the original
+    /// request and the latest root. The caller's earlier root observation is
+    /// part of the check, while the journal supplies the displayed state.
     pub fn publish_early_desktop_attempt(
         directory: &Path,
         expected_scope: &str,
         request: &UpdateRequest,
+        observed_update_id: Option<&str>,
         mut attempt: DesktopEarlyUpdateAttempt,
     ) -> Result<Option<DesktopEarlyUpdateAttempt>> {
         let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
         check_files(directory)?;
-        let conn = connection(&directory.join("updates.sqlite"), true)?;
-        check_scope(&conn, expected_scope)?;
+        let mut conn = connection(&directory.join("updates.sqlite"), true)?;
         let _publisher = desktop_update_status::lock_publisher(directory).map_err(storage)?;
-        if Self::find_request(directory, request)?.is_some() {
+        let tx = conn.transaction().map_err(storage)?;
+        check_scope(&tx, expected_scope)?;
+        let root = Self::find_request_in(&tx, request)?;
+        if root.as_ref().map(|record| record.update_id.as_str()) != observed_update_id {
             return Ok(None);
         }
+        attempt.update = if let Some(id) = observed_update_id {
+            let Some(view) = latest_view(&tx)?
+                .filter(|view| view.update_id == id && view.needs_attempt_diagnosis())
+            else {
+                return Ok(None);
+            };
+            Some(view)
+        } else {
+            None
+        };
+        tx.commit().map_err(storage)?;
         attempt.previous_outcome = desktop_update_status::read(directory).map_err(storage)?;
         let bytes = serde_json::to_vec(&attempt).map_err(storage)?;
         if !attempt.is_valid()
