@@ -58,92 +58,115 @@ pub fn reconcile_installed_restart(
     file.take(MAX_GUARD_BYTES + 1)
         .read_to_end(&mut bytes)
         .map_err(error)?;
-    let guard = decode_guard(&bytes)?;
+    let guard = decode_guard(&bytes).map_err(|reason| {
+        if expected_update.is_none() {
+            update_start_blocked(None, &reason)
+        } else {
+            reason
+        }
+    })?;
     let id = &guard.spec.update_id;
-    if !uuid::Uuid::parse_str(id).is_ok_and(|value| value.to_string() == *id)
-        || expected_update.is_some_and(|value| value != id)
-    {
+    if !uuid::Uuid::parse_str(id).is_ok_and(|value| value.to_string() == *id) {
+        return Err(update_start_blocked(
+            None,
+            "в guard записан некорректный ID обновления.",
+        ));
+    }
+    if expected_update.is_some_and(|value| value != id) {
         return Err("Startup guard differs from the exact requested update".into());
     }
 
-    winbridge_platform::require_safe_path(runtime).map_err(error)?;
-    let runtime = runtime.canonicalize().map_err(error)?;
-    let updater_config = runtime.join("winbridge-update.local.json");
-    winbridge_platform::require_safe_path(&updater_config).map_err(error)?;
-    let updater_sha = winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(
-        &updater_config,
-        65536,
-    )?);
-    let settings = winbridge_update::load_config(&updater_config)?;
-    if settings.installation.is_none()
-        || settings.runtime_directory.canonicalize().map_err(error)? != runtime
-        || settings.worker_config_path.canonicalize().map_err(error)? != worker_config
-    {
-        return Err("Current configuration differs from the installed runtime".into());
-    }
-    let scope = winbridge_update::installation_scope(&settings)?;
-    let evidence = UpdateJournal::lock_completed_restart(&runtime.join("update-state"), &scope, id)
-        .map_err(error)?;
-    let receipt = &evidence.receipt;
-    let compatibility = &receipt.compatibility;
-    // Settings may have been saved in preparation for a restart. Pin the
-    // current bytes and compare their instance and physical state below.
-    let worker_sha = winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(
-        &worker_config,
-        65536,
-    )?);
-    let pins =
-        BootstrapConfigPins::acquire(&updater_config, &updater_sha, &worker_config, &worker_sha)?;
-    let pinned = WorkerConfig::load(&worker_config)?;
-    let installed = pin_installed_set(&runtime, &evidence.installation_id, &scope)?;
-    let set = installed.observation();
-    let saved = &compatibility.identity;
-    let journal = Store::open_read_only(&directory.join("journal.sqlite"))?;
-    if guard.spec != receipt.released_lease.spec
-        || receipt.released_lease.phase != WorkerUpdatePhase::Released
-        || pinned.instance_id != compatibility.context.instance_id
-        || pinned.state_directory.canonicalize().map_err(error)? != directory
-        || state.observation() != &evidence.worker_state
-        || saved.set_id != set.manifest.set_id
-        || saved.runtime_identity != set.runtime_identity
-        || saved.manifest_sha256 != set.manifest_file.sha256
-        || set.images.first() != Some(&saved.image)
-        || set
-            .manifest
-            .artifacts
-            .first()
-            .map(|artifact| &artifact.descriptor)
-            != Some(&saved.descriptor)
-        || journal.active_worker_update()?.is_some()
-        || journal.worker_update_lease(id)? != receipt.released_lease
-        || journal.state_backup_authority()? != receipt.authority
-    {
-        return Err(
-            "Completed restart evidence differs across the guard, runtime or journals".into(),
-        );
-    }
-    crate::recovery::reject_normal_start(&pinned)?;
-    match observe_activation_job(&evidence.job_name, &saved.process.host_id) {
-        ProcessObservation::Empty(_) => {}
-        ProcessObservation::Occupied(reason) | ProcessObservation::Unknown(reason) => {
-            return Err(reason)
+    let result = (|| -> Result<PathBuf> {
+        winbridge_platform::require_safe_path(runtime).map_err(error)?;
+        let runtime = runtime.canonicalize().map_err(error)?;
+        let updater_config = runtime.join("winbridge-update.local.json");
+        winbridge_platform::require_safe_path(&updater_config).map_err(error)?;
+        let updater_sha = winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(
+            &updater_config,
+            65536,
+        )?);
+        let settings = winbridge_update::load_config(&updater_config)?;
+        if settings.installation.is_none()
+            || settings.runtime_directory.canonicalize().map_err(error)? != runtime
+            || settings.worker_config_path.canonicalize().map_err(error)? != worker_config
+        {
+            return Err("Current configuration differs from the installed runtime".into());
         }
-    }
-    require_process_gone(&saved.process).map_err(error)?;
-    require_process_gone(&evidence.keeper).map_err(error)?;
-    pins.require_current()?;
-    state.revalidate().map_err(error)?;
+        let scope = winbridge_update::installation_scope(&settings)?;
+        let evidence =
+            UpdateJournal::lock_completed_restart(&runtime.join("update-state"), &scope, id)
+                .map_err(error)?;
+        let receipt = &evidence.receipt;
+        let compatibility = &receipt.compatibility;
+        // Settings may have been saved in preparation for a restart. Pin the
+        // current bytes and compare their instance and physical state below.
+        let worker_sha = winbridge_update::sha256(&winbridge_workspace_sync::read_bounded(
+            &worker_config,
+            65536,
+        )?);
+        let pins = BootstrapConfigPins::acquire(
+            &updater_config,
+            &updater_sha,
+            &worker_config,
+            &worker_sha,
+        )?;
+        let pinned = WorkerConfig::load(&worker_config)?;
+        let installed = pin_installed_set(&runtime, &evidence.installation_id, &scope)?;
+        let set = installed.observation();
+        let saved = &compatibility.identity;
+        let journal = Store::open_read_only(&directory.join("journal.sqlite"))?;
+        if guard.spec != receipt.released_lease.spec
+            || receipt.released_lease.phase != WorkerUpdatePhase::Released
+            || pinned.instance_id != compatibility.context.instance_id
+            || pinned.state_directory.canonicalize().map_err(error)? != directory
+            || state.observation() != &evidence.worker_state
+            || saved.set_id != set.manifest.set_id
+            || saved.runtime_identity != set.runtime_identity
+            || saved.manifest_sha256 != set.manifest_file.sha256
+            || set.images.first() != Some(&saved.image)
+            || set
+                .manifest
+                .artifacts
+                .first()
+                .map(|artifact| &artifact.descriptor)
+                != Some(&saved.descriptor)
+            || journal.active_worker_update()?.is_some()
+            || journal.worker_update_lease(id)? != receipt.released_lease
+            || journal.state_backup_authority()? != receipt.authority
+        {
+            return Err(
+                "Completed restart evidence differs across the guard, runtime or journals".into(),
+            );
+        }
+        crate::recovery::reject_normal_start(&pinned)?;
+        match observe_activation_job(&evidence.job_name, &saved.process.host_id) {
+            ProcessObservation::Empty(_) => {}
+            ProcessObservation::Occupied(reason) | ProcessObservation::Unknown(reason) => {
+                return Err(reason)
+            }
+        }
+        require_process_gone(&saved.process).map_err(error)?;
+        require_process_gone(&evidence.keeper).map_err(error)?;
+        pins.require_current()?;
+        state.revalidate().map_err(error)?;
 
-    let archive = directory.join(format!("worker-update-guard.completed-{id}.json"));
-    let mut original = OwnedRuntimeFile::acquire(
-        &path,
-        &identity,
-        bytes.len() as u64,
-        &winbridge_update::sha256(&bytes),
-    )
-    .map_err(error)?;
-    original
-        .move_new(&archive, &state.observation().directory_identity)
+        let archive = directory.join(format!("worker-update-guard.completed-{id}.json"));
+        let mut original = OwnedRuntimeFile::acquire(
+            &path,
+            &identity,
+            bytes.len() as u64,
+            &winbridge_update::sha256(&bytes),
+        )
         .map_err(error)?;
-    Ok(Some(archive))
+        original
+            .move_new(&archive, &state.observation().directory_identity)
+            .map_err(error)?;
+        Ok(archive)
+    })()
+    .map(Some);
+    if expected_update.is_none() {
+        result.map_err(|reason| update_start_blocked(Some(id), &reason))
+    } else {
+        result
+    }
 }
