@@ -250,9 +250,12 @@ reason или Desktop mode под тем же key отвергается. Пот
 
 При принятой команде Save работающий Desktop показывает короткое предупреждение
 о сохранении форм. Оно не забирает фокус. В `runtime-test` заголовок помечен как
-тестовый. Для проверки на Windows нужны `native.updater.notice.shown` от
-исходного PID и дальнейшее подтверждение Save/Exit в исходный срок. Если
-предупреждение недоступно, Desktop записывает `native.updater.notice.unavailable`
+тестовый. Для проверки с поддерживающей версией исходного Desktop передайте
+`-ExpectPreparationNotice`. Сценарий сверяет единственный
+`native.updater.notice.shown` с PID исходного Desktop, ID обновления и сроком
+Save, затем проверяет обычное завершение обновления. Подходящие записи из
+текущего и ротированных логов сохраняются в `result.json.preparationNotice`.
+Если предупреждение недоступно, Desktop записывает `native.updater.notice.unavailable`
 и продолжает исходную обработку Save. В headless-режиме эта команда Desktop
 не отправляется.
 

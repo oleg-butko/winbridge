@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][guid]$ExpectedGeneration,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceCommit,
     [switch]$ExpectBackgroundTray,
+    [switch]$ExpectPreparationNotice,
     [ValidateRange(60, 2400)][int]$TimeoutSeconds = 1920
 )
 $ErrorActionPreference = 'Stop'
@@ -37,6 +38,7 @@ $key = $inputData.request.idempotencyKey
 $target = $inputData.request.source.sourceCommit
 $saveAndExit = $inputData.desktop -ceq 'save_and_exit'
 if ((-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or -not $ExpectBackgroundTray)) -or
+    ($ExpectPreparationNotice -and -not $saveAndExit) -or
     -not $key -or $target -cnotmatch '^[0-9a-f]{40}$') {
     throw 'Expected a pinned Save/Exit or headless tray notification request'
 }
@@ -61,6 +63,28 @@ function Read-WorkerJson([string]$Image, [string[]]$Arguments) {
     $raw = & $Image --config $config @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $($Arguments[0])" }
     ($raw -join "`n") | ConvertFrom-Json
+}
+function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$UpdateId, [long]$StartedAt, [long]$ExitedAt) {
+    $directory = Split-Path -Parent $LogPath
+    Assert-SessionDirectory $directory
+    $events = @(foreach ($index in 0..5) {
+        $path = if ($index -eq 0) { $LogPath } else { Join-Path $directory "desktop.$index.jsonl" }
+        Assert-SessionFile $path
+        if (-not (Test-Path -LiteralPath $path -PathType Leaf)) { continue }
+        foreach ($line in (Get-Content -LiteralPath $path -ErrorAction Stop)) {
+            try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
+            if ($event.pid -eq $DesktopId -and $event.details.updateId -ceq [string]$UpdateId -and
+                $event.timestampMs -ge $StartedAt -and $event.timestampMs -le $ExitedAt -and
+                $event.event -cin @('native.updater.notice.shown', 'native.updater.notice.unavailable')) {
+                $event
+            }
+        }
+    })
+    $shown = @($events | Where-Object { $_.event -ceq 'native.updater.notice.shown' })
+    $passed = $events.Count -eq 1 -and $shown.Count -eq 1 -and
+        $shown[0].details.requestId -cmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and
+        $shown[0].timestampMs -lt $shown[0].details.deadlineAtMs
+    return @{ passed = $passed; events = $events; requestedAtMs = $StartedAt; originalExitAtMs = $ExitedAt }
 }
 function Wait-BackgroundTray([guid]$UpdateId) {
     $log = Join-Path $runtime "update/$UpdateId/supervisor/stderr.log"
@@ -190,6 +214,7 @@ public static class WinBridgeUpdateTestWindow {
         }
         if (-not $ready) { throw 'Desktop Save/Exit channel readiness was not confirmed. Update was not started.' }
     }
+    $requestStartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
     $start = & $observer --config $config update (Join-Path $report 'request.json')
     Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
     $clock = [Diagnostics.Stopwatch]::StartNew()
@@ -230,13 +255,24 @@ public static class WinBridgeUpdateTestWindow {
                             desktopExitCode = if ($desktop -and $desktop.HasExited) { $desktop.ExitCode } else { $null }
                             projection = $projection; status = $status; runtime = $installed
                             freeBytes = $drive.AvailableFreeSpace }
+                        if ($passed -and $ExpectPreparationNotice) {
+                            try {
+                                $desktopExitedAt = ([DateTimeOffset]$desktop.ExitTime).ToUnixTimeMilliseconds()
+                                $noticeArguments = @($desktopLog, $desktop.Id, ([guid]$op.update.updateId), $requestStartedAt, $desktopExitedAt)
+                                $result.preparationNotice = Read-PreparationNotice @noticeArguments
+                                if (-not $result.preparationNotice.passed) {
+                                    $result.preparationNoticeError = 'Original Desktop did not log exactly one on-time notice for this update'
+                                }
+                            } catch { $result.preparationNoticeError = $_.Exception.Message }
+                            if ($result.preparationNoticeError) { $result.passed = $false }
+                        }
                         if ($passed -and $ExpectBackgroundTray) {
                             try { $result.backgroundTray = Wait-BackgroundTray ([guid]$op.update.updateId) }
                             catch { $result.passed = $false; $result.backgroundTrayError = $_.Exception.Message }
                         }
                         Write-NewJson (Join-Path $report 'result.json') $result
                         $result | ConvertTo-Json -Depth 20 -Compress
-                        if (-not $result.passed) { throw "Installed build, original Exit or background tray verification failed. $($result.backgroundTrayError)" }
+                        if (-not $result.passed) { throw "Installed build, original Exit or Desktop notification verification failed. $($result.preparationNoticeError) $($result.backgroundTrayError)" }
                         return
                     }
                 }

@@ -48,7 +48,12 @@ fn preparation_title(app: &tauri::AppHandle) -> &'static str {
     }
 }
 
-fn announce_preparation(app: tauri::AppHandle, request_id: String) {
+fn announce_preparation(
+    app: tauri::AppHandle,
+    request_id: String,
+    update_id: String,
+    deadline_at_ms: u64,
+) {
     // Creating a webview can take time on Windows. Keep it outside the
     // broker response and the renderer's Save acknowledgement path.
     tauri::async_runtime::spawn(async move {
@@ -90,13 +95,14 @@ fn announce_preparation(app: tauri::AppHandle, request_id: String) {
             }
             Err(error) => Err(error.to_string()),
         };
+        let mut details = serde_json::json!({
+            "requestId": request_id,
+            "updateId": update_id,
+            "deadlineAtMs": deadline_at_ms,
+        });
         match displayed {
             Ok(Some(duration)) => {
-                super::diagnostics::event(
-                    &app,
-                    "native.updater.notice.shown",
-                    serde_json::json!({"requestId": request_id}),
-                );
+                super::diagnostics::event(&app, "native.updater.notice.shown", details);
                 let _ = tokio::time::timeout(duration, async {
                     while notice_remaining(&app, &request_id).is_some() {
                         tokio::time::sleep(Duration::from_millis(150)).await;
@@ -104,11 +110,10 @@ fn announce_preparation(app: tauri::AppHandle, request_id: String) {
                 })
                 .await;
             }
-            Err(error) => super::diagnostics::event(
-                &app,
-                "native.updater.notice.unavailable",
-                serde_json::json!({"requestId": request_id, "error": error}),
-            ),
+            Err(error) => {
+                details["error"] = error.into();
+                super::diagnostics::event(&app, "native.updater.notice.unavailable", details);
+            }
             Ok(None) => {}
         }
         if let Ok(popup) = popup {
@@ -319,6 +324,7 @@ impl PrepareState {
                     saved: None,
                     error: None,
                 };
+                let update_id = authorization.update_id.clone();
                 {
                     let mut book = self.lock()?;
                     if book.active.is_some() || book.attempts.len() >= 64 {
@@ -346,7 +352,12 @@ impl PrepareState {
                         format!("Renderer preparation delivery unconfirmed: {error}"),
                     );
                 } else {
-                    announce_preparation(app.clone(), id.clone());
+                    announce_preparation(
+                        app.clone(),
+                        id.clone(),
+                        update_id,
+                        observation.deadline_at_ms,
+                    );
                 }
                 self.status(Some(&id))?
                     .ok_or("Original preparation disappeared".into())
