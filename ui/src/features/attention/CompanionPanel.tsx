@@ -1,4 +1,4 @@
-import { Alert, Button, Card, Checkbox, Group, NumberInput, Select, Stack, Text, TextInput, Title } from "@mantine/core";
+import { Alert, Button, Card, Checkbox, Code, Group, NumberInput, Select, Stack, Text, TextInput, Title } from "@mantine/core";
 import type { CompanionStatus, DesktopUpdateState, NotificationPreferences } from "../../runtime/contracts";
 import type { DesktopLogStatus } from "../../runtime/desktopEvents";
 
@@ -15,19 +15,32 @@ const updateLabels: Record<DesktopUpdateState, string> = {
   manual_intervention: "Требуется ручное восстановление",
 };
 
+const updateRecovery: Partial<Record<DesktopUpdateState, string>> = {
+  activation_unknown: "Оставьте процессы запущенными. Проверьте в журнале подтверждение того же обновления перед любым повтором.",
+  failed_before_cutover: "Проверьте причину остановки в журнале. Если обновление прервалось после доставки исходников, сверьте исходники с запущенной версией worker перед повтором.",
+  manual_intervention: "Сохраните журнал и каталог runtime для разбора. В журнале найдите последний подтверждённый этап перед ручным восстановлением.",
+};
+
 export function CompanionPanel({ status, preferences: p, closing, error, companionError, preferencesStatus, persist, close, desktopLog }: {
   status: CompanionStatus | null; preferences: NotificationPreferences | null; closing: boolean;
   error: string | null; companionError: string | null; preferencesStatus: string; persist: (p: NotificationPreferences) => void; close: (quit: boolean) => void;
   desktopLog: DesktopLogStatus | null;
 }) {
+  const update = status?.desktopUpdate;
+  const recovery = update && updateRecovery[update.state];
   return <Card id="native-companion" tabIndex={-1} withBorder><Stack>
     <Title order={3}>Tray и уведомления</Title>
     <Text size="sm">Закрытие окна сохраняет формы и скрывает desktop. Worker выполняет принятые задачи независимо от интерфейса. Сигналы читает фоновый Rust-процесс даже при скрытом окне.</Text>
     <Text size="sm">Tray: {status?.trayReady ? "готов" : "ещё не подтверждён"} · непрочитанное внимание: {status?.pendingCount ?? "неизвестно"} · в очереди / выполняются: {status?.activeTaskCount ?? "неизвестно"}</Text>
     <Text size="xs" c="dimmed">Фоновое подтверждение worker: {status?.lastConfirmedAtMs ? new Date(status.lastConfirmedAtMs).toLocaleString() : "ещё не получено"}{status && !status.workerConnected ? " · нет свежего соединения" : ""}</Text>
-    {status?.desktopUpdate && <Alert data-testid="desktop-update-status" title="Последняя запись об обновлении">
-      {updateLabels[status.desktopUpdate.state]}
-      <Text size="xs">{new Date(status.desktopUpdate.updatedAtMs).toLocaleString()} · commit {status.desktopUpdate.targetSourceCommit.slice(0, 12)} · ID {status.desktopUpdate.updateId}</Text>
+    {update && <Alert data-testid="desktop-update-status" color={recovery ? "yellow" : undefined} title="Последняя запись об обновлении">
+      {updateLabels[update.state]}
+      <Text size="xs">{new Date(update.updatedAtMs).toLocaleString()} · commit {update.targetSourceCommit.slice(0, 12)} · ID {update.updateId}</Text>
+      {recovery && <Stack gap="xs" mt="sm">
+        <Text size="sm">{recovery}</Text>
+        <Text size="sm">Из каталога runtime откройте журнал в PowerShell.</Text>
+        <Code block>{`.\\winbridge-update.exe journal status ${update.updateId}`}</Code>
+      </Stack>}
     </Alert>}
     {status?.desktopUpdateError && <Alert data-testid="desktop-update-error" color="yellow" title="Отчёт об обновлении недоступен">
       Не удалось прочитать локальный результат обновления.

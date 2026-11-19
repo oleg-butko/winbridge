@@ -187,6 +187,11 @@ helper находятся под runtime/update-state/management/SHA256(key); ca
 попытки и подтверждённого process/Job cleanup. Сам management directory, request/
 origin/result receipts и journals не являются disposable cache.
 
+При остановке до переключения, неизвестном исходе или ручном восстановлении
+Desktop показывает действие для этого состояния и команду чтения журнала с
+конкретным ID. Команда `journal status` из каталога runtime показывает причину и
+последний сохранённый этап.
+
 Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
 archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
 compiler-cleanup-observed, helper-image-copied и verified/rejected. Это измерение
