@@ -55,9 +55,14 @@ SHA-256 ZIP `0bb5571086e9bafdd912ff97cf77a2d269b5abef4ab8129f53ccd197bec8ddbf`,
 обнаружила сохранённый архив guard и подтвердила отсутствие активного guard.
 После завершения всех тестов задача `97ef9dc5` очистила только
 `cache/validation-v1/targets/tests`. Свободно 12 716 392 448 байт.
-Готовая обвязка `.winbridge/review-2026-11-19/tray-and-restart-target203.ps1`
+Готовая обвязка `.winbridge/review-2026-11-19/tray-and-restart-target203-v2.ps1`
 обновляет `6802878 → b0082f1` с включённым tray. Её SHA-256
-`fa34a7d5a8bc4cd4515e98cc3eeddfba963974c9d5137bcdfd0956f74df8dc9a`.
+`350638e1e93d8f8fddd4df0733b60a90031e55ccf8a2b40f6fc6b982cbee4fa3`.
+Точная копия лежит в `WinBridge/sources/bootstrap-203-2026-11-19/tray-gate-b0082f1/dispatch.ps1`.
+Задача `ca2f664e-8f64-43f3-a37e-b4ac9ecc94a3` проверила SHA и разбор четырёх
+PowerShell-файлов. Проверка окон перечисляет принадлежащие Desktop окна
+Win32, требует скрытое главное окно Tauri и допускает пустые служебные окна.
+В будущий `result.json.backgroundTray.windows` попадёт фактическое наблюдение.
 Для теста нужен подключённый worker на 1144, исходный Desktop закрыт.
 После сквозного обновления проверить отсутствие окна, сохранность журнала и
 cold start уже с исправленным EXE. Это подтверждает встроенный путь `serve`.
