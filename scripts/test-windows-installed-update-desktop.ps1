@@ -46,6 +46,10 @@ $desktopPath = Join-Path $runtime 'winbridge-desktop.exe'
 $desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
 $projectionPath = Join-Path $runtime 'update-state/desktop-status.json'
 if ($ExpectBackgroundTray) {
+    $windowProbe = Join-Path $PSScriptRoot 'lib/native-desktop-windows.ps1'
+    Assert-SessionDirectory (Split-Path -Parent $windowProbe)
+    Assert-SessionFile $windowProbe
+    . $windowProbe
     $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
     Assert-SessionFile $updaterConfig
     $updaterSettings = Get-Content -LiteralPath $updaterConfig -Raw | ConvertFrom-Json
@@ -84,12 +88,15 @@ function Wait-BackgroundTray([guid]$UpdateId) {
                 try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
                 if ($event.pid -ne $launch.processId -or $event.timestampMs -lt $started -or
                     $event.event -cne 'native.background.tray') { continue }
-                if ($event.details.mainVisible -ne $false -or $process.MainWindowHandle -ne 0 -or
+                if ($event.details.mainVisible -ne $false -or
                     $event.details.desktopUpdateId -cne [string]$UpdateId -or
                     $event.details.desktopUpdateState -cne 'worker_confirmed') {
                     throw 'Background tray did not present the exact update with its main window hidden'
                 }
-                return @{ supervisor = $launch; desktop = $event }
+                $windows = @(Get-NativeDesktopWindows $process.Id)
+                Assert-NativeDesktopHidden $windows
+                if ($process.HasExited) { throw 'Background Desktop exited during the window check' }
+                return @{ supervisor = $launch; desktop = $event; windows = $windows }
             }
         }
         Start-Sleep -Milliseconds 500
