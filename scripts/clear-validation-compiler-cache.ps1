@@ -1,5 +1,9 @@
-<# Default: inventory only. -Apply clears compiler outputs, keeps locks/source buffers/reports/runtime. #>
-param([string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',[switch]$Apply)
+<# Default: inventory only. Select -Target tests to leave the runtime and Desktop compiler caches warm. #>
+param(
+    [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
+    [ValidateSet('tests','runtime','desktop')][string[]]$Target=@('tests','runtime','desktop'),
+    [switch]$Apply
+)
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 $layout=Get-ValidationCompilerCacheLayout -Root $CacheRoot -AllowMissingTargets
@@ -16,8 +20,10 @@ try {
         if($process.Name -in @('cargo.exe','rustc.exe','link.exe','lld-link.exe')){throw 'A compiler is active; cache retained'}
         if($process.ExecutablePath -and ([string]$process.ExecutablePath).Replace('\\?\','').StartsWith($layout.root+'\',[StringComparison]::OrdinalIgnoreCase)){throw 'An executable in the cache is active; cache retained'}
     }
+    $paths=@{tests=$layout.testTarget;runtime=$layout.workspaceTarget;desktop=$layout.desktopTarget}
     $items=@()
-    foreach($path in @($layout.testTarget,$layout.workspaceTarget,$layout.desktopTarget)) {
+    foreach($name in ($Target | Select-Object -Unique)) {
+        $path=$paths[$name]
         Assert-WorkflowCachePath $path;$bytes=0L;$files=0L
         if(Test-Path -LiteralPath $path){
             $pending=[Collections.Generic.Stack[IO.FileSystemInfo]]::new();$pending.Push([IO.DirectoryInfo]::new($path))

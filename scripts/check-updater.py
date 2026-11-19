@@ -30,6 +30,11 @@ def load(name, filename):
     return module
 
 
+def test_specs(profile, platform):
+    return [spec for spec in profile['tests']
+            if platform in spec.get('platforms', ('local', 'windows'))]
+
+
 def plan(mode, platform):
     profile = json.loads(PROFILES.read_text())['modes'][mode]
     commands = [dict(name='build', executable='cargo', arguments=profile['build'])]
@@ -41,7 +46,7 @@ def plan(mode, platform):
                      ('check:contracts', 'test:desktop-preparation', 'typecheck', 'build:ui')]
     else:
         commands += [dict(name=t['name'], executable='cargo', arguments=t['arguments'])
-                     for t in profile['tests']]
+                     for t in test_specs(profile, platform)]
     return dict(mode=mode, platform=platform, components=[c for c in profile['components'] if c != 'desktop' or platform == 'windows'],
                 desktop=profile['desktop'] and platform == 'windows', desktopRequiredOnWindows=profile['desktop'],
                 endToEndUpdateValidated=False, commands=commands)
@@ -123,7 +128,7 @@ def local_check(selected, output):
 
 
 def verify_test_selections(commands, profile):
-    for spec in profile['tests']:
+    for spec in test_specs(profile, 'windows'):
         rows=[row for row in commands if row['name']==spec['name']]
         expected=spec['arguments']+['--message-format=json']
         if '--no-run' not in expected:
@@ -216,7 +221,7 @@ def verify_report(report, meta, source_archive=None):
     commands = report['commands']
     verify_test_selections(commands, profile)
     names = {r['name'] for r in commands if r['exitCode'] == 0}
-    expected_tests = {t['name'] for t in profile['tests']}
+    expected_tests = {t['name'] for t in test_specs(profile, 'windows')}
     if (report.get('validationMode') != meta['mode'] or report.get('passed') is not True
             or report.get('endToEndUpdateValidated') is not False or report.get('runtimeApplied') is not False
             or report.get('components') != meta['components'] or not expected_tests.issubset(names)):

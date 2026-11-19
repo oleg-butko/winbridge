@@ -74,6 +74,23 @@
           ]
         },
         {
+          "name": "worker-installed-management",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::management::tests",
+            "--locked",
+            "--offline"
+          ],
+          "platforms": [
+            "windows"
+          ]
+        },
+        {
           "name": "worker-desktop-origin",
           "arguments": [
             "test",
@@ -96,7 +113,7 @@
             "--features",
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
-            "update_control::desktop_broker::tests",
+            "update_control::desktop_broker::",
             "--locked",
             "--offline"
           ]
@@ -452,6 +469,23 @@
           ]
         },
         {
+          "name": "worker-installed-management",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::management::tests",
+            "--locked",
+            "--offline"
+          ],
+          "platforms": [
+            "windows"
+          ]
+        },
+        {
           "name": "worker-desktop-origin",
           "arguments": [
             "test",
@@ -474,7 +508,7 @@
             "--features",
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
-            "update_control::desktop_broker::tests",
+            "update_control::desktop_broker::",
             "--locked",
             "--offline"
           ]

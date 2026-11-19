@@ -2,6 +2,31 @@
 //! cannot construct this owner. Checkpoints never wait for Worker mutexes while
 //! an updater SQL transaction may be holding its own locks.
 use super::*;
+use std::sync::TryLockError;
+
+#[derive(Debug)]
+enum ActiveCheckFailure {
+    StoreBusy,
+    Invalid(String),
+}
+impl From<String> for ActiveCheckFailure {
+    fn from(error: String) -> Self {
+        Self::Invalid(error)
+    }
+}
+impl From<&str> for ActiveCheckFailure {
+    fn from(error: &str) -> Self {
+        Self::Invalid(error.into())
+    }
+}
+impl From<ActiveCheckFailure> for String {
+    fn from(error: ActiveCheckFailure) -> Self {
+        match error {
+            ActiveCheckFailure::StoreBusy => "Bootstrap Store busy".into(),
+            ActiveCheckFailure::Invalid(error) => error,
+        }
+    }
+}
 
 struct ActiveModeWitness {
     active: Arc<ActiveLifetime>,
@@ -86,20 +111,21 @@ impl ActiveModeWitness {
         worker._instance_lock.revalidate()?;
         self.active.resident.keeper.require_live()
     }
-    fn require_current(&self, worker: &Worker) -> Result<()> {
+    fn require_current(&self, worker: &Worker) -> std::result::Result<(), ActiveCheckFailure> {
         let scope = worker
             .local_activation
             .as_ref()
             .ok_or("Original resident scope missing")?;
-        let state = worker
-            .store
-            .try_lock()
-            .map_err(|_| "Bootstrap Store busy/poisoned")?;
+        let state = worker.store.try_lock().map_err(|error| match error {
+            TryLockError::Poisoned(_) => ActiveCheckFailure::from("Bootstrap Store poisoned"),
+            TryLockError::WouldBlock => ActiveCheckFailure::StoreBusy,
+        })?;
         let mode = scope
             .lifetime
             .try_lock()
             .map_err(|_| "Bootstrap mode busy/poisoned")?;
         self.require_locked(worker, &state, &mode)
+            .map_err(Into::into)
     }
 }
 
@@ -116,6 +142,22 @@ pub struct ActiveWorkerBootstrap {
 }
 #[cfg(windows)]
 impl Worker {
+    pub(crate) fn require_unused_standard_keeper(&self, journal: &std::path::Path) -> Result<()> {
+        let original = ActiveModeWitness::capture(self)?;
+        let launch_id = &original.active.resident.command.binding.launch_id;
+        let previous = winbridge_update::journal::UpdateJournal::inspect_bootstrap_successor(
+            journal, launch_id,
+        )
+        .map_err(|error| error.to_string())?;
+        original.require_current(self)?;
+        if let Some(update_id) = previous {
+            return Err(format!(
+                "Keeper already delegated update {update_id}. Inspect that update before retrying; no new request or build was started"
+            ));
+        }
+        Ok(())
+    }
+
     /// Trusted Rust driver only; no CLI/MCP/network route. Ordinary workers
     /// keep the existing refusal to launch from an unverified external Job.
     pub fn active_worker_bootstrap(self: &Arc<Self>) -> Result<ActiveWorkerBootstrap> {
@@ -183,7 +225,7 @@ impl ActiveWorkerBootstrap {
         if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
             return Err("Forward copy execution domain changed".into());
         }
-        self.mode.require_current(&self.worker)
+        self.mode.require_current(&self.worker).map_err(Into::into)
     }
     /// Immutable data from the sealed original lifetime, never updater SQL.
     pub(crate) fn bridge_origin(
@@ -200,6 +242,24 @@ impl ActiveWorkerBootstrap {
     /// journal is read, and a caller's expected pin is never adopted as truth.
     pub fn require_request(&self, request: &UpdateRequest) -> Result<()> {
         self.require_current()?;
+        self.require_request_pin(request)
+    }
+    /// Only for filesystem preparation before the keeper probe and SQL
+    /// reservation. A scheduler pass may be using Store at this checkpoint.
+    pub(crate) fn require_request_during_staging(&self, request: &UpdateRequest) -> Result<()> {
+        let until = Instant::now() + Duration::from_millis(250);
+        loop {
+            match self.check_current() {
+                Ok(()) => return self.require_request_pin(request),
+                Err(ActiveCheckFailure::StoreBusy) if Instant::now() < until => {
+                    // check_current releases all guards before returning.
+                    std::thread::sleep(Duration::from_millis(5));
+                }
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    fn require_request_pin(&self, request: &UpdateRequest) -> Result<()> {
         self.mode.require_request(request)?;
         self.runtime.require_installation(
             &self.mode.active.installation.0,
@@ -232,6 +292,9 @@ impl ActiveWorkerBootstrap {
     /// Nonblocking Worker-lock checkpoint, safe to use in updater SQL callbacks.
     /// Physical file/kernel checks remain necessary; this is not a time budget.
     pub fn require_current(&self) -> Result<()> {
+        self.check_current().map_err(Into::into)
+    }
+    fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.mode.require_current(&self.worker)?;
         let runtime = self
             .worker

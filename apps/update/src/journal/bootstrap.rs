@@ -203,6 +203,31 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<BootstrapReservati
     })
     .transpose()
 }
+
+pub(super) fn read_for_keeper(
+    c: &Connection,
+    launch_id: &str,
+) -> Result<Option<BootstrapReservation>> {
+    if schema(c)? < 25 {
+        return Ok(None);
+    }
+    let id: Option<String> = c
+        .query_row(
+            "SELECT update_id FROM bootstrap_reservations WHERE previous_launch_id=?1",
+            [launch_id],
+            |r| r.get(0),
+        )
+        .optional()
+        .map_err(storage)?;
+    let Some(id) = id else { return Ok(None) };
+    let reservation = read(c, &id)?.ok_or_else(|| bad("Keeper reservation disappeared"))?;
+    if reservation.intent.previous.launch_id != launch_id
+        || reservation.intent.update.update_id != id
+    {
+        return Err(bad("Keeper reservation differs from its indexed scope"));
+    }
+    Ok(Some(reservation))
+}
 /// Only this writer's successful original Spawned COMMIT creates this fact.
 /// Historical receipts cannot be converted back into it.
 #[cfg(any(windows, test))]
@@ -247,15 +272,7 @@ pub(super) fn reserve(
             "Bootstrap changed current owner/scope",
         ));
     }
-    let reserved: Option<String> = c
-        .query_row(
-            "SELECT update_id FROM bootstrap_reservations WHERE previous_launch_id=?1",
-            [&intent.previous.launch_id],
-            |r| r.get(0),
-        )
-        .optional()
-        .map_err(storage)?;
-    if let Some(old) = reserved.map(|id| read(c, &id)).transpose()?.flatten() {
+    if let Some(old) = read_for_keeper(c, &intent.previous.launch_id)? {
         if old.intent != intent || old.supervisor.spec != spec {
             return Err(fail(
                 JournalErrorCode::KeyConflict,
@@ -478,6 +495,21 @@ impl UpdateJournal {
         let r = read(&tx, id)?;
         tx.commit().map_err(storage)?;
         Ok(r)
+    }
+
+    /// Read the single occupied same-schema launch slot. An empty result is
+    /// advisory, and the writer still enforces uniqueness during admission.
+    pub fn inspect_bootstrap_successor(
+        directory: &Path,
+        keeper_launch_id: &str,
+    ) -> Result<Option<String>> {
+        check_files(directory)?;
+        let mut c = connection(&directory.join("updates.sqlite"), true)?;
+        let tx = c.transaction().map_err(storage)?;
+        let id = read_for_keeper(&tx, keeper_launch_id)?
+            .map(|reservation| reservation.intent.update.update_id);
+        tx.commit().map_err(storage)?;
+        Ok(id)
     }
 }
 

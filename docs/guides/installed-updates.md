@@ -1,0 +1,248 @@
+# Команды установленного updater
+
+Два обычных обновления Standard в `runtime-test-204` прошли 17 ноября.
+На .203 подтверждены отдельные обычные Windows-прогоны без Desktop и с
+открытым Desktop. Save/Exit сохранил форму, закрыл исходное окно с кодом 0,
+установил новую версию и сохранил историю задач. Перенос рабочей установки
+с её сетевой конфигурацией остаётся отдельным этапом.
+[Нативный отчёт](../analysis/updater-desktop-save-exit-203-2026-11-18.md).
+
+## Первый комплект в пустом каталоге
+
+`scripts/initialize-windows-updater.ps1` готовит согласованный комплект и печатает
+JSON с фактическим результатом `verify-runtime`. Нужны проверенные результаты
+`build-windows-update.ps1`, исходники с тем же manifest SHA-256 и JSON конфигурации
+worker с нужными проектами и путём state. Пути исходников, кэша и runtime задаются
+отдельно. Каталог пакетов может быть на shared.
+
+```powershell
+.\scripts\initialize-windows-updater.ps1 `
+  -RuntimeDirectory 'K:\_proj-26\winbridge\runtime-test' `
+  -SourceDirectory $source -CandidateDirectory $candidate `
+  -ManifestSha256 $manifestSha -CandidateReportSha256 $reportSha `
+  -WorkerConfigTemplate $workerTemplate -SourcePackagesDirectory $packages `
+  -CompilerCacheDirectory $cache -CargoExecutable (rustup which cargo)
+```
+
+`$reportSha` — проверенный SHA-256 файла `candidate-report.json` из сборки.
+Если исходники для установки находятся в отдельной копии, передайте исходный
+путь сборки через `-CandidateSourceDirectory`. Сценарий проверяет обе копии.
+Он создаёт конфигурацию, журнал апдейтера и манифест и помещает worker на
+постоянный путь только после манифеста. После ошибки сохраняет частичную
+установку и отказывает повтору поверх неё. Bootstrap принимает пустой runtime.
+Для существующей рабочей установки нужно отдельно подготовить перенос её state
+и конфигурации.
+
+Явное разрешение хранится в `winbridge-update.local.json` schema4 рядом с EXE:
+
+```json
+{
+  "schemaVersion": 4,
+  "sourceDirectory": "K:\\_proj-26\\winbridge\\updater-source",
+  "runtimeDirectory": "K:\\_proj-26\\winbridge\\runtime-test-204",
+  "workerConfigPath": "K:\\_proj-26\\winbridge\\runtime-test-204\\winbridge-worker.local.json",
+  "sourcePackagesDirectory": "K:\\VMs\\shared\\WinBridge\\sources\\installed-updates",
+  "build": {
+    "powershellExecutable": "C:\\Program Files\\PowerShell\\7\\pwsh.exe",
+    "timeoutMs": 1800000
+  },
+  "installation": {
+    "schemaVersion": 1,
+    "cargoExecutable": "C:\\Users\\USER\\.rustup\\toolchains\\stable-x86_64-pc-windows-msvc\\bin\\cargo.exe",
+    "compilerCacheDirectory": "K:\\_proj-26\\winbridge\\cache\\installed-updates"
+  }
+}
+```
+
+Пути задаются установкой, подставляются под конкретный проверенный пакет и не
+передаются в update request. Cache root должен существовать и быть отдельным от
+source/runtime; пустой dedicated root получает compiler-only marker. Неизвестный
+nonempty unmarked root сохраняется с ошибкой. Schema1–3 не включают management.
+После изменения привязанных конфигов требуется обычный перезапуск worker.
+
+Для Cargo используйте путь из `rustup which cargo`, затем проверьте `--version`.
+`Get-Command cargo.exe` может вернуть rustup-прокси с несколькими hard links;
+такой файл намеренно не проходит проверку локального executable. Указывайте
+настоящий Cargo установленного toolchain, не ослабляйте проверку hard links.
+
+## Переход с уже работающей установки
+
+Для первого перехода с legacy worker укажите `-LegacyWorkerSha256` и новый
+`-ArchiveDirectory` на том же локальном диске. Используйте именно JSON из
+команды `serve` прежнего worker в `-WorkerConfigTemplate`. Для работающего
+на .203 экземпляра это `winbridge-worker.multi-controller.json`. Дождитесь
+завершения задач, импортов и workflow, остановите управляемые приложения и
+закройте старые worker и Desktop.
+
+```powershell
+.\scripts\initialize-windows-updater.ps1 `
+  -RuntimeDirectory $runtime -SourceDirectory $source -CandidateDirectory $candidate `
+  -ManifestSha256 $manifestSha -CandidateReportSha256 $reportSha `
+  -WorkerConfigTemplate $previousWorkerConfig -SourcePackagesDirectory $packages `
+  -CompilerCacheDirectory $cache -CargoExecutable (rustup which cargo) `
+  -LegacyWorkerSha256 $previousWorkerSha -ArchiveDirectory $newArchive
+```
+
+Сценарий берёт блокировку `stateDirectory\worker.lock` и проверяет, что процессы
+с этого пути завершились. В архив переносится только прежний набор заменяемых
+файлов. `stateDirectory`, проекты, отчёты и формы сохраняются на своих путях,
+в том числе при `stateDirectory = runtime\state`. Активный JSON переносится
+в новый `winbridge-worker.local.json` с теми же байтами. Desktop получает новый
+путь к этому JSON и сохраняет прежний `reportDirectory`. Сценарий печатает
+результат `verify-runtime`. Проверку первого запуска и подключений выполняют
+после отдельного запуска нового worker по прежнему пути EXE с новым JSON.
+
+При сбое после создания `.winbridge-bootstrap.json` сохраните каталог установки
+и новый архив. В архивном `legacy-runtime.json` перечислены исходные файлы и
+их SHA-256. Для ручного восстановления до первого запуска нового worker сначала
+проверьте оригиналы по этому плану и убедитесь, что все процессы из runtime
+завершены. Переместите новые файлы bootstrap в отдельный каталог, затем верните
+исходные файлы каждый на своё место без перезаписи. `stateDirectory` при этом
+остаётся на месте. Если новый worker уже запускался, сначала проверьте состояние
+журнала и сохраните его через согласованный процесс восстановления.
+
+Проверка на Windows использует прежний опубликованный worker, локальный IPC и
+отдельный тестовый журнал. В ней подтверждаются отказ при живом worker,
+переход с `runtime\state`, сохранение конфигурации, форм, истории и новый запуск.
+Переход рабочего экземпляра с его сетевой конфигурацией должен пройти свою
+проверку подключений. [Сценарий проверки](../../scripts/test-windows-updater-legacy-bootstrap.ps1)
+
+## Отправка и наблюдение
+
+Обычный запуск остаётся простой командой `winbridge-worker.exe --config PATH serve`.
+При известном комплекте и явной policy он поднимает отдельный management endpoint.
+После успешного bind worker пишет `WinBridge installed update management bound`
+с адресом IPC, версией контракта и своим PID. Эта строка подтверждает только bind;
+результат установки проверяется отдельно через статус операции и журнал.
+Все команды ниже выполняются **Windows worker CLI**, подключаются к настоящему
+настроенному процессу и выводят JSON. Desktop для headless проверки запускать
+не требуется.
+
+```powershell
+$runtime = 'K:\_proj-26\winbridge\runtime-test-204'
+$worker = Join-Path $runtime 'winbridge-worker.exe'
+$config = Join-Path $runtime 'winbridge-worker.local.json'
+& $worker --config $config update-info
+& $worker --config $config update 'K:\path\request.json'
+& $worker --config $config update-status 'my-update-key'
+```
+
+`request.json` содержит `request` (UpdateRequest contract1), `desktop` и `reason`.
+`request.expected` берётся из `update-info.installation`; `request.source` — из
+verified source publication: archiveName, archiveSha256, manifestSha256,
+sourceCommit. Архив с этим именем должен находиться в sourcePackagesDirectory.
+`request.idempotencyKey` сохраняется до отправки и используется во всех дальнейших
+наблюдениях. Mode `headless` требует настоящей exclusive headless custody;
+`save_and_exit` сохраняет форму и завершает original GUI. Force-kill режима нет.
+
+Повтор с тем же key и payload наблюдает исходную операцию. Смена source, expected,
+reason или Desktop mode под тем же key отвергается. Потеря ответа не разрешает
+новый key или повтор процессов. После выхода старого worker старый IPC исчезает;
+новый worker показывает сохранённый запрос как `historical`. Итог подтверждают вместе `update.phase = committed`, подтверждение
+нового worker и его реальное соединение. Пока подтверждения нет, статус
+содержит причину ожидания или неопределённого исхода.
+Сохранённая история не даёт права восстановить original authority и возобновить
+установку после crash.
+
+Не удерживайте внутри обновляемого worker долгую accepted task, которая ждёт
+завершения собственного обновления: drain должен дождаться её выхода. При вызове
+через обычный runner отправьте короткий Start и завершите эту task; наблюдение
+выполняется отдельными короткими readonly запросами.
+
+### Проверка открытого Desktop в тестовом слоте
+
+`scripts/test-windows-installed-update-desktop.ps1` один раз отправляет готовый
+запрос `save_and_exit`, открывает окно `WinBridge - TEST: update Save/Exit` и
+сохраняет отдельный отчёт. Передайте тестовый `-RuntimeDirectory`, независимый
+`-ObserverWorkerExecutable`, подготовленный `-RequestPath`, новый
+`-ReportDirectory`, а также `-ExpectedSetId`, `-ExpectedGeneration` и
+`-ExpectedSourceCommit` исходного worker. Observer должен работать независимо
+от обновляемого экземпляра, чтобы его ожидание не препятствовало drain.
+Сценарий ждёт `desktop.prepare.ready` от PID открытого тестового окна перед
+отправкой запроса. При `desktop.prepare.unavailable` он сохраняет событие
+в `desktop-readiness.json` и завершает проверку. Причина регистрации
+канала сохраняется в `logs/desktop.jsonl`.
+
+Успех подтверждают тот же update ID в `committed` и `worker_confirmed`,
+выход исходного Desktop с кодом 0 и фактический `verify-runtime` кандидата.
+При отказе отчёт запоминает, успел ли Desktop завершиться до выхода
+наблюдателя. Повторное подключение к Debian и сохранность прежних задач
+проверяются отдельно через controller.
+
+## Ошибки и границы
+
+`update-status` показывает последний original stage/error и journal root. Логи
+helper находятся под runtime/update-state/management/SHA256(key); candidate build
+и supervisor сохраняют собственные output/journal records. Они не удаляются
+автоматически при неудаче. Внутри proposal directory `tmp-fresh-updater` содержит
+воспроизводимые helper source/build copies; удалять его можно после завершения
+попытки и подтверждённого process/Job cleanup. Сам management directory, request/
+origin/result receipts и journals не являются disposable cache.
+
+Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
+archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
+compiler-cleanup-observed, helper-image-copied и verified/rejected. Это измерение
+реально достигнутых точек, не выдача startup grant или подтверждение установки.
+`helper-cleanup.json.elapsedMs` по-прежнему измеряет compiler/cleanup; отдельное
+`preparationElapsedMs` включает предшествующие archive/mirror/config операции.
+После cleanup ещё выполняются source verification, independent copy и query:
+их время видно в следующих checkpoints. Startup/RPC deadlines этим не меняются.
+
+Если original attempt остановился до cutover и его acknowledged supervisor
+сохранился, явный `update-abort KEY` использует existing pre-cutover driver и ждёт
+actual original process exit. Если helper уже подготовлен, а исходный worker
+ещё не отправлял запрос keeper, `update-abort KEY` завершает тот же `Requested`
+в журнале и сохраняет подготовленные файлы для диагностики. Этот вариант
+требует живого исходного worker, его исходного владельца журнала и отсутствия
+записи supervisor или reservation. При неизвестном исходе запуска сохраняется
+исходная попытка и её ресурсы для разбора.
+После cutover этот abort не является rollback. Не удаляйте runtime/config/journal
+или guards для обхода ошибки.
+
+До замены бинарников сбой может оставить в sourceDirectory исходники кандидата.
+Когда abort подтверждён и `activeUpdateId` отсутствует, сравните
+`update-info.installation.baselineManifestSha256` с
+`update-info.worker.build.sourceManifestSha256`. Если они различаются,
+сохраните папку исходников кандидата и восстановите из проверенного архива
+исходники запущенного worker. Проверьте восстановленный каталог командой
+`winbridge-update.exe verify-source SOURCE_DIRECTORY EXPECTED_MANIFEST_SHA256`.
+Отправляйте запрос с новым ключом только после совпадения этих SHA-256.
+
+При отказе `Keeper already delegated update …` проверьте указанный update ID.
+Standard keeper пока удерживает одну запись делегирования на время своей
+жизни, в том числе после завершённого abort. Для нового старта требуется
+разбор состояния и согласованный перезапуск без внешнего Job. Сохраните
+worker и updater journals. Ранний отказ выдаётся до записи нового запроса
+и запуска сборки. Обычные команды worker могут продолжать работу.
+
+Cold worker внутри неизвестного внешнего Job не имеет права запускать updater
+через breakaway. Native test harness поэтому не подтверждает обычный cold-start
+простым запуском Standard EXE в своём Job. Для такого gate может потребоваться
+один ручной запуск подготовленного тестового worker; точная команда сообщается
+после подготовки пакета. Activated worker использует original keeper и свежий
+managed updater, без этого обхода.
+
+Windows Terminal также может помещать PowerShell и worker в Job. Поэтому новая
+вкладка Terminal не гарантирует независимый cold start. В подтверждённом случае
+на .204 worker15088, pwsh8512 и WindowsTerminal18476 все имели Job membership;
+Start был отклонён до создания proposal. Новая source-версия worker заранее
+выводит `self-update blocked for this cold start`, если видит этот случай; native
+проверка этой диагностики ещё впереди.
+Для отдельного тестового запуска сначала завершите только тестовый worker через
+Ctrl+C. Через **Win+R**, вне вкладки Terminal, можно явно запустить классическую
+консоль: `conhost.exe K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test-204\winbridge-worker.local.json serve`.
+После этого повторно подтвердите фактическую Job membership и соединение;
+смена консоли сама по себе не является native доказательством или разрешением
+повторить неизвестный исход. Не закрывайте весь Terminal с другими worker.
+
+Текущий ordinary entry использует SameSchemaInstallV1. Future updater-schema
+bridge, automatic GUI reopen и полная установка/миграция подтверждаются отдельными
+этапами. [Реализация и состояние проверок](../analysis/updater-installed-management-204-2026-11-15.md).
+
+Проверенный первый normal Standard97→7ea цикл и ошибка второго7ea→83 описаны в
+[native checkpoint 2026-11-16](../analysis/updater-normal-recovery-204-2026-11-16.md).
+Compiler hard links теперь копируются в независимый helper под cache lease;
+execution guards сохраняются. Helper-only failure старой версии до acknowledged
+supervisor пока не имеет normal abort/recovery: смена key или удаление ledger
+не является исправлением. Выполненный manual test reset с архивом не означает
+поддержку автоматического восстановления рабочей установки.

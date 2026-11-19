@@ -90,8 +90,18 @@ mod native {
             &self.request
         }
         pub fn require_current(&self) -> Result<()> {
+            self.check_current(false)
+        }
+        fn require_current_during_staging(&self) -> Result<()> {
+            self.check_current(true)
+        }
+        fn check_current(&self, staging: bool) -> Result<()> {
             let started = std::time::Instant::now();
-            let active = self.active.require_request(&self.request);
+            let active = if staging {
+                self.active.require_request_during_staging(&self.request)
+            } else {
+                self.active.require_request(&self.request)
+            };
             let active_ms = started.elapsed().as_millis();
             let result = active.and_then(|()| {
                 let reg = &self.registration.guard.0;
@@ -353,7 +363,7 @@ mod native {
                     files: Box::new(files),
                     probe_attempted: false,
                 };
-                original.context.require_current()?;
+                original.context.require_current_during_staging()?;
                 Ok(None)
             })();
             match result {
@@ -424,6 +434,73 @@ mod native {
             UpdateJournal::find_request(&self.context.registration.guard.0.directory, &self.request)
                 .map_err(|e| e.to_string())
         }
+        pub(in crate::update_control) fn can_abort_staged(&self) -> bool {
+            matches!(
+                self.stage,
+                Stage::Files {
+                    probe_attempted: false,
+                    ..
+                }
+            )
+        }
+        /// Retire the same accepted root before the first keeper probe. Files
+        /// were staged only after the compiler exited and its Job was empty.
+        /// Later stages may have an outstanding effect and keep their custody.
+        pub(in crate::update_control) fn abort_staged(&mut self) -> Result<()> {
+            if !self.can_abort_staged() {
+                return Err(
+                    "Original bootstrap may have contacted its keeper; preserve custody".into(),
+                );
+            }
+            self.context.require_current_during_staging()?;
+            let root = self
+                .update
+                .as_ref()
+                .ok_or("Original request was not acknowledged")?;
+            let owner = self
+                .owner
+                .as_ref()
+                .ok_or("Original updater owner is unavailable")?;
+            let journal = self
+                .journal
+                .as_mut()
+                .ok_or("Original updater journal is unavailable")?;
+            if root.phase != UpdatePhase::Requested
+                || root.revision != 0
+                || journal.get(&root.update_id).map_err(|e| e.to_string())? != *root
+            {
+                return Err("Original Requested root changed; preserve bootstrap custody".into());
+            }
+            match journal.supervisor(&root.update_id) {
+                Err(error) if error.code == JournalErrorCode::NotFound => {}
+                Err(error) => return Err(error.to_string()),
+                Ok(_) => {
+                    return Err("Original supervisor has a record; staged abort refused".into())
+                }
+            }
+            let directory = &self.context.registration.guard.0.directory;
+            if UpdateJournal::inspect_bootstrap(directory, &root.update_id)
+                .map_err(|e| e.to_string())?
+                .is_some()
+            {
+                return Err("Original bootstrap has a reservation; staged abort refused".into());
+            }
+            journal
+                .advance(
+                    owner,
+                    &root.update_id,
+                    &UpdateCommand {
+                        idempotency_key: format!("abort-staged-{}", root.update_id),
+                        expected_revision: root.revision,
+                        event: UpdateEvent::Fail,
+                        reason: "Update cancelled before contacting the keeper; runtime unchanged"
+                            .into(),
+                    },
+                )
+                .map_err(|e| e.to_string())?;
+            self.stage = Stage::Finished;
+            Ok(())
+        }
         fn retain<T>(&mut self, result: Result<T>) -> Result<T> {
             self.reason = result
                 .as_ref()
@@ -432,7 +509,7 @@ mod native {
             result
         }
         pub async fn admit(&mut self) -> Result<()> {
-            self.context.require_current()?;
+            self.context.require_current_during_staging()?;
             match &mut self.stage {
                 Stage::Files { probe_attempted, .. } if !*probe_attempted => *probe_attempted = true,
                 _ => return Err("Original bootstrap admission/probe already attempted or unavailable; no fresh capture/replay".into()),

@@ -39,7 +39,12 @@ pub fn validation_compiler_cache(root: &Path) -> Result<ValidationCompilerCache,
                 return Err("Oversized compiler cache marker".into());
             }
             let value: Marker = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
-            if value.schema_version != 1 || value.kind != "winbridge_validation_compiler_cache" {
+            if value.schema_version != 1
+                || !matches!(
+                    value.kind.as_str(),
+                    "winbridge_validation_compiler_cache" | "winbridge_runtime_compiler_cache"
+                )
+            {
                 return Err("Unsupported compiler cache layout".into());
             }
             true
@@ -79,6 +84,66 @@ pub fn validation_compiler_cache(root: &Path) -> Result<ValidationCompilerCache,
             .map_err(|e| format!("Compiler cache lease path {}: {e}", path.display()))?;
     }
     Ok(layout)
+}
+
+/// Explicit policy-owned runtime cache. Never adopt an unmarked nonempty tree.
+/// Existing validation caches retain their original layout and lease paths.
+pub fn initialize_runtime_compiler_cache(root: &Path) -> Result<ValidationCompilerCache, String> {
+    use std::io::Write;
+    winbridge_platform::require_safe_path(root).map_err(|e| e.to_string())?;
+    winbridge_platform::require_local_disk(root).map_err(|e| e.to_string())?;
+    let marker = root.join("cache.json");
+    if !marker.try_exists().map_err(|e| e.to_string())? {
+        if root.is_dir()
+            && fs::read_dir(root)
+                .map_err(|e| e.to_string())?
+                .next()
+                .is_some()
+        {
+            return Err(
+                "Unmarked nonempty compiler cache preserved; initialize a dedicated cache".into(),
+            );
+        }
+        fs::create_dir_all(root).map_err(|e| e.to_string())?;
+        let mut file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&marker)
+            .map_err(|e| e.to_string())?;
+        file.write_all(br#"{"schemaVersion":1,"kind":"winbridge_runtime_compiler_cache"}"#)
+            .and_then(|_| file.sync_all())
+            .map_err(|e| e.to_string())?;
+    } else {
+        // Validate marker before creating even the known target directories.
+        winbridge_platform::require_safe_path(&marker).map_err(|e| e.to_string())?;
+        let mut bytes = Vec::new();
+        fs::File::open(&marker)
+            .map_err(|e| e.to_string())?
+            .take(4097)
+            .read_to_end(&mut bytes)
+            .map_err(|e| e.to_string())?;
+        let value: Marker = serde_json::from_slice(&bytes).map_err(|e| e.to_string())?;
+        if bytes.len() > 4096
+            || value.schema_version != 1
+            || !matches!(
+                value.kind.as_str(),
+                "winbridge_runtime_compiler_cache" | "winbridge_validation_compiler_cache"
+            )
+        {
+            return Err("Unsupported runtime compiler cache marker".into());
+        }
+    }
+    for name in [
+        "targets/tests",
+        "targets/runtime",
+        "targets/desktop",
+        "locks",
+    ] {
+        let path = root.join(name);
+        winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
+        fs::create_dir_all(path).map_err(|e| e.to_string())?;
+    }
+    validation_compiler_cache(root)
 }
 
 mod mirror;
@@ -123,6 +188,125 @@ mod tests {
             br#"{"schemaVersion":1,"kind":"winbridge_validation_compiler_cache"}"#,
         )
         .unwrap();
+    }
+
+    fn compiler_export(root: &Path) -> PathBuf {
+        let debug = root.join("targets/runtime/debug");
+        fs::create_dir_all(&debug).unwrap();
+        debug.join(if cfg!(windows) {
+            "winbridge-update.exe"
+        } else {
+            "winbridge-update"
+        })
+    }
+
+    #[test]
+    fn compiler_export_hardlink_becomes_independent_without_relaxing_image_guards() {
+        let temp = tempfile::tempdir().unwrap();
+        let root = temp.path().join("cache");
+        cache(&root);
+        let export = compiler_export(&root);
+        fs::write(&export, b"original compiler output").unwrap();
+        let alias = export.with_extension("cargo-alias");
+        fs::hard_link(&export, &alias).unwrap();
+        assert!(winbridge_platform::require_safe_path(&export).is_err());
+        let lease = RuntimeCompilerLease::acquire(&root).unwrap();
+        let destination = temp.path().join("helper.exe");
+        lease.copy_updater_image(&destination).unwrap();
+        winbridge_platform::require_safe_path(&destination).unwrap();
+        let original = fs::File::open(&export).unwrap();
+        let copied = fs::File::open(&destination).unwrap();
+        assert_ne!(
+            winbridge_platform::file_identity(&original).unwrap(),
+            winbridge_platform::file_identity(&copied).unwrap()
+        );
+        winbridge_platform::require_single_link_handle(&copied).unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"original compiler output");
+        drop(original);
+        fs::write(alias, b"next build").unwrap();
+        assert_eq!(fs::read(&destination).unwrap(), b"original compiler output");
+        assert!(winbridge_platform::require_safe_path(&export).is_err());
+    }
+
+    #[test]
+    fn compiler_export_preserves_existing_destination_and_refuses_empty_input() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        let destination = temp.path().join("helper.exe");
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        fs::write(&export, b"compiler output").unwrap();
+        fs::write(&destination, b"preserve").unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert_eq!(fs::read(&destination).unwrap(), b"preserve");
+        fs::write(&export, []).unwrap();
+        let absent = temp.path().join("absent.exe");
+        assert!(lease.copy_updater_image(&absent).is_err());
+        assert!(!absent.exists());
+    }
+
+    #[cfg(windows)]
+    #[test]
+    fn compiler_export_refuses_an_alias_with_an_open_writer() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        fs::write(&export, b"compiler output").unwrap();
+        let alias = export.with_extension("cargo-alias");
+        fs::hard_link(&export, &alias).unwrap();
+        let writer = fs::OpenOptions::new().write(true).open(alias).unwrap();
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        let destination = temp.path().join("helper.exe");
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert!(!destination.exists());
+        drop(writer);
+        lease.copy_updater_image(&destination).unwrap();
+        assert_eq!(fs::read(destination).unwrap(), b"compiler output");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn compiler_export_refuses_linked_leaf_and_parent() {
+        let temp = tempfile::tempdir().unwrap();
+        cache(temp.path());
+        let export = compiler_export(temp.path());
+        let foreign = temp.path().join("foreign");
+        fs::write(&foreign, b"preserve").unwrap();
+        let lease = RuntimeCompilerLease::acquire(temp.path()).unwrap();
+        let destination = temp.path().join("helper.exe");
+        std::os::unix::fs::symlink(&foreign, &export).unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        fs::remove_file(&export).unwrap();
+        fs::remove_dir(export.parent().unwrap()).unwrap();
+        std::os::unix::fs::symlink(temp.path(), export.parent().unwrap()).unwrap();
+        assert!(lease.copy_updater_image(&destination).is_err());
+        assert!(!destination.exists());
+        assert_eq!(fs::read(foreign).unwrap(), b"preserve");
+    }
+    #[test]
+    fn runtime_cache_has_explicit_ownership_and_preserves_unknown_trees() {
+        let root = tempfile::tempdir().unwrap();
+        let cache = root.path().join("cache");
+        let layout = initialize_runtime_compiler_cache(&cache).unwrap();
+        assert!(layout.workspace_target.ends_with("targets/runtime"));
+        let marker = fs::read(cache.join("cache.json")).unwrap();
+        let lease = RuntimeCompilerLease::acquire(&cache).unwrap();
+        assert!(RuntimeCompilerLease::acquire(&cache).is_err());
+        assert_eq!(fs::read(cache.join("cache.json")).unwrap(), marker);
+        drop(lease);
+        initialize_runtime_compiler_cache(&cache).unwrap();
+        let unknown = root.path().join("unknown");
+        fs::create_dir(&unknown).unwrap();
+        fs::write(unknown.join("keep.txt"), b"preserve").unwrap();
+        assert!(initialize_runtime_compiler_cache(&unknown).is_err());
+        assert_eq!(fs::read(unknown.join("keep.txt")).unwrap(), b"preserve");
+        assert!(!unknown.join("cache.json").exists());
+        fs::write(
+            cache.join("cache.json"),
+            br#"{"schemaVersion":99,"kind":"other"}"#,
+        )
+        .unwrap();
+        assert!(initialize_runtime_compiler_cache(&cache).is_err());
     }
     #[cfg(windows)]
     #[test]

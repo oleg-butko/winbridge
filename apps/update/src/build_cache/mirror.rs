@@ -7,6 +7,8 @@ use std::{
     io::{Read, Write},
 };
 use winbridge_core::update::{validate_source_path, SOURCE_MANIFEST_NAME};
+#[path = "image.rs"]
+mod image;
 
 pub struct RuntimeCompilerLease {
     root: PathBuf,

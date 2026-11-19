@@ -26,6 +26,12 @@ pub(crate) fn fixture() -> CandidateSupportRecord {
         file_identity: "config".into(),
         query_supported: false,
     };
+    // This history predates installed management v1. Preserve its frozen
+    // partial executor rather than silently recomputing it as the latest code.
+    let mut drivers = UpdaterDriverContracts::implemented_windows();
+    drivers.activation = None;
+    drivers.controller_confirmation = None;
+    drivers.desktop_update = None;
     CandidateSupportRecord::admitted(CandidateSupportIntent {
         schema_version: 1,
         update_id: uuid::Uuid::new_v4().to_string(),
@@ -40,7 +46,7 @@ pub(crate) fn fixture() -> CandidateSupportRecord {
         config_sha256: "f".repeat(64),
         supervisor_image_sha256: "1".repeat(64),
         executor: descriptor.clone(),
-        drivers: UpdaterDriverContracts::implemented_windows(),
+        drivers,
         source_sha256: "2".repeat(64),
         health_sha256: "3".repeat(64),
         artifacts_sha256: "4".repeat(64),

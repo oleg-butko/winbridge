@@ -122,6 +122,7 @@ pub(super) async fn run(
     r: SupervisorRecord,
     resources: Box<crate::activation::CoordinatorRetirement>,
     initial: Option<(ipc::Stream, KeeperControlRequest)>,
+    coordinator: coordinator::Actor,
 ) -> Result<()> {
     run_state(
         listener,
@@ -129,6 +130,7 @@ pub(super) async fn run(
         State::Retiring(resources).retry(),
         keeper_launch::Actor::default(),
         initial,
+        coordinator,
     )
     .await
 }
@@ -139,6 +141,7 @@ async fn run_state(
     mut state: State,
     mut launch: keeper_launch::Actor,
     initial: Option<(ipc::Stream, KeeperControlRequest)>,
+    coordinator: coordinator::Actor,
 ) -> Result<()> {
     std::hint::black_box(KEEPER_CONTROL_MARKER);
     let mut root = RootExitWatch::default();
@@ -161,6 +164,9 @@ async fn run_state(
         .await;
     }
     loop {
+        // Retain the same in-process continuation until this original keeper
+        // exits. A failed task reports uncertainty without dropping its Job.
+        let _ = coordinator.status();
         root.arm(&state);
         let draining = root.exited && launch.successor_confirmed() && root.failure.is_none();
         if draining {

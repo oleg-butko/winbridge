@@ -171,9 +171,41 @@ mod tests {
             desktop_update_contract: None,
         }
     }
+    fn legacy_drivers() -> UpdaterDriverContracts {
+        let mut drivers = UpdaterDriverContracts::implemented_windows();
+        drivers.activation = None;
+        drivers.controller_confirmation = None;
+        drivers.desktop_update = None;
+        drivers
+    }
+    #[test]
+    fn installed_management_v1_requires_every_actual_candidate_contract() {
+        let mut support = fixture();
+        support.activation_contract = Some(1);
+        support.controller_confirmation_contract = Some(1);
+        support.desktop_update_contract = Some(1);
+        assert!(assess_updater_compatibility(&support, 15)
+            .blockers
+            .is_empty());
+        support.activation_contract = None;
+        assert!(assess_updater_compatibility(&support, 15)
+            .blockers
+            .contains(&UpdaterCompatibilityBlocker::MissingContract {
+                contract: UpdaterExecutionContract::Activation
+            }));
+        support.activation_contract = Some(18);
+        assert!(assess_updater_compatibility(&support, 15)
+            .blockers
+            .contains(&UpdaterCompatibilityBlocker::ContractVersionMismatch {
+                contract: UpdaterExecutionContract::Activation,
+                expected: 1,
+                actual: 18
+            }));
+    }
     #[test]
     fn matching_schema_does_not_hide_missing_candidate_and_local_drivers() {
-        let assessment = assess_updater_compatibility(&fixture(), 15);
+        let assessment =
+            assess_updater_compatibility_with_drivers(&fixture(), 15, &legacy_drivers());
         assert_eq!(assessment.blockers.len(), 6);
         for contract in [
             UpdaterExecutionContract::Activation,
@@ -194,7 +226,7 @@ mod tests {
         support.activation_contract = Some(18);
         support.controller_confirmation_contract = Some(19);
         support.desktop_update_contract = Some(20);
-        let assessment = assess_updater_compatibility(&support, 15);
+        let assessment = assess_updater_compatibility_with_drivers(&support, 15, &legacy_drivers());
         assert_eq!(assessment.blockers.len(), 3);
         assert!(assessment
             .blockers
@@ -260,7 +292,7 @@ mod tests {
         support.activation_contract = Some(18);
         support.controller_confirmation_contract = Some(19);
         support.desktop_update_contract = Some(20);
-        let old = UpdaterDriverContracts::implemented_windows();
+        let old = legacy_drivers();
         let historical = assess_updater_compatibility_with_drivers(&support, 15, &old);
         let mut future = old.clone();
         future.activation = Some(18);

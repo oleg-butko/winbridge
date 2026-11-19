@@ -46,9 +46,12 @@ impl UpdaterDriverContracts {
             final_state_backup: Some(15),
             runtime_preparation: Some(16),
             runtime_replacement: Some(17),
-            activation: None,
-            controller_confirmation: None,
-            desktop_update: None,
+            // Aggregate installed-management v1 drives the complete original
+            // activation/controller/finalization/keeper and GUI/headless paths.
+            // These are not the numbers of the private per-stage IPC messages.
+            activation: Some(1),
+            controller_confirmation: Some(1),
+            desktop_update: Some(1),
         }
     }
     pub fn unavailable() -> Self {

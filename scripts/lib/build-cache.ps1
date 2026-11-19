@@ -29,11 +29,11 @@ function Get-WorkflowBuildCacheSelection {
 
 # Versioned compiler-only layout. Locks live outside disposable targets.
 function Get-ValidationCompilerCacheLayout {
-    param([Parameter(Mandatory)][string]$Root,[switch]$Initialize,[switch]$AllowMissingTargets)
+    param([Parameter(Mandatory)][string]$Root,[switch]$Initialize,[switch]$AllowMissingTargets,[switch]$RuntimeCache)
     $rootPath=[IO.Path]::GetFullPath($Root)
     Assert-WorkflowCachePath $rootPath
     $marker=Join-Path $rootPath 'cache.json'
-    $isNew=$rootPath.StartsWith('K:\_proj-26\winbridge\cache\',[StringComparison]::OrdinalIgnoreCase)
+    $isNew=$RuntimeCache -or $rootPath.StartsWith('K:\_proj-26\winbridge\cache\',[StringComparison]::OrdinalIgnoreCase)
     $initializationLease=$null
     try {
     if($Initialize -and $isNew){
@@ -48,14 +48,15 @@ function Get-ValidationCompilerCacheLayout {
             if ((Test-Path -LiteralPath $rootPath) -and @(Get-ChildItem -LiteralPath $rootPath -Force).Count) {throw 'Refusing to adopt nonempty unmarked cache'}
             [void][IO.Directory]::CreateDirectory($rootPath)
             Assert-WorkflowCachePath $marker
-            $bytes=[Text.Encoding]::UTF8.GetBytes('{"schemaVersion":1,"kind":"winbridge_validation_compiler_cache"}')
+            $kind=if($RuntimeCache){'winbridge_runtime_compiler_cache'}else{'winbridge_validation_compiler_cache'}
+            $bytes=[Text.Encoding]::UTF8.GetBytes(('{"schemaVersion":1,"kind":"'+$kind+'"}'))
             $file=[IO.File]::Open($marker,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
             try {$file.Write($bytes,0,$bytes.Length);$file.Flush($true)} finally {$file.Dispose()}
         }
         Assert-WorkflowCachePath $marker
         if ((Get-Item -LiteralPath $marker).Length -gt 4096) {throw 'Oversized compiler cache marker'}
         $value=Get-Content -LiteralPath $marker -Raw|ConvertFrom-Json
-        if ($value.schemaVersion -ne 1 -or $value.kind -cne 'winbridge_validation_compiler_cache' -or
+        if ($value.schemaVersion -ne 1 -or @('winbridge_validation_compiler_cache','winbridge_runtime_compiler_cache') -cnotcontains $value.kind -or
             (@($value.PSObject.Properties.Name|Sort-Object) -join '|') -cne 'kind|schemaVersion') {throw 'Unsupported compiler cache marker'}
         $layout=[ordered]@{version=1;root=$rootPath;testTarget=(Join-Path $rootPath 'targets/tests');workspaceTarget=(Join-Path $rootPath 'targets/runtime');desktopTarget=(Join-Path $rootPath 'targets/desktop');testLock=(Join-Path $rootPath 'locks/tests.lock');candidateLock=(Join-Path $rootPath 'locks/runtime.lock')}
     } else {

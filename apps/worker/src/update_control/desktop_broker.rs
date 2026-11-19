@@ -155,6 +155,62 @@ mod native {
         fn new() -> Self {
             Self { book: Book::new() }
         }
+        fn retire_completed_abort(&mut self, registration: &Registration) -> Result<()> {
+            let Some(id) = self.book.active.clone() else {
+                return Ok(());
+            };
+            let entry = self
+                .book
+                .entries
+                .get(&id)
+                .ok_or("Original reservation missing")?;
+            if !entry
+                .capability
+                .requester
+                .exited()
+                .map_err(|error| error.to_string())?
+            {
+                return Ok(());
+            }
+            let origin = &entry.view.request.origin;
+            let aborted =
+                match UpdateJournal::inspect_abort(&registration.directory, &origin.update_id) {
+                    Ok(record) => record,
+                    Err(error) if error.code == JournalErrorCode::NotFound => return Ok(()),
+                    Err(error) => return Err(error.to_string()),
+                };
+            if aborted.phase != winbridge_update::abort::AbortPhase::Completed
+                || !aborted.cleanup_verified
+                || aborted.spec.owner_id != origin.updater_owner_id
+                || aborted.spec.owner_epoch != origin.updater_epoch
+            {
+                return Ok(());
+            }
+            let supervisor =
+                UpdateJournal::inspect_supervisor(&registration.directory, &origin.launch_id)
+                    .map_err(|error| error.to_string())?;
+            if supervisor.phase != SupervisorPhase::Stopped
+                || supervisor.spec.update_id != origin.update_id
+                || supervisor.spec.launch_id != origin.launch_id
+                || supervisor.spec.worker.as_ref() != Some(&origin.binding)
+                || supervisor.process.as_ref() != Some(&origin.supervisor)
+                || supervisor.owner_id.as_deref() != Some(origin.updater_owner_id.as_str())
+                || supervisor.owner_epoch != Some(origin.updater_epoch)
+            {
+                return Err(
+                    "Completed abort does not match the original stopped supervisor".into(),
+                );
+            }
+            if let Some(scope) = &entry.capability.scope {
+                if !scope.original_desktop_exited()? {
+                    return Ok(());
+                }
+            }
+            // All effects of this reservation came from its original live
+            // peers. Keep its history and release only the now-settled slot.
+            self.book.retire(&id, Capability::retire)?;
+            Ok(())
+        }
         fn observe_original(
             &mut self,
             peer: &LocalPeer,
@@ -224,13 +280,14 @@ mod native {
                     if let Some(view) = self.observe_original(peer, &spec)? {
                         return Ok(view);
                     }
-                    self.book.require_room()?;
                     let origin = worker.admit_desktop_exit_origin(
                         stream,
                         &spec.origin,
                         &spec.request_id,
                         spec.deadline_at_ms,
                     )?;
+                    self.retire_completed_abort(reg)?;
+                    self.book.require_room()?;
                     let requester = infrastructure::PinnedProcess::live(&spec.origin.supervisor)
                         .map_err(|e| e.to_string())?;
                     let id = spec.request_id.clone();
@@ -319,6 +376,9 @@ mod native {
             }
         }
     }
+
+    #[cfg(test)]
+    mod tests;
 
     #[derive(serde::Serialize)]
     #[serde(untagged)]

@@ -1,5 +1,5 @@
 // Update preparation and its independent durable journal.
-// Effects require trusted internal drivers; public runtime installation remains disabled.
+// Explicit installed management drives same-schema updates through trusted native drivers.
 pub mod abort;
 pub mod activation;
 pub mod archive;
@@ -76,6 +76,17 @@ pub struct UpdateConfig {
     pub source_packages_directory: Option<PathBuf>,
     #[serde(default)]
     pub build: Option<PowerShellBuildPolicy>,
+    /// Presence is the installation's explicit opt-in. Request JSON cannot set it.
+    #[serde(default)]
+    pub installation: Option<InstallationPolicy>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct InstallationPolicy {
+    pub schema_version: u16,
+    pub cargo_executable: PathBuf,
+    pub compiler_cache_directory: PathBuf,
 }
 
 #[derive(Clone, Debug, Deserialize)]
@@ -141,11 +152,28 @@ pub(crate) fn config_from_bytes(bytes: &[u8]) -> Result<UpdateConfig> {
         (
             config.schema_version,
             config.source_packages_directory.is_some(),
-            config.build.is_some()
+            config.build.is_some(),
+            config.installation.is_some()
         ),
-        (1, false, false) | (2, true, false) | (3, true, true)
+        (1, false, false, false)
+            | (2, true, false, false)
+            | (3, true, true, false)
+            | (4, true, true, true)
     ) {
         return Err("Unsupported updater config schema".into());
+    }
+    if let Some(policy) = &config.installation {
+        if policy.schema_version != 1 {
+            return Err("Unsupported explicit installation policy".into());
+        }
+        for path in [&policy.cargo_executable, &policy.compiler_cache_directory] {
+            winbridge_platform::require_local_path_prefix(path).map_err(error)?;
+            winbridge_platform::require_safe_path(path).map_err(error)?;
+            winbridge_platform::require_local_disk(path).map_err(error)?;
+        }
+        if !policy.cargo_executable.is_file() {
+            return Err("Installation policy requires an existing local Cargo executable".into());
+        }
     }
     if let Some(build) = &config.build {
         if !build.powershell_executable.is_absolute() {
@@ -171,6 +199,16 @@ pub(crate) fn config_from_bytes(bytes: &[u8]) -> Result<UpdateConfig> {
     let runtime = local_directory(&config.runtime_directory)?;
     if source.starts_with(&runtime) || runtime.starts_with(&source) {
         return Err("Source and runtime directories must not overlap".into());
+    }
+    if let Some(policy) = &config.installation {
+        let cache = local_directory(&policy.compiler_cache_directory)?;
+        if cache.starts_with(&source)
+            || source.starts_with(&cache)
+            || cache.starts_with(&runtime)
+            || runtime.starts_with(&cache)
+        {
+            return Err("Installation compiler cache must be separate from source/runtime".into());
+        }
     }
     winbridge_platform::require_safe_path(&config.worker_config_path).map_err(error)?;
     let worker = config.worker_config_path.canonicalize().map_err(error)?;
@@ -250,4 +288,55 @@ pub fn artifact_descriptor(
 ) -> winbridge_protocol::ArtifactDescriptor {
     build_identity();
     winbridge_protocol::artifact_descriptor(role)
+}
+
+#[cfg(test)]
+mod installation_policy_tests {
+    use super::*;
+    #[test]
+    fn explicit_installation_policy_needs_schema4_separate_local_cache_and_pinned_tools() {
+        let root = tempfile::tempdir().unwrap();
+        for name in ["source", "runtime", "cache"] {
+            std::fs::create_dir(root.path().join(name)).unwrap();
+        }
+        let worker = root.path().join("runtime/worker.json");
+        std::fs::write(&worker, b"{}").unwrap();
+        let tool = root.path().join("tool.exe");
+        std::fs::write(&tool, b"test data; never executed").unwrap();
+        let base = serde_json::json!({"schemaVersion":4,"sourceDirectory":root.path().join("source"),
+            "runtimeDirectory":root.path().join("runtime"),"workerConfigPath":worker,
+            "sourcePackagesDirectory":root.path().join("packages"),
+            "build":{"powershellExecutable":tool,"timeoutMs":900000},
+            "installation":{"schemaVersion":1,"cargoExecutable":tool,"compilerCacheDirectory":root.path().join("cache")}});
+        assert!(config_from_bytes(&serde_json::to_vec(&base).unwrap())
+            .unwrap()
+            .installation
+            .is_some());
+        for mode in 0..6 {
+            let mut bad = base.clone();
+            match mode {
+                0 => bad["schemaVersion"] = 3.into(),
+                1 => bad["installation"]["schemaVersion"] = 2.into(),
+                2 => {
+                    bad["installation"]["compilerCacheDirectory"] =
+                        serde_json::to_value(root.path().join("source")).unwrap()
+                }
+                3 => bad["installation"]["cargoExecutable"] = "relative.exe".into(),
+                4 => bad["installation"]["force"] = true.into(),
+                _ => bad["build"] = serde_json::Value::Null,
+            }
+            assert!(
+                config_from_bytes(&serde_json::to_vec(&bad).unwrap()).is_err(),
+                "mode {mode}"
+            );
+        }
+        let mut legacy = base;
+        legacy["schemaVersion"] = 3.into();
+        legacy.as_object_mut().unwrap().remove("installation");
+        assert!(config_from_bytes(&serde_json::to_vec(&legacy).unwrap())
+            .unwrap()
+            .installation
+            .is_none());
+        assert!(!root.path().join("runtime/update-state").exists());
+    }
 }

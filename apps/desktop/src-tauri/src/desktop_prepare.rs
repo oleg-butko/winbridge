@@ -173,9 +173,13 @@ impl PrepareState {
             }
         }
         let worker = self.inspect(&packet).await?;
-        let DesktopControlInspectionOutcome::Authorized { authorization } = &worker.reply().outcome
-        else {
-            return Err("Configured worker refused committed GUI command authority".into());
+        let authorization = match &worker.reply().outcome {
+            DesktopControlInspectionOutcome::Authorized { authorization } => authorization,
+            DesktopControlInspectionOutcome::Error { message } => {
+                return Err(format!(
+                    "Configured worker refused committed GUI command authority: {message}"
+                ));
+            }
         };
         if authorization.request != packet.inspection
             || authorization.desktop != self.session.binding
@@ -519,9 +523,16 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
         ))
     }
     .await;
-    let Ok((state, mut listener)) = result else {
-        super::diagnostics::event(app, "desktop.prepare.unavailable", serde_json::json!({}));
-        return;
+    let (state, mut listener) = match result {
+        Ok(ready) => ready,
+        Err(error) => {
+            super::diagnostics::event(
+                app,
+                "desktop.prepare.unavailable",
+                serde_json::json!({"error": error}),
+            );
+            return;
+        }
     };
     let incoming = state.clone();
     let handle = app.clone();

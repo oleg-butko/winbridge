@@ -132,6 +132,25 @@ impl Actor {
     pub(super) fn has_original_custody(&self) -> bool {
         self.driver.is_some() || self.quiescence.is_some() || self.active
     }
+    pub(super) fn require_coordinator_ready(&self) -> Result<()> {
+        if self.active {
+            return Err("Original Desktop preparation is still active".into());
+        }
+        if self.spec.is_some()
+            && self.phase == Some(DesktopSupervisorPhase::Exited)
+            && self.driver.is_some()
+            && self.quiescence.is_none()
+        {
+            return Ok(());
+        }
+        self.require_quiescence_ready()?;
+        if self.quiescence.is_none() {
+            return Err(
+                "Continuation requires original GUI/headless custody; no legacy fallback".into(),
+            );
+        }
+        Ok(())
+    }
 
     pub(super) fn complete_compatible_admission(
         &mut self,
@@ -494,12 +513,26 @@ pub(super) fn start_save(
     };
     // Exactly one Save send. Losing its ACK changes observation, never dispatch.
     let issued = driver.request_save(journal, owner, io.clone());
+    eprintln!(
+        "WinBridge desktop Save {}",
+        serde_json::json!({
+            "updateId": supervisor.spec.update_id,
+            "remainingMs": driver.window_remaining().as_millis(),
+            "phase": issued.as_ref().ok().map(|view| view.phase),
+            "error": issued.as_ref().err()
+        })
+    );
     loop {
         if driver.window_remaining().is_zero() {
             return Completion {
                 driver: Some(driver),
                 phase: DesktopSupervisorPhase::Indeterminate,
-                error: Some("Original Save deadline expired; retain same context/handles".into()),
+                error: Some(match issued.as_ref().err() {
+                    Some(error) => format!(
+                        "Original Save deadline expired after: {error}; retain same context/handles"
+                    ),
+                    None => "Original Save deadline expired; retain same context/handles".into(),
+                }),
             };
         }
         match driver.observe_saved(journal, owner, io.clone()) {

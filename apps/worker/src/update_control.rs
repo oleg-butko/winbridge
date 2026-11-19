@@ -1,5 +1,6 @@
 //! Trusted worker launcher and a separate supervisor-only local channel.
-//! No network/CLI/MCP route enables this module. Runtime replacement is absent.
+//! Supervisor-only controls stay separate from explicit installed management;
+//! executable paths and installation policy never come from request JSON.
 use crate::{Result, Worker};
 #[cfg(any(windows, test))]
 mod bootstrap;
@@ -7,6 +8,8 @@ mod bootstrap;
 mod desktop_broker;
 #[cfg(any(windows, test))]
 mod desktop_origin;
+#[cfg(windows)]
+mod management;
 mod shutdown;
 #[cfg(windows)]
 pub use bootstrap::{
@@ -39,6 +42,8 @@ pub(crate) struct Registration {
     directory: PathBuf,
     scope: String,
     image_sha256: String,
+    #[cfg(windows)]
+    installation_enabled: bool,
     pub(crate) binding: SupervisorWorkerBinding,
     ready: AtomicBool,
     launching: AtomicBool,
@@ -69,6 +74,12 @@ pub enum WorkerSupervisorLaunch {
         update: Box<UpdateRecord>,
         supervisor: Option<Box<SupervisorRecord>>,
     },
+}
+/// Field order keeps the launch reservation until child custody is settled,
+/// including when the whole unconsumed result is dropped after an error.
+struct WorkerSupervisorSpawn {
+    launch: WorkerSupervisorLaunch,
+    reservation: Option<LaunchGuard>,
 }
 struct LaunchGuard(Arc<Registration>);
 impl Drop for LaunchGuard {
@@ -190,6 +201,8 @@ impl Worker {
             directory,
             scope,
             image_sha256: image_sha256.into(),
+            #[cfg(windows)]
+            installation_enabled: cfg.installation.is_some(),
             binding: binding.clone(),
             ready: AtomicBool::new(false),
             launching: AtomicBool::new(false),
@@ -232,6 +245,21 @@ impl Worker {
         request: &UpdateRequest,
         fixture: bool,
     ) -> Result<WorkerSupervisorLaunch> {
+        let mut original = self.spawn_supervisor_inner(request, fixture)?;
+        if let WorkerSupervisorLaunch::Started(handle) = &mut original.launch {
+            handle.wait_ready().await?;
+            handle.command(SupervisorAction::Handoff).await?;
+        }
+        let _reservation = original.reservation;
+        Ok(original.launch)
+    }
+    /// Keep the original handle before waiting for Ready/Handoff. Management
+    /// retains this object after any unknown response instead of recreating it.
+    fn spawn_supervisor_inner(
+        &self,
+        request: &UpdateRequest,
+        fixture: bool,
+    ) -> Result<WorkerSupervisorSpawn> {
         if self.activation_read_only() {
             return Err("Activated worker is not Active; no new updater launch".into());
         }
@@ -246,9 +274,12 @@ impl Worker {
                     Err(e) if e.code == JournalErrorCode::NotFound => None,
                     Err(e) => return Err(e.to_string()),
                 };
-            return Ok(WorkerSupervisorLaunch::Existing {
-                update: Box::new(update),
-                supervisor,
+            return Ok(WorkerSupervisorSpawn {
+                launch: WorkerSupervisorLaunch::Existing {
+                    update: Box::new(update),
+                    supervisor,
+                },
+                reservation: None,
             });
         }
         if !reg.ready.load(Ordering::Acquire) {
@@ -312,7 +343,7 @@ impl Worker {
         let update = journal
             .accept(&owner, request, &observed)
             .map_err(|e| e.to_string())?;
-        let mut handle = {
+        let handle = {
             let domain = self
                 .execution_domain
                 .lock()
@@ -331,9 +362,10 @@ impl Worker {
             };
             p.spawn(&mut journal, owner, domain.as_ref())?
         };
-        handle.wait_ready().await?;
-        handle.command(SupervisorAction::Handoff).await?;
-        Ok(WorkerSupervisorLaunch::Started(Box::new(handle)))
+        Ok(WorkerSupervisorSpawn {
+            launch: WorkerSupervisorLaunch::Started(Box::new(handle)),
+            reservation: Some(_launch),
+        })
     }
     fn require_control_current(&self, reg: &Registration) -> Result<()> {
         self.require_control_config_current(reg)?;
@@ -706,6 +738,8 @@ pub(crate) struct ControlServer {
     reg: Arc<Registration>,
     #[cfg(windows)]
     broker: Option<desktop_broker::Server>,
+    #[cfg(windows)]
+    management: Option<management::Server>,
 }
 impl Drop for ControlServer {
     fn drop(&mut self) {
@@ -714,6 +748,10 @@ impl Drop for ControlServer {
         #[cfg(windows)]
         if let Some(broker) = &self.broker {
             broker.abort();
+        }
+        #[cfg(windows)]
+        if let Some(management) = &self.management {
+            management.abort();
         }
     }
 }
@@ -724,6 +762,10 @@ impl ControlServer {
     }
     pub(crate) async fn close(mut self) {
         self.reg.ready.store(false, Ordering::Release);
+        #[cfg(windows)]
+        if let Some(management) = self.management.take() {
+            management.close().await;
+        }
         #[cfg(windows)]
         if let Some(broker) = self.broker.take() {
             broker.close().await;
@@ -766,6 +808,8 @@ pub(crate) fn start(worker: Arc<Worker>) -> Result<Option<ControlServer>> {
     } else {
         None
     };
+    #[cfg(windows)]
+    let management = management::Server::start(worker.clone(), reg.clone())?;
     let state = reg.clone();
     reg.ready.store(true, Ordering::Release);
     let task = tokio::spawn(async move {
@@ -913,6 +957,8 @@ pub(crate) fn start(worker: Arc<Worker>) -> Result<Option<ControlServer>> {
         reg,
         #[cfg(windows)]
         broker,
+        #[cfg(windows)]
+        management,
     }))
 }
 
@@ -1016,10 +1062,10 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         archive: PathBuf,
         pin: UpdateSourcePin,
     }
-    struct Fixture {
-        worker: Arc<Worker>,
+    pub(super) struct Fixture {
+        pub(super) worker: Arc<Worker>,
         server: tokio::task::JoinHandle<Result<()>>,
-        supervisor: Option<Box<SupervisorHandle>>,
+        pub(super) supervisor: Option<Box<SupervisorHandle>>,
         request: UpdateRequest,
         config: PathBuf,
         updater_config: PathBuf,
@@ -1027,7 +1073,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         _root: Option<tempfile::TempDir>,
     }
     impl Fixture {
-        async fn new(actual: Option<PathBuf>) -> Self {
+        pub(super) async fn new(actual: Option<PathBuf>) -> Self {
             Self::with_source_policy(actual, false).await
         }
         async fn with_source_policy(actual: Option<PathBuf>, enabled: bool) -> Self {
@@ -1279,7 +1325,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
                 _root: owned_root,
             }
         }
-        async fn launch(&mut self) {
+        pub(super) async fn launch(&mut self) {
             let WorkerSupervisorLaunch::Started(h) = self
                 .worker
                 .launch_supervisor_inner(&self.request, true)
@@ -1360,7 +1406,7 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
                 .unwrap()
                 .occupied_slots
         }
-        async fn stop(&mut self) {
+        pub(super) async fn stop(&mut self) {
             let h = self.supervisor.as_mut().unwrap();
             let process = h.record.process.clone().unwrap();
             if h.record.phase != SupervisorPhase::Stopped {
@@ -3002,6 +3048,38 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
             .unwrap()
             .is_none());
         f.stop().await;
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn original_launch_reservation_spans_spawn_ready_and_handoff() {
+        let mut fixture = Fixture::new(None).await;
+        let reg = fixture.worker.control_registration().unwrap();
+        let original = fixture
+            .worker
+            .spawn_supervisor_inner(&fixture.request, true)
+            .unwrap();
+        let launch = original.launch;
+        let WorkerSupervisorLaunch::Started(mut handle) = launch else {
+            panic!("Fresh original launch required")
+        };
+        assert!(reg.launching.load(Ordering::Acquire));
+        handle.wait_ready().await.unwrap();
+        let mut other = fixture.request.clone();
+        other.idempotency_key.push_str("-different");
+        let refusal = fixture
+            .worker
+            .spawn_supervisor_inner(&other, true)
+            .err()
+            .unwrap();
+        assert!(refusal.contains("already in progress"));
+        assert!(UpdateJournal::find_request(&reg.directory, &other)
+            .unwrap()
+            .is_none());
+        handle.command(SupervisorAction::Handoff).await.unwrap();
+        drop(original.reservation);
+        assert!(!reg.launching.load(Ordering::Acquire));
+        fixture.supervisor = Some(handle);
+        fixture.stop().await;
     }
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]

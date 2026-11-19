@@ -117,6 +117,7 @@ impl Worker {
             readiness_scans: Mutex::new(HashMap::new()),
             recovery_scan: Mutex::new(Instant::now()),
             scheduler_diagnostics: Mutex::new(scheduler_diagnostics::Diagnostics::new()),
+            scheduler_wakeup: tokio::sync::Notify::new(),
             checks: Mutex::new(HashMap::new()),
             stop: AtomicBool::new(false),
             controllers,

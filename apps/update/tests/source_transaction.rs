@@ -135,6 +135,7 @@ impl Fixture {
         fs::write(&worker_config_path, serde_json::to_vec(&cfg).unwrap()).unwrap();
         let worker = Worker::open_file(&worker_config_path).unwrap();
         let config = UpdateConfig {
+            installation: None,
             schema_version: 1,
             source_directory: source.clone(),
             runtime_directory: runtime.clone(),

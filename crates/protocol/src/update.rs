@@ -1137,6 +1137,8 @@ mod desktop_control;
 pub use desktop_control::*;
 mod desktop_supervisor;
 pub use desktop_supervisor::*;
+mod coordinator_control;
+pub use coordinator_control::*;
 
 mod state_backup;
 pub use state_backup::*;
@@ -1239,3 +1241,6 @@ pub use updater_bridge_reentry_ready::*;
 
 mod updater_bridge_opening_cleanup_v2;
 pub use updater_bridge_opening_cleanup_v2::*;
+
+mod management;
+pub use management::*;

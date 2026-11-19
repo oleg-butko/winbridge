@@ -1,5 +1,12 @@
 # WinBridge: текущая точка продолжения
 
+Подтверждённый обычный Standard updater включён в `main`. Доступны первая
+установка с сохранением legacy state, обновление без Desktop и Save/Exit.
+Результаты и команды собраны в [руководстве](guides/installed-updates.md),
+[отчёте .203](analysis/updater-desktop-save-exit-203-2026-11-18.md) и
+[отчёте .204](analysis/updater-normal-recovery-204-2026-11-16.md).
+Первую реальную замену рабочего legacy runtime согласовать отдельно.
+
 ## 2026-11-19. Автоматический запуск Desktop в tray после обновления
 
 Код в `feat/updater-tray-launch-203`, worktree
@@ -43,8 +50,8 @@ supervisor, отсутствующем abort, несовпадающем вла�
 update ID вместо launch ID. Итог прогона `78704e97-b5f2-4e22-a210-9c0e91720d2e`
 в shared `WinBridge/updater-dev/20261118-230420-dccfdaea/result`. Прошли 709
 проверок, 42 пропущены. Отмена после Save с реальным Desktop и повторный
-вызов обычного update остаются следующей сквозной проверкой. Подробности в
-`docs/analysis/updater-desktop-save-exit-203-2026-11-18.md` той же ветки.
+вызов обычного update остаются следующей сквозной проверкой.
+[Подробности](analysis/updater-desktop-save-exit-203-2026-11-18.md).
 Рабочий и тестовый worker можно оставить запущенными. Окон этого прогона нет.
 
 ## 2026-11-18. Обычный Windows Standard Save/Exit прошёл

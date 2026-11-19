@@ -106,6 +106,18 @@ fn compiler_diagnostics_are_backward_compatible_and_cannot_override_image_proven
 }
 
 #[test]
+fn explicit_runtime_cache_diagnostics_cannot_approve_a_changed_payload() {
+    let mut f = Fixture::new();
+    f.report["compilerCacheDirectory"] = json!("K:\\diagnostic-only");
+    assert!(f.check().is_ok());
+    // Cache metadata grants no exception to the exact payload/query proof.
+    fs::write(f.payload.join(ARTIFACTS[0].0), b"changed payload").unwrap();
+    assert!(f.check().is_err());
+    f.report["compilerCacheDirectory"] = json!({"execute":"untrusted"});
+    assert!(serde_json::from_value::<BuildReport>(f.report).is_err());
+}
+
+#[test]
 fn failed_dirty_wrong_target_or_unfinished_reports_cannot_become_artifact_sets() {
     for (path, value) in [
         ("/status", json!("failed")),
