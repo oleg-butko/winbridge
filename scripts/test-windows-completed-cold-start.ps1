@@ -96,8 +96,12 @@ $journalPath = Join-Path $runtime 'update-state/updates.sqlite'
 Assert-SessionDirectory (Split-Path -Parent $journalPath)
 function Get-UpdaterJournalHashes {
     $hashes = [ordered]@{ main = Get-PinnedHash $journalPath }
-    if (Test-Path -LiteralPath ($journalPath + '-wal')) {
-        $hashes.wal = Get-PinnedHash ($journalPath + '-wal')
+    $wal = $journalPath + '-wal'
+    Assert-SessionFile $wal
+    # A readonly SQLite connection can materialize a zero-length WAL.
+    $item = Get-Item -LiteralPath $wal -ErrorAction SilentlyContinue
+    if ($item -and $item.Length -gt 0) {
+        $hashes.wal = Get-PinnedHash $wal
     }
     $hashes | ConvertTo-Json -Compress
 }
