@@ -218,14 +218,22 @@ python3 scripts/observe-updater-run-native.py \
   --report-directory /absolute/path/to/new-observation-directory
 ```
 
+Для обычного Save/Exit или запуска, прерванного после сохранения ответа
+worker, можно указать `--acceptance /absolute/path/to/acceptance.json`
+вместо `--run-info`. Рядом должен лежать исходный `request.json`. Reader
+сверяет контракт, исходный контекст, ID и полное содержимое задачи в ответе
+и текущем журнале worker. Квитанция не содержит generation, поэтому исходная
+generation и результат её сверки будут `null`. При отсутствующей квитанции
+или неизвестном исходе принятия эта команда не подходит.
+
 По умолчанию снимается один срез. `--follow --max-wait-seconds 60` наблюдает
 до terminal состояния или окончания бюджета. Истечение бюджета и Ctrl+C
 не отменяют задачу и не завершают controller/worker. Каталог отчёта должен
 быть новым; исходные файлы run не изменяются. Partial output сохраняется при
 ошибке или прерывании. Для нового наблюдения используйте новый каталог.
 
-Reader проверяет SHA256 исходного запроса, исходный fenced context и точное
-совпадение submission/task ID в журнале. Он вызывает только `info`, `get_task`
+В режиме `--run-info` reader дополнительно сверяет сохранённый SHA-256
+исходного запроса. В обоих режимах он вызывает только `info`, `get_task`
 и `read_output`. Несовпадение generation/incarnation выводится явно: историю
 допустимо читать после restart, но она не создаёт live authority или ownership.
 Process ID в отчёте — записанное поле task, а не проверенный живой процесс.
