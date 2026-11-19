@@ -20,22 +20,39 @@ authority и подтверждённую finalization с keeper selection. Guar
 существующими блокировками. Она требует совпадения установленного комплекта,
 состояния worker, записи о завершении, текущей lease и authority, завершения
 старых процессов и пустого activation Job. Guard перемещается в уникальный
-архив. Linux updater-dev прошёл 13 команд, MSVC cross-check и Windows сборка
-прошли. Нативные тесты `f3cf056` идут в задаче `ea49606c-3eed-451d-a607-0dd71a149fa9`.
-Отчёт ожидается в `WinBridge/updater-dev/20261119-150241-10de432d/result`.
-До фактического Windows gate не переносить исправление в штатную установку.
+архив. Linux updater-dev прошёл 13 команд, MSVC cross-check прошёл.
+Windows updater-dev `f3cf056`, задача `ea49606c-3eed-451d-a607-0dd71a149fa9`,
+завершил 14 команд: 709 тестов прошли и 42 пропущены. Отчёт
+`WinBridge/updater-dev/20261119-150241-10de432d/result/report.json` имеет SHA-256
+`065f4585f76a5c28a7463b598f70f3ebb299708592f3e518fea2bee6f5171348`.
 
-Для текущего `6802878` с включённым tray подготовлена ветка
-`test/restart-with-tray-203`, архив `winbridge-20261119T150334Z-b0082f1-5a77e280.zip`
-в `WinBridge/updater-dev/sources`. Собрать helper через `scripts/check-updater.py
---platform windows`. `scripts/test-windows-completed-restart.ps1` проверён
-парсером PowerShell в задаче `970b2a89`. Он сверяет отказ при чужом ID,
-архивирует ровно guard выше, подтверждает сохранность обоих журналов и
-отказ при повторе. Сверить SHA-256 архива
-`299ba8925a1c2f7dc8447f9c6dd744b38c1954ac2e47a52a18e5570e12bbc69b`,
-убедиться в сохранности обеих баз, затем подтвердить cold start старого EXE
-на 1144 и старые задачи. Для Win+R использовать `conhost.exe cmd.exe /d /k ...`,
-чтобы ошибка оставалась видна. Проверка трея следует после cold start.
+Сборка `b0082f1` в `test/restart-with-tray-203` понимает включённую
+настройку тестового runtime. Задача `f99815fd-8cf2-4293-b419-e178af458193`
+собрала helper; её остальной профиль выполняется отдельно. Нативная задача
+`56bcb626-b2b1-42ed-b347-f69e3e16aec6` через
+`scripts/test-windows-completed-restart.ps1` отказала чужому ID и повтору,
+архивировала ровно guard `2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468`,
+сверила файл с SHA-256 `299ba8925a1c2f7dc8447f9c6dd744b38c1954ac2e47a52a18e5570e12bbc69b`
+и подтвердила побайтовую сохранность обеих баз и их WAL. Установленный комплект
+`6802878` проверен повторно. Локальный результат
+`.winbridge/review-2026-11-19/completed-restart-guard203/result.json` имеет SHA-256
+`da728cae357a7219e81636deae7209226aa682a3e06e9c815e19e4c1373ae17c`.
+
+Сейчас нужен штатный запуск `6802878` на 1144 через Win+R и
+`conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve`.
+Наблюдатель `.winbridge/review-2026-11-19/completed-restart-post-fixture203.py`
+проверяет новое поколение, прежние четыре задачи с исходным выводом и новую
+задачу. Затем продолжить обычную tray-проверку. Отдельно понадобится Windows
+cold start уже с исправленным EXE, чтобы подтвердить встроенный путь `serve`.
+
+Архив guard сохранён в тестовом state. До первого успешного запуска можно
+вернуть его, если нужна исходная диагностическая блокировка и исходного файла
+ещё нет:
+
+```powershell
+$state = 'K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-gui-optimized-203-20261118\state'
+[IO.File]::Move((Join-Path $state 'worker-update-guard.completed-2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468.json'), (Join-Path $state 'worker-update-guard.json'))
+```
 
 ## 2026-11-19. План рабочей установки доступен до остановки worker
 
