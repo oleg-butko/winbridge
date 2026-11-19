@@ -16,6 +16,107 @@ use winbridge_transport::{
     supervisor as ipc,
 };
 
+pub(super) const NOTICE_PREFIX: &str = "update-prepare-notice-";
+
+fn notice_remaining(app: &tauri::AppHandle, request_id: &str) -> Option<Duration> {
+    let state = app.try_state::<Preparation>()?;
+    let observation = state.0.status(Some(request_id)).ok()??;
+    if !matches!(
+        observation.phase,
+        DesktopGuiPhase::WaitingFrontend | DesktopGuiPhase::Freezing | DesktopGuiPhase::Saved
+    ) {
+        return None;
+    }
+    let remaining = observation.deadline_at_ms.checked_sub(now().ok()?)?;
+    (remaining > 0).then(|| Duration::from_millis(remaining.min(6_000)))
+}
+
+fn preparation_title(app: &tauri::AppHandle) -> &'static str {
+    let test_runtime = std::env::current_exe().is_ok_and(|path| {
+        path.parent()
+            .and_then(std::path::Path::file_name)
+            .and_then(|name| name.to_str())
+            .is_some_and(|name| {
+                name.eq_ignore_ascii_case("runtime-test")
+                    || name.to_ascii_lowercase().starts_with("runtime-test-")
+            })
+    });
+    if test_runtime || app.state::<super::validation::Validation>().enabled {
+        "WinBridge · ТЕСТОВОЕ обновление"
+    } else {
+        "WinBridge · обновление интерфейса"
+    }
+}
+
+fn announce_preparation(app: tauri::AppHandle, request_id: String) {
+    // Creating a webview can take time on Windows. Keep it outside the
+    // broker response and the renderer's Save acknowledgement path.
+    tauri::async_runtime::spawn(async move {
+        if notice_remaining(&app, &request_id).is_none() {
+            return;
+        }
+        let (loaded, ready) = tokio::sync::oneshot::channel();
+        let loaded = Mutex::new(Some(loaded));
+        let popup = tauri::WebviewWindowBuilder::new(
+            &app,
+            format!("{NOTICE_PREFIX}{request_id}"),
+            tauri::WebviewUrl::App("update-prepare-notice.html".into()),
+        )
+        .title(preparation_title(&app))
+        .inner_size(390.0, 150.0)
+        .resizable(false)
+        .always_on_top(true)
+        .skip_taskbar(true)
+        .focused(false)
+        .visible(false)
+        .on_page_load(move |_, event| {
+            if event.event() == tauri::webview::PageLoadEvent::Finished {
+                if let Some(loaded) = loaded.lock().ok().and_then(|mut sender| sender.take()) {
+                    let _ = loaded.send(());
+                }
+            }
+        })
+        .build();
+        let displayed = match popup.as_ref() {
+            Ok(popup) => {
+                let loaded = tokio::time::timeout(Duration::from_secs(3), ready).await;
+                match notice_remaining(&app, &request_id) {
+                    Some(duration) if matches!(loaded, Ok(Ok(()))) => {
+                        super::companion::show_popup_without_focus(popup).map(|()| Some(duration))
+                    }
+                    Some(_) => Err("Preparation notice page did not finish loading".into()),
+                    None => Ok(None),
+                }
+            }
+            Err(error) => Err(error.to_string()),
+        };
+        match displayed {
+            Ok(Some(duration)) => {
+                super::diagnostics::event(
+                    &app,
+                    "native.updater.notice.shown",
+                    serde_json::json!({"requestId": request_id}),
+                );
+                let _ = tokio::time::timeout(duration, async {
+                    while notice_remaining(&app, &request_id).is_some() {
+                        tokio::time::sleep(Duration::from_millis(150)).await;
+                    }
+                })
+                .await;
+            }
+            Err(error) => super::diagnostics::event(
+                &app,
+                "native.updater.notice.unavailable",
+                serde_json::json!({"requestId": request_id, "error": error}),
+            ),
+            Ok(None) => {}
+        }
+        if let Ok(popup) = popup {
+            let _ = popup.destroy();
+        }
+    });
+}
+
 fn now() -> Result<u64, String> {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -244,6 +345,8 @@ impl PrepareState {
                         &id,
                         format!("Renderer preparation delivery unconfirmed: {error}"),
                     );
+                } else {
+                    announce_preparation(app.clone(), id.clone());
                 }
                 self.status(Some(&id))?
                     .ok_or("Original preparation disappeared".into())

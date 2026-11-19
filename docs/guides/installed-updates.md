@@ -248,6 +248,14 @@ reason или Desktop mode под тем же key отвергается. Пот
 в `desktop-readiness.json` и завершает проверку. Причина регистрации
 канала сохраняется в `logs/desktop.jsonl`.
 
+При принятой команде Save работающий Desktop показывает короткое предупреждение
+о сохранении форм. Оно не забирает фокус. В `runtime-test` заголовок помечен как
+тестовый. Для проверки на Windows нужны `native.updater.notice.shown` от
+исходного PID и дальнейшее подтверждение Save/Exit в исходный срок. Если
+предупреждение недоступно, Desktop записывает `native.updater.notice.unavailable`
+и продолжает исходную обработку Save. В headless-режиме эта команда Desktop
+не отправляется.
+
 Успех подтверждают тот же update ID в `committed` и `worker_confirmed`,
 выход исходного Desktop с кодом 0 и фактический `verify-runtime` кандидата.
 При отказе отчёт запоминает, успел ли Desktop завершиться до выхода
@@ -279,6 +287,11 @@ helper находятся под runtime/update-state/management/SHA256(key); ca
 воспроизводимые helper source/build copies; удалять его можно после завершения
 попытки и подтверждённого process/Job cleanup. Сам management directory, request/
 origin/result receipts и journals не являются disposable cache.
+
+При остановке до переключения, неизвестном исходе или ручном восстановлении
+Desktop показывает действие для этого состояния и команду чтения журнала с
+конкретным ID. Команда `journal status` из каталога runtime показывает причину и
+последний сохранённый этап.
 
 Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
 archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
