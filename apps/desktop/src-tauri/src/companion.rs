@@ -173,20 +173,21 @@ pub fn setup(
                     }
                 }
             } else if background_started_at_ms.is_some() && !background_reported {
-                let pending = app
+                let snapshot = app
                     .state::<Companion>()
                     .snapshot()
                     .ok()
-                    .filter(|status| status.tray_ready && status.worker_connected)
-                    .and_then(|status| status.pending_count);
-                if let Some(count) = pending {
+                    .filter(|status| status.tray_ready && status.worker_connected);
+                if let Some(status) = snapshot.filter(|status| status.pending_count.is_some()) {
                     let visible = app
                         .get_webview_window("main")
                         .and_then(|w| w.is_visible().ok());
                     super::diagnostics::event(
                         &app,
                         "native.background.tray",
-                        serde_json::json!({"pendingCount":count,"mainVisible":visible}),
+                        serde_json::json!({"pendingCount":status.pending_count,"mainVisible":visible,
+                            "desktopUpdateId":status.desktop_update.as_ref().map(|update| &update.update_id),
+                            "desktopUpdateState":status.desktop_update.as_ref().map(|update| update.state)}),
                     );
                     background_reported = true;
                 }
