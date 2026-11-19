@@ -801,6 +801,8 @@ pub struct CompanionStatus {
     #[serde(default)]
     pub desktop_update: Option<update::DesktopUpdateStatus>,
     #[serde(default)]
+    pub desktop_early_update_attempt: Option<update::DesktopEarlyUpdateAttempt>,
+    #[serde(default)]
     pub desktop_update_error: bool,
     pub latest_attention: Option<AttentionEvent>,
     pub open_task_id: Option<String>,

@@ -8,7 +8,8 @@ use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
 use winbridge_platform::source_files::directory_identity;
 use winbridge_protocol::{
-    update::SupervisorProcess, ArtifactDescriptor, ArtifactRole, BuildIdentity,
+    update::{SupervisorProcess, DESKTOP_BACKGROUND_START_MARKER},
+    ArtifactDescriptor, ArtifactRole, BuildIdentity,
 };
 type Result<T> = std::result::Result<T, String>;
 fn err(e: impl std::fmt::Display) -> String {
@@ -418,6 +419,30 @@ fn check_report(
 pub fn inspect_candidate(cfg: &UpdateConfig, id: &str) -> Result<CandidateArtifactInspection> {
     Ok(inspect_pinned(cfg, id)?.0)
 }
+
+fn require_candidate_tray_support(
+    opted_in: bool,
+    artifacts: &[CandidateArtifact],
+    pins: &[Pinned],
+) -> Result<()> {
+    if opted_in {
+        let desktop = artifacts
+            .iter()
+            .zip(pins)
+            .find(|(artifact, pin)| {
+                artifact.descriptor.role == ArtifactRole::Desktop && artifact.image == pin.evidence
+            })
+            .map(|(_, pin)| pin)
+            .ok_or("Tray notification requires the verified candidate Desktop image")?;
+        if !crate::worker_rehearsal::supports(desktop, DESKTOP_BACKGROUND_START_MARKER)? {
+            return Err(
+                "Installed tray notification requires a candidate Desktop with background support; update stopped before cutover".into(),
+            );
+        }
+    }
+    Ok(())
+}
+
 pub(crate) fn inspect_pinned(
     cfg: &UpdateConfig,
     id: &str,
@@ -446,6 +471,13 @@ pub(crate) fn inspect_pinned(
         )
     })?;
     let (artifacts, pins) = check_report(&verified, &source, &payload, &bytes)?;
+    require_candidate_tray_support(
+        cfg.installation
+            .as_ref()
+            .is_some_and(|policy| policy.notify_desktop_in_tray),
+        &artifacts,
+        &pins,
+    )?;
     // Recheck every retained image and root while Windows pins still deny write/delete.
     for a in &artifacts {
         if crate::artifact::inspect_image(Path::new(&a.image.path))? != a.image {

@@ -129,10 +129,17 @@ pub fn setup(
         let mut background_reported = false;
         loop {
             let update = winbridge_platform::desktop_update_status::read(&update_directory);
+            let attempt =
+                winbridge_platform::desktop_update_status::read_early_attempt(&update_directory);
             let newly_unavailable = if let Ok(mut status) = app.state::<Companion>().status.lock() {
-                let failed = update.is_err();
+                let failed = update.is_err() || attempt.is_err();
                 let changed = failed && !status.desktop_update_error;
                 status.desktop_update_error = failed;
+                status.desktop_early_update_attempt = attempt.ok().flatten().filter(|value| {
+                    update
+                        .as_ref()
+                        .is_ok_and(|previous| &value.previous_outcome == previous)
+                });
                 status.desktop_update = update.ok().flatten();
                 changed
             } else {
@@ -187,6 +194,7 @@ pub fn setup(
                         "native.background.tray",
                         serde_json::json!({"pendingCount":status.pending_count,"mainVisible":visible,
                             "desktopUpdateId":status.desktop_update.as_ref().map(|update| &update.update_id),
+                            "desktopEarlyAttemptId":status.desktop_early_update_attempt.as_ref().map(|attempt| &attempt.attempt_id),
                             "desktopUpdateState":status.desktop_update.as_ref().map(|update| update.state)}),
                     );
                     background_reported = true;
@@ -393,7 +401,9 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
         .active_task_count
         .map_or_else(|| "?".into(), |n| n.to_string());
     use winbridge_protocol::update::DesktopUpdateState as Update;
-    let update = if s.desktop_update_error {
+    let update = if s.desktop_early_update_attempt.is_some() {
+        " · попытка обновления требует проверки"
+    } else if s.desktop_update_error {
         " · отчёт обновления недоступен"
     } else {
         match s.desktop_update.as_ref().map(|status| status.state) {
@@ -418,13 +428,23 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if let Some(base) = app.default_window_icon() {
         let mut rgba = base.rgba().to_vec();
-        let badge = if !s.worker_connected {
-            Some([140, 140, 140, 255])
-        } else if s.pending_count.is_some_and(|n| n > 0) {
+        let update_state = s.desktop_update.as_ref().map(|status| status.state);
+        let update_needs_attention = s.desktop_early_update_attempt.is_some()
+            || matches!(
+                update_state,
+                Some(
+                    Update::FailedBeforeCutover
+                        | Update::Deferred
+                        | Update::ManualIntervention
+                        | Update::ActivationUnknown
+                )
+            );
+        let task_needs_attention = s.worker_connected && s.pending_count.is_some_and(|n| n > 0);
+        let badge = if update_needs_attention || task_needs_attention {
             Some([255, 140, 40, 255])
-        } else if s.desktop_update.as_ref().map(|status| status.state)
-            == Some(Update::WorkerConfirmed)
-        {
+        } else if !s.worker_connected {
+            Some([140, 140, 140, 255])
+        } else if update_state == Some(Update::WorkerConfirmed) {
             Some([34, 160, 95, 255])
         } else {
             None

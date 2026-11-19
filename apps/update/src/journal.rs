@@ -864,6 +864,16 @@ impl UpdateJournal {
 
     /// Duplicate-first observation remains available while the supervisor owns the lock.
     pub fn find_request(directory: &Path, request: &UpdateRequest) -> Result<Option<UpdateRecord>> {
+        check_files(directory)?;
+        let mut c = connection(&directory.join("updates.sqlite"), true)?;
+        schema(&c)?;
+        let tx = c.transaction().map_err(storage)?;
+        let result = Self::find_request_in(&tx, request)?;
+        tx.commit().map_err(storage)?;
+        Ok(result)
+    }
+
+    fn find_request_in(c: &Connection, request: &UpdateRequest) -> Result<Option<UpdateRecord>> {
         validate_update_key(&request.idempotency_key)
             .map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
         let payload = encode(request)?;
@@ -873,11 +883,7 @@ impl UpdateJournal {
                 "Oversized update request",
             ));
         }
-        check_files(directory)?;
-        let mut c = connection(&directory.join("updates.sqlite"), true)?;
-        schema(&c)?;
-        let tx = c.transaction().map_err(storage)?;
-        let found: Option<(String, String)> = tx
+        let found: Option<(String, String)> = c
             .query_row(
                 "SELECT id,payload FROM updates WHERE key=?1",
                 [&request.idempotency_key],
@@ -894,10 +900,9 @@ impl UpdateJournal {
                         "Update key was already used with a different payload",
                     ));
                 }
-                Some(record(&tx, &id)?)
+                Some(record(c, &id)?)
             }
         };
-        tx.commit().map_err(storage)?;
         Ok(result)
     }
 
