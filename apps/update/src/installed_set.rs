@@ -220,6 +220,26 @@ impl PinnedInstalledSet {
     pub fn revalidate(&self) -> Result<()> {
         self.revalidate_using(revalidation::images)
     }
+
+    /// Revalidate live Windows paths while the originally hashed images are
+    /// still held with write/delete sharing denied. Keep the full checks at
+    /// acquisition and at the activation decision that retires these handles.
+    #[cfg(windows)]
+    pub(crate) fn revalidate_held_images(&self) -> Result<()> {
+        self.revalidate_using(|images| {
+            if images.len() != FILES.len() || self._images.len() != images.len() {
+                return Err("Original runtime image pins are incomplete".into());
+            }
+            for (pin, expected) in self._images.iter().zip(images) {
+                if pin.evidence != *expected {
+                    return Err("Runtime image pin differs from the original verification".into());
+                }
+                pin.require_current_name()?;
+            }
+            Ok(())
+        })
+    }
+
     fn revalidate_using(
         &self,
         inspect_images: impl FnOnce(&[ImageEvidence]) -> Result<()>,

@@ -111,7 +111,7 @@ impl ActivationProcessGuard {
         crate::shutdown::ShutdownRecord,
     )> {
         let mut timing = crate::activation::ActivationTiming::new("finalization_prepare", None);
-        self.require_lifetime_custody(false)?;
+        self.require_finalization_custody()?;
         {
             let worker = crate::artifact::pin(Path::new(&self.record.intent.source.worker.path))?;
             if worker.evidence != self.record.intent.source.worker
@@ -181,7 +181,7 @@ impl ActivationProcessGuard {
                 &self.record,
                 permit,
                 || {
-                    self.require_lifetime_custody(false)?;
+                    self.require_finalization_custody()?;
                     child
                         .require_job_membership(&graph.lifetime.command.binding.job_name)
                         .map_err(|e| e.to_string())
@@ -199,6 +199,12 @@ impl ActivationProcessGuard {
                 Err("Saved finalization decision is not a fresh release permit; no delivery".into())
             }
         }
+    }
+
+    fn require_finalization_custody(&self) -> Result<()> {
+        self.require_lifetime_handles()?;
+        self.require_fixed_scope()?;
+        self.files.revalidate_images_and_anchors()
     }
 }
 
