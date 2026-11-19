@@ -28,20 +28,30 @@ task `6ea1239b-a155-4698-9657-71655a455e5f`. Эти проверки не отк
 
 Task `d5769006-b138-442c-8e40-740b88161de8` после full очистил только
 `cache/validation-v1/targets/tests`. На K: стало 17 459 396 608 байт свободно.
-Принят следующий обычный переход `8fe7ad1 → 6802878` через текущий keeper
-в `runtime-test`. Наблюдатель `ac412f89-8a8b-4b22-8c1f-7b90f8aba5ce` и
-запрос в `.winbridge/review-2026-11-19/prepare-tray-baseline203{,.ps1}`.
-Key `ordinary-203-tray-baseline-8fe7ad1-to-6802878`. При неизвестном исходе
-читать тот же key. Рабочий worker на 1143 оставить, тестовый 1144 во время
-cutover сменит процесс самостоятельно. Desktop для этого прогона закрыт.
+Переход `8fe7ad1 → 6802878` в `runtime-test` через текущий keeper завершён.
+Task `ac412f89-8a8b-4b22-8c1f-7b90f8aba5ce`, update
+`2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468`, `committed`, `worker_confirmed`,
+`verify-runtime`, фактическое соединение 1144. Совпали три старые задачи
+и по 83 байта вывода каждой, новая `8dd6f2f0` завершилась успешно.
+Результаты в `.winbridge/review-2026-11-19/prepare-tray-baseline203/` и
+`tray-baseline-post-fixture203/`.
 
-После полного build/check нужен обычный `headless` update с явно включённым
-tray и кандидатом, содержащим `8096dbd` или более новый эквивалент.
+Task `9f2f1364-f5c3-444b-8987-d4440b9241e1` завершил только исходную
+тестовую пару `25548`/`23256`, подтвердил пустой Job, включил tray в
+сгенерированном тестовом updater config и проверил исходный set
+`e8b89470-8251-4403-91b3-48854d6732d8`. Резервная копия конфига в
+`K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-updater-bootstrap-203-20261118\tray-cold-config-203-20261119\winbridge-update.before-tray.json`.
+Ожидается запуск Windows через Win+R за пределами внешнего Job:
+`conhost.exe K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve`.
+Рабочий worker на 1143 оставить запущенным. Desktop закрыт и для начальной
+части headless проверки не нужен.
+
+После реального подключения нового test worker на 1144 запустить обычный
+`headless` update с явно включённым tray и кандидатом `8096dbd`.
 `scripts/test-windows-installed-update-desktop.ps1 -ExpectBackgroundTray`
-сохраняет доказательства в `result.json`. Старый `8fe7ad1` ещё не принимает
-новое поле конфига. Сперва нужен поддерживающий исходный комплект, затем
-обычный перезапуск после изменения локального конфига. Для исходного комплекта
-подходит `6802878` из полного build/check. Проверочный кандидат уже опубликован
+сохраняет доказательства в `result.json`. Готовая обвязка
+`.winbridge/review-2026-11-19/tray-enabled203.ps1` отправляет key
+`ordinary-203-tray-opted-in-6802878-to-8096dbd` один раз. Кандидат опубликован
 в `WinBridge/sources/bootstrap-203-2026-11-19` как
 `winbridge-20261119T093518Z-8096dbd-0668d415.zip`. SHA-256 архива
 `137a804e0014642365bade8d75fca5b99f557a42ae3dabcdebbb963ce14e8e26`,
