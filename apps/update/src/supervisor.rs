@@ -2537,6 +2537,9 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     resources,
                     keeper_reply.take(),
                     coordinator,
+                    cfg.installation
+                        .as_ref()
+                        .is_some_and(|v| v.notify_desktop_in_tray),
                 )
                 .await;
             }

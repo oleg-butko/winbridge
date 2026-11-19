@@ -286,6 +286,7 @@ async fn keeper_helper() {
         actor,
         None,
         coordinator::Actor::default(),
+        None,
     )
     .await
     .unwrap();

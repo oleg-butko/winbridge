@@ -20,6 +20,7 @@ param(
     [Parameter(Mandatory)][string]$SourcePackagesDirectory,
     [Parameter(Mandatory)][string]$CompilerCacheDirectory,
     [Parameter(Mandatory)][string]$CargoExecutable,
+    [switch]$NotifyDesktopInTray,
     [Parameter(Mandatory, ParameterSetName='Legacy')][ValidatePattern('^[0-9a-f]{64}$')][string]$LegacyWorkerSha256,
     [Parameter(Mandatory, ParameterSetName='Legacy')][string]$ArchiveDirectory
 )
@@ -194,6 +195,12 @@ if ($inspection.kind -cne 'candidate_file_inspection' -or -not $inspection.readO
     ($inspection.artifacts.name -join '/') -cne ($names -join '/')) {
     throw 'Expected exactly four verified candidate images in manifest order'
 }
+if ($NotifyDesktopInTray) {
+    $desktopImage = Join-Path $candidate 'payload/winbridge-desktop.exe'
+    if ((Read-CommandJson $verifier @('desktop-background-support', $desktopImage)) -ne $true) {
+        throw 'Candidate does not support tray notification. Runtime has not been modified.'
+    }
+}
 
 $baseline = Read-CommandJson $verifier @('verify-source', $source, $ManifestSha256)
 if ($baseline.kind -cne 'source_verified' -or $baseline.manifestSha256 -cne $ManifestSha256 -or
@@ -243,11 +250,13 @@ try {
         Assert-WorkerConfiguration $workerConfig (File-Hash $workerConfig)
     }
     Write-NewJson $desktopConfig $desktopSettings
+    $installationPolicy = @{schemaVersion=1; cargoExecutable=$cargo; compilerCacheDirectory=$cache}
+    if ($NotifyDesktopInTray) { $installationPolicy.notifyDesktopInTray = $true }
     Write-NewJson $updaterConfig @{
         schemaVersion=4; sourceDirectory=$source; runtimeDirectory=$runtime; workerConfigPath=$workerConfig
         sourcePackagesDirectory=$packages
         build=@{powershellExecutable=(Join-Path $PSHOME 'pwsh.exe'); timeoutMs=1800000}
-        installation=@{schemaVersion=1; cargoExecutable=$cargo; compilerCacheDirectory=$cache}
+        installation=$installationPolicy
     }
 
     $init = Read-CommandJson $verifier @('--config', $updaterConfig, 'journal', 'init')
