@@ -11,6 +11,9 @@ struct Fixture {
 }
 impl Fixture {
     fn new() -> Self {
+        Self::with_background_marker(None)
+    }
+    fn with_background_marker(marker_role: Option<ArtifactRole>) -> Self {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("src");
         let stage = root.path().join("candidate");
@@ -35,6 +38,9 @@ impl Fixture {
         for (name, role) in ARTIFACTS {
             let mut bytes = b"synthetic artifact metadata fixture; never execute".to_vec();
             bytes.extend_from_slice(winbridge_protocol::ARTIFACT_QUERY_MARKER);
+            if Some(role) == marker_role {
+                bytes.extend_from_slice(DESKTOP_BACKGROUND_START_MARKER);
+            }
             bytes.extend_from_slice(name.as_bytes());
             fs::write(payload.join(name), bytes).unwrap();
             let image = crate::artifact::inspect_image(&payload.join(name)).unwrap();
@@ -58,6 +64,28 @@ impl Fixture {
             &serde_json::to_vec(&self.report).unwrap(),
         )?
         .0)
+    }
+}
+#[test]
+fn opted_in_tray_requires_the_marker_in_the_verified_desktop() {
+    for (marker_role, accepted) in [
+        (None, false),
+        (Some(ArtifactRole::Fixture), false),
+        (Some(ArtifactRole::Desktop), true),
+    ] {
+        let f = Fixture::with_background_marker(marker_role);
+        let (artifacts, pins) = check_report(
+            &f.verified,
+            &f.source.canonicalize().unwrap(),
+            &f.payload,
+            &serde_json::to_vec(&f.report).unwrap(),
+        )
+        .unwrap();
+        assert!(require_candidate_tray_support(false, &artifacts, &pins).is_ok());
+        assert_eq!(
+            require_candidate_tray_support(true, &artifacts, &pins).is_ok(),
+            accepted
+        );
     }
 }
 #[test]
