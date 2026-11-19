@@ -18,14 +18,22 @@ Windows Desktop, `8096dbd` добавляет проверку точного н
 скрытого окна к обычному Windows-сценарию. Проверки MSVC updater/worker и
 локальные тесты policy, readonly CLI и профиля прошли.
 
-Windows `--mode full` на `6802878` принят как task
-`52cc3557-a58f-48a6-918c-3e317bc215a6`. Наблюдать тот же task через
-`scripts/check-updater.py --observe .winbridge/updater-dev/20261119-092833-63c72ba6/accepted-run-info.json`
-из tray worktree. Замороженный архив
+Windows `--mode full` на `6802878` завершил 35 команд, 796 тестов и 43 ignored.
+Task `52cc3557-a58f-48a6-918c-3e317bc215a6`. Готовый отчёт подтверждает
+`desktopBackgroundSupport: true` у собранного Desktop. Замороженный архив
 `WinBridge/updater-dev/sources/winbridge-20261119T092807Z-6802878-14367e46.zip`.
-Отчёт ожидается в shared `WinBridge/updater-dev/20261119-092833-63c72ba6/result`.
-Runtime не меняется, тестовых окон нет. Рабочий worker на 1143 и тестовый
-`8fe7ad1` на 1144 можно оставить запущенными.
+Отчёт в shared `WinBridge/updater-dev/20261119-092833-63c72ba6/result`.
+Точный `8096dbd` прошёл разбор обоих скриптов в Windows PowerShell,
+task `6ea1239b-a155-4698-9657-71655a455e5f`. Эти проверки не открывали окон.
+
+Task `d5769006-b138-442c-8e40-740b88161de8` после full очистил только
+`cache/validation-v1/targets/tests`. На K: стало 17 459 396 608 байт свободно.
+Принят следующий обычный переход `8fe7ad1 → 6802878` через текущий keeper
+в `runtime-test`. Наблюдатель `ac412f89-8a8b-4b22-8c1f-7b90f8aba5ce` и
+запрос в `.winbridge/review-2026-11-19/prepare-tray-baseline203{,.ps1}`.
+Key `ordinary-203-tray-baseline-8fe7ad1-to-6802878`. При неизвестном исходе
+читать тот же key. Рабочий worker на 1143 оставить, тестовый 1144 во время
+cutover сменит процесс самостоятельно. Desktop для этого прогона закрыт.
 
 После полного build/check нужен обычный `headless` update с явно включённым
 tray и кандидатом, содержащим `8096dbd` или более новый эквивалент.
