@@ -8,7 +8,9 @@ use winbridge_core::config::{DesktopConfig, DESKTOP_CONFIG_FILE};
 use winbridge_platform::{
     desktop_launch_gate::DesktopPresenceLease, infrastructure::PinnedProcess,
 };
-use winbridge_protocol::update::{KeeperBinding, DESKTOP_BACKGROUND_START_MARKER};
+use winbridge_protocol::update::{
+    DesktopUpdateState, KeeperBinding, DESKTOP_BACKGROUND_START_MARKER,
+};
 use windows_sys::Win32::{
     System::StationsAndDesktops::{
         GetProcessWindowStation, GetUserObjectInformationW, UOI_FLAGS, USEROBJECTFLAGS,
@@ -117,8 +119,17 @@ impl Launch {
             return Err("Installed Desktop does not support a verified background launch".into());
         }
 
-        let _presence = DesktopPresenceLease::try_register(&runtime.join("update-state"))
-            .map_err(crate::error)?;
+        let update_directory = runtime.join("update-state");
+        let _presence =
+            DesktopPresenceLease::try_register(&update_directory).map_err(crate::error)?;
+        let status = winbridge_platform::desktop_update_status::read(&update_directory)
+            .map_err(crate::error)?
+            .ok_or("Confirmed desktop status is unavailable")?;
+        if status.update_id != source.update_id
+            || status.state != DesktopUpdateState::WorkerConfirmed
+        {
+            return Err("Desktop status changed before the background launch".into());
+        }
         let worker = PinnedProcess::live(&binding.worker).map_err(crate::error)?;
         worker
             .require_job_membership(&binding.job_name)
