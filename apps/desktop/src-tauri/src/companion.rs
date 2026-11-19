@@ -477,6 +477,12 @@ pub(super) fn show_popup(app: &tauri::AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?
     };
+    show_popup_without_focus(&popup)?;
+    super::diagnostics::event(app, "popup.show.end", serde_json::json!({}));
+    Ok(())
+}
+
+pub(super) fn show_popup_without_focus(popup: &tauri::WebviewWindow) -> Result<(), String> {
     if let Some(monitor) = popup.current_monitor().map_err(|e| e.to_string())? {
         let area = monitor.work_area();
         let size = popup.outer_size().map_err(|e| e.to_string())?;
@@ -489,15 +495,20 @@ pub(super) fn show_popup(app: &tauri::AppHandle) -> Result<(), String> {
     }
     // Win32's show operation can activate a window; use SW_SHOWNOACTIVATE explicitly.
     #[cfg(windows)]
-    unsafe {
-        windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-            popup.hwnd().map_err(|e| e.to_string())?.0 as _,
-            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE,
-        );
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
+        };
+        let hwnd = popup.hwnd().map_err(|e| e.to_string())?.0 as _;
+        unsafe {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            if IsWindowVisible(hwnd) == 0 {
+                return Err("Windows popup remained hidden after show".into());
+            }
+        }
     }
     #[cfg(not(windows))]
     popup.show().map_err(|e| e.to_string())?;
-    super::diagnostics::event(app, "popup.show.end", serde_json::json!({}));
     Ok(())
 }
 

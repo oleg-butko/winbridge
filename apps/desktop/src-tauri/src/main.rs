@@ -462,6 +462,10 @@ fn main() {
             }
             if let tauri::WindowEvent::CloseRequested { api, .. } = event {
                 diagnostics::event(window.app_handle(),"window.close_requested",serde_json::json!({"window":window.label()}));
+                #[cfg(windows)]
+                if window.label().starts_with(desktop_prepare::NOTICE_PREFIX) {
+                    return;
+                }
                 api.prevent_close();
                 let state = window.app_handle().state::<validation::Validation>();
                 if state.enabled {
