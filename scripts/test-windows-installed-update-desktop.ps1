@@ -85,7 +85,7 @@ function Read-CoordinatorStop([string]$LogPath, [guid]$UpdateId) {
     if ($observed.Count -gt 1) { throw 'Multiple terminal records for the original coordinator' }
     if ($observed.Count -eq 1) { return $observed[0] }
 }
-function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$UpdateId, [long]$StartedAt, [long]$ExitedAt) {
+function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$UpdateId, [long]$StartedAt, [long]$ObservedThrough) {
     $directory = Split-Path -Parent $LogPath
     Assert-SessionDirectory $directory
     $events = @(foreach ($index in 0..5) {
@@ -95,7 +95,7 @@ function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$Update
         foreach ($line in (Get-Content -LiteralPath $path -ErrorAction Stop)) {
             try { $event = $line | ConvertFrom-Json -ErrorAction Stop } catch { continue }
             if ($event.pid -eq $DesktopId -and $event.details.updateId -ceq [string]$UpdateId -and
-                $event.timestampMs -ge $StartedAt -and $event.timestampMs -le $ExitedAt -and
+                $event.timestampMs -ge $StartedAt -and $event.timestampMs -le $ObservedThrough -and
                 $event.event -cin @('native.updater.notice.shown', 'native.updater.notice.unavailable')) {
                 $event
             }
@@ -105,7 +105,27 @@ function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$Update
     $passed = $events.Count -eq 1 -and $shown.Count -eq 1 -and
         $shown[0].details.requestId -cmatch '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' -and
         $shown[0].timestampMs -lt $shown[0].details.deadlineAtMs
-    return @{ passed = $passed; events = $events; requestedAtMs = $StartedAt; originalExitAtMs = $ExitedAt }
+    return @{ passed = $passed; events = $events; requestedAtMs = $StartedAt; observedThroughMs = $ObservedThrough }
+}
+function Add-PreparationEvidence([hashtable]$Result, [guid]$UpdateId) {
+    if (-not $noticeProbe) { return }
+    try {
+        $noticeProbe.Stop()
+        $exitAt = if ($desktop.HasExited) {
+            ([DateTimeOffset]$desktop.ExitTime).ToUnixTimeMilliseconds()
+        }
+        $observedThrough = if ($null -ne $exitAt) { $exitAt } else { [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() }
+        $Result.preparationNotice = Read-PreparationNotice $desktopLog $desktop.Id $UpdateId $requestStartedAt $observedThrough
+        $Result.preparationNotice.originalExitAtMs = $exitAt
+        $Result.noticeFocus = @{ visibleSamples = $noticeProbe.VisibleSamples
+            foregroundSamples = $noticeProbe.ForegroundSamples; otherForegroundSamples = $noticeProbe.OtherForegroundSamples }
+        if (-not $Result.preparationNotice.passed) {
+            $Result.preparationNoticeError = 'Original Desktop did not log exactly one on-time notice for this update'
+        } elseif ($noticeProbe.ForegroundSamples -gt 0 -or $noticeProbe.OtherForegroundSamples -eq 0) {
+            $Result.preparationNoticeError = 'The preparation notice foreground check did not pass'
+        }
+    } catch { $Result.preparationNoticeError = $_.Exception.Message }
+    if ($Result.preparationNoticeError) { $Result.passed = $false }
 }
 function Wait-BackgroundTray([guid]$UpdateId) {
     $log = Join-Path $runtime "update/$UpdateId/supervisor/stderr.log"
@@ -324,10 +344,12 @@ public static class WinBridgeUpdateTestWindow {
                     $op.update.phase -in @('failed_before_cutover', 'manual_intervention', 'deferred')) {
                     # Record the actual exit before the enclosing runner can release its Job.
                     $exited = $desktop -and $desktop.WaitForExit(30000)
-                    Write-NewJson (Join-Path $report 'result.json') @{
+                    $result = @{
                         status = $status; passed = $false; desktopPid = if ($desktop) { $desktop.Id } else { $null }
                         desktopExitCode = if ($exited) { $desktop.ExitCode } else { $null }
                     }
+                    if ($observedUpdateId) { Add-PreparationEvidence $result $observedUpdateId }
+                    Write-NewJson (Join-Path $report 'result.json') $result
                     throw "Original update requires inspection for key $key. $($op.error)"
                 }
                 if ($status.worker.build.sourceCommit -ceq $target -and $op.update.phase -ceq 'committed' -and
@@ -344,22 +366,7 @@ public static class WinBridgeUpdateTestWindow {
                             desktopExitCode = if ($desktop -and $desktop.HasExited) { $desktop.ExitCode } else { $null }
                             projection = $projection; status = $status; runtime = $installed
                             freeBytes = $drive.AvailableFreeSpace }
-                        if ($passed -and $ExpectPreparationNotice) {
-                            try {
-                                $desktopExitedAt = ([DateTimeOffset]$desktop.ExitTime).ToUnixTimeMilliseconds()
-                                $noticeArguments = @($desktopLog, $desktop.Id, ([guid]$op.update.updateId), $requestStartedAt, $desktopExitedAt)
-                                $result.preparationNotice = Read-PreparationNotice @noticeArguments
-                                $noticeProbe.Stop()
-                                $result.noticeFocus = @{ visibleSamples = $noticeProbe.VisibleSamples
-                                    foregroundSamples = $noticeProbe.ForegroundSamples; otherForegroundSamples = $noticeProbe.OtherForegroundSamples }
-                                if (-not $result.preparationNotice.passed) {
-                                    $result.preparationNoticeError = 'Original Desktop did not log exactly one on-time notice for this update'
-                                } elseif ($noticeProbe.ForegroundSamples -gt 0 -or $noticeProbe.OtherForegroundSamples -eq 0) {
-                                    $result.preparationNoticeError = 'The preparation notice foreground check did not pass'
-                                }
-                            } catch { $result.preparationNoticeError = $_.Exception.Message }
-                            if ($result.preparationNoticeError) { $result.passed = $false }
-                        }
+                        Add-PreparationEvidence $result ([guid]$op.update.updateId)
                         if ($passed -and $ExpectBackgroundTray) {
                             try { $result.backgroundTray = Wait-BackgroundTray ([guid]$op.update.updateId) }
                             catch { $result.passed = $false; $result.backgroundTrayError = $_.Exception.Message }
@@ -385,10 +392,12 @@ public static class WinBridgeUpdateTestWindow {
                     $supervisor = ($rawSupervisor -join "`n") | ConvertFrom-Json
                     if ($stop.launchId -and $supervisor.record.spec.launchId -ceq $stop.launchId -and
                         $supervisor.record.spec.updateId -ceq [string]$observedUpdateId) {
-                        Write-NewJson (Join-Path $report 'result.json') @{ kind = 'coordinator_stopped'; passed = $false
+                        $result = @{ kind = 'coordinator_stopped'; passed = $false
                             coordinator = $stop; launch = $supervisor.record; lastWorkerStatus = $observedStatus
                             desktopPid = if ($desktop) { $desktop.Id } else { $null }
                             desktopExitCode = if ($desktop -and $desktop.HasExited) { $desktop.ExitCode } else { $null } }
+                        Add-PreparationEvidence $result $observedUpdateId
+                        Write-NewJson (Join-Path $report 'result.json') $result
                         throw "Original update requires inspection for key $key. $($stop.status.error)"
                     }
                 }
@@ -398,6 +407,9 @@ public static class WinBridgeUpdateTestWindow {
     }
     throw "Observation expired. Keep the original key $key for status and recovery."
 } finally {
-    if ($noticeProbe) { $noticeProbe.Dispose() }
+    if ($noticeProbe) {
+        try { $noticeProbe.Dispose() }
+        catch { Write-Warning "Preparation notice sampler stopped with an error. $($_.Exception.Message)" }
+    }
     if ($desktop) { $desktop.Dispose() }
 }
