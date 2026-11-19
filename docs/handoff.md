@@ -50,6 +50,15 @@ startup deadline. Перед повтором отдельно подтверд�
 `c526d03`. Его Save/Exit проверяется после установки поддерживающего Desktop
 и восстановления проверенного тестового слота.
 
+Оптимизация повторных проверок Windows pins находится в `de89383`, ветка
+`perf/updater-held-images-203`, worktree `/home/user1/winbridge-updater-held-images-203`.
+Прошли 710 нативных тестов, включая отказ при одинаковых байтах с чужим File ID.
+После освобождения кэшей на K: 13 380 149 248 свободных байт. Объединённый
+исходный кандидат с UI `ac98710` находится в `test/updater-activation-headroom-203`
+и прошёл MSVC check. Его архив, хеши, итог Windows и требования к следующему
+сквозному прогону собраны в `docs/analysis/updater-activation-io-203-2026-11-19.md`
+ветки `perf/updater-held-images-203`.
+
 ## 2026-11-19. План рабочей установки доступен до остановки worker
 
 `initialize-windows-updater.ps1 -PlanOnly` проверил текущий
