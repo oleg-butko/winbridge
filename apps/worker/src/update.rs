@@ -50,11 +50,49 @@ fn decode_guard(bytes: &[u8]) -> Result<StartupGuard> {
     }
     Ok(guard)
 }
+
+pub(crate) fn update_start_blocked(update_id: Option<&str>, reason: &str) -> String {
+    let id = update_id.and_then(|value| uuid::Uuid::parse_str(value).ok());
+    let (summary, argument) = match id {
+        Some(id) => (format!("обновлением {id}"), format!(" {id}")),
+        None => ("состоянием журнала обновлений".into(), String::new()),
+    };
+    format!(
+        "Запуск WinBridge worker заблокирован {summary}. Причина — {reason}\n\
+         Для просмотра журнала выполните в каталоге runtime следующую команду.\n\
+         .\\winbridge-update.exe journal status{argument}\n\
+         Сохраните guard и вывод команды для диагностики."
+    )
+}
+
 pub(crate) fn reject_start(state: &Path) -> Result<()> {
-    if let Some(guard) = read_guard(state)? {
-        return Err(format!("Запуск worker заблокирован: обновление WinBridge {} ещё не завершено. Проверьте winbridge-update journal status; не удаляйте guard и не запускайте прежние binaries",guard.spec.update_id));
+    if let Some(guard) = read_guard(state).map_err(|error| update_start_blocked(None, &error))? {
+        return Err(update_start_blocked(
+            Some(&guard.spec.update_id),
+            "для этого обновления ещё действует барьер запуска.",
+        ));
     }
     Store::reject_pending_update_start(&state.join("journal.sqlite"))
+}
+
+#[cfg(test)]
+#[test]
+fn startup_diagnostic_uses_only_a_valid_update_id_in_the_command() {
+    let update_id = "2ffc4e06-b7f4-4096-bd2e-b3cfe0ec7468";
+    let reason = "Сохранённый Windows Job ещё содержит процессы.";
+    for valid_id in [None, Some("bad-id\nother command"), Some(update_id)] {
+        let message = update_start_blocked(valid_id, reason);
+        assert!(message.contains(reason), "{message}");
+        assert!(!message.contains("other command"), "{message}");
+        let command = message.lines().nth(2).unwrap();
+        let base = r".\winbridge-update.exe journal status";
+        let expected = if valid_id == Some(update_id) {
+            format!("{base} {update_id}")
+        } else {
+            base.to_owned()
+        };
+        assert_eq!(command, expected);
+    }
 }
 fn write_guard(
     state: &Path,

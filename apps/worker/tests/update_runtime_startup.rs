@@ -238,7 +238,10 @@ fn ordinary_known_runtime_cannot_open_state_while_updater_decision_is_unfinished
     // journal, lease and startup-marker file do not exist at all. A pending
     // finalization uses the same validated info.active_update_id barrier;
     // actual Committed/Released/Active fault boundaries belong to native V8.
-    f.reject("serve", "включая подтверждение release/Active");
+    f.reject(
+        "serve",
+        &format!(".\\winbridge-update.exe journal status {}", root.update_id),
+    );
     let after =
         UpdateJournal::read_snapshot(&f.runtime.join("update-state"), Some(&root.update_id))
             .unwrap();

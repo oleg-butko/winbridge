@@ -130,8 +130,11 @@ fn prepare_guard(worker_config: &Path, normal_start: bool) -> Result<Option<Runt
     if info.scope_sha256 != scope {
         return Err("Known runtime updater installation scope differs; no journal opened".into());
     }
-    if normal_start && info.active_update_id.is_some() {
-        return Err(format!("Обычный запуск worker заблокирован: обновление WinBridge {} ещё не завершено, включая подтверждение release/Active; worker journal не открыт. Проверьте updater journal status, не удаляйте guards", info.active_update_id.as_deref().unwrap_or("unknown")));
+    if let Some(id) = info.active_update_id.as_deref().filter(|_| normal_start) {
+        return Err(crate::update::update_start_blocked(
+            Some(id),
+            "журнал апдейтера ещё не подтвердил завершение и передачу управления. Журнал worker не открыт.",
+        ));
     }
     let pin =
         winbridge_update::installed_set::pin_installed_set(runtime, &info.installation_id, &scope)?;
