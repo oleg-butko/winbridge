@@ -12,6 +12,37 @@ function Get-WorkflowTemporaryDirectory {
     return [IO.Path]::GetFullPath($temporary)
 }
 
+function Remove-CompilerQueryCopies {
+    param(
+        [Parameter(Mandatory)][string]$Directory,
+        [Parameter(Mandatory)][System.Collections.IDictionary]$ExpectedHashes
+    )
+    Assert-WorkflowCachePath $Directory
+    if ([IO.Path]::GetFileName($Directory) -cne 'artifact-query' -or -not $ExpectedHashes.Count) {
+        throw 'Expected the owned compiler query directory and its file hashes'
+    }
+    $items = @(Get-ChildItem -LiteralPath $Directory -Force)
+    $allowed = '^(?:(?:worker|updater|fixture|desktop)\.exe|winbridge-(?:desktop|worker|desktop-state)\.local\.json)$'
+    if ($items.Count -ne $ExpectedHashes.Count -or @($items | Where-Object {
+        $_.PSIsContainer -or $_.Name -cnotmatch $allowed -or -not $ExpectedHashes.Contains($_.Name)
+    }).Count) {
+        throw 'Unexpected entry in compiler query directory'
+    }
+    foreach ($item in $items) {
+        Assert-WorkflowCachePath $item.FullName
+        if ($item.LinkType -or (Get-FileHash -LiteralPath $item.FullName).Hash -ine $ExpectedHashes[$item.Name]) {
+            throw "Changed or linked compiler query copy: $($item.Name)"
+        }
+    }
+    $logicalBytes = ($items | Measure-Object -Property Length -Sum).Sum
+    foreach ($item in $items) {
+        Assert-WorkflowCachePath $item.FullName
+        [IO.File]::Delete($item.FullName)
+    }
+    [IO.Directory]::Delete($Directory, $false)
+    return @{ files = $items.Count; logicalBytes = $logicalBytes }
+}
+
 function Write-WorkflowStorageGuide {
     param([Parameter(Mandatory)][string]$RunDirectory)
     Assert-WorkflowCachePath $RunDirectory

@@ -4,12 +4,14 @@ param(
     [Parameter(Mandatory)][string]$ReportDirectory,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
     [switch]$Desktop,
+    [switch]$KeepQueryCopies,
     [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 . (Join-Path $PSScriptRoot 'lib/update-build-profile.ps1')
+. (Join-Path $PSScriptRoot 'lib/validation-storage.ps1')
 $profiles=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'updater-check-profiles.json') -Raw|ConvertFrom-Json
 $profileMode=if($Mode -ceq 'build-cache-desktop'){'full'}else{$Mode}
 $profile=$profiles.modes.$profileMode
@@ -20,6 +22,8 @@ foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath 
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Fresh compiler experiment report directory required'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
 $report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';measurementPhase=$Mode;validationMode=$Mode;endToEndUpdateValidated=$false;components=$profile.components;passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
+$queryDirectory = Join-Path (Split-Path ([IO.Path]::GetFullPath($ReportDirectory)) -Parent) 'artifact-query'
+$queryHashes = @{}
 $leases=@();$pins=@();$location=Get-Location
 $oldIncremental=$env:CARGO_INCREMENTAL;$oldTarget=$env:CARGO_TARGET_DIR
 function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
@@ -62,9 +66,8 @@ function Get-DesktopQuerySnapshot([string]$Directory) {
     return @($rows|Sort-Object -Property path)
 }
 function Query-CompilerImage([string]$Role,[string]$Image) {
-    $directory=Join-Path (Split-Path $ReportDirectory -Parent) 'artifact-query'
-    [void][IO.Directory]::CreateDirectory($directory)
-    $copy=Join-Path $directory ($Role+'.exe')
+    $name = $Role + '.exe'
+    $copy = Join-Path $queryDirectory $name
     $expected=(Get-FileHash -LiteralPath $Image -Algorithm SHA256).Hash.ToLowerInvariant()
     # Cargo outputs may be hardlinks. Query an independent create-only copy,
     # using the existing bounded Job/pipe reader for GUI and console images.
@@ -75,6 +78,7 @@ function Query-CompilerImage([string]$Role,[string]$Image) {
     if($LASTEXITCODE -ne 0){throw ('Artifact query failed: '+$Role)}
     $query=($text -join "`n")|ConvertFrom-Json
     if($query.cleanupVerified -ne $true -or $query.readOnly -ne $true -or $query.image.sha256 -cne $expected){throw 'Incomplete compiler image query/cleanup'}
+    $queryHashes.Add($name, $expected)
     return $query
 }
 try {
@@ -89,6 +93,9 @@ try {
     $buildName=if($Mode -ceq 'updater-dev'){'component-build'}else{'initial-workspace-build'}
     Measure-Cargo $buildName $build
     if($Mode -cne 'updater-dev'){Measure-Cargo 'warm-workspace-build' $build}
+    Assert-WorkflowCachePath $queryDirectory
+    New-Item -ItemType Directory -Path $queryDirectory | Out-Null
+    $report.artifactQueryCopies = @{ status = 'retained'; reason = 'validation-incomplete' }
     $report.artifacts=@()
     foreach($role in @('worker','updater','fixture')){
         $name=if($role -ceq 'worker'){'winbridge-worker.exe'}elseif($role -ceq 'fixture'){'winbridge-fixture.exe'}else{'winbridge-update.exe'}
@@ -119,13 +126,14 @@ try {
         if($descriptor.role -cne 'desktop' -or $descriptor.build.sourceDirty -or $descriptor.build.sourceManifestSha256 -cne $manifestHash){throw 'Desktop source identity differs'}
         $report.artifacts+=@{image=$image;descriptor=$descriptor;query=$query;sha256=(Get-FileHash -LiteralPath $image -Algorithm SHA256).Hash.ToLowerInvariant()}
         if ($profile.PSObject.Properties.Name -ccontains 'desktopLifecycleSupport') {
-            $copy=Join-Path (Split-Path $ReportDirectory -Parent) 'artifact-query/desktop.exe'
+            $copy=Join-Path $queryDirectory 'desktop.exe'
             $helper=Join-Path $layout.testTarget 'debug/winbridge-update.exe'
-            $queryDirectory=Split-Path $copy -Parent
             $trap=[Text.UTF8Encoding]::new($false).GetBytes('{invalid WinBridge readonly-query trap}')
+            $trapHash = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($trap))
             foreach($name in @('winbridge-desktop.local.json','winbridge-worker.local.json','winbridge-desktop-state.local.json')){
                 $file=[IO.File]::Open((Join-Path $queryDirectory $name),[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
                 try{$file.Write($trap,0,$trap.Length);$file.Flush($true)}finally{$file.Dispose()}
+                $queryHashes.Add($name, $trapHash)
             }
             $before=@(Get-DesktopQuerySnapshot $queryDirectory)
             $text=& $helper desktop-support $copy
@@ -153,6 +161,17 @@ try {
         }
     }
     $report.passed=$true
+    if ($KeepQueryCopies) {
+        $report.artifactQueryCopies = @{ status = 'retained'; reason = 'requested' }
+    } else {
+        try {
+            $removed = Remove-CompilerQueryCopies -Directory $queryDirectory -ExpectedHashes $queryHashes
+            $report.artifactQueryCopies = @{ status = 'removed'; files = $removed.files; logicalBytes = $removed.logicalBytes }
+        } catch {
+            $report.artifactQueryCopies = @{ status = 'incomplete'; error = $_.Exception.Message }
+            Write-Warning "Query copy cleanup incomplete. $($_.Exception.Message)"
+        }
+    }
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}
 finally {
     Set-Location -LiteralPath $location

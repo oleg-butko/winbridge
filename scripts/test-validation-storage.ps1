@@ -32,7 +32,43 @@ try {
     if ($inventory.logicalBytes -ne 9005 -or -not $inventory.readOnly -or $inventory.deletionAuthorized -or $inventory.runs.Count -ne 1) {throw 'Incorrect readonly inventory'}
     $unknown=@($inventory.runs[0].groups|Where-Object {$_.name -eq 'unknown'})
     if ($unknown.Count -ne 1 -or $unknown[0].role -cne 'unclassified-preserve') {throw 'Unknown data was not protected'}
+    $query = Join-Path $fresh 'artifact-query'
+    New-Item -ItemType Directory -Path $query | Out-Null
+    $copy = Join-Path $query 'worker.exe'
+    $trap = Join-Path $query 'winbridge-desktop.local.json'
+    [IO.File]::WriteAllBytes($copy, [byte[]](1, 2, 3))
+    [IO.File]::WriteAllBytes($trap, [byte[]](4, 5))
+    $expected = @{
+        'worker.exe' = (Get-FileHash -LiteralPath $copy).Hash
+        'winbridge-desktop.local.json' = (Get-FileHash -LiteralPath $trap).Hash
+    }
+    [IO.File]::WriteAllBytes($copy, [byte[]](1, 2, 4))
+    $denied = $false
+    try { Remove-CompilerQueryCopies $query $expected | Out-Null } catch {
+        $denied = $_.Exception.Message -like '*Changed or linked compiler query copy*'
+    }
+    if (-not $denied -or -not (Test-Path -LiteralPath $trap)) { throw 'Changed copy did not preserve the whole directory' }
+    [IO.File]::WriteAllBytes($copy, [byte[]](1, 2, 3))
+    $foreign = Join-Path $query 'foreign.exe'
+    [IO.File]::WriteAllBytes($foreign, [byte[]](0))
+    $denied = $false
+    try { Remove-CompilerQueryCopies $query $expected | Out-Null } catch {
+        $denied = $_.Exception.Message -like '*Unexpected entry*'
+    }
+    if (-not $denied -or @(Get-ChildItem -LiteralPath $query).Count -ne 3) { throw 'Foreign file did not prevent cleanup' }
+    [IO.File]::Delete($foreign)
     if ($IsWindows) {
+        $outsideCopy = Join-Path $root 'outside-worker.exe'
+        [IO.File]::Move($copy, $outsideCopy)
+        New-Item -ItemType HardLink -Path $copy -Target $outsideCopy | Out-Null
+        try {
+            $denied = $false
+            try { Remove-CompilerQueryCopies $query $expected | Out-Null } catch {
+                $denied = $_.Exception.Message -like '*Changed or linked compiler query copy*'
+            }
+            if (-not $denied -or -not (Test-Path -LiteralPath $trap)) { throw 'Hard-linked copy did not prevent cleanup' }
+        } finally { [IO.File]::Delete($copy) }
+        [IO.File]::Move($outsideCopy, $copy)
         $linked=Join-Path $root 'linked'
         New-Item -ItemType Junction -Path $linked -Target $old|Out-Null
         try {
@@ -51,5 +87,8 @@ try {
                 [IO.File]::ReadAllText((Join-Path $outside 'canary')) -cne 'preserve') {throw 'Inventory followed/changed junction target'}
         } finally {[IO.Directory]::Delete($linked)}
     }
-    Write-Output 'Storage roles passed: new tmp name; legacy/manual guide preserved; file/junction refused; exact readonly sizes; unknown preserved; inventory skips junction targets.'
+    $removed = Remove-CompilerQueryCopies $query $expected
+    if ($removed.files -ne 2 -or $removed.logicalBytes -ne 5 -or (Test-Path -LiteralPath $query) -or
+        -not (Test-Path -LiteralPath $guide)) { throw 'Cleanup did not remove only the known files' }
+    Write-Output 'Storage roles and query cleanup passed. Changed, unknown and linked entries were preserved.'
 } finally {Remove-Item -LiteralPath $root -Recurse -Force}
