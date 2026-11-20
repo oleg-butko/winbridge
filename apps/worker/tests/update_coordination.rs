@@ -419,10 +419,12 @@ fn startup_guard_blocks_migration_and_lost_guard_does_not_release_database_lease
     w.stop();
     drop(w);
     fs::remove_file(&guard).unwrap();
-    assert!(Worker::open(cfg.clone())
-        .err()
-        .unwrap()
-        .contains("unfinished"));
+    let status_command = format!(".\\winbridge-update.exe journal status {}", spec.update_id);
+    let refusal = Worker::open(cfg.clone()).err().unwrap();
+    assert!(
+        refusal.lines().any(|line| line == status_command),
+        "{refusal}"
+    );
     let readonly = Worker::open_recovery(cfg.clone()).unwrap();
     assert!(readonly
         .advance_source_update(&spec, &command("release", 0, WorkerUpdateAction::Release))
@@ -434,9 +436,11 @@ fn startup_guard_blocks_migration_and_lost_guard_does_not_release_database_lease
     readonly.stop();
     drop(readonly);
     let destination = dir.path().join("forbidden-recovery");
-    assert!(winbridge_worker::prepare_recovery(&cfg, &destination)
-        .unwrap_err()
-        .contains("unfinished"));
+    let refusal = winbridge_worker::prepare_recovery(&cfg, &destination).unwrap_err();
+    assert!(
+        refusal.lines().any(|line| line == status_command),
+        "{refusal}"
+    );
     assert!(!destination.exists());
 }
 

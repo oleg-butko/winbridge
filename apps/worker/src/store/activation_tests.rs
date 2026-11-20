@@ -470,11 +470,16 @@ fn activation_migration_sixteen_preserves_history_keys_header_and_verified_backu
 fn activation_migration_refuses_active_sixteen_before_any_writable_open() {
     let root = tempfile::tempdir().unwrap();
     let path = root.path().join("journal.sqlite");
-    let (store, _, _) = fixture(&path);
+    let (store, accepted, _) = fixture(&path);
     store.connection.execute_batch("DROP TABLE operation_cancellations; DROP TABLE operation_creators; DROP TABLE worker_journal_activations;PRAGMA user_version=16;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
     drop(store);
     let before = std::fs::read(&path).unwrap();
-    assert!(Store::open(&path).err().unwrap().contains("unfinished"));
+    let refusal = Store::open(&path).err().unwrap();
+    let command = format!(
+        ".\\winbridge-update.exe journal status {}",
+        accepted.update_id
+    );
+    assert!(refusal.lines().any(|line| line == command), "{refusal}");
     assert_eq!(std::fs::read(&path).unwrap(), before);
     assert!(!std::fs::read_dir(root.path()).unwrap().any(|e| e
         .unwrap()
