@@ -105,6 +105,11 @@ Set `0f622cf5-b3b9-49f4-95b8-845b083bf67b` проверен, guard отсутс�
 Точный отчёт в `.winbridge/installed-update-preflight-203/test-store-headless-cold-ready-v2/`.
 
 Следующий шаг — запуск тестового worker из Win+R, команда передана оператору.
+
+```text
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
+```
+
 После подключения к 1144 подтвердить прежнюю инкарнацию
 `1353281a-b78b-431b-a3b2-0cf6a60bd9f0`, новый generation и
 `14a8f679`. Затем подготовить новый `headless` request на `b3936b65` и
@@ -122,9 +127,25 @@ Store.
 идентичность процесса, SQL-авторизация и конечный дедлайн проверяются
 по-прежнему. Полное хеширование выполняется при получении дескрипторов.
 Добавлены `remainingAfterReservationMs` и `remainingAfterIssueMs`.
-Новая Save/Exit проверка на Windows с этими изменениями впереди.
+Для `7575f52e` полный профиль Windows через 1143 прошёл 802 теста,
+43 ignored, 35 команд. Задача `b40d6db4-a282-45d7-b354-55e8452efeb8`.
+В числе прошедших проверка
+`held_image_revalidation_checks_the_original_windows_file_ids`.
+Отчёт `WinBridge/updater-dev/20261120-222559-0136752f/result/report.json`,
+SHA-256 `fd6dfe9bb0c21a619863ce4f482ac0eb51596de36bfd4ea4be3e6418fc0f7d60`.
+Место на K: снизилось с 9,48 до 9,14 ГиБ. Нативный профиль собрал
+проверяемый комплект. Сквозной Save/Exit с новым worker и сравнение
+оставшегося времени по стадиям ещё предстоят.
 
-Следующий комплект `14cb73d9` включает повторы Store перед root admission
+После первого headless перехода на `b3936b65` использовать для следующего
+перехода проверенный `7575f52e`. Он включает исправления Store и
+bootstrap из `14cb73d9` и изменение Save/Exit. Архив с UI в каталоге
+`WinBridge/sources/activation-headroom-203-20261119/`:
+`winbridge-20261120T222536Z-7575f52-16bd00bf.zip`,
+SHA-256 `ad31c84175c5b7b4d52d06574c573a7f73a57de7fc7b1cbcec0a780b275a235f`,
+manifest SHA-256 `676e453d7638c398f7e0aece05ca9304e7d3b2a1dc965f54455bdb376f582c37`.
+
+Предыдущий комплект `14cb73d9` включает повторы Store перед root admission
 после сборки helper и исправление первоначальной проверки конфига.
 Архив для следующего теста в том же каталоге пакетов:
 `winbridge-20261120T215302Z-14cb73d-ccc500b9.zip`,
@@ -132,7 +153,7 @@ SHA-256 `8e7b362d0304a66f75221bd45e33a97410c38b98329d7a7d26475946dba5b56f`,
 manifest SHA-256 `f898a015d30dc6640786b6d3c3c1d04869cd2ee3d3c4422b9df1e77d7ee4e3a0`.
 Debian `updater-dev` прошёл 693 теста, 8 ignored, 13 команд.
 Отчёт `.winbridge/updater-dev/local-postbuild-recovery-14cb73d9/report.json`.
-Полный Windows-профиль предстоит перед следующей установкой.
+Следующий переход использует более свежий проверенный пакет выше.
 
 ### Проверка и запуск восстановления рабочей установки
 
