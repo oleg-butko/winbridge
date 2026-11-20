@@ -74,7 +74,7 @@ Desktop. В отдельном тестовом слоте готовится с
 apps/
   controller/       Debian coordinator; ws:// listener и CLI submit/get/cancel/watch
   worker/           Local execution authority, CLI, SQLite, fixture executable
-  update/           Source/ZIP verifier, update journal и supervisor; публичная установка пока выключена
+  update/           Проверка ZIP и исходников, журнал и supervisor установленного updater
   desktop/          Tauri shell с worker IPC bridge, отдельный Cargo package
 crates/
   protocol/         Общие wire DTO и версия протокола

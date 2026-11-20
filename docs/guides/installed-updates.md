@@ -337,8 +337,26 @@ origin/result receipts и journals не являются disposable cache.
 
 При остановке до переключения, неизвестном исходе или ручном восстановлении
 Desktop показывает действие для этого состояния и команду чтения журнала с
-конкретным ID. Команда `journal status` из каталога runtime показывает причину и
-последний сохранённый этап.
+конкретным ID.
+
+### Диагностика при остановленном worker
+
+Откройте PowerShell в каталоге установки `runtime`. Эти команды читают журнал
+напрямую. Первая показывает текущий ID, если он уже записан. Подставьте его
+во вторую и третью команды, чтобы сохранить итог и запись supervisor.
+
+```powershell
+.\winbridge-update.exe journal status
+.\winbridge-update.exe journal status $updateId
+.\winbridge-update.exe journal supervisor-status $updateId
+```
+
+Для диагностики сохраните вывод команд, исходный `request.json`, ключ и ID
+попытки. Если ID ещё отсутствует, сохраните `attempt-result.json` и логи из
+каталога `update-state\management` для этого ключа. При `manual_intervention`
+или неизвестном исходе оставьте файлы runtime, guard и обе базы на месте до
+сверки. Проверку завершённого обновления при следующем запуске описывает
+[раздел про guard](#если-перезапуск-остановился-на-guard-завершённого-обновления).
 
 Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
 archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
