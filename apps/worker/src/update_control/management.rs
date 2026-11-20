@@ -461,7 +461,12 @@ impl State {
                 .original
                 .take()
                 .ok_or("Original worker session missing")?;
-            let preparation = worker.prepare_update_from_original_session(context, fresh);
+            let original_worker = worker.clone();
+            let preparation = tokio::task::spawn_blocking(move || {
+                original_worker.prepare_update_from_original_session(context, fresh)
+            })
+            .await
+            .map_err(|e| format!("Original updater staging failed: {e}"))?;
             match preparation {
                 Ok(WorkerBootstrapPreparation::Prepared(original)) => {
                     resources.bootstrap = Some(original)

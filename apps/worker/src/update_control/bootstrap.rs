@@ -310,7 +310,7 @@ mod native {
                 reason: None,
             });
             let result = (|| -> Result<Option<WorkerBootstrapPreparation>> {
-                original.context.require_current()?;
+                original.context.require_current_during_staging()?;
                 original.journal = Some(
                     UpdateJournal::open(&reg.directory, &reg.scope).map_err(|e| e.to_string())?,
                 );
@@ -327,7 +327,9 @@ mod native {
                 if let Some(data) = existing(&reg.directory, &request)? {
                     return Ok(Some(data));
                 }
-                original.context.require_current()?;
+                // acquire_owner committed its transaction. The process owner
+                // lease remains held, but there is no SQL callback on the stack.
+                original.context.require_current_during_staging()?;
                 let journal = original.journal.as_mut().expect("Opened journal");
                 let owner = original.owner.as_ref().expect("Original owner");
                 let info = journal.info().map_err(|e| e.to_string())?;
