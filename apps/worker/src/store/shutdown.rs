@@ -450,14 +450,16 @@ pub(crate) mod tests {
         drop(s);
         let active_root = tempfile::tempdir().unwrap();
         let active_path = active_root.path().join("journal.sqlite");
-        let (s, _, _) = ready(&active_path);
+        let (s, accepted, _) = ready(&active_path);
         s.connection.execute_batch("DROP TABLE operation_cancellations; DROP TABLE operation_creators; DROP TABLE worker_journal_activations; DROP TABLE worker_shutdown_receipts;PRAGMA user_version=15;PRAGMA wal_checkpoint(TRUNCATE);").unwrap();
         drop(s);
         let before = fs::read(&active_path).unwrap();
-        assert!(Store::open(&active_path)
-            .err()
-            .unwrap()
-            .contains("unfinished"));
+        let refusal = Store::open(&active_path).err().unwrap();
+        let command = format!(
+            ".\\winbridge-update.exe journal status {}",
+            accepted.update_id
+        );
+        assert!(refusal.lines().any(|line| line == command), "{refusal}");
         assert_eq!(fs::read(active_path).unwrap(), before);
         assert!(!fs::read_dir(active_root.path()).unwrap().any(|e| e
             .unwrap()

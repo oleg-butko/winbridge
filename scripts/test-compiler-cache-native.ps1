@@ -136,6 +136,13 @@ try {
                 $queryHashes.Add($name, $trapHash)
             }
             $before=@(Get-DesktopQuerySnapshot $queryDirectory)
+            if ($profile.PSObject.Properties.Name -ccontains 'desktopBackgroundSupport') {
+                $background=& $helper desktop-background-support $copy
+                if($LASTEXITCODE -ne 0 -or ($background -join "`n") -cne 'true'){
+                    throw 'Compiled Desktop does not advertise background startup'
+                }
+                $report.desktopBackgroundSupport=$true
+            }
             $text=& $helper desktop-support $copy
             if($LASTEXITCODE -ne 0){throw 'Desktop support inspection failed'}
             $support=($text -join "`n")|ConvertFrom-Json

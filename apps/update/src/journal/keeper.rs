@@ -208,7 +208,69 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<KeeperSelection>> 
     })
     .transpose()
 }
+
+/// The owner lock excludes concurrent update writes while the worker checks
+/// the other journal and its own files. This is not an updater write authority.
+#[cfg(windows)]
+pub struct CompletedRestartEvidence {
+    _owner: File,
+    pub installation_id: String,
+    pub receipt: Box<WorkerFinalizationReceipt>,
+    pub keeper: SupervisorProcess,
+    pub job_name: String,
+    pub worker_state: WorkerShutdownState,
+}
+
 impl UpdateJournal {
+    #[cfg(windows)]
+    pub fn lock_completed_restart(
+        directory: &Path,
+        scope: &str,
+        id: &str,
+    ) -> Result<CompletedRestartEvidence> {
+        let owner = open_owner_lock(directory, false)?;
+        winbridge_platform::require_single_link_handle(&owner).map_err(storage)?;
+        let mut connection = connection(&directory.join("updates.sqlite"), true)?;
+        let tx = connection.transaction().map_err(storage)?;
+        let info = info(&tx)?;
+        if info.scope_sha256 != scope || info.active_update_id.is_some() {
+            return Err(bad(
+                "Restart requires an idle updater journal of the same installation",
+            ));
+        }
+        let selected =
+            read(&tx, id)?.ok_or_else(|| bad("Completed restart requires a keeper selection"))?;
+        let root = record(&tx, id)?;
+        if root.phase != UpdatePhase::Committed
+            || supervisor::read(&tx, &selected.selected.spec.launch_id)? != selected.selected
+        {
+            return Err(bad(
+                "Restart requires the committed root and immutable keeper role",
+            ));
+        }
+        let (_, finalization) = super::activation_finalization::read(&tx, id)?
+            .ok_or_else(|| bad("Restart requires saved finalization"))?;
+        if finalization != selected.finalization {
+            return Err(bad("Restart finalization differs from keeper selection"));
+        }
+        let ActivationFinalizationState::Confirmed { receipt } = finalization.state else {
+            return Err(bad("Restart requires original Active confirmation"));
+        };
+        let binding = finalization.command.binding.lifetime_command.binding;
+        let shutdown = super::shutdown::read(&tx, id)?
+            .ok_or_else(|| bad("Restart requires saved shutdown state"))?;
+        let worker_state = shutdown.intent.binding.worker_state;
+        tx.commit().map_err(storage)?;
+        Ok(CompletedRestartEvidence {
+            _owner: owner,
+            installation_id: info.installation_id,
+            receipt,
+            keeper: binding.keeper,
+            job_name: binding.job_name,
+            worker_state,
+        })
+    }
+
     /// Consistent readonly historical nomination, not live keeper custody or
     /// an admission permit. May be read after another owner advanced the epoch.
     /// Never opens a writer, migrates the journal or acquires its owner lock.

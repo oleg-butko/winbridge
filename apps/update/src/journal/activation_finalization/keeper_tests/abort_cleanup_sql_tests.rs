@@ -3,6 +3,7 @@
 use super::*;
 use crate::abort::{AbortPhase, AbortRecord};
 use crate::journal::{BridgeAbortCleanupExecution, BridgeAbortIntentExecution};
+use winbridge_protocol::update::DesktopEarlyUpdateAttempt;
 
 struct Fixture {
     journal: UpdateJournal,
@@ -462,11 +463,157 @@ fn original_cleanup_sql_refuses_foreign_worker_receipts_before_any_cleanup_write
 }
 
 #[test]
+fn attempt_warning_matches_the_journal_root_and_clears_only_for_its_owner() {
+    let mut f = fixture(false);
+    let directory = f.journal.directory.clone();
+    let scope = installation_info(&f.journal.connection)
+        .unwrap()
+        .scope_sha256;
+    let id = f.intent.fixture_spec().update_id.clone();
+    let rooted = f.journal.get(&id).unwrap().request;
+    let previous = UpdateJournal::publish_desktop_status(&directory, &scope).unwrap();
+    assert!(previous.is_some());
+    let attempt_id = Uuid::new_v4().to_string();
+    let mut attempt = DesktopEarlyUpdateAttempt {
+        schema_version: 1,
+        attempt_id: attempt_id.clone(),
+        key: rooted.idempotency_key.clone(),
+        target_source_commit: rooted.source.source_commit.clone(),
+        detail: "Original helper build failed".into(),
+        reported_at_ms: 200,
+        update: None,
+        previous_outcome: None,
+    };
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            None,
+            attempt.clone()
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        None
+    );
+    let foreign = Uuid::new_v4().to_string();
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            Some(&foreign),
+            attempt.clone()
+        )
+        .unwrap(),
+        None
+    );
+    let rooted_notice = UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &rooted,
+        Some(&id),
+        attempt.clone(),
+    )
+    .unwrap()
+    .unwrap();
+    assert_eq!(rooted_notice.update, previous);
+    assert_eq!(rooted_notice.previous_outcome, previous);
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        Some(rooted_notice)
+    );
+    let mut unrooted = rooted.clone();
+    unrooted.idempotency_key = "helper-failure".into();
+    assert!(UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &unrooted,
+        None,
+        attempt.clone()
+    )
+    .is_err());
+    attempt.key.clone_from(&unrooted.idempotency_key);
+    let saved = UpdateJournal::publish_early_desktop_attempt(
+        &directory,
+        &scope,
+        &unrooted,
+        None,
+        attempt.clone(),
+    )
+    .unwrap()
+    .unwrap();
+    assert!(saved.update.is_none());
+    assert!(serde_json::to_value(&saved)
+        .unwrap()
+        .get("update")
+        .is_none());
+    assert_eq!(saved.previous_outcome, previous);
+    assert!(UpdateJournal::find_request(&directory, &unrooted)
+        .unwrap()
+        .is_none());
+    UpdateJournal::clear_early_desktop_attempt(&directory, &Uuid::new_v4().to_string()).unwrap();
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        Some(saved)
+    );
+    UpdateJournal::clear_early_desktop_attempt(&directory, &attempt_id).unwrap();
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read_early_attempt(&directory).unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+        previous
+    );
+
+    let mut cleanup = reserve(&mut f);
+    progress(&mut f, &mut cleanup, 3);
+    let settled = UpdateJournal::publish_desktop_status(&directory, &scope).unwrap();
+    assert_eq!(
+        settled.as_ref().unwrap().state,
+        DesktopUpdateState::FailedBeforeCutover
+    );
+    attempt.key.clone_from(&rooted.idempotency_key);
+    assert_eq!(
+        UpdateJournal::publish_early_desktop_attempt(
+            &directory,
+            &scope,
+            &rooted,
+            Some(&id),
+            attempt
+        )
+        .unwrap(),
+        None
+    );
+    assert_eq!(
+        winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+        settled
+    );
+}
+
+#[test]
 fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exact_terminal_snapshot(
 ) {
     for handoff in [false, true] {
         let mut f = fixture(handoff);
         let mut e = reserve(&mut f);
+        let scope = installation_info(&f.journal.connection)
+            .unwrap()
+            .scope_sha256;
+        let id = f.intent.fixture_spec().update_id.clone();
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(&f.journal.directory, &scope, &id)
+                .unwrap(),
+            None
+        );
+        assert_eq!(
+            winbridge_platform::desktop_update_status::read(&f.journal.directory).unwrap(),
+            None
+        );
         assert!(f
             .journal
             .original_bridge_abort_closing_subject(&mut e)
@@ -500,6 +647,23 @@ fn original_cleanup_retirement_closes_writer_and_all_authorities_only_after_exac
             KeeperBridgeClosingSubject::BeforeSourceAborted { ref update_id, .. }
                 if *update_id == status.update_id
         ));
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(
+                &directory,
+                &scope,
+                &Uuid::new_v4().to_string()
+            )
+            .unwrap(),
+            None
+        );
+        assert_eq!(
+            winbridge_platform::desktop_update_status::read(&directory).unwrap(),
+            Some(status.clone())
+        );
+        assert_eq!(
+            UpdateJournal::publish_failed_desktop_status(&directory, &scope, &id).unwrap(),
+            Some(status)
+        );
         drop(owner_lock(&directory).expect("No authority/attempt/gate kept the original OS lease"));
     }
 }

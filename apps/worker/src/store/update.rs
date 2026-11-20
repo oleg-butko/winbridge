@@ -142,7 +142,13 @@ impl Store {
         }
         if version >= 15 {
             if let Some(lease) = active(&c)? {
-                return Err(format!("WinBridge update {} is unfinished ({:?}); normal startup/migration is blocked. Inspect updater journal; do not delete update guards or restart old binaries",lease.spec.update_id,lease.phase));
+                return Err(crate::update::update_start_blocked(
+                    Some(&lease.spec.update_id),
+                    &format!(
+                        "в журнале worker осталась активная блокировка обновления в фазе {:?}.",
+                        lease.phase
+                    ),
+                ));
             }
         }
         Ok(())
@@ -913,7 +919,14 @@ mod tests {
         assert_eq!(accepted.revision, 0);
         assert_eq!(drain.revision, 2);
         drop(store);
-        assert!(Store::reject_pending_update_start(&path).is_err());
+        // This is a database-only fixture. A missing startup marker cannot
+        // erase the lease or deprive the operator of its diagnostic command.
+        let refusal = Store::reject_pending_update_start(&path).unwrap_err();
+        assert!(refusal.contains(&format!(
+            ".\\winbridge-update.exe journal status {}",
+            spec.update_id
+        )));
+        assert!(refusal.contains("Draining"));
         let mut store = Store::open(&path).unwrap();
         assert_eq!(store.active_worker_update().unwrap(), Some(drain));
         assert!(store.begin_authority().unwrap_err().contains("Unfinished"));

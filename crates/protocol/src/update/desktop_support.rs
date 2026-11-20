@@ -5,6 +5,9 @@ use serde::{Deserialize, Serialize};
 
 pub const DESKTOP_LIFECYCLE_SUPPORT_MARKER: &[u8] =
     b"\0WinBridge.DesktopLifecycleSupport.contract-1\0";
+/// A marked image accepts `--background` without displaying its main window.
+pub const DESKTOP_BACKGROUND_START_MARKER: &[u8] =
+    b"\0WinBridge.DesktopBackgroundStart.contract-1\0";
 
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]

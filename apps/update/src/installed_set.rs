@@ -212,6 +212,11 @@ impl PinnedInstalledSet {
     pub fn observation(&self) -> &InstalledSetObservation {
         &self.observation
     }
+    #[cfg(windows)]
+    pub(crate) fn desktop_image(&self) -> &Pinned {
+        // Valid manifests and pins use the fixed FILES order.
+        &self._images[2]
+    }
     pub fn revalidate(&self) -> Result<()> {
         self.revalidate_using(revalidation::images)
     }

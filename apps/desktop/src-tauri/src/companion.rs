@@ -129,10 +129,17 @@ pub fn setup(
         let mut background_reported = false;
         loop {
             let update = winbridge_platform::desktop_update_status::read(&update_directory);
+            let attempt =
+                winbridge_platform::desktop_update_status::read_early_attempt(&update_directory);
             let newly_unavailable = if let Ok(mut status) = app.state::<Companion>().status.lock() {
-                let failed = update.is_err();
+                let failed = update.is_err() || attempt.is_err();
                 let changed = failed && !status.desktop_update_error;
                 status.desktop_update_error = failed;
+                status.desktop_early_update_attempt = attempt.ok().flatten().filter(|value| {
+                    update
+                        .as_ref()
+                        .is_ok_and(|previous| &value.previous_outcome == previous)
+                });
                 status.desktop_update = update.ok().flatten();
                 changed
             } else {
@@ -173,20 +180,22 @@ pub fn setup(
                     }
                 }
             } else if background_started_at_ms.is_some() && !background_reported {
-                let pending = app
+                let snapshot = app
                     .state::<Companion>()
                     .snapshot()
                     .ok()
-                    .filter(|status| status.tray_ready && status.worker_connected)
-                    .and_then(|status| status.pending_count);
-                if let Some(count) = pending {
+                    .filter(|status| status.tray_ready && status.worker_connected);
+                if let Some(status) = snapshot.filter(|status| status.pending_count.is_some()) {
                     let visible = app
                         .get_webview_window("main")
                         .and_then(|w| w.is_visible().ok());
                     super::diagnostics::event(
                         &app,
                         "native.background.tray",
-                        serde_json::json!({"pendingCount":count,"mainVisible":visible}),
+                        serde_json::json!({"pendingCount":status.pending_count,"mainVisible":visible,
+                            "desktopUpdateId":status.desktop_update.as_ref().map(|update| &update.update_id),
+                            "desktopEarlyAttemptId":status.desktop_early_update_attempt.as_ref().map(|attempt| &attempt.attempt_id),
+                            "desktopUpdateState":status.desktop_update.as_ref().map(|update| update.state)}),
                     );
                     background_reported = true;
                 }
@@ -392,7 +401,9 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
         .active_task_count
         .map_or_else(|| "?".into(), |n| n.to_string());
     use winbridge_protocol::update::DesktopUpdateState as Update;
-    let update = if s.desktop_update_error {
+    let update = if s.desktop_early_update_attempt.is_some() {
+        " · попытка обновления требует проверки"
+    } else if s.desktop_update_error {
         " · отчёт обновления недоступен"
     } else {
         match s.desktop_update.as_ref().map(|status| status.state) {
@@ -417,7 +428,28 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
     .map_err(|e| e.to_string())?;
     if let Some(base) = app.default_window_icon() {
         let mut rgba = base.rgba().to_vec();
-        if !s.worker_connected || s.pending_count.is_some_and(|n| n > 0) {
+        let update_state = s.desktop_update.as_ref().map(|status| status.state);
+        let update_needs_attention = s.desktop_early_update_attempt.is_some()
+            || matches!(
+                update_state,
+                Some(
+                    Update::FailedBeforeCutover
+                        | Update::Deferred
+                        | Update::ManualIntervention
+                        | Update::ActivationUnknown
+                )
+            );
+        let task_needs_attention = s.worker_connected && s.pending_count.is_some_and(|n| n > 0);
+        let badge = if update_needs_attention || task_needs_attention {
+            Some([255, 140, 40, 255])
+        } else if !s.worker_connected {
+            Some([140, 140, 140, 255])
+        } else if update_state == Some(Update::WorkerConfirmed) {
+            Some([34, 160, 95, 255])
+        } else {
+            None
+        };
+        if let Some(color) = badge {
             let (w, h) = (base.width() as usize, base.height() as usize);
             let radius = w.min(h) / 5;
             for y in h.saturating_sub(2 * radius)..h {
@@ -425,13 +457,7 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
                     let dx = x as isize - (w - radius) as isize;
                     let dy = y as isize - (h - radius) as isize;
                     if dx * dx + dy * dy <= (radius * radius) as isize {
-                        rgba[4 * (y * w + x)..4 * (y * w + x) + 4].copy_from_slice(
-                            if s.worker_connected {
-                                &[255, 140, 40, 255]
-                            } else {
-                                &[140, 140, 140, 255]
-                            },
-                        );
+                        rgba[4 * (y * w + x)..4 * (y * w + x) + 4].copy_from_slice(&color);
                     }
                 }
             }
@@ -477,6 +503,12 @@ pub(super) fn show_popup(app: &tauri::AppHandle) -> Result<(), String> {
         .build()
         .map_err(|e| e.to_string())?
     };
+    show_popup_without_focus(&popup)?;
+    super::diagnostics::event(app, "popup.show.end", serde_json::json!({}));
+    Ok(())
+}
+
+pub(super) fn show_popup_without_focus(popup: &tauri::WebviewWindow) -> Result<(), String> {
     if let Some(monitor) = popup.current_monitor().map_err(|e| e.to_string())? {
         let area = monitor.work_area();
         let size = popup.outer_size().map_err(|e| e.to_string())?;
@@ -489,15 +521,20 @@ pub(super) fn show_popup(app: &tauri::AppHandle) -> Result<(), String> {
     }
     // Win32's show operation can activate a window; use SW_SHOWNOACTIVATE explicitly.
     #[cfg(windows)]
-    unsafe {
-        windows_sys::Win32::UI::WindowsAndMessaging::ShowWindow(
-            popup.hwnd().map_err(|e| e.to_string())?.0 as _,
-            windows_sys::Win32::UI::WindowsAndMessaging::SW_SHOWNOACTIVATE,
-        );
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{
+            IsWindowVisible, ShowWindow, SW_SHOWNOACTIVATE,
+        };
+        let hwnd = popup.hwnd().map_err(|e| e.to_string())?.0 as _;
+        unsafe {
+            ShowWindow(hwnd, SW_SHOWNOACTIVATE);
+            if IsWindowVisible(hwnd) == 0 {
+                return Err("Windows popup remained hidden after show".into());
+            }
+        }
     }
     #[cfg(not(windows))]
     popup.show().map_err(|e| e.to_string())?;
-    super::diagnostics::event(app, "popup.show.end", serde_json::json!({}));
     Ok(())
 }
 

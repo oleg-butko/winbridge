@@ -74,6 +74,8 @@ mod drain;
 mod existing_owner;
 mod health;
 mod keeper;
+#[cfg(windows)]
+pub use keeper::CompletedRestartEvidence;
 pub use keeper::{
     KeeperSelection, KeeperSelectionAdmission, KeeperSelectionCommit, KeeperSelectionPermit,
 };
@@ -461,18 +463,30 @@ fn check_owner_identity(connection: &Connection, authority: &UpdateAuthority) ->
 }
 
 fn owner_lock(directory: &Path) -> Result<File> {
+    open_owner_lock(directory, true)
+}
+
+fn open_owner_lock(directory: &Path, create: bool) -> Result<File> {
     check_files(directory)?;
     let mut options = OpenOptions::new();
-    options.read(true).write(true).create(true).truncate(false);
+    options
+        .read(true)
+        .write(true)
+        .create(create)
+        .truncate(false);
     #[cfg(windows)]
     {
         use std::os::windows::fs::OpenOptionsExt;
         use windows_sys::Win32::Storage::FileSystem::{FILE_SHARE_READ, FILE_SHARE_WRITE};
         options.share_mode(FILE_SHARE_READ | FILE_SHARE_WRITE);
     }
-    let lock = options
-        .open(directory.join("owner.lock"))
-        .map_err(storage)?;
+    let path = directory.join("owner.lock");
+    let lock = options.open(&path).map_err(|error| {
+        storage(format!(
+            "Open updater owner lock {}: {error}",
+            path.display()
+        ))
+    })?;
     lock.try_lock_exclusive().map_err(|e| {
         if e.kind() == std::io::ErrorKind::WouldBlock
             || e.raw_os_error()
@@ -854,6 +868,16 @@ impl UpdateJournal {
 
     /// Duplicate-first observation remains available while the supervisor owns the lock.
     pub fn find_request(directory: &Path, request: &UpdateRequest) -> Result<Option<UpdateRecord>> {
+        check_files(directory)?;
+        let mut c = connection(&directory.join("updates.sqlite"), true)?;
+        schema(&c)?;
+        let tx = c.transaction().map_err(storage)?;
+        let result = Self::find_request_in(&tx, request)?;
+        tx.commit().map_err(storage)?;
+        Ok(result)
+    }
+
+    fn find_request_in(c: &Connection, request: &UpdateRequest) -> Result<Option<UpdateRecord>> {
         validate_update_key(&request.idempotency_key)
             .map_err(|e| fail(JournalErrorCode::InvalidRequest, e))?;
         let payload = encode(request)?;
@@ -863,11 +887,7 @@ impl UpdateJournal {
                 "Oversized update request",
             ));
         }
-        check_files(directory)?;
-        let mut c = connection(&directory.join("updates.sqlite"), true)?;
-        schema(&c)?;
-        let tx = c.transaction().map_err(storage)?;
-        let found: Option<(String, String)> = tx
+        let found: Option<(String, String)> = c
             .query_row(
                 "SELECT id,payload FROM updates WHERE key=?1",
                 [&request.idempotency_key],
@@ -884,10 +904,9 @@ impl UpdateJournal {
                         "Update key was already used with a different payload",
                     ));
                 }
-                Some(record(&tx, &id)?)
+                Some(record(c, &id)?)
             }
         };
-        tx.commit().map_err(storage)?;
         Ok(result)
     }
 

@@ -58,6 +58,21 @@ fn run() -> Result<bool, String> {
         );
         return Ok(true);
     }
+    if args
+        .first()
+        .is_some_and(|arg| arg == "desktop-background-support")
+    {
+        let [_, image] = args.as_slice() else {
+            return Err(
+                "desktop-background-support requires exactly one absolute image path".into(),
+            );
+        };
+        println!(
+            "{}",
+            winbridge_update::desktop_support::supports_background_start(Path::new(image))?
+        );
+        return Ok(true);
+    }
     if let [op, image, sha, config, config_sha] = args.as_slice() {
         if op == "check-worker-config" {
             let report = winbridge_update::worker_compatibility::inspect_config(

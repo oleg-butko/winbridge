@@ -634,6 +634,7 @@
         "controller",
         "desktop"
       ],
+      "desktopBackgroundSupport": true,
       "desktopLifecycleSupport": {
         "queryContract": 1,
         "launchLeaseContract": 1,

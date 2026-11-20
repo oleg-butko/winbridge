@@ -155,6 +155,8 @@ async fn run() -> Result<(), String> {
     }
     if args.is_empty() || args == ["--help"] || args == ["-h"] {
         println!("WinBridge worker — local command service\n  --version | -V (no configuration; build identity)\n  --artifact-info (JSON artifact identity; no configuration)\n  --check-update-config ABSOLUTE_CONFIG SHA256 (readonly; no journal)\n  --rehearsal NEW_ABSOLUTE_DIRECTORY (fresh isolated diagnostic, no production config)\n  --describe\n  --config PATH validate\n  --config PATH verify-runtime (read-only; no journal/scheduler)\n  --config PATH serve\n  --config PATH serve-recovery (read-only; persistent execution block)\n  --config PATH prepare-recovery NEW_DIRECTORY (archive/new pair; stays blocked)\n  --config PATH activate-recovery (prepared target config; physical check required)\n  --config PATH update-info (Windows; explicit installed policy required)\n  --config PATH update REQUEST.json | update-status KEY | update-abort KEY (Windows; same accepted attempt, no automatic replay)\n  --config PATH info | list\n  --config PATH operations REQUEST.json (readonly; pinned journal scope)\n  --config PATH invoke-v2 ENVELOPE.json (caller-pinned context; no fallback)\n  --config PATH submit REQUEST.json\n  --config PATH attention REQUEST.json | attention-list [AFTER_SEQUENCE] | attention-history [AFTER_SEQUENCE] | ack-attention ID\n  --config PATH attention-events [AFTER_SEQUENCE] | attention-events-history [AFTER_SEQUENCE] | ack-attention-event ID\n  --config PATH history QUERY.json | diagnostic REQUEST.json | storage-usage\n  --config PATH import-delta REQUEST.json\n  --config PATH import REQUEST.json | imports | get-import ID | cancel-import ID\n  --config PATH preview PROJECT SNAPSHOT\n  --config PATH snapshots PROJECT [OFFSET]\n  --config PATH workflow REQUEST.json | workflows | get-workflow ID | cancel-workflow ID\n  --config PATH applications | get-application ID | stop-application ID | log ID [CURSOR.json]\n  --config PATH get TASK_ID\n  --config PATH output TASK_ID [AFTER_SEQUENCE]\n  --config PATH cancel TASK_ID\nRuntime data stays in stateDirectory; UI/client exit does not cancel tasks.");
+        #[cfg(windows)]
+        println!("For a confirmed update on an older installed runtime:\n  --config PATH reconcile-completed-restart RUNTIME UPDATE_ID");
         return Ok(());
     }
     if args == ["--describe"] {
@@ -291,10 +293,40 @@ async fn run() -> Result<(), String> {
             println!("Valid config: instance {}, {} project(s); controller connections {}; snapshot import available when delivery is configured", config.instance_id, config.projects.len(), connections);
             Ok(())
         }
+        #[cfg(windows)]
+        [name, runtime, id] if name == "reconcile-completed-restart" => {
+            let archive = winbridge_worker::reconcile_installed_restart(
+                Path::new(&args[1]),
+                Path::new(runtime),
+                Some(id),
+            )?
+            .ok_or("Expected the exact completed guard to be archived")?;
+            println!(
+                "{}",
+                serde_json::json!({"updateId": id, "archivedGuard": archive})
+            );
+            Ok(())
+        }
         [name] if name == "serve" => {
             // Known-runtime validation precedes opening/migrating the worker journal.
             let guard =
                 winbridge_worker::runtime_guard::prepare_normal_runtime_guard(Path::new(&args[1]))?;
+            #[cfg(windows)]
+            if let Some(guard) = &guard {
+                let runtime = Path::new(&guard.identity().image.path)
+                    .parent()
+                    .ok_or("Installed worker image has no runtime directory")?;
+                if let Some(archive) = winbridge_worker::reconcile_installed_restart(
+                    Path::new(&args[1]),
+                    runtime,
+                    None,
+                )? {
+                    eprintln!(
+                        "WinBridge: guard завершённого обновления сохранён в {}",
+                        archive.display()
+                    );
+                }
+            }
             let worker = winbridge_worker::Worker::open_file(Path::new(&args[1]))?;
             if let Some(guard) = guard {
                 worker.attach_runtime_guard(guard)?;

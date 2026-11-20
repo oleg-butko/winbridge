@@ -12,6 +12,7 @@ use std::{
 };
 use winbridge_update::bootstrap::BootstrapConfigPins;
 mod build;
+mod presentation;
 
 fn write_new(path: &Path, value: &impl Serialize) -> Result<()> {
     winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
@@ -87,7 +88,7 @@ impl Entry {
         view.elapsed_ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
         Ok(view)
     }
-    fn finish(&self, outcome: Result<()>) {
+    fn finish(&self, outcome: Result<()>) -> Option<String> {
         if let Err(error) = outcome {
             let mut view = self.view.lock().unwrap_or_else(|e| e.into_inner());
             management_status::record_failure(&mut view, self.input.desktop, error);
@@ -99,10 +100,15 @@ impl Entry {
         };
         let mut result = self.view.lock().unwrap_or_else(|e| e.into_inner()).clone();
         result.elapsed_ms = self.started.elapsed().as_millis().min(u64::MAX as u128) as u64;
-        if let Err(error) = write_new(&self.directory.join(name), &result) {
-            eprintln!("Original management result could not be persisted: {error}; keep the same key and journal");
-        }
+        let error = match write_new(&self.directory.join(name), &result) {
+            Ok(()) => result.error,
+            Err(error) => {
+                eprintln!("Original management result could not be persisted: {error}; keep the same key and journal");
+                None
+            }
+        };
         self.running.store(false, Ordering::Release);
+        error
     }
 }
 struct State {
@@ -398,10 +404,13 @@ impl State {
                     "Original management task failed; retained attempt: {e}"
                 ))
             });
-            running.finish(result);
+            let persisted_error = running.finish(result);
+            // UI startup must not delay the recorded result or recovery.
+            tokio::task::spawn_blocking(move || state.present_failure(&running, persisted_error));
         });
         Ok(entry)
     }
+
     async fn run(&self, entry: &Entry) -> Result<()> {
         let mut resources = entry.resources.lock().await;
         let worker = self
@@ -762,7 +771,7 @@ impl State {
             );
         }
         entry.abort_sent.store(true, Ordering::Release);
-        let running = entry.clone();
+        let (state, running) = (self.clone(), entry.clone());
         tokio::spawn(async move {
             let mut resources = running.resources.lock().await;
             let result = async {
@@ -793,7 +802,11 @@ impl State {
                 Ok(())
             }
             .await;
+            let aborted = result.is_ok();
             running.finish(result);
+            if aborted {
+                state.clear_early_attempt(&running);
+            }
         });
         Ok(entry)
     }
