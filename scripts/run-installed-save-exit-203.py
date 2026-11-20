@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import json
 from pathlib import Path
+import shutil
 import uuid
 
 from importlib.util import module_from_spec, spec_from_file_location
@@ -30,6 +31,7 @@ WORKER_COMMIT = 'd8c9011af86b5f04f899184dec79b0599946bfbc'
 WORKER_MANIFEST = '70d3c031c8f215c76408b838663c28992b725a54be40277ec13e19b6d0462b79'
 TEST_INSTANCE = 'installed-update-test-203'
 RECEIPT_DIRECTORY = REPOSITORY / '.winbridge/review-2026-11-19/integrated-gate-save-exit203'
+MINIMUM_WINDOWS_BYTES = 6 * 1024**3
 
 
 def load(filename):
@@ -52,6 +54,13 @@ def check_package():
     template = TEMPLATE.read_bytes()
     need(hashlib.sha256(template).hexdigest() == PINS[TEMPLATE], 'The template changed during reading')
     return template.decode('utf-8')
+
+
+def check_shared_capacity():
+    available = shutil.disk_usage(SHARED).free
+    need(available >= MINIMUM_WINDOWS_BYTES,
+         f'Windows shared drive has {available / 1024**3:.2f} GiB free. '
+         'Save/Exit requires at least 6 GiB before dispatch.')
 
 
 def check_worker(info, instance, port):
@@ -134,6 +143,7 @@ def main():
     parser.add_argument('--fixture-task-id', help='Completed fixture-success task on the live d8c9011 test worker')
     args = parser.parse_args()
     template = check_package()
+    check_shared_capacity()
     native = load('validate-workflow-native.py')
     test_owner = json.loads(
         (REPOSITORY / '.winbridge/review-2026-11-18/controller-test-owner.json').read_bytes()

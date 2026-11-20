@@ -7,6 +7,7 @@ from pathlib import Path
 import tempfile
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location(
     'dispatch', Path(__file__).with_name('run-installed-save-exit-203.py'))
@@ -89,6 +90,14 @@ class DispatchTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'Saved attempt already exists'):
                 self.start()
             self.assertEqual(len(self.sent), 1)
+
+    def test_low_shared_capacity_stops_before_the_runner_loads_rpc(self):
+        with patch.object(dispatch.shutil, 'disk_usage', return_value=SimpleNamespace(free=4 * 1024**3)), \
+                patch.object(dispatch, 'check_package'), patch.object(dispatch, 'load') as load, \
+                patch('sys.argv', ['runner', '--submit', '--fixture-task-id', FIXTURE_ID]):
+            with self.assertRaisesRegex(ValueError, 'at least 6 GiB before dispatch'):
+                dispatch.main()
+        load.assert_not_called()
 
 
 if __name__ == '__main__':
