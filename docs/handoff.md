@@ -6,6 +6,37 @@
 [отчёте .203](analysis/updater-desktop-save-exit-203-2026-11-18.md) и
 [отчёте .204](analysis/updater-normal-recovery-204-2026-11-16.md).
 
+## 2026-11-20. Рабочий переход на `8188b25e` ожидает подтверждения активации
+
+Пользователь согласовал один переход `78474180 → 8188b25e`. Отправка Windows
+задачей `4137466c-c460-4b6a-96d2-0e456a826d7c` завершилась с кодом 0 и
+вернула `admitting`. В текущем журнале закреплён update ID
+`2dd912f7-16b8-4eca-a21e-9a639d4f893f`, ключ
+`standard-73d44efc-b132-479a-a192-c36221e1789a`. Перед отправкой повторно
+проверены ZIP, прежний runtime, отсутствие активных работ и обе сохранённые
+задачи с выводом. Квитанции в `.winbridge/installed-update-preflight-203/production-dispatch/`,
+записи задач и вывод до смены в `working-before-automatic.json` рядом.
+
+В `15:17:25 UTC` исчезло соединение старого worker. В `15:22:34 UTC`
+controller увидел `8188b25e`, generation `64fdc3ce-5c8d-4fac-bc6f-8d05c50e6cc1`,
+session `8aaaa5f5-3414-4bfb-93e4-3b4377a96fd7`. Контекст и инкарнация
+`5a8eb173-4193-4332-b00f-67e3850b2c97` прежние. Две записи задачи и 3751/83
+байта вывода совпали после подключения. Задача проверки с диска была
+отклонена на входе с сообщением о режиме чтения. Отсюда следует только
+подключение новой версии. `committed`, `worker_confirmed`, выполнение новой
+задачи и tray ещё не подтверждены.
+
+Следующее действие зависит от чтения исходной попытки. Сценарий
+`K:\VMs\shared\WinBridge\sources\update-preflight-203-20261120\read-production-update.ps1`
+сохраняет journal/supervisor/build и процессы в `working-update-diagnostic-*.json`
+рядом с собой. SHA-256 сценария
+`66b5701cbfd26c89af276a60a8623a2fbb24bf0d68a5459e2a78c9876425d58f`.
+Пользователю отправлена команда запуска. До выяснения причины сохранить guard,
+рабочие процессы и обе базы. Отдельный `update` отправлять нельзя. Если worker
+перейдёт в Active, сверить тот же ID, точную версию на диске, новый tray и
+выполнить `fixture-success`. Наблюдения controller сохранены в
+`production-controller-timeline.jsonl` и `production-confirmation-timeline.jsonl`.
+
 ## 2026-11-20. Подготовка следующего запроса на рабочей установке
 
 `scripts/prepare-windows-installed-update.ps1` собирает `request.json` из
