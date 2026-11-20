@@ -111,7 +111,7 @@ Assert-SessionFile $template
 if ((Get-Item -LiteralPath $template).Length -gt 65536) { throw 'Worker config template exceeds 64 KiB' }
 $workerBytes = [IO.File]::ReadAllBytes($template)
 if ($workerBytes.Length -gt 65536) { throw 'Worker config template exceeds 64 KiB' }
-$workerSettings = [Text.Encoding]::UTF8.GetString($workerBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json -AsHashtable
+$configSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($workerBytes)).ToLowerInvariant()
 Assert-SessionFile $cargo
 if (-not (Test-Path -LiteralPath $cargo -PathType Leaf)) { throw 'Use the actual toolchain executable from rustup which cargo' }
 if (-not (Test-Path -LiteralPath $packages -PathType Container) -or -not (Test-Path -LiteralPath $cache -PathType Container)) {
@@ -135,6 +135,7 @@ $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
 $archive = $null
 $originalFiles = @()
 if ($legacy) {
+    $workerSettings = [Text.Encoding]::UTF8.GetString($workerBytes).TrimStart([char]0xFEFF) | ConvertFrom-Json -AsHashtable
     if (!$PlanOnly) { Assert-LegacyStopped $runtime }
     foreach ($path in @($claimPath, $manifest, $pending, $updaterConfig, (Join-Path $runtime 'winbridge-update.exe'), (Join-Path $runtime 'update-state'))) {
         if (Test-Path -LiteralPath $path) { throw "Existing updater or incomplete bootstrap preserved: $path" }
@@ -223,12 +224,11 @@ function Assert-WorkerConfiguration([string]$ConfigPath, [string]$ExpectedSha256
     $null = Read-CommandJson $verifier @('check-worker-config', (Join-Path $candidate 'payload/winbridge-worker.exe'),
         $inspection.artifacts[0].image.sha256, $ConfigPath, $ExpectedSha256)
 }
+if ($legacy -and $LegacyConfigSha256 -and $LegacyConfigSha256 -cne $configSha256) {
+    throw 'Legacy worker configuration differs from the supplied configuration hash'
+}
+Assert-WorkerConfiguration $template $configSha256
 if ($legacy) {
-    $configSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($workerBytes)).ToLowerInvariant()
-    if ($LegacyConfigSha256 -and $LegacyConfigSha256 -cne $configSha256) {
-        throw 'Legacy worker configuration differs from the supplied configuration hash'
-    }
-    Assert-WorkerConfiguration $template $configSha256
     if ($PlanOnly) {
         @{schemaVersion=1; kind='winbridge_updater_legacy_plan'; readOnly=$true
             runtimeDirectory=$runtime; sourceDirectory=$source; sourceCommit=$inspection.source.sourceCommit
@@ -267,15 +267,13 @@ try {
             [IO.File]::Move($from, $to, $false)
             if ((File-Hash $to) -cne $entry.sha256) { throw "Archived file differs: $to" }
         }
-        Write-NewConfiguration $workerConfig $workerBytes
-        Assert-WorkerConfiguration $workerConfig $configSha256
     } else {
         if (@(Get-ChildItem -LiteralPath $runtime -Force).Count -ne 1) {
             throw 'Runtime changed during bootstrap; existing files preserved'
         }
-        Write-NewJson $workerConfig $workerSettings
-        Assert-WorkerConfiguration $workerConfig (File-Hash $workerConfig)
     }
+    Write-NewConfiguration $workerConfig $workerBytes
+    Assert-WorkerConfiguration $workerConfig $configSha256
     Write-NewJson $desktopConfig $desktopSettings
     $installationPolicy = @{schemaVersion=1; cargoExecutable=$cargo; compilerCacheDirectory=$cache}
     if ($NotifyDesktopInTray) { $installationPolicy.notifyDesktopInTray = $true }
