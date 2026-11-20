@@ -112,8 +112,32 @@ conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.ex
 
 После подключения к 1144 подтвердить прежнюю инкарнацию
 `1353281a-b78b-431b-a3b2-0cf6a60bd9f0`, новый generation и
-`14a8f679`. Затем подготовить новый `headless` request на `b3936b65` и
-отправить его из 1143. Проверить `committed`, `worker_confirmed`,
+`14a8f679`. Нативная проверка `f9361359-5c8b-41ef-a20a-94770d0a6ebe`
+через 1143 подтвердила исходный set, отсутствие активного обновления и
+тестовых процессов, оба ZIP и четыре штатных скрипта. Скрипты сохранены
+в `stage\headless-cold-b3936b65\standard-native-gate` рядом с исходниками,
+вне дерева, которое будет заменено. На K: было 9,14 ГиБ свободно.
+Квитанция в `.winbridge/installed-update-preflight-203/test-headless-stage-native/`.
+
+Готовый запуск из Debian после подключения:
+
+```sh
+python3 .winbridge/installed-update-preflight-203/run-prepared-headless.py
+```
+
+Он проверяет прежнюю историю и инкарнацию на 1144, факт запуска нового PID
+вне Job, затем готовит один новый `headless` запрос на `b3936b65` и запускает
+штатный тест из 1143. Проверки офлайн-отказа прошли на Debian и Windows,
+нативная задача `8adc8e75-cc92-41d3-bd23-cf9f266d490e` отказала до записи
+запроса или запуска gate. Исходник запуска в
+`WinBridge/sources/update-preflight-203-20261120/run-prepared-headless.py`,
+SHA-256 `4f8606751fd81a0f3ba8ef75c49fd33788d3f156c71ff9608b4e611aebb2892d`.
+
+Если локальное ожидание истекло, продолжить наблюдение по
+`.winbridge/installed-update-preflight-203/test-headless-cold-standard/acceptance.json`
+через `scripts/observe-updater-run-native.py --acceptance … --follow`
+и рабочий `.winbridge/controller-snapshot.local.json`. Использовать тот же
+ключ из сохранённого запроса. Проверить `committed`, `worker_confirmed`,
 переподключение, прежнюю историю и новую `fixture-success`. После этого
 нужен переход из Active `b3936b65`, который проверит исправленный захват
 Store.
