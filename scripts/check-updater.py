@@ -307,10 +307,12 @@ def windows_check(args, selected):
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
     info = native.call(endpoint, dict(method='info'))['info']
-    if (info['platform'] != 'windows' or info['activeTaskCount'] or info.get('maintenanceError')
+    if (info['platform'] != 'windows' or info['activeTaskCount'] or info.get('runtimeValidation') or info.get('maintenanceError')
             or info.get('journalRecoveryRequired') or info['controllerConnection']['state'] != 'connected'):
-        raise ValueError('Healthy idle connected installed worker required')
-    project = next(p for p in info['projects'] if p['id'] == 'snapshot-fixture' and p['allowDirectCommands'])
+        raise ValueError('Healthy idle connected worker with execution enabled required')
+    project = next((p for p in info['projects'] if p['id'] == args.project and p['allowDirectCommands']), None)
+    if project is None:
+        raise ValueError(f'Worker must advertise project {args.project!r} with direct commands enabled')
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime())+'-'+uuid.uuid4().hex[:8]
     local = ROOT/'.winbridge/updater-dev'/run
     local.mkdir(parents=True)
@@ -378,6 +380,7 @@ def main():
     parser.add_argument('--platform', choices=('local','windows'), default='local')
     parser.add_argument('--source-archive', type=Path)
     parser.add_argument('--controller-config', type=Path, default=ROOT/'.winbridge/controller-snapshot.local.json')
+    parser.add_argument('--project', default='snapshot-fixture', help='Registered Windows project for the validation task')
     parser.add_argument('--output-directory', type=Path)
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--observe', type=Path, help='Observe an accepted run; never submit again')

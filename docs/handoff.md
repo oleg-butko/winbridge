@@ -75,6 +75,16 @@ session `8aaaa5f5-3414-4bfb-93e4-3b4377a96fd7`. Контекст и инкарн
 Наблюдения controller сохранены в
 `production-controller-timeline.jsonl` и `production-confirmation-timeline.jsonl`.
 
+Чистый кандидат `14a8f679` опубликован как
+`WinBridge/sources/activation-frame-fix-203-20261120/winbridge-20261120T160423Z-14a8f67-f1d827d8.zip`.
+SHA-256 ZIP `b305337b2b0a682f8cb96b8d9352521f7a34faea4f25f737069bfeccade77bd0`,
+манифеста `de4537823434e98efddec58a0feb4c9f5cb4f549afe26d6d85e0218957f48750`.
+Прошли 10 тестов координатора на Debian и `cargo check` всех целей updater
+для Windows MSVC. Для нативного прогона использовать `check-updater.py`
+с `--controller-config /tmp/wb203-update-tx8r6zif/controller.json --project fixture`
+и этим ZIP. В конфигурации ожидается `installed-update-test-203` на 1144.
+Вызов проверен на рабочем 1143 в режиме чтения и отклонён до отправки задачи.
+
 ## 2026-11-20. Квитанции подготовки отправленного запроса
 
 `scripts/prepare-windows-installed-update.ps1` собирает `request.json` из

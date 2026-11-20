@@ -83,6 +83,11 @@ python3 scripts/export-source.py --output-directory /mnt/hgfs/shared/WinBridge/u
 python3 scripts/check-updater.py --platform windows --source-archive /mnt/hgfs/shared/WinBridge/updater-dev/sources/ИМЯ_АРХИВА.zip
 ```
 
+Для отдельного тестового worker укажите его `--controller-config` и
+зарегистрированный проект, например `--project fixture`. По умолчанию
+используется `snapshot-fixture`. Runner проверяет, что worker подключён,
+вышел из режима чтения и разрешает прямые команды для выбранного проекта.
+
 Экспорт помечает незакоммиченный код dirty; Windows runner откажет такому снимку.
 Локальные проверки Debian работают и с незакоммиченными изменениями.
 Source archive должен содержать текущие runner/profile files; старый снимок не
