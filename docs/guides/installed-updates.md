@@ -198,6 +198,30 @@ worker работает, выполните команду ниже с `-PlanOnl
 
 ## Отправка и наблюдение
 
+### Подготовка запроса из опубликованного ZIP
+
+Поместите чистый экспорт с собранным UI непосредственно в настроенный
+`sourcePackagesDirectory`. `export-source.py --include-built-ui` выводит
+в квитанции `archive`, `sha256`, `manifestSha256` и `sourceCommit` для аргументов ниже.
+Укажите режим `headless`, если Desktop закрыт, или `save_and_exit`, если его
+форму нужно сохранить перед выходом.
+
+```powershell
+.\scripts\prepare-windows-installed-update.ps1 `
+  -RuntimeDirectory $runtime -ArchiveName $archiveName -ArchiveSha256 $archiveSha `
+  -ManifestSha256 $manifestSha -SourceCommit $commit -Desktop headless `
+  -Reason 'Обновить WinBridge до проверенной сборки' -RequestPath $requestPath
+```
+
+Сценарий сверяет ZIP, установленный набор, живой worker и дерево исходников.
+При совпадении он создаёт новый `request.json` с уникальным ключом и выводит
+текущий и целевой commit. Существующий файл сохраняется. Подготовка запроса
+и запуск обновления выполняются отдельными командами. Сохраните этот запрос
+до отправки. Если результат отправки неизвестен, используйте его ключ в
+`update-status`.
+
+### Запуск и проверка результата
+
 Обычный запуск остаётся простой командой `winbridge-worker.exe --config PATH serve`.
 При известном комплекте и явной policy он поднимает отдельный management endpoint.
 После успешного bind worker пишет `WinBridge installed update management bound`

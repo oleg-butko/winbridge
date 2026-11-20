@@ -1,6 +1,11 @@
 # Самообновление: план реализации U0–U4
 
-Текущий этап .204: [SQL-завершение original bridge abort](bridge-abort-sql-finalization-2026-11-07.md).
+20 ноября рабочий экземпляр .203 переведён с legacy на Standard `78474180`.
+Прежняя история и подключение подтверждены. Для завершения U4 предстоит
+подтвердить первое автоматическое обновление рабочей установки через обычный
+management. [Текущая точка](../../handoff.md).
+
+Историческая точка .204: [SQL-завершение original bridge abort](bridge-abort-sql-finalization-2026-11-07.md).
 
 [Два последовательных обновления](two-generations-native-plan-2026-11-01.md)
 прошли actual Windows Main33. **2026-11-05/.205: Main33 closed** независимым
@@ -498,8 +503,9 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 
 ### U4 — bootstrap и installed update
 
-- [ ] Один согласованный ручной bootstrap worker/desktop/updater; source baseline
+- [x] Один согласованный ручной bootstrap worker/desktop/updater; source baseline
   принят и подтверждён. User auto-update policy включена для WinBridge packages.
+  [Отчёт .203](../../analysis/updater-legacy-bootstrap-203-2026-11-18.md#рабочая-установка-подтверждена).
 - [ ] Следующий real update агент запускает автоматически, без ручного Ctrl+C,
   распаковки или rebuild. Проверить stable paths/actual versions и бизнес-сценарий.
 - [ ] Отчёт доказывает все этапы, исходы UI/delivery отдельно; ошибку можно разобрать

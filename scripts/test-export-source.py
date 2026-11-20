@@ -51,7 +51,10 @@ class ExportSourceTests(unittest.TestCase):
         self.assertFalse(ready['dirty'])
         self.assertEqual(ready['sha256'], hashlib.sha256(archive.read_bytes()).hexdigest())
         with zipfile.ZipFile(archive) as package:
-            manifest = json.loads(package.read('winbridge/winbridge-source-manifest.json'))
+            manifest_bytes = package.read('winbridge/winbridge-source-manifest.json')
+            self.assertEqual(ready['manifestSha256'], hashlib.sha256(manifest_bytes).hexdigest())
+            self.assertEqual(ready['manifestSha256'], json.loads(archive.with_suffix('.zip.ready.json').read_bytes())['manifestSha256'])
+            manifest = json.loads(manifest_bytes)
             self.assertEqual(manifest['sourceCommit'], self.head)
             self.assertFalse(manifest['dirty'])
             item, = manifest['files']

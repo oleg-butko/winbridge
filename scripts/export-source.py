@@ -103,6 +103,7 @@ def main():
     manifest = {'schemaVersion': 1, 'sourceCommit': commit, 'dirty': dirty, 'createdAt': source_created,
                 'includesBuiltUi': args.include_built_ui,
                 'files': [{'path': name, 'bytes': len(data), 'sha256': hashlib.sha256(data).hexdigest()} for name, data in files]}
+    manifest_bytes = json.dumps(manifest, ensure_ascii=False, indent=2).encode('utf-8')
     label = time.strftime('%Y%m%dT%H%M%SZ', time.gmtime()) + '-' + commit[:7] + '-' + uuid.uuid4().hex[:8]
     args.output_directory.mkdir(parents=True, exist_ok=True)
     archive = args.output_directory / ('winbridge-' + label + '.zip')
@@ -110,7 +111,7 @@ def main():
     with zipfile.ZipFile(staging, 'x', compression=zipfile.ZIP_DEFLATED) as output:
         for name, data in files:
             output.writestr('winbridge/' + name, data)
-        output.writestr('winbridge/winbridge-source-manifest.json', json.dumps(manifest, ensure_ascii=False, indent=2))
+        output.writestr('winbridge/winbridge-source-manifest.json', manifest_bytes)
     data = staging.read_bytes()
     digest = hashlib.sha256(data).hexdigest()
     with zipfile.ZipFile(staging) as check:
@@ -120,6 +121,7 @@ def main():
     staging.rename(archive)
     assert hashlib.sha256(archive.read_bytes()).hexdigest() == digest
     ready = {'schemaVersion': 1, 'archive': archive.name, 'sha256': digest, 'bytes': len(data),
+             'manifestSha256': hashlib.sha256(manifest_bytes).hexdigest(),
              'sourceCommit': commit, 'dirty': dirty, 'createdAt': created, 'fileCount': len(files)}
     archive.with_suffix('.zip.sha256').write_text(digest + '  ' + archive.name + '\n')
     archive.with_suffix('.zip.ready.json').write_text(json.dumps(ready, indent=2) + '\n')
