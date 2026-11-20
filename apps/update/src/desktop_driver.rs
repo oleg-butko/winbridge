@@ -504,6 +504,7 @@ impl DesktopDriver {
             self.reserve_started = true;
             self.broker_reservation(&io, false)?;
         }
+        let reserved_remaining = self.window_remaining();
         self.require_dispatch(journal, owner)?;
         self.save_started = true; // Never clear, including a lost COMMIT return.
         let issue = match journal.issue_desktop_save(owner, &self.supervisor, &self.permit) {
@@ -521,6 +522,14 @@ impl DesktopDriver {
             return Err("Observed Save issue cannot recreate dispatch authority".into());
         };
         self.record = issue.record().clone();
+        eprintln!(
+            "WinBridge Desktop save preparation {}",
+            serde_json::json!({
+                "updateId": self.permit.intent().binding.update_id,
+                "remainingAfterReservationMs": reserved_remaining.as_millis(),
+                "remainingAfterIssueMs": self.window_remaining().as_millis(),
+            })
+        );
         let result = (|| {
             self.require_dispatch(journal, owner)?;
             self.dispatch_gui(DesktopControlAction::PrepareSave, &io)

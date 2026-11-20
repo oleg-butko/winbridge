@@ -398,7 +398,10 @@ mod native {
                 .require_update_location(&reg.config_path, &reg.directory, &reg.scope)?;
             self.runtime
                 .require_installation(&self.root.request.expected.installation_id, &reg.scope)?;
-            self.runtime.revalidate()?;
+            // The original RuntimeGuard verified all image contents and still
+            // holds write/delete-denying handles. Recheck names and identities
+            // here so reservation and GUI authorization share the Save budget.
+            self.runtime.installed_set().revalidate_held_images()?;
             let baseline =
                 UpdateJournal::inspect_runtime_baseline(&reg.directory, &self.root.update_id)
                     .map_err(|e| e.to_string())?;

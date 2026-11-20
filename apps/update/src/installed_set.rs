@@ -225,7 +225,7 @@ impl PinnedInstalledSet {
     /// still held with write/delete sharing denied. Keep the full checks at
     /// acquisition and at the activation decision that retires these handles.
     #[cfg(windows)]
-    pub(crate) fn revalidate_held_images(&self) -> Result<()> {
+    pub fn revalidate_held_images(&self) -> Result<()> {
         self.revalidate_using(|images| {
             if images.len() != FILES.len() || self._images.len() != images.len() {
                 return Err("Original runtime image pins are incomplete".into());

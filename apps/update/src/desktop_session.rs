@@ -134,7 +134,7 @@ mod native {
     /// The caller's original installed-set guard stays held across this call.
     /// Any failure means session unconfirmed, NEVER proof of a closed desktop.
     pub async fn observe(installed: &PinnedInstalledSet) -> Result<ObservedDesktopSession> {
-        installed.revalidate()?;
+        installed.revalidate_held_images()?;
         let known = installed.observation();
         let index = known
             .manifest
@@ -182,7 +182,7 @@ mod native {
         if stream.local_peer().map_err(|e| e.to_string())?.process_id() != stamp.process_id {
             return Err("Desktop session OS server peer changed".into());
         }
-        installed.revalidate()?;
+        installed.revalidate_held_images()?;
         let session = ObservedDesktopSession {
             binding: reply.session,
             process,
