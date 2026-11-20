@@ -19,6 +19,9 @@ $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
 Set-StrictMode -Version Latest
 if ($env:OS -cne 'Windows_NT') { throw 'Native Windows validation required' }
+# Native worker JSON and diagnostics contain UTF-8 even in a managed job
+# without an interactive Windows console.
+[Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 
 $runtime = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($RuntimeDirectory))
@@ -173,6 +176,7 @@ try {
     $task = (Read-CliJson $worker @('--config', $workerConfig, 'get', $history.task.taskId)).task
     $output = (Read-CliJson $worker @('--config', $workerConfig, 'output', $history.task.taskId)).chunks
     $observed = @{ task=$task; chunks=$output }
+    Write-NewJson (Join-Path $report 'observed-history.json') $observed
     foreach ($key in @('task', 'chunks')) {
         if ((ConvertTo-Json -InputObject $observed[$key] -Depth 30 -Compress) -cne
             (ConvertTo-Json -InputObject $history[$key] -Depth 30 -Compress)) {
