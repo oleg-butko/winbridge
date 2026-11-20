@@ -291,6 +291,17 @@ def observe(meta_path, source_archive=None):
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
 
 
+def validation_project(info, name):
+    if (info['platform'] != 'windows' or info['activeTaskCount'] or info.get('maintenanceAvailable') is not True
+            or info.get('maintenanceError') or info.get('journalRecoveryRequired')
+            or info['controllerConnection']['state'] != 'connected'):
+        raise ValueError('Healthy idle connected worker with execution enabled required')
+    project = next((p for p in info['projects'] if p['id'] == name and p['allowDirectCommands']), None)
+    if project is None:
+        raise ValueError(f'Worker must advertise project {name!r} with direct commands enabled')
+    return project
+
+
 def windows_check(args, selected):
     if not args.source_archive:
         raise ValueError('--source-archive required for Windows; export clean sources first')
@@ -307,12 +318,7 @@ def windows_check(args, selected):
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
     info = native.call(endpoint, dict(method='info'))['info']
-    if (info['platform'] != 'windows' or info['activeTaskCount'] or info.get('runtimeValidation') or info.get('maintenanceError')
-            or info.get('journalRecoveryRequired') or info['controllerConnection']['state'] != 'connected'):
-        raise ValueError('Healthy idle connected worker with execution enabled required')
-    project = next((p for p in info['projects'] if p['id'] == args.project and p['allowDirectCommands']), None)
-    if project is None:
-        raise ValueError(f'Worker must advertise project {args.project!r} with direct commands enabled')
+    project = validation_project(info, args.project)
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime())+'-'+uuid.uuid4().hex[:8]
     local = ROOT/'.winbridge/updater-dev'/run
     local.mkdir(parents=True)

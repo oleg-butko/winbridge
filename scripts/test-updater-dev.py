@@ -19,6 +19,17 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_validation_allows_worker_with_normal_description_and_rejects_read_only(self):
+        fixture = {'id': 'fixture', 'allowDirectCommands': True}
+        info = dict(platform='windows', activeTaskCount=0, maintenanceAvailable=True,
+                    runtimeValidation='Локальное выполнение, отмена и восстановление проверены на Windows',
+                    controllerConnection={'state': 'connected'}, projects=[fixture])
+        self.assertEqual(check.validation_project(info, 'fixture'), fixture)
+        with self.assertRaisesRegex(ValueError, 'execution enabled'):
+            check.validation_project(dict(info, maintenanceAvailable=False), 'fixture')
+        with self.assertRaisesRegex(ValueError, 'direct commands enabled'):
+            check.validation_project(info, 'snapshot-fixture')
+
     def test_local_runner_stops_before_next_stage_if_build_consumes_reserve(self):
         with tempfile.TemporaryDirectory() as d:
             output = Path(d)/'report'
