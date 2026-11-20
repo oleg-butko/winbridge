@@ -252,7 +252,7 @@ struct Client {
 #[cfg(any(windows, test))]
 enum Observation {
     View(Option<Box<UpdatePreparationView>>),
-    Unconfirmed,
+    Unconfirmed(String),
 }
 #[cfg(windows)]
 impl Client {
@@ -292,7 +292,7 @@ impl Client {
         {
             Ok(reply) => reply,
             Err(failure) if known_transport_refusal(&failure) => return Err(error(failure)),
-            Err(_) => return Ok(Observation::Unconfirmed),
+            Err(failure) => return Ok(Observation::Unconfirmed(error(failure))),
         };
         self.process.require_live().map_err(error)?;
         if reply.contract_version != version
@@ -432,9 +432,11 @@ impl StepControl for &Client {
 }
 #[cfg(any(windows, test))]
 async fn drive_step(stage: &Step, control: &mut impl StepControl) -> Result<()> {
+    const MAX_CONSECUTIVE_LOST_OBSERVATIONS: u8 = 3;
     // Dispatch ONCE. A missing response never grants another mutation.
     // Readonly observation follows the same actor, intent and native owner.
     let mut observed = control.call(stage.version, stage.start).await?;
+    let mut consecutive_lost = 0;
     loop {
         if let Observation::View(Some(view)) = &observed {
             if view.schema_version != stage.view_schema {
@@ -491,6 +493,17 @@ async fn drive_step(stage: &Step, control: &mut impl StepControl) -> Result<()> 
             stage.version
         };
         observed = control.call(observe_version, stage.observe).await?;
+        if let Observation::Unconfirmed(reason) = &observed {
+            consecutive_lost += 1;
+            if consecutive_lost == MAX_CONSECUTIVE_LOST_OBSERVATIONS {
+                return Err(format!(
+                    "{}: original observation failed {consecutive_lost} consecutive times: {reason}; preserve the original attempt, no replay",
+                    stage.name
+                ));
+            }
+        } else {
+            consecutive_lost = 0;
+        }
     }
 }
 
@@ -981,7 +994,7 @@ mod tests {
         let mut control = Control {
             calls: vec![],
             replies: VecDeque::from([
-                Ok(Observation::Unconfirmed),
+                Ok(Observation::Unconfirmed("lost dispatch".into())),
                 Ok(Observation::View(Some(active))),
                 Ok(Observation::View(Some(stopped))),
             ]),
@@ -1002,9 +1015,9 @@ mod tests {
     async fn lost_dispatch_ack_and_lost_observations_never_repeat_the_mutation() {
         let mut control = Control {
             replies: VecDeque::from([
-                Ok(Observation::Unconfirmed),
+                Ok(Observation::Unconfirmed("lost dispatch".into())),
                 Ok(Observation::View(None)),
-                Ok(Observation::Unconfirmed),
+                Ok(Observation::Unconfirmed("lost observation".into())),
                 Ok(Observation::View(Some(ready()))),
             ]),
             calls: vec![],
@@ -1019,6 +1032,32 @@ mod tests {
                 (19, SupervisorAction::ObserveCompatibleDrain),
             ]
         );
+        assert!(control.replies.is_empty());
+    }
+    #[tokio::test]
+    async fn repeated_missing_observations_stop_without_replaying_dispatch() {
+        use SupervisorAction::{EnterActivationLifetime, ObserveActivationLifetime};
+        let step = steps()
+            .into_iter()
+            .find(|stage| stage.start == EnterActivationLifetime)
+            .unwrap();
+        let mut control = Control {
+            replies: VecDeque::from([
+                Ok(Observation::View(None)),
+                Ok(Observation::Unconfirmed("temporary interruption".into())),
+                Ok(Observation::Unconfirmed("temporary interruption".into())),
+                Ok(Observation::View(None)),
+                Ok(Observation::Unconfirmed("early EOF".into())),
+                Ok(Observation::Unconfirmed("early EOF".into())),
+                Ok(Observation::Unconfirmed("early EOF".into())),
+            ]),
+            calls: vec![],
+        };
+        let failure = drive_step(&step, &mut control).await.unwrap_err();
+        assert!(failure.contains("entering-resident-lifetime"));
+        assert!(failure.contains("3 consecutive times: early EOF"));
+        assert_eq!(control.calls[0], (27, EnterActivationLifetime));
+        assert_eq!(control.calls[1..], [(27, ObserveActivationLifetime); 6]);
         assert!(control.replies.is_empty());
     }
     #[tokio::test]

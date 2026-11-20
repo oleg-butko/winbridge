@@ -149,12 +149,7 @@ async fn write_response<S: AsyncWrite + Unpin, R: Serialize>(
     response: &R,
 ) -> io::Result<()> {
     let bytes = serde_json::to_vec(response)?;
-    if bytes.len() > MAX_RESPONSE_BYTES {
-        return Err(io::Error::other(format!(
-            "Supervisor response frame length {} rejected; limit {MAX_RESPONSE_BYTES} bytes",
-            bytes.len()
-        )));
-    }
+    let oversized = bytes.len() > MAX_RESPONSE_BYTES;
     // Report only growing large replies, without tokens, paths or payload.
     // This makes a size-bound failure distinguishable from a process timeout.
     if bytes.len() > MAX_REQUEST_BYTES
@@ -163,8 +158,14 @@ async fn write_response<S: AsyncWrite + Unpin, R: Serialize>(
     {
         eprintln!(
             "WinBridge supervisor frame {}",
-            serde_json::json!({"event":"large_response","bytes":bytes.len(),"limitBytes":MAX_RESPONSE_BYTES})
+            serde_json::json!({"event":if oversized { "rejected_response" } else { "large_response" },"bytes":bytes.len(),"limitBytes":MAX_RESPONSE_BYTES})
         );
+    }
+    if oversized {
+        return Err(io::Error::other(format!(
+            "Supervisor response frame length {} rejected; limit {MAX_RESPONSE_BYTES} bytes",
+            bytes.len()
+        )));
     }
     super::write_frame(stream, &bytes).await
 }
