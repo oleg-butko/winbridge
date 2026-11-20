@@ -34,10 +34,17 @@ root update с `Bootstrap Store busy`. Тестовый `14a8f679` сохран�
 `StoreBusy`. Захват вынесен в blocking pool. Ошибки владения, poisoned
 Store и прочие отказы возвращаются сразу. Проверки в SQL callbacks
 остаются неблокирующими. Шесть тестов Active bootstrap на Debian и MSVC
-`cargo check -p winbridge-worker --all-targets` прошли. Старый запрос
-сохранён как `indeterminate`. При повторной проверке сначала завершить
-прежнюю попытку через `update-abort` с исходным ключом и подтвердить
-`aborted`, затем проверить следующий переход из worker с этим исправлением.
+`cargo check -p winbridge-worker --all-targets` прошли. Для `b3936b65`
+тестовый worker на 1144 выполнил нативный `updater-dev`, задача
+`975f4935-ecd3-4dcb-83e2-791595aab8fc`: 716 passed, 42 ignored.
+Отчёт `WinBridge/updater-dev/20261120-171010-27af4e56/result/report.json`,
+SHA-256 `35282452186ff56cc43d573a5cd5ba708a069acadddf3634c50b0462cd1ed995`.
+Новая регрессия отдельно прошла в том же нативном unit-образе, задача
+`e6fe5cc3-9b55-4361-997c-c38b3d52eb14`: 1 passed. Сквозной переход с
+исправлением пока не проверен. Старый запрос сохранён как `indeterminate`.
+При повторной проверке сначала завершить прежнюю попытку через `update-abort`
+с исходным ключом и подтвердить `aborted`, затем проверить следующий
+переход из worker с этим исправлением.
 Для восстановления рабочей установки эта тестовая попытка не используется.
 
 Репетиция `44b2de31-e8ba-496d-bd73-67a86f371538` повторно сверила четыре EXE
@@ -53,6 +60,10 @@ SHA-256 `cf18ad6c6b5cc67a16ca684cf3f9b3e8d44f9f6ba720c1dbf177218b53e4c388`.
 План `0f9eb76eff37867c9bd7f07ddc969d4f8a9b85c5324f8bdaa6c6730850fd1860`,
 worker birth `134396616887198648`, архив `K:\_proj-26\winbridge\recovery-20261120-2dd912f7`.
 Квитанции в `.winbridge/installed-update-preflight-203/working-recovery-{rehearsal,preflight}/`.
+Повторная проверка `05f3dffa-8bf3-4036-b5b1-d7d7e946cf0f` подтвердила
+тот же SHA-256 плана, исходные PID, прежнее время запуска worker и
+11,6 ГиБ свободного места на K:. Квитанция в
+`.winbridge/installed-update-preflight-203/working-recovery-revalidate/`.
 
 После разрешения оператор запускает `-Apply` из независимой консоли с SHA-256
 плана и подтверждённым временем создания процесса. Сценарий повторно сверяет
