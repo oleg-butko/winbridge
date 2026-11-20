@@ -111,9 +111,33 @@ worker birth `134396616887198648`, архив `K:\_proj-26\winbridge\recovery-20
 conhost.exe cmd.exe /d /k pwsh.exe -NoProfile -File K:\_proj-26\winbridge\.winbridge\working-recovery-203-14a8f679\recover-working-203.ps1 -Apply -ExpectedPlanSha256 0f9eb76eff37867c9bd7f07ddc969d4f8a9b85c5324f8bdaa6c6730850fd1860 -ExpectedWorkerBirth 134396616887198648
 ```
 
-Проверить 1143, новый journal incarnation, пустой журнал до первой задачи,
-успешную `fixture-success`, прежние хеши архива и штатный путь EXE. Рабочее
-изменение ещё не отправлялось. Тестовый worker и конфигурация 1144 отдельные.
+После того как оператор увидит `WinBridge worker ready`, оставить обе
+консоли worker открытыми, дождаться рабочего подключения к 1143 и выполнить
+на Debian из корня репозитория:
+
+```sh
+python3 .winbridge/installed-update-preflight-203/confirm-working-recovery.py
+```
+
+Сценарий требует новый journal incarnation, связанный с проверенным
+`14a8f679`. Независимый запрос через 1144 сверяет архив обоих журналов,
+хеши backup, guard и трёх конфигов, комплект и штатный путь нового процесса.
+Windows-проверка подтверждает, что процесс находится вне Job. Затем Debian
+проверяет пустую историю через 1143 и отправляет одну `fixture-success`.
+Квитанции хранятся в `working-recovery-final-{archive,smoke}/` под тем же
+локальным `.winbridge/installed-update-preflight-203/`. При потере
+наблюдения скрипт читает сохранённую квитанцию приёма и результат именно
+этой задачи.
+
+Сверены отказ Debian на текущем старом worker и отказ Windows при
+отсутствующем архиве. Нативная задача `ea90479c-b545-43bd-938d-c8fe0814e5c0`
+также проверила чтение принадлежности управляемого процесса к Job.
+Исходники проверки продублированы в
+`WinBridge/sources/update-preflight-203-20261120/confirm-working-recovery.{py,ps1}`.
+SHA-256 Python `02b2fcb4c3cce7386ea5ecebe2863e5be1abcb8622ed16bd7c7d3e0624c228c4`,
+PowerShell `83fba2d34985488d37a8850ce80a6295a22afd7adf397d09e1dd75b3b16a3809`.
+Положительная проверка остаётся за фактическим рабочим восстановлением.
+Рабочее изменение ещё не отправлялось.
 
 Локальный отчёт Windows получен в `15:41 UTC`. Журнал вернул
 `awaiting_controller` (revision 16), Desktop-проекция — `in_progress`,
