@@ -242,6 +242,70 @@ pub(super) fn readonly(action: SupervisorAction) -> bool {
     )
 }
 
+/// The coordinator and the actor are in one authenticated process. The
+/// coordinator consumes only the current phase/custody predicates. Sending the
+/// entire cumulative readback to itself can exceed the bounded reply frame.
+/// Independent native readers still receive the full versioned evidence.
+pub(super) fn compact_activation_reply(response: &mut SupervisorResponse, peer_pid: u32) {
+    let version = response.contract_version;
+    if peer_pid != std::process::id() || !(26..=29).contains(&version) {
+        return;
+    }
+    let Some(mut view) = response.preparation.take() else {
+        return;
+    };
+    // These are materialized only after the actor's existing custody and
+    // journal validation. No phase or Boolean is inferred from saved data here.
+    if let Some(controller) = &mut view.activation_controller {
+        controller.saved_receipt = None;
+        controller.observed_projection = None;
+        controller.observed_link = None;
+    }
+    if let Some(lifetime) = &mut view.activation_lifetime {
+        lifetime.saved_receipt = None;
+        lifetime.observed_receipt = None;
+    }
+    if let Some(resident) = &mut view.activation_resident {
+        resident.observation = None;
+    }
+    if let Some(finalization) = &mut view.activation_finalization {
+        finalization.observation = None;
+        finalization.interrupted_reply_prefix = None;
+        finalization.stdout_tail.clear();
+        finalization.stderr_tail.clear();
+    }
+    response.preparation = Some(UpdatePreparationView {
+        schema_version: view.schema_version,
+        observed_at_ms: view.observed_at_ms,
+        update: view.update,
+        driver_active: view.driver_active,
+        driver_error: view.driver_error,
+        source: None,
+        source_applied_files: view.source_applied_files,
+        build: None,
+        runtime_baseline: None,
+        runtime_preimages: None,
+        candidate_health: None,
+        candidate_drain: None,
+        candidate_shutdown: None,
+        candidate_state_backup: None,
+        runtime_preparation: None,
+        runtime_replacement: None,
+        candidate_support: None,
+        compatible_drain: None,
+        activation_preparation: None,
+        activation_files: None,
+        activation_process: None,
+        activation_state: None,
+        activation_writer: None,
+        activation_service: None,
+        activation_controller: view.activation_controller.filter(|_| version == 26),
+        activation_lifetime: view.activation_lifetime.filter(|_| version == 27),
+        activation_resident: view.activation_resident.filter(|_| version == 28),
+        activation_finalization: view.activation_finalization.filter(|_| version == 29),
+    });
+}
+
 #[cfg(windows)]
 struct Client {
     record: SupervisorRecord,
@@ -849,6 +913,60 @@ mod tests {
             expected_revision: 2,
             token: "a".repeat(64),
             command,
+        }
+    }
+    #[test]
+    fn late_replies_fit_the_frame_and_keep_only_the_current_coordinator_predicate() {
+        use serde_json::{json, to_value, to_vec};
+        let pid = std::process::id();
+        let other_pid = pid.wrapping_add(1);
+        for step in steps()
+            .into_iter()
+            .filter(|s| (26..=29).contains(&s.version))
+        {
+            let mut root = to_value(ready()).unwrap();
+            root["schemaVersion"] = json!(step.view_schema);
+            root["update"]["phase"] = json!(if step.version == 29 {
+                "committed"
+            } else {
+                "awaiting_controller"
+            });
+            // Synthetic cumulative evidence over the frame bound. Only the
+            // full reply to an independent reader needs this diagnostic data.
+            root["activationController"] = json!({"phase":"observed","reason":"connected"});
+            if step.version >= 27 {
+                root["activationLifetime"] = json!({"phase":"observed","originalCustodyHeld":true});
+            }
+            if step.version >= 28 {
+                root["activationResident"] =
+                    json!({"phase":"observed","originalCustodyHeld":true,"processAlive":true});
+            }
+            if step.version == 29 {
+                root["activationFinalization"] = json!({"phase":"confirmed","originalCustodyHeld":true,
+                    "verificationPinsRetired":true,"stdoutTail":"","stderrTail":""});
+            }
+            root["activationService"] = json!({"phase":"confirmed","reason":"x".repeat(64 * 1024)});
+            let view: UpdatePreparationView = serde_json::from_value(root).unwrap();
+            assert!((step.completed)(&view));
+            let mut reply = SupervisorResponse {
+                contract_version: step.version,
+                launch_id: "ab234567-89ab-4cde-8f01-23456789abcd".into(),
+                record: None,
+                preparation: Some(view),
+                worker_control: None,
+                error: None,
+            };
+            let full = to_vec(&reply).unwrap();
+            assert!(full.len() > 64 * 1024);
+            compact_activation_reply(&mut reply, other_pid);
+            assert_eq!(to_vec(&reply).unwrap(), full);
+            compact_activation_reply(&mut reply, pid);
+            let wire = to_vec(&reply).unwrap();
+            assert!(wire.len() < 4096, "v{}: {} bytes", step.version, wire.len());
+            let reply: SupervisorResponse = serde_json::from_slice(&wire).unwrap();
+            let view = reply.preparation.unwrap();
+            assert_eq!(view.schema_version, step.view_schema);
+            assert!(view.activation_service.is_none() && (step.completed)(&view));
         }
     }
     #[test]

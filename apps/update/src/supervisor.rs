@@ -2460,9 +2460,9 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     let mut compatible_reply: Option<ipc::Stream> = None;
     let mut activation_preparing = false;
     let mut activation_reply: Option<ipc::Stream> = None;
-    let mut lifetime_reply: Option<ipc::Stream> = None;
-    let mut resident_reply: Option<ipc::Stream> = None;
-    let mut finalization_reply: Option<ipc::Stream> = None;
+    let mut lifetime_reply: Option<(ipc::Stream, u32)> = None;
+    let mut resident_reply: Option<(ipc::Stream, u32)> = None;
+    let mut finalization_reply: Option<(ipc::Stream, u32)> = None;
     let mut keeper_reply: Option<(ipc::Stream, KeeperControlRequest)> = None;
     let files_actor = activation_files::FilesActor::default();
     #[cfg(windows)]
@@ -2749,7 +2749,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 let _ =
                     ipc::write(&mut stream, &keeper_control::response(&r, Some(&q), result)).await;
             }
-            if let Some(mut stream) = finalization_reply.take() {
+            if let Some((mut stream, reply_pid)) = finalization_reply.take() {
                 let (preparation, error) = match files_actor.finalization_view(
                     &directory,
                     &r.spec.update_id,
@@ -2767,9 +2767,9 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     preparation,
                     error,
                 };
-                let _ = ipc::write(&mut stream, &response).await;
+                write_activation_stage_reply(&mut stream, response, reply_pid).await;
             }
-            if let Some(mut stream) = resident_reply.take() {
+            if let Some((mut stream, reply_pid)) = resident_reply.take() {
                 let snapshot = files_actor.resident_view(
                     &directory,
                     &r.spec.update_id,
@@ -2788,9 +2788,9 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     preparation,
                     error,
                 };
-                let _ = ipc::write(&mut stream, &response).await;
+                write_activation_stage_reply(&mut stream, response, reply_pid).await;
             }
-            if let Some(mut stream) = lifetime_reply.take() {
+            if let Some((mut stream, reply_pid)) = lifetime_reply.take() {
                 let snapshot = files_actor.lifetime_view(
                     &directory,
                     &r.spec.update_id,
@@ -2810,7 +2810,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     preparation,
                     error,
                 };
-                let _ = ipc::write(&mut stream, &response).await;
+                write_activation_stage_reply(&mut stream, response, reply_pid).await;
             }
             if let Some(mut stream) = activation_reply.take() {
                 let snapshot = activation_view(
@@ -4244,7 +4244,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                             (journal, owner, completion)
                         }));
                     }
-                    finalization_reply = Some(stream);
+                    finalization_reply = Some((stream, pid));
                     continue;
                 }
             }
@@ -4260,7 +4260,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 preparation,
                 error,
             };
-            let _ = ipc::write(&mut stream, &response).await;
+            write_activation_stage_reply(&mut stream, response, pid).await;
             continue;
         }
         if request.action == SupervisorAction::ObserveResidentConnection {
@@ -4302,7 +4302,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                             guard.observe_resident_blocking(&mut journal, &owner, &spec, &key);
                         (journal, owner, DriverCompletion::ActivationResident(result))
                     }));
-                    resident_reply = Some(stream);
+                    resident_reply = Some((stream, pid));
                     continue;
                 }
             }
@@ -4318,7 +4318,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 preparation,
                 error,
             };
-            let _ = ipc::write(&mut stream, &response).await;
+            write_activation_stage_reply(&mut stream, response, pid).await;
             continue;
         }
         if matches!(
@@ -4385,7 +4385,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     if observe {
                         // Return the fresh observation when this same driver is
                         // collected. A disconnected caller cannot cancel it.
-                        lifetime_reply = Some(stream);
+                        lifetime_reply = Some((stream, pid));
                         continue;
                     }
                 }
@@ -4402,7 +4402,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 preparation,
                 error,
             };
-            let _ = ipc::write(&mut stream, &response).await;
+            write_activation_stage_reply(&mut stream, response, pid).await;
             continue;
         }
         if matches!(
@@ -4485,7 +4485,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 preparation,
                 error,
             };
-            let _ = ipc::write(&mut stream, &response).await;
+            write_activation_stage_reply(&mut stream, response, pid).await;
             continue;
         }
         if matches!(
@@ -6037,6 +6037,22 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             return Ok(());
         }
     }
+}
+
+async fn write_activation_stage_reply(
+    stream: &mut ipc::Stream,
+    response: SupervisorResponse,
+    peer_pid: u32,
+) {
+    #[cfg(any(windows, test))]
+    let response = {
+        let mut response = response;
+        coordinator::compact_activation_reply(&mut response, peer_pid);
+        response
+    };
+    #[cfg(not(any(windows, test)))]
+    let _ = peer_pid;
+    let _ = ipc::write(stream, &response).await;
 }
 
 pub fn inspect(directory: &Path, id: &str) -> Result<serde_json::Value> {
