@@ -28,6 +28,32 @@ impl From<ActiveCheckFailure> for String {
     }
 }
 
+fn try_bootstrap_store(
+    worker: &Worker,
+) -> std::result::Result<std::sync::MutexGuard<'_, Store>, ActiveCheckFailure> {
+    worker.store.try_lock().map_err(|error| match error {
+        TryLockError::Poisoned(_) => ActiveCheckFailure::from("Bootstrap Store poisoned"),
+        TryLockError::WouldBlock => ActiveCheckFailure::StoreBusy,
+    })
+}
+
+/// For preparation outside updater SQL transactions. Each attempt releases
+/// its Worker locks before returning, including on transient Store contention.
+#[cfg(any(windows, test))]
+fn retry_staging_store<T>(
+    mut check: impl FnMut() -> std::result::Result<T, ActiveCheckFailure>,
+) -> Result<T> {
+    let until = Instant::now() + Duration::from_millis(250);
+    loop {
+        match check() {
+            Err(ActiveCheckFailure::StoreBusy) if Instant::now() < until => {
+                std::thread::sleep(Duration::from_millis(5));
+            }
+            result => return result.map_err(Into::into),
+        }
+    }
+}
+
 struct ActiveModeWitness {
     active: Arc<ActiveLifetime>,
     authority: store::JournalAuthority,
@@ -58,17 +84,14 @@ impl ActiveModeWitness {
         }
         Ok(())
     }
-    fn capture(worker: &Worker) -> Result<Self> {
+    fn capture(worker: &Worker) -> std::result::Result<Self, ActiveCheckFailure> {
         let scope = worker
             .local_activation
             .as_ref()
             .ok_or("Bootstrap requires the original resident worker; no cold Active adoption")?;
-        // Keep the established Store -> mode order. Contention is a refusal,
-        // never a wait under the caller's updater-journal transaction.
-        let state = worker
-            .store
-            .try_lock()
-            .map_err(|_| "Bootstrap Store busy/poisoned")?;
+        // Keep the established Store -> mode order. The capture itself must
+        // remain nonblocking for callers with an updater transaction.
+        let state = try_bootstrap_store(worker)?;
         let mode = scope
             .lifetime
             .try_lock()
@@ -116,10 +139,7 @@ impl ActiveModeWitness {
             .local_activation
             .as_ref()
             .ok_or("Original resident scope missing")?;
-        let state = worker.store.try_lock().map_err(|error| match error {
-            TryLockError::Poisoned(_) => ActiveCheckFailure::from("Bootstrap Store poisoned"),
-            TryLockError::WouldBlock => ActiveCheckFailure::StoreBusy,
-        })?;
+        let state = try_bootstrap_store(worker)?;
         let mode = scope
             .lifetime
             .try_lock()
@@ -158,10 +178,10 @@ impl Worker {
         Ok(())
     }
 
-    /// Trusted Rust driver only; no CLI/MCP/network route. Ordinary workers
-    /// keep the existing refusal to launch from an unverified external Job.
+    /// Trusted Rust preparation before acquiring any updater-journal locks.
+    /// Ordinary workers keep the refusal to launch from an unverified Job.
     pub fn active_worker_bootstrap(self: &Arc<Self>) -> Result<ActiveWorkerBootstrap> {
-        let mode = ActiveModeWitness::capture(self)?;
+        let mode = retry_staging_store(|| ActiveModeWitness::capture(self))?;
         let runtime = self
             .runtime_guard
             .try_lock()
@@ -186,7 +206,7 @@ impl Worker {
             domain,
             process,
         };
-        value.require_current()?;
+        retry_staging_store(|| value.check_current())?;
         Ok(value)
     }
 }
@@ -247,17 +267,8 @@ impl ActiveWorkerBootstrap {
     /// Only for filesystem preparation before the keeper probe and SQL
     /// reservation. A scheduler pass may be using Store at this checkpoint.
     pub(crate) fn require_request_during_staging(&self, request: &UpdateRequest) -> Result<()> {
-        let until = Instant::now() + Duration::from_millis(250);
-        loop {
-            match self.check_current() {
-                Ok(()) => return self.require_request_pin(request),
-                Err(ActiveCheckFailure::StoreBusy) if Instant::now() < until => {
-                    // check_current releases all guards before returning.
-                    std::thread::sleep(Duration::from_millis(5));
-                }
-                Err(error) => return Err(error.into()),
-            }
-        }
+        retry_staging_store(|| self.check_current())?;
+        self.require_request_pin(request)
     }
     fn require_request_pin(&self, request: &UpdateRequest) -> Result<()> {
         self.mode.require_request(request)?;

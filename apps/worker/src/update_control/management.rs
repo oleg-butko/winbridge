@@ -433,7 +433,15 @@ impl State {
         )?);
         entry.phase(ManagedUpdatePhase::StartingSupervisor);
         if worker.local_activation.is_some() {
-            resources.original = Some(worker.original_updater_session(&entry.input.request)?);
+            let original_worker = worker.clone();
+            let request = entry.input.request.clone();
+            resources.original = Some(
+                tokio::task::spawn_blocking(move || {
+                    original_worker.original_updater_session(&request)
+                })
+                .await
+                .map_err(|e| format!("Original updater session preparation failed: {e}"))??,
+            );
             entry.phase(ManagedUpdatePhase::BuildingFreshUpdater);
             let (builder, reg, input, directory) = (
                 worker.clone(),

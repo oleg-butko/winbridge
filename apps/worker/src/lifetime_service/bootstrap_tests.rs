@@ -124,7 +124,10 @@ async fn bootstrap_checkpoints_refuse_contended_worker_locks_without_waiting() {
     let scope = worker.local_activation.as_ref().unwrap();
     {
         let _held = worker.store.lock().unwrap();
-        assert!(ActiveModeWitness::capture(worker).is_err());
+        assert!(matches!(
+            ActiveModeWitness::capture(worker),
+            Err(ActiveCheckFailure::StoreBusy)
+        ));
         assert!(matches!(
             witness.require_current(worker),
             Err(ActiveCheckFailure::StoreBusy)
@@ -143,6 +146,39 @@ async fn bootstrap_checkpoints_refuse_contended_worker_locks_without_waiting() {
         assert!(error.contains("registry busy"));
     }
     witness.require_current(worker).unwrap();
+    running.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn original_session_staging_retries_store_contention_and_rechecks_active_authority() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, live) = active(root.path()).await;
+    {
+        let worker = &running.service.worker;
+        let mut held = Some(worker.store.lock().unwrap());
+        let witness = retry_staging_store(|| {
+            let result = ActiveModeWitness::capture(worker);
+            drop(held.take());
+            result
+        })
+        .unwrap();
+        witness.require_current(worker).unwrap();
+
+        let mut held = Some(worker.store.lock().unwrap());
+        let mut attempts = 0;
+        let error = retry_staging_store(|| {
+            attempts += 1;
+            let result = witness.require_current(worker);
+            if held.take().is_some() {
+                live.store(false, Ordering::Release);
+            }
+            result
+        })
+        .unwrap_err();
+        assert_ne!(error, "Bootstrap Store busy");
+        assert_eq!(attempts, 2);
+        live.store(true, Ordering::Release);
+    }
     running.close().await.unwrap();
 }
 

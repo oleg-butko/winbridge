@@ -138,7 +138,7 @@ mod native {
             request: &UpdateRequest,
         ) -> Result<OriginalUpdaterSession> {
             let active = self.active_worker_bootstrap()?;
-            active.require_request(request)?;
+            active.require_request_during_staging(request)?;
             let registration = RegistrationLease::capture(self)?;
             let reg = &registration.guard.0;
             active.require_worker_binding(
@@ -169,7 +169,7 @@ mod native {
                 request: request.clone(),
                 private_correlation: uuid::Uuid::new_v4().to_string(),
             };
-            session.require_current()?;
+            session.require_current_during_staging()?;
             Ok(session)
         }
     }
