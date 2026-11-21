@@ -74,6 +74,20 @@
           ]
         },
         {
+          "name": "worker-activation-lifetime",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "local_service::lifetime",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-installed-management",
           "arguments": [
             "test",
@@ -464,6 +478,20 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "update_control::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-activation-lifetime",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "local_service::lifetime",
             "--locked",
             "--offline"
           ]

@@ -82,7 +82,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
+                         {'build','updater-unit-tests','worker-update-control','worker-activation-lifetime','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
+
+    def test_activation_lifetime_runs_in_the_daily_and_windows_full_profiles(self):
+        for mode, platform in (('updater-dev', 'local'), ('updater-dev', 'windows'), ('full', 'windows')):
+            with self.subTest(mode=mode, platform=platform):
+                profile = check.plan(mode, platform)
+                group, = [row for row in profile['commands'] if row['name'] == 'worker-activation-lifetime']
+                self.assertIn('local_service::lifetime', group['arguments'])
+                self.assertNotIn('--no-run', group['arguments'])
 
     def test_windows_management_cases_are_selected_without_an_empty_linux_run(self):
         for mode in ('updater-dev', 'full'):
