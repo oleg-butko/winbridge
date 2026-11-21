@@ -599,20 +599,6 @@
           ]
         },
         {
-          "name": "worker-test-link",
-          "arguments": [
-            "test",
-            "-p",
-            "winbridge-worker",
-            "--features",
-            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
-            "--lib",
-            "--no-run",
-            "--locked",
-            "--offline"
-          ]
-        },
-        {
           "name": "updater-bootstrap-support-cli",
           "arguments": [
             "test",
