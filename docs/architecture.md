@@ -7,7 +7,7 @@ management, исходный supervisor владеет переключение�
 Журналы worker и updater ведутся независимо. Desktop читает сохранённую
 проекцию результата по конкретному update ID при недоступном worker.
 Опубликованы доказательства рабочего перехода и отдельного отказа на 1144.
-[Текущие квитанции и открытые проверки](handoff.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
+[Текущие квитанции и открытые проверки](history/updater/handoff-main203-through-2026-11-21.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
 
 2026-11-07/.205: abort cleanup has an opt-in original-peer challenge and opaque
 original-worker session/view. Worker release reads OWN journal only and restores

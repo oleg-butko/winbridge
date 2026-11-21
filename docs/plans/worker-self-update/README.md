@@ -485,7 +485,7 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
   actual Main97/0, five read pins и old state lock, duplicate/cold, actual17→18.
   Это подготовка файлов; запуск нового worker и передача state ещё впереди.
 - [x] Режим проверки нового worker и подтверждение точного controller.
-  [Доказательство рабочего перехода](../../handoff.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
+  [Доказательство рабочего перехода](../../history/updater/handoff-main203-through-2026-11-21.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
 - [x] Локальный management contract и CLI с явным разрешением в конфиге установки.
   Запрос привязан к установленному runtime и проверенному исходному пакету.
   [Руководство](../../guides/installed-updates.md).
@@ -498,14 +498,14 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 ### U3 — desktop и миграции
 
 - [x] Уведомление о подготовке и Save/Exit с фактическим подтверждением процесса.
-  [Нативный Save/Exit .203](../../handoff.md#2026-11-18-обычный-windows-standard-saveexit-прошёл).
+  [Нативный Save/Exit .203](../../history/updater/handoff-main203-through-2026-11-21.md#2026-11-18-обычный-windows-standard-saveexit-прошёл).
 - [x] `--background` в скрытый tray, повторный запуск оставляет окно скрытым.
   Офлайн WebView показывает сохранённый статус и команду чтения журнала.
-  [Нативный офлайн-прогон](../../handoff.md#диагностика-сбоя-после-остановки-прежнего-worker).
+  [Нативный офлайн-прогон](../../history/updater/handoff-main203-through-2026-11-21.md#диагностика-сбоя-после-остановки-прежнего-worker).
 - [x] Сквозной Windows-прогон значка supervisor при заблокированном Desktop.
   Исходный supervisor зарегистрировал значок, сохранил предупреждение с ID
   той же попытки и оставил скрытое окно. Нативный тест проверил события Explorer.
-  [Квитанции](../../handoff.md#диагностика-сбоя-после-остановки-прежнего-worker).
+  [Квитанции](../../history/updater/handoff-main203-through-2026-11-21.md#диагностика-сбоя-после-остановки-прежнего-worker).
 - [ ] Visible/tray/absent desktop; сохранение drafts, quiet hours, error report link.
 - [ ] Consistent backup и effect-free migration rehearsal на актуальной копии,
   поддерживаемые schema transitions в release metadata; old binary refusal.
@@ -518,7 +518,7 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
   [Отчёт .203](../../analysis/updater-legacy-bootstrap-203-2026-11-18.md#рабочая-установка-подтверждена).
 - [x] Рабочий переход запущен агентом через обычный management. Установленный
   комплект обновился по стабильным путям, новая и историческая задачи проверены.
-  [Доказательство перехода .203](../../handoff.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
+  [Доказательство перехода .203](../../history/updater/handoff-main203-through-2026-11-21.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
 - [ ] Отчёт доказывает все этапы, исходы UI/delivery отдельно; ошибку можно разобрать
   без работающего worker. Написать понятную инструкцию ручного восстановления.
 - [ ] Обновить guides/architecture/readiness и вернуться к installed A4.3 gate.

@@ -22,7 +22,8 @@ consistency guards, очередь нескольких проектов, actors
 | [UI/UX](ux.md) | Прозрачность действий, состояния и поведение интерфейса. |
 | [Структура кода](structure.md) | Границы packages/modules и правила расширения. |
 | [Roadmap](roadmap.md) | Результаты этапов 0–7 и новый цикл архитектурного перехода A0–A9. |
-| [Handoff](handoff.md) | Готовность проекта, последние проверки и сведения для следующей сессии. |
+| [Handoff](handoff.md) | Текущее состояние установки, принятые проверки и следующий шаг. |
+| [История апдейтера](history/updater/handoff-main203-through-2026-11-21.md) | Квитанции завершённых и прерванных прогонов, предыдущие решения и ссылки на проверки. |
 | [Оптимизация скорости прогонов](plans/run-speed/README.md) | Текущая задача этой ветки: E1 profile A/B, раздельные build/test timings; updater развивается в main. |
 | [Checkpoint updater: journal19/17, 2026-10-25](plans/worker-self-update/resume-2026-10-25-writer-verified.md) | Writer24 native193/0, service data foundation, точные pins и продолжение после снятия паузы. |
 
