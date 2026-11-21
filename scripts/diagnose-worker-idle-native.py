@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
-"""Read CPU snapshots in short tasks, leaving the worker idle between samples.
+"""Measure Windows worker, updater and Desktop CPU through the existing controller.
 
 Requests are saved before submission; an uncertain submission is never replayed.
 No worker is started, stopped or reconfigured. Requires the native controller.
 """
 import argparse
 import base64
+from datetime import datetime
 import importlib.util
 import json
 from pathlib import Path
@@ -19,21 +20,88 @@ spec.loader.exec_module(native)
 
 SCRIPT = r"""$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
-$samples=@(Get-Process -Name winbridge-worker | ForEach-Object {
-  $p=$_
-  $threads=@($p.Threads | ForEach-Object {
-    [ordered]@{id=$_.Id; cpuMs=$_.TotalProcessorTime.TotalMilliseconds;
-      userMs=$_.UserProcessorTime.TotalMilliseconds; kernelMs=$_.PrivilegedProcessorTime.TotalMilliseconds}
-  })
-  $p.Refresh()
-  [ordered]@{pid=$p.Id; path=$p.Path; startedUtc=$p.StartTime.ToUniversalTime().ToString('o');
-    utc=[DateTime]::UtcNow.ToString('o'); cpuMs=$p.TotalProcessorTime.TotalMilliseconds;
-    userMs=$p.UserProcessorTime.TotalMilliseconds; kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds;
-    workingSetBytes=$p.WorkingSet64; handles=$p.HandleCount; threads=$threads;
-    freeBytes=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($p.Path)).AvailableFreeSpace}
+$roles=@{'winbridge-worker.exe'='worker';'winbridge-update.exe'='updater';'winbridge-desktop.exe'='desktop'}
+$filter=(@($roles.Keys) + @('msedgewebview2.exe') | ForEach-Object { "Name='$_'" }) -join ' OR '
+$census=@{}
+foreach ($item in Get-CimInstance Win32_Process -Filter $filter -Property Name,ProcessId,ParentProcessId,SessionId,CreationDate) {
+  $census[[int]$item.ProcessId]=$item
+}
+$probe=Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -Property ParentProcessId
+$workerId=[int]$probe.ParentProcessId
+function Find-Desktop($item) {
+  while ($item.Name -ieq 'msedgewebview2.exe') {
+    $parent=$census[[int]$item.ParentProcessId]
+    # A reused parent PID could point to an unrelated, more recent process.
+    if (!$parent -or $parent.SessionId -ne $item.SessionId -or $parent.CreationDate -ge $item.CreationDate) { return }
+    $item=$parent
+  }
+  if ($item.Name -ieq 'winbridge-desktop.exe') { return [int]$item.ProcessId }
+}
+$skipped=@()
+$samples=@(foreach ($item in $census.Values) {
+  $role=$roles[$item.Name]
+  $desktopId=$null
+  if (!$role) {
+    $desktopId=Find-Desktop $item
+    if (!$desktopId) { continue }
+    $role='desktop-webview'
+  }
+  try {
+    $p=Get-Process -Id $item.ProcessId
+    $started=$p.StartTime.ToUniversalTime()
+    if (!$p.Path -or !$item.CreationDate -or [Math]::Abs(($started - $item.CreationDate.ToUniversalTime()).TotalMilliseconds) -gt 1) {
+      throw 'Process changed since the census'
+    }
+    $threads=@(if ($role -eq 'worker') {
+      foreach ($thread in $p.Threads) {
+        try { [ordered]@{id=$thread.Id;cpuMs=$thread.TotalProcessorTime.TotalMilliseconds} }
+        catch { continue } # A thread can leave while the process remains alive.
+      }
+    })
+    [ordered]@{pid=$p.Id; parentPid=[int]$item.ParentProcessId; desktopPid=$desktopId; role=$role;
+      path=$p.Path; startedUtc=$started.ToString('o'); utc=[DateTime]::UtcNow.ToString('o');
+      cpuMs=$p.TotalProcessorTime.TotalMilliseconds; userMs=$p.UserProcessorTime.TotalMilliseconds;
+      kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds; workingSetBytes=$p.WorkingSet64; threads=$threads}
+  } catch {
+    $skipped+=@([ordered]@{pid=$item.ProcessId;role=$role;reason=$_.Exception.Message})
+  }
 })
-ConvertTo-Json -Depth 6 -Compress -InputObject $samples
+[ordered]@{workerPid=$workerId; processes=$samples; skipped=$skipped} | ConvertTo-Json -Depth 6 -Compress
 """
+
+
+def identity(row):
+    return row['pid'], row['startedUtc'], row['path']
+
+
+def compare(first, last):
+    previous = {identity(row): row for row in first['processes']}
+    current = {identity(row): row for row in last['processes']}
+    worker = next((key for key, row in previous.items()
+                   if row['role'] == 'worker' and row['pid'] == first['workerPid']), None)
+    if first['workerPid'] != last['workerPid'] or worker not in current:
+        raise ValueError('Worker running the diagnostic changed between snapshots')
+    measurements = []
+    for key, row in current.items():
+        if key not in previous:
+            continue
+        old = previous[key]
+        wall = (datetime.fromisoformat(row['utc']) - datetime.fromisoformat(old['utc'])).total_seconds()
+        cpu = row['cpuMs'] - old['cpuMs']
+        if wall <= 0 or cpu < 0 or row['role'] != old['role'] or row['desktopPid'] != old['desktopPid']:
+            raise ValueError(f'Process sample changed or has invalid counters: {key}')
+        threads = {t['id']: t['cpuMs'] for t in old['threads']}
+        hot = [dict(id=t['id'], cpuMs=t['cpuMs'] - threads[t['id']]) for t in row['threads']
+               if t['id'] in threads and t['cpuMs'] >= threads[t['id']]]
+        measurements.append(dict(pid=row['pid'], role=row['role'], path=row['path'], desktopPid=row['desktopPid'],
+                                 elapsedSeconds=wall, cpuMs=cpu, percentOfOneCore=cpu / (wall * 10),
+                                 userMs=row['userMs'] - old['userMs'], kernelMs=row['kernelMs'] - old['kernelMs'],
+                                 hottestThreads=sorted(hot, key=lambda t: -t['cpuMs'])[:5]))
+    return dict(workerPid=last['workerPid'],
+                processes=sorted(measurements, key=lambda row: -row['percentOfOneCore']),
+                entered=[current[key] for key in current if key not in previous],
+                left=[previous[key] for key in previous if key not in current],
+                skipped=first['skipped'] + last['skipped'])
 
 
 def main():
@@ -47,7 +115,7 @@ def main():
     config = json.loads(args.controller_config.read_text())
     endpoint = Path(config['stateDirectory']) / ('controller-' + config['instanceId'] + '.sock')
     info = native.call(endpoint, {'method': 'info'})['info']
-    if info['platform'] != 'windows' or info['activeTaskCount'] or info.get('journalRecoveryRequired'):
+    if info['platform'] != 'windows' or info['activeTaskCount'] != 0 or info.get('journalRecoveryRequired'):
         raise ValueError('An idle healthy Windows worker is required')
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + uuid.uuid4().hex[:8]
     directory = ROOT / '.winbridge/idle-diagnostics' / run
@@ -58,8 +126,10 @@ def main():
     samples = []
     for index in range(args.samples):
         before = native.call(endpoint, {'method': 'info'})['info']
-        if before['activeTaskCount']:
-            raise ValueError('Concurrent work detected; idle measurement stopped')
+        if before['generation'] != info['generation'] or before['build'] != info['build']:
+            raise ValueError('Connected worker changed during the measurement')
+        if before['activeTaskCount'] != 0 or before.get('journalRecoveryRequired'):
+            raise ValueError('Worker is busy or requires recovery; idle measurement stopped')
         request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='snapshot-fixture',
             idempotencyKey='idle-diagnostic-' + run + '-' + str(index), timeoutMs=60000,
             command=dict(kind='direct', executable='pwsh.exe', workingDirectory='.',
@@ -78,42 +148,44 @@ def main():
             time.sleep(.25)
             task = native.call(endpoint, dict(method='get_task', taskId=task['taskId']))['task']
         (directory / f'{index}-terminal.json').write_text(json.dumps(task, indent=2))
+        if task['submission'] != request or task['taskId'] != meta['taskId']:
+            raise ValueError('Terminal task differs from the saved request')
         chunks, sequence = [], 0
         while True:
             page = native.call(endpoint, dict(method='read_output', taskId=task['taskId'],
                                              afterSequence=sequence))['chunks']
             if not page:
                 break
+            if page[-1]['sequence'] <= sequence:
+                raise ValueError('Output cursor did not advance')
             chunks.extend(page)
             sequence = page[-1]['sequence']
-        output = b''.join(bytes(c['bytes']) for c in chunks if c['stream'] == 'stdout').decode('utf-8-sig')
-        (directory / f'{index}-output.json').write_text(output)
-        if task['status'] != 'succeeded' or task['exitCode'] != 0:
+        for stream in ('stdout', 'stderr'):
+            raw = b''.join(bytes(c['bytes']) for c in chunks if c['stream'] == stream)
+            (directory / f'{index}-{stream}.log').write_bytes(raw)
+        if task['status'] != 'succeeded' or task['exitCode'] != 0 or task['outputTruncated']:
             raise RuntimeError('Snapshot failed; inspect saved output and task: ' + str(saved))
-        snapshot = json.loads(output)
-        if len(snapshot) != 1:
-            raise ValueError('Exactly one worker required; inspect saved process identities')
-        samples.append(snapshot[0])
-        print(f'Sample {index + 1}: pid={snapshot[0]["pid"]}, CPU={snapshot[0]["cpuMs"]}ms', flush=True)
+        snapshot = json.loads((directory / f'{index}-stdout.log').read_bytes())
+        if not any(row['role'] == 'worker' and row['pid'] == snapshot['workerPid']
+                   for row in snapshot['processes']):
+            raise ValueError('Could not sample the worker that ran the diagnostic; inspect saved process identities')
+        samples.append(snapshot)
+        print(f'Sample {index + 1}: {len(snapshot["processes"])} processes, '
+              f'{len(snapshot["skipped"])} skipped', flush=True)
         if index + 1 < args.samples:
             time.sleep(args.interval)
-    from datetime import datetime
-    intervals = []
-    for first, last in zip(samples, samples[1:]):
-        if (first['pid'], first['startedUtc'], first['path']) != (last['pid'], last['startedUtc'], last['path']):
-            raise ValueError('Worker identity changed during measurement')
-        elapsed = (datetime.fromisoformat(last['utc']) - datetime.fromisoformat(first['utc'])).total_seconds()
-        previous = {t['id']: t for t in first['threads']}
-        hot = sorted((dict(id=t['id'], cpuMs=t['cpuMs'] - previous[t['id']]['cpuMs'])
-                      for t in last['threads'] if t['id'] in previous), key=lambda t: -t['cpuMs'])[:5]
-        intervals.append(dict(elapsedSeconds=elapsed, cpuMs=last['cpuMs'] - first['cpuMs'],
-            percentOfOneCore=(last['cpuMs'] - first['cpuMs']) / (elapsed * 10),
-            userMs=last['userMs'] - first['userMs'], kernelMs=last['kernelMs'] - first['kernelMs'],
-            hottestThreads=hot))
-    report = dict(worker=samples[0]['path'], pid=samples[0]['pid'], samples=samples, intervals=intervals,
-        caveat='Intervals include two short diagnostic task boundaries; intervening idle waits have no diagnostic task.')
-    (directory / 'report.json').write_text(json.dumps(report, indent=2))
-    print(json.dumps(dict(report=str(directory / 'report.json'), intervals=intervals), indent=2), flush=True)
+    intervals = [compare(first, last) for first, last in zip(samples, samples[1:])]
+    report = dict(schemaVersion=2, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
+        caveat='The connected worker is checked for queued/running tasks at sample boundaries. Brief unrelated work between samples can affect CPU.')
+    report_path = directory / 'report.json'
+    report_path.write_text(json.dumps(report, indent=2))
+    print(f'Report: {report_path}')
+    for index, interval in enumerate(intervals, 1):
+        print(f'Interval {index} (% of one core):')
+        for row in interval['processes']:
+            print(f'  {row["role"]:16} PID {row["pid"]:6} {row["percentOfOneCore"]:6.2f}%')
+        print(f'  appeared {len(interval["entered"])}, left {len(interval["left"])}, '
+              f'not sampled {len(interval["skipped"])}')
 
 
 if __name__ == '__main__':
