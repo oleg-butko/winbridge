@@ -714,14 +714,28 @@ worker. Первичный захват Active session в blocking pool тепе
 Пакет `WinBridge/sources/updater-store-capture-203-20261121/winbridge-20261121T174610Z-796e09c-ce8dcb4b.zip`,
 SHA-256 `7cfcacf1253c3a27d00fb9db6f1809cf983a5b0b25067115f4f2dc00081f8d90`,
 manifest `73af720e7b5225f7ccd0205d5a60851fe0fe7c50319ac392c11dedcafec577f3`.
-Полный профиль Windows принят как `082aef1b-03a0-4f24-b0ff-07e8ce851c58`,
-run `20261121-174626-fbed3e39`. `follow-store-fix-full-then-preflight-203.py`
-сверяет этот же отчёт и затем публикует архив и один черновик под
-`.winbridge\updater\staging\working-67d33425-to-796e09c2-203`.
-Preflight не отправляет update. После successful preflight взять ключ,
-режим Desktop и путь запроса из `stage-working-796e09c2-203/result.json`.
-Один раз выполнить `update REQUEST.json` из независимой Windows-консоли
-или через отдельный worker. Позднее проверить статус по этому ключу.
+Полный профиль Windows `082aef1b-03a0-4f24-b0ff-07e8ce851c58` прошёл.
+Run `20261121-174626-fbed3e39`, 36 команд, 838 тестов passed, 44 ignored.
+Нативная регрессия Store на 500 мс прошла. SHA-256 `report.json`
+`596ca737a584da12809c919361af9ae43433ecfa769451787d9f72856f460cf5`.
+После сверки отчёта `follow-store-fix-full-then-preflight-203.py` опубликовал
+архив в корне `WinBridge/sources`. Preflight
+`5740e130-e6d6-47ef-94c7-8a308f8d1b43` подготовил один запрос с ключом
+`standard-fc83b107-0db3-4bad-a898-07f088b532a4` и SHA-256
+`654d0f998feeee1d73688f82107f17b3f8b76608b45e71d18fe63c20b8184583`.
+Подтверждён `save_and_exit` для рабочего Desktop PID 12292. Оставить его
+и рабочий worker работающими до начала штатного Save/Exit.
+
+Для первой доставки исправления пользователю передана команда из обычной
+Windows PowerShell, вне очереди обновляемого worker:
+
+```powershell
+& 'K:\_proj-26\winbridge\runtime\winbridge-worker.exe' --config 'K:\_proj-26\winbridge\runtime\winbridge-worker.local.json' update 'K:\_proj-26\winbridge\.winbridge\updater\staging\working-67d33425-to-796e09c2-203\request.json'
+```
+
+Результат preflight в `stage-working-796e09c2-203/result.json`. После
+подтверждения пользователя запустить `watch-working-796e09c2-203.py` из
+Debian preflight. При неизвестном результате наблюдать тот же ключ.
 Проверить стабильные пути, новое поколение, прежние 83 байта вывода и
 фоновый Desktop. Затем отдельно подтвердить следующий self-submit из
 исправленного рабочего worker. Сохранить старый aborted ключ как историю.
