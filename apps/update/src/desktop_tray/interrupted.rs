@@ -44,6 +44,14 @@ fn wide(value: &str) -> Vec<u16> {
     value.encode_utf16().chain([0]).collect()
 }
 
+fn journal_command(runtime: &Path, update_id: &str) -> Result<String> {
+    let executable = crate::preparation::tool_path(&runtime.join("winbridge-update.exe"))?;
+    Ok(format!(
+        "& '{}' journal status {update_id}",
+        executable.replace('\'', "''")
+    ))
+}
+
 fn run(directory: &Path, attempt: &DesktopEarlyUpdateAttempt) -> Result<()> {
     let update = attempt
         .update
@@ -87,9 +95,10 @@ fn run(directory: &Path, attempt: &DesktopEarlyUpdateAttempt) -> Result<()> {
             WM_TIMER if !current_early_attempt(directory, attempt)? => return Ok(()),
             SHOW_DETAILS => {
                 if current_early_attempt(directory, attempt)? {
+                    let command = journal_command(runtime, &update.update_id)?;
                     let detail = wide(&format!(
-                        "WinBridge не подтвердил завершение обновления.\n\n{}\n\nКлюч запроса — {}\n\nВ PowerShell из каталога {} выполните команду\n.\\winbridge-update.exe journal status {}",
-                        attempt.detail, attempt.key, runtime.display(), update.update_id,
+                        "WinBridge не подтвердил завершение обновления.\n\n{}\n\nКлюч запроса — {}\n\nПрочитайте состояние этой попытки в PowerShell.\n{command}",
+                        attempt.detail, attempt.key,
                     ));
                     // The dialog is opened only by an explicit tray action.
                     if unsafe {
@@ -202,6 +211,18 @@ impl Drop for NoticeIcon {
 mod tests {
     use super::*;
     use windows_sys::Win32::UI::WindowsAndMessaging::{PeekMessageW, SendMessageW, PM_REMOVE};
+
+    #[test]
+    fn journal_command_uses_a_quoted_local_path_independent_of_working_directory() {
+        let id = "0c313a71-25a1-4c1a-86fc-20fc5691fe7d";
+        let original = Path::new(r"\\?\K:\User's projects\WinBridge\runtime");
+        assert_eq!(
+            journal_command(original, id).unwrap(),
+            format!(
+                r"& 'K:\User''s projects\WinBridge\runtime\winbridge-update.exe' journal status {id}"
+            )
+        );
+    }
 
     #[test]
     #[ignore = "Requires the user's interactive Windows Shell"]
