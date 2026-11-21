@@ -358,6 +358,47 @@ Save, затем проверяет обычное завершение обно
 
 ## Ошибки и границы
 
+### Первые действия при сбое
+
+Возьмите ключ из сообщения Desktop, из подготовленного `request.json` или
+из вывода команды `update`. При работающем worker выполните из каталога
+`runtime` следующие команды, подставив ключ исходной попытки.
+
+```powershell
+$key = 'КЛЮЧ ИСХОДНОЙ ПОПЫТКИ'
+.\winbridge-worker.exe --config .\winbridge-worker.local.json update-status $key
+.\winbridge-update.exe journal status
+```
+
+Если worker недоступен, прочитайте [журнал напрямую](#диагностика-при-остановленном-worker).
+
+- Если команда `update` не вернула ответ, проверьте `operation` по исходному
+  ключу. При `operation: null` сохраните вывод команды и сверьте установку,
+  которой отправляли запрос.
+- Если видите `indeterminate`, `Bootstrap Store busy` и `operation.update: null`,
+  сохраните `attempt-result.json`. Убедитесь, что `journal status` показывает
+  `info.activeUpdateId: null`, исходный worker жив, а каталог попытки содержит
+  только `request.json`, `origin.json` и `attempt-result.json`. При этих
+  условиях выполните `.\winbridge-worker.exe --config .\winbridge-worker.local.json update-abort $key`
+  и дождитесь `aborted` в `update-status`. Для следующей попытки подготовьте
+  новый запрос и отправьте из обычной PowerShell или через отдельный worker.
+- Если прежний worker остановлен или исходная запись показывает
+  `awaiting_controller` либо `manual_intervention`, сохраните отчёты по этому ID.
+  Оставьте комплект, блокировку запуска и оба журнала на месте до разбора
+  состояния замены и активации.
+- Если тот же ID имеет `committed` и `worker_confirmed`, worker доступен, а
+  значок Desktop отсутствует, проверьте `post_update_desktop_launch` и
+  `native.background.tray`. При ошибке фонового запуска откройте Desktop
+  по обычному пути.
+
+Пока исходный worker хранит живую запись попытки, `elapsedMs` в
+`update-status` показывает время с её принятия до наблюдения.
+Для времени до фактического отказа используйте `elapsedMs` из сохранённого
+`attempt-result.json`. Каталог попытки находится под
+`runtime\update-state\management` и называется по SHA-256 ключа.
+Ранняя отмена и обрыв после остановки worker проверены на Windows.
+[Квитанции](../handoff.md#диагностика-сбоя-после-остановки-прежнего-worker).
+
 При ошибке до появления ID обновления Desktop показывает «Попытка обновления
 требует проверки», причину и ключ принятого запроса. Передайте этот ключ в
 команду `winbridge-worker.exe --config PATH update-status KEY`, чтобы прочитать
