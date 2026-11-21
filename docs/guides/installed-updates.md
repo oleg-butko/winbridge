@@ -10,15 +10,23 @@
 
 ## Где лежат файлы прогона
 
-Для установки в `K:\_proj-26\winbridge` используйте
-`.winbridge\updater\staging\<прогон>` для разовой подготовки и сборки.
-Сценарии первой установки по умолчанию создают архивы
-в `.winbridge\updater\archives`. При ручном восстановлении помещайте
-архив прежней установки в тот же подкаталог, например
-`.winbridge\updater\archives\recovery-20261121-<id>`.
-Архивы с журналом и конфигурацией храните по правилам восстановления.
-Обычное автообновление ведёт файлы попытки в `runtime\update\<id>`,
-а тесты используют отдельные каталоги внутри workspaces.
+В установке `K:\_proj-26\winbridge` файлы каждой операции складываются в
+следующие подкаталоги.
+
+- `.winbridge\updater\staging\<прогон>` хранит исходники, кандидата и
+  квитанции ручной подготовки. Скрипт подготовки сам создаёт этот путь по
+  `-InstallationRoot`. Папку можно убрать после успешной установки и сохранения
+  нужных отчётов, когда её больше не использует сборка или восстановление.
+- `.winbridge\updater\archives\<операция>` хранит прежний `src`,
+  заменённые файлы runtime и архивы ручного восстановления. Архив с прежней
+  историей задач хранится отдельно от временных файлов сборки.
+- `runtime\update\<id>` хранит состояние штатного автообновления. Этот
+  каталог может содержать работающий supervisor и данные для восстановления.
+  Тестовые прогоны используют отдельные каталоги внутри workspaces.
+
+Исторические `legacy-archive-first-7847418`, `legacy-src-first-7847418` и
+`recovery-20261120-2dd912f7` лежат в корне рабочей установки .203.
+Последний содержит прежнюю историю задач. Новые операции используют пути выше.
 
 ## Первый комплект в пустом каталоге
 
@@ -133,20 +141,17 @@ guard в `worker-update-guard.completed-UPDATE_ID.json`. Для этого он 
 
 ```powershell
 $installRoot = Split-Path -Parent $source
-. .\scripts\session-runtime.ps1
-$run = Get-UpdaterWorkPath $installRoot staging ('bootstrap-' + [guid]::NewGuid().ToString('N'))
-[void][IO.Directory]::CreateDirectory($run)
-$stage = Join-Path $run 'source'
-$candidate = Join-Path $run 'candidate'
 $common = @{
-  StageDirectory = $stage
   VerifierExecutable = $verifier
   VerifierSha256 = $verifierSha
   ManifestSha256 = $manifestSha
   SourceCommit = $commit
 }
-.\scripts\prepare-windows-updater-source.ps1 @common `
-  -SourceArchive $zip -ArchiveSha256 $zipSha
+$prepared = .\scripts\prepare-windows-updater-source.ps1 @common `
+  -InstallationRoot $installRoot -SourceArchive $zip -ArchiveSha256 $zipSha |
+  ConvertFrom-Json
+$stage = $prepared.stageDirectory
+$candidate = Join-Path $stage 'candidate'
 ```
 
 Во время согласованного переключения дождитесь освобождения `src` сборками и
@@ -156,7 +161,7 @@ $common = @{
 `-ArchiveDirectory` на том же локальном диске с существующим родителем.
 
 ```powershell
-.\scripts\prepare-windows-updater-source.ps1 @common -Publish `
+.\scripts\prepare-windows-updater-source.ps1 @common -Publish -StageDirectory $stage `
   -SourceDirectory $source `
   -PreviousManifestSha256 $previousManifestSha
 ```
@@ -165,6 +170,11 @@ $common = @{
 свободен, а архив содержит исходный манифест с указанным SHA-256, переместите архив обратно
 на прежний путь. Если `src` занят, сохраните оба дерева для проверки. Итоговый
 `publication-result.json` появляется после сверки опубликованных файлов.
+
+После публикации передайте штатный `$source` как `-SourceDirectory` и
+`$candidate` как `-StagingDirectory` в `build-windows-update.ps1`.
+Отдельная копия для сборки должна оставаться по прежнему пути до завершения
+установки, чтобы скрипт мог проверить путь из отчёта кандидата.
 
 ### Проверка и установка runtime
 

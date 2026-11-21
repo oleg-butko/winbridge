@@ -342,6 +342,18 @@ SHA-256 `active-followup-proved.json`
 Отчёт `.winbridge/installed-update-preflight-203/test-updater-path-layout-203/result.json`,
 SHA-256 `9d842fb497171cdf844472b391aa3fbc69199f8638255347cbe5ace531972f97`.
 
+Для подготовки исходников теперь достаточно `-InstallationRoot`.
+`prepare-windows-updater-source.ps1` выделяет отдельный
+`.winbridge\updater\staging\bootstrap-source-<id>` на каждую попытку и
+возвращает `stageDirectory` в квитанции. `-Publish` получает этот путь
+через `-StageDirectory`. Нативная задача
+`e56646bc-835f-464f-b6cf-278d5d7885f3` подтвердила два разных каталога,
+отказ для неверного SHA-256 ZIP без записи в тестовую установку, публикацию
+с сохранением прежнего дерева в `archives` и неизменный список элементов
+в корне рабочей установки. Отчёт
+`.winbridge/installed-update-preflight-203/test-updater-managed-staging-203/result.json`,
+SHA-256 `28d6f17c013e66e93d501a418a1bb52477b464c688225fb2e987a2238fd2fbb9`.
+
 Трасса `bd23563d-cd8d-4330-93a1-53800385660a` показала 11060 мс до
 дедлайна перед отправкой Save и 1258 мс при ответе `waiting_frontend`.
 Проверки worker при reservation и авторизации Desktop повторно читали

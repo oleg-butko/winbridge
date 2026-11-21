@@ -1,13 +1,17 @@
 <# Prepare a pinned source archive for the first Standard installation. #>
 [CmdletBinding(DefaultParameterSetName='Stage')]
 param(
-    [Parameter(Mandatory)][string]$StageDirectory,
+    [Parameter(Mandatory, ParameterSetName='Stage')]
+    [Parameter(Mandatory, ParameterSetName='Publish')][string]$StageDirectory,
+    [Parameter(Mandatory, ParameterSetName='StageInInstallation')][string]$InstallationRoot,
     [Parameter(Mandatory)][string]$VerifierExecutable,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$VerifierSha256,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ManifestSha256,
     [Parameter(Mandatory)][ValidatePattern('^(?:[0-9a-f]{40}|[0-9a-f]{64})$')][string]$SourceCommit,
-    [Parameter(Mandatory, ParameterSetName='Stage')][string]$SourceArchive,
-    [Parameter(Mandatory, ParameterSetName='Stage')][ValidatePattern('^[0-9a-f]{64}$')][string]$ArchiveSha256,
+    [Parameter(Mandatory, ParameterSetName='Stage')]
+    [Parameter(Mandatory, ParameterSetName='StageInInstallation')][string]$SourceArchive,
+    [Parameter(Mandatory, ParameterSetName='Stage')]
+    [Parameter(Mandatory, ParameterSetName='StageInInstallation')][ValidatePattern('^[0-9a-f]{64}$')][string]$ArchiveSha256,
     [Parameter(Mandatory, ParameterSetName='Publish')][switch]$Publish,
     [Parameter(Mandatory, ParameterSetName='Publish')][string]$SourceDirectory,
     [Parameter(ParameterSetName='Publish')][ValidateNotNullOrEmpty()][string]$ArchiveDirectory,
@@ -43,12 +47,22 @@ function Assert-VerifiedSource([string]$Directory) {
     }
 }
 
-$stage = Full-DrivePath $StageDirectory
+$defaultStage = $PSCmdlet.ParameterSetName -eq 'StageInInstallation'
+$stage = if ($defaultStage) {
+    $root = Full-DrivePath $InstallationRoot
+    if ($root -eq [IO.Path]::GetPathRoot($root) -or !(Test-Path -LiteralPath $root -PathType Container)) {
+        throw 'Source staging requires an existing installation directory below the drive root'
+    }
+    Get-UpdaterWorkPath $root staging ('bootstrap-source-' + [guid]::NewGuid().ToString('N'))
+} else {
+    Full-DrivePath $StageDirectory
+}
+$stageParent = Split-Path -Parent $stage
 $drive = [IO.DriveInfo]::new([IO.Path]::GetPathRoot($stage))
 Assert-SessionDirectory $stage
 if ($stage -eq $drive.RootDirectory.FullName -or $drive.DriveType -ne [IO.DriveType]::Fixed -or
-    !(Test-Path -LiteralPath (Split-Path -Parent $stage) -PathType Container)) {
-    throw 'Source staging requires an existing parent on a local fixed disk'
+    (!$defaultStage -and !(Test-Path -LiteralPath $stageParent -PathType Container))) {
+    throw 'Source staging requires a local fixed disk and an existing parent for an explicit stage path'
 }
 $verifier = Full-DrivePath $VerifierExecutable
 Assert-SessionDirectory (Split-Path -Parent $verifier)
@@ -72,6 +86,11 @@ try {
             if ((Get-FileHash -InputStream $inputStream -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ArchiveSha256) {
                 throw 'Source archive differs from its pinned SHA-256'
             }
+            if ($defaultStage) {
+                Assert-SessionDirectory $stage
+                [IO.Directory]::CreateDirectory($stageParent) | Out-Null
+                Assert-SessionDirectory $stage
+            }
             [void](New-Item -ItemType Directory -Path $stage)
             $copy = Join-Path $stage 'source.zip'
             $outputStream = [IO.File]::Open($copy, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
@@ -91,7 +110,7 @@ try {
             [IO.Compression.ZipFile]::ExtractToDirectory($copy, $stage, $false)
             Assert-VerifiedSource $prepared
         } finally { $archivePin.Dispose() }
-        $receipt = @{schemaVersion=1; kind='winbridge_bootstrap_source_prepared'; sourceDirectory=$prepared
+        $receipt = @{schemaVersion=1; kind='winbridge_bootstrap_source_prepared'; stageDirectory=$stage; sourceDirectory=$prepared
             archiveSha256=$ArchiveSha256; manifestSha256=$ManifestSha256; sourceCommit=$SourceCommit}
         Write-NewJson (Join-Path $stage 'prepared.json') $receipt
         $receipt | ConvertTo-Json
