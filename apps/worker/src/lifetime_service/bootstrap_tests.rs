@@ -156,7 +156,7 @@ async fn original_session_staging_retries_store_contention_and_rechecks_active_a
     {
         let worker = &running.service.worker;
         let mut held = Some(worker.store.lock().unwrap());
-        let witness = retry_staging_store(|| {
+        let witness = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
             let result = ActiveModeWitness::capture(worker);
             drop(held.take());
             result
@@ -166,7 +166,7 @@ async fn original_session_staging_retries_store_contention_and_rechecks_active_a
 
         let mut held = Some(worker.store.lock().unwrap());
         let mut attempts = 0;
-        let error = retry_staging_store(|| {
+        let error = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
             attempts += 1;
             let result = witness.require_current(worker);
             if held.take().is_some() {
@@ -179,6 +179,33 @@ async fn original_session_staging_retries_store_contention_and_rechecks_active_a
         assert_eq!(attempts, 2);
         live.store(true, Ordering::Release);
     }
+    running.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn original_session_staging_waits_for_a_worker_store_commit() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, _) = active(root.path()).await;
+    let worker = &running.service.worker;
+    std::thread::scope(|threads| {
+        let (ready, held) = std::sync::mpsc::sync_channel(0);
+        threads.spawn(move || {
+            let _store = worker.store.lock().unwrap();
+            ready.send(()).unwrap();
+            // Longer than the prior 250 ms, which failed a real self-submit.
+            std::thread::sleep(Duration::from_millis(500));
+        });
+        held.recv().unwrap();
+        let mut observed_busy = false;
+        let witness = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+            let result = ActiveModeWitness::capture(worker);
+            observed_busy |= matches!(result, Err(ActiveCheckFailure::StoreBusy));
+            result
+        })
+        .unwrap();
+        assert!(observed_busy);
+        witness.require_current(worker).unwrap();
+    });
     running.close().await.unwrap();
 }
 

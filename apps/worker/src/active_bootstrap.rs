@@ -2,6 +2,7 @@
 //! cannot construct this owner. Checkpoints never wait for Worker mutexes while
 //! an updater SQL transaction may be holding its own locks.
 use super::*;
+use crate::local_service::ORIGINAL_SESSION_STORE_WAIT;
 use std::sync::TryLockError;
 
 #[derive(Debug)]
@@ -41,15 +42,30 @@ fn try_bootstrap_store(
 /// its Worker locks before returning, including on transient Store contention.
 #[cfg(any(windows, test))]
 fn retry_staging_store<T>(
+    budget: Duration,
     mut check: impl FnMut() -> std::result::Result<T, ActiveCheckFailure>,
 ) -> Result<T> {
-    let until = Instant::now() + Duration::from_millis(250);
+    let started = Instant::now();
+    let until = started + budget;
+    let mut store_busy = false;
     loop {
         match check() {
             Err(ActiveCheckFailure::StoreBusy) if Instant::now() < until => {
+                store_busy = true;
                 std::thread::sleep(Duration::from_millis(5));
             }
-            result => return result.map_err(Into::into),
+            result => {
+                if store_busy || matches!(result, Err(ActiveCheckFailure::StoreBusy)) {
+                    eprintln!(
+                        "WinBridge bootstrap Store contention {}",
+                        serde_json::json!({
+                            "elapsedMs": started.elapsed().as_millis(),
+                            "result": if result.is_ok() { "ready" } else { "refused" },
+                        })
+                    );
+                }
+                return result.map_err(Into::into);
+            }
         }
     }
 }
@@ -181,7 +197,9 @@ impl Worker {
     /// Trusted Rust preparation before acquiring any updater-journal locks.
     /// Ordinary workers keep the refusal to launch from an unverified Job.
     pub fn active_worker_bootstrap(self: &Arc<Self>) -> Result<ActiveWorkerBootstrap> {
-        let mode = retry_staging_store(|| ActiveModeWitness::capture(self))?;
+        let mode = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+            ActiveModeWitness::capture(self)
+        })?;
         let runtime = self
             .runtime_guard
             .try_lock()
@@ -206,7 +224,7 @@ impl Worker {
             domain,
             process,
         };
-        retry_staging_store(|| value.check_current())?;
+        retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || value.check_current())?;
         Ok(value)
     }
 }
@@ -266,8 +284,12 @@ impl ActiveWorkerBootstrap {
     }
     /// Only for filesystem preparation before the keeper probe and SQL
     /// reservation. A scheduler pass may be using Store at this checkpoint.
-    pub(crate) fn require_request_during_staging(&self, request: &UpdateRequest) -> Result<()> {
-        retry_staging_store(|| self.check_current())?;
+    pub(crate) fn require_request_during_staging(
+        &self,
+        request: &UpdateRequest,
+        store_wait: Duration,
+    ) -> Result<()> {
+        retry_staging_store(store_wait, || self.check_current())?;
         self.require_request_pin(request)
     }
     fn require_request_pin(&self, request: &UpdateRequest) -> Result<()> {

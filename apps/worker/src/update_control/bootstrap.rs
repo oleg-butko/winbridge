@@ -60,7 +60,7 @@ impl RegistrationLease {
 #[cfg(windows)]
 mod native {
     use super::*;
-    use crate::ActiveWorkerBootstrap;
+    use crate::{local_service::ORIGINAL_SESSION_STORE_WAIT, ActiveWorkerBootstrap};
     use winbridge_update::{
         bootstrap::*,
         journal::{BootstrapReservation, UpdateAuthority},
@@ -90,15 +90,16 @@ mod native {
             &self.request
         }
         pub fn require_current(&self) -> Result<()> {
-            self.check_current(false)
+            self.check_current(None)
         }
         fn require_current_during_staging(&self) -> Result<()> {
-            self.check_current(true)
+            self.check_current(Some(std::time::Duration::from_millis(250)))
         }
-        fn check_current(&self, staging: bool) -> Result<()> {
+        fn check_current(&self, store_wait: Option<std::time::Duration>) -> Result<()> {
             let started = std::time::Instant::now();
-            let active = if staging {
-                self.active.require_request_during_staging(&self.request)
+            let active = if let Some(store_wait) = store_wait {
+                self.active
+                    .require_request_during_staging(&self.request, store_wait)
             } else {
                 self.active.require_request(&self.request)
             };
@@ -138,7 +139,7 @@ mod native {
             request: &UpdateRequest,
         ) -> Result<OriginalUpdaterSession> {
             let active = self.active_worker_bootstrap()?;
-            active.require_request_during_staging(request)?;
+            active.require_request_during_staging(request, ORIGINAL_SESSION_STORE_WAIT)?;
             let registration = RegistrationLease::capture(self)?;
             let reg = &registration.guard.0;
             active.require_worker_binding(
@@ -169,7 +170,7 @@ mod native {
                 request: request.clone(),
                 private_correlation: uuid::Uuid::new_v4().to_string(),
             };
-            session.require_current_during_staging()?;
+            session.check_current(Some(ORIGINAL_SESSION_STORE_WAIT))?;
             Ok(session)
         }
     }
