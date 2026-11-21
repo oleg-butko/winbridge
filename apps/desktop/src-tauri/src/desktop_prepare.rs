@@ -518,11 +518,10 @@ impl PrepareState {
 #[tauri::command]
 pub fn desktop_prepare_status(
     window: tauri::WebviewWindow,
-    state: tauri::State<'_, Preparation>,
     request_id: Option<String>,
 ) -> Result<Option<DesktopGuiObservation>, String> {
     super::main_only(&window)?;
-    state.0.status(request_id.as_deref())
+    preparation_status(window.app_handle(), request_id.as_deref())
 }
 #[tauri::command]
 pub fn desktop_prepare_ready(
@@ -648,6 +647,10 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
             return;
         }
     };
+    // Publish the book before accepting any request. An absent Preparation
+    // then proves this process has never accepted a Save/Exit attempt, even
+    // if the installed manifest or the configured worker was unavailable.
+    app.manage(Preparation(state.clone()));
     let incoming = state.clone();
     let handle = app.clone();
     let task = tauri::async_runtime::spawn(async move {
@@ -703,7 +706,6 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
             }
         }
     });
-    app.manage(Preparation(state));
     app.manage(Server {
         listener: task,
         monitor,
@@ -711,10 +713,17 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
     super::diagnostics::event(app, "desktop.prepare.ready", serde_json::json!({}));
 }
 
+fn preparation_status(
+    app: &tauri::AppHandle,
+    request_id: Option<&str>,
+) -> Result<Option<DesktopGuiObservation>, String> {
+    app.try_state::<Preparation>()
+        .map_or(Ok(None), |state| state.0.status(request_id))
+}
+
 /// The isolated in-process native scenario reads observations, never authority.
 pub(super) fn validation_observation(
     app: &tauri::AppHandle,
 ) -> Result<Option<DesktopGuiObservation>, String> {
-    app.try_state::<Preparation>()
-        .map_or(Ok(None), |state| state.0.status(None))
+    preparation_status(app, None)
 }
