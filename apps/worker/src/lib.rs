@@ -1395,9 +1395,7 @@ impl Worker {
         self.wake_scheduler();
     }
     fn wake_scheduler(&self) {
-        if self.local_activation.is_some() {
-            self.scheduler_wakeup.notify_one();
-        }
+        self.scheduler_wakeup.notify_one();
     }
     pub fn is_idle(&self) -> bool {
         self.active_jobs.load(Ordering::Acquire) == 0
@@ -1546,7 +1544,7 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
             _ = schedule_tick => {
                 if worker.stop.load(Ordering::Acquire) { break; }
                 scheduler_idle = match worker.schedule_poll() {
-                    Ok(idle) => idle && worker.local_activation.is_some(),
+                    Ok(idle) => idle,
                     Err(error) => {
                         worker.record_journal_fault("scheduler", &error, "scheduling failed; new launches suspended");
                         eprintln!("WinBridge scheduling paused; IPC and accepted process owners remain active: {error}");
@@ -1554,8 +1552,8 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
                     }
                 };
                 if scheduler_idle {
-                    // Keep the activated Store checks on each pass. New work
-                    // wakes the idle loop after its journal commit.
+                    // New work wakes the idle loop after its journal commit.
+                    // The periodic pass still reconciles state without a submit.
                     interval.reset_after(Duration::from_secs(1));
                 }
             },
