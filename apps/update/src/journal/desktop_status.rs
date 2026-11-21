@@ -4,7 +4,8 @@ use crate::activation::finalization::{ActivationFinalizationRecord, ActivationFi
 use std::io::Write;
 use winbridge_platform::{desktop_update_status, require_safe_path, source_files::PinnedDirectory};
 use winbridge_protocol::update::{
-    DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus,
+    DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus, SupervisorPhase,
+    SupervisorRecord,
 };
 
 pub(super) fn project(
@@ -83,6 +84,41 @@ fn read_view(connection: &Connection, id: &str) -> Result<DesktopUpdateStatus> {
 }
 
 impl UpdateJournal {
+    /// The original coordinator can leave a diagnostic after the old worker
+    /// stops. This publishes a view only and never advances the update.
+    #[cfg(any(windows, test))]
+    pub(crate) fn publish_interrupted_desktop_attempt(
+        directory: &Path,
+        expected_scope: &str,
+        supervisor: &SupervisorRecord,
+        attempt_id: String,
+        detail: String,
+    ) -> Result<Option<DesktopEarlyUpdateAttempt>> {
+        let id = &supervisor.spec.update_id;
+        check_files(directory)?;
+        let connection = connection(&directory.join("updates.sqlite"), true)?;
+        check_scope(&connection, expected_scope)?;
+        let root = record(&connection, id)?;
+        drop(connection);
+        Self::publish_checked_desktop_attempt(
+            directory,
+            expected_scope,
+            &root.request,
+            Some(id),
+            Some(supervisor),
+            DesktopEarlyUpdateAttempt {
+                schema_version: 1,
+                attempt_id,
+                key: root.request.idempotency_key.clone(),
+                target_source_commit: root.request.source.source_commit.clone(),
+                detail,
+                reported_at_ms: now_ms()?,
+                update: None,
+                previous_outcome: None,
+            },
+        )
+    }
+
     /// Publish an attempt warning using one read-only snapshot of the original
     /// request and the latest root. The caller's earlier root observation is
     /// part of the check, while the journal supplies the displayed state.
@@ -91,6 +127,24 @@ impl UpdateJournal {
         expected_scope: &str,
         request: &UpdateRequest,
         observed_update_id: Option<&str>,
+        attempt: DesktopEarlyUpdateAttempt,
+    ) -> Result<Option<DesktopEarlyUpdateAttempt>> {
+        Self::publish_checked_desktop_attempt(
+            directory,
+            expected_scope,
+            request,
+            observed_update_id,
+            None,
+            attempt,
+        )
+    }
+
+    fn publish_checked_desktop_attempt(
+        directory: &Path,
+        expected_scope: &str,
+        request: &UpdateRequest,
+        observed_update_id: Option<&str>,
+        supervisor: Option<&SupervisorRecord>,
         mut attempt: DesktopEarlyUpdateAttempt,
     ) -> Result<Option<DesktopEarlyUpdateAttempt>> {
         let pin = PinnedDirectory::acquire(directory, None).map_err(storage)?;
@@ -102,6 +156,25 @@ impl UpdateJournal {
         let root = Self::find_request_in(&tx, request)?;
         if root.as_ref().map(|record| record.update_id.as_str()) != observed_update_id {
             return Ok(None);
+        }
+        if let Some(supervisor) = supervisor {
+            let saved = super::supervisor::read(&tx, &supervisor.spec.update_id)?;
+            if &saved != supervisor
+                || saved.phase != SupervisorPhase::Active
+                || !root.as_ref().is_some_and(|record| {
+                    matches!(
+                        record.phase,
+                        UpdatePhase::Stopping
+                            | UpdatePhase::Replacing
+                            | UpdatePhase::VerifyingLocal
+                            | UpdatePhase::AwaitingController
+                            | UpdatePhase::Committed
+                            | UpdatePhase::ManualIntervention
+                    )
+                })
+            {
+                return Ok(None);
+            }
         }
         attempt.update = if let Some(id) = observed_update_id {
             let Some(view) = latest_view(&tx)?

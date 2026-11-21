@@ -388,6 +388,13 @@ Desktop показывает действие для этого состояни
 сверки. Проверку завершённого обновления при следующем запуске описывает
 [раздел про guard](#если-перезапуск-остановился-на-guard-завершённого-обновления).
 
+Если supervisor получил ошибку после начала остановки прежнего worker, он
+сохраняет предупреждение с ключом и ID той же попытки. Когда Desktop доступен,
+это предупреждение видно в нём даже без соединения с worker. Команда в
+предупреждении читает журнал напрямую. Если обновление ещё удерживает
+блокировку запуска Desktop, прочитайте журнал в PowerShell и сохраните
+`runtime\update\<id>\supervisor\stderr.log`.
+
 Helper пишет `WinBridge helper preparation` с key, phase, elapsedMs и stepMs:
 archive-staged, compiler-start-ready, compiler-resume-confirmed (или start-failed),
 compiler-cleanup-observed, helper-image-copied и verified/rejected. Это измерение

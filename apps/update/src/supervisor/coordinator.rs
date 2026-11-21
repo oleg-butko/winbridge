@@ -97,30 +97,44 @@ impl Actor {
         self.preparing |= prepare;
         self.continuing |= !prepare;
         self.status = Some(status);
+        let request_id = q.request_id.clone();
         self.task = Some(tokio::spawn(async move {
             let outcome = if prepare {
                 client.prepare().await
             } else {
                 client.run().await
             };
-            let mut status = client.status.lock().unwrap_or_else(|e| e.into_inner());
-            status.phase = if outcome.is_ok() {
-                if prepare {
-                    CoordinatorPhase::Prepared
+            let failure = {
+                let mut status = client.status.lock().unwrap_or_else(|e| e.into_inner());
+                status.phase = if outcome.is_ok() {
+                    if prepare {
+                        CoordinatorPhase::Prepared
+                    } else {
+                        CoordinatorPhase::Completed
+                    }
                 } else {
-                    CoordinatorPhase::Completed
-                }
-            } else {
-                CoordinatorPhase::Indeterminate
+                    CoordinatorPhase::Indeterminate
+                };
+                status.error = outcome.err().map(|e| client.redact(&e));
+                eprintln!(
+                    "WinBridge updater coordinator {}",
+                    serde_json::json!({
+                        "updateId":client.record.spec.update_id,"launchId":client.record.spec.launch_id,
+                        "status":*status,"automaticReplay":false
+                    })
+                );
+                status.error.clone()
             };
-            status.error = outcome.err().map(|e| client.redact(&e));
-            eprintln!(
-                "WinBridge updater coordinator {}",
-                serde_json::json!({
-                    "updateId":client.record.spec.update_id,"launchId":client.record.spec.launch_id,
-                    "status":*status,"automaticReplay":false
-                })
-            );
+            if let Some(failure) = failure.filter(|_| !prepare) {
+                let record = client.record.clone();
+                // Presentation is best effort. It never delays publication of
+                // coordinator status or owns process/desktop admission.
+                tokio::task::spawn_blocking(move || {
+                    if let Err(error) = publish_interrupted_attempt(&record, request_id, &failure) {
+                        eprintln!("Could not publish original coordinator warning: {error}");
+                    }
+                });
+            }
         }));
         Ok(())
     }
@@ -138,6 +152,33 @@ impl Actor {
             error,
         }
     }
+}
+
+#[cfg(windows)]
+fn publish_interrupted_attempt(
+    record: &SupervisorRecord,
+    request_id: String,
+    failure: &str,
+) -> Result<()> {
+    let current = infrastructure::stamp(std::process::id()).map_err(error)?;
+    if record.process.as_ref() != Some(&current) {
+        return Err("Original coordinator PID changed before warning publication".into());
+    }
+    let config = crate::preparation::configuration(record)?;
+    let detail = failure
+        .chars()
+        .take(512)
+        .map(|c| if c.is_control() { ' ' } else { c })
+        .collect();
+    UpdateJournal::publish_interrupted_desktop_attempt(
+        &config.runtime_directory.join("update-state"),
+        &installation_scope(&config)?,
+        record,
+        request_id,
+        detail,
+    )
+    .map_err(error)?;
+    Ok(())
 }
 
 // Prepared has completed every effect and only hands the decision back to the

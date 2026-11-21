@@ -41,7 +41,12 @@ export function CompanionPanel({ status, preferences: p, closing, error, compani
       <Text size="sm">{earlyAttempt.detail}</Text>
       <Text size="xs">{new Date(earlyAttempt.reportedAtMs).toLocaleString()} · commit {earlyAttempt.targetSourceCommit.slice(0, 12)}</Text>
       {earlyAttempt.update && <Text size="xs">ID обновления <Code>{earlyAttempt.update.updateId}</Code></Text>}
-      <Text size="sm">Передайте ключ в команду worker <Code>update-status</Code>, чтобы проверить эту попытку.</Text>
+      {earlyAttempt.update && !status?.workerConnected ? <>
+        <Text size="sm">Из каталога runtime прочитайте журнал этой попытки в PowerShell.</Text>
+        <Code block>{`.\\winbridge-update.exe journal status ${earlyAttempt.update.updateId}`}</Code>
+        <Text size="sm">Сохраните вывод журнала и ключ запроса для восстановления.</Text>
+      </> :
+        <Text size="sm">Передайте ключ в команду worker <Code>update-status</Code>, чтобы проверить эту попытку.</Text>}
       <Code block>{earlyAttempt.key}</Code>
     </Alert>}
     {update && <Alert data-testid="desktop-update-status" color={recovery ? "yellow" : undefined} title="Последняя запись об обновлении">

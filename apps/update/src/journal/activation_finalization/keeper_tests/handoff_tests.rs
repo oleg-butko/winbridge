@@ -316,6 +316,66 @@ fn baseline_control_fixture(issued: bool) -> BaselineControlFixture {
         _root: root,
     }
 }
+
+#[test]
+fn interrupted_coordinator_projects_only_its_current_cutover_attempt() {
+    use winbridge_platform::desktop_update_status;
+
+    let mut fixture = baseline_control_fixture(false);
+    let journal = &mut fixture.journal;
+    let directory = journal.directory.clone();
+    let supervisor = &fixture.supervisor;
+    let id = &supervisor.spec.update_id;
+    let scope = &fixture.owner.scope_sha256;
+    let publish = |supervisor: &SupervisorRecord| {
+        UpdateJournal::publish_interrupted_desktop_attempt(
+            &directory,
+            scope,
+            supervisor,
+            Uuid::new_v4().to_string(),
+            "Finalization stopped".into(),
+        )
+        .unwrap()
+    };
+    assert!(publish(supervisor).is_none());
+
+    // Project a coherent synthetic cutover record without running a process
+    // or exercising replacement authority in this component test.
+    let mut root = journal.get(id).unwrap();
+    root.phase = UpdatePhase::Replacing;
+    let raw = encode(&root).unwrap();
+    journal
+        .connection
+        .execute(
+            "UPDATE updates SET record=?1,phase=?2 WHERE id=?3",
+            params![raw, encode(&root.phase).unwrap(), id],
+        )
+        .unwrap();
+    journal
+        .connection
+        .execute(
+            "UPDATE transitions SET record=?1 WHERE update_id=?2 AND revision=?3",
+            params![raw, id, root.revision as i64],
+        )
+        .unwrap();
+
+    let mut changed = supervisor.clone();
+    changed.revision += 1;
+    assert!(publish(&changed).is_none());
+    assert!(desktop_update_status::read_early_attempt(&directory)
+        .unwrap()
+        .is_none());
+
+    let warning = publish(supervisor).unwrap();
+    assert_eq!(warning.update.as_ref().unwrap().update_id, *id);
+    assert_eq!(warning.key, root.request.idempotency_key);
+    assert_eq!(warning.detail, "Finalization stopped");
+    assert_eq!(
+        desktop_update_status::read_early_attempt(&directory).unwrap(),
+        Some(warning)
+    );
+    assert_eq!(journal.get(id).unwrap(), root);
+}
 #[test]
 fn bridge_control_callback_capability_allows_only_baseline_cas_and_observes_its_original_lost_commit_return(
 ) {
