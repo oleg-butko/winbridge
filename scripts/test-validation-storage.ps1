@@ -32,6 +32,26 @@ try {
     if ($inventory.logicalBytes -ne 9005 -or -not $inventory.readOnly -or $inventory.deletionAuthorized -or $inventory.runs.Count -ne 1) {throw 'Incorrect readonly inventory'}
     $unknown=@($inventory.runs[0].groups|Where-Object {$_.name -eq 'unknown'})
     if ($unknown.Count -ne 1 -or $unknown[0].role -cne 'unclassified-preserve') {throw 'Unknown data was not protected'}
+    if ($IsWindows) {
+        $cacheRoot=Join-Path $root 'cache/validation-v1'
+        $locks=Join-Path $cacheRoot 'locks'
+        [void][IO.Directory]::CreateDirectory($locks)
+        [IO.File]::WriteAllText((Join-Path $cacheRoot 'cache.json'),'{}')
+        $testLock=Join-Path $locks 'tests.lock'
+        $lease=[IO.File]::Open($testLock,'CreateNew','ReadWrite','None')
+        try {
+            $withInstallation=& (Join-Path $PSScriptRoot 'inspect-windows-validation-storage.ps1') `
+                -Root $inventoryRoot -InstallationRoot $root -IncludeUpdateStatus | ConvertFrom-Json
+            $areas=$withInstallation.installationAreas
+            if ($withInstallation.logicalBytes -ne 9005 -or $areas.Count -ne 4 -or
+                @($areas | Where-Object {$_.status -eq 'missing'}).Count -ne 3 -or
+                $withInstallation.updateJournal.status -ne 'unavailable') { throw 'Installation inventory scope differs' }
+            $observations=$withInstallation.compilerLeaseObservations
+            $busy=@($observations | Where-Object {$_.state -eq 'busy'})
+            if ($observations.Count -ne 3 -or $busy.Count -ne 1 -or $busy[0].path -cne $testLock -or
+                (Test-Path -LiteralPath (Join-Path $locks 'runtime.lock'))) { throw 'Lease observation changed or missed a lock' }
+        } finally {$lease.Dispose()}
+    }
     $query = Join-Path $fresh 'artifact-query'
     New-Item -ItemType Directory -Path $query | Out-Null
     $copy = Join-Path $query 'worker.exe'
