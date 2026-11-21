@@ -245,6 +245,43 @@ manifest SHA-256 `4ea713a20f0046f1cd0de8d170d7112b4ded3a2cafc41f7b88a3c59a888fb2
 `native-v7-headless-finalization-5779e34a/acceptance.json`. После успеха
 вызвать тот же сценарий с `confirm` для сверки истории и новой задачи.
 
+### 2026-11-21. Сквозное обновление с исправленной финализацией прошло
+
+После перезапуска Debian подняты controller 1143 и 1144 из того же
+`winbridge-controller-0.2.0`. Конфиг рабочего 1143 сохранён в
+`.winbridge/controller-snapshot.local.json`. Конфиг 1144 восстановлен в
+`.winbridge/installed-update-preflight-203/controller-1144.local.json`
+и проверен через `validate`. После нового перезапуска создать его
+`stateDirectory` `/tmp/wb203-update-tx8r6zif` с правами 0700 и запустить
+тот же бинарник с `--config <путь> serve` для каждого контроллера.
+Оба worker переподключились. Исходный тестовый `78c53043` был Active
+с generation `abef5ca7-95d4-4cad-9564-728628f21fcb`.
+
+Сквозная Windows-задача `8b990634-0dea-48b7-96f8-1924683d2d1e`
+однократно обновила `runtime-test` на `5779e34a`. Update ID
+`efbd5709-daaa-4bc7-9f3c-0de6714580b5`, ключ
+`standard-f562f591-a855-4bd3-ac2a-fc26691457d1`. Подтверждены
+`committed` revision 17 и `worker_confirmed` finalization revision 1.
+В трассе supervisor PID 9132 осталось 8933 мс после свежего V7 и 7423 мс
+при коммите. Между отметками прошло 1510 мс, выполнено 0 операций
+хеширования артефактов и прочитано 0 байт для этих операций.
+
+Новый worker PID 14712 использует set `ce892312-8f3f-4197-a6b2-4457b588d24a`
+и generation `240965ea-3d3e-43ec-ae0b-303cc8ce80ac`. На 1144 появилась
+новая сессия `8078e7ef-1930-4468-b617-7ac35d6408dc`, инкарнация журнала
+`596c945a-d244-42f8-b9f1-696204a0ee10` сохранилась. Запись и все 83 байта
+вывода задачи `b4992763-5c87-4315-a091-e0b7f3919606` совпали до и после.
+Новая задача `4ef79fb2-860b-4080-83f4-5f4007297878` завершилась с кодом 0.
+Desktop PID 16888 подтвердил фоновый запуск со скрытым главным окном.
+Рабочий `14a8f679` на 1143 остался подключённым.
+
+Квитанция `.winbridge/installed-update-preflight-203/v7-gate-proved.json`,
+SHA-256 `5fc782c9a3d3e48436f72223384c74ee9784fec0112bab6ae444932187e4d8d7`.
+Полный ответ наблюдателя в `native-v7-headless-finalization-5779e34a/result.json`
+под тем же каталогом, SHA-256 `f72b5b44146014cada3aafef339274dcd5e52244bae22e8772c6914573276c72`.
+Следующий gate должен принять новый запрос из этого же Active worker
+и проверить захват Store и передачу original keeper при втором обновлении.
+
 Трасса `bd23563d-cd8d-4330-93a1-53800385660a` показала 11060 мс до
 дедлайна перед отправкой Save и 1258 мс при ответе `waiting_frontend`.
 Проверки worker при reservation и авторизации Desktop повторно читали
