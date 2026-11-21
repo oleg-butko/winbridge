@@ -561,10 +561,46 @@ SHA-256 `report.json`
 права на обновление и сохранённый журнал не затрагиваются.
 Изолированный нативный тест `interrupted_update_icon_accepts_mouse_and_keyboard_callbacks`
 требует Explorer и запускается явно с `--ignored --exact`. Он проверяет
-добавление значка и обработку обоих событий Windows. Для сквозной проверки
-ещё нужен отключённый controller 1144 после cutover, как в попытке выше,
-и строка `interrupted_update_tray_ready` с тем же update ID и PID исходного
-supervisor. Сохранить его журналы до повторной подготовки `runtime-test`.
+добавление значка и обработку обоих событий Windows. Тест прошёл на
+`ad9fac5a`, Windows task `6e50fb8b-9316-4474-8d31-972411b151b8`.
+Explorer принял значок, callback мыши и клавиатуры дошёл до очереди UI.
+Квитанция `check-interrupted-tray-native-203/result.json` под Debian preflight,
+SHA-256 `28d4236c689bc0695a0db08cf1beb67f732c045427f98e9270029387e64942c7`.
+MSVC Clippy и локальный `updater-dev` (725 passed) прошли. Стандартный
+Windows `updater-dev` взял тот же ZIP
+`winbridge-20261121T153048Z-ad9fac5-54b61d5b.zip`, SHA-256
+`49a44ac5c185187842209a58a21b578b28fad99932c00f5a7b2767ec3063fc9d`.
+Run `20261121-153235-0fc2e33d`, task `e885630c-e723-4875-a27f-872133695d69`.
+
+Сценарий `stage-tray-rehearsal-origin-203-v2.ps1` через native task
+`5b9e94fb-d5f3-400c-9d27-2c8a36900a72` создал обе резервные копии SQLite с
+`quick_check`, завершил исходный тестовый supervisor PID 18228, дождался
+выхода его `conhost` PID 19776 и архивировал целиком прежний `runtime-test`
+в `.winbridge\updater\archives\interrupted-notice-f53c02f0-203`. В архиве
+`preserved.json` с SHA-256 обеих баз и предупреждения. Исходная внешняя worker
+state осталась под `working-origin-rehearsal-14a8f679\exact-state`.
+Квитанция Debian `stage-tray-rehearsal-origin-203-v2/result.json`, SHA-256
+`ba853874f0c63f710489b1119284332cbc917c1e15a2b54362119d471e6fab9f`.
+
+В постоянный `runtime-test` штатно установлен точный рабочий комплект
+`67d33425` из кандидата `15ee4c4f-d238-4c5b-8c7a-e19df78dc6e2` и новый
+тестовый журнал. Set `9e26ea6f-0911-4544-a5e0-7d9ba002ad06`, каталог
+`.winbridge\updater\staging\interrupted-tray-rehearsal-203-ad9fac5a`.
+Пользователь холодно запустил этот worker из независимой консоли.
+Подключение к 1144 подтверждено, generation
+`1de0d2c3-a8e9-4fa4-9a84-e1a1b6001f5b`, тестовая задача
+`1be43ada-1fc7-48e9-97bf-bfe0bf32fcbb` завершилась с exit 0.
+Рабочий worker `67d33425` на 1143 остаётся доступен.
+
+Следующий проход: `check-updater.py --platform windows --mode full` на том
+же пакете `ad9fac5a`, затем `run-tray-cold-rehearsal-203.py <каталог full run>`
+под `.winbridge/installed-update-preflight-203`. Этот сценарий проверяет
+квитанцию полного профиля, прежнюю задачу, режим cold worker без внешнего Job
+и штатный переход `67d33425 → ad9fac5a`. Для следующей Active попытки
+нужен отдельный целевой пакет с кодом значка, поскольку Active строит
+исходный supervisor из кандидата. Прервать только 1144 после наблюдения
+cutover и проверить `interrupted_update_tray_ready` с тем же update ID и
+PID исходного supervisor, затем восстановить 1144 и сохранить журналы.
 
 ### Каталоги подготовки и архивов на Windows
 
