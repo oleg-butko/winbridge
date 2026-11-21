@@ -213,6 +213,10 @@ impl PinnedInstalledSet {
         &self.observation
     }
     #[cfg(windows)]
+    pub(crate) fn worker_image(&self) -> &Pinned {
+        &self._images[0]
+    }
+    #[cfg(windows)]
     pub(crate) fn desktop_image(&self) -> &Pinned {
         // Valid manifests and pins use the fixed FILES order.
         &self._images[2]
@@ -222,8 +226,7 @@ impl PinnedInstalledSet {
     }
 
     /// Revalidate live Windows paths while the originally hashed images are
-    /// still held with write/delete sharing denied. Keep the full checks at
-    /// acquisition and at the activation decision that retires these handles.
+    /// still held with write/delete sharing denied.
     #[cfg(windows)]
     pub fn revalidate_held_images(&self) -> Result<()> {
         self.revalidate_using(|images| {

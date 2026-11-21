@@ -77,6 +77,26 @@ impl LifetimeKeeper {
 }
 
 impl Worker {
+    /// Use the already verified installed-set handles for a resident check.
+    /// The runtime guard is attached once and holds its pins for the lifetime
+    /// of this process. Pending activation also retains LocalService's config pin.
+    fn require_resident_runtime(&self, resident: &ResidentLifetime) -> Result<Arc<RuntimeGuard>> {
+        let guard = self
+            .runtime_guard
+            .lock()
+            .map_err(|_| "Runtime guard lock poisoned")?
+            .clone()
+            .ok_or("Actual loaded runtime guard missing")?;
+        if guard.identity() != &resident.command.binding.compatibility.identity {
+            return Err("Loaded runtime differs from the original resident".into());
+        }
+        #[cfg(windows)]
+        winbridge_platform::infrastructure::PinnedProcess::live(&guard.identity().process)
+            .and_then(|p| p.require_job_membership(&resident.command.binding.job_name))
+            .map_err(|e| e.to_string())?;
+        Ok(guard)
+    }
+
     /// Only the original in-process Active seal can authorize rotating its
     /// completed startup barrier into a new one. SQL/history alone never does.
     pub(crate) fn finalized_startup_guard_spec(

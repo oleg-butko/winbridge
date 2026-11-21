@@ -90,6 +90,7 @@ impl RunningLocalService {
         let worker = &self.service.worker;
         if worker.stop.load(Ordering::Acquire)
             || self.exit.is_some()
+            || self.service._config_pin.is_none()
             || self.task.as_ref().is_none_or(|t| t.is_finished())
             || !matches!(self.controller, super::super::ControllerStartup::Running(_))
         {
@@ -172,40 +173,11 @@ fn require_pending_runtime(
         .local_activation
         .as_ref()
         .ok_or("Local scope missing")?;
-    let guard = worker
-        .runtime_guard
-        .lock()
-        .map_err(|_| "Runtime guard lock poisoned")?
-        .clone()
-        .ok_or("No actual loaded runtime guard for finalization")?;
-    guard.revalidate()?;
+    let guard = worker.require_resident_runtime(resident)?;
     guard.require_installation(
         &command.binding.installation_id,
         &command.binding.scope_sha256,
     )?;
-    if guard.identity() != &resident.command.binding.compatibility.identity {
-        return Err("Finalization loaded runtime differs".into());
-    }
-    let path = worker
-        .config_path
-        .lock()
-        .map_err(|_| "Config lock poisoned")?
-        .clone()
-        .ok_or("Finalization config path missing")?;
-    let config = compatibility::check_config(
-        &path,
-        &resident.command.binding.compatibility.worker_config_sha256,
-    )?;
-    if config.instance_id != worker.config.instance_id
-        || config.worker_config_schema != worker.config.schema_version
-    {
-        return Err("Finalization loaded config differs".into());
-    }
-    let child = winbridge_platform::infrastructure::PinnedProcess::live(&guard.identity().process)
-        .map_err(|e| e.to_string())?;
-    child
-        .require_job_membership(&resident.command.binding.job_name)
-        .map_err(|e| e.to_string())?;
     {
         use winbridge_platform::process_identity::ProcessObservation;
         let domain = worker
@@ -243,9 +215,7 @@ fn require_pending_runtime(
     {
         return Err("Finalization changed original service/shutdown history".into());
     }
-    child
-        .require_job_membership(&resident.command.binding.job_name)
-        .map_err(|e| e.to_string())?;
+    worker.require_resident_runtime(resident)?;
     worker._instance_lock.revalidate()?;
     require_quiet_registries(worker)?;
     resident.keeper.require_live()?;

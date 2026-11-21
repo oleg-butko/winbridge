@@ -41,7 +41,6 @@ impl RuntimeGuard {
     }
     #[cfg(windows)]
     pub(crate) fn resident_updater_source(&self) -> Result<(PathBuf, String)> {
-        self.revalidate()?;
         let updater = self
             .pin
             .observation()

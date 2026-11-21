@@ -104,22 +104,24 @@ update и с прежней инкарнацией тестового журна
 Set `0f622cf5-b3b9-49f4-95b8-845b083bf67b` проверен, guard отсутствует.
 Точный отчёт в `.winbridge/installed-update-preflight-203/test-store-headless-cold-ready-v2/`.
 
-Следующий шаг — запуск тестового worker из Win+R, команда передана оператору.
+Тестовый worker был запущен из Win+R этой командой:
 
 ```text
 conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
 ```
 
-После подключения к 1144 подтвердить прежнюю инкарнацию
-`1353281a-b78b-431b-a3b2-0cf6a60bd9f0`, новый generation и
-`14a8f679`. Нативная проверка `f9361359-5c8b-41ef-a20a-94770d0a6ebe`
+После подключения к 1144 подтверждены прежняя инкарнация
+`1353281a-b78b-431b-a3b2-0cf6a60bd9f0`, generation
+`607ba0a8-cb97-49ca-85cf-6b428e362ab4` и `14a8f679`.
+Старая задача `2789fd56-853e-4bf6-84e3-ecc6039705e0` и весь её вывод
+совпали с исходным снимком. Нативная проверка `f9361359-5c8b-41ef-a20a-94770d0a6ebe`
 через 1143 подтвердила исходный set, отсутствие активного обновления и
 тестовых процессов, оба ZIP и четыре штатных скрипта. Скрипты сохранены
 в `stage\headless-cold-b3936b65\standard-native-gate` рядом с исходниками,
 вне дерева, которое будет заменено. На K: было 9,14 ГиБ свободно.
 Квитанция в `.winbridge/installed-update-preflight-203/test-headless-stage-native/`.
 
-Готовый запуск из Debian после подключения:
+Команда, которой отправлен исходный запрос:
 
 ```sh
 python3 .winbridge/installed-update-preflight-203/run-prepared-headless.py
@@ -133,14 +135,42 @@ python3 .winbridge/installed-update-preflight-203/run-prepared-headless.py
 `WinBridge/sources/update-preflight-203-20261120/run-prepared-headless.py`,
 SHA-256 `4f8606751fd81a0f3ba8ef75c49fd33788d3f156c71ff9608b4e611aebb2892d`.
 
-Если локальное ожидание истекло, продолжить наблюдение по
-`.winbridge/installed-update-preflight-203/test-headless-cold-standard/acceptance.json`
-через `scripts/observe-updater-run-native.py --acceptance … --follow`
-и рабочий `.winbridge/controller-snapshot.local.json`. Использовать тот же
-ключ из сохранённого запроса. Проверить `committed`, `worker_confirmed`,
-переподключение, прежнюю историю и новую `fixture-success`. После этого
-нужен переход из Active `b3936b65`, который проверит исправленный захват
-Store.
+После запуска независимого рабочего worker на 1143 наблюдатель
+`6632c733-a695-4bbd-9dbe-c9dbbe1c1554` один раз отправил
+`standard-d163456f-6c58-46d4-8b04-192b41123455`. Update ID
+`722908de-1364-4cf4-a47b-77b800bda66e`. Сохранены исходный приём и
+терминальный результат в `test-headless-cold-standard{,-observed}/`
+под `.winbridge/installed-update-preflight-203/`. Холодная ветка прошла
+headless, остановку, замену runtime и вход в resident lifetime.
+Новый `b3936b65` PID 12628 подключился к 1144 в режиме чтения, generation
+`fe870584-243e-4c8f-bb13-560b565c52db`, session
+`eef3ec15-6d29-481d-a589-bf5504af7fab`. Он остался под supervisor PID 20348.
+
+Фаза root осталась `awaiting_controller`, revision 16. Нативное наблюдение
+`3d8633a2-a9d6-4a36-b0a8-9f0cf0052903` зафиксировало terminal coordinator
+`indeterminate` на `finalizing-update`. Трасса
+`78dfd3cf-82d0-48aa-bfca-b6a974931743` показала остаток 5490 мс после
+свежего V7. До отказа прошло 5530 мс, из них 3166 мс заняло хеширование
+450638526 байт. Запись `committed` и разрешение выполнения отсутствуют.
+Сохранить исходные процессы и журналы для восстановления. Повтор старого
+запроса не является безопасным способом продолжения.
+
+Исправление убирает повторное чтение и хеширование EXE, манифеста и
+конфига worker из окна V7 и из коммита. Перед V7 проверяется привязка
+уже удерживаемых дескрипторов к runtime. Дескрипторы Windows блокируют
+запись и удаление файлов. Маркеры поддержки читаются из исходного
+дескриптора worker до начала окна. V7 читает подтверждённый журнал и
+текущее соединение напрямую, без повторного запроса V6 внутри worker.
+В V8 и подтверждении Active worker использует те же загруженные образы
+и конфиг, проверенные при входе в локальный сервис. При подготовке
+нового управляющего IPC загружается отдельный конфиг апдейтера.
+Проверки SQLite, владельца, исходного процесса и Job выполняются по
+исходному дедлайну. Следующая сквозная проверка должна использовать
+исправленный supervisor и исправленный candidate worker, подтвердить
+`original_root_decision_committed`, `worker_confirmed` и выполнение новой
+задачи после перехода. В трассе `finalization_prepare` ожидается
+`processArtifactHashBytesDelta=0` между `fresh_v7_observed` и коммитом.
+Отдельно нужен переход из Active baseline для проверки захвата Store.
 
 Трасса `bd23563d-cd8d-4330-93a1-53800385660a` показала 11060 мс до
 дедлайна перед отправкой Save и 1258 мс при ответе `waiting_frontend`.

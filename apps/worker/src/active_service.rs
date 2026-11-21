@@ -106,6 +106,7 @@ impl RunningLocalService {
         };
         if self.active_control.is_some()
             || self.exit.is_some()
+            || self.service._config_pin.is_none()
             || self.task.as_ref().is_none_or(|t| t.is_finished())
             || !matches!(
                 self.controller,
@@ -115,14 +116,13 @@ impl RunningLocalService {
             return Err("Original IPC/controller is not ready for Active".into());
         }
         let graph = require_pending_runtime(worker, &pending.resident, &pending.command, peer)?;
-        let guard = worker
-            .runtime_guard
-            .lock()
-            .map_err(|_| "Runtime guard lock poisoned")?
-            .clone()
-            .ok_or("Actual loaded runtime guard missing")?;
+        let guard = worker.require_resident_runtime(&pending.resident)?;
         let (config, sha) = guard.resident_updater_source()?;
-        worker.enable_resident_update_control(&config, &sha)?;
+        worker.enable_resident_update_control(
+            &config,
+            &sha,
+            &pending.resident.receipt.compatibility.worker_config_sha256,
+        )?;
         let server = crate::update_control::start(Arc::clone(worker))?
             .ok_or("Resident control registration missing")?;
         require_pending_runtime(worker, &pending.resident, &pending.command, peer)?;

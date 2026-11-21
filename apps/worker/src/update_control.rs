@@ -113,7 +113,7 @@ impl Worker {
         config_path: &Path,
         image_sha256: &str,
     ) -> Result<SupervisorWorkerBinding> {
-        self.configure_update_control(config_path, image_sha256, false)
+        self.configure_update_control(config_path, image_sha256, None)
     }
     /// The original coordinator already owns the current journal. Preparing
     /// its successor listener must never open/migrate or claim that journal.
@@ -122,14 +122,15 @@ impl Worker {
         &self,
         config_path: &Path,
         image_sha256: &str,
+        pinned_worker_config_sha256: &str,
     ) -> Result<SupervisorWorkerBinding> {
-        self.configure_update_control(config_path, image_sha256, true)
+        self.configure_update_control(config_path, image_sha256, Some(pinned_worker_config_sha256))
     }
     fn configure_update_control(
         &self,
         config_path: &Path,
         image_sha256: &str,
-        resident: bool,
+        pinned_worker_config_sha256: Option<&str>,
     ) -> Result<SupervisorWorkerBinding> {
         let mut slot = self
             .update_control
@@ -170,22 +171,30 @@ impl Worker {
         {
             return Err("Updater points to another worker config".into());
         }
-        let settings = self.runtime_settings()?;
-        if settings.restart_required {
-            return Err("ConfigRestartPending: restart before enabling update control".into());
-        }
+        let worker_config_sha256 = match pinned_worker_config_sha256 {
+            Some(sha) => sha.to_owned(),
+            None => {
+                let settings = self.runtime_settings()?;
+                if settings.restart_required {
+                    return Err(
+                        "ConfigRestartPending: restart before enabling update control".into(),
+                    );
+                }
+                settings.saved_sha256
+            }
+        };
         let binding = SupervisorWorkerBinding {
             context: self.request_context()?,
             generation: self.generation.clone(),
             build: crate::build_identity(),
             process: infrastructure::stamp(std::process::id()).map_err(|e| e.to_string())?,
-            config_sha256: settings.saved_sha256,
+            config_sha256: worker_config_sha256,
             endpoint: ipc::endpoint(&self.config.state_directory, &self.generation)
                 .map_err(|e| e.to_string())?,
         };
         let scope = winbridge_update::installation_scope(&cfg)?;
         let directory = runtime.join("update-state");
-        if resident {
+        if pinned_worker_config_sha256.is_some() {
             let info = UpdateJournal::inspect(&directory).map_err(|e| e.to_string())?;
             if info.scope_sha256 != scope {
                 return Err("Resident updater scope changed".into());

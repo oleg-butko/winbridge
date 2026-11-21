@@ -62,17 +62,10 @@ impl Worker {
             );
         }
         resident.keeper.require_live()?;
-        // Reuse the real runtime/config/Job/Store checks without manufacturing
-        // another service/controller receipt outside its verification window.
-        let observed = self.observe_lifetime(ActivationLifetimeQuery {
-            lifetime_observation_version: 1,
-            command: query.command.clone(),
-        })?;
-        if !matches!(&observed, ActivationLifetimeObservationResult::Observed { receipt, .. } if receipt.as_ref() == &resident.receipt)
-        {
-            return Err("Original resident lifetime observation differs".into());
-        }
-        let directory = Path::new(&resident.receipt.compatibility.identity.image.path)
+        // The V6 entry already verified and pinned the runtime and config.
+        // Observe the confirmed journal and the current connection directly.
+        let guard = self.require_resident_runtime(&resident)?;
+        let directory = Path::new(&guard.identity().image.path)
             .parent()
             .ok_or("Resident runtime parent missing")?
             .join("update-state");
@@ -81,7 +74,7 @@ impl Worker {
                 &directory,
                 &resident.command.binding.update_id,
                 &resident.command.binding.attempt_id,
-                &resident.receipt.compatibility.identity.process,
+                &guard.identity().process,
                 &resident.command,
                 &resident.receipt,
             )
@@ -115,6 +108,15 @@ impl Worker {
         let frame = model::summarize_projection(&projection)?;
         self.check_local_service_scope()?;
         self._instance_lock.revalidate()?;
+        let mode = scope
+            .lifetime
+            .lock()
+            .map_err(|_| "Lifetime mode lock poisoned")?;
+        if !matches!(&*mode, ServiceLifetime::Supervised(current) if Arc::ptr_eq(current, &resident))
+            || self.stop.load(Ordering::Acquire)
+        {
+            return Err("Original supervised mode no longer observable".into());
+        }
         resident.keeper.require_live()?;
         let observed_at_ms = store::now_ms();
         model::validate_current_connection(

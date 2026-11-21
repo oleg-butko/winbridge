@@ -9,8 +9,8 @@ use winbridge_protocol::update::*;
 #[derive(Clone, Copy)]
 enum Checkpoints {
     CompleteReadonly,
-    /// Data capture only; the consuming transaction must fully revalidate
-    /// custody and the graph BEFORE and AFTER writing its decision.
+    /// Data capture only; the consuming transaction checks the journal graph
+    /// and original process custody around its writes.
     FinalizationTransaction,
 }
 
@@ -104,9 +104,9 @@ impl ActivationProcessGuard {
                 .as_ref()
                 .ok_or("Original controller observation missing")?,
         )?;
-        let worker = crate::artifact::pin(Path::new(&self.record.intent.source.worker.path))?;
+        let worker = self.files.installed.worker_image();
         if worker.evidence != self.record.intent.source.worker
-            || !crate::worker_rehearsal::supports(&worker, &resident_observation_marker_pattern())?
+            || !crate::worker_rehearsal::supports(worker, &resident_observation_marker_pattern())?
         {
             return Err("Resident child lacks readonly V7 receiver; no fallback".into());
         }
@@ -120,10 +120,7 @@ impl ActivationProcessGuard {
             command: saved.command.clone(),
         };
         let checkpoint = || {
-            match checkpoints {
-                Checkpoints::CompleteReadonly => self.require_lifetime_custody(false)?,
-                Checkpoints::FinalizationTransaction => self.require_lifetime_handles()?,
-            }
+            self.require_lifetime_handles()?;
             live.require_job_membership(&saved.command.binding.job_name)
                 .map_err(|e| e.to_string())?;
             if matches!(checkpoints, Checkpoints::CompleteReadonly) {

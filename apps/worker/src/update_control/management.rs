@@ -956,6 +956,7 @@ impl Worker {
         let Some(guard) = guard else {
             return Ok(false);
         };
+        guard.revalidate()?;
         let (config, sha) = guard.resident_updater_source()?;
         let policy = winbridge_update::load_config(&config)?;
         if policy.installation.is_none() {

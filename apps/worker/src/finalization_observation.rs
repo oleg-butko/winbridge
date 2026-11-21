@@ -54,24 +54,11 @@ impl Worker {
         }
         resident.keeper.require_live()?;
         self._instance_lock.revalidate()?;
-        let guard = self
-            .runtime_guard
-            .lock()
-            .map_err(|_| "Runtime guard lock poisoned")?
-            .clone()
-            .ok_or("Actual loaded runtime guard missing; metadata is not Active evidence")?;
-        guard.revalidate()?;
+        let guard = self.require_resident_runtime(&resident)?;
         guard.require_installation(
             &query.command.binding.installation_id,
             &query.command.binding.scope_sha256,
         )?;
-        if guard.identity() != &resident.command.binding.compatibility.identity {
-            return Err("Finalization observation changed actual loaded worker".into());
-        }
-        #[cfg(windows)]
-        winbridge_platform::infrastructure::PinnedProcess::live(&guard.identity().process)
-            .and_then(|p| p.require_job_membership(&resident.command.binding.job_name))
-            .map_err(|e| e.to_string())?;
         if let Some(pending) = pending {
             if pending.command != query.command {
                 return Err("Pending finalization command changed".into());
