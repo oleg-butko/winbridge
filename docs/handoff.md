@@ -571,6 +571,9 @@ Windows `updater-dev` взял тот же ZIP
 `winbridge-20261121T153048Z-ad9fac5-54b61d5b.zip`, SHA-256
 `49a44ac5c185187842209a58a21b578b28fad99932c00f5a7b2767ec3063fc9d`.
 Run `20261121-153235-0fc2e33d`, task `e885630c-e723-4875-a27f-872133695d69`.
+Прошли все 15 групп, 750 тестов passed, 43 ignored. Сводный `report.json`
+SHA-256 `09a4208b93a838b1bc82751d271b5485289bf076864e69e32b73167a69ea67a1`.
+Отдельный тест Explorer выше запускает один из этих ignored тестов явно.
 
 Сценарий `stage-tray-rehearsal-origin-203-v2.ps1` через native task
 `5b9e94fb-d5f3-400c-9d27-2c8a36900a72` создал обе резервные копии SQLite с
@@ -592,11 +595,17 @@ state осталась под `working-origin-rehearsal-14a8f679\exact-state`.
 `1be43ada-1fc7-48e9-97bf-bfe0bf32fcbb` завершилась с exit 0.
 Рабочий worker `67d33425` на 1143 остаётся доступен.
 
-Следующий проход: `check-updater.py --platform windows --mode full` на том
-же пакете `ad9fac5a`, затем `run-tray-cold-rehearsal-203.py <каталог full run>`
-под `.winbridge/installed-update-preflight-203`. Этот сценарий проверяет
-квитанцию полного профиля, прежнюю задачу, режим cold worker без внешнего Job
-и штатный переход `67d33425 → ad9fac5a`. Для следующей Active попытки
+Полный профиль `ad9fac5a` принят задачей `727c00d2-a6b1-46da-9d2a-b3de054f0fd0`,
+run `20261121-162826-cd420e58`. Для наблюдения использовать `check-updater.py
+--observe .winbridge/updater-dev/20261121-162826-cd420e58/accepted-run-info.json`.
+Локальный процесс `follow-tray-full-then-cold-203.py` ждёт этого же результата
+и после сверки опубликованных SHA-256 запускает один
+`run-tray-cold-rehearsal-203.py`. Файлы сценариев под
+`.winbridge/installed-update-preflight-203`. Он проверяет прежнюю задачу,
+режим cold worker без внешнего Job и штатный переход `67d33425 → ad9fac5a`.
+Если локальный процесс потерян, сначала проверить `acceptance.json` и
+`result.json` под `run-tray-cold-rehearsal-203`. При принятой задаче наблюдать
+её по сохранённому ID. Для следующей Active попытки
 нужен отдельный целевой пакет с кодом значка, поскольку Active строит
 исходный supervisor из кандидата. Прервать только 1144 после наблюдения
 cutover и проверить `interrupted_update_tray_ready` с тем же update ID и
