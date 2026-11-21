@@ -66,7 +66,11 @@ fn valid_step(old: &DesktopExitRecord, next: &DesktopExitRecord) -> Result<()> {
     }
     Ok(())
 }
-fn delivery(c: &Connection, intent: &DesktopExitIntent) -> Result<DesktopExitRecord> {
+fn delivery(
+    c: &Connection,
+    intent: &DesktopExitIntent,
+    mut observe: impl FnMut(&DesktopExitRecord),
+) -> Result<DesktopExitRecord> {
     let id = &intent.binding.update_id;
     let (revision, raw): (i64, String) = c
         .query_row(
@@ -102,6 +106,7 @@ fn delivery(c: &Connection, intent: &DesktopExitIntent) -> Result<DesktopExitRec
         } else {
             valid_step(&previous, &next)?;
         }
+        observe(&next);
         previous = next;
     }
     if previous != current {
@@ -145,6 +150,13 @@ fn validate_binding(c: &Connection, root: &UpdateRecord, intent: &DesktopExitInt
     Ok(())
 }
 pub(super) fn read(c: &Connection, id: &str) -> Result<Option<DesktopExitRecord>> {
+    read_with_history(c, id, |_| {})
+}
+fn read_with_history(
+    c: &Connection,
+    id: &str,
+    observe: impl FnMut(&DesktopExitRecord),
+) -> Result<Option<DesktopExitRecord>> {
     if schema(c)? < 27 {
         return Ok(None);
     }
@@ -183,7 +195,42 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<DesktopExitRecord>
         ));
     }
     validate_binding(c, &current, &intent)?;
-    delivery(c, &intent).map(Some)
+    delivery(c, &intent, observe).map(Some)
+}
+
+fn timing_event(record: &DesktopExitRecord, previous_at_ms: &mut u64) -> serde_json::Value {
+    use DesktopExitDelivery as D;
+    let state = match &record.delivery {
+        D::Prepared => "prepared",
+        D::SaveIssued { .. } => "save_issued",
+        D::SaveUncertain { .. } => "save_uncertain",
+        D::Saved { .. } => "saved",
+        D::ExitIssued { .. } => "exit_issued",
+        D::ExitUncertain { .. } => "exit_uncertain",
+        D::Exited { .. } => "exited",
+        D::Cancelled { .. } => "cancelled",
+        D::Abandoned { .. } => "abandoned",
+    };
+    let at_ms = record.updated_at_ms();
+    let binding = &record.intent.binding;
+    let since_previous = record
+        .revision
+        .checked_sub(1)
+        .map(|_| at_ms - *previous_at_ms);
+    *previous_at_ms = at_ms;
+    serde_json::json!({
+        "revision": record.revision, "state": state, "atMs": at_ms,
+        "sinceAdmissionMs": at_ms - binding.admitted_at_ms,
+        "sincePreviousMs": since_previous,
+        "remainingMs": binding.deadline_at_ms as i64 - at_ms as i64,
+        "savedAtMs": match &record.delivery { D::Saved { receipt, .. } => Some(receipt.saved_at_ms), _ => None },
+        "processExitObservedAtMs": match &record.delivery { D::Exited { physical, .. } => Some(physical.observed_at_ms), _ => None },
+        "reason": match &record.delivery {
+            D::SaveUncertain { reason, .. } | D::ExitUncertain { reason, .. }
+            | D::Cancelled { reason, .. } | D::Abandoned { reason, .. } => Some(reason),
+            _ => None,
+        },
+    })
 }
 pub(super) fn before_root(c: &Connection, id: &str, event: UpdateEvent) -> Result<()> {
     let Some(outbox) = read(c, id)? else {
@@ -250,7 +297,7 @@ fn persist(c: &Connection, old: &DesktopExitRecord, next: &DesktopExitRecord) ->
             params![id, next.revision as i64, encode(next)?],
         )
         .map_err(storage)?)?;
-    if delivery(c, &old.intent)? != *next {
+    if delivery(c, &old.intent, |_| {})? != *next {
         return Err(bad("Desktop write/readback ignored; no ACK"));
     }
     Ok(())
@@ -334,6 +381,44 @@ impl UpdateJournal {
         let record = read(&tx, id)?;
         tx.commit().map_err(storage)?;
         Ok(record)
+    }
+
+    /// A scoped, validated journal snapshot for operators. A recorded issue
+    /// carries no evidence that Desktop received or acted on the command.
+    pub fn inspect_desktop_timing(
+        directory: &Path,
+        scope: &str,
+        id: &str,
+    ) -> Result<serde_json::Value> {
+        check_files(directory)?;
+        let mut c = connection(&directory.join("updates.sqlite"), true)?;
+        let tx = c.transaction().map_err(storage)?;
+        if installation_info(&tx)?.scope_sha256 != scope {
+            return Err(bad(
+                "Desktop timing journal belongs to a different installation",
+            ));
+        }
+        let root = record(&tx, id)?;
+        let mut events = Vec::new();
+        let mut previous_at_ms = 0;
+        let desktop = read_with_history(&tx, id, |record| {
+            events.push(timing_event(record, &mut previous_at_ms));
+        })?;
+        let desktop = desktop.map(|record| {
+            let binding = &record.intent.binding;
+            serde_json::json!({
+                "requestId": record.intent.request_id,
+                "pid": binding.desktop.process.process_id, "birth": binding.desktop.process.birth,
+                "admittedAtMs": binding.admitted_at_ms, "deadlineAtMs": binding.deadline_at_ms,
+                "events": events,
+            })
+        });
+        tx.commit().map_err(storage)?;
+        Ok(serde_json::json!({
+            "schemaVersion": 1, "kind": "update_desktop_timing", "readOnly": true,
+            "updateId": root.update_id, "key": root.request.idempotency_key,
+            "rootPhase": root.phase, "rootRevision": root.revision, "desktop": desktop,
+        }))
     }
     /// Trusted data admission only. The consuming driver must retain the
     /// original desktop discovery and verify all physical scope before sending.

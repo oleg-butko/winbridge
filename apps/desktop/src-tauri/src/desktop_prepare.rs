@@ -262,7 +262,7 @@ impl PrepareState {
         if !packet.valid() || packet.inspection.session_id != self.session.binding.session_id {
             return Err("Invalid control packet/original primary GUI session".into());
         }
-        {
+        let exit_binding = {
             let book = self.lock()?;
             if let Some(attempt) = book.existing(&packet, &peer)? {
                 if matches!(
@@ -272,11 +272,31 @@ impl PrepareState {
                 {
                     return Ok(attempt.observation.clone()); // Observation only, never redispatch.
                 }
+                if packet.inspection.action == DesktopControlAction::ExitSaved {
+                    Some((
+                        attempt.authorization.update_id.clone(),
+                        attempt.observation.deadline_at_ms,
+                    ))
+                } else {
+                    None
+                }
             } else if packet.inspection.action != DesktopControlAction::PrepareSave {
                 return Err(
                     "Original GUI attempt absent; observation/exit cannot create one".into(),
                 );
+            } else {
+                None
             }
+        };
+        if let Some((update_id, deadline_at_ms)) = exit_binding {
+            // This is delivery to the matching GUI attempt. Authorization and
+            // native shutdown are still separate stages.
+            super::diagnostics::event(
+                app,
+                "native.updater.exit.received",
+                serde_json::json!({"updateId": update_id, "requestId": packet.inspection.request_id,
+                                  "deadlineAtMs": deadline_at_ms}),
+            );
         }
         let worker = self.inspect(&packet).await?;
         let authorization = match &worker.reply().outcome {
@@ -405,7 +425,8 @@ impl PrepareState {
                 super::diagnostics::event(
                     app,
                     "native.updater.exit.requested",
-                    serde_json::json!({}),
+                    serde_json::json!({"updateId": authorization.update_id, "requestId": id,
+                                      "deadlineAtMs": view.deadline_at_ms}),
                 );
                 app.exit(0);
                 Ok(view)

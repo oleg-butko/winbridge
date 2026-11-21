@@ -451,6 +451,7 @@ impl DesktopDriver {
                     "WinBridge Desktop dispatch {}",
                     serde_json::json!({
                         "updateId": self.permit.intent().binding.update_id,
+                        "requestId": self.permit.intent().request_id,
                         "action": action,
                         "remainingMs": self.window_remaining().as_millis(),
                     })

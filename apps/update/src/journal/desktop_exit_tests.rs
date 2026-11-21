@@ -281,6 +281,32 @@ fn saved_receipt_does_not_imply_exit_and_exit_issue_is_single_use() {
         f.j.issue_desktop_exit(&f.a, &f.s, &p).unwrap(),
         DesktopExitIssue::Observed(_)
     ));
+    let scope = f.j.info().unwrap().scope_sha256;
+    let id = &f.s.spec.update_id;
+    let timing = UpdateJournal::inspect_desktop_timing(&f.j.directory, &scope, id).unwrap();
+    let history = timing["desktop"]["events"].as_array().unwrap();
+    let states: Vec<_> = history
+        .iter()
+        .map(|event| event["state"].as_str().unwrap())
+        .collect();
+    assert_eq!(
+        states,
+        [
+            "prepared",
+            "save_issued",
+            "saved",
+            "exit_issued",
+            "exit_uncertain"
+        ]
+    );
+    assert_eq!(timing["rootPhase"], "candidate_verified");
+    assert_eq!(timing["desktop"]["requestId"], p.intent().request_id);
+    assert!(history[2]["savedAtMs"].is_number());
+    assert!(history[3]["remainingMs"].as_i64().unwrap() > 0);
+    assert!(history
+        .iter()
+        .all(|event| event["processExitObservedAtMs"].is_null()));
+    assert!(UpdateJournal::inspect_desktop_timing(&f.j.directory, "different-scope", id).is_err());
 }
 #[test]
 fn ignored_history_insert_rolls_back_save_issue_and_never_returns_a_permit() {
