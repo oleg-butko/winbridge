@@ -71,6 +71,18 @@ class ProofTests(unittest.TestCase):
         self.assertEqual(answer['processId'], 17)
         self.assertIs(answer['runtimeApplied'], False)
 
+    def test_updated_fixture_requires_its_offline_command_observation(self):
+        result, rows = fixture()
+        with self.assertRaises(ValueError):
+            proof.verify(result, files(result, rows), require_interrupted_notice=True)
+        view = result['companion']['updaterOffline']['observations']
+        for invalid in (False, 1):
+            view['interruptedAttemptJournalCommandRendered'] = invalid
+            with self.assertRaises(ValueError):
+                proof.verify(result, files(result, rows), require_interrupted_notice=True)
+        view['interruptedAttemptJournalCommandRendered'] = True
+        proof.verify(result, files(result, rows), require_interrupted_notice=True)
+
     def test_powershell_fractional_zero_trimming_preserves_exact_process_instants(self):
         result, rows = fixture()
         data = files(result, rows)

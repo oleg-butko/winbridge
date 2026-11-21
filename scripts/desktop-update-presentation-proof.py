@@ -31,7 +31,7 @@ def comparable_companion(value):
     return result
 
 
-def verify(result, files):
+def verify(result, files, *, require_interrupted_notice=False):
     expected = [
         'companion-worker-build', 'companion-policy-and-persistence',
         'updater-publication-and-offline-read', 'worker-attention', 'companion-desktop-build',
@@ -62,6 +62,9 @@ def verify(result, files):
              'workerOffline', 'trayReady', 'webviewResultVisible',
              'invalidProjectionClearsOldResult', 'projectionRecoveryRendered')),
          'Incomplete offline presentation observations')
+    if require_interrupted_notice:
+        need(view.get('interruptedAttemptJournalCommandRendered') is True,
+             'Interrupted attempt did not show its offline journal command')
     need(re.fullmatch(r'[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}', view['updateId']),
          'Invalid fixture update ID')
     captures = [row for row in companion['executions']
