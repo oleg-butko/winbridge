@@ -605,11 +605,17 @@ run `20261121-162826-cd420e58`, 36 команд, 836 тестов passed, 44 ign
 `run-tray-cold-rehearsal-203.py`. Сценарий сверил прежнюю задачу и cold worker
 без внешнего Job. Принята задача `6b0cf779-3ecb-452d-b806-8407ba2c8726`,
 ключ `standard-45515ad7-de4f-4e1f-8f09-1caa2a8e7d0d`, update ID
-`a03738c1-a093-4cf3-963d-fd128309ce6c`. Базовая версия `67d33425`, цель
-`ad9fac5a`, на 16:44 UTC фаза `starting_supervisor`.
-Локальные `acceptance.json` и `result.json` лежат под
-`.winbridge/installed-update-preflight-203/run-tray-cold-rehearsal-203`.
-При потере локального наблюдения продолжить чтение той же задачи.
+`a03738c1-a093-4cf3-963d-fd128309ce6c`. Переход `67d33425 → ad9fac5a`
+завершён с `committed` rev17 и `worker_confirmed` finalization rev1.
+Новый set `8cc21141-69c3-4507-8301-8ac9dc8e2b86`, generation
+`9dda2e46-d75f-432b-b37a-4bbe6961b708`, инкарнация
+`01161f8f-53b7-448f-a7c3-fc17dcb4019c` сохранена. Desktop PID 12964
+подтвердил `native.background.tray` и `mainVisible: false`.
+`run-tray-cold-rehearsal-203/result.json` под Debian preflight имеет SHA-256
+`efbde281d5bd9cd1b6de58e62af1bdb9a3af8eb22fef0405b4e15dfe5bb6a10d`.
+Независимая проверка `interrupted-tray-cold-proved-203.json` подтвердила все
+83 байта первой задачи `1be43ada-1fc7-48e9-97bf-bfe0bf32fcbb` и выход с
+кодом 0 новой задачи `a6ca05fb-97d4-4d16-980c-0b2b5c0fdb12`.
 
 Для следующей Active попытки подготовлен `b785a80b`. Значок показывает
 абсолютную команду PowerShell с обычным путём локального диска и кавычками
@@ -624,10 +630,11 @@ Active строит исходный supervisor из кандидата. Пос�
 preflight. Сценарий прерывает только 1144 после наблюдения cutover,
 сверяет `interrupted_update_tray_ready` с исходным update ID, PID и
 офлайн-журналом, проверяет отсутствие видимого окна и восстанавливает 1144.
-Процесс `follow-cold-then-tray-fault-203.py` следит за уже принятой холодной
-попыткой и после её успеха запускает полный профиль `b785a80b`, затем
-единственную попытку обрыва. Проверить этот процесс и принятые задачи до
-ручного продолжения.
+Процесс `follow-cold-then-tray-fault-203.py` подтвердил холодную попытку и
+запустил полный профиль `b785a80b`. Task `bf570108-bad3-4508-835a-749a26d724a4`,
+run `20261121-165538-9f3a38a6`. После сверки профиля этот же процесс
+запускает единственную попытку обрыва. Проверить локальные `acceptance.json`
+и состояние принятых задач до ручного продолжения.
 
 ### Каталоги подготовки и архивов на Windows
 
