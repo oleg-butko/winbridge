@@ -195,6 +195,52 @@ candidate с тем же исправлением. Запустить новый
 вывод, новую задачу и трассу окна V7. Рабочий слот 1143 нужен для запуска
 проверки и наблюдения, Desktop для этой ветки закрыт.
 
+### 2026-11-20. Подготовлен тестовый слот для повторной финализации
+
+Standard baseline `78c53043` собран задачей
+`efca0f96-f0ef-4ff0-8a44-b901115e4d19`. SHA-256 `candidate-report.json`
+`61bbdfa299fc87e5594c40a60890502f6702ef43420b202ee628e719c1e08b53`.
+Задача `6b5a69cb-1835-49da-a514-d4fe43e2ab91` установила baseline в
+`K:\_proj-26\winbridge\runtime-test`, set `493e2926-f727-46d6-b118-3ae4b15107fa`.
+Она проверила конфигурацию кандидатом до остановки прежних процессов.
+Предыдущая подготовка остановилась на чтении вложенного отчёта
+`check-worker-config` до резервного копирования или остановки worker.
+
+Журналы `722908de-1364-4cf4-a47b-77b800bda66e` сохранены через SQLite
+Backup API и прошли `quick_check`. SHA-256 копии worker
+`794b76b58df94ae00178726f4bbce76ca58bb28d262bd15ab4f9b8878082d991`, копии
+апдейтера `c44d5400f891ed6292a6f24d8f8792545be72a7b593d254c220703792185c56b`.
+Оригинальный runtime и квитанции лежат в `incident-722908de` под
+`K:\_proj-26\winbridge\workspaces\snapshot-fixture\workflow-validation\retained-v7-no-rehash-baseline-203-78c53043`.
+Оригинальный каталог state лежит по пути из `moved.json` в этом архиве.
+Остановлены только прежние тестовые PID 20348 и 12628. Новый комплект
+установлен с отдельным пустым state и проектом, уведомление в трее включено.
+
+На Windows нужен холодный запуск из Win+R этой командой. Она оставляет
+окно консоли открытым при ошибке запуска.
+
+```text
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime-test\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json serve
+```
+
+Кандидат `5779e34a` добавляет существующие тесты V7/V8 в оба профиля.
+`git diff 78c53043..5779e34a` меняет только документацию и запуск тестов.
+Проверки выбора профиля прошли 29 тестов. На Debian `check-updater.py`
+выполнил 14 команд, включая 31 тест `local_service::lifetime`. На Windows
+те же проверки в бинарнике из полного профиля `78c53043` дали 33 passed,
+задача `8498f1aa-a63b-4d97-b82d-bf7260a15977`. SHA-256 бинарника
+`b71997ab6a292fd62537a01217e3574befd897cce044cb1c73261563ce095f9c`.
+ZIP `winbridge-20261121T014437Z-5779e34-c3f223b0.zip` опубликован в том же
+каталоге пакетов. SHA-256 ZIP
+`c0c8319bc949bbf4474369366ebe328c78db6664b5dc37bfd85ee1839b196ef3`,
+manifest SHA-256 `4ea713a20f0046f1cd0de8d170d7112b4ded3a2cafc41f7b88a3c59a888fb220`.
+Когда 1144 покажет здоровый `78c53043`, сценарий
+`.winbridge/installed-update-preflight-203/v7-smoke-and-gate.py run`
+создаст контрольную задачу и один headless-запрос через 1143. При
+прерывании наблюдения используется сохранённая квитанция в
+`native-v7-headless-finalization-5779e34a/acceptance.json`. После успеха
+вызвать тот же сценарий с `confirm` для сверки истории и новой задачи.
+
 Трасса `bd23563d-cd8d-4330-93a1-53800385660a` показала 11060 мс до
 дедлайна перед отправкой Save и 1258 мс при ответе `waiting_frontend`.
 Проверки worker при reservation и авторизации Desktop повторно читали
