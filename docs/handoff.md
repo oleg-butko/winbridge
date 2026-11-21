@@ -254,8 +254,8 @@ manifest SHA-256 `4ea713a20f0046f1cd0de8d170d7112b4ded3a2cafc41f7b88a3c59a888fb2
 и проверен через `validate`. После нового перезапуска создать его
 `stateDirectory` `/tmp/wb203-update-tx8r6zif` с правами 0700 и запустить
 тот же бинарник с `--config <путь> serve` для каждого контроллера.
-Оба worker переподключились. Исходный тестовый `78c53043` был Active
-с generation `abef5ca7-95d4-4cad-9564-728628f21fcb`.
+Оба worker переподключились. Исходный тестовый `78c53043` после холодного
+запуска выполнял задачи с generation `abef5ca7-95d4-4cad-9564-728628f21fcb`.
 
 Сквозная Windows-задача `8b990634-0dea-48b7-96f8-1924683d2d1e`
 однократно обновила `runtime-test` на `5779e34a`. Update ID
