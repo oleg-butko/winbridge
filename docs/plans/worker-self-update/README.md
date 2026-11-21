@@ -1,9 +1,10 @@
 # Самообновление: план реализации U0–U4
 
 20 ноября рабочий экземпляр .203 переведён с legacy на Standard `78474180`.
-Прежняя история и подключение подтверждены. Для завершения U4 предстоит
-подтвердить первое автоматическое обновление рабочей установки через обычный
-management. [Текущая точка](../../handoff.md).
+21 ноября на нём прошёл штатный автоматический переход `14a8f679 → 67d33425`.
+В прежнем `runtime` подтверждены новое поколение, прежний журнал, новая задача
+и скрытый Desktop в трее. Следующая проверка подтверждает сигнал об ошибке
+в трее при заблокированном Desktop. [Текущая точка](../../handoff.md).
 
 Историческая точка .204: [SQL-завершение original bridge abort](bridge-abort-sql-finalization-2026-11-07.md).
 
@@ -483,9 +484,12 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 - [x] [Original-custody activation preparation/read binding](windows-activation-files-gate-2026-10-24.md):
   actual Main97/0, five read pins и old state lock, duplicate/cold, actual17→18.
   Это подготовка файлов; запуск нового worker и передача state ещё впереди.
-- [ ] New worker verification mode и controller-pinned confirmation.
-- [ ] Installation-level management contract/CLI/MCP/status с opt-in local policy;
-  произвольные archive/runtime paths запрещены; legacy readonly transport прежний.
+- [x] Режим проверки нового worker и подтверждение точного controller.
+  [Доказательство рабочего перехода](../../handoff.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
+- [x] Локальный management contract и CLI с явным разрешением в конфиге установки.
+  Запрос привязан к установленному runtime и проверенному исходному пакету.
+  [Руководство](../../guides/installed-updates.md).
+- [ ] Отдельный контракт MCP для admission и наблюдения той же операции.
 - [ ] Native faults: locked exe, disk full, partial rename, crash после каждого
   file intent/receipt, manual launch при mixed set, lost reconnect/confirmation.
 - [ ] Rollback только до нового journal owner/effects и при доказанной целостности;
@@ -493,9 +497,13 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 
 ### U3 — desktop и миграции
 
-- [ ] Native update notification и save-before-exit с process ACK/exit timeout.
-- [ ] `--background` без main/popup flash; повторный background launch не поднимает
-  существующее окно. Единственный tray, updater показывает статус при worker offline.
+- [x] Уведомление о подготовке и Save/Exit с фактическим подтверждением процесса.
+  [Нативный Save/Exit .203](../../handoff.md#2026-11-18-обычный-windows-standard-saveexit-прошёл).
+- [x] `--background` в скрытый tray, повторный запуск оставляет окно скрытым.
+  Офлайн WebView показывает сохранённый статус и команду чтения журнала.
+  [Нативный офлайн-прогон](../../handoff.md#диагностика-сбоя-после-остановки-прежнего-worker).
+- [ ] Сквозной Windows-прогон значка supervisor, пока запуск Desktop заблокирован.
+  Нативный тест отдельно подтвердил добавление значка и его события Explorer.
 - [ ] Visible/tray/absent desktop; сохранение drafts, quiet hours, error report link.
 - [ ] Consistent backup и effect-free migration rehearsal на актуальной копии,
   поддерживаемые schema transitions в release metadata; old binary refusal.
@@ -506,8 +514,9 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 - [x] Один согласованный ручной bootstrap worker/desktop/updater; source baseline
   принят и подтверждён. User auto-update policy включена для WinBridge packages.
   [Отчёт .203](../../analysis/updater-legacy-bootstrap-203-2026-11-18.md#рабочая-установка-подтверждена).
-- [ ] Следующий real update агент запускает автоматически, без ручного Ctrl+C,
-  распаковки или rebuild. Проверить stable paths/actual versions и бизнес-сценарий.
+- [x] Рабочий переход запущен агентом через обычный management. Установленный
+  комплект обновился по стабильным путям, новая и историческая задачи проверены.
+  [Доказательство перехода .203](../../handoff.md#рабочий-экземпляр-успешно-обновился-14a8f679--67d33425).
 - [ ] Отчёт доказывает все этапы, исходы UI/delivery отдельно; ошибку можно разобрать
   без работающего worker. Написать понятную инструкцию ручного восстановления.
 - [ ] Обновить guides/architecture/readiness и вернуться к installed A4.3 gate.
