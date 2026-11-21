@@ -170,14 +170,22 @@ fn publish_interrupted_attempt(
         .take(512)
         .map(|c| if c.is_control() { ' ' } else { c })
         .collect();
-    UpdateJournal::publish_interrupted_desktop_attempt(
-        &config.runtime_directory.join("update-state"),
+    let directory = config.runtime_directory.join("update-state");
+    let attempt = UpdateJournal::publish_interrupted_desktop_attempt(
+        &directory,
         &installation_scope(&config)?,
         record,
         request_id,
         detail,
     )
     .map_err(error)?;
+    if let Some(attempt) = attempt.filter(|_| {
+        config
+            .installation
+            .is_some_and(|policy| policy.notify_desktop_in_tray)
+    }) {
+        crate::desktop_tray::interrupted::notify(directory, attempt);
+    }
     Ok(())
 }
 

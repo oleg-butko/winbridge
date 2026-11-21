@@ -17,6 +17,8 @@ use windows_sys::Win32::{
     UI::WindowsAndMessaging::WSF_VISIBLE,
 };
 
+pub(crate) mod interrupted;
+
 fn require_visible_station() -> Result<()> {
     let mut flags = USEROBJECTFLAGS::default();
     let mut needed = 0;
@@ -42,6 +44,15 @@ fn require_visible_station() -> Result<()> {
         return Err("The window station is not visible in the user's session".into());
     }
     Ok(())
+}
+
+fn current_early_attempt(directory: &Path, expected: &DesktopEarlyUpdateAttempt) -> Result<bool> {
+    Ok(desktop_update_status::read_early_attempt(directory)
+        .map_err(crate::error)?
+        .as_ref()
+        == Some(expected)
+        && desktop_update_status::read(directory).map_err(crate::error)?
+            == expected.previous_outcome)
 }
 
 pub struct BackgroundTray<'a> {
@@ -111,13 +122,7 @@ impl<'a> BackgroundTray<'a> {
             return Err("Installed Desktop cannot show this update attempt".into());
         }
         let directory = self.runtime.join("update-state");
-        if desktop_update_status::read_early_attempt(&directory)
-            .map_err(crate::error)?
-            .as_ref()
-            != Some(expected)
-            || desktop_update_status::read(&directory).map_err(crate::error)?
-                != expected.previous_outcome
-        {
+        if !current_early_attempt(&directory, expected)? {
             return Err("Early update warning changed before the background launch".into());
         }
         self.spawn()

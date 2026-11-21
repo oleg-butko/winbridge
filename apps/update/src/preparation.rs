@@ -11,10 +11,11 @@ use winbridge_protocol::{update::*, WorkerInfo};
 type Result<T> = std::result::Result<T, String>;
 pub(crate) fn configuration(record: &SupervisorRecord) -> Result<UpdateConfig> {
     let path = Path::new(&record.spec.config_path);
-    if crate::sha256(&crate::read(path, 65536)?) != record.spec.config_sha256 {
+    let bytes = crate::read(path, 65536)?;
+    if crate::sha256(&bytes) != record.spec.config_sha256 {
         return Err("Updater configuration changed; preserve source barrier".into());
     }
-    crate::load_config(path)
+    crate::config_from_bytes(&bytes)
 }
 struct Control {
     worker: WorkerSourceControl,
