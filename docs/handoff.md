@@ -710,9 +710,18 @@ worker. Первичный захват Active session в blocking pool тепе
 
 Для доставки исправления нужно отдельно проверить новый пакет на Windows.
 Установленный `67d33425` выполняет первичный захват по прежнему бюджету.
-После полного профиля подготовить новый ключ и выполнить `update REQUEST.json`
-из независимой Windows-консоли или через отдельный worker. Штатный
-черновик и аргументы взять из нового preflight для установленного set.
+Коммит `796e09c2`, семь целевых тестов и строгий MSVC Clippy прошли.
+Пакет `WinBridge/sources/updater-store-capture-203-20261121/winbridge-20261121T174610Z-796e09c-ce8dcb4b.zip`,
+SHA-256 `7cfcacf1253c3a27d00fb9db6f1809cf983a5b0b25067115f4f2dc00081f8d90`,
+manifest `73af720e7b5225f7ccd0205d5a60851fe0fe7c50319ac392c11dedcafec577f3`.
+Полный профиль Windows принят как `082aef1b-03a0-4f24-b0ff-07e8ce851c58`,
+run `20261121-174626-fbed3e39`. `follow-store-fix-full-then-preflight-203.py`
+сверяет этот же отчёт и затем публикует архив и один черновик под
+`.winbridge\updater\staging\working-67d33425-to-796e09c2-203`.
+Preflight не отправляет update. После successful preflight взять ключ,
+режим Desktop и путь запроса из `stage-working-796e09c2-203/result.json`.
+Один раз выполнить `update REQUEST.json` из независимой Windows-консоли
+или через отдельный worker. Позднее проверить статус по этому ключу.
 Проверить стабильные пути, новое поколение, прежние 83 байта вывода и
 фоновый Desktop. Затем отдельно подтвердить следующий self-submit из
 исправленного рабочего worker. Сохранить старый aborted ключ как историю.
