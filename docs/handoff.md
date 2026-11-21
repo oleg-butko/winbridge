@@ -647,6 +647,47 @@ Desktop. Тот же runner принял контролируемую попыт
 При потере сессии проверить `run-tray-active-fault-203/acceptance.json` и
 `interrupted-tray-fault-injection-203.json` в Debian preflight.
 
+Отказ и значок подтверждены на `b785a80b`. Для update
+`bfe1b00f-4b38-4da1-bbca-8c06790e0ca7` после `quiesced` и фактического
+отключения прежнего тестового worker остановлен только controller 1144.
+Исходный supervisor PID 17620 зарегистрировал
+`interrupted_update_tray_ready`, attempt `ddc6b214-1b58-4090-b0c1-a1ab32ecc7a7`.
+Windows Shell принял значок, окно класса `Static` осталось скрытым. Видимых окон
+supervisor при проверке было 0. Исходный исход в журнале `awaiting_controller`
+rev16, причина `Private activation read expired; no replay`. Квитанция
+предыдущего успеха оставалась в `previousOutcome`.
+SHA-256 предупреждения
+`62e525cc5fa504aee0ee4cfece78bfeb17a03747caa81d16c67b286a0bbcd324`.
+Независимая задача `06ec2554-77d9-4fd6-ba27-11db8e8d58ef` сверила ID,
+процесс и ключ с офлайн-журналом. SHA-256 `read-live-interrupted-tray-203/result.json`
+`0b4e1a6f58fdc7de9d847caa5eca76f814633460e6bc22aa26078f93fc026741`.
+Сценарий обрыва завершился ожидаемым exit 1, внешний тест с чтением
+квитанции завершился exit 0. Controller 1144 восстановлен тем же бинарником
+и конфигом, PID 30624. Рабочий 1143 обслуживал проверки.
+
+Тестовая задача `a828a82a-2969-4364-a4ba-a226bea124ff` сохранила consistent
+backup обеих баз, завершила supervisor PID 17620 и дождалась выхода его
+`conhost` PID 10496. Прерванный `runtime-test` с guard и логами сохранён в
+`.winbridge\updater\archives\interrupted-tray-bfe1b00f-203`. Внешняя worker
+state оставлена в прежнем локальном каталоге. Задача
+`c7c8be6a-b593-4134-8ebf-5acffd516901` убрала воспроизводимый `test-build-cache`
+прежнего неудачного companion `20261121-100942-b0ef732f`, сохранив его
+отчёт и отдельный нативный runtime. На K: стало 27,85 ГиБ свободно,
+прибавилось 6,42 ГиБ.
+
+Рабочая копия архива `b785a80b` с тем же SHA-256 опубликована в корне
+`WinBridge/sources`. Сохранено состояние исторической рабочей задачи и её
+83 байта до обновления в `working-before-b785a80b-history-203.json`.
+Preflight `30a57c96-e186-4aa1-aef5-2f627219275a` проверил отсутствие рабочего
+Desktop и сохранил черновик в `.winbridge\updater\staging\working-67d33425-to-b785a80b-203`.
+SHA-256 запроса `1afc42c427f444f5a4c8e67f94dc9636f7d2421108eea41ec21f3bee95ded782`.
+Task `c6bbbbbd-269f-47ba-86cd-e6715823e81d` отправил один рабочий переход
+`67d33425 → b785a80b` в режиме `headless`. Запрос принят с ключом
+`standard-f795714c-9a6d-4672-967b-11d8fe73d893`, исходный worker PID 4744.
+Наблюдатель `watch-working-b785a80b-203.py` ждёт новое поколение на 1143,
+затем проверяет тот же ключ, историю, фоновый Desktop и новую задачу.
+Сценарии и квитанции лежат под `.winbridge/installed-update-preflight-203`.
+
 ### Каталоги подготовки и архивов на Windows
 
 Новые сценарии подготовки используют `.winbridge\updater\staging`, новые
