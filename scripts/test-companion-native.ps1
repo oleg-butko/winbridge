@@ -205,6 +205,7 @@ try {
             -not $observation.observations.webviewResultVisible -or
             -not $observation.observations.invalidProjectionClearsOldResult -or
             -not $observation.observations.projectionRecoveryRendered -or
+            -not $observation.observations.interruptedAttemptJournalCommandRendered -or
             $observation.observations.runtimeApplied -ne $false -or
             $observation.observations.updateId -cne $updateId) {
             throw 'Offline updater result differs from the explicit presentation fixture'

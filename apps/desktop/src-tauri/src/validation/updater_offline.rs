@@ -1,7 +1,9 @@
 //! Explicit native presentation fixture. Does not claim runtime installation.
 use super::*;
-use std::io::Read;
-use winbridge_protocol::update::{DesktopUpdateState, DesktopUpdateStatus};
+use std::io::{Read, Write};
+use winbridge_protocol::update::{
+    DesktopEarlyUpdateAttempt, DesktopUpdateState, DesktopUpdateStatus, UpdatePhase,
+};
 
 async fn require_ui(
     app: &tauri::AppHandle,
@@ -38,6 +40,40 @@ async fn require_ui(
         pause().await;
     }
     Err("Offline updater result was not rendered in the WebView".into())
+}
+
+async fn require_interrupted_attempt(
+    app: &tauri::AppHandle,
+    attempt: &DesktopEarlyUpdateAttempt,
+) -> Result<(), String> {
+    wait("offline interrupted update snapshot", || {
+        let status = app
+            .state::<super::super::companion::Companion>()
+            .snapshot()?;
+        Ok(!status.worker_connected
+            && status.desktop_early_update_attempt.as_ref() == Some(attempt))
+    })
+    .await?;
+    let update = attempt.update.as_ref().ok_or("Rooted attempt required")?;
+    let command = serde_json::to_string(&format!(
+        ".\\winbridge-update.exe journal status {}",
+        update.update_id
+    ))
+    .map_err(|error| error.to_string())?;
+    let key = serde_json::to_string(&attempt.key).map_err(|error| error.to_string())?;
+    let expression = format!(
+        r#"const warning = document.querySelector('[data-testid="desktop-early-update-attempt"]');
+           const text = warning?.textContent ?? "";
+           return {{command: text.includes({command}), key: text.includes({key}), workerCommand: text.includes("update-status")}};"#
+    );
+    for _ in 0..40 {
+        let view = js(app, "main", "offline-interrupted-attempt-dom", &expression).await?;
+        if view["command"] == true && view["key"] == true && view["workerCommand"] == false {
+            return Ok(());
+        }
+        pause().await;
+    }
+    Err("Offline interrupted-update journal command was not rendered".into())
 }
 
 pub(super) async fn run(app: &tauri::AppHandle) -> Result<serde_json::Value, String> {
@@ -101,6 +137,37 @@ pub(super) async fn run(app: &tauri::AppHandle) -> Result<serde_json::Value, Str
     )
     .map_err(|error| error.to_string())?;
     require_ui(app, &expected, false).await?;
+
+    app.state::<Validation>().progress(
+        "Проверка команды чтения журнала после прерванного переключения",
+        None,
+    );
+    let interrupted = DesktopUpdateStatus {
+        update_id: uuid::Uuid::new_v4().to_string(),
+        phase: UpdatePhase::Replacing,
+        state: DesktopUpdateState::InProgress,
+        ..expected.clone()
+    };
+    let attempt = DesktopEarlyUpdateAttempt {
+        schema_version: 1,
+        attempt_id: uuid::Uuid::new_v4().to_string(),
+        key: "offline-interrupted-fixture".into(),
+        target_source_commit: interrupted.target_source_commit.clone(),
+        detail: "Сценарий тестирования прерванного переключения".into(),
+        reported_at_ms: interrupted.updated_at_ms,
+        update: Some(interrupted),
+        previous_outcome: Some(expected.clone()),
+    };
+    pin.revalidate().map_err(|error| error.to_string())?;
+    let attempt_file = directory.join(DesktopEarlyUpdateAttempt::FILE_NAME);
+    let bytes = serde_json::to_vec(&attempt).map_err(|error| error.to_string())?;
+    std::fs::OpenOptions::new()
+        .write(true)
+        .create_new(true)
+        .open(attempt_file)
+        .and_then(|mut file| file.write_all(&bytes))
+        .map_err(|error| error.to_string())?;
+    require_interrupted_attempt(app, &attempt).await?;
     Ok(serde_json::json!({
         "kind":"desktop_update_presentation_fixture",
         "syntheticFixture":true,
@@ -110,6 +177,7 @@ pub(super) async fn run(app: &tauri::AppHandle) -> Result<serde_json::Value, Str
         "webviewResultVisible":true,
         "invalidProjectionClearsOldResult":true,
         "projectionRecoveryRendered":true,
+        "interruptedAttemptJournalCommandRendered":true,
         "runtimeApplied":false
     }))
 }
