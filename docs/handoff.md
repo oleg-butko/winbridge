@@ -595,17 +595,21 @@ state осталась под `working-origin-rehearsal-14a8f679\exact-state`.
 `1be43ada-1fc7-48e9-97bf-bfe0bf32fcbb` завершилась с exit 0.
 Рабочий worker `67d33425` на 1143 остаётся доступен.
 
-Полный профиль `ad9fac5a` принят задачей `727c00d2-a6b1-46da-9d2a-b3de054f0fd0`,
-run `20261121-162826-cd420e58`. Для наблюдения использовать `check-updater.py
---observe .winbridge/updater-dev/20261121-162826-cd420e58/accepted-run-info.json`.
-Локальный процесс `follow-tray-full-then-cold-203.py` ждёт этого же результата
-и после сверки опубликованных SHA-256 запускает один
-`run-tray-cold-rehearsal-203.py`. Файлы сценариев под
-`.winbridge/installed-update-preflight-203`. Он проверяет прежнюю задачу,
-режим cold worker без внешнего Job и штатный переход `67d33425 → ad9fac5a`.
-Если локальный процесс потерян, сначала проверить `acceptance.json` и
-`result.json` под `run-tray-cold-rehearsal-203`. При принятой задаче наблюдать
-её по сохранённому ID.
+Полный профиль `ad9fac5a` прошёл. Task `727c00d2-a6b1-46da-9d2a-b3de054f0fd0`,
+run `20261121-162826-cd420e58`, 36 команд, 836 тестов passed, 44 ignored.
+Проверены все четыре EXE. SHA-256 `report.json`
+`cbe0d3a0bfaaf88b1949dcc9d026cfc9adfd507db0cace69b4f6173a3cfff962`.
+На K: измерено 26,23 ГиБ до и 24,47 ГиБ после.
+
+После сверки профиля `follow-tray-full-then-cold-203.py` запустил один
+`run-tray-cold-rehearsal-203.py`. Сценарий сверил прежнюю задачу и cold worker
+без внешнего Job. Принята задача `6b0cf779-3ecb-452d-b806-8407ba2c8726`,
+ключ `standard-45515ad7-de4f-4e1f-8f09-1caa2a8e7d0d`, update ID
+`a03738c1-a093-4cf3-963d-fd128309ce6c`. Базовая версия `67d33425`, цель
+`ad9fac5a`, на 16:44 UTC фаза `starting_supervisor`.
+Локальные `acceptance.json` и `result.json` лежат под
+`.winbridge/installed-update-preflight-203/run-tray-cold-rehearsal-203`.
+При потере локального наблюдения продолжить чтение той же задачи.
 
 Для следующей Active попытки подготовлен `b785a80b`. Значок показывает
 абсолютную команду PowerShell с обычным путём локального диска и кавычками
@@ -620,6 +624,10 @@ Active строит исходный supervisor из кандидата. Пос�
 preflight. Сценарий прерывает только 1144 после наблюдения cutover,
 сверяет `interrupted_update_tray_ready` с исходным update ID, PID и
 офлайн-журналом, проверяет отсутствие видимого окна и восстанавливает 1144.
+Процесс `follow-cold-then-tray-fault-203.py` следит за уже принятой холодной
+попыткой и после её успеха запускает полный профиль `b785a80b`, затем
+единственную попытку обрыва. Проверить этот процесс и принятые задачи до
+ручного продолжения.
 
 ### Каталоги подготовки и архивов на Windows
 
