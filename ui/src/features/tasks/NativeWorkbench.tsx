@@ -42,24 +42,45 @@ function TaskSession({ id, readOnly, requestContext, info, connected }: { id: st
   useEffect(() => {
     let disposed = false;
     let buffer = new OutputBuffer();
+    let completedOutputBytes: number | null = null;
     let timer: ReturnType<typeof setTimeout>;
     async function poll() {
-      let backlog = false;
+      let delayMs = 750;
       try {
         const record = expectResult(await workerCall({ method: "get_task", taskId: id }), "task").task;
-        const page = expectResult(await workerCall({ method: "read_output", taskId: id, afterSequence: buffer.snapshot().afterSequence }), "output").chunks;
         if (disposed) return;
+        const live = record.status === "queued" || record.status === "running";
+        if (record.outputRemovedAtMs) {
+          if (completedOutputBytes !== 0) {
+            buffer = new OutputBuffer();
+            buffer.finish();
+            completedOutputBytes = 0;
+            setOutput(buffer.snapshot());
+          }
+        } else if (live || completedOutputBytes !== record.outputBytes) {
+          // Terminal output is sealed once a page is empty. Re-read if a
+          // later record presents a different byte count, e.g. after recovery.
+          const next = completedOutputBytes === null ? buffer : new OutputBuffer();
+          const page = expectResult(await workerCall({ method: "read_output", taskId: id, afterSequence: next.snapshot().afterSequence }), "output").chunks;
+          if (disposed) return;
+          next.append(page);
+          buffer = next;
+          completedOutputBytes = null;
+          if (page.length > 0) delayMs = 10;
+          else if (!live) {
+            buffer.finish();
+            completedOutputBytes = record.outputBytes;
+          }
+          setOutput(buffer.snapshot());
+        }
         setTask(record); setConfirmedAt(Date.now()); setError(null);
-        if (record.outputRemovedAtMs) buffer = new OutputBuffer();
-        else { buffer.append(page); backlog = page.length > 0; }
-        if (!backlog && !["queued", "running"].includes(record.status)) buffer.finish();
-        setOutput(buffer.snapshot());
+        if (completedOutputBytes !== null) delayMs = 3000;
       } catch (error) { if (!disposed) setError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), backlog ? 10 : 750);
+      if (!disposed) timer = setTimeout(() => void poll(), delayMs);
     }
     void poll();
     return () => { disposed = true; clearTimeout(timer); };
-  }, [id]);
+  }, [id, requestContext?.journalIncarnation]);
   async function cancel() {
     setCancelling(true);
     try { setTask(expectResult(await workerMutation({ method: "cancel", taskId: id }, requestContext), "task").task); }

@@ -72,6 +72,16 @@ async function until(check, message) {
   while (Date.now() < deadline) { try { if (await check()) return; } catch {} await sleep(50); }
   throw new Error(message);
 }
+async function waitForControllerLink(page, state) {
+  const panel = page.getByTestId("controller-connections");
+  const label = state === "connected" ? "подключён" : "отключён";
+  await until(async () => {
+    if ((await call({ method: "info" })).info.controllerConnection?.state !== state) return false;
+    await panel.getByRole("button", { name: "Обновить соединения", exact: true }).click({ timeout: 1000 });
+    await panel.getByTestId("controller-link-legacy").getByText(`На момент среза: ${label}`, { exact: true }).waitFor({ timeout: 1000 });
+    return true;
+  }, `Desktop did not observe controller state ${state}`);
+}
 let worker;
 let controller;
 let browser;
@@ -140,6 +150,12 @@ try {
   const outputReadCalls = [];
   const settingsCalls=[];const cleanupCalls=[];
   async function attachNative(nativePage) {
+    await nativePage.exposeFunction("controllerConnectionsBridge", async ({ context }) => {
+      const response = await call({ extensionVersion: 1, contract: { id: "winbridge.controller-connections", version: 1 }, context, payload: {} });
+      assert.deepEqual(response.context, context);
+      if (response.result.kind !== "data") throw new Error(response.result.message);
+      return response.result.payload;
+    });
     await nativePage.exposeFunction("operationBridge", async (request) => {
       const response = await call({ extensionVersion: 1, contract: { id: "winbridge.operation-read-model", version: 1 }, context: request.context, payload: request.query });
       assert.equal(response.contract.id, "winbridge.operation-read-model");
@@ -214,11 +230,13 @@ try {
         metadata: { currentWindow: { label: "main" } },
         transformCallback: (callback) => { const id = ++nextCallback; callbacks.set(id, callback); return id; },
         invoke: (command, args) => {
+          if (command === "controller_connections") return window.controllerConnectionsBridge(args.request);
           if (command === "operation_page") return window.operationBridge(args.request);
           if (["diagnostic_directory","save_diagnostic"].includes(command)) return window.diagnosticBridge(command,args);
           if (command === "worker_rpc" || command === "worker_rpc_fenced") return window.workerBridge(args.request);
           if (command === "desktop_build") return Promise.resolve({ version: "0.1.0", sourceCommit: "browser-test", sourceDirty: false, sourceManifestSha256: null, buildId: "test-shell" });
           if (command === "desktop_log_status") return Promise.resolve({path:"test-runtime/logs/desktop.jsonl",error:null,droppedRecords:0});
+          if (command === "desktop_prepare_status") return Promise.resolve(null);
           if (command === "desktop_ui_event") { (window.__desktopEvents ??= []).push(args); return Promise.resolve(); }
           if (["load_command_drafts", "save_command_draft", "save_delivery_draft", "save_workflow_profile", "save_notification_preferences"].includes(command)) return window.draftBridge(command, args);
           if (command === "desktop_validation_status") return Promise.resolve(structuredClone(window.__validation ?? {enabled:false,phase:"",step:"",completed:false,error:null}));
@@ -237,7 +255,7 @@ try {
   await page.goto(url);
   await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
   await page.getByTestId("work-scheduling").getByText("Общий лимит не включён", { exact: true }).waitFor();
-  await page.getByText("Controller Debian подключён", { exact: true }).waitFor();
+  await waitForControllerLink(page, "connected");
   await page.getByText("Совместимость компонентов", { exact: true }).click();
   await page.getByTestId("contract-readiness").waitFor();
   assert.match(await page.getByTestId("contract-readiness").innerText(), /Проверены сборки: нет/i);
@@ -331,6 +349,12 @@ try {
   assert.ok((await page.getByTestId("output-loaded").innerText()).includes(`загружено: ${linesTask.outputBytes} байт`));
   const lineReadCalls = outputReadCalls.slice(outputCallsBefore).filter((request) => request.taskId === linesTask.taskId);
   assert.ok(lineReadCalls.some((request, index) => index > 0 && request.afterSequence === lineReadCalls[index - 1].afterSequence), "Lost output page must retry the unchanged read cursor");
+  const confirmation = page.locator(`[data-confirmed-task-id="${linesTask.taskId}"]`).getByText(/^Последнее подтверждение:/);
+  const lastConfirmation = await confirmation.innerText();
+  const completedReads = outputReadCalls.length;
+  await until(async () => (await confirmation.innerText()) !== lastConfirmation, "Completed task status stopped refreshing");
+  assert.ok(!outputReadCalls.slice(completedReads).some((request) => request.taskId === linesTask.taskId),
+    "Completed task refreshed an already drained output stream");
   const viewport = page.getByTestId("output-viewport-stdout");
   assert.ok(Number(await viewport.getAttribute("data-total-lines")) > 1000);
   assert.ok(await viewport.locator("[data-output-row]").count() <= 28);
@@ -361,18 +385,19 @@ try {
   await until(async () => { const task = await latestTask(); return task.submission.command.arguments[0] === "long" && task.status === "running" && task.processId !== null; }, "long command did not start");
   const long = await latestTask();
   await stopController();
-  await page.getByText("Нет свежего соединения с controller Debian", { exact: true }).waitFor();
+  await waitForControllerLink(page, "disconnected");
   await until(async () => await page.getByTestId("contract-readiness").count() === 0, "controller disconnect retained a live readiness projection");
   assert.equal((await call({ method: "get_task", taskId: long.taskId })).task.status, "running", "controller exit cancelled a task");
   await startController();
-  await page.getByText("Controller Debian подключён", { exact: true }).waitFor();
+  await waitForControllerLink(page, "connected");
   assert.equal((await latestTask()).taskId, long.taskId, "reconnect created a new task");
   crashedPid = long.processId;
   await page.locator('#native-task-detail .mantine-Badge-root').filter({ hasText: "Выполняется" }).waitFor();
   await stopWorker("SIGKILL");
   await page.getByText("Нет свежего подтверждения worker", { exact: true }).first().waitFor();
-  await page.getByText("Нет свежего соединения с controller Debian", { exact: true }).waitFor();
-  assert.equal(await page.getByText("Controller Debian подключён", { exact: true }).count(), 0, "stale worker info presented controller as online");
+  const staleLinks = page.getByTestId("controller-connections");
+  await staleLinks.getByText(/Сохранённый срез не подтверждает текущее состояние/).waitFor();
+  assert.ok(await staleLinks.getByRole("button", { name: "Обновить соединения", exact: true }).isDisabled());
   assert.equal(await page.locator('#native-task-detail .mantine-Badge-root').filter({ hasText: "Выполняется" }).count(), 1);
   try { process.kill(-crashedPid, "SIGKILL"); } catch (error) { if (error.code !== "ESRCH") throw error; } crashedPid = undefined;
   await startWorker();
@@ -583,10 +608,10 @@ try {
   assert.equal((await call({ method: "list_workflows" })).workflows.length, 1, "lost workflow ACK created a duplicate pipeline");
   const readyApp = (await call({ method: "get_application", applicationId: completedWorkflow.applicationId })).application;
   await stopController();
-  await workflowPage.getByText("Нет свежего соединения с controller Debian", { exact: true }).waitFor();
+  await waitForControllerLink(workflowPage, "disconnected");
   assert.equal((await call({ method: "get_application", applicationId: readyApp.applicationId })).application.processId, readyApp.processId);
   await startController();
-  await workflowPage.getByText("Controller Debian подключён", { exact: true }).waitFor();
+  await waitForControllerLink(workflowPage, "connected");
   await workflowPage.getByRole("button", { name: "Открыть задачу build", exact: true }).click();
   await workflowPage.getByText("Exit code: 0", { exact: true }).waitFor();
   await workflowPage.getByRole("button", { name: "Заполнить профиль из workflow", exact: true }).click();
