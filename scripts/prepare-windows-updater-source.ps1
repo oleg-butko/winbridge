@@ -10,7 +10,7 @@ param(
     [Parameter(Mandatory, ParameterSetName='Stage')][ValidatePattern('^[0-9a-f]{64}$')][string]$ArchiveSha256,
     [Parameter(Mandatory, ParameterSetName='Publish')][switch]$Publish,
     [Parameter(Mandatory, ParameterSetName='Publish')][string]$SourceDirectory,
-    [Parameter(Mandatory, ParameterSetName='Publish')][string]$ArchiveDirectory,
+    [Parameter(ParameterSetName='Publish')][ValidateNotNullOrEmpty()][string]$ArchiveDirectory,
     [Parameter(Mandatory, ParameterSetName='Publish')][ValidatePattern('^[0-9a-f]{64}$')][string]$PreviousManifestSha256
 )
 $ErrorActionPreference = 'Stop'
@@ -99,12 +99,17 @@ try {
     }
 
     $source = Full-DrivePath $SourceDirectory
-    $backup = Full-DrivePath $ArchiveDirectory
+    $backup = if ($ArchiveDirectory) {
+        Full-DrivePath $ArchiveDirectory
+    } else {
+        Get-UpdaterWorkPath (Split-Path -Parent $source) archives "legacy-source-$($PreviousManifestSha256.Substring(0,12))-$($ManifestSha256.Substring(0,12))"
+    }
+    $backupParent = Split-Path -Parent $backup
     foreach ($directory in @($source,$backup,$prepared)) { Assert-SessionDirectory $directory }
     if ([IO.Path]::GetPathRoot($source) -ine $drive.RootDirectory.FullName -or
         [IO.Path]::GetPathRoot($backup) -ine $drive.RootDirectory.FullName -or
         (Paths-Overlap $source $backup) -or (Paths-Overlap $source $stage) -or (Paths-Overlap $backup $stage) -or
-        (Test-Path -LiteralPath $backup) -or !(Test-Path -LiteralPath (Split-Path -Parent $backup) -PathType Container)) {
+        (Test-Path -LiteralPath $backup) -or ($ArchiveDirectory -and !(Test-Path -LiteralPath $backupParent -PathType Container))) {
         throw 'Source, stage and fresh archive require separate paths on the same local disk'
     }
     $readyPath = Join-Path $stage 'prepared.json'
@@ -121,6 +126,10 @@ try {
     if ((Get-FileHash -LiteralPath $previousManifest -Algorithm SHA256).Hash.ToLowerInvariant() -cne $PreviousManifestSha256) {
         throw 'Original source manifest changed since preparation'
     }
+    if (!$ArchiveDirectory) {
+        [IO.Directory]::CreateDirectory($backupParent) | Out-Null
+    }
+    Assert-SessionDirectory $backup
     $receipt = @{schemaVersion=1; kind='winbridge_bootstrap_source_publish'; sourceDirectory=$source
         archiveDirectory=$backup; previousManifestSha256=$PreviousManifestSha256
         stageSourceDirectory=$prepared; manifestSha256=$ManifestSha256; sourceCommit=$SourceCommit}

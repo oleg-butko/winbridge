@@ -80,7 +80,7 @@ $freeBytesBefore = $drive.AvailableFreeSpace
 $runtime = Join-Path $run 'runtime'
 $project = Join-Path $runtime 'project'
 $state = Join-Path $runtime 'state'
-$archive = Join-Path $run 'legacy-archive'
+$archive = Join-Path $run '.winbridge' 'updater' 'archives' "legacy-runtime-$($LegacyWorkerSha256.Substring(0,12))-$($ManifestSha256.Substring(0,12))"
 $packages = Join-Path $run 'packages'
 $cache = Join-Path $run 'cache'
 $legacyConfig = Join-Path $runtime 'winbridge-worker.multi-controller.json'
@@ -122,7 +122,7 @@ $oldDesktopSha = Sha256 $desktopConfig
 $boot = @{
     RuntimeDirectory=$runtime;SourceDirectory=$SourceDirectory;CandidateDirectory=$CandidateDirectory;ManifestSha256=$ManifestSha256
     CandidateReportSha256=$CandidateReportSha256;WorkerConfigTemplate=$legacyConfig;SourcePackagesDirectory=$packages
-    CompilerCacheDirectory=$cache;CargoExecutable=$CargoExecutable;LegacyWorkerSha256=$LegacyWorkerSha256;ArchiveDirectory=$archive
+    CompilerCacheDirectory=$cache;CargoExecutable=$CargoExecutable;LegacyWorkerSha256=$LegacyWorkerSha256
 }
 $initializer = Join-Path $PSScriptRoot 'initialize-windows-updater.ps1'
 $old = Start-TestWorker $legacyConfig 'legacy'
@@ -136,7 +136,7 @@ try {
     if ($plan.kind -cne 'winbridge_updater_legacy_plan' -or $plan.readOnly -ne $true -or
         $plan.legacyConfigSha256 -cne $oldConfigSha -or $plan.archiveDirectory -ine $archive -or
         $plan.stateDirectory -ine $state -or $old.Id -notin $plan.liveProcesses.processId -or
-        @($plan.archiveFiles).Count -ne 5 -or $old.HasExited -or (Test-Path -LiteralPath $archive) -or
+        @($plan.archiveFiles).Count -ne 5 -or $old.HasExited -or (Test-Path -LiteralPath (Join-Path $run '.winbridge')) -or
         (Test-Path -LiteralPath (Join-Path $runtime '.winbridge-bootstrap.json')) -or
         (Test-Path -LiteralPath (Join-Path $runtime 'update-state')) -or (Sha256 $worker) -cne $LegacyWorkerSha256) {
         throw 'Read-only planning did not verify the expected live installation and archive'
@@ -152,7 +152,6 @@ $journal = Join-Path $state 'journal.sqlite'
 $journalSha = Sha256 $journal
 $fresh = $boot.Clone()
 $fresh.Remove('LegacyWorkerSha256')
-$fresh.Remove('ArchiveDirectory')
 $refusal = $null
 try { $null = & $initializer @fresh } catch { $refusal = $_.Exception.Message }
 if ($refusal -notlike '*requires an empty runtime*') { throw 'Default bootstrap must refuse an existing runtime' }

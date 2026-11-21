@@ -23,6 +23,15 @@ function Assert-SessionFile([string]$Path) {
     throw "Session file cannot be a directory/junction/symlink; preserved: $Path"
   }
 }
+function Get-UpdaterWorkPath([string]$InstallationRoot, [ValidateSet('staging','archives')][string]$Area, [string]$Name) {
+  if (-not [IO.Path]::IsPathFullyQualified($InstallationRoot) -or $InstallationRoot -match '(^|[\\/])\.\.([\\/]|$)') {
+    throw 'Updater work path requires an absolute installation root without traversal'
+  }
+  if ($Name -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,95}$') { throw 'Invalid updater work directory name' }
+  $path = Join-Path $InstallationRoot '.winbridge' 'updater' $Area $Name
+  Assert-SessionDirectory $path
+  return $path
+}
 function Get-SessionLayout([string]$FixtureRoot, [string]$RuntimeRoot, [string]$RunId) {
   if ($RunId -notmatch '^[A-Za-z0-9_-]{1,80}$') { throw 'Invalid session run ID' }
   Assert-SessionDirectory $FixtureRoot

@@ -4,7 +4,8 @@ Prepare the first update-capable installation in a local runtime.
 .DESCRIPTION
 Use a reviewed Standard candidate and its exact source tree. Creates the local
 configs, updater journal and installed-set manifest. Prints a verification receipt.
-An existing legacy installation requires its exact worker hash and a new archive.
+An existing legacy installation requires its exact worker hash. The default
+archive is under .winbridge\updater\archives beside the runtime directory.
 Worker and Desktop must already be stopped. Leaves existing state in place and
 never starts either process.
 For a legacy installation, -PlanOnly checks the same inputs while it is running.
@@ -24,7 +25,7 @@ param(
     [Parameter(Mandatory)][string]$CargoExecutable,
     [switch]$NotifyDesktopInTray,
     [Parameter(Mandatory, ParameterSetName='Legacy')][ValidatePattern('^[0-9a-f]{64}$')][string]$LegacyWorkerSha256,
-    [Parameter(Mandatory, ParameterSetName='Legacy')][string]$ArchiveDirectory,
+    [Parameter(ParameterSetName='Legacy')][ValidateNotNullOrEmpty()][string]$ArchiveDirectory,
     [Parameter(ParameterSetName='Legacy')][ValidatePattern('^[0-9a-f]{64}$')][string]$LegacyConfigSha256,
     [Parameter(ParameterSetName='Legacy')][switch]$PlanOnly
 )
@@ -152,7 +153,11 @@ if ($legacy) {
         if (!(Test-Path -LiteralPath $path -PathType Leaf)) { throw "Expected existing legacy state file: $path" }
     }
     Assert-LegacyStateReady $state
-    $archive = Full-DrivePath $ArchiveDirectory
+    $archive = if ($ArchiveDirectory) {
+        Full-DrivePath $ArchiveDirectory
+    } else {
+        Get-UpdaterWorkPath (Split-Path -Parent $runtime) archives "legacy-runtime-$($LegacyWorkerSha256.Substring(0,12))-$($ManifestSha256.Substring(0,12))"
+    }
     Assert-SessionDirectory $archive
     if ((Test-Path -LiteralPath $archive) -or [IO.Path]::GetPathRoot($archive) -ine [IO.Path]::GetPathRoot($runtime)) {
         throw 'Legacy archive must be a new directory on the same local drive'
@@ -254,6 +259,7 @@ try {
     # CreateNew serializes cooperating bootstrap invocations, including legacy moves.
     Write-NewJson $claimPath @{schemaVersion=1; candidateReportSha256=$CandidateReportSha256; manifestSha256=$ManifestSha256; legacyArchive=$archive}
     if ($legacy) {
+        Assert-SessionDirectory $archive
         if (Test-Path -LiteralPath $archive) { throw 'Legacy archive became occupied' }
         [IO.Directory]::CreateDirectory($archive) | Out-Null
         Write-NewJson (Join-Path $archive 'legacy-runtime.json') @{

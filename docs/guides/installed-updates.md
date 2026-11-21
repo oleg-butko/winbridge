@@ -8,6 +8,18 @@
 инкарнация журнала и подключение к controller сохранены.
 [Нативный отчёт](../analysis/updater-desktop-save-exit-203-2026-11-18.md).
 
+## Где лежат файлы прогона
+
+Для установки в `K:\_proj-26\winbridge` используйте
+`.winbridge\updater\staging\<прогон>` для разовой подготовки и сборки.
+Сценарии первой установки по умолчанию создают архивы
+в `.winbridge\updater\archives`. При ручном восстановлении помещайте
+архив прежней установки в тот же подкаталог, например
+`.winbridge\updater\archives\recovery-20261121-<id>`.
+Архивы с журналом и конфигурацией храните по правилам восстановления.
+Обычное автообновление ведёт файлы попытки в `runtime\update\<id>`,
+а тесты используют отдельные каталоги внутри workspaces.
+
 ## Первый комплект в пустом каталоге
 
 `scripts/initialize-windows-updater.ps1` готовит согласованный комплект и печатает
@@ -120,6 +132,12 @@ guard в `worker-update-guard.completed-UPDATE_ID.json`. Для этого он 
 из Standard кандидата и заранее известный SHA-256 этого EXE.
 
 ```powershell
+$installRoot = Split-Path -Parent $source
+. .\scripts\session-runtime.ps1
+$run = Get-UpdaterWorkPath $installRoot staging ('bootstrap-' + [guid]::NewGuid().ToString('N'))
+[void][IO.Directory]::CreateDirectory($run)
+$stage = Join-Path $run 'source'
+$candidate = Join-Path $run 'candidate'
 $common = @{
   StageDirectory = $stage
   VerifierExecutable = $verifier
@@ -132,13 +150,14 @@ $common = @{
 ```
 
 Во время согласованного переключения дождитесь освобождения `src` сборками и
-задачами. Получите SHA-256 манифеста прежнего дерева и укажите новый каталог
-архива на том же локальном диске. `-Publish` переносит прежний `src` целиком и
-помещает подготовленное дерево на штатный путь.
+задачами. Получите SHA-256 манифеста прежнего дерева. `-Publish` переносит
+прежний `src` в архив под `.winbridge\updater\archives` и помещает
+подготовленное дерево на штатный путь. Если нужен особый путь, задайте
+`-ArchiveDirectory` на том же локальном диске с существующим родителем.
 
 ```powershell
 .\scripts\prepare-windows-updater-source.ps1 @common -Publish `
-  -SourceDirectory $source -ArchiveDirectory $oldSourceArchive `
+  -SourceDirectory $source `
   -PreviousManifestSha256 $previousManifestSha
 ```
 
@@ -149,8 +168,9 @@ $common = @{
 
 ### Проверка и установка runtime
 
-Для первого перехода с legacy worker укажите `-LegacyWorkerSha256` и новый
-`-ArchiveDirectory` на том же локальном диске. Используйте именно JSON из
+Для первого перехода с legacy worker укажите `-LegacyWorkerSha256`.
+Путь архива под `.winbridge\updater\archives` появится в плане. Другой путь
+на том же диске можно задать через `-ArchiveDirectory`. Используйте JSON из
 команды `serve` прежнего worker в `-WorkerConfigTemplate`. Для работающего
 на .203 экземпляра это `winbridge-worker.multi-controller.json`. Пока старый
 worker работает, выполните команду ниже с `-PlanOnly` вместо
@@ -167,7 +187,7 @@ worker работает, выполните команду ниже с `-PlanOnl
   -ManifestSha256 $manifestSha -CandidateReportSha256 $reportSha `
   -WorkerConfigTemplate $previousWorkerConfig -SourcePackagesDirectory $packages `
   -CompilerCacheDirectory $cache -CargoExecutable (rustup which cargo) `
-  -LegacyWorkerSha256 $previousWorkerSha -ArchiveDirectory $newArchive `
+  -LegacyWorkerSha256 $previousWorkerSha `
   -LegacyConfigSha256 $configSha
 ```
 
