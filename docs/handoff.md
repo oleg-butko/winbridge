@@ -630,11 +630,22 @@ Active строит исходный supervisor из кандидата. Пос�
 preflight. Сценарий прерывает только 1144 после наблюдения cutover,
 сверяет `interrupted_update_tray_ready` с исходным update ID, PID и
 офлайн-журналом, проверяет отсутствие видимого окна и восстанавливает 1144.
-Процесс `follow-cold-then-tray-fault-203.py` подтвердил холодную попытку и
-запустил полный профиль `b785a80b`. Task `bf570108-bad3-4508-835a-749a26d724a4`,
-run `20261121-165538-9f3a38a6`. После сверки профиля этот же процесс
-запускает единственную попытку обрыва. Проверить локальные `acceptance.json`
-и состояние принятых задач до ручного продолжения.
+Полный профиль `b785a80b` прошёл в задаче
+`bf570108-bad3-4508-835a-749a26d724a4`.
+Run `20261121-165538-9f3a38a6`, 36 команд, 837 тестов passed, 44 ignored.
+Нативный тест `journal_command_uses_a_quoted_local_path_independent_of_working_directory`
+прошёл. SHA-256 `report.json`
+`3c311dda7e97d44d6b87bdb802d576c7b882526cc0cc8352a297d3f4c5d610c6`.
+На K: измерено 23,01 ГиБ до и 22,59 ГиБ после.
+Нативный preflight `80b3ade5-faf9-42df-a727-7fe659bd079d` сверил тестовый
+keeper PID 13888 и worker PID 20476 и завершил только тестовый скрытый
+Desktop. Тот же runner принял контролируемую попытку
+`4066e159-50b8-489c-991c-6988d6665985`, ключ
+`standard-7b2e49a9-3efd-40ff-a2cf-b0e31276c746`. До отключения 1144 сверить
+фазу исходного update и фактический выход worker. Наблюдатель
+`follow-cold-then-tray-fault-203.py` выполняет это для принятого task.
+При потере сессии проверить `run-tray-active-fault-203/acceptance.json` и
+`interrupted-tray-fault-injection-203.json` в Debian preflight.
 
 ### Каталоги подготовки и архивов на Windows
 
