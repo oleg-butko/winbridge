@@ -81,8 +81,13 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('--workspace', row['arguments'])
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
-        self.assertEqual({r['name'] for r in plan['commands']},
-                         {'build','updater-unit-tests','worker-update-control','worker-activation-lifetime','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
+        self.assertEqual({r['name'] for r in plan['commands']}, {
+            'build', 'desktop-broker-contract', 'desktop-broker-wire', 'updater-bootstrap-support-cli',
+            'updater-bridge-fixture-cli', 'updater-desktop-support-cli', 'updater-unit-tests',
+            'worker-activation-lifetime', 'worker-desktop-broker', 'worker-desktop-exit-observation',
+            'worker-desktop-origin', 'worker-opening-cleanup', 'worker-original-abort',
+            'worker-runtime-startup', 'worker-update-control',
+        })
 
     def test_query_copy_retention_is_explicit_and_saved_with_the_native_request(self):
         with tempfile.TemporaryDirectory() as folder:
@@ -153,6 +158,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         profile = json.loads(check.PROFILES.read_text())['modes']['full']
         self.assertIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'windows')])
         self.assertNotIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'local')])
+
+    def test_desktop_exit_observation_runs_with_the_existing_worker_test_configuration(self):
+        for mode, platform in (('updater-dev', 'local'), ('updater-dev', 'windows'), ('full', 'windows')):
+            with self.subTest(mode=mode, platform=platform):
+                groups = {row['name']: row['arguments'] for row in check.plan(mode, platform)['commands']}
+                base = groups['worker-update-control']
+                expected = ['update_control::management_status::tests' if arg == 'update_control::tests' else arg
+                            for arg in base]
+                self.assertEqual(groups['worker-desktop-exit-observation'], expected)
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):

@@ -27,6 +27,9 @@ python3 scripts/check-updater.py --dry-run
 - unit-тесты updater;
 - worker unit-тесты `update_control::tests` и `update::bridge_abort::tests`
   (собственный журнал worker, однократное освобождение lease и восстановление guard);
+- `worker-desktop-exit-observation`: потеря ответа supervisor, сверка подтверждённого
+  Exit и сохранение доступности отмены по тому же ключу. Группа использует тот же
+  worker test executable, что и `worker-update-control`;
 - `worker-opening-cleanup`: исходная no-admission confirmation, только чтение
   собственного worker journal/guard; отказ при активной lease или изменённом scope;
 - integration-тест `update_runtime_startup` (отказ до открытия worker journal при
