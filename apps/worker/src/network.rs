@@ -178,16 +178,13 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     let mut handlers: JoinSet<(String, WireResponse)> = JoinSet::new();
     let mut active_ids = HashSet::new();
     let mut extensions: JoinSet<(String, winbridge_protocol::ExtensionResponse)> = JoinSet::new();
-    let mut last_ping = Instant::now();
     let mut last_nonce = 0;
-    let mut timer = tokio::time::interval(Duration::from_millis(100));
+    let heartbeat_window = ws::HEARTBEAT_INTERVAL + ws::HEARTBEAT_TIMEOUT;
+    let heartbeat_deadline = tokio::time::sleep(heartbeat_window);
+    tokio::pin!(heartbeat_deadline);
     loop {
         tokio::select! {
-            _ = timer.tick() => {
-                if last_ping.elapsed() >= ws::HEARTBEAT_INTERVAL + ws::HEARTBEAT_TIMEOUT {
-                    return Err("Controller heartbeat timeout; accepted tasks continue locally".into());
-                }
-            }
+            _ = &mut heartbeat_deadline => return Err("Controller heartbeat timeout; accepted tasks continue locally".into()),
             result = handlers.join_next(), if !handlers.is_empty() => {
                 let (id, response) = result.ok_or("Request handler disappeared")?.map_err(|e| e.to_string())?;
                 active_ids.remove(&id);
@@ -212,7 +209,8 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                 None => {},
                 Some(SessionFrame::Legacy(SessionMessage::Ping { nonce })) if nonce > last_nonce => {
                     ws::send(&mut socket, &SessionMessage::Pong { nonce }).await?;
-                    last_nonce = nonce; last_ping = Instant::now();
+                    last_nonce = nonce;
+                    heartbeat_deadline.as_mut().reset(Instant::now() + heartbeat_window);
                     links.lock().map_err(|_|"Controller state lock poisoned")?.heartbeat(&ticket);
                 }
                 Some(SessionFrame::Projection(winbridge_protocol::ProjectionSessionMessage::ControllerProjection { projection })) => {
