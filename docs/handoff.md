@@ -310,6 +310,16 @@ Windows preflight `dfc29249-1f10-4a04-aa4f-43bad61c4046` подтвердил с
 переключения сверить `committed`, `worker_confirmed`, фактический reconnect
 1143, прежнюю историю, новую `fixture-success` и запись запуска Desktop в трее.
 
+Наблюдатель PID 3324 подтвердил `ready` вне Job. Рабочий запрос принят в
+задаче `c3dee7bc-e062-48ab-9087-bd25c5f82d86`, update ID
+`0aa9c33c-b7ca-438a-9e3f-e4556a3f37a8`. Квитанция в
+`.winbridge/installed-update-preflight-203/dispatch-prepared-working-52323-203/`.
+Независимая квитанция подтверждает `replacing` rev 14 после отключения 1143.
+Наблюдать ту же попытку через `watch-working-6f83-to-52323-203.py` в каталоге
+`installed-update-preflight-203`. Он читает shared и контроллер, затем
+проверяет tray, историю и один smoke по сохранённым ID. Запрос повторно
+не отправлять.
+
 Снимок `winbridge-20261122T104144Z-6f83b4a-3ceb4ef4.zip`
 опубликован под `WinBridge/updater-dev/sources`. Windows full
 `35051c33-1f70-4bfc-a417-36fe5fd5474f` прошёл с exit 0.
