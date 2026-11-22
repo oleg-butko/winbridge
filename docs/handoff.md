@@ -765,3 +765,18 @@ Windows `updater-dev` для `4c0d6486` завершился с exit 0. Пров
 `49a94f9f-0c71-45d7-98f9-2e1ec48659e1`. Возобновить чтение результата:
 `python3 .winbridge/installed-update-preflight-203/native-test-task.py observe-test-launcher-385ff3ac`.
 Установка и первый запуск launcher подтверждаются отдельно.
+
+Для второго цикла подготовлен отдельный Standard пакет
+`WinBridge/updater-dev/sources/winbridge-20261122T224509Z-f331314-a385a6d9.zip`.
+Он добавляет `winbridge-test-launcher.exe --version`. Commit
+`f331314295e39c919be2aa66885ff3026806922d`, SHA-256 архива
+`62d774bd52de3360640dfe8db7c13b0ffd1609fc57cf2b6c54a2e9de2e35df40`,
+SHA-256 манифеста
+`221d7d54503e98a223b833fe3e7f79cb91f3edfb391a6a56248c49e0e82c6c2f`.
+Не подавать запрос на этот пакет до первого цикла и запуска второго run.
+
+Наблюдатель установки `385ff3ac` исчерпал 10 минут после `quiesced`.
+Последующее независимое чтение `fc8f05a1-3071-48bf-b809-f78772d23316`
+подтвердило `verifying_local` rev15 для ID
+`2a9c2157-8be1-4ef2-b90b-f8603c352ac1`, замену пяти файлов и активного
+supervisor PID 12800. Повторное обновление не отправлялось.
