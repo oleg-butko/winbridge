@@ -1,5 +1,7 @@
+use std::time::Duration;
 use winbridge_protocol::update::{
-    ManagedUpdatePhase, ManagedUpdateView, UpdateDesktopMode, UpdatePhase,
+    DesktopSupervisorCommand, DesktopSupervisorPhase, DesktopSupervisorReply, ManagedUpdatePhase,
+    ManagedUpdateView, UpdateDesktopMode, UpdatePhase,
 };
 
 pub(super) fn enter_phase(view: &mut ManagedUpdateView, phase: ManagedUpdatePhase) {
@@ -46,10 +48,168 @@ pub(super) fn historical_error(
     }
 }
 
+pub(super) trait DesktopExitObserver: Send {
+    fn exchange(
+        &mut self,
+        command: DesktopSupervisorCommand,
+    ) -> impl std::future::Future<Output = Result<DesktopSupervisorReply, String>> + Send;
+}
+
+fn desktop_exit_delivery(reply: &DesktopSupervisorReply) -> Option<&str> {
+    reply
+        .outbox
+        .as_ref()?
+        .get("delivery")?
+        .get("state")?
+        .as_str()
+}
+
+/// Abort cannot pass an issued Exit until the original supervisor observes it.
+/// Only its retained handles can settle the fact. No GUI command is dispatched.
+pub(super) async fn reconcile_desktop_exit_before_abort(
+    client: &mut impl DesktopExitObserver,
+    request_id: &str,
+) -> Result<(), String> {
+    let observe = DesktopSupervisorCommand::Observe {
+        request_id: request_id.into(),
+    };
+    let view = client.exchange(observe.clone()).await?;
+    if !matches!(
+        desktop_exit_delivery(&view),
+        Some("exit_issued" | "exit_uncertain")
+    ) {
+        return Ok(());
+    }
+    if view.driver_active {
+        return Err("Original Desktop Exit observation is still active; retain custody".into());
+    }
+    // This time budget is for reading the outcome of the original Exit only.
+    tokio::time::timeout(Duration::from_secs(10), async {
+        let issued = client
+            .exchange(DesktopSupervisorCommand::ObserveExit {
+                request_id: request_id.into(),
+            })
+            .await;
+        let mut view = match issued {
+            Ok(reply) => reply,
+            Err(_) => client.exchange(observe.clone()).await?,
+        };
+        while view.driver_active {
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            view = client.exchange(observe.clone()).await?;
+        }
+        if (view.phase == DesktopSupervisorPhase::Exited
+            && view.exit_custody_held
+            && view.error.is_none())
+            && desktop_exit_delivery(&view) == Some("exited")
+        {
+            Ok(())
+        } else {
+            Err(view.error.unwrap_or_else(|| {
+                "Original Desktop Exit is still unconfirmed; preserve the pre-cutover attempt"
+                    .into()
+            }))
+        }
+    })
+    .await
+    .map_err(|_| "Original Desktop Exit observation timed out; preserve custody".to_string())?
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::VecDeque;
     use winbridge_protocol::update::{CoordinatorPhase, CoordinatorStatus};
+
+    struct ScriptedObserver {
+        responses: VecDeque<Result<DesktopSupervisorReply, String>>,
+        commands: Vec<DesktopSupervisorCommand>,
+    }
+    impl DesktopExitObserver for ScriptedObserver {
+        async fn exchange(
+            &mut self,
+            command: DesktopSupervisorCommand,
+        ) -> Result<DesktopSupervisorReply, String> {
+            self.commands.push(command);
+            self.responses.pop_front().expect("No unexpected command")
+        }
+    }
+    #[tokio::test]
+    async fn abort_reconciles_one_original_exit_and_requires_confirmed_custody() {
+        use DesktopSupervisorCommand::{Observe, ObserveExit};
+        let id = uuid::Uuid::new_v4().to_string();
+        let pending = DesktopSupervisorReply {
+            desktop_supervisor_version: 1,
+            launch_id: uuid::Uuid::new_v4().to_string(),
+            request_id: id.clone(),
+            phase: DesktopSupervisorPhase::Indeterminate,
+            driver_active: false,
+            exit_custody_held: false,
+            outbox: Some(serde_json::json!({"delivery":{"state":"exit_uncertain"}})),
+            error: Some("Original Exit ACK was lost".into()),
+        };
+        for original_custody in [false, true] {
+            let observed = DesktopSupervisorReply {
+                phase: DesktopSupervisorPhase::Exited,
+                outbox: Some(serde_json::json!({"delivery":{"state":"exited"}})),
+                exit_custody_held: original_custody,
+                error: None,
+                ..pending.clone()
+            };
+            let mut observer = ScriptedObserver {
+                responses: [
+                    Ok(pending.clone()),
+                    Err("Observation ACK was lost".into()),
+                    Ok(observed),
+                ]
+                .into(),
+                commands: Vec::new(),
+            };
+            let outcome = reconcile_desktop_exit_before_abort(&mut observer, &id).await;
+            assert_eq!(outcome.is_ok(), original_custody);
+            assert_eq!(
+                observer.commands,
+                [
+                    Observe {
+                        request_id: id.clone()
+                    },
+                    ObserveExit {
+                        request_id: id.clone()
+                    },
+                    Observe {
+                        request_id: id.clone()
+                    },
+                ]
+            );
+        }
+        for driver_active in [false, true] {
+            let mut observer = ScriptedObserver {
+                responses: [Ok(DesktopSupervisorReply {
+                    driver_active,
+                    outbox: if driver_active {
+                        pending.outbox.clone()
+                    } else {
+                        Some(serde_json::json!({"delivery":{"state":"saved"}}))
+                    },
+                    ..pending.clone()
+                })]
+                .into(),
+                commands: Vec::new(),
+            };
+            assert_eq!(
+                reconcile_desktop_exit_before_abort(&mut observer, &id)
+                    .await
+                    .is_ok(),
+                !driver_active,
+            );
+            assert_eq!(
+                observer.commands,
+                [Observe {
+                    request_id: id.clone()
+                }]
+            );
+        }
+    }
 
     #[test]
     fn desktop_handoff_drops_old_candidate_status_and_records_the_failed_step() {

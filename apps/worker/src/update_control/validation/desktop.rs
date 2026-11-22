@@ -597,26 +597,7 @@ async fn cleanup_original(
     }
     if !*teardown_issued {
         if let Some(id) = desktop_request.as_ref() {
-            let view = h
-                .desktop_control(DesktopSupervisorCommand::Observe {
-                    request_id: id.clone(),
-                })
-                .await?;
-            let issued = view
-                .outbox
-                .as_ref()
-                .and_then(|outbox| outbox.get("delivery"))
-                .and_then(|delivery| delivery.get("state"))
-                .and_then(serde_json::Value::as_str);
-            if matches!(issued, Some("exit_issued" | "exit_uncertain")) {
-                // Settle only the SAME retained driver after our owned GUI Job
-                // was confirmed empty. No new Exit frame or cold reconstruction.
-                h.desktop_control(DesktopSupervisorCommand::ObserveExit {
-                    request_id: id.clone(),
-                })
-                .await?;
-                phase(h, id, DesktopSupervisorPhase::Exited).await?;
-            }
+            super::super::management_status::reconcile_desktop_exit_before_abort(h, id).await?;
         }
         *teardown_issued = true;
         // Exactly one original abort issue. It owns source/compiler cleanup,

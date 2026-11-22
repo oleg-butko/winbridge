@@ -53,6 +53,16 @@ fn disposition_ready(mode: UpdateDesktopMode, reply: &DesktopSupervisorReply) ->
         _ => false,
     }
 }
+
+impl management_status::DesktopExitObserver for SupervisorHandle {
+    async fn exchange(
+        &mut self,
+        command: DesktopSupervisorCommand,
+    ) -> Result<DesktopSupervisorReply> {
+        self.desktop_control(command).await
+    }
+}
+
 struct Entry {
     input: ManagedUpdate,
     request_id: String,
@@ -804,6 +814,13 @@ impl State {
                     let handle = resources.supervisor.as_mut().ok_or(
                         "No acknowledged original supervisor; preserve bootstrap/helper custody",
                     )?;
+                    if running.input.desktop == UpdateDesktopMode::SaveAndExit {
+                        management_status::reconcile_desktop_exit_before_abort(
+                            handle.as_mut(),
+                            &running.request_id,
+                        )
+                        .await?;
+                    }
                     handle.abort_before_cutover().await?;
                     while !handle.original_process_exited()? {
                         tokio::time::sleep(Duration::from_millis(100)).await;

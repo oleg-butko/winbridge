@@ -456,7 +456,11 @@ compiler-cleanup-observed, helper-image-copied и verified/rejected. Это из
 
 Если original attempt остановился до cutover и его acknowledged supervisor
 сохранился, явный `update-abort KEY` использует existing pre-cutover driver и ждёт
-actual original process exit. Если helper уже подготовлен, а исходный worker
+actual original process exit. Если исходный Exit Desktop уже выдан, тот же
+supervisor сначала подтверждает его по удерживаемому дескриптору процесса и
+удерживает блокировку запуска Desktop. Это чтение исхода выданного Exit.
+Если его подтвердить не удалось, исходная попытка остаётся для разбора.
+Если helper уже подготовлен, а исходный worker
 ещё не отправлял запрос keeper, `update-abort KEY` завершает тот же `Requested`
 в журнале и сохраняет подготовленные файлы для диагностики. Этот вариант
 требует живого исходного worker, его исходного владельца журнала и отсутствия
