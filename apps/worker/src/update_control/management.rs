@@ -793,7 +793,12 @@ impl State {
                 "Abort requires a stopped, unresolved original attempt; observe first".into(),
             );
         }
-        entry.abort_sent.store(true, Ordering::Release);
+        // A preceding abort can finish between the first check and acquiring
+        // the entry. An issued abort remains observation-only.
+        if entry.abort_sent.load(Ordering::Acquire) {
+            entry.running.store(false, Ordering::Release);
+            return Ok(entry);
+        }
         let (state, running) = (self.clone(), entry.clone());
         tokio::spawn(async move {
             let mut resources = running.resources.lock().await;
@@ -802,12 +807,14 @@ impl State {
                     && resources.bootstrap.is_none()
                     && resources.supervisor.is_none()
                 {
+                    running.abort_sent.store(true, Ordering::Release);
                     resources.original.take();
                 } else if let Some(bootstrap) = resources
                     .bootstrap
                     .as_mut()
                     .filter(|bootstrap| bootstrap.can_abort_staged())
                 {
+                    running.abort_sent.store(true, Ordering::Release);
                     bootstrap.abort_staged()?;
                     resources.bootstrap.take();
                 } else {
@@ -835,6 +842,7 @@ impl State {
                         )
                         .await?;
                     }
+                    running.abort_sent.store(true, Ordering::Release);
                     handle.abort_before_cutover().await?;
                     while !handle.original_process_exited()? {
                         tokio::time::sleep(Duration::from_millis(100)).await;
@@ -846,6 +854,26 @@ impl State {
                 Ok(())
             }
             .await;
+            if !running.abort_sent.load(Ordering::Acquire) {
+                let error = result
+                    .err()
+                    .unwrap_or_else(|| "Abort preflight did not complete".into());
+                let error = format!("Отмена ещё не отправлена. {error}");
+                {
+                    let mut view = running.view.lock().unwrap_or_else(|e| e.into_inner());
+                    management_status::record_failure(
+                        &mut view,
+                        running.input.desktop,
+                        error.clone(),
+                    );
+                }
+                eprintln!(
+                    "WinBridge managed update abort preflight: {}: {error}",
+                    running.input.request.idempotency_key
+                );
+                running.running.store(false, Ordering::Release);
+                return;
+            }
             let aborted = result.is_ok();
             running.finish(result);
             if aborted {
@@ -1116,6 +1144,57 @@ mod tests {
         other.request.idempotency_key = "different-key".into();
         assert!(state.start(other).is_err());
         assert_eq!(fs::read_dir(&state.root).unwrap().count(), 0);
+    }
+    #[tokio::test]
+    async fn refused_abort_preflight_leaves_the_same_key_available() {
+        let (_root, state, input) = fixture();
+        let key = input.request.idempotency_key.clone();
+        let entry = Arc::new(Entry {
+            input,
+            request_id: uuid::Uuid::new_v4().to_string(),
+            directory: state.record_directory(&key),
+            started: Instant::now(),
+            view: std::sync::Mutex::new(ManagedUpdateView {
+                key: key.clone(),
+                phase: ManagedUpdatePhase::Indeterminate,
+                update: None,
+                coordinator: None,
+                elapsed_ms: 0,
+                error: Some("Original supervisor ACK unavailable".into()),
+            }),
+            resources: tokio::sync::Mutex::new(Resources {
+                native_attempted: true,
+                ..Resources::default()
+            }),
+            running: AtomicBool::new(false),
+            abort_sent: AtomicBool::new(false),
+        });
+        fs::create_dir(&entry.directory).unwrap();
+        state
+            .entries
+            .lock()
+            .unwrap()
+            .insert(key.clone(), entry.clone());
+
+        for _ in 0..2 {
+            assert!(Arc::ptr_eq(&state.abort(&key).unwrap(), &entry));
+            tokio::time::timeout(Duration::from_secs(2), async {
+                while entry.running.load(Ordering::Acquire) {
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .unwrap();
+            assert!(!entry.abort_sent.load(Ordering::Acquire));
+            assert!(!entry.directory.join("abort-result.json").exists());
+            let view = entry.view.lock().unwrap();
+            assert_eq!(view.phase, ManagedUpdatePhase::Indeterminate);
+            assert!(view
+                .error
+                .as_deref()
+                .unwrap()
+                .starts_with("Отмена ещё не отправлена."));
+        }
     }
     #[test]
     fn another_key_cannot_reuse_cache_after_an_unknown_historical_helper_creation() {
