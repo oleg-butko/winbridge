@@ -38,16 +38,25 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
         # Libtest runs these groups sequentially. Record line arrival without
         # altering the test binary, arguments, or separation of stdout/stderr.
         $testArrival=[ordered]@{startedMs=$null;results=[Collections.Generic.List[object]]::new()}
+        $totalTests=0
+        $progressStride=1
         $writer=[IO.StreamWriter]::new($stdout,$false,[Text.UTF8Encoding]::new($false))
         try {
             & cargo.exe @CargoArguments 2> $stderr | ForEach-Object {
                 $arrived=$timer.ElapsedMilliseconds
                 $writer.WriteLine([string]$_)
-                if($_ -cmatch '^running [0-9]+ tests?$'){
+                if($_ -cmatch '^running ([0-9]+) tests?$'){
                     $testArrival.startedMs=$arrived
+                    $totalTests=[int]$Matches[1]
+                    $progressStride=[Math]::Max(1,[int][Math]::Ceiling($totalTests/10))
+                    Write-Output "Compiler experiment: $Name results=0/$totalTests"
                 } elseif($null -ne $testArrival.startedMs -and
                          $_ -cmatch '^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$'){
                     $testArrival.results.Add(@{name=$Matches[1];outcome=$Matches[2];atMs=$arrived})
+                    $completed=$testArrival.results.Count
+                    if ($completed % $progressStride -eq 0 -or $completed -eq $totalTests -or $Matches[2] -ceq 'FAILED') {
+                        Write-Output "Compiler experiment: $Name results=$completed/$totalTests latest=$($Matches[2])"
+                    }
                 }
             }
             $code=$LASTEXITCODE
