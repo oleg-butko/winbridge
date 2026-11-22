@@ -1,6 +1,6 @@
 # WinBridge: текущая точка продолжения
 
-Последняя сверка 22 ноября 2026, 05:15 EST. Обычные проверки отправляются
+Последняя сверка 22 ноября 2026, 05:28 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова
 доступен для операций, которым нужна отдельная пользовательская сессия.
 Подтверждённые возможности установщика и примеры
@@ -13,8 +13,9 @@
 | Рабочий controller .203 | `192.168.44.203:1143`, конфиг `.winbridge/controller-snapshot.local.json` |
 | Рабочий Windows worker | Active `67d33425`, PID 4744, generation `b1d19f16-3d91-4b2f-9f11-eb86612fbbca` |
 | Рабочий Desktop | Целевая проверка Windows в 22:20 EST показала отсутствие исходного PID 12292 |
-| Тестовый controller .203 | 1144 слушал, тестовый worker offline |
-| Тестовый слот | Предыдущий тестовый runtime сохранён в `.winbridge\updater\archives\interrupted-tray-bfe1b00f-203` |
+| Тестовый controller .203 | `192.168.44.203:1144`, ожидает node ID `win203-updater-test` |
+| Тестовый worker | Standard `6472091b`, PID 3948 вне Job, подключён на 1144 |
+| Тестовый Desktop | Можно держать закрытым |
 
 Рабочий worker уже обновлялся штатным Standard-переходом
 `14a8f679 → 67d33425`. Подтверждены прежний журнал и вывод задачи,
@@ -97,20 +98,30 @@ Windows full `c4a85d56-bd2d-4c7c-b887-b591c32990ab` прошёл.
 SHA-256 `dc338bbb09937aa1060e90c8b4e139ad3308c20ecbac8ff895e297062576cf45`.
 Результат в `.winbridge/installed-update-preflight-203/standard-6472091b-203/result.json`,
 SHA-256 `3294260de83cc80239dcffd3970ca349b534a6d11d1468cbc58f3f04bce0bf55`.
-Оператору отправлена команда холодного запуска через Win+R.
-Следом проверить реальное соединение 1144, запуск вне внешнего Job,
-management info и один `fixture-success`. После этого проверять
-новый сценарий отмены в тестовом экземпляре. Рабочий worker и его journal
-нужны до подтверждения восстановления.
-
-В 05:13 EST проверка `a173849e-a7ae-4a2c-8c3d-b6138eec5d25`
-увидела тестовый EXE по ожидаемому пути. Тестового процесса и
-`journal.sqlite` ещё не было. Controller на 1144 слушает.
-Сценарий проверки первого подключения лежит в
+Холодный запуск из Win+R подтверждён задачей
+`f5049f32-20d1-428d-b827-5a21f8431ca0`. Она связала комплект,
+build ID, PID 3948 и FILETIME с запуском вне Job и доступным management.
+Сценарий проверки лежит в
 `.winbridge/installed-update-preflight-203/verify-standard-cold-6472091b-203.ps1`.
-Он связывает точный set, build ID, PID и FILETIME с фактическим
-запуском вне Job. Для теста `fixture-success` использовать тот же
-контекст соединения и записать квитанцию до отправки.
+Первый handshake отклонялся из-за разных node ID. В
+`.winbridge/installed-update-preflight-203/controller-1144.local.json`
+поле `controller.workerNodeId` изменено на `win203-updater-test`.
+Перезапущен тестовый controller, прежний процесс test worker сохранён.
+Рабочий controller на 1143 сохранил PID 4014.
+
+На 1144 тестовый worker подключился с generation
+`e3a9e1d8-5739-4cee-a3eb-6849e0eed8ab` и session
+`28739d93-1038-4e12-a6a4-19880619064a`. Инкарнация
+`1ff287d2-8010-4b5e-9ff0-ce9c7b800dba`. `fixture-success`
+`04d15b67-1614-4b2d-85f0-e62da86d66c0` завершился с exit 0.
+Результат в `.winbridge/installed-update-preflight-203/standard-6472091b-203-smoke/result.json`,
+SHA-256 `3ffd6c0294e6a01c9e01df13a6e2fddd835c54d0ccec2c6d367402314d0ecca8`.
+Оставить рабочий и тестовый workers подключёнными для следующей проверки.
+
+Для тех же проверенных EXE `6472091b` принят изолированный Save/Exit,
+task `787945c9-4419-4013-a226-05be69bdb9e6`. Наблюдать по
+`.winbridge/desktop-native/20261122-102823-5be2afe4/accepted-run-info.json`.
+Сценарий открывает и закрывает собственные окна TEST.
 
 Для нативной проверки позднего Exit оставить исходный тестовый
 supervisor живым. Сначала получить `exit_issued` или `exit_uncertain`
