@@ -17,6 +17,9 @@ use winbridge_update::{
 };
 use winbridge_worker::update_validation::{BackupFault, Fault, Input};
 
+#[path = "desktop_prepare_native/idle_cpu.rs"]
+mod idle_cpu;
+
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct Gate {

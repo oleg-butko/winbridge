@@ -474,6 +474,22 @@ impl ManagedChild {
         } // SIGKILL plus joined pipe readers and reaped child is the portable test adapter.
     }
 
+    /// Cumulative kernel/user CPU in 100ns ticks and active/total process
+    /// counts for this exact owned Job, including its exited descendants.
+    #[cfg(windows)]
+    pub fn tree_cpu_ticks(&self) -> io::Result<(u64, u64, u32, u32)> {
+        let info = self.job.accounting()?;
+        let read = |ticks| {
+            u64::try_from(ticks).map_err(|_| io::Error::other("Invalid negative Windows Job CPU"))
+        };
+        Ok((
+            read(info.TotalKernelTime)?,
+            read(info.TotalUserTime)?,
+            info.ActiveProcesses,
+            info.TotalProcesses,
+        ))
+    }
+
     /// Release owned handles after cleanup became indeterminate, without an
     /// unbounded wait in Drop. This does not prove process/tree exit. The caller
     /// must retain its durable barrier and reconcile the saved physical identity.

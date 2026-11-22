@@ -1,0 +1,244 @@
+//! Paired GUI measurements under exact independent Jobs. No network or updater.
+use super::*;
+use std::{os::windows::process::CommandExt, process::Command, thread};
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Image {
+    path: PathBuf,
+    sha256: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct IdleGate {
+    root: PathBuf,
+    powershell: PathBuf,
+    window_probe: PathBuf,
+    worker: Image,
+    baseline: Image,
+    candidate: Image,
+}
+
+fn copy_image(image: &Image, destination: &Path) {
+    winbridge_platform::require_safe_path(&image.path).unwrap();
+    winbridge_platform::require_local_disk(&image.path).unwrap();
+    let data = fs::read(&image.path).unwrap();
+    assert_eq!(winbridge_update::sha256(&data), image.sha256);
+    use std::io::Write;
+    fs::File::create_new(destination)
+        .unwrap()
+        .write_all(&data)
+        .unwrap();
+}
+
+struct Owned {
+    process: ManagedChild,
+    job: String,
+    output: [thread::JoinHandle<Vec<u8>>; 2],
+}
+
+fn start(at: &Path, executable: &Path, arguments: Vec<String>, role: &str) -> Owned {
+    let name = format!("WinBridge-desktop-idle-{}", uuid::Uuid::new_v4());
+    let (mut process, out, err) = ManagedChild::prepare_atomic_executable(
+        &ResolvedCommand {
+            executable: executable.to_str().unwrap().into(),
+            arguments,
+            working_directory: at.to_str().unwrap().into(),
+            timeout_ms: 180_000,
+        },
+        Some(&name),
+        None,
+    )
+    .unwrap();
+    write(
+        &at.join(format!("{role}-process.json")),
+        &json!({"pid":process.id(),"job":name,"identity":process.identity()}),
+    );
+    let output = [capture(out), capture(err)];
+    process.resume().unwrap();
+    Owned {
+        process,
+        job: name,
+        output,
+    }
+}
+
+fn stop(owned: Owned, at: &Path, role: &str) {
+    let Owned {
+        mut process,
+        job,
+        output,
+    } = owned;
+    let stop = process.terminate_tree();
+    let until = Instant::now() + Duration::from_secs(5);
+    let mut confirmed = false;
+    while Instant::now() < until {
+        if process.try_wait().is_ok_and(|s| s.is_some())
+            && process.tree_is_empty().is_ok_and(|empty| empty)
+        {
+            confirmed = true;
+            break;
+        }
+        thread::sleep(Duration::from_millis(25));
+    }
+    write(
+        &at.join(format!("{role}-cleanup.json")),
+        &json!({"confirmed":confirmed,"job":job,"stopError":stop.err().map(|e|e.to_string())}),
+    );
+    if !confirmed {
+        process.close_unconfirmed();
+        panic!("Original {role} Job cleanup unconfirmed; preserve this run");
+    }
+    for (reader, stream) in output.into_iter().zip(["stdout", "stderr"]) {
+        fs::write(
+            at.join(format!("{role}-{stream}.log")),
+            reader.join().unwrap(),
+        )
+        .unwrap();
+    }
+}
+
+fn window(gate: &IdleGate, pid: u32, action: &str) -> serde_json::Value {
+    let output = Command::new(&gate.powershell)
+        .creation_flags(0x08000000)
+        .args(["-NoProfile", "-NonInteractive", "-File"])
+        .arg(&gate.window_probe)
+        .arg(pid.to_string())
+        .arg(action)
+        .output()
+        .unwrap();
+    assert!(
+        output.status.success(),
+        "Window {action}: {}",
+        String::from_utf8_lossy(&output.stderr)
+    );
+    serde_json::from_slice(&output.stdout).unwrap()
+}
+
+fn wait_ready(process: &mut ManagedChild, log: &Path) {
+    let until = Instant::now() + Duration::from_secs(45);
+    loop {
+        assert!(
+            process.try_wait().unwrap().is_none(),
+            "Desktop exited before readiness"
+        );
+        let rows: Vec<serde_json::Value> = fs::read_to_string(log)
+            .unwrap_or_default()
+            .lines()
+            .filter_map(|line| serde_json::from_str::<serde_json::Value>(line).ok())
+            .filter(|row| row["pid"] == process.id())
+            .collect();
+        if rows.iter().any(|row| row["event"] == "ui.heartbeat")
+            && rows.iter().any(|row| {
+                row["event"] == "native.background.tray"
+                    && row["details"]["mainVisible"] == false
+                    && row["details"]["pendingCount"] == 0
+            })
+        {
+            return;
+        }
+        assert!(
+            Instant::now() < until,
+            "Desktop tray or renderer did not become ready"
+        );
+        thread::sleep(Duration::from_millis(100));
+    }
+}
+
+fn measure(
+    gate: &IdleGate,
+    desktop: &mut ManagedChild,
+    worker: &ManagedChild,
+    mode: &str,
+) -> serde_json::Value {
+    let before_window = window(gate, desktop.id(), mode);
+    let (dk, du, da, dt) = desktop.tree_cpu_ticks().unwrap();
+    let (wk, wu, wa, wt) = worker.tree_cpu_ticks().unwrap();
+    let start = Instant::now();
+    thread::sleep(Duration::from_secs(12));
+    let (dck, dcu, dca, dct) = desktop.tree_cpu_ticks().unwrap();
+    let (wck, wcu, wca, wct) = worker.tree_cpu_ticks().unwrap();
+    let wall_ms = start.elapsed().as_millis();
+    let after_window = window(gate, desktop.id(), mode);
+    assert!(desktop.try_wait().unwrap().is_none());
+    assert!(
+        da > 1 && da == dca && dt == dct,
+        "Desktop/WebView process set changed"
+    );
+    assert!(
+        wa == 1 && wa == wca && wt == wct,
+        "Isolated worker process set changed"
+    );
+    json!({"mode":mode,"wallMs":wall_ms,"desktopProcesses":da,"beforeWindow":before_window,"afterWindow":after_window,
+      "desktopKernelTicks":dck.checked_sub(dk).unwrap(),"desktopUserTicks":dcu.checked_sub(du).unwrap(),
+      "workerKernelTicks":wck.checked_sub(wk).unwrap(),"workerUserTicks":wcu.checked_sub(wu).unwrap()})
+}
+
+#[test]
+#[ignore = "Explicit isolated Desktop CPU benchmark, no installed runtime/network"]
+fn desktop_idle_cpu_pair() {
+    let input = PathBuf::from(
+        std::env::var_os("WINBRIDGE_DESKTOP_IDLE_INPUT").expect("Explicit CPU benchmark input"),
+    );
+    let gate: IdleGate = serde_json::from_slice(&fs::read(input).unwrap()).unwrap();
+    assert_eq!(gate.root.file_name().unwrap(), "desktop-idle-case");
+    for path in [&gate.root, &gate.window_probe, &gate.powershell] {
+        winbridge_platform::require_safe_path(path).unwrap();
+        winbridge_platform::require_local_disk(path).unwrap();
+    }
+    fs::create_dir(&gate.root).unwrap();
+    let project = gate.root.join("project");
+    fs::create_dir(&project).unwrap();
+    let worker_config = gate.root.join("winbridge-worker.local.json");
+    let worker_exe = gate.root.join("winbridge-worker.exe");
+    copy_image(&gate.worker, &worker_exe);
+    write(
+        &worker_config,
+        &json!({"schemaVersion":1,"instanceId":format!("desktop-idle-{}",uuid::Uuid::new_v4()),
+        "nodeId":"desktop-idle","stateDirectory":gate.root.join("state"),"worker":{"keepRunningOnUiExit":true},
+        "projects":[{"id":"fixture","workspaceRoot":project,"allowDirectCommands":false,"maxConcurrentMutations":1,"recipes":[]}]}),
+    );
+    let worker = start(
+        &gate.root,
+        &worker_exe,
+        vec![
+            "--config".into(),
+            worker_config.to_str().unwrap().into(),
+            "serve".into(),
+        ],
+        "worker",
+    );
+    let mut trials = Vec::new();
+    for (name, image) in [("baseline", &gate.baseline), ("candidate", &gate.candidate)] {
+        let runtime = gate.root.join(name);
+        fs::create_dir(&runtime).unwrap();
+        let desktop_exe = runtime.join("winbridge-desktop.exe");
+        copy_image(image, &desktop_exe);
+        write(
+            &runtime.join("winbridge-desktop.local.json"),
+            &json!({"schemaVersion":1,
+            "workerConfigPath":worker_config,"reportDirectory":runtime.join("diagnostics")}),
+        );
+        let mut desktop = start(
+            &runtime,
+            &desktop_exe,
+            vec!["--background".into()],
+            "desktop",
+        );
+        wait_ready(&mut desktop.process, &runtime.join("logs/desktop.jsonl"));
+        thread::sleep(Duration::from_secs(3));
+        let hidden = measure(&gate, &mut desktop.process, &worker.process, "hidden");
+        window(&gate, desktop.process.id(), "reveal");
+        thread::sleep(Duration::from_secs(3));
+        let visible = measure(&gate, &mut desktop.process, &worker.process, "visible");
+        stop(desktop, &runtime, "desktop");
+        trials.push(json!({"variant":name,"sha256":image.sha256,"samples":[hidden,visible],"ownedJobEmpty":true}));
+    }
+    stop(worker, &gate.root, "worker");
+    write(
+        &gate.root.join("desktop-idle.json"),
+        &json!({"schemaVersion":1,"kind":"desktop_idle_cpu_pair","passed":true,
+                  "workerSha256":gate.worker.sha256,"workerJobEmpty":true,"trials":trials}),
+    );
+}

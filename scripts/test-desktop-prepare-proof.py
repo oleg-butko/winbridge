@@ -7,6 +7,7 @@ import importlib.util
 import io
 import json
 from pathlib import Path
+import runpy
 from tempfile import TemporaryDirectory
 import unittest
 from unittest.mock import patch
@@ -14,6 +15,46 @@ from unittest.mock import patch
 spec = importlib.util.spec_from_file_location('gui_gate', Path(__file__).with_name('validate-desktop-prepare-native.py'))
 gate = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(gate)
+verify_idle = runpy.run_path(str(Path(__file__).with_name('validate-desktop-idle-native.py')))['verify']
+
+
+class IdleProof(unittest.TestCase):
+    def test_windows_counts_are_attributed_to_owned_images_and_jobs(self):
+        images = {variant: {'sha256': letter*64}
+                  for variant, letter in zip(('worker', 'baseline', 'candidate'), 'abc')}
+        meta = dict(images=images)
+        proof = dict(kind='desktop_idle_cpu_pair', passed=True, workerJobEmpty=True,
+                     workerSha256=images['worker']['sha256'], trials=[])
+        files = {'report.json': dict(kind='desktop_idle_native_run', passed=True,
+                                    installedRuntimeChanged=False, exitCode=0),
+                 'desktop-idle.json': proof}
+        for pid, (variant, image) in enumerate(images.items(), 10):
+            role = variant if variant == 'worker' else variant+'-desktop'
+            files[role+'-process.json'] = dict(pid=pid, job=role, identity=dict(processId=pid, jobName=role))
+            files[role+'-cleanup.json'] = dict(confirmed=True, job=role)
+            if variant == 'worker':
+                continue
+            samples = []
+            for visible in (False, True):
+                window = dict(pid=pid, visible=visible, handle=1234, title='WinBridge - TEST: idle CPU')
+                samples.append(dict(mode='visible' if visible else 'hidden', beforeWindow=window,
+                                    afterWindow=dict(window), wallMs=12000, desktopProcesses=7,
+                                    desktopKernelTicks=300000, desktopUserTicks=900000,
+                                    workerKernelTicks=600000, workerUserTicks=0))
+            proof['trials'].append(dict(variant=variant, samples=samples, ownedJobEmpty=True, **image))
+        encode = lambda: {name: json.dumps(value).encode() for name, value in files.items()}
+        pairs = verify_idle(encode(), meta)['trials']
+        self.assertEqual(len(pairs), 4)
+        self.assertTrue(all(x['desktopPercentOfOneCore'] == 1 and x['workerPercentOfOneCore'] == .5
+                            for x in pairs))
+        window = proof['trials'][1]['samples'][1]['afterWindow']
+        window['visible'] = False
+        with self.assertRaisesRegex(ValueError, 'Tauri window changed'):
+            verify_idle(encode(), meta)
+        window['visible'] = True
+        files['candidate-desktop-cleanup.json']['job'] = 'baseline-desktop'
+        with self.assertRaisesRegex(ValueError, 'cleanup proof differ'):
+            verify_idle(encode(), meta)
 
 
 def fixture():

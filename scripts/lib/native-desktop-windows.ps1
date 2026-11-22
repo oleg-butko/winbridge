@@ -15,8 +15,21 @@ namespace WinBridge {
   [DllImport("user32.dll", SetLastError=true)] static extern uint GetWindowThreadProcessId(IntPtr window,out uint pid);
   [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr window);
   [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetClassName(IntPtr window,StringBuilder value,int count);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern int GetWindowText(IntPtr window,StringBuilder value,int count);
+  [DllImport("user32.dll", CharSet=CharSet.Unicode)] static extern bool SetWindowText(IntPtr window,string title);
+  [DllImport("user32.dll")] static extern bool ShowWindowAsync(IntPtr window,int command);
   [DllImport("user32.dll", SetLastError=true)] static extern bool GetWindowRect(IntPtr window,out Rect rect);
   [DllImport("user32.dll", SetLastError=true)] static extern bool GetClientRect(IntPtr window,out Rect rect);
+  // Called only after the fixture has started and retained this exact PID.
+  public static bool RevealTestWindow(uint wanted, long handle) {
+   var window=new IntPtr(handle);
+   uint pid;
+   var cls=new StringBuilder(256);
+   if (GetWindowThreadProcessId(window,out pid)==0 || pid!=wanted ||
+       GetClassName(window,cls,cls.Capacity)==0 || cls.ToString()!="Tauri Window" ||
+       IsWindowVisible(window)) return false;
+   return SetWindowText(window,"WinBridge - TEST: idle CPU") && ShowWindowAsync(window,4);
+  }
   public static object[] Read(uint wanted) {
    var rows=new List<object>(); Exception failed=null;
    bool enumerated=EnumWindows((window,parameter)=>{
@@ -25,7 +38,10 @@ namespace WinBridge {
     if(GetClassName(window,cls,512)==0 || !GetWindowRect(window,out rect) || !GetClientRect(window,out client)) {
      failed=new InvalidOperationException("Owned desktop window observation failed"); return false;
     }
+    var title=new StringBuilder(512);
+    GetWindowText(window,title,title.Capacity);
     rows.Add(new { handle=window.ToInt64(),windowClass=cls.ToString(),visible=IsWindowVisible(window),
+                   title=title.ToString(),
                    width=rect.Right-rect.Left,height=rect.Bottom-rect.Top,
                    clientWidth=client.Right-client.Left,clientHeight=client.Bottom-client.Top }); return true;
    },IntPtr.Zero);

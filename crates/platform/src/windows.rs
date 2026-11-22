@@ -197,6 +197,10 @@ impl Job {
         Ok(())
     }
     pub fn is_empty(&self) -> io::Result<bool> {
+        Ok(self.accounting()?.ActiveProcesses == 0)
+    }
+
+    pub(crate) fn accounting(&self) -> io::Result<JOBOBJECT_BASIC_ACCOUNTING_INFORMATION> {
         let mut info: JOBOBJECT_BASIC_ACCOUNTING_INFORMATION = unsafe { zeroed() };
         if unsafe {
             QueryInformationJobObject(
@@ -210,7 +214,7 @@ impl Job {
         {
             return Err(io::Error::last_os_error());
         }
-        Ok(info.ActiveProcesses == 0)
+        Ok(info)
     }
 }
 
