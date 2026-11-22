@@ -439,10 +439,13 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         body = b'running 1 test\ntest result: ok. 1 passed; finished in 2.00s\n'
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)
-            commands = [dict(name='combined', exitCode=0, elapsedMs=4300, log='combined.log'),
-                        dict(name='split', exitCode=0, elapsedMs=3200, stdout='out.log', stderr='err.log')]
+            commands = [dict(name='combined', exitCode=0, elapsedMs=4300, log='combined.log',
+                             availableBytesBefore=1000, availableBytesAfter=800),
+                        dict(name='split', exitCode=0, elapsedMs=3200, stdout='out.log', stderr='err.log',
+                             availableBytesBefore=800, availableBytesAfter=850)]
             files = {'combined.log': finish + body + finish, 'out.log': body, 'err.log': finish,
-                     'report.json': json.dumps(dict(passed=True, commands=commands)).encode()}
+                     'report.json': json.dumps(dict(passed=True, commands=commands, storage=dict(
+                         availableBytesBefore=1000, availableBytesAfter=850))).encode()}
             entries = []
             for name, data in files.items():
                 (directory/name).write_bytes(data)
@@ -458,6 +461,9 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertEqual(summary['durationTotals']['reportedTestBodyMs'], 4000)
             self.assertEqual(summary['durationTotals']['recordedCommandElapsedMs'], 7500)
             self.assertIsNone(summary['durationTotals']['commandWindowMs'])
+            self.assertEqual(split['diskFreeSpace']['dropBytes'], -50)
+            self.assertEqual(summary['diskFreeSpace'], dict(beforeBytes=1000, afterBytes=850, dropBytes=150,
+                largestDropsByCommand=[dict(name='combined', beforeBytes=1000, afterBytes=800, dropBytes=200)]))
 
     def test_timing_summary_ranks_sequential_stdout_arrivals(self):
         reader = check.load('timing_arrival_test', 'summarize-update-timings.py')

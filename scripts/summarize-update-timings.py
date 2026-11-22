@@ -77,13 +77,27 @@ def summarize_command(command, files):
                    reportedTestBodyMs=round(sum(map(float, bodies))*1000))
     if 'testArrival' in command:
         summary['sequentialTestArrivals'] = summarize_test_arrivals(command, output.replace('\r\n', '\n'))
+    if 'availableBytesBefore' in command or 'availableBytesAfter' in command:
+        summary['diskFreeSpace'] = disk_free_space(command)
     return summary
+
+
+def disk_free_space(record):
+    before, after = record.get('availableBytesBefore'), record.get('availableBytesAfter')
+    if any(value is not None and (type(value) is not int or value < 0) for value in (before, after)):
+        raise ValueError('Invalid disk free-space measurement')
+    return dict(beforeBytes=before, afterBytes=after,
+                dropBytes=before-after if before is not None and after is not None else None)
 
 
 def summarize(directory):
     files = verified_files(directory)
     report = json.loads(files['report.json'].decode('utf-8-sig'))
     commands = [summarize_command(command, files) for command in report['commands']]
+    disk = disk_free_space(report.get('storage') or {})
+    drops = [dict(name=c['name'], **c['diskFreeSpace']) for c in commands
+             if (c.get('diskFreeSpace', {}).get('dropBytes') or 0) > 0]
+    disk['largestDropsByCommand'] = sorted(drops, key=lambda row: row['dropBytes'], reverse=True)[:5]
 
     def total(field):
         values = [c[field] for c in commands]
@@ -148,13 +162,14 @@ def summarize(directory):
                                           outcome=build['outcome'], acceptedToLastUpdateMs=completed-accepted))
     return dict(run=directory.name, passed=report['passed'], filesVerifiedTwice=len(files),
                 reportSha256=hashlib.sha256(files['report.json']).hexdigest(), commands=commands,
-                durationTotals=totals,
+                durationTotals=totals, diskFreeSpace=disk,
                 completedSpans=spans, slowestEdges=ranked[:25], nestedCompilerIntervals=nested_builds,
                 interpretation='Command elapsed is wall time; reported build/test times and nested spans overlap. '
                                'Before/after-first-test build times distinguish logged nested work; child builds '
                                'whose output is captured elsewhere may be absent. Split streams leave this ordering unknown. '
                                'Sequential test result intervals use stdout line arrival; buffering and scheduler '
                                'delays can shift intervals between tests. '
+                               'Disk free-space changes include other activity on the same drive. '
                                'Command window requires recorded start times and excludes '
                                'preparation before the first command and cleanup after the last. '
                                'Do not add different timing operations or build and test-body totals as disjoint time. '
