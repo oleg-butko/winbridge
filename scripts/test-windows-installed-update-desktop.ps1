@@ -16,6 +16,9 @@ param(
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
+# Status and JSONL records have phase-dependent fields. Keep the same parsing
+# behavior when an operator invokes this script from a strict parent scope.
+Set-StrictMode -Off
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 $runtime = [IO.Path]::GetFullPath($RuntimeDirectory)
 $observer = [IO.Path]::GetFullPath($ObserverWorkerExecutable)
@@ -334,14 +337,17 @@ public static class WinBridgeUpdateTestWindow {
                     $observedUpdateId = $currentUpdateId
                     $observedStatus = $status
                 }
-                $phase = "$($op.phase) $($op.update.phase) $($op.coordinator.stage)"
+                $rootPhase = if ($op.update) { $op.update.phase }
+                $stage = if ($op.coordinator) { $op.coordinator.stage }
+                $updateId = if ($op.update) { $op.update.updateId }
+                $phase = "$($op.phase) $rootPhase $stage"
                 if ($phase -cne $lastPhase) {
-                    @{ phase = $op.phase; rootPhase = $op.update.phase; stage = $op.coordinator.stage
-                       updateId = $op.update.updateId; elapsedMs = $op.elapsedMs; error = $op.error } | ConvertTo-Json -Compress
+                    @{ phase = $op.phase; rootPhase = $rootPhase; stage = $stage
+                       updateId = $updateId; elapsedMs = $op.elapsedMs; error = $op.error } | ConvertTo-Json -Compress
                     $lastPhase = $phase
                 }
                 if ($op.phase -in @('indeterminate', 'aborted') -or
-                    $op.update.phase -in @('failed_before_cutover', 'manual_intervention', 'deferred')) {
+                    $rootPhase -in @('failed_before_cutover', 'manual_intervention', 'deferred')) {
                     # Record the actual exit before the enclosing runner can release its Job.
                     $exited = $desktop -and $desktop.WaitForExit(30000)
                     $result = @{
@@ -352,7 +358,7 @@ public static class WinBridgeUpdateTestWindow {
                     Write-NewJson (Join-Path $report 'result.json') $result
                     throw "Original update requires inspection for key $key. $($op.error)"
                 }
-                if ($status.worker.build.sourceCommit -ceq $target -and $op.update.phase -ceq 'committed' -and
+                if ($status.worker.build.sourceCommit -ceq $target -and $rootPhase -ceq 'committed' -and
                     (Test-Path -LiteralPath $projectionPath -PathType Leaf)) {
                     $projection = Get-Content -LiteralPath $projectionPath -Raw | ConvertFrom-Json
                     if ($projection.updateId -ceq $op.update.updateId -and $projection.state -ceq 'worker_confirmed' -and
