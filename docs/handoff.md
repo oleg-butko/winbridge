@@ -780,3 +780,22 @@ SHA-256 манифеста
 подтвердило `verifying_local` rev15 для ID
 `2a9c2157-8be1-4ef2-b90b-f8603c352ac1`, замену пяти файлов и активного
 supervisor PID 12800. Повторное обновление не отправлялось.
+
+Установка `385ff3ac` подтверждена. На 1144 подключён PID 4064,
+birth `134398616735290926`, generation
+`d218fba7-f9d7-40ee-b440-d4a7c8d5c329`, session
+`c6adff9b-1444-423b-92e4-13886356ade4`. Incarnation сохранился
+`1ff287d2-8010-4b5e-9ff0-ce9c7b800dba`, операция committed, maintenance
+доступен. Keeper PID 12800. Рабочий 1143 продолжает обслуживать задачи.
+Квитанция `.winbridge/installed-update-preflight-203/stage-test-launcher-copy-385ff3ac/result.json`,
+task `0ba1315e-34f5-473e-9372-e24994c19799`.
+
+Launcher скопирован из проверенной сборки в
+`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203\winbridge-test-launcher.exe`,
+SHA-256 `5dd1fe69868a10487b077214237e4a9e1be44c444003bcbff032d8e7b956de86`.
+Первый сценарий копирования остановился до записи из-за преобразования
+даты в PowerShell. В повторе дата сравнивалась как `DateTime` в UTC.
+Запрос на одноразовый Win+R отправлен пользователю. Пока окно launcher
+не подтвердило готовность, начальный test worker под keeper оставлен
+запущенным. После готовности подтвердить пустую квитанцию launcher и
+освободить именно bootstrap keeper/worker. Затем два цикла из руководства.
