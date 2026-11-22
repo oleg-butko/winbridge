@@ -152,7 +152,11 @@ struct ActiveWindow {
 pub(crate) struct ActiveDiagnostics(Option<Mutex<ActiveWindow>>);
 impl ActiveDiagnostics {
     pub(crate) fn new(resident_service: bool) -> Self {
-        Self((resident_service && verbose()).then(|| {
+        Self::with_sampling(resident_service && verbose())
+    }
+
+    fn with_sampling(enabled: bool) -> Self {
+        Self(enabled.then(|| {
             Mutex::new(ActiveWindow {
                 since: Instant::now(),
                 checks: Default::default(),
@@ -196,6 +200,7 @@ impl ActiveDiagnostics {
                 "WinBridge resident worker timing {}",
                 serde_json::json!({
                     "processId": std::process::id(),
+                    "observedAtMs": crate::store::now_ms(),
                     "windowMs": elapsed.as_millis(),
                     "scheduler": checks[ActiveCheck::Scheduler as usize],
                     "watchdog": checks[ActiveCheck::Watchdog as usize],
@@ -204,6 +209,19 @@ impl ActiveDiagnostics {
             );
         }
         result
+    }
+}
+
+#[cfg(all(test, windows))]
+impl ActiveDiagnostics {
+    pub(crate) fn for_test() -> Self {
+        Self::with_sampling(true)
+    }
+
+    pub(crate) fn counts(&self, check: ActiveCheck) -> (u64, u64) {
+        let window = self.0.as_ref().unwrap().lock().unwrap();
+        let totals = &window.checks[check as usize];
+        (totals.calls, totals.cpu_samples)
     }
 }
 

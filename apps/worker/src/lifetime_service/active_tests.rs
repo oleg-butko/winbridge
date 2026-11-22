@@ -8,7 +8,12 @@ use winbridge_protocol::*;
 pub(super) async fn pending(
     root: &Path,
 ) -> (RunningLocalService, Arc<PendingLifetime>, Arc<AtomicBool>) {
-    let service = super::tests::fixture(root);
+    pending_service(super::tests::fixture(root)).await
+}
+
+async fn pending_service(
+    service: LocalService,
+) -> (RunningLocalService, Arc<PendingLifetime>, Arc<AtomicBool>) {
     let (old, entry) = super::tests::proposal(&service);
     let mut running = service.start().await.unwrap();
     let live = Arc::new(AtomicBool::new(true));
@@ -59,6 +64,51 @@ fn info(worker: &Worker) -> Box<WorkerInfo> {
         panic!("Info");
     };
     info
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn active_scheduler_watchdog_and_state_pins_sample_native_thread_cpu() {
+    use crate::scheduler_diagnostics::{ActiveCheck, ActiveDiagnostics};
+
+    let root = tempfile::tempdir().unwrap();
+    let mut service = super::tests::fixture(root.path());
+    Arc::get_mut(&mut service.worker)
+        .unwrap()
+        .active_diagnostics = ActiveDiagnostics::for_test();
+    let (mut running, owner, _) = pending_service(service).await;
+    let worker = Arc::clone(&running.service.worker);
+    let sql = commit(&running, &owner);
+    running
+        .seal_active_commit(sql, ActiveReadiness::fixture(owner), || Ok(()))
+        .unwrap();
+    let checks = [
+        ActiveCheck::Scheduler,
+        ActiveCheck::Watchdog,
+        ActiveCheck::StatePins,
+    ];
+    let before = checks.map(|check| worker.active_diagnostics.counts(check));
+    tokio::time::timeout(Duration::from_secs(8), async {
+        tokio::select! {
+            result = running.hold_supervised_lifetime() => panic!("Resident service ended early: {result:?}"),
+            () = async {
+                loop {
+                    let current = checks.map(|check| worker.active_diagnostics.counts(check));
+                    if current.iter().zip(before).all(|(after, prior)| after.0 > prior.0) {
+                        for ((calls, samples), (before_calls, before_samples)) in current.into_iter().zip(before) {
+                            assert_eq!(calls - before_calls, samples - before_samples);
+                        }
+                        break;
+                    }
+                    tokio::time::sleep(Duration::from_millis(20)).await;
+                }
+            } => {}
+        }
+    }).await.expect("Active scheduler, watchdog and Store must all run");
+    assert!(!worker.activation_read_only());
+    assert_eq!(info(&worker).active_task_count, Some(0));
+    drop(worker);
+    running.close().await.unwrap();
 }
 
 #[tokio::test]
