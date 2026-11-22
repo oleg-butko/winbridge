@@ -49,7 +49,17 @@ mod windows;
 
 fn main() {
     #[cfg(windows)]
-    let result = windows::main();
+    let result = std::thread::Builder::new()
+        .name("winbridge-test-launcher".into())
+        // Match the worker command stack when reading a committed Standard graph.
+        .stack_size(8 * 1024 * 1024)
+        .spawn(windows::main)
+        .map_err(|error| error.to_string())
+        .and_then(|thread| {
+            thread
+                .join()
+                .map_err(|_| "Launcher stopped unexpectedly; inspect the saved run".to_owned())?
+        });
     #[cfg(not(windows))]
     let result: Result<(), String> = Err("The test launcher requires Windows".into());
     if let Err(error) = result {
