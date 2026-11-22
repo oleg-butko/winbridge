@@ -147,6 +147,7 @@ pub struct Worker {
     readiness_scans: Mutex<HashMap<String, (u64, Vec<u8>)>>,
     recovery_scan: Mutex<Instant>,
     scheduler_diagnostics: Mutex<scheduler_diagnostics::Diagnostics>,
+    active_diagnostics: scheduler_diagnostics::ActiveDiagnostics,
     scheduler_wakeup: tokio::sync::Notify,
     checks: Mutex<HashMap<String, Option<Result<workflows::CheckResult>>>>,
     stop: AtomicBool,
@@ -168,7 +169,10 @@ impl Worker {
     }
     fn store(&self) -> Result<std::sync::MutexGuard<'_, Store>> {
         if self.local_activation.is_some() {
-            self._instance_lock.revalidate()?;
+            self.active_diagnostics
+                .measure(scheduler_diagnostics::ActiveCheck::StatePins, || {
+                    self._instance_lock.revalidate()
+                })?;
         }
         let store = self
             .store
@@ -1542,7 +1546,10 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
             _ = &mut shutdown => break,
             _ = schedule_tick => {
                 if worker.stop.load(Ordering::Acquire) { break; }
-                scheduler_idle = match worker.schedule_poll() {
+                scheduler_idle = match worker.active_diagnostics.measure(
+                    scheduler_diagnostics::ActiveCheck::Scheduler,
+                    || worker.schedule_poll(),
+                ) {
                     Ok(idle) => idle,
                     Err(error) => {
                         worker.record_journal_fault("scheduler", &error, "scheduling failed; new launches suspended");

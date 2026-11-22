@@ -478,7 +478,10 @@ impl RunningLocalService {
                     self.process_finalization_delivery(delivery);
                 }
                 _ = tokio::time::sleep(Duration::from_millis(250)) => {
-                    worker.check_local_service_scope()?;
+                    worker.active_diagnostics.measure(
+                        crate::scheduler_diagnostics::ActiveCheck::Watchdog,
+                        || worker.check_local_service_scope(),
+                    )?;
                     #[cfg(windows)]
                     self.retry_known_finalization();
                     #[cfg(all(windows, feature = "update-validation"))]

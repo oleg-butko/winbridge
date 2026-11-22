@@ -8,6 +8,37 @@ use std::{
 };
 pub use winbridge_protocol::update::SupervisorProcess as ProcessStamp;
 
+/// CPU time accumulated by the calling thread, in (kernel, user) order.
+#[cfg(windows)]
+pub fn current_thread_cpu_time() -> io::Result<(std::time::Duration, std::time::Duration)> {
+    use windows_sys::Win32::{
+        Foundation::FILETIME,
+        System::Threading::{GetCurrentThread, GetThreadTimes},
+    };
+    let mut created = FILETIME::default();
+    let mut exited = FILETIME::default();
+    let mut kernel = FILETIME::default();
+    let mut user = FILETIME::default();
+    // The pseudo-handle belongs to this thread and requires no close.
+    if unsafe {
+        GetThreadTimes(
+            GetCurrentThread(),
+            &mut created,
+            &mut exited,
+            &mut kernel,
+            &mut user,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let duration = |value: FILETIME| {
+        let ticks = (u64::from(value.dwHighDateTime) << 32) | u64::from(value.dwLowDateTime);
+        std::time::Duration::new(ticks / 10_000_000, (ticks % 10_000_000) as u32 * 100)
+    };
+    Ok((duration(kernel), duration(user)))
+}
+
 /// A handle to the exact live Windows process, retained across shutdown. A PID
 /// lookup after exit cannot recreate this capability or prove the old exit.
 pub struct PinnedProcess {

@@ -1,5 +1,6 @@
-//! Bounded, low-frequency wall-time diagnostics, including time waiting for Store.
+//! Bounded scheduler and resident-service timings.
 use std::{
+    io::Write,
     sync::Mutex,
     time::{Duration, Instant},
 };
@@ -22,6 +23,10 @@ const NAMES: [&str; 6] = [
     "dispatch",
 ];
 
+fn verbose() -> bool {
+    std::env::var("WINBRIDGE_SCHEDULER_DIAGNOSTICS").as_deref() == Ok("1")
+}
+
 pub(crate) struct Diagnostics {
     since: Instant,
     ticks: u64,
@@ -40,7 +45,7 @@ impl Diagnostics {
             max: Duration::ZERO,
             phases: [Duration::ZERO; 6],
             pending_max: [0; 3],
-            verbose: std::env::var("WINBRIDGE_SCHEDULER_DIAGNOSTICS").as_deref() == Ok("1"),
+            verbose: verbose(),
         }
     }
     fn observe(&mut self, total: Duration, phases: &[Duration; 6], pending: &[usize; 3]) {
@@ -117,5 +122,98 @@ impl Drop for Tick<'_> {
         if let Ok(mut diagnostics) = self.diagnostics.lock() {
             diagnostics.observe(now.duration_since(self.start), &self.phases, &self.pending);
         }
+    }
+}
+
+#[derive(Clone, Copy)]
+pub(crate) enum ActiveCheck {
+    Scheduler,
+    Watchdog,
+    StatePins,
+}
+
+#[derive(Default, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+struct CheckTotals {
+    calls: u64,
+    wall_us: u128,
+    cpu_samples: u64,
+    kernel_us: u128,
+    user_us: u128,
+}
+
+struct ActiveWindow {
+    since: Instant,
+    checks: [CheckTotals; 3],
+}
+
+/// Optional timing for the resident service, with no log writes or new
+/// lock acquisitions on the disabled path.
+pub(crate) struct ActiveDiagnostics(Option<Mutex<ActiveWindow>>);
+impl ActiveDiagnostics {
+    pub(crate) fn new(resident_service: bool) -> Self {
+        Self((resident_service && verbose()).then(|| {
+            Mutex::new(ActiveWindow {
+                since: Instant::now(),
+                checks: Default::default(),
+            })
+        }))
+    }
+
+    pub(crate) fn measure<T>(&self, check: ActiveCheck, operation: impl FnOnce() -> T) -> T {
+        let Some(window) = &self.0 else {
+            return operation();
+        };
+        let started = Instant::now();
+        let before = thread_cpu_time();
+        let result = operation();
+        let cpu = before.and_then(|(kernel, user)| {
+            let (now_kernel, now_user) = thread_cpu_time()?;
+            Some((now_kernel.checked_sub(kernel)?, now_user.checked_sub(user)?))
+        });
+        let wall = started.elapsed();
+        let report = window.lock().ok().and_then(|mut window| {
+            let totals = &mut window.checks[check as usize];
+            totals.calls += 1;
+            totals.wall_us += wall.as_micros();
+            if let Some((kernel, user)) = cpu {
+                totals.cpu_samples += 1;
+                totals.kernel_us += kernel.as_micros();
+                totals.user_us += user.as_micros();
+            }
+            let elapsed = window.since.elapsed();
+            // Store callers may hold other worker locks. Let the enclosing
+            // scheduler or watchdog step publish after it releases those.
+            if elapsed < Duration::from_secs(30) || matches!(check, ActiveCheck::StatePins) {
+                return None;
+            }
+            window.since = Instant::now();
+            Some((elapsed, std::mem::take(&mut window.checks)))
+        });
+        if let Some((elapsed, checks)) = report {
+            let _ = writeln!(
+                std::io::stderr(),
+                "WinBridge resident worker timing {}",
+                serde_json::json!({
+                    "processId": std::process::id(),
+                    "windowMs": elapsed.as_millis(),
+                    "scheduler": checks[ActiveCheck::Scheduler as usize],
+                    "watchdog": checks[ActiveCheck::Watchdog as usize],
+                    "statePins": checks[ActiveCheck::StatePins as usize],
+                })
+            );
+        }
+        result
+    }
+}
+
+fn thread_cpu_time() -> Option<(Duration, Duration)> {
+    #[cfg(windows)]
+    {
+        winbridge_platform::infrastructure::current_thread_cpu_time().ok()
+    }
+    #[cfg(not(windows))]
+    {
+        None
     }
 }
