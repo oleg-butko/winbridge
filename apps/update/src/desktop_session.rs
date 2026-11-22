@@ -106,11 +106,10 @@ mod native {
         pub fn require_current(&self) -> Result<()> {
             self.process.require_live().map_err(|e| e.to_string())?;
             self.runtime.revalidate().map_err(|e| e.to_string())?;
-            winbridge_platform::require_single_link_handle(&self.image.file)
-                .map_err(|e| e.to_string())?;
-            // This checks the original verified path as well as the process
-            // image. Both point to the same held file, so hash its bytes once.
-            require_image_name(&self.process, &self.image)?;
+            // The authenticated handshake matched the hash and retained the
+            // write/delete-denying pin. Revalidate its live name and identity.
+            let name = self.process.image_path().map_err(|e| e.to_string())?;
+            self.image.require_process_image_name(&name)?;
             self.runtime.revalidate().map_err(|e| e.to_string())?;
             self.process.require_live().map_err(|e| e.to_string())
         }

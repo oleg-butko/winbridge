@@ -56,13 +56,27 @@ impl Pinned {
     /// object whose bytes were hashed at acquisition.
     #[cfg(windows)]
     pub(crate) fn require_current_name(&self) -> Result<()> {
-        winbridge_platform::require_local_path_prefix(&self.path).map_err(error)?;
-        winbridge_platform::require_safe_path(&self.path).map_err(error)?;
-        winbridge_platform::require_local_disk(&self.path).map_err(error)?;
-        if self.path.canonicalize().map_err(error)? != self.path {
+        self.require_name(&self.path, |canonical| canonical == self.path)
+    }
+
+    #[cfg(windows)]
+    pub(crate) fn require_process_image_name(&self, name: &Path) -> Result<()> {
+        self.require_name(name, |canonical| {
+            canonical
+                .as_os_str()
+                .eq_ignore_ascii_case(self.path.as_os_str())
+        })
+    }
+
+    #[cfg(windows)]
+    fn require_name(&self, name: &Path, matches: impl FnOnce(&Path) -> bool) -> Result<()> {
+        winbridge_platform::require_local_path_prefix(name).map_err(error)?;
+        winbridge_platform::require_safe_path(name).map_err(error)?;
+        winbridge_platform::require_local_disk(name).map_err(error)?;
+        if !matches(&name.canonicalize().map_err(error)?) {
             return Err("Pinned artifact no longer has its original canonical path".into());
         }
-        let current = open(&self.path)?;
+        let current = open(name)?;
         for file in [&self.file, &current] {
             winbridge_platform::require_single_link_handle(file).map_err(error)?;
             let meta = file.metadata().map_err(error)?;
@@ -74,7 +88,7 @@ impl Pinned {
                 return Err("Pinned artifact file identity or size changed".into());
             }
         }
-        winbridge_platform::require_safe_path(&self.path).map_err(error)?;
+        winbridge_platform::require_safe_path(name).map_err(error)?;
         Ok(())
     }
 
@@ -613,6 +627,21 @@ pub(crate) fn run_probe_observed(
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[cfg(windows)]
+    #[test]
+    fn held_process_image_name_matches_the_original_object_only() {
+        let root = tempfile::tempdir().unwrap();
+        let path = root.path().join("desktop.exe");
+        let different = root.path().join("other.exe");
+        std::fs::write(&path, b"same bytes").unwrap();
+        std::fs::write(&different, b"same bytes").unwrap();
+        let held = pin(&path).unwrap();
+        held.require_process_image_name(&path).unwrap();
+        held.require_current_name().unwrap();
+        assert!(held.require_process_image_name(&different).is_err());
+        assert!(OpenOptions::new().write(true).open(&path).is_err());
+        assert!(std::fs::rename(&path, root.path().join("moved.exe")).is_err());
+    }
     #[test]
     fn pinned_input_reads_reset_the_cursor_and_refuse_smaller_or_invalid_bounds() {
         let root = tempfile::tempdir().unwrap();

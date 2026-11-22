@@ -494,7 +494,9 @@ impl DesktopDriver {
         owner: &UpdateAuthority,
         io: tokio::runtime::Handle,
     ) -> Result<DesktopGuiObservation> {
+        let initial_remaining = self.window_remaining();
         self.require_dispatch(journal, owner)?;
+        let checked_remaining = self.window_remaining();
         if self.save_started {
             return Err("Original Save already issued or unknown; observe, never replay".into());
         }
@@ -527,6 +529,9 @@ impl DesktopDriver {
             "WinBridge Desktop save preparation {}",
             serde_json::json!({
                 "updateId": self.permit.intent().binding.update_id,
+                "requestId": self.permit.intent().request_id,
+                "remainingAtStartMs": initial_remaining.as_millis(),
+                "remainingAfterInitialScopeMs": checked_remaining.as_millis(),
                 "remainingAfterReservationMs": reserved_remaining.as_millis(),
                 "remainingAfterIssueMs": self.window_remaining().as_millis(),
             })
