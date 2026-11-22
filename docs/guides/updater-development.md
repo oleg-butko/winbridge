@@ -303,3 +303,37 @@ Process ID в отчёте — записанное поле task, а не пр�
 `validationPassed=null` даже при succeeded0: проверка ready markers, source pins,
 результатов сценария и cleanup выполняется отдельным verifier. Сам observer
 не переиспользует runtime slot и не восстанавливает updater/keeper из истории.
+
+## Launcher тестового worker на 1144
+
+Launcher проходит первичную проверку на Windows. Для неё соберите бинарник
+`winbridge-test-launcher.exe` из пакета `winbridge-worker` и поместите его в
+`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203`. Так launcher
+останется на месте при замене `runtime-test`. В тестовом слоте установите
+совместимую сборку worker с командой `serve-test-launcher` и подтвердите,
+что прежний тестовый worker и его keeper завершились. Рабочий worker на 1143
+может оставаться запущенным. Тестовый Desktop для этого прогона закрыт.
+
+Один раз за сеанс запустите через Win+R:
+
+```text
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203\winbridge-test-launcher.exe serve
+```
+
+Оставьте окно открытым. Строка `WinBridge test launcher ready; PID …`
+покажет PID для команд агента. Дальше существующий Windows runner может
+вызвать тот же EXE с аргументами `start LAUNCHER_PID RUN`,
+`status LAUNCHER_PID RUN` и `stop LAUNCHER_PID RUN [UPDATE_ID]`.
+`RUN` — положительное число. После подтверждённой остановки следующий
+прогон получает больший номер. Повтор `start` с прежним текущим номером
+возвращает ту же квитанцию. `started` подтверждает наличие процесса.
+Подключение к Debian и готовность выполнять задачи подтверждаются отдельно.
+
+Для приёмки дважды пройдите цикл запуска и остановки из Debian. В первом
+цикле повторите `start` и сверьте PID, дождитесь подключения на 1144,
+выполните fixture и вызовите `stop` после завершения задач. Во втором
+цикле подтвердите подключение и fixture, выполните тестовый Standard и
+передайте UUID завершённого обновления в `stop`. Сохраните квитанции
+обоих циклов, результаты fixture и подтверждение освобождения слота.
+Если ответ потерян, запросите `status` того же номера. При
+`indeterminate` остановите прогон и сохраните квитанцию и PID для диагностики.
