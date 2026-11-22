@@ -29,6 +29,47 @@ pub struct Validation {
     hold_next_save_ack: AtomicBool,
     save_ack_waiting: AtomicBool,
     save_ack_release: tokio::sync::Notify,
+    #[cfg(windows)]
+    late_exit_release: Mutex<Option<PathBuf>>,
+}
+
+#[cfg(windows)]
+pub(crate) fn defer_test_exit(
+    app: &tauri::AppHandle,
+    observation: &winbridge_protocol::update::DesktopGuiObservation,
+) -> Result<bool, String> {
+    let state = app.state::<Validation>();
+    if !state.enabled {
+        return Ok(false);
+    }
+    let release = state
+        .late_exit_release
+        .lock()
+        .map_err(|_| "Late Exit fixture lock poisoned")?
+        .take();
+    let Some(release) = release else {
+        return Ok(false);
+    };
+    desktop_prepare::publish(
+        &release.with_extension("held.json"),
+        &serde_json::json!({
+            "observation": observation,
+            "process": winbridge_platform::infrastructure::stamp(std::process::id())
+                .map_err(|e| e.to_string())?,
+        }),
+    )?;
+    state.progress("TEST: ожидается поздний выход исходного Desktop", None);
+    let app = app.clone();
+    tauri::async_runtime::spawn(async move {
+        let released = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+            while !release.is_file() {
+                pause().await;
+            }
+        })
+        .await;
+        app.exit(if released.is_ok() { 0 } else { 1 });
+    });
+    Ok(true)
 }
 impl Validation {
     pub fn new(report: Option<&PathBuf>, restart: bool) -> Self {

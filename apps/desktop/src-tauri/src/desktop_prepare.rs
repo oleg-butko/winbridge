@@ -430,7 +430,9 @@ impl PrepareState {
                     serde_json::json!({"updateId": authorization.update_id, "requestId": id,
                                       "deadlineAtMs": view.deadline_at_ms}),
                 );
-                app.exit(0);
+                if !super::validation::defer_test_exit(app, &view)? {
+                    app.exit(0);
+                }
                 Ok(view)
             }
             DesktopControlAction::Observe => Err("Observation never creates an attempt".into()),

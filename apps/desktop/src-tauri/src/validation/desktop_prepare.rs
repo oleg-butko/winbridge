@@ -130,6 +130,18 @@ pub(super) async fn run(
     {
         return Err("Wrong GUI parent was admitted or learned outbox state".into());
     }
+    if root.join("desktop-delay-exit").exists() {
+        if root.file_name().and_then(|name| name.to_str()) != Some("desktop-case")
+            || report.file_name().and_then(|name| name.to_str()) != Some("gui-prepare.json")
+        {
+            return Err("Late Exit requires the dedicated GUI case".into());
+        }
+        *app.state::<Validation>()
+            .late_exit_release
+            .lock()
+            .map_err(|_| "Late Exit fixture lock poisoned")? =
+            Some(root.join("gui-late-exit.release"));
+    }
     app.state::<Validation>()
         .hold_next_save_ack
         .store(true, Ordering::SeqCst);

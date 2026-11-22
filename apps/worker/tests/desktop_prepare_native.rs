@@ -30,6 +30,8 @@ struct Gate {
     images: PathBuf,
     powershell: PathBuf,
     validation_cache: PathBuf,
+    #[serde(default)]
+    late_exit: bool,
 }
 fn write(path: &Path, value: &impl serde::Serialize) {
     use std::io::Write;
@@ -101,6 +103,9 @@ fn desktop_prepare_save_exit_reopen() {
         gate.target.archive_sha256
     );
     fs::create_dir(&gate.root).unwrap();
+    if gate.late_exit {
+        fs::File::create_new(gate.root.join("desktop-delay-exit")).unwrap();
+    }
     let runtime = gate.root.join("runtime");
     fs::create_dir(&runtime).unwrap();
     for name in ["state", "packages", "secondary-доставка-🧪", "shared"] {

@@ -254,6 +254,16 @@ SHA отчёта `d48f3e95e9aa10dcfacc383db7799657247162ab8a76280c480a98551645a4
 
 Отдельный validation helper не подтверждает полный bridge contract и не входит в
 установочный runtime. [Область original-session fixture](../plans/worker-self-update/original-session-fixture-2026-11-09.md).
+
+Для проверки позднего выхода Desktop используйте
+`scripts/validate-desktop-prepare-native.py --late-exit` с тем же архивом
+и квитанцией прошедшего Windows full. Автоматическое окно TEST
+подтверждает штатный Exit и остаётся открытым до отказа первой проверки
+отмены. После штатного выхода фикстура повторяет наблюдение исходного Exit
+и проверяет освобождение worker lease. Отчёт связывает PID, исходный
+дедлайн, запись Exit и допуск отмены. Рабочий worker используется для
+запуска изолированной проверки.
+
 ## Наблюдение после прерывания сессии
 
 Для принятого native Main25–Main33 с сохранёнными `run-info.json`,

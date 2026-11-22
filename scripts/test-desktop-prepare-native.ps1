@@ -6,6 +6,7 @@ param(
     [Parameter(Mandatory)][string]$ComponentReport,
     [Parameter(Mandatory)][string]$ComponentReportSha256,
     [Parameter(Mandatory)][string]$ReportDirectory,
+    [switch]$LateExit,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -20,7 +21,7 @@ if(Test-Path -LiteralPath $ReportDirectory){throw 'Preserve existing desktop run
 $root=Join-Path (Split-Path $ReportDirectory -Parent) 'gui'
 if(Test-Path -LiteralPath $root){throw 'Fresh owned GUI namespace required'}
 [void][IO.Directory]::CreateDirectory($root)
-$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;harnessScriptSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
+$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';lateExit=[bool]$LateExit;passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;harnessScriptSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
 try {
     if((Get-FileHash -LiteralPath $SourceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $SourceArchiveSha256){throw 'Source archive changed'}
     if((Get-FileHash -LiteralPath $ComponentReport -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ComponentReportSha256){throw 'Component report changed'}
@@ -50,6 +51,7 @@ try {
     $env:CARGO_INCREMENTAL='0';$env:CARGO_TARGET_DIR=$layout.testTarget
     $input=Join-Path $root 'gate-input.json'
     $value=@{root=(Join-Path $root 'desktop-case');source=(Join-Path $root 'source');archive=$SourceArchive;target=@{archiveName=[IO.Path]::GetFileName($SourceArchive);archiveSha256=$SourceArchiveSha256;sourceCommit=$manifest.sourceCommit;manifestSha256=$manifestSha};images=$images;powershell=(Get-Command pwsh.exe).Source;validationCache=$CacheRoot}
+    if($LateExit){$value.lateExit=$true}
     [IO.File]::WriteAllText($input,($value|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false))
     $env:WINBRIDGE_DESKTOP_GATE_INPUT=$input
     $report.windowsOpened=$null # GUI may start; absence of its marker is not proof of no window.
@@ -59,7 +61,9 @@ try {
     $summary=[IO.File]::ReadAllText((Join-Path $ReportDirectory 'gui-test-stdout.log'))
     if($summary -notmatch 'test result: ok\. 1 passed; 0 failed; 0 ignored;'){throw 'Positive exact GUI test summary missing'}
     $proof=Get-Content -LiteralPath (Join-Path $root 'desktop-case/desktop-validation.json') -Raw|ConvertFrom-Json
-    if($proof.passed -ne $true -or $proof.runtimeApplied -ne $false -or $proof.networkStarted -ne $false){throw 'Actual GUI proof missing/out of scope'}
+    $lateField=$proof.PSObject.Properties['lateExit']
+    $actualLate=$null -ne $lateField -and $lateField.Value -eq $true
+    if($proof.passed -ne $true -or $proof.runtimeApplied -ne $false -or $proof.networkStarted -ne $false -or $actualLate -ne [bool]$LateExit){throw 'Actual GUI proof missing/out of scope'}
     $report.passed=$true
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}
 finally {

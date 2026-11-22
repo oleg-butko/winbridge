@@ -37,7 +37,7 @@ def endpoint(config):
     return Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
 
 
-def verify_original_chain(data, proof, source):
+def verify_original_chain(data, proof, source, late_exit=False):
     """Cross-check exported native observations; no process/dispatch authority."""
     saved, exited = proof['saved'], proof['exited']
     before, after = saved['outbox'], exited['outbox']
@@ -90,10 +90,10 @@ def verify_original_chain(data, proof, source):
     need(abort['phase'] == 'completed' and abort['cleanupVerified'] is True
          and abort['spec']['updateId'] == binding['updateId']
          and abort['spec']['ownerId'] == binding['ownerId'] and abort['spec']['ownerEpoch'] == binding['ownerEpoch']
-         and abort['spec']['originalPhase'] == 'quiesced'
+         and abort['spec']['originalPhase'] == ('candidate_verified' if late_exit else 'quiesced')
          and abort['workerReleased']['phase'] == 'released',
          'Original abort/worker lease release was not confirmed before reopen')
-    early, drained = data('desktop-early-drain-refused.json'), data('desktop-drain-confirmed.json')
+    early = data('desktop-early-drain-refused.json')
     original = early['before']['update']
     need(original == early['after']['update'] and original['phase'] == 'candidate_verified'
          and original['updateId'] == binding['updateId'] and original['revision'] == binding['rootRevision']
@@ -105,6 +105,50 @@ def verify_original_chain(data, proof, source):
          and 'original confirmed Desktop Exit' in early['error']
          and 'original confirmed Desktop Exit' in early['compatibleError'],
          'Early drain refusal changed original root/SQL/worker or bypassed Desktop gate')
+    if late_exit:
+        verify_late_exit(data, before, after, abort, original, early['workerAfter']['lease'], need)
+    else:
+        verify_drain(data, exited, supervisor, binding, finished, original, early, need)
+    state_file = receipt['stateFile']
+    need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
+         and type(state_file['bytes']) is int and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])
+         and state_file['querySupported'] is False and state_file['sha256'] == proof['stateSha256'],
+         'Actual saved file evidence differs')
+    state = data('gui-prepare.saved.json')['state']
+    context = binding['worker']['context']
+    instance = context['instanceId']
+    need(instance.startswith('desktop-gate-205-'), 'GUI state belongs to another worker')
+    def scoped(rows, project):
+        return [r for r in rows if r['workerInstanceId'] == instance and r['projectId'] == project]
+    commands = scoped(state['drafts'], 'source')
+    need(len(commands) == 1 and commands[0]['argumentsJson'] == armed['expectedArguments']
+         and commands[0]['executable'] == 'cmd.exe', 'Queued Unicode command scope/content differs')
+    deliveries = scoped(state['deliveryDrafts'], 'secondary')
+    profiles = scoped(state['workflowProfiles'], 'source')
+    need(len(deliveries) == 1 and PureWindowsPath(deliveries[0]['workspaceRoot']).name == 'secondary-доставка-🧪'
+         and any(p['name'] == armed['expectedName'] and p['parametersJson'] == armed['expectedProfile']
+                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
+         and any(p['name'] == '' and p['parametersJson'] == armed['expectedDraft']
+                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
+         and state['notificationPreferences']['volumePercent'] == 37,
+         'Queued delivery/workflow/preferences scope/content differs')
+    need(not any(d.get('argumentsJson') == armed['expectedArguments']
+                 for d in data('gui-prepare.waiting.json')['state']['drafts']),
+         'Held queue tail was already persisted before release')
+    need(restored['process'] != desktop['process'] and restored['state'] == state,
+         'Reopen reused the original process or lost Saved forms')
+    for name, stamp in [('gui-prepare', desktop['process']), ('gui-restored', restored['process']),
+                        ('worker', binding['worker']['process'])]:
+        process = data(name + '-process.json')
+        original = process['identity']
+        need(process['pid'] == original['processId'] == stamp['processId']
+             and str(original['creationTime']) == stamp['birth'] and original['hostId'] == stamp['hostId']
+             and original['sessionId'] == stamp['sessionId'] and original['jobName'] == process['jobName'],
+             'Original owned process/Job identity differs: ' + name)
+
+
+def verify_drain(data, exited, supervisor, binding, finished, original, early, need):
+    drained = data('desktop-drain-confirmed.json')
     q, duplicate, held, record = (drained[k] for k in ('quiesced', 'duplicate', 'desktop', 'record'))
     lost = data('desktop-drain-unacknowledged.json')
     need(lost['kind'] == 'desktop_drain_lost_ack' and lost['contractVersion'] == 13
@@ -148,48 +192,48 @@ def verify_original_chain(data, proof, source):
              and drain_receipt['spec'] == lease['spec'] and drain_receipt['phase'] == phase
              and drain_receipt['revision'] == command['expectedRevision'] + 1,
              'Drain original command/receipt scope differs')
-    state_file = receipt['stateFile']
-    need(PureWindowsPath(state_file['path']) == PureWindowsPath(desktop['runtimeDirectory']) / 'winbridge-desktop-state.local.json'
-         and type(state_file['bytes']) is int and 0 < state_file['bytes'] <= 1024 * 1024 and bool(state_file['fileIdentity'])
-         and state_file['querySupported'] is False and state_file['sha256'] == proof['stateSha256'],
-         'Actual saved file evidence differs')
-    state = data('gui-prepare.saved.json')['state']
-    context = binding['worker']['context']
-    instance = context['instanceId']
-    need(instance.startswith('desktop-gate-205-'), 'GUI state belongs to another worker')
-    def scoped(rows, project):
-        return [r for r in rows if r['workerInstanceId'] == instance and r['projectId'] == project]
-    commands = scoped(state['drafts'], 'source')
-    need(len(commands) == 1 and commands[0]['argumentsJson'] == armed['expectedArguments']
-         and commands[0]['executable'] == 'cmd.exe', 'Queued Unicode command scope/content differs')
-    deliveries = scoped(state['deliveryDrafts'], 'secondary')
-    profiles = scoped(state['workflowProfiles'], 'source')
-    need(len(deliveries) == 1 and PureWindowsPath(deliveries[0]['workspaceRoot']).name == 'secondary-доставка-🧪'
-         and any(p['name'] == armed['expectedName'] and p['parametersJson'] == armed['expectedProfile']
-                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
-         and any(p['name'] == '' and p['parametersJson'] == armed['expectedDraft']
-                 and p['workspaceRoot'] == commands[0]['workspaceRoot'] for p in profiles)
-         and state['notificationPreferences']['volumePercent'] == 37,
-         'Queued delivery/workflow/preferences scope/content differs')
-    need(not any(d.get('argumentsJson') == armed['expectedArguments']
-                 for d in data('gui-prepare.waiting.json')['state']['drafts']),
-         'Held queue tail was already persisted before release')
-    need(restored['process'] != desktop['process'] and restored['state'] == state,
-         'Reopen reused the original process or lost Saved forms')
-    for name, stamp in [('gui-prepare', desktop['process']), ('gui-restored', restored['process']),
-                        ('worker', binding['worker']['process'])]:
-        process = data(name + '-process.json')
-        original = process['identity']
-        need(process['pid'] == original['processId'] == stamp['processId']
-             and str(original['creationTime']) == stamp['birth'] and original['hostId'] == stamp['hostId']
-             and original['sessionId'] == stamp['sessionId'] and original['jobName'] == process['jobName'],
-             'Original owned process/Job identity differs: ' + name)
+
+def verify_late_exit(data, saved, exited, abort, original, lease, need):
+    held = data('gui-late-exit.held.json')
+    observed = held['observation']
+    refused = data('desktop-late-exit-refused.json')
+    view, repeated = refused['pending'], refused['afterRefusal']
+    pending = view['outbox']
+    issued = pending['delivery']
+    intent = pending['intent']
+    binding = intent['binding']
+    deadline = binding['deadlineAtMs']
+    delivery = exited['delivery']
+    need(intent == saved['intent'] == exited['intent']
+         and pending['revision'] == saved['revision'] + 1 == exited['revision'] - 1
+         and issued['state'] == 'exit_issued' and issued['receipt'] == saved['delivery']['receipt']
+         and type(issued['atMs']) is int and saved['delivery']['atMs'] <= issued['atMs'] < deadline,
+         'Expected one original acknowledged Exit issue')
+    need(observed['requestId'] == intent['requestId'] and observed['intentSha256'] == intent['intentSha256']
+         and observed['sessionId'] == binding['desktop']['sessionId']
+         and observed['deadlineAtMs'] == deadline and observed['phase'] == 'exit_requested'
+         and held['process'] == binding['desktop']['process'],
+         'The original Desktop did not hold its acknowledged Exit')
+    need(all(reply['requestId'] == intent['requestId'] and reply['launchId'] == binding['launchId']
+             and reply['phase'] == 'indeterminate' and reply['driverActive'] is False
+             and reply['exitCustodyHeld'] is False and reply['outbox'] == pending
+             for reply in (view, repeated))
+         and refused['beforeRoot'] == refused['afterRoot'] == original
+         and refused['beforeLease'] == refused['afterLease'] == lease
+         and refused['abortAbsent'] is True and refused['originalGuiAlive'] is True
+         and refused['refusal'].startswith('Original operation remains unconfirmed'),
+         'Live Desktop refusal changed the original attempt or allowed abort')
+    need(deadline <= delivery['physical']['observedAtMs'] <= delivery['atMs'] <= abort['spec']['acceptedAtMs']
+         and abort['workerReleased']['spec'] == lease['spec'],
+         'Abort was admitted before late physical Exit or released another lease')
 
 
-def verify(files, source, harness_sha):
+def verify(files, source, harness_sha, late_exit=False):
     def data(name):
         return json.loads(files[name].decode('utf-8-sig'))
     report, proof = data('report.json'), data('desktop-validation.json')
+    if any(doc.get('lateExit', False) is not late_exit for doc in (report, proof)):
+        raise ValueError('Executed GUI scenario differs from the original request')
     if report.get('harnessScriptSha256') != harness_sha:
         raise ValueError('Executed GUI harness script differs from original saved request')
     if report.get('passed') is not True or report.get('exitCode') != 0:
@@ -231,7 +275,7 @@ def verify(files, source, harness_sha):
         raise ValueError('Original worker and whole Job cleanup not confirmed')
     if any('.private.' in name for name in files):
         raise ValueError('Private fixture capability leaked into reports')
-    verify_original_chain(data, proof, source)
+    verify_original_chain(data, proof, source, late_exit)
     return dict(passed=True, filesVerifiedTwice=len(files),
                 reportSha256=hashlib.sha256(files['report.json']).hexdigest(), requestId=proof['requestId'])
 
@@ -265,7 +309,7 @@ def observe(meta_path):
     first, second = reader.verified_files(directory), reader.verified_files(directory)
     if first != second:
         raise ValueError('Published GUI report changed between verification reads')
-    print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256']), ensure_ascii=False), flush=True)
+    print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256'], meta.get('lateExit', False)), ensure_ascii=False), flush=True)
 
 
 def describe_failure(directory):
@@ -288,6 +332,7 @@ def main():
     parser.add_argument('--component-metadata', type=Path)
     parser.add_argument('--controller-config', type=Path, default=ROOT / '.winbridge/controller-snapshot.local.json')
     parser.add_argument('--observe', type=Path)
+    parser.add_argument('--late-exit', action='store_true')
     args = parser.parse_args()
     if args.observe:
         observe(args.observe)
@@ -351,7 +396,7 @@ $bytes=[Convert]::FromBase64String({ps(encoded_harness)})
 $file=[IO.File]::Open($gate,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
 try{{$file.Write($bytes,0,$bytes.Length);$file.Flush($true)}}finally{{$file.Dispose()}}
 if((Get-FileHash -LiteralPath $gate -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(harness_sha)}){{throw 'GUI harness copy changed'}}
-& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports')
+& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports'){' -LateExit' if args.late_exit else ''}
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -366,7 +411,7 @@ exit $code
     envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'], request=dict(method='submit', request=request))
     save(local / 'request.json', envelope)
     meta = dict(schemaVersion=1, taskId=None, source=source, controllerConfig=str(cfg_path),
-                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free, harnessScriptSha256=harness_sha)
+                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free, harnessScriptSha256=harness_sha, lateExit=args.late_exit)
     save(local / 'run-info.json', meta)
     print('GUI gate: ordinary worker/controller stay running; separate automatic windows, do not touch. ' + str(local / 'run-info.json'), flush=True)
     reply = common.submit_fenced(rpc, ep, envelope)

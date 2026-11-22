@@ -168,6 +168,39 @@ class Proof(unittest.TestCase):
         files, proof, source = fixture()
         gate.verify_original_chain(files.__getitem__, proof, source)
 
+    def test_late_exit_requires_the_live_refusal_and_original_process(self):
+        files, proof, source = fixture()
+        saved, exited = (proof[name]['outbox'] for name in ('saved', 'exited'))
+        intent = saved['intent']
+        pending = dict(proof['saved'], requestId=intent['requestId'], phase='indeterminate', outbox=dict(
+            saved, revision=3, delivery=dict(saved['delivery'], state='exit_issued', atMs=220)))
+        exited['delivery']['atMs'] = exited['delivery']['physical']['observedAtMs'] = 30200
+        early = files['desktop-early-drain-refused.json']
+        lease = early['workerAfter']['lease']
+        original = early['after']['update']
+        abort = files['desktop-abort.json']
+        abort['spec'].update(originalPhase='candidate_verified', acceptedAtMs=30300)
+        abort['workerReleased']['spec'] = lease['spec']
+        files['gui-late-exit.held.json'] = dict(process=intent['binding']['desktop']['process'],
+            observation=dict(files['gui-prepare.saved.json']['observation'], phase='exit_requested'))
+        files['desktop-late-exit-refused.json'] = dict(
+            pending=pending, afterRefusal=pending, beforeRoot=original, afterRoot=original,
+            beforeLease=lease, afterLease=lease, abortAbsent=True, originalGuiAlive=True,
+            refusal='Original operation remains unconfirmed; no command replay')
+        del files['desktop-drain-confirmed.json'], files['desktop-drain-unacknowledged.json']
+        gate.verify_original_chain(files.__getitem__, proof, source, late_exit=True)
+        for mutate in (
+            lambda f,p: f['desktop-late-exit-refused.json'].__setitem__('abortAbsent', False),
+            lambda f,p: f['desktop-late-exit-refused.json']['afterRefusal']['outbox'].__setitem__('revision', 9),
+            lambda f,p: f['gui-late-exit.held.json']['process'].__setitem__('birth', 'foreign'),
+            lambda f,p: p['exited']['outbox']['delivery']['physical'].__setitem__('observedAtMs', 30000),
+            lambda f,p: f['desktop-abort.json']['spec'].__setitem__('acceptedAtMs', 30100),
+        ):
+            new_files, new_proof = json.loads(json.dumps([files, proof]))
+            mutate(new_files, new_proof)
+            with self.assertRaises(ValueError):
+                gate.verify_original_chain(new_files.__getitem__, new_proof, source, late_exit=True)
+
     def test_foreign_or_incomplete_facts_are_rejected_with_success_flags_unchanged(self):
         cases = [
             ('another-ack-parent', lambda f,p: f['desktop-drain-unacknowledged.json']['originalParent'].__setitem__('birth', '999')),

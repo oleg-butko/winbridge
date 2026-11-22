@@ -2,6 +2,7 @@
 use super::*;
 use winbridge_platform::ManagedChild;
 use winbridge_protocol::{LocalRequest, LocalResponse, ResolvedCommand, WorkerInfo};
+mod late_exit;
 
 pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Result<()>>>> {
     let path = std::env::var_os("WINBRIDGE_DESKTOP_MAIN_INPUT");
@@ -451,45 +452,19 @@ async fn drive_session(
         })
         .await?;
     publish(root, "desktop-exit-accepted.json", &exit)?;
-    let exited = phase(h, &id, DesktopSupervisorPhase::Exited).await?;
+    let late_exit = root.join("desktop-delay-exit").is_file();
+    let exited = if late_exit {
+        late_exit::reconcile(h, &mut guis[0], root, &id).await?
+    } else {
+        phase(h, &id, DesktopSupervisorPhase::Exited).await?
+    };
     publish(root, "desktop-exit-confirmed.json", &exited)?;
     if !exited.exit_custody_held || !guis[0].closed(15).await?.success() {
         return Err("Original GUI/Job or held gate not confirmed".into());
     }
-    publish(
-        root,
-        "desktop-drain-unacknowledged.json",
-        &drain_without_ack(h).await?,
-    )?;
-    idle(h, Some(UpdatePhase::Quiesced), 60).await?;
-    let quiesced = h.candidate_drain(false).await?;
-    let held = h
-        .desktop_control(DesktopSupervisorCommand::Observe {
-            request_id: id.clone(),
-        })
-        .await?;
-    if quiesced
-        .candidate_drain
-        .as_ref()
-        .is_none_or(|v| v.phase != CandidateDrainPhase::Quiesced || v.confirmed_commands != 3)
-        || !held.exit_custody_held
-        || held.driver_active
-        || held.outbox != exited.outbox
-    {
-        return Err("Original GUI exit custody did not survive drain/quiescence".into());
+    if !late_exit {
+        confirm_drain(h, root, &id, &exited).await?;
     }
-    let duplicate = h.candidate_drain(true).await?;
-    if duplicate.update != quiesced.update || duplicate.driver_active {
-        return Err("Duplicate drain changed original quiesced attempt".into());
-    }
-    let drain_record =
-        UpdateJournal::inspect_drain(&runtime.join("update-state"), &h.record.spec.update_id)
-            .map_err(|e| e.to_string())?;
-    publish(
-        root,
-        "desktop-drain-confirmed.json",
-        &serde_json::json!({"quiesced":quiesced,"desktop":held,"duplicate":duplicate,"record":drain_record}),
-    )?;
     let state = fs::read(runtime.join(winbridge_protocol::DESKTOP_STATE_FILE))
         .map_err(|e| e.to_string())?;
     let state_sha = winbridge_update::sha256(&state);
@@ -555,7 +530,51 @@ async fn drive_session(
     publish(
         root,
         "desktop-validation.json",
-        &serde_json::json!({"schemaVersion":1,"kind":"winbridge_desktop_save_exit_native","passed":true,"runtimeApplied":false,"networkStarted":false,"windowsOpened":true,"endToEndUpdateValidated":false,"genuineSdkCompatibilityValidated":false,"requestId":id,"saved":saved,"exited":exited,"stateSha256":state_sha,"blockedForegroundAndBackground":true,"restoredAfterGateRelease":true,"ownedGuiJobsEmpty":true,"originalSupervisorExited":true,"workerSurvivedGuiQuit":true,"sourceBuild":crate::build_identity()}),
+        &serde_json::json!({"schemaVersion":1,"kind":"winbridge_desktop_save_exit_native","lateExit":late_exit,"passed":true,"runtimeApplied":false,"networkStarted":false,"windowsOpened":true,"endToEndUpdateValidated":false,"genuineSdkCompatibilityValidated":false,"requestId":id,"saved":saved,"exited":exited,"stateSha256":state_sha,"blockedForegroundAndBackground":true,"restoredAfterGateRelease":true,"ownedGuiJobsEmpty":true,"originalSupervisorExited":true,"workerSurvivedGuiQuit":true,"sourceBuild":crate::build_identity()}),
+    )?;
+    Ok(())
+}
+
+async fn confirm_drain(
+    h: &mut SupervisorHandle,
+    root: &Path,
+    id: &str,
+    exited: &DesktopSupervisorReply,
+) -> Result<()> {
+    let runtime = root.join("runtime");
+    publish(
+        root,
+        "desktop-drain-unacknowledged.json",
+        &drain_without_ack(h).await?,
+    )?;
+    idle(h, Some(UpdatePhase::Quiesced), 60).await?;
+    let quiesced = h.candidate_drain(false).await?;
+    let held = h
+        .desktop_control(DesktopSupervisorCommand::Observe {
+            request_id: id.into(),
+        })
+        .await?;
+    if quiesced
+        .candidate_drain
+        .as_ref()
+        .is_none_or(|v| v.phase != CandidateDrainPhase::Quiesced || v.confirmed_commands != 3)
+        || !held.exit_custody_held
+        || held.driver_active
+        || held.outbox != exited.outbox
+    {
+        return Err("Original GUI exit custody did not survive drain/quiescence".into());
+    }
+    let duplicate = h.candidate_drain(true).await?;
+    if duplicate.update != quiesced.update || duplicate.driver_active {
+        return Err("Duplicate drain changed original quiesced attempt".into());
+    }
+    let drain_record =
+        UpdateJournal::inspect_drain(&runtime.join("update-state"), &h.record.spec.update_id)
+            .map_err(|e| e.to_string())?;
+    publish(
+        root,
+        "desktop-drain-confirmed.json",
+        &serde_json::json!({"quiesced":quiesced,"desktop":held,"duplicate":duplicate,"record":drain_record}),
     )?;
     Ok(())
 }
