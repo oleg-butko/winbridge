@@ -20,7 +20,8 @@ spec.loader.exec_module(native)
 SCRIPT = r"""$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
 $roles=@{'winbridge-worker.exe'='worker';'winbridge-update.exe'='updater';'winbridge-desktop.exe'='desktop'}
-$filter=(@($roles.Keys) + @('msedgewebview2.exe') | ForEach-Object { "Name='$_'" }) -join ' OR '
+$compilerNames=@('cargo.exe','rustc.exe','link.exe','lld-link.exe')
+$filter=(@($roles.Keys) + @('msedgewebview2.exe') + $compilerNames | ForEach-Object { "Name='$_'" }) -join ' OR '
 $census=@{}
 foreach ($item in Get-CimInstance Win32_Process -Filter $filter -Property Name,ProcessId,ParentProcessId,SessionId,CreationDate) {
   $census[[int]$item.ProcessId]=$item
@@ -28,6 +29,7 @@ foreach ($item in Get-CimInstance Win32_Process -Filter $filter -Property Name,P
 $probe=Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -Property ParentProcessId
 $workerId=[int]$probe.ParentProcessId
 $probeSession=(Get-Process -Id $PID).SessionId
+$activeCompilers=@($census.Values | Where-Object { $_.SessionId -eq $probeSession -and $_.Name -in $compilerNames }).Count
 function Find-Desktop($item) {
   while ($item.Name -ieq 'msedgewebview2.exe') {
     $parent=$census[[int]$item.ParentProcessId]
@@ -72,7 +74,7 @@ $samples=@(foreach ($item in $census.Values) {
     $skipped+=@([ordered]@{pid=$item.ProcessId;role=$role;reason=$_.Exception.Message})
   }
 })
-[ordered]@{workerPid=$workerId; processes=$samples; skipped=$skipped} | ConvertTo-Json -Depth 6 -Compress
+[ordered]@{workerPid=$workerId; processes=$samples; skipped=$skipped; activeCompilerCount=$activeCompilers} | ConvertTo-Json -Depth 6 -Compress
 """
 
 
@@ -133,9 +135,15 @@ def worker_boundary(info, expected):
 
 
 def require_idle(boundary):
-    for field in ('activeTaskCount', 'pendingRoots', 'queuedOperations', 'occupiedSlots', 'uncertainSlots'):
-        if type(boundary[field]) is not int or boundary[field] != 0:
-            raise ValueError(f'Idle measurement requires {field}=0, observed {boundary[field]}')
+    if boundary['updatePhase'] not in (None, 'source_held'):
+        raise ValueError(f'Update phase {boundary["updatePhase"]} is outside this idle measurement')
+    # SourceHeld contributes one durable reservation even after the compiler
+    # exits. Keep that phase in the evidence and check live compilers separately.
+    counters = dict(activeTaskCount=0, pendingRoots=0, queuedOperations=0, uncertainSlots=0,
+                    occupiedSlots=int(boundary['updatePhase'] == 'source_held'))
+    for field, expected in counters.items():
+        if type(boundary[field]) is not int or boundary[field] != expected:
+            raise ValueError(f'Idle measurement requires {field}={expected}, observed {boundary[field]}')
     if boundary['recoveryRequired']:
         raise ValueError('Worker requires journal recovery; idle measurement stopped')
 
@@ -200,6 +208,8 @@ def main():
         if task['status'] != 'succeeded' or task['exitCode'] != 0 or task['outputTruncated']:
             raise RuntimeError('Snapshot failed; inspect saved output and task: ' + str(saved))
         snapshot = json.loads((directory / f'{index}-stdout.log').read_bytes())
+        if type(snapshot.get('activeCompilerCount')) is not int or snapshot['activeCompilerCount'] != 0:
+            raise ValueError('An active compiler or missing compiler observation invalidates the idle sample')
         if not any(row['role'] == 'worker' and row['pid'] == snapshot['workerPid']
                    for row in snapshot['processes']):
             raise ValueError('Could not sample the worker that ran the diagnostic; inspect saved process identities')
@@ -215,7 +225,8 @@ def main():
             time.sleep(args.interval)
     intervals = [compare(first, last) for first, last in zip(samples, samples[1:])]
     report = dict(schemaVersion=3, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
-        caveat='The worker queue and the Desktop main-window handle are sampled at interval boundaries. '
+        caveat='The worker queue, compiler census and Desktop main-window handle are sampled at interval boundaries. '
+               'One occupied slot can represent the recorded SourceHeld reservation. '
                'Window absence alone does not prove tray mode. Work or window changes between samples can affect CPU.')
     report_path = directory / 'report.json'
     report_path.write_text(json.dumps(report, indent=2))

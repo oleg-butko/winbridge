@@ -520,6 +520,12 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 diagnostics.require_idle(dict(idle, **{field: 1}))
         with self.assertRaisesRegex(ValueError, 'pendingRoots'):
             diagnostics.require_idle(diagnostics.worker_boundary(dict(info, contractCatalog=None), info))
+        held = dict(idle, updatePhase='source_held', occupiedSlots=1)
+        diagnostics.require_idle(held)
+        with self.assertRaisesRegex(ValueError, 'occupiedSlots=1'):
+            diagnostics.require_idle(dict(held, occupiedSlots=2))
+        with self.assertRaisesRegex(ValueError, 'outside this idle measurement'):
+            diagnostics.require_idle(dict(idle, updatePhase='draining'))
         changed = dict(info, fencedRequests={'context': {'journalIncarnation': 'new'}})
         with self.assertRaisesRegex(ValueError, 'journal changed'):
             diagnostics.worker_boundary(changed, info)
