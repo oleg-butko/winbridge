@@ -110,7 +110,8 @@ impl ShutdownStatePins {
                 false,
             ),
         ] {
-            winbridge_platform::require_safe_path(&path)?;
+            // open validates the path before and after obtaining the new
+            // handle. The retained handle and current name must both match.
             if winbridge_platform::file_identity(held)? != *expected
                 || winbridge_platform::file_identity(&open(&path, directory, false)?)? != *expected
             {
