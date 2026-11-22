@@ -29,41 +29,55 @@ def verified_files(directory):
     return files
 
 
+def summarize_command(command, files):
+    if 'log' in command:
+        output = compiler = files[command['log']].decode('utf-8-sig', errors='replace')
+    else:
+        output = files[command['stdout']].decode('utf-8-sig', errors='replace')
+        compiler = files[command['stderr']].decode('utf-8-sig', errors='replace')
+    clean = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', compiler)
+    builds = list(re.finditer(r'Finished [^\r\n]*? in (?:(\d+)m )?([0-9.]+)s', clean))
+
+    def build_ms(matches):
+        return round(sum(60 * int(m[1] or 0) + float(m[2]) for m in matches) * 1000)
+
+    before_ms = after_ms = None
+    if 'log' in command:
+        first_test = re.search(r'^running \d+ tests?\s*$', clean, re.M)
+        boundary = first_test.start() if first_test is not None else len(clean)
+        before_ms = build_ms(m for m in builds if m.start() < boundary)
+        after_ms = build_ms(m for m in builds if m.start() >= boundary)
+    bodies = re.findall(r'test result: [^\r\n]*?finished in ([0-9.]+)s', output)
+    return dict(name=command['name'], exitCode=command['exitCode'], elapsedMs=command.get('elapsedMs'),
+                cargoReportedBuildMs=build_ms(builds),
+                cargoReportedBeforeFirstTestMs=before_ms, cargoReportedAfterFirstTestMs=after_ms,
+                reportedTestBodyMs=round(sum(map(float, bodies))*1000))
+
+
 def summarize(directory):
     files = verified_files(directory)
     report = json.loads(files['report.json'].decode('utf-8-sig'))
-    commands = []
-    for command in report['commands']:
-        log = files[command['log']].decode('utf-8-sig', errors='replace')
-        clean = re.sub(r'\x1b\[[0-?]*[ -/]*[@-~]', '', log)
-        builds = list(re.finditer(r'Finished [^\r\n]*? in (?:(\d+)m )?([0-9.]+)s', clean))
-        first_test = re.search(r'^running \d+ tests?\s*$', clean, re.M)
-        before = [m for m in builds if first_test is None or m.start() < first_test.start()]
-        after = [m for m in builds if first_test is not None and m.start() >= first_test.start()]
-        def build_ms(matches):
-            return round(sum(60 * int(m[1] or 0) + float(m[2]) for m in matches) * 1000)
-        bodies = re.findall(r'test result: [^\r\n]*?finished in ([0-9.]+)s', log)
-        commands.append(dict(name=command['name'], exitCode=command['exitCode'],
-                             elapsedMs=command.get('elapsedMs'),
-                             cargoReportedBuildMs=build_ms(builds),
-                             cargoReportedBeforeFirstTestMs=build_ms(before),
-                             cargoReportedAfterFirstTestMs=build_ms(after),
-                             reportedTestBodyMs=round(sum(map(float, bodies))*1000)))
-    complete_clocks = all(type(c.get('elapsedMs')) is int and c['elapsedMs'] >= 0
-                          and isinstance(c.get('startedAt'), str) for c in report['commands'])
+    commands = [summarize_command(command, files) for command in report['commands']]
+
+    def total(field):
+        values = [c[field] for c in commands]
+        return sum(values) if all(type(v) is int and v >= 0 for v in values) else None
+
+    elapsed_ms = total('elapsedMs')
     window_ms = None
-    if complete_clocks and report['commands']:
+    if elapsed_ms is not None and report['commands'] and all(
+            isinstance(c.get('startedAt'), str) for c in report['commands']):
         starts = [datetime.fromisoformat(c['startedAt'].replace('Z', '+00:00')) for c in report['commands']]
         if any(start.utcoffset() is None for start in starts):
             raise ValueError('Command timestamps must include their timezone')
         ends = [start + timedelta(milliseconds=c['elapsedMs']) for start, c in zip(starts, report['commands'])]
         window_ms = round((max(ends) - min(starts)).total_seconds() * 1000)
     totals = dict(commandWindowMs=window_ms,
-                  recordedCommandElapsedMs=sum(c['elapsedMs'] for c in commands) if complete_clocks else None,
-                  cargoReportedBuildMs=sum(c['cargoReportedBuildMs'] for c in commands),
-                  cargoReportedBeforeFirstTestMs=sum(c['cargoReportedBeforeFirstTestMs'] for c in commands),
-                  cargoReportedAfterFirstTestMs=sum(c['cargoReportedAfterFirstTestMs'] for c in commands),
-                  reportedTestBodyMs=sum(c['reportedTestBodyMs'] for c in commands),
+                  recordedCommandElapsedMs=elapsed_ms,
+                  cargoReportedBuildMs=total('cargoReportedBuildMs'),
+                  cargoReportedBeforeFirstTestMs=total('cargoReportedBeforeFirstTestMs'),
+                  cargoReportedAfterFirstTestMs=total('cargoReportedAfterFirstTestMs'),
+                  reportedTestBodyMs=total('reportedTestBodyMs'),
                   reportedDurationsAreAdditive=False)
     edges = defaultdict(lambda: dict(count=0, totalStepMs=0, maxStepMs=0, artifactHashBytes=None, artifactHashMs=None))
     spans = []
@@ -112,7 +126,8 @@ def summarize(directory):
                 completedSpans=spans, slowestEdges=ranked[:25], nestedCompilerIntervals=nested_builds,
                 interpretation='Command elapsed is wall time; reported build/test times and nested spans overlap. '
                                'Before/after-first-test build times distinguish logged nested work; child builds '
-                               'whose output is captured elsewhere may be absent. Command window excludes '
+                               'whose output is captured elsewhere may be absent. Split streams leave this ordering unknown. '
+                               'Command window requires recorded start times and excludes '
                                'preparation before the first command and cleanup after the last. '
                                'Do not add different timing operations or build and test-body totals as disjoint time. '
                                'Artifact counters cover artifact::pin in that process, not every platform hash. '

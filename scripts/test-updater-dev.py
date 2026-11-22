@@ -433,6 +433,32 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             with mock.patch.object(check, 'load', return_value=SimpleNamespace(verified_files=read_snapshot)):
                 self.assertEqual(check.read_verified_report(directory), {'passed': False})
 
+    def test_timing_summary_distinguishes_combined_and_split_logs(self):
+        reader = check.load('timing_summary_test', 'summarize-update-timings.py')
+        finish = b'Finished `test` profile in 1.00s\n'
+        body = b'running 1 test\ntest result: ok. 1 passed; finished in 2.00s\n'
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            commands = [dict(name='combined', exitCode=0, elapsedMs=4300, log='combined.log'),
+                        dict(name='split', exitCode=0, elapsedMs=3200, stdout='out.log', stderr='err.log')]
+            files = {'combined.log': finish + body + finish, 'out.log': body, 'err.log': finish,
+                     'report.json': json.dumps(dict(passed=True, commands=commands)).encode()}
+            entries = []
+            for name, data in files.items():
+                (directory/name).write_bytes(data)
+                entries.append(dict(path=name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest()))
+            (directory/'report.ready.json').write_text(json.dumps(dict(schemaVersion=1, files=entries)))
+            summary = reader.summarize(directory)
+            combined, split = summary['commands']
+            self.assertEqual(combined['cargoReportedBeforeFirstTestMs'], 1000)
+            self.assertEqual(combined['cargoReportedAfterFirstTestMs'], 1000)
+            self.assertIsNone(split['cargoReportedBeforeFirstTestMs'])
+            self.assertIsNone(split['cargoReportedAfterFirstTestMs'])
+            self.assertEqual(split['cargoReportedBuildMs'], 1000)
+            self.assertEqual(summary['durationTotals']['reportedTestBodyMs'], 4000)
+            self.assertEqual(summary['durationTotals']['recordedCommandElapsedMs'], 7500)
+            self.assertIsNone(summary['durationTotals']['commandWindowMs'])
+
     def test_report_reader_rejects_changed_missing_or_unsafe_report_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
