@@ -3,7 +3,11 @@ use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
     io::{self, Write},
-    os::windows::{ffi::OsStrExt, process::CommandExt},
+    os::windows::{
+        ffi::OsStrExt,
+        io::{AsRawHandle, FromRawHandle, OwnedHandle},
+        process::CommandExt,
+    },
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
     time::Duration,
@@ -11,16 +15,20 @@ use std::{
 use winbridge_core::config::WorkerConfig;
 use winbridge_platform::{
     infrastructure::{job_observation, stamp, PinnedProcess},
+    process_identity::{observe_activation_job, ProcessObservation},
     require_safe_path,
 };
-use winbridge_protocol::{LocalRequest, LocalResponse, WireRequest, WireResponse};
+use winbridge_protocol::{
+    update::{SupervisorPhase, UpdatePhase},
+    LocalRequest, LocalResponse, RequestContext, WireRequest, WireResponse,
+};
 use winbridge_transport::supervisor as pipe;
-use winbridge_update::journal::UpdateJournal;
+use winbridge_update::journal::{UpdateJournal, UpdateJournalInfo};
 use windows_sys::Win32::{
     Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH},
     System::{
         Console::{GenerateConsoleCtrlEvent, GetConsoleProcessList, CTRL_BREAK_EVENT},
-        Threading::CREATE_NEW_PROCESS_GROUP,
+        Threading::{OpenProcess, TerminateProcess, CREATE_NEW_PROCESS_GROUP, PROCESS_TERMINATE},
     },
 };
 
@@ -29,9 +37,17 @@ const ROOT: &str = r"K:\_proj-26\winbridge";
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", tag = "command", deny_unknown_fields)]
 enum Request {
-    Start { id: u64 },
-    Status { id: u64 },
-    Stop { id: u64 },
+    Start {
+        id: u64,
+    },
+    Status {
+        id: u64,
+    },
+    Stop {
+        id: u64,
+        #[serde(default)]
+        update_id: Option<String>,
+    },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -44,12 +60,14 @@ struct Launcher {
     receipt: PathBuf,
     run: Option<Run>,
     child: Option<StartedWorker>,
+    stop_attempted: bool,
 }
 
 struct StartedWorker {
     process: Child,
     pin: PinnedProcess,
     state: PathBuf,
+    installation_id: String,
 }
 
 fn outside_job(pin: &PinnedProcess) -> io::Result<()> {
@@ -105,7 +123,7 @@ fn persist(path: &Path, run: Run) -> io::Result<()> {
     Ok(())
 }
 
-fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig)> {
+fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo)> {
     let root = Path::new(ROOT);
     let runtime = root.join("runtime-test");
     let image = runtime.join("winbridge-worker.exe");
@@ -140,7 +158,7 @@ fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig)> {
             "Test updater scope changed or journal is occupied",
         ));
     }
-    Ok((image, config_path, config))
+    Ok((image, config_path, config, journal))
 }
 
 fn check_worker_lock(config: &WorkerConfig) -> io::Result<()> {
@@ -148,6 +166,41 @@ fn check_worker_lock(config: &WorkerConfig) -> io::Result<()> {
     require_safe_path(&path)?;
     let lock = OpenOptions::new().read(true).write(true).open(path)?;
     fs2::FileExt::try_lock_exclusive(&lock)
+}
+
+async fn require_idle(
+    config: &WorkerConfig,
+    pid: u32,
+    context: Option<&RequestContext>,
+) -> io::Result<()> {
+    let address = winbridge_transport::endpoint(&config.state_directory, &config.instance_id)?;
+    let info: WireResponse =
+        pipe::call(&address, pid, &WireRequest::Legacy(LocalRequest::Info)).await?;
+    if !matches!(info, WireResponse::Legacy(reply) if matches!(*reply,
+        LocalResponse::Info { ref info } if info.instance_id == config.instance_id
+            && info.active_task_count == Some(0) && info.update_coordination.is_none()
+            && context.is_none_or(|context| info.fenced_requests.as_ref()
+                .is_some_and(|fenced| &fenced.context == context))))
+    {
+        return Err(io::Error::other(
+            "Test worker is busy or local readiness is unconfirmed",
+        ));
+    }
+    winbridge_worker::ensure_test_worker_idle(config).map_err(io::Error::other)
+}
+
+fn terminate_keeper(pin: &PinnedProcess) -> io::Result<()> {
+    // The retained process handle prevents reuse of this PID while opening
+    // the second handle with termination rights.
+    let raw = unsafe { OpenProcess(PROCESS_TERMINATE, 0, pin.identity().process_id) };
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    if pin.exited()? || unsafe { TerminateProcess(handle.as_raw_handle(), 1) } == 0 {
+        return Err(io::Error::other("Could not stop the retained test keeper"));
+    }
+    Ok(())
 }
 
 impl Launcher {
@@ -169,7 +222,7 @@ impl Launcher {
         let Some(mut run) = new_start(self.run, id).map_err(io::Error::other)? else {
             return Ok(());
         };
-        let (image, config_path, config) = test_paths()?;
+        let (image, config_path, config, journal) = test_paths()?;
         check_worker_lock(&config)?;
         let state = config.state_directory.canonicalize()?;
         self.save(run)?;
@@ -192,17 +245,54 @@ impl Launcher {
             process: child,
             pin,
             state,
+            installation_id: journal.installation_id,
         });
+        self.stop_attempted = false;
         run.phase = Phase::Started;
         run.pid = Some(pid);
         self.save(run)
     }
 
-    async fn stop(&mut self, id: u64) -> io::Result<()> {
-        let mut run = self
+    fn current_stop(&self, id: u64) -> io::Result<Run> {
+        let run = self
             .run
             .filter(|r| r.id == id)
             .ok_or_else(|| io::Error::other("No current receipt for this run"))?;
+        if run.phase != Phase::Stopped && self.stop_attempted {
+            return Err(io::Error::other(
+                "Previous stop outcome requires inspection",
+            ));
+        }
+        Ok(run)
+    }
+
+    fn accept_stop(&mut self, mut run: Run) -> io::Result<()> {
+        run.phase = Phase::Indeterminate;
+        self.save(run)?;
+        self.stop_attempted = true;
+        Ok(())
+    }
+
+    fn finish_stop(&mut self, mut run: Run) -> io::Result<()> {
+        let (_, _, after, journal) = test_paths()?;
+        let original = self.child.as_ref().expect("original child retained");
+        if after.state_directory.canonicalize()? != original.state
+            || journal.installation_id != original.installation_id
+        {
+            return Err(io::Error::other(
+                "Test worker state changed during shutdown",
+            ));
+        }
+        check_worker_lock(&after)?;
+        winbridge_worker::ensure_test_worker_idle(&after).map_err(io::Error::other)?;
+        run.phase = Phase::Stopped;
+        self.save(run)?;
+        self.child = None;
+        Ok(())
+    }
+
+    async fn stop(&mut self, id: u64) -> io::Result<()> {
+        let run = self.current_stop(id)?;
         if run.phase == Phase::Stopped {
             return Ok(());
         }
@@ -211,7 +301,7 @@ impl Launcher {
                 "Test worker exit or ownership requires inspection",
             ));
         }
-        let (image, _, config) = test_paths()?;
+        let (image, _, config, journal) = test_paths()?;
         let child = self
             .child
             .as_ref()
@@ -220,28 +310,20 @@ impl Launcher {
         if run.pid != Some(pid)
             || child.pin.exited()?
             || config.state_directory.canonicalize()? != child.state
+            || journal.installation_id != child.installation_id
             || !image_matches(&child.pin, &image)?
         {
             return Err(io::Error::other("Original test worker or state changed"));
         }
-        let address = winbridge_transport::endpoint(&config.state_directory, &config.instance_id)?;
-        let info: WireResponse =
-            pipe::call(&address, pid, &WireRequest::Legacy(LocalRequest::Info)).await?;
-        if !matches!(info, WireResponse::Legacy(reply) if matches!(*reply,
-            LocalResponse::Info { ref info } if info.instance_id == config.instance_id
-                && info.active_task_count == Some(0) && info.update_coordination.is_none()))
+        require_idle(&config, pid, None).await?;
+        let (_, _, current, journal) = test_paths()?;
+        if current.state_directory.canonicalize()? != child.state
+            || journal.installation_id != child.installation_id
+            || child.pin.exited()?
         {
-            return Err(io::Error::other(
-                "Test worker is busy or local readiness is unconfirmed",
-            ));
-        }
-        winbridge_worker::ensure_test_worker_idle(&config).map_err(io::Error::other)?;
-        let (_, _, current) = test_paths()?;
-        if current.state_directory.canonicalize()? != child.state || child.pin.exited()? {
             return Err(io::Error::other("Original test worker or state changed"));
         }
-        run.phase = Phase::Indeterminate;
-        self.save(run)?;
+        self.accept_stop(run)?;
         // A nonzero process group addresses only this launcher-owned child.
         if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) } == 0 {
             return Err(io::Error::last_os_error());
@@ -266,20 +348,107 @@ impl Launcher {
                 "Original test worker exited with {status}"
             )));
         }
-        let (_, _, after) = test_paths()?;
-        if after.state_directory.canonicalize()?
-            != self.child.as_ref().expect("original child retained").state
-        {
+        self.finish_stop(run)
+    }
+
+    async fn stop_successor(&mut self, id: u64, update_id: &str) -> io::Result<()> {
+        let run = self.current_stop(id)?;
+        if run.phase == Phase::Stopped {
+            return Ok(());
+        }
+        if !uuid::Uuid::parse_str(update_id).is_ok_and(|value| value.to_string() == update_id) {
             return Err(io::Error::other(
-                "Test worker state changed during shutdown",
+                "Expected the committed Standard update UUID",
             ));
         }
-        check_worker_lock(&after)?;
-        winbridge_worker::ensure_test_worker_idle(&after).map_err(io::Error::other)?;
-        run.phase = Phase::Stopped;
-        self.save(run)?;
-        self.child = None;
-        Ok(())
+        let original = self
+            .child
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Launcher lost the original child"))?;
+        if run.pid != Some(original.process.id()) || !original.pin.exited()? {
+            return Err(io::Error::other("Original test worker has not exited"));
+        }
+        let (image, _, config, journal) = test_paths()?;
+        let runtime = image.parent().expect("fixed runtime path");
+        let directory = runtime.join("update-state");
+        let (snapshot, supervisor, update) =
+            UpdateJournal::supervisor_snapshot(&directory, update_id).map_err(io::Error::other)?;
+        let activation = UpdateJournal::inspect_activation(&directory, update_id)
+            .map_err(io::Error::other)?
+            .ok_or_else(|| io::Error::other("No Standard activation record"))?;
+        let created = activation
+            .created
+            .ok_or_else(|| io::Error::other("No successor process record"))?;
+        let keeper_stamp = supervisor
+            .process
+            .ok_or_else(|| io::Error::other("No keeper process record"))?;
+        let bound = supervisor.spec.worker.as_ref();
+        if journal != snapshot
+            || snapshot.installation_id != original.installation_id
+            || config.state_directory.canonicalize()? != original.state
+            || update.update_id != update_id
+            || update.phase != UpdatePhase::Committed
+            || supervisor.phase != SupervisorPhase::Keeper
+            || bound.map(|worker| &worker.process) != Some(original.pin.identity())
+            || bound.map(|worker| &worker.context)
+                != Some(&activation.intent.context.worker_context)
+            || activation.intent.context.previous_worker != *original.pin.identity()
+            || activation.intent.context.supervisor != keeper_stamp
+            || activation.intent.source.launch_id != supervisor.spec.launch_id
+            || keeper_stamp.host_id != original.pin.identity().host_id
+            || keeper_stamp.session_id != original.pin.identity().session_id
+            || created.job_name != activation.intent.job_name().map_err(io::Error::other)?
+        {
+            return Err(io::Error::other(
+                "Committed Standard update is not the successor of this test run",
+            ));
+        }
+        let keeper = PinnedProcess::live(&keeper_stamp)?;
+        let worker = PinnedProcess::live(&created.process)?;
+        let keeper_image = runtime
+            .join("update")
+            .join(update_id)
+            .join("supervisor")
+            .join("winbridge-update.exe");
+        if !image_matches(&keeper, &keeper_image)? || !image_matches(&worker, &image)? {
+            return Err(io::Error::other("Test keeper or successor image differs"));
+        }
+        keeper.require_outside_job(&created.job_name)?;
+        worker.require_job_membership(&created.job_name)?;
+        require_idle(
+            &config,
+            created.process.process_id,
+            Some(&activation.intent.context.worker_context),
+        )
+        .await?;
+        if UpdateJournal::inspect(&directory).map_err(io::Error::other)? != snapshot
+            || worker.exited()?
+        {
+            return Err(io::Error::other(
+                "Test successor or journal changed before stop",
+            ));
+        }
+        self.accept_stop(run)?;
+        terminate_keeper(&keeper)?;
+        tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                if keeper.exited()?
+                    && worker.exited()?
+                    && matches!(
+                        observe_activation_job(&created.job_name, &created.process.host_id),
+                        ProcessObservation::Empty(_)
+                    )
+                {
+                    return Ok::<_, io::Error>(());
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .map_err(|_| {
+            io::Error::other("Timed out confirming test keeper, successor and Job exit")
+        })??;
+        self.finish_stop(run)
     }
 
     async fn dispatch(&mut self, request: Request) -> Reply {
@@ -288,7 +457,14 @@ impl Launcher {
             Request::Start { id } => self.start(id),
             Request::Status { id } if self.run.is_some_and(|r| r.id == id) => Ok(()),
             Request::Status { .. } => Err(io::Error::other("No current receipt for this run")),
-            Request::Stop { id } => self.stop(id).await,
+            Request::Stop {
+                id,
+                update_id: None,
+            } => self.stop(id).await,
+            Request::Stop {
+                id,
+                update_id: Some(update_id),
+            } => self.stop_successor(id, &update_id).await,
         };
         Reply {
             run: self.run,
@@ -330,6 +506,7 @@ async fn run() -> io::Result<()> {
                 receipt,
                 run,
                 child: None,
+                stop_attempted: false,
             };
             println!("WinBridge test launcher ready; PID {}", std::process::id());
             loop {
@@ -345,12 +522,20 @@ async fn run() -> io::Result<()> {
                 let _ = pipe::write(&mut stream, &reply).await;
             }
         }
-        [command, pid, id] if matches!(command.as_str(), "start" | "status" | "stop") => {
+        [command, pid, id, rest @ ..]
+            if matches!(
+                (command.as_str(), rest.len()),
+                ("start" | "status", 0) | ("stop", 0 | 1)
+            ) =>
+        {
             let pid = pid.parse().map_err(io::Error::other)?;
             let id = id.parse().map_err(io::Error::other)?;
             let request = match command.as_str() {
                 "start" => Request::Start { id },
-                "stop" => Request::Stop { id },
+                "stop" => Request::Stop {
+                    id,
+                    update_id: rest.first().cloned(),
+                },
                 _ => Request::Status { id },
             };
             let reply: Reply =
@@ -362,7 +547,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use serve or start/status/stop LAUNCHER_PID RUN",
+            "Use serve, start/status LAUNCHER_PID RUN, or stop LAUNCHER_PID RUN [UPDATE_ID]",
         )),
     }
 }
