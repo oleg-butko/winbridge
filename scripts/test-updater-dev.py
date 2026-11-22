@@ -557,6 +557,30 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             with self.assertRaisesRegex(ValueError,'Acceptance unknown'):
                 check.observe(path)
 
+    def test_failed_windows_observation_uses_only_verified_failure_details(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            config = directory/'controller.json'
+            config.write_text(json.dumps(dict(stateDirectory=folder, instanceId='test')))
+            receipt = directory/'accepted-run-info.json'
+            receipt.write_text(json.dumps(dict(taskId='task', controllerConfig=str(config), reportDirectory=folder)))
+            task = dict(taskId='task', status='failed', exitCode=1, reason='Process exited')
+            report = directory/'report.json'
+            raw = b'{"passed":false,"error":"Less than 6 GiB free before updater-unit-tests"}'
+            report.write_bytes(raw)
+            (directory/'report.ready.json').write_text(json.dumps(dict(schemaVersion=1, files=[
+                dict(path='report.json', bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest())])))
+            load = check.load
+            rpc = SimpleNamespace(call=lambda _, request: {'task': task} if request['method'] == 'get_task' else {'chunks': []})
+            with mock.patch.object(check, 'load', side_effect=lambda name, file:
+                                   rpc if name == 'updater_rpc' else load(name, file)):
+                with self.assertRaisesRegex(RuntimeError, r'failed \(exit 1\).*Less than 6 GiB.*updater-unit-tests'):
+                    check.observe(receipt)
+                self.assertEqual(json.loads((directory/'terminal.json').read_text()), task)
+                report.write_text('{"passed":false,"error":"Different unverified cause"}')
+                with self.assertRaisesRegex(RuntimeError, r'Process exited.*verified report unavailable'):
+                    check.observe(receipt)
+
 
 if __name__ == '__main__':
     unittest.main()

@@ -286,9 +286,17 @@ def observe(meta_path, source_archive=None):
     terminal = meta_path.with_name('terminal.json')
     if not terminal.exists():
         save(terminal, task)
-    if task['status'] != 'succeeded' or task['exitCode'] != 0:
-        raise RuntimeError('Windows task '+task['status']+'; inspect '+str(meta_path))
     report_root = Path(meta['reportDirectory'])
+    if task['status'] != 'succeeded' or task['exitCode'] != 0:
+        detail = task.get('reason') or 'No worker failure reason'
+        try:
+            report = read_verified_report(report_root)
+            if isinstance(report, dict) and report.get('passed') is False and isinstance(report.get('error'), str):
+                detail = report['error']
+        except (OSError, ValueError, KeyError, TypeError) as error:
+            detail += f' (verified report unavailable: {error})'
+        raise RuntimeError(f"Windows task {task['status']} (exit {task['exitCode']}). {detail}. "
+                           f"Accepted run {meta_path}. Reports {report_root}")
     report = read_verified_report(report_root)
     verify_report(report, meta, source_archive)
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
