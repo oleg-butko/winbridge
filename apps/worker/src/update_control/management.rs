@@ -48,7 +48,7 @@ fn disposition_ready(mode: UpdateDesktopMode, reply: &DesktopSupervisorReply) ->
             !reply.exit_custody_held && reply.outbox.is_none()
         }
         (UpdateDesktopMode::SaveAndExit, DesktopSupervisorPhase::Exited) => {
-            reply.exit_custody_held && reply.outbox.is_some()
+            management_status::exit_confirmed(reply)
         }
         _ => false,
     }
@@ -821,20 +821,11 @@ impl State {
                     let handle = resources.supervisor.as_mut().ok_or(
                         "No acknowledged original supervisor; preserve bootstrap/helper custody",
                     )?;
-                    use winbridge_update::desktop_exit::DesktopExitDelivery;
                     if running.input.desktop == UpdateDesktopMode::SaveAndExit
-                        && UpdateJournal::inspect_desktop_exit(
+                        && management_status::has_pending_desktop_exit(
                             &state.reg.directory,
                             &handle.record.spec.update_id,
-                        )
-                        .map_err(|error| error.to_string())?
-                        .is_some_and(|record| {
-                            matches!(
-                                record.delivery,
-                                DesktopExitDelivery::ExitIssued { .. }
-                                    | DesktopExitDelivery::ExitUncertain { .. }
-                            )
-                        })
+                        )?
                     {
                         management_status::reconcile_desktop_exit_before_abort(
                             handle.as_mut(),

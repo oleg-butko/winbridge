@@ -287,10 +287,11 @@ async fn drive(worker: Arc<Worker>, reg: &Arc<Registration>, input: &Input) -> R
     .await;
     if result.is_err() {
         let cleanup = cleanup_original(
+            &input.root.join("runtime/update-state"),
             &mut h,
             &mut guis,
-            &mut teardown_issued,
-            &mut desktop_request,
+            teardown_issued,
+            desktop_request.as_deref(),
         )
         .await;
         publish(
@@ -587,10 +588,11 @@ fn worker_info(worker: &Worker) -> Result<Box<WorkerInfo>> {
 }
 
 async fn cleanup_original(
+    journal: &Path,
     h: &mut SupervisorHandle,
     guis: &mut [Gui],
-    teardown_issued: &mut bool,
-    desktop_request: &mut Option<String>,
+    teardown_issued: bool,
+    desktop_request: Option<&str>,
 ) -> Result<()> {
     // Terminate only Jobs created and still owned by this exact fixture.
     // Always confirm both the parent handle and Job accounting before return.
@@ -614,11 +616,13 @@ async fn cleanup_original(
         }
         tokio::time::sleep(Duration::from_millis(100)).await;
     }
-    if !*teardown_issued {
-        if let Some(id) = desktop_request.as_ref() {
-            super::super::management_status::reconcile_desktop_exit_before_abort(h, id).await?;
+    if !teardown_issued {
+        use super::super::management_status;
+        if let Some(id) = desktop_request {
+            if management_status::has_pending_desktop_exit(journal, &h.record.spec.update_id)? {
+                management_status::reconcile_desktop_exit_before_abort(h, id).await?;
+            }
         }
-        *teardown_issued = true;
         // Exactly one original abort issue. It owns source/compiler cleanup,
         // worker lease release and supervisor Stop; unknown ACK is not replayed.
         let _ack = h.abort_before_cutover().await;

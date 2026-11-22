@@ -55,6 +55,23 @@ pub(super) trait DesktopExitObserver: Send {
     ) -> impl std::future::Future<Output = Result<DesktopSupervisorReply, String>> + Send;
 }
 
+#[cfg(windows)]
+pub(super) fn has_pending_desktop_exit(
+    directory: &std::path::Path,
+    update_id: &str,
+) -> Result<bool, String> {
+    use winbridge_update::{desktop_exit::DesktopExitDelivery, journal::UpdateJournal};
+
+    Ok(UpdateJournal::inspect_desktop_exit(directory, update_id)
+        .map_err(|error| error.to_string())?
+        .is_some_and(|record| {
+            matches!(
+                record.delivery,
+                DesktopExitDelivery::ExitIssued { .. } | DesktopExitDelivery::ExitUncertain { .. }
+            )
+        }))
+}
+
 fn desktop_exit_delivery(reply: &DesktopSupervisorReply) -> Option<&str> {
     reply
         .outbox
@@ -64,7 +81,22 @@ fn desktop_exit_delivery(reply: &DesktopSupervisorReply) -> Option<&str> {
         .as_str()
 }
 
+pub(super) fn exit_confirmed(reply: &DesktopSupervisorReply) -> bool {
+    reply.phase == DesktopSupervisorPhase::Exited
+        && reply.exit_custody_held
+        && !reply.driver_active
+        && reply.error.is_none()
+        && desktop_exit_delivery(reply) == Some("exited")
+}
+
+fn unconfirmed_exit(reply: DesktopSupervisorReply) -> String {
+    reply.error.unwrap_or_else(|| {
+        "Original Desktop Exit is still unconfirmed; preserve the pre-cutover attempt".into()
+    })
+}
+
 /// Abort cannot pass an issued Exit until the original supervisor observes it.
+/// The caller has already read an issued or uncertain Exit in the journal.
 /// Only its retained handles can settle the fact. No GUI command is dispatched.
 pub(super) async fn reconcile_desktop_exit_before_abort(
     client: &mut impl DesktopExitObserver,
@@ -74,11 +106,14 @@ pub(super) async fn reconcile_desktop_exit_before_abort(
         request_id: request_id.into(),
     };
     let view = client.exchange(observe.clone()).await?;
+    if exit_confirmed(&view) {
+        return Ok(());
+    }
     if !matches!(
         desktop_exit_delivery(&view),
         Some("exit_issued" | "exit_uncertain")
     ) {
-        return Ok(());
+        return Err(unconfirmed_exit(view));
     }
     if view.driver_active {
         return Err("Original Desktop Exit observation is still active; retain custody".into());
@@ -98,17 +133,10 @@ pub(super) async fn reconcile_desktop_exit_before_abort(
             tokio::time::sleep(Duration::from_millis(100)).await;
             view = client.exchange(observe.clone()).await?;
         }
-        if (view.phase == DesktopSupervisorPhase::Exited
-            && view.exit_custody_held
-            && view.error.is_none())
-            && desktop_exit_delivery(&view) == Some("exited")
-        {
+        if exit_confirmed(&view) {
             Ok(())
         } else {
-            Err(view.error.unwrap_or_else(|| {
-                "Original Desktop Exit is still unconfirmed; preserve the pre-cutover attempt"
-                    .into()
-            }))
+            Err(unconfirmed_exit(view))
         }
     })
     .await
@@ -182,32 +210,72 @@ mod tests {
                 ]
             );
         }
-        for driver_active in [false, true] {
+        let mut observer = ScriptedObserver {
+            responses: [Ok(DesktopSupervisorReply {
+                driver_active: true,
+                ..pending
+            })]
+            .into(),
+            commands: Vec::new(),
+        };
+        assert!(reconcile_desktop_exit_before_abort(&mut observer, &id)
+            .await
+            .is_err());
+        assert_eq!(observer.commands, [Observe { request_id: id }]);
+    }
+
+    #[tokio::test]
+    async fn durable_exit_cannot_be_cleared_by_an_incomplete_supervisor_view() {
+        let id = uuid::Uuid::new_v4().to_string();
+        let exited = DesktopSupervisorReply {
+            desktop_supervisor_version: 1,
+            launch_id: uuid::Uuid::new_v4().to_string(),
+            request_id: id.clone(),
+            phase: DesktopSupervisorPhase::Exited,
+            driver_active: false,
+            exit_custody_held: true,
+            outbox: Some(serde_json::json!({"delivery":{"state":"exited"}})),
+            error: None,
+        };
+        for reply in [
+            DesktopSupervisorReply {
+                outbox: None,
+                error: Some("Supervisor observation failed".into()),
+                ..exited.clone()
+            },
+            DesktopSupervisorReply {
+                outbox: Some(serde_json::json!({"delivery":{"state":"saved"}})),
+                ..exited.clone()
+            },
+            DesktopSupervisorReply {
+                exit_custody_held: false,
+                ..exited.clone()
+            },
+            DesktopSupervisorReply {
+                driver_active: true,
+                ..exited.clone()
+            },
+            DesktopSupervisorReply {
+                error: Some("Could not verify original custody".into()),
+                ..exited.clone()
+            },
+        ] {
             let mut observer = ScriptedObserver {
-                responses: [Ok(DesktopSupervisorReply {
-                    driver_active,
-                    outbox: if driver_active {
-                        pending.outbox.clone()
-                    } else {
-                        Some(serde_json::json!({"delivery":{"state":"saved"}}))
-                    },
-                    ..pending.clone()
-                })]
-                .into(),
+                responses: [Ok(reply), Ok(exited.clone())].into(),
                 commands: Vec::new(),
             };
-            assert_eq!(
-                reconcile_desktop_exit_before_abort(&mut observer, &id)
-                    .await
-                    .is_ok(),
-                !driver_active,
-            );
-            assert_eq!(
-                observer.commands,
-                [Observe {
-                    request_id: id.clone()
-                }]
-            );
+            assert!(reconcile_desktop_exit_before_abort(&mut observer, &id)
+                .await
+                .is_err());
+            // A later attempt may use the same request after the original
+            // supervisor has a complete observation. No GUI command is sent.
+            reconcile_desktop_exit_before_abort(&mut observer, &id)
+                .await
+                .unwrap();
+            let observe = DesktopSupervisorCommand::Observe {
+                request_id: id.clone(),
+            };
+            assert_eq!(observer.commands, [observe.clone(), observe]);
         }
     }
 
