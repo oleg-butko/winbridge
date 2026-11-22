@@ -307,7 +307,11 @@ async fn run() -> Result<(), String> {
             );
             Ok(())
         }
-        [name] if name == "serve" => {
+        [name] if name == "serve" || cfg!(windows) && name == "serve-test-launcher" => {
+            #[cfg(windows)]
+            if name == "serve-test-launcher" && !winbridge_worker::test_launcher_config(&config) {
+                return Err("serve-test-launcher requires the designated 1144 test worker".into());
+            }
             // Known-runtime validation precedes opening/migrating the worker journal.
             let guard =
                 winbridge_worker::runtime_guard::prepare_normal_runtime_guard(Path::new(&args[1]))?;
@@ -339,6 +343,13 @@ async fn run() -> Result<(), String> {
             let validation = winbridge_worker::update_validation::attach(&worker)?;
             #[cfg(all(windows, feature = "update-validation"))]
             let desktop_validation = winbridge_worker::update_validation::attach_desktop(&worker)?;
+            #[cfg(windows)]
+            let outcome = if name == "serve-test-launcher" {
+                winbridge_worker::serve_test_launcher(worker).await
+            } else {
+                winbridge_worker::serve(worker).await
+            };
+            #[cfg(not(windows))]
             let outcome = winbridge_worker::serve(worker).await;
             #[cfg(feature = "update-validation")]
             if let Some(validation) = validation {

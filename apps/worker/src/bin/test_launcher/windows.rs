@@ -6,27 +6,32 @@ use std::{
     os::windows::{ffi::OsStrExt, process::CommandExt},
     path::{Path, PathBuf},
     process::{Child, Command, Stdio},
+    time::Duration,
 };
 use winbridge_core::config::WorkerConfig;
 use winbridge_platform::{
     infrastructure::{job_observation, stamp, PinnedProcess},
     require_safe_path,
 };
+use winbridge_protocol::{LocalRequest, LocalResponse, WireRequest, WireResponse};
 use winbridge_transport::supervisor as pipe;
 use winbridge_update::journal::UpdateJournal;
 use windows_sys::Win32::{
     Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH},
-    System::Threading::CREATE_NEW_PROCESS_GROUP,
+    System::{
+        Console::{GenerateConsoleCtrlEvent, GetConsoleProcessList, CTRL_BREAK_EVENT},
+        Threading::CREATE_NEW_PROCESS_GROUP,
+    },
 };
 
 const ROOT: &str = r"K:\_proj-26\winbridge";
-const INSTANCE: &str = "installed-update-test-203";
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", tag = "command", deny_unknown_fields)]
 enum Request {
     Start { id: u64 },
     Status { id: u64 },
+    Stop { id: u64 },
 }
 
 #[derive(Deserialize, Serialize)]
@@ -38,7 +43,13 @@ struct Reply {
 struct Launcher {
     receipt: PathBuf,
     run: Option<Run>,
-    child: Option<(Child, PinnedProcess)>,
+    child: Option<StartedWorker>,
+}
+
+struct StartedWorker {
+    process: Child,
+    pin: PinnedProcess,
+    state: PathBuf,
 }
 
 fn outside_job(pin: &PinnedProcess) -> io::Result<()> {
@@ -106,10 +117,7 @@ fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig)> {
     let state = config.state_directory.canonicalize()?;
     let staging = root.join(r".winbridge\updater\staging");
     require_safe_path(&staging)?;
-    if config.instance_id != INSTANCE
-        || config.node_id != "win203-updater-test"
-        || config.worker.controller_url.as_deref() != Some("ws://192.168.44.203:1144")
-        || config.worker.controller_topology.is_some()
+    if !winbridge_worker::test_launcher_config(&config)
         || !(state.starts_with(runtime.canonicalize()?)
             || state.starts_with(staging.canonicalize()?))
     {
@@ -150,8 +158,8 @@ impl Launcher {
     }
 
     fn observe(&mut self) {
-        if let (Some(run), Some((_, pin))) = (&mut self.run, &self.child) {
-            if run.phase == Phase::Started && pin.exited().unwrap_or(true) {
+        if let (Some(run), Some(child)) = (&mut self.run, &self.child) {
+            if run.phase == Phase::Started && child.pin.exited().unwrap_or(true) {
                 run.phase = Phase::Indeterminate;
             }
         }
@@ -163,12 +171,13 @@ impl Launcher {
         };
         let (image, config_path, config) = test_paths()?;
         check_worker_lock(&config)?;
+        let state = config.state_directory.canonicalize()?;
         self.save(run)?;
 
         let mut child = Command::new(&image)
             .arg("--config")
             .arg(&config_path)
-            .arg("serve")
+            .arg("serve-test-launcher")
             .current_dir(image.parent().expect("fixed runtime path"))
             .creation_flags(CREATE_NEW_PROCESS_GROUP)
             .stdin(Stdio::null())
@@ -179,18 +188,107 @@ impl Launcher {
         if child.try_wait()?.is_some() || !image_matches(&pin, &image)? {
             return Err(io::Error::other("Test worker image differs after launch"));
         }
-        self.child = Some((child, pin));
+        self.child = Some(StartedWorker {
+            process: child,
+            pin,
+            state,
+        });
         run.phase = Phase::Started;
         run.pid = Some(pid);
         self.save(run)
     }
 
-    fn dispatch(&mut self, request: Request) -> Reply {
+    async fn stop(&mut self, id: u64) -> io::Result<()> {
+        let mut run = self
+            .run
+            .filter(|r| r.id == id)
+            .ok_or_else(|| io::Error::other("No current receipt for this run"))?;
+        if run.phase == Phase::Stopped {
+            return Ok(());
+        }
+        if run.phase != Phase::Started {
+            return Err(io::Error::other(
+                "Test worker exit or ownership requires inspection",
+            ));
+        }
+        let (image, _, config) = test_paths()?;
+        let child = self
+            .child
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Launcher lost the original child"))?;
+        let pid = child.process.id();
+        if run.pid != Some(pid)
+            || child.pin.exited()?
+            || config.state_directory.canonicalize()? != child.state
+            || !image_matches(&child.pin, &image)?
+        {
+            return Err(io::Error::other("Original test worker or state changed"));
+        }
+        let address = winbridge_transport::endpoint(&config.state_directory, &config.instance_id)?;
+        let info: WireResponse =
+            pipe::call(&address, pid, &WireRequest::Legacy(LocalRequest::Info)).await?;
+        if !matches!(info, WireResponse::Legacy(reply) if matches!(*reply,
+            LocalResponse::Info { ref info } if info.instance_id == config.instance_id
+                && info.active_task_count == Some(0) && info.update_coordination.is_none()))
+        {
+            return Err(io::Error::other(
+                "Test worker is busy or local readiness is unconfirmed",
+            ));
+        }
+        winbridge_worker::ensure_test_worker_idle(&config).map_err(io::Error::other)?;
+        let (_, _, current) = test_paths()?;
+        if current.state_directory.canonicalize()? != child.state || child.pin.exited()? {
+            return Err(io::Error::other("Original test worker or state changed"));
+        }
+        run.phase = Phase::Indeterminate;
+        self.save(run)?;
+        // A nonzero process group addresses only this launcher-owned child.
+        if unsafe { GenerateConsoleCtrlEvent(CTRL_BREAK_EVENT, pid) } == 0 {
+            return Err(io::Error::last_os_error());
+        }
+        let child = &mut self
+            .child
+            .as_mut()
+            .expect("original child retained")
+            .process;
+        let status = tokio::time::timeout(Duration::from_secs(15), async {
+            loop {
+                if let Some(status) = child.try_wait()? {
+                    return Ok::<_, io::Error>(status);
+                }
+                tokio::time::sleep(Duration::from_millis(50)).await;
+            }
+        })
+        .await
+        .map_err(|_| io::Error::other("Timed out waiting for the original test worker"))??;
+        if !status.success() {
+            return Err(io::Error::other(format!(
+                "Original test worker exited with {status}"
+            )));
+        }
+        let (_, _, after) = test_paths()?;
+        if after.state_directory.canonicalize()?
+            != self.child.as_ref().expect("original child retained").state
+        {
+            return Err(io::Error::other(
+                "Test worker state changed during shutdown",
+            ));
+        }
+        check_worker_lock(&after)?;
+        winbridge_worker::ensure_test_worker_idle(&after).map_err(io::Error::other)?;
+        run.phase = Phase::Stopped;
+        self.save(run)?;
+        self.child = None;
+        Ok(())
+    }
+
+    async fn dispatch(&mut self, request: Request) -> Reply {
         self.observe();
         let result = match request {
             Request::Start { id } => self.start(id),
             Request::Status { id } if self.run.is_some_and(|r| r.id == id) => Ok(()),
             Request::Status { .. } => Err(io::Error::other("No current receipt for this run")),
+            Request::Stop { id } => self.stop(id).await,
         };
         Reply {
             run: self.run,
@@ -210,6 +308,12 @@ async fn run() -> io::Result<()> {
     match args.as_slice() {
         [serve] if serve == "serve" => {
             outside_job(&PinnedProcess::live(&stamp(std::process::id())?)?)?;
+            let mut console_process = 0;
+            if unsafe { GetConsoleProcessList(&mut console_process, 1) } == 0 {
+                return Err(io::Error::other(
+                    "Start the test launcher in its own Windows console",
+                ));
+            }
             let mut listener = pipe::Listener::bind(&endpoint)?;
             let state = Path::new(ROOT).join(r".winbridge\updater\test-launcher-203");
             require_safe_path(&state)?;
@@ -237,19 +341,20 @@ async fn run() -> io::Result<()> {
                 let Ok(request) = pipe::read::<Request>(&mut stream).await else {
                     continue;
                 };
-                let reply = launcher.dispatch(request);
+                let reply = launcher.dispatch(request).await;
                 let _ = pipe::write(&mut stream, &reply).await;
             }
         }
-        [command, pid, id] if matches!(command.as_str(), "start" | "status") => {
+        [command, pid, id] if matches!(command.as_str(), "start" | "status" | "stop") => {
             let pid = pid.parse().map_err(io::Error::other)?;
             let id = id.parse().map_err(io::Error::other)?;
-            let request = if command == "start" {
-                Request::Start { id }
-            } else {
-                Request::Status { id }
+            let request = match command.as_str() {
+                "start" => Request::Start { id },
+                "stop" => Request::Stop { id },
+                _ => Request::Status { id },
             };
-            let reply: Reply = pipe::call(&endpoint, pid, &request).await?;
+            let reply: Reply =
+                pipe::call_with_timeout(&endpoint, pid, &request, pipe::CONTROL_TIMEOUT).await?;
             println!("{}", serde_json::to_string(&reply)?);
             if let Some(error) = reply.error {
                 return Err(io::Error::other(error));
@@ -257,7 +362,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use serve, start LAUNCHER_PID RUN, or status LAUNCHER_PID RUN",
+            "Use serve or start/status/stop LAUNCHER_PID RUN",
         )),
     }
 }

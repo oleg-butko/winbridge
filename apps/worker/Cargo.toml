@@ -33,7 +33,7 @@ fs2 = "0.4"
 sha2 = "0.10.9"
 
 [target.'cfg(windows)'.dependencies]
-windows-sys.workspace = true
+windows-sys = { workspace = true, features = ["Win32_System_Console"] }
 
 [dev-dependencies]
 memchr = "2"

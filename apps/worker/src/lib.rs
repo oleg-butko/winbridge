@@ -1450,13 +1450,59 @@ pub async fn serve(worker: Arc<Worker>) -> Result<()> {
     serve_inner(worker, ReadinessOutput::Console).await
 }
 
+#[cfg(windows)]
+pub fn test_launcher_config(config: &WorkerConfig) -> bool {
+    config.instance_id == "installed-update-test-203"
+        && config.node_id == "win203-updater-test"
+        && config.worker.controller_url.as_deref() == Some("ws://192.168.44.203:1144")
+        && config.worker.controller_topology.is_none()
+}
+
+#[cfg(windows)]
+pub fn ensure_test_worker_idle(config: &WorkerConfig) -> Result<()> {
+    if !test_launcher_config(config) {
+        return Err("Expected the designated 1144 test worker".into());
+    }
+    let journal = config.state_directory.join("journal.sqlite");
+    reject_symlink(&journal)?;
+    let store = Store::open_read_only(&journal)?;
+    let view = store.worker_drain_observation(
+        "",
+        RequestContext {
+            instance_id: config.instance_id.clone(),
+            journal_incarnation: store.journal_authority().incarnation.clone(),
+        },
+        "",
+        0,
+    )?;
+    if view.accepted_operations != 0
+        || view.logical_owners != 0
+        || store.active_worker_update()?.is_some()
+    {
+        return Err("Test worker still has accepted work or an update lease".into());
+    }
+    Ok(())
+}
+
+#[cfg(windows)]
+pub async fn serve_test_launcher(worker: Arc<Worker>) -> Result<()> {
+    serve_inner(worker, ReadinessOutput::TestLauncher).await
+}
+
 enum ReadinessOutput {
     Console,
     Report,
     Local(tokio::sync::oneshot::Sender<()>),
+    #[cfg(windows)]
+    TestLauncher,
 }
 
 async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<()> {
+    #[cfg(windows)]
+    let mut test_shutdown = matches!(readiness, ReadinessOutput::TestLauncher)
+        .then(tokio::signal::windows::ctrl_break)
+        .transpose()
+        .map_err(|e| e.to_string())?;
     let address =
         winbridge_transport::endpoint(&worker.config.state_directory, &worker.config.instance_id)
             .map_err(|e| e.to_string())?;
@@ -1495,7 +1541,10 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
     #[cfg(windows)]
     let mut listener =
         winbridge_transport::create_pipe(&address, true).map_err(|e| e.to_string())?;
-    if matches!(readiness, ReadinessOutput::Console) {
+    let console = matches!(readiness, ReadinessOutput::Console);
+    #[cfg(windows)]
+    let console = console || matches!(readiness, ReadinessOutput::TestLauncher);
+    if console {
         let build = crate::build_identity();
         eprintln!(
             "WinBridge worker ready: {address}; generation {}; pid {}; version {}; source {}; dirty {}",
@@ -1528,6 +1577,13 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
     let shutdown = async {
         if worker.local_activation.is_some() {
             std::future::pending::<()>().await;
+        }
+        #[cfg(windows)]
+        if let Some(signal) = &mut test_shutdown {
+            tokio::select! {
+                _ = signal.recv() => return Ok(()),
+                result = tokio::signal::ctrl_c() => return result,
+            }
         }
         tokio::signal::ctrl_c().await
     };
