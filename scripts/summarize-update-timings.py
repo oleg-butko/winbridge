@@ -29,6 +29,29 @@ def verified_files(directory):
     return files
 
 
+def summarize_test_arrivals(command, output):
+    arrival = command['testArrival']
+    starts = re.findall(r'^running (\d+) tests?$', output, re.M)
+    results = re.findall(r'^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$', output, re.M)
+    samples = arrival['results']
+    previous = arrival['startedMs']
+    if (len(starts) != 1 or int(starts[0]) != len(samples) or type(previous) is not int
+            or not 0 <= previous <= command['elapsedMs']
+            or [(row['name'], row['outcome']) for row in samples] != results):
+        return dict(status='incomplete')
+
+    intervals = []
+    for row in samples:
+        at = row['atMs']
+        if type(at) is not int or not previous <= at <= command['elapsedMs']:
+            return dict(status='incomplete')
+        if row['outcome'] != 'ignored':
+            intervals.append(dict(name=row['name'], outcome=row['outcome'], betweenResultsMs=at-previous))
+        previous = at
+    return dict(status='observed', observedResults=len(samples),
+                slowest=sorted(intervals, key=lambda row: row['betweenResultsMs'], reverse=True)[:15])
+
+
 def summarize_command(command, files):
     if 'log' in command:
         output = compiler = files[command['log']].decode('utf-8-sig', errors='replace')
@@ -48,10 +71,13 @@ def summarize_command(command, files):
         before_ms = build_ms(m for m in builds if m.start() < boundary)
         after_ms = build_ms(m for m in builds if m.start() >= boundary)
     bodies = re.findall(r'test result: [^\r\n]*?finished in ([0-9.]+)s', output)
-    return dict(name=command['name'], exitCode=command['exitCode'], elapsedMs=command.get('elapsedMs'),
-                cargoReportedBuildMs=build_ms(builds),
-                cargoReportedBeforeFirstTestMs=before_ms, cargoReportedAfterFirstTestMs=after_ms,
-                reportedTestBodyMs=round(sum(map(float, bodies))*1000))
+    summary = dict(name=command['name'], exitCode=command['exitCode'], elapsedMs=command.get('elapsedMs'),
+                   cargoReportedBuildMs=build_ms(builds),
+                   cargoReportedBeforeFirstTestMs=before_ms, cargoReportedAfterFirstTestMs=after_ms,
+                   reportedTestBodyMs=round(sum(map(float, bodies))*1000))
+    if 'testArrival' in command:
+        summary['sequentialTestArrivals'] = summarize_test_arrivals(command, output.replace('\r\n', '\n'))
+    return summary
 
 
 def summarize(directory):
@@ -127,6 +153,8 @@ def summarize(directory):
                 interpretation='Command elapsed is wall time; reported build/test times and nested spans overlap. '
                                'Before/after-first-test build times distinguish logged nested work; child builds '
                                'whose output is captured elsewhere may be absent. Split streams leave this ordering unknown. '
+                               'Sequential test result intervals use stdout line arrival; buffering and scheduler '
+                               'delays can shift intervals between tests. '
                                'Command window requires recorded start times and excludes '
                                'preparation before the first command and cleanup after the last. '
                                'Do not add different timing operations or build and test-body totals as disjoint time. '

@@ -33,8 +33,32 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     Write-Output ('cargo '+($CargoArguments -join ' '))
     $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
     $timer=[Diagnostics.Stopwatch]::StartNew()
-    & cargo.exe @CargoArguments 1> $stdout 2> $stderr
-    $code=$LASTEXITCODE;$timer.Stop();$rebuilt=@();$fresh=0
+    $testArrival=$null
+    if($Name -cin @('updater-unit-tests','worker-update-control')){
+        # Libtest runs these groups sequentially. Record line arrival without
+        # altering the test binary, arguments, or separation of stdout/stderr.
+        $testArrival=[ordered]@{startedMs=$null;results=[Collections.Generic.List[object]]::new()}
+        $writer=[IO.StreamWriter]::new($stdout,$false,[Text.UTF8Encoding]::new($false))
+        try {
+            & cargo.exe @CargoArguments 2> $stderr | ForEach-Object {
+                $arrived=$timer.ElapsedMilliseconds
+                $writer.WriteLine([string]$_)
+                if($_ -cmatch '^running [0-9]+ tests?$'){
+                    $testArrival.startedMs=$arrived
+                } elseif($null -ne $testArrival.startedMs -and
+                         $_ -cmatch '^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$'){
+                    $testArrival.results.Add(@{name=$Matches[1];outcome=$Matches[2];atMs=$arrived})
+                }
+            }
+            $code=$LASTEXITCODE
+        } finally {
+            $writer.Dispose()
+        }
+    } else {
+        & cargo.exe @CargoArguments 1> $stdout 2> $stderr
+        $code=$LASTEXITCODE
+    }
+    $timer.Stop();$rebuilt=@();$fresh=0
     foreach($line in [IO.File]::ReadLines($stdout)) {
         if(-not $line.StartsWith('{')){continue}
         try{$value=$line|ConvertFrom-Json}catch{continue}
@@ -42,7 +66,9 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
             if($value.fresh){$fresh++}else{$rebuilt+=@{package=$value.package_id;target=$value.target.name;kind=$value.target.kind}}
         }
     }
-    $report.commands+=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    $command=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    if($null -ne $testArrival){$command.testArrival=$testArrival}
+    $report.commands+= $command
     Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
     if($code -eq 0 -and $CargoArguments[0] -ceq 'test' -and $CargoArguments -cnotcontains '--no-run'){
         $summary=[regex]::Matches([IO.File]::ReadAllText($stdout),'test result: ok\. ([0-9]+) passed; 0 failed;')

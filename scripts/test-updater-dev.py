@@ -459,6 +459,30 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertEqual(summary['durationTotals']['recordedCommandElapsedMs'], 7500)
             self.assertIsNone(summary['durationTotals']['commandWindowMs'])
 
+    def test_timing_summary_ranks_sequential_stdout_arrivals(self):
+        reader = check.load('timing_arrival_test', 'summarize-update-timings.py')
+        logs = {'stdout': (b'running 3 tests\r\ntest module::first ... ok\r\n'
+                           b'test module::skipped ... ignored, fixture helper\r\n'
+                           b'test module::last ... ok\r\n'
+                           b'test result: ok. 2 passed; finished in 2.00s\r\n'),
+                'stderr': b'Finished `test` profile in 1.00s\r\n'}
+        samples = [dict(name='module::first', outcome='ok', atMs=1290),
+                   dict(name='module::skipped', outcome='ignored', atMs=1291),
+                   dict(name='module::last', outcome='ok', atMs=3000)]
+        command = dict(name='updater-unit-tests', exitCode=0, elapsedMs=3200,
+                       stdout='stdout', stderr='stderr',
+                       testArrival=dict(startedMs=1000, results=samples))
+        observed = reader.summarize_command(command, logs)['sequentialTestArrivals']
+        self.assertEqual(observed, dict(status='observed', observedResults=3, slowest=[
+            dict(name='module::last', outcome='ok', betweenResultsMs=1709),
+            dict(name='module::first', outcome='ok', betweenResultsMs=290)]))
+        for invalid in (samples[:2], [*samples[:2], dict(samples[-1], atMs=1290)],
+                        [*samples[:2], dict(samples[-1], name='module::other')]):
+            with self.subTest(samples=invalid):
+                command['testArrival']['results'] = invalid
+                self.assertEqual(reader.summarize_command(command, logs)['sequentialTestArrivals'],
+                                 dict(status='incomplete'))
+
     def test_report_reader_rejects_changed_missing_or_unsafe_report_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
