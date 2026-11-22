@@ -55,6 +55,17 @@ pub(super) trait DesktopExitObserver: Send {
     ) -> impl std::future::Future<Output = Result<DesktopSupervisorReply, String>> + Send;
 }
 
+/// Bound the worker's wait for a disposition. The supervisor owns the original
+/// operation and its deadline even if management stops observing it.
+pub(super) async fn wait_for_desktop_disposition(
+    budget: Duration,
+    observation: impl std::future::Future<Output = Result<(), String>>,
+) -> Result<(), String> {
+    tokio::time::timeout(budget, observation)
+        .await
+        .map_err(|_| "Нет подтверждения состояния Desktop от исходного supervisor. Проверьте статус этого обновления.".to_string())?
+}
+
 #[cfg(windows)]
 pub(super) fn has_pending_desktop_exit(
     directory: &std::path::Path,
@@ -148,6 +159,35 @@ mod tests {
     use super::*;
     use std::collections::VecDeque;
     use winbridge_protocol::update::{CoordinatorPhase, CoordinatorStatus};
+
+    #[tokio::test]
+    async fn desktop_disposition_preserves_a_reported_failure_and_bounds_a_stalled_observation() {
+        let failure = "Original Desktop command rejected".to_string();
+        assert_eq!(
+            wait_for_desktop_disposition(Duration::from_secs(1), async { Err(failure.clone()) })
+                .await,
+            Err(failure)
+        );
+        let stalled =
+            wait_for_desktop_disposition(Duration::from_millis(1), std::future::pending())
+                .await
+                .unwrap_err();
+        let mut view = ManagedUpdateView {
+            key: "original-key".into(),
+            phase: ManagedUpdatePhase::PreparingDesktop,
+            update: None,
+            coordinator: None,
+            elapsed_ms: 0,
+            error: None,
+        };
+        record_failure(&mut view, UpdateDesktopMode::SaveAndExit, stalled);
+        assert_eq!(view.phase, ManagedUpdatePhase::Indeterminate);
+        assert_eq!(view.key, "original-key");
+        assert!(view
+            .error
+            .unwrap()
+            .contains("Нет подтверждения состояния Desktop"));
+    }
 
     struct ScriptedObserver {
         responses: VecDeque<Result<DesktopSupervisorReply, String>>,

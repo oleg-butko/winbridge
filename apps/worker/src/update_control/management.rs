@@ -34,6 +34,7 @@ struct Resources {
     original: Option<OriginalUpdaterSession>,
     configs: Option<BootstrapConfigPins>,
     native_attempted: bool,
+    desktop_disposition_unconfirmed: bool,
     // Retire this reservation only after original child/owner custody settles.
     initial_launch: Option<LaunchGuard>,
 }
@@ -579,6 +580,7 @@ impl State {
         let Resources {
             supervisor,
             configs,
+            desktop_disposition_unconfirmed,
             ..
         } = &mut *resources;
         let handle = supervisor.as_mut().ok_or("Original supervisor missing")?;
@@ -592,7 +594,17 @@ impl State {
             .ok_or("Original config pins missing")?
             .require_current()?;
         entry.phase(ManagedUpdatePhase::PreparingDesktop);
-        self.desktop(entry, handle).await?;
+        *desktop_disposition_unconfirmed = true;
+        // Two dispatch replies plus the existing GUI window. This bounds only
+        // management's observation, with no new deadline on the original driver.
+        let desktop_observation_budget = winbridge_transport::supervisor::CONTROL_TIMEOUT * 2
+            + Duration::from_millis(winbridge_update::desktop_exit::MAX_EXIT_WINDOW_MS);
+        management_status::wait_for_desktop_disposition(
+            desktop_observation_budget,
+            self.desktop(entry, handle),
+        )
+        .await?;
+        *desktop_disposition_unconfirmed = false;
         entry.phase(ManagedUpdatePhase::Continuing);
         let initial = handle
             .continue_verified_update(&entry.request_id, &entry.input.reason)
@@ -818,6 +830,7 @@ impl State {
                     bootstrap.abort_staged()?;
                     resources.bootstrap.take();
                 } else {
+                    let desktop_disposition_unconfirmed = resources.desktop_disposition_unconfirmed;
                     let handle = resources.supervisor.as_mut().ok_or(
                         "No acknowledged original supervisor; preserve bootstrap/helper custody",
                     )?;
@@ -832,6 +845,13 @@ impl State {
                             &running.request_id,
                         )
                         .await?;
+                    }
+                    if desktop_disposition_unconfirmed
+                        && handle.preparation(false).await?.driver_active
+                    {
+                        return Err(
+                            "Original Desktop preparation is still active; retain custody".into(),
+                        );
                     }
                     running.abort_sent.store(true, Ordering::Release);
                     handle.abort_before_cutover().await?;
