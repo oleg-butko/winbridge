@@ -594,5 +594,24 @@ async fn management(
     if let Some(error) = reply.error {
         return Err(error);
     }
+    if matches!(request.command, UpdateManagementCommand::Start { .. }) {
+        if let Some(attempt) = reply.operation.as_ref().filter(|attempt| {
+            attempt.error.is_none()
+                && matches!(
+                    attempt.phase,
+                    ManagedUpdatePhase::Admitting
+                        | ManagedUpdatePhase::BuildingFreshUpdater
+                        | ManagedUpdatePhase::StartingSupervisor
+                        | ManagedUpdatePhase::PreparingCandidate
+                        | ManagedUpdatePhase::PreparingDesktop
+                        | ManagedUpdatePhase::Continuing
+                )
+        }) {
+            eprintln!(
+                "Запрос принят. Обновление ещё выполняется. Для проверки результата используйте update-status с тем же ключом: {}",
+                attempt.key
+            );
+        }
+    }
     Ok(())
 }

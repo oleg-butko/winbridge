@@ -279,6 +279,11 @@ $config = Join-Path $runtime 'winbridge-worker.local.json'
 & $worker --config $config update-status 'my-update-key'
 ```
 
+При принятии запроса CLI показывает «Запрос принят. Обновление ещё
+выполняется» и ключ для `update-status`. Этот текст идёт в stderr,
+JSON остаётся в stdout. Состояние `admitting` означает, что worker
+принял запрос и ещё проверяет возможность обновления.
+
 `request.json` содержит `request` (UpdateRequest contract1), `desktop` и `reason`.
 `request.expected` берётся из `update-info.installation`; `request.source` — из
 verified source publication: archiveName, archiveSha256, manifestSha256,
