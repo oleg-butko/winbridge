@@ -240,11 +240,22 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
     let mut nonce = 0_u64;
     let mut ping: Option<(u64, Instant)> = None;
     let mut next_ping = Instant::now();
-    let mut timer = tokio::time::interval(Duration::from_millis(100));
+    let timer = tokio::time::sleep_until(next_ping);
+    tokio::pin!(timer);
     let mut projection_open = true;
     loop {
+        let heartbeat_at = ping.map_or(next_ping, |(_, sent)| sent + HEARTBEAT_TIMEOUT);
+        let deadline = pending
+            .values()
+            .map(|reply| reply.sent)
+            .chain(pending_extensions.values().map(|reply| reply.sent))
+            .map(|sent| sent + RPC_TIMEOUT)
+            .fold(heartbeat_at, Instant::min);
+        if timer.deadline() != deadline {
+            timer.as_mut().reset(deadline);
+        }
         tokio::select! {
-            _ = timer.tick() => {
+            _ = &mut timer => {
                 let now = Instant::now();
                 if ping.is_some_and(|(_, sent)| now.duration_since(sent) >= HEARTBEAT_TIMEOUT) {
                     return Err("Worker heartbeat timeout; last task state is retained".into());
