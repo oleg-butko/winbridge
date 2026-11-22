@@ -115,6 +115,31 @@ def compare(first, last):
                 skipped=first['skipped'] + last['skipped'])
 
 
+def worker_boundary(info, expected):
+    context = (info.get('fencedRequests') or {}).get('context')
+    if context is None:
+        raise ValueError('Worker does not report a journal context')
+    if (info['generation'] != expected['generation'] or info['build'] != expected['build']
+            or context != (expected.get('fencedRequests') or {}).get('context')):
+        raise ValueError('Connected worker or journal changed during the measurement')
+    catalog = info.get('contractCatalog') or {}
+    queue = catalog.get('queueControl') or {}
+    scheduling = catalog.get('workScheduling') or {}
+    return dict(activeTaskCount=info.get('activeTaskCount'), pendingRoots=queue.get('pendingRoots'),
+                queuedOperations=scheduling.get('queuedOperations'), occupiedSlots=scheduling.get('occupiedSlots'),
+                uncertainSlots=scheduling.get('uncertainSlots'), queueMode=queue.get('mode'),
+                updatePhase=((info.get('updateCoordination') or {}).get('lease') or {}).get('phase'),
+                recoveryRequired=bool(info.get('journalRecoveryRequired')))
+
+
+def require_idle(boundary):
+    for field in ('activeTaskCount', 'pendingRoots', 'queuedOperations', 'occupiedSlots', 'uncertainSlots'):
+        if type(boundary[field]) is not int or boundary[field] != 0:
+            raise ValueError(f'Idle measurement requires {field}=0, observed {boundary[field]}')
+    if boundary['recoveryRequired']:
+        raise ValueError('Worker requires journal recovery; idle measurement stopped')
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--controller-config', type=Path, required=True)
@@ -126,8 +151,9 @@ def main():
     config = json.loads(args.controller_config.read_text())
     endpoint = Path(config['stateDirectory']) / ('controller-' + config['instanceId'] + '.sock')
     info = native.call(endpoint, {'method': 'info'})['info']
-    if info['platform'] != 'windows' or info['activeTaskCount'] != 0 or info.get('journalRecoveryRequired'):
-        raise ValueError('An idle healthy Windows worker is required')
+    if info['platform'] != 'windows':
+        raise ValueError('A Windows worker is required')
+    require_idle(worker_boundary(info, info))
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + uuid.uuid4().hex[:8]
     directory = ROOT / '.winbridge/idle-diagnostics' / run
     directory.mkdir(parents=True)
@@ -136,11 +162,9 @@ def main():
     print('Diagnostics: ' + str(directory), flush=True)
     samples = []
     for index in range(args.samples):
-        before = native.call(endpoint, {'method': 'info'})['info']
-        if before['generation'] != info['generation'] or before['build'] != info['build']:
-            raise ValueError('Connected worker changed during the measurement')
-        if before['activeTaskCount'] != 0 or before.get('journalRecoveryRequired'):
-            raise ValueError('Worker is busy or requires recovery; idle measurement stopped')
+        before = worker_boundary(native.call(endpoint, {'method': 'info'})['info'], info)
+        (directory / f'{index}-before.json').write_text(json.dumps(before, indent=2))
+        require_idle(before)
         request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='snapshot-fixture',
             idempotencyKey='idle-diagnostic-' + run + '-' + str(index), timeoutMs=60000,
             command=dict(kind='direct', executable='pwsh.exe', workingDirectory='.',
@@ -179,6 +203,11 @@ def main():
         if not any(row['role'] == 'worker' and row['pid'] == snapshot['workerPid']
                    for row in snapshot['processes']):
             raise ValueError('Could not sample the worker that ran the diagnostic; inspect saved process identities')
+        after = worker_boundary(native.call(endpoint, {'method': 'info'})['info'], info)
+        (directory / f'{index}-after.json').write_text(json.dumps(after, indent=2))
+        require_idle(after)
+        snapshot['workerBefore'] = before
+        snapshot['workerAfter'] = after
         samples.append(snapshot)
         print(f'Sample {index + 1}: {len(snapshot["processes"])} processes, '
               f'{len(snapshot["skipped"])} skipped', flush=True)

@@ -501,6 +501,23 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual([row['pid'] for row in report['entered']], [30])
         self.assertEqual([row['pid'] for row in report['left']], [30])
 
+    def test_idle_diagnostics_require_all_work_counters_to_be_empty(self):
+        diagnostics = check.load('idle_boundary_test', 'diagnose-worker-idle-native.py')
+        info = dict(generation='g', build={'buildId': 'b'}, activeTaskCount=0,
+                    fencedRequests={'context': {'journalIncarnation': 'i'}},
+                    contractCatalog=dict(queueControl={'pendingRoots': 0, 'mode': 'running'},
+                                         workScheduling=dict(queuedOperations=0, occupiedSlots=0, uncertainSlots=0)))
+        idle = diagnostics.worker_boundary(info, info)
+        diagnostics.require_idle(idle)
+        for field in ('pendingRoots', 'queuedOperations', 'occupiedSlots', 'uncertainSlots'):
+            with self.subTest(field=field), self.assertRaisesRegex(ValueError, field):
+                diagnostics.require_idle(dict(idle, **{field: 1}))
+        with self.assertRaisesRegex(ValueError, 'pendingRoots'):
+            diagnostics.require_idle(diagnostics.worker_boundary(dict(info, contractCatalog=None), info))
+        changed = dict(info, fencedRequests={'context': {'journalIncarnation': 'new'}})
+        with self.assertRaisesRegex(ValueError, 'journal changed'):
+            diagnostics.worker_boundary(changed, info)
+
     def test_report_reader_rejects_changed_missing_or_unsafe_report_bytes(self):
         with tempfile.TemporaryDirectory() as d:
             directory = Path(d)
