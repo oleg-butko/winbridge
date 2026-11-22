@@ -814,7 +814,21 @@ impl State {
                     let handle = resources.supervisor.as_mut().ok_or(
                         "No acknowledged original supervisor; preserve bootstrap/helper custody",
                     )?;
-                    if running.input.desktop == UpdateDesktopMode::SaveAndExit {
+                    use winbridge_update::desktop_exit::DesktopExitDelivery;
+                    if running.input.desktop == UpdateDesktopMode::SaveAndExit
+                        && UpdateJournal::inspect_desktop_exit(
+                            &state.reg.directory,
+                            &handle.record.spec.update_id,
+                        )
+                        .map_err(|error| error.to_string())?
+                        .is_some_and(|record| {
+                            matches!(
+                                record.delivery,
+                                DesktopExitDelivery::ExitIssued { .. }
+                                    | DesktopExitDelivery::ExitUncertain { .. }
+                            )
+                        })
+                    {
                         management_status::reconcile_desktop_exit_before_abort(
                             handle.as_mut(),
                             &running.request_id,
