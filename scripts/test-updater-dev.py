@@ -84,6 +84,56 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual({r['name'] for r in plan['commands']},
                          {'build','updater-unit-tests','worker-update-control','worker-activation-lifetime','worker-desktop-origin','worker-desktop-broker','desktop-broker-contract','desktop-broker-wire','worker-original-abort','worker-opening-cleanup','worker-runtime-startup','updater-bootstrap-support-cli','updater-bridge-fixture-cli','updater-desktop-support-cli'})
 
+    def test_query_copy_retention_is_explicit_and_saved_with_the_native_request(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            config = root/'controller.json'
+            config.write_text(json.dumps(dict(stateDirectory=folder, instanceId='fixture')))
+            args = SimpleNamespace(source_archive=Path('/mnt/hgfs/shared/WinBridge/fixture.zip'),
+                                   controller_config=config, project='fixture', mode='updater-dev')
+            info = dict(platform='windows', activeTaskCount=0, maintenanceAvailable=True,
+                        controllerConnection={'state': 'connected'}, fencedRequests={'context': {'instanceId': 'fixture'}},
+                        projects=[{'id': 'fixture', 'allowDirectCommands': True, 'workspaceRoot': r'K:\fixture'}])
+            observed = []
+
+            def accept(_, endpoint, envelope):
+                observed.append(envelope['request']['request']['command']['arguments'][-1])
+                return dict(outcome='responded', context=envelope['context'],
+                            response={'kind': 'task', 'task': {'taskId': 'fixture'}})
+
+            modules = {
+                'updater_archive': SimpleNamespace(archive_pin=lambda *a, **k: {'archiveSha256': 'a'*64}),
+                'updater_rpc': SimpleNamespace(call=lambda *a: {'info': info}, ps_string=lambda s: "'"+s+"'"),
+                'updater_submit': SimpleNamespace(submit_fenced=accept),
+            }
+            with mock.patch.object(check, 'ROOT', root), \
+                 mock.patch.object(check, 'load', side_effect=lambda name, _: modules[name]), \
+                 mock.patch.object(check.zipfile, 'ZipFile') as archive, \
+                 mock.patch.object(check.shutil, 'disk_usage', return_value=SimpleNamespace(free=10*1024**3)), \
+                 mock.patch.object(check, 'observe') as observer:
+                archive.return_value.__enter__.return_value.read.return_value = check.PROFILES.read_bytes()
+                for keep in (False, True):
+                    args.keep_query_copies = keep
+                    check.windows_check(args, check.plan(args.mode, 'windows'))
+                    self.assertEqual(' -KeepQueryCopies' in observed[-1], keep)
+                    meta = json.loads(observer.call_args.args[0].read_text())
+                    self.assertIs(meta['keepQueryCopies'], keep)
+
+    def test_requested_query_copy_retention_is_required_in_the_report(self):
+        profile = dict(build=['build'], roles=[], tests=[])
+        meta = dict(mode='updater-dev', components=[], keepQueryCopies=True)
+        report = dict(validationMode='updater-dev', passed=True, endToEndUpdateValidated=False,
+                      runtimeApplied=False, components=[], artifacts=[], commands=[{
+                          'name': 'component-build', 'exitCode': 0, 'arguments': ['build', '--message-format=json']}])
+        with mock.patch.object(check, 'profile_for_report', return_value=profile):
+            with self.assertRaisesRegex(ValueError, 'copies were not retained'):
+                check.verify_report(report, meta)
+            report['artifactQueryCopies'] = dict(status='retained', reason='validation-incomplete')
+            with self.assertRaisesRegex(ValueError, 'copies were not retained'):
+                check.verify_report(report, meta)
+            report['artifactQueryCopies'] = dict(status='retained', reason='requested')
+            check.verify_report(report, meta)
+
     def test_activation_lifetime_runs_in_the_daily_and_windows_full_profiles(self):
         for mode, platform in (('updater-dev', 'local'), ('updater-dev', 'windows'), ('full', 'windows')):
             with self.subTest(mode=mode, platform=platform):

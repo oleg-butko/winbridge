@@ -232,6 +232,9 @@ def verify_report(report, meta, source_archive=None):
         raise ValueError('Compiler selection differs from selected mode')
     if meta['mode'] == 'updater-dev' and names != expected_tests | {build_name}:
         raise ValueError('Unexpected stage in updater-dev')
+    if meta.get('keepQueryCopies') is True and report.get('artifactQueryCopies') != {
+            'status': 'retained', 'reason': 'requested'}:
+        raise ValueError('Requested verified query copies were not retained')
     if [a['descriptor']['role'] for a in report['artifacts']] != profile['roles']:
         raise ValueError('Artifact role coverage differs')
     for artifact in report['artifacts']:
@@ -327,6 +330,7 @@ def windows_check(args, selected):
     archive = PureWindowsPath('K:/VMs/shared')/args.source_archive.resolve().relative_to('/mnt/hgfs/shared')
     work = PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/('retained-updater-dev-'+run)
     ps = native.ps_string
+    keep_query_switch = ' -KeepQueryCopies' if args.keep_query_copies else ''
     script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
 foreach($path in @($work,$archive,$peer)){{
@@ -342,7 +346,7 @@ New-Item -ItemType Directory -Path $work|Out-Null
 $copy=Join-Path $work 'source.zip';[IO.File]::Copy($archive,$copy,$false)
 if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['archiveSha256'])}){{throw 'Archive copy changed'}}
 Expand-Archive -LiteralPath $copy -DestinationPath $work
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}{keep_query_switch}
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -363,7 +367,7 @@ exit $code
     meta = dict(schemaVersion=1, mode=args.mode, components=selected['components'], taskId=None, source=pin,
                 sourceArchivePath=str(args.source_archive.resolve()),
                 controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
-                availableBytesBefore=free, taskTimeoutMs=task_timeout_ms)
+                availableBytesBefore=free, taskTimeoutMs=task_timeout_ms, keepQueryCopies=args.keep_query_copies)
     save(local/'run-info.json', meta)
     print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode
           +'; task timeout='+str(task_timeout_ms)+'ms', flush=True)
@@ -390,11 +394,17 @@ def main():
     parser.add_argument('--output-directory', type=Path)
     parser.add_argument('--dry-run', action='store_true')
     parser.add_argument('--observe', type=Path, help='Observe an accepted run; never submit again')
+    parser.add_argument('--keep-query-copies', action='store_true',
+                        help='Retain native verified EXE copies for an explicitly planned follow-up')
     args = parser.parse_args()
+    if args.keep_query_copies and (args.platform != 'windows' or args.observe):
+        parser.error('--keep-query-copies is only for a new Windows run')
     if args.observe:
         observe(args.observe, args.source_archive)
         return
     selected = plan(args.mode, args.platform)
+    if args.keep_query_copies:
+        selected['keepQueryCopies'] = True
     if args.dry_run:
         print(json.dumps(selected, indent=2))
     elif args.platform == 'windows':
