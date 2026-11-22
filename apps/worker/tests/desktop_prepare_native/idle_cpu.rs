@@ -99,6 +99,18 @@ fn stop(owned: Owned, at: &Path, role: &str) {
     }
 }
 
+fn run_owned<T>(
+    mut owned: Owned,
+    at: &Path,
+    role: &str,
+    sample: impl FnOnce(&mut ManagedChild) -> T,
+) -> T {
+    use std::panic::{catch_unwind, resume_unwind, AssertUnwindSafe};
+    let result = catch_unwind(AssertUnwindSafe(|| sample(&mut owned.process)));
+    stop(owned, at, role);
+    result.unwrap_or_else(|error| resume_unwind(error))
+}
+
 fn window(gate: &IdleGate, pid: u32, action: &str) -> serde_json::Value {
     let output = Command::new(&gate.powershell)
         .creation_flags(0x08000000)
@@ -209,52 +221,62 @@ fn desktop_idle_cpu_pair() {
         ],
         "worker",
     );
-    let mut trials = Vec::new();
-    for (name, image) in [("baseline", &gate.baseline), ("candidate", &gate.candidate)] {
-        let runtime = gate.root.join(name);
-        fs::create_dir(&runtime).unwrap();
-        let desktop_exe = runtime.join("winbridge-desktop.exe");
-        copy_image(image, &desktop_exe);
-        write(
-            &runtime.join("winbridge-desktop.local.json"),
-            &json!({"schemaVersion":1,
-            "workerConfigPath":worker_config,"reportDirectory":runtime.join("diagnostics")}),
-        );
-        // CreateProcess inherits this fixture process's environment. Keep each
-        // WebView2 profile in its own owned runtime, even with a working UI open.
-        let profile = runtime.join("webview2");
-        let previous_profile = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER");
-        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &profile);
-        let mut desktop = start(
-            &runtime,
-            &desktop_exe,
-            vec!["--background".into()],
-            "desktop",
-        );
-        if let Some(previous) = previous_profile {
-            std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", previous);
-        } else {
-            std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
-        }
-        wait_ready(&mut desktop.process, &runtime.join("logs/desktop.jsonl"));
-        assert!(profile.is_dir(), "Owned WebView2 profile was not created");
-        thread::sleep(Duration::from_secs(3));
-        let hidden = measure(&gate, &mut desktop.process, &worker.process, "hidden");
-        window(&gate, desktop.process.id(), "reveal");
-        thread::sleep(Duration::from_secs(3));
-        let visible = measure(&gate, &mut desktop.process, &worker.process, "visible");
-        stop(desktop, &runtime, "desktop");
-        fs::remove_file(desktop_exe).unwrap();
-        if let Err(error) = fs::remove_dir_all(&profile) {
-            eprintln!("Owned profile retained after Job cleanup: {error}");
-        }
-        trials.push(json!({"variant":name,"sha256":image.sha256,"samples":[hidden,visible],"ownedJobEmpty":true}));
-    }
-    stop(worker, &gate.root, "worker");
+    let trials = run_owned(worker, &gate.root, "worker", |worker| {
+        [("baseline", &gate.baseline), ("candidate", &gate.candidate)]
+            .map(|(name, image)| trial(&gate, worker, &worker_config, name, image))
+    });
     fs::remove_file(worker_exe).unwrap();
     write(
         &gate.root.join("desktop-idle.json"),
         &json!({"schemaVersion":1,"kind":"desktop_idle_cpu_pair","passed":true,
                   "workerSha256":gate.worker.sha256,"workerJobEmpty":true,"trials":trials}),
     );
+}
+
+fn trial(
+    gate: &IdleGate,
+    worker: &ManagedChild,
+    worker_config: &Path,
+    name: &str,
+    image: &Image,
+) -> serde_json::Value {
+    let runtime = gate.root.join(name);
+    fs::create_dir(&runtime).unwrap();
+    let desktop_exe = runtime.join("winbridge-desktop.exe");
+    copy_image(image, &desktop_exe);
+    write(
+        &runtime.join("winbridge-desktop.local.json"),
+        &json!({"schemaVersion":1,
+            "workerConfigPath":worker_config,"reportDirectory":runtime.join("diagnostics")}),
+    );
+    // CreateProcess inherits this fixture process's environment. Keep each
+    // WebView2 profile in its own owned runtime, even with a working UI open.
+    let profile = runtime.join("webview2");
+    let previous_profile = std::env::var_os("WEBVIEW2_USER_DATA_FOLDER");
+    std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", &profile);
+    let desktop = start(
+        &runtime,
+        &desktop_exe,
+        vec!["--background".into()],
+        "desktop",
+    );
+    if let Some(previous) = previous_profile {
+        std::env::set_var("WEBVIEW2_USER_DATA_FOLDER", previous);
+    } else {
+        std::env::remove_var("WEBVIEW2_USER_DATA_FOLDER");
+    }
+    let samples = run_owned(desktop, &runtime, "desktop", |desktop| {
+        wait_ready(desktop, &runtime.join("logs/desktop.jsonl"));
+        assert!(profile.is_dir(), "Owned WebView2 profile was not created");
+        thread::sleep(Duration::from_secs(3));
+        let hidden = measure(gate, desktop, worker, "hidden");
+        window(gate, desktop.id(), "reveal");
+        thread::sleep(Duration::from_secs(3));
+        [hidden, measure(gate, desktop, worker, "visible")]
+    });
+    fs::remove_file(desktop_exe).unwrap();
+    if let Err(error) = fs::remove_dir_all(&profile) {
+        eprintln!("Owned profile retained after Job cleanup: {error}");
+    }
+    json!({"variant":name,"sha256":image.sha256,"samples":samples,"ownedJobEmpty":true})
 }
