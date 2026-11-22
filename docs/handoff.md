@@ -1,6 +1,6 @@
 # WinBridge: текущая точка продолжения
 
-Последняя сверка 22 ноября 2026, 04:47 EST. Обычные проверки отправляются
+Последняя сверка 22 ноября 2026, 05:08 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова
 доступен для операций, которым нужна отдельная пользовательская сессия.
 Подтверждённые возможности установщика и примеры
@@ -83,15 +83,25 @@ Windows-комплект. Full для `6f8c8797` прошёл как задач�
 Последний снимок с повторной проверкой перед отменой:
 `WinBridge/updater-dev/sources/winbridge-20261122T093448Z-6472091-6bbc9172.zip`,
 SHA-256 `f113bb214a47557c0139bc50340fa3b749fea9f5c23b2e3f731bd1d23c2b28d0`.
-На нём повторить Windows-группу `worker-installed-management`, включая
-`refused_abort_preflight_leaves_the_same_key_available`. Full уже принят
-как задача `c4a85d56-bd2d-4c7c-b887-b591c32990ab`. Наблюдать по
+Windows full `c4a85d56-bd2d-4c7c-b887-b591c32990ab` прошёл.
+Сверены 73 файла, 35 команд, 841 passed, 44 ignored. Подтверждён тест
+`refused_abort_preflight_leaves_the_same_key_available`. Квитанция в
 `.winbridge/updater-dev/20261122-094708-9612ce40/accepted-run-info.json`.
-Для установки
-собирать отдельный Standard-кандидат через `build-windows-update.ps1`.
-Сначала использовать `runtime-test` и controller на 1144. Холодный
-запуск из Win+R нужен после проверки комплекта, пустого слота и конфигурации.
-Рабочий worker и его journal остаются нужны до подтверждения восстановления.
+
+Сборка и размещение Standard `c6d2c1c2-cc52-49ae-959e-bb29a7f86050`
+прошли с exit 0. В `runtime-test` сверены четыре EXE и комплект
+`1ff589f6-3106-4d1d-9a36-63233ae055b3`. Отдельный тестовый экземпляр
+`installed-update-test-203` настроен на 1144. SHA-256 candidate report
+`88f0a3a527859cd8f67a44946f0c0a632acd8becfc0de033855fedc60a5e7a57`.
+Локальный сценарий `.winbridge/installed-update-preflight-203/stage-standard-6472091b-203.ps1`,
+SHA-256 `dc338bbb09937aa1060e90c8b4e139ad3308c20ecbac8ff895e297062576cf45`.
+Результат в `.winbridge/installed-update-preflight-203/standard-6472091b-203/result.json`,
+SHA-256 `3294260de83cc80239dcffd3970ca349b534a6d11d1468cbc58f3f04bce0bf55`.
+Оператору отправлена команда холодного запуска через Win+R.
+Следом проверить реальное соединение 1144, запуск вне внешнего Job,
+management info и один `fixture-success`. После этого проверять
+новый сценарий отмены в тестовом экземпляре. Рабочий worker и его journal
+нужны до подтверждения восстановления.
 
 Инвентаризация `45f9dadd-52a8-49ba-943a-88c056b63838` подтвердила
 пустой `runtime-test`, 19,30 ГиБ на K:, живой coordinator PID 17260 той
