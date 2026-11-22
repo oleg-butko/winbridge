@@ -13,6 +13,7 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+NATIVE_WINDOWS = ROOT / 'scripts/lib/native-desktop-windows.ps1'
 spec = importlib.util.spec_from_file_location('native', ROOT / 'scripts/validate-workflow-native.py')
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
@@ -60,16 +61,19 @@ $samples=@(foreach ($item in $census.Values) {
         catch { continue } # A thread can leave while the process remains alive.
       }
     })
-    $mainWindowObserved=$null
+    $mainWindowVisible=$null
     if ($role -eq 'desktop' -and $item.SessionId -eq $probeSession) {
-      try { $mainWindowObserved=$p.MainWindowHandle -ne [IntPtr]::Zero }
+      try {
+        $main=@(Get-NativeDesktopWindows $p.Id | Where-Object windowClass -CEQ 'Tauri Window')
+        if ($main.Count -eq 1) { $mainWindowVisible=$main[0].visible }
+      }
       catch {} # Keep process counters even if window state cannot be read.
     }
     [ordered]@{pid=$p.Id; parentPid=[int]$item.ParentProcessId; desktopPid=$desktopId; role=$role;
       path=$p.Path; startedUtc=$started.ToString('o'); utc=[DateTime]::UtcNow.ToString('o');
       cpuMs=$p.TotalProcessorTime.TotalMilliseconds; userMs=$p.UserProcessorTime.TotalMilliseconds;
       kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds; workingSetBytes=$p.WorkingSet64; threads=$threads;
-      mainWindowObserved=$mainWindowObserved}
+      mainWindowVisible=$mainWindowVisible}
   } catch {
     $skipped+=@([ordered]@{pid=$item.ProcessId;role=$role;reason=$_.Exception.Message})
   }
@@ -100,8 +104,8 @@ def compare(first, last):
         if wall <= 0 or cpu < 0 or row['role'] != old['role'] or row['desktopPid'] != old['desktopPid']:
             raise ValueError(f'Process sample changed or has invalid counters: {key}')
         if row['role'] == 'desktop':
-            desktops.append(dict(pid=row['pid'], before=old.get('mainWindowObserved'),
-                                 after=row.get('mainWindowObserved')))
+            desktops.append(dict(pid=row['pid'], before=old.get('mainWindowVisible'),
+                                 after=row.get('mainWindowVisible')))
         threads = {t['id']: t['cpuMs'] for t in old['threads']}
         hot = [dict(id=t['id'], cpuMs=t['cpuMs'] - threads[t['id']]) for t in row['threads']
                if t['id'] in threads and t['cpuMs'] >= threads[t['id']]]
@@ -165,6 +169,7 @@ def main():
     run = time.strftime('%Y%m%d-%H%M%S', time.gmtime()) + '-' + uuid.uuid4().hex[:8]
     directory = ROOT / '.winbridge/idle-diagnostics' / run
     directory.mkdir(parents=True)
+    probe = NATIVE_WINDOWS.read_text() + '\n' + SCRIPT
     (directory / 'worker.json').write_text(json.dumps({k: info.get(k) for k in
         ('build', 'generation', 'activeTaskCount')}, indent=2))
     print('Diagnostics: ' + str(directory), flush=True)
@@ -176,7 +181,7 @@ def main():
         request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='snapshot-fixture',
             idempotencyKey='idle-diagnostic-' + run + '-' + str(index), timeoutMs=60000,
             command=dict(kind='direct', executable='pwsh.exe', workingDirectory='.',
-                arguments=['-NoProfile', '-NonInteractive', '-Command', SCRIPT]))
+                arguments=['-NoProfile', '-NonInteractive', '-Command', probe]))
         saved = directory / f'{index}-submission.json'
         meta = dict(request=request, taskId=None)
         saved.write_text(json.dumps(meta, indent=2))
@@ -224,10 +229,10 @@ def main():
         if index + 1 < args.samples:
             time.sleep(args.interval)
     intervals = [compare(first, last) for first, last in zip(samples, samples[1:])]
-    report = dict(schemaVersion=3, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
-        caveat='The worker queue, compiler census and Desktop main-window handle are sampled at interval boundaries. '
+    report = dict(schemaVersion=4, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
+        caveat='The worker queue, compiler census and Desktop Tauri-window visibility are sampled at interval boundaries. '
                'One occupied slot can represent the recorded SourceHeld reservation. '
-               'Window absence alone does not prove tray mode. Work or window changes between samples can affect CPU.')
+               'Missing or ambiguous Tauri windows are reported as unknown. Work or window changes between samples can affect CPU.')
     report_path = directory / 'report.json'
     report_path.write_text(json.dumps(report, indent=2))
     print(f'Report: {report_path}')
@@ -235,7 +240,7 @@ def main():
         print(f'Interval {index} (% of one core):')
         for row in interval['processes']:
             print(f'  {row["role"]:16} PID {row["pid"]:6} {row["percentOfOneCore"]:6.2f}%')
-        observed = {True: 'observed', False: 'not observed', None: 'unknown'}
+        observed = {True: 'visible', False: 'hidden', None: 'unknown'}
         for window in interval['desktopMainWindows']:
             print(f'  Desktop window PID {window["pid"]}: {observed[window["before"]]} → {observed[window["after"]]}')
         print(f'  appeared {len(interval["entered"])}, left {len(interval["left"])}, '

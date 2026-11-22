@@ -494,13 +494,13 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         base = dict(startedUtc='2026-11-21T00:00:00Z', utc='2026-11-21T00:00:10Z',
                     desktopPid=None, cpuMs=100, userMs=60, kernelMs=40, threads=[])
         worker = dict(base, pid=10, role='worker', path='worker.exe')
-        desktop = dict(base, pid=20, role='desktop', path='desktop.exe', mainWindowObserved=True)
+        desktop = dict(base, pid=20, role='desktop', path='desktop.exe', mainWindowVisible=True)
         replaced = dict(desktop, pid=30)
         later = dict(utc='2026-11-21T00:00:20Z', cpuMs=200, userMs=120, kernelMs=80)
         first = dict(workerPid=10, processes=[worker, desktop, replaced], skipped=[])
         last = dict(workerPid=10, skipped=[], processes=[
             dict(worker, **later),
-            dict(dict(desktop, mainWindowObserved=False), **later),
+            dict(dict(desktop, mainWindowVisible=False), **later),
             dict(dict(replaced, startedUtc='2026-11-21T00:00:15Z'), **later)])
         report = diagnostics.compare(first, last)
         self.assertEqual(report['desktopMainWindows'], [dict(pid=20, before=True, after=False)])
