@@ -667,3 +667,18 @@ drain и завершение тестовых процессов. Рабочи�
 - [Прежние квитанции .203 до 10 ноября](history/updater/handoff-main203-through-2026-11-10.md).
 - [Общий план U0–U4](plans/worker-self-update/README.md) и [roadmap](roadmap.md).
 - [Архитектура](architecture.md), [UX](ux.md) и [оглавление](README.md).
+
+## Launcher тестового worker (.203)
+
+Первый этап добавил отдельный `winbridge-test-launcher.exe`. Он принимает
+`serve`, `start LAUNCHER_PID RUN` и `status LAUNCHER_PID RUN`. Канал локальный
+и доступен текущему пользователю. Launcher запускается вне Windows Job и
+управляет только установленным тестовым worker в `runtime-test` с портом
+1144. Квитанция лежит в `.winbridge/updater/test-launcher-203/run.json`.
+Она резервирует номер до запуска процесса. Повтор текущего номера возвращает
+состояние того же запуска, а неизвестный исход оставляет каталог занятым.
+
+На Debian прошёл тест переходов квитанции. Windows-бинарник прошёл
+`cargo check` для `x86_64-pc-windows-msvc`. Следующий этап добавит штатную
+остановку с подтверждением владения процессом, а затем проверку остановки
+после перехода на keeper. Два сквозных прогона на Windows ещё предстоят.

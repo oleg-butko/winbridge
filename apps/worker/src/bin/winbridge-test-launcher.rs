@@ -1,0 +1,76 @@
+//! Same-user, local-only control of a single Windows test installation.
+#[cfg(any(windows, test))]
+use serde::{Deserialize, Serialize};
+
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
+#[serde(rename_all = "snake_case")]
+enum Phase {
+    Indeterminate,
+    Started,
+    Stopped,
+}
+
+#[cfg(any(windows, test))]
+#[derive(Clone, Copy, Debug, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Run {
+    id: u64,
+    phase: Phase,
+    pid: Option<u32>,
+}
+
+#[cfg(any(windows, test))]
+fn new_start(previous: Option<Run>, id: u64) -> Result<Option<Run>, &'static str> {
+    if id == 0 {
+        return Err("Run number must be positive");
+    }
+    if let Some(run) = previous {
+        if id < run.id {
+            return Err("Run number is stale");
+        }
+        if id == run.id {
+            return Ok(None);
+        }
+        if run.phase != Phase::Stopped {
+            return Err("Previous test run still owns the slot");
+        }
+    }
+    Ok(Some(Run {
+        id,
+        phase: Phase::Indeterminate,
+        pid: None,
+    }))
+}
+
+#[cfg(windows)]
+#[path = "test_launcher/windows.rs"]
+mod windows;
+
+fn main() {
+    #[cfg(windows)]
+    let result = windows::main();
+    #[cfg(not(windows))]
+    let result: Result<(), String> = Err("The test launcher requires Windows".into());
+    if let Err(error) = result {
+        eprintln!("WinBridge test launcher: {error}");
+        std::process::exit(1);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn only_a_new_run_after_confirmed_stop_reserves_the_slot() {
+        assert!(new_start(None, 0).is_err());
+        let reserved = new_start(None, 4).unwrap().unwrap();
+        for phase in [Phase::Indeterminate, Phase::Started, Phase::Stopped] {
+            let old = Some(Run { phase, ..reserved });
+            assert!(new_start(old, 3).is_err());
+            assert!(new_start(old, 4).unwrap().is_none());
+            assert_eq!(new_start(old, 5).is_ok(), phase == Phase::Stopped);
+        }
+    }
+}
