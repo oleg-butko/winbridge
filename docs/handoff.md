@@ -124,9 +124,16 @@ python3 scripts/validate-desktop-prepare-native.py --observe \
 ```
 
 Профилирование отдельных тестов и новый интервал idle-опроса Desktop
-появились после этого снимка. Их Windows-проверка проводится с новым снимком.
+появились после этого снимка. На Windows принят full для
+`winbridge-20261122T024231Z-875ca1f-5d4af408.zip`, task
+`fc7c9386-4f96-4264-a3cf-660d18eb3b69`. Квитанция
+`.winbridge/updater-dev/20261122-024254-89ec6726/accepted-run-info.json`,
+выбран `--keep-query-copies`. Продолжать через `check-updater.py --observe`.
+После завершения проверить `sequentialTestArrivals.status` и самый длинный
+интервал обеих групп. Затем проверить обновлённый Desktop на этих EXE.
+
 Сквозная замена runtime и рабочая попытка с `exit_uncertain` остаются за рамками
-этого изолированного прогона.
+изолированных прогонов.
 
 ## История и контекст
 
