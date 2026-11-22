@@ -48,6 +48,16 @@ fn new_start(previous: Option<Run>, id: u64) -> Result<Option<Run>, &'static str
 mod windows;
 
 fn main() {
+    if std::env::args_os().skip(1).eq(["--version"]) {
+        let identity = winbridge_worker::build_identity();
+        println!(
+            "WinBridge test launcher {} (source {}; build {})",
+            env!("CARGO_PKG_VERSION"),
+            identity.source_commit.as_deref().unwrap_or("unknown"),
+            identity.build_id
+        );
+        return;
+    }
     #[cfg(windows)]
     let result = std::thread::Builder::new()
         .name("winbridge-test-launcher".into())
