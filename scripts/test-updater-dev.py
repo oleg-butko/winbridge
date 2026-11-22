@@ -167,6 +167,10 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 expected = ['update_control::management_status::tests' if arg == 'update_control::tests' else arg
                             for arg in base]
                 self.assertEqual(groups['worker-desktop-exit-observation'], expected)
+                if mode == 'full':
+                    order = list(groups)
+                    for name in ('worker-installed-management', 'worker-desktop-exit-observation'):
+                        self.assertLess(order.index(name), order.index('updater-unit-tests'))
 
     def test_stateless_bootstrap_cli_is_selected_for_daily_and_windows_full_checks(self):
         for mode,platform in (('updater-dev','local'),('updater-dev','windows'),('full','windows')):

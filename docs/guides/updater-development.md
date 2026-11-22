@@ -176,6 +176,8 @@ Windows task budget: updater-dev —20 минут, full —30 минут с уч
 
 Windows full собирает весь workspace и desktop, проверяет EXE identities,
 запускает перечисленные backend-тесты и проверяет линковку worker harness.
+Проверки installed management и наблюдения Exit идут перед длительной группой
+updater unit-тестов, чтобы раньше обнаруживать регрессии управления обновлением.
 Линковка `winbridge-worker --lib` уже входит в исполнение его unit-групп с
 тем же feature-набором. Отдельная стадия линковки осталась у интеграционной
 фикстуры `desktop_prepare_native`: она собирает другой тестовый бинарник.

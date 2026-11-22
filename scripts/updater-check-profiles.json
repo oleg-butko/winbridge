@@ -362,6 +362,37 @@
           ]
         },
         {
+          "name": "worker-installed-management",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::management::tests",
+            "--locked",
+            "--offline"
+          ],
+          "platforms": [
+            "windows"
+          ]
+        },
+        {
+          "name": "worker-desktop-exit-observation",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--lib",
+            "update_control::management_status::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",
@@ -506,37 +537,6 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--lib",
             "local_service::lifetime",
-            "--locked",
-            "--offline"
-          ]
-        },
-        {
-          "name": "worker-installed-management",
-          "arguments": [
-            "test",
-            "-p",
-            "winbridge-worker",
-            "--features",
-            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
-            "--lib",
-            "update_control::management::tests",
-            "--locked",
-            "--offline"
-          ],
-          "platforms": [
-            "windows"
-          ]
-        },
-        {
-          "name": "worker-desktop-exit-observation",
-          "arguments": [
-            "test",
-            "-p",
-            "winbridge-worker",
-            "--features",
-            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
-            "--lib",
-            "update_control::management_status::tests",
             "--locked",
             "--offline"
           ]

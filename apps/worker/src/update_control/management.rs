@@ -1117,6 +1117,8 @@ mod tests {
         assert!(!disposition_ready(UpdateDesktopMode::Headless, &reply));
         reply.phase = DesktopSupervisorPhase::Exited;
         reply.outbox = Some(serde_json::json!({"historicalDataOnly":true}));
+        assert!(!disposition_ready(UpdateDesktopMode::SaveAndExit, &reply));
+        reply.outbox = Some(serde_json::json!({"delivery":{"state":"exited"}}));
         assert!(disposition_ready(UpdateDesktopMode::SaveAndExit, &reply));
         assert!(!disposition_ready(UpdateDesktopMode::Headless, &reply));
         reply.driver_active = true;
