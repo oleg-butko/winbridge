@@ -581,6 +581,33 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, r'Process exited.*verified report unavailable'):
                     check.observe(receipt)
 
+    def test_windows_observer_slows_quiet_polls_and_resets_on_output(self):
+        with tempfile.TemporaryDirectory() as folder:
+            directory = Path(folder)
+            config = directory/'controller.json'
+            config.write_text(json.dumps(dict(stateDirectory=folder, instanceId='test')))
+            receipt = directory/'accepted-run-info.json'
+            receipt.write_text(json.dumps(dict(taskId='task', controllerConfig=str(config), reportDirectory=folder)))
+            poll = 0
+            def call(_, request):
+                nonlocal poll
+                if request['method'] == 'get_task':
+                    poll += 1
+                    return {'task': dict(status='running', exitCode=None) if poll <= 4 else
+                            dict(status='failed', exitCode=1, reason='Terminal')}
+                chunks = []
+                if poll == 4 and request['afterSequence'] == 0:
+                    chunks.append(dict(sequence=1, bytes=list(b'progress\n')))
+                return {'chunks': chunks}
+
+            load = check.load
+            with mock.patch.object(check, 'load', side_effect=lambda name, file:
+                                   SimpleNamespace(call=call) if name == 'updater_rpc' else load(name, file)), \
+                    mock.patch.object(check.time, 'sleep') as sleep, mock.patch('builtins.print'):
+                with self.assertRaisesRegex(RuntimeError, 'Terminal'):
+                    check.observe(receipt)
+            self.assertEqual([entry.args[0] for entry in sleep.call_args_list], [2, 4, 8, 2])
+
 
 if __name__ == '__main__':
     unittest.main()

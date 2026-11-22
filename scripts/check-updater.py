@@ -271,8 +271,10 @@ def observe(meta_path, source_archive=None):
     cfg = json.loads(Path(meta['controllerConfig']).read_text())
     endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
     cursor = 0
+    delay = 2
     while True:
         task = native.call(endpoint, dict(method='get_task', taskId=meta['taskId']))['task']
+        previous_cursor = cursor
         while True:
             page = native.call(endpoint, dict(method='read_output', taskId=meta['taskId'], afterSequence=cursor))['chunks']
             if not page:
@@ -282,7 +284,11 @@ def observe(meta_path, source_archive=None):
                 print(bytes(chunk['bytes']).decode('utf-8', errors='replace'), end='', flush=True)
         if task['status'] not in ('queued', 'running'):
             break
-        time.sleep(2)
+        if cursor != previous_cursor:
+            delay = 2
+        time.sleep(delay)
+        if cursor == previous_cursor:
+            delay = min(delay * 2, 8)
     terminal = meta_path.with_name('terminal.json')
     if not terminal.exists():
         save(terminal, task)
