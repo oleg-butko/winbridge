@@ -736,3 +736,16 @@ SHA-256 манифеста
 После установки освободить только подтверждённый тестовый cohort.
 Затем понадобится однократный ручной запуск launcher. Тестовый Desktop
 держать закрытым, рабочий worker оставить запущенным для локальных команд.
+
+Headless запрос на установку `52323c42 → 385ff3ac` в 1144 подготовлен
+командой `prepare-windows-installed-update.ps1`. Task
+`6f2232a9-42f9-459b-9dcc-6f52fc755211` завершился с exit 0.
+Ключ `standard-3869be7f-8681-4201-954e-b16345106b5a`. Файл
+`K:\_proj-26\winbridge\.winbridge\updater\staging\test-launcher-385ff3ac\request.json`.
+Локальная квитанция
+`.winbridge/installed-update-preflight-203/prepare-test-launcher-385ff3ac/result.json`.
+Подготовка не запускает обновление. Фиксированный вызов сохранён в локальном
+`.winbridge/installed-update-preflight-203/apply-test-launcher-385ff3ac.ps1`.
+Перед отправкой проверьте текущую сборку 1144, состояние journal по этому же
+ключу и завершение нативной задачи `f45acf69-f1a9-406f-b89f-32c420fdd354`.
+Если запрос уже принят, продолжайте читать исходный ключ, сохранив прогон.
