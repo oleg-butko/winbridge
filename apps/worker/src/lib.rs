@@ -1465,23 +1465,7 @@ pub fn ensure_test_worker_idle(config: &WorkerConfig) -> Result<()> {
     }
     let journal = config.state_directory.join("journal.sqlite");
     reject_symlink(&journal)?;
-    let store = Store::open_read_only(&journal)?;
-    let view = store.worker_drain_observation(
-        "",
-        RequestContext {
-            instance_id: config.instance_id.clone(),
-            journal_incarnation: store.journal_authority().incarnation.clone(),
-        },
-        "",
-        0,
-    )?;
-    if view.accepted_operations != 0
-        || view.logical_owners != 0
-        || store.active_worker_update()?.is_some()
-    {
-        return Err("Test worker still has accepted work or an update lease".into());
-    }
-    Ok(())
+    Store::open_read_only(&journal)?.require_test_worker_idle()
 }
 
 #[cfg(windows)]

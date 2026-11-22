@@ -176,6 +176,18 @@ impl Store {
     pub fn active_worker_update(&self) -> Result<Option<WorkerUpdateLease>> {
         active(&self.connection)
     }
+    #[cfg(any(windows, test))]
+    pub(crate) fn require_test_worker_idle(&self) -> Result<()> {
+        let snapshot = self.connection.unchecked_transaction().map_err(sql)?;
+        let blockers = Self::update_blockers_on(&snapshot, None)?;
+        if blockers.accepted_operations != 0
+            || blockers.logical_owners != 0
+            || active(&snapshot)?.is_some()
+        {
+            return Err("Test worker still has accepted work or an update lease".into());
+        }
+        snapshot.commit().map_err(sql)
+    }
     pub(crate) fn update_frozen(&self) -> Result<bool> {
         Ok(active(&self.connection)?.is_some_and(|l| frozen(l.phase)))
     }
@@ -577,6 +589,22 @@ mod tests {
             physical_owners: 0,
             uncertain_owners: 0,
         }
+    }
+
+    #[test]
+    fn test_launcher_idle_check_can_read_a_read_only_journal() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("journal.sqlite");
+        let mut store = Store::open(&path).unwrap();
+        Store::open_read_only(&path)
+            .unwrap()
+            .require_test_worker_idle()
+            .unwrap();
+        other_task(&mut store);
+        assert!(Store::open_read_only(&path)
+            .unwrap()
+            .require_test_worker_idle()
+            .is_err());
     }
     fn other_task(store: &mut Store) -> winbridge_protocol::TaskRecord {
         project_task(store, "other")

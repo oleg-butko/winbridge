@@ -799,3 +799,22 @@ SHA-256 `5dd1fe69868a10487b077214237e4a9e1be44c444003bcbff032d8e7b956de86`.
 не подтвердило готовность, начальный test worker под keeper оставлен
 запущенным. После готовности подтвердить пустую квитанцию launcher и
 освободить именно bootstrap keeper/worker. Затем два цикла из руководства.
+
+### Первый холодный цикл launcher
+
+Windows launcher PID 7088 принял run 1 и запустил worker PID 9952.
+Повтор `start 7088 1` вернул ту же квитанцию. Старая пара keeper/worker
+завершена штатной тестовой процедурой. Квитанция запуска
+`.winbridge/installed-update-preflight-203/first-test-launcher-cold-385ff3ac/result.json`,
+task `62ce9cc3-5fa6-4288-ae5a-cc90a54fdc7d`. Контроллер на 1144 подтвердил
+новое поколение `af90a414-ce22-448a-81e1-bcdb1602a5ca` и прежнюю incarnation.
+`fixture-success` task `5251cede-d26c-48ca-a33c-b3f7dc97c6e5` завершился
+с exit 0 и ожидаемым stdout/stderr.
+
+Первый `stop` task `650bf1b4-4c61-494b-8cfd-50f04b2f5ee0` вернул отказ
+до остановки. Read-only SQLite был передан методу, защищённому writable
+guard. Launcher оставил run 1 в `started`, PID 9952 не тронут. Исправление
+использует одну read-only транзакцию для существующих счётчиков блокировок
+и активной update lease. Регрессионный тест проверяет пустой журнал и
+отказ с принятой задачей. Тест и MSVC `cargo check --bins` прошли. Нужны
+нативная сборка launcher и повтор двух циклов.
