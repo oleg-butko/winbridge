@@ -157,8 +157,12 @@ fn reentry_sql_snapshot_binds_parent5_and_closed7_without_rewriting_history_or_c
 }
 #[test]
 fn reentry_sql_snapshot_refuses_changed_closed_receipts_owner_and_parent() {
+    let f = closed(false);
+    let _lock = owner_lock(&f.directory).unwrap();
+    // Each fault changes only request data. Use the same sealed history via
+    // a read-only connection and prove no failed observation leaves a transaction.
+    let mut c = connection(&f.directory.join("updates.sqlite"), true).unwrap();
     for fault in 0..10 {
-        let f = closed(false);
         let (mut current, mut historical, mut spec) =
             (f.current.clone(), f.historical.clone(), f.spec.clone());
         match fault {
@@ -200,18 +204,18 @@ fn reentry_sql_snapshot_refuses_changed_closed_receipts_owner_and_parent() {
             }
             _ => current.sql_closing = None,
         }
-        let _lock = owner_lock(&f.directory).unwrap();
-        let mut c = connection(&f.directory.join("updates.sqlite"), true).unwrap();
         assert!(
             snapshot(&mut c, &spec, &historical, 25, &current).is_err(),
             "fault {fault}"
         );
+        assert!(c.is_autocommit(), "fault {fault} left an open transaction");
         assert_eq!(
             migrating_owner::owner_stamp(&c).unwrap(),
-            (f.current.owner_id, f.current.owner_epoch)
+            (f.current.owner_id.clone(), f.current.owner_epoch)
         );
         assert_eq!(record(&c, &f.old_root.update_id).unwrap(), f.old_root);
     }
+    snapshot(&mut c, &f.spec, &f.historical, 25, &f.current).unwrap();
 }
 #[test]
 fn reentry_sql_claim_snapshot_rejects_changed_terminal_content_at_same_revision() {

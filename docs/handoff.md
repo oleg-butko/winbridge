@@ -1,6 +1,6 @@
 # WinBridge: текущая точка продолжения
 
-Последняя сверка 21 ноября 2026, 21:41 EST. Работа идёт в режиме без ручных запусков
+Последняя сверка 21 ноября 2026, 22:00 EST. Работа идёт в режиме без ручных запусков
 команд на Windows. Обычные проверки отправляются из Debian через
 подключённый worker. Подтверждённые возможности установщика и примеры
 команд собраны в [руководстве](guides/installed-updates.md).
@@ -127,14 +127,39 @@ python3 scripts/validate-desktop-prepare-native.py --observe \
   .winbridge/desktop-native/20261122-023448-8fd0556b/accepted-run-info.json
 ```
 
-Профилирование отдельных тестов и новый интервал idle-опроса Desktop
-появились после этого снимка. На Windows принят full для
-`winbridge-20261122T024231Z-875ca1f-5d4af408.zip`, task
-`fc7c9386-4f96-4264-a3cf-660d18eb3b69`. Квитанция
-`.winbridge/updater-dev/20261122-024254-89ec6726/accepted-run-info.json`,
-выбран `--keep-query-copies`. Продолжать через `check-updater.py --observe`.
-После завершения проверить `sequentialTestArrivals.status` и самый длинный
-интервал обеих групп. Затем проверить обновлённый Desktop на этих EXE.
+### Windows full и Save/Exit для `875ca1f1`
+
+Full `fc7c9386-4f96-4264-a3cf-660d18eb3b69` завершился с exit 0.
+Сверены 73 файла, 35 команд, 839 тестов прошли, 44 ignored. Снимок
+`winbridge-20261122T024231Z-875ca1f-5d4af408.zip`, квитанция в
+`.winbridge/updater-dev/20261122-024254-89ec6726/accepted-run-info.json`.
+После full на K: свободно 22,57 ГиБ.
+
+Замеры результатов сверены с stdout для 673 тестов updater и 44 тестов
+worker update control, включая ignored. Самый длинный интервал updater
+составил 31,47 с у `crashes_before_receipt_or_handoff_never_start_effects_or_replay`.
+У read-only `reentry_sql_snapshot_refuses_changed_closed_receipts_owner_and_parent`
+интервал 19,28 с. В Worker самая длинная строка заняла 8,73 с у
+`source_preparation_actor_stays_responsive_and_never_replays_dispatch`.
+Это интервалы поступления строк, включая задержку вывода.
+
+Принят новый GUI task `431819d9-f542-4e40-b7da-808a3c465bfc` на точных
+копиях EXE из full. Он проверяет Desktop с новым интервалом idle-опроса.
+Рабочий worker остаётся запущенным; тестовые окна нужны сценарию до его
+завершения. Наблюдать тот же task:
+
+```bash
+python3 scripts/validate-desktop-prepare-native.py --observe \
+  .winbridge/desktop-native/20261122-025938-ad874ecb/accepted-run-info.json
+```
+
+После GUI измерить CPU с новым пробником на пустой очереди. Он хранит
+состояние окна на обеих границах и счётчики очереди до и после пробника.
+Оптимизацию запросов workflows проверить отдельно, поскольку она появилась
+после этого Windows-снимка. Второй по времени SQL-тест теперь использует
+один исходный read-only журнал для десяти ошибок входных данных. Все десять
+отказов, проверка закрытия транзакций и успешное чтение исходного состояния
+прошли в целевой группе Debian. Новый Windows-замер нужен для сравнения.
 
 Сквозная замена runtime и рабочая попытка с `exit_uncertain` остаются за рамками
 изолированных прогонов.
