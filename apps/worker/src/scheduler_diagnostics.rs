@@ -212,7 +212,7 @@ impl ActiveDiagnostics {
     }
 }
 
-#[cfg(all(test, windows))]
+#[cfg(test)]
 impl ActiveDiagnostics {
     pub(crate) fn for_test() -> Self {
         Self::with_sampling(true)

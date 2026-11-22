@@ -66,7 +66,6 @@ fn info(worker: &Worker) -> Box<WorkerInfo> {
     info
 }
 
-#[cfg(windows)]
 #[tokio::test]
 async fn active_scheduler_watchdog_and_state_pins_sample_native_thread_cpu() {
     use crate::scheduler_diagnostics::{ActiveCheck, ActiveDiagnostics};
@@ -96,7 +95,8 @@ async fn active_scheduler_watchdog_and_state_pins_sample_native_thread_cpu() {
                     let current = checks.map(|check| worker.active_diagnostics.counts(check));
                     if current.iter().zip(before).all(|(after, prior)| after.0 > prior.0) {
                         for ((calls, samples), (before_calls, before_samples)) in current.into_iter().zip(before) {
-                            assert_eq!(calls - before_calls, samples - before_samples);
+                            let expected_samples = if cfg!(windows) { calls - before_calls } else { 0 };
+                            assert_eq!(samples - before_samples, expected_samples);
                         }
                         break;
                     }
