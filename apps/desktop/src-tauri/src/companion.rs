@@ -127,6 +127,7 @@ pub fn setup(
     tauri::async_runtime::spawn(async move {
         let mut last_signal: Option<Instant> = None;
         let mut background_reported = false;
+        let mut last_tray = None;
         loop {
             let update = winbridge_platform::desktop_update_status::read(&update_directory);
             let attempt =
@@ -169,7 +170,7 @@ pub fn setup(
                     s.error = Some(e);
                 };
             }
-            if let Err(e) = update_tray(&app) {
+            if let Err(e) = update_tray(&app, &mut last_tray) {
                 *app.state::<Companion>().tray_error.lock().unwrap() = Some(e.clone());
                 app.state::<Companion>().status.lock().unwrap().tray_ready = false;
                 report_error(&app, e);
@@ -388,12 +389,13 @@ async fn poll(
     Ok(())
 }
 
-fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
-    let s = app.state::<Companion>().snapshot()?;
-    if !s.tray_ready {
-        return Ok(());
-    }
-    let tray = app.tray_by_id("companion").ok_or("Tray disappeared")?;
+#[derive(Debug, PartialEq, Eq)]
+struct TrayAppearance {
+    tooltip: String,
+    badge: Option<[u8; 4]>,
+}
+
+fn tray_appearance(s: &CompanionStatus) -> TrayAppearance {
     let count = s
         .pending_count
         .map_or_else(|| "?".into(), |n| n.to_string());
@@ -417,39 +419,59 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
             None => "",
         }
     };
-    tray.set_tooltip(Some(format!(
+    let tooltip = format!(
         "WinBridge · {} · внимание {count} · задачи {tasks}{update}",
         if s.worker_connected {
             "worker подключён"
         } else {
             "worker недоступен"
         }
-    )))
-    .map_err(|e| e.to_string())?;
-    if let Some(base) = app.default_window_icon() {
+    );
+    let update_state = s.desktop_update.as_ref().map(|status| status.state);
+    let update_needs_attention = s.desktop_early_update_attempt.is_some()
+        || matches!(
+            update_state,
+            Some(
+                Update::FailedBeforeCutover
+                    | Update::Deferred
+                    | Update::ManualIntervention
+                    | Update::ActivationUnknown
+            )
+        );
+    let task_needs_attention = s.worker_connected && s.pending_count.is_some_and(|n| n > 0);
+    let badge = if update_needs_attention || task_needs_attention {
+        Some([255, 140, 40, 255])
+    } else if !s.worker_connected {
+        Some([140, 140, 140, 255])
+    } else if update_state == Some(Update::WorkerConfirmed) {
+        Some([34, 160, 95, 255])
+    } else {
+        None
+    };
+    TrayAppearance { tooltip, badge }
+}
+
+fn update_tray(app: &tauri::AppHandle, last: &mut Option<TrayAppearance>) -> Result<(), String> {
+    let appearance = {
+        let state = app.state::<Companion>();
+        let status = state.status.lock().map_err(|_| "Companion lock poisoned")?;
+        if !status.tray_ready {
+            return Ok(());
+        }
+        tray_appearance(&status)
+    };
+    let tray = app.tray_by_id("companion").ok_or("Tray disappeared")?;
+    if last.as_ref() == Some(&appearance) {
+        return Ok(());
+    }
+    if last.as_ref().map(|s| &s.tooltip) != Some(&appearance.tooltip) {
+        tray.set_tooltip(Some(&appearance.tooltip))
+            .map_err(|e| e.to_string())?;
+    }
+    let badge_changed = last.as_ref().is_none_or(|s| s.badge != appearance.badge);
+    if let Some(base) = app.default_window_icon().filter(|_| badge_changed) {
         let mut rgba = base.rgba().to_vec();
-        let update_state = s.desktop_update.as_ref().map(|status| status.state);
-        let update_needs_attention = s.desktop_early_update_attempt.is_some()
-            || matches!(
-                update_state,
-                Some(
-                    Update::FailedBeforeCutover
-                        | Update::Deferred
-                        | Update::ManualIntervention
-                        | Update::ActivationUnknown
-                )
-            );
-        let task_needs_attention = s.worker_connected && s.pending_count.is_some_and(|n| n > 0);
-        let badge = if update_needs_attention || task_needs_attention {
-            Some([255, 140, 40, 255])
-        } else if !s.worker_connected {
-            Some([140, 140, 140, 255])
-        } else if update_state == Some(Update::WorkerConfirmed) {
-            Some([34, 160, 95, 255])
-        } else {
-            None
-        };
-        if let Some(color) = badge {
+        if let Some(color) = appearance.badge {
             let (w, h) = (base.width() as usize, base.height() as usize);
             let radius = w.min(h) / 5;
             for y in h.saturating_sub(2 * radius)..h {
@@ -469,7 +491,43 @@ fn update_tray(app: &tauri::AppHandle) -> Result<(), String> {
         )))
         .map_err(|e| e.to_string())?;
     }
+    *last = Some(appearance);
     Ok(())
+}
+
+#[cfg(test)]
+mod tray_tests {
+    use super::*;
+
+    #[test]
+    fn presentation_changes_with_attention_and_connection_but_not_freshness() {
+        let mut status = CompanionStatus {
+            tray_ready: true,
+            worker_connected: true,
+            pending_count: Some(0),
+            active_task_count: Some(0),
+            ..CompanionStatus::default()
+        };
+        let idle = tray_appearance(&status);
+        status.last_confirmed_at_ms = Some(123);
+        assert_eq!(tray_appearance(&status), idle);
+
+        status.active_task_count = Some(1);
+        let busy = tray_appearance(&status);
+        assert_ne!(busy.tooltip, idle.tooltip);
+        assert_eq!(busy.badge, idle.badge);
+
+        status.pending_count = Some(1);
+        let pending = tray_appearance(&status);
+        assert_ne!(pending.tooltip, busy.tooltip);
+        assert_eq!(pending.badge, Some([255, 140, 40, 255]));
+
+        status.worker_connected = false;
+        status.pending_count = None;
+        let offline = tray_appearance(&status);
+        assert_ne!(offline.tooltip, pending.tooltip);
+        assert_eq!(offline.badge, Some([140, 140, 140, 255]));
+    }
 }
 
 pub(super) fn show_popup(app: &tauri::AppHandle) -> Result<(), String> {
