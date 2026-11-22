@@ -596,7 +596,7 @@ impl Worker {
         self: &Arc<Self>,
         store: &mut Store,
         active: &mut HashMap<String, String>,
-    ) -> Result<()> {
+    ) -> Result<Vec<WorkflowRecord>> {
         self.reconcile_applications(store)?;
         let flows = store.workflows(false)?;
         let mut reserved: HashMap<String, String> = flows
@@ -604,7 +604,7 @@ impl Worker {
             .filter(|f| f.status == TaskStatus::Running)
             .map(|f| (f.submission.project_id.clone(), f.workflow_id.clone()))
             .collect();
-        for flow in flows {
+        for flow in &flows {
             let mut flow = store.workflow_snapshot(&flow.workflow_id)?;
             let project = flow.submission.project_id.clone();
             if flow.status == TaskStatus::Queued {
@@ -732,7 +732,13 @@ impl Worker {
                 }
             }
         }
-        let pending = store.workflows(false)?;
+        // Store is still locked. Only the loop above can change the pending
+        // workflows during this pass; dispatch can reuse the resulting view.
+        let pending = if flows.is_empty() {
+            flows
+        } else {
+            store.workflows(false)?
+        };
         self.readiness_scans
             .lock()
             .map_err(|_| "readiness scan lock poisoned")?
@@ -741,7 +747,7 @@ impl Worker {
             .lock()
             .map_err(|_| "background checks lock poisoned")?
             .retain(|id, _| pending.iter().any(|f| id.starts_with(&f.workflow_id)));
-        Ok(())
+        Ok(pending)
     }
     fn advance_workflow(
         self: &Arc<Self>,

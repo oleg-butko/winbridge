@@ -5,7 +5,6 @@ Requests are saved before submission; an uncertain submission is never replayed.
 No worker is started, stopped or reconfigured. Requires the native controller.
 """
 import argparse
-import base64
 from datetime import datetime
 import importlib.util
 import json
@@ -28,6 +27,7 @@ foreach ($item in Get-CimInstance Win32_Process -Filter $filter -Property Name,P
 }
 $probe=Get-CimInstance Win32_Process -Filter "ProcessId=$PID" -Property ParentProcessId
 $workerId=[int]$probe.ParentProcessId
+$probeSession=(Get-Process -Id $PID).SessionId
 function Find-Desktop($item) {
   while ($item.Name -ieq 'msedgewebview2.exe') {
     $parent=$census[[int]$item.ParentProcessId]
@@ -58,10 +58,16 @@ $samples=@(foreach ($item in $census.Values) {
         catch { continue } # A thread can leave while the process remains alive.
       }
     })
+    $mainWindowObserved=$null
+    if ($role -eq 'desktop' -and $item.SessionId -eq $probeSession) {
+      try { $mainWindowObserved=$p.MainWindowHandle -ne [IntPtr]::Zero }
+      catch {} # Keep process counters even if window state cannot be read.
+    }
     [ordered]@{pid=$p.Id; parentPid=[int]$item.ParentProcessId; desktopPid=$desktopId; role=$role;
       path=$p.Path; startedUtc=$started.ToString('o'); utc=[DateTime]::UtcNow.ToString('o');
       cpuMs=$p.TotalProcessorTime.TotalMilliseconds; userMs=$p.UserProcessorTime.TotalMilliseconds;
-      kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds; workingSetBytes=$p.WorkingSet64; threads=$threads}
+      kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds; workingSetBytes=$p.WorkingSet64; threads=$threads;
+      mainWindowObserved=$mainWindowObserved}
   } catch {
     $skipped+=@([ordered]@{pid=$item.ProcessId;role=$role;reason=$_.Exception.Message})
   }
@@ -82,6 +88,7 @@ def compare(first, last):
     if first['workerPid'] != last['workerPid'] or worker not in current:
         raise ValueError('Worker running the diagnostic changed between snapshots')
     measurements = []
+    desktops = []
     for key, row in current.items():
         if key not in previous:
             continue
@@ -90,6 +97,9 @@ def compare(first, last):
         cpu = row['cpuMs'] - old['cpuMs']
         if wall <= 0 or cpu < 0 or row['role'] != old['role'] or row['desktopPid'] != old['desktopPid']:
             raise ValueError(f'Process sample changed or has invalid counters: {key}')
+        if row['role'] == 'desktop':
+            desktops.append(dict(pid=row['pid'], before=old.get('mainWindowObserved'),
+                                 after=row.get('mainWindowObserved')))
         threads = {t['id']: t['cpuMs'] for t in old['threads']}
         hot = [dict(id=t['id'], cpuMs=t['cpuMs'] - threads[t['id']]) for t in row['threads']
                if t['id'] in threads and t['cpuMs'] >= threads[t['id']]]
@@ -99,6 +109,7 @@ def compare(first, last):
                                  hottestThreads=sorted(hot, key=lambda t: -t['cpuMs'])[:5]))
     return dict(workerPid=last['workerPid'],
                 processes=sorted(measurements, key=lambda row: -row['percentOfOneCore']),
+                desktopMainWindows=sorted(desktops, key=lambda row: row['pid']),
                 entered=[current[key] for key in current if key not in previous],
                 left=[previous[key] for key in previous if key not in current],
                 skipped=first['skipped'] + last['skipped'])
@@ -133,8 +144,7 @@ def main():
         request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='snapshot-fixture',
             idempotencyKey='idle-diagnostic-' + run + '-' + str(index), timeoutMs=60000,
             command=dict(kind='direct', executable='pwsh.exe', workingDirectory='.',
-                arguments=['-NoProfile', '-NonInteractive', '-EncodedCommand',
-                           base64.b64encode(SCRIPT.encode('utf-16le')).decode()]))
+                arguments=['-NoProfile', '-NonInteractive', '-Command', SCRIPT]))
         saved = directory / f'{index}-submission.json'
         meta = dict(request=request, taskId=None)
         saved.write_text(json.dumps(meta, indent=2))
@@ -175,8 +185,9 @@ def main():
         if index + 1 < args.samples:
             time.sleep(args.interval)
     intervals = [compare(first, last) for first, last in zip(samples, samples[1:])]
-    report = dict(schemaVersion=2, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
-        caveat='The connected worker is checked for queued/running tasks at sample boundaries. Brief unrelated work between samples can affect CPU.')
+    report = dict(schemaVersion=3, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
+        caveat='The worker queue and the Desktop main-window handle are sampled at interval boundaries. '
+               'Window absence alone does not prove tray mode. Work or window changes between samples can affect CPU.')
     report_path = directory / 'report.json'
     report_path.write_text(json.dumps(report, indent=2))
     print(f'Report: {report_path}')
@@ -184,6 +195,9 @@ def main():
         print(f'Interval {index} (% of one core):')
         for row in interval['processes']:
             print(f'  {row["role"]:16} PID {row["pid"]:6} {row["percentOfOneCore"]:6.2f}%')
+        observed = {True: 'observed', False: 'not observed', None: 'unknown'}
+        for window in interval['desktopMainWindows']:
+            print(f'  Desktop window PID {window["pid"]}: {observed[window["before"]]} → {observed[window["after"]]}')
         print(f'  appeared {len(interval["entered"])}, left {len(interval["left"])}, '
               f'not sampled {len(interval["skipped"])}')
 

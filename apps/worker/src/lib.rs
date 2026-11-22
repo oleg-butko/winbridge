@@ -784,9 +784,8 @@ impl Worker {
             return Ok(false);
         }
         timing.phase(scheduler_diagnostics::Phase::Workflows);
-        self.advance_workflows(&mut store, &mut active)?;
+        let workflows = self.advance_workflows(&mut store, &mut active)?;
         timing.phase(scheduler_diagnostics::Phase::QueueRead);
-        let workflows = store.workflows(false)?;
         let tasks = store.pending_tasks()?;
         let imports = store.pending_imports()?;
         timing.pending(tasks.len(), imports.len(), workflows.len());
