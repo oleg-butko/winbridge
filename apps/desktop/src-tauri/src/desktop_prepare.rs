@@ -217,6 +217,7 @@ struct PrepareState {
     binding: SupervisorWorkerBinding,
     store: Arc<winbridge_core::desktop_state::DesktopDraftStore>,
     book: Mutex<Book>,
+    attempt_started: tokio::sync::Notify,
 }
 pub struct Preparation(Arc<PrepareState>);
 impl PrepareState {
@@ -365,6 +366,7 @@ impl PrepareState {
                     book.active = Some(id.clone());
                     book.last = Some(id.clone());
                 }
+                self.attempt_started.notify_one();
                 // Admission is recorded BEFORE the first renderer effect.
                 if let Err(error) = app.emit_to("main", "desktop-prepare-save", &observation) {
                     self.lock()?.fail(
@@ -652,6 +654,7 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
                 binding,
                 store,
                 book: Mutex::new(Book::default()),
+                attempt_started: tokio::sync::Notify::new(),
             }),
             listener,
         ))
@@ -706,23 +709,29 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
     let watched = state.clone();
     let monitor = tauri::async_runtime::spawn(async move {
         loop {
-            tokio::time::sleep(Duration::from_millis(100)).await;
-            let Ok(mut book) = watched.lock() else {
-                break;
-            };
-            let Some(id) = book.active.clone() else {
-                continue;
-            };
-            let Some(a) = book.attempts.get(&id) else {
-                break;
-            };
-            // Never release a still executing file operation or unknown Exit.
-            if matches!(
-                a.observation.phase,
-                DesktopGuiPhase::WaitingFrontend | DesktopGuiPhase::Saved
-            ) {
-                if let Err(error) = a.require_current(&watched.session) {
-                    book.fail(&id, error);
+            // notify_one stores the wake even if admission finishes before
+            // this monitor reaches the wait.
+            watched.attempt_started.notified().await;
+            loop {
+                tokio::time::sleep(Duration::from_millis(100)).await;
+                let Ok(mut book) = watched.lock() else {
+                    return;
+                };
+                let Some(id) = book.active.clone() else {
+                    break;
+                };
+                let Some(a) = book.attempts.get(&id) else {
+                    return;
+                };
+                // Never release a still executing file operation or unknown Exit.
+                if matches!(
+                    a.observation.phase,
+                    DesktopGuiPhase::WaitingFrontend | DesktopGuiPhase::Saved
+                ) {
+                    if let Err(error) = a.require_current(&watched.session) {
+                        book.fail(&id, error);
+                        break;
+                    }
                 }
             }
         }
