@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
 """Data-only verifier regressions. These fixtures do not prove native behavior."""
 import copy
+from contextlib import redirect_stdout
 import hashlib
 import importlib.util
+import io
 import json
 from pathlib import Path
+from tempfile import TemporaryDirectory
 import unittest
+from unittest.mock import patch
 
 spec = importlib.util.spec_from_file_location('gui_gate', Path(__file__).with_name('validate-desktop-prepare-native.py'))
 gate = importlib.util.module_from_spec(spec)
@@ -90,6 +94,35 @@ def fixture():
 
 
 class Proof(unittest.TestCase):
+    def test_failed_observation_drains_output_and_explains_verified_failure(self):
+        with TemporaryDirectory() as folder:
+            directory = Path(folder)
+            meta = directory/'accepted-run-info.json'
+            meta.write_text(json.dumps(dict(taskId='task', controllerConfig='unused',
+                                            reportDirectory=str(directory))))
+            terminal = dict(taskId='task', status='failed', exitCode=1)
+            files = {'report.json': {'error': 'Test failed'},
+                     'desktop-validation-error.json': {'error': 'Original Save timed out'},
+                     'worker-cleanup.json': {'confirmed': True}}
+            entries = []
+            for name, value in files.items():
+                raw = json.dumps(value).encode()
+                (directory/name).write_bytes(raw)
+                entries.append(dict(path=name, bytes=len(raw), sha256=hashlib.sha256(raw).hexdigest()))
+            (directory/'report.ready.json').write_text(json.dumps(dict(schemaVersion=1, files=entries)))
+            replies = [{'task': terminal}, {'chunks': [{'bytes': list(b'first\n'), 'sequence': 1}]},
+                       {'chunks': [{'bytes': list(b'last\n'), 'sequence': 2}]}, {'chunks': []}]
+            output = io.StringIO()
+            with patch.object(gate, 'endpoint'), patch.object(gate.rpc, 'call', side_effect=replies) as call:
+                with redirect_stdout(output), self.assertRaisesRegex(
+                        ValueError, r'Original GUI task failed \(exit 1\).*Original Save timed out.*cleanup confirmed'):
+                    gate.observe(meta)
+            self.assertEqual(output.getvalue(), 'first\nlast\n')
+            self.assertEqual([c.args[1].get('afterSequence') for c in call.call_args_list], [None, 0, 1, 2])
+            self.assertEqual(json.loads((directory/'terminal.json').read_text()), terminal)
+            (directory/'worker-cleanup.json').write_text('{"confirmed":false}')
+            self.assertIn('No verified failure report', gate.describe_failure(directory))
+
     def test_matching_data_only_chain(self):
         files, proof, source = fixture()
         gate.verify_original_chain(files.__getitem__, proof, source)

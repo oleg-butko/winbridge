@@ -244,23 +244,42 @@ def observe(meta_path):
     cursor = 0
     while True:
         task = rpc.call(ep, dict(method='get_task', taskId=meta['taskId']))['task']
-        chunks = rpc.call(ep, dict(method='read_output', taskId=meta['taskId'], afterSequence=cursor))['chunks']
-        for chunk in chunks:
-            cursor = chunk['sequence']
-            print(bytes(chunk['bytes']).decode('utf-8', errors='replace'), end='', flush=True)
+        while True:
+            chunks = rpc.call(ep, dict(method='read_output', taskId=meta['taskId'], afterSequence=cursor))['chunks']
+            if not chunks:
+                break
+            for chunk in chunks:
+                cursor = chunk['sequence']
+                print(bytes(chunk['bytes']).decode('utf-8', errors='replace'), end='', flush=True)
         if task['status'] not in ('queued', 'running'):
             break
         time.sleep(2)
     terminal = meta_path.with_name('terminal.json')
     if not terminal.exists():
         save(terminal, task)
-    if task['status'] != 'succeeded' or task['exitCode'] != 0:
-        raise ValueError('Original GUI task ' + task['status'] + '; preserve context and inspect ' + str(meta_path))
     directory = Path(meta['reportDirectory'])
+    if task['status'] != 'succeeded' or task['exitCode'] != 0:
+        failure = describe_failure(directory)
+        raise ValueError(f"Original GUI task {task['status']} (exit {task['exitCode']}). "
+                         f"{failure} Preserve context {meta_path}; reports {directory}")
     first, second = reader.verified_files(directory), reader.verified_files(directory)
     if first != second:
         raise ValueError('Published GUI report changed between verification reads')
     print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256']), ensure_ascii=False), flush=True)
+
+
+def describe_failure(directory):
+    try:
+        files = reader.verified_files(directory)
+        harness = json.loads(files['report.json'].decode('utf-8-sig'))
+        driver = json.loads(files.get('desktop-validation-error.json', b'{}').decode('utf-8-sig'))
+        cleanup = json.loads(files.get('worker-cleanup.json', b'{}').decode('utf-8-sig'))
+        details = [value for value in (harness.get('error'), driver.get('error')) if isinstance(value, str) and value]
+        details.append('Owned GUI Job cleanup confirmed.' if cleanup.get('confirmed') is True
+                       else 'Owned GUI Job cleanup unconfirmed.')
+        return ' '.join(details)
+    except (OSError, ValueError, KeyError, AttributeError) as error:
+        return f'No verified failure report ({error}).'
 
 
 def main():
