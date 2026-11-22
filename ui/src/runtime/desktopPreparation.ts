@@ -17,6 +17,9 @@ export type DesktopPreparation = {
   error: string | null;
 };
 
+const activePollMs = 250;
+const idlePollMs = 1000;
+
 /** Backend-owned live attempt only. The renderer ACK drains local queues; it
  * cannot create a backend attempt, authorize an updater, or prove OS exit. */
 export function useDesktopPreparation(
@@ -32,7 +35,7 @@ export function useDesktopPreparation(
     let disposed = false;
     let initialized = false;
     let unlisten: (() => void) | undefined;
-    let timer: ReturnType<typeof setTimeout>;
+    let timer: ReturnType<typeof setTimeout> | undefined;
     function initializedStatus() {
       if (!initialized) { initialized = true; closing.current = false; setClosing(false); }
     }
@@ -79,9 +82,18 @@ export function useDesktopPreparation(
     void listen<DesktopPreparation>("desktop-prepare-save", ({ payload }) => {
       // The first status query establishes the initial gate. An event before
       // it is picked up by the original backend status, without a new attempt.
-      if (initialized) accept(payload);
+      if (!initialized || disposed) return;
+      accept(payload);
+      // Keep Save event-driven, and observe its reply/release at the active
+      // cadence even if the next idle status query was already scheduled.
+      if (owner.current && timer !== undefined) {
+        clearTimeout(timer);
+        timer = setTimeout(() => void poll(), activePollMs);
+      }
     }).then((stop) => { if (disposed) stop(); else unlisten = stop; }).catch(() => {});
     async function poll() {
+      timer = undefined;
+      let delayMs = activePollMs;
       try {
         const observation = await invoke<DesktopPreparation | null>("desktop_prepare_status", { requestId: owner.current?.requestId });
         if (observation !== null && observation.contractVersion !== 1) throw new Error("Неподдерживаемая версия состояния подготовки обновления.");
@@ -89,6 +101,7 @@ export function useDesktopPreparation(
           if (!owner.current) setError(null);
           initializedStatus();
           if (observation) accept(observation);
+          if (unlisten && !owner.current) delayMs = idlePollMs;
         }
       } catch (cause) {
         // The embedded frontend/backend share this contract. A failed status
@@ -97,7 +110,7 @@ export function useDesktopPreparation(
         if (!disposed) setError("Не удалось подтвердить состояние подготовки обновления: " + String(cause)
           + (closing.current ? " Редактирование пока заблокировано." : ""));
       }
-      if (!disposed) timer = setTimeout(() => void poll(), 250);
+      if (!disposed) timer = setTimeout(() => void poll(), delayMs);
     }
     void poll();
     return () => {

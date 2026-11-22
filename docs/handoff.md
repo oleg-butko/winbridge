@@ -73,7 +73,10 @@ runtime проверяется отдельным сценарием. [Проф�
 
 1. Убрано повторное чтение stdout/stderr у выбранной завершённой задачи.
    Статус по-прежнему показывает удаление вывода по retention. Измерить
-   эффект при открытом Windows Desktop и в tray. [Детали](analysis/updater-idle-cadence-203-2026-11-18.md#выбранная-завершённая-задача-в-desktop).
+   эффект при открытом Windows Desktop и в tray. Опрос состояния подготовки
+   Desktop в простое теперь раз в секунду при подтверждённой подписке.
+   Событие Save начинает подготовку сразу и возвращает опрос каждые 250 мс.
+   [Детали](analysis/updater-idle-cadence-203-2026-11-18.md#выбранная-завершённая-задача-в-desktop).
 2. В `5cd333ac` убран повторный обход трёх путей состояния Active worker.
    Измерить вклад сверки файлов и watchdog в изолированном сценарии с
    закрытым Desktop. [Детали](analysis/updater-idle-cadence-203-2026-11-18.md#повторная-сверка-файлов-active-worker).
@@ -94,23 +97,30 @@ runtime проверяется отдельным сценарием. [Проф�
    последовательных тестов. После получения первого такого отчёта выбрать
    долгие повторы подготовки для точечного замера и оптимизации.
 
-### Принятый Windows full для `08477394`
+### Windows full и проверка Save/Exit для `08477394`
 
-Task `347f6620-4333-4fa0-b400-1b737bcf2f74` запущен автоматически через
-рабочий worker. Снимок `winbridge-20261122T001705Z-0847739-e8558d53.zip`
-подготовлен с built UI. Выбран `--keep-query-copies` для следующей проверки
-точных EXE. Возобновлять наблюдение по уже принятой квитанции на Debian:
+Task `347f6620-4333-4fa0-b400-1b737bcf2f74` завершился с exit 0.
+Сверены 73 файла отчёта, 35 команд, 839 тестов прошли, 44 ignored.
+Пройден Windows-тест
+`artifact::tests::held_process_image_name_matches_the_original_object_only`.
+Проверенные EXE из снимка `winbridge-20261122T001705Z-0847739-e8558d53.zip`
+сохранены через `--keep-query-copies`. Квитанция full находится в
+`.winbridge/updater-dev/20261122-001715-0f175be0/accepted-run-info.json`.
+Свободное место на K: после full составило 27,17 ГиБ.
+
+На этих EXE запущен изолированный GUI-прогон Save/Exit, task
+`da12a3c1-0f7b-4475-8009-95cdde4b402c`. Рабочий worker исполняет задание,
+GUI-сценарий использует локальный IPC и отдельные тестовые окна. Пока эти
+окна нужны сценарию. Продолжать наблюдать принятый task с Debian:
 
 ```bash
-python3 scripts/check-updater.py --observe \
-  .winbridge/updater-dev/20261122-001715-0f175be0/accepted-run-info.json
+python3 scripts/validate-desktop-prepare-native.py --observe \
+  .winbridge/desktop-native/20261122-023448-8fd0556b/accepted-run-info.json
 ```
 
-После `succeeded` сверить полный отчёт, включая Windows-тест
-`artifact::tests::held_process_image_name_matches_the_original_object_only`.
-Далее можно использовать изолированный Save/Exit gate
-`scripts/validate-desktop-prepare-native.py` с тем же source archive и
-принятой квитанцией full. Перед запуском сообщить о тестовых окнах.
+Профилирование отдельных тестов и новый интервал idle-опроса Desktop
+появились после этого снимка. Их Windows-проверка проводится с новым
+снимком после завершения принятого GUI-прогона.
 
 ## История и контекст
 
