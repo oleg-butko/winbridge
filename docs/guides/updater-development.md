@@ -306,8 +306,9 @@ Process ID в отчёте — записанное поле task, а не пр�
 
 ## Launcher тестового worker на 1144
 
-Launcher проходит первичную проверку на Windows. Для неё соберите бинарник
-`winbridge-test-launcher.exe` из пакета `winbridge-worker` и поместите его в
+Launcher проверен на Windows в холодном цикле и после перехода Standard.
+Для установки соберите `winbridge-test-launcher.exe` из пакета
+`winbridge-worker` и поместите его в
 `K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203`. Так launcher
 останется на месте при замене `runtime-test`. В тестовом слоте установите
 совместимую сборку worker с командой `serve-test-launcher` и подтвердите,
