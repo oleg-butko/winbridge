@@ -723,6 +723,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "desktop-installed-forms",
+          "platforms": [
+            "windows"
+          ],
+          "arguments": [
+            "test",
+            "--manifest-path",
+            "apps/desktop/src-tauri/Cargo.toml",
+            "validation::installed_forms::tests",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [

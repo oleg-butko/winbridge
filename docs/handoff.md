@@ -15,12 +15,34 @@
 и минимизирует своё окно без активации. Guards сохранения/выхода не ослаблены.
 
 Ревью этапа исправило поиск изначально скрытого окна в Mark: фильтр visible
-не позволял бы дождаться нового background Desktop. Linux notification tests4
-и profiles38 прошли. Cross Desktop Clippy в Debian не выполнен: отсутствует
-llvm-rc; Windows native compilation/full/GUI ещё нужны. UI/source contracts
-проверяются отдельно. Запущенные worker2460 и launcher18968 не менялись,
-последний test run3 stopped. До готовности новой тихой сборки старый тестовый
-Desktop не запускать: его прежний default звука включён.
+не позволял бы дождаться нового background Desktop. Linux notification tests4,
+profiles38, UI/source contracts прошли. Cross Desktop Clippy в Debian недоступен
+из-за отсутствующего llvm-rc; actual Windows full cff3f8b9 прошёл,38 команд.
+Metadata `.winbridge/updater-dev/20261123-192426-e837e661/accepted-run-info.json`.
+Изолированный GUI Save/Exit/restoration cff3f8b9 прошёл,42 файла сверены дважды:
+`.winbridge/desktop-native/20261123-224224-01e13348/accepted-run-info.json`.
+Оба окна подтвердили minimized=true, сохранённые preferences.soundEnabled=false.
+Native late-Exit того же source принят отдельно, результат ещё наблюдается:
+`.winbridge/desktop-native/20261123-225306-761aa89e/accepted-run-info.json`.
+
+Следующий код в feat/updater-installed-forms-204: existing installed observer
+использует неизменяемый worker CLI вне runtime и теперь ждёт metadata keeper
+после committed; stop authority по-прежнему только у original launcher.
+Добавлен forms-only вариант существующих DesktopPrepare/Restore GUI modes:
+только разрешённый runtime-test{,-204,-205}, точные instance/node и report в
+updater staging. Через реальный DOM сохраняются незаконченный Unicode workflow
+и volume37 при выключенном звуке. Restore сверяет DOM и скрывает окно в tray,
+затем закрывает UI обычным save/quit. Дополнительный blocked-settings case
+оставляет несохранённый whitespace edit только в форме, для проверки отказа
+updater; после abort владелец case отдаёт release marker, форма отменяется без
+записи worker config. Нового внешнего execution/JS API нет.
+
+Ревью исправило validation allow_close перед скрытием restore в tray. Добавлен
+native policy test отказа production runtime, чужого report и cross-slot node;
+включён в Windows full. Script AST и profiles38 прошли; новый source требует
+компиляции/native полного сценария. Рабочие worker2460 и launcher18968 прежние,
+последний test run3 stopped. Следующий run4. Установленный test204 ещё1c24c155;
+до подготовки новой тихой версии его старый Desktop не запускать.
 
 ## Launcher .204 готов — 23 ноября 2026
 

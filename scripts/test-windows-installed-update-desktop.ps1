@@ -1,5 +1,5 @@
 <# Exercise the ordinary Desktop update entry once in a prepared test slot.
-   Save/Exit opens one marked test window. Headless tray validation opens no window. #>
+   Save/Exit starts one marked minimized test window. Headless tray validation opens no window. #>
 param(
     [Parameter(Mandatory)][string]$RuntimeDirectory,
     [Parameter(Mandatory)][string]$ObserverWorkerExecutable,
@@ -129,6 +129,34 @@ function Add-PreparationEvidence([hashtable]$Result, [guid]$UpdateId) {
         }
     } catch { $Result.preparationNoticeError = $_.Exception.Message }
     if ($Result.preparationNoticeError) { $Result.passed = $false }
+}
+function Wait-OriginalKeeper([guid]$UpdateId) {
+    # This is a readiness observation, never authority to adopt/terminate a PID.
+    # The launcher still owns and verifies the original Child and actual Job.
+    $timer = [Diagnostics.Stopwatch]::StartNew()
+    while ($timer.Elapsed.TotalSeconds -lt 120) {
+        $raw = & $updater --config $updaterConfig journal supervisor-status $UpdateId 2>$null
+        if ($LASTEXITCODE -eq 0) {
+            $view = ($raw -join "`n") | ConvertFrom-Json
+            $original = $view.record.spec.worker.process
+            $expected = $info.worker.process
+            if ($view.update.updateId -cne [string]$UpdateId -or
+                $view.record.spec.updateId -cne [string]$UpdateId -or
+                $original.processId -ne $expected.processId -or $original.birth -cne $expected.birth -or
+                $original.hostId -cne $expected.hostId -or $original.sessionId -ne $expected.sessionId -or
+                $view.journal.installationId -cne $inputData.request.expected.installationId) {
+                throw 'Keeper observation differs from this exact original worker/update'
+            }
+            if ($view.record.phase -ceq 'keeper' -and $view.update.phase -ceq 'committed' -and
+                -not $view.journal.activeUpdateId) {
+                return @{ confirmed = $true; readOnly = $true; elapsedMs = $timer.ElapsedMilliseconds
+                    updateId = [string]$UpdateId; supervisor = $view.record.process
+                    originalWorker = $original; grantsStopAuthority = $false }
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Committed update has not confirmed keeper retirement; preserve this same run/key'
 }
 function Wait-BackgroundTray([guid]$UpdateId) {
     $log = Join-Path $runtime "update/$UpdateId/supervisor/stderr.log"
@@ -378,9 +406,13 @@ public static class WinBridgeUpdateTestWindow {
                             try { $result.backgroundTray = Wait-BackgroundTray ([guid]$op.update.updateId) }
                             catch { $result.passed = $false; $result.backgroundTrayError = $_.Exception.Message }
                         }
+                        if ($result.passed) {
+                            try { $result.keeperReadiness = Wait-OriginalKeeper ([guid]$op.update.updateId) }
+                            catch { $result.passed = $false; $result.keeperReadinessError = $_.Exception.Message }
+                        }
                         Write-NewJson (Join-Path $report 'result.json') $result
                         $result | ConvertTo-Json -Depth 20 -Compress
-                        if (-not $result.passed) { throw "Installed build, original Exit or Desktop notification verification failed. $($result.preparationNoticeError) $($result.backgroundTrayError)" }
+                        if (-not $result.passed) { throw "Installed build, original Exit or Desktop notification verification failed. $($result.preparationNoticeError) $($result.backgroundTrayError) $($result.keeperReadinessError)" }
                         return
                     }
                 }

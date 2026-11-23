@@ -57,6 +57,9 @@ pub(super) async fn run(
     let LocalResponse::Info { info } = call(&address, LocalRequest::Info).await? else {
         return Err("Fixture worker Info missing".into());
     };
+    if super::installed_forms::matches(&runtime, report, &info)? {
+        return super::installed_forms::run(app, store, report, restore).await;
+    }
     if report
         .parent()
         .and_then(|p| p.canonicalize().ok())

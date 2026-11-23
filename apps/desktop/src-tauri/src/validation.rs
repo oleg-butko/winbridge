@@ -359,6 +359,8 @@ mod updater_offline;
 
 #[cfg(windows)]
 mod desktop_prepare;
+#[cfg(windows)]
+mod installed_forms;
 #[derive(Clone, Copy)]
 pub enum Scenario {
     Companion {
