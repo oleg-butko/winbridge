@@ -299,6 +299,13 @@ impl PrepareState {
                                   "deadlineAtMs": deadline_at_ms}),
             );
         }
+        if packet.inspection.action == DesktopControlAction::PrepareSave {
+            super::diagnostics::event(
+                app,
+                "native.updater.save.received",
+                serde_json::json!({"requestId": packet.inspection.request_id}),
+            );
+        }
         let worker = self.inspect(&packet).await?;
         let authorization = match &worker.reply().outcome {
             DesktopControlInspectionOutcome::Authorized { authorization } => authorization,
@@ -325,7 +332,7 @@ impl PrepareState {
                 let remaining = authorization
                     .deadline_at_ms
                     .checked_sub(wall)
-                    .filter(|r| *r > 0 && *r <= 30_000)
+                    .filter(|r| *r > 0 && *r <= DESKTOP_PREPARATION_WINDOW_MS)
                     .ok_or("Original preparation deadline expired/unbounded")?;
                 if authorization.admitted_at_ms > wall
                     || authorization
@@ -367,6 +374,12 @@ impl PrepareState {
                     book.last = Some(id.clone());
                 }
                 self.attempt_started.notify_one();
+                super::diagnostics::event(
+                    app,
+                    "native.updater.save.authorized",
+                    serde_json::json!({"updateId": update_id, "requestId": id,
+                        "deadlineAtMs": observation.deadline_at_ms, "remainingMs": remaining}),
+                );
                 // Admission is recorded BEFORE the first renderer effect.
                 if let Err(error) = app.emit_to("main", "desktop-prepare-save", &observation) {
                     self.lock()?.fail(
@@ -566,6 +579,11 @@ pub fn desktop_prepare_ready(
         a.observation.phase = DesktopGuiPhase::Freezing;
     }
     let preparation = state.0.clone();
+    super::diagnostics::event(
+        window.app_handle(),
+        "native.updater.save.frontend_ready",
+        serde_json::json!({"requestId": request_id}),
+    );
     // Original task continues if the frontend loses this ACK. A second ready
     // does not create another backend write; observe this SAME attempt instead.
     tauri::async_runtime::spawn(preparation.save(request_id, intent_sha256));

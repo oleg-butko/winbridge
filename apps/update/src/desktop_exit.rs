@@ -6,7 +6,7 @@ use winbridge_protocol::update::*;
 type Result<T> = std::result::Result<T, String>;
 
 pub const CONTRACT: u16 = 1;
-pub const MAX_EXIT_WINDOW_MS: u64 = 30_000;
+pub const MAX_EXIT_WINDOW_MS: u64 = DESKTOP_PREPARATION_WINDOW_MS;
 fn id(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value)
 }

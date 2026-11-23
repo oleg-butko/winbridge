@@ -34,9 +34,12 @@
    launcher-owned live run, сохраняет request/key, запускает реальный GUI seed,
    один ordinary save_and_exit update, сверяет историю и новую fixture,
    GUI restore→tray→quit, затем stop successor тем же launcher. Этот новый
-   сценарий запущен на Windows как run5; исходный test worker12820,
-   fixture2be03864-6735-4ca4-b449-368f2582fb29; синтаксис проверен.
-   Task188b8019-b153-42a6-a75e-8d791b9a5321: наблюдать ту же попытку.
+   сценарий run5 остановился до cutover: истёк30s Save deadline. Измерено16s
+   reservation/issue и9s доставки/authority, менее5s осталось frontend.
+   Исходная попытка aborted, run5 stopped. Неизменённый runtime fde подтверждён;
+   target source сохранён в архив, baseline source восстановлен verified publish.
+   Следующий шаг — общий60s budget без продления существующего intent, native
+   timing events, headless переход на поддерживающий Desktop и повтор GUI.
 4. На разрешённом test runtime проверить отказ из-за несохранённой формы settings:
    только form-only whitespace, worker config не записывается. Тот же update key
    наблюдается/abort; runtime/generation должны сохраниться. Release marker после

@@ -13,7 +13,9 @@ pub(super) async fn reconcile(
     let observe = DesktopSupervisorCommand::Observe {
         request_id: request_id.into(),
     };
-    let until = Instant::now() + Duration::from_secs(45);
+    let until = Instant::now()
+        + Duration::from_millis(winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS)
+        + Duration::from_secs(15);
     let pending = loop {
         let view = handle.desktop_control(observe.clone()).await?;
         if !view.driver_active {

@@ -49,14 +49,23 @@ keeper подтверждён; launcher остановил successor за6097ms.
 Отчёт `launcher-slots-204-20261123/base-fde6-run4-update/report.json`.
 Новый source fde6d64b прошёл Windows full39 команд, включая native scope test;
 metadata `.winbridge/updater-dev/20261123-225836-ae620118/accepted-run-info.json`.
-Теперь run5, original test worker12820, fixture2be03864-6735-4ca4-b449-368f2582fb29.
-Запущен полный GUI цикл task188b8019-b153-42a6-a75e-8d791b9a5321,
-key standard-99571a27-8740-4f6d-bf01-bf4170555e1b, original Desktop16912.
-Наблюдать ту же попытку: `.winbridge/review-204-2026-11-23/installed-gui-run5-cycle.log`.
+Полный GUI run5 (worker12820/Desktop16912) остановился до cutover:
+key standard-99571a27-8740-4f6d-bf01-bf4170555e1b,
+update73f3c9ee-98a9-401c-9267-55cfe25ce2a2. Save deadline30s истёк.
+На reservation/issue ушло16147ms, на доставку/authority ещё около9s,
+frontend получил менее5s. Runtime/generation остались fde6d64b.
+Исходный abort подтверждён, launcher18968 stop run5 confirmed; процессов
+в test runtime не осталось. Source aaf архивирован в
+`.winbridge/updater/archives/cycle5-aborted-source-aaf192f0`; штатный verified
+source publish восстановил fde source под тот же неизменённый config.
+Результаты `.winbridge/review-204-2026-11-23/{inspect-cycle5-save,abort-cycle5,reconcile-cycle5}.log`.
+Ветка fix/desktop-preparation-budget-204 вводит общий budget60s и native
+save received/authorized/frontend_ready events. Старые сроки не продлеваются;
+старые30s intents остаются валидны. Новая GUI проверка ещё не выполнена.
 Target полного GUI цикла — aaf192f0 (только новый PowerShell orchestrator поверх
 того же Rust/GUI кода), source archive опубликован с проверенным SHA.
-До завершения текущего run5 и подтверждённого stop не запускать следующий run
-и не чистить слот.
+Следующий run6 возможен после сверки stop; сначала headless установка новой
+версии с общим60s limit, затем GUI test. Старый Desktop принимает только30s.
 
 ## Launcher .204 готов — 23 ноября 2026
 

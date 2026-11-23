@@ -59,9 +59,20 @@ pub(crate) fn defer_test_exit(
         }),
     )?;
     state.progress("TEST: ожидается поздний выход исходного Desktop", None);
+    // The fixture must stay alive beyond the ORIGINAL Exit deadline. This is
+    // only its cleanup watchdog, never a renewed authorization window.
+    let remaining_ms = observation.deadline_at_ms.saturating_sub(
+        std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_err(|error| error.to_string())?
+            .as_millis() as u64,
+    );
+    let watchdog = std::time::Duration::from_millis(
+        remaining_ms.min(winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS) + 60_000,
+    );
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
-        let released = tokio::time::timeout(std::time::Duration::from_secs(60), async {
+        let released = tokio::time::timeout(watchdog, async {
             while !release.is_file() {
                 pause().await;
             }

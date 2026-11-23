@@ -210,6 +210,29 @@ fn outbox_keeps_root_revision_blocks_unrelated_transition_and_cancel_never_autho
     .is_ok());
 }
 #[test]
+fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
+    let mut f = Fixture::new();
+    let p = f.admit();
+    let mut binding = p.intent.binding.clone();
+    assert_eq!(
+        binding.deadline_at_ms - binding.admitted_at_ms,
+        winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS
+    );
+    for window in [30_000, 60_000, 60_001] {
+        binding.deadline_at_ms = binding.admitted_at_ms + window;
+        assert_eq!(
+            DesktopExitIntent::new(
+                p.intent.request_id.clone(),
+                binding.clone(),
+                p.intent.reason.clone()
+            )
+            .is_ok(),
+            window <= 60_000
+        );
+    }
+}
+
+#[test]
 fn duplicate_admission_and_lost_save_ack_return_observations_not_new_dispatch_permits() {
     let mut f = Fixture::new();
     let p = f.admit();
