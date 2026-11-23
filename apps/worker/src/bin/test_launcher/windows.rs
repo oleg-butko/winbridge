@@ -60,6 +60,9 @@ struct Launcher {
     receipt: PathBuf,
     run: Option<Run>,
     child: Option<StartedWorker>,
+    // Creation has happened, but identity/readiness may still fail. Never drop
+    // the only child handle merely because the next inspection returned Err.
+    pending_child: Option<Child>,
     stop_attempted: bool,
 }
 
@@ -227,22 +230,29 @@ impl Launcher {
         let state = config.state_directory.canonicalize()?;
         self.save(run)?;
 
-        let mut child = Command::new(&image)
-            .arg("--config")
-            .arg(&config_path)
-            .arg("serve-test-launcher")
-            .current_dir(image.parent().expect("fixed runtime path"))
-            .creation_flags(CREATE_NEW_PROCESS_GROUP)
-            .stdin(Stdio::null())
-            .spawn()?;
+        self.pending_child = Some(
+            Command::new(&image)
+                .arg("--config")
+                .arg(&config_path)
+                .arg("serve-test-launcher")
+                .current_dir(image.parent().expect("fixed runtime path"))
+                .creation_flags(CREATE_NEW_PROCESS_GROUP)
+                .stdin(Stdio::null())
+                .spawn()?,
+        );
+        let child = self.pending_child.as_mut().expect("created child retained");
         let pid = child.id();
+        run.pid = Some(pid);
+        // Keep Indeterminate until all checks pass, including on disk.
+        self.save(run)?;
         let pin = PinnedProcess::live(&stamp(pid)?)?;
         outside_job(&pin)?;
+        let child = self.pending_child.as_mut().expect("created child retained");
         if child.try_wait()?.is_some() || !image_matches(&pin, &image)? {
             return Err(io::Error::other("Test worker image differs after launch"));
         }
         self.child = Some(StartedWorker {
-            process: child,
+            process: self.pending_child.take().expect("verified child retained"),
             pin,
             state,
             installation_id: journal.installation_id,
@@ -506,6 +516,7 @@ async fn run() -> io::Result<()> {
                 receipt,
                 run,
                 child: None,
+                pending_child: None,
                 stop_attempted: false,
             };
             println!("WinBridge test launcher ready; PID {}", std::process::id());

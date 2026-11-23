@@ -1,5 +1,30 @@
 # WinBridge: текущая точка продолжения
 
+## Ревью .204 — 23 ноября 2026
+
+Main подтянут до `2d28fefd` (`test-launcher WIP` содержит только план).
+Прочитан `history/.203/console-log-2026-11-23`: launcher уже прошёл cold/repeat
+start/fixture/stop и Standard→stop successor на Windows. Эти результаты относятся
+к прежней сборке364148cd, не к последующей правке ниже.
+
+В start устранена потеря Child при ошибке после успешного spawn: launcher сразу
+удерживает pending_child и сохраняет PID с фазой indeterminate до проверки
+идентичности/Job. Новый запуск по такому receipt запрещён. Два Linux-теста
+квитанции и MSVC Clippy launcher прошли; native повтор этой правки ещё нужен.
+
+Controller .204 запущен прежним immutable binary, PID4155, адрес1143, конфиг
+`.winbridge/controller-snapshot.local.json`. IPC отвечает; worker к .204 пока
+не обращался (connected=false, lastError=null). Runtime/config/firewall на
+Windows не менялись. У пользователя запрошены путь worker config и его
+controllerUrl/controllerTopology; до подключения Windows-запуски не отправлять.
+Логи/команды: `.winbridge/review-204-2026-11-23/`.
+
+Сейчас важно удержать процесс после частичного start и проверить это на Windows.
+Автозапуск launcher, его tray и несколько слотов отложены по исходному плану.
+После восстановления связи — собрать только исправленный launcher, проверить
+actual состояние прежнего launcher/run перед заменой, затем повторить cold цикл
+через канал. Не запускать новый номер при неизвестном исходе старого.
+
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова
 доступен для операций, которым нужна отдельная пользовательская сессия.

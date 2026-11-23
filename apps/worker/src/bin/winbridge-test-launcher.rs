@@ -93,4 +93,18 @@ mod tests {
             assert_eq!(new_start(old, 5).is_ok(), phase == Phase::Stopped);
         }
     }
+
+    #[test]
+    fn persisted_pid_does_not_turn_an_unconfirmed_start_into_permission_to_relaunch() {
+        let run = Run {
+            id: 7,
+            phase: Phase::Indeterminate,
+            pid: Some(1234),
+        };
+        let restored: Run = serde_json::from_slice(&serde_json::to_vec(&run).unwrap()).unwrap();
+        assert_eq!(restored.pid, Some(1234));
+        assert_eq!(restored.phase, Phase::Indeterminate);
+        assert!(new_start(Some(restored), 7).unwrap().is_none());
+        assert!(new_start(Some(restored), 8).is_err());
+    }
 }
