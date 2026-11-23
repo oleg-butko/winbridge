@@ -377,6 +377,14 @@ pub enum Scenario {
 }
 
 impl Scenario {
+    pub fn starts_minimized(&self) -> bool {
+        #[cfg(windows)]
+        if matches!(self, Self::DesktopPrepare | Self::DesktopRestore) {
+            return true;
+        }
+        false
+    }
+
     pub fn from_argument(mode: &str) -> Option<Self> {
         match mode {
             "--validate-companion" => Some(Self::Companion { restart: false }),
@@ -531,7 +539,7 @@ async fn run(
         if prefs.volume_percent != 25
             || prefs.minimum_interval_seconds != 1
             || !prefs.popup_enabled
-            || !prefs.sound_enabled
+            || prefs.sound_enabled
             || prefs.quiet_hours_enabled
             || !winbridge_core::notifications::includes(&prefs, AttentionSeverity::Warning)
         {
@@ -549,7 +557,7 @@ async fn run(
         );
     }
     let defaults = store.load()?.notification_preferences;
-    if defaults.volume_percent != 25 || !defaults.sound_enabled || !defaults.popup_enabled {
+    if defaults.volume_percent != 25 || defaults.sound_enabled || !defaults.popup_enabled {
         return Err("Unexpected notification defaults".into());
     }
     let mut prefs = defaults;
@@ -820,7 +828,7 @@ async fn run(
         return Err("Opening popup acknowledged worker attention".into());
     }
     Ok(
-        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundDuplicateKeepsHidden":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
+        serde_json::json!({"trayReady":true,"configUndoRestoresBytes":true,"closeSaveTimeoutRecovers":true,"lateSaveDoesNotHide":true,"popupDismissWithoutAck":true,"accidentalCloseBlocked":true,"hideKeepsProcess":true,"singleInstanceReopens":true,"backgroundDuplicateKeepsHidden":true,"backgroundPopup":true,"noFocusSteal":true,"nativeSoundApiSucceeded":false,"soundDisabledByDefault":true,"taskPage":task_id,"previousTaskPage":baseline,"openingDoesNotAcknowledge":true,"deferredAckSuppressed":true,"burstAggregated":true,"signals":signals,"pendingCount":pending}),
     )
 }
 

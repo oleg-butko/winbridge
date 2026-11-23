@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+## Текущая задача — тихий Desktop и полный Save/Exit update
+
+Пользователь23 ноября разрешил продолжить: автоматический сценарий, полный
+переход с живым Desktop и затем отказ Save/Exit. Дополнительно попросил звук
+по умолчанию выключить, Desktop запускать свёрнутым, где возможно.
+Работа в отдельной ветке feat/updater-quiet-desktop-204 до native проверки.
+
+Введён soundEnabled=false по умолчанию; сохранённый явный выбор пользователя
+не переписывается. Native companion gate больше не объявляет фактическую
+проверку sound API при выключенном звуке. Save/Exit GUI modes создают главное
+окно скрытым и показывают только через SW_SHOWMINNOACTIVE; проверяют minimized
+и сохраняют наблюдение в отчёте. Installed GUI runner тоже запускает background
+и минимизирует своё окно без активации. Guards сохранения/выхода не ослаблены.
+
+Ревью этапа исправило поиск изначально скрытого окна в Mark: фильтр visible
+не позволял бы дождаться нового background Desktop. Linux notification tests4
+и profiles38 прошли. Cross Desktop Clippy в Debian не выполнен: отсутствует
+llvm-rc; Windows native compilation/full/GUI ещё нужны. UI/source contracts
+проверяются отдельно. Запущенные worker2460 и launcher18968 не менялись,
+последний test run3 stopped. До готовности новой тихой сборки старый тестовый
+Desktop не запускать: его прежний default звука включён.
+
 ## Launcher .204 готов — 23 ноября 2026
 
 Main подтянут до2d28fefd, код launcher проверен и доведён до1c24c155.

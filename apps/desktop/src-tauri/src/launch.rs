@@ -1,5 +1,22 @@
 use std::ffi::OsStr;
 
+/// Reveal an automation window without a full-size flash or focus activation.
+/// It must have been created hidden; no normal show precedes this operation.
+#[cfg(windows)]
+pub fn show_minimized(window: &tauri::WebviewWindow) -> Result<(), String> {
+    use windows_sys::Win32::UI::WindowsAndMessaging::{
+        IsIconic, IsWindowVisible, ShowWindow, SW_SHOWMINNOACTIVE,
+    };
+    let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as _;
+    unsafe {
+        ShowWindow(hwnd, SW_SHOWMINNOACTIVE);
+        if IsWindowVisible(hwnd) == 0 || IsIconic(hwnd) == 0 {
+            return Err("Test Desktop did not enter its minimized state".into());
+        }
+    }
+    Ok(())
+}
+
 /// Arguments exclude the executable, both locally and in forwarded launches.
 pub fn background_requested(args: &[impl AsRef<OsStr>]) -> Result<bool, &'static str> {
     let flag = OsStr::new("--background");

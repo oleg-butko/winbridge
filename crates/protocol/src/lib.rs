@@ -765,7 +765,7 @@ impl Default for NotificationPreferences {
     fn default() -> Self {
         Self {
             popup_enabled: true,
-            sound_enabled: true,
+            sound_enabled: false,
             volume_percent: 25,
             minimum_severity: AttentionSeverity::Warning,
             minimum_interval_seconds: 30,

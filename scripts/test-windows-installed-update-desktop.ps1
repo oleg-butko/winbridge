@@ -215,17 +215,18 @@ public static class WinBridgeUpdateTestWindow {
     [DllImport("user32.dll")] private static extern bool EnumWindows(Visit visit, IntPtr parameter);
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr window, out uint pid);
     [DllImport("user32.dll")] private static extern bool IsWindowVisible(IntPtr window);
+    [DllImport("user32.dll")] private static extern bool IsIconic(IntPtr window);
     [DllImport("user32.dll")] private static extern bool ShowWindowAsync(IntPtr window, int command);
     [DllImport("user32.dll")] private static extern IntPtr GetForegroundWindow();
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetClassName(IntPtr window, StringBuilder name, int count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern int GetWindowText(IntPtr window, StringBuilder title, int count);
     [DllImport("user32.dll", CharSet = CharSet.Unicode)] private static extern bool SetWindowText(IntPtr window, string title);
-    public static bool Mark(uint pid, bool reveal) {
+    public static bool Mark(uint pid) {
         IntPtr found = IntPtr.Zero;
         int count = 0;
         bool scanned = EnumWindows((window, parameter) => {
             GetWindowThreadProcessId(window, out uint owner);
-            if (owner == pid && (reveal || IsWindowVisible(window))) {
+            if (owner == pid) {
                 var name = new StringBuilder(256);
                 if (GetClassName(window, name, name.Capacity) != 0 && name.ToString() == "Tauri Window") {
                     found = window;
@@ -235,8 +236,8 @@ public static class WinBridgeUpdateTestWindow {
             return true;
         }, IntPtr.Zero);
         if (!scanned || count != 1 || !SetWindowText(found, "WinBridge - TEST: update Save/Exit")) return false;
-        if (IsWindowVisible(found)) return true;
-        if (reveal) ShowWindowAsync(found, 4); // SW_SHOWNOACTIVATE
+        if (IsWindowVisible(found) && IsIconic(found)) return true;
+        ShowWindowAsync(found, 7); // SW_SHOWMINNOACTIVE; keep automated main window minimized
         return false;
     }
 
@@ -283,12 +284,12 @@ public static class WinBridgeUpdateTestWindow {
                 throw 'Existing test Desktop is no longer the original process'
             }
         } else {
-            $desktop = Start-Process -FilePath $desktopPath -PassThru
+            $desktop = Start-Process -FilePath $desktopPath -ArgumentList '--background' -PassThru
         }
         $startup = [Diagnostics.Stopwatch]::StartNew()
-        while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id, $reuseDesktop)) {
+        while (-not [WinBridgeUpdateTestWindow]::Mark([uint32]$desktop.Id)) {
             if ($desktop.HasExited -or $startup.Elapsed.TotalSeconds -ge 45) {
-                throw 'Test Desktop did not expose its visible Tauri window'
+                throw 'Test Desktop did not expose its minimized Tauri window'
             }
             Start-Sleep -Milliseconds 250
         }

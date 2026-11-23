@@ -389,6 +389,14 @@ fn main() {
             .map(|scenario| (std::path::PathBuf::from(report), scenario)),
         _ => None,
     };
+    let minimized_validation = validation_report
+        .as_ref()
+        .is_some_and(|(_, scenario)| scenario.starts_minimized());
+    if minimized_validation {
+        let main = &mut context.config_mut().app.windows[0];
+        main.visible = false;
+        main.focus = false;
+    }
     if validation_report.is_some() {
         context.config_mut().app.windows[0].title =
             "WinBridge — АВТОМАТИЧЕСКАЯ ПРОВЕРКА (отдельный runtime)".into();
@@ -445,6 +453,13 @@ fn main() {
             ).map_err(std::io::Error::other)?;
             #[cfg(windows)]
             desktop_session::setup(app.handle(), &directory);
+            #[cfg(windows)]
+            if minimized_validation {
+                let window = app.get_webview_window("main")
+                    .ok_or_else(|| std::io::Error::other("Test main window missing"))?;
+                launch::show_minimized(&window).map_err(std::io::Error::other)?;
+                diagnostics::event(app.handle(), "native.validation.minimized", serde_json::json!({}));
+            }
             if let Some((report, scenario)) = validation_report {
                 validation::start(
                     app.handle().clone(),

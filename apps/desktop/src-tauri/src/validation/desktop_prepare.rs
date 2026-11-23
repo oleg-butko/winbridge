@@ -71,6 +71,15 @@ pub(super) async fn run(
             "Refusing desktop scenario outside explicit owned worker/runtime/report scope".into(),
         );
     }
+    let main_window = app
+        .get_webview_window("main")
+        .ok_or("Main window missing")?;
+    if !main_window
+        .is_minimized()
+        .map_err(|error| error.to_string())?
+    {
+        return Err("Save/Exit automation requires its main window to stay minimized".into());
+    }
     app.state::<Validation>().progress(
         "Проверка настоящих очередей форм; команды не выполняются",
         None,
@@ -98,7 +107,7 @@ pub(super) async fn run(
         require_state(&state)?;
         publish(
             report,
-            &serde_json::json!({"passed":true,"kind":"desktop_restored_after_gate_release","actualDomCommand":true,"actualDomWorkflow":true,"actualDomDelivery":true,"actualDomPreferences":true,"state":state,"process":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?}),
+            &serde_json::json!({"passed":true,"kind":"desktop_restored_after_gate_release","windowMinimized":main_window.is_minimized().map_err(|e|e.to_string())?,"actualDomCommand":true,"actualDomWorkflow":true,"actualDomDelivery":true,"actualDomPreferences":true,"state":state,"process":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?}),
         )?;
         app.state::<Validation>()
             .allow_close
@@ -162,7 +171,7 @@ pub(super) async fn run(
     set_text(app, "prepare-volume", "37").await?;
     publish(
         report,
-        &serde_json::json!({"passed":true,"kind":"desktop_queues_armed","wrongParentRefusedBeforeSql":true,"ackHeld":true,"process":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,"expectedArguments":ARGUMENTS,"expectedProfile":PROFILE,"expectedDraft":DRAFT,"expectedName":NAME}),
+        &serde_json::json!({"passed":true,"kind":"desktop_queues_armed","windowMinimized":main_window.is_minimized().map_err(|e|e.to_string())?,"wrongParentRefusedBeforeSql":true,"ackHeld":true,"process":winbridge_platform::infrastructure::stamp(std::process::id()).map_err(|e|e.to_string())?,"expectedArguments":ARGUMENTS,"expectedProfile":PROFILE,"expectedDraft":DRAFT,"expectedName":NAME}),
     )?;
     wait("original updater waits for frontend", || {
         Ok(super::super::desktop_prepare::validation_observation(app)?
@@ -224,6 +233,7 @@ fn require_state(state: &winbridge_protocol::DesktopDraftState) -> Result<(), St
             .iter()
             .any(|p| p.name.is_empty() && p.parameters_json == DRAFT)
         || state.notification_preferences.volume_percent != 37
+        || state.notification_preferences.sound_enabled
     {
         return Err(
             "Actual command/delivery/workflow/preferences state differs from queued Unicode forms"

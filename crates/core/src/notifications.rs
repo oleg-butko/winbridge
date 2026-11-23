@@ -68,6 +68,17 @@ pub fn plan(
 mod tests {
     use super::*;
     #[test]
+    fn sound_requires_opt_in_and_popup_remains_available() {
+        let mut preferences = NotificationPreferences::default();
+        assert!(!preferences.sound_enabled);
+        assert!(preferences.popup_enabled);
+        assert!(may_signal(&preferences, 600, None));
+        preferences.popup_enabled = false;
+        assert!(!may_signal(&preferences, 600, None));
+        preferences.sound_enabled = true;
+        assert!(may_signal(&preferences, 600, None));
+    }
+    #[test]
     fn quiet_midnight_boundaries_rate_and_disabled_channels() {
         let mut p = NotificationPreferences {
             quiet_hours_enabled: true,
