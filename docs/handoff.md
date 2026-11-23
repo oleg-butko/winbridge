@@ -43,9 +43,26 @@ binding1 прошли. Старое содержимое204 сохранено �
 Тестовый controller .204 PID7487 слушает1144, state `.winbridge/test204`.
 Сборка Rust56.11s, Desktop45.24s; полный candidate stage151.864s;
 native tests61.334s, bootstrap17.542s. СвободноWindows14.29GiB.
-В следующем изменении подготовлены console timing/error logs launcher и
+В1c24c155 подготовлены console timing/error logs launcher и
 `scripts/test-windows-test-launcher.ps1`: без replay неизвестной мутации,
-с реальным connection/fixture/physical-exit proof. Native end-to-end ещё нужен.
+с реальным connection/fixture/physical-exit proof. Native end-to-end ещё нужен. Launcher1c24c155 собран, два Windows policy-теста
+и AST-разбор native сценария прошли; версия опубликованного exe подтверждена.
+Пользователь запустил новый launcher18968 из Проводника; outside-Job подтверждён.
+Первый цикл .204 прошёл: run1/PID16336, duplicate start сохранил PID,
+fixture aefee4c4-6d81-416a-af32-c4bb77cdeb33 succeeded0, stop stopped и
+физический выход подтверждены. Время: start+duplicate218ms, connection2273ms,
+fixture686ms, stop341ms. Ревью квитанций не выявило важных ошибок.
+
+Run2/PID7052 прошёл outside-Job/duplicate/connection/fixture
+1bb7322d-ef99-4e7a-80e3-ddce8e2582a0. Standard ddc716b3→1c24c155 принят
+один раз: key standard-eaa34108-d6f2-4fb8-91a2-1def9afdd1f3,
+update fbb2f02c-eb0c-48fd-a1e9-93d5a4d09c91, task
+7c45b05d-05ba-4c07-a32a-e844d41e12b6. Последняя фаза building.
+Сценарий наблюдает ту же операцию; при прерывании читать её же key и partial
+logs. Новый ключ/start/run и освобождение слота до известного stop запрещены.
+Отчёты `/mnt/hgfs/shared/WinBridge/launcher-slots-204-20261123/`:
+cycle-1/report.json, cycle-2-start/report.json, cycle-2-standard/command-*.json.
+Ожидаемый финальный report cycle-2-standard/report.json ещё не подтверждён.
 Логи/команды: `.winbridge/review-204-2026-11-23/`.
 
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
@@ -60,9 +77,9 @@ native tests61.334s, bootstrap17.542s. СвободноWindows14.29GiB.
 | --- | --- |
 | Рабочий controller .204 | `192.168.44.204:1143`, PID4155 |
 | Рабочий Windows worker | `52323c42`, PID2460; Windows Terminal; подключён на1143 |
-| Тестовый controller .204 | `192.168.44.204:1144`, PID7487; ждёт первый test204 |
-| Тестовый worker .204 | Новая установка ddc716b3 в runtime-test-204, не запущен |
-| Launcher .204 | Установлен ddc716b3, сейчас не запущен; новый shortcut содержит --slot204 |
+| Тестовый controller .204 | `192.168.44.204:1144`, PID7487; соединение run2 подтверждено |
+| Тестовый worker .204 | Run2/PID7052; Standard к1c24c155 выполняется |
+| Launcher .204 | 1c24c155, PID18968, вне Job; новый shortcut содержит --slot204 |
 | Старый test .203 | Пользователь остановил; receipt4started сохранён как история неизвестного stop |
 | Desktop для launcher | Не нужен; новые окна Desktop не запускались |
 
