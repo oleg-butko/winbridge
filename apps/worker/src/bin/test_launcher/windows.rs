@@ -493,6 +493,25 @@ impl Launcher {
 
     async fn dispatch(&mut self, request: Request) -> Reply {
         self.observe();
+        let operation = match &request {
+            Request::Start { id } => Some(("start", *id)),
+            Request::Stop {
+                id,
+                update_id: None,
+            } => Some(("stop", *id)),
+            Request::Stop {
+                id,
+                update_id: Some(_),
+            } => Some(("stop successor", *id)),
+            Request::Status { .. } => None,
+        };
+        let timer = std::time::Instant::now();
+        if let Some((action, id)) = operation {
+            eprintln!(
+                "WinBridge TEST slot {}: {action} run {id} requested",
+                self.slot.name()
+            );
+        }
         let result = match request {
             Request::Start { id } => self.start(id),
             Request::Status { id } if self.run.is_some_and(|r| r.id == id) => Ok(()),
@@ -506,6 +525,20 @@ impl Launcher {
                 update_id: Some(update_id),
             } => self.stop_successor(id, &update_id).await,
         };
+        if let Some((action, id)) = operation {
+            eprintln!(
+                "WinBridge TEST slot {}: {action} run {id}; receipt {:?}; elapsed {} ms; {}",
+                self.slot.name(),
+                self.run,
+                timer.elapsed().as_millis(),
+                result
+                    .as_ref()
+                    .err()
+                    .map_or("ok; see receipt".to_owned(), |error| format!(
+                        "error: {error}"
+                    ))
+            );
+        }
         Reply {
             run: self.run,
             error: result.err().map(|error| error.to_string()),

@@ -345,3 +345,17 @@ conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher
 обоих циклов, результаты fixture и подтверждение освобождения слота.
 Если ответ потерян, запросите `status` того же номера. При
 `indeterminate` остановите прогон и сохраните квитанцию и PID для диагностики.
+
+Первый холодный цикл можно выполнить из рабочего runner одной командой:
+
+```powershell
+.\scripts\test-windows-test-launcher.ps1 -Slot 204 -LauncherPid LAUNCHER_PID -RunNumber 1 -ReportDirectory 'K:\VMs\shared\WinBridge\launcher-204\cycle-1'
+```
+
+ReportDirectory должен быть новым. Сценарий проверяет вне-Job процессы,
+повтор start, фактическое подключение к выбранному controller, recipe fixture
+и физический выход worker после stop. По умолчанию connection wait900s нужен
+для первого разрешения firewall; это не меняет startup deadline updater.
+С `-KeepRunningForUpdate` результат лишь `ready-for-standard`, `passed=false`:
+тот же worker остаётся для второго цикла Standard. При отказе или неизвестном
+исходе сценарий сохраняет исходный run/task, не повторяет мутацию и не чистит слот.

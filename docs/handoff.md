@@ -36,6 +36,16 @@ state проверки владения и неизвестного исхода
 правок fresh-state также прошёл. Native
 проверка .204 и два полных цикла, включая Standard→stop successor, ещё нужны.
 Тесты launcher и binding добавлены в updater-dev/Windows full profiles.
+Новая установка ddc716b3 создана в runtime-test-204, native launcher tests2 и
+binding1 прошли. Старое содержимое204 сохранено после lease/state-lock/OS
+проверок в `.winbridge/updater/archives/runtime-test-204-before-launcher-20261123`.
+Прежний state вне runtime сохранён на месте; старый test203/receipt4 не менялся.
+Тестовый controller .204 PID7487 слушает1144, state `.winbridge/test204`.
+Сборка Rust56.11s, Desktop45.24s; полный candidate stage151.864s;
+native tests61.334s, bootstrap17.542s. СвободноWindows14.29GiB.
+В следующем изменении подготовлены console timing/error logs launcher и
+`scripts/test-windows-test-launcher.ps1`: без replay неизвестной мутации,
+с реальным connection/fixture/physical-exit proof. Native end-to-end ещё нужен.
 Логи/команды: `.winbridge/review-204-2026-11-23/`.
 
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
@@ -44,17 +54,19 @@ state проверки владения и неизвестного исхода
 Подтверждённые возможности установщика и примеры
 команд собраны в [руководстве](guides/installed-updates.md).
 
-## Что сейчас запущено
+## Что сейчас запущено (.204, 23 ноября)
 
 | Компонент | Состояние последней проверки |
 | --- | --- |
-| Рабочий controller .203 | `192.168.44.203:1143`, конфиг `.winbridge/controller-snapshot.local.json` |
-| Рабочий Windows worker | `52323c42`, PID 21084, generation `b9a032d6-dc26-4a79-bb6f-693417d7ae00`, подключён на 1143 |
-| Рабочий Desktop | PID 13260, запущен в трее, главное окно скрыто |
-| Тестовый controller .203 | `192.168.44.203:1144`, слушает, тестовое соединение завершено после run 3 |
-| Тестовый worker | Standard `364148cd` в `runtime-test`, worker и keeper остановлены launcher |
-| Launcher тестового worker | `364148cd`, run 3 `stopped`, консоль можно закрыть |
-| Тестовый Desktop | Можно держать закрытым |
+| Рабочий controller .204 | `192.168.44.204:1143`, PID4155 |
+| Рабочий Windows worker | `52323c42`, PID2460; Windows Terminal; подключён на1143 |
+| Тестовый controller .204 | `192.168.44.204:1144`, PID7487; ждёт первый test204 |
+| Тестовый worker .204 | Новая установка ddc716b3 в runtime-test-204, не запущен |
+| Launcher .204 | Установлен ddc716b3, сейчас не запущен; новый shortcut содержит --slot204 |
+| Старый test .203 | Пользователь остановил; receipt4started сохранён как история неизвестного stop |
+| Desktop для launcher | Не нужен; новые окна Desktop не запускались |
+
+Состояние прежних сессий .203 ниже — история; оно не подтверждает нынешние PID.
 
 Рабочий worker уже обновлялся штатным Standard-переходом
 `14a8f679 → 67d33425`. Подтверждены прежний журнал и вывод задачи,
