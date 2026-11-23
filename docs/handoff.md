@@ -43,8 +43,17 @@ updater; после abort владелец case отдаёт release marker, ф�
 native policy test отказа production runtime, чужого report и cross-slot node;
 включён в Windows full. Script AST и profiles38 прошли; новый source требует
 компиляции/native полного сценария. Рабочие worker2460 и launcher18968 прежние,
-последний test run3 stopped. Следующий run4. Установленный test204 ещё1c24c155;
-до подготовки новой тихой версии его старый Desktop не запускать.
+Последний run3 stopped; run4 запущен через тот же launcher18968, original
+worker12628. Fixture b993f3de-d208-403a-9c75-d48fc677029c succeeded0.
+Headless baseline1c24c155→fde6d64b выполняется один раз:
+key standard-0fba9d16-ed82-40a8-93ae-5911466fa442,
+update 9096b1f5-e1f9-456a-a8c8-1a43c40058e7, task e166aeb0-b2ef-4cf7-b39a-74596f9387bd.
+Наблюдать ту же попытку: `.winbridge/review-204-2026-11-23/base-fde6-run4-update.log`.
+Новый source fde6d64b прошёл Windows full39 команд, включая native scope test;
+metadata `.winbridge/updater-dev/20261123-225836-ae620118/accepted-run-info.json`.
+Target полного GUI цикла — aaf192f0 (только новый PowerShell orchestrator поверх
+того же Rust/GUI кода), source archive опубликован с проверенным SHA.
+До завершения baseline и подтверждённого stop не запускать run5 и не чистить слот.
 
 ## Launcher .204 готов — 23 ноября 2026
 
