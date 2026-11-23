@@ -1,69 +1,44 @@
 # WinBridge: текущая точка продолжения
 
-## Ревью .204 — 23 ноября 2026
+## Launcher .204 готов — 23 ноября 2026
 
-Main подтянут до `2d28fefd` (`test-launcher WIP` содержит только план).
-Прочитан `history/.203/console-log-2026-11-23`: launcher уже прошёл cold/repeat
-start/fixture/stop и Standard→stop successor на Windows. Эти результаты относятся
-к прежней сборке364148cd, не к последующей правке ниже.
+Main подтянут до2d28fefd, код launcher проверен и доведён до1c24c155.
+Реализованы явные слоты203/204/205; .204 использует runtime-test-204,
+отдельный IPC/receipt и .204:1144. Без --slot сохраняется прежний203.
+Устранена потеря Child/PID при частичном start и зависимость первого запуска
+от существующих state/worker.lock. Есть console timing/error logs и
+`scripts/test-windows-test-launcher.ps1`; policy/binding тесты входят в daily profiles.
 
-В start устранена потеря Child при ошибке после успешного spawn: launcher сразу
-удерживает pending_child и сохраняет PID с фазой indeterminate до проверки
-идентичности/Job. Новый запуск по такому receipt запрещён. Два Linux-теста
-квитанции и MSVC Clippy launcher прошли; native повтор этой правки ещё нужен.
+На одном запущенном пользователем outside-Job launcher18968 прошли:
 
-Controller .204 PID4155 слушает1143, рабочий worker52323c42/PID2460
-подключён через Windows Terminal. Его внешний Job допустим для обычных задач,
-но не для cold Standard update. Рабочий runtime/config не менялись.
+1. Run1: cold start/repeat PID16336, actual connection, fixture0, штатный stop.
+2. Run2: cold start/repeat PID7052, fixture0, Standard ddc716b3→1c24c155,
+   прежняя история/incarnation, новая fixture0, stop нового worker10444 и
+   keeper17732, подтверждён пустой Job. Key standard-eaa34108-d6f2-4fb8-91a2-1def9afdd1f3,
+   update fbb2f02c-eb0c-48fd-a1e9-93d5a4d09c91.
+3. Run3: холодный запуск уже обновлённой версии, repeat PID19464, connection,
+   fixture0, stop. Итоговый OS-аудит: процессов test runtime нет, worker.lock
+   свободен, installed set проверен, active update отсутствует, receipt3 stopped.
 
-Native launcher16c17f83 собран, два policy-теста прошли. Run4 запустил test
-worker20476 вне Job, duplicate start сохранил PID, fixture завершился exit0.
-После обрыва stop пользователь сообщил, что остановил worker вручную;
-дальнейшее расследование причины отменено. Свежая OS-проверка подтвердила выход
-launcher и test worker. Исторический receipt203/run4 остаётся started и не
-переписывается как успешная автоматическая остановка.
+Ревью каждого этапа завершено. Наблюдение Standard пережило окно отсутствия
+EXE без повторного Start. Важно: committed предшествует keeper retirement;
+перед stop successor дождаться record.phase=keeper. Первый stop был отвергнут
+до accept_stop, после подтверждения keeper тот же run остановлен. Проверки
+идентичности и владения не ослаблялись. Автозапуск/tray/cold adoption отложены.
 
-В ветке feat/test-launcher-slots-204 добавлен явный `--slot 203|204|205`.
-Слот совместно выбирает runtime, IPC namespace, receipt и точный test binding.
-По умолчанию остаётся203 для старых команд; .204 требует явный `--slot 204`.
-Это только разрешённые тестовые каталоги, не лимит multi-controller.
-Новая строка ready показывает выбранные runtime и controller. Worker должен
-быть новой совместимой сборки: старый serve-test-launcher принимает только203.
-Исправляется первый холодный запуск без state/worker.lock; при существующем
-state проверки владения и неизвестного исхода сохраняются.
+[Квитанции, времена и границы проверки](validation/test-launcher-204-2026-11-23.md).
+Основной результат: `.204` теперь может выполнять тесты updater без новых
+ручных Windows-команд, пока это окно launcher и рабочий worker открыты.
+Следующий свободный run4. После завершения неизвестного run его не переписывать
+как stopped на основании одного исторического PID.
 
-Ревью этапа: Linux binding-тест и38 тестов runner прошли; MSVC Clippy после
-правок fresh-state также прошёл. Native
-проверка .204 и два полных цикла, включая Standard→stop successor, ещё нужны.
-Тесты launcher и binding добавлены в updater-dev/Windows full profiles.
-Новая установка ddc716b3 создана в runtime-test-204, native launcher tests2 и
-binding1 прошли. Старое содержимое204 сохранено после lease/state-lock/OS
-проверок в `.winbridge/updater/archives/runtime-test-204-before-launcher-20261123`.
-Прежний state вне runtime сохранён на месте; старый test203/receipt4 не менялся.
-Тестовый controller .204 PID7487 слушает1144, state `.winbridge/test204`.
-Сборка Rust56.11s, Desktop45.24s; полный candidate stage151.864s;
-native tests61.334s, bootstrap17.542s. СвободноWindows14.29GiB.
-В1c24c155 подготовлены console timing/error logs launcher и
-`scripts/test-windows-test-launcher.ps1`: без replay неизвестной мутации,
-с реальным connection/fixture/physical-exit proof. Native end-to-end ещё нужен. Launcher1c24c155 собран, два Windows policy-теста
-и AST-разбор native сценария прошли; версия опубликованного exe подтверждена.
-Пользователь запустил новый launcher18968 из Проводника; outside-Job подтверждён.
-Первый цикл .204 прошёл: run1/PID16336, duplicate start сохранил PID,
-fixture aefee4c4-6d81-416a-af32-c4bb77cdeb33 succeeded0, stop stopped и
-физический выход подтверждены. Время: start+duplicate218ms, connection2273ms,
-fixture686ms, stop341ms. Ревью квитанций не выявило важных ошибок.
+Старый runtime204 архивирован с ownership/lease/state-lock/OS проверками в
+`.winbridge/updater/archives/runtime-test-204-before-launcher-20261123`; прежний
+внешний state сохранён. Пользователь вручную завершил старый test203/run4,
+его started receipt не изменялся. Windows свободно13.66GiB; Debian около18GiB.
 
-Run2/PID7052 прошёл outside-Job/duplicate/connection/fixture
-1bb7322d-ef99-4e7a-80e3-ddce8e2582a0. Standard ddc716b3→1c24c155 принят
-один раз: key standard-eaa34108-d6f2-4fb8-91a2-1def9afdd1f3,
-update fbb2f02c-eb0c-48fd-a1e9-93d5a4d09c91, task
-7c45b05d-05ba-4c07-a32a-e844d41e12b6. Последняя фаза building.
-Сценарий наблюдает ту же операцию; при прерывании читать её же key и partial
-logs. Новый ключ/start/run и освобождение слота до известного stop запрещены.
-Отчёты `/mnt/hgfs/shared/WinBridge/launcher-slots-204-20261123/`:
-cycle-1/report.json, cycle-2-start/report.json, cycle-2-standard/command-*.json.
-Ожидаемый финальный report cycle-2-standard/report.json ещё не подтверждён.
-Логи/команды: `.winbridge/review-204-2026-11-23/`.
+Локальные логи: `.winbridge/review-204-2026-11-23/`. Native отчёты:
+`/mnt/hgfs/shared/WinBridge/launcher-slots-204-20261123/`.
 
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова
@@ -77,8 +52,8 @@ cycle-1/report.json, cycle-2-start/report.json, cycle-2-standard/command-*.json.
 | --- | --- |
 | Рабочий controller .204 | `192.168.44.204:1143`, PID4155 |
 | Рабочий Windows worker | `52323c42`, PID2460; Windows Terminal; подключён на1143 |
-| Тестовый controller .204 | `192.168.44.204:1144`, PID7487; соединение run2 подтверждено |
-| Тестовый worker .204 | Run2/PID7052; Standard к1c24c155 выполняется |
+| Тестовый controller .204 | `192.168.44.204:1144`, PID7487; test worker остановлен |
+| Тестовый worker .204 | 1c24c155; run3 stopped, процессов в runtime-test-204 нет |
 | Launcher .204 | 1c24c155, PID18968, вне Job; новый shortcut содержит --slot204 |
 | Старый test .203 | Пользователь остановил; receipt4started сохранён как история неизвестного stop |
 | Desktop для launcher | Не нужен; новые окна Desktop не запускались |

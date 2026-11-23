@@ -6,12 +6,11 @@
 
 ## Текущий приоритет — самообновление
 
-23 ноября, .204: удержание Child/PID после частичного start исправлено.
-Пользователь вручную завершил старый test run; OS-проверка подтверждает выход.
-Новый этап — явный slot204 с отдельными runtime/IPC/receipt и совместимым
-worker, затем два Windows-цикла, включая Standard→stop successor.
-Linux binding/runner checks прошли; native готовность пока не заявлена.
-[Состояние](handoff.md), [план](plans/worker-self-update/test-launcher.md).
+23 ноября: первая версия test launcher готова и проверена на .204.
+Один ручной запуск, затем cold cycle, Standard→stop successor/keeper и ещё
+один cold cycle обновлённой версии выполнены из Debian. Слот свободен;
+работающий launcher оставлен для следующих updater проверок.
+[Квитанции и ревью](validation/test-launcher-204-2026-11-23.md).
 
 Рабочий Standard-переход от `14a8f679` к `67d33425` подтвердил замену
 runtime, сохранение истории, новое подключение worker и фоновый Desktop.
@@ -42,7 +41,7 @@ runtime, сохранение истории, новое подключение 
 [плане самообновления](plans/worker-self-update/README.md).
 Команды оператора собраны в [руководстве](guides/installed-updates.md).
 
-## Следующий важный этап — launcher тестового worker
+## Завершено — первая версия launcher тестового worker
 
 Один раз запустить launcher в сеансе Windows, затем из Debian запускать и
 останавливать тестовый worker на 1144 между прогонами апдейтера. Первая версия

@@ -309,8 +309,9 @@ Process ID в отчёте — записанное поле task, а не пр�
 Launcher проверен на Windows в холодном цикле и после перехода Standard.
 Для установки соберите `winbridge-test-launcher.exe` из пакета
 `winbridge-worker` и поместите его в
-`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203`. Так launcher
-останется на месте при замене `runtime-test`. В тестовом слоте установите
+`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204` для .204
+(аналогично test-launcher-203 или test-launcher-205 для других слотов).
+Каталог launcher находится вне runtime и остаётся на месте при его замене. В тестовом слоте установите
 совместимую сборку worker с командой `serve-test-launcher` и подтвердите,
 что прежний тестовый worker и его keeper завершились. Рабочий worker на 1143
 может оставаться запущенным. Тестовый Desktop для этого прогона закрыт.
@@ -341,21 +342,37 @@ conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher
 цикле повторите `start` и сверьте PID, дождитесь подключения на 1144,
 выполните fixture и вызовите `stop` после завершения задач. Во втором
 цикле подтвердите подключение и fixture, выполните тестовый Standard и
-передайте UUID завершённого обновления в `stop`. Сохраните квитанции
+дождитесь `record.phase = keeper` в readonly команде
+`winbridge-update.exe --config … journal supervisor-status UPDATE_ID` и затем
+передайте UUID завершённого обновления в `stop`. `update.phase = committed`
+может появиться раньше освобождения координатора и перехода supervisor в keeper;
+оно само по себе ещё не означает готовность к этой остановке. Журнал здесь служит
+условием ожидания: launcher всё равно проверяет свой original Child, реальные
+PID/время создания, identity, Job и отсутствие работы. Сохраните квитанции
 обоих циклов, результаты fixture и подтверждение освобождения слота.
 Если ответ потерян, запросите `status` того же номера. При
 `indeterminate` остановите прогон и сохраните квитанцию и PID для диагностики.
 
-Первый холодный цикл можно выполнить из рабочего runner одной командой:
+Первый холодный цикл в новом слоте можно выполнить из рабочего runner одной командой:
 
 ```powershell
 .\scripts\test-windows-test-launcher.ps1 -Slot 204 -LauncherPid LAUNCHER_PID -RunNumber 1 -ReportDirectory 'K:\VMs\shared\WinBridge\launcher-204\cycle-1'
 ```
 
-ReportDirectory должен быть новым. Сценарий проверяет вне-Job процессы,
+ReportDirectory должен быть новым; RunNumber — больше последнего stopped receipt
+(для нового слота в примере1). Сценарий проверяет вне-Job процессы,
 повтор start, фактическое подключение к выбранному controller, recipe fixture
 и физический выход worker после stop. По умолчанию connection wait900s нужен
 для первого разрешения firewall; это не меняет startup deadline updater.
 С `-KeepRunningForUpdate` результат лишь `ready-for-standard`, `passed=false`:
 тот же worker остаётся для второго цикла Standard. При отказе или неизвестном
 исходе сценарий сохраняет исходный run/task, не повторяет мутацию и не чистит слот.
+
+Текущая реализация рассчитана на `K:\_proj-26\winbridge`, разрешённые три
+тестовых runtime и адреса .203/.204/.205 на1144. Тестовый конфиг использует
+один controllerUrl; controllerTopology в этом режиме не принимается. Слот — выбор тестовой установки,
+не ограничение числа controller производственного worker. Свежий state launcher
+создаёт только как непосредственный подкаталог выбранного runtime; существующий
+state в updater staging допустим после проверок scope. Перезапуск launcher не
+присваивает ему процессы неизвестного предыдущего run. Автозапуск и tray отложены.
+[Приёмка .204](../validation/test-launcher-204-2026-11-23.md).
