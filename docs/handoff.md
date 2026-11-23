@@ -62,10 +62,20 @@ source publish восстановил fde source под тот же неизме
 Ветка fix/desktop-preparation-budget-204 вводит общий budget60s и native
 save received/authorized/frontend_ready events. Старые сроки не продлеваются;
 старые30s intents остаются валидны. Новая GUI проверка ещё не выполнена.
-Target полного GUI цикла — aaf192f0 (только новый PowerShell orchestrator поверх
-того же Rust/GUI кода), source archive опубликован с проверенным SHA.
-Следующий run6 возможен после сверки stop; сначала headless установка новой
-версии с общим60s limit, затем GUI test. Старый Desktop принимает только30s.
+Текущая ветка fix/desktop-preparation-budget-204. ea87e517 — общий60s budget,
+14 Linux desktop outbox tests passed; Linux Clippy update/worker passed.
+Windows full ea87 выполняется task2545900c-eef6-4509-8fee-e75f2dc8ca9a,
+metadata `.winbridge/updater-dev/20261123-234456-04dafa78/accepted-run-info.json`,
+лог `.winbridge/review-204-2026-11-23/desktop-budget-windows-full.log`.
+Target следующего GUI цикла28ebe8c4 добавляет только lifecycle evidence в PS;
+Rust/GUI код тот жеea87. Оба clean source archive опубликованы, точные pins в
+`.winbridge/review-204-2026-11-23/{desktop-budget,desktop-budget-cycle}-export.json`.
+После full: готовые `base-budget-run6-start.ps1` и `base-budget-run6-update.ps1`
+в том же review directory выполняют headless fde→ea87. Только после passed/stop6
+запускать `installed-gui-run7-start.ps1`, затем `installed-gui-run7-cycle.ps1`
+(ea87→28ebe8c4 с настоящими формами). Не повторять принятый update после unknown.
+Черновой `installed-blocked-run6.ps1` ещё НЕ запускать: его fixed run/baseline
+устарели; это подготовка будущего отрицательного сценария после успешного run7.
 
 ## Launcher .204 готов — 23 ноября 2026
 
