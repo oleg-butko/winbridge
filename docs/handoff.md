@@ -12,18 +12,31 @@ start/fixture/stop и Standard→stop successor на Windows. Эти резул�
 идентичности/Job. Новый запуск по такому receipt запрещён. Два Linux-теста
 квитанции и MSVC Clippy launcher прошли; native повтор этой правки ещё нужен.
 
-Controller .204 запущен прежним immutable binary, PID4155, адрес1143, конфиг
-`.winbridge/controller-snapshot.local.json`. IPC отвечает; worker к .204 пока
-не обращался (connected=false, lastError=null). Runtime/config/firewall на
-Windows не менялись. У пользователя запрошены путь worker config и его
-controllerUrl/controllerTopology; до подключения Windows-запуски не отправлять.
-Логи/команды: `.winbridge/review-204-2026-11-23/`.
+Controller .204 запущен прежним immutable binary, PID4155, адрес1143.
+Рабочий worker52323c42, PID2460, подключён через Windows Terminal; его внешний
+Job допустим для обычных задач, но не для cold Standard update. Рабочий runtime
+не изменялся.
 
-Сейчас важно удержать процесс после частичного start и проверить это на Windows.
-Автозапуск launcher, его tray и несколько слотов отложены по исходному плану.
-После восстановления связи — собрать только исправленный launcher, проверить
-actual состояние прежнего launcher/run перед заменой, затем повторить cold цикл
-через канал. Не запускать новый номер при неизвестном исходе старого.
+Native build исправленного launcher16c17f83 и два policy-теста прошли. В run4
+launcher13600 запустил test worker20476 вне Job; повтор start вернул тот же PID,
+задача fixture4a364fc2-a098-4ff3-b2b4-fdf11c497e8e завершилась с exit0.
+Однако stop оборвался с EOF: launcher завершился, worker остался жив, receipt
+run4 остался started. Полный цикл **не прошёл**; повторять stop/start, очищать
+receipt или переиспользовать слот до подтверждения исхода нельзя.
+
+Сообщение test worker о `.203:1144` объясняется прежним test config: launcher
+сейчас жёстко использует runtime-test и namespace test-launcher-203, даже если
+сам exe лежит в каталоге test-launcher-204. Рабочее подключение `.204:1143`
+от этого не зависит. Нельзя просто править URL: serve-test-launcher проверяет
+совместно instance/node/URL, а старый run ещё не завершён.
+
+В отдельной ветке fix/test-launcher-stack-204 проверен размер async futures:
+Windows dispatch=5608B, server=6208B; все три теста прошли (сборка24.77s).
+Гипотеза о чрезмерном размере этих futures не подтвердилась; увеличение стека
+или boxing на этом основании не добавлялись. Причина обрыва stop пока неизвестна.
+Диагностический тест не запускал процессов и не менял runtime.
+Логи/команды: `.winbridge/review-204-2026-11-23/`, native отчёты:
+`/mnt/hgfs/shared/WinBridge/launcher-review-204-20261123/`.
 
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова
