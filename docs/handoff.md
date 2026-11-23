@@ -851,3 +851,20 @@ SHA-256 манифеста
 stdout/stderr. Stop task `9ba28000-4925-45c7-b737-ca21de834e86` вернул
 `stopped` с тем же PID. Контроллер подтвердил разрыв этого подключения.
 Квитанции в `.winbridge/installed-update-preflight-203/test-launcher-run2-*`.
+
+### Второй нативный цикл с Standard
+
+Run 3 на том же launcher PID 10772 получил исходный worker PID 13696,
+birth `134398734174457083`. Повторный start вернул этот же PID. Fixture
+task `27f3ff06-7abc-459e-aadd-c5dbdc69f552` прошёл после подключения 1144.
+Headless Standard `385ff3ac → 364148cd` отправлен ровно один раз.
+Ключ `standard-ca339940-6660-4119-9a40-03d1a486e9ff`, task
+`f79d888c-fb4c-4dea-8446-aa3e7b79c6d1` вернул `admitting`.
+Путь запроса
+`K:\_proj-26\winbridge\.winbridge\updater\staging\test-launcher-standard-364148cd\request.json`.
+Наблюдатель task `b1f9f132-76ef-490a-a447-3e9c01109321`.
+Квитанции и наблюдение в `.winbridge/installed-update-preflight-203`
+под именами `apply-test-launcher-run3-364148cd` и
+`observe-test-launcher-run3-364148cd`. После committed и готовности 1144
+вызвать `stop 10772 3 UPDATE_ID`, сверить сохранённую историю и выход
+преемника с keeper. Рабочий worker остаётся на 1143, GUI для теста не нужен.
