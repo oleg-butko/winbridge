@@ -23,7 +23,7 @@ foreach($path in @($launcher,$worker,$config)){Assert-SessionFile $path}
 Assert-SessionDirectory $ReportDirectory
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Existing attempt preserved. Observe its recorded run/task; do not repeat this script.'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
-$report=@{passed=$false;slot=$Slot;launcherPid=$LauncherPid;runNumber=$RunNumber;runtimeDirectory=$runtime;phase='preflight';automaticReplay=$false;timings=@()}
+$report=@{passed=$false;slot=$Slot;launcherPid=$LauncherPid;runNumber=$RunNumber;runtimeDirectory=$runtime;phase='preflight';error=$null;automaticReplay=$false;timings=@()}
 $index=0;$child=$null;$launcherProcess=$null
 function Invoke-Json([string]$Image,[string[]]$Arguments,[switch]$AllowUnavailable){
     $script:index++;$stem=Join-Path $ReportDirectory ("command-{0:D3}" -f $script:index)
@@ -34,7 +34,11 @@ function Invoke-Json([string]$Image,[string[]]$Arguments,[switch]$AllowUnavailab
     if($code -ne 0){if($AllowUnavailable){return $null};throw "Command outcome refused/unconfirmed; inspect $stem"}
     return (($output -join "`n")|ConvertFrom-Json)
 }
-function Read-WorkerInfo {return (Invoke-Json $worker @('--config',$config,'info') -AllowUnavailable).info}
+function Read-WorkerInfo {
+    $reply=Invoke-Json $worker @('--config',$config,'info') -AllowUnavailable
+    if($null -eq $reply){return $null}
+    return $reply.info
+}
 if(-not ('WinBridgeLauncherCycleJob' -as [type])){
 Add-Type -TypeDefinition @'
 using System;using System.ComponentModel;using System.Runtime.InteropServices;
@@ -64,7 +68,7 @@ try {
     $report.createdAt=$child.StartTime.ToUniversalTime().ToString('o');$report.outsideJob=$true;$report.duplicatePidPreserved=$true
     $report.timings+=@{stage='start-and-duplicate';elapsedMs=$watch.ElapsedMilliseconds}
     $report.phase='waiting-for-connection';$watch.Restart()
-    Write-Output "WinBridge TEST slot $Slot run $RunNumber: waiting for actual connection; executable $worker; controller ws://192.168.44.${Slot}:1144"
+    Write-Output "WinBridge TEST slot $Slot run ${RunNumber}: waiting for actual connection; executable $worker; controller ws://192.168.44.${Slot}:1144"
     do {
         if($child.HasExited){throw 'Original child exited before connection'}
         $info=Read-WorkerInfo
@@ -105,4 +109,4 @@ finally{
     Write-NewJson (Join-Path $ReportDirectory 'report.json') $report
 }
 Write-Output ($report|ConvertTo-Json -Depth 12 -Compress)
-if(-not $report.passed -and $report.phase -cne 'ready-for-standard'){exit 1}
+if($report.error -or (-not $report.passed -and $report.phase -cne 'ready-for-standard')){exit 1}
