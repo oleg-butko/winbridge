@@ -2,6 +2,8 @@
 
 ## Текущая задача — тихий Desktop и полный Save/Exit update
 
+[Порядок, текущие квитанции и незавершённые шаги](plans/worker-self-update/installed-gui-cycle-2026-11-23.md).
+
 Пользователь23 ноября разрешил продолжить: автоматический сценарий, полный
 переход с живым Desktop и затем отказ Save/Exit. Дополнительно попросил звук
 по умолчанию выключить, Desktop запускать свёрнутым, где возможно.
@@ -22,7 +24,7 @@ Metadata `.winbridge/updater-dev/20261123-192426-e837e661/accepted-run-info.json
 Изолированный GUI Save/Exit/restoration cff3f8b9 прошёл,42 файла сверены дважды:
 `.winbridge/desktop-native/20261123-224224-01e13348/accepted-run-info.json`.
 Оба окна подтвердили minimized=true, сохранённые preferences.soundEnabled=false.
-Native late-Exit того же source принят отдельно, результат ещё наблюдается:
+Native late-Exit того же source прошёл;42 файла сверены дважды:
 `.winbridge/desktop-native/20261123-225306-761aa89e/accepted-run-info.json`.
 
 Следующий код в feat/updater-installed-forms-204: existing installed observer
