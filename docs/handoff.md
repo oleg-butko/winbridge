@@ -844,3 +844,10 @@ Commit `364148cd0016d8fda2d868717c3cb38ceb6e40c3`, SHA-256 архива
 `39efa76a1d19e15d147b38dad04fe715bb6fd1ba711eebc47c5fd8994df437f8`,
 SHA-256 манифеста
 `efbd460b0f90d30aad5b5009ce341f01820b2a1cb0cfccbe8cf5283659e2e01e`.
+
+Исправленный launcher PID 10772 прошёл холодный цикл run 2. Старт и его
+повтор вернули PID 15180. Fixture task
+`0d8c9b74-9129-4ff7-833f-2c84490b791b` завершён с exit 0 и ожидаемым
+stdout/stderr. Stop task `9ba28000-4925-45c7-b737-ca21de834e86` вернул
+`stopped` с тем же PID. Контроллер подтвердил разрыв этого подключения.
+Квитанции в `.winbridge/installed-update-preflight-203/test-launcher-run2-*`.
