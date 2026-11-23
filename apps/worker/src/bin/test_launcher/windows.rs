@@ -562,3 +562,30 @@ async fn run() -> io::Result<()> {
         )),
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn future_size<F: std::future::Future>(_: impl FnOnce() -> F) -> usize {
+        std::mem::size_of::<F>()
+    }
+    #[test]
+    fn report_control_future_sizes_without_starting_a_process() {
+        let mut launcher = Launcher {
+            receipt: PathBuf::new(),
+            run: None,
+            child: None,
+            pending_child: None,
+            stop_attempted: false,
+        };
+        let reference = &mut launcher;
+        let dispatch = future_size(move || reference.dispatch(Request::Status { id: 1 }));
+        let server = future_size(run);
+        println!("launcher future sizes: dispatch={dispatch}, server={server}");
+        assert!(
+            dispatch < 64 * 1024,
+            "oversized dispatch future: {dispatch}"
+        );
+        assert!(server < 64 * 1024, "oversized server future: {server}");
+    }
+}
