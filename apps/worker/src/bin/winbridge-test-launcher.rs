@@ -49,7 +49,7 @@ mod windows;
 
 fn main() {
     if std::env::args_os().skip(1).eq(["--version"]) {
-        let identity = winbridge_worker::build_identity();
+        let identity = winbridge_build_identity::build_identity();
         println!(
             "WinBridge test launcher {} (source {}; build {})",
             env!("CARGO_PKG_VERSION"),
