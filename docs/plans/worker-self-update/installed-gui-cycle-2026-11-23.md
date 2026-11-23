@@ -25,15 +25,18 @@
 
 ## Выполняется / далее
 
-1. Завершить Windows full fde6d64b, сверить native scope test и compilation.
-2. Через оставленный launcher запустить test204/run4, обновить headless
-   1c24c155→fde6d64b и подтвердить stop/physical cleanup. Старый Desktop до этого
-   не запускать: ему ещё соответствует прежний включённый default звука.
+1. Windows full fde6d64b прошёл:39 команд, включая native scope test.
+2. Headless test204/run4 1c24c155→fde6d64b прошёл:815559ms до committed,
+   история сохранена, новая fixture succeeded, keeper подтверждён; исходный
+   launcher18968 подтвердил stop successor за6097ms. Отчёт:
+   `launcher-slots-204-20261123/base-fde6-run4-update/report.json`.
 3. `scripts/test-windows-installed-update-cycle.ps1 -Mode full` принимает уже
    launcher-owned live run, сохраняет request/key, запускает реальный GUI seed,
    один ordinary save_and_exit update, сверяет историю и новую fixture,
    GUI restore→tray→quit, затем stop successor тем же launcher. Этот новый
-   сценарий пока не принят на Windows; синтаксис проверен.
+   сценарий запущен на Windows как run5; исходный test worker12820,
+   fixture2be03864-6735-4ca4-b449-368f2582fb29; синтаксис проверен.
+   Task188b8019-b153-42a6-a75e-8d791b9a5321: наблюдать ту же попытку.
 4. На разрешённом test runtime проверить отказ из-за несохранённой формы settings:
    только form-only whitespace, worker config не записывается. Тот же update key
    наблюдается/abort; runtime/generation должны сохраниться. Release marker после

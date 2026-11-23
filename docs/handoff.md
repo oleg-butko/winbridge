@@ -41,19 +41,22 @@ updater; после abort владелец case отдаёт release marker, ф�
 
 Ревью исправило validation allow_close перед скрытием restore в tray. Добавлен
 native policy test отказа production runtime, чужого report и cross-slot node;
-включён в Windows full. Script AST и profiles38 прошли; новый source требует
-компиляции/native полного сценария. Рабочие worker2460 и launcher18968 прежние,
-Последний run3 stopped; run4 запущен через тот же launcher18968, original
-worker12628. Fixture b993f3de-d208-403a-9c75-d48fc677029c succeeded0.
-Headless baseline1c24c155→fde6d64b выполняется один раз:
-key standard-0fba9d16-ed82-40a8-93ae-5911466fa442,
-update 9096b1f5-e1f9-456a-a8c8-1a43c40058e7, task e166aeb0-b2ef-4cf7-b39a-74596f9387bd.
-Наблюдать ту же попытку: `.winbridge/review-204-2026-11-23/base-fde6-run4-update.log`.
+включён в Windows full. Script AST и profiles38 прошли.
+Рабочие worker2460 и launcher18968 прежние. Headless run4
+1c24c155→fde6d64b успешно завершён:815559ms до committed, новая fixture
+117902c4-34cc-478d-b8e4-dde5e674cad7 succeeded, история сохранена,
+keeper подтверждён; launcher остановил successor за6097ms.
+Отчёт `launcher-slots-204-20261123/base-fde6-run4-update/report.json`.
 Новый source fde6d64b прошёл Windows full39 команд, включая native scope test;
 metadata `.winbridge/updater-dev/20261123-225836-ae620118/accepted-run-info.json`.
+Теперь run5, original test worker12820, fixture2be03864-6735-4ca4-b449-368f2582fb29.
+Запущен полный GUI цикл task188b8019-b153-42a6-a75e-8d791b9a5321,
+key standard-99571a27-8740-4f6d-bf01-bf4170555e1b, original Desktop16912.
+Наблюдать ту же попытку: `.winbridge/review-204-2026-11-23/installed-gui-run5-cycle.log`.
 Target полного GUI цикла — aaf192f0 (только новый PowerShell orchestrator поверх
 того же Rust/GUI кода), source archive опубликован с проверенным SHA.
-До завершения baseline и подтверждённого stop не запускать run5 и не чистить слот.
+До завершения текущего run5 и подтверждённого stop не запускать следующий run
+и не чистить слот.
 
 ## Launcher .204 готов — 23 ноября 2026
 
