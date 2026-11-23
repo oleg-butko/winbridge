@@ -54,6 +54,7 @@ function Wait-Forms([Diagnostics.Process]$Process,[string]$Path,[string]$Kind){
  }
  $data=Get-Content -LiteralPath $Path -Raw|ConvertFrom-Json
  if(-not $data.passed -or $data.kind -cne $Kind -or $data.process.processId -ne $Process.Id -or $data.process.birth -cne $Process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString() -or -not $data.actualDom -or -not $data.minimizedAtStart -or $data.soundEnabled -ne $false){throw 'Forms proof differs from the exact owned GUI/quiet policy'}
+ Write-Output "WinBridge TEST forms: $Kind; PID $($Process.Id); minimized; sound off; elapsed $($timer.ElapsedMilliseconds)ms" | Out-Host
  return $data
 }
 try {
@@ -86,6 +87,7 @@ try {
  & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $SourceCommit -Desktop save_and_exit -Reason 'Owned installed GUI form preservation and exact Save/Exit' -RequestPath $request
  if($LASTEXITCODE -ne 0){throw 'Update preparation failed; no Start issued'}
  $prepared=Get-Content -LiteralPath $request -Raw|ConvertFrom-Json;$summary.key=$prepared.request.idempotencyKey
+ $summary.requestPath=$request
  $seedPath=Join-Path $reportRoot 'installed-forms.json';$summary.phase='seeding-original-desktop';$timer=[Diagnostics.Stopwatch]::StartNew()
  $desktop=Start-OwnedDesktop '--validate-desktop-prepare' $seedPath
  Write-NewJson (Join-Path $reportRoot 'desktop-start.json') @{processId=$desktop.Id;startedAtMs=([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds();report=$seedPath;automaticReplay=$false}
@@ -123,6 +125,12 @@ try {
  $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.stop=$stop;$summary.passed=$true;$summary.phase='stopped'
 } catch {$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally {
+ foreach($entry in @(@{name='originalDesktop';process=$desktop},@{name='restoredDesktop';process=$restored})){
+  if($entry.process){
+   try{$summary[$entry.name]=@{processId=$entry.process.Id;exitObserved=$entry.process.HasExited;exitCode=if($entry.process.HasExited){$entry.process.ExitCode}else{$null}}}
+   catch{$summary[$entry.name]=@{observationError=$_.Exception.Message}}
+  }
+ }
  if($desktop){$desktop.Dispose()};if($restored){$restored.Dispose()}
  Write-NewJson (Join-Path $reportRoot 'cycle-result.json') $summary
  [Console]::OutputEncoding=$encoding
