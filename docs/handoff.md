@@ -818,3 +818,29 @@ guard. Launcher оставил run 1 в `started`, PID 9952 не тронут. �
 и активной update lease. Регрессионный тест проверяет пустой журнал и
 отказ с принятой задачей. Тест и MSVC `cargo check --bins` прошли. Нужны
 нативная сборка launcher и повтор двух циклов.
+
+Нативный `--version` первого исправленного EXE показал `unbound-library`.
+В `364148cd` CLI переведён на executable-owned build identity. Повторный
+целевой Windows-сборочный task `96987790-ffeb-436b-a433-d0aec1ed8a6c`
+завершён с exit 0. Нативный `--version` показал правильный commit. Тест
+read-only SQLite ранее прошёл на Debian, MSVC bins с исправлением также прошёл.
+
+Тестовый PID 9952 выведен из работы. При переключении старого launcher
+PowerShell после `FreeConsole` отказался вызывать новый процесс из-за
+недействительного консольного handle. Отдельная команда
+`afeaebdd-fd07-46f9-bc12-f229d4c45c21` подтвердила отсутствие процессов
+в `runtime-test` и доступность `worker.lock`, остановила старый launcher
+PID 7088 и установила исправленный EXE. Предыдущая квитанция run 1 и EXE
+в `.winbridge\updater\archives\test-launcher-385ff3ac-run1`.
+Новый EXE по прежнему пути, SHA-256
+`7f1ba410543dbc28107fa23b97412b47fb7c9103279b7087eb12aba0992d4a05`.
+Windows ждёт нового ручного запуска launcher вне Job. 1144 сейчас offline,
+1143 подключён. Worker в `runtime-test` пока `385ff3ac`, совместим
+с исправленным launcher. Следующие run использовать номера 2 и 3.
+
+Для Standard во втором цикле использовать пакет с обоими исправлениями
+`WinBridge/updater-dev/sources/winbridge-20261123T020531Z-364148c-548c4d64.zip`.
+Commit `364148cd0016d8fda2d868717c3cb38ceb6e40c3`, SHA-256 архива
+`39efa76a1d19e15d147b38dad04fe715bb6fd1ba711eebc47c5fd8994df437f8`,
+SHA-256 манифеста
+`efbd460b0f90d30aad5b5009ce341f01820b2a1cb0cfccbe8cf5283659e2e01e`.
