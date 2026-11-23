@@ -12,18 +12,31 @@ start/fixture/stop и Standard→stop successor на Windows. Эти резул�
 идентичности/Job. Новый запуск по такому receipt запрещён. Два Linux-теста
 квитанции и MSVC Clippy launcher прошли; native повтор этой правки ещё нужен.
 
-Controller .204 запущен прежним immutable binary, PID4155, адрес1143, конфиг
-`.winbridge/controller-snapshot.local.json`. IPC отвечает; worker к .204 пока
-не обращался (connected=false, lastError=null). Runtime/config/firewall на
-Windows не менялись. У пользователя запрошены путь worker config и его
-controllerUrl/controllerTopology; до подключения Windows-запуски не отправлять.
-Логи/команды: `.winbridge/review-204-2026-11-23/`.
+Controller .204 PID4155 слушает1143, рабочий worker52323c42/PID2460
+подключён через Windows Terminal. Его внешний Job допустим для обычных задач,
+но не для cold Standard update. Рабочий runtime/config не менялись.
 
-Сейчас важно удержать процесс после частичного start и проверить это на Windows.
-Автозапуск launcher, его tray и несколько слотов отложены по исходному плану.
-После восстановления связи — собрать только исправленный launcher, проверить
-actual состояние прежнего launcher/run перед заменой, затем повторить cold цикл
-через канал. Не запускать новый номер при неизвестном исходе старого.
+Native launcher16c17f83 собран, два policy-теста прошли. Run4 запустил test
+worker20476 вне Job, duplicate start сохранил PID, fixture завершился exit0.
+После обрыва stop пользователь сообщил, что остановил worker вручную;
+дальнейшее расследование причины отменено. Свежая OS-проверка подтвердила выход
+launcher и test worker. Исторический receipt203/run4 остаётся started и не
+переписывается как успешная автоматическая остановка.
+
+В ветке feat/test-launcher-slots-204 добавлен явный `--slot 203|204|205`.
+Слот совместно выбирает runtime, IPC namespace, receipt и точный test binding.
+По умолчанию остаётся203 для старых команд; .204 требует явный `--slot 204`.
+Это только разрешённые тестовые каталоги, не лимит multi-controller.
+Новая строка ready показывает выбранные runtime и controller. Worker должен
+быть новой совместимой сборки: старый serve-test-launcher принимает только203.
+Исправляется первый холодный запуск без state/worker.lock; при существующем
+state проверки владения и неизвестного исхода сохраняются.
+
+Ревью этапа: Linux binding-тест и38 тестов runner прошли; MSVC Clippy после
+правок fresh-state также прошёл. Native
+проверка .204 и два полных цикла, включая Standard→stop successor, ещё нужны.
+Тесты launcher и binding добавлены в updater-dev/Windows full profiles.
+Логи/команды: `.winbridge/review-204-2026-11-23/`.
 
 Последняя сверка 22 ноября 2026, 21:28 EST. Обычные проверки отправляются
 из Debian через подключённый worker. Ручной запуск на Windows снова

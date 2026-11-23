@@ -229,6 +229,34 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "worker-test-launcher",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "bundled-sqlite",
+            "--bin",
+            "winbridge-test-launcher",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-test-launcher-binding",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "bundled-sqlite",
+            "--lib",
+            "test_launcher::tests",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -664,6 +692,34 @@
             "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
             "--test",
             "desktop_support_cli",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-test-launcher",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "bundled-sqlite",
+            "--bin",
+            "winbridge-test-launcher",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "worker-test-launcher-binding",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-worker",
+            "--features",
+            "bundled-sqlite",
+            "--lib",
+            "test_launcher::tests",
             "--locked",
             "--offline"
           ]

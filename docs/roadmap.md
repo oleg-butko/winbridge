@@ -6,11 +6,12 @@
 
 ## Текущий приоритет — самообновление
 
-23 ноября, ревью .204: test-launcher уже подтверждён двумя Windows-циклами
-у .203. Исправлено удержание Child/PID после частичного start; два теста и
-MSVC Clippy passed. Следом native повтор исправленного launcher без расширения
-первого выпуска. Контроллер .204 работает, но Windows peer пока отсутствует;
-ожидается уточнение worker controllerUrl/topology. [Состояние](handoff.md).
+23 ноября, .204: удержание Child/PID после частичного start исправлено.
+Пользователь вручную завершил старый test run; OS-проверка подтверждает выход.
+Новый этап — явный slot204 с отдельными runtime/IPC/receipt и совместимым
+worker, затем два Windows-цикла, включая Standard→stop successor.
+Linux binding/runner checks прошли; native готовность пока не заявлена.
+[Состояние](handoff.md), [план](plans/worker-self-update/test-launcher.md).
 
 Рабочий Standard-переход от `14a8f679` к `67d33425` подтвердил замену
 runtime, сохранение истории, новое подключение worker и фоновый Desktop.

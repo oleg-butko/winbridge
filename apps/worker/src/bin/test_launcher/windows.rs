@@ -24,6 +24,7 @@ use winbridge_protocol::{
 };
 use winbridge_transport::supervisor as pipe;
 use winbridge_update::journal::{UpdateJournal, UpdateJournalInfo};
+use winbridge_worker::test_launcher::TestSlot;
 use windows_sys::Win32::{
     Storage::FileSystem::{MoveFileExW, MOVEFILE_REPLACE_EXISTING, MOVEFILE_WRITE_THROUGH},
     System::{
@@ -57,6 +58,7 @@ struct Reply {
 }
 
 struct Launcher {
+    slot: TestSlot,
     receipt: PathBuf,
     run: Option<Run>,
     child: Option<StartedWorker>,
@@ -126,25 +128,23 @@ fn persist(path: &Path, run: Run) -> io::Result<()> {
     Ok(())
 }
 
-fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo)> {
+fn test_paths(
+    slot: TestSlot,
+    prepare_state: bool,
+) -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo)> {
     let root = Path::new(ROOT);
-    let runtime = root.join("runtime-test");
+    let runtime = root.join(slot.runtime_name());
     let image = runtime.join("winbridge-worker.exe");
     let config_path = runtime.join("winbridge-worker.local.json");
     require_safe_path(&image)?;
     require_safe_path(&config_path)?;
     let config = WorkerConfig::load(&config_path).map_err(io::Error::other)?;
-    require_safe_path(&config.state_directory)?;
-    let state = config.state_directory.canonicalize()?;
-    let staging = root.join(r".winbridge\updater\staging");
-    require_safe_path(&staging)?;
-    if !winbridge_worker::test_launcher_config(&config)
-        || !(state.starts_with(runtime.canonicalize()?)
-            || state.starts_with(staging.canonicalize()?))
-    {
-        return Err(io::Error::other(
-            "Expected the designated 1144 test installation",
-        ));
+    if !slot.matches(&config) {
+        return Err(io::Error::other(format!(
+            "Expected test slot {} with controller {}",
+            slot.name(),
+            slot.controller_url()
+        )));
     }
     let journal =
         UpdateJournal::inspect(&runtime.join("update-state")).map_err(io::Error::other)?;
@@ -161,13 +161,43 @@ fn test_paths() -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo
             "Test updater scope changed or journal is occupied",
         ));
     }
+    require_safe_path(&config.state_directory)?;
+    if prepare_state && !config.state_directory.try_exists()? {
+        // A fresh installation may not have opened its worker journal yet.
+        // Create only an immediate child of this already verified runtime;
+        // never create an arbitrary directory supplied by the config.
+        let parent = config
+            .state_directory
+            .parent()
+            .ok_or_else(|| io::Error::other("Test state parent missing"))?;
+        if parent.canonicalize()? != runtime.canonicalize()? {
+            return Err(io::Error::other(
+                "Fresh test state must be inside its runtime",
+            ));
+        }
+        fs::create_dir(&config.state_directory)?;
+        require_safe_path(&config.state_directory)?;
+    }
+    let state = config.state_directory.canonicalize()?;
+    let staging = root.join(r".winbridge\updater\staging");
+    require_safe_path(&staging)?;
+    if !(state.starts_with(runtime.canonicalize()?) || state.starts_with(staging.canonicalize()?)) {
+        return Err(io::Error::other(
+            "Expected the designated 1144 test installation",
+        ));
+    }
     Ok((image, config_path, config, journal))
 }
 
-fn check_worker_lock(config: &WorkerConfig) -> io::Result<()> {
+fn check_worker_lock(config: &WorkerConfig, allow_new: bool) -> io::Result<()> {
     let path = config.state_directory.join("worker.lock");
     require_safe_path(&path)?;
-    let lock = OpenOptions::new().read(true).write(true).open(path)?;
+    let lock = OpenOptions::new()
+        .read(true)
+        .write(true)
+        .create(allow_new)
+        .truncate(false)
+        .open(path)?;
     fs2::FileExt::try_lock_exclusive(&lock)
 }
 
@@ -225,8 +255,8 @@ impl Launcher {
         let Some(mut run) = new_start(self.run, id).map_err(io::Error::other)? else {
             return Ok(());
         };
-        let (image, config_path, config, journal) = test_paths()?;
-        check_worker_lock(&config)?;
+        let (image, config_path, config, journal) = test_paths(self.slot, true)?;
+        check_worker_lock(&config, true)?;
         let state = config.state_directory.canonicalize()?;
         self.save(run)?;
 
@@ -284,7 +314,7 @@ impl Launcher {
     }
 
     fn finish_stop(&mut self, mut run: Run) -> io::Result<()> {
-        let (_, _, after, journal) = test_paths()?;
+        let (_, _, after, journal) = test_paths(self.slot, false)?;
         let original = self.child.as_ref().expect("original child retained");
         if after.state_directory.canonicalize()? != original.state
             || journal.installation_id != original.installation_id
@@ -293,7 +323,7 @@ impl Launcher {
                 "Test worker state changed during shutdown",
             ));
         }
-        check_worker_lock(&after)?;
+        check_worker_lock(&after, false)?;
         winbridge_worker::ensure_test_worker_idle(&after).map_err(io::Error::other)?;
         run.phase = Phase::Stopped;
         self.save(run)?;
@@ -311,7 +341,7 @@ impl Launcher {
                 "Test worker exit or ownership requires inspection",
             ));
         }
-        let (image, _, config, journal) = test_paths()?;
+        let (image, _, config, journal) = test_paths(self.slot, false)?;
         let child = self
             .child
             .as_ref()
@@ -326,7 +356,7 @@ impl Launcher {
             return Err(io::Error::other("Original test worker or state changed"));
         }
         require_idle(&config, pid, None).await?;
-        let (_, _, current, journal) = test_paths()?;
+        let (_, _, current, journal) = test_paths(self.slot, false)?;
         if current.state_directory.canonicalize()? != child.state
             || journal.installation_id != child.installation_id
             || child.pin.exited()?
@@ -378,7 +408,7 @@ impl Launcher {
         if run.pid != Some(original.process.id()) || !original.pin.exited()? {
             return Err(io::Error::other("Original test worker has not exited"));
         }
-        let (image, _, config, journal) = test_paths()?;
+        let (image, _, config, journal) = test_paths(self.slot, false)?;
         let runtime = image.parent().expect("fixed runtime path");
         let directory = runtime.join("update-state");
         let (snapshot, supervisor, update) =
@@ -489,8 +519,19 @@ pub(super) async fn main() -> Result<(), String> {
 }
 
 async fn run() -> io::Result<()> {
-    let endpoint = winbridge_transport::endpoint(Path::new(ROOT), "test-launcher-203")?;
-    let args: Vec<_> = std::env::args().skip(1).collect();
+    let mut args: Vec<_> = std::env::args().skip(1).collect();
+    let slot = if args.first().is_some_and(|arg| arg == "--slot") {
+        let slot = args
+            .get(1)
+            .and_then(|arg| TestSlot::parse(arg))
+            .ok_or_else(|| io::Error::other("Use --slot 203, 204 or 205"))?;
+        args.drain(..2);
+        slot
+    } else {
+        TestSlot::Agent203
+    };
+    let namespace = slot.namespace();
+    let endpoint = winbridge_transport::endpoint(Path::new(ROOT), &namespace)?;
     match args.as_slice() {
         [serve] if serve == "serve" => {
             outside_job(&PinnedProcess::live(&stamp(std::process::id())?)?)?;
@@ -501,7 +542,7 @@ async fn run() -> io::Result<()> {
                 ));
             }
             let mut listener = pipe::Listener::bind(&endpoint)?;
-            let state = Path::new(ROOT).join(r".winbridge\updater\test-launcher-203");
+            let state = Path::new(ROOT).join(r".winbridge\updater").join(&namespace);
             require_safe_path(&state)?;
             fs::create_dir_all(&state)?;
             let receipt = state.join("run.json");
@@ -513,13 +554,15 @@ async fn run() -> io::Result<()> {
                 }
             }
             let mut launcher = Launcher {
+                slot,
                 receipt,
                 run,
                 child: None,
                 pending_child: None,
                 stop_attempted: false,
             };
-            println!("WinBridge test launcher ready; PID {}", std::process::id());
+            println!("WinBridge test launcher ready; PID {}; slot {}; runtime {}; controller {}",
+                std::process::id(), slot.name(), Path::new(ROOT).join(slot.runtime_name()).display(), slot.controller_url());
             loop {
                 let (mut stream, _) = match listener.accept().await {
                     Ok(peer) => peer,
@@ -558,7 +601,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use serve, start/status LAUNCHER_PID RUN, or stop LAUNCHER_PID RUN [UPDATE_ID]",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, or stop LAUNCHER_PID RUN [UPDATE_ID]",
         )),
     }
 }

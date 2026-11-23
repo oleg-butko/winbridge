@@ -23,6 +23,7 @@ mod retention;
 pub mod runtime_guard;
 mod scheduler_diagnostics;
 mod startup;
+pub mod test_launcher;
 #[cfg(windows)]
 pub use local_service::ActiveWorkerBootstrap;
 pub use local_service::{LocalService, LocalServiceFailure, RunningLocalService};
@@ -1452,10 +1453,9 @@ pub async fn serve(worker: Arc<Worker>) -> Result<()> {
 
 #[cfg(windows)]
 pub fn test_launcher_config(config: &WorkerConfig) -> bool {
-    config.instance_id == "installed-update-test-203"
-        && config.node_id == "win203-updater-test"
-        && config.worker.controller_url.as_deref() == Some("ws://192.168.44.203:1144")
-        && config.worker.controller_topology.is_none()
+    test_launcher::TestSlot::ALL
+        .into_iter()
+        .any(|slot| slot.matches(config))
 }
 
 #[cfg(windows)]

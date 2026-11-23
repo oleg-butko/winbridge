@@ -87,6 +87,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             'worker-activation-lifetime', 'worker-desktop-broker', 'worker-desktop-exit-observation',
             'worker-desktop-origin', 'worker-opening-cleanup', 'worker-original-abort',
             'worker-runtime-startup', 'worker-update-control',
+            'worker-test-launcher', 'worker-test-launcher-binding',
         })
 
     def test_query_copy_retention_is_explicit_and_saved_with_the_native_request(self):

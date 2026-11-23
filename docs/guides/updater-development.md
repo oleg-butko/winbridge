@@ -315,16 +315,23 @@ Launcher проверен на Windows в холодном цикле и пос�
 что прежний тестовый worker и его keeper завершились. Рабочий worker на 1143
 может оставаться запущенным. Тестовый Desktop для этого прогона закрыт.
 
-Один раз за сеанс запустите через Win+R:
+Для .204 используйте `runtime-test-204` и новую совместимую сборку worker.
+Параметр `--slot 204` выбирает этот runtime, отдельные канал/receipt и
+`ws://192.168.44.204:1144`. Слот205 аналогично использует runtime-test-205;
+слот203 сохраняет runtime-test. Без параметра выбран203 для совместимости.
+Смешанные instance/node/URL отвергаются до запуска процесса. Имя папки самого
+launcher ничего не переключает.
+
+Один раз за сеанс для .204 запустите через Win+R:
 
 ```text
-conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203\winbridge-test-launcher.exe serve
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204\winbridge-test-launcher.exe --slot 204 serve
 ```
 
 Оставьте окно открытым. Строка `WinBridge test launcher ready; PID …`
 покажет PID для команд агента. Дальше существующий Windows runner может
-вызвать тот же EXE с аргументами `start LAUNCHER_PID RUN`,
-`status LAUNCHER_PID RUN` и `stop LAUNCHER_PID RUN [UPDATE_ID]`.
+вызвать тот же EXE с аргументами `--slot 204 start LAUNCHER_PID RUN`,
+`--slot 204 status LAUNCHER_PID RUN` и `--slot 204 stop LAUNCHER_PID RUN [UPDATE_ID]`.
 `RUN` — положительное число. После подтверждённой остановки следующий
 прогон получает больший номер. Повтор `start` с прежним текущим номером
 возвращает ту же квитанцию. `started` подтверждает наличие процесса.
