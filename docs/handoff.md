@@ -2,6 +2,33 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+**Актуальное продолжение:** проверенная ветка уже в main/ee786232 и origin/main.
+Кодовая identity остаётся ce59138b (следующие commits только документация).
+Пользователь разрешил необходимые обновления рабочего WinBridge без отдельного
+согласования, после проверки пакета/установки и наблюдения той же попытки.
+После прерывания Debian controllers отсутствовали; восстановлены1143/PID9108
+и1144/PID9120 с прежними configs, рабочий worker52323c42 подключён/idle.
+Прежние Debian PID4155/34071 больше не использовать.
+
+Идут полные проверки текущего main:
+- Linux `full-main-ee786232-local-space-recovered`, wrapper session82786.
+  Первый прогон оборван сессией; второй остановлен SIGINT при <6GiB.
+  Все его compilers завершились;255 неиспользуемых старых test binaries из
+  target/debug/deps (до18 ноября) удалены, освобождено13,1GiB. Current cache,
+  runtime/config/journal/reports сохранены. Аудит `debian-stale-test-binaries-cleanup.json`.
+- Windows full task243a2456-da64-4530-bc3e-2aebfc593c73, не повторять submit.
+  Наблюдать через `python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261124-202106-fa6fdeb8/accepted-run-info.json`.
+  Shared report `WinBridge/updater-dev/20261124-202106-fa6fdeb8/result`.
+  Перед сборкой Windows свободно22,6GiB; новых GUI/сетевых listeners нет.
+- Source archive `WinBridge/sources/main-ee786232-full-204-20261124/winbridge-20261124T201942Z-ce59138-e2fd6a97.zip`,
+  SHA bcbbd76efa4962b5c484bba22958414d81a3a14b695e17aae89fa06221b7a613,
+  manifest e8cdc93301166f0d06c9fa414396a6c9465d5dd88a76ffe208e7c56aced7f1ed.
+  UI равен проверенному4da (UI source diff отсутствует).
+После full — cold launcher run4 и обычный GUI Standard4da→ce на runtime-test-204,
+с сохранением истории, формы и проверкой stop successor. Затем подготовить
+рабочий переход; не объявлять его выполненным до фактического результата.
+
+
 24 ноября, после ручного запуска нового launcher: **launcher17848/ce59138b жив**,
 birth134400212436949491; protocol2. Cold run1 worker11088 вне Job подключился
 к controller30608/.204:1144 за4391ms, duplicate start сохранил PID,
