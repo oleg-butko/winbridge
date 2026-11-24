@@ -135,18 +135,15 @@ pub(super) async fn run(
     let blocked_settings = !restore
         && report.file_name().and_then(|name| name.to_str())
             == Some("installed-forms-blocked.json");
-    let original_settings = if blocked_settings {
+    if blocked_settings {
         let original = ui_value(app,"installed-settings-ready","const field=document.querySelector('[data-testid=settings-json]'); return field && !field.readOnly && field.value;").await?;
         let original = original
             .as_str()
             .ok_or("Settings producer did not expose its text")?
             .to_owned();
-        set_text(app, "settings-json", &(original.clone() + "\n ")).await?;
+        set_text(app, "settings-json", &(original + "\n ")).await?;
         ui_value(app,"installed-settings-dirty","return document.querySelector('#native-settings')?.textContent.includes('Есть несохранённые изменения');").await?;
-        Some(original)
-    } else {
-        None
-    };
+    }
     if restore {
         app.state::<Validation>()
             .allow_close
@@ -176,14 +173,17 @@ pub(super) async fn run(
             .allow_close
             .store(true, Ordering::SeqCst);
         click(app, "main", "companion-quit").await?;
-    } else if let Some(original) = original_settings {
+    } else if blocked_settings {
         // The owning test releases this only after observing the SAME update's
         // refusal and abort. Discard a form-only whitespace edit, never save config.
         let release = report.with_extension("release");
         while !release.try_exists().map_err(|error| error.to_string())? {
             tokio::time::sleep(std::time::Duration::from_millis(250)).await;
         }
-        set_text(app, "settings-json", &original).await?;
+        // textarea.value normalizes CRLF to LF. Replaying that DOM text would
+        // leave a byte-sensitive config form dirty on Windows. Use the real
+        // discard action, which restores settings.savedJson without writing it.
+        click(app, "main", "settings-discard").await?;
         ui_value(app,"installed-settings-reverted","return document.querySelector('#native-settings')?.textContent.includes('Форма совпадает с сохранённым файлом');").await?;
         app.state::<Validation>()
             .allow_close

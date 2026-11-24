@@ -73,3 +73,12 @@ runtime/config hashes и abort. Общий GUI-case failed на 15s outer quit w
 Исходные30s DOM probe и10s application close требуют более длинного наблюдения;
 runner теперь ждёт90s и читает GUI error report. Это не изменение deadline
 приложения. Run4 остановлен; source2b сохранён, baseline9475 восстановлен.
+
+Run5 с90s observer показал настоящий сбой fixture: `installed-settings-reverted`.
+Config содержит38 CRLF, DOM textarea нормализует их в LF (подтверждено Chromium).
+Воспроизведение DOM value не возвращает точные savedJson bytes. Исправлен только
+автоматизатор: реальная кнопка discard с data-testid восстанавливает savedJson;
+строгое определение dirty и запись конфига не менялись. Linux Desktop Clippy,
+UI typecheck/build прошли. Нужен новый Desktop baseline: проверку recover
+проводим перед повторным отрицательным GUI-case, чтобы установить её штатным
+initializer после архивирования намеренно незавершённого test update.
