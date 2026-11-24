@@ -19,13 +19,23 @@ launcher `recover PID RUN UPDATE_ID`, capability `recoveryVersion=1`, квита
 recover. Linux targeted tests, Windows MSVC Clippy и Windows PowerShell AST прошли.
 Native исполнение самой новой recover-команды ещё не подтверждено: текущий run8
 принадлежал старому launcher и восстановлен отдельным строго закреплённым reset.
-Новый EXE установлен по прежнему фиксированному пути; старый launcher18968
-завершён, receipt сохранён, новый launcher пока НЕ запущен.
-Пользователю отправлен запрос открыть из Проводника существующий
-`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204\Start WinBridge TEST launcher.lnk`.
-Нужен ready slot204/.204:1144; это однократный переход на новую версию вне Job.
-**Старые reset v3/v4 повторно не выполнять.** Новые восстановления после старта
-launcher выполняются из Debian; холодное перенятие чужого Job не добавлялось.
+Новый EXE установлен по прежнему фиксированному пути. Пользователь запустил
+launcher: PID11916/source13427e43. Cold run1 создал worker15552
+(createdAt2026-11-24T11:26:50.7212591Z), outside-Job подтверждён, actual .204:1144 connected.
+Повтор start сохранил PID, fixture9aafdc62-b9d9-4657-9113-0dbdd3b3ae0b succeeded.
+Start/repeat280ms, connection4508ms, fixture644ms.
+**Старые reset v3/v4 повторно не выполнять.** Новый launcher оставить живым.
+
+Запущен full ordinary GUI cycle3de→50440aba:
+update1075ec65-c633-4ce1-a24a-8f2b236c2156,
+key standard-edc9e990-ffcf-4fa6-ac23-90c2935d3bc1,
+рабочая runner taskf453bdd9-6d92-4c9a-88fe-25e755c9dcdf.
+Оригинальный Desktop21584: seeded/minimized/sound off, Save/Exit прошёл.
+Candidate verified; runtime replacement завершён, сейчас verifying_local.
+Исход ещё не известен, ничего не переотправлять; наблюдать ту же task/key.
+Wrapper timeout1800000ms меньше внутреннего1920s+setup: для будущих запусков
+задавать внешний budget минимум2400000ms; текущую попытку не отменять ради
+смены budget. Истина — terminal task/report, а не отсутствие свежего output.
 
 Квитанции: `WinBridge/test-launcher-recovery-204-20261124/native/` и
 `.../recovery-result/` в shared; локально review directory23 ноября,
@@ -33,9 +43,8 @@ launcher выполняются из Debian; холодное перенятие
 `verify-launcher-recovery-v4.log`. Подготовленный новый GUI target50440aba
 (Rust как3de, PS добавляет readonly journal progress при пропаже worker IPC).
 Archive pins: `.winbridge/review-204-2026-11-23/updater-cutover-progress-export.json`.
-Следующие wrappers `fresh-observation-gui-run1-start.ps1` (теперь proof v4) и
-`fresh-observation-gui-run1-cycle.ps1` ещё НЕ выполнялись. После ready проверить
-PID/birth/hash/outside-Job нового launcher, затем cold run1 и обычный GUI update.
+Wrappers `fresh-observation-gui-run1-start.ps1` (proof v4) прошёл,
+`fresh-observation-gui-run1-cycle.ps1` сейчас выполняется; logs в review directory.
 
 Ветка `fix/activation-read-observation-budget-204` поверх
 `fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
@@ -80,7 +89,7 @@ metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json
 
 1. Candidate3de3dc5b собран/проверен, свежая baseline установлена.
 2. Run8 архивирован с подтверждением процессов/Job/locks; новый launcher13427e43
-   установлен. Дождаться ready после одного запуска пользователем вне Job.
+   установлен и запущен пользователем; cold run1 прошёл, full GUI выполняется.
    Автоматический breakaway через Terminal/COM не использовать.
 3. На исправленной базовой версии выполнить обычный GUI update: real DOM,
    whole-state equality, Save/Exit, tray/normal quit и подтверждённый stop.
