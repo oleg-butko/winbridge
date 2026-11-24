@@ -36,6 +36,16 @@ Scoped migration526e4b49 завершилась успешно после readon
 stable launcher заменён на ce59138b (SHA6950913a…). Launcher ещё НЕ запущен;
 нужен один запуск вне Job через проверенный Explorer shortcut.
 Рабочий runtime/worker2460 не менялись.
+После миграции readonly verificationf202e762 подтвердила archive/receipt,
+новый launcher ce59138b и исходный shortcut conhost→cmd→EXE --slot204 serve.
+Проверка процессов e83afbb8: launcher пока НЕ запущен; вопрос пользователю
+с путём ярлыка отправлен. Не запускать его из рабочего Worker Job.
+Подготовлен эксперимент `recovery-controller-loss-v2.ps1` в review/shared:
+4da→2b, launcher recoveryVersion2, параметры original run/PID, без replay.
+Read helper переживает кратковременно отсутствующий EXE при swap только
+для optional readonly observation; native diagnostic b0697a6d подтвердил
+этот случай и обязательный отказ без AllowUnavailable. Сам fault/recover
+сценарий ещё не запускался, его успех не заявляется.
 Копирование готового candidate отвергнуто: proof закрепляет path/FileID,
 поэтому отчёт не переписывается и identity checks не ослабляются.
 Живой protocol1 в памяти обновить нельзя; после готового scoped восстановления
