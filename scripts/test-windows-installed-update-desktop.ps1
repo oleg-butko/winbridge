@@ -88,6 +88,22 @@ function Read-CoordinatorStop([string]$LogPath, [guid]$UpdateId) {
     if ($observed.Count -gt 1) { throw 'Multiple terminal records for the original coordinator' }
     if ($observed.Count -eq 1) { return $observed[0] }
 }
+function Read-RootJournal([guid]$UpdateId) {
+    # The worker endpoint disappears during cutover. This is progress evidence
+    # from the SAME installation, never authority to resume or stop a process.
+    if (-not (Test-Path -LiteralPath $updater -PathType Leaf)) { return $null }
+    try {
+        $raw = & $updater --config $updaterConfig journal status $UpdateId 2>$null
+        if ($LASTEXITCODE -ne 0) { return $null }
+        $view = ($raw -join "`n") | ConvertFrom-Json
+    } catch { return $null } # The updater image can itself be mid-replacement.
+    if ($view.info.installationId -cne $inputData.request.expected.installationId -or
+        $view.info.scopeSha256 -cne $inputData.request.expected.scopeSha256 -or
+        $view.update.updateId -cne [string]$UpdateId) {
+        throw 'Readonly cutover progress belongs to another installation/update; retain original context'
+    }
+    return $view
+}
 function Read-PreparationNotice([string]$LogPath, [int]$DesktopId, [guid]$UpdateId, [long]$StartedAt, [long]$ObservedThrough) {
     $directory = Split-Path -Parent $LogPath
     Assert-SessionDirectory $directory
@@ -350,11 +366,13 @@ public static class WinBridgeUpdateTestWindow {
     Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastPhase = ''
+    $lastJournalRevision = $null
     $observedUpdateId = $null
     $observedStatus = $null
     while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         $raw = & $observer --config $config update-status $key 2>$null
-        if ($LASTEXITCODE -eq 0) {
+        $workerStatusAvailable = $LASTEXITCODE -eq 0
+        if ($workerStatusAvailable) {
             $status = ($raw -join "`n") | ConvertFrom-Json
             $op = $status.operation
             if ($op) {
@@ -421,6 +439,17 @@ public static class WinBridgeUpdateTestWindow {
         # The original worker can exit before its management endpoint reports
         # the coordinator failure. Pair that event with the durable launch.
         if ($observedUpdateId) {
+            if (-not $workerStatusAvailable) {
+                $journalProgress = Read-RootJournal $observedUpdateId
+                if ($journalProgress -and $journalProgress.update.revision -ne $lastJournalRevision) {
+                    $lastJournalRevision = $journalProgress.update.revision
+                    $progress = @{ source = 'updater_journal'; readOnly = $true; grantsAuthority = $false
+                        updateId = [string]$observedUpdateId; rootPhase = $journalProgress.update.phase
+                        rootRevision = $lastJournalRevision; elapsedMs = $clock.ElapsedMilliseconds }
+                    Write-NewJson (Join-Path $report ('cutover-journal-{0:D4}.json' -f $lastJournalRevision)) $progress
+                    $progress | ConvertTo-Json -Compress
+                }
+            }
             $logPath = Join-Path $runtime "update/$observedUpdateId/supervisor/stderr.log"
             $stop = Read-CoordinatorStop $logPath $observedUpdateId
             if ($stop) {

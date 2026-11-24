@@ -2,6 +2,18 @@
 
 ## Текущая задача — завершить Save/Exit update
 
+Подготовлен и проверен без выполнения **operator reset v3**.
+[Точная инструкция, проверки, pins и архив](analysis/test204-run8-recovery-2026-11-24.md).
+Пользователю отправлена просьба открыть из Проводника
+`K:\_proj-26\winbridge\.winbridge\updater\staging\reset-test204-run8-3de3dc5b-v3\Recover TEST .204 and start launcher.lnk`.
+Ожидается его ответ `launcher ready`, slot204/.204:1144. До ответа/исхода reset
+не запускать Windows команды к test runtime: каталог может переноситься.
+Сам reset ещё НЕ выполнялся. Working worker1143 оставлен прежним.
+Новый candidate3de3dc5b built/inspected; isolated initializer preview passed;
+V3 inspect подтвердил exact PID/birth/path/hash и Job members4384/5140.
+После user action проверить `reset-completed.json`, новый launcher PID/outside-Job
+и fresh installation, затем обычный GUI+negative case. Старые wrappers устарели.
+
 Ветка `fix/activation-read-observation-budget-204` поверх
 `fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
 [Квитанции тихого Desktop](analysis/updater-quiet-desktop-204-2026-11-23.md),
