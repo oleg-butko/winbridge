@@ -34,3 +34,25 @@ worker (только если update не выдавался). Пакет manife
 локальный полный отчёт находится в `operation` внутри пакета. Отсутствие report
 не доказывает, что пользователь ничего не запускал: preflight мог завершиться
 раньше. Не повторять update/start после появления operation/intent.
+
+Ревью после запуска: в будущей версии helper успешный connected сохраняется
+и при первом успешном probe; ready дополнительно ждёт journal supervisor phase
+keeper. Уже запущенный Windows-пакет950d/c58 не изменяется: для его приёмки
+после завершения нужна отдельная readonly проверка keeper. Это изменение
+наблюдателя, app sourcece и выполняемый update остаются прежними.
+
+Фактический рабочий переход d6e48074-f995-422a-9ef0-b86e42d47de6 завершён:
+worker9052/ce, keeper2624 вне Job, root committed, worker_confirmed, история
+сохранена, fixturee89790e1 прошла. Старый report.json оставлен failed: оператор
+c58 ошибочно остановил наблюдение на историческом committed/waiting сообщении.
+Это не ошибка updater и не повод повторять upgrade. Независимые подтверждения
+лежат рядом: verification-after-observer-stop.json, process-lifetime-proof.json,
+history-byte-proof.json и observer-fix-validation.json.
+
+Исправленный source84527e76cbe8092d7238d0e41b6b7df2701b3aad2913dd57be190371c7cc43b2
+прошёл native regression task04ffda7c: воспроизведён настоящий waiting response,
+проверены indeterminate/другая ошибка, keeper gate и отказ inherited Job.
+Test-Observer-Regression.ps1 — воспроизведение этой отдельной .204 приёмки,
+а не универсальный тест для других установок. Первые диагностические wrappers
+были отвергнуты по лимиту аргументов и ошибке генератора; они не повторяли update.
+Windows-пакет исходной операции не перезаписывался.

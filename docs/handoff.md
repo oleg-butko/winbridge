@@ -2,6 +2,28 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+**Рабочий523→ce завершён 24 ноября.** Update d6e48074-f995-422a-9ef0-b86e42d47de6,
+key standard-84401376-5e1a-4098-8ce4-a5ebae442cc7. Worker9052/ce59138b,
+generation75b5f12e-8ee6-4b2d-846c-60659f3ca69c, connected .204:1143;
+keeper2624 вне Job, worker внутри owned Job, activeUpdateId отсутствует.
+Config SHA df72… и journal incarnation48f843d5-a748-457f-bd7b-a4cb9da56a94 сохранены.
+История9855b6ad совпала по всем проверенным полям и побайтно9501 bytes;
+новая fixturee89790e1 успешно завершена. Рабочий runtime/source теперьce,
+не использовать старый helper с assert523. `run-task-ce.py` подготовлен для
+подтверждённых source/instance/context. Worker9052/keeper2624 оставить работать.
+
+Operator950d/c58 остановился с ложной ошибкой на transient historical/committed
+waiting. Фактический upgrade не повторялся. Старый failed report сохранён,
+успех подтверждён отдельно задачами9c9deadf и8bbb8fde, history-byte-proof,
+fixturee89790e1. Fix в prototype: committed waiting продолжает observation,
+ready ждёт keeper; originalConnection сохраняется и при первом успешном probe.
+Native regression04ffda7c прошла по реальному сохранённому ответу, с проверкой
+fail-closed и inherited-Job gate. Production окно можно закрыть; test slot204
+остановлен, launcher можно оставить для будущих тестов. Далее — закрепить
+результат в main/docs; работу по первому рабочему updater считать проверенной
+только с этими фактическими свидетельствами, не по исходному failed report.
+
+
 **Текущая ветка эксперимента `feat/production-transition-204`, operatorc58a0901.**
 Main/69f4fb32 содержит прошедший GUI cycle актуального app sourcece59138b.
 Подготовлен outside-Job operator для рабочего523→ce: пакет

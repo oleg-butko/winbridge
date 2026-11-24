@@ -113,6 +113,7 @@ try{
   if($timer.Elapsed.TotalSeconds-$lastPrintedAt -ge 15){Write-Output "WinBridge .204: waiting for original connection; elapsed $([int]$timer.Elapsed.TotalSeconds)s";$lastPrintedAt=$timer.Elapsed.TotalSeconds}
   Start-Sleep -Seconds 2
  }while($true)
+ $report.originalConnection=$before.controllerConnection.state
  if($before.build.sourceCommit -cne '52323c42718a32ff2ea0f9f8feac62bd3b41e15e' -or $before.instanceId -cne 'local-development' -or $before.controllerConnection.url -cne 'ws://192.168.44.204:1143' -or $before.activeTaskCount -ne 0 -or $before.maintenanceError -or $before.journalRecoveryRequired){throw 'Original worker is not ready in the reviewed scope'}
  $management=Query $observer @('--config',$config,'update-info')
  if($management.error -or $management.worker.process.processId -ne $child.Id -or $management.worker.process.birth -cne $report.originalBirth -or $management.worker.generation -cne $before.generation){throw 'Management is not the exact child started here'}
@@ -140,7 +141,8 @@ try{
     $report.updateId=$op.update.updateId;$report.rootPhase=$op.update.phase
    }
    $report.phase=$op.phase
-   if($op.phase -ceq 'indeterminate' -or $op.error){throw "Update unconfirmed: $($op.error); preserve same key/runtime"}
+   $waitingCommittedConfirmation=$op.phase -ceq 'historical' -and $op.update.phase -ceq 'committed'
+   if($op.phase -ceq 'indeterminate' -or ($op.error -and -not $waitingCommittedConfirmation)){throw "Update unconfirmed: $($op.error); preserve same key/runtime"}
   }
   if($report.updateId){
    $view=Query $observerUpdater @('--config',$policy,'journal','supervisor-status',$report.updateId) -Optional
@@ -163,7 +165,7 @@ try{
   if($report.rootPhase -ceq 'committed' -and $status.worker.build.sourceCommit -ceq $target){
    $projectionPath=Join-Path $root 'update-state/desktop-status.json'
    try{$projection=Get-Content $projectionPath -Raw -ErrorAction Stop|ConvertFrom-Json -ErrorAction Stop}catch{$projection=$null}
-   if($projection.updateId -ceq $report.updateId -and $projection.phase -ceq 'committed' -and $projection.state -ceq 'worker_confirmed' -and $projection.targetSourceCommit -ceq $target){break}
+   if($projection.updateId -ceq $report.updateId -and $projection.phase -ceq 'committed' -and $projection.state -ceq 'worker_confirmed' -and $projection.targetSourceCommit -ceq $target -and $view.record.phase -ceq 'keeper'){$report.keeperConfirmed=$true;break}
   }
   if($timer.Elapsed.TotalSeconds -gt 3600){throw 'Observation budget expired; preserve the same update and processes; no automatic replay'}
   Start-Sleep -Seconds 3
