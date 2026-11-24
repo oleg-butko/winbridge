@@ -1,9 +1,20 @@
 # WinBridge: текущая точка продолжения
 
 **Активный Windows run5: последовательные4da→ce→3c, task9a4fe84f-2a13-4448-aca4-5480c58848c6.**
+Первый переход **прошёл**: updated3b66937-10db-4937-8f5b-e38787668029,
+key standard-789a67b7-8bc0-4d03-a92d-7eb5433bd3f7; ordinary update+keeper619181ms,
+seed3850ms/restore2862ms/track2482ms. History/whole form preserved,
+Desktop17424 и17904 вышли0. Launcher16676 удерживает first successor native pins,
+trackedUpdates=[d3b66937-10db-4937-8f5b-e38787668029]. Phase indeterminate здесь
+означает выход original child19520; принадлежность successor подтверждена отдельной
+командой track-successor. Не трактовать receipt как cold-start permission.
+Второй переход начат **без перезапуска worker**: key standard-46043ca9-f3cf-4351-a81c-b55ea954042e,
+update40420536-3e9d-483d-9b87-fcfbadc6f85c; после fresh updater build (~132s)
+перешёл к preparing candidate/source. Новый Desktop22432 свёрнут/без звука.
+Полная цепочка и stop intermediate keeper/Job ещё НЕ подтверждены.
 Launcher16676 готов с successorTrackingVersion1. Cold worker19520 вне Job
 подключился к1144 за4327ms, повтор start сохранил PID; fixture876b0183-71eb-45eb-bf24-6d2be3cbf1c2
-прошла за648ms. Начат первый ordinary GUI update; результат цепочки ещё неизвестен.
+прошла за648ms. Результат всей цепочки ещё неизвестен.
 Наблюдать `python3 -u .winbridge/review-204-2026-11-23/run-task-ce.py observe successive-chain-run5-204-1`.
 Не повторять submit/start/update после неизвестного исхода. Путь отчётов Windows
 `.winbridge/updater/staging/successive-run5-204`, shared
