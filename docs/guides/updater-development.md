@@ -377,8 +377,8 @@ state в updater staging допустим после проверок scope. П�
 присваивает ему процессы неизвестного предыдущего run. Автозапуск и tray отложены.
 [Приёмка .204](../validation/test-launcher-204-2026-11-23.md).
 
-Ветка `feat/updater-successive-204` добавляет проверку последовательных обновлений
-без cold restart. Launcher с `successorTrackingVersion: 1` принимает
+Проверка последовательных обновлений без cold restart доступна через launcher
+с `successorTrackingVersion: 1`. Он принимает
 `track-successor LAUNCHER_PID RUN UPDATE_ID`: проверяет committed/keeper,
 idle worker, installation/context, происхождение от ранее удержанного процесса
 и сохраняет живые process handles worker/keeper. Команда не останавливает
@@ -394,8 +394,8 @@ keeper и Job должны завершиться. Предел 64 перехо�
 `cycle-result.json`; BeforeFixtureTaskId берётся из `afterFixtureTaskId`.
 Без KeepRunning последний цикл останавливает successor/keeper/Job обычным путём.
 Каждый переход имеет собственные request/report и ключ новой fixture.
-Полная Windows-приёмка этой цепочки пока не выполнена; прежний холодный цикл
-не является её подтверждением.
+Windows-приёмка двух последовательных ordinary GUI update в одном run прошла
+24 ноября: [4da→ce→3c, история/формы и финальный stop всей цепочки](../validation/successive-installed-updates-204-2026-11-24.md).
 
 `test-windows-installed-update-chain.ps1 -Mode full` объединяет от 2 до 64
 таких переходов в одном RunNumber. Он принимает TargetsFile — JSON-массив

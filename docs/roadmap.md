@@ -1,9 +1,10 @@
 # Roadmap WinBridge
 
-Следующий вертикальный этап: два последовательных обычных обновления одной
-тестовой установки без cold restart. Разработка в `feat/updater-successive-204`;
-перед финальной остановкой launcher должен удерживать происхождение всей цепочки.
-После приёмки: production recovery, общий operator, оптимизация по измерениям.
+**Два последовательных ordinary update одной тестовой установки без cold restart
+прошли на .204:**4da→ce→3c, тот же launcher run5, затем подтверждён stop всей цепочки.
+[Подтверждения, ревью и времена](validation/successive-installed-updates-204-2026-11-24.md).
+Следующие этапы: production recovery с сохранением config/history, общий production
+operator, затем оптимизация по измерениям. Эти этапы ещё не завершены.
 
 24 ноября: **полный installed GUI update на .204 прошёл** (50440aba→9475fc0b),
 включая всё состояние формы, историю, tray/quit и остановку successor через

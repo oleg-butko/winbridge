@@ -1,77 +1,45 @@
 # WinBridge: текущая точка продолжения
 
-**Активный Windows run5: последовательные4da→ce→3c, task9a4fe84f-2a13-4448-aca4-5480c58848c6.**
-Первый переход **прошёл**: updated3b66937-10db-4937-8f5b-e38787668029,
-key standard-789a67b7-8bc0-4d03-a92d-7eb5433bd3f7; ordinary update+keeper619181ms,
-seed3850ms/restore2862ms/track2482ms. History/whole form preserved,
-Desktop17424 и17904 вышли0. Launcher16676 удерживает first successor native pins,
-trackedUpdates=[d3b66937-10db-4937-8f5b-e38787668029]. Phase indeterminate здесь
-означает выход original child19520; принадлежность successor подтверждена отдельной
-командой track-successor. Не трактовать receipt как cold-start permission.
-Второй переход начат **без перезапуска worker**: key standard-46043ca9-f3cf-4351-a81c-b55ea954042e,
-update40420536-3e9d-483d-9b87-fcfbadc6f85c; после fresh updater build (~132s)
-перешёл к preparing candidate/source. Новый Desktop22432 свёрнут/без звука.
-Полная цепочка и stop intermediate keeper/Job ещё НЕ подтверждены.
-Launcher16676 готов с successorTrackingVersion1. Cold worker19520 вне Job
-подключился к1144 за4327ms, повтор start сохранил PID; fixture876b0183-71eb-45eb-bf24-6d2be3cbf1c2
-прошла за648ms. Результат всей цепочки ещё неизвестен.
-Наблюдать `python3 -u .winbridge/review-204-2026-11-23/run-task-ce.py observe successive-chain-run5-204-1`.
-Не повторять submit/start/update после неизвестного исхода. Путь отчётов Windows
-`.winbridge/updater/staging/successive-run5-204`, shared
-`WinBridge/launcher-successive-204-20261124/run5` публикуется при завершении.
-Новый worker/keeper после второго перехода должен остановить тот же launcher,
-с подтверждением всей retained chain. Desktop свёрнут/без звука; рабочие9052/2624
-и launcher16676 оставить живыми.
+**24 ноября: два последовательных ordinary update без cold restart прошли.**
+`4da773c9 → ce59138b → 3c3144cc`, launcher16676/run5,
+task9a4fe84f-2a13-4448-aca4-5480c58848c6, exit0.
+[Подтверждения, ревью, времена и артефакты](validation/successive-installed-updates-204-2026-11-24.md).
+Первый update d3b66937-10db-4937-8f5b-e38787668029, второй40420536-3e9d-483d-9b87-fcfbadc6f85c.
+Native chain: worker19520 →19764/birth134400342172701460 →17808/birth134400351180335802;
+keeper11232 →5696. Второй update связан с первым successor по полному stamp,
+а не только PID. Journal incarnationecf46380-c4ae-4b65-8e12-307696febdfa и config79737a8a
+сохранены; исходная fixture876b0183 и новая после каждого update прошли.
+Реальные GUI формы сохранены целиком, звук выключен, окна свёрнуты, все GUI вышли0.
 
-Fresh4da baseline подготовлен task660a954c-167e-442d-a594-7eb00b044450.
-Первая попытка Directory.Move (taska3130ef2) отказала Access denied до переноса;
-повторная операция проверила неизменность исходного scope/stores, перенесла
-содержимое целиком, сохранив сам каталог, и выполнила штатный bootstrap.
-Архив `.winbridge/updater/archives/runtime-test-204-before-successive-3c3144cc`;
-runtime journal/config не удалялись, исходные SQLite сохранены закрытыми.
-Source4da `.winbridge/updater/staging/successive-baseline-4da-204/winbridge`.
-Driver task83436acb-9d4a-4bff-ba3f-b15b2c0f0d76
-проверил sourcebec141eb и оба target archive. Полный driver source
+Тот же launcher подтвердил exit предыдущих worker/keeper/Job, затем финальный
+stop нового keeper/worker/Job. Run5 stopped, trackedUpdates=[], test slot свободен.
+Post-run proof task8b21d51d-55c3-49b6-b118-e2ec38c71248 прошла: процессов test runtime
+нет, locks свободны, оба journal root committed, конечный set
+`e0e3cf70-4481-4e93-a9db-287d7c15d97e`/source3c, config неизменён.
+Рабочие worker9052/keeper2624/sourcece/generation75b5f12e остались прежними,
+actual .204:1143 подтверждён. Оставить рабочие процессы и launcher16676 запущенными;
+тестовые GUI/worker/keeper уже закрыты. Ручных действий для этого прогона нет.
+
+Code:3c3144cc (memory-only successor pins/capability1), bec141eb (общий chain runner).
+Linux6 tests, Windows check/Clippy, native9+3 tests, parser/два negative cases прошли.
+Driver sourcebec141eb, target source3c; новый Main33/workspace full заново не выполнялся.
+Branch feat/updater-successive-204 проверена; результаты готовы к переносу в main.
+Время циклов637,816s+947,005s=26m24,821s; ordinary update/keeper619,181s/919,998s.
+Windows free20,11→18,25GiB. Детальные интервалы стадий и scope проверки — по ссылке выше.
+
+Reports: `WinBridge/launcher-successive-204-20261124/run5`, `post-run-proof.json`.
+Local Windows `.winbridge/updater/staging/successive-run5-204`; полный driver source
 `.winbridge/updater/staging/successive-driver-bec141eb-204/winbridge`.
-Code branch содержит3c3144cc launcher иbec141eb chain runner, оба опубликованы.
+Original stopped runtime сохранён целиком в
+`.winbridge/updater/archives/runtime-test-204-before-successive-3c3144cc`.
+Directory.Move отказал Access denied до переноса; проверенный перенос содержимого
+и штатный bootstrap4da завершены task660a954c-167e-442d-a594-7eb00b044450.
+Не повторять старые bootstrap/submit/Start scripts; run5 receipt не сбрасывать.
 
-24 ноября, следующий этап: ветка `feat/updater-successive-204` готовит два
-обычных installed GUI update в одном launcher run без cold restart между ними.
-Добавлены memory-only pins промежуточных worker/keeper (`track-successor`,
-successorTrackingVersion1), отказ устаревшего звена и проверка выхода предыдущего
-keeper/worker/Job. Cycle runner получил KeepRunningForNextUpdate/PreviousUpdateId
-и отдельный fixture key для каждого update. Code commit3c3144cc: Linux6 tests,
-Windows MSVC check/Clippy прошли. Native task365c4c14-d145-4aa5-a069-c07a0d9768b5:
-9 binary tests+3 store tests прошли; runner parsed; старому launcher новая команда
-не отправлена из-за отсутствующей capability. Build stages28,4s/35,3s/6,6s;
-Windows free21,98→21,81GB. Reports `WinBridge/launcher-successive-204-20261124/native`.
-Taskb41908b9-4cd7-4f95-8147-c9a15e49f9f8 завершена: idle launcher17848 с точным
-birth134400212436949491 остановлен, прежний exe/receipt сохранены в
-`.winbridge/updater/archives/launcher-before-successive-3c3144cc-204`;
-новый exe установлен по прежнему пути, SHA f6c5c14aba63cc813956dffd32afdd2106586d8d6f18745d217907934cd7ce13.
-Runtime/config не менялись. Пользователю отправлен запрос открыть прежний ярлык
-из Explorer; новый launcher ещё не подтверждён живым. Run4 receipt сохранён stopped,
-не сбрасывать run.json. Рабочий worker9052/keeper2624 не заменялись.
-Не считать последовательную цепочку принятой: следующий шаг — fresh4da baseline,
-два перехода4da→ce→3c в одном run и финальный stop по retained chain.
-Full UI archive3c: `sources/launcher-slots-204-20261123/winbridge-20261124T223216Z-3c3144c-0854765a.zip`,
-SHA276bd7b779e9900c53f1341b46486fa36601a382797a405364de3489d819be4c,
-manifest63f91f475731bfe19451c9ffdc8f9f65248260dc7d2f9c110ce6a13d54ce92c1.
-
-Продолжение: read-only task9b29754a-9dfd-414c-8f4f-1b3ffadf6dd1 не нашла нового
-launcher. Test runtime idle/no processes, installation6732b10d-5feb-4351-bc75-c6aa587833a6,
-activeUpdateId=null. Добавлен общий test-windows-installed-update-chain.ps1:
-2..64 перехода, общий anchor fixture, отдельные intent/cycle reports, без replay.
-Native task45d61f55-c5ee-488c-a2ce-4b1355ee2a9e подтвердила синтаксис и два
-отказа до эффектов: один target и одинаковые соседние sourceCommit.
-Reports `WinBridge/launcher-successive-204-20261124/chain-driver/validation.json`.
-Taska3130ef2-9e16-41f7-a2ac-2a10e8f0173f готовит fresh4da baseline:
-архив current stopped runtime целиком, исходные candidate FileIDs сохранены;
-worker не запускается. Наблюдать через run-task-ce.py observe successive-baseline-4da-204-1.
-Не повторять неизвестный перенос. Новый launcher всё ещё требует запуска
-прежнего Explorer shortcut; run4 receipt не сбрасывался. Для actual chain
-использовать новый exported driver source со всеми scripts/lib dependencies,
-а не partial chain-driver-check scripts (там только три файла для negative tests).
+**Следующие этапы согласованного плана:** production recovery с сохранением
+config/history после сбоя; общий production operator вместо одноразовых pinned
+скриптов; затем ускорение по измерениям. Проверка двух обновлений завершена,
+весь этот последующий объём ещё не реализован. Ниже — история предыдущих этапов.
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
