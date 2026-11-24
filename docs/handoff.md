@@ -26,16 +26,28 @@ launcher: PID11916/source13427e43. Cold run1 создал worker15552
 Start/repeat280ms, connection4508ms, fixture644ms.
 **Старые reset v3/v4 повторно не выполнять.** Новый launcher оставить живым.
 
-Запущен full ordinary GUI cycle3de→50440aba:
+Full ordinary GUI cycle3de→50440aba завершил **сам updater успешно**:
 update1075ec65-c633-4ce1-a24a-8f2b236c2156,
 key standard-edc9e990-ffcf-4fa6-ac23-90c2935d3bc1,
-рабочая runner taskf453bdd9-6d92-4c9a-88fe-25e755c9dcdf.
-Оригинальный Desktop21584: seeded/minimized/sound off, Save/Exit прошёл.
-Candidate verified; runtime replacement завершён, сейчас verifying_local.
-Исход ещё не известен, ничего не переотправлять; наблюдать ту же task/key.
-Wrapper timeout1800000ms меньше внутреннего1920s+setup: для будущих запусков
-задавать внешний budget минимум2400000ms; текущую попытку не отменять ради
-смены budget. Истина — terminal task/report, а не отсутствие свежего output.
+runner taskf453bdd9-6d92-4c9a-88fe-25e755c9dcdf завершена failed из-за Desktop.
+Подтверждены committed + original Keeper8328, новая generation
+`e9aaac4b-5940-479b-b201-03f12b8eeb16`, .204:1144 session
+`00de93ec-56ec-41e1-83cc-71da8bc0b402`, история fixture сохранена,
+после обновления fixturea3937290-9d98-4f35-98d1-a85c372bd6f8 succeeded.
+Save/Exit Desktop21584: exit0, preparation notice подтверждён.
+`ordinary-update/result.json`: passed=true, keeperReadiness.confirmed=true.
+
+Цикл целиком НЕ прошёл: restore Desktop1636 exit1,
+`Native validation deadline: restored Desktop hidden in tray`.
+Restored DOM/state уже проверились; ошибка на последующем скрытии окна.
+Причина по коду: SW_SHOWMINNOACTIVE обходит cached visibility Tao, и hide()
+может оказаться no-op (как ранее у attention-popup). Исправление: обычный hide
+для синхронизации Tao + native SW_HIDE и проверка IsWindowVisible.
+Нужен новый full cycle на исправленном Desktop. Launcher11916 успешно выполнил
+обычный stop run1 с UUID committed update; Keeper/worker/весь Job завершены.
+Linux Desktop cargo check прошёл. Далее cold run2 через тот же launcher11916.
+Worker1143 и launcher11916 оставить запущенными; Desktop процессов теста нет.
+Для будущих циклов внешний budget минимум2400000ms (внутренний1920s+setup).
 
 Квитанции: `WinBridge/test-launcher-recovery-204-20261124/native/` и
 `.../recovery-result/` в shared; локально review directory23 ноября,
@@ -44,7 +56,7 @@ Wrapper timeout1800000ms меньше внутреннего1920s+setup: для 
 (Rust как3de, PS добавляет readonly journal progress при пропаже worker IPC).
 Archive pins: `.winbridge/review-204-2026-11-23/updater-cutover-progress-export.json`.
 Wrappers `fresh-observation-gui-run1-start.ps1` (proof v4) прошёл,
-`fresh-observation-gui-run1-cycle.ps1` сейчас выполняется; logs в review directory.
+`fresh-observation-gui-run1-cycle.ps1` завершён с ошибкой только restore/tray; logs в review directory.
 
 Ветка `fix/activation-read-observation-budget-204` поверх
 `fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
@@ -89,7 +101,8 @@ metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json
 
 1. Candidate3de3dc5b собран/проверен, свежая baseline установлена.
 2. Run8 архивирован с подтверждением процессов/Job/locks; новый launcher13427e43
-   установлен и запущен пользователем; cold run1 прошёл, full GUI выполняется.
+   установлен и запущен пользователем; cold run1 и updater/stop прошли,
+   полный GUI требует повторения после исправления hide (см. выше).
    Автоматический breakaway через Terminal/COM не использовать.
 3. На исправленной базовой версии выполнить обычный GUI update: real DOM,
    whole-state equality, Save/Exit, tray/normal quit и подтверждённый stop.

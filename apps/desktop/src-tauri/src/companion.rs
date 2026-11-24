@@ -766,7 +766,7 @@ pub async fn companion_close(
         );
     }
     deadline.check()?;
-    window.hide().map_err(|e| e.to_string())?;
+    super::launch::hide(&window)?;
     super::diagnostics::event(&app, "native.hide.done", serde_json::json!({}));
     Ok(())
 }

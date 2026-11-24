@@ -17,6 +17,25 @@ pub fn show_minimized(window: &tauri::WebviewWindow) -> Result<(), String> {
     Ok(())
 }
 
+/// Synchronize Tao's visibility state, then confirm the real native window hid.
+/// A hidden window revealed through SW_SHOWMINNOACTIVE can still be cached as
+/// hidden by Tao, making its ordinary hide operation a no-op.
+pub fn hide(window: &tauri::WebviewWindow) -> Result<(), String> {
+    window.hide().map_err(|error| error.to_string())?;
+    #[cfg(windows)]
+    {
+        use windows_sys::Win32::UI::WindowsAndMessaging::{IsWindowVisible, ShowWindow, SW_HIDE};
+        let hwnd = window.hwnd().map_err(|error| error.to_string())?.0 as _;
+        unsafe {
+            ShowWindow(hwnd, SW_HIDE);
+            if IsWindowVisible(hwnd) != 0 {
+                return Err("Windows Desktop remained visible after hide".into());
+            }
+        }
+    }
+    Ok(())
+}
+
 /// Arguments exclude the executable, both locally and in forwarded launches.
 pub fn background_requested(args: &[impl AsRef<OsStr>]) -> Result<bool, &'static str> {
     let flag = OsStr::new("--background");
