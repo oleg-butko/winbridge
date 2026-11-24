@@ -18,7 +18,9 @@
   Все его compilers завершились;255 неиспользуемых старых test binaries из
   target/debug/deps (до18 ноября) удалены, освобождено13,1GiB. Current cache,
   runtime/config/journal/reports сохранены. Аудит `debian-stale-test-binaries-cleanup.json`.
-- Windows full task243a2456-da64-4530-bc3e-2aebfc593c73, не повторять submit.
+- Windows full task243a2456-da64-4530-bc3e-2aebfc593c73 **прошла**:857 successful
+  test executions/44 ignored (выбранные наборы пересекаются),39 commands exit0.
+  Native updater unit set674 завершился без ошибок за478702ms. Full Main33 не запускался.
   Наблюдать через `python3 scripts/check-updater.py --observe .winbridge/updater-dev/20261124-202106-fa6fdeb8/accepted-run-info.json`.
   Shared report `WinBridge/updater-dev/20261124-202106-fa6fdeb8/result`.
   Перед сборкой Windows свободно22,6GiB; новых GUI/сетевых listeners нет.
@@ -26,11 +28,32 @@
   SHA bcbbd76efa4962b5c484bba22958414d81a3a14b695e17aae89fa06221b7a613,
   manifest e8cdc93301166f0d06c9fa414396a6c9465d5dd88a76ffe208e7c56aced7f1ed.
   UI равен проверенному4da (UI source diff отсутствует).
-После Windows full — подготовлены `main-ce59138-run4-start.ps1` и
-`main-ce59138-run4-cycle.ps1`: cold launcher run4 и обычный GUI Standard4da→ce на runtime-test-204,
-с сохранением истории, формы и проверкой stop successor. Затем подготовить
-рабочий переход; не объявлять его выполненным до фактического результата.
+**Сейчас обычный GUI Standard4da→ce выполняется**, task9855b6ad-e0e6-4b13-aad8-8ff68328767b,
+update0d2306b1-16d6-4ba0-80f4-ce67a67b3647,
+key standard-c87640f3-5f32-4a7f-b0bf-d34120276da0. Не повторять submit/update/start.
+Log `main-ce59138-run4-cycle.log`; Windows report
+`.winbridge/updater/staging/main-ce59138-run4-cycle-204`, shared после завершения
+`WinBridge/main-ce59138-204-20261124/run4-cycle`.
+Cold launcher run4 worker12436 (НОВЫЙ, createdAt2026-11-24T20:43:28.9919700Z;
+не путать с историческим run6/PID12436), connected4397ms, fixture6d68f7e5 прошла.
+Launcher17848/ce тот же. Original GUI3816 real forms seeded/minimized/sound off.
+После подтверждённого commit/keeper/history/forms/stop — готовить рабочий переход.
 
+Read-only production readiness61f14984: worker2460/52323c42, config SHA
+`df72ab306cecff04e4634a219b8f5ef76be82d53bab6177e860b676f413017b4`,
+sourceDirectory `K:\_proj-26\winbridge\src`, packages `K:\VMs\shared\WinBridge\sources`,
+cache `K:\_proj-26\winbridge\cache\installed-updates`, schema4, timeout1800000.
+Read-only job probe e2a9ff33 подтвердил inJob=true, parent18460/WindowsTerminal.exe.
+Для первого рабочего update нужен обычный запуск worker вне унаследованного Job;
+не обходить через COM/Terminal/parent spoofing, не расширять test slot на production.
+Подготовлен Debian-generated `start-production-worker-standalone.ps1` в review dir:
+неизменённые worker/config закреплены хешами, проверяются unlinked paths/вне Job,
+любой уже работающий production worker вызывает отказ; процессы не останавливает,
+конфиг не меняет. Gate проверен реальным Windows inherited Job (taskbfe58f78),
+production worker остался прежним. В Windows staging/ярлык ещё НЕ установлен,
+пользователю действие пока не задавалось: сначала целевой GUI-case должен пройти.
+Авторизация обновлять рабочий WinBridge без дополнительного согласования уже дана;
+первый запуск вне Job, если нужен, является действием пользователя, не новым approval.
 
 24 ноября, после ручного запуска нового launcher: **launcher17848/ce59138b жив**,
 birth134400212436949491; protocol2. Cold run1 worker11088 вне Job подключился
