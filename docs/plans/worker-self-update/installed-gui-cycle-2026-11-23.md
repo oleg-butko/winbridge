@@ -60,7 +60,10 @@ Run5 и7 остановились до cutover по30s caps; оба штатно
 
 Ревью отрицательного runner24 ноября: update/update-abort возвращают текст,
 поэтому intent и ответ сохраняются без JSON parsing. Своевременность отказа
-проверяется по durable save_uncertain event до исходного deadline, а не по
-времени последующего опроса. Проверяются hashes четырёх EXE, обоих updater
+проверяется по времени получения Failed от исходного worker относительно
+исходного deadline из журнала, а не по времени окончания последующих запросов.
+Outbox хранит Save issue, но не отдельный Failed observation. PowerShell output
+явно UTF-8: OEM decoding исказил русский текст и сорвал первый run3.
+Run3 штатно aborted/stopped; его GUI-результат остаётся failed. Проверяются hashes четырёх EXE, обоих updater
 metadata/config, worker config и generation; после abort — повторная реальная
 DOM restoration/whole-state equality, tray/quit и launcher cold stop.

@@ -1,5 +1,5 @@
 <# Full negative installed update: dirty Settings must refuse Save/Exit before cutover.
-Preserves unknown attempts and the original GUI. No automatic replay or force kill.
+Records unknown attempts and the original GUI identity. No automatic replay or force kill.
 After success the source tree still contains target; reconcile it with verified publish.
 #>
 [CmdletBinding()]
@@ -30,6 +30,8 @@ $worker=Join-Path $runtime 'winbridge-worker.exe';$config=Join-Path $runtime 'wi
 $updater=Join-Path $runtime 'winbridge-update.exe';$policy=Join-Path $runtime 'winbridge-update.local.json'
 $launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
 $summary=@{passed=$false;mode=$Mode;slot=$Slot;runNumber=$RunNumber;launcherPid=$LauncherPid;phase='preflight';automaticReplay=$false};$index=0;$desktop=$null;$restored=$null
+$encoding=[Console]::OutputEncoding
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 function Query([string]$image,[string[]]$arguments){
  $script:index++;$path=Join-Path $case ('command-{0:D3}' -f $script:index)
  $raw=& $image @arguments 2>($path+'.stderr.log');$code=$LASTEXITCODE
@@ -98,20 +100,22 @@ try{
    if($summary.updateId -and $op.update.updateId -cne $summary.updateId){throw 'Returned a different update'}
    $summary.updateId=$op.update.updateId
   }
-  if($op.phase -ceq 'indeterminate'){break}
+  if($op.phase -ceq 'indeterminate'){$refusalObservedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();break}
   if($op.phase -in @('aborted','historical') -or $op.update.phase -in @('committed','replacing','starting','failed_before_cutover','manual_intervention') -or $desktop.HasExited -or $timer.Elapsed.TotalSeconds -gt $TimeoutSeconds){throw 'Unexpected failure/cutover/timeout; retain same key and GUI'}
   Write-Output "Blocked GUI update $key : $($op.phase)/$($op.update.phase); elapsed $([int]$timer.Elapsed.TotalSeconds)s"
-  Start-Sleep -Seconds 10
+  if($op.phase -ceq 'preparing_desktop'){Start-Sleep -Seconds 1}else{Start-Sleep -Seconds 10}
  }
  Write-NewJson (Join-Path $case 'refused-status.json') $status
  if($op.update.phase -cne 'candidate_verified' -or -not $op.error -or $desktop.HasExited){throw 'Refusal was not proven before cutover with original GUI alive'}
  if(-not $op.error.Contains('Формы или настройки не подтвердили сохранение')){throw 'Failure was not an explicit unsaved-form rejection'}
  $timing=Query $updater @('--config',$policy,'journal','desktop-timing',$op.update.updateId)
  if($timing.updateId -cne $op.update.updateId -or $timing.rootPhase -cne 'candidate_verified' -or $timing.desktop.pid -ne $desktop.Id -or $timing.desktop.birth -cne $desktop.StartTime.ToUniversalTime().ToFileTimeUtc().ToString() -or -not $timing.desktop){throw 'Timely GUI refusal not proven; do not count a deadline as expected rejection'}
- $refusals=@($timing.desktop.events|Where-Object {$_.state -ceq 'save_uncertain' -and $_.reason -and $_.reason.Contains('Формы или настройки не подтвердили сохранение')})
- if($refusals.Count -ne 1 -or $refusals[0].atMs -ge $timing.desktop.deadlineAtMs -or $refusals[0].remainingMs -le 0 -or @($timing.desktop.events|Where-Object {$_.state -in @('saved','exit_issued','exited')}).Count){throw 'No durable on-time Save refusal, or Exit was issued'}
+ # A received failure precedes this recorded observation time. Compare it
+ # with the original GUI deadline, never the later journal query completion.
+ if($refusalObservedAtMs -ge $timing.desktop.deadlineAtMs -or @($timing.desktop.events|Where-Object {$_.state -ceq 'save_issued' -and $_.remainingMs -gt 0}).Count -ne 1 -or @($timing.desktop.events|Where-Object {$_.state -in @('saved','exit_issued','exited')}).Count){throw 'On-time original Save refusal not proven, or Exit was issued'}
+ Write-NewJson (Join-Path $case 'refusal-observation.json') @{source='original_worker_status';grantsAuthority=$false;observedAtMs=$refusalObservedAtMs;deadlineAtMs=$timing.desktop.deadlineAtMs;error=$op.error}
  Write-NewJson (Join-Path $case 'refusal-timing.json') $timing
- $summary.updateId=$op.update.updateId;$summary.refusal=$op.error;$summary.refusalRemainingMs=$refusals[0].remainingMs;$summary.elapsedToRefusalMs=$timer.ElapsedMilliseconds
+ $summary.updateId=$op.update.updateId;$summary.refusal=$op.error;$summary.refusalRemainingMs=$timing.desktop.deadlineAtMs-$refusalObservedAtMs;$summary.elapsedToRefusalMs=$timer.ElapsedMilliseconds
  $same=(Query $worker @('--config',$config,'info')).info
  $set=Query $worker @('--config',$config,'verify-runtime')
  if($same.generation -cne $before.generation -or $set.identity.setId -cne $baseline.identity.setId -or (Get-FileHash $config -Algorithm SHA256).Hash -cne $configSha){throw 'Runtime/config/generation changed before refusal'}
@@ -146,6 +150,7 @@ try{
 finally{
  if($desktop){$desktop.Dispose()};if($restored){$restored.Dispose()}
  Write-NewJson (Join-Path $case 'result.json') $summary
+ [Console]::OutputEncoding=$encoding
 
 }
 Write-Output ($summary|ConvertTo-Json -Depth 20 -Compress)
