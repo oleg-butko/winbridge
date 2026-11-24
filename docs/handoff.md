@@ -1,6 +1,18 @@
 # WinBridge: текущая точка продолжения
 
-## Текущая задача — завершить Save/Exit update
+## Текущая задача — рабочий updater, проверки отказа/восстановления
+
+**Full installed GUI cycle50440aba→9475fc0b прошёл.**
+[Результат, исправление tray и времена](validation/installed-gui-update-204-2026-11-24.md).
+Run2/update4cb8afb4-2667-4853-98b0-1297959dae52, taskc79e4c4d-31af-4d76-8d9e-ea02c124b52f:
+succeeded/exit0. Committed + Keeper подтверждены, история и весь Desktop state
+сохранились, новая задача после обновления прошла. Оба GUI exit0; tray hide/quit
+и launcher successor stop с выходом всего Job подтверждены.
+Тестовый runtime установлен на9475fc0b и остановлен. Оставлены launcher11916
+(source13427e43) и рабочий worker1143/source52323c42. Ручных команд для run2
+не требовалось. Вся task13мин51с, ordinary update13мин12с; restore/tray/quit3с.
+Далее — settings rejection/abort и отдельный сквозной случай новой recover-команды;
+не повторять успешные updates под теми же keys и не применять старые resets.
 
 24 ноября выполнено простое восстановление незавершённого run8: остановлены
 точные supervisor22204/worker4384 и весь activation Job (включая conhost5140),
@@ -45,7 +57,16 @@ Restored DOM/state уже проверились; ошибка на послед
 для синхронизации Tao + native SW_HIDE и проверка IsWindowVisible.
 Нужен новый full cycle на исправленном Desktop. Launcher11916 успешно выполнил
 обычный stop run1 с UUID committed update; Keeper/worker/весь Job завершены.
-Linux Desktop cargo check прошёл. Далее cold run2 через тот же launcher11916.
+Linux Desktop check/Clippy и UI build прошли. Исправление9475fc0b.
+Cold run2 через launcher11916 прошёл (worker17052, fixturee4af5f76-2a1d-4a21-9ff4-27e6d71b878c).
+Full GUI run2 успешно завершён: update4cb8afb4-2667-4853-98b0-1297959dae52,
+key standard-9dd5f272-1a0a-44f8-8860-9406ada49c20,
+runner taskc79e4c4d-31af-4d76-8d9e-ea02c124b52f (timeout2400000ms).
+Source5044→9475fc0b; Desktop8488. Лог `native-hide-run2-cycle.log`, shared
+`WinBridge/desktop-native-hide-204-20261124/run2/`. Результат passed/stopped; эту попытку не переотправлять.
+ZIP `sources/desktop-native-hide-204-20261124/winbridge-20261124T114808Z-9475fc0-2f6a64d9.zip`,
+SHA2965ebb43cfb59690136add9b055f35a111a257b03515277e4f7b90efbaed107,
+manifest2532fbfda516bc041f3d5b6e45541f85918ca5ca82eb2df1f44c45eb942b464f.
 Worker1143 и launcher11916 оставить запущенными; Desktop процессов теста нет.
 Для будущих циклов внешний budget минимум2400000ms (внутренний1920s+setup).
 
@@ -102,7 +123,7 @@ metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json
 1. Candidate3de3dc5b собран/проверен, свежая baseline установлена.
 2. Run8 архивирован с подтверждением процессов/Job/locks; новый launcher13427e43
    установлен и запущен пользователем; cold run1 и updater/stop прошли,
-   полный GUI требует повторения после исправления hide (см. выше).
+   повторный full GUI9475fc0b прошёл (см. начало).
    Автоматический breakaway через Terminal/COM не использовать.
 3. На исправленной базовой версии выполнить обычный GUI update: real DOM,
    whole-state equality, Save/Exit, tray/normal quit и подтверждённый stop.
@@ -114,7 +135,7 @@ metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json
 
 Звук выключен по умолчанию. Save/Exit окна hidden→minimized без focus;
 явные сохранённые preferences не переписываются. Изолированные native Save/Exit,
-restore и late Exit cff3f8b9 прошли. Полный installed GUI cycle пока НЕ прошёл.
+restore и late Exit cff3f8b9 прошли; полный installed GUI9475fc0b тоже прошёл.
 
 ## Launcher .204 готов — 23 ноября 2026
 
