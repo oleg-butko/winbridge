@@ -94,3 +94,20 @@ capability guard отказал старому launcher до эффекта. С�
 освобождение locks/DB, Move всего runtime, fresh initializer, замена EXE.
 Новая команда recover ещё требует отдельного end-to-end случая на уже новом
 launcher; обычный GUI update также не объявляется прошедшим.
+
+## Recovery protocol2 — завершившийся successor
+
+Проверка отключением test controller1144 дала настоящий startup timeout:
+run6/update63d8736c-0fae-4d87-9590-31435df790e8, original supervisor18504
+остался Active, новый worker завершился. Protocol1 ошибочно требовал live
+successor. Protocol2 допускает известный missing/exited process только в recover,
+при фактически пустом именованном Job, свободном worker lock и отсутствии
+accepted work/чужой lease. Missing supervisor дополнительно требует удержать
+owner lock до записи recovered. Access denied/неверная identity/занятый или
+неизвестный Job не считаются завершением. Обычный stop не ослабляется.
+Readonly inspect-recovery показывает только фиксированные публичные process/
+job/scope поля без control/bootstrap secrets и не даёт authority.
+
+Новая версия ещё требует native сборки/проверки и замены живого protocol1
+launcher. Его память не обновляется заменой EXE: для перехода нужна одна
+перезагрузка launcher вне Job. Продолжение неизвестного update не добавляется.

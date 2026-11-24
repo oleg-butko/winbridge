@@ -1,4 +1,4 @@
-use super::{new_start, successor_phase_allowed, Phase, Run};
+use super::{missing_process_recovery_allowed, new_start, successor_phase_allowed, Phase, Run};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
@@ -91,6 +91,14 @@ fn image_matches(pin: &PinnedProcess, expected: &Path) -> io::Result<bool> {
     let actual = pin.image_path()?;
     require_safe_path(&actual)?;
     Ok(actual.canonicalize()? == expected.canonicalize()?)
+}
+
+fn process_missing(error: &io::Error) -> bool {
+    // OpenProcess reports ERROR_INVALID_PARAMETER for an absent PID. Access
+    // denied, identity mismatch and any other unknown outcome stay errors.
+    error.kind() == io::ErrorKind::NotFound
+        || error.raw_os_error()
+            == Some(windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER as i32)
 }
 
 fn load_run(path: &Path) -> io::Result<Option<Run>> {
@@ -474,18 +482,66 @@ impl Launcher {
                 "Standard update is not the eligible successor of this exact test run",
             ));
         }
-        let keeper = PinnedProcess::live(&keeper_stamp)?;
-        let worker = PinnedProcess::live(&created.process)?;
+        let mut missing_owner_lock = None;
+        let keeper = match PinnedProcess::live(&keeper_stamp) {
+            Ok(keeper) => Some(keeper),
+            Err(error)
+                if missing_process_recovery_allowed(
+                    recovery,
+                    matches!(
+                        observe_activation_job(&created.job_name, &created.process.host_id),
+                        ProcessObservation::Empty(_)
+                    ),
+                    process_missing(&error),
+                ) =>
+            {
+                check_worker_lock(&config, false)?;
+                let lock = OpenOptions::new()
+                    .read(true)
+                    .write(true)
+                    .open(directory.join("owner.lock"))?;
+                fs2::FileExt::try_lock_exclusive(&lock)?;
+                missing_owner_lock = Some(lock);
+                None
+            }
+            Err(error) => return Err(error),
+        };
+        let worker = match PinnedProcess::live(&created.process) {
+            Ok(worker) => Some(worker),
+            Err(error)
+                if missing_process_recovery_allowed(
+                    recovery,
+                    matches!(
+                        observe_activation_job(&created.job_name, &created.process.host_id),
+                        ProcessObservation::Empty(_)
+                    ),
+                    process_missing(&error),
+                ) =>
+            {
+                // No PID-based kill or cold adoption. The exact live original
+                // owner is retained below; its existing Job must already be empty.
+                check_worker_lock(&config, false)?;
+                None
+            }
+            Err(error) => return Err(error),
+        };
         let keeper_image = runtime
             .join("update")
             .join(update_id)
             .join("supervisor")
             .join("winbridge-update.exe");
-        if !image_matches(&keeper, &keeper_image)? || !image_matches(&worker, &image)? {
-            return Err(io::Error::other("Test keeper or successor image differs"));
+        if let Some(keeper) = &keeper {
+            if !image_matches(keeper, &keeper_image)? {
+                return Err(io::Error::other("Test keeper image differs"));
+            }
+            keeper.require_outside_job(&created.job_name)?;
         }
-        keeper.require_outside_job(&created.job_name)?;
-        worker.require_job_membership(&created.job_name)?;
+        if let Some(worker) = &worker {
+            if !image_matches(worker, &image)? {
+                return Err(io::Error::other("Test successor image differs"));
+            }
+            worker.require_job_membership(&created.job_name)?;
+        }
         if recovery {
             if !config
                 .state_directory
@@ -508,23 +564,34 @@ impl Launcher {
         }
         if UpdateJournal::supervisor_snapshot(&directory, update_id).map_err(io::Error::other)?
             != (snapshot.clone(), supervisor.clone(), update.clone())
-            || worker.exited()?
+            || match &worker {
+                Some(worker) => worker.exited()?,
+                None => !matches!(
+                    observe_activation_job(&created.job_name, &created.process.host_id),
+                    ProcessObservation::Empty(_)
+                ),
+            }
         {
             return Err(io::Error::other(
                 "Test successor or journal changed before stop",
             ));
         }
         self.accept_stop(run)?;
-        terminate_keeper(&keeper)?;
+        if let Some(keeper) = &keeper {
+            terminate_keeper(keeper)?;
+        }
         tokio::time::timeout(Duration::from_secs(15), async {
             loop {
-                if keeper.exited()?
-                    && worker.exited()?
-                    && matches!(
-                        observe_activation_job(&created.job_name, &created.process.host_id),
-                        ProcessObservation::Empty(_)
-                    )
-                {
+                if match &keeper {
+                    Some(keeper) => keeper.exited()?,
+                    None => true,
+                } && match &worker {
+                    Some(worker) => worker.exited()?,
+                    None => true,
+                } && matches!(
+                    observe_activation_job(&created.job_name, &created.process.host_id),
+                    ProcessObservation::Empty(_)
+                ) {
                     return Ok::<_, io::Error>(());
                 }
                 tokio::time::sleep(Duration::from_millis(50)).await;
@@ -548,7 +615,11 @@ impl Launcher {
                 .read(true)
                 .write(true)
                 .open(directory.join("owner.lock"))?;
-            fs2::FileExt::try_lock_exclusive(&owner_lock)?;
+            // A missing owner was already fenced with this lock before the
+            // receipt changed; do not acquire a second competing file lock.
+            if missing_owner_lock.is_none() {
+                fs2::FileExt::try_lock_exclusive(&owner_lock)?;
+            }
             winbridge_worker::ensure_test_worker_recovery_idle(&after, update_id)
                 .map_err(io::Error::other)?;
             let mut recovered = run;
@@ -616,7 +687,7 @@ impl Launcher {
             );
         }
         Reply {
-            recovery_version: 1,
+            recovery_version: 2,
             run: self.run,
             error: result.err().map(|error| error.to_string()),
         }
@@ -686,6 +757,36 @@ async fn run() -> io::Result<()> {
                 let _ = pipe::write(&mut stream, &reply).await;
             }
         }
+        [inspect, id] if inspect == "inspect-recovery" => {
+            let (_, _, config, journal) = test_paths_with_update(slot, false, Some(id))?;
+            let directory = Path::new(ROOT).join(slot.runtime_name()).join("update-state");
+            let (_, supervisor, update) = UpdateJournal::supervisor_snapshot(&directory, id).map_err(io::Error::other)?;
+            let activation = UpdateJournal::inspect_activation(&directory, id)
+                .map_err(io::Error::other)?.ok_or_else(|| io::Error::other("No activation"))?;
+            let created = activation.created.ok_or_else(|| io::Error::other("No created successor"))?;
+            let job_state = match observe_activation_job(&created.job_name, &created.process.host_id) {
+                ProcessObservation::Empty(_) => "empty",
+                ProcessObservation::Occupied(_) => "occupied",
+                ProcessObservation::Unknown(_) => "unknown",
+            };
+            let successor_state = match PinnedProcess::live(&created.process) {
+                Ok(_) => "live",
+                Err(error) if process_missing(&error) => "missing",
+                Err(_) => "unknown",
+            };
+            // Fixed public metadata only: never print bootstrap/control secrets.
+            println!("{}", serde_json::to_string(&serde_json::json!({
+                "kind":"test_recovery_inspection","readOnly":true,"grantsAuthority":false,
+                "journal":journal,"updateId":update.update_id,"rootPhase":update.phase,
+                "key":update.request.idempotency_key,"supervisorProcess":supervisor.process,
+                "supervisorPhase":supervisor.phase,"launchId":supervisor.spec.launch_id,
+                "originalWorker":supervisor.spec.worker.map(|worker| worker.process),
+                "successor":created.process,"jobName":created.job_name,
+                "jobState":job_state,"successorState":successor_state,
+                "stateDirectory":config.state_directory,
+            }))?);
+            Ok(())
+        }
         [command, pid, id, rest @ ..]
             if matches!(
                 (command.as_str(), rest.len()),
@@ -705,7 +806,7 @@ async fn run() -> io::Result<()> {
             };
             if matches!(&request, Request::Recover { .. }) {
                 let status: Reply = pipe::call_with_timeout(&endpoint, pid, &Request::Status { id }, pipe::CONTROL_TIMEOUT).await?;
-                if status.recovery_version != 1 {
+                if status.recovery_version != 2 {
                     return Err(io::Error::other("Running launcher requires an update; recovery was not sent"));
                 }
             }
@@ -718,7 +819,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], or recover LAUNCHER_PID RUN UPDATE_ID",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], or recover LAUNCHER_PID RUN UPDATE_ID; inspect-recovery UPDATE_ID is readonly",
         )),
     }
 }
@@ -746,6 +847,19 @@ mod tests {
         launcher.run.as_mut().unwrap().phase = Phase::Recovered;
         assert!(launcher.current_stop(8).is_ok());
         assert!(launcher.current_stop(7).is_err());
+    }
+
+    #[test]
+    fn missing_pid_is_not_access_denied_or_identity_mismatch() {
+        assert!(process_missing(&io::Error::from_raw_os_error(87)));
+        assert!(process_missing(&io::Error::new(
+            io::ErrorKind::NotFound,
+            "exited"
+        )));
+        assert!(!process_missing(&io::Error::from_raw_os_error(5)));
+        assert!(!process_missing(&io::Error::other(
+            "Exact process birth differs"
+        )));
     }
 
     #[test]

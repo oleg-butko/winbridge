@@ -1,5 +1,5 @@
 <# Abandon an owned failed TEST update, archive its closed runtime and bootstrap anew.
-Never resumes the update or rewrites its journals. Requires recoveryVersion=1 launcher.
+Never resumes the update or rewrites its journals. Requires recoveryVersion=2 launcher.
 BootstrapPlan is JSON containing only the initialize-windows-updater input names below.
 An existing ReportDirectory means observe the original attempt, never replay it.
 #>
@@ -60,7 +60,7 @@ function Invoke-Json([string]$Image,[string[]]$Arguments){
 }
 try {
     $status=Invoke-Json $launcher @('--slot',$Slot,'status',"$LauncherPid","$RunNumber")
-    if($status.error -or $status.recoveryVersion -ne 1 -or $status.run.id -ne $RunNumber -or $status.run.phase -notin @('started','indeterminate')){throw 'Need original running launcher with recoveryVersion=1 and original run; recovery not sent'}
+    if($status.error -or $status.recoveryVersion -ne 2 -or $status.run.id -ne $RunNumber -or $status.run.phase -notin @('started','indeterminate')){throw 'Need original running launcher with recoveryVersion=2 and original run; recovery not sent'}
     # Check exact candidate before stopping anything. No build or GUI is launched.
     $candidate=$plan.CandidateDirectory;$reportFile=Join-Path $candidate 'candidate-report.json'
     Assert-SessionDirectory $candidate;Assert-SessionFile $reportFile

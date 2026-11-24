@@ -63,6 +63,15 @@ fn successor_phase_allowed(
     }
 }
 
+#[cfg(any(windows, test))]
+fn missing_process_recovery_allowed(
+    recovery: bool,
+    job_empty: bool,
+    process_missing: bool,
+) -> bool {
+    recovery && job_empty && process_missing
+}
+
 #[cfg(windows)]
 #[path = "test_launcher/windows.rs"]
 mod windows;
@@ -152,6 +161,20 @@ mod tests {
         assert_eq!(decoded.recovered_update_id, recovered.recovered_update_id);
         assert_eq!(decoded.pid, legacy.pid);
         assert!(new_start(Some(decoded), 9).unwrap().is_some());
+    }
+
+    #[test]
+    fn only_recovery_can_close_an_empty_job_after_a_confirmed_missing_successor() {
+        for recovery in [false, true] {
+            for empty in [false, true] {
+                for missing in [false, true] {
+                    assert_eq!(
+                        missing_process_recovery_allowed(recovery, empty, missing),
+                        recovery && empty && missing
+                    );
+                }
+            }
+        }
     }
 
     #[test]
