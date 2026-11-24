@@ -23,7 +23,8 @@ actual .204:1143 подтверждён. Оставить рабочие про�
 Code:3c3144cc (memory-only successor pins/capability1), bec141eb (общий chain runner).
 Linux6 tests, Windows check/Clippy, native9+3 tests, parser/два negative cases прошли.
 Driver sourcebec141eb, target source3c; новый Main33/workspace full заново не выполнялся.
-Branch feat/updater-successive-204 проверена; результаты готовы к переносу в main.
+Branch feat/updater-successive-204 проверена, слита fast-forward в main и опубликована;
+приёмка8c986a5b. Origin/main до слияния не содержал новых сторонних изменений.
 Время циклов637,816s+947,005s=26m24,821s; ordinary update/keeper619,181s/919,998s.
 Windows free20,11→18,25GiB. Детальные интервалы стадий и scope проверки — по ссылке выше.
 
