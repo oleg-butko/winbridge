@@ -14,16 +14,23 @@ Reconcile source4da прошёл штатным verified publish; target2b sourc
 Cold run2 worker11268/launcher17848 стартовал и подключился за2306ms,
 fixturef5d74ddf прошла. Recovery source4da и pinned bootstrap plan сохранены
 в `.winbridge/updater/staging/launcher-v2-run2-recovery-source`.
-Сейчас идёт headless controller-loss, задачаd84af246-4030-4d75-a26b-763b5af39419,
-updatef86971ed-6672-445d-9b6d-d57c288c5165,
-key standard-5dd17955-45fe-453c-ab12-5f5b6f55be49; **не повторять mutation**.
-Log `launcher-v2-run2-fault.log`, shared `WinBridge/launcher-v2-204-20261124/run2-fault`.
-Watcher `stop-test-controller-launcher-v2-run2.py` ожидает replacing marker
-и останавливает только controller30608/1144 через pinned pidfd. Рабочий
-controller4155/1143 не останавливать. После fault inspect/empty Job — восстановить
-Debian test controller, затем подготовлен `launcher-v2-run2-recover.ps1`:
-protocol2 recover, целый архив, fresh4da из внешнего candidate, start run3.
-Сквозной recovery пока **не подтверждён**.
+Headless controller-loss и **сквозной protocol2 recover прошли**:
+updatef86971ed-6672-445d-9b6d-d57c288c5165; taskd84af246 установила ожидаемый
+indeterminate connecting-controller. Worker8132 вышел, Job empty, quiescent=true.
+Controller1144 восстановлен как34071. Recover task7b6e98bd за24,2s архивировала
+целый runtime без переписывания журналов и запустила fresh4da run3/worker18592.
+Health taskd6d8609e: connected, verify-runtime, fixture succeeded, штатный stop.
+Final proofffdd409d: архив сохранён, тестовых процессов нет; оставлены рабочий
+worker2460 и launcher17848. Повторных ручных команд на Windows не требовалось.
+[Подтверждения и времена](validation/test-launcher-recovery-204-2026-11-24.md).
+Linux updater-dev прошёл739 tests/8 ignored; native launcher8/store3 прошли.
+После ревью важных новых ошибок не найдено. Далее — свести проверенную ветку
+в main и подготовить актуальный полный candidate; production runtime не менять
+до отдельного подготовленного перехода. Full Main33 этим не подтверждён.
+
+### История предыдущих попыток 24 ноября
+
+Ниже сохранены состояния на момент этих попыток; актуальная точка продолжения выше.
 
 24 ноября: headless run6,9475→4da773c9, update63d8736c-0fae-4d87-9590-31435df790e8,
 key standard-60e89ee3-2450-41e6-9cf4-31f2e9a5cae9 завершился отказом connecting-controller

@@ -57,13 +57,14 @@ scheduler: каждый launcher по-прежнему владеет ровно
 повторный cold cycle обновлённой версии на одном launcher18968. Прежний run4 пользователь
 завершил вручную; его старый receipt не объявляется успешной остановкой.
 
-## Восстановление незавершённого теста (24 ноября, команда ещё требует сквозной приёмки)
+## Восстановление незавершённого теста (проверено 24 ноября)
 
 Самый простой путь — прекратить неудавшийся тест и начать с чистого runtime,
 сохранив исходные журналы. Возобновление упавшей транзакции, автоматический
 rollback и восстановление потерянного владельца launcher отложены.
 
-Новый launcher объявляет `recoveryVersion=1`. Команда
+Первый launcher объявлял `recoveryVersion=1`; для текущей команды требуется
+`recoveryVersion=2`. Protocol1 не поддерживает missing successor после startup failure. Команда
 `--slot 204 recover LAUNCHER_PID RUN UPDATE_ID` принимает только свой исходный
 child и его доказанного successor: root `awaiting_controller`, supervisor
 `active`, соответствующая активная lease, отсутствие accepted work/owners.
@@ -92,8 +93,9 @@ Native Windows:6 launcher tests +3 store tests прошли, новый EXE со
 capability guard отказал старому launcher до эффекта. Сам run8 восстановлен
 одноразовым pinned reset из-за старой версии launcher: физический Job exit,
 освобождение locks/DB, Move всего runtime, fresh initializer, замена EXE.
-Новая команда recover ещё требует отдельного end-to-end случая на уже новом
-launcher; обычный GUI update также не объявляется прошедшим.
+Это была проверка миграции старой версии, без приёмки новой команды.
+Позже отдельные protocol2 recover и полный GUI update прошли; ссылки на
+подтверждения приведены ниже и в roadmap.
 
 ## Recovery protocol2 — завершившийся successor
 
@@ -108,6 +110,8 @@ owner lock до записи recovered. Access denied/неверная identity/
 Readonly inspect-recovery показывает только фиксированные публичные process/
 job/scope поля без control/bootstrap secrets и не даёт authority.
 
-Новая версия ещё требует native сборки/проверки и замены живого protocol1
-launcher. Его память не обновляется заменой EXE: для перехода нужна одна
-перезагрузка launcher вне Job. Продолжение неизвестного update не добавляется.
+Native сборка/проверки и сквозной run2→recover→run3 прошли24 ноября.
+[Приёмка и времена](../../validation/test-launcher-recovery-204-2026-11-24.md).
+Protocol1 заменён наprotocol2 одним запуском нового launcher вне Job; последующий
+сбой и восстановление выполнены из Debian без ручных Windows команд.
+Его память не обновляется заменой EXE. Продолжение неизвестного update не добавляется.
