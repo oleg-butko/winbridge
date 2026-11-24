@@ -6,8 +6,9 @@
 Рабочий runtime не менялся. Settings rejection/abort и сквозной protocol2
 recover также прошли: [отказ](validation/installed-update-refusal-204-2026-11-24.md),
 [восстановление и времена](validation/test-launcher-recovery-204-2026-11-24.md).
-Далее — актуальный полный candidate и подготовка production перехода; общий
-production release пока не объявляется готовым.
+Актуальный main/ce прошёл full Linux/Windows и обычный installed GUI cycle:
+[приёмка](validation/installed-main-ce59138-204-2026-11-24.md).
+Далее — подготовленный production переход523→ce; он пока не выполнен.
 
 Текущая установка, принятые Windows-задачи и точки продолжения описаны
 в [handoff](handoff.md). Квитанции прошлых прогонов и исходные критерии

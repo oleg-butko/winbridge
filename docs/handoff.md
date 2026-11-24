@@ -28,16 +28,13 @@
   SHA bcbbd76efa4962b5c484bba22958414d81a3a14b695e17aae89fa06221b7a613,
   manifest e8cdc93301166f0d06c9fa414396a6c9465d5dd88a76ffe208e7c56aced7f1ed.
   UI равен проверенному4da (UI source diff отсутствует).
-**Сейчас обычный GUI Standard4da→ce выполняется**, task9855b6ad-e0e6-4b13-aad8-8ff68328767b,
-update0d2306b1-16d6-4ba0-80f4-ce67a67b3647,
-key standard-c87640f3-5f32-4a7f-b0bf-d34120276da0. Не повторять submit/update/start.
-Log `main-ce59138-run4-cycle.log`; Windows report
-`.winbridge/updater/staging/main-ce59138-run4-cycle-204`, shared после завершения
-`WinBridge/main-ce59138-204-20261124/run4-cycle`.
-Cold launcher run4 worker12436 (НОВЫЙ, createdAt2026-11-24T20:43:28.9919700Z;
-не путать с историческим run6/PID12436), connected4397ms, fixture6d68f7e5 прошла.
-Launcher17848/ce тот же. Original GUI3816 real forms seeded/minimized/sound off.
-После подтверждённого commit/keeper/history/forms/stop — готовить рабочий переход.
+**Обычный GUI Standard4da→ce прошёл**, task9855b6ad-e0e6-4b13-aad8-8ff68328767b,
+update0d2306b1-16d6-4ba0-80f4-ce67a67b3647. Commit/worker_confirmed/keeper,
+реальный TCP .204:1144, history, новая fixture803cd9b2, whole-state GUI restore,
+tray/quit и stop successor/Job подтверждены. Original GUI3816 и restored22496
+вышли0. Тестовый worker остановлен, launcher17848 оставлен.
+[Результаты и времена](validation/installed-main-ce59138-204-2026-11-24.md).
+Далее — подготовка рабочего перехода523→ce. Рабочая установка пока прежняя.
 
 Read-only production readiness61f14984: worker2460/52323c42, config SHA
 `df72ab306cecff04e4634a219b8f5ef76be82d53bab6177e860b676f413017b4`,
@@ -50,8 +47,11 @@ Read-only job probe e2a9ff33 подтвердил inJob=true, parent18460/Window
 неизменённые worker/config закреплены хешами, проверяются unlinked paths/вне Job,
 любой уже работающий production worker вызывает отказ; процессы не останавливает,
 конфиг не меняет. Gate проверен реальным Windows inherited Job (taskbfe58f78),
-production worker остался прежним. В Windows staging/ярлык ещё НЕ установлен,
-пользователю действие пока не задавалось: сначала целевой GUI-case должен пройти.
+production worker остался прежним. Целевой GUI-case теперь прошёл. Готовится операторский запуск с внешним
+наблюдателем: исходный worker надо запустить вне Terminal Job, затем выдать update
+один раз и наблюдать его из того же внешнего процесса. Это позволяет не занимать
+задачу самого обновляемого worker ожиданием его завершения. В Windows staging
+пакет/ярлык ещё НЕ установлен, действие пользователя пока не задавалось.
 Авторизация обновлять рабочий WinBridge без дополнительного согласования уже дана;
 первый запуск вне Job, если нужен, является действием пользователя, не новым approval.
 
