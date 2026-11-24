@@ -1,4 +1,7 @@
-use super::{missing_process_recovery_allowed, new_start, successor_phase_allowed, Phase, Run};
+use super::{
+    missing_process_recovery_allowed, new_start, successor_phase_allowed, successor_predecessor,
+    Phase, Run,
+};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
@@ -45,6 +48,10 @@ enum Request {
         id: u64,
         update_id: String,
     },
+    TrackSuccessor {
+        id: u64,
+        update_id: String,
+    },
     Stop {
         id: u64,
         #[serde(default)]
@@ -56,6 +63,10 @@ enum Request {
 struct Reply {
     #[serde(default, rename = "recoveryVersion")]
     recovery_version: u16,
+    #[serde(default, rename = "successorTrackingVersion")]
+    successor_tracking_version: u16,
+    #[serde(default, rename = "trackedUpdates")]
+    tracked_updates: Vec<uuid::Uuid>,
     run: Option<Run>,
     error: Option<String>,
 }
@@ -69,6 +80,21 @@ struct Launcher {
     // the only child handle merely because the next inspection returned Err.
     pending_child: Option<Child>,
     stop_attempted: bool,
+    successors: Vec<TrackedSuccessor>,
+}
+
+struct TrackedSuccessor {
+    update_id: uuid::Uuid,
+    worker: PinnedProcess,
+    keeper: PinnedProcess,
+    job_name: String,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum SuccessorAction {
+    Track,
+    Stop,
+    Recover,
 }
 
 struct StartedWorker {
@@ -350,6 +376,7 @@ impl Launcher {
         run.phase = Phase::Stopped;
         self.save(run)?;
         self.child = None;
+        self.successors.clear();
         Ok(())
     }
 
@@ -413,7 +440,13 @@ impl Launcher {
         self.finish_stop(run)
     }
 
-    async fn stop_successor(&mut self, id: u64, update_id: &str, recovery: bool) -> io::Result<()> {
+    async fn stop_successor(
+        &mut self,
+        id: u64,
+        update_id: &str,
+        action: SuccessorAction,
+    ) -> io::Result<()> {
+        let recovery = action == SuccessorAction::Recover;
         let run = self.current_stop(id)?;
         if recovery && run.phase == Phase::Recovered {
             return if run
@@ -425,8 +458,13 @@ impl Launcher {
                 Err(io::Error::other("Recovery run is bound to another update"))
             };
         }
-        if !recovery && run.phase == Phase::Stopped {
+        if action == SuccessorAction::Stop && run.phase == Phase::Stopped {
             return Ok(());
+        }
+        if action == SuccessorAction::Track
+            && matches!(run.phase, Phase::Stopped | Phase::Recovered)
+        {
+            return Err(io::Error::other("Cannot track a closed test run"));
         }
         if !uuid::Uuid::parse_str(update_id).is_ok_and(|value| value.to_string() == update_id) {
             return Err(io::Error::other(
@@ -440,6 +478,28 @@ impl Launcher {
         if run.pid != Some(original.process.id()) || !original.pin.exited()? {
             return Err(io::Error::other("Original test worker has not exited"));
         }
+        let update_uuid = uuid::Uuid::parse_str(update_id).map_err(io::Error::other)?;
+        let tracked_ids: Vec<_> = self.successors.iter().map(|link| link.update_id).collect();
+        let predecessor_index =
+            successor_predecessor(&tracked_ids, update_uuid).map_err(io::Error::other)?;
+        let predecessor = match predecessor_index {
+            Some(index) => {
+                let link = &self.successors[index];
+                if !link.worker.exited()?
+                    || !link.keeper.exited()?
+                    || !matches!(
+                        observe_activation_job(&link.job_name, &link.worker.identity().host_id),
+                        ProcessObservation::Empty(_)
+                    )
+                {
+                    return Err(io::Error::other(
+                        "Retained predecessor worker, keeper and Job have not exited",
+                    ));
+                }
+                &link.worker
+            }
+            None => &original.pin,
+        };
         let (image, _, config, journal) =
             test_paths_with_update(self.slot, false, recovery.then_some(update_id))?;
         let runtime = image.parent().expect("fixed runtime path");
@@ -456,6 +516,18 @@ impl Launcher {
             .process
             .clone()
             .ok_or_else(|| io::Error::other("No keeper process record"))?;
+        if let Some(retained) = self
+            .successors
+            .last()
+            .filter(|link| link.update_id == update_uuid)
+        {
+            if retained.worker.identity() != &created.process
+                || retained.keeper.identity() != &keeper_stamp
+                || retained.job_name != created.job_name
+            {
+                return Err(io::Error::other("Tracked successor identity changed"));
+            }
+        }
         let bound = supervisor.spec.worker.as_ref();
         if journal != snapshot
             || snapshot.installation_id != original.installation_id
@@ -468,10 +540,10 @@ impl Launcher {
                 snapshot.active_update_id.as_deref(),
                 update_id,
             )
-            || bound.map(|worker| &worker.process) != Some(original.pin.identity())
+            || bound.map(|worker| &worker.process) != Some(predecessor.identity())
             || bound.map(|worker| &worker.context)
                 != Some(&activation.intent.context.worker_context)
-            || activation.intent.context.previous_worker != *original.pin.identity()
+            || activation.intent.context.previous_worker != *predecessor.identity()
             || activation.intent.context.supervisor != keeper_stamp
             || activation.intent.source.launch_id != supervisor.spec.launch_id
             || keeper_stamp.host_id != original.pin.identity().host_id
@@ -576,6 +648,29 @@ impl Launcher {
                 "Test successor or journal changed before stop",
             ));
         }
+        if action == SuccessorAction::Track {
+            if keeper
+                .as_ref()
+                .is_none_or(|pin| pin.exited().unwrap_or(true))
+            {
+                return Err(io::Error::other("Keeper exited before tracking"));
+            }
+            if self
+                .successors
+                .last()
+                .is_none_or(|link| link.update_id != update_uuid)
+            {
+                self.successors.push(TrackedSuccessor {
+                    update_id: update_uuid,
+                    worker: worker
+                        .ok_or_else(|| io::Error::other("Cannot track a missing worker"))?,
+                    keeper: keeper
+                        .ok_or_else(|| io::Error::other("Cannot track a missing keeper"))?,
+                    job_name: created.job_name,
+                });
+            }
+            return Ok(());
+        }
         self.accept_stop(run)?;
         if let Some(keeper) = &keeper {
             terminate_keeper(keeper)?;
@@ -628,6 +723,7 @@ impl Launcher {
                 Some(uuid::Uuid::parse_str(update_id).map_err(io::Error::other)?);
             self.save(recovered)?;
             self.child = None;
+            self.successors.clear();
             // Do not clear the update lease, change root phase or manufacture a
             // successful updater result. The caller can archive the closed runtime.
             Ok(())
@@ -649,6 +745,7 @@ impl Launcher {
                 update_id: Some(_),
             } => Some(("stop successor", *id)),
             Request::Recover { id, .. } => Some(("recover failed successor", *id)),
+            Request::TrackSuccessor { id, .. } => Some(("track committed successor", *id)),
             Request::Status { .. } => None,
         };
         let timer = std::time::Instant::now();
@@ -669,8 +766,18 @@ impl Launcher {
             Request::Stop {
                 id,
                 update_id: Some(update_id),
-            } => self.stop_successor(id, &update_id, false).await,
-            Request::Recover { id, update_id } => self.stop_successor(id, &update_id, true).await,
+            } => {
+                self.stop_successor(id, &update_id, SuccessorAction::Stop)
+                    .await
+            }
+            Request::Recover { id, update_id } => {
+                self.stop_successor(id, &update_id, SuccessorAction::Recover)
+                    .await
+            }
+            Request::TrackSuccessor { id, update_id } => {
+                self.stop_successor(id, &update_id, SuccessorAction::Track)
+                    .await
+            }
         };
         if let Some((action, id)) = operation {
             eprintln!(
@@ -688,6 +795,8 @@ impl Launcher {
         }
         Reply {
             recovery_version: 2,
+            successor_tracking_version: 1,
+            tracked_updates: self.successors.iter().map(|link| link.update_id).collect(),
             run: self.run,
             error: result.err().map(|error| error.to_string()),
         }
@@ -741,6 +850,7 @@ async fn run() -> io::Result<()> {
                 child: None,
                 pending_child: None,
                 stop_attempted: false,
+                successors: Vec::new(),
             };
             println!("WinBridge test launcher ready; PID {}; slot {}; runtime {}; controller {}",
                 std::process::id(), slot.name(), Path::new(ROOT).join(slot.runtime_name()).display(), slot.controller_url());
@@ -791,7 +901,7 @@ async fn run() -> io::Result<()> {
         [command, pid, id, rest @ ..]
             if matches!(
                 (command.as_str(), rest.len()),
-                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover", 1)
+                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover" | "track-successor", 1)
             ) =>
         {
             let pid = pid.parse().map_err(io::Error::other)?;
@@ -799,16 +909,18 @@ async fn run() -> io::Result<()> {
             let request = match command.as_str() {
                 "start" => Request::Start { id },
                 "recover" => Request::Recover { id, update_id: rest[0].clone() },
+                "track-successor" => Request::TrackSuccessor { id, update_id: rest[0].clone() },
                 "stop" => Request::Stop {
                     id,
                     update_id: rest.first().cloned(),
                 },
                 _ => Request::Status { id },
             };
-            if matches!(&request, Request::Recover { .. }) {
+            if matches!(&request, Request::Recover { .. } | Request::TrackSuccessor { .. }) {
                 let status: Reply = pipe::call_with_timeout(&endpoint, pid, &Request::Status { id }, pipe::CONTROL_TIMEOUT).await?;
-                if status.recovery_version != 2 {
-                    return Err(io::Error::other("Running launcher requires an update; recovery was not sent"));
+                if (matches!(&request, Request::Recover { .. }) && status.recovery_version != 2)
+                    || (matches!(&request, Request::TrackSuccessor { .. }) && status.successor_tracking_version != 1) {
+                    return Err(io::Error::other("Running launcher requires an update; operation was not sent"));
                 }
             }
             let reply: Reply =
@@ -820,7 +932,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], or recover LAUNCHER_PID RUN UPDATE_ID; inspect-recovery UPDATE_ID is readonly",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/track-successor LAUNCHER_PID RUN UPDATE_ID; inspect-recovery UPDATE_ID is readonly",
         )),
     }
 }
@@ -843,6 +955,7 @@ mod tests {
             child: None,
             pending_child: None,
             stop_attempted: true,
+            successors: Vec::new(),
         };
         assert!(launcher.current_stop(8).is_err());
         launcher.run.as_mut().unwrap().phase = Phase::Recovered;
@@ -869,5 +982,7 @@ mod tests {
             serde_json::from_str(r#"{"run":{"id":8,"phase":"started","pid":1234},"error":null}"#)
                 .unwrap();
         assert_eq!(reply.recovery_version, 0);
+        assert_eq!(reply.successor_tracking_version, 0);
+        assert!(reply.tracked_updates.is_empty());
     }
 }

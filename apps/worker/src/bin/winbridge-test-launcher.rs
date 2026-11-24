@@ -72,6 +72,22 @@ fn missing_process_recovery_allowed(
     recovery && job_empty && process_missing
 }
 
+// A repeated observation of the newest link uses its original predecessor.
+// Older links cannot grant authority over a newer generation. This list is
+// backed by native process handles in the Windows launcher, never a receipt.
+#[cfg(any(windows, test))]
+fn successor_predecessor(
+    tracked: &[uuid::Uuid],
+    update: uuid::Uuid,
+) -> Result<Option<usize>, &'static str> {
+    match tracked.iter().position(|id| *id == update) {
+        Some(index) if index + 1 == tracked.len() => Ok(index.checked_sub(1)),
+        Some(_) => Err("Requested successor is older than the retained chain"),
+        None if tracked.len() >= 64 => Err("Test successor chain reached its handle limit"),
+        None => Ok(tracked.len().checked_sub(1)),
+    }
+}
+
 #[cfg(windows)]
 #[path = "test_launcher/windows.rs"]
 mod windows;
@@ -110,6 +126,27 @@ fn main() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn successor_chain_supports_many_updates_without_reordering_or_cold_adoption() {
+        let ids: Vec<_> = (0..5).map(|_| uuid::Uuid::new_v4()).collect();
+        assert_eq!(successor_predecessor(&[], ids[0]), Ok(None));
+        assert_eq!(successor_predecessor(&ids[..1], ids[0]), Ok(None));
+        for end in 1..ids.len() {
+            assert_eq!(
+                successor_predecessor(&ids[..end], ids[end]),
+                Ok(Some(end - 1))
+            );
+            assert_eq!(
+                successor_predecessor(&ids[..=end], ids[end]),
+                Ok(Some(end - 1))
+            );
+            assert!(successor_predecessor(&ids[..=end], ids[0]).is_err());
+        }
+        let full: Vec<_> = (0..64).map(|_| uuid::Uuid::new_v4()).collect();
+        assert!(successor_predecessor(&full, uuid::Uuid::new_v4()).is_err());
+        assert_eq!(successor_predecessor(&full, full[63]), Ok(Some(62)));
+    }
 
     #[test]
     fn only_a_new_run_after_confirmed_stop_reserves_the_slot() {

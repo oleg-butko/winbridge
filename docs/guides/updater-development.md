@@ -376,3 +376,23 @@ ReportDirectory должен быть новым; RunNumber — больше п�
 state в updater staging допустим после проверок scope. Перезапуск launcher не
 присваивает ему процессы неизвестного предыдущего run. Автозапуск и tray отложены.
 [Приёмка .204](../validation/test-launcher-204-2026-11-23.md).
+
+Ветка `feat/updater-successive-204` добавляет проверку последовательных обновлений
+без cold restart. Launcher с `successorTrackingVersion: 1` принимает
+`track-successor LAUNCHER_PID RUN UPDATE_ID`: проверяет committed/keeper,
+idle worker, installation/context, происхождение от ранее удержанного процесса
+и сохраняет живые process handles worker/keeper. Команда не останавливает
+процессы и не изменяет update journal. Повтор последнего подтверждения допустим;
+устаревший переход отвергается. Перед следующим подтверждением предыдущие worker,
+keeper и Job должны завершиться. Предел 64 перехода ограничивает удержание handles,
+а не число controller. После перезапуска launcher цепочка не восстанавливает
+полномочия из PID/журнала. `recoveryVersion` остаётся 2.
+
+В `test-windows-installed-update-cycle.ps1` параметр `-KeepRunningForNextUpdate`
+оставляет успешно обновлённый worker запущенным и закрепляет его в launcher.
+Следующий вызов использует тот же RunNumber и `-PreviousUpdateId` из предыдущего
+`cycle-result.json`; BeforeFixtureTaskId берётся из `afterFixtureTaskId`.
+Без KeepRunning последний цикл останавливает successor/keeper/Job обычным путём.
+Каждый переход имеет собственные request/report и ключ новой fixture.
+Полная Windows-приёмка этой цепочки пока не выполнена; прежний холодный цикл
+не является её подтверждением.

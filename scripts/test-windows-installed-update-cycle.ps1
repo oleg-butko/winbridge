@@ -12,7 +12,9 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ArchiveSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ManifestSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
- [Parameter(Mandatory)][string]$ReportDirectory
+ [Parameter(Mandatory)][string]$ReportDirectory,
+ [guid]$PreviousUpdateId=[guid]::Empty,
+ [switch]$KeepRunningForNextUpdate
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Off
@@ -59,14 +61,24 @@ function Wait-Forms([Diagnostics.Process]$Process,[string]$Path,[string]$Kind){
 }
 try {
  $run=Read-Json $launcher @('--slot',$Slot,'status',"$LauncherPid","$RunNumber")
- if($run.error -or $run.run.id -ne $RunNumber -or $run.run.phase -cne 'started'){throw 'Original launcher run is not ready'}
+ if($run.error -or $run.run.id -ne $RunNumber){throw 'Original launcher run is not ready'}
+ $managed=$PreviousUpdateId -ne [guid]::Empty
+ if($managed -or $KeepRunningForNextUpdate){
+  if($run.successorTrackingVersion -ne 1){throw 'Update launcher before running a successor chain; no update issued'}
+ }
+ if($managed){
+  if($run.run.phase -notin @('started','indeterminate') -or @($run.trackedUpdates).Count -eq 0 -or $run.trackedUpdates[-1] -cne $PreviousUpdateId.ToString()){throw 'Managed baseline is not the newest retained launcher successor'}
+  # Revalidate the retained live process handles and exact committed graph.
+  $null=Read-Json $launcher @('--slot',$Slot,'track-successor',"$LauncherPid","$RunNumber",$PreviousUpdateId.ToString())
+ }elseif($run.run.phase -cne 'started' -or @($run.trackedUpdates).Count -gt 0){throw 'Cold baseline must be the original launcher child'}
  $summary.originalWorkerPid=$run.run.pid
  $before=(Read-Json $worker @('--config',$config,'info')).info
  if($before.build.sourceCommit -cne $ExpectedBaselineSourceCommit -or $before.instanceId -cne "installed-update-test-$Slot" -or $before.nodeId -cne "win$Slot-updater-test" -or $before.activeTaskCount -ne 0 -or $before.controllerConnection.state -cne 'connected' -or $before.controllerConnection.url -cne "ws://192.168.44.${Slot}:1144"){throw 'Expected connected idle test worker'}
  $policy=Get-Content -LiteralPath (Join-Path $runtime 'winbridge-update.local.json') -Raw|ConvertFrom-Json
  if($policy.installation.notifyDesktopInTray){throw 'This form restoration case requires an explicit non-auto-launch test installation; policy preserved'}
  $management=Read-Json $worker @('--config',$config,'update-info')
- if($management.error -or $management.worker.process.processId -ne $run.run.pid -or $management.worker.generation -cne $before.generation){throw 'Management peer differs from the original launcher child'}
+ if($management.error -or (-not $managed -and $management.worker.process.processId -ne $run.run.pid) -or $management.worker.generation -cne $before.generation){throw 'Management peer differs from the verified launcher baseline'}
+ $summary.baselineWorker=$management.worker.process;$summary.previousUpdateId=if($managed){$PreviousUpdateId.ToString()}else{$null}
  foreach($process in @(Get-CimInstance Win32_Process -Filter "Name='winbridge-desktop.exe'")){
   if(-not $process.ExecutablePath){throw 'Unidentified Desktop process; preserve existing GUI'}
   if($process.ExecutablePath.Replace('\\?\','') -ieq $desktopImage){throw 'Existing test Desktop; do not forward/reopen it'}
@@ -102,7 +114,7 @@ try {
  if($after.build.sourceCommit -cne $SourceCommit -or $after.generation -ceq $before.generation -or $after.fencedRequests.context.journalIncarnation -cne $before.fencedRequests.context.journalIncarnation -or $after.controllerConnection.state -cne 'connected'){throw 'New worker identity/session/journal incomplete'}
  $history=(Read-Json $observer @('--config',$config,'get',"$BeforeFixtureTaskId")).task
  foreach($field in @('taskId','status','exitCode','outputBytes','acceptedAtMs','finishedAtMs')){if($history.$field -cne $oldTask.$field){throw "History differs: $field"}}
- $fixture=@{requestContractVersion=2;context=$after.fencedRequests.context;request=@{method='submit';request=@{protocolVersion=1;requestId=[guid]::NewGuid().ToString();projectId='fixture';idempotencyKey="launcher-$Slot-run-$RunNumber-installed-after-update";timeoutMs=10000;command=@{kind='recipe';recipeId='fixture-success';arguments=@()}}}}
+ $fixture=@{requestContractVersion=2;context=$after.fencedRequests.context;request=@{method='submit';request=@{protocolVersion=1;requestId=[guid]::NewGuid().ToString();projectId='fixture';idempotencyKey="launcher-$Slot-run-$RunNumber-update-$($summary.updateId)-after";timeoutMs=10000;command=@{kind='recipe';recipeId='fixture-success';arguments=@()}}}}
  $fixtureFile=Join-Path $reportRoot 'after-fixture-request.json';Write-NewJson $fixtureFile $fixture
  $accepted=Read-Json $observer @('--config',$config,'invoke-v2',$fixtureFile)
  if($accepted.outcome -cne 'responded' -or -not $accepted.response.task.taskId){throw 'After-update fixture acceptance unconfirmed; inspect same request'}
@@ -119,11 +131,20 @@ try {
  if(($seed.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress)){throw 'The complete persisted Desktop state differs after update'}
  if(-not $restore.hiddenInTray -or -not $restored.WaitForExit(15000) -or $restored.ExitCode -ne 0){throw 'Restored Desktop/tray/normal quit incomplete'}
  $summary.timings+=@{stage='restore-tray-and-quit';elapsedMs=$timer.ElapsedMilliseconds}
- $summary.phase='stop-successor-issued';$timer.Restart()
- $stop=Read-Json $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber",$summary.updateId)
- if($stop.error -or $stop.run.id -ne $RunNumber -or $stop.run.phase -cne 'stopped'){throw 'Original launcher successor stop unconfirmed'}
- $summary.timings+=@{stage='stop-successor';elapsedMs=$timer.ElapsedMilliseconds}
- $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.entireDesktopStatePreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.stop=$stop;$summary.passed=$true;$summary.phase='stopped'
+ $timer.Restart()
+ if($KeepRunningForNextUpdate){
+  $summary.phase='track-successor-issued'
+  $tracked=Read-Json $launcher @('--slot',$Slot,'track-successor',"$LauncherPid","$RunNumber",$summary.updateId)
+  if($tracked.error -or $tracked.run.id -ne $RunNumber -or $tracked.trackedUpdates[-1] -cne $summary.updateId){throw 'Live successor tracking unconfirmed; preserve same run'}
+  $summary.tracking=$tracked;$summary.phase='running-successor-tracked'
+ }else{
+  $summary.phase='stop-successor-issued'
+  $stop=Read-Json $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber",$summary.updateId)
+  if($stop.error -or $stop.run.id -ne $RunNumber -or $stop.run.phase -cne 'stopped'){throw 'Original launcher successor stop unconfirmed'}
+  $summary.stop=$stop;$summary.phase='stopped'
+ }
+ $summary.timings+=@{stage=if($KeepRunningForNextUpdate){'track-successor'}else{'stop-successor'};elapsedMs=$timer.ElapsedMilliseconds}
+ $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.entireDesktopStatePreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.passed=$true
 } catch {$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally {
  foreach($entry in @(@{name='originalDesktop';process=$desktop},@{name='restoredDesktop';process=$restored})){

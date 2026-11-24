@@ -1,5 +1,14 @@
 # WinBridge: текущая точка продолжения
 
+24 ноября, следующий этап: ветка `feat/updater-successive-204` готовит два
+обычных installed GUI update в одном launcher run без cold restart между ними.
+Добавлены memory-only pins промежуточных worker/keeper (`track-successor`,
+successorTrackingVersion1), отказ устаревшего звена и проверка выхода предыдущего
+keeper/worker/Job. Cycle runner получил KeepRunningForNextUpdate/PreviousUpdateId
+и отдельный fixture key для каждого update. Windows compile прошёл; Linux tests,
+Clippy и native проверка ещё выполняются/предстоят. Не считать цепочку принятой.
+Рабочая установка и запущенный launcher пока не заменялись.
+
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
 **Рабочий updater .204 установлен и проверен:52323c42→ce59138b.**
