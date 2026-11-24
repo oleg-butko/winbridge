@@ -40,7 +40,8 @@ tray/normal quit, original Keeper и launcher successor stop/actual Job empty.
 
 ## Далее
 
-1. Полный timely отказ из-за settings без записи конфига: неизменённый runtime,
+1. Подготовлен `scripts/test-windows-installed-update-refusal.ps1` (только `-Mode full`),
+   native запуск ещё впереди. Полный timely отказ из-за settings без записи конфига: неизменённый runtime,
    generation/config, abort, release/quit GUI и physical stop. После abort source
    остаётся target: baseline восстанавливать verified publish с архивом target.
 2. Отдельная сквозная приёмка новой команды launcher recover для незавершённой
@@ -56,3 +57,10 @@ Run5 и7 остановились до cutover по30s caps; оба штатно
 Не вводятся внешний JS/debug endpoint, force-kill для updater или cold adoption.
 Автозапуск launcher/tray и ускорение общего набора отложены. После неизвестного
 исхода сохраняется исходный run/key/процесс; слот не переиспользуется.
+
+Ревью отрицательного runner24 ноября: update/update-abort возвращают текст,
+поэтому intent и ответ сохраняются без JSON parsing. Своевременность отказа
+проверяется по durable save_uncertain event до исходного deadline, а не по
+времени последующего опроса. Проверяются hashes четырёх EXE, обоих updater
+metadata/config, worker config и generation; после abort — повторная реальная
+DOM restoration/whole-state equality, tray/quit и launcher cold stop.
