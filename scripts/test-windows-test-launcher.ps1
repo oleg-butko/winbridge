@@ -54,7 +54,7 @@ try {
     $oldReceipt=Join-Path (Split-Path $launcher -Parent) 'run.json';Assert-SessionFile $oldReceipt
     if(Test-Path -LiteralPath $oldReceipt){
         $previous=Get-Content -LiteralPath $oldReceipt -Raw|ConvertFrom-Json
-        if($previous.phase -cne 'stopped' -or $RunNumber -le $previous.id){throw 'Previous run not stopped or requested number not newer'}
+        if($previous.phase -notin @('stopped','recovered') -or $RunNumber -le $previous.id){throw 'Previous run not stopped or requested number not newer'}
     }
     Write-NewJson (Join-Path $ReportDirectory 'start-intent.json') @{launcherPid=$LauncherPid;runNumber=$RunNumber;slot=$Slot;automaticReplay=$false}
     $report.phase='start-issued';$watch=[Diagnostics.Stopwatch]::StartNew()

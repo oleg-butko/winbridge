@@ -1468,6 +1468,18 @@ pub fn ensure_test_worker_idle(config: &WorkerConfig) -> Result<()> {
     Store::open_read_only(&journal)?.require_test_worker_idle()
 }
 
+/// Test-only abandonment preserves the matching update lease in the archive.
+/// It never clears a barrier or authorizes production execution.
+#[cfg(windows)]
+pub fn ensure_test_worker_recovery_idle(config: &WorkerConfig, update_id: &str) -> Result<()> {
+    if !test_launcher_config(config) {
+        return Err("Expected the designated 1144 test worker".into());
+    }
+    let journal = config.state_directory.join("journal.sqlite");
+    reject_symlink(&journal)?;
+    Store::open_read_only(&journal)?.require_test_worker_quiescent(Some(update_id))
+}
+
 #[cfg(windows)]
 pub async fn serve_test_launcher(worker: Arc<Worker>) -> Result<()> {
     serve_inner(worker, ReadinessOutput::TestLauncher).await

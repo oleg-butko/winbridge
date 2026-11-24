@@ -9,6 +9,7 @@ enum Phase {
     Indeterminate,
     Started,
     Stopped,
+    Recovered,
 }
 
 #[cfg(any(windows, test))]
@@ -18,6 +19,8 @@ struct Run {
     id: u64,
     phase: Phase,
     pid: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    recovered_update_id: Option<uuid::Uuid>,
 }
 
 #[cfg(any(windows, test))]
@@ -32,7 +35,7 @@ fn new_start(previous: Option<Run>, id: u64) -> Result<Option<Run>, &'static str
         if id == run.id {
             return Ok(None);
         }
-        if run.phase != Phase::Stopped {
+        if !matches!(run.phase, Phase::Stopped | Phase::Recovered) {
             return Err("Previous test run still owns the slot");
         }
     }
@@ -40,7 +43,24 @@ fn new_start(previous: Option<Run>, id: u64) -> Result<Option<Run>, &'static str
         id,
         phase: Phase::Indeterminate,
         pid: None,
+        recovered_update_id: None,
     }))
+}
+
+#[cfg(any(windows, test))]
+fn successor_phase_allowed(
+    recovery: bool,
+    root: winbridge_protocol::update::UpdatePhase,
+    owner: winbridge_protocol::update::SupervisorPhase,
+    active: Option<&str>,
+    update: &str,
+) -> bool {
+    use winbridge_protocol::update::{SupervisorPhase as S, UpdatePhase as U};
+    if recovery {
+        root == U::AwaitingController && owner == S::Active && active == Some(update)
+    } else {
+        root == U::Committed && owner == S::Keeper && active.is_none()
+    }
 }
 
 #[cfg(windows)]
@@ -86,11 +106,19 @@ mod tests {
     fn only_a_new_run_after_confirmed_stop_reserves_the_slot() {
         assert!(new_start(None, 0).is_err());
         let reserved = new_start(None, 4).unwrap().unwrap();
-        for phase in [Phase::Indeterminate, Phase::Started, Phase::Stopped] {
+        for phase in [
+            Phase::Indeterminate,
+            Phase::Started,
+            Phase::Stopped,
+            Phase::Recovered,
+        ] {
             let old = Some(Run { phase, ..reserved });
             assert!(new_start(old, 3).is_err());
             assert!(new_start(old, 4).unwrap().is_none());
-            assert_eq!(new_start(old, 5).is_ok(), phase == Phase::Stopped);
+            assert_eq!(
+                new_start(old, 5).is_ok(),
+                matches!(phase, Phase::Stopped | Phase::Recovered)
+            );
         }
     }
 
@@ -100,11 +128,56 @@ mod tests {
             id: 7,
             phase: Phase::Indeterminate,
             pid: Some(1234),
+            recovered_update_id: None,
         };
         let restored: Run = serde_json::from_slice(&serde_json::to_vec(&run).unwrap()).unwrap();
         assert_eq!(restored.pid, Some(1234));
         assert_eq!(restored.phase, Phase::Indeterminate);
         assert!(new_start(Some(restored), 7).unwrap().is_none());
         assert!(new_start(Some(restored), 8).is_err());
+    }
+
+    #[test]
+    fn receipt_preserves_unconfirmed_update_and_reads_legacy_runs() {
+        let legacy: Run = serde_json::from_str(r#"{"id":8,"phase":"started","pid":1234}"#).unwrap();
+        assert!(legacy.recovered_update_id.is_none());
+        let recovered = Run {
+            phase: Phase::Recovered,
+            recovered_update_id: Some(uuid::Uuid::new_v4()),
+            ..legacy
+        };
+        let decoded: Run =
+            serde_json::from_slice(&serde_json::to_vec(&recovered).unwrap()).unwrap();
+        assert_eq!(decoded.phase, Phase::Recovered);
+        assert_eq!(decoded.recovered_update_id, recovered.recovered_update_id);
+        assert_eq!(decoded.pid, legacy.pid);
+        assert!(new_start(Some(decoded), 9).unwrap().is_some());
+    }
+
+    #[test]
+    fn recovery_is_not_a_committed_stop_or_permission_to_interrupt_replacement() {
+        use winbridge_protocol::update::{SupervisorPhase as S, UpdatePhase as U};
+        for phase in [
+            U::Requested,
+            U::Replacing,
+            U::AwaitingController,
+            U::Committed,
+            U::ManualIntervention,
+        ] {
+            for owner in [S::Active, S::Keeper, S::Stopped] {
+                for active in [None, Some("original"), Some("foreign")] {
+                    assert_eq!(
+                        successor_phase_allowed(true, phase, owner, active, "original"),
+                        phase == U::AwaitingController
+                            && owner == S::Active
+                            && active == Some("original")
+                    );
+                    assert_eq!(
+                        successor_phase_allowed(false, phase, owner, active, "original"),
+                        phase == U::Committed && owner == S::Keeper && active.is_none()
+                    );
+                }
+            }
+        }
     }
 }

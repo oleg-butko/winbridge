@@ -178,12 +178,20 @@ impl Store {
     }
     #[cfg(any(windows, test))]
     pub(crate) fn require_test_worker_idle(&self) -> Result<()> {
+        self.require_test_worker_quiescent(None)
+    }
+    #[cfg(any(windows, test))]
+    pub(crate) fn require_test_worker_quiescent(&self, recovering: Option<&str>) -> Result<()> {
         let snapshot = self.connection.unchecked_transaction().map_err(sql)?;
         let blockers = Self::update_blockers_on(&snapshot, None)?;
-        if blockers.accepted_operations != 0
-            || blockers.logical_owners != 0
-            || active(&snapshot)?.is_some()
-        {
+        let lease = active(&snapshot)?;
+        let wrong_lease = match recovering {
+            Some(id) => lease
+                .as_ref()
+                .is_none_or(|lease| lease.spec.update_id != id),
+            None => lease.is_some(),
+        };
+        if blockers.accepted_operations != 0 || blockers.logical_owners != 0 || wrong_lease {
             return Err("Test worker still has accepted work or an update lease".into());
         }
         snapshot.commit().map_err(sql)
@@ -604,6 +612,33 @@ mod tests {
         assert!(Store::open_read_only(&path)
             .unwrap()
             .require_test_worker_idle()
+            .is_err());
+    }
+    #[test]
+    fn test_launcher_recovery_preserves_only_its_own_lease_and_rejects_work() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("journal.sqlite");
+        let mut store = Store::open(&path).unwrap();
+        store.begin_authority().unwrap();
+        assert!(Store::open_read_only(&path)
+            .unwrap()
+            .require_test_worker_quiescent(Some("missing"))
+            .is_err());
+        let spec = spec(&store);
+        let lease = store.begin_worker_update(spec.clone()).unwrap();
+        let reader = Store::open_read_only(&path).unwrap();
+        // A recovery inspection must never release or mutate the update lease.
+        reader
+            .require_test_worker_quiescent(Some(&spec.update_id))
+            .unwrap();
+        assert!(reader.require_test_worker_idle().is_err());
+        assert!(reader
+            .require_test_worker_quiescent(Some("foreign"))
+            .is_err());
+        assert_eq!(reader.active_worker_update().unwrap(), Some(lease));
+        other_task(&mut store);
+        assert!(reader
+            .require_test_worker_quiescent(Some(&spec.update_id))
             .is_err());
     }
     fn other_task(store: &mut Store) -> winbridge_protocol::TaskRecord {

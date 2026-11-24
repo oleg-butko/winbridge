@@ -56,3 +56,34 @@ scheduler: каждый launcher по-прежнему владеет ровно
 Приёмка .204 выполнена: cold/repeat/fixture/stop, Standard→stop keeper и
 повторный cold cycle обновлённой версии на одном launcher18968. Прежний run4 пользователь
 завершил вручную; его старый receipt не объявляется успешной остановкой.
+
+## Восстановление незавершённого теста (24 ноября, native-приёмка впереди)
+
+Самый простой путь — прекратить неудавшийся тест и начать с чистого runtime,
+сохранив исходные журналы. Возобновление упавшей транзакции, автоматический
+rollback и восстановление потерянного владельца launcher отложены.
+
+Новый launcher объявляет `recoveryVersion=1`. Команда
+`--slot 204 recover LAUNCHER_PID RUN UPDATE_ID` принимает только свой исходный
+child и его доказанного successor: root `awaiting_controller`, supervisor
+`active`, соответствующая активная lease, отсутствие accepted work/owners.
+Проверяются PID/birth/image, installation/context, именованный Job. После
+остановки owner требуется подтверждение выхода worker и **всего** Job, затем
+проверка освобождения locks и неизменности scope. Неизвестная остановка
+не повторяется; успешный повтор возвращает `recovered` с тем же UUID.
+Это физическая остановка, а не `committed`; lease и журналы не изменяются.
+Старый launcher отвергается по capability до отправки recovery.
+
+`scripts/recover-windows-test-runtime.ps1` принимает Slot, LauncherPid,
+RunNumber, UpdateId, BootstrapPlan и свежий ReportDirectory. BootstrapPlan — JSON
+с параметрами существующего initializer: SourceDirectory, CandidateDirectory,
+ManifestSha256, CandidateReportSha256, SourcePackagesDirectory,
+CompilerCacheDirectory, CargoExecutable; опционально CandidateSourceDirectory.
+Runtime и config template задаются самим сценарием, production выбрать нельзя.
+После проверки candidate сценарий записывает intent, вызывает recover, переносит
+весь закрытый runtime в `.winbridge/updater/archives/<slot>-unconfirmed-<UUID>`,
+инициализирует новый и запускает run+1 через тот же launcher. Он не заявляет
+подключение/успех Standard — это проверяется обычным отдельным прогоном.
+При ошибке сохраняет текущую фазу и прекращает действия; существующая попытка
+не воспроизводится автоматически. Сам launcher остаётся вне Job и не обновляется
+этой командой. Для уже запущенного старого launcher нужен один ручной перезапуск.

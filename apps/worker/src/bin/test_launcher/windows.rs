@@ -1,4 +1,4 @@
-use super::{new_start, Phase, Run};
+use super::{new_start, successor_phase_allowed, Phase, Run};
 use serde::{Deserialize, Serialize};
 use std::{
     fs::{self, OpenOptions},
@@ -18,10 +18,7 @@ use winbridge_platform::{
     process_identity::{observe_activation_job, ProcessObservation},
     require_safe_path,
 };
-use winbridge_protocol::{
-    update::{SupervisorPhase, UpdatePhase},
-    LocalRequest, LocalResponse, RequestContext, WireRequest, WireResponse,
-};
+use winbridge_protocol::{LocalRequest, LocalResponse, RequestContext, WireRequest, WireResponse};
 use winbridge_transport::supervisor as pipe;
 use winbridge_update::journal::{UpdateJournal, UpdateJournalInfo};
 use winbridge_worker::test_launcher::TestSlot;
@@ -44,6 +41,10 @@ enum Request {
     Status {
         id: u64,
     },
+    Recover {
+        id: u64,
+        update_id: String,
+    },
     Stop {
         id: u64,
         #[serde(default)]
@@ -53,6 +54,8 @@ enum Request {
 
 #[derive(Deserialize, Serialize)]
 struct Reply {
+    #[serde(default, rename = "recoveryVersion")]
+    recovery_version: u16,
     run: Option<Run>,
     error: Option<String>,
 }
@@ -132,6 +135,14 @@ fn test_paths(
     slot: TestSlot,
     prepare_state: bool,
 ) -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo)> {
+    test_paths_with_update(slot, prepare_state, None)
+}
+
+fn test_paths_with_update(
+    slot: TestSlot,
+    prepare_state: bool,
+    recovering: Option<&str>,
+) -> io::Result<(PathBuf, PathBuf, WorkerConfig, UpdateJournalInfo)> {
     let root = Path::new(ROOT);
     let runtime = root.join(slot.runtime_name());
     let image = runtime.join("winbridge-worker.exe");
@@ -155,7 +166,10 @@ fn test_paths(
         || updater.worker_config_path.canonicalize()? != config_path.canonicalize()?
         || winbridge_update::installation_scope(&updater).map_err(io::Error::other)?
             != journal.scope_sha256
-        || journal.active_update_id.is_some()
+        || match recovering {
+            Some(id) => journal.active_update_id.as_deref() != Some(id),
+            None => journal.active_update_id.is_some(),
+        }
     {
         return Err(io::Error::other(
             "Test updater scope changed or journal is occupied",
@@ -298,7 +312,7 @@ impl Launcher {
             .run
             .filter(|r| r.id == id)
             .ok_or_else(|| io::Error::other("No current receipt for this run"))?;
-        if run.phase != Phase::Stopped && self.stop_attempted {
+        if !matches!(run.phase, Phase::Stopped | Phase::Recovered) && self.stop_attempted {
             return Err(io::Error::other(
                 "Previous stop outcome requires inspection",
             ));
@@ -391,14 +405,24 @@ impl Launcher {
         self.finish_stop(run)
     }
 
-    async fn stop_successor(&mut self, id: u64, update_id: &str) -> io::Result<()> {
+    async fn stop_successor(&mut self, id: u64, update_id: &str, recovery: bool) -> io::Result<()> {
         let run = self.current_stop(id)?;
-        if run.phase == Phase::Stopped {
+        if recovery && run.phase == Phase::Recovered {
+            return if run
+                .recovered_update_id
+                .is_some_and(|old| old.to_string() == update_id)
+            {
+                Ok(())
+            } else {
+                Err(io::Error::other("Recovery run is bound to another update"))
+            };
+        }
+        if !recovery && run.phase == Phase::Stopped {
             return Ok(());
         }
         if !uuid::Uuid::parse_str(update_id).is_ok_and(|value| value.to_string() == update_id) {
             return Err(io::Error::other(
-                "Expected the committed Standard update UUID",
+                "Expected the original Standard update UUID",
             ));
         }
         let original = self
@@ -408,7 +432,8 @@ impl Launcher {
         if run.pid != Some(original.process.id()) || !original.pin.exited()? {
             return Err(io::Error::other("Original test worker has not exited"));
         }
-        let (image, _, config, journal) = test_paths(self.slot, false)?;
+        let (image, _, config, journal) =
+            test_paths_with_update(self.slot, false, recovery.then_some(update_id))?;
         let runtime = image.parent().expect("fixed runtime path");
         let directory = runtime.join("update-state");
         let (snapshot, supervisor, update) =
@@ -421,14 +446,20 @@ impl Launcher {
             .ok_or_else(|| io::Error::other("No successor process record"))?;
         let keeper_stamp = supervisor
             .process
+            .clone()
             .ok_or_else(|| io::Error::other("No keeper process record"))?;
         let bound = supervisor.spec.worker.as_ref();
         if journal != snapshot
             || snapshot.installation_id != original.installation_id
             || config.state_directory.canonicalize()? != original.state
             || update.update_id != update_id
-            || update.phase != UpdatePhase::Committed
-            || supervisor.phase != SupervisorPhase::Keeper
+            || !successor_phase_allowed(
+                recovery,
+                update.phase,
+                supervisor.phase,
+                snapshot.active_update_id.as_deref(),
+                update_id,
+            )
             || bound.map(|worker| &worker.process) != Some(original.pin.identity())
             || bound.map(|worker| &worker.context)
                 != Some(&activation.intent.context.worker_context)
@@ -440,7 +471,7 @@ impl Launcher {
             || created.job_name != activation.intent.job_name().map_err(io::Error::other)?
         {
             return Err(io::Error::other(
-                "Committed Standard update is not the successor of this test run",
+                "Standard update is not the eligible successor of this exact test run",
             ));
         }
         let keeper = PinnedProcess::live(&keeper_stamp)?;
@@ -455,13 +486,28 @@ impl Launcher {
         }
         keeper.require_outside_job(&created.job_name)?;
         worker.require_job_membership(&created.job_name)?;
-        require_idle(
-            &config,
-            created.process.process_id,
-            Some(&activation.intent.context.worker_context),
-        )
-        .await?;
-        if UpdateJournal::inspect(&directory).map_err(io::Error::other)? != snapshot
+        if recovery {
+            if !config
+                .state_directory
+                .canonicalize()?
+                .starts_with(runtime.canonicalize()?)
+            {
+                return Err(io::Error::other(
+                    "Recovery requires test state inside its runtime",
+                ));
+            }
+            winbridge_worker::ensure_test_worker_recovery_idle(&config, update_id)
+                .map_err(io::Error::other)?;
+        } else {
+            require_idle(
+                &config,
+                created.process.process_id,
+                Some(&activation.intent.context.worker_context),
+            )
+            .await?;
+        }
+        if UpdateJournal::supervisor_snapshot(&directory, update_id).map_err(io::Error::other)?
+            != (snapshot.clone(), supervisor.clone(), update.clone())
             || worker.exited()?
         {
             return Err(io::Error::other(
@@ -488,7 +534,35 @@ impl Launcher {
         .map_err(|_| {
             io::Error::other("Timed out confirming test keeper, successor and Job exit")
         })??;
-        self.finish_stop(run)
+        if recovery {
+            let (_, _, after, current) = test_paths_with_update(self.slot, false, Some(update_id))?;
+            if current != snapshot
+                || after.state_directory.canonicalize()? != config.state_directory.canonicalize()?
+            {
+                return Err(io::Error::other(
+                    "Recovery scope changed; preserve the unresolved journals",
+                ));
+            }
+            check_worker_lock(&after, false)?;
+            let owner_lock = OpenOptions::new()
+                .read(true)
+                .write(true)
+                .open(directory.join("owner.lock"))?;
+            fs2::FileExt::try_lock_exclusive(&owner_lock)?;
+            winbridge_worker::ensure_test_worker_recovery_idle(&after, update_id)
+                .map_err(io::Error::other)?;
+            let mut recovered = run;
+            recovered.phase = Phase::Recovered;
+            recovered.recovered_update_id =
+                Some(uuid::Uuid::parse_str(update_id).map_err(io::Error::other)?);
+            self.save(recovered)?;
+            self.child = None;
+            // Do not clear the update lease, change root phase or manufacture a
+            // successful updater result. The caller can archive the closed runtime.
+            Ok(())
+        } else {
+            self.finish_stop(run)
+        }
     }
 
     async fn dispatch(&mut self, request: Request) -> Reply {
@@ -503,6 +577,7 @@ impl Launcher {
                 id,
                 update_id: Some(_),
             } => Some(("stop successor", *id)),
+            Request::Recover { id, .. } => Some(("recover failed successor", *id)),
             Request::Status { .. } => None,
         };
         let timer = std::time::Instant::now();
@@ -523,7 +598,8 @@ impl Launcher {
             Request::Stop {
                 id,
                 update_id: Some(update_id),
-            } => self.stop_successor(id, &update_id).await,
+            } => self.stop_successor(id, &update_id, false).await,
+            Request::Recover { id, update_id } => self.stop_successor(id, &update_id, true).await,
         };
         if let Some((action, id)) = operation {
             eprintln!(
@@ -540,6 +616,7 @@ impl Launcher {
             );
         }
         Reply {
+            recovery_version: 1,
             run: self.run,
             error: result.err().map(|error| error.to_string()),
         }
@@ -581,7 +658,7 @@ async fn run() -> io::Result<()> {
             let receipt = state.join("run.json");
             let mut run = load_run(&receipt)?;
             if let Some(run) = &mut run {
-                if run.phase != Phase::Stopped {
+                if !matches!(run.phase, Phase::Stopped | Phase::Recovered) {
                     // A restarted launcher has no original child handle.
                     run.phase = Phase::Indeterminate;
                 }
@@ -612,19 +689,26 @@ async fn run() -> io::Result<()> {
         [command, pid, id, rest @ ..]
             if matches!(
                 (command.as_str(), rest.len()),
-                ("start" | "status", 0) | ("stop", 0 | 1)
+                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover", 1)
             ) =>
         {
             let pid = pid.parse().map_err(io::Error::other)?;
             let id = id.parse().map_err(io::Error::other)?;
             let request = match command.as_str() {
                 "start" => Request::Start { id },
+                "recover" => Request::Recover { id, update_id: rest[0].clone() },
                 "stop" => Request::Stop {
                     id,
                     update_id: rest.first().cloned(),
                 },
                 _ => Request::Status { id },
             };
+            if matches!(&request, Request::Recover { .. }) {
+                let status: Reply = pipe::call_with_timeout(&endpoint, pid, &Request::Status { id }, pipe::CONTROL_TIMEOUT).await?;
+                if status.recovery_version != 1 {
+                    return Err(io::Error::other("Running launcher requires an update; recovery was not sent"));
+                }
+            }
             let reply: Reply =
                 pipe::call_with_timeout(&endpoint, pid, &request, pipe::CONTROL_TIMEOUT).await?;
             println!("{}", serde_json::to_string(&reply)?);
@@ -634,7 +718,41 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, or stop LAUNCHER_PID RUN [UPDATE_ID]",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], or recover LAUNCHER_PID RUN UPDATE_ID",
         )),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn confirmed_recovery_is_observable_but_unknown_stop_cannot_be_replayed() {
+        let mut launcher = Launcher {
+            slot: TestSlot::Agent204,
+            receipt: PathBuf::new(),
+            run: Some(Run {
+                id: 8,
+                phase: Phase::Indeterminate,
+                pid: Some(1234),
+                recovered_update_id: None,
+            }),
+            child: None,
+            pending_child: None,
+            stop_attempted: true,
+        };
+        assert!(launcher.current_stop(8).is_err());
+        launcher.run.as_mut().unwrap().phase = Phase::Recovered;
+        assert!(launcher.current_stop(8).is_ok());
+        assert!(launcher.current_stop(7).is_err());
+    }
+
+    #[test]
+    fn legacy_launcher_reply_has_no_recovery_capability() {
+        let reply: Reply =
+            serde_json::from_str(r#"{"run":{"id":8,"phase":"started","pid":1234},"error":null}"#)
+                .unwrap();
+        assert_eq!(reply.recovery_version, 0);
     }
 }
