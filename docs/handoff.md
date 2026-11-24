@@ -2,6 +2,29 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+24 ноября, после ручного запуска нового launcher: **launcher17848/ce59138b жив**,
+birth134400212436949491; protocol2. Cold run1 worker11088 вне Job подключился
+к controller30608/.204:1144 за4391ms, duplicate start сохранил PID,
+fixture2406ab50 прошла exit0. Рабочий worker2460/.204:1143 не менялся.
+Full negative GUI-case4da→2b **прошёл**, задачаb6aeb5eb-52c0-4fef-a982-7bbb937e097c,
+updatec9186a00-16a5-41e5-9b08-9243459f6d55. Отказ до cutover, штатный abort,
+весь Desktop state/config/runtime сохранён, исходный worker физически остановлен.
+[Подтверждения и времена](validation/installed-update-refusal-204-2026-11-24.md).
+Reconcile source4da прошёл штатным verified publish; target2b source архивирован.
+Cold run2 worker11268/launcher17848 стартовал и подключился за2306ms,
+fixturef5d74ddf прошла. Recovery source4da и pinned bootstrap plan сохранены
+в `.winbridge/updater/staging/launcher-v2-run2-recovery-source`.
+Сейчас идёт headless controller-loss, задачаd84af246-4030-4d75-a26b-763b5af39419,
+updatef86971ed-6672-445d-9b6d-d57c288c5165,
+key standard-5dd17955-45fe-453c-ab12-5f5b6f55be49; **не повторять mutation**.
+Log `launcher-v2-run2-fault.log`, shared `WinBridge/launcher-v2-204-20261124/run2-fault`.
+Watcher `stop-test-controller-launcher-v2-run2.py` ожидает replacing marker
+и останавливает только controller30608/1144 через pinned pidfd. Рабочий
+controller4155/1143 не останавливать. После fault inspect/empty Job — восстановить
+Debian test controller, затем подготовлен `launcher-v2-run2-recover.ps1`:
+protocol2 recover, целый архив, fresh4da из внешнего candidate, start run3.
+Сквозной recovery пока **не подтверждён**.
+
 24 ноября: headless run6,9475→4da773c9, update63d8736c-0fae-4d87-9590-31435df790e8,
 key standard-60e89ee3-2450-41e6-9cf4-31f2e9a5cae9 завершился отказом connecting-controller
 (`Private activation read expired; no replay`). Root awaiting_controller, supervisor18504
