@@ -17,15 +17,20 @@ Run5 выявил недостаточный30s deadline, run7 — отдель�
 Clippy прошли. Native Save received/authorized/frontend_ready events добавлены.
 8d2fae05 усиливает PowerShell harness: после update сравнивается всё состояние.
 
-Сейчас Windows full3417 task267faa03-46ef-425b-b00c-71202d8148b7 выполняется:
+Windows full3417 task267faa03-46ef-425b-b00c-71202d8148b7 passed39 команд:
 metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json`,
 лог `.winbridge/review-204-2026-11-23/desktop-origin-budget-windows-full.log`.
-Наблюдать эту задачу, не подавать повторно. Native origin boundary test входит
-в штатные профили. Previous full ea87 прошёл39 команд, но сохранял origin cap30s.
+Native origin boundary tests8 passed, release Desktop verified. Windows free
+after10992189440 bytes. Previous full ea87 прошёл39 команд, но сохранял origin cap30s.
 
-Последнее подтверждённое состояние test204: run7 stopped, runtime/source ea87,
+Текущее состояние test204: run8 started, original worker6156 outside Job,
+fixture d516bbf5-e281-4075-9686-8b7f25adae6f succeeded; connection6426ms.
+Headless update выполняется через `base-origin-run8-update.log` в том же review
+directory; taskfd3757c5-2f5c-40a9-bf99-b75b12d94271,
+key standard-70836ddb-0651-4c03-b161-776a5fddd231.
+Наблюдать тот же task/key; не повторять update после unknown. Baseline runtime/source ea87,
 launcher18968 сохранён вне Job; рабочий worker2460/source52323c42 не изменялся.
-После full последовательно выполнять подготовленные локальные wrappers в
+Последовательно выполнять подготовленные локальные wrappers в
 `.winbridge/review-204-2026-11-23/`:
 
 1. `base-origin-run8-start.ps1`, затем `base-origin-run8-update.ps1`: ea87→3417,

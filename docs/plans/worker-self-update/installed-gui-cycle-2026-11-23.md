@@ -25,7 +25,7 @@
 
 ## Выполняется / далее
 
-1. Windows full3417cd88 с исправленным origin cap. Linux14 outbox tests,
+1. Windows full3417cd88 passed39 команд, origin boundary tests8 passed. Linux14 outbox tests,
    8 origin tests,38 profile checks и Clippy прошли. Предыдущий native full ea87
    прошёл39 команд, но ещё содержал origin cap30s.
 2. Launcher run8: headless ea87→3417; сохранить историю и подтвердить keeper,
