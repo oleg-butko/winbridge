@@ -70,15 +70,25 @@ metadata `.winbridge/updater-dev/20261123-234456-04dafa78/accepted-run-info.json
 Target следующего GUI цикла28ebe8c4 добавляет только lifecycle evidence в PS;
 Rust/GUI код тот жеea87. Оба clean source archive опубликованы, точные pins в
 `.winbridge/review-204-2026-11-23/{desktop-budget,desktop-budget-cycle}-export.json`.
-Run6 cold ready, worker12936 outside Job, fixturee06dbd54-174e-42e1-bea6-ed7888625e6e
-succeeded0; connection4329ms. `base-budget-run6-update.ps1` в том же review
-directory выполняет headless fde→ea87, task3dae2f31-ece7-432c-908a-bbe6532749ec,
-key standard-0ffdf14e-b90c-447a-a791-5694aed5682d, update227a75f6-487b-450e-ba80-d009abd82944.
-Наблюдать тот же run/key через `base-budget-run6-update.log`. Только после passed/stop6
-запускать `installed-gui-run7-start.ps1`, затем `installed-gui-run7-cycle.ps1`
-(ea87→28ebe8c4 с настоящими формами). Не повторять принятый update после unknown.
-Черновой `installed-blocked-run6.ps1` ещё НЕ запускать: его fixed run/baseline
-устарели; это подготовка будущего отрицательного сценария после успешного run7.
+Run6 headless fde→ea87 passed:973339ms до committed; новая fixture
+1207f532-c0c6-4cdb-ac9c-d67f2de667e4 succeeded, history preserved, keeper
+confirmed, launcher18968 stop successor confirmed8497ms.
+Report `launcher-slots-204-20261123/base-budget-run6-update/report.json`;
+update227a75f6-487b-450e-ba80-d009abd82944, key standard-0ffdf14e-b90c-447a-a791-5694aed5682d.
+GUI run7 выполняется через тот же launcher18968. Original worker21564,
+fixture1323fa9e-e941-48bf-99a8-98b63a6601a6 succeeded, connected10653ms.
+Taskf572257f-e311-40a8-a504-d13fcdbffcd5,
+key standard-dc97ef1c-8c13-4cc8-a57b-c62142ead823; original Desktop17376.
+Seed actual DOM/minimized/sound-off confirmed3445ms.
+Наблюдать ту же попытку `.winbridge/review-204-2026-11-23/installed-gui-run7-cycle.log`.
+Case `K:\_proj-26\winbridge\.winbridge\updater\staging\installed-forms-cycle7-28ebe8c4`,
+shared `WinBridge/updater-installed-cycle-204-20261123/run7`.
+Не повторять wrapper после неизвестного исхода и не запускать run8 до подтверждённого stop7.
+Черновой `installed-blocked-run8.ps1` (ещё не запускался) готовит отрицательный
+case28→ea87 после успешного run7. Проверяет явный timely отказ из-за settings,
+а не просто deadline. После abort исходники потребуют verified publish28 обратно
+с архивом candidate ea87, как в reconcile-cycle5; это не production auto rollback.
+Старый `installed-blocked-run6.ps1` устарел, НЕ запускать.
 
 ## Launcher .204 готов — 23 ноября 2026
 
