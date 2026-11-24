@@ -5,9 +5,23 @@
 Добавлены memory-only pins промежуточных worker/keeper (`track-successor`,
 successorTrackingVersion1), отказ устаревшего звена и проверка выхода предыдущего
 keeper/worker/Job. Cycle runner получил KeepRunningForNextUpdate/PreviousUpdateId
-и отдельный fixture key для каждого update. Windows compile прошёл; Linux tests,
-Clippy и native проверка ещё выполняются/предстоят. Не считать цепочку принятой.
-Рабочая установка и запущенный launcher пока не заменялись.
+и отдельный fixture key для каждого update. Code commit3c3144cc: Linux6 tests,
+Windows MSVC check/Clippy прошли. Native task365c4c14-d145-4aa5-a069-c07a0d9768b5:
+9 binary tests+3 store tests прошли; runner parsed; старому launcher новая команда
+не отправлена из-за отсутствующей capability. Build stages28,4s/35,3s/6,6s;
+Windows free21,98→21,81GB. Reports `WinBridge/launcher-successive-204-20261124/native`.
+Taskb41908b9-4cd7-4f95-8147-c9a15e49f9f8 завершена: idle launcher17848 с точным
+birth134400212436949491 остановлен, прежний exe/receipt сохранены в
+`.winbridge/updater/archives/launcher-before-successive-3c3144cc-204`;
+новый exe установлен по прежнему пути, SHA f6c5c14aba63cc813956dffd32afdd2106586d8d6f18745d217907934cd7ce13.
+Runtime/config не менялись. Пользователю отправлен запрос открыть прежний ярлык
+из Explorer; новый launcher ещё не подтверждён живым. Run4 receipt сохранён stopped,
+не сбрасывать run.json. Рабочий worker9052/keeper2624 не заменялись.
+Не считать последовательную цепочку принятой: следующий шаг — fresh4da baseline,
+два перехода4da→ce→3c в одном run и финальный stop по retained chain.
+Full UI archive3c: `sources/launcher-slots-204-20261123/winbridge-20261124T223216Z-3c3144c-0854765a.zip`,
+SHA276bd7b779e9900c53f1341b46486fa36601a382797a405364de3489d819be4c,
+manifest63f91f475731bfe19451c9ffdc8f9f65248260dc7d2f9c110ce6a13d54ce92c1.
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
