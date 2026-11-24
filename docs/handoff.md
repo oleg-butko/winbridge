@@ -2,6 +2,32 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+**Текущая ветка эксперимента `feat/production-transition-204`, operatorc58a0901.**
+Main/69f4fb32 содержит прошедший GUI cycle актуального app sourcece59138b.
+Подготовлен outside-Job operator для рабочего523→ce: пакет
+`K:\_proj-26\winbridge\.winbridge\updater\staging\production-transition-ce59138-204`,
+основной ярлык `Start WinBridge PRODUCTION update 204.lnk`.
+Сначала пользователь закрывает старую рабочую Terminal tab (worker2460), затем
+открывает ярлык из Explorer. Скрипт запускает неизменённый worker вне Job,
+выдаёт Standard один раз и наблюдает его вне worker task до committed /
+worker_confirmed / сохранения истории / новой fixture. Рабочий worker остаётся
+работать; родительский процесс не захватывает/останавливает старые процессы.
+Пакет readonly PlanOnly/AST/реальный inherited-Job refusal прошли task8e5b32fb;
+production2460 неизменён, start/update не выдавались. Package SHA950d3d9452e09cfe2e20d842e53cc0c6adb6a30e2d360ccc5f547590fe526917.
+
+**Запрос пользователю на действие уже отправлен**, не повторять approval.
+До его запуска report ещё не появился; не выдавать новые Windows-задачи, пока
+пользователь может закрывать рабочую вкладку. Наблюдать
+`/mnt/hgfs/shared/WinBridge/production-ce59138-204-20261124/report.json`;
+локальный operation/report.json и query logs внутри Windows пакета.
+Отсутствие report не означает доказанную остановку/отсутствие запуска — preflight
+мог отказать до создания operation. Если operation существует — не повторять.
+После успешного обновления рабочий build станетce, поэтому старый generated
+`run-task.py` с assert523 больше не подходит; сначала подтвердить новый
+source/config/context, затем подготовить helper для подтверждённого ce.
+Пакет и процедура описаны в experiments/production-transition-204/README.md.
+
+
 **Актуальное продолжение:** проверенная ветка уже в main/ee786232 и origin/main.
 Кодовая identity остаётся ce59138b (следующие commits только документация).
 Пользователь разрешил необходимые обновления рабочего WinBridge без отдельного
