@@ -1,52 +1,66 @@
 # WinBridge: текущая точка продолжения
 
-## Текущая задача — тихий Desktop и полный Save/Exit update
+## Текущая задача — завершить Save/Exit update
 
-Ветка `fix/desktop-preparation-budget-204`, code tip `8d2fae05`, отправлена в origin.
-[История проверок и pins архивов](analysis/updater-quiet-desktop-204-2026-11-23.md).
-[Порядок завершения](plans/worker-self-update/installed-gui-cycle-2026-11-23.md).
+Ветка `fix/activation-read-observation-budget-204` поверх
+`fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
+[Квитанции тихого Desktop](analysis/updater-quiet-desktop-204-2026-11-23.md),
+[порядок завершения](plans/worker-self-update/installed-gui-cycle-2026-11-23.md).
 
-Звук выключен по умолчанию; Save/Exit окна запускаются hidden→minimized без focus.
-Сохранённые явные preferences не переписываются. Изолированные native Save/Exit,
-restore и late Exit прошли (cff3f8b9). Полный installed GUI cycle ещё НЕ прошёл.
-Run5 выявил недостаточный30s deadline, run7 — отдельный30s origin cap worker.
-Обе попытки штатно aborted/stopped; их source сохранён, runtime не заменялся.
-
-3417cd88 использует общий60s limit в updater, Desktop и worker origin; старые
-сроки не продлеваются. Linux14 outbox tests,8 origin tests,38 profile checks и
-Clippy прошли. Native Save received/authorized/frontend_ready events добавлены.
-8d2fae05 усиливает PowerShell harness: после update сравнивается всё состояние.
-
-Windows full3417 task267faa03-46ef-425b-b00c-71202d8148b7 passed39 команд:
-metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json`,
-лог `.winbridge/review-204-2026-11-23/desktop-origin-budget-windows-full.log`.
-Native origin boundary tests8 passed, release Desktop verified. Windows free
-after10992189440 bytes. Previous full ea87 прошёл39 команд, но сохранял origin cap30s.
-
-Текущее состояние test204: run8 started, original worker6156 outside Job,
-fixture d516bbf5-e281-4075-9686-8b7f25adae6f succeeded; connection6426ms.
-Headless update выполняется через `base-origin-run8-update.log` в том же review
-directory; taskfd3757c5-2f5c-40a9-bf99-b75b12d94271,
+**Run8 НЕ прошёл. Слот занят; не чистить/не запускать run9.**
+Update1204bdcd-44fe-459f-a119-b552be72d630,
 key standard-70836ddb-0651-4c03-b161-776a5fddd231.
-Наблюдать тот же task/key; не повторять update после unknown. Baseline runtime/source ea87,
-launcher18968 сохранён вне Job; рабочий worker2460/source52323c42 не изменялся.
-Последовательно выполнять подготовленные локальные wrappers в
-`.winbridge/review-204-2026-11-23/`:
+Runtime/source3417cd88 установлен и connected, но root `awaiting_controller`:
+coordinator остановился с `Original lifetime observation window expired`.
+Native trace: entry fact confirmed, затем composite readonly observation13.5s
+превысило отдельный10s budget. Это НЕ Save/Exit deadline.
 
-1. `base-origin-run8-start.ps1`, затем `base-origin-run8-update.ps1`: ea87→3417,
-   без Desktop. Требуются committed, fixture/history, keeper и confirmed stop8.
-2. `installed-gui-run9-start.ps1`, затем `installed-gui-run9-cycle.ps1`:
-   3417→8d2fae05 с real forms, whole-state restore, tray, normal quit и stop9.
-3. Подготовить отрицательный settings case с актуальным run/baseline. Черновики
-   `installed-blocked-run6.ps1` и `installed-blocked-run8.ps1` устарели; НЕ запускать.
-   Требуется явный timely отказ до cutover, abort, сохранность runtime/config,
-   GUI release/quit и подтверждённый stop. Source после abort сохраняется target:
-   восстановить baseline через verified source publish с архивом, как cycle7.
-4. Ревью и подготовка production update. Текущий рабочий worker в Terminal Job;
-   не обходить этот guard и не заменять рабочую установку автоматически.
+Исходный supervisor22204/birth134399670390939633 жив, worker4384,
+original worker6156 exited, launcher18968 сохраняет run8. Activation Job:
+`Global\WinBridge-Activation-f4c5c3540db56383e281fbfde194294ac31b8518b8b12596bd4ed745d3ee55ed`.
+Рабочий worker2460/source52323c42 не изменялся.
 
-После unknown исхода сохранять тот же key/run/процессы; не переиспользовать слот.
-Перед каждым Windows прогоном сообщать ожидаемые окна и что оставить запущенным.
+Внешний observer taskfd3757c5-2f5c-40a9-bf99-b75b12d94271 cancelled с подтверждённым
+завершением его дерева; это не остановило supervisor/worker вне его Job.
+Локальные материалы `.winbridge/review-204-2026-11-23/`:
+
+- `inspect-origin-run8-supervisor.log`: исходная ошибка и timings.
+- `run8-observe-original-lifetime.log`: readonly позднее наблюдение тем же
+  supervisor успешно, lifetime observed. Никакого повторного V6/start не было.
+- `run8-finish-original-lifetime.log`: readonly resident observed; первый
+  FinalizeActivation отклонён ДО исполнения: `Original automatic continuation
+  owns this attempt; effects cannot be interleaved`. НЕ повторять и не обходить.
+- `read-run8-finalization-refusal.log`: сохранённый отказ. Ни commit, ни cleanup
+  не подтверждены; текущий update нельзя считать normal success.
+
+Исправление: отдельный30s composite readonly budget в lifetime/finalization
+observation, отдельный IPC request по-прежнему10s. Startup/admission/Save/Exit
+сроки НЕ продлеваются. Linux88 activation tests и cross Windows MSVC Clippy
+update/lib прошли. Actual Windows нового исправления ещё не проверена.
+Ранее3417 Windows full passed39 команд, origin boundary8 passed;
+metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json`.
+
+Далее:
+
+1. Собрать новый Standard candidate в отдельном staging, без изменения runtime.
+2. Подготовить восстановление тестового слота. Старый coordinator не принимает
+   внешний effect, launcher stop-successor требует committed/keeper; guards не
+   ослаблять. Перед архивом/повторным использованием доказать завершение именно
+   принадлежащих run8 процессов и actual Job. Пользователь разрешил перенос и
+   очистку runtime-test-204. Сохранить оба журнала/квитанции, не переписывать их.
+   Новый cold launcher при необходимости запускать пользователем вне Windows Job;
+   не создавать автоматический breakaway через Terminal/COM/другие обходы.
+3. На исправленной базовой версии выполнить обычный GUI update: real DOM,
+   whole-state equality, Save/Exit, tray/normal quit и подтверждённый stop.
+   Все старые run9/run10 wrappers с source3417/8d2fae05 теперь УСТАРЕЛИ.
+4. Полный timely settings rejection, неизменённый runtime/config, abort,
+   normal GUI quit/owned cleanup; source reconcile только verified publish.
+5. Ревью и готовый production update. Рабочий worker в Terminal Job; его
+   установку не менять автоматически. Goal остаётся active.
+
+Звук выключен по умолчанию. Save/Exit окна hidden→minimized без focus;
+явные сохранённые preferences не переписываются. Изолированные native Save/Exit,
+restore и late Exit cff3f8b9 прошли. Полный installed GUI cycle пока НЕ прошёл.
 
 ## Launcher .204 готов — 23 ноября 2026
 

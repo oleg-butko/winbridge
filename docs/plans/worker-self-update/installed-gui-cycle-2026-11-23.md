@@ -25,25 +25,31 @@
 
 ## Выполняется / далее
 
-1. Windows full3417cd88 passed39 команд, origin boundary tests8 passed. Linux14 outbox tests,
-   8 origin tests,38 profile checks и Clippy прошли. Предыдущий native full ea87
-   прошёл39 команд, но ещё содержал origin cap30s.
-2. Launcher run8: headless ea87→3417; сохранить историю и подтвердить keeper,
-   новую fixture и физический stop. Runtime/source после run7 — ea87.
-3. Launcher run9: installed GUI3417→8d2fae05; real DOM, весь state до/после,
-   Save/Exit исходного GUI, tray/normal quit нового, keeper/stop successor.
-4. Полный отказ из-за несохранённого settings form без записи конфига. Явный
-   отказ до исходного deadline, неизменённый runtime/generation/config, abort,
-   release/quit GUI и physical stop. Номер следующего run брать из launcher;
-   старые blocked-run6/run8 wrappers устарели. После abort target source остаётся:
-   baseline восстанавливать verified source publish с сохранением target в архиве.
-5. Ревью результата и готовый план обновления рабочей установки. Её текущий worker
-   в Windows Terminal находится во внешнем Job; готовность тестов не разрешает
-   обход этого ограничения или автоматическую замену рабочего runtime.
+Run8 headless ea87→3417 остановился ПОСЛЕ замены, root awaiting_controller.
+Worker подключён, но отдельное readonly lifetime observation13.5s превысило10s
+budget. Позднее readonly observation подтвердило lifetime через прежнего owner;
+external FinalizeActivation отклонён guard автоматического coordinator.
+Normal success/commit/cleanup НЕ заявлены. Слот занят исходными процессами.
 
-Run5 остановился до cutover по deadline30s; run7 — по отдельному30s origin cap.
-Оба штатно aborted/stopped; source архивирован и восстановлен verified publish.
-[Квитанции и source pins](../../analysis/updater-quiet-desktop-204-2026-11-23.md).
+1. Исправить composite readonly budget на30s при сохранении10s на отдельный IPC.
+   Linux88 activation tests и cross Windows MSVC Clippy прошли; собрать Standard
+   candidate отдельно от runtime. Предыдущий3417 native full39 прошёл, но
+   этот нестабильный10s observation budget сохранялся.
+2. Подготовить scoped восстановление test204 с архивом обоих журналов. Не обходить
+   coordinator ownership. Перед очисткой подтвердить физическое завершение
+   принадлежащих test run процессов и actual Job. Если нужен cold launcher,
+   подготовить всё до единственного пользовательского запуска вне Job.
+3. Обычный полный GUI update с исправленной базовой версии, real DOM и whole-state
+   equality; Save/Exit исходного GUI, tray/normal quit нового, keeper/stop.
+4. Полный timely отказ из-за settings без записи конфига: неизменённый runtime,
+   generation/config, abort, release/quit GUI и physical stop. После abort source
+   остаётся target: baseline восстанавливать verified publish с архивом target.
+5. Ревью результата и готовый production update; рабочий worker в Terminal Job,
+   его установку автоматически не менять и не обходить Job boundary.
+
+Run5 и7 остановились до cutover по30s caps; оба штатно aborted/stopped.
+[Квитанции](../../analysis/updater-quiet-desktop-204-2026-11-23.md).
+Актуальные process/update IDs и журналы — в [handoff](../../handoff.md).
 
 Не вводятся внешний JS/debug endpoint, force-kill для updater или cold adoption.
 Автозапуск launcher/tray и ускорение общего набора отложены. После неизвестного

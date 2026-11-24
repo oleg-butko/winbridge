@@ -9,6 +9,13 @@ use serde::{Deserialize, Serialize};
 use winbridge_core::update::MAX_UPDATE_COUNTER;
 use winbridge_protocol::ArtifactDescriptor;
 type Result<T> = std::result::Result<T, String>;
+
+/// Budget for a composite, read-only normal-service observation. Each IPC
+/// exchange keeps its own IPC_TIMEOUT; custody checks and sequential reads also
+/// consume this window. This never extends an admission or permits dispatch.
+#[cfg(windows)]
+pub(crate) const READ_ONLY_OBSERVATION_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(30);
 mod lifecycle;
 pub use lifecycle::*;
 pub mod channel;

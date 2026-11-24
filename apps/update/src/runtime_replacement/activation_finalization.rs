@@ -468,7 +468,7 @@ impl ActivationFinalizationGuard {
             request_id: uuid::Uuid::new_v4().to_string(),
             command: self.command.clone(),
         };
-        let deadline = std::time::Instant::now() + winbridge_transport::IPC_TIMEOUT;
+        let deadline = std::time::Instant::now() + crate::activation::READ_ONLY_OBSERVATION_TIMEOUT;
         let observed =
             finalization_probe::observe(&query, &self.shutdown, &self.service, deadline, || {
                 self.require_physical()

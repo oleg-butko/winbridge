@@ -80,7 +80,7 @@ impl ActivationProcessGuard {
             &saved.command,
             expected,
             &graph.service.command,
-            std::time::Instant::now() + winbridge_transport::IPC_TIMEOUT,
+            std::time::Instant::now() + crate::activation::READ_ONLY_OBSERVATION_TIMEOUT,
             checkpoint,
         )
         .await?;
