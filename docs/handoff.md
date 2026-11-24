@@ -23,6 +23,21 @@ Full UI archive3c: `sources/launcher-slots-204-20261123/winbridge-20261124T22321
 SHA276bd7b779e9900c53f1341b46486fa36601a382797a405364de3489d819be4c,
 manifest63f91f475731bfe19451c9ffdc8f9f65248260dc7d2f9c110ce6a13d54ce92c1.
 
+Продолжение: read-only task9b29754a-9dfd-414c-8f4f-1b3ffadf6dd1 не нашла нового
+launcher. Test runtime idle/no processes, installation6732b10d-5feb-4351-bc75-c6aa587833a6,
+activeUpdateId=null. Добавлен общий test-windows-installed-update-chain.ps1:
+2..64 перехода, общий anchor fixture, отдельные intent/cycle reports, без replay.
+Native task45d61f55-c5ee-488c-a2ce-4b1355ee2a9e подтвердила синтаксис и два
+отказа до эффектов: один target и одинаковые соседние sourceCommit.
+Reports `WinBridge/launcher-successive-204-20261124/chain-driver/validation.json`.
+Taska3130ef2-9e16-41f7-a2ac-2a10e8f0173f готовит fresh4da baseline:
+архив current stopped runtime целиком, исходные candidate FileIDs сохранены;
+worker не запускается. Наблюдать через run-task-ce.py observe successive-baseline-4da-204-1.
+Не повторять неизвестный перенос. Новый launcher всё ещё требует запуска
+прежнего Explorer shortcut; run4 receipt не сбрасывался. Для actual chain
+использовать новый exported driver source со всеми scripts/lib dependencies,
+а не partial chain-driver-check scripts (там только три файла для negative tests).
+
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
 **Рабочий updater .204 установлен и проверен:52323c42→ce59138b.**
