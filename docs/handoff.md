@@ -13,6 +13,16 @@
 V3 inspect подтвердил exact PID/birth/path/hash и Job members4384/5140.
 После user action проверить `reset-completed.json`, новый launcher PID/outside-Job
 и fresh installation, затем обычный GUI+negative case. Старые wrappers устарели.
+Новый GUI target50440aba (Rust как3de, PS добавляет readonly journal progress
+при пропаже worker IPC); Windows AST обоих PS scripts passed, profiles38 passed.
+Archive pins: `.winbridge/review-204-2026-11-23/updater-cutover-progress-export.json`;
+ZIP уже в `WinBridge/sources/launcher-slots-204-20261123/`.
+Подготовлены, но НЕ запускались: `fresh-observation-gui-run1-start.ps1` и
+`fresh-observation-gui-run1-cycle.ps1` в том же review directory. Они требуют
+успешный operator reset3de и новый launcher PID, затем делают3de→50440aba.
+Проверка `read-reset-completion-marker.log`24 ноября: intent/completed отсутствуют,
+старый launcher18968 ещё жив; user action пока не выполнен. До готовности только
+Linux работа или чтение completion marker вне test runtime; не трогать runtime.
 
 Ветка `fix/activation-read-observation-budget-204` поверх
 `fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
