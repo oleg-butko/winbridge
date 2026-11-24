@@ -25,28 +25,25 @@
 
 ## Выполняется / далее
 
-1. Windows full fde6d64b прошёл:39 команд, включая native scope test.
-2. Headless test204/run4 1c24c155→fde6d64b прошёл:815559ms до committed,
-   история сохранена, новая fixture succeeded, keeper подтверждён; исходный
-   launcher18968 подтвердил stop successor за6097ms. Отчёт:
-   `launcher-slots-204-20261123/base-fde6-run4-update/report.json`.
-3. `scripts/test-windows-installed-update-cycle.ps1 -Mode full` принимает уже
-   launcher-owned live run, сохраняет request/key, запускает реальный GUI seed,
-   один ordinary save_and_exit update, сверяет историю и новую fixture,
-   GUI restore→tray→quit, затем stop successor тем же launcher. Этот новый
-   сценарий run5 остановился до cutover: истёк30s Save deadline. Измерено16s
-   reservation/issue и9s доставки/authority, менее5s осталось frontend.
-   Исходная попытка aborted, run5 stopped. Неизменённый runtime fde подтверждён;
-   target source сохранён в архив, baseline source восстановлен verified publish.
-   Следующий шаг — общий60s budget без продления существующего intent, native
-   timing events, headless переход на поддерживающий Desktop и повтор GUI.
-4. На разрешённом test runtime проверить отказ из-за несохранённой формы settings:
-   только form-only whitespace, worker config не записывается. Тот же update key
-   наблюдается/abort; runtime/generation должны сохраниться. Release marker после
-   abort отменяет тестовую правку и закрывает GUI через обычный save/quit.
+1. Windows full3417cd88 с исправленным origin cap. Linux14 outbox tests,
+   8 origin tests,38 profile checks и Clippy прошли. Предыдущий native full ea87
+   прошёл39 команд, но ещё содержал origin cap30s.
+2. Launcher run8: headless ea87→3417; сохранить историю и подтвердить keeper,
+   новую fixture и физический stop. Runtime/source после run7 — ea87.
+3. Launcher run9: installed GUI3417→8d2fae05; real DOM, весь state до/после,
+   Save/Exit исходного GUI, tray/normal quit нового, keeper/stop successor.
+4. Полный отказ из-за несохранённого settings form без записи конфига. Явный
+   отказ до исходного deadline, неизменённый runtime/generation/config, abort,
+   release/quit GUI и physical stop. Номер следующего run брать из launcher;
+   старые blocked-run6/run8 wrappers устарели. После abort target source остаётся:
+   baseline восстанавливать verified source publish с сохранением target в архиве.
 5. Ревью результата и готовый план обновления рабочей установки. Её текущий worker
    в Windows Terminal находится во внешнем Job; готовность тестов не разрешает
    обход этого ограничения или автоматическую замену рабочего runtime.
+
+Run5 остановился до cutover по deadline30s; run7 — по отдельному30s origin cap.
+Оба штатно aborted/stopped; source архивирован и восстановлен verified publish.
+[Квитанции и source pins](../../analysis/updater-quiet-desktop-204-2026-11-23.md).
 
 Не вводятся внешний JS/debug endpoint, force-kill для updater или cold adoption.
 Автозапуск launcher/tray и ускорение общего набора отложены. После неизвестного
