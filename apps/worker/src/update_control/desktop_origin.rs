@@ -5,7 +5,8 @@
 use super::*;
 use std::time::{Duration, Instant};
 
-const MAX_LIFETIME: Duration = Duration::from_secs(30);
+const MAX_LIFETIME: Duration =
+    Duration::from_millis(winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS);
 
 // Serialize checks and latch the first failure. Restored readiness/config or a
 // wall-clock rollback must never resurrect a lost original admission.
@@ -42,7 +43,7 @@ impl Deadline {
             .ok_or("Desktop origin deadline has expired")?;
         let remaining = Duration::from_millis(remaining);
         if remaining > MAX_LIFETIME {
-            return Err("Desktop origin deadline exceeds 30 seconds".into());
+            return Err("Desktop origin deadline exceeds the shared preparation window".into());
         }
         Ok(Self {
             wall,
@@ -806,10 +807,11 @@ mod tests {
     #[test]
     fn desktop_deadline_requires_finite_positive_bounded_initial_budget() {
         let now = Instant::now();
-        for (deadline, wall) in [(0, 0), (1, 1), (1, 2), (31001, 1000), (u64::MAX, 0)] {
+        for (deadline, wall) in [(0, 0), (1, 1), (1, 2), (61001, 1000), (u64::MAX, 0)] {
             assert!(Deadline::capture(deadline, wall, now).is_err());
         }
         assert!(Deadline::capture(31000, 1000, now).is_ok());
+        assert!(Deadline::capture(61000, 1000, now).is_ok());
         assert!(Deadline::capture(1001, 1000, now).is_ok());
     }
 

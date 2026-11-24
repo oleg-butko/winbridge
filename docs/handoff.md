@@ -75,15 +75,19 @@ Run6 headless fde→ea87 passed:973339ms до committed; новая fixture
 confirmed, launcher18968 stop successor confirmed8497ms.
 Report `launcher-slots-204-20261123/base-budget-run6-update/report.json`;
 update227a75f6-487b-450e-ba80-d009abd82944, key standard-0ffdf14e-b90c-447a-a791-5694aed5682d.
-GUI run7 выполняется через тот же launcher18968. Original worker21564,
-fixture1323fa9e-e941-48bf-99a8-98b63a6601a6 succeeded, connected10653ms.
-Taskf572257f-e311-40a8-a504-d13fcdbffcd5,
-key standard-dc97ef1c-8c13-4cc8-a57b-c62142ead823; original Desktop17376.
-Seed actual DOM/minimized/sound-off confirmed3445ms.
-Наблюдать ту же попытку `.winbridge/review-204-2026-11-23/installed-gui-run7-cycle.log`.
-Case `K:\_proj-26\winbridge\.winbridge\updater\staging\installed-forms-cycle7-28ebe8c4`,
-shared `WinBridge/updater-installed-cycle-204-20261123/run7`.
-Не повторять wrapper после неизвестного исхода и не запускать run8 до подтверждённого stop7.
+GUI run7 остановился до cutover: worker desktop_origin всё ещё ограничивал
+reservation30s через Duration::from_secs(30). Error: Desktop origin deadline
+exceeds30 seconds. Original key standard-dc97ef1c-8c13-4cc8-a57b-c62142ead823,
+updatebdd3c061-1e4a-43a9-9df4-7f640e8bf294; runtime осталсяea87.
+Abort подтверждён, launcher stop7 confirmed. Source28 архивирован в
+`.winbridge/updater/archives/cycle7-aborted-source-28ebe8c4`; verified publish
+восстановил ea87 source. Logs `abort-cycle7.log` и `reconcile-cycle7.log`.
+Исправление desktop_origin теперь использует общий DESKTOP_PREPARATION_WINDOW_MS;
+обновлён boundary test:60s accepted,60001ms rejected; legacy30s accepted.
+Linux8 origin tests и38 profile checks прошли. Группа worker-desktop-origin уже
+есть в обоих штатных профилях; её не дублировать. Новый native check ещё нужен.
+До новой попытки GUI сначала установить исправленный worker headless.
+Не запускать подготовленные run8/negative scripts с устаревшими baseline/run.
 Черновой `installed-blocked-run8.ps1` (ещё не запускался) готовит отрицательный
 case28→ea87 после успешного run7. Проверяет явный timely отказ из-за settings,
 а не просто deadline. После abort исходники потребуют verified publish28 обратно
