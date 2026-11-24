@@ -1,5 +1,29 @@
 # WinBridge: текущая точка продолжения
 
+**Активный Windows run5: последовательные4da→ce→3c, task9a4fe84f-2a13-4448-aca4-5480c58848c6.**
+Launcher16676 готов с successorTrackingVersion1. Cold worker19520 вне Job
+подключился к1144 за4327ms, повтор start сохранил PID; fixture876b0183-71eb-45eb-bf24-6d2be3cbf1c2
+прошла за648ms. Начат первый ordinary GUI update; результат цепочки ещё неизвестен.
+Наблюдать `python3 -u .winbridge/review-204-2026-11-23/run-task-ce.py observe successive-chain-run5-204-1`.
+Не повторять submit/start/update после неизвестного исхода. Путь отчётов Windows
+`.winbridge/updater/staging/successive-run5-204`, shared
+`WinBridge/launcher-successive-204-20261124/run5` публикуется при завершении.
+Новый worker/keeper после второго перехода должен остановить тот же launcher,
+с подтверждением всей retained chain. Desktop свёрнут/без звука; рабочие9052/2624
+и launcher16676 оставить живыми.
+
+Fresh4da baseline подготовлен task660a954c-167e-442d-a594-7eb00b044450.
+Первая попытка Directory.Move (taska3130ef2) отказала Access denied до переноса;
+повторная операция проверила неизменность исходного scope/stores, перенесла
+содержимое целиком, сохранив сам каталог, и выполнила штатный bootstrap.
+Архив `.winbridge/updater/archives/runtime-test-204-before-successive-3c3144cc`;
+runtime journal/config не удалялись, исходные SQLite сохранены закрытыми.
+Source4da `.winbridge/updater/staging/successive-baseline-4da-204/winbridge`.
+Driver task83436acb-9d4a-4bff-ba3f-b15b2c0f0d76
+проверил sourcebec141eb и оба target archive. Полный driver source
+`.winbridge/updater/staging/successive-driver-bec141eb-204/winbridge`.
+Code branch содержит3c3144cc launcher иbec141eb chain runner, оба опубликованы.
+
 24 ноября, следующий этап: ветка `feat/updater-successive-204` готовит два
 обычных installed GUI update в одном launcher run без cold restart между ними.
 Добавлены memory-only pins промежуточных worker/keeper (`track-successor`,
