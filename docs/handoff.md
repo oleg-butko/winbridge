@@ -2,6 +2,33 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+**Рабочий updater .204 установлен и проверен:52323c42→ce59138b.**
+[Итог, исправление наблюдателя и времена](validation/production-update-204-2026-11-24.md).
+Update d6e48074-f995-422a-9ef0-b86e42d47de6, key standard-84401376-5e1a-4098-8ce4-a5ebae442cc7.
+Worker9052/ce, keeper2624 вне Job, connected .204:1143, root committed /
+worker_confirmed / phasekeeper / activeUpdateId=null. Worker config SHA df72…,
+journal incarnation48f843d5-a748-457f-bd7b-a4cb9da56a94 сохранены.
+История9855b6ad совпала по метаданным и9501 bytes вывода; новая fixturee89790e1 прошла.
+Окно operator можно закрыть, worker9052/keeper2624 оставить работать. Test slot204
+остановлен; launcher17848 можно оставить для будущих проверок. Новых Windows
+действий от пользователя для этой операции не требуется.
+
+Исходный operator950d/c58 дал ложный failed на transient committed/waiting.
+Старый report НЕ переписан. Успех: verification-after-observer-stop.json,
+process-lifetime-proof.json, history-byte-proof.json в
+`WinBridge/production-ce59138-204-20261124`. Исправления/реальная native regression
+04ffda7c сохранены в отдельной ветке feat/production-transition-204/d9eee9fd:
+wait committed confirmation, ready requireskeeper, первый connected probe.
+Update не повторялся. App sourcece не менялся при исправлении operator.
+Generated run-task-ce.py использует подтверждённые instance/node/incarnation;
+старый run-task.py с assert523 больше не использовать. Controllers1143/9108,
+1144/9120; runtime_test204 не занят. Дальнейшее ускорение hash/file replacement,
+общий production recovery и общий operator helper — отдельные следующие этапы;
+не переиспользовать одноразовый startup пакет с pins523 для текущего ce.
+
+Ниже — история подготовки и старые точки продолжения; актуальное состояние выше.
+
+
 **Актуальное продолжение:** проверенная ветка уже в main/ee786232 и origin/main.
 Кодовая identity остаётся ce59138b (следующие commits только документация).
 Пользователь разрешил необходимые обновления рабочего WinBridge без отдельного

@@ -8,7 +8,11 @@ recover также прошли: [отказ](validation/installed-update-refusa
 [восстановление и времена](validation/test-launcher-recovery-204-2026-11-24.md).
 Актуальный main/ce прошёл full Linux/Windows и обычный installed GUI cycle:
 [приёмка](validation/installed-main-ce59138-204-2026-11-24.md).
-Далее — подготовленный production переход523→ce; он пока не выполнен.
+**Рабочий переход523→ce на .204 прошёл**: committed/worker_confirmed/keeper,
+конфиг и история сохранены, новая задача успешна.
+[Подтверждения и времена](validation/production-update-204-2026-11-24.md).
+Следующие улучшения — скорость замены и более общий production recovery;
+неизвестные исходы не перезапускать автоматически.
 
 Текущая установка, принятые Windows-задачи и точки продолжения описаны
 в [handoff](handoff.md). Квитанции прошлых прогонов и исходные критерии
