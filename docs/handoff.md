@@ -2,58 +2,57 @@
 
 ## Текущая задача — завершить Save/Exit update
 
-24 ноября пользователь выбрал простое восстановление незавершённого тестового
-обновления: остановить принадлежащий тесту Job, архивировать runtime целиком и
-подготовить чистую установку. Разработка в `feat/test-launcher-recover-204`.
-Добавлены явная команда launcher `recover PID RUN UPDATE_ID`, capability
-`recoveryVersion=1`, квитанция `recovered` с исходным UUID и сценарий
-`scripts/recover-windows-test-runtime.ps1` (recover → archive → initialize → start).
-Это прекращение теста, а не успешное завершение updater; оба исходных журнала
-остаются с незавершённой транзакцией. Рабочий runtime исключён фиксированными слотами.
-Linux targeted tests и Windows MSVC Clippy проверены; PowerShell AST проверен на
-Windows без изменения runtime. Native исполнение новой recovery-команды ещё
-не подтверждено. Старый живой launcher18968 не поддерживает новую команду:
-нужен один переход на новый EXE вне Job, затем восстановления идут из Debian.
-Прежнюю просьбу выполнить старый reset считать заменённой этой задачей;
-не предлагать старый ярлык без проверки версии launcher, которую он запустит.
+24 ноября выполнено простое восстановление незавершённого run8: остановлены
+точные supervisor22204/worker4384 и весь activation Job (включая conhost5140),
+подтверждены exit/empty и освобождение worker/updater locks и обоих DB files.
+Весь прежний runtime перенесён без SQL-правок в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\runtime-test-204-uncommitted-run8-3de3dc5b`.
+Исход updater остаётся **unconfirmed**, run8 не считается успешным.
+Из уже проверенного candidate создана чистая baseline3de3dc5b в runtime-test-204.
+Рабочий worker1143/source52323c42 не менялся.
 
-Подготовлен и проверен без выполнения **operator reset v3**.
-[Точная инструкция, проверки, pins и архив](analysis/test204-run8-recovery-2026-11-24.md).
-Пользователю отправлена просьба открыть из Проводника
-`K:\_proj-26\winbridge\.winbridge\updater\staging\reset-test204-run8-3de3dc5b-v3\Recover TEST .204 and start launcher.lnk`.
-Ожидается его ответ `launcher ready`, slot204/.204:1144. До ответа/исхода reset
-не запускать Windows команды к test runtime: каталог может переноситься.
-Сам reset ещё НЕ выполнялся. Working worker1143 оставлен прежним.
-Новый candidate3de3dc5b built/inspected; isolated initializer preview passed;
-V3 inspect подтвердил exact PID/birth/path/hash и Job members4384/5140.
-После user action проверить `reset-completed.json`, новый launcher PID/outside-Job
-и fresh installation, затем обычный GUI+negative case. Старые wrappers устарели.
-Новый GUI target50440aba (Rust как3de, PS добавляет readonly journal progress
-при пропаже worker IPC); Windows AST обоих PS scripts passed, profiles38 passed.
-Archive pins: `.winbridge/review-204-2026-11-23/updater-cutover-progress-export.json`;
-ZIP уже в `WinBridge/sources/launcher-slots-204-20261123/`.
-Подготовлены, но НЕ запускались: `fresh-observation-gui-run1-start.ps1` и
-`fresh-observation-gui-run1-cycle.ps1` в том же review directory. Они требуют
-успешный operator reset3de и новый launcher PID, затем делают3de→50440aba.
-Проверка `read-reset-completion-marker.log`24 ноября: intent/completed отсутствуют,
-старый launcher18968 ещё жив; user action пока не выполнен. До готовности только
-Linux работа или чтение completion marker вне test runtime; не трогать runtime.
+Ветка `feat/test-launcher-recover-204`, код13427e43:
+launcher `recover PID RUN UPDATE_ID`, capability `recoveryVersion=1`, квитанция
+`recovered` с UUID; сценарий `scripts/recover-windows-test-runtime.ps1`
+(recover → archive → initialize → start). Native Windows прошли6 launcher tests,
+3 store tests и сборка EXE; также проверен отказ старому launcher ДО отправки
+recover. Linux targeted tests, Windows MSVC Clippy и Windows PowerShell AST прошли.
+Native исполнение самой новой recover-команды ещё не подтверждено: текущий run8
+принадлежал старому launcher и восстановлен отдельным строго закреплённым reset.
+Новый EXE установлен по прежнему фиксированному пути; старый launcher18968
+завершён, receipt сохранён, новый launcher пока НЕ запущен.
+Пользователю отправлен запрос открыть из Проводника существующий
+`K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204\Start WinBridge TEST launcher.lnk`.
+Нужен ready slot204/.204:1144; это однократный переход на новую версию вне Job.
+**Старые reset v3/v4 повторно не выполнять.** Новые восстановления после старта
+launcher выполняются из Debian; холодное перенятие чужого Job не добавлялось.
+
+Квитанции: `WinBridge/test-launcher-recovery-204-20261124/native/` и
+`.../recovery-result/` в shared; локально review directory23 ноября,
+`build-launcher-recovery.log`, `execute-launcher-recovery-v4.log`,
+`verify-launcher-recovery-v4.log`. Подготовленный новый GUI target50440aba
+(Rust как3de, PS добавляет readonly journal progress при пропаже worker IPC).
+Archive pins: `.winbridge/review-204-2026-11-23/updater-cutover-progress-export.json`.
+Следующие wrappers `fresh-observation-gui-run1-start.ps1` (теперь proof v4) и
+`fresh-observation-gui-run1-cycle.ps1` ещё НЕ выполнялись. После ready проверить
+PID/birth/hash/outside-Job нового launcher, затем cold run1 и обычный GUI update.
 
 Ветка `fix/activation-read-observation-budget-204` поверх
 `fix/desktop-preparation-budget-204` (caps60s, quiet/minimized GUI).
 [Квитанции тихого Desktop](analysis/updater-quiet-desktop-204-2026-11-23.md),
 [порядок завершения](plans/worker-self-update/installed-gui-cycle-2026-11-23.md).
 
-**Run8 НЕ прошёл. Слот занят; не чистить/не запускать run9.**
+**История run8: НЕ прошёл; 24 ноября архивирован, слот восстановлен, см. выше.**
 Update1204bdcd-44fe-459f-a119-b552be72d630,
 key standard-70836ddb-0651-4c03-b161-776a5fddd231.
-Runtime/source3417cd88 установлен и connected, но root `awaiting_controller`:
+До восстановления runtime/source3417cd88 был installed/connected, но root `awaiting_controller`:
 coordinator остановился с `Original lifetime observation window expired`.
 Native trace: entry fact confirmed, затем composite readonly observation13.5s
 превысило отдельный10s budget. Это НЕ Save/Exit deadline.
 
-Исходный supervisor22204/birth134399670390939633 жив, worker4384,
-original worker6156 exited, launcher18968 сохраняет run8. Activation Job:
+До восстановления: supervisor22204/birth134399670390939633, worker4384,
+original worker6156 exited, launcher18968 сохранял run8. Все завершены, Job empty:
+
 `Global\WinBridge-Activation-f4c5c3540db56383e281fbfde194294ac31b8518b8b12596bd4ed745d3ee55ed`.
 Рабочий worker2460/source52323c42 не изменялся.
 
@@ -79,14 +78,10 @@ metadata `.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json
 
 Далее:
 
-1. Собрать новый Standard candidate в отдельном staging, без изменения runtime.
-2. Подготовить восстановление тестового слота. Старый coordinator не принимает
-   внешний effect, launcher stop-successor требует committed/keeper; guards не
-   ослаблять. Перед архивом/повторным использованием доказать завершение именно
-   принадлежащих run8 процессов и actual Job. Пользователь разрешил перенос и
-   очистку runtime-test-204. Сохранить оба журнала/квитанции, не переписывать их.
-   Новый cold launcher при необходимости запускать пользователем вне Windows Job;
-   не создавать автоматический breakaway через Terminal/COM/другие обходы.
+1. Candidate3de3dc5b собран/проверен, свежая baseline установлена.
+2. Run8 архивирован с подтверждением процессов/Job/locks; новый launcher13427e43
+   установлен. Дождаться ready после одного запуска пользователем вне Job.
+   Автоматический breakaway через Terminal/COM не использовать.
 3. На исправленной базовой версии выполнить обычный GUI update: real DOM,
    whole-state equality, Save/Exit, tray/normal quit и подтверждённый stop.
    Все старые run9/run10 wrappers с source3417/8d2fae05 теперь УСТАРЕЛИ.
