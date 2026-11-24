@@ -10,8 +10,10 @@
 и1144/PID9120 с прежними configs, рабочий worker52323c42 подключён/idle.
 Прежние Debian PID4155/34071 больше не использовать.
 
-Идут полные проверки текущего main:
-- Linux `full-main-ee786232-local-space-recovered`, wrapper session82786.
+Полные проверки текущего main:
+- Linux `full-main-ee786232-local-space-recovered` **прошёл**:1438 workspace tests,
+  19 ignored; Rust/UI contracts, desktop-preparation, typecheck, build:ui прошли.
+  Проверено побайтное совпадение4 UI assets экспортированного архива с новой сборкой.
   Первый прогон оборван сессией; второй остановлен SIGINT при <6GiB.
   Все его compilers завершились;255 неиспользуемых старых test binaries из
   target/debug/deps (до18 ноября) удалены, освобождено13,1GiB. Current cache,
@@ -24,7 +26,8 @@
   SHA bcbbd76efa4962b5c484bba22958414d81a3a14b695e17aae89fa06221b7a613,
   manifest e8cdc93301166f0d06c9fa414396a6c9465d5dd88a76ffe208e7c56aced7f1ed.
   UI равен проверенному4da (UI source diff отсутствует).
-После full — cold launcher run4 и обычный GUI Standard4da→ce на runtime-test-204,
+После Windows full — подготовлены `main-ce59138-run4-start.ps1` и
+`main-ce59138-run4-cycle.ps1`: cold launcher run4 и обычный GUI Standard4da→ce на runtime-test-204,
 с сохранением истории, формы и проверкой stop successor. Затем подготовить
 рабочий переход; не объявлять его выполненным до фактического результата.
 
