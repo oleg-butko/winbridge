@@ -55,7 +55,7 @@ Restored DOM/state уже проверились; ошибка на послед
 Причина по коду: SW_SHOWMINNOACTIVE обходит cached visibility Tao, и hide()
 может оказаться no-op (как ранее у attention-popup). Исправление: обычный hide
 для синхронизации Tao + native SW_HIDE и проверка IsWindowVisible.
-Нужен новый full cycle на исправленном Desktop. Launcher11916 успешно выполнил
+После исправления выполнен новый full cycle (успешный run2 ниже). Launcher11916 выполнил
 обычный stop run1 с UUID committed update; Keeper/worker/весь Job завершены.
 Linux Desktop check/Clippy и UI build прошли. Исправление9475fc0b.
 Cold run2 через launcher11916 прошёл (worker17052, fixturee4af5f76-2a1d-4a21-9ff4-27e6d71b878c).

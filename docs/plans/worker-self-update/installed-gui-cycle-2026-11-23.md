@@ -23,28 +23,30 @@
 - Installed observer сохраняет неизменяемый CLI вне runtime и ждёт keeper
   retirement после committed. SQL-наблюдение не предоставляет stop authority.
 
-## Выполняется / далее
+## Подтверждено 24 ноября
 
-Run8 headless ea87→3417 остановился ПОСЛЕ замены, root awaiting_controller.
-Worker подключён, но отдельное readonly lifetime observation13.5s превысило10s
-budget. Позднее readonly observation подтвердило lifetime через прежнего owner;
-external FinalizeActivation отклонён guard автоматического coordinator.
-Normal success/commit/cleanup НЕ заявлены. Слот занят исходными процессами.
+Run8 ea87→3417 остановился после замены из-за composite readonly budget.
+Его journals и runtime архивированы с подтверждением exit/Job empty/locks;
+сам run8 остаётся unconfirmed. Guard автоматического coordinator не обходился.
+Readonly composite budget исправлен на30s, отдельный IPC остаётся10s.
+Launcher13427e43 установлен и запущен один раз; последующие два цикла из Debian
+не потребовали ручных Windows-команд.
 
-1. Исправить composite readonly budget на30s при сохранении10s на отдельный IPC.
-   Linux88 activation tests и cross Windows MSVC Clippy прошли; собрать Standard
-   candidate отдельно от runtime. Предыдущий3417 native full39 прошёл, но
-   этот нестабильный10s observation budget сохранялся.
-2. Подготовить scoped восстановление test204 с архивом обоих журналов. Не обходить
-   coordinator ownership. Перед очисткой подтвердить физическое завершение
-   принадлежащих test run процессов и actual Job. Если нужен cold launcher,
-   подготовить всё до единственного пользовательского запуска вне Job.
-3. Обычный полный GUI update с исправленной базовой версии, real DOM и whole-state
-   equality; Save/Exit исходного GUI, tray/normal quit нового, keeper/stop.
-4. Полный timely отказ из-за settings без записи конфига: неизменённый runtime,
+3de→5044 подтвердил ordinary updater/committed/Keeper/history, но GUI-result
+failed на hide в tray. Исправлен no-op Tao hide после Win32 minimized reveal.
+**Полный5044→9475fc0b прошёл:** real DOM и whole-state equality, Save/Exit,
+tray/normal quit, original Keeper и launcher successor stop/actual Job empty.
+[Квитанции и времена](../../validation/installed-gui-update-204-2026-11-24.md).
+
+## Далее
+
+1. Полный timely отказ из-за settings без записи конфига: неизменённый runtime,
    generation/config, abort, release/quit GUI и physical stop. После abort source
    остаётся target: baseline восстанавливать verified publish с архивом target.
-5. Ревью результата и готовый production update; рабочий worker в Terminal Job,
+2. Отдельная сквозная приёмка новой команды launcher recover для незавершённой
+   попытки; native unit/capability tests уже прошли. Не создавать аварийный
+   случай в рабочем runtime.
+3. Ревью результата и готовый production update; рабочий worker в Terminal Job,
    его установку автоматически не менять и не обходить Job boundary.
 
 Run5 и7 остановились до cutover по30s caps; оба штатно aborted/stopped.
