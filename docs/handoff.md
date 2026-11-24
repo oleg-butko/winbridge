@@ -2,6 +2,55 @@
 
 ## Текущая задача — рабочий updater, проверки отказа/восстановления
 
+24 ноября: headless run6,9475→4da773c9, update63d8736c-0fae-4d87-9590-31435df790e8,
+key standard-60e89ee3-2450-41e6-9cf4-31f2e9a5cae9 завершился отказом connecting-controller
+(`Private activation read expired; no replay`). Root awaiting_controller, supervisor18504
+записан Active, новый worker завершился по deadline. Original worker12436 вышел,
+launcher11916/protocol1 удерживает run6. Не выполнять update повторно и не менять SQL.
+Полный observer10487f44 завершился failed на временно отсутствующем EXE при swap;
+readonly continuation782f23df подтвердил реальный исход; материалы
+`observe-recovery-run6.log`, `inspect-recovery-run6-processes.log`.
+Test controller7487 остановлен в replacing, listener был закрыт. После исхода
+controller1144 восстановлен как PID30608, log `controller-test-restarted-after-run6.log`;
+7487 больше не использовать. Рабочий controller4155/worker1143 не менялись.
+
+Обнаружена недостающая ветка protocol1: recover требовал live successor, хотя
+startup failure его завершает. Исправление1db17081/protocol2: известный missing/exited
+process допускается только при Empty Job/свободных locks/совпадающей lease и
+отсутствии accepted work. Недоступность/identity mismatch не означают exit.
+Новый readonly inspect-recovery не выдаёт authority и не выводит secrets.
+Linux5 launcher tests и Windows MSVC Clippy прошли. Native ce59138b:
+8 launcher tests и3 store tests прошли, EXE собран; legacy capability guard
+отказал до recovery RPC. Отчёт:
+`WinBridge/launcher-recovery-v2-quiescence-204-20261124/native/report.json`.
+Readonly preflight подтвердил empty Job, missing successor, quiescent=true;
+Сквозной protocol2 recover ещё не подтверждён. Независимый Standard baseline4da
+собран вне runtime и прошёл inspect-candidate-files:
+`WinBridge/recovery-baseline-built-204-20261124/`.
+Scoped migration526e4b49 завершилась успешно после readonly preflight:
+точные supervisor18504 и launcher11916 остановлены, Job пуст, оба store/lock
+освобождены. Старый runtime целиком перенесён в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\runtime-test-204-unconfirmed-63d8736c-0fae-4d87-9590-31435df790e8`.
+Оригинальный run6 receipt сохранён в `.winbridge/updater/recovery-legacy-run6-204`;
+незавершённый outcome не переписан. Fresh baseline4da/verify-runtime прошёл,
+stable launcher заменён на ce59138b (SHA6950913a…). Launcher ещё НЕ запущен;
+нужен один запуск вне Job через проверенный Explorer shortcut.
+Рабочий runtime/worker2460 не менялись.
+Копирование готового candidate отвергнуто: proof закрепляет path/FileID,
+поэтому отчёт не переписывается и identity checks не ослабляются.
+Живой protocol1 в памяти обновить нельзя; после готового scoped восстановления
+и замены EXE понадобится один запуск обновлённого launcher вне Job.
+Архив unconfirmed run6 и оба журнала сохранять; исходную попытку не повторять.
+
+Отрицательные run3/4/5: updater правильно отказал до cutover и штатно aborted;
+runtime/config не менялись, все исходные workers остановлены, source восстановлен
+на9475 перед run6. Общие GUI-case результаты failed: run3 — OEM decoding;
+run4 — короткий15s observer; run5 — fixture воспроизводил LF из DOM вместо CRLF.
+Config действительно содержит38 CRLF; Chromium подтвердил нормализацию textarea.
+Исправленный fixture4da773c9 нажимает настоящую кнопку Settings discard.
+После recover надо повторить negative GUI-case уже на этом Desktop. Тестовый
+workflow/volume37 в state сохранены; рабочий runtime не менялся.
+
 **Full installed GUI cycle50440aba→9475fc0b прошёл.**
 [Результат, исправление tray и времена](validation/installed-gui-update-204-2026-11-24.md).
 Run2/update4cb8afb4-2667-4853-98b0-1297959dae52, taskc79e4c4d-31af-4d76-8d9e-ea02c124b52f:
