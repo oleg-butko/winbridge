@@ -783,6 +783,7 @@ async fn run() -> io::Result<()> {
                 "originalWorker":supervisor.spec.worker.map(|worker| worker.process),
                 "successor":created.process,"jobName":created.job_name,
                 "jobState":job_state,"successorState":successor_state,
+                "quiescent":winbridge_worker::ensure_test_worker_recovery_idle(&config, id).is_ok(),
                 "stateDirectory":config.state_directory,
             }))?);
             Ok(())
