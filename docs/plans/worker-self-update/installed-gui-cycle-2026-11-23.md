@@ -67,3 +67,9 @@ Outbox хранит Save issue, но не отдельный Failed observation.
 Run3 штатно aborted/stopped; его GUI-результат остаётся failed. Проверяются hashes четырёх EXE, обоих updater
 metadata/config, worker config и generation; после abort — повторная реальная
 DOM restoration/whole-state equality, tray/quit и launcher cold stop.
+
+Run4 подтвердил своевременный отказ (наблюдение за29,855с до deadline),
+runtime/config hashes и abort. Общий GUI-case failed на 15s outer quit wait.
+Исходные30s DOM probe и10s application close требуют более длинного наблюдения;
+runner теперь ждёт90s и читает GUI error report. Это не изменение deadline
+приложения. Run4 остановлен; source2b сохранён, baseline9475 восстановлен.

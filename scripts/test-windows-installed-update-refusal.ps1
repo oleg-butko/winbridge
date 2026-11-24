@@ -134,7 +134,20 @@ try{
  $afterAbort=(Query $worker @('--config',$config,'info')).info
  if($afterAbort.generation -cne $before.generation){throw 'Worker generation changed after abort'}
  [IO.File]::WriteAllText([IO.Path]::ChangeExtension($seed,'release'),'original abort confirmed')
- if(-not $desktop.WaitForExit(15000) -or $desktop.ExitCode -ne 0){throw 'Original GUI normal quit not confirmed'}
+ $summary.phase='release-original-gui';$quitTimer=[Diagnostics.Stopwatch]::StartNew()
+ while(-not $desktop.WaitForExit(250)){
+  $errorPath=[IO.Path]::ChangeExtension($seed,'error.json')
+  if(Test-Path $errorPath){throw (Get-Content $errorPath -Raw)}
+  # The Rust fixture can spend 30s on a DOM probe and then close with a 10s
+  # application budget. This outer observer must outlive those bounded steps.
+  if($quitTimer.Elapsed.TotalSeconds -gt 90){throw 'Original GUI quit observation expired; preserve exact process/run'}
+ }
+ if($desktop.ExitCode -ne 0){
+  $errorPath=[IO.Path]::ChangeExtension($seed,'error.json')
+  if(Test-Path $errorPath){throw (Get-Content $errorPath -Raw)}
+  throw "Original GUI exited with $($desktop.ExitCode)"
+ }
+ $summary.originalGuiQuitMs=$quitTimer.ElapsedMilliseconds
  $restorePath=Join-Path $case 'installed-forms-restored.json'
  $restoreStart=[Diagnostics.ProcessStartInfo]::new($gui);$restoreStart.UseShellExecute=$false;$restoreStart.WorkingDirectory=$runtime
  $restoreStart.ArgumentList.Add('--validate-desktop-restore');$restoreStart.ArgumentList.Add($restorePath)
