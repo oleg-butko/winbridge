@@ -84,8 +84,14 @@ Abort подтверждён, launcher stop7 confirmed. Source28 архивир�
 восстановил ea87 source. Logs `abort-cycle7.log` и `reconcile-cycle7.log`.
 Исправление desktop_origin теперь использует общий DESKTOP_PREPARATION_WINDOW_MS;
 обновлён boundary test:60s accepted,60001ms rejected; legacy30s accepted.
-Linux8 origin tests и38 profile checks прошли. Группа worker-desktop-origin уже
-есть в обоих штатных профилях; её не дублировать. Новый native check ещё нужен.
+Linux8 origin tests и38 profile checks прошли. 3417cd88 исправляет origin cap.
+Windows full3417 выполняется; metadata
+`.winbridge/updater-dev/20261124-035055-8c2755de/accepted-run-info.json`,
+лог `desktop-origin-budget-windows-full.log` в том же review directory.
+Группа worker-desktop-origin уже
+есть в обоих штатных профилях; её не дублировать.
+Следующий PS target дополнительно сравнивает ВСЁ сохранённое состояние Desktop
+между seed и restore; current GUI positive ещё не подтверждён.
 До новой попытки GUI сначала установить исправленный worker headless.
 Не запускать подготовленные run8/negative scripts с устаревшими baseline/run.
 Черновой `installed-blocked-run8.ps1` (ещё не запускался) готовит отрицательный

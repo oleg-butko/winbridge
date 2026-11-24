@@ -116,13 +116,14 @@ try {
  $restorePath=Join-Path $reportRoot 'installed-forms-restored.json'
  $restored=Start-OwnedDesktop '--validate-desktop-restore' $restorePath
  $restore=Wait-Forms $restored $restorePath 'installed_forms_restored'
+ if(($seed.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress)){throw 'The complete persisted Desktop state differs after update'}
  if(-not $restore.hiddenInTray -or -not $restored.WaitForExit(15000) -or $restored.ExitCode -ne 0){throw 'Restored Desktop/tray/normal quit incomplete'}
  $summary.timings+=@{stage='restore-tray-and-quit';elapsedMs=$timer.ElapsedMilliseconds}
  $summary.phase='stop-successor-issued';$timer.Restart()
  $stop=Read-Json $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber",$summary.updateId)
  if($stop.error -or $stop.run.id -ne $RunNumber -or $stop.run.phase -cne 'stopped'){throw 'Original launcher successor stop unconfirmed'}
  $summary.timings+=@{stage='stop-successor';elapsedMs=$timer.ElapsedMilliseconds}
- $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.stop=$stop;$summary.passed=$true;$summary.phase='stopped'
+ $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.entireDesktopStatePreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.stop=$stop;$summary.passed=$true;$summary.phase='stopped'
 } catch {$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally {
  foreach($entry in @(@{name='originalDesktop';process=$desktop},@{name='restoredDesktop';process=$restored})){
