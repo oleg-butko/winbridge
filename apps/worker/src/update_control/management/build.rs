@@ -51,6 +51,7 @@ fn capture(reader: OutputReader, path: PathBuf) -> Result<std::thread::JoinHandl
 pub(super) struct Completion {
     pub result: Result<FreshUpdater>,
     pub quiescent: bool,
+    pub fence: Option<winbridge_platform::runtime_files::OwnedRuntimeFile>,
 }
 
 pub(super) fn prepare(
@@ -61,8 +62,21 @@ pub(super) fn prepare(
     directory: PathBuf,
 ) -> Completion {
     let mut quiescent = true;
-    let result = prepare_inner(worker, reg, cfg, update, directory, &mut quiescent);
-    Completion { result, quiescent }
+    let mut fence = None;
+    let result = prepare_inner(
+        worker,
+        reg,
+        cfg,
+        update,
+        directory,
+        &mut quiescent,
+        &mut fence,
+    );
+    Completion {
+        result,
+        quiescent,
+        fence,
+    }
 }
 
 fn prepare_inner(
@@ -72,6 +86,7 @@ fn prepare_inner(
     update: ManagedUpdate,
     directory: PathBuf,
     quiescent: &mut bool,
+    fence: &mut Option<winbridge_platform::runtime_files::OwnedRuntimeFile>,
 ) -> Result<FreshUpdater> {
     // This clock includes archive/mirror/copy/query work. It is diagnostic and
     // never creates or extends the later keeper startup grant.
@@ -155,14 +170,30 @@ fn prepare_inner(
     let job = format!("WinBridge-managed-helper-{}", uuid::Uuid::new_v4());
     let digest =
         winbridge_update::sha256(&serde_json::to_vec(&command).map_err(|e| e.to_string())?);
-    write_new(
-        &directory.join("helper-start.json"),
-        &serde_json::json!({
-            "source":update.request.source,"command":command,"commandSha256":digest,
-            "jobName":job,"availableBytesBefore":available,"compilerSourceMirror":mirror,
-            "runtimeApplied":false,"coordinatorCreated":false
-        }),
-    )?;
+    let marker = serde_json::json!({
+        "source":update.request.source,"command":command,"commandSha256":digest,
+        "jobName":job,"availableBytesBefore":available,"compilerSourceMirror":mirror,
+        "runtimeApplied":false,"coordinatorCreated":false
+    });
+    // Retain the actual start barrier before creating a process. Only its live
+    // owner can archive it after verified abort; no saved PID grants custody.
+    *quiescent = false;
+    let marker_path = directory.join("helper-start.json");
+    write_new(&marker_path, &marker)?;
+    let bytes = serde_json::to_vec_pretty(&marker).map_err(|e| e.to_string())?;
+    let file = std::fs::File::open(&marker_path).map_err(|e| e.to_string())?;
+    let identity = winbridge_platform::file_identity(&file).map_err(|e| e.to_string())?;
+    drop(file);
+    *fence = Some(
+        winbridge_platform::runtime_files::OwnedRuntimeFile::acquire(
+            &marker_path,
+            &identity,
+            bytes.len() as u64,
+            &winbridge_update::sha256(&bytes),
+        )
+        .map_err(|e| e.to_string())?,
+    );
+    *quiescent = true;
     worker.require_control_current(&reg)?;
     checkpoint("compiler-start-ready");
     let prepared = {

@@ -1,5 +1,51 @@
 # WinBridge: текущая точка продолжения
 
+**Актуально после ревью recovery (вечер24 ноября): ветка НЕ готова к слиянию.**
+Valid retry task3c599f8f завершилась failed: update7fabc32d-002a-4e31-a3f5-3e507774e85b,
+key standard-aef736c8-53c1-49a8-b750-fe2b4f4aa726, Save deadline60s истёк до ACK.
+Исходный failed report сохранён. Диагностика task8670ead9-5fd3-43c0-b4f7-9457dc5f5f6e:
+24,092s от admission до save_issued, ещё12,115s от received до authorization,
+осталось23,683s. Внутреннее время save старым Desktop не логировалось;
+точная блокирующая стадия не доказана. Original GUI18948 после parent test Job exited.
+**Штатный abort того же ключа прошёл** taskf7bd79f2-bec5-46df-8562-230677ec6450:
+root failed_before_cutover/revision12, worker lease released, runtime не заменён.
+**Run6 stopped** task2638ece8-8ba8-458f-b948-90fc69ffd3c9: launcher16676 подтвердил
+выход worker22260/keeper17296/Job; trackedUpdates=[], старые PID не использовать.
+Orchestrator PID26461 завершился с ошибкой; не запускать его повторно.
+Рабочие9052/2624/sourcece и launcher16676 оставить запущенными.
+
+При ревью найдена критичная ошибка предыдущего варианта: разрешение новых key
+после helper abort жило только в памяти, а замена процесса снова блокировала бы
+следующие обновления. Новая правка удерживает OwnedRuntimeFile helper-start.json
+с момента создания; только после verified abort переносит тот же файл в
+helper-start.aborted.json. Request/error/abort history сохраняются; старый key
+не replay. In-memory bypass из require_resolved_history удалён. Это durable
+retirement барьера, без восстановления PID grants, SQL edits или schema bump.
+Native приёмка именно этого изменения ещё предстоит; прежние12+два failures
+проверили старую live-only версию и НЕ доказывают новую устойчивую архивацию.
+
+Новые Save/Exit получают120s; старые30/60s intents остаются исходными, не renew.
+Добавлены native.updater.save.checkpoint/work_finished для authority-before,
+freeze-started/queue-frozen, state-file-write, authority-after, state-verified.
+Пока это разработка, working runtime прежний. Windows worker Clippy прошёл;
+Linux14 desktop_exit tests и JS desktop-preparation/scaffold прошли (исправлена
+старая относительная ссылка quiet-desktop). Debian Desktop cross-check требует
+отсутствующий llvm-rc; инструмент/системные настройки не менять, проверить новый
+Desktop на настоящей Windows.
+
+**Продолжение:** сохранить исходный run6 целиком в test archive после повторной
+проверки lease/locks/no processes, fresh4da bootstrap из прежнего verified candidate
+(immutable installed-recovery-4da source + recovery-baseline-built-4da report).
+Затем headless ordinary4da→новый код для установки парного120s worker/Desktop;
+2 compiler failures→abort с проверкой intact archived markers; обычный GUI update
+на следующую чистую ревизию с тем же Rust fix; ещё1 helper failure после замены
+процесса, чтобы доказать, что история не блокирует обновления; final owned stop.
+Нужен Attempts parameter в helper recovery runner для последней короткой проверки.
+Не заменять исходные failed reports успешными. Всё это только test runtime204;
+production cold/lost-owner recovery остаётся отдельным незавершённым объёмом.
+
+Ниже — история этой разработки; текущий checkpoint выше.
+
 **Следующий этап в разработке:** `feat/updater-helper-recovery-204` закрывает
 helper-only failure до updater root/keeper launch. Оригинальный build invocation
 возвращает memory-only no-live-compiler observation: no process created либо

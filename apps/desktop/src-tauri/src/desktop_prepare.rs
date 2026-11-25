@@ -462,9 +462,31 @@ impl PrepareState {
         packet.inspection.action = DesktopControlAction::Observe;
         Ok(packet)
     }
-    async fn complete_save(&self, id: &str, hash: &str) -> Result<SavedDesktopState, String> {
+    async fn complete_save(
+        &self,
+        app: &tauri::AppHandle,
+        id: &str,
+        hash: &str,
+    ) -> Result<SavedDesktopState, String> {
+        let started = Instant::now();
+        let mut previous = started;
+        let mut checkpoint = |stage: &str| {
+            let now = Instant::now();
+            super::diagnostics::event(
+                app,
+                "native.updater.save.checkpoint",
+                serde_json::json!({
+                    "requestId":id,"stage":stage,"elapsedMs":now.duration_since(started).as_millis(),
+                    "stepMs":now.duration_since(previous).as_millis()
+                }),
+            );
+            previous = now;
+        };
+        checkpoint("begin");
         let packet = self.require_original(id, hash)?;
+        checkpoint("original-validated");
         let observation = self.inspect(&packet).await?;
+        checkpoint("authority-before-save");
         if !matches!(
             observation.reply().outcome,
             DesktopControlInspectionOutcome::Authorized { .. }
@@ -483,6 +505,8 @@ impl PrepareState {
         let runtime = self.session.runtime.clone();
         let store = self.store.clone();
         let save_id = id.to_owned();
+        let save_app = app.clone();
+        checkpoint("before-freeze-and-write");
         let saved = tauri::async_runtime::spawn_blocking(move || {
             let check = || {
                 if now()? >= original_wall || Instant::now() >= original_monotonic {
@@ -493,14 +517,30 @@ impl PrepareState {
                 Ok(())
             };
             check()?;
+            let freeze_started = Instant::now();
+            super::diagnostics::event(&save_app, "native.updater.save.checkpoint", serde_json::json!({
+                "requestId":save_id,"stage":"freeze-started","elapsedMs":started.elapsed().as_millis()
+            }));
             let freeze = store.freeze_for_exit()?;
+            super::diagnostics::event(&save_app, "native.updater.save.checkpoint", serde_json::json!({
+                "requestId":save_id,"stage":"queue-frozen","elapsedMs":started.elapsed().as_millis(),
+                "freezeMs":freeze_started.elapsed().as_millis()
+            }));
             check()?;
-            SavedDesktopState::capture(runtime, freeze, &save_id)
+            let write_started = Instant::now();
+            let result = SavedDesktopState::capture(runtime, freeze, &save_id);
+            super::diagnostics::event(&save_app, "native.updater.save.checkpoint", serde_json::json!({
+                "requestId":save_id,"stage":"state-file-write-finished","elapsedMs":started.elapsed().as_millis(),
+                "writeMs":write_started.elapsed().as_millis(),"error":result.as_ref().err()
+            }));
+            result
         })
         .await
         .map_err(|e| e.to_string())??;
+        checkpoint("state-written");
         self.require_original(id, hash)?;
         let after = self.inspect(&packet).await?;
+        checkpoint("authority-after-save");
         match &after.reply().outcome {
             DesktopControlInspectionOutcome::Authorized { authorization }
                 if authorization
@@ -511,10 +551,20 @@ impl PrepareState {
         }
         self.require_original(id, hash)?;
         saved.require_current()?;
+        checkpoint("state-verified");
         Ok(saved)
     }
-    async fn save(self: Arc<Self>, id: String, hash: String) {
-        let result = self.complete_save(&id, &hash).await;
+    async fn save(self: Arc<Self>, app: tauri::AppHandle, id: String, hash: String) {
+        let started = Instant::now();
+        let result = self.complete_save(&app, &id, &hash).await;
+        super::diagnostics::event(
+            &app,
+            "native.updater.save.work_finished",
+            serde_json::json!({
+                "requestId":id,"elapsedMs":started.elapsed().as_millis(),
+                "error":result.as_ref().err(),"savedReceiptPublished":false
+            }),
+        );
         let Ok(mut book) = self.lock() else {
             return;
         };
@@ -586,7 +636,11 @@ pub fn desktop_prepare_ready(
     );
     // Original task continues if the frontend loses this ACK. A second ready
     // does not create another backend write; observe this SAME attempt instead.
-    tauri::async_runtime::spawn(preparation.save(request_id, intent_sha256));
+    tauri::async_runtime::spawn(preparation.save(
+        window.app_handle().clone(),
+        request_id,
+        intent_sha256,
+    ));
     Ok(())
 }
 #[tauri::command]

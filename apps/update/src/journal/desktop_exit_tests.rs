@@ -218,7 +218,12 @@ fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
         binding.deadline_at_ms - binding.admitted_at_ms,
         winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS
     );
-    for window in [30_000, 60_000, 60_001] {
+    for (window, allowed) in [
+        (30_000, true),
+        (60_000, true),
+        (120_000, true),
+        (120_001, false),
+    ] {
         binding.deadline_at_ms = binding.admitted_at_ms + window;
         assert_eq!(
             DesktopExitIntent::new(
@@ -227,7 +232,7 @@ fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
                 p.intent.reason.clone()
             )
             .is_ok(),
-            window <= 60_000
+            allowed
         );
     }
 }

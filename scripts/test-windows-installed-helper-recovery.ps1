@@ -39,7 +39,14 @@ function Read-Json([string]$Image,[string[]]$Arguments){
  if($code -ne 0){throw "Command refused/unconfirmed: $stem. Preserve the same request/key."}
  return (($raw -join "`n")|ConvertFrom-Json)
 }
-function Hash([string]$Path){Assert-SessionFile $Path;(Get-FileHash $Path -Algorithm SHA256).Hash.ToLowerInvariant()}
+function Hash([string]$Path){
+ Assert-SessionFile $Path
+ # The original owner holds DELETE access so it can archive its own barrier.
+ # A diagnostic reader must share that access while requesting read only.
+ $file=[IO.File]::Open($Path,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+ $hash=[Security.Cryptography.SHA256]::Create()
+ try{[Convert]::ToHexString($hash.ComputeHash($file)).ToLowerInvariant()}finally{$hash.Dispose();$file.Dispose()}
+}
 function Key-Hash([string]$Key){[Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.Encoding]::UTF8.GetBytes($Key))).ToLowerInvariant()}
 function Wait-Phase([string]$Key,[string]$Expected,[int]$Seconds){
  $watch=[Diagnostics.Stopwatch]::StartNew()
@@ -82,11 +89,13 @@ try{
   $stderr=Get-Content (Join-Path $directory 'helper-stderr.log') -Raw
   if(-not $cleanup.processExited -or -not $cleanup.jobEmpty -or -not $cleanup.readersJoined -or $cleanup.exitCode -eq 0 -or -not $stderr.Contains('WinBridge intentional helper build failure fixture 204')){throw 'Intentional compiler failure/whole Job cleanup not confirmed'}
   Write-NewJson (Join-Path $attemptRoot 'cleanup-proof.json') $cleanup
+  $markerHash=Hash (Join-Path $directory 'helper-start.json')
   Write-NewJson (Join-Path $attemptRoot 'abort-intent.json') @{key=$key;automaticReplay=$false}
   $summary.phase="attempt-$number-abort-issued"
   $null=Read-Json $worker @('--config',$config,'update-abort',$key)
   $aborted=Wait-Phase $key 'aborted' 120
   if($aborted.operation.error){throw 'Abort did not complete cleanly'}
+  if((Test-Path (Join-Path $directory 'helper-start.json')) -or (Hash (Join-Path $directory 'helper-start.aborted.json')) -cne $markerHash){throw 'Original start barrier was not archived intact'}
   $after=Read-Json $worker @('--config',$config,'update-info')
   if($after.error -or ($after.worker.process|ConvertTo-Json -Compress) -cne ($before.worker.process|ConvertTo-Json -Compress) -or $after.worker.generation -cne $before.worker.generation -or $after.worker.configSha256 -cne $before.worker.configSha256 -or (Hash $config) -cne $configHash){throw 'Worker restarted or config changed during helper recovery'}
   $history=(Read-Json $worker @('--config',$config,'get',$BeforeFixtureTaskId.ToString())).task
