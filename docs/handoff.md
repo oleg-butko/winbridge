@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября, приоритет пользователя — простой запуск, сохранение данных и откат.**
+После reboot production worker не стартует из-за guard committed update
+`d6e48074-f995-422a-9ef0-b86e42d47de6`. PID9052 отсутствует; бывший keeper PID2624
+теперь svchost, WMI CreationDate2026-11-25T09:23:46.675057Z против original birth
+134400287150920178. Guard SHA5018fe203bdce0e1b2a694de924be43783f86bfd8d74db0ff1528174a587cb6b.
+Первый helper8b932138 прошёл3 native tests/build, но отказал на keeper2624:
+Windows запрещает и SYNCHRONIZE, и limited query. Runtime/config/DB не изменены.
+Native system-process snapshot variant0da9b689 сохранён отдельно в
+`experiment/restart-protected-pid-204`; **не сливать автоматически**: пользователь
+попросил остановить усложнение. Сначала разовое восстановление установки.
+Подготовлен shared `WinBridge/restore-worker-204.ps1`: offline копии двух SQLite
+stores с WAL/SHM при закрытых owner locks; штатный verifier проверяет runtime,
+обе базы и Job, а конкретный reused keeper подтверждается CreationDate через WMI.
+Только этот известный отказ разрешает перенос неизменённого guard в локальный
+`.winbridge/updater/archives/restart-204-20261125`; затем запуск прежнего EXE
+и проверка подключения. Не сбрасывать базы/lease, не заменять рабочие EXE.
+Сценарий ещё НЕ запущен. Shared отчёт: `WinBridge/restore-worker-204-result.json`.
+Controller1143 перезапущен; launcher после reboot6084, старые PID ниже не актуальны.
+Общие Windows прогоны остановлены до подтверждения рабочего runtime.
+
+
 **Актуально после ревью recovery (вечер24 ноября): ветка НЕ готова к слиянию.**
 Valid retry task3c599f8f завершилась failed: update7fabc32d-002a-4e31-a3f5-3e507774e85b,
 key standard-aef736c8-53c1-49a8-b750-fe2b4f4aa726, Save deadline60s истёк до ACK.
