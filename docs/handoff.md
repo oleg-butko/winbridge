@@ -8,6 +8,28 @@ cleanup. Явный update-abort через retained original worker/session/con
 завершает такую попытку без изменения runtime/config/task journal. Новый key
 может пройти только после законченного resident abort; один saved abort-result
 не разблокирует историю после restart. Cold/lost-owner recovery этим не реализован.
+**Текущий actual checkpoint:** activation run6 3c→bb прошла; worker22260/
+birth134400461495217351, keeper17296/birth134400454658151720, connected1144.
+Update7f7abb2a-fa0c-4ab7-8a34-d2ffe39e15a1 закреплён launcher16676/run6.
+Нативные12 tests source7907 прошли taske6fca143-4b95-47e4-ac76-4ffc3db87787,
+54,773s включая сборку. **Два compiler failure→abort прошли** task3dd7ce76-8102-4335-b939-ed680f170ee3:
+keys standard-ae773b36-3b26-4aab-9299-a6fab3b6e8c7 и standard-58ed731c-314d-49e7-bb49-f250354619d6,
+оба exit101 намеренного compile_error, original compiler/Job/readers cleanup подтверждены.
+Worker22260 и generation76394c04-4928-46b0-9d62-6762d6794e38 сохранены,
+config/history/output совпали; новые fixturesc1ea9c40 и4a0a2569 прошли.
+Report `WinBridge/helper-recovery-204-20261124/failures-run6/helper-recovery-result.json`.
+**Теперь активна valid retry bb→7907**, task3c599f8f-91bd-4c7f-bd95-efcbb3765d8c.
+Наблюдать `run-task-ce.py observe helper-recovery-valid-retry-run6-204-1`;
+повторно не submit. Local orchestrator `.winbridge/review-204-2026-11-23/continue-helper-recovery.py`
+уже запущен (PID26461, exec session7076); НЕ запускать второй экземпляр. Он
+последовательно выполнил unit7907 и failures-v2 и наблюдает valid retry. После
+успешного retry тот же launcher должен остановить всю test цепочку. Пока не
+считать весь recovery+valid retry принятым и не сливать ветку в main.
+Fixed target archive: winbridge-20261125T020555Z-7907e26-8a9e6505.zip в packages slots,
+SHAf8d0f85929f24b7c69786f6d8eaebe23912986ae93967985a1f76add8f3b6dff,
+manifest8948eabdf4cf856214a4756bde9c600ce221a004c1e14ae4a58d378560af82e7,
+source7907e26f211afa9fe6404c76c4f4ef2b68943d65. Reports valid-retry-run6.
+Ниже — предшествующие детали этой разработки; текущее состояние выше.
 Ревью обнаружило дополнительную границу: после compiler cleanup выполняются
 отдельные descriptor/bootstrap probes. Перед ними quiescent сбрасывается;
 их неизвестный исход не разрешает helper-only abort. Windows Clippy --lib --tests
