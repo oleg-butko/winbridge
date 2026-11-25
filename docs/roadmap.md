@@ -1,16 +1,15 @@
 # Roadmap WinBridge
 
-2026-11-25/.204: устранён normal IPC дефект (1MiB/worker10s вместо private64KiB/3s),
-actual Windows4 transport regressions прошли. Production сохранён и восстановлен
-к CE после явного offline rollback, текущая база задач сохранена. Старый cold actor
-не обновляет собственный код из incoming ZIP: run11 получил3s timeout. Подготовлены
-fresh fixed test baseline и новый launcher, Windows10 unit tests прошли;
-ранний VerifyingLocal recovery ещё требует actual приёмки. Одноразовый Explorer
-bootstrap выполнен: launcher2948/run12 connected; идёт D1024→2de с2MiB output.
-Production CE сейчас работает, пока не менялся. Наблюдатель16 tests
-и native readonly проверки теперь показывают свежий root/реальную latched ошибку
-при закрытом IPC, без ложного успеха или повторения Start.
-[Точная точка и пакет](handoff.md#готов-следующий-ручной-bootstrap-ожидается-пользователь).
+2026-11-25/.204: fixed Standard D1024→2de прошёл с2MiB сохранённого output,
+committed/worker_confirmed/keeper и новой успешной задачей. Затем исправление
+доставлено в legacy production:2de, actual1143 connected, PID4828 вне Job,
+обе исходные базы/config/installation сохранены. Тестовые цепочки штатно stopped,
+launcher ready, временная direct policy возвращена. Connect-budget/idle follow-up
+прошёл Windows5 tests/MSVC Clippy. Это не новая Main33/GUI приёмка.
+Далее — ordinary production Standard fixed2de→main, возврат и cold restart;
+разовую legacy доставку повторять не нужно.
+[Точное состояние](handoff.md#рабочая-установка),
+[рабочая миграция](validation/production-fixed-migration-204-2026-11-25.md).
 
 2026-11-25/.204: Debian оператор prepare/Start/observe/resume прошёл реальное
 обновление отдельного runtime и восстановление наблюдения после SIGTERM;

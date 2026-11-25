@@ -50,3 +50,62 @@ legacy migration. Normal pinned client использует штатный worke
 при прежнем startup grant. Добавлен четвёртый regression test: малая normal
 reply после4s отвергается старым client и принимается новым; Linux passed.
 Native Windows этого нового теста и fixed-baseline full update ещё впереди.
+
+
+## Fixed baseline: native run12 прошёл
+
+Пользователь выполнил Explorer bootstrap. Старый run11 сохранён целиком в
+`.winbridge/updater/archives/runtime-test-204-unconfirmed-982614f0-f963-494c-b879-db69ac355022`;
+его indeterminate root не объявлялся committed. Fresh D1024 baseline запущен
+launcher2948/run12, journal incarnation7032e8c9-3d22-4319-954d-159b65e2b754.
+
+D1024→2de, root40542a83-461f-40e7-8e11-53031e65ed64, прошёл через Standard
+оператор: новый worker connected, root committed, worker_confirmed, keeper.
+State `.winbridge/installed-updates/8601dfdd-4750-498a-afaf-dd7584618a6e/state.json`.
+Начальная задача49539eaf с2,097,181 bytes output сохранена **полностью**:
+TaskRecord не изменился, SHA256 до/после
+1e5da44b00557c8c6fb879cadd42b4547ae7c0412e2adf5cda7a9e3e3a05b3ef.
+Largest actual JSON page787,924 bytes превышает старый64KiB limit.
+Новая задача2bb9f52e прошла после обновления. Generation09847485, actual1144 connected.
+Successor закреплён за launcher; stop run12 подтвердил всю цепочку/Job,
+завершённый guard затем штатно reconciled перед отдельным migration runner run13.
+GUI не открывался; это не новый full Main33 или GUI acceptance.
+
+Время стадий из actual supervisor stderr, всего587,715s:
+
+| Этап | Секунды |
+| --- | ---: |
+| Подготовка baseline/preimages/source | 35,781 |
+| Сборка candidate | 175,191 |
+| Проверка artifacts/health/support | 37,713 |
+| Drain и остановка старого worker | 43,659 |
+| Финальная резервная копия | 5,978 |
+| Подготовка и замена runtime files | 153,813 |
+| Подготовка activation, pins, start, handoff, writer | 58,949 |
+| Локальный сервис | 19,397 |
+| Controller, resident lifetime/connection | 46,687 |
+| Finalization | 10,547 |
+
+Shared evidence `WinBridge/activation-normal-ipc-204-20261125/`:
+`reset-cycle11-completed.json`, `run12-stage-times.json`, `run12-tracked.json`.
+Полные TaskRecord/output proofs остаются локальными в
+`.winbridge/review-204-2026-11-23/fixed-run12-large-{before,after}` (after — JSON).
+
+## Follow-up review: connection budget и launcher idle
+
+Normal client ещё наследовал private3s **connect** timer на занятом pipe,
+несмотря на больший caller budget. Теперь общий budget ограничивает и ожидание
+соединения, и exchange; отправленный запрос не повторяется. Private channel
+сохраняет свои прежние ограничения. Найденный aliased `pipe::call` в launcher
+idle-query также заменён normal client. Running launcher7da этим не подменялся.
+
+Linux4 normal tests, Windows MSVC all-targets Clippy transport/worker и native
+Windows5 normal tests passed. Source226d943a, taskfbba78bd,
+shared `normal-connection-budget-v3-report.json`: compile8,29s, tests8,04s,
+whole command16,869s. Busy pipe удерживается всё время6s: отказ раньше5s
+выявляет ошибочно унаследованный3s connect timer. Два предыдущих варианта
+стенда с переподключением instance отказали из-за Windows/Tokio pipe lifecycle;
+их failed отчёты сохранены, runtime они не меняли.
+Operator16 Python tests и scaffold484 также прошли.
+Ранний VerifyingLocal Recover нового server пока проверен unit/capability
+проверками; намеренный новый native fault отдельно не создавался.
