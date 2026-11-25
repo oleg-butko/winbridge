@@ -7,6 +7,7 @@ import importlib.util
 import json
 import os
 from pathlib import Path, PureWindowsPath
+import re
 import shutil
 import sys
 import time
@@ -43,6 +44,10 @@ def windows_path(value):
     path = PureWindowsPath(value)
     if not path.is_absolute() or len(path.drive) != 2 or '..' in path.parts:
         raise ValueError('Expected an absolute Windows drive path without traversal')
+    for part in path.parts[1:]:
+        if (re.search(r'[<>:"|?*\x00-\x1f]', part) or part.endswith((' ', '.')) or
+                re.fullmatch(r'(CON|PRN|AUX|NUL|COM[1-9]|LPT[1-9])(?:\..*)?', part, re.IGNORECASE)):
+            raise ValueError('Invalid or reserved Windows path component')
     return path
 
 
@@ -84,9 +89,10 @@ def classify(prepared, probe, known_update_id=None):
     target = request['source']['sourceCommit']
     context = before['fencedRequests']['context']
     if (info['fencedRequests']['context'] != context or
-            info['generation'] == before['generation'] or
             info['instanceId'] != before['instanceId'] or info['nodeId'] != before['nodeId']):
         raise ValueError('Replacement worker differs from the original installation/context')
+    if info['generation'] == before['generation']:
+        return 'waiting', update_id
     if (worker['generation'] != info['generation'] or
             worker['configSha256'] != request['expected']['workerConfigSha256'] or
             info['build']['sourceCommit'] != target or worker['build']['sourceCommit'] != target):
@@ -203,9 +209,11 @@ class Operator:
             time.sleep(2)
         raise TimeoutError('Task still unconfirmed; its task ID and context are saved')
 
-    def prepare(self, deadline):
+    def prepare(self, deadline, allow_issue=False):
         if 'prepared' not in self.state:
             existing = next((t for t in self.state['tasks'] if t['action'] == 'Prepare'), None)
+            if not existing and not allow_issue:
+                raise ValueError('No preparation was issued; resume/status cannot initiate one')
             entry = existing or self.submit('Prepare')
             if entry.get('taskId'):
                 prepared = self.await_task(entry, deadline)
@@ -289,6 +297,8 @@ def create(args):
     if info['platform'] != 'windows' or not any(p['id'] == args.project and p['allowDirectCommands'] for p in info['projects']):
         raise ValueError('Connected Windows runner with the selected direct-command project required')
     pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin(args.archive)
+    if not re.fullmatch(r'winbridge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}-[0-9a-f]{8}\.zip', pin['archiveName']):
+        raise ValueError('Expected a published winbridge-TIMESTAMP-COMMIT7-ID8.zip filename')
     shared = Path(cfg['delivery']['root']).resolve()
     namespace = cfg['delivery']['namespace']
     if namespace != 'WinBridge':
@@ -348,7 +358,7 @@ def main():
         operator = Operator(path)
         deadline = time.monotonic() + args.timeout
         if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
-            operator.prepare(deadline)
+            operator.prepare(deadline, allow_issue=args.command in ('prepare', 'update'))
         if args.command in ('start', 'update'):
             operator.start()
         if args.command != 'prepare':

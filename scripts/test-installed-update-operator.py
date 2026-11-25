@@ -5,6 +5,7 @@ import importlib.util
 import json
 from pathlib import Path
 import tempfile
+import time
 from types import SimpleNamespace
 import unittest
 
@@ -44,6 +45,8 @@ class OperatorTests(unittest.TestCase):
             incomplete[section] = None
             self.assertEqual(operator.classify(prepared, incomplete), ('waiting', 'update'))
         probe['info']['controllerConnection']['state'] = 'disconnected'
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+        probe['info']['generation'] = 'old'
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
 
     def test_other_journal_or_root_cannot_confirm(self):
@@ -92,9 +95,19 @@ class OperatorTests(unittest.TestCase):
             self.assertEqual(len(recovered.state['tasks']), 1)
 
     def test_windows_paths_reject_ambiguous_or_traversing_paths(self):
-        for value in ('K:runtime', r'K:\root\..\runtime', r'\\server\share\runtime', '/runtime'):
+        for value in ('K:runtime', r'K:\root\..\runtime', r'\\server\share\runtime', '/runtime',
+                      r'K:\root\runtime:stream', r'K:\root\NUL.txt', 'K:\\root\\trailing.'):
             with self.subTest(value=value), self.assertRaises(ValueError):
                 operator.windows_path(value)
+
+    def test_readonly_resume_cannot_initiate_missing_preparation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'tasks': []})
+            recovered = operator.Operator(path)
+            with self.assertRaisesRegex(ValueError, 'cannot initiate'):
+                recovered.prepare(time.monotonic() + 10)
+            self.assertEqual(json.loads(path.read_text())['tasks'], [])
 
 
 if __name__ == '__main__':
