@@ -140,7 +140,7 @@ mod tests {
         use tokio::net::windows::named_pipe::ServerOptions;
         let root = tempfile::tempdir().unwrap();
         let address = address(root.path());
-        let mut pipe = ServerOptions::new()
+        let pipe = ServerOptions::new()
             .first_pipe_instance(true)
             .max_instances(1)
             .reject_remote_clients(true)
@@ -154,11 +154,21 @@ mod tests {
         });
         pipe.connect().await.unwrap();
         let blocker = blocker.await.unwrap();
+        let server_address = address.clone();
         let server = tokio::spawn(async move {
             // Before the fix the inherited 3s private connect timer expired,
             // although the normal caller had granted 6s for this whole call.
             tokio::time::sleep(Duration::from_secs(4)).await;
-            pipe.disconnect().unwrap();
+            // Recreate the only server instance rather than reusing Tokio's
+            // connected readiness registration after DisconnectNamedPipe.
+            drop(blocker);
+            drop(pipe);
+            let mut pipe = ServerOptions::new()
+                .first_pipe_instance(true)
+                .max_instances(1)
+                .reject_remote_clients(true)
+                .create(&server_address)
+                .unwrap();
             pipe.connect().await.unwrap();
             super::super::read_frame(&mut pipe).await.unwrap();
             let response = serde_json::to_vec(&LocalResponse::Tasks { tasks: vec![] }).unwrap();
@@ -175,7 +185,6 @@ mod tests {
         .await
         .unwrap();
         assert!(matches!(response, LocalResponse::Tasks { tasks } if tasks.is_empty()));
-        drop(blocker);
         server.await.unwrap();
     }
 
