@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: Debian оператор prepare/Start/observe/resume прошёл реальное
+обновление отдельного runtime и восстановление наблюдения после SIGTERM;
+native engine не менялся. Следующее — self-hosted прогон при установке рабочего
+runtime с cold restart fix. Fixture direct-command policy остаётся запрещающей.
+[Результат и пределы](validation/installed-update-operator-204-2026-11-25.md).
+
 2026-11-25/.204: Windows helper failure→abort→GUI update→возврат прежнего snapshot
 прошли с сохранением новых задач и форм. Cold restart упрощён до matching journals,
 held store locks и пустого activation Job, проверен отдельно. Следующий практический

@@ -11,12 +11,14 @@
 `scripts/update-installed.py` (prepare/update/start/resume/status) и короткие
 Windows actions поверх существующего native updater.
 [Использование и ограничения](guides/installed-update-operator.md).
-Шесть Python проверок прошли, включая потерю ACK Start и отказ повторного Start.
-Windows prepare прошёл15,131s; сквозная проверка ещё выполняется, успех не заявлен.
+Семь Python проверок прошли, включая потерю ACK Start и отказ повторного Start.
+Windows prepare прошёл15,131s; сквозной separate-runner прогон прошёл,
+Start→worker-confirmed/keeper1012,398s.
+[Проверка и пределы](validation/installed-update-operator-204-2026-11-25.md).
 
-Launcher6084 теперь владеет **run9**, cold worker18156, фактическая связь1144
-подтверждена, fixturef6838ab5-d0f4-416b-84ac-33d969a9b2b5 succeeded.
-Оператор обновляетd5→c21, **не production runtime**:
+Launcher6084 завершил **run9 stopped**, trackedUpdates=[], оба locks свободны.
+Оператор обновилd5→c21, **не production runtime**; cold18156 и successor15216
+штатно остановлены. Следующий cold run —10:
 
 - Local state `.winbridge/installed-updates/67a601f0-05ab-47c9-be2d-c1a62e0ccb02/state.json`.
 - Key `standard-23db759d-81a3-4e62-ba4e-491fda0aa075`.
@@ -25,8 +27,12 @@ Launcher6084 теперь владеет **run9**, cold worker18156, факти�
   **Start issued once**, taskbb61b690-8984-41a4-a7a1-6e876f20e534.
 - Start command использует короткий45s budget наблюдения для проверки resume;
   его истечение не отменяет update. Далее только `resume STATE`, не второй Start.
-- После успеха проверить прежнюю fixture, затем launcher track-successor и
-  owned stop run9. Production18720 и launcher6084 оставить работать.
+- Прежняя fixture сохранилась; новаяe0dcad67-2051-4c2d-97cc-248e2692387d прошла.
+  Track-successor и owned stop run9 подтверждены. Production18720 и launcher6084
+  оставить работать.
+- Далее — fresh full source package с cold fix и self-hosted operator при
+  обновлении production, где direct commands уже разрешены. Fixture test project
+  direct commands запрещает; его policy не менять ради проверки.
 
 ## Рабочая установка
 

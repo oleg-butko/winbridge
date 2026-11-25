@@ -8,6 +8,10 @@
 тестовому worker. Установленный worker должен поддерживать обычное обновление;
 оператор не обходит ограничения внешнего Windows Job или незавершённого обновления.
 
+[Windows проверка](../validation/installed-update-operator-204-2026-11-25.md):
+пока подтверждён отдельный runner и target runtime, включая остановку Debian
+observer и resume. Самообновление через тот же runner ещё требует реального прогона.
+
 ## Одна команда
 
 Из корня репозитория, с уже опубликованным полным source ZIP внутри
@@ -33,6 +37,9 @@ python3 scripts/update-installed.py update \
 `--desktop headless`. Native updater сохраняет право отказать при несовместимом
 состоянии Desktop. Параметр `--project` выбирает зарегистрированный проект с
 разрешёнными direct commands; default — `snapshot-fixture`.
+Если в controller config нет `delivery.peerRoot`, указать отображение общего
+каталога явно: `--peer-root 'K:\VMs\shared'`. Менять работающий controller config
+для этого не требуется.
 
 ## Продолжение после обрыва
 

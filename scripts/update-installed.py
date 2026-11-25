@@ -304,7 +304,10 @@ def create(args):
     if namespace != 'WinBridge':
         raise ValueError('Operator delivery must use the authorized WinBridge namespace')
     relative = args.archive.resolve().relative_to(shared / namespace)
-    peer_root = windows_path(cfg['delivery']['peerRoot'])
+    peer = args.peer_root or cfg['delivery'].get('peerRoot')
+    if not peer:
+        raise ValueError('Set --peer-root to the Windows shared-folder root (or delivery.peerRoot in the supplied config)')
+    peer_root = windows_path(peer)
     runtime = windows_path(args.runtime)
     run = str(uuid.uuid4())
     local = ROOT / '.winbridge' / 'installed-updates' / run
@@ -342,6 +345,7 @@ def main():
         cmd.add_argument('--project', default='snapshot-fixture')
         cmd.add_argument('--runtime', required=True, help='Target Standard runtime (may differ from the runner)')
         cmd.add_argument('--archive', type=Path, required=True, help='Published full-UI ZIP under shared/WinBridge')
+        cmd.add_argument('--peer-root', help='Windows shared root; defaults to delivery.peerRoot in the supplied config')
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
