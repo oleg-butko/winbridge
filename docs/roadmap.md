@@ -6,7 +6,8 @@ actual Windows4 transport regressions прошли. Production сохранён 
 не обновляет собственный код из incoming ZIP: run11 получил3s timeout. Подготовлены
 fresh fixed test baseline и новый launcher, Windows10 unit tests прошли;
 ранний VerifyingLocal recovery ещё требует actual приёмки. Одноразовый Explorer
-bootstrap ожидает пользователя; production CE сейчас работает. Наблюдатель16 tests
+bootstrap выполнен: launcher2948/run12 connected; идёт D1024→2de с2MiB output.
+Production CE сейчас работает, пока не менялся. Наблюдатель16 tests
 и native readonly проверки теперь показывают свежий root/реальную latched ошибку
 при закрытом IPC, без ложного успеха или повторения Start.
 [Точная точка и пакет](handoff.md#готов-следующий-ручной-bootstrap-ожидается-пользователь).

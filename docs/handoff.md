@@ -60,11 +60,30 @@ PID/same-user проверками и deadlines; private supervisor framing не
 считать первую cold migration исправленной одним лишь новым ZIP. Не удалять
 историю/вывод ради прохождения проверки. Рабочий runtime пока оставить CE.
 
-## Готов следующий ручной bootstrap — ожидается пользователь
+## Bootstrap выполнен: идёт fixed native update run12
 
-**Пакет подготовлен, проверен только без изменений; Execute не вызывался.**
-Пользователю задан вопрос запуска из Explorer:
-`K:\VMs\shared\WinBridge\activation-normal-ipc-204-20261125\reset-cycle11\Start-fixed-launcher.cmd`.
+**Пользователь запустил пакет; повторно Execute не вызывать.**
+Shared `activation-normal-ipc-204-20261125/reset-cycle11-completed.json`:
+старый run11 целиком архивирован, launcher2948/run12 запустил fresh D1024 worker17464;
+actual .204:1144 connected, новый incarnation7032e8c9-3d22-4319-954d-159b65e2b754.
+Рабочий CE runtime не менялся. Launcher и bootstrap18624 оставить работающими.
+Bootstrap ждёт проверенную поставку production; production-start-ready.json
+**ещё не публиковать**, установка исправления ещё не выполнена.
+
+Run12 D1024→2de запущен **один раз**, root40542a83-461f-40e7-8e11-53031e65ed64.
+Operator state `.winbridge/installed-updates/8601dfdd-4750-498a-afaf-dd7584618a6e/state.json`;
+наблюдать ту же попытку, Start не повторять. До Start создан fixture-flood task
+49539eaf-388d-4cc8-a4f7-01baa751948a:2,097,181 bytes, SHA256
+1e5da44b00557c8c6fb879cadd42b4547ae7c0412e2adf5cda7a9e3e3a05b3ef.
+После обновления обязательно сверить весь TaskRecord и output, затем track-successor.
+Сборка/проверка candidate прошла; окончательный результат пока не подтверждён.
+
+Ревью normal client обнаружило оставшийся скрытый3s connect budget busy pipe;
+исправлено наследование полного caller budget без повторения запроса. Launcher
+idle-query тоже переведён на normal client (private control framing прежний).
+Linux4 normal IPC tests и Windows MSVC Clippy прошли; новый Windows busy-pipe
+regression ещё требует native выполнения. Running launcher7da не заменялся.
+
 Локальный план/script:
 `.winbridge/updater/staging/reset-cycle11-fixed-launcher-204-20261125` на Windows.
 Plan SHAb9e8f84d59c915a95fd25d586e448d8d45e489afaba5ca1500dc15f0945dd4c0,
@@ -82,11 +101,10 @@ image `K:\_proj-26\winbridge\.winbridge\updater\staging\early-recovery-launcher-
 SHAd6a7b846bf7696fe0f74fa5aa1accec845271122494bf139dea36078f800ca41.
 Actual Windows10 launcher tests +4 transport tests passed; slow normal reply4s
 новый client принимает, старый3s отказывает. Legacy capability refusal до send
-подтверждён; receipt старого server не изменился. Новый server ещё не запущен,
-actual ранний Recover не подтверждён. Обычный stop/ownership guards не ослаблены.
+подтверждён; receipt старого server не изменился. Новый server запущен; actual ранний Recover ещё не подтверждён. Обычный stop/ownership guards не ослаблены.
 Новый optional recoveryRootPhases исключает отправку неподдерживаемого Recover.
 
-После user запуска: читать shared
+Квитанцию user запуска читать в shared
 `WinBridge/activation-normal-ipc-204-20261125/reset-cycle11-completed.json`, затем
 проверять actual1144/PID/sourceD1024. **Fresh journal context будет новым**: helper
 normal-ipc-fixture.py пока ожидает1d8424f8 старой базы — обновить его явную scope

@@ -191,7 +191,15 @@ pub(crate) async fn exchange<
 /// Wait only for an available connection, before any request bytes are sent.
 /// A command exchange is never retried, including after an unknown ACK.
 pub async fn connect(address: &str, expected_pid: u32) -> io::Result<ClientStream> {
-    tokio::time::timeout(TIMEOUT, async {
+    connect_with_timeout(address, expected_pid, TIMEOUT).await
+}
+
+pub(crate) async fn connect_with_timeout(
+    address: &str,
+    expected_pid: u32,
+    timeout: Duration,
+) -> io::Result<ClientStream> {
+    tokio::time::timeout(timeout, async {
         #[cfg(unix)]
         let stream = {
             let stream = tokio::net::UnixStream::connect(address).await?;

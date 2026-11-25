@@ -18,7 +18,8 @@ pub async fn call_pinned_with_timeout<Q: Serialize, R: DeserializeOwned>(
     deadline: Duration,
 ) -> io::Result<R> {
     tokio::time::timeout(deadline, async {
-        let stream = super::supervisor::connect(address, expected_pid).await?;
+        let stream =
+            super::supervisor::connect_with_timeout(address, expected_pid, deadline).await?;
         super::exchange(stream, request).await
     })
     .await
@@ -34,14 +35,18 @@ mod tests {
     use winbridge_protocol::{LocalRequest, LocalResponse, OutputChunk, OutputStream};
     static NEXT_PIPE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
 
-    fn listener(root: &std::path::Path) -> (String, super::super::supervisor::Listener) {
+    fn address(root: &std::path::Path) -> String {
         // Unique local IPC only; this does not create a network listener.
         let id = format!(
             "{:08x}-89ab-4cde-8f01-{:012x}",
             std::process::id(),
             NEXT_PIPE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
         );
-        let address = super::super::supervisor::endpoint(root, &id).unwrap();
+        super::super::supervisor::endpoint(root, &id).unwrap()
+    }
+
+    fn listener(root: &std::path::Path) -> (String, super::super::supervisor::Listener) {
+        let address = address(root);
         let listener = super::super::supervisor::Listener::bind(&address).unwrap();
         (address, listener)
     }
@@ -126,6 +131,51 @@ mod tests {
             .await
             .unwrap();
         assert!(matches!(new, LocalResponse::Tasks { tasks } if tasks.is_empty()));
+        server.await.unwrap();
+    }
+
+    #[cfg(windows)]
+    #[tokio::test]
+    async fn busy_normal_pipe_uses_the_callers_connection_budget() {
+        use tokio::net::windows::named_pipe::ServerOptions;
+        let root = tempfile::tempdir().unwrap();
+        let address = address(root.path());
+        let mut pipe = ServerOptions::new()
+            .first_pipe_instance(true)
+            .max_instances(1)
+            .reject_remote_clients(true)
+            .create(&address)
+            .unwrap();
+        let first_address = address.clone();
+        let blocker = tokio::spawn(async move {
+            super::super::supervisor::connect(&first_address, std::process::id())
+                .await
+                .unwrap()
+        });
+        pipe.connect().await.unwrap();
+        let blocker = blocker.await.unwrap();
+        let server = tokio::spawn(async move {
+            // Before the fix the inherited 3s private connect timer expired,
+            // although the normal caller had granted 6s for this whole call.
+            tokio::time::sleep(Duration::from_secs(4)).await;
+            pipe.disconnect().unwrap();
+            pipe.connect().await.unwrap();
+            super::super::read_frame(&mut pipe).await.unwrap();
+            let response = serde_json::to_vec(&LocalResponse::Tasks { tasks: vec![] }).unwrap();
+            super::super::write_frame(&mut pipe, &response)
+                .await
+                .unwrap();
+        });
+        let response: LocalResponse = call_pinned_with_timeout(
+            &address,
+            std::process::id(),
+            &LocalRequest::ListTasks,
+            Duration::from_secs(6),
+        )
+        .await
+        .unwrap();
+        assert!(matches!(response, LocalResponse::Tasks { tasks } if tasks.is_empty()));
+        drop(blocker);
         server.await.unwrap();
     }
 

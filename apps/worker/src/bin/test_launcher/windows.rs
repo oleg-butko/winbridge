@@ -260,7 +260,8 @@ async fn require_idle(
 ) -> io::Result<()> {
     let address = winbridge_transport::endpoint(&config.state_directory, &config.instance_id)?;
     let info: WireResponse =
-        pipe::call(&address, pid, &WireRequest::Legacy(LocalRequest::Info)).await?;
+        winbridge_transport::call_pinned(&address, pid, &WireRequest::Legacy(LocalRequest::Info))
+            .await?;
     if !matches!(info, WireResponse::Legacy(reply) if matches!(*reply,
         LocalResponse::Info { ref info } if info.instance_id == config.instance_id
             && info.active_task_count == Some(0) && info.update_coordination.is_none()
