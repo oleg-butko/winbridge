@@ -101,6 +101,35 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn normal_reply_can_outlive_the_private_supervisor_timeout() {
+        let root = tempfile::tempdir().unwrap();
+        let (address, mut listener) = listener(root.path());
+        let server = tokio::spawn(async move {
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                super::super::read_frame(&mut stream).await.unwrap();
+                // A small reply can still require real journal/scope checks.
+                // The old supervisor client expires after 3 seconds.
+                tokio::time::sleep(Duration::from_secs(4)).await;
+                let bytes = serde_json::to_vec(&LocalResponse::Tasks { tasks: vec![] }).unwrap();
+                let sent = super::super::write_frame(&mut stream, &bytes).await;
+                if attempt == 1 {
+                    sent.unwrap();
+                }
+            }
+        });
+        let request = LocalRequest::ListTasks;
+        let old: io::Result<LocalResponse> =
+            super::super::supervisor::call(&address, std::process::id(), &request).await;
+        assert!(old.unwrap_err().to_string().contains("timeout"));
+        let new: LocalResponse = call_pinned(&address, std::process::id(), &request)
+            .await
+            .unwrap();
+        assert!(matches!(new, LocalResponse::Tasks { tasks } if tasks.is_empty()));
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
     async fn different_server_pid_is_rejected_before_sending_request() {
         let root = tempfile::tempdir().unwrap();
         let (address, mut listener) = listener(root.path());

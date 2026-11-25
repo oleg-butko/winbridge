@@ -42,3 +42,11 @@ SQLite file sharing: Python context manager commit не закрывает conne
 actual1143 connected и старый output SHA совпал. Test launcher6084 подтвердил stop run10; оба locks были свободны. Generated
 fixture config возвращён байт в байт к SHA79737a8a.../allowDirectCommands=false;
 успешная задача21741aba через production доказывает новое исполнение после rollback.
+
+Позднее actual C21→d1024 с tiny latest task82bytes остановился не по размеру,
+а по старому supervisor timeout3s (starting-local-service70,661s, original
+coordinator indeterminate). Таким образом compact history не гарантирует
+legacy migration. Normal pinned client использует штатный worker budget10s,
+при прежнем startup grant. Добавлен четвёртый regression test: малая normal
+reply после4s отвергается старым client и принимается новым; Linux passed.
+Native Windows этого нового теста и fixed-baseline full update ещё впереди.
