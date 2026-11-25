@@ -8,9 +8,31 @@ cleanup. Явный update-abort через retained original worker/session/con
 завершает такую попытку без изменения runtime/config/task journal. Новый key
 может пройти только после законченного resident abort; один saved abort-result
 не разблокирует историю после restart. Cold/lost-owner recovery этим не реализован.
-Windows check и Windows Clippy --lib --tests прошли; native tests/реальный
-helper failure→abort→new key пока предстоят. Рабочая установка не менялась.
-Не считать recovery готовым по одной компиляции. Ниже — принятый предыдущий этап.
+Codebb0a0a92: Windows check/Clippy --lib --tests прошли. Native task
+3464e52f-d55b-47a1-9e1b-adb83b898129 прошла:12 management tests,54,613s со сборкой,
+Windows free19,39→19,30GB. Shared `WinBridge/helper-recovery-204-20261124/native`.
+**Активна activation run6**, taske5f815f0-e4c2-488a-b627-1486410a5b60:
+test3c→bb, update7f7abb2a-fa0c-4ab7-8a34-d2ffe39e15a1,
+key standard-6fba9ecf-ad70-466e-a032-f7c713bc65ea. Наблюдать ту же попытку:
+`python3 -u .winbridge/review-204-2026-11-23/run-task-ce.py observe helper-recovery-activation-run6-204-1`.
+После успеха новый worker/keeper остаются запущенными и pinned launcher16676.
+Следующий test-windows-installed-helper-recovery.ps1 должен проверить два
+compiler failure→explicit abort→новый key в том же worker, исходную history/output,
+новую fixture после каждого abort и final stop через activation update ID.
+Сценарий ещё не проверен Windows parser/сквозным исполнением; не считать recovery готовым.
+Рабочие9052/2624 не менялись. Desktop test свёрнут/без звука; launcher оставить.
+
+Fixture branch `fixture/helper-build-failure-204`/e58811f6 содержит намеренный
+compile_error!("WinBridge intentional helper build failure fixture 204") только
+в updater main. **Не сливать fixture в main.** Worktree `.winbridge/worktrees/helper-build-failure-204`.
+Target good archive в `sources/launcher-slots-204-20261123`:
+winbridge-20261125T015258Z-bb0a0a9-57fbbcaf.zip, SHA1fb5fecc6a82e53d08f211393f98cbd46fbf938930c6887735bb86f31b038665,
+manifestff2558857e04b1f9de0cee64691b54eec4ad1f997a1595c8cddb25038b204f32.
+Fault archive там же: winbridge-20261125T015320Z-e58811f-f8b551a2.zip,
+SHA822590dc0cc6245315f81bb2a1fe1395414b6fa7886272c6f91c59453c3f10d6,
+manifestfafca15752c6959df9afbf9f67319cb820ccb1198b20a5a8d2c5129615cec350.
+Полный fault commit e58811f6b8ae7e9fc30c83485bbe882c3987da13.
+Ниже — принятый предыдущий этап.
 
 **24 ноября: два последовательных ordinary update без cold restart прошли.**
 `4da773c9 → ce59138b → 3c3144cc`, launcher16676/run5,
