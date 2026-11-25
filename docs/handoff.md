@@ -7,6 +7,35 @@
 
 ## Текущая работа: оператор Debian
 
+**СРОЧНО: production worker сейчас недоступен; e964 требует восстановления.**
+Self-hosted update ниже завершился неуспешно на `starting-local-service`.
+Screenshot `WinBridge/Screenshot 2026-11-25 201626.png`:
+`Supervisor response frame length 189083 rejected; limit 65536 bytes`.
+Read-only diagnostic, выполненный пользователем:
+`WinBridge/diagnostics/update-e964-204/report-20261125T172408958Z-e9816320.json`.
+На17:24UTC: root `verifying_local`, revision15/sequence52, schema27, ownerEpoch6;
+пять runtime files уже заменены7202. Supervisor12652/birth134400993321967437
+ещё active; worker18188 уже завершён, normal pipe отсутствует. Launcher6084 жив.
+Trace: `starting-worker`18,020s, `handing-off-state`14,984s,
+`activating-journal-writer`17,556s confirmed, `starting-local-service`42,184s
+unconfirmed. Новый writer успел открыть журнал и подтвердить authority;
+контроллер/Active до нового worker не дошли. Не считать DB неизменённой.
+
+Обнаружен дефект: `activation/service_probe.rs` читает обычные LocalRequest
+Info/ListTasks/GetTask/ReadOutput через supervisor client с64KiB limit вместо
+штатного normal IPC1MiB. На production крупная история/вывод, тестовая fixture
+этого не покрывала. Нужен normal IPC client с сохранением same-user/server PID
+проверок; не увеличивать supervisor command admission. Эта правка ещё не сделана.
+
+Debian observer e05 завершён exit143 (причина не установлена), Windows операция
+не отменялась. State переведён в needs-inspection на основании отчёта. Не
+повторять Start и не запускать другой update поверх активного root. Сначала
+подготовить восстановление с архивом текущих данных и сохранением истории,
+затем native проверку большой истории/вывода. Production recovery после
+writer/failed startup пока не реализован; test-launcher recovery только для
+test runtime, его нельзя применять к production. Не подменять доказательство
+commit и не удалять guard/журналы ради старта. Working main не менялся.
+
 **Текущая production update принята, ещё выполняется.** После ручного cold restart
 worker19492/generationf8361ae4-8c00-481d-97a4-27864cd45ab1 подключился к1143.
 Новая подготовка прошла; state
