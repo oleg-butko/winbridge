@@ -50,7 +50,7 @@ fn capture(reader: OutputReader, path: PathBuf) -> Result<std::thread::JoinHandl
 // deserialized from helper-cleanup.json or reconstructed after a worker restart.
 pub(super) struct Completion {
     pub result: Result<FreshUpdater>,
-    pub no_live_compiler: bool,
+    pub quiescent: bool,
 }
 
 pub(super) fn prepare(
@@ -60,12 +60,9 @@ pub(super) fn prepare(
     update: ManagedUpdate,
     directory: PathBuf,
 ) -> Completion {
-    let mut no_live_compiler = true;
-    let result = prepare_inner(worker, reg, cfg, update, directory, &mut no_live_compiler);
-    Completion {
-        result,
-        no_live_compiler,
-    }
+    let mut quiescent = true;
+    let result = prepare_inner(worker, reg, cfg, update, directory, &mut quiescent);
+    Completion { result, quiescent }
 }
 
 fn prepare_inner(
@@ -74,7 +71,7 @@ fn prepare_inner(
     cfg: winbridge_update::UpdateConfig,
     update: ManagedUpdate,
     directory: PathBuf,
-    no_live_compiler: &mut bool,
+    quiescent: &mut bool,
 ) -> Result<FreshUpdater> {
     // This clock includes archive/mirror/copy/query work. It is diagnostic and
     // never creates or extends the later keeper startup grant.
@@ -173,11 +170,11 @@ fn prepare_inner(
             .execution_domain
             .lock()
             .map_err(|_| "Execution domain lock poisoned")?;
-        *no_live_compiler = false;
+        *quiescent = false;
         ManagedChild::prepare_atomic_executable(&command, Some(&job), domain.as_ref())
     };
     let (mut child, stdout, stderr) = prepared.map_err(|e| {
-        *no_live_compiler = e.no_process_created;
+        *quiescent = e.no_process_created;
         e.to_string()
     })?;
     let identity = child.identity().cloned();
@@ -265,7 +262,7 @@ fn prepare_inner(
     }
     // The original process exited, its whole Job is empty, and every created
     // reader thread was joined. Later file/query failures cannot undo that fact.
-    *no_live_compiler = true;
+    *quiescent = true;
     let status = status.ok_or("Original compiler exit was not observed")?;
     write_new(
         &directory.join("helper-cleanup.json"),
@@ -292,6 +289,10 @@ fn prepare_inner(
     }
     lease.copy_updater_image(&image)?;
     checkpoint("helper-image-copied");
+    // Descriptor/bootstrap probes own separate process trees. Their error does
+    // not return original cleanup custody here; compiler exit alone cannot
+    // authorize an abort after probing has begun.
+    *quiescent = false;
     let fresh = FreshUpdater::from_managed_build(&directory, &image, &update.request.source);
     checkpoint(if fresh.is_ok() {
         "helper-image-verified"

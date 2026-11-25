@@ -14,7 +14,8 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ArchiveSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ManifestSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$FaultSourceCommit,
- [Parameter(Mandatory)][string]$ReportDirectory
+ [Parameter(Mandatory)][string]$ReportDirectory,
+ [switch]$KeepRunningForNextUpdate
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Off
@@ -105,10 +106,17 @@ try{
   if($task.status -cne 'succeeded' -or $task.exitCode -ne 0){throw 'New fixture after recovery failed'}
   $summary.attempts+=@{key=$key;phase='aborted';helperCleanup=$cleanup;worker=$after.worker.process;generation=$after.worker.generation;historyPreserved=$true;outputPreserved=$true;configPreserved=$true;fixtureTaskId=$task.taskId}
  }
- $summary.phase='stop-successor-issued'
- $stop=Read-Json $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber",$ActivationUpdateId.ToString())
- if($stop.error -or $stop.run.phase -cne 'stopped'){throw 'Final worker/keeper/Job exit unconfirmed'}
- $summary.stop=$stop;$summary.phase='stopped';$summary.passed=$true
+ if($KeepRunningForNextUpdate){
+  $tracking=Read-Json $launcher @('--slot',$Slot,'track-successor',"$LauncherPid","$RunNumber",$ActivationUpdateId.ToString())
+  if($tracking.error -or $tracking.trackedUpdates[-1] -cne $ActivationUpdateId.ToString()){throw 'Recovered worker custody unconfirmed'}
+  $summary.tracking=$tracking;$summary.phase='ready-for-valid-update'
+ }else{
+  $summary.phase='stop-successor-issued'
+  $stop=Read-Json $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber",$ActivationUpdateId.ToString())
+  if($stop.error -or $stop.run.phase -cne 'stopped'){throw 'Final worker/keeper/Job exit unconfirmed'}
+  $summary.stop=$stop;$summary.phase='stopped'
+ }
+ $summary.passed=$true
 }catch{$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally{Write-NewJson (Join-Path $reportRoot 'helper-recovery-result.json') $summary}
 Write-Output ($summary|ConvertTo-Json -Depth 20 -Compress)

@@ -8,6 +8,11 @@ cleanup. Явный update-abort через retained original worker/session/con
 завершает такую попытку без изменения runtime/config/task journal. Новый key
 может пройти только после законченного resident abort; один saved abort-result
 не разблокирует историю после restart. Cold/lost-owner recovery этим не реализован.
+Ревью обнаружило дополнительную границу: после compiler cleanup выполняются
+отдельные descriptor/bootstrap probes. Перед ними quiescent сбрасывается;
+их неизвестный исход не разрешает helper-only abort. Windows Clippy --lib --tests
+после этой правки прошёл, native ещё предстоят. Activation targetbb ниже был
+создан ДО этой правки; не считать его проверкой позднего probe failure.
 Codebb0a0a92: Windows check/Clippy --lib --tests прошли. Native task
 3464e52f-d55b-47a1-9e1b-adb83b898129 прошла:12 management tests,54,613s со сборкой,
 Windows free19,39→19,30GB. Shared `WinBridge/helper-recovery-204-20261124/native`.
@@ -18,7 +23,9 @@ key standard-6fba9ecf-ad70-466e-a032-f7c713bc65ea. Наблюдать ту же 
 После успеха новый worker/keeper остаются запущенными и pinned launcher16676.
 Следующий test-windows-installed-helper-recovery.ps1 должен проверить два
 compiler failure→explicit abort→новый key в том же worker, исходную history/output,
-новую fixture после каждого abort и final stop через activation update ID.
+новую fixture после каждого abort. Использовать KeepRunningForNextUpdate, затем
+выполнить полноценный successful ordinary update bb→исправленная версия, после
+которого launcher подтвердит final stop. Это проверит actual valid retry после abort.
 Сценарий ещё не проверен Windows parser/сквозным исполнением; не считать recovery готовым.
 Рабочие9052/2624 не менялись. Desktop test свёрнут/без звука; launcher оставить.
 

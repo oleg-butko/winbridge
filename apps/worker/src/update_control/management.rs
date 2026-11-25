@@ -490,8 +490,7 @@ impl State {
             })
             .await
             .map_err(|e| format!("Original helper build failed; inspect retained cleanup: {e}"))?;
-            resources.helper_failure_settled =
-                completion.result.is_err() && completion.no_live_compiler;
+            resources.helper_failure_settled = completion.result.is_err() && completion.quiescent;
             let fresh = completion.result?;
             let context = resources
                 .original
