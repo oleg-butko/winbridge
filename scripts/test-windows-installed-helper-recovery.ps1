@@ -15,7 +15,8 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ManifestSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$FaultSourceCommit,
  [Parameter(Mandatory)][string]$ReportDirectory,
- [switch]$KeepRunningForNextUpdate
+ [switch]$KeepRunningForNextUpdate,
+ [ValidateRange(1,8)][int]$Attempts=2
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Off
@@ -73,7 +74,7 @@ try{
  if($outputBytes -ne $anchor.outputBytes){throw 'Anchor output proof incomplete'}
  $anchorOutputJson=$anchorOutput|ConvertTo-Json -Depth 32 -Compress
  $keys=@()
- foreach($number in 1..2){
+ foreach($number in 1..$Attempts){
   $attemptRoot=Join-Path $reportRoot "attempt-$number";[void][IO.Directory]::CreateDirectory($attemptRoot)
   $request=Join-Path $attemptRoot 'request.json'
   & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $FaultSourceCommit -Desktop headless -Reason 'TEST intentional fresh helper failure; verify original abort and retry' -RequestPath $request
