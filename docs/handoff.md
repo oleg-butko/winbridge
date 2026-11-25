@@ -1,5 +1,20 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября, run7 завершён: rollback c21→d5 прошёл, вся test цепочка stopped.**
+Task7417a957-4b55-423f-a809-7c3b68406f82/exit0, root82d85363-0c27-477d-9e14-700a3e7fb418,
+key standard-87a7b0e8-df3b-499c-b9ee-30356e2c82a4. Cycle940,189s +stop8,355s.
+eb4448b5 (создана после GUI update) сохранена; новая f5841c7a прошла после rollback.
+Launcher6084/run7 phase stopped/trackedUpdates=[]; повторно stop/reset не вызывать.
+[Результаты и замеры](validation/helper-build-recovery-204-2026-11-25.md).
+Новая маленькая правка cold restart убирает только два lookup исторических PID
+из completed_restart: authoritative worker/updater locks и пустой activation Job
+уже исключают прежних владельцев. Общие process APIs не меняются. Windows Clippy
+--lib --tests прошёл; далее native helper: отрицательные busy worker/updater locks,
+положительная сверка committed guard82..., cold start/run8 и окончательный stop.
+Не включать experiment/restart-protected-pid-204: native snapshot там отложен.
+Production18720/sourcece и launcher6084 оставить; новых GUI окон не будет.
+
+
 **25 ноября: GUI valid retry прошёл; сейчас идёт rollback run7.**
 Rootce8a64be-abbe-4534-9df2-e041354573d1 committed/worker_confirmed,
 key standard-12ef8707-23f5-47b4-92ee-592c95018419. Candidate c21fcf42 activated.

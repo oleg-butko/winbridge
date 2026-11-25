@@ -2,7 +2,6 @@
 use super::*;
 use winbridge_core::config::WorkerConfig;
 use winbridge_platform::{
-    infrastructure::require_process_gone,
     process_identity::{observe_activation_job, ProcessObservation},
     runtime_files::OwnedRuntimeFile,
 };
@@ -145,8 +144,11 @@ pub fn reconcile_installed_restart(
                 return Err(reason)
             }
         }
-        require_process_gone(&saved.process).map_err(error)?;
-        require_process_gone(&evidence.keeper).map_err(error)?;
+        // The confirmed worker belongs to this activation Job; its emptiness
+        // covers the worker and descendants. Both original store locks are
+        // held above, excluding an authoritative keeper or another worker.
+        // Looking up historical PIDs adds no custody proof and can fail after
+        // reboot when Windows assigns the number to a protected service.
         pins.require_current()?;
         state.revalidate().map_err(error)?;
 
