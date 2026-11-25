@@ -104,7 +104,7 @@ try{
   $historyOutput=(Read-Json $worker @('--config',$config,'output',$BeforeFixtureTaskId.ToString(),'0')).chunks
   if(($historyOutput|ConvertTo-Json -Depth 32 -Compress) -cne $anchorOutputJson){throw 'Anchor output bytes/records changed'}
   if(-not (Test-Path (Join-Path $directory 'request.json')) -or -not (Test-Path (Join-Path $directory 'attempt-result.json')) -or -not (Test-Path (Join-Path $directory 'abort-result.json'))){throw 'Original failure/abort history not preserved'}
-  $fixture=@{requestContractVersion=2;context=$after.worker.context;request=@{method='submit';request=@{protocolVersion=1;requestId=[guid]::NewGuid().ToString();projectId='fixture';idempotencyKey="helper-recovery-$Slot-run-$RunNumber-attempt-$number";timeoutMs=10000;command=@{kind='recipe';recipeId='fixture-success';arguments=@()}}}}
+  $fixture=@{requestContractVersion=2;context=$after.worker.context;request=@{method='submit';request=@{protocolVersion=1;requestId=[guid]::NewGuid().ToString();projectId='fixture';idempotencyKey="helper-recovery-$Slot-$key";timeoutMs=10000;command=@{kind='recipe';recipeId='fixture-success';arguments=@()}}}}
   $fixtureFile=Join-Path $attemptRoot 'fixture-request.json';Write-NewJson $fixtureFile $fixture
   $accepted=Read-Json $worker @('--config',$config,'invoke-v2',$fixtureFile)
   if($accepted.outcome -cne 'responded' -or -not $accepted.response.task.taskId){throw 'New fixture acceptance unconfirmed; preserve original request'}
