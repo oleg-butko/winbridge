@@ -807,12 +807,13 @@ mod tests {
     #[test]
     fn desktop_deadline_requires_finite_positive_bounded_initial_budget() {
         let now = Instant::now();
-        for (deadline, wall) in [(0, 0), (1, 1), (1, 2), (61001, 1000), (u64::MAX, 0)] {
+        let max = winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS;
+        for (deadline, wall) in [(0, 0), (1, 1), (1, 2), (1001 + max, 1000), (u64::MAX, 0)] {
             assert!(Deadline::capture(deadline, wall, now).is_err());
         }
-        assert!(Deadline::capture(31000, 1000, now).is_ok());
-        assert!(Deadline::capture(61000, 1000, now).is_ok());
-        assert!(Deadline::capture(1001, 1000, now).is_ok());
+        for budget in [1, 30_000, 60_000, max] {
+            assert!(Deadline::capture(1000 + budget, 1000, now).is_ok());
+        }
     }
 
     #[test]
