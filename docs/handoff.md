@@ -60,6 +60,38 @@ PID/same-user проверками и deadlines; private supervisor framing не
 считать первую cold migration исправленной одним лишь новым ZIP. Не удалять
 историю/вывод ради прохождения проверки. Рабочий runtime пока оставить CE.
 
+## Native run11: два перехода — выполняется
+
+Launcher6084/run11 started, original worker15500/generation
+`af5d36f8-60cf-4251-bd18-e81f6cf03d8a`, actual1144 connected C21.
+Fixture direct=false; добавлен только фиксированный recipe fixture-flood,
+исходный config797... сохранён в прежнем config-backup.json. После owned stop
+вернуть оригинал; текущий test config SHA c00c690e00b644ec4b754db5ce3b8c728b32ec8600ba2c92f924892536b576b0.
+Stage: `.winbridge/updater/staging/normal-ipc-cycle11-204-20261125` на Windows.
+
+Первый переход C21→d1024: состояние
+`.winbridge/installed-updates/e5b9ca5f-48f7-48d7-99ba-8c54e4182956/state.json`.
+Key standard-16df4b26-5667-4919-bab3-431da6305015,
+root982614f0-f963-494c-b879-db69ac355022. Start отправлен ОДИН РАЗ,
+production task5244ba46-b045-4534-b110-79c37acb7c94 succeeded; observer продолжает
+тот же root. При прерывании только resume state, не повтор Start.
+История не удаляется: последняя маленькая fixture d6c6e6ae прошла/82bytes,
+SHA47612d7f...; old-client reply sizes info10473/tasks1240/task1486/output496.
+Native small-history совместимость нужна только для самого первого cold actor,
+который ещё C21. Затем запустить fixture-flood (2MiB) на d1024 и проверить
+второй переход d1024→2de с actual большим ReadOutput в activation probe.
+До второго Start оба keeper поколения track через original launcher и сверить
+history/output. Не создавать новую попытку при неизвестном исходе.
+
+Два clean full-UI ZIP в `WinBridge/activation-normal-ipc-204-20261125/sources`:
+- stage1 winbridge-20261125T185323Z-d1024cc-80f1f478.zip,
+  SHA5189cfc79220e0093079075298a4ab67694626ee7b2590186f0ec04806996e1f,
+  manifest45f4aef7892070d2b469b69edcf413a9916e3848ee9fa1912a83b236247b309a.
+- stage2 winbridge-20261125T185326Z-2de5d67-8d1256b9.zip,
+  SHA1b751dff4636125d3eace9f57c1223934c0fe89e029b095054e95d64325b8dc0,
+  manifestbc026b1cae6c21ae743a203c07680bf948d371214a15d6b90045e2ff4967f0b8.
+Production CE/1143 остаётся отдельным runner; Desktop не запускается.
+
 ## Оператор Debian: подтверждённая база
 
 Ветка `feat/installed-update-operator-204` (родитель fix): resumable оператор
