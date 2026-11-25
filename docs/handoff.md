@@ -1,5 +1,19 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября, restart hotfix в отдельной ветке:** после перезагрузки production
+worker PID9052 отсутствует, keeper PID2624 повторно использован svchost.exe.
+Guard update d6e48074-f995-422a-9ef0-b86e42d47de6 остаётся; root committed,
+activeUpdateId=null. Старый require_process_gone запрашивает SYNCHRONIZE,
+получает Access denied и блокирует restart. Readonly отчёты находятся в shared
+WinBridge/restart-204-v2-20261125T0948338773Z.json; guard read+DELETE доступен.
+Новая проверка при PermissionDenied пробует только QUERY_LIMITED_INFORMATION,
+сверяет host и birth; same birth/unknown остаются запрещены. Context ошибки
+различает worker и keeper. Native проверка и восстановление ещё не выполнены.
+Установленные binaries/config/journals не менялись; не удалять guard вручную.
+Прежние PID/launcher IDs ниже после reboot не использовать. Launcher сейчас6084;
+controller1143 перезапущен, тестовые прогоны остановлены до восстановления production.
+
+
 **24 ноября: два последовательных ordinary update без cold restart прошли.**
 `4da773c9 → ce59138b → 3c3144cc`, launcher16676/run5,
 task9a4fe84f-2a13-4448-aca4-5480c58848c6, exit0.

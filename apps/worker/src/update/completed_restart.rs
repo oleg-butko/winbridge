@@ -145,8 +145,10 @@ pub fn reconcile_installed_restart(
                 return Err(reason)
             }
         }
-        require_process_gone(&saved.process).map_err(error)?;
-        require_process_gone(&evidence.keeper).map_err(error)?;
+        require_process_gone(&saved.process)
+            .map_err(|e| format!("Previous worker PID {}: {e}", saved.process.process_id))?;
+        require_process_gone(&evidence.keeper)
+            .map_err(|e| format!("Previous keeper PID {}: {e}", evidence.keeper.process_id))?;
         pins.require_current()?;
         state.revalidate().map_err(error)?;
 

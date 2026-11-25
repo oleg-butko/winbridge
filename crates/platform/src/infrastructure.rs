@@ -395,8 +395,84 @@ pub fn require_process_gone(expected: &ProcessStamp) -> io::Result<()> {
         {
             Ok(())
         }
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            require_process_gone_after_denied(expected, error)
+        }
         Err(error) => Err(error),
     }
+}
+
+#[cfg(windows)]
+fn require_process_gone_after_denied(expected: &ProcessStamp, error: io::Error) -> io::Result<()> {
+    use windows_sys::Win32::Foundation::ERROR_INVALID_PARAMETER;
+    // A reused PID can belong to a service which permits a limited identity
+    // query but denies SYNCHRONIZE. This only proves absence of the saved
+    // process; it never grants a handle or authority over the new process.
+    if expected.process_id == 0
+        || expected
+            .birth
+            .parse::<u64>()
+            .ok()
+            .filter(|b| *b > 0 && b.to_string() == expected.birth)
+            .is_none()
+    {
+        return Err(io::Error::other("Invalid original process identity"));
+    }
+    let (host, _) = crate::windows::host_binding()?;
+    if host != expected.host_id {
+        return Err(io::Error::other("Original process belongs to another host"));
+    }
+    match query_process_birth(expected.process_id) {
+        Ok(birth) if birth != expected.birth => Ok(()),
+        Ok(_) => Err(error), // The same birth is never proof of exit.
+        Err(query_error)
+            if query_error.kind() == io::ErrorKind::NotFound
+                || query_error.raw_os_error() == Some(ERROR_INVALID_PARAMETER as i32) =>
+        {
+            Ok(())
+        }
+        Err(query_error) => Err(io::Error::other(format!(
+            "Original process PID {} cannot be checked: wait query: {error}; limited identity query: {query_error}",
+            expected.process_id
+        ))),
+    }
+}
+
+#[cfg(windows)]
+fn query_process_birth(pid: u32) -> io::Result<String> {
+    use std::os::windows::io::{AsRawHandle, FromRawHandle, OwnedHandle};
+    use windows_sys::Win32::{
+        Foundation::FILETIME,
+        System::Threading::{GetProcessTimes, OpenProcess, PROCESS_QUERY_LIMITED_INFORMATION},
+    };
+    let raw = unsafe { OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, 0, pid) };
+    if raw.is_null() {
+        return Err(io::Error::last_os_error());
+    }
+    let handle = unsafe { OwnedHandle::from_raw_handle(raw) };
+    let (mut birth, mut exit, mut kernel, mut user) = (
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+        FILETIME::default(),
+    );
+    if unsafe {
+        GetProcessTimes(
+            handle.as_raw_handle(),
+            &mut birth,
+            &mut exit,
+            &mut kernel,
+            &mut user,
+        )
+    } == 0
+    {
+        return Err(io::Error::last_os_error());
+    }
+    let birth = (u64::from(birth.dwHighDateTime) << 32) | u64::from(birth.dwLowDateTime);
+    if birth == 0 {
+        return Err(io::Error::other("Process creation time is missing"));
+    }
+    Ok(birth.to_string())
 }
 pub fn require_parent_outside(domain: Option<&ExecutionDomain>) -> io::Result<()> {
     #[cfg(windows)]
@@ -618,6 +694,31 @@ mod tests {
             io::ErrorKind::Unsupported
         );
     }
+    #[cfg(windows)]
+    #[test]
+    fn limited_birth_query_distinguishes_reused_pid_without_granting_process_custody() {
+        let original = stamp(std::process::id()).unwrap();
+        assert_eq!(
+            query_process_birth(original.process_id).unwrap(),
+            original.birth
+        );
+        let denied = || io::Error::from(io::ErrorKind::PermissionDenied);
+        assert!(require_process_gone_after_denied(&original, denied()).is_err());
+        let mut reused = original.clone();
+        reused.birth = (original.birth.parse::<u64>().unwrap() - 1).to_string();
+        require_process_gone_after_denied(&reused, denied()).unwrap();
+        reused.host_id = "wrong-host".into();
+        assert!(require_process_gone_after_denied(&reused, denied()).is_err());
+        reused = original.clone();
+        reused.birth = "unknown".into();
+        assert!(require_process_gone_after_denied(&reused, denied()).is_err());
+        reused.birth = "0".into();
+        assert!(require_process_gone_after_denied(&reused, denied()).is_err());
+        reused = original;
+        reused.process_id = 0;
+        assert!(require_process_gone_after_denied(&reused, denied()).is_err());
+    }
+
     #[cfg(windows)]
     #[test]
     fn pinned_process_image_name_uses_its_original_live_handle() {
