@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября, run7: headless activation и helper recovery прошли.**
+Activation task da1dc3ca exit0:4da→d5c058ef, update94c428cd-4710-4ede-af52-1597c7b79f23,
+launcher6084/run7, keeper20192/birth134400762962994297,
+worker16048/birth134400769187182416/generationd2ddeae3-9cef-483e-a7b9-b647e0e5be56.
+Context test:incarnation1d8424f8-1705-4be2-84a7-80529fa67bb0; config SHA79737a8a...
+Cycle748,791s + track2,578s, history preserved, new task99b044b5 exit0;
+no Desktop, no forms claim. Source/package d5 and original clean candidate unchanged.
+Helper failure task ed901567 exit0: keystandard-b94b1cee-67e4-463e-b3f8-81f7a6763a31,
+compiler exit101,77,293s; total preparation101,769s; root exited/Job empty/readers joined.
+Explicit abort archived exact helper-start file intact; config/history/output intact,
+same worker/generation; new fixture52b22063 exit0. Driver recovery-v4 uses unique
+fixture key per management attempt, avoiding false reuse after process replacement.
+Reports shared `WinBridge/helper-recovery-204-20261125/{activation-run7-retry,failure-run7}`.
+**Сейчас наблюдать** `run-task-ce.py observe helper-persistent-valid-retry-run7-20261125`.
+Это ordinary GUI update d5→c21 с новым120s deadline, same launcher/run7, KeepRunning.
+Не повторять Start/reset. Тестовый Desktop свёрнут, sound off; дать Save/Exit завершиться.
+После успеха выполнить `run-helper-persistent-after-replacement-run7.ps1`: один helper
+failure в новом процессе, подтверждение прежней истории и final owned stop.
+Рабочий production18720/sourcece/generationdad5... и launcher6084 не менять.
+
+
 **25 ноября: активен test run7, рабочая установка восстановлена.**
 Старый остановленный test runtime сохранён целиком в
 `.winbridge/updater/archives/runtime-test-204-before-helper-persistent-run7`;
