@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: Windows helper failure→abort→GUI update→возврат прежнего snapshot
+прошли с сохранением новых задач и форм. Cold restart упрощён до matching journals,
+held store locks и пустого activation Job, проверен отдельно. Следующий практический
+шаг — переиспользуемый Debian оператор Start/observe/resume. Общий recovery framework
+и отдельный rollback engine отложены. [Доказательства](validation/helper-build-recovery-204-2026-11-25.md).
+
 **Два последовательных ordinary update одной тестовой установки без cold restart
 прошли на .204:**4da→ce→3c, тот же launcher run5, затем подтверждён stop всей цепочки.
 [Подтверждения, ревью и времена](validation/successive-installed-updates-204-2026-11-24.md).

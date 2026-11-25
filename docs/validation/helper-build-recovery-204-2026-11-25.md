@@ -2,7 +2,9 @@
 
 Статус: helper failure → abort → успешное GUI обновление подтверждены.
 Возврат на предыдущий снимок прошёл, тестовая цепочка остановлена.
-Простое исправление cold restart проверяется отдельно после этого цикла.
+Простое исправление cold restart также прошло проверку: оба busy store locks
+сохраняют guard; свободные locks и пустой Job позволяют сверку и архивирование.
+Cold run8 подключился, сохранил eb4448b5 и выполнил708fafcd; final stop подтверждён.
 Все действия выполнены в `runtime-test-204`; рабочая установка не обновлялась.
 
 ## Проверенные сценарии
@@ -62,3 +64,19 @@ Local staging/reports под `.winbridge/updater/staging/helper-persistent-*`.
 данных d5/c21 обычным механизмом обновления из прежнего source archive.
 Не заявляется универсальный downgrade через несовместимые схемы.
 Общий native process observer и сложный cold recovery framework отложены.
+В completed_restart удалены только повторные обращения к историческим PID:
+свободные locks исключают авторитетных writers, а пустой activation Job покрывает
+подтверждённого worker и его дерево. Проверки matching journals/runtime и recovery
+markers сохранены. Worker-helper build49,956s, Windows Clippy прошёл.
+
+Первый cold сценарий после успешного reconcile упал в PowerShell из-за `\\?\`
+path в Get-FileHash без -LiteralPath. Guard уже был архивирован. Продолжение
+проверило прежний SHA/ID, выполнило cold run8 и stop без повторного reconcile;
+исходный failed report не изменялся. `post-run8.json` подтвердил отсутствие test
+процессов, свободные locks и прежние production EXE/config/generation.
+
+Локальный обязательный updater-dev повторён после исправления старого теста
+60s:740 test executions/17 commands, passed=true,248,224s.
+Report: `.winbridge/review-204-2026-11-23/updater-dev-helper-recovery-fixed-20261125`.
+Первый failed report сохранён. Лимит runtime уже был120s; исправлено ожидание
+теста, которое ошибочно считало60001ms превышением максимума.
