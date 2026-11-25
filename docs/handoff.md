@@ -16,9 +16,19 @@ stores с WAL/SHM при закрытых owner locks; штатный verifier �
 Только этот известный отказ разрешает перенос неизменённого guard в локальный
 `.winbridge/updater/archives/restart-204-20261125`; затем запуск прежнего EXE
 и проверка подключения. Не сбрасывать базы/lease, не заменять рабочие EXE.
-Сценарий ещё НЕ запущен. Shared отчёт: `WinBridge/restore-worker-204-result.json`.
-Controller1143 перезапущен; launcher после reboot6084, старые PID ниже не актуальны.
-Общие Windows прогоны остановлены до подтверждения рабочего runtime.
+**Восстановление прошло.** Shared `WinBridge/restore-worker-204-result.json`:
+phase connected, passed=true. Readonly `WinBridge/restored-production-204-inspection.json`
+подтвердил прежние worker SHA1bc8a534... и config SHAdf72ab306..., set7f833ac7,
+sourcece59138b, journal incarnation48f843d5-a748-457f-bd7b-a4cb9da56a94.
+Worker сейчасPID18720, generationdad5be23-5046-4e98-85f2-59751eb30926,
+actual connection `.204:1143`, idle0, maintenance/recovery errors отсутствуют.
+Задачи7fd3f765 и2638ece8 доступны succeeded/exit0; bases не сбрасывались.
+Архив содержит6 SQLite files (DB+WAL+SHM обеих баз, суммарно≈10,7MiB)
+и исходный guard с прежним SHA. При восстановлении SQLite нужен полный комплект,
+не смешивать его WAL с текущей базой. SQL/конфиг/EXE вручную не менялись.
+Текущий worker и launcher6084 оставить запущенными. Прежние PID ниже не актуальны.
+Вернуться к минимальному сквозному recovery→valid update; не расширять работу
+на общий native process observer или универсальный recovery framework.
 
 
 **Актуально после ревью recovery (вечер24 ноября): ветка НЕ готова к слиянию.**
