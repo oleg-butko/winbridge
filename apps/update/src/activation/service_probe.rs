@@ -17,7 +17,7 @@ pub(crate) async fn probe(
     )
     .map_err(|e| e.to_string())?;
     let pid = physical.process.process_id;
-    let observed: ActivationServiceObservation = winbridge_transport::supervisor::call(
+    let observed: ActivationServiceObservation = winbridge_transport::call_pinned(
         &endpoint,
         pid,
         &ActivationServiceQuery {
@@ -37,10 +37,9 @@ pub(crate) async fn probe(
     if receipt.compatibility.observed_at_ms < signal.compatibility.observed_at_ms {
         return Err("Normal IPC observation predates private Ready".into());
     }
-    let info: LocalResponse =
-        winbridge_transport::supervisor::call(&endpoint, pid, &LocalRequest::Info)
-            .await
-            .map_err(|e| e.to_string())?;
+    let info: LocalResponse = winbridge_transport::call_pinned(&endpoint, pid, &LocalRequest::Info)
+        .await
+        .map_err(|e| e.to_string())?;
     let LocalResponse::Info { info } = info else {
         return Err("Normal IPC Info missing".into());
     };
@@ -48,14 +47,14 @@ pub(crate) async fn probe(
     // Also exercise real journal handlers. The full pipeline fixture compares
     // expected historical content; an empty installation may have no tasks.
     let tasks: LocalResponse =
-        winbridge_transport::supervisor::call(&endpoint, pid, &LocalRequest::ListTasks)
+        winbridge_transport::call_pinned(&endpoint, pid, &LocalRequest::ListTasks)
             .await
             .map_err(|e| e.to_string())?;
     let LocalResponse::Tasks { tasks } = tasks else {
         return Err("Normal IPC task history missing".into());
     };
     if let Some(task) = tasks.first() {
-        let record: LocalResponse = winbridge_transport::supervisor::call(
+        let record: LocalResponse = winbridge_transport::call_pinned(
             &endpoint,
             pid,
             &LocalRequest::GetTask {
@@ -68,7 +67,7 @@ pub(crate) async fn probe(
         {
             return Err("Normal IPC history detail differs".into());
         }
-        let output: LocalResponse = winbridge_transport::supervisor::call(
+        let output: LocalResponse = winbridge_transport::call_pinned(
             &endpoint,
             pid,
             &LocalRequest::ReadOutput {

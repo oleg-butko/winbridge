@@ -47,6 +47,18 @@
           ]
         },
         {
+          "name": "worker-normal-ipc",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "pinned_local::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "updater-unit-tests",
           "arguments": [
             "test",

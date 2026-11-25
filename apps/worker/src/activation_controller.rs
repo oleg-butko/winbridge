@@ -67,7 +67,7 @@ pub(super) async fn receive(
         parent.require_live().map_err(|e| e.to_string())?;
         super::native::require_handoff_window(&snapshot.local, deadline)?;
         let observed: ActivationControllerObservation =
-            winbridge_transport::supervisor::call_with_timeout(
+            winbridge_transport::call_pinned_with_timeout(
                 &running.endpoint()?,
                 process.process_id,
                 &ActivationControllerQuery {

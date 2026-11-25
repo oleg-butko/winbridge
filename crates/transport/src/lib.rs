@@ -9,6 +9,8 @@ pub mod desktop_broker;
 pub mod desktop_session;
 pub mod desktop_supervisor;
 pub mod local_peer;
+mod pinned_local;
+pub use pinned_local::{call_pinned, call_pinned_with_timeout};
 mod readiness;
 pub mod supervisor;
 pub mod update_management;

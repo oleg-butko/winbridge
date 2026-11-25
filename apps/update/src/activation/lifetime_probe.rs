@@ -43,18 +43,17 @@ pub(crate) async fn observe(
             .ok_or_else(|| "Original lifetime observation window expired".to_string())
     };
     checkpoint()?;
-    let observed: ActivationLifetimeObservation =
-        winbridge_transport::supervisor::call_with_timeout(
-            &endpoint,
-            physical.process.process_id,
-            &ActivationLifetimeQuery {
-                lifetime_observation_version: 1,
-                command: command.clone(),
-            },
-            remaining()?,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+    let observed: ActivationLifetimeObservation = winbridge_transport::call_pinned_with_timeout(
+        &endpoint,
+        physical.process.process_id,
+        &ActivationLifetimeQuery {
+            lifetime_observation_version: 1,
+            command: command.clone(),
+        },
+        remaining()?,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     let ActivationLifetimeObservationResult::Observed { receipt, .. } = &observed.result else {
         return Err(match &observed.result {
             ActivationLifetimeObservationResult::Rejected { message } => message.clone(),
@@ -62,7 +61,7 @@ pub(crate) async fn observe(
         });
     };
     validate_observation(&observed, command, expected_entry.unwrap_or(receipt))?;
-    let info: LocalResponse = winbridge_transport::supervisor::call_with_timeout(
+    let info: LocalResponse = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         physical.process.process_id,
         &LocalRequest::Info,

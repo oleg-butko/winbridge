@@ -7,7 +7,23 @@
 
 ## Текущая работа: оператор Debian
 
-**СРОЧНО: production worker сейчас недоступен; e964 требует восстановления.**
+**Production восстановлен явным offline rollback; e964 сохранён как неудачная попытка.**
+
+После разрешения пользователя возвращены прежние CE5 files/source1225 и только
+updater control snapshot с двумя committed roots. Текущий worker journal сохранён
+полностью:374 tasks/4576 output rows, authority epoch8; изменена только matching
+lease e964 quiesced4→released5. Guard и management attempt перенесены в архив,
+никакого e964 commit не создано. Initial apply остановился на Windows file sharing
+из-за незакрытого Python sqlite connection; отдельное продолжение подтвердило
+закрытие на реальной Windows-копии и завершило тот же откат.
+Архив: `K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-e964-204-20261125T184049370732Z`.
+Bootstrap автоматически запустил CE вне Job. Actual production1143 connected:
+generationad6c572f-444d-42ea-ba11-4778a58f9f39; incarnation48f843d5 прежняя.
+GetTask/ReadOutput54e6e45a после старта: succeeded/786 bytes/SHA21bd6cb3...
+совпадают с before-history. Последующая native Windows проверка исправления IPC
+и доставка исправления ещё не выполнены. Ниже хронология сбоя; старые PID не
+использовать как текущее состояние.
+
 Self-hosted update ниже завершился неуспешно на `starting-local-service`.
 Screenshot `WinBridge/Screenshot 2026-11-25 201626.png`:
 `Supervisor response frame length 189083 rejected; limit 65536 bytes`.
@@ -25,7 +41,11 @@ unconfirmed. Новый writer успел открыть журнал и под�
 Info/ListTasks/GetTask/ReadOutput через supervisor client с64KiB limit вместо
 штатного normal IPC1MiB. На production крупная история/вывод, тестовая fixture
 этого не покрывала. Нужен normal IPC client с сохранением same-user/server PID
-проверок; не увеличивать supervisor command admission. Эта правка ещё не сделана.
+проверок; не увеличивать supervisor command admission. Правка реализована в
+`fix/activation-normal-ipc-204`: normal IPC с прежней PID/same-user проверкой,
+без смены DTO/schema/deadline. Локально прошли740 test executions updater-dev,
+15 transport tests и Windows MSVC Clippy; native Windows путь исправления
+ещё не проверен. Три regression-теста включены в профиль updater-dev.
 
 Debian observer e05 завершён exit143 (причина не установлена), Windows операция
 не отменялась. State переведён в needs-inspection на основании отчёта. Не
@@ -36,7 +56,31 @@ writer/failed startup пока не реализован; test-launcher recovery
 test runtime, его нельзя применять к production. Не подменять доказательство
 commit и не удалять guard/журналы ради старта. Working main не менялся.
 
-**Текущая production update принята, ещё выполняется.** После ручного cold restart
+Recovery-runner запущен пользователем из Explorer, actual connection1144:
+launcher6084/run10, worker9244/generationc50cf7ba-bb24-49f3-bd29-b4acc68aca64.
+Временное allowDirectCommands=true для fixture разрешено пользователем;
+после восстановления вернуть исходный config SHA79737a8a... из
+`.winbridge/updater/staging/recovery-e964-runner-204/config-backup.json`.
+Не закрывать bootstrap: до19:55UTC он ждёт подтверждённый rollback-ready,
+после чего однократно запускает известный прежний CE worker вне Job.
+
+Read-only preflight подтвердил хеши прежних5 runtime files, CE ZIP и1225 source
+files; текущие1230 source files не менялись. Activation Job пуст; текущая база
+worker schema19/authority epoch8 исправна,374 tasks/4576 output rows, контрольный
+output54e6e45a совпадает с before-history. Старый **только updater control**
+snapshot restart-204-20261125 исправен: schema27, два committed root.
+Подготовлен разовый offline rollback в shared `WinBridge/recovery-e964-204`:
+`rollback-plan.json`, `offline-rollback-e964.py`, `apply-rollback-e964.ps1`.
+На Windows-копии настоящей worker DB4 проверки прошли: wrong spec/ignored write/
+release/repeat refusal; все остальные таблицы и authority8 сохранены.
+**Откат разрешён и выполнен** (итог в начале раздела); он
+заменил updater control snapshot и архивировал startup barrier/management attempt.
+Не считать e964 committed и не восстанавливать старую worker DB. После разрешения
+однократно submit `apply-rollback-e964.ps1` через независимый test runner; при
+неизвестном исходе наблюдать тот же task, не повторять. Bootstrap получает сигнал
+только после native verify-source и data verification.
+
+**История до обнаружения сбоя: production update была принята.** После ручного cold restart
 worker19492/generationf8361ae4-8c00-481d-97a4-27864cd45ab1 подключился к1143.
 Новая подготовка прошла; state
 `.winbridge/installed-updates/e05dade5-665b-4ef8-9e7e-110e6b735399/state.json`,

@@ -35,7 +35,7 @@ pub(crate) async fn observe(
             })
     };
     checkpoint()?;
-    let observed = winbridge_transport::supervisor::call_with_timeout(
+    let observed = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         physical.process.process_id,
         query,

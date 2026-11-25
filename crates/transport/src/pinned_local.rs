@@ -1,0 +1,139 @@
+//! Normal worker IPC with the same authenticated server-process binding used
+//! by activation. History/output use the normal frame bound, not supervisor's.
+use serde::{de::DeserializeOwned, Serialize};
+use std::{io, time::Duration};
+
+pub async fn call_pinned<Q: Serialize, R: DeserializeOwned>(
+    address: &str,
+    expected_pid: u32,
+    request: &Q,
+) -> io::Result<R> {
+    call_pinned_with_timeout(address, expected_pid, request, super::IPC_TIMEOUT).await
+}
+
+pub async fn call_pinned_with_timeout<Q: Serialize, R: DeserializeOwned>(
+    address: &str,
+    expected_pid: u32,
+    request: &Q,
+    deadline: Duration,
+) -> io::Result<R> {
+    tokio::time::timeout(deadline, async {
+        let stream = super::supervisor::connect(address, expected_pid).await?;
+        super::exchange(stream, request).await
+    })
+    .await
+    .map_err(|_| {
+        io::Error::other("Pinned worker IPC timeout; no request was automatically retried")
+    })?
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use tokio::io::AsyncWriteExt;
+    use winbridge_protocol::{LocalRequest, LocalResponse, OutputChunk, OutputStream};
+    static NEXT_PIPE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+
+    fn listener(root: &std::path::Path) -> (String, super::super::supervisor::Listener) {
+        // Unique local IPC only; this does not create a network listener.
+        let id = format!(
+            "{:08x}-89ab-4cde-8f01-{:012x}",
+            std::process::id(),
+            NEXT_PIPE.fetch_add(1, std::sync::atomic::Ordering::Relaxed)
+        );
+        let address = super::super::supervisor::endpoint(root, &id).unwrap();
+        let listener = super::super::supervisor::Listener::bind(&address).unwrap();
+        (address, listener)
+    }
+
+    #[tokio::test]
+    async fn real_saved_output_larger_than_supervisor_bound_is_not_truncated() {
+        let root = tempfile::tempdir().unwrap();
+        let (address, mut listener) = listener(root.path());
+        let request = LocalRequest::ReadOutput {
+            task_id: "task".into(),
+            after_sequence: 0,
+        };
+        let server = tokio::spawn(async move {
+            for attempt in 0..2 {
+                let (mut stream, _) = listener.accept().await.unwrap();
+                let raw = super::super::read_frame(&mut stream).await.unwrap();
+                assert!(matches!(
+                    serde_json::from_slice::<LocalRequest>(&raw).unwrap(),
+                    LocalRequest::ReadOutput { .. }
+                ));
+                let response = LocalResponse::Output {
+                    chunks: (0..24)
+                        .map(|index| OutputChunk {
+                            sequence: index + 1,
+                            stream: OutputStream::Stdout,
+                            offset: index * 8192,
+                            bytes: vec![b'x'; 8192],
+                        })
+                        .collect(),
+                };
+                let bytes = serde_json::to_vec(&response).unwrap();
+                assert!(bytes.len() > 64 * 1024 && bytes.len() < super::super::MAX_FRAME_BYTES);
+                let sent = super::super::write_frame(&mut stream, &bytes).await;
+                // The old client rejects the header and may close mid-payload.
+                if attempt == 1 {
+                    sent.unwrap();
+                }
+            }
+        });
+        let old: io::Result<LocalResponse> =
+            super::super::supervisor::call(&address, std::process::id(), &request).await;
+        assert!(old.unwrap_err().to_string().contains("limit 65536"));
+        let response: LocalResponse = call_pinned(&address, std::process::id(), &request)
+            .await
+            .unwrap();
+        let LocalResponse::Output { chunks } = response else {
+            panic!("Saved output missing")
+        };
+        assert_eq!(
+            chunks
+                .into_iter()
+                .flat_map(|chunk| chunk.bytes)
+                .collect::<Vec<_>>(),
+            vec![b'x'; 192 * 1024]
+        );
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn different_server_pid_is_rejected_before_sending_request() {
+        let root = tempfile::tempdir().unwrap();
+        let (address, mut listener) = listener(root.path());
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            assert!(super::super::read_frame(&mut stream).await.is_err());
+        });
+        let result: io::Result<LocalResponse> =
+            call_pinned(&address, std::process::id() + 1, &LocalRequest::Info).await;
+        assert!(result.is_err());
+        server.await.unwrap();
+    }
+
+    #[tokio::test]
+    async fn oversized_normal_reply_is_rejected_without_a_second_connection() {
+        let root = tempfile::tempdir().unwrap();
+        let (address, mut listener) = listener(root.path());
+        let server = tokio::spawn(async move {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            super::super::read_frame(&mut stream).await.unwrap();
+            stream
+                .write_u32_le((super::super::MAX_FRAME_BYTES + 1) as u32)
+                .await
+                .unwrap();
+            assert!(
+                tokio::time::timeout(Duration::from_millis(50), listener.accept())
+                    .await
+                    .is_err()
+            );
+        });
+        let result: io::Result<LocalResponse> =
+            call_pinned(&address, std::process::id(), &LocalRequest::Info).await;
+        assert!(result.unwrap_err().to_string().contains("1048576"));
+        server.await.unwrap();
+    }
+}

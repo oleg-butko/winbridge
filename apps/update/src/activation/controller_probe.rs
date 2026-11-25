@@ -35,7 +35,7 @@ pub(crate) async fn probe(
     loop {
         checkpoint()?;
         let observed: ActivationControllerObservation =
-            winbridge_transport::supervisor::call_with_timeout(
+            winbridge_transport::call_pinned_with_timeout(
                 &endpoint,
                 physical.process.process_id,
                 &ActivationControllerQuery {
@@ -60,7 +60,7 @@ pub(crate) async fn probe(
                 if receipt.compatibility.observed_at_ms < signal.compatibility.observed_at_ms {
                     return Err("Normal controller observation predates private Ready".into());
                 }
-                let info: LocalResponse = winbridge_transport::supervisor::call_with_timeout(
+                let info: LocalResponse = winbridge_transport::call_pinned_with_timeout(
                     &endpoint,
                     physical.process.process_id,
                     &LocalRequest::Info,

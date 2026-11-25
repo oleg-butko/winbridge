@@ -35,15 +35,14 @@ pub(crate) async fn observe(
             })
     };
     checkpoint()?;
-    let observed: ActivationResidentObservation =
-        winbridge_transport::supervisor::call_with_timeout(
-            &endpoint,
-            physical.process.process_id,
-            query,
-            remaining()?,
-        )
-        .await
-        .map_err(|e| e.to_string())?;
+    let observed: ActivationResidentObservation = winbridge_transport::call_pinned_with_timeout(
+        &endpoint,
+        physical.process.process_id,
+        query,
+        remaining()?,
+    )
+    .await
+    .map_err(|e| e.to_string())?;
     model::validate_observation(query, entry, topology, &observed)?;
     checkpoint()?;
     remaining()?;

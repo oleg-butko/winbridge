@@ -25,6 +25,8 @@ python3 scripts/check-updater.py --dry-run
 
 - сборку binaries пакетов `winbridge-worker` и `winbridge-update`, включая fixture;
 - unit-тесты updater;
+- `worker-normal-ipc`: большой сохранённый output по normal IPC (1 МиБ),
+  отказ при чужом PID и превышении предела; supervisor сохраняет лимит64 КиБ;
 - worker unit-тесты `update_control::tests` и `update::bridge_abort::tests`
   (собственный журнал worker, однократное освобождение lease и восстановление guard);
 - `worker-desktop-exit-observation`: потеря ответа supervisor, сверка подтверждённого
