@@ -1,5 +1,16 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: устранён normal IPC дефект (1MiB/worker10s вместо private64KiB/3s),
+actual Windows4 transport regressions прошли. Production сохранён и восстановлен
+к CE после явного offline rollback, текущая база задач сохранена. Старый cold actor
+не обновляет собственный код из incoming ZIP: run11 получил3s timeout. Подготовлены
+fresh fixed test baseline и новый launcher, Windows10 unit tests прошли;
+ранний VerifyingLocal recovery ещё требует actual приёмки. Одноразовый Explorer
+bootstrap ожидает пользователя; production CE сейчас работает. Наблюдатель16 tests
+и native readonly проверки теперь показывают свежий root/реальную latched ошибку
+при закрытом IPC, без ложного успеха или повторения Start.
+[Точная точка и пакет](handoff.md#готов-следующий-ручной-bootstrap-ожидается-пользователь).
+
 2026-11-25/.204: Debian оператор prepare/Start/observe/resume прошёл реальное
 обновление отдельного runtime и восстановление наблюдения после SIGTERM;
 native engine не менялся. Следующее — self-hosted прогон при установке рабочего

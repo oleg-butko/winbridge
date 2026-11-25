@@ -60,6 +60,46 @@ PID/same-user проверками и deadlines; private supervisor framing не
 считать первую cold migration исправленной одним лишь новым ZIP. Не удалять
 историю/вывод ради прохождения проверки. Рабочий runtime пока оставить CE.
 
+## Готов следующий ручной bootstrap — ожидается пользователь
+
+**Пакет подготовлен, проверен только без изменений; Execute не вызывался.**
+Пользователю задан вопрос запуска из Explorer:
+`K:\VMs\shared\WinBridge\activation-normal-ipc-204-20261125\reset-cycle11\Start-fixed-launcher.cmd`.
+Локальный план/script:
+`.winbridge/updater/staging/reset-cycle11-fixed-launcher-204-20261125` на Windows.
+Plan SHAb9e8f84d59c915a95fd25d586e448d8d45e489afaba5ca1500dc15f0945dd4c0,
+script SHAaca3f1c6b1f0f6b2ccbde16751ccb4d3c04645733f0dd61a807903793e5e5d9a.
+**После доставки пользователю эти файлы не изменять/не повторять Execute.**
+Default inspect и PowerShell parser прошли (taskaa528f3e); actual Job empty,
+quiescent, exact owner/launcher stamps/images и candidate verified. Script извне
+Job сохранит весь run11 runtime/неизменённую старую квитанцию, остановив только
+owner11636 и launcher6084 по retained exact handles. Обычный Root commit/recovered
+не подделывается. Затем fresh D1024 baseline и новый launcher/run12. Старый
+launcher не умеет VerifyingLocal, поэтому требуется один новый запуск вне Job.
+
+Новый launcher **собран и проверен** из7da12a3f:
+image `K:\_proj-26\winbridge\.winbridge\updater\staging\early-recovery-launcher-7da12-204-20261125\winbridge-test-launcher.exe`,
+SHAd6a7b846bf7696fe0f74fa5aa1accec845271122494bf139dea36078f800ca41.
+Actual Windows10 launcher tests +4 transport tests passed; slow normal reply4s
+новый client принимает, старый3s отказывает. Legacy capability refusal до send
+подтверждён; receipt старого server не изменился. Новый server ещё не запущен,
+actual ранний Recover не подтверждён. Обычный stop/ownership guards не ослаблены.
+Новый optional recoveryRootPhases исключает отправку неподдерживаемого Recover.
+
+После user запуска: читать shared
+`WinBridge/activation-normal-ipc-204-20261125/reset-cycle11-completed.json`, затем
+проверять actual1144/PID/sourceD1024. **Fresh journal context будет новым**: helper
+normal-ipc-fixture.py пока ожидает1d8424f8 старой базы — обновить его явную scope
+проверку из подтверждённого нового bootstrap/Info до новых submit. Старые task
+proofs лежат в архиве, не считать их частью новой базы.
+Bootstrap окно остаётся ждать production-start-ready.json до8h; не закрывать его
+и новый TEST launcher. Это одноразовый starter **только** фиксированного production
+source2de5d672/manifestbc026b1c после отдельной проверенной legacy установки;
+сам bootstrap production files/DB не меняет. Пока этот signal **не создавать**:
+сначала actual fixed-baseline update с большим output, ревью и проверенная
+подготовка first production migration с сохранением нынешней worker DB/identity,
+всех прежних roots и config. Source2de полный архив уже подготовлен ниже.
+
 ## Native run11: отказ старого actor, восстановление требуется
 
 Launcher6084/run11 indeterminate; original worker15500 exited. Test update
@@ -91,10 +131,13 @@ recover только AwaitingController, а текущий root VerifyingLocal. 
 physical exit proof и обновлённый launcher для будущих таких сбоев. Новый launcher
 потребует один запуск из Explorer вне Job; подготовить всё до запроса пользователю.
 
-В `feat/operator-journal-observation-204` добавлен readonly journal fallback для
-новых state.15 Python tests passed; actual Windows copy Probe прочла тот же root
+В `feat/operator-journal-observation-204` и `feat/operator-journal-failure-204`
+добавлен readonly journal fallback для новых state.16 Python tests passed; actual Windows copy Probe прочла тот же root
 при отсутствующем IPC, Python проверил request/install/scope и оставил waiting.
 Journal commit не подтверждает успех; старые staged scripts не получают новых args.
+Latched coordinator failure также читается из bounded redacted log того же root;
+actual Windows task3696d61f вернул needs-inspection/точную Supervisor IPC timeout,
+а не ожидание отсутствующего pipe (report journal-observer-failure-native-cycle11.txt).
 Нативный тестtask6f71e87f, report
 `WinBridge/activation-normal-ipc-204-20261125/journal-observer-native-cycle11.txt`.
 

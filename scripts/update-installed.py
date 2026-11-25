@@ -59,6 +59,9 @@ def result_from_output(output):
 
 
 def inspection_reason(probe):
+    coordinator_error = (probe.get('coordinatorObservation') or {}).get('error')
+    if coordinator_error:
+        return coordinator_error
     status = probe['status']
     operation = status.get('operation') or {}
     reason = operation.get('error') or status.get('error')
@@ -88,6 +91,11 @@ def classify_journal(prepared, probe, known_update_id):
             info.get('scopeSha256') != expected['scopeSha256'] or
             info.get('activeUpdateId') not in (None, known_update_id)):
         raise ValueError('Readonly journal request/update/installation identity changed')
+    coordinator = probe.get('coordinatorObservation') or {}
+    if coordinator and coordinator.get('updateId') != known_update_id:
+        raise ValueError('Coordinator diagnostic belongs to another update')
+    if coordinator.get('phase') == 'indeterminate' and root.get('phase') != 'committed':
+        return 'needs-inspection', known_update_id
     # A durable commit without the connected worker and keeper is incomplete.
     verdict = 'needs-inspection' if root.get('phase') in (
         'failed_before_cutover', 'manual_intervention', 'deferred') else 'waiting'
@@ -102,6 +110,7 @@ def cached_status(path):
             'rootPhase': observed_root(probe).get('phase'),
             'observationSource': 'journal' if probe.get('journalObservation') else 'management',
             'managementError': (probe.get('status') or {}).get('error'),
+            'coordinatorError': (probe.get('coordinatorObservation') or {}).get('error'),
             'observedAt': observed, 'ageSeconds': round(max(0, time.time() - observed), 1) if observed else None,
             'lastObservationError': state.get('lastObservationError')}
 

@@ -91,6 +91,29 @@ switch($Action){
    # Debian validates the complete frozen request/root/scope before displaying this.
    # This is observation only; commit alone never confirms installation.
    $result=@{status=@{error=$managementError;operation=$null};info=$null;projection=$null;runtime=$null;supervisor=$null;startResult=$null;journalObservation=$journal}
+   # The root phase alone can stay verifying_local after a failed continuation.
+   # Read only the redacted, root-bound final coordinator error; never infer success.
+   $log=Join-Path $runtime ('update/'+$ExpectedUpdateId.ToString()+'/supervisor/stderr.log')
+   try{
+    Assert-SessionFile $log
+    $f=[IO.File]::Open($log,[IO.FileMode]::Open,[IO.FileAccess]::Read,([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+    try{
+     [void]$f.Seek([Math]::Max(0,$f.Length-1MB),[IO.SeekOrigin]::Begin)
+     $reader=[IO.StreamReader]::new($f,[Text.Encoding]::UTF8,$true,4096,$true)
+     try{
+      while($null -ne ($line=$reader.ReadLine())){
+       $prefix='WinBridge updater coordinator '
+       if(-not $line.StartsWith($prefix)){continue}
+       try{$event=$line.Substring($prefix.Length)|ConvertFrom-Json -AsHashtable}catch{continue}
+       $outcome=$event['status']
+       if($event['updateId'] -ceq $ExpectedUpdateId.ToString() -and $outcome -is [Collections.IDictionary] -and $outcome['phase'] -ceq 'indeterminate'){
+        $reason=[string]$outcome['error']
+        $result.coordinatorObservation=@{updateId=$event['updateId'];phase='indeterminate';stage=$outcome['stage'];error=$reason.Substring(0,[Math]::Min(2000,$reason.Length))}
+       }
+      }
+     }finally{$reader.Dispose()}
+    }finally{$f.Dispose()}
+   }catch{$result.coordinatorLogError=$_.Exception.Message}
    break
   }
   $info=(Read-Native $observer @('--config',$config,'info')).info

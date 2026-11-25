@@ -71,6 +71,18 @@ class OperatorTests(unittest.TestCase):
             with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'identity changed'):
                 operator.classify(prepared, probe, None if fault == 'unknown-id' else 'update')
 
+    def test_latched_coordinator_failure_is_visible_before_root_terminal_phase(self):
+        prepared, probe = self.journal_probe()
+        probe['coordinatorObservation'] = {'updateId': 'update', 'phase': 'indeterminate',
+                                           'stage': 'starting-local-service', 'error': 'Supervisor IPC timeout'}
+        self.assertEqual(operator.classify(prepared, probe, 'update'), ('needs-inspection', 'update'))
+        self.assertEqual(operator.inspection_reason(probe), 'Supervisor IPC timeout')
+        probe['journalObservation']['update']['phase'] = 'committed'
+        self.assertEqual(operator.classify(prepared, probe, 'update'), ('waiting', 'update'))
+        probe['coordinatorObservation']['updateId'] = 'foreign'
+        with self.assertRaisesRegex(ValueError, 'another update'):
+            operator.classify(prepared, probe, 'update')
+
     def test_journal_failure_surfaces_native_reason(self):
         prepared, probe = self.journal_probe('manual_intervention')
         self.assertEqual(operator.classify(prepared, probe, 'update'), ('needs-inspection', 'update'))

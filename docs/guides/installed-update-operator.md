@@ -64,7 +64,11 @@ python3 scripts/update-installed.py status .winbridge/installed-updates/UUID/sta
 Если management IPC закрыт при передаче управления и root уже известен, Probe
 читает тот же root из журнала. Проверяются исходный запрос, installation/scope
 и отсутствие другого active root. Status показывает `observationSource: journal`,
-свежий этап и `managementError`; commit в таком срезе остаётся ожиданием. Успех
+свежий этап и `managementError`; commit в таком срезе остаётся ожиданием.
+Из ограниченного хвоста журнала читается только redacted ошибка завершившегося
+координатора того же root. Если продолжение уже indeterminate, а root ещё
+не committed, наблюдатель завершает ожидание с needs-inspection и реальной
+причиной. Это не отменяет native update и не разрешает повтор Start. Успех
 по-прежнему требует нового подключённого worker и keeper. Старые state и их
 закреплённые scripts продолжают прежнее поведение без новых аргументов. Второй `resume` одновременно не запускается. Ни одна команда
 не отправляет Start. Даже если ответ на первоначальный Start потерян, его
