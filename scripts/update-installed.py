@@ -201,7 +201,8 @@ class Operator:
         self.checkpoint()
         if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context'] or
                 reply.get('response', {}).get('kind') != 'task'):
-            raise RuntimeError(f'{action} acceptance unknown/rejected. Preserve {self.path}; do not replay Start.')
+            detail = reply.get('response', {}).get('message') or reply.get('outcome')
+            raise RuntimeError(f'{action} acceptance unknown/rejected: {detail}. Preserve {self.path}; do not replay Start.')
         entry['taskId'] = reply['response']['task']['taskId']
         self.checkpoint()
         return entry

@@ -103,6 +103,23 @@ class OperatorTests(unittest.TestCase):
                 recovered.start()
             self.assertEqual(len(recovered.state['tasks']), 1)
 
+    def test_unconfirmed_reply_preserves_native_reason_and_blocks_start_replay(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            context = {'instanceId': 'original'}
+            operator.save(path, {'prepared': {}, 'runnerContext': context, 'project': 'fixture',
+                                 'endpoint': '/test', 'tasks': [], 'phase': 'prepared'})
+            instance = operator.Operator(path)
+            instance.runner_info = lambda: {}
+            instance.task_script = lambda action: 'Start'
+            instance.common = SimpleNamespace(submit_fenced=lambda *args: {
+                'outcome': 'unconfirmed', 'context': context,
+                'response': {'kind': 'error', 'message': 'journal mutations are frozen'}})
+            with self.assertRaisesRegex(RuntimeError, 'mutations are frozen'):
+                instance.start()
+            with self.assertRaisesRegex(ValueError, 'already issued'):
+                operator.Operator(path).start()
+
     def test_windows_paths_reject_ambiguous_or_traversing_paths(self):
         for value in ('K:runtime', r'K:\root\..\runtime', r'\\server\share\runtime', '/runtime',
                       r'K:\root\runtime:stream', r'K:\root\NUL.txt', 'K:\\root\\trailing.'):
