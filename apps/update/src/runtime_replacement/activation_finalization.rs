@@ -438,7 +438,7 @@ impl ActivationFinalizationGuard {
                 "Interrupted V8 observation timed out; delivery outcome unknown".to_string()
             })?;
         }
-        winbridge_transport::supervisor::call_with_timeout(
+        winbridge_transport::call_pinned_with_timeout(
             endpoint,
             pid,
             request,

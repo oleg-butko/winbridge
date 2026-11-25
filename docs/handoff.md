@@ -5,153 +5,84 @@
 Простое исправление cold restart также прошло Windows-проверку.
 [Результаты и времена](validation/helper-build-recovery-204-2026-11-25.md).
 
-## Текущая работа: оператор Debian
+## Текущая работа: восстановление и normal IPC
 
-**Production восстановлен явным offline rollback; e964 сохранён как неудачная попытка.**
+**Production восстановлен offline rollback, actual1143 connected.**
+Возвращён прежний worker/source `ce59138b`, generation
+`ad6c572f-444d-42ea-ba11-4778a58f9f39`, incarnation48f843d5 прежняя.
+Текущие374 tasks/4576 output rows сохранены; контрольный task54e6e45a после
+старта вернул прежние786 bytes/SHA21bd6cb3... Через восстановленный worker также
+прошла новая задача21741aba (остановка recovery runner/возврат policy).
 
-После разрешения пользователя возвращены прежние CE5 files/source1225 и только
-updater control snapshot с двумя committed roots. Текущий worker journal сохранён
-полностью:374 tasks/4576 output rows, authority epoch8; изменена только matching
-lease e964 quiesced4→released5. Guard и management attempt перенесены в архив,
-никакого e964 commit не создано. Initial apply остановился на Windows file sharing
-из-за незакрытого Python sqlite connection; отдельное продолжение подтвердило
-закрытие на реальной Windows-копии и завершило тот же откат.
-Архив: `K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-e964-204-20261125T184049370732Z`.
-Bootstrap автоматически запустил CE вне Job. Actual production1143 connected:
-generationad6c572f-444d-42ea-ba11-4778a58f9f39; incarnation48f843d5 прежняя.
-GetTask/ReadOutput54e6e45a после старта: succeeded/786 bytes/SHA21bd6cb3...
-совпадают с before-history. Последующая native Windows проверка исправления IPC
-и доставка исправления ещё не выполнены. Ниже хронология сбоя; старые PID не
-использовать как текущее состояние.
+Неудачная попытка `e964b28d-4995-4361-9cdd-7dad77143718` не объявлена committed.
+Архив текущих данных/файлов/source, guard и management attempt:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-e964-204-20261125T184049370732Z`.
+Возвращён **только updater control** snapshot restart-204-20261125: schema27,
+два committed root; текущий worker journal19 и authority8 до нового старта
+сохранены, matching lease e964 quiesced4→released5. Нельзя восстанавливать старый
+worker DB. Пользователь отдельно разрешил rollback и временный recovery runner.
+Initial apply остановился из-за незакрытого Python SQLite connection; отдельное
+продолжение подтвердило закрытие файлов на Windows и завершило тот же откат.
 
-Self-hosted update ниже завершился неуспешно на `starting-local-service`.
-Screenshot `WinBridge/Screenshot 2026-11-25 201626.png`:
-`Supervisor response frame length 189083 rejected; limit 65536 bytes`.
-Read-only diagnostic, выполненный пользователем:
-`WinBridge/diagnostics/update-e964-204/report-20261125T172408958Z-e9816320.json`.
-На17:24UTC: root `verifying_local`, revision15/sequence52, schema27, ownerEpoch6;
-пять runtime files уже заменены7202. Supervisor12652/birth134400993321967437
-ещё active; worker18188 уже завершён, normal pipe отсутствует. Launcher6084 жив.
-Trace: `starting-worker`18,020s, `handing-off-state`14,984s,
-`activating-journal-writer`17,556s confirmed, `starting-local-service`42,184s
-unconfirmed. Новый writer успел открыть журнал и подтвердить authority;
-контроллер/Active до нового worker не дошли. Не считать DB неизменённой.
+Recovery завершён. Launcher6084/run10 штатно stopped, trackedUpdates=[], locks
+освобождены; generated fixture config восстановлен **байт в байт**, SHA79737a8a...
+`allowDirectCommands=false`. Test worker9244 остановлен; launcher6084 оставить
+ready для будущего run11. Bootstrap завершил однократный старт CE вне Job;
+его окно можно закрыть, рабочую консоль worker оставить открытой.
+Production Start e05 НЕ повторять; рядом со state сохранён `external-recovery.json`:
+`.winbridge/installed-updates/e05dade5-665b-4ef8-9e7e-110e6b735399/`.
+Исходный state/ошибка сохранены как история, не возобновлять старую операцию.
 
-Обнаружен дефект: `activation/service_probe.rs` читает обычные LocalRequest
-Info/ListTasks/GetTask/ReadOutput через supervisor client с64KiB limit вместо
-штатного normal IPC1MiB. На production крупная история/вывод, тестовая fixture
-этого не покрывала. Нужен normal IPC client с сохранением same-user/server PID
-проверок; не увеличивать supervisor command admission. Правка реализована в
-`fix/activation-normal-ipc-204`: normal IPC с прежней PID/same-user проверкой,
-без смены DTO/schema/deadline. Локально прошли740 test executions updater-dev,
-15 transport tests и Windows MSVC Clippy; native Windows путь исправления
-ещё не проверен. Три regression-теста включены в профиль updater-dev.
+**Причина e964 и исправление.** На starting-local-service normal IPC response189083
+bytes прочитан supervisor client с64KiB limit вместо штатного1MiB. Новый writer
+уже открыл DB, но до controller/Active не дошёл. Supervisor12652 остановлен по
+проверенному original handle/birth/image; activation Job был пуст.
+Ветка `fix/activation-normal-ipc-204`, commitd1024cc4: normal pinned client с прежними
+PID/same-user проверками и deadlines; private supervisor framing не изменён.
+После ревью переведён и V8 delivery в runtime_replacement/activation_finalization.
+[Доказательства и пределы проверки](validation/activation-normal-ipc-204-2026-11-25.md).
 
-Debian observer e05 завершён exit143 (причина не установлена), Windows операция
-не отменялась. State переведён в needs-inspection на основании отчёта. Не
-повторять Start и не запускать другой update поверх активного root. Сначала
-подготовить восстановление с архивом текущих данных и сохранением истории,
-затем native проверку большой истории/вывода. Production recovery после
-writer/failed startup пока не реализован; test-launcher recovery только для
-test runtime, его нельзя применять к production. Не подменять доказательство
-commit и не удалять guard/журналы ради старта. Working main не менялся.
+- Локально740 Rust executions updater-dev прежнего17-command profile,
+  15 transport tests,38 profile runner tests; fmt/scaffold484 и MSVC Clippy прошли.
+- Новый profile добавляет3 regression tests worker-normal-ipc (18 commands).
+- На Windows actual3 tests passed: большой output192KiB raw без усечения,
+  wrong PID до отправки, >1MiB reply без retry. Build77,137s, tests0,14s.
+  Source d1024cc4, native task19b17650; report
+  `WinBridge/recovery-e964-204/normal-ipc-native-report.json`.
+- Первая native сборка остановилась на rustup network check; повтор использовал
+  установленный direct toolchain rustc1.97.1, без firewall/global config изменений.
+- V8 follow-up проверен компиляцией Windows MSVC, не новым native full update.
+  Исправленные worker/updater **ещё не установлены**. Main33 не повторялся.
 
-Recovery-runner запущен пользователем из Explorer, actual connection1144:
-launcher6084/run10, worker9244/generationc50cf7ba-bb24-49f3-bd29-b4acc68aca64.
-Временное allowDirectCommands=true для fixture разрешено пользователем;
-после восстановления вернуть исходный config SHA79737a8a... из
-`.winbridge/updater/staging/recovery-e964-runner-204/config-backup.json`.
-Не закрывать bootstrap: до19:55UTC он ждёт подтверждённый rollback-ready,
-после чего однократно запускает известный прежний CE worker вне Job.
+Далее: подготовить полный clean source package с исправлением, проверить actual
+обновление в тестовом runtime до новой production попытки. Учесть, что cold CE
+запускает установленный CE updater, а не автоматически incoming helper; нельзя
+считать первую cold migration исправленной одним лишь новым ZIP. Не удалять
+историю/вывод ради прохождения проверки. Рабочий runtime пока оставить CE.
 
-Read-only preflight подтвердил хеши прежних5 runtime files, CE ZIP и1225 source
-files; текущие1230 source files не менялись. Activation Job пуст; текущая база
-worker schema19/authority epoch8 исправна,374 tasks/4576 output rows, контрольный
-output54e6e45a совпадает с before-history. Старый **только updater control**
-snapshot restart-204-20261125 исправен: schema27, два committed root.
-Подготовлен разовый offline rollback в shared `WinBridge/recovery-e964-204`:
-`rollback-plan.json`, `offline-rollback-e964.py`, `apply-rollback-e964.ps1`.
-На Windows-копии настоящей worker DB4 проверки прошли: wrong spec/ignored write/
-release/repeat refusal; все остальные таблицы и authority8 сохранены.
-**Откат разрешён и выполнен** (итог в начале раздела); он
-заменил updater control snapshot и архивировал startup barrier/management attempt.
-Не считать e964 committed и не восстанавливать старую worker DB. После разрешения
-однократно submit `apply-rollback-e964.ps1` через независимый test runner; при
-неизвестном исходе наблюдать тот же task, не повторять. Bootstrap получает сигнал
-только после native verify-source и data verification.
+## Оператор Debian: подтверждённая база
 
-**История до обнаружения сбоя: production update была принята.** После ручного cold restart
-worker19492/generationf8361ae4-8c00-481d-97a4-27864cd45ab1 подключился к1143.
-Новая подготовка прошла; state
-`.winbridge/installed-updates/e05dade5-665b-4ef8-9e7e-110e6b735399/state.json`,
-key `standard-5d2659f0-2f1e-4961-9d8c-4eec40a9f269`,
-root `e964b28d-4995-4361-9cdd-7dad77143718`.
-Prepare taskd8a07185-4f53-46b1-82e5-15785d664cf4;
-Start task5f7b2e08-88d1-4082-aa4f-6c85a8db74f4, **issued once**.
-Native preparation в процессе; один временный Worker response timeout уже
-восстановился без повторного Start. После прерывания только `resume` этого state.
-Pre-update history/output proof скопирован в `before-history.json` рядом.
-Windows28,47GiB до build. Desktop modeheadless, рабочее окно/launcher не закрывать.
-Target7202ca8e — тот же проверенный полный archive, описанный ниже.
-После успеха: сверить старую task/output SHA, выполнить новую маленькую fixture,
-провести итоговое ревью и слить оператор в main.
-
-**Production Start получил определённый отказ, update не начался.** Self-hosted operator:
-`.winbridge/installed-updates/ce4f5933-bcdf-40f7-8bd4-fd42bdccd426/state.json`,
-key `standard-2f900f92-a66d-4357-a206-2e061506d61e`.
-Start был отправлен один раз (task4c64b2ac-4df7-4d02-ac21-a80c756a5c86),
-native exit1: `Cold worker belongs to an unverified external Job; no ordinary
-updater breakaway permitted`. Probe подтвердил operation=null, root не создан;
-production worker18720/sourcece остаётся прежним. Этот Start не повторять.
-Пользователю предложен однократный cold restart через Win+R вне Far/Terminal.
-После ответа проверить новый generation и подготовить **новую** операцию:
-прежняя попытка имеет известный отказ, это не повтор неизвестного исхода.
-Target `7202ca8e4953651ab90a28be7fab2f357804fd74`, full ZIP:
-`WinBridge/sources/installed-operator-204-20261125/winbridge-20261125T163856Z-7202ca8-ac962fa6.zip`,
-SHA c9d84907f08b05d8a9e1a8c531efc4007720fc4688143dca86f96e30d55240a5,
-manifest4a6a1054c2610543866aaed0992df3d1b3778d769bcf58194932e5c3632e55d5.
-До Start проверен previous full ZIP ce59138-e2fd6a97 (SHA bcbbd76e..., manifest
-e8cdc933... совпадает с current baseline). `before-history.json` рядом со state
-фиксирует старую task54e6e45a и SHA output; после успеха сверить и выполнить новую
-маленькую задачу. Отдельный runner больше не участвует: обновляется сам worker,
-через который оператор отправляет команды. Test runtime run9 уже stopped.
-
-Ветка `feat/installed-update-operator-204`: добавлен
-`scripts/update-installed.py` (prepare/update/start/resume/status) и короткие
-Windows actions поверх существующего native updater.
-[Использование и ограничения](guides/installed-update-operator.md).
-Восемь Python проверок прошли, включая потерю ACK Start и отказ повторного Start.
-Windows prepare прошёл15,131s; сквозной separate-runner прогон прошёл,
-Start→worker-confirmed/keeper1012,398s.
-[Проверка и пределы](validation/installed-update-operator-204-2026-11-25.md).
-
-Launcher6084 завершил **run9 stopped**, trackedUpdates=[], оба locks свободны.
-Оператор обновилd5→c21, **не production runtime**; cold18156 и successor15216
-штатно остановлены. Следующий cold run —10:
-
-- Local state `.winbridge/installed-updates/67a601f0-05ab-47c9-be2d-c1a62e0ccb02/state.json`.
-- Key `standard-23db759d-81a3-4e62-ba4e-491fda0aa075`.
-- Root `6400b0c8-4051-4933-bb69-211c9d503e2b`.
-- Prepare taskc1329461-ae95-4e9a-a0b8-e36ed8de4ebf;
-  **Start issued once**, taskbb61b690-8984-41a4-a7a1-6e876f20e534.
-- Start command использует короткий45s budget наблюдения для проверки resume;
-  его истечение не отменяет update. Далее только `resume STATE`, не второй Start.
-- Прежняя fixture сохранилась; новаяe0dcad67-2051-4c2d-97cc-248e2692387d прошла.
-  Track-successor и owned stop run9 подтверждены. Production18720 и launcher6084
-  оставить работать.
-- Далее — fresh full source package с cold fix и self-hosted operator при
-  обновлении production, где direct commands уже разрешены. Fixture test project
-  direct commands запрещает; его policy не менять ради проверки.
+Ветка `feat/installed-update-operator-204` (родитель fix): resumable оператор
+`scripts/update-installed.py` prepare/update/start/resume/status.
+[Команды и ограничения](guides/installed-update-operator.md).
+Отдельный runner→test target прошёл d5→c21: root6400b0c8,
+state `.winbridge/installed-updates/67a601f0-05ab-47c9-be2d-c1a62e0ccb02/state.json`.
+Prepare15,131s; Start→worker-confirmed/keeper1012,398s. SIGTERM/resume и бюджет45s
+не повторили Start; прежняя история и новая fixturee0dcad67 прошли. Run9 stopped.
+[Native результат](validation/installed-update-operator-204-2026-11-25.md).
+Полное production self-hosted обновление не прошло (e964 выше); не заявлять успех.
+До e964 ключce4f5933 получил определённый отказ external Job до создания root;
+тот Start также не повторять. Контроллеры1143/1144 живы, не перезапускать без нужды.
 
 ## Рабочая установка
 
 - Windows: `K:\_proj-26\winbridge\runtime`, worker0.2.0/sourcece59138b.
-- PID18720, generationdad5be23-5046-4e98-85f2-59751eb30926;
+- Generationad6c572f-444d-42ea-ba11-4778a58f9f39 после offline rollback;
   journal incarnation48f843d5-a748-457f-bd7b-a4cb9da56a94.
 - Actual connection `.204:1143`, Debian controllerPID4086; конфиг
   `.winbridge/controller-snapshot.local.json`. EXE/controller-runtime-updates
   20261027T211517.857967Z не подменять во время работы.
-- Production worker и config остались прежними (SHA1bc8a534... /df72ab306...).
+- Production worker восстановлен к прежнему SHA1bc8a534...; config не менялся, SHAdf72ab306....
   Эти проверки новую версию в production не устанавливали.
 - После reboot прежний keeper PID2624 оказался svchost; разовое восстановление
   выполнено без замены EXE/config и без сброса баз. Offline копии DB+WAL+SHM и
