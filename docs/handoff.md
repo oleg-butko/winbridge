@@ -16,8 +16,17 @@ Reports shared `WinBridge/helper-recovery-204-20261125/{activation-run7-retry,fa
 **Сейчас наблюдать** `run-task-ce.py observe helper-persistent-valid-retry-run7-20261125`.
 Это ordinary GUI update d5→c21 с новым120s deadline, same launcher/run7, KeepRunning.
 Не повторять Start/reset. Тестовый Desktop свёрнут, sound off; дать Save/Exit завершиться.
-После успеха выполнить `run-helper-persistent-after-replacement-run7.ps1`: один helper
-failure в новом процессе, подтверждение прежней истории и final owned stop.
+GUI update принят: task/node context сохранены в его run directory,
+key standard-12ef8707-23f5-47b4-92ee-592c95018419, rootce8a64be-abbe-4534-9df2-e041354573d1.
+Оригинальный GUI16148 прошёл Save/Exit: admission→exit31,579s; write68ms,
+authorize4,807s + before4,594s + after5,017s, freeze0ms. Rust85,124s/Desktop146,258s.
+Теперь **после GUI успеха выполнять только** `run-helper-persistent-rollback-run7.ps1`:
+обычное headless обновление c21→d5, anchor=новая задача после GUI update,
+финальный owned stop. Этот новый запрос после смены процесса одновременно
+проверяет отсутствие блокировки от старого helper failure; повторная намеренная
+ошибка избыточна. `run-helper-persistent-after-replacement-run7.ps1` НЕ submit.
+Это rollback к прежнему source snapshot при совместимых форматах данных,
+через существующий updater; отдельный rollback engine не добавлен.
 Рабочий production18720/sourcece/generationdad5... и launcher6084 не менять.
 
 
