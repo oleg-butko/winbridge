@@ -16,6 +16,8 @@ pub mod infrastructure;
 #[cfg(all(windows, test))]
 mod lifetime_spike;
 pub mod process_identity;
+#[cfg(any(windows, test))]
+mod process_snapshot;
 pub mod reports;
 #[cfg(windows)]
 pub mod runtime_files;

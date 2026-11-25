@@ -431,10 +431,21 @@ fn require_process_gone_after_denied(expected: &ProcessStamp, error: io::Error) 
         {
             Ok(())
         }
-        Err(query_error) => Err(io::Error::other(format!(
-            "Original process PID {} cannot be checked: wait query: {error}; limited identity query: {query_error}",
-            expected.process_id
-        ))),
+        Err(query_error) if query_error.kind() == io::ErrorKind::PermissionDenied => {
+            let own_birth = query_process_birth(std::process::id())?
+                .parse::<u64>()
+                .map_err(|_| io::Error::other("Invalid self process birth"))?;
+            match crate::process_snapshot::birth(expected.process_id, own_birth) {
+                Ok(None) => Ok(()),
+                Ok(Some(birth)) if birth.to_string() != expected.birth => Ok(()),
+                Ok(Some(_)) => Err(error),
+                Err(snapshot_error) => Err(io::Error::other(format!(
+                    "Original process PID {} cannot be checked: wait query: {error}; limited identity query: {query_error}; system snapshot: {snapshot_error}",
+                    expected.process_id
+                ))),
+            }
+        }
+        Err(query_error) => Err(query_error),
     }
 }
 

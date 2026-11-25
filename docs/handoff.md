@@ -6,9 +6,15 @@ Guard update d6e48074-f995-422a-9ef0-b86e42d47de6 остаётся; root committ
 activeUpdateId=null. Старый require_process_gone запрашивает SYNCHRONIZE,
 получает Access denied и блокирует restart. Readonly отчёты находятся в shared
 WinBridge/restart-204-v2-20261125T0948338773Z.json; guard read+DELETE доступен.
-Новая проверка при PermissionDenied пробует только QUERY_LIMITED_INFORMATION,
-сверяет host и birth; same birth/unknown остаются запрещены. Context ошибки
-различает worker и keeper. Native проверка и восстановление ещё не выполнены.
+Первый helper8b932138:3 native tests прошли (57,224s с компиляцией), build84,620s;
+реальная сверка отказала: PID2624 запрещает и SYNCHRONIZE, и limited query.
+Guard/runtime/config/journals сохранены, report shared restart-pid-reuse-204-20261125.
+Следующая правка использует kernel SystemProcessInformation только после обоих
+отказов. Сверяет host и birth, валидирует snapshot по собственной exact birth;
+same birth/unknown/malformed остаются запрещены, snapshot не даёт custody.
+Два portable decoder tests и Windows Clippy --lib --tests прошли.
+Native v2 (включая actual reused PID2624) и восстановление ещё предстоят.
+Context ошибки различает worker и keeper. Восстановление ещё не выполнено.
 Установленные binaries/config/journals не менялись; не удалять guard вручную.
 Прежние PID/launcher IDs ниже после reboot не использовать. Launcher сейчас6084;
 controller1143 перезапущен, тестовые прогоны остановлены до восстановления production.
