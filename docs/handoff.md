@@ -1,5 +1,29 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября: активен test run7, рабочая установка восстановлена.**
+Старый остановленный test runtime сохранён целиком в
+`.winbridge/updater/archives/runtime-test-204-before-helper-persistent-run7`;
+fresh4da bootstrap из прежнего verified candidate прошёл task e99d5422.
+Launcher6084/run7 запустил baseline worker8944 (birth134400761776288502),
+actual connection1144, fixture f867508e-4f6a-463b-8a81-d06ad052fc6e/exit0.
+Первая попытка task75e71d39 остановилась ДО Start: новый тест ошибочно требовал
+explicit notifyDesktopInTray=false; по Rust contract отсутствие поля = false.
+Исходный key standard-eb6b127a-a108-4091-9e34-34cf8f386a3e сначала проверить
+через update-status; только operation=null/error=null допускает новый запрос.
+Runner исправлен с учётом default; Full cycle получил явный -Headless, который
+не запускает GUI и честно не заявляет проверку форм. Driver-v3 передан отдельно
+от verified candidate source, Windows AST проверяется до вызова.
+**Сейчас наблюдать** `run-task-ce.py observe helper-persistent-activation-run7-retry-20261125`.
+Не повторять cold start или reset слота. Task da1dc3ca-73a2-47e5-a4ab-1c9ee2972195,
+accepted key standard-cddaea49-216d-4e3e-9573-482a2c3ed8a5, update
+94c428cd-4710-4ede-af52-1597c7b79f23. Target d5c058ef (paired120s+durable
+helper abort+Save timings); root requested/starting_supervisor, observing same attempt.
+После успеха: helper failure→abort (Attempts1), обычный GUI update d5→c21,
+затем короткий повтор helper failure в заменённом процессе и final owned stop.
+Это минимальная проверка сохранения истории и durable retirement helper barrier;
+общий native process observer и cold/lost-owner recovery framework отложены.
+
+
 **25 ноября, приоритет пользователя — простой запуск, сохранение данных и откат.**
 После reboot production worker не стартует из-за guard committed update
 `d6e48074-f995-422a-9ef0-b86e42d47de6`. PID9052 отсутствует; бывший keeper PID2624

@@ -1,4 +1,4 @@
-<# Full ordinary update of one already launcher-owned test worker, with real GUI forms.
+<# Full ordinary update of one already launcher-owned test worker, with optional real GUI forms.
    The original launcher must remain alive. Never retries Start/submit/stop after unknown replies. #>
 [CmdletBinding()]
 param(
@@ -14,7 +14,8 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
  [Parameter(Mandatory)][string]$ReportDirectory,
  [guid]$PreviousUpdateId=[guid]::Empty,
- [switch]$KeepRunningForNextUpdate
+ [switch]$KeepRunningForNextUpdate,
+ [switch]$Headless
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Off
@@ -96,19 +97,23 @@ try {
  [IO.File]::Copy($worker,$observer,$false)
  if((Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash -cne (Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash){throw 'Observer copy differs'}
  $request=Join-Path $reportRoot 'update-request.json'
- & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $SourceCommit -Desktop save_and_exit -Reason 'Owned installed GUI form preservation and exact Save/Exit' -RequestPath $request
+ & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $SourceCommit -Desktop $(if($Headless){'headless'}else{'save_and_exit'}) -Reason $(if($Headless){'Owned installed headless update'}else{'Owned installed GUI form preservation and exact Save/Exit'}) -RequestPath $request
  if($LASTEXITCODE -ne 0){throw 'Update preparation failed; no Start issued'}
  $prepared=Get-Content -LiteralPath $request -Raw|ConvertFrom-Json;$summary.key=$prepared.request.idempotencyKey
  $summary.requestPath=$request
- $seedPath=Join-Path $reportRoot 'installed-forms.json';$summary.phase='seeding-original-desktop';$timer=[Diagnostics.Stopwatch]::StartNew()
- $desktop=Start-OwnedDesktop '--validate-desktop-prepare' $seedPath
- Write-NewJson (Join-Path $reportRoot 'desktop-start.json') @{processId=$desktop.Id;startedAtMs=([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds();report=$seedPath;automaticReplay=$false}
- $seed=Wait-Forms $desktop $seedPath 'installed_forms_seeded'
- $summary.timings+=@{stage='seed-real-form';elapsedMs=$timer.ElapsedMilliseconds}
- $summary.phase='ordinary-update-issued';$timer.Restart()
- & (Join-Path $PSScriptRoot 'test-windows-installed-update-desktop.ps1') -RuntimeDirectory $runtime -ObserverWorkerExecutable $observer -RequestPath $request -ReportDirectory (Join-Path $reportRoot 'ordinary-update') -ExpectedSetId $baseline.identity.setId -ExpectedGeneration $before.generation -ExpectedSourceCommit $before.build.sourceCommit -ExistingDesktopPid $desktop.Id -ExistingDesktopStartedAtMs ([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds() -ExpectPreparationNotice
+ $observe=@{RuntimeDirectory=$runtime;ObserverWorkerExecutable=$observer;RequestPath=$request;ReportDirectory=(Join-Path $reportRoot 'ordinary-update');ExpectedSetId=$baseline.identity.setId;ExpectedGeneration=$before.generation;ExpectedSourceCommit=$before.build.sourceCommit}
+ if($Headless){$observe.ExpectNoDesktop=$true}else{
+  $seedPath=Join-Path $reportRoot 'installed-forms.json';$summary.phase='seeding-original-desktop';$timer=[Diagnostics.Stopwatch]::StartNew()
+  $desktop=Start-OwnedDesktop '--validate-desktop-prepare' $seedPath
+  Write-NewJson (Join-Path $reportRoot 'desktop-start.json') @{processId=$desktop.Id;startedAtMs=([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds();report=$seedPath;automaticReplay=$false}
+  $seed=Wait-Forms $desktop $seedPath 'installed_forms_seeded'
+  $summary.timings+=@{stage='seed-real-form';elapsedMs=$timer.ElapsedMilliseconds}
+  $observe.ExistingDesktopPid=$desktop.Id;$observe.ExistingDesktopStartedAtMs=([DateTimeOffset]$desktop.StartTime).ToUnixTimeMilliseconds();$observe.ExpectPreparationNotice=$true
+ }
+ $summary.phase='ordinary-update-starting';$timer=[Diagnostics.Stopwatch]::StartNew()
+ & (Join-Path $PSScriptRoot 'test-windows-installed-update-desktop.ps1') @observe
  $result=Get-Content -LiteralPath (Join-Path $reportRoot 'ordinary-update/result.json') -Raw|ConvertFrom-Json
- if(-not $result.passed -or -not $result.keeperReadiness.confirmed -or -not $desktop.WaitForExit(5000) -or $desktop.ExitCode -ne 0){throw 'Original update/keeper/GUI exit not confirmed'}
+ if(-not $result.passed -or -not $result.keeperReadiness.confirmed -or (-not $Headless -and (-not $desktop.WaitForExit(5000) -or $desktop.ExitCode -ne 0))){throw 'Original update/keeper/GUI exit not confirmed'}
  $summary.updateId=$result.status.operation.update.updateId;$summary.timings+=@{stage='ordinary-update-and-keeper';elapsedMs=$timer.ElapsedMilliseconds}
  $after=(Read-Json $observer @('--config',$config,'info')).info
  if($after.build.sourceCommit -cne $SourceCommit -or $after.generation -ceq $before.generation -or $after.fencedRequests.context.journalIncarnation -cne $before.fencedRequests.context.journalIncarnation -or $after.controllerConnection.state -cne 'connected'){throw 'New worker identity/session/journal incomplete'}
@@ -124,13 +129,15 @@ try {
   Start-Sleep -Milliseconds 200;$task=(Read-Json $observer @('--config',$config,'get',$summary.afterFixtureTaskId)).task
  }
  if($task.status -cne 'succeeded' -or $task.exitCode -ne 0){throw 'After-update fixture failed'}
- $summary.phase='restoring-real-form';$timer.Restart()
- $restorePath=Join-Path $reportRoot 'installed-forms-restored.json'
- $restored=Start-OwnedDesktop '--validate-desktop-restore' $restorePath
- $restore=Wait-Forms $restored $restorePath 'installed_forms_restored'
- if(($seed.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress)){throw 'The complete persisted Desktop state differs after update'}
- if(-not $restore.hiddenInTray -or -not $restored.WaitForExit(15000) -or $restored.ExitCode -ne 0){throw 'Restored Desktop/tray/normal quit incomplete'}
- $summary.timings+=@{stage='restore-tray-and-quit';elapsedMs=$timer.ElapsedMilliseconds}
+ if(-not $Headless){
+  $summary.phase='restoring-real-form';$timer.Restart()
+  $restorePath=Join-Path $reportRoot 'installed-forms-restored.json'
+  $restored=Start-OwnedDesktop '--validate-desktop-restore' $restorePath
+  $restore=Wait-Forms $restored $restorePath 'installed_forms_restored'
+  if(($seed.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress)){throw 'The complete persisted Desktop state differs after update'}
+  if(-not $restore.hiddenInTray -or -not $restored.WaitForExit(15000) -or $restored.ExitCode -ne 0){throw 'Restored Desktop/tray/normal quit incomplete'}
+  $summary.timings+=@{stage='restore-tray-and-quit';elapsedMs=$timer.ElapsedMilliseconds}
+ }
  $timer.Restart()
  if($KeepRunningForNextUpdate){
   $summary.phase='track-successor-issued'
@@ -144,7 +151,7 @@ try {
   $summary.stop=$stop;$summary.phase='stopped'
  }
  $summary.timings+=@{stage=if($KeepRunningForNextUpdate){'track-successor'}else{'stop-successor'};elapsedMs=$timer.ElapsedMilliseconds}
- $summary.historyPreserved=$true;$summary.actualFormsPreserved=$true;$summary.entireDesktopStatePreserved=$true;$summary.soundEnabled=$false;$summary.restoredInTray=$true;$summary.passed=$true
+ $summary.historyPreserved=$true;$summary.actualFormsPreserved=-not $Headless;$summary.entireDesktopStatePreserved=-not $Headless;$summary.soundEnabled=$false;$summary.restoredInTray=-not $Headless;$summary.desktopMode=if($Headless){'headless'}else{'save_and_exit'};$summary.passed=$true
 } catch {$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally {
  foreach($entry in @(@{name='originalDesktop';process=$desktop},@{name='restoredDesktop';process=$restored})){

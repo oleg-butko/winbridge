@@ -9,6 +9,7 @@ param(
     [Parameter(Mandatory)][guid]$ExpectedGeneration,
     [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedSourceCommit,
     [switch]$ExpectBackgroundTray,
+    [switch]$ExpectNoDesktop,
     [switch]$ExpectPreparationNotice,
     [int]$ExistingDesktopPid,
     [long]$ExistingDesktopStartedAtMs,
@@ -44,11 +45,12 @@ $target = $inputData.request.source.sourceCommit
 $saveAndExit = $inputData.desktop -ceq 'save_and_exit'
 $reuseDesktop = $PSBoundParameters.ContainsKey('ExistingDesktopPid') -or
     $PSBoundParameters.ContainsKey('ExistingDesktopStartedAtMs')
-if ((-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or -not $ExpectBackgroundTray)) -or
+if (($ExpectNoDesktop -and ($saveAndExit -or $ExpectBackgroundTray)) -or
+    (-not $saveAndExit -and ($inputData.desktop -cne 'headless' -or (-not $ExpectBackgroundTray -and -not $ExpectNoDesktop))) -or
     ($ExpectPreparationNotice -and -not $saveAndExit) -or
     ($reuseDesktop -and (-not $saveAndExit -or $ExistingDesktopPid -le 0 -or $ExistingDesktopStartedAtMs -le 0)) -or
     -not $key -or $target -cnotmatch '^[0-9a-f]{40}$') {
-    throw 'Expected a pinned Save/Exit or headless tray notification request'
+    throw 'Expected a pinned Save/Exit or explicit headless tray/no-Desktop request'
 }
 $worker = Join-Path $runtime 'winbridge-worker.exe'
 $config = Join-Path $runtime 'winbridge-worker.local.json'
@@ -57,6 +59,24 @@ $updaterConfig = Join-Path $runtime 'winbridge-update.local.json'
 $desktopPath = Join-Path $runtime 'winbridge-desktop.exe'
 $desktopLog = Join-Path $runtime 'logs/desktop.jsonl'
 $projectionPath = Join-Path $runtime 'update-state/desktop-status.json'
+function Assert-NoTestDesktop {
+    foreach ($process in @(Get-CimInstance Win32_Process -Filter "Name='winbridge-desktop.exe'")) {
+        if (-not $process.ExecutablePath) { throw 'Cannot identify live Desktop; preserve this attempt' }
+        if ($process.ExecutablePath.Replace('\\?\', '') -ieq $desktopPath) {
+            throw 'Headless no-Desktop check found a Desktop in the test runtime'
+        }
+    }
+}
+if ($ExpectNoDesktop) {
+    Assert-SessionFile $updaterConfig
+    $updaterSettings = Get-Content -LiteralPath $updaterConfig -Raw | ConvertFrom-Json
+    $trayPreference = $updaterSettings.installation.PSObject.Properties['notifyDesktopInTray']
+    if (-not $updaterSettings.installation -or
+        ($trayPreference -and ($trayPreference.Value -isnot [bool] -or $trayPreference.Value))) {
+        throw 'No-Desktop check requires background tray notification disabled'
+    }
+    Assert-NoTestDesktop
+}
 if ($ExpectBackgroundTray) {
     $windowProbe = Join-Path $PSScriptRoot 'lib/native-desktop-windows.ps1'
     Assert-SessionDirectory (Split-Path -Parent $windowProbe)
@@ -423,6 +443,12 @@ public static class WinBridgeUpdateTestWindow {
                         if ($passed -and $ExpectBackgroundTray) {
                             try { $result.backgroundTray = Wait-BackgroundTray ([guid]$op.update.updateId) }
                             catch { $result.passed = $false; $result.backgroundTrayError = $_.Exception.Message }
+                        }
+                        if ($result.passed -and $ExpectNoDesktop) {
+                            try {
+                                Assert-NoTestDesktop
+                                $result.noDesktop = @{ confirmed = $true; notifyDesktopInTray = $false }
+                            } catch { $result.passed = $false; $result.noDesktopError = $_.Exception.Message }
                         }
                         if ($result.passed) {
                             try { $result.keeperReadiness = Wait-OriginalKeeper ([guid]$op.update.updateId) }
