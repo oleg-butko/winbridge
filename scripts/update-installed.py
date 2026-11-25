@@ -1,0 +1,363 @@
+#!/usr/bin/env python3
+"""Prepare, start once, and resume observation of a Standard Windows update."""
+import argparse
+import fcntl
+import hashlib
+import importlib.util
+import json
+import os
+from pathlib import Path, PureWindowsPath
+import shutil
+import sys
+import time
+import uuid
+
+ROOT = Path(__file__).resolve().parents[1]
+MARKER = 'WINBRIDGE_OPERATOR_RESULT='
+ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
+
+
+def load(name, filename):
+    spec = importlib.util.spec_from_file_location(name, ROOT / 'scripts' / filename)
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def save(path, value):
+    """Atomic local checkpoint; the outer flock excludes concurrent operators."""
+    temporary = path.with_suffix('.tmp')
+    with temporary.open('w') as stream:
+        json.dump(value, stream, indent=2, ensure_ascii=False)
+        stream.flush()
+        os.fsync(stream.fileno())
+    os.replace(temporary, path)
+    descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
+
+
+def windows_path(value):
+    path = PureWindowsPath(value)
+    if not path.is_absolute() or len(path.drive) != 2 or '..' in path.parts:
+        raise ValueError('Expected an absolute Windows drive path without traversal')
+    return path
+
+
+def result_from_output(output):
+    records = [json.loads(line[len(MARKER):]) for line in output.splitlines() if line.startswith(MARKER)]
+    if len(records) != 1:
+        raise ValueError('Task did not return exactly one operator receipt')
+    return records[0]
+
+
+def classify(prepared, probe, known_update_id=None):
+    """Read-only verdict; neither a task ACK nor root commit alone is success."""
+    request = prepared['request']['request']
+    status = probe['status']
+    if status.get('error'):
+        return 'waiting', None
+    op = status.get('operation')
+    if not op:
+        refused = (probe.get('startResult') or {}).get('exitCode', 0) != 0
+        return ('needs-inspection' if refused else 'waiting'), None
+    if op['key'] != request['idempotencyKey']:
+        raise ValueError('Different managed key returned')
+    root = op.get('update')
+    if not root:
+        return ('needs-inspection' if op['phase'] in ('indeterminate', 'aborted') else 'waiting'), None
+    if root['request'] != request or (known_update_id and root['updateId'] != known_update_id):
+        raise ValueError('Root request/update identity changed')
+    update_id = root['updateId']
+    if op['phase'] in ('indeterminate', 'aborted') or root['phase'] in ('failed_before_cutover', 'manual_intervention', 'deferred'):
+        return 'needs-inspection', update_id
+    if root['phase'] != 'committed':
+        return 'waiting', update_id
+    before = prepared['before']
+    info = probe['info']
+    worker = status['worker']
+    projection = probe.get('projection') or {}
+    runtime = probe.get('runtime') or {}
+    supervisor = probe.get('supervisor') or {}
+    target = request['source']['sourceCommit']
+    context = before['fencedRequests']['context']
+    if (info['fencedRequests']['context'] != context or
+            info['generation'] == before['generation'] or
+            info['instanceId'] != before['instanceId'] or info['nodeId'] != before['nodeId']):
+        raise ValueError('Replacement worker differs from the original installation/context')
+    if (worker['generation'] != info['generation'] or
+            worker['configSha256'] != request['expected']['workerConfigSha256'] or
+            info['build']['sourceCommit'] != target or worker['build']['sourceCommit'] != target):
+        return 'waiting', update_id
+    if any(build.get('sourceManifestSha256') != request['source']['manifestSha256'] for build in (
+            info['build'], worker['build'], runtime.get('identity', {}).get('descriptor', {}).get('build', {}))):
+        return 'waiting', update_id
+    if (projection.get('updateId') != update_id or projection.get('state') != 'worker_confirmed' or
+            projection.get('targetSourceCommit') != target or
+            runtime.get('identity', {}).get('descriptor', {}).get('build', {}).get('sourceCommit') != target):
+        return 'waiting', update_id
+    record = supervisor.get('record') or {}
+    journal = supervisor.get('journal') or {}
+    if (record.get('phase') != 'keeper' or record.get('spec', {}).get('updateId') != update_id or
+            record.get('spec', {}).get('worker', {}).get('process') != prepared['originalWorker'] or
+            supervisor.get('update', {}).get('updateId') != update_id or
+            supervisor.get('update', {}).get('phase') != 'committed' or
+            journal.get('activeUpdateId') or
+            journal.get('installationId') != request['expected']['installationId']):
+        return 'waiting', update_id
+    if (info['controllerConnection']['state'] != 'connected' or info.get('maintenanceError') or
+            info.get('journalRecoveryRequired') or info.get('maintenanceAvailable') is not True):
+        return 'waiting', update_id
+    return 'succeeded', update_id
+
+
+class Operator:
+    def __init__(self, path):
+        self.path = path
+        self.state = json.loads(path.read_text())
+        self.native = load('installed_operator_rpc', 'validate-workflow-native.py')
+        self.common = load('installed_operator_submit', 'run-update-service-main-native.py')
+
+    def checkpoint(self):
+        save(self.path, self.state)
+
+    def call(self, request):
+        return self.native.call(self.state['endpoint'], request)
+
+    def runner_info(self):
+        info = self.call({'method': 'info'})['info']
+        if info['fencedRequests']['context'] != self.state['runnerContext']:
+            raise ValueError('Runner journal/instance changed; no action submitted')
+        return info
+
+    def task_script(self, action):
+        ps = self.native.ps_string
+        stage = PureWindowsPath(self.state['stage'])
+        lines = ["$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'"]
+        if action == 'Prepare':
+            # Reuse the established path checks before writing a new staging directory.
+            helper = self.state['files']['session-runtime.ps1']
+            lines += [f"$helper={ps(helper['peer'])}",
+                      f"if((Get-FileHash -LiteralPath $helper -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(helper['sha256'])}){{throw 'Session helper changed'}}",
+                      '. $helper', f'Assert-SessionDirectory {ps(str(stage))}',
+                      f"if(Test-Path -LiteralPath {ps(str(stage))}){{throw 'Existing staging preserved; no preparation replay'}}",
+                      f'[void][IO.Directory]::CreateDirectory({ps(str(stage))})']
+            for name, pin in self.state['files'].items():
+                lines += [f'[IO.File]::Copy({ps(pin["peer"])},{ps(str(stage / name))},$false)']
+        for name, pin in self.state['files'].items():
+            lines += [f"if((Get-FileHash -LiteralPath {ps(str(stage / name))} -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['sha256'])}){{throw 'Staged operator input changed'}}"]
+        lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}"]
+        return '\n'.join(lines)
+
+    def submit(self, action):
+        info = self.runner_info()
+        if action in ('Prepare', 'Start') and (info.get('maintenanceError') or info.get('journalRecoveryRequired')):
+            raise ValueError('Runner requires recovery; no mutation submitted')
+        task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
+                'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
+                'timeoutMs': 180000 if action == 'Prepare' else 60000,
+                'command': {'kind': 'direct', 'executable': 'pwsh.exe',
+                            'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
+                            'workingDirectory': '.'}}
+        envelope = {'requestContractVersion': 2, 'context': self.state['runnerContext'],
+                    'request': {'method': 'submit', 'request': task}}
+        entry = {'action': action, 'request': envelope, 'issuedAt': time.time(), 'taskId': None}
+        self.state['tasks'].append(entry)
+        # Persist before crossing IPC. A lost Start acknowledgement must never permit replay.
+        self.checkpoint()
+        reply = self.common.submit_fenced(self.native, self.state['endpoint'], envelope)
+        entry['acceptance'] = reply
+        self.checkpoint()
+        if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context'] or
+                reply.get('response', {}).get('kind') != 'task'):
+            raise RuntimeError(f'{action} acceptance unknown/rejected. Preserve {self.path}; do not replay Start.')
+        entry['taskId'] = reply['response']['task']['taskId']
+        self.checkpoint()
+        return entry
+
+    def await_task(self, entry, deadline):
+        if not entry.get('taskId'):
+            raise RuntimeError('Task acceptance unknown; observe the same update key instead of resubmitting')
+        cursor, output = 0, bytearray()
+        while time.monotonic() < deadline:
+            self.runner_info()
+            task = self.call({'method': 'get_task', 'taskId': entry['taskId']})['task']
+            while True:
+                chunks = self.call({'method': 'read_output', 'taskId': entry['taskId'], 'afterSequence': cursor})['chunks']
+                if not chunks:
+                    break
+                for chunk in chunks:
+                    cursor = chunk['sequence']
+                    output.extend(chunk['bytes'])
+                    if len(output) > 4 * 1024 * 1024:
+                        raise ValueError('Operator output exceeds 4 MiB')
+            if task['status'] not in ACTIVE:
+                entry['terminal'] = task
+                self.checkpoint()
+                text = output.decode('utf-8', errors='replace')
+                if task['status'] != 'succeeded' or task.get('exitCode') != 0:
+                    raise RuntimeError(f"{entry['action']} task {task['status']}: {text[-4000:]}")
+                return result_from_output(text)
+            time.sleep(2)
+        raise TimeoutError('Task still unconfirmed; its task ID and context are saved')
+
+    def prepare(self, deadline):
+        if 'prepared' not in self.state:
+            existing = next((t for t in self.state['tasks'] if t['action'] == 'Prepare'), None)
+            entry = existing or self.submit('Prepare')
+            if entry.get('taskId'):
+                prepared = self.await_task(entry, deadline)
+            else:
+                prepared = self.await_task(self.submit('ReadPrepared'), deadline)
+            self.state['prepared'] = prepared
+            self.state['phase'] = 'prepared'
+            self.checkpoint()
+        print('Prepared key: ' + self.state['prepared']['request']['request']['idempotencyKey'], flush=True)
+
+    def start(self):
+        if 'prepared' not in self.state:
+            raise ValueError('Prepare must finish before Start')
+        if any(t['action'] == 'Start' for t in self.state['tasks']):
+            raise ValueError('Start was already issued or its acceptance is unknown; use resume')
+        self.state['phase'] = 'starting'
+        self.checkpoint()
+        # Do not wait for this task: on self-update the old runner can disappear.
+        self.submit('Start')
+        self.state['phase'] = 'observing'
+        self.checkpoint()
+
+    def observe(self, deadline, once=False):
+        if not any(t['action'] == 'Start' for t in self.state['tasks']):
+            print('Prepared only; no Start issued. Use start with this state file.', flush=True)
+            return
+        previous = None
+        pending = None
+        while time.monotonic() < deadline:
+            try:
+                if pending is None:
+                    pending = self.submit('Probe')
+                probe = self.await_task(pending, min(deadline, time.monotonic() + 100))
+                pending = None
+                verdict, update_id = classify(self.state['prepared'], probe, self.state.get('updateId'))
+                self.state['lastProbe'] = probe
+                self.state['lastProbeAt'] = time.time()
+                if update_id:
+                    self.state['updateId'] = update_id
+                self.state['phase'] = verdict
+                self.state.pop('lastObservationError', None)
+                self.checkpoint()
+                op = probe['status'].get('operation') or {}
+                progress = (op.get('phase'), (op.get('update') or {}).get('phase'), verdict)
+                if progress != previous:
+                    print(json.dumps({'phase': progress, 'updateId': update_id}), flush=True)
+                    previous = progress
+                if verdict == 'needs-inspection':
+                    raise ValueError('Original update requires inspection; no new Start or rollback was issued')
+                if verdict == 'succeeded':
+                    print('Update confirmed: new connected worker, committed journal and keeper. State: ' + str(self.path), flush=True)
+                    return
+                if once:
+                    return
+            except (OSError, RuntimeError, TimeoutError) as error:
+                # A disconnected old worker is expected at cutover. An accepted Probe
+                # remains the same task until terminal; a failed read-only probe can be replaced.
+                if pending and (not pending.get('taskId') or 'terminal' in pending):
+                    pending = None
+                self.state['lastObservationError'] = str(error)
+                self.checkpoint()
+                message = 'Observation unavailable: ' + str(error)
+                if message != previous:
+                    print(message, flush=True)
+                    previous = message
+                if once:
+                    raise
+            time.sleep(10)
+        self.state['phase'] = 'indeterminate'
+        self.checkpoint()
+        raise TimeoutError('Observation budget expired; update was not cancelled. Continue with resume ' + str(self.path))
+
+
+def create(args):
+    if shutil.disk_usage(ROOT).free < 6 * 1024**3:
+        raise ValueError('Less than 6 GiB Debian free; no update prepared')
+    native = load('installed_create_rpc', 'validate-workflow-native.py')
+    cfg = json.loads(args.controller_config.read_text())
+    endpoint = Path(cfg['stateDirectory']) / ('controller-' + cfg['instanceId'] + '.sock')
+    info = native.call(endpoint, {'method': 'info'})['info']
+    if info['platform'] != 'windows' or not any(p['id'] == args.project and p['allowDirectCommands'] for p in info['projects']):
+        raise ValueError('Connected Windows runner with the selected direct-command project required')
+    pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin(args.archive)
+    shared = Path(cfg['delivery']['root']).resolve()
+    namespace = cfg['delivery']['namespace']
+    if namespace != 'WinBridge':
+        raise ValueError('Operator delivery must use the authorized WinBridge namespace')
+    relative = args.archive.resolve().relative_to(shared / namespace)
+    peer_root = windows_path(cfg['delivery']['peerRoot'])
+    runtime = windows_path(args.runtime)
+    run = str(uuid.uuid4())
+    local = ROOT / '.winbridge' / 'installed-updates' / run
+    local.mkdir(parents=True)
+    delivery = shared / namespace / 'installed-updates' / run
+    delivery.mkdir(parents=True)
+    stage = runtime.parent / '.winbridge' / 'updater' / 'staging' / ('operator-' + run)
+    parameters = {'runtimeDirectory': str(runtime), 'source': pin,
+                  'archivePath': str(peer_root / namespace / PureWindowsPath(str(relative))),
+                  'desktop': args.desktop, 'reason': args.reason}
+    save(delivery / 'parameters.json', parameters)
+    files = {}
+    for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1', 'parameters.json'):
+        path = delivery / name
+        if name != 'parameters.json':
+            shutil.copyfile(ROOT / 'scripts' / name, path)
+        files[name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
+                       'peer': str(peer_root / namespace / 'installed-updates' / run / name)}
+    state = {'schemaVersion': 1, 'phase': 'preparing', 'createdAt': time.time(), 'endpoint': str(endpoint),
+             'runnerContext': info['fencedRequests']['context'], 'project': args.project,
+             'stage': str(stage), 'files': files, 'parameters': parameters, 'tasks': [],
+             'availableDebianBytesBefore': shutil.disk_usage(ROOT).free}
+    path = local / 'state.json'
+    save(path, state)
+    print('State: ' + str(path), flush=True)
+    return path
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    commands = parser.add_subparsers(dest='command', required=True)
+    for name in ('prepare', 'update'):
+        cmd = commands.add_parser(name)
+        cmd.add_argument('--controller-config', type=Path, required=True, help='Controller connected to the Windows task runner')
+        cmd.add_argument('--project', default='snapshot-fixture')
+        cmd.add_argument('--runtime', required=True, help='Target Standard runtime (may differ from the runner)')
+        cmd.add_argument('--archive', type=Path, required=True, help='Published full-UI ZIP under shared/WinBridge')
+        cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
+        cmd.add_argument('--reason', default='Standard update requested from Debian')
+        cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
+    for name in ('start', 'resume', 'status'):
+        cmd = commands.add_parser(name)
+        cmd.add_argument('state', type=Path)
+        cmd.add_argument('--timeout', type=int, default=1800)
+    args = parser.parse_args()
+    if args.timeout <= 0:
+        parser.error('--timeout must be positive')
+    path = create(args) if args.command in ('prepare', 'update') else args.state.resolve()
+    with path.with_suffix('.lock').open('a') as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        operator = Operator(path)
+        deadline = time.monotonic() + args.timeout
+        if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
+            operator.prepare(deadline)
+        if args.command in ('start', 'update'):
+            operator.start()
+        if args.command != 'prepare':
+            operator.observe(deadline, once=args.command == 'status')
+
+
+if __name__ == '__main__':
+    try:
+        main()
+    except (OSError, ValueError, RuntimeError, TimeoutError) as error:
+        print(str(error), file=sys.stderr)
+        sys.exit(1)

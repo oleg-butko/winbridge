@@ -1,0 +1,95 @@
+<# Short actions used by update-installed.py. Installation remains owned by the native updater. #>
+[CmdletBinding()]
+param(
+ [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe')][string]$Action,
+ [Parameter(Mandatory)][string]$ParametersPath
+)
+$ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
+Set-StrictMode -Version Latest
+. (Join-Path $PSScriptRoot 'session-runtime.ps1')
+$p=Get-Content -LiteralPath $ParametersPath -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+$runtime=$p.runtimeDirectory
+$config=Join-Path $runtime 'winbridge-worker.local.json'
+$worker=Join-Path $runtime 'winbridge-worker.exe'
+$request=Join-Path $PSScriptRoot 'request.json'
+$prepared=Join-Path $PSScriptRoot 'prepared.json'
+$observer=Join-Path $PSScriptRoot 'observer-worker.exe'
+function Read-Native([string]$Image,[string[]]$Arguments){
+ $text=& $Image @Arguments
+ if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
+ return ($text -join "`n")|ConvertFrom-Json -AsHashtable
+}
+function Read-Prepared {
+ $data=Get-Content -LiteralPath $prepared -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+ $actual=Get-Content -LiteralPath $request -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+ if($actual.request.idempotencyKey -cne $data.request.request.idempotencyKey -or
+    (Get-FileHash -LiteralPath $request -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.requestSha256 -or
+    (Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerSha256){
+  throw 'Prepared request/observer changed; original files preserved'
+ }
+ return $data
+}
+switch($Action){
+ 'Prepare' {
+  Assert-SessionDirectory $runtime
+  foreach($file in @($worker,$config,(Join-Path $runtime 'winbridge-update.local.json'))){Assert-SessionFile $file}
+  $free=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($runtime)).AvailableFreeSpace
+  if($free -lt 6GB){throw "Less than 6 GiB Windows free: $free"}
+  $before=(Read-Native $worker @('--config',$config,'info')).info
+  if($before.controllerConnection.state -cne 'connected' -or $before.journalRecoveryRequired -or $before.maintenanceError){throw 'Target worker is not healthy and connected'}
+  $policy=Get-Content -LiteralPath (Join-Path $runtime 'winbridge-update.local.json') -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+  Assert-SessionDirectory $policy.sourcePackagesDirectory
+  $destination=Join-Path $policy.sourcePackagesDirectory $p.source.archiveName
+  Assert-SessionFile $destination
+  if(-not (Test-Path -LiteralPath $destination)){
+   [IO.File]::Copy($p.archivePath,$destination,$false)
+  }
+  if((Get-FileHash -LiteralPath $destination -Algorithm SHA256).Hash.ToLowerInvariant() -cne $p.source.archiveSha256){throw 'Source archive differs; existing bytes preserved'}
+  $mode=$p.desktop
+  if($mode -ceq 'auto'){
+   $desktop=Join-Path $runtime 'winbridge-desktop.exe'
+   $found=@(Get-CimInstance Win32_Process -Filter "Name='winbridge-desktop.exe'"|Where-Object {
+    if(-not $_.ExecutablePath){throw 'Cannot identify an existing Desktop; no update requested'}
+    $_.ExecutablePath.Replace('\\?\','') -ieq $desktop
+   })
+   $mode=if($found.Count){'save_and_exit'}else{'headless'}
+  }
+  [IO.File]::Copy($worker,$observer,$false)
+  $args=@{RuntimeDirectory=$runtime;ArchiveName=$p.source.archiveName;ArchiveSha256=$p.source.archiveSha256
+   ManifestSha256=$p.source.manifestSha256;SourceCommit=$p.source.sourceCommit;Desktop=$mode;Reason=$p.reason;RequestPath=$request}
+  & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') @args|Out-Host
+  $preparedRequest=Get-Content -LiteralPath $request -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+  $management=Read-Native $worker @('--config',$config,'update-info')
+  if($management.worker.generation -cne $before.generation){throw 'Target changed during preparation; no Start issued'}
+  Write-NewJson $prepared @{request=$preparedRequest;before=$before;originalWorker=$management.worker.process;availableWindowsBytesBefore=$free
+   requestSha256=(Get-FileHash -LiteralPath $request -Algorithm SHA256).Hash.ToLowerInvariant()
+   observerSha256=(Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()}
+  $result=Read-Prepared
+ }
+ 'ReadPrepared' {$result=Read-Prepared}
+ 'Start' {
+  $data=Read-Prepared
+  # Create-only receipt prevents replay even if the caller loses its task ACK.
+  Write-NewJson (Join-Path $PSScriptRoot 'start-intent.json') @{key=$data.request.request.idempotencyKey;issuedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
+  $text=& $observer --config $config update $request
+  $code=$LASTEXITCODE
+  Write-NewJson (Join-Path $PSScriptRoot 'start-result.json') @{exitCode=$code;output=($text -join "`n")}
+  $result=@{startExitCode=$code;key=$data.request.request.idempotencyKey}
+ }
+ 'Probe' {
+  $data=Read-Prepared
+  $key=$data.request.request.idempotencyKey
+  $status=Read-Native $observer @('--config',$config,'update-status',$key)
+  $info=(Read-Native $observer @('--config',$config,'info')).info
+  $result=@{status=$status;info=$info;projection=$null;runtime=$null;supervisor=$null;startResult=$null}
+  $startResult=Join-Path $PSScriptRoot 'start-result.json'
+  if(Test-Path -LiteralPath $startResult){$result.startResult=Get-Content -LiteralPath $startResult -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable}
+  if($status.operation -and $status.operation.update -and $status.operation.update.phase -ceq 'committed'){
+   $projection=Join-Path $runtime 'update-state/desktop-status.json'
+   if(Test-Path -LiteralPath $projection){$result.projection=Get-Content -LiteralPath $projection -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable}
+   $result.runtime=Read-Native $worker @('--config',$config,'verify-runtime')
+   $result.supervisor=Read-Native (Join-Path $runtime 'winbridge-update.exe') @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','supervisor-status',$status.operation.update.updateId)
+  }
+ }
+}
+Write-Output ('WINBRIDGE_OPERATOR_RESULT='+($result|ConvertTo-Json -Depth 50 -Compress))

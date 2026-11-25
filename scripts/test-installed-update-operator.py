@@ -1,0 +1,101 @@
+#!/usr/bin/env python3
+"""Operator risks: durable Start, unknown ACK, and incomplete confirmation."""
+import copy
+import importlib.util
+import json
+from pathlib import Path
+import tempfile
+from types import SimpleNamespace
+import unittest
+
+spec = importlib.util.spec_from_file_location('operator_under_test', Path(__file__).with_name('update-installed.py'))
+operator = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(operator)
+
+
+def confirmed():
+    context = {'instanceId': 'test', 'journalIncarnation': 'original'}
+    expected = {'workerConfigSha256': 'config', 'installationId': 'installation'}
+    request = {'idempotencyKey': 'original-key', 'source': {'sourceCommit': 'target', 'manifestSha256': 'manifest'}, 'expected': expected}
+    original = {'processId': 123, 'birth': '456'}
+    prepared = {'request': {'request': request}, 'originalWorker': original,
+                'before': {'fencedRequests': {'context': context}, 'generation': 'old', 'instanceId': 'test', 'nodeId': 'windows'}}
+    probe = {
+        'status': {'operation': {'key': 'original-key', 'phase': 'historical',
+                                 'update': {'updateId': 'update', 'request': request, 'phase': 'committed'}},
+                   'worker': {'generation': 'new', 'configSha256': 'config', 'build': {'sourceCommit': 'target', 'sourceManifestSha256': 'manifest'}}},
+        'info': {'fencedRequests': {'context': context}, 'generation': 'new', 'instanceId': 'test', 'nodeId': 'windows',
+                 'build': {'sourceCommit': 'target', 'sourceManifestSha256': 'manifest'}, 'controllerConnection': {'state': 'connected'}, 'maintenanceAvailable': True},
+        'projection': {'updateId': 'update', 'state': 'worker_confirmed', 'targetSourceCommit': 'target'},
+        'runtime': {'identity': {'descriptor': {'build': {'sourceCommit': 'target', 'sourceManifestSha256': 'manifest'}}}},
+        'supervisor': {'record': {'phase': 'keeper', 'spec': {'updateId': 'update', 'worker': {'process': original}}},
+                       'update': {'phase': 'committed', 'updateId': 'update'},
+                       'journal': {'installationId': 'installation', 'activeUpdateId': None}},
+    }
+    return prepared, probe
+
+
+class OperatorTests(unittest.TestCase):
+    def test_commit_requires_worker_projection_connection_and_keeper(self):
+        prepared, probe = confirmed()
+        self.assertEqual(operator.classify(prepared, probe), ('succeeded', 'update'))
+        for section in ('projection', 'runtime', 'supervisor'):
+            incomplete = copy.deepcopy(probe)
+            incomplete[section] = None
+            self.assertEqual(operator.classify(prepared, incomplete), ('waiting', 'update'))
+        probe['info']['controllerConnection']['state'] = 'disconnected'
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+
+    def test_other_journal_or_root_cannot_confirm(self):
+        prepared, probe = confirmed()
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            operator.classify(prepared, probe, 'other-update')
+        probe['info']['fencedRequests']['context'] = {'instanceId': 'test', 'journalIncarnation': 'recreated'}
+        with self.assertRaisesRegex(ValueError, 'context'):
+            operator.classify(prepared, probe)
+
+    def test_refusal_is_not_endless_wait_for_nonexistent_root(self):
+        prepared, probe = confirmed()
+        probe['status']['operation'] = None
+        probe['startResult'] = {'exitCode': 1}
+        self.assertEqual(operator.classify(prepared, probe), ('needs-inspection', None))
+        probe['startResult'] = None
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', None))
+
+    def test_original_keeper_binding_required(self):
+        prepared, probe = confirmed()
+        probe['supervisor']['record']['spec']['worker']['process'] = {'processId': 123, 'birth': 'reused'}
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+
+    def test_lost_start_ack_persists_intent_and_blocks_replay_after_restart(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            state = {'prepared': {}, 'runnerContext': {'instanceId': 'original'}, 'project': 'fixture',
+                     'endpoint': '/test', 'tasks': [], 'phase': 'prepared'}
+            operator.save(path, state)
+            instance = operator.Operator(path)
+            instance.runner_info = lambda: {}
+            instance.task_script = lambda action: 'Start is not replayable'
+
+            def lose_ack(native, endpoint, envelope):
+                saved = json.loads(path.read_text())
+                self.assertEqual(saved['tasks'][0]['action'], 'Start')
+                self.assertEqual(saved['tasks'][0]['request'], envelope)
+                raise OSError('connection lost after send')
+
+            instance.common = SimpleNamespace(submit_fenced=lose_ack)
+            with self.assertRaises(OSError):
+                instance.start()
+            recovered = operator.Operator(path)
+            with self.assertRaisesRegex(ValueError, 'already issued'):
+                recovered.start()
+            self.assertEqual(len(recovered.state['tasks']), 1)
+
+    def test_windows_paths_reject_ambiguous_or_traversing_paths(self):
+        for value in ('K:runtime', r'K:\root\..\runtime', r'\\server\share\runtime', '/runtime'):
+            with self.subTest(value=value), self.assertRaises(ValueError):
+                operator.windows_path(value)
+
+
+if __name__ == '__main__':
+    unittest.main()
