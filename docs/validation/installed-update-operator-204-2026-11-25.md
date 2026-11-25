@@ -29,10 +29,11 @@ Production runtime/sourcece59138b не обновлялся в этом прог
 
 ## Ревью
 
-Семь Python тестов прошли: потеря ACK с сохранением намерения до IPC,
+Восемь Python тестов прошли: потеря ACK с сохранением намерения до IPC,
 запрет повторного Start после reload, root/context binding, неполный commit,
 старый generation, original keeper process binding, отказ Start без root,
 Windows traversal/ADS/reserved paths и readonly resume до подготовки.
+Отдельно проверено отображение native причины отказа Start.
 Найдены и исправлены: resume/status могли начать ещё не отправленную Prepare;
 старый generation при раздельных наблюдениях нельзя сразу считать другой
 установкой; имя ZIP проверяется до Windows copy. Добавлен явный `--peer-root`
@@ -48,6 +49,16 @@ Self-hosted operator (команды через обновляемый worker) �
 через его controller была отклонена на Debian до создания операции. Политика не
 изменялась. Self-hosted сценарий проверять на уже разрешённом direct-command
 проекте при следующей установке рабочего runtime.
+
+Self-hosted production prepare task8c50c285-5d47-4c96-ba7e-b7da72708993 прошёл.
+Start task4c64b2ac-4df7-4d02-ac21-a80c756a5c86 получил **известный отказ**:
+`Cold worker belongs to an unverified external Job; no ordinary updater breakaway permitted`.
+Native exit1, operation=null, root не создан, production18720/sourcece прежние.
+State `.winbridge/installed-updates/ce4f5933-bcdf-40f7-8bd4-fd42bdccd426/state.json`;
+key `standard-2f900f92-a66d-4357-a206-2e061506d61e`. Повторный Start не отправлялся.
+До Start проверен предыдущий полный archivece59138-e2fd6a97, его manifest совпал
+с baseline; hash старого task output сохранён в `before-history.json`.
+Пользователю предложен cold restart вне внешнего Job; проверка границы не ослаблялась.
 
 Evidence: local `.winbridge/installed-updates/67a601f0-05ab-47c9-be2d-c1a62e0ccb02/state.json`;
 shared `WinBridge/installed-operator-204-20261125-first/report.json` и

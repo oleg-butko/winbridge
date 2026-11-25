@@ -58,6 +58,19 @@ def result_from_output(output):
     return records[0]
 
 
+def inspection_reason(probe):
+    status = probe['status']
+    operation = status.get('operation') or {}
+    reason = operation.get('error') or status.get('error')
+    if not reason:
+        output = (probe.get('startResult') or {}).get('output', '')
+        try:
+            reason = json.loads(output).get('error') if output else None
+        except (ValueError, AttributeError):
+            reason = output[:2000]
+    return reason or (operation.get('update') or {}).get('reason') or 'Inspect the saved native receipts'
+
+
 def classify(prepared, probe, known_update_id=None):
     """Read-only verdict; neither a task ACK nor root commit alone is success."""
     request = prepared['request']['request']
@@ -262,7 +275,8 @@ class Operator:
                     print(json.dumps({'phase': progress, 'updateId': update_id}), flush=True)
                     previous = progress
                 if verdict == 'needs-inspection':
-                    raise ValueError('Original update requires inspection; no new Start or rollback was issued')
+                    raise ValueError('Original update requires inspection: ' + inspection_reason(probe) +
+                                     '. No new Start or rollback was issued. State: ' + str(self.path))
                 if verdict == 'succeeded':
                     print('Update confirmed: new connected worker, committed journal and keeper. State: ' + str(self.path), flush=True)
                     return

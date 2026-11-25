@@ -7,10 +7,16 @@
 
 ## Текущая работа: оператор Debian
 
-**Production update начат, результат пока не подтверждён.** Self-hosted operator:
+**Production Start получил определённый отказ, update не начался.** Self-hosted operator:
 `.winbridge/installed-updates/ce4f5933-bcdf-40f7-8bd4-fd42bdccd426/state.json`,
 key `standard-2f900f92-a66d-4357-a206-2e061506d61e`.
-Start уже отправлен, после прерывания только `resume STATE`.
+Start был отправлен один раз (task4c64b2ac-4df7-4d02-ac21-a80c756a5c86),
+native exit1: `Cold worker belongs to an unverified external Job; no ordinary
+updater breakaway permitted`. Probe подтвердил operation=null, root не создан;
+production worker18720/sourcece остаётся прежним. Этот Start не повторять.
+Пользователю предложен однократный cold restart через Win+R вне Far/Terminal.
+После ответа проверить новый generation и подготовить **новую** операцию:
+прежняя попытка имеет известный отказ, это не повтор неизвестного исхода.
 Target `7202ca8e4953651ab90a28be7fab2f357804fd74`, full ZIP:
 `WinBridge/sources/installed-operator-204-20261125/winbridge-20261125T163856Z-7202ca8-ac962fa6.zip`,
 SHA c9d84907f08b05d8a9e1a8c531efc4007720fc4688143dca86f96e30d55240a5,
@@ -25,7 +31,7 @@ e8cdc933... совпадает с current baseline). `before-history.json` ря�
 `scripts/update-installed.py` (prepare/update/start/resume/status) и короткие
 Windows actions поверх существующего native updater.
 [Использование и ограничения](guides/installed-update-operator.md).
-Семь Python проверок прошли, включая потерю ACK Start и отказ повторного Start.
+Восемь Python проверок прошли, включая потерю ACK Start и отказ повторного Start.
 Windows prepare прошёл15,131s; сквозной separate-runner прогон прошёл,
 Start→worker-confirmed/keeper1012,398s.
 [Проверка и пределы](validation/installed-update-operator-204-2026-11-25.md).

@@ -65,6 +65,12 @@ class OperatorTests(unittest.TestCase):
         probe['startResult'] = None
         self.assertEqual(operator.classify(prepared, probe), ('waiting', None))
 
+    def test_native_start_refusal_reason_is_visible(self):
+        _, probe = confirmed()
+        probe['status']['operation'] = None
+        probe['startResult'] = {'exitCode': 1, 'output': json.dumps({'error': 'Cold worker belongs to an unverified external Job'})}
+        self.assertIn('external Job', operator.inspection_reason(probe))
+
     def test_original_keeper_binding_required(self):
         prepared, probe = confirmed()
         probe['supervisor']['record']['spec']['worker']['process'] = {'processId': 123, 'birth': 'reused'}
