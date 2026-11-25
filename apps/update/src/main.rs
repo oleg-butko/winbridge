@@ -422,3 +422,5 @@ fn main_inner() -> ExitCode {
         }
     }
 }
+
+compile_error!("WinBridge intentional helper build failure fixture 204");
