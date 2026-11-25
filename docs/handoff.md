@@ -7,6 +7,20 @@
 
 ## Текущая работа: оператор Debian
 
+**Production update начат, результат пока не подтверждён.** Self-hosted operator:
+`.winbridge/installed-updates/ce4f5933-bcdf-40f7-8bd4-fd42bdccd426/state.json`,
+key `standard-2f900f92-a66d-4357-a206-2e061506d61e`.
+Start уже отправлен, после прерывания только `resume STATE`.
+Target `7202ca8e4953651ab90a28be7fab2f357804fd74`, full ZIP:
+`WinBridge/sources/installed-operator-204-20261125/winbridge-20261125T163856Z-7202ca8-ac962fa6.zip`,
+SHA c9d84907f08b05d8a9e1a8c531efc4007720fc4688143dca86f96e30d55240a5,
+manifest4a6a1054c2610543866aaed0992df3d1b3778d769bcf58194932e5c3632e55d5.
+До Start проверен previous full ZIP ce59138-e2fd6a97 (SHA bcbbd76e..., manifest
+e8cdc933... совпадает с current baseline). `before-history.json` рядом со state
+фиксирует старую task54e6e45a и SHA output; после успеха сверить и выполнить новую
+маленькую задачу. Отдельный runner больше не участвует: обновляется сам worker,
+через который оператор отправляет команды. Test runtime run9 уже stopped.
+
 Ветка `feat/installed-update-operator-204`: добавлен
 `scripts/update-installed.py` (prepare/update/start/resume/status) и короткие
 Windows actions поверх существующего native updater.
