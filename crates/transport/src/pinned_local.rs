@@ -153,39 +153,19 @@ mod tests {
                 .unwrap()
         });
         pipe.connect().await.unwrap();
-        let blocker = blocker.await.unwrap();
-        let server_address = address.clone();
-        let server = tokio::spawn(async move {
-            // Before the fix the inherited 3s private connect timer expired,
-            // although the normal caller had granted 6s for this whole call.
-            tokio::time::sleep(Duration::from_secs(4)).await;
-            // Recreate the only server instance rather than reusing Tokio's
-            // connected readiness registration after DisconnectNamedPipe.
-            drop(blocker);
-            drop(pipe);
-            let mut pipe = ServerOptions::new()
-                .first_pipe_instance(true)
-                .max_instances(1)
-                .reject_remote_clients(true)
-                .create(&server_address)
-                .unwrap();
-            pipe.connect().await.unwrap();
-            super::super::read_frame(&mut pipe).await.unwrap();
-            let response = serde_json::to_vec(&LocalResponse::Tasks { tasks: vec![] }).unwrap();
-            super::super::write_frame(&mut pipe, &response)
-                .await
-                .unwrap();
-        });
-        let response: LocalResponse = call_pinned_with_timeout(
+        let _blocker = blocker.await.unwrap();
+        // Keep the only instance occupied for the entire call. A private
+        // connect would fail after 3s, despite this normal caller granting 6s.
+        let started = std::time::Instant::now();
+        let result: io::Result<LocalResponse> = call_pinned_with_timeout(
             &address,
             std::process::id(),
             &LocalRequest::ListTasks,
             Duration::from_secs(6),
         )
-        .await
-        .unwrap();
-        assert!(matches!(response, LocalResponse::Tasks { tasks } if tasks.is_empty()));
-        server.await.unwrap();
+        .await;
+        assert!(result.unwrap_err().to_string().contains("timeout"));
+        assert!(started.elapsed() >= Duration::from_secs(5));
     }
 
     #[tokio::test]
