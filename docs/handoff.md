@@ -7,6 +7,22 @@
 
 ## Текущая работа: оператор Debian
 
+**Текущая production update принята, ещё выполняется.** После ручного cold restart
+worker19492/generationf8361ae4-8c00-481d-97a4-27864cd45ab1 подключился к1143.
+Новая подготовка прошла; state
+`.winbridge/installed-updates/e05dade5-665b-4ef8-9e7e-110e6b735399/state.json`,
+key `standard-5d2659f0-2f1e-4961-9d8c-4eec40a9f269`,
+root `e964b28d-4995-4361-9cdd-7dad77143718`.
+Prepare taskd8a07185-4f53-46b1-82e5-15785d664cf4;
+Start task5f7b2e08-88d1-4082-aa4f-6c85a8db74f4, **issued once**.
+Native preparation в процессе; один временный Worker response timeout уже
+восстановился без повторного Start. После прерывания только `resume` этого state.
+Pre-update history/output proof скопирован в `before-history.json` рядом.
+Windows28,47GiB до build. Desktop modeheadless, рабочее окно/launcher не закрывать.
+Target7202ca8e — тот же проверенный полный archive, описанный ниже.
+После успеха: сверить старую task/output SHA, выполнить новую маленькую fixture,
+провести итоговое ревью и слить оператор в main.
+
 **Production Start получил определённый отказ, update не начался.** Self-hosted operator:
 `.winbridge/installed-updates/ce4f5933-bcdf-40f7-8bd4-fd42bdccd426/state.json`,
 key `standard-2f900f92-a66d-4357-a206-2e061506d61e`.
