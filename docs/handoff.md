@@ -66,8 +66,10 @@ cold-restart-resume-run8, post-run8.json. Local task contexts/scripts:
    сохранён как failed; тест границы исправлен (без изменения runtime поведения).
    Windows Clippy, native12+14/desktop check и реальные installed/recovery/rollback/
    cold сценарии пройдены. Main33/workspace целиком заново не запускались.
-2. Ветка `feat/updater-helper-recovery-204` переносится в main; origin/main
-   при последнем fetch оставался9e3088d9. Не переносить experimental native snapshot.
+2. Ветка `feat/updater-helper-recovery-204` слита fast-forward и опубликована
+   в main (d53cc959); последняя code revision482cbfee. Рабочая установка остаётсяce.
+   Experimental native snapshot не перенесён. Следующие промежуточные изменения
+   оператора выполнять в отдельной feature ветке.
 3. Следующая задача — один переиспользуемый оператор обновления из Debian:
    подготовка → короткий Start → наблюдение того же key → проверка нового worker;
    сохранять контекст для resume, без повторного Start при неизвестном исходе.
