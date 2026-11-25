@@ -1,6 +1,6 @@
 use super::{
-    missing_process_recovery_allowed, new_start, successor_phase_allowed, successor_predecessor,
-    Phase, Run,
+    missing_process_recovery_allowed, new_start, recovery_phase_advertised,
+    successor_phase_allowed, successor_predecessor, Phase, Run,
 };
 use serde::{Deserialize, Serialize};
 use std::{
@@ -21,7 +21,9 @@ use winbridge_platform::{
     process_identity::{observe_activation_job, ProcessObservation},
     require_safe_path,
 };
-use winbridge_protocol::{LocalRequest, LocalResponse, RequestContext, WireRequest, WireResponse};
+use winbridge_protocol::{
+    update::UpdatePhase, LocalRequest, LocalResponse, RequestContext, WireRequest, WireResponse,
+};
 use winbridge_transport::supervisor as pipe;
 use winbridge_update::journal::{UpdateJournal, UpdateJournalInfo};
 use winbridge_worker::test_launcher::TestSlot;
@@ -63,6 +65,8 @@ enum Request {
 struct Reply {
     #[serde(default, rename = "recoveryVersion")]
     recovery_version: u16,
+    #[serde(default, rename = "recoveryRootPhases")]
+    recovery_root_phases: Vec<winbridge_protocol::update::UpdatePhase>,
     #[serde(default, rename = "successorTrackingVersion")]
     successor_tracking_version: u16,
     #[serde(default, rename = "trackedUpdates")]
@@ -795,6 +799,10 @@ impl Launcher {
         }
         Reply {
             recovery_version: 2,
+            recovery_root_phases: vec![
+                UpdatePhase::VerifyingLocal,
+                UpdatePhase::AwaitingController,
+            ],
             successor_tracking_version: 1,
             tracked_updates: self.successors.iter().map(|link| link.update_id).collect(),
             run: self.run,
@@ -921,6 +929,15 @@ async fn run() -> io::Result<()> {
                 if (matches!(&request, Request::Recover { .. }) && status.recovery_version != 2)
                     || (matches!(&request, Request::TrackSuccessor { .. }) && status.successor_tracking_version != 1) {
                     return Err(io::Error::other("Running launcher requires an update; operation was not sent"));
+                }
+                if let Request::Recover { update_id, .. } = &request {
+                    let (_, _, _, journal) = test_paths_with_update(slot, false, Some(update_id))?;
+                    let directory = Path::new(ROOT).join(slot.runtime_name()).join("update-state");
+                    let (current, _, update) = UpdateJournal::supervisor_snapshot(&directory, update_id)
+                        .map_err(io::Error::other)?;
+                    if current != journal || !recovery_phase_advertised(&status.recovery_root_phases, update.phase) {
+                        return Err(io::Error::other("Running launcher does not support this recovery phase; update the launcher. No recovery operation was sent"));
+                    }
                 }
             }
             let reply: Reply =

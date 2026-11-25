@@ -115,3 +115,19 @@ Native сборка/проверки и сквозной run2→recover→run3 �
 Protocol1 заменён наprotocol2 одним запуском нового launcher вне Job; последующий
 сбой и восстановление выполнены из Debian без ручных Windows команд.
 Его память не обновляется заменой EXE. Продолжение неизвестного update не добавляется.
+
+## Ранний сбой local service — подготовлено 25 ноября
+
+Run11 обнаружил пробел: recoveryVersion2 поддерживал только awaiting_controller.
+При startup timeout на starting-local-service root остаётся verifying_local;
+старый launcher отвергает его до остановки процессов. Подготовлено расширение
+только на verifying_local: runtime files уже заменены, созданный successor
+обязателен; все original handle/image/installation/context/Job/idle/lock checks
+сохранены. Normal stop по-прежнему требует committed/keeper.
+
+Reply дополнительно объявляет recoveryRootPhases. Новый client проверяет фазу
+до отправки Recover; legacy reply без списка означает только awaiting_controller.
+Это backward-compatible расширение protocol2, не восстановление потерянных
+дескрипторов. В памяти старого launcher код не меняется заменой EXE. Текущий
+run11 требует честного offline archive с физическим proof и нового launcher,
+без подмены root phase или квитанции recovered. Native acceptance ещё не пройдена.

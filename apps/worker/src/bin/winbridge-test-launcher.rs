@@ -57,9 +57,24 @@ fn successor_phase_allowed(
 ) -> bool {
     use winbridge_protocol::update::{SupervisorPhase as S, UpdatePhase as U};
     if recovery {
-        root == U::AwaitingController && owner == S::Active && active == Some(update)
+        matches!(root, U::VerifyingLocal | U::AwaitingController)
+            && owner == S::Active
+            && active == Some(update)
     } else {
         root == U::Committed && owner == S::Keeper && active.is_none()
+    }
+}
+
+#[cfg(any(windows, test))]
+fn recovery_phase_advertised(
+    phases: &[winbridge_protocol::update::UpdatePhase],
+    phase: winbridge_protocol::update::UpdatePhase,
+) -> bool {
+    // Legacy v2 launchers advertised no phase list and only supported this stage.
+    if phases.is_empty() {
+        phase == winbridge_protocol::update::UpdatePhase::AwaitingController
+    } else {
+        phases.contains(&phase)
     }
 }
 
@@ -215,11 +230,24 @@ mod tests {
     }
 
     #[test]
+    fn old_launcher_needs_upgrade_before_early_recovery_is_sent() {
+        use winbridge_protocol::update::UpdatePhase as U;
+        assert!(recovery_phase_advertised(&[], U::AwaitingController));
+        assert!(!recovery_phase_advertised(&[], U::VerifyingLocal));
+        let phases = [U::VerifyingLocal, U::AwaitingController];
+        assert!(recovery_phase_advertised(&phases, U::VerifyingLocal));
+        assert!(recovery_phase_advertised(&phases, U::AwaitingController));
+        assert!(!recovery_phase_advertised(&phases, U::Replacing));
+        assert!(!recovery_phase_advertised(&phases, U::Committed));
+    }
+
+    #[test]
     fn recovery_is_not_a_committed_stop_or_permission_to_interrupt_replacement() {
         use winbridge_protocol::update::{SupervisorPhase as S, UpdatePhase as U};
         for phase in [
             U::Requested,
             U::Replacing,
+            U::VerifyingLocal,
             U::AwaitingController,
             U::Committed,
             U::ManualIntervention,
@@ -228,7 +256,7 @@ mod tests {
                 for active in [None, Some("original"), Some("foreign")] {
                     assert_eq!(
                         successor_phase_allowed(true, phase, owner, active, "original"),
-                        phase == U::AwaitingController
+                        matches!(phase, U::VerifyingLocal | U::AwaitingController)
                             && owner == S::Active
                             && active == Some("original")
                     );
