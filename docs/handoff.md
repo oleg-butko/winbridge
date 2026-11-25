@@ -1,5 +1,24 @@
 # WinBridge: текущая точка продолжения
 
+**25 ноября: GUI valid retry прошёл; сейчас идёт rollback run7.**
+Rootce8a64be-abbe-4534-9df2-e041354573d1 committed/worker_confirmed,
+key standard-12ef8707-23f5-47b4-92ee-592c95018419. Candidate c21fcf42 activated.
+Cycle passed/running-successor-tracked; ordinary update1016,294s, seed3,801s,
+restore3,077s, track4,880s. Original GUI16148 и restored4940 exited0;
+реальные формы/весь Desktop state сохранены, minimized/soundoff/tray passed.
+After-update task eb4448b5-661d-42bf-a6a7-949e4cdbed85 succeeded.
+Новый worker20448/birth134400781090559571, generationba8390c2-776b-4012-8df0-db20e47f2f82;
+context test incarnation1d8424f8-1705-4be2-84a7-80529fa67bb0 прежний.
+**Наблюдать** `run-task-ce.py observe helper-persistent-rollback-run7-20261125`.
+Это обычный headless c21→d5 через тот же updater, без новой rollback подсистемы.
+Anchor eb4448b5 создан ПОСЛЕ GUI update: проверяем сохранение новых данных при возврате.
+Успешное admission rollback в новом worker одновременно проверяет durable helper
+abort после замены процесса; дополнительный compile_error повтор НЕ запускать.
+Rollback cycle по умолчанию завершится owned stop всей test цепочки launcher6084/run7.
+До подтверждения final stop не переиспользовать runtime-test-204.
+Production18720/sourcece и launcher6084 оставить; Desktop тестовые окна уже закрылись.
+
+
 **25 ноября, run7: headless activation и helper recovery прошли.**
 Activation task da1dc3ca exit0:4da→d5c058ef, update94c428cd-4710-4ede-af52-1597c7b79f23,
 launcher6084/run7, keeper20192/birth134400762962994297,
