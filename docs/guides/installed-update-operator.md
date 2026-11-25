@@ -57,7 +57,10 @@ python3 scripts/update-installed.py resume .winbridge/installed-updates/UUID/sta
 python3 scripts/update-installed.py status .winbridge/installed-updates/UUID/state.json
 ```
 
-`resume` наблюдает завершение; `status` делает одно наблюдение. Ни одна команда
+`resume` наблюдает завершение; `status` делает одно наблюдение. Если другой
+наблюдатель уже работает с этим state, `status` читает его последний сохранённый
+ответ с явными `cached: true` и возрастом `ageSeconds`, без дополнительной задачи
+на Windows. Второй `resume` одновременно не запускается. Ни одна команда
 не отправляет Start. Даже если ответ на первоначальный Start потерян, его
 намерение уже записано на Debian, а Windows использует create-only receipt.
 Второй `start` для этого state отказывается. Не создавать новую операцию, пока

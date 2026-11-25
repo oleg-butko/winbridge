@@ -1,11 +1,14 @@
 #!/usr/bin/env python3
 """Operator risks: durable Start, unknown ACK, and incomplete confirmation."""
 import copy
+import fcntl
 import importlib.util
 import json
 from pathlib import Path
 import tempfile
 import time
+import subprocess
+import sys
 from types import SimpleNamespace
 import unittest
 
@@ -114,6 +117,22 @@ class OperatorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'cannot initiate'):
                 recovered.prepare(time.monotonic() + 10)
             self.assertEqual(json.loads(path.read_text())['tasks'], [])
+
+    def test_status_works_while_another_observer_holds_lock(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            state = {'phase': 'waiting', 'tasks': [{'action': 'Start'}], 'lastProbeAt': time.time()}
+            operator.save(path, state)
+            with path.with_suffix('.lock').open('a') as lock:
+                fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                result = subprocess.run([sys.executable, str(Path(operator.__file__)), 'status', str(path)],
+                                        capture_output=True, text=True, timeout=5)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            report = json.loads(result.stdout)
+            self.assertTrue(report['cached'])
+            self.assertEqual(report['phase'], 'waiting')
+            self.assertIsNotNone(report['ageSeconds'])
+            self.assertEqual(json.loads(path.read_text()), state)
 
 
 if __name__ == '__main__':

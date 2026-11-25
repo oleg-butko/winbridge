@@ -71,6 +71,16 @@ def inspection_reason(probe):
     return reason or (operation.get('update') or {}).get('reason') or 'Inspect the saved native receipts'
 
 
+def cached_status(path):
+    state = json.loads(path.read_text())
+    operation = (state.get('lastProbe') or {}).get('status', {}).get('operation') or {}
+    observed = state.get('lastProbeAt')
+    return {'cached': True, 'phase': state['phase'], 'updateId': state.get('updateId'),
+            'rootPhase': (operation.get('update') or {}).get('phase'),
+            'observedAt': observed, 'ageSeconds': round(max(0, time.time() - observed), 1) if observed else None,
+            'lastObservationError': state.get('lastObservationError')}
+
+
 def classify(prepared, probe, known_update_id=None):
     """Read-only verdict; neither a task ACK nor root commit alone is success."""
     request = prepared['request']['request']
@@ -372,7 +382,13 @@ def main():
         parser.error('--timeout must be positive')
     path = create(args) if args.command in ('prepare', 'update') else args.state.resolve()
     with path.with_suffix('.lock').open('a') as lock:
-        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            if args.command != 'status':
+                raise ValueError('Another operator is observing this state; use status to read its latest observation')
+            print(json.dumps(cached_status(path), ensure_ascii=False), flush=True)
+            return
         operator = Operator(path)
         deadline = time.monotonic() + args.timeout
         if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
