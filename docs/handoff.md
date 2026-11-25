@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+**Следующий этап в разработке:** `feat/updater-helper-recovery-204` закрывает
+helper-only failure до updater root/keeper launch. Оригинальный build invocation
+возвращает memory-only no-live-compiler observation: no process created либо
+confirmed root exit/Job empty/joined readers. Unknown spawn и panic не разрешают
+cleanup. Явный update-abort через retained original worker/session/config pins
+завершает такую попытку без изменения runtime/config/task journal. Новый key
+может пройти только после законченного resident abort; один saved abort-result
+не разблокирует историю после restart. Cold/lost-owner recovery этим не реализован.
+Windows check и Windows Clippy --lib --tests прошли; native tests/реальный
+helper failure→abort→new key пока предстоят. Рабочая установка не менялась.
+Не считать recovery готовым по одной компиляции. Ниже — принятый предыдущий этап.
+
 **24 ноября: два последовательных ordinary update без cold restart прошли.**
 `4da773c9 → ce59138b → 3c3144cc`, launcher16676/run5,
 task9a4fe84f-2a13-4448-aca4-5480c58848c6, exit0.

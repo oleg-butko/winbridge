@@ -34,6 +34,9 @@ struct Resources {
     original: Option<OriginalUpdaterSession>,
     configs: Option<BootstrapConfigPins>,
     native_attempted: bool,
+    // Same invocation observed no compiler, or confirmed its complete exit.
+    // Valid only while the untouched original worker session is retained.
+    helper_failure_settled: bool,
     desktop_disposition_unconfirmed: bool,
     // Retire this reservation only after original child/owner custody settles.
     initial_launch: Option<LaunchGuard>,
@@ -226,7 +229,11 @@ impl State {
             None => self.historical(key),
         }
     }
-    fn require_resolved_history(&self, key: &str) -> Result<()> {
+    fn require_resolved_history(
+        &self,
+        key: &str,
+        entries: &BTreeMap<String, Arc<Entry>>,
+    ) -> Result<()> {
         for directory in fs::read_dir(&self.root).map_err(|e| e.to_string())? {
             let path = directory.map_err(|e| e.to_string())?.path();
             winbridge_platform::require_safe_path(&path).map_err(|e| e.to_string())?;
@@ -242,6 +249,23 @@ impl State {
             }
             let root = UpdateJournal::find_request(&self.reg.directory, &input.request)
                 .map_err(|e| e.to_string())?;
+            // The same resident worker completed an explicit early abort. A
+            // saved abort-result alone cannot establish this live observation.
+            if root.is_none()
+                && entries
+                    .get(&input.request.idempotency_key)
+                    .is_some_and(|entry| {
+                        entry.input == input
+                            && entry.abort_sent.load(Ordering::Acquire)
+                            && !entry.running.load(Ordering::Acquire)
+                            && entry
+                                .view
+                                .lock()
+                                .is_ok_and(|v| v.phase == ManagedUpdatePhase::Aborted)
+                    })
+            {
+                continue;
+            }
             if root
                 .as_ref()
                 .is_some_and(|r| !winbridge_core::update::update_blocks_installation(r.phase))
@@ -298,7 +322,7 @@ impl State {
         {
             return Err("Original management attempt still owns this slot; observe it".into());
         }
-        self.require_resolved_history(key)?;
+        self.require_resolved_history(key, &entries)?;
         if let Some(active) = UpdateJournal::inspect(&self.reg.directory)
             .map_err(|e| e.to_string())?
             .active_update_id
@@ -461,13 +485,14 @@ impl State {
                 entry.directory.clone(),
             );
             resources.native_attempted = true;
-            let fresh = tokio::task::spawn_blocking(move || {
+            let completion = tokio::task::spawn_blocking(move || {
                 build::prepare(builder, reg, config, input, directory)
             })
             .await
-            .map_err(|e| {
-                format!("Original helper build failed; inspect retained cleanup: {e}")
-            })??;
+            .map_err(|e| format!("Original helper build failed; inspect retained cleanup: {e}"))?;
+            resources.helper_failure_settled =
+                completion.result.is_err() && completion.no_live_compiler;
+            let fresh = completion.result?;
             let context = resources
                 .original
                 .take()
@@ -821,6 +846,39 @@ impl State {
                 {
                     running.abort_sent.store(true, Ordering::Release);
                     resources.original.take();
+                } else if resources.helper_failure_settled
+                    && resources.original.is_some()
+                    && resources.bootstrap.is_none()
+                    && resources.supervisor.is_none()
+                    && resources.initial_launch.is_none()
+                {
+                    let worker = state.worker.upgrade().ok_or("Original worker exited")?;
+                    worker.require_control_current(&state.reg)?;
+                    resources
+                        .configs
+                        .as_ref()
+                        .ok_or("Original config pins missing")?
+                        .require_current()?;
+                    resources
+                        .original
+                        .as_ref()
+                        .ok_or("Original session missing")?
+                        .require_current()?;
+                    if UpdateJournal::find_request(&state.reg.directory, &running.input.request)
+                        .map_err(|e| e.to_string())?
+                        .is_some()
+                        || UpdateJournal::inspect(&state.reg.directory)
+                            .map_err(|e| e.to_string())?
+                            .active_update_id
+                            .is_some()
+                    {
+                        return Err(
+                            "Helper-only abort requires no updater root or active update".into(),
+                        );
+                    }
+                    running.abort_sent.store(true, Ordering::Release);
+                    resources.original.take();
+                    resources.helper_failure_settled = false;
                 } else if let Some(bootstrap) = resources
                     .bootstrap
                     .as_mut()
@@ -1225,6 +1283,68 @@ mod tests {
         let error = state.start(next).err().unwrap();
         assert!(error.contains("original cleanup/recovery"));
         assert_eq!(fs::read_dir(&state.root).unwrap().count(), 1);
+    }
+    #[test]
+    fn saved_abort_receipt_does_not_resolve_a_helper_without_the_resident_attempt() {
+        let (_root, state, input) = fixture();
+        let directory = state.record_directory(&input.request.idempotency_key);
+        fs::create_dir(&directory).unwrap();
+        write_new(&directory.join("request.json"), &input).unwrap();
+        write_new(&directory.join("helper-start.json"), &serde_json::json!({})).unwrap();
+        write_new(
+            &directory.join("abort-result.json"),
+            &serde_json::json!({"phase":"aborted"}),
+        )
+        .unwrap();
+        assert!(state
+            .require_resolved_history("next-key", &BTreeMap::new())
+            .is_err());
+        assert!(directory.join("helper-start.json").exists());
+    }
+
+    #[test]
+    fn only_the_matching_completed_resident_abort_resolves_helper_history() {
+        let (_root, state, input) = fixture();
+        let key = input.request.idempotency_key.clone();
+        let directory = state.record_directory(&key);
+        fs::create_dir(&directory).unwrap();
+        write_new(&directory.join("request.json"), &input).unwrap();
+        write_new(&directory.join("helper-start.json"), &serde_json::json!({})).unwrap();
+        let entry = Arc::new(Entry {
+            input,
+            request_id: uuid::Uuid::new_v4().to_string(),
+            directory,
+            started: Instant::now(),
+            resources: tokio::sync::Mutex::new(Resources::default()),
+            view: std::sync::Mutex::new(ManagedUpdateView {
+                key: key.clone(),
+                phase: ManagedUpdatePhase::Aborted,
+                update: None,
+                coordinator: None,
+                elapsed_ms: 0,
+                error: None,
+            }),
+            running: AtomicBool::new(false),
+            abort_sent: AtomicBool::new(true),
+        });
+        let entries = BTreeMap::from([(key, entry.clone())]);
+        assert!(state.require_resolved_history("next-key", &entries).is_ok());
+        entry.running.store(true, Ordering::Release);
+        assert!(state
+            .require_resolved_history("next-key", &entries)
+            .is_err());
+        entry.running.store(false, Ordering::Release);
+        entry.abort_sent.store(false, Ordering::Release);
+        assert!(state
+            .require_resolved_history("next-key", &entries)
+            .is_err());
+        entry.abort_sent.store(true, Ordering::Release);
+        entry.view.lock().unwrap().phase = ManagedUpdatePhase::Indeterminate;
+        assert!(state
+            .require_resolved_history("next-key", &entries)
+            .is_err());
+        assert!(entry.directory.join("request.json").exists());
+        assert!(entry.directory.join("helper-start.json").exists());
     }
     #[test]
     fn persistent_request_without_root_is_history_and_cannot_restart_a_helper() {

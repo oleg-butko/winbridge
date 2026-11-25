@@ -536,6 +536,15 @@ supervisor пока не имеет normal abort/recovery: смена key или
 не является исправлением. Выполненный manual test reset с архивом не означает
 поддержку автоматического восстановления рабочей установки.
 
+Ветка `feat/updater-helper-recovery-204` добавляет явный abort helper-only failure
+в том же живом worker. Он требует retained original session/config pins,
+подтверждённого исходным builder отсутствия compiler/Job и отсутствия updater
+root/launch. Runtime, конфигурация и журнал задач не пересоздаются, файлы ошибки
+сохраняются. После завершённого abort допустим новый key в том же worker.
+Saved `helper-cleanup.json`/`abort-result.json` не дают этих полномочий после
+перезапуска; panic/unknown spawn остаются для разбора. Native приёмка ещё
+не выполнена, установленный worker пока использует прежний код.
+
 ### Восстановление с архивом прежней установки
 
 Если установленная версия не может завершить исходную попытку штатной отменой,

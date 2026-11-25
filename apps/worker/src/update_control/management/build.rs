@@ -46,12 +46,35 @@ fn capture(reader: OutputReader, path: PathBuf) -> Result<std::thread::JoinHandl
         })
         .map_err(|e| format!("Compiler output reader could not start: {e}"))
 }
+// Returned only by the original blocking invocation. This observation is never
+// deserialized from helper-cleanup.json or reconstructed after a worker restart.
+pub(super) struct Completion {
+    pub result: Result<FreshUpdater>,
+    pub no_live_compiler: bool,
+}
+
 pub(super) fn prepare(
     worker: Arc<Worker>,
     reg: Arc<Registration>,
     cfg: winbridge_update::UpdateConfig,
     update: ManagedUpdate,
     directory: PathBuf,
+) -> Completion {
+    let mut no_live_compiler = true;
+    let result = prepare_inner(worker, reg, cfg, update, directory, &mut no_live_compiler);
+    Completion {
+        result,
+        no_live_compiler,
+    }
+}
+
+fn prepare_inner(
+    worker: Arc<Worker>,
+    reg: Arc<Registration>,
+    cfg: winbridge_update::UpdateConfig,
+    update: ManagedUpdate,
+    directory: PathBuf,
+    no_live_compiler: &mut bool,
 ) -> Result<FreshUpdater> {
     // This clock includes archive/mirror/copy/query work. It is diagnostic and
     // never creates or extends the later keeper startup grant.
@@ -150,9 +173,13 @@ pub(super) fn prepare(
             .execution_domain
             .lock()
             .map_err(|_| "Execution domain lock poisoned")?;
+        *no_live_compiler = false;
         ManagedChild::prepare_atomic_executable(&command, Some(&job), domain.as_ref())
     };
-    let (mut child, stdout, stderr) = prepared.map_err(|e| e.to_string())?;
+    let (mut child, stdout, stderr) = prepared.map_err(|e| {
+        *no_live_compiler = e.no_process_created;
+        e.to_string()
+    })?;
     let identity = child.identity().cloned();
     let readers = (
         capture(stdout, directory.join("helper-stdout.log")),
@@ -236,6 +263,9 @@ pub(super) fn prepare(
             Err(e) => failure = Some(e),
         }
     }
+    // The original process exited, its whole Job is empty, and every created
+    // reader thread was joined. Later file/query failures cannot undo that fact.
+    *no_live_compiler = true;
     let status = status.ok_or("Original compiler exit was not observed")?;
     write_new(
         &directory.join("helper-cleanup.json"),
