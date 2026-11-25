@@ -68,15 +68,40 @@ def inspection_reason(probe):
             reason = json.loads(output).get('error') if output else None
         except (ValueError, AttributeError):
             reason = output[:2000]
-    return reason or (operation.get('update') or {}).get('reason') or 'Inspect the saved native receipts'
+    return (observed_root(probe).get('reason') if probe.get('journalObservation') else None) or reason or (operation.get('update') or {}).get('reason') or 'Inspect the saved native receipts'
+
+
+def observed_root(probe):
+    operation = (probe.get('status') or {}).get('operation') or {}
+    return operation.get('update') or (probe.get('journalObservation') or {}).get('update') or {}
+
+
+def classify_journal(prepared, probe, known_update_id):
+    journal = probe['journalObservation']
+    root = journal.get('update') or {}
+    request = prepared['request']['request']
+    info = journal.get('info') or {}
+    expected = request['expected']
+    if (not known_update_id or journal.get('kind') != 'update_journal' or journal.get('readOnly') is not True or
+            root.get('updateId') != known_update_id or root.get('request') != request or
+            info.get('installationId') != expected['installationId'] or
+            info.get('scopeSha256') != expected['scopeSha256'] or
+            info.get('activeUpdateId') not in (None, known_update_id)):
+        raise ValueError('Readonly journal request/update/installation identity changed')
+    # A durable commit without the connected worker and keeper is incomplete.
+    verdict = 'needs-inspection' if root.get('phase') in (
+        'failed_before_cutover', 'manual_intervention', 'deferred') else 'waiting'
+    return verdict, known_update_id
 
 
 def cached_status(path):
     state = json.loads(path.read_text())
-    operation = (state.get('lastProbe') or {}).get('status', {}).get('operation') or {}
+    probe = state.get('lastProbe') or {}
     observed = state.get('lastProbeAt')
     return {'cached': True, 'phase': state['phase'], 'updateId': state.get('updateId'),
-            'rootPhase': (operation.get('update') or {}).get('phase'),
+            'rootPhase': observed_root(probe).get('phase'),
+            'observationSource': 'journal' if probe.get('journalObservation') else 'management',
+            'managementError': (probe.get('status') or {}).get('error'),
             'observedAt': observed, 'ageSeconds': round(max(0, time.time() - observed), 1) if observed else None,
             'lastObservationError': state.get('lastObservationError')}
 
@@ -86,6 +111,8 @@ def classify(prepared, probe, known_update_id=None):
     request = prepared['request']['request']
     status = probe['status']
     if status.get('error'):
+        if probe.get('journalObservation'):
+            return classify_journal(prepared, probe, known_update_id)
         return 'waiting', None
     op = status.get('operation')
     if not op:
@@ -177,7 +204,10 @@ class Operator:
                 lines += [f'[IO.File]::Copy({ps(pin["peer"])},{ps(str(stage / name))},$false)']
         for name, pin in self.state['files'].items():
             lines += [f"if((Get-FileHash -LiteralPath {ps(str(stage / name))} -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['sha256'])}){{throw 'Staged operator input changed'}}"]
-        lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}"]
+        extra = ''
+        if action == 'Probe' and self.state.get('journalProbeVersion') == 1 and self.state.get('updateId'):
+            extra = f" -ExpectedUpdateId {ps(self.state['updateId'])}"
+        lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
     def submit(self, action):
@@ -281,7 +311,8 @@ class Operator:
                 self.state.pop('lastObservationError', None)
                 self.checkpoint()
                 op = probe['status'].get('operation') or {}
-                progress = (op.get('phase'), (op.get('update') or {}).get('phase'), verdict)
+                progress = (op.get('phase') or ('journal-only' if probe.get('journalObservation') else None),
+                            observed_root(probe).get('phase'), verdict)
                 if progress != previous:
                     print(json.dumps({'phase': progress, 'updateId': update_id}), flush=True)
                     previous = progress
@@ -351,7 +382,7 @@ def create(args):
             shutil.copyfile(ROOT / 'scripts' / name, path)
         files[name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                        'peer': str(peer_root / namespace / 'installed-updates' / run / name)}
-    state = {'schemaVersion': 1, 'phase': 'preparing', 'createdAt': time.time(), 'endpoint': str(endpoint),
+    state = {'schemaVersion': 1, 'journalProbeVersion': 1, 'phase': 'preparing', 'createdAt': time.time(), 'endpoint': str(endpoint),
              'runnerContext': info['fencedRequests']['context'], 'project': args.project,
              'stage': str(stage), 'files': files, 'parameters': parameters, 'tasks': [],
              'availableDebianBytesBefore': shutil.disk_usage(ROOT).free}

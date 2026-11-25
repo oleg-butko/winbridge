@@ -40,6 +40,62 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def journal_probe(self, phase='verifying_local'):
+        prepared, complete = confirmed()
+        prepared['request']['request']['expected']['scopeSha256'] = 'scope'
+        root = copy.deepcopy(complete['status']['operation']['update'])
+        root['phase'] = phase
+        root['reason'] = 'Native activation observation'
+        return prepared, {'status': {'error': 'management IPC unavailable', 'operation': None},
+                          'journalObservation': {'kind': 'update_journal', 'readOnly': True,
+                                                'info': {'installationId': 'installation', 'scopeSha256': 'scope'},
+                                                'update': root}}
+
+    def test_journal_only_observation_cannot_confirm_commit(self):
+        for phase in ('verifying_local', 'committed'):
+            prepared, probe = self.journal_probe(phase)
+            self.assertEqual(operator.classify(prepared, probe, 'update'), ('waiting', 'update'))
+            self.assertEqual(operator.observed_root(probe)['phase'], phase)
+
+    def test_journal_fallback_binds_request_root_and_installation(self):
+        for fault in ('request', 'root', 'installation', 'scope', 'readonly', 'kind', 'unknown-id', 'active-other'):
+            prepared, probe = self.journal_probe()
+            journal = probe['journalObservation']
+            if fault == 'request': journal['update']['request']['idempotencyKey'] = 'foreign'
+            if fault == 'root': journal['update']['updateId'] = 'foreign'
+            if fault == 'installation': journal['info']['installationId'] = 'foreign'
+            if fault == 'scope': journal['info']['scopeSha256'] = 'foreign'
+            if fault == 'readonly': journal['readOnly'] = False
+            if fault == 'kind': journal['kind'] = 'different'
+            if fault == 'active-other': journal['info']['activeUpdateId'] = 'foreign'
+            with self.subTest(fault=fault), self.assertRaisesRegex(ValueError, 'identity changed'):
+                operator.classify(prepared, probe, None if fault == 'unknown-id' else 'update')
+
+    def test_journal_failure_surfaces_native_reason(self):
+        prepared, probe = self.journal_probe('manual_intervention')
+        self.assertEqual(operator.classify(prepared, probe, 'update'), ('needs-inspection', 'update'))
+        self.assertEqual(operator.inspection_reason(probe), 'Native activation observation')
+
+    def test_cached_status_uses_new_journal_phase_during_ipc_gap(self):
+        _, probe = self.journal_probe()
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'state.json'
+            operator.save(path, {'phase': 'waiting', 'lastProbe': probe, 'updateId': 'update', 'lastProbeAt': time.time()})
+            report = operator.cached_status(path)
+            self.assertEqual(report['rootPhase'], 'verifying_local')
+            self.assertEqual(report['observationSource'], 'journal')
+            self.assertEqual(report['managementError'], 'management IPC unavailable')
+
+    def test_old_staged_helpers_do_not_receive_new_probe_argument(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'state.json'
+            operator.save(path, {'stage': r'K:\stage', 'files': {}, 'updateId': '982614f0-f963-494c-b879-db69ac355022'})
+            instance = operator.Operator(path)
+            self.assertNotIn('-ExpectedUpdateId', instance.task_script('Probe'))
+            instance.state['journalProbeVersion'] = 1
+            self.assertIn('-ExpectedUpdateId', instance.task_script('Probe'))
+            self.assertNotIn('-ExpectedUpdateId', instance.task_script('Start'))
+
     def test_commit_requires_worker_projection_connection_and_keeper(self):
         prepared, probe = confirmed()
         self.assertEqual(operator.classify(prepared, probe), ('succeeded', 'update'))

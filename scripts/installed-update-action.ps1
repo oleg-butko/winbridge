@@ -2,7 +2,8 @@
 [CmdletBinding()]
 param(
  [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe')][string]$Action,
- [Parameter(Mandatory)][string]$ParametersPath
+ [Parameter(Mandatory)][string]$ParametersPath,
+ [guid]$ExpectedUpdateId=[guid]::Empty
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Version Latest
@@ -14,6 +15,7 @@ $worker=Join-Path $runtime 'winbridge-worker.exe'
 $request=Join-Path $PSScriptRoot 'request.json'
 $prepared=Join-Path $PSScriptRoot 'prepared.json'
 $observer=Join-Path $PSScriptRoot 'observer-worker.exe'
+$observerUpdater=Join-Path $PSScriptRoot 'observer-updater.exe'
 function Read-Native([string]$Image,[string[]]$Arguments){
  $text=& $Image @Arguments
  if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
@@ -55,6 +57,7 @@ switch($Action){
    $mode=if($found.Count){'save_and_exit'}else{'headless'}
   }
   [IO.File]::Copy($worker,$observer,$false)
+  [IO.File]::Copy((Join-Path $runtime 'winbridge-update.exe'),$observerUpdater,$false)
   $args=@{RuntimeDirectory=$runtime;ArchiveName=$p.source.archiveName;ArchiveSha256=$p.source.archiveSha256
    ManifestSha256=$p.source.manifestSha256;SourceCommit=$p.source.sourceCommit;Desktop=$mode;Reason=$p.reason;RequestPath=$request}
   & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') @args|Out-Host
@@ -63,7 +66,8 @@ switch($Action){
   if($management.worker.generation -cne $before.generation){throw 'Target changed during preparation; no Start issued'}
   Write-NewJson $prepared @{request=$preparedRequest;before=$before;originalWorker=$management.worker.process;availableWindowsBytesBefore=$free
    requestSha256=(Get-FileHash -LiteralPath $request -Algorithm SHA256).Hash.ToLowerInvariant()
-   observerSha256=(Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()}
+   observerSha256=(Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()
+   observerUpdaterSha256=(Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant()}
   $result=Read-Prepared
  }
  'ReadPrepared' {$result=Read-Prepared}
@@ -79,7 +83,16 @@ switch($Action){
  'Probe' {
   $data=Read-Prepared
   $key=$data.request.request.idempotencyKey
-  $status=Read-Native $observer @('--config',$config,'update-status',$key)
+  try{$status=Read-Native $observer @('--config',$config,'update-status',$key)}catch{
+   if($ExpectedUpdateId -eq [guid]::Empty -or -not $data.ContainsKey('observerUpdaterSha256')){throw}
+   $managementError=$_.Exception.Message
+   if((Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerUpdaterSha256){throw 'Journal observer image changed'}
+   $journal=Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','status',$ExpectedUpdateId.ToString())
+   # Debian validates the complete frozen request/root/scope before displaying this.
+   # This is observation only; commit alone never confirms installation.
+   $result=@{status=@{error=$managementError;operation=$null};info=$null;projection=$null;runtime=$null;supervisor=$null;startResult=$null;journalObservation=$journal}
+   break
+  }
   $info=(Read-Native $observer @('--config',$config,'info')).info
   $result=@{status=$status;info=$info;projection=$null;runtime=$null;supervisor=$null;startResult=$null}
   $startResult=Join-Path $PSScriptRoot 'start-result.json'

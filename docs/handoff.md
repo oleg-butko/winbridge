@@ -60,28 +60,43 @@ PID/same-user проверками и deadlines; private supervisor framing не
 считать первую cold migration исправленной одним лишь новым ZIP. Не удалять
 историю/вывод ради прохождения проверки. Рабочий runtime пока оставить CE.
 
-## Native run11: два перехода — выполняется
+## Native run11: отказ старого actor, восстановление требуется
 
-Launcher6084/run11 started, original worker15500/generation
-`af5d36f8-60cf-4251-bd18-e81f6cf03d8a`, actual1144 connected C21.
-Fixture direct=false; добавлен только фиксированный recipe fixture-flood,
-исходный config797... сохранён в прежнем config-backup.json. После owned stop
-вернуть оригинал; текущий test config SHA c00c690e00b644ec4b754db5ce3b8c728b32ec8600ba2c92f924892536b576b0.
-Stage: `.winbridge/updater/staging/normal-ipc-cycle11-204-20261125` на Windows.
+Launcher6084/run11 indeterminate; original worker15500 exited. Test update
+C21→d1024 остановился на starting-local-service: **Supervisor IPC timeout**.
+Old C21 actor использует supervisor3s для normal IPC; small fixture устраняет
+большой output, но не timeout. Worker нового поколения завершён, supervisor11636
+жив и сохраняет root. Production CE/1143 не затронут и работает.
 
-Первый переход C21→d1024: состояние
-`.winbridge/installed-updates/e5b9ca5f-48f7-48d7-99ba-8c54e4182956/state.json`.
-Key standard-16df4b26-5667-4919-bab3-431da6305015,
-root982614f0-f963-494c-b879-db69ac355022. Start отправлен ОДИН РАЗ,
-production task5244ba46-b045-4534-b110-79c37acb7c94 succeeded; observer продолжает
-тот же root. При прерывании только resume state, не повтор Start.
-История не удаляется: последняя маленькая fixture d6c6e6ae прошла/82bytes,
-SHA47612d7f...; old-client reply sizes info10473/tasks1240/task1486/output496.
-Native small-history совместимость нужна только для самого первого cold actor,
-который ещё C21. Затем запустить fixture-flood (2MiB) на d1024 и проверить
-второй переход d1024→2de с actual большим ReadOutput в activation probe.
-До второго Start оба keeper поколения track через original launcher и сверить
-history/output. Не создавать новую попытку при неизвестном исходе.
+State `.winbridge/installed-updates/e5b9ca5f-48f7-48d7-99ba-8c54e4182956/state.json`,
+key standard-16df4b26-5667-4919-bab3-431da6305015,
+root982614f0-f963-494c-b879-db69ac355022/verifying_local, revision15.
+Start5244ba46 issued ONCE. Debian observerPID28870 остановлен SIGTERM после
+подтверждённого coordinator indeterminate; Windows update не отменялась.
+Не повторять Start и не возобновлять этот observer для нового обновления.
+История теста остаётся в runtime; tiny taskd6c6e6ae succeeded/82bytes/SHA47612d7f.
+Configc00c690e... содержит только добавленный recipe fixture-flood, direct=false;
+исходный config797... сохранён в recovery-e964-runner-204/config-backup.json.
+
+Подготовлен fresh fixed baseline d1024 ВНЕ runtime, с cache reuse Rust0,86s /
+desktop1,83s. Bootstrap plan:
+`K:\_proj-26\winbridge\.winbridge\updater\staging\fixed-cycle12-baseline-204-20261125\bootstrap-plan.json`.
+Candidate report SHAd20dde7aa106ce87c2f2414a799097a1e99e98ab511ba71c4404e866a4b01b4e.
+Original compiler/Job completed/succeeded/cleanupVerified/empty подтверждены.
+Но `recover-windows-test-runtime` (task02f4c259) получил отказ command004:
+**Standard update is not the eligible successor**. Старый launcher разрешает
+recover только AwaitingController, а текущий root VerifyingLocal. Файлы и журналы
+не переносились, recover оставил original run11 indeterminate. Не менять root
+на AwaitingController/committed ради обхода. Нужны честный offline archive после
+physical exit proof и обновлённый launcher для будущих таких сбоев. Новый launcher
+потребует один запуск из Explorer вне Job; подготовить всё до запроса пользователю.
+
+В `feat/operator-journal-observation-204` добавлен readonly journal fallback для
+новых state.15 Python tests passed; actual Windows copy Probe прочла тот же root
+при отсутствующем IPC, Python проверил request/install/scope и оставил waiting.
+Journal commit не подтверждает успех; старые staged scripts не получают новых args.
+Нативный тестtask6f71e87f, report
+`WinBridge/activation-normal-ipc-204-20261125/journal-observer-native-cycle11.txt`.
 
 Два clean full-UI ZIP в `WinBridge/activation-normal-ipc-204-20261125/sources`:
 - stage1 winbridge-20261125T185323Z-d1024cc-80f1f478.zip,
@@ -90,7 +105,10 @@ history/output. Не создавать новую попытку при неи�
 - stage2 winbridge-20261125T185326Z-2de5d67-8d1256b9.zip,
   SHA1b751dff4636125d3eace9f57c1223934c0fe89e029b095054e95d64325b8dc0,
   manifestbc026b1cae6c21ae743a203c07680bf948d371214a15d6b90045e2ff4967f0b8.
-Production CE/1143 остаётся отдельным runner; Desktop не запускается.
+После fresh fixed startup проверить actual update с fixture-flood2MiB. Legacy
+production не обновлять старым cold actor вслепую:3s timeout не исправить incoming
+ZIP. Нужен разовый проверенный manual bootstrap с сохранением текущей базы,
+затем обычный updater будет выполнять уже исправленная версия.
 
 ## Оператор Debian: подтверждённая база
 
