@@ -746,9 +746,10 @@ async fn run(
     }
     #[cfg(windows)]
     unsafe {
-        if windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
-            == popup.hwnd().map_err(|e| e.to_string())?.0 as _
-        {
+        if std::ptr::eq(
+            windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow(),
+            popup.hwnd().map_err(|e| e.to_string())?.0,
+        ) {
             return Err("Popup stole foreground focus".into());
         }
     }
@@ -992,9 +993,10 @@ async fn run_targets(
             }
             #[cfg(windows)]
             unsafe {
-                if windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow()
-                    == popup.hwnd().map_err(|e| e.to_string())?.0 as _
-                {
+                if std::ptr::eq(
+                    windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow(),
+                    popup.hwnd().map_err(|e| e.to_string())?.0,
+                ) {
                     return Err("Workflow popup stole focus".into());
                 }
             }
