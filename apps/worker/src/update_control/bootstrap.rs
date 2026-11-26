@@ -635,7 +635,17 @@ mod native {
             };
             let context = &self.context;
             self.reason = Some("Original Handoff unconfirmed; observe the same session".into());
-            let result = session.handoff(|| context.require_current()).await;
+            // release_owner already closed the updater journal. Handoff's
+            // checkpoint runs before IPC, outside SQL, so a scheduler Store
+            // commit may settle without failing this original Ready session.
+            // The session and receiver still enforce their original deadlines.
+            let result = session
+                .handoff(|| {
+                    context
+                        .require_current_during_staging()
+                        .map_err(|error| format!("Original bootstrap handoff checkpoint: {error}"))
+                })
+                .await;
             self.retain(result)
         }
         pub async fn observe_handoff(&mut self) -> Result<SupervisorRecord> {

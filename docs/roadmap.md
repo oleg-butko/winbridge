@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: обычный self-hosted164d→canaryc2 прошёл, startup480s/release234s,
+644 tasks/5932 output rows сохранены. Return отказал на Store mutex перед Handoff;
+новый supervisor сам stopped/failed_before_cutover, старый runtime сохранён.
+Точечный outside-SQL staging wait исправлен, Linux3/MSVC Clippy passed;
+Windows gate, cold restart и повтор keeper transition ещё нужны.
+[Разбор](analysis/bootstrap-handoff-store-385-204-2026-11-26.md).
+
 2026-11-26/.204: sharing fix164d установлен через launcher; все643 tasks/5930
 output rows и обе DB сохранены. Новый worker actual connected/running, новая
 task7442484f succeeded. Linux233/MSVC Clippy/native Windows3 gates passed.

@@ -1,5 +1,41 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: forward164d→c2a8348 **прошёл обычным self-hosted Standard**.
+Rootabcb8b98-7901-4cac-a801-6e1905a15e5a committed17/worker_confirmed/keeper;
+все644 baseline tasks/5932 output rows совпали. Новая task22f6e525 succeeded,
+145 bytes/SHA7f5200c7c98737fb45de4404c335cf5a151f7c6a6f07b2ff7210566a35b22c5e.
+Native startup480s подтверждён: admission→maintenance release233,53s.
+Full chronology `startup-budget-204-20261126/owned-forward-timing.json`, proof
+`owned-standard-forward-proof.json`. Linux observer прервался и resumed без Start.
+
+Returnc2→164d остановился **до Handoff/source/runtime effects**:
+root38553719-ed71-4b4a-9405-45b6e6df8828 failed_before_cutover1,
+supervisor26824 Ready→Stopped3, actual process уже отсутствует; reservation1
+сохранена. Key standard-76ad3686-9bfe-403d-a19f-f2dcfe4c54fc,
+state `.winbridge/installed-updates/994b1162-6835-4047-9c40-a038b01ca847/state.json`
+needs-inspection, **не resume/Start**. Bootstrap failure phaseoriginal_session,
+startAttempted=true, admission/start/publish/release_owner прошли. Ошибка
+`Bootstrap Store busy` в последнем own_state checkpoint перед Handoff.
+Callback уже вне SQL: main теперь использует существующее bounded staging wait2s
+только здесь. SQL callbacks по-прежнему неблокирующие, дедлайны не продлеваются.
+Linux staging2 +nonblocking1 passed, MSVC Clippy lib/tests passed15,40s;
+actual Windows retry gate/поставка нового fix ещё нужны.
+
+Для освобождения использованного keeper launch slot выполняется cold restart
+**без замены файлов/DB** через launcher package467399ad-a9e4-4716-8533-7a66d07d53da,
+TEST taskdf8d68a1-4ef8-4384-b78d-bc9ed57aa549. Stage
+`cold-c2-after-385-204-20261126`, report `cold-c2-completed.json` в shared group.
+До эффекта: worker21488/birth134401843354092158, keeper11292/birth134401837247385811,
+jobGlobal\WinBridge-Activation-083a302f146d958833dc67ca74558ef0975072ff54825d7f889a9450ae5c3f72.
+690 tasks/6296 output rows, authority19, нет unfinished/tasks/resource/update leases.
+Desktop17872/background=true остаётся живым; package проверяет, что он вне worker Job.
+Наблюдать тот же package, не повторять cold spawn после неизвестного результата.
+После cold должен сработать native completed guard reconciliation старого committed
+rootabcb, без ручного SQL/восстановления DB. Далее — native test нового handoff fix,
+поставка через обычный cold-worker путь и повтор перехода из-под keeper.
+
+## История установленного sharing fix и первого полного цикла
+
 26 ноября/.204: **обычный self-hosted164d→c2a8348 выполняется; Start не повторять.**
 Rootabcb8b98-7901-4cac-a801-6e1905a15e5a,
 key standard-293fe2a5-9c1b-4a83-b1f4-4d3b55f15f0b,
