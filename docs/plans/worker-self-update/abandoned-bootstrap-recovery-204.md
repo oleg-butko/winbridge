@@ -1,0 +1,62 @@
+# Recovery9038: Requested bootstrap с незавершённым Intent
+
+26 ноября2026/.204. Прототип в `feat/abandoned-bootstrap-recovery-204`.
+Production по-прежнему b48/worker5068, journal48f843d5; root9038f0f0-4134-4e7d-8592-ae0c4e7dccbd Requested0,
+supervisor Intent0 без process/Spawned receipt. Native readonly taskdc6cfdcd
+подтвердил ownerEpoch10=spec.parentEpoch10. Не повторять update Start/abort.
+
+Цель — сохранить все tasks/output и runtime b48, архивировать обе базы через
+SQLite backup API, завершить только неудачную попытку и холодно запустить b48.
+Затем обычным updater установить код57b с неизменяемым domain и проверить
+обновление/возврат. Это не восстановление старой worker DB и не fake commit.
+
+## Транзакция
+
+Trusted Rust `retire_bootstrap_after_offline_cleanup` меняет Requested0→
+FailedBeforeCutover1 и Intent0→Stopped1 атомарно. Immutable reservation и Intent
+receipt остаются прежними; source/runtime/worker journal этот метод не пишет.
+Проверяются actual root/request/supervisor, installation/scope, отсутствие более
+поздних supervisor receipts и весь readiness graph. Physical callback вызывается
+до транзакции и перед COMMIT; он не должен ждать Worker mutex.
+
+Это узкий repair первого следующего owner epoch (11 для текущей попытки).
+Другие epochs отвергаются; schema27 owner rules не ослаблены. Не заявлять этот
+прототип универсальным crash recovery. После потерянного COMMIT ACK читать тот
+же root/receipt, не повторять изменение или acquire_owner автоматически.
+
+Пять Linux SQL tests прошли: atomic retirement/history, rollback обоих records
+при отказе physical checkpoint, другой epoch/request/revision, later receipt,
+сохранение полного readiness gate. Synthetic graph fixtures отдельно проверяют
+транзакцию через installation_info; public production метод всегда вызывает info
+с проверкой unresolved finalization. Это не native process proof.
+
+## Native граница и упаковка
+
+Example `recover_bootstrap_204` не устанавливается в runtime и не добавляет RPC.
+Он принимает только --inspect или --retire EXISTING_VERIFIED_ARCHIVE, fixed .204
+production/root9038. --inspect ничего не меняет в worker/journal. --retire требует:
+
+- проверенные config/installed-set/source и backup hashes/integrity;
+- пустой original activation Job и execution domain, exclusive worker-state lock;
+- Desktop launch gate (сначала сохранить/закрыть Desktop5308 обычным Exit);
+- эксклюзивные write/no-sharing handles исходного keeper image и candidate image,
+  с прежними FileId/SHA: они исключают существующий image mapping и новый запуск;
+- тот же worker journal incarnation и отсутствие прежнего recovery-write-intent.
+
+Физическое свойство exclusive-image проверяется отдельным Windows test на копии
+собственного local-only test executable: live child блокирует pin; после exit pin
+доступен, а новая process creation под ним отвергается. Ни network/firewall, ни
+production процессы этот test не трогает. Native gate ещё нужен.
+
+Нужна PowerShell-обвязка: backup до первой записи, pause admission/dispatch,
+подтвердить idle, закрепить original PID/birth handles, остановить только их,
+вызвать --retire и подтвердить exact failed/stopped, затем cold restart и вернуть
+прежний queue mode по той же revision. При неизвестном результате не повторять.
+Работающий test launcher204 production не запускает: при необходимости один
+готовый recovery launcher вне Job давать только после проверки всего пакета.
+Системные настройки, firewall и Job policies не менять.
+
+71 keeper/SQL tests passed (12,88s), Windows MSVC all-targets Clippy прошёл.
+Native readonly preflight подтвердил epoch10/parent10 и прежний Requested0/Intent0.
+Статус: SQL gate и cross compilation пройдены; actual Windows physical tests,
+PowerShell package и реальное восстановление ещё не завершены.

@@ -3,6 +3,8 @@ use super::*;
 use crate::journal::keeper::{self, KeeperSelectionPermit};
 #[path = "keeper_tests/admission_attempt_tests.rs"]
 mod admission_attempt_tests;
+#[path = "keeper_tests/bootstrap_recovery_tests.rs"]
+mod bootstrap_recovery_tests;
 #[path = "keeper_tests/handoff_tests.rs"]
 mod handoff_tests;
 #[cfg(windows)]

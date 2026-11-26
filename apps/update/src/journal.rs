@@ -36,6 +36,8 @@ mod activation_local;
 mod activation_service;
 mod activation_writer;
 mod bootstrap;
+#[cfg(any(windows, test))]
+mod bootstrap_recovery;
 mod bridge_admission;
 mod bridge_handoff;
 pub use bridge_handoff::{BridgeHandoffAttempt, BridgeHandoffCommit, BridgeHandoffSpec};
