@@ -132,7 +132,7 @@ Reply дополнительно объявляет recoveryRootPhases. Новы
 run11 требует честного offline archive с физическим proof и нового launcher,
 без подмены root phase или квитанции recovered. Native acceptance ещё не пройдена.
 
-## Служебные пакеты вне TEST Job — реализация 26 ноября, native gate pending
+## Служебные пакеты вне TEST Job — 26 ноября: native и actual service package приёмка пройдены
 
 Команды `run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256` и
 `package-status LAUNCHER_PID OPERATION_UUID` доступны с `--slot 203|204|205`.
@@ -182,3 +182,20 @@ launcher потерянный live handle означает indeterminate, без
 worker сохраняется независимый TEST worker/controller. Перед перезапуском самого
 launcher сначала штатно завершить принадлежащий ему TEST run, сохранив actual
 process/Job exit proofs; закрытие окна не заменяет эту проверку.
+
+
+Windows taskd8f2c3d9:15 tests passed/0 ignored, test build59,91s, EXE build8,43s;
+MSVC Clippy passed. Новый CLI проверил capability старого launcher2948 и отказал
+до отправки service request. Native file-sharing и persisted unknown-outcome
+проверены. Это ещё не actual outside-Job run-package приёмка: она выполняется
+после ручного первого запуска обновлённого процесса.
+[Поставка и точная точка продолжения](../../validation/launcher-service-packages-204-2026-11-26.md).
+
+
+Actual service package приёмка5cbf6b3f пройдена после запуска launcher27368:
+outside Job, Unicode/space args, оба UTF-8 file outputs, duplicate same PID до и
+после exit, conflict refused. Восстановление9038 запущено из Debian без нового
+manual CMD; semantic completion выполнен после отдельно разобранного helper EOF
+wait (см. validation). TEST run15 остаётся observer. Старые startup CMD не нужны.
+Для читателя live logs использовать FileShare.ReadWrite, для PowerShell logs —
+`[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)` внутри пакета.
