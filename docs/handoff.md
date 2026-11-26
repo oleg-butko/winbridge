@@ -1,5 +1,28 @@
 # WinBridge: текущая точка продолжения
 
+**Сейчас идёт keeper827→main de57aa4e через независимый TEST runner.**
+State `.winbridge/installed-updates/fb255cd9-5757-4fdb-a41f-146f5e89b3f3/state.json`,
+key standard-154b25e0-5375-4f15-b33e-728ef16effdb,
+observerPID67267/`.winbridge/review-204-2026-11-23/store15-return-observer.log`.
+Start уже выдан ОДИН раз; только observe/resume того же state. Original Active
+session успешно захвачена, phase building_fresh_updater, root пока не опубликован.
+Отсутствие root на этом этапе НЕ означает, что ничего не запущено: fresh helper
+уже собирается в owned Job. Не abort/restart без проверки исходной попытки.
+Runner context TEST7032e8c9, target context main48f843d5 независимо проверены;
+auto выбрал save_and_exit GUI18244. Initial worker7508/gen9a96ad60/keeper22432.
+Fresh baseline763 tasks/6859 output rows/authority23 в Windows staging
+`store15-keeper-return-start-204-20261126`, shared `store15-return-baseline.json`.
+Target full ZIP `desktop-restart-binding-204-20261126/store-wait-sources/winbridge-20261126T184633Z-de57aa4-8f41c254.zip`,
+SHAf967d351b4a7cb461a6f1ac10611c1234c22b9a5499dd1d1b14d13f6b0fe9bc1,
+manifest889c2db2b0b7bada27dd5bfded6344eac62475741cba65b1e2d933c4d9e15304.
+Windows native12 **passed/0 ignored**, taskc78a0a04-e355-4cbd-aacc-5717f966c739,
+tests9,58s/build53,46s, free11,016→10,922GB. Report `native-active-capture-store15-report.json`.
+Исправление15s ещё не установлено до подтверждения текущего перехода; исходный
+worker827 всё ещё имеет2s. Независимый runner уже позволил пройти initial capture.
+После committed/worker_confirmed проверить все763 rows, обе proof tasks и новый
+запуск; затем продолжить sealed-keeper acceptance из установленного15s worker.
+Старый ключ23c90 ниже aborted, не resume/Start. Worker/TEST/launcher не закрывать.
+
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
 state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`
@@ -29,7 +52,8 @@ Main follow-up: staging Store budget2→15s ТОЛЬКО вне SQL, префи�
 request/final checkpoint. SQL callbacks остаются nonblocking, исходные keeper/
 activation deadlines не продлеваются. Linux Active bootstrap11 passed2,53s,
 включая Store hold2200ms; MSVC Clippy lib/tests passed14,68s (без bundled C cross-build).
-Windows native тесты и установка этого follow-up ЕЩЁ нужны. Рабочий827 пока с2s.
+Windows native12 уже passed (см. текущую попытку выше); установка follow-up ЕЩЁ нужна.
+Рабочий827 пока с2s.
 **Следующий ordinary готовить с независимым TEST runner:** существующий
 `scripts/update-installed.py prepare --controller-config .winbridge/review-204-2026-11-23/controller-test-204-v2.json --project fixture --runtime K:\_proj-26\winbridge\runtime ...`.
 Проверено по коду: runnerContext относится к TEST, target binding берётся независимо
@@ -38,7 +62,8 @@ Windows native тесты и установка этого follow-up ЕЩЁ ну
 в Store обновляемого worker. Не менять/подменять старые operator states.
 После native gate: fresh full main source ZIP, новый prepare/key, sealed keeper
 827→newmain с auto Save/Exit, затем проверка данных и повторный keeper переход.
-TEST25236/run15/launcher27368 оставить. Активной Windows попытки сейчас нет.
+TEST25236/run15/launcher27368 оставить. После этой отмены нового root ещё не было;
+текущее выполнение описано в начале документа.
 
 26 ноября/.204: **fixedfc962759 установлен; cold restart с живым GUI прошёл**.
 Windows full candidate built/четыре roles и exact files checked; native Clippy9,10s.

@@ -56,7 +56,9 @@ Worker7508, keeper22432 и Desktop18244 сохранены; нового active 
 Исправление: existing outside-SQL staging wait2→15s и точные префиксы checkpoint.
 Тест удерживает настоящий Store mutex2200ms, дольше прежнего окна;11 Linux
 Active-bootstrap tests passed. MSVC Clippy passed. SQL callbacks не ждут mutex,
-keeper capture/activation deadlines не обновляются. Native Windows повтор ещё нужен.
+keeper capture/activation deadlines не обновляются. Native Windows12 passed/
+0 ignored: tests9,58s, build53,46s; рабочая установка этим тестом не изменялась.
+Новый keeper переход наde57aa4e начат через TEST runner, пока не подтверждён.
 
 Для следующего перехода использовать уже поддержанный независимый TEST runner:
 controller-test-204-v2.json/project fixture, target runtime прежний production.
