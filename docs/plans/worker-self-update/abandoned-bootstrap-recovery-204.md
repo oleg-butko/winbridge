@@ -141,3 +141,20 @@ CMD из Проводника; worker и TEST launcher не закрывать �
 новую generation, прежний context48f843d5, history-verified.json и restore running;
 затем отдельный обычный Standard устанавливает код57b. Нынешний пакет binaries
 worker не заменяет. TEST2672/launcher2948/run14 остаются независимым observer.
+
+## Полный пакет следующего штатного обновления подготовлен
+
+Пока внешний recovery запуск ожидается, из отдельного чистого worktree main/d6e0b4c1
+экспортирован полный source57b1c8d00519172a93ddfc8773dd13bc5e948b40 с built UI:
+`production-standard-204-20261125/immutable-domain-main-source/winbridge-20261126T070423Z-57b1c8d-071a2337.zip`.
+SHA256 `64bc013a206d5d14824de5401670095fcda02d1e5ae5f947e88bb6223bd8dfd2`,
+manifest `9c55fc92c57a6379966230b354ad7c4f1c89e8d732662a902e6432d7c0e2cedb`.
+Frontend собран заново; его исходники и lockfile совпадают с main. Readonly archive
+verifier проверил все entries/manifest/hashes; отдельно каждый executable source
+blob сверен с main, frontend bytes — с только что собранным web-dist. Dirty=false,
+1232 files. Экспериментальный one-off recovery код в пакет не включён.
+Debian свободно16,40GB. Это готовность архива, не native install/full gate.
+
+Readonly observation task3c4d2b4d подтвердил отсутствие запущенного coordinator/helper
+и новых recover-bootstrap-9038 archives. Production и TEST подключены к1143/1144;
+recovery Apply ещё не наблюдался. Пакет57b не применять до завершения исходного9038.
