@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: root185 проверил candidate, но живой Desktop отказал Save/Exit
+после cold restart worker из-за устаревшей привязки. Штатная отмена завершена;
+worker connected/running, все690 tasks/6296 rows сохранены, lease освобождена.
+Fix в `fix/desktop-worker-restart-binding-204`/fc962759: native Windows Clippy passed,
+реальные restart→Save/Exit и последующий paired keeper transition ещё нужны.
+
 2026-11-26/.204: обычный self-hosted164d→canaryc2 прошёл, startup480s/release234s,
 644 tasks/5932 output rows сохранены. Return отказал на Store mutex перед Handoff;
 новый supervisor сам stopped/failed_before_cutover, старый runtime сохранён.

@@ -1,5 +1,43 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204, screenshot153900 и новая попытка: **root185 штатно отменён до
+замены runtime**. Screenshot153900 относится к старому root2eba/os32; его откат
+и исправление уже подтверждены. Новый root1855606b-7d75-4395-b311-dd213b981773
+дошёл до candidate_verified10, но Desktop17872 отказал Save/Exit: `Worker binding
+differs from original configured GUI scope`. GUI пережил cold restart worker
+и сохранил старую process/generation привязку. Observer завершился needs-inspection;
+не повторять Start/resume старого operator state как способ восстановления.
+
+Через исходный management выдан **один update-abort**, task9f4bc7ce succeeded:
+operation aborted/root failed_before_cutover, active update отсутствует/source
+lease освобождена. Native proof taskcc8c6aef succeeded: worker26552/genfa1c8b24
+того же C2 source actual connected .204:1143, queue running, authority20;
+все690 baseline TaskRecords/6296 output rows полностью совпали, current718 tasks.
+Runtime/task DB не восстанавливались, Desktop не убивали. Receipt shared
+`desktop-restart-binding-204-20261126/aborted-185-preservation-proof.json`.
+Abort stage `K:\_proj-26\winbridge\.winbridge\updater\staging\abort-desktop-rejection-185-204-20261126`.
+
+**Исправление пока отдельно:** `fix/desktop-worker-restart-binding-204`,
+fc96275954c09d82d284c2aaddfc4b201a5ad349 (включает1a59b6b2).
+GUI независимо захватывает configured worker при каждом control exchange,
+проверяет pinned image/config/manifest и полный binding. Existing attempts
+сохраняют исходные request/process handles, новый worker их не наследует.
+Также исправлены два существующих ptr_eq warnings в GUI validation.
+Ревью: пакет не задаёт доверенный PID, actual IPC capture и authorization остаются;
+перезапуск посреди уже начатой операции по-прежнему не даёт её переиграть.
+Native Windows Clippy **passed**, task58c398d4,9,10s/0 GUI windows;
+free12,44→12,36GB. Linux cross Desktop check не заменяет native gate: отсутствует
+llvm-rc. Форматирование и diff check passed. Это compile/lint, не GUI regression.
+Full source ZIP `desktop-restart-binding-204-20261126/sources/winbridge-20261126T175848Z-fc96275-c436de0f.zip`,
+SHA587ef40dfbab8bf9f32323bf13dfbe98988906ebe5a5a5ad6af6bae8ca00f48d,
+manifestb18fcdf922155a994f932cb38869e66fca56ca44019e9963924bb2dff72bc802.
+
+**Далее:** безопасно доставить новый Desktop, сохранив данные живого GUI;
+проверить реальный worker restart→Save/Exit, затем вернуться к paired keeper
+update с handoff fix501. Не обходить сохранение/не kill GUI ради установки.
+Launcher27368/TEST25236 run15 оставить; Windows рабочий worker26552 оставить.
+Предыдущий план185 ниже — история, активного обновления больше нет.
+
 26 ноября/.204: **coldC2→fixed canaryf7 ordinary update выполняется**.
 Root1855606b-7d75-4395-b311-dd213b981773,
 key standard-b2c2daab-4c05-4ef7-9cc3-4500513c5859,
