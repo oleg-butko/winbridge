@@ -56,6 +56,14 @@ Canary fixture/store15-gui-204/d6cf2fb4 отличается одним комм
 План CPU/скорости после GUI gate, осторожно с выводами: независимый runner улучшил
 observability/initial capture, но ускорения полного прогона измерения не доказали.
 
+CPU-диагностика: исправлен legacy submit в `diagnose-worker-idle-native.py`,
+теперь fenced V2/context + сохранённый acceptance, без replay неизвестного исхода.
+Native два snapshot task succeeded,10 процессов/0 skipped/compiler0;
+report `.winbridge/idle-diagnostics/20261126-232652-ddd2a01d/report.json`.
+Production worker95,72% одного ядра, keeper0%, Desktop2,20%, renderer35,32%.
+Параллельно TEST updater167,66%: повторить после GUI gate без активного updater;
+причина высокого CPU пока не установлена, guard cadence не менялся.
+
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
 state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`

@@ -305,3 +305,37 @@ renderer в обычном локальном режиме. Park нативно�
 при изменении. Прошли восемь тестов Desktop на Debian, включая смену
 счётчиков и состояния связи при стабильной презентации между heartbeat.
 Эта правка выходит за границы первой пары EXE для замера CPU.
+
+
+## 2026-11-26/.204: повторный замер установленного Active worker
+
+Установлен de57aa4e, worker8300, keeper18572, Desktop17736/background.
+Сначала диагностическая задача ждала30s внутри worker:119,47% одного ядра
+worker,0% keeper,2,29% Desktop. Это **не idle**: активная задача сохраняет
+25ms cadence планировщика. CPU дочерних процессов здесь не суммировался.
+
+Два коротких снимка без задач рабочего worker между ними дали за58,750s:
+worker81,28% одного ядра (kernel58,99%, user22,26%), keeper0%, Desktop2,26%.
+Границы включают две короткие диагностические задачи; параллельно шла сборка
+изолированного TEST update. Это подтверждает высокий CPU, но не выделяет причину
+и не доказывает чистый idle без компилятора. WebView2 сюда не включён.
+Raw samples: shared `desktop-restart-binding-204-20261126/main15-cpu-boundary-BEFORE.json`
+и `main15-cpu-boundary-AFTER.json`; первый30s замер — `main15-production-cpu-sample.json`.
+
+Следующий шаг после full GUI gate — штатный `diagnose-worker-idle-native.py` с
+census compiler/desktop-webview и отсутствием активных задач на обеих границах.
+При ревью найден устаревший legacy submit этого инструмента: текущий fenced
+worker его отклоняет. Инструмент переведён на V2 с закреплённым context,
+сохранением запроса до отправки и acceptance до обработки; неизвестный ответ
+не повторяется. Runtime, ownership и частота защитных проверок не меняются.
+
+
+Исправленный инструмент выполнен на Windows: два fenced snapshot task succeeded,
+10 процессов на обеих границах,0 пропущенных/появившихся/исчезнувших,
+compiler census0, рабочая очередь idle, окно production Desktop hidden→hidden.
+Отчёт `.winbridge/idle-diagnostics/20261126-232652-ddd2a01d/report.json`.
+Worker95,72% одного ядра, production keeper0%, Desktop2,20%, его renderer35,32%.
+Одновременно TEST updater7116 потреблял167,66% ядра, поэтому этот замер также
+не следует объявлять полностью спокойным Windows idle. Положительный native
+прогон подтверждает совместимость V2, сохранённые acceptance/TaskRecords и сбор
+WebView2; после завершения TEST нужно повторить ту же диагностику без updater.

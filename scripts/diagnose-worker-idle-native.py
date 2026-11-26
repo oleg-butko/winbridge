@@ -17,6 +17,9 @@ NATIVE_WINDOWS = ROOT / 'scripts/lib/native-desktop-windows.ps1'
 spec = importlib.util.spec_from_file_location('native', ROOT / 'scripts/validate-workflow-native.py')
 native = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(native)
+spec = importlib.util.spec_from_file_location('fenced_submit', ROOT / 'scripts/run-update-service-main-native.py')
+fenced = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(fenced)
 
 SCRIPT = r"""$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -183,9 +186,18 @@ def main():
             command=dict(kind='direct', executable='pwsh.exe', workingDirectory='.',
                 arguments=['-NoProfile', '-NonInteractive', '-Command', probe]))
         saved = directory / f'{index}-submission.json'
-        meta = dict(request=request, taskId=None)
+        envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'],
+                        request=dict(method='submit', request=request))
+        meta = dict(request=request, envelope=envelope, taskId=None)
         saved.write_text(json.dumps(meta, indent=2))
-        task = native.call(endpoint, dict(method='submit', request=request))['task']
+        reply = fenced.submit_fenced(native, endpoint, envelope)
+        (directory / f'{index}-acceptance.json').write_text(json.dumps(reply, indent=2))
+        if reply.get('outcome') != 'responded' or reply.get('context') != envelope['context']:
+            raise RuntimeError('Snapshot acceptance unconfirmed; inspect saved request, do not resubmit: ' + str(saved))
+        response = reply['response']
+        if response.get('kind') != 'task':
+            raise RuntimeError('Snapshot rejected; inspect saved acceptance: ' + str(saved))
+        task = response['task']
         meta['taskId'] = task['taskId']
         saved.write_text(json.dumps(meta, indent=2))
         deadline = time.monotonic() + 90
