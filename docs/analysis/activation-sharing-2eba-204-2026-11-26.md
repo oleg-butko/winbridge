@@ -38,3 +38,11 @@ MSVC Clippy lib/tests `-D warnings` passed (50,59s). Native task10b0c1d5:3 passe
 Тест с retained moved DELETE handle прошёл0,10s; frozen-window и writer checks
 0,26/0,24s, сборка110s. Working runtime не менялся; free15,86→15,77GB.
 Полная следующая установка ещё не подтверждена.
+
+
+First delivery164d в рабочий runtime завершена через уже запущенный launcher:
+operationce3a99a5/task7b18efde succeeded. Worker27424 actual connected/running,
+вне Job; все643 tasks/5930 output rows и все updater rows сохранены. После этого
+новая task7442484f succeeded/138 bytes. Архив/receipt указаны в handoff.
+Новый ordinary update после исправления ещё не запускался; для следующего canary
+нужны две generation с исправленным reader, не возврат к9f8d/a89 sharing bug.

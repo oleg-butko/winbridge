@@ -1,5 +1,42 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: **исправление sharing164d2b89 установлено, worker работает.**
+Worker27424/birth134401718529632782, generation2d586a2b-a1e6-41a8-9ce0-5d60dda9f5b5,
+source164d2b890f643a86dd4335d69588de11159a6423, build0565692ba5638e64db460019cc38d75dbbf801dd8cd26df895ba8111225afc11,
+manifesta1e33b826c48d717db7477f1e91cff602bc50b1dba4a722cb8cb7c55811c3bed,
+worker SHAabfc4bbf36e62de18cb945e0616d7bf2868d6a09549afb188474fb5d4291b454.
+Actual .204:1143 connected, queue running, maintenanceError=null, вне Job.
+Config/installation/context48f843d5 прежние, worker authority18.
+
+**Все643 исходных TaskRecords/5930 output rows сверены целиком.** Обе DB оставлены
+текущими; все строки updater DB также совпали с backup, owner epoch4/no active root.
+Новая task7442484f-7260-4a08-b4d1-5a4df0ab61d0 succeeded,138 bytes,
+SHAf02a5f7cd8d9cb31e5fb83cd30fefac3dbabdde38123da523b92cf0dbf3f0d7a;
+полный baseline `.winbridge/review-204-2026-11-23/owned-fixed-production-data-baseline.json`.
+Теперь текущих задач644; будущие backup/proof должны учитывать и её.
+
+First delivery через launcherce3a99a5-f577-4a20-b6a9-d6f8dce2d61d exited0,
+TEST task7b18efde succeeded. Архив9f8d и consistent current DB backups:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\first-owned-budget-delivery-204-20261126T130329037046Z`.
+Shared receipt `startup-budget-204-20261126/owned-delivery-completed.json`.
+Кандидат: Rust55,65s/Desktop101s; после сборки15,57GB свободно. Это full package,
+не updater-dev. До поставки native3 moved-handle/window gates passed, Linux233 и
+MSVC Clippy lib/tests прошли. Source equivalence1230 files подтверждена отдельно.
+
+**Следующее:** ordinary self-hosted full цикл из установленного164d, затем
+совместимый возврат/cold restart. Для второго source поколения использовать тот же
+fixed runtime code (например, отдельную fixture branch с canary identity), а не
+9f8d/a89: у них startup-budget file sharing bug. Их установка не проверит нормальный
+следующий self-update. Нет нового Start после first delivery; root2eba исторический,
+не resume/Start его key. Успешный cold start не считать приёмкой480s activation.
+Launcher27368/TEST25236 run15 оставить запущенными для независимого наблюдения.
+Temporary direct config TEST сохранить до owned stop15, затем вернуть original
+backupc00c690e. Main содержит только product fix/docs, one-off delivery/recovery
+sources — в отдельной feat/launcher-reviewed-operations-204; целиком не merge.
+[Разбор](analysis/activation-sharing-2eba-204-2026-11-26.md).
+
+## История2eba и первой поставки startup budget
+
 26 ноября/.204: **откат2eba через launcher завершён, рабочий9f8d восстановлен.**
 Worker27172/birth134401709095977571, generationdf151bc5-a1c7-456a-bb58-1ab5567627ea,
 source9f8d10e6/buildb8d1cdae/manifest59e60ad5..., actual connected .204:1143,

@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: sharing fix164d установлен через launcher; все643 tasks/5930
+output rows и обе DB сохранены. Новый worker actual connected/running, новая
+task7442484f succeeded. Linux233/MSVC Clippy/native Windows3 gates passed.
+Следующее — ordinary self-hosted цикл между fixed generations, возврат/cold restart;
+этот full сценарий ещё не подтверждён. [Разбор](analysis/activation-sharing-2eba-204-2026-11-26.md).
+
 2026-11-26/.204: first delivery9f8d прошла, ordinary2eba выявил sharing violation
 до activation. Rollback launcher восстановил9f8d и сохранил643 tasks/5930 rows.
 Capability read переводится на original moved DELETE handle, без ослабления
