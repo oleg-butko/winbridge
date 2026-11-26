@@ -1,6 +1,7 @@
 <# Exercise one cold test-launcher cycle. Leaves unknown runs owned; never retries a mutation.
 Run with the installed working worker as runner. Launcher must already be open outside a Job.
 -KeepRunningForUpdate proves start/connection/fixture only, leaving the same run for Standard.
+-LauncherExecutable selects a versioned service image; slot receipts stay in their fixed directory.
 #>
 [CmdletBinding()]
 param(
@@ -8,6 +9,7 @@ param(
     [Parameter(Mandatory)][uint32]$LauncherPid,
     [Parameter(Mandatory)][ValidateRange(1,[long]::MaxValue)][long]$RunNumber,
     [Parameter(Mandatory)][string]$ReportDirectory,
+    [string]$LauncherExecutable,
     [ValidateRange(30,1800)][int]$ConnectionWaitSeconds=900,
     [switch]$KeepRunningForUpdate
 )
@@ -16,14 +18,15 @@ $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 $root='K:\_proj-26\winbridge'
 $runtime=Join-Path $root $(if($Slot -eq '203'){'runtime-test'}else{"runtime-test-$Slot"})
-$launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
+$launcherDirectory=Join-Path $root ".winbridge/updater/test-launcher-$Slot"
+$launcher=if($LauncherExecutable){[IO.Path]::GetFullPath($LauncherExecutable)}else{Join-Path $launcherDirectory 'winbridge-test-launcher.exe'}
 $worker=Join-Path $runtime 'winbridge-worker.exe'
 $config=Join-Path $runtime 'winbridge-worker.local.json'
 foreach($path in @($launcher,$worker,$config)){Assert-SessionFile $path}
 Assert-SessionDirectory $ReportDirectory
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Existing attempt preserved. Observe its recorded run/task; do not repeat this script.'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
-$report=@{passed=$false;slot=$Slot;launcherPid=$LauncherPid;runNumber=$RunNumber;runtimeDirectory=$runtime;phase='preflight';error=$null;automaticReplay=$false;timings=@()}
+$report=@{passed=$false;slot=$Slot;launcherPid=$LauncherPid;launcherExecutable=$launcher;launcherStateDirectory=$launcherDirectory;runNumber=$RunNumber;runtimeDirectory=$runtime;phase='preflight';error=$null;automaticReplay=$false;timings=@()}
 $index=0;$child=$null;$launcherProcess=$null
 function Invoke-Json([string]$Image,[string[]]$Arguments,[switch]$AllowUnavailable){
     $script:index++;$stem=Join-Path $ReportDirectory ("command-{0:D3}" -f $script:index)
@@ -51,7 +54,8 @@ public static class WinBridgeLauncherCycleJob {
 try {
     $launcherProcess=Get-Process -Id $LauncherPid
     if($launcherProcess.Path -ine $launcher -or [WinBridgeLauncherCycleJob]::InJob($launcherProcess.Handle)){throw 'Launcher image or outside-Job precondition differs'}
-    $oldReceipt=Join-Path (Split-Path $launcher -Parent) 'run.json';Assert-SessionFile $oldReceipt
+    # The slot owns its receipt independently of the versioned service image.
+    $oldReceipt=Join-Path $launcherDirectory 'run.json';Assert-SessionFile $oldReceipt
     if(Test-Path -LiteralPath $oldReceipt){
         $previous=Get-Content -LiteralPath $oldReceipt -Raw|ConvertFrom-Json
         if($previous.phase -notin @('stopped','recovered') -or $RunNumber -le $previous.id){throw 'Previous run not stopped or requested number not newer'}

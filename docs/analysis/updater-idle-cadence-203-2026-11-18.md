@@ -339,3 +339,14 @@ Worker95,72% одного ядра, production keeper0%, Desktop2,20%, его re
 не следует объявлять полностью спокойным Windows idle. Положительный native
 прогон подтверждает совместимость V2, сохранённые acceptance/TaskRecords и сбор
 WebView2; после завершения TEST нужно повторить ту же диагностику без updater.
+
+
+После завершения обоих TEST обновлений и cold18 выполнены три штатных snapshot:
+`.winbridge/idle-diagnostics/20261126-234800-beeda2d1/report.json`.
+Оба интервала: compiler0, рабочая очередь idle на границах, нет TEST worker/updater,
+10 процессов,0 skipped/entered/left. Worker8300:94,31% и90,08% одного ядра;
+renderer19648:37,29% и37,96%; Desktop17736:3,85% и3,72%; keeper18572:0%.
+Основное окно в этом census unknown→unknown: его скрытость не подтверждена.
+Это отделяет нагрузку от сборки и TEST updater, но ещё не отделяет запросы UI
+от самостоятельного worker watchdog/scheduler. Следующий эксперимент — фоновый
+polling UI и стоимость физических state pins, с сохранением Save/Exit/владения.

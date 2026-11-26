@@ -20,49 +20,42 @@ Store15s теперь установлен; native12/0ignored, Linux11/MSVC Clip
 Исходный827 запускался с2s, initial capture прошла с независимым runner;
 это не доказательство живой contention15s при следующем sealed update.
 
-**Текущая проверка:** точные четыре production binaries de57 установлены в
-изолированный `runtime-test-204`; старый TEST полностью архивирован в
-`.winbridge/updater/archives/test15-before-gui-full-204-20261126T2304530399214Z`.
-Fresh TEST incarnation7d5b46d9-4264-4d1d-b7ab-69ab00890c70, DirectCommands=false,
-NotifyDesktopInTray=false. Baseline fixture5af17d7c-7f6f-41b1-bfbc-e25a5fd61691
-succeeded. Старый helper run-migration-task.py с incarnation7032 использовать нельзя.
+**Full GUI chain завершён:** точные production de57 binaries → canaryd6cf2fb4
+→ de57 в изолированном `runtime-test-204`, без cold restart между обновлениями.
+Roots7ad347ef/787d87ae committed/worker confirmed/keeper; package35bed536 exited/0,
+run17 stopped, trackedUpdates пуст. Настоящие непустые формы/Unicode/preferences
+сохранены; оба Desktop Save/Exit/restore/quit прошли, звук off, foreground0.
+После chain cold run18 также прошёл: worker28604 connected, fixture38203093 succeeded,
+duplicate Start сохранил PID, stop подтверждён. TEST сейчас остановлен, слот свободен.
+[Квитанции, время и ревью](validation/updater-gui-chain-204-2026-11-26.md).
 
-Лаунчер81b13e38 не понимал startup480s; после подтверждённой остановки run16
-он автоматически заменён на de57 вне Job. Upgrade operation
-7af592a5-ca7a-474a-960a-aab6f6383194 сначала завершила parent package exited/0,
-затем внешний процесс закрыл pinned старый launcher27368 и запустил новый с
-отдельной свёрнутой консолью. Новый launcher19772/birth134402086535545176,
+Launcher19772/birth134402086535545176, de57,
 `.winbridge/updater/test-launcher-204-service-main15/winbridge-test-launcher.exe`,
-SHA4cd3bec5e77be0cfb27efd4772fd4485e7e7e32f5cf20f50fdffb31116541e12.
-Production не затронут. Receipt shared `desktop-restart-binding-204-20261126/launcher-main15-completed.json`.
+SHA4cd3bec5e77be0cfb27efd4772fd4485e7e7e32f5cf20f50fdffb31116541e12,
+вне Job, свёрнутая отдельная консоль. Namespace по-прежнему test-launcher-204.
+Он автоматически заменил81b13e38, который не понимал startup480s; old27368 завершён.
+Cold harness теперь принимает `-LauncherExecutable`; receipt слота остаётся на месте.
 
-Первый package2f5ade25-1a1f-4586-b6c5-37575f4d5787 exited/1 после Start run17,
-worker27724: readonly info попал до готовности IPC. Chain/Start update не вызваны.
-Не повторять package. Новый package35bed536-4fb7-4e1c-81b7-649cd6566807,
-process12996, использует тот же run17/worker27724, повторяет только readonly
-ожидание IPC/connection, затем вызывает full GUI chain de57→canaryd6cf2fb4→de57, непустые реальные формы,
-Save/Exit, восстановление, keeper tracking, новая задача и финальный owned stop.
-Это пока **running, не успех**. Наблюдать operation35bed536 через package-status;
-НЕ повторять Start/package/chain. Package staging
-`.winbridge/updater/staging/main15-gui-chain-package-v2-204-20261126`, результаты
-`main15-gui-chain-results-204-20261126` рядом. Output в namespace лаунчера
-`test-launcher-204/operations/35bed536-4fb7-4e1c-81b7-649cd6566807`.
-Review scripts сохранены отдельно: feat/launcher-reviewed-operations-204/479184e7;
-не сливать экспериментальную ветку в main.
-Команды во время проверки выполнять через production runner/launcher;
-`run-store15-production-task.py` закреплён на текущем de57 и production context48f843d5.
-Canary fixture/store15-gui-204/d6cf2fb4 отличается одним комментарием fixture;
-НЕ сливать эту ветку в main. Рабочий runtime для GUI gate не переключать.
-План CPU/скорости после GUI gate, осторожно с выводами: независимый runner улучшил
-observability/initial capture, но ускорения полного прогона измерения не доказали.
+Shared `desktop-restart-binding-204-20261126/gui17-completed`:14 файлов/ready,
+Debian SHA reader и сравнение всего state прошли. Cold proof `cold18-completed.json`.
+Runtime/source/config для TEST: de57, incarnation7d5b46d9-4264-4d1d-b7ab-69ab00890c70,
+DirectCommands=false, NotifyDesktopInTray=false. Старый TEST полностью архивирован в
+`.winbridge/updater/archives/test15-before-gui-full-204-20261126T2304530399214Z`.
+Не использовать run-migration-task.py с incarnation7032; production helper
+`run-store15-production-task.py` закреплён на de57/context48f843d5.
+Не повторять Start/package/chain17 или cold18. Первый package2f5ade25 exited/1
+до update из-за раннего IPC;35bed536 продолжил тот же worker без второго Start.
+Cold18 wrapper упал только на экспорте; экспортирован тот же успешный harness result.
 
-CPU-диагностика: исправлен legacy submit в `diagnose-worker-idle-native.py`,
-теперь fenced V2/context + сохранённый acceptance, без replay неизвестного исхода.
-Native два snapshot task succeeded,10 процессов/0 skipped/compiler0;
-report `.winbridge/idle-diagnostics/20261126-232652-ddd2a01d/report.json`.
-Production worker95,72% одного ядра, keeper0%, Desktop2,20%, renderer35,32%.
-Параллельно TEST updater167,66%: повторить после GUI gate без активного updater;
-причина высокого CPU пока не установлена, guard cadence не менялся.
+**Далее — CPU:** исправленный `diagnose-worker-idle-native.py` использует V2/context
+и сохраняет acceptance без replay. После остановки TEST и без compiler три snapshot
+прошли; report `.winbridge/idle-diagnostics/20261126-234800-beeda2d1/report.json`.
+Worker8300:94,31%/90,08% одного ядра, renderer19648:37,29%/37,96%, keeper18572:0%.
+Очередь idle на границах, compiler0,10 процессов/0 skipped/нет смены процессов.
+Видимость основного окна в этом замере unknown — не называть его доказанно hidden.
+Причина CPU пока не установлена. Не ослаблять ownership/guards; начать с фоновых
+UI polls и измерения стоимости state pins. [Замеры](analysis/updater-idle-cadence-203-2026-11-18.md).
+Рабочий runtime не менять ради экспериментов; отдельная ветка и TEST.
 
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
