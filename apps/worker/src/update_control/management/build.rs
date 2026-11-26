@@ -197,12 +197,9 @@ fn prepare_inner(
     worker.require_control_current(&reg)?;
     checkpoint("compiler-start-ready");
     let prepared = {
-        let domain = worker
-            .execution_domain
-            .lock()
-            .map_err(|_| "Execution domain lock poisoned")?;
+        let domain = worker.execution_domain.get().and_then(Option::as_ref);
         *quiescent = false;
-        ManagedChild::prepare_atomic_executable(&command, Some(&job), domain.as_ref())
+        ManagedChild::prepare_atomic_executable(&command, Some(&job), domain)
     };
     let (mut child, stdout, stderr) = prepared.map_err(|e| {
         *quiescent = e.no_process_created;

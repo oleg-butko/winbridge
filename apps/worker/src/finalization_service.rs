@@ -180,11 +180,8 @@ fn require_pending_runtime(
     )?;
     {
         use winbridge_platform::process_identity::ProcessObservation;
-        let domain = worker
-            .execution_domain
-            .try_lock()
-            .map_err(|_| "Execution domain busy/poisoned")?;
-        if !domain.as_ref().is_some_and(|d| {
+        let domain = worker.execution_domain.get().and_then(Option::as_ref);
+        if !domain.is_some_and(|d| {
             matches!(
                 winbridge_platform::execution_domain::observe_domain(d.identity()),
                 ProcessObservation::Empty(_)

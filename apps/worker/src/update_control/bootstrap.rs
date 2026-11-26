@@ -348,20 +348,16 @@ mod native {
                         .accept(owner, &request, &observed)
                         .map_err(|e| e.to_string())?,
                 );
-                let domain = self
-                    .execution_domain
-                    .try_lock()
-                    .map_err(|_| "Bootstrap domain busy/poisoned")?;
+                let domain = self.execution_domain.get().and_then(Option::as_ref);
                 let files = PreparedBootstrapFiles::prepare(
                     journal,
                     owner,
                     &original.update.as_ref().expect("Accepted root").update_id,
                     &reg.config_path,
                     reg.binding.clone(),
-                    domain.as_ref().ok_or("Bootstrap actual domain missing")?,
+                    domain.ok_or("Bootstrap actual domain missing")?,
                     fresh,
                 )?;
-                drop(domain); // Own-state callbacks must be able to try-lock it.
                 original.stage = Stage::Files {
                     files: Box::new(files),
                     probe_attempted: false,

@@ -355,23 +355,20 @@ impl Worker {
             .accept(&owner, request, &observed)
             .map_err(|e| e.to_string())?;
         let handle = {
-            let domain = self
-                .execution_domain
-                .lock()
-                .map_err(|_| "Execution domain lock poisoned")?;
+            let domain = self.execution_domain.get().and_then(Option::as_ref);
             let preparation = winbridge_update::supervisor::prepare_for_worker(
                 &mut journal,
                 &owner,
                 &update.update_id,
                 &reg.config_path,
                 &reg.image_sha256,
-                domain.as_ref(),
+                domain,
                 reg.binding.clone(),
             )?;
             let Preparation::New(p) = preparation else {
                 return Err("Launch was already prepared; inspect it, no replay".into());
             };
-            p.spawn(&mut journal, owner, domain.as_ref())?
+            p.spawn(&mut journal, owner, domain)?
         };
         Ok(WorkerSupervisorSpawn {
             launch: WorkerSupervisorLaunch::Started(Box::new(handle)),
@@ -3115,9 +3112,8 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
             active.spec.excluded_domain,
             f.worker
                 .execution_domain
-                .lock()
-                .unwrap()
-                .as_ref()
+                .get()
+                .and_then(Option::as_ref)
                 .map(|d| d.identity().job_name.clone())
         );
         let forged = WorkerUpdateControlRequest {

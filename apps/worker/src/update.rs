@@ -387,12 +387,8 @@ impl Worker {
             #[cfg(windows)]
             {
                 use winbridge_platform::process_identity::ProcessObservation as O;
-                let domain = self
-                    .execution_domain
-                    .lock()
-                    .map_err(|_| "Execution domain lock poisoned")?;
+                let domain = self.execution_domain.get().and_then(Option::as_ref);
                 match domain
-                    .as_ref()
                     .map(|d| winbridge_platform::execution_domain::observe_domain(d.identity()))
                 {
                     Some(O::Empty(_)) => {}

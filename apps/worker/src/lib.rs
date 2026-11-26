@@ -52,7 +52,7 @@ use std::{
     path::Path,
     sync::{
         atomic::{AtomicBool, AtomicUsize, Ordering},
-        Arc, Mutex,
+        Arc, Mutex, OnceLock,
     },
     thread,
     time::{Duration, Instant},
@@ -156,7 +156,9 @@ pub struct Worker {
     unreconciled_tasks: Mutex<HashMap<String, String>>,
     inspection: bool,
     local_activation: Option<local_service::LocalServiceScope>,
-    execution_domain: Mutex<Option<winbridge_platform::execution_domain::ExecutionDomain>>,
+    // Startup installs this physical owner once, before dispatch. Readers may
+    // retain it across process creation without blocking updater checkpoints.
+    execution_domain: OnceLock<Option<winbridge_platform::execution_domain::ExecutionDomain>>,
     update_control: Mutex<Option<Arc<update_control::Registration>>>,
     coverage: Mutex<Option<winbridge_protocol::RecoveryCoverageInfo>>,
     _instance_lock: startup::InstanceCustody,
@@ -1191,10 +1193,7 @@ impl Worker {
         let (child, stdout, stderr) = match ManagedChild::prepare_in_domain(
             &task.resolved_command,
             Some(&job_name),
-            self.execution_domain
-                .lock()
-                .map_err(|_| "execution domain lock poisoned")?
-                .as_ref(),
+            self.execution_domain.get().and_then(Option::as_ref),
         ) {
             Ok(child) => child,
             Err(error) => {

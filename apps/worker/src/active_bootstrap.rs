@@ -209,8 +209,10 @@ impl Worker {
             let runtime = try_bootstrap_lock(&self.runtime_guard, "runtime guard")?
                 .clone()
                 .ok_or("Actual loaded runtime guard missing")?;
-            let domain = try_bootstrap_lock(&self.execution_domain, "execution domain")?
-                .as_ref()
+            let domain = self
+                .execution_domain
+                .get()
+                .and_then(Option::as_ref)
                 .ok_or("Actual execution domain missing")?
                 .identity()
                 .clone();
@@ -257,8 +259,8 @@ impl ActiveWorkerBootstrap {
         {
             return Err("Forward copy lost original runtime owner".into());
         }
-        let domain = try_bootstrap_lock(&self.worker.execution_domain, "execution domain")?;
-        if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
+        let domain = self.worker.execution_domain.get().and_then(Option::as_ref);
+        if domain.map(|d| d.identity()) != Some(&self.domain) {
             return Err("Forward copy execution domain changed".into());
         }
         self.mode.require_current(&self.worker)
@@ -340,8 +342,8 @@ impl ActiveWorkerBootstrap {
         {
             return Err("Bootstrap loaded runtime owner changed".into());
         }
-        let domain = try_bootstrap_lock(&self.worker.execution_domain, "execution domain")?;
-        if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
+        let domain = self.worker.execution_domain.get().and_then(Option::as_ref);
+        if domain.map(|d| d.identity()) != Some(&self.domain) {
             return Err("Bootstrap execution domain changed".into());
         }
         let original = &self.mode.active.resident.command.binding;

@@ -289,47 +289,51 @@ async fn staging_retries_mode_and_recovery_contention_without_changing_the_seale
 }
 
 #[tokio::test]
-async fn staging_waits_for_execution_domain_and_rechecks_original_authority() {
+async fn execution_domain_is_initialized_once_and_reads_do_not_block_active_checks() {
     let root = tempfile::tempdir().unwrap();
     let (running, live) = active(root.path()).await;
     let worker = &running.service.worker;
     let witness = ActiveModeWitness::capture(worker).unwrap();
+    let original = worker
+        .execution_domain
+        .get()
+        .expect("Startup initialized domain");
+    let authority = worker.store().unwrap().state_backup_authority().unwrap();
+    assert!(worker
+        .initialize_startup(false, || panic!(
+            "Repeated initialization must stop before effects"
+        ))
+        .is_err());
+    assert_eq!(
+        worker.store().unwrap().state_backup_authority().unwrap(),
+        authority
+    );
     std::thread::scope(|threads| {
         let (ready, held) = std::sync::mpsc::sync_channel(0);
+        let (release, wait) = std::sync::mpsc::sync_channel(0);
         threads.spawn(move || {
-            let _domain = worker.execution_domain.lock().unwrap();
+            let reader = worker.execution_domain.get().unwrap();
             ready.send(()).unwrap();
-            std::thread::sleep(Duration::from_millis(50));
+            wait.recv().unwrap();
+            assert!(std::ptr::eq(reader, worker.execution_domain.get().unwrap()));
         });
         held.recv().unwrap();
-        let mut observed_busy = false;
-        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
-            let domain = try_bootstrap_lock(&worker.execution_domain, "execution domain");
-            observed_busy |= matches!(domain, Err(ActiveCheckFailure::Busy("execution domain")));
-            let _domain = domain?;
-            witness.require_current(worker)
-        })
-        .unwrap();
-        assert!(observed_busy);
+        // Process creation/physical observations may retain a reference while
+        // updater SQL checks the same original immutable execution domain.
+        assert!(std::ptr::eq(
+            original,
+            worker.execution_domain.get().unwrap()
+        ));
+        assert!(worker.execution_domain.set(None).is_err());
+        assert!(std::ptr::eq(
+            original,
+            worker.execution_domain.get().unwrap()
+        ));
+        witness.require_current(worker).unwrap();
+        release.send(()).unwrap();
     });
-    let mut held = Some(worker.execution_domain.lock().unwrap());
-    let mut attempts = 0;
-    let error = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
-        attempts += 1;
-        let domain = try_bootstrap_lock(&worker.execution_domain, "execution domain");
-        if held.take().is_some() {
-            live.store(false, Ordering::Release);
-        }
-        let _domain = domain?;
-        witness.require_current(worker)
-    })
-    .unwrap_err();
-    assert_eq!(attempts, 2);
-    assert!(
-        !error.contains("busy"),
-        "Authority loss must not be retried"
-    );
-    drop(held);
+    live.store(false, Ordering::Release);
+    assert!(witness.require_current(worker).is_err());
     live.store(true, Ordering::Release);
     running.close().await.unwrap();
 }

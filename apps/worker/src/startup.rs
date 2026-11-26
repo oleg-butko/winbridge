@@ -127,7 +127,7 @@ impl Worker {
             unreconciled_tasks: Mutex::new(HashMap::new()),
             inspection,
             local_activation,
-            execution_domain: Mutex::new(None),
+            execution_domain: OnceLock::new(),
             update_control: Mutex::new(None),
             coverage: Mutex::new(None),
             _instance_lock: custody,
@@ -138,6 +138,9 @@ impl Worker {
         fresh_journal: bool,
         mut checkpoint: impl FnMut() -> Result<()>,
     ) -> Result<()> {
+        if self.execution_domain.get().is_some() {
+            return Err("Execution domain was already initialized".into());
+        }
         let mut check = || {
             self._instance_lock.revalidate()?;
             checkpoint()
@@ -176,10 +179,9 @@ impl Worker {
             }
             check()?;
             let (owner, info) = domain::initialize(&self.config, &*self.store()?, fresh_journal)?;
-            *self
-                .execution_domain
-                .lock()
-                .map_err(|_| "execution domain lock poisoned")? = owner;
+            self.execution_domain
+                .set(owner)
+                .map_err(|_| "Execution domain was already initialized")?;
             *self
                 .coverage
                 .lock()
