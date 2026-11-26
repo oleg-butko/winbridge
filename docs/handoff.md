@@ -1,5 +1,35 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: **cold restart C2 завершён без замены runtime/DB.**
+Worker26552/birth134401884385815049, generationfa1c8b24-cbb4-4853-9b8c-fa687466223c,
+sourcec2a8348d/build692475ba/manifest80d61cef..., actual connected .204:1143,
+queue running/outside Job. Все690 TaskRecords/6296 output rows полностью совпали,
+authority19→20 штатно. Native startup сам архивировал completed guardrootabcb.
+Обе DB остались текущими, failed385/history сохранены. Desktop17872/background
+сохранён тем же процессом вне worker Job; окно не разворачивали/звук не включали.
+Receipt `startup-budget-204-20261126/cold-c2-completed.json`, archive
+`K:\_proj-26\winbridge\.winbridge\updater\archives\cold-c2-after-385-204-20261126T174037628769Z`.
+Operation467399ad/taskdf8d68a1 succeeded; не повторять cold spawn.
+
+Main50176340 содержит только точечный handoff Store wait fix. Windows task
+edc192df-ba0d-4309-aaa3-f0a3197c8905 проверяет staging2/nonblocking1, пока running.
+Source: `handoff-store-204-20261126/sources/winbridge-20261126T174138Z-5017634-25d9d02c.zip`,
+SHAbd027cf87087edaa1a38477e73f0dc27fb550b67de3029328aebff0237a265a4,
+manifest69e089236ef438cef2062f85492b199b5bade724ac75dcd18ec13ec33ae7f002.
+Следующая fixture generation `fixture/handoff-store-standard-204`/f7d25e89577740df96fdc1c2cceb00204b352d51
+содержит тот же fix и только canary comment в fixture bin; не merge в main.
+Full ZIP `handoff-store-204-20261126/canary-sources/winbridge-20261126T174222Z-f7d25e8-abe14233.zip`,
+SHAad091134f8e002aeaeaffdf44b2975d31b0599440cf8ad22009092a0b3e52c8b,
+manifest87b9e3635c20f822102b49bdafbdf47bb2b8eae1b8685f56310b898643eff59c.
+**Далее:** после native gate ordinary coldC2→f7, затем keeper-f7→main501.
+Так второй переход проверит исправленный callback, а в runtime останется main.
+Desktop сейчас жив; `--desktop auto` должен выбрать Save/Exit, все GUI старты
+background и sound off. Не заменять EXE под живым Desktop вручную.
+Launcher27368/TEST25236 run15 оставить. Нет нового update Start после cold.
+Исторические root385/2eba/99421 не resume/Start.
+
+## История предыдущего paired run
+
 26 ноября/.204: forward164d→c2a8348 **прошёл обычным self-hosted Standard**.
 Rootabcb8b98-7901-4cac-a801-6e1905a15e5a committed17/worker_confirmed/keeper;
 все644 baseline tasks/5932 output rows совпали. Новая task22f6e525 succeeded,

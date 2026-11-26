@@ -27,3 +27,10 @@ IPC; SQL callbacks остаются неблокирующими. Проверк
 установка проходит cold restart через launcher, с consistent backups690 tasks/
 6296 output rows и сохранением Desktop. Это не rollback: версии и обе DB остаются
 текущими, failed root/history не удаляются. Фактический результат будет в handoff.
+
+
+Cold restart467399ad завершён: новый worker26552/sourceC2 connected/outside Job,
+все690 tasks/6296 output rows сверены, authority20. Completed guardabcb штатно
+архивирован самим startup; ни одна DB не восстанавливалась. Старый Desktop17872
+сохранён живым вне worker Job. Для следующего gate подготовлены main501 и fixture
+f7d25e89 с исправленным callback на обеих сторонах. Native3 test taskedc192df running.
