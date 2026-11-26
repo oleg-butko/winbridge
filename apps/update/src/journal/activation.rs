@@ -408,6 +408,7 @@ impl UpdateJournal {
             }
             snapshot.commit().map_err(storage)?;
         }
+        timing.mark("budget_image_before", None, None);
         let plan = &guard.permit().intent().preparation.plan;
         let image = &plan.manifest.artifacts[0];
         let pin = crate::artifact::pin(&Path::new(&plan.runtime_directory).join(&image.name))
@@ -419,6 +420,15 @@ impl UpdateJournal {
         }
         let startup_timeout =
             crate::activation::startup_timeout_for_pinned_worker(&pin).map_err(changed)?;
+        timing.mark(
+            if startup_timeout == crate::activation::STARTUP_TIMEOUT_MS {
+                "budget_selected_extended"
+            } else {
+                "budget_selected_legacy"
+            },
+            None,
+            None,
+        );
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)

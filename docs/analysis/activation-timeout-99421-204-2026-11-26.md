@@ -71,3 +71,13 @@ worker12276 connected/running/outside Job, source9f8d10e6.
 Обе базы оставлены текущими, архив прежнего комплекта указан в handoff.
 Следующий ordinary Standard ещё не подтверждён; успешный cold start не заменяет
 проверку480s activation/lifetime/commit/release.
+
+Следующий небольшой диагностический этап добавляет checkpoints
+`budget_image_before` и `budget_selected_extended`/`budget_selected_legacy`.
+Они выделяют время/hashing выбора480/300s до SQL и используют прежний bounded
+ActivationTiming; никаких новых authority данных, запросов или продлений нет.
+При ревью проверено, что оба checkpoints находятся вне SQL transaction и не
+публикуют nonce/config. Не требуется расширять контракт или добавлять новый UI.
+Linux activation-filter:233 passed/0 failed/0 ignored; сборка94s, tests17,60s.
+MSVC runtime Clippy `-D warnings` passed,39,46s. Новые checkpoints ещё не
+наблюдались в ordinary Windows цикле; его результат записывать отдельно.
