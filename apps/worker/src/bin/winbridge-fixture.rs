@@ -1,4 +1,5 @@
 //! Explicit test executable; writes only into its chosen fixture working directory.
+// Distinct source identity for the GUI worker-restart Standard roundtrip.
 use std::{
     fs::OpenOptions,
     io::{self, Write},
