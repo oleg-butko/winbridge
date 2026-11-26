@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204, **ordinary self-hosted Standard выполняется; не повторять Start.**
+Root2eba67a5-57aa-47bb-86f2-abb06a27d502, key
+standard-c6268c93-7429-4396-83a5-b668a2e7d5cf; operator state
+`.winbridge/installed-updates/d8a69746-ffd9-402f-82f6-d5036a8f3626/state.json`.
+Original worker9f8d/12276 завершён штатно; authoritative current identity читать
+из этой попытки/receipt, не считать PID12276 всё ещё рабочим.
+Targeta89b7280 (только дополнительные budget timing checkpoints), manifest
+ee220c8169c891c74aea9a05c748df56e087245f03dc48cb7cab78f2a1ae5534,
+full source `startup-budget-204-20261126/standard-sources/winbridge-20261126T122539Z-a89b728-1c6225d0.zip`,
+SHAb9821f919270c9152a8372fe83953ca7fc6698268999598f07d007025de67bf3.
+Supervisor11568/launch010a2f7f-0776-40c9-933a-942f5c82c32b,
+rootreplacing14 после backup. Пока не заявлять commit/новый connected worker.
+Наблюдатель `scripts/update-installed.py resume <state>`; при frozen/offline target
+наблюдать readonly через TEST runner, не менять state/ключ ради новых мутаций.
+Pre-update consistent backups текущих worker/updater DB: Windows staging
+`ordinary-budget-baseline-204-20261126`,612 tasks/5682 output rows, authority16;
+это proof baseline, не разрешение восстанавливать старую task DB.
+Тестовые callbacks продолжают работать через launcher27368/TEST25236 run15.
+Diagnostic follow-up233 Linux tests/MSVC Clippy passed; проверка нового ordinary
+activation/lifetime ещё идёт. One-off first delivery sources архивированы отдельно
+в feat/launcher-reviewed-operations-204/bf555cb1, не merge их в main.
+
 26 ноября/.204: **исправленные worker и updater9f8d10e6 установлены через launcher.**
 First delivery завершена, рабочий worker12276/birth134401692270618613,
 generationacad2122-7fe0-4665-879e-579167b647a8, buildb8d1cdae...,
