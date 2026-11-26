@@ -1,4 +1,8 @@
-//! Same-user, local-only control of a single Windows test installation.
+#[cfg(any(windows, test))]
+#[path = "test_launcher/package.rs"]
+mod package;
+
+// Same-user, local-only control of test installations and reviewed service packages.
 #[cfg(any(windows, test))]
 use serde::{Deserialize, Serialize};
 

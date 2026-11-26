@@ -1,5 +1,12 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: в отдельной ветке `feat/launcher-reviewed-operations-204` добавляются
+служебные пакеты launcher вне TEST Job (`run-package`/`package-status`). Цель —
+автоматический запуск подготовленного recovery рабочего runtime из Debian после
+одного перезапуска launcher. Linux10 tests и MSVC Clippy прошли; actual native
+сборка/приёмка и поставка пока не подтверждены. Старый launcher2948/run14 ещё
+используется, recovery9038 не запущен. [Контракт](plans/worker-self-update/test-launcher.md#служебные-пакеты-вне-test-job--реализация-26-ноября-native-gate-pending).
+
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**
 Fixed native update в тестовом runtime прошёл с сохранением2MiB output;
 первая доставка исправления в legacy production выполнена отдельно, автоматически

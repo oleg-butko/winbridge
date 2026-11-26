@@ -131,3 +131,54 @@ Reply дополнительно объявляет recoveryRootPhases. Новы
 дескрипторов. В памяти старого launcher код не меняется заменой EXE. Текущий
 run11 требует честного offline archive с физическим proof и нового launcher,
 без подмены root phase или квитанции recovered. Native acceptance ещё не пройдена.
+
+## Служебные пакеты вне TEST Job — реализация 26 ноября, native gate pending
+
+Команды `run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256` и
+`package-status LAUNCHER_PID OPERATION_UUID` доступны с `--slot 203|204|205`.
+Capability `servicePackageVersion=1` проверяется клиентом до отправки операции;
+старый launcher требует одного ручного перезапуска. Эти команды не меняют
+семантику start/stop/recover тестового runtime.
+
+Пакет — проверенный локальный PowerShell-сценарий с JSON-манифестом внутри
+`K:\_proj-26\winbridge\.winbridge\updater\staging\<операция>`:
+
+```json
+{
+  "schemaVersion": 1,
+  "slot": "204",
+  "script": "run.ps1",
+  "files": [{"path": "run.ps1", "sha256": "<64 lowercase hex>"}],
+  "arguments": ["-ExampleParameter", "value with spaces"]
+}
+```
+
+SHA256 самого манифеста передаётся отдельным аргументом. Все используемые скрипты
+и helper EXE должны быть перечислены с SHA256; launcher держит read handles без
+write/delete sharing до подтверждённого выхода своего процесса. Relative paths,
+slot, entrypoint, duplicate/case aliases проверяются до запуска. SHA — проверка
+целостности подготовленного агентом пакета, не подпись и не sandbox для скрипта.
+Локальный IPC остаётся same-user; пакет имеет обычные права пользователя и сам
+обязан соблюдать backup/ownership/idle проверки своей операции.
+
+Запускается фиксированный `K:\_portable\_utils\ps765\pwsh.exe` с `-NoProfile
+-NonInteractive -File`, без shell, execution-policy bypass, Job breakaway или
+system changes. Launcher и child проверяются вне Job. Прямые file handles для
+stdout/stderr не зависят от worker, отправившего запрос. Новых GUI окон нет.
+
+Квитанции и stdout/stderr находятся в `.winbridge/updater/test-launcher-<slot>/
+operations/<UUID>`. Намерение сохраняется до spawn; тот же UUID/path/SHA возвращает
+ту же попытку, а другой payload отвергается. Одновременно допускается одна
+служебная операция; неизвестная предыдущая блокирует новую. После перезапуска
+launcher потерянный live handle означает indeterminate, без PID adoption/replay.
+После потери ACK нужно вызывать package-status, а не придумывать новый UUID.
+`exited`/exitCode сообщает выход PowerShell, не обещает успех обновления: необходимо
+прочитать штатный итоговый отчёт пакета и проверить рабочий worker/историю.
+
+Из Debian вызов выполняется обычной WinBridge task через уже подключённый worker,
+используя Windows launcher EXE как CLI client с указанными аргументами. Task только
+доставляет запрос: служебный процесс принадлежит вне-Job launcher и продолжает
+работу после отключения отправившего worker. Для наблюдения при остановке рабочего
+worker сохраняется независимый TEST worker/controller. Перед перезапуском самого
+launcher сначала штатно завершить принадлежащий ему TEST run, сохранив actual
+process/Job exit proofs; закрытие окна не заменяет эту проверку.

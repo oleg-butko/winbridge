@@ -1,3 +1,6 @@
+#[path = "package_windows.rs"]
+mod package_windows;
+
 use super::{
     missing_process_recovery_allowed, new_start, recovery_phase_advertised,
     successor_phase_allowed, successor_predecessor, Phase, Run,
@@ -40,6 +43,14 @@ const ROOT: &str = r"K:\_proj-26\winbridge";
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "snake_case", tag = "command", deny_unknown_fields)]
 enum Request {
+    RunPackage {
+        operation_id: uuid::Uuid,
+        manifest_path: String,
+        manifest_sha256: String,
+    },
+    PackageStatus {
+        operation_id: uuid::Uuid,
+    },
     Start {
         id: u64,
     },
@@ -63,6 +74,10 @@ enum Request {
 
 #[derive(Deserialize, Serialize)]
 struct Reply {
+    #[serde(default, rename = "servicePackageVersion")]
+    service_package_version: u16,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    operation: Option<super::package::Receipt>,
     #[serde(default, rename = "recoveryVersion")]
     recovery_version: u16,
     #[serde(default, rename = "recoveryRootPhases")]
@@ -76,6 +91,7 @@ struct Reply {
 }
 
 struct Launcher {
+    packages: package_windows::Packages,
     slot: TestSlot,
     receipt: PathBuf,
     run: Option<Run>,
@@ -143,9 +159,13 @@ fn load_run(path: &Path) -> io::Result<Option<Run>> {
 }
 
 fn persist(path: &Path, run: Run) -> io::Result<()> {
+    persist_json(path, &run)
+}
+
+fn persist_json(path: &Path, value: &impl Serialize) -> io::Result<()> {
     require_safe_path(path)?;
     let temporary = path.with_extension(format!("{}.tmp", uuid::Uuid::new_v4()));
-    let bytes = serde_json::to_vec(&run)?;
+    let bytes = serde_json::to_vec(value)?;
     let mut file = OpenOptions::new()
         .write(true)
         .create_new(true)
@@ -739,6 +759,49 @@ impl Launcher {
 
     async fn dispatch(&mut self, request: Request) -> Reply {
         self.observe();
+        let package_request = match &request {
+            Request::RunPackage {
+                operation_id,
+                manifest_path,
+                manifest_sha256,
+            } => {
+                Some(
+                    self.packages
+                        .start(self.slot, *operation_id, manifest_path, manifest_sha256),
+                )
+            }
+            Request::PackageStatus { operation_id } => Some(self.packages.status(*operation_id)),
+            _ => None,
+        };
+        if let Some(result) = package_request {
+            let (operation, error) = match result {
+                Ok(r) => (Some(r), None),
+                Err(e) => (None, Some(e.to_string())),
+            };
+            if matches!(&request, Request::RunPackage { .. }) {
+                eprintln!(
+                    "WinBridge SERVICE slot {}: {:?}; {}",
+                    self.slot.name(),
+                    operation,
+                    error
+                        .as_deref()
+                        .unwrap_or("accepted/observed; inspect package-status and logs")
+                );
+            }
+            return Reply {
+                service_package_version: 1,
+                operation,
+                recovery_version: 2,
+                recovery_root_phases: vec![
+                    UpdatePhase::VerifyingLocal,
+                    UpdatePhase::AwaitingController,
+                ],
+                successor_tracking_version: 1,
+                tracked_updates: self.successors.iter().map(|l| l.update_id).collect(),
+                run: self.run,
+                error,
+            };
+        }
         let operation = match &request {
             Request::Start { id } => Some(("start", *id)),
             Request::Stop {
@@ -751,7 +814,9 @@ impl Launcher {
             } => Some(("stop successor", *id)),
             Request::Recover { id, .. } => Some(("recover failed successor", *id)),
             Request::TrackSuccessor { id, .. } => Some(("track committed successor", *id)),
-            Request::Status { .. } => None,
+            Request::Status { .. } | Request::RunPackage { .. } | Request::PackageStatus { .. } => {
+                None
+            }
         };
         let timer = std::time::Instant::now();
         if let Some((action, id)) = operation {
@@ -761,6 +826,7 @@ impl Launcher {
             );
         }
         let result = match request {
+            Request::RunPackage { .. } | Request::PackageStatus { .. } => unreachable!(),
             Request::Start { id } => self.start(id),
             Request::Status { id } if self.run.is_some_and(|r| r.id == id) => Ok(()),
             Request::Status { .. } => Err(io::Error::other("No current receipt for this run")),
@@ -799,6 +865,8 @@ impl Launcher {
             );
         }
         Reply {
+            service_package_version: 1,
+            operation: None,
             recovery_version: 2,
             recovery_root_phases: vec![
                 UpdatePhase::VerifyingLocal,
@@ -852,7 +920,9 @@ async fn run() -> io::Result<()> {
                     run.phase = Phase::Indeterminate;
                 }
             }
+            let packages = package_windows::Packages::load(state.join("operations"))?;
             let mut launcher = Launcher {
+                packages,
                 slot,
                 receipt,
                 run,
@@ -861,7 +931,7 @@ async fn run() -> io::Result<()> {
                 stop_attempted: false,
                 successors: Vec::new(),
             };
-            println!("WinBridge test launcher ready; PID {}; slot {}; runtime {}; controller {}",
+            println!("WinBridge test launcher ready; PID {}; slot {}; runtime {}; controller {}; service packages v1",
                 std::process::id(), slot.name(), Path::new(ROOT).join(slot.runtime_name()).display(), slot.controller_url());
             loop {
                 let (mut stream, _) = match listener.accept().await {
@@ -875,6 +945,18 @@ async fn run() -> io::Result<()> {
                 let reply = launcher.dispatch(request).await;
                 let _ = pipe::write(&mut stream, &reply).await;
             }
+        }
+        [command, pid, id, rest @ ..] if matches!((command.as_str(),rest.len()),("run-package",2)|("package-status",0)) => {
+            let pid=pid.parse().map_err(io::Error::other)?;
+            let operation_id=uuid::Uuid::parse_str(id).map_err(io::Error::other)?;
+            // Capability check is read-only, including against an older launcher.
+            let probe:Reply=pipe::call_with_timeout(&endpoint,pid,&Request::Status{id:0},pipe::CONTROL_TIMEOUT).await?;
+            if probe.service_package_version != 1 {return Err(io::Error::other("Restart the updated launcher; service operation was not sent"));}
+            let request=if command=="run-package" {Request::RunPackage{operation_id,manifest_path:rest[0].clone(),manifest_sha256:rest[1].clone()}} else {Request::PackageStatus{operation_id}};
+            let reply:Reply=pipe::call_with_timeout(&endpoint,pid,&request,pipe::CONTROL_TIMEOUT).await?;
+            println!("{}",serde_json::to_string(&reply)?);
+            if let Some(error)=reply.error {return Err(io::Error::other(error));}
+            Ok(())
         }
         [inspect, id] if inspect == "inspect-recovery" => {
             let (_, _, config, journal) = test_paths_with_update(slot, false, Some(id))?;
@@ -950,7 +1032,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/track-successor LAUNCHER_PID RUN UPDATE_ID; inspect-recovery UPDATE_ID is readonly",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/track-successor LAUNCHER_PID RUN UPDATE_ID; run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256; package-status LAUNCHER_PID OPERATION_UUID; inspect-recovery UPDATE_ID is readonly",
         )),
     }
 }
@@ -961,7 +1043,9 @@ mod tests {
 
     #[test]
     fn confirmed_recovery_is_observable_but_unknown_stop_cannot_be_replayed() {
+        let directory = tempfile::tempdir().unwrap();
         let mut launcher = Launcher {
+            packages: package_windows::Packages::load(directory.path().join("operations")).unwrap(),
             slot: TestSlot::Agent204,
             receipt: PathBuf::new(),
             run: Some(Run {
