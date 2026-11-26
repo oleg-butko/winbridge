@@ -60,3 +60,36 @@ production процессы этот test не трогает. Native gate ещ�
 Native readonly preflight подтвердил epoch10/parent10 и прежний Requested0/Intent0.
 Статус: SQL gate и cross compilation пройдены; actual Windows physical tests,
 PowerShell package и реальное восстановление ещё не завершены.
+
+
+## Первый Windows gate и follow-up
+
+Task9b2e4b5b: SQL5 passed, exclusive-image native1 passed/1 fixture ignored.
+Но readonly --inspect у helper5ad упал с stack overflow на реальном глубоком graph;
+production не менялся. Исправлено тем же command-thread stack8MiB, что уже принят
+в штатном updater CLI. Старый helper5ad не использовать для восстановления.
+
+Добавлен fixed --start после подтверждённого failed/stopped и пустых Jobs: только
+прежний b48/config, creator и ребёнок должны быть вне Jobs, без breakaway/shell.
+Stdout/stderr передаются непосредственно как file handles, без зависимости от
+PowerShell pipes/жизни окна. Native test закрывает parent Child/stream handles
+до разрешения ребёнку писать и проверяет оба output-файла и actual child exit.
+Spawn latch и actual PID/stamp сохраняются до ожидания подключения; нового Start
+после неизвестного исхода нет.
+
+PowerShell coordinator сохраняет/закрывает Desktop только через обычный user Exit,
+держит совместимый byte-range launch gate перед остановкой original worker/keeper,
+создаёт обе consistent backups до queue pause, закрывает admission/dispatch,
+проверяет отсутствие work и actual execution-domain processes, закрепляет PID/birth/
+image handles до terminate, подтверждает failed/stopped и холодный actual child.
+После сверки всех исходных tasks/output возвращает running по exact queue revision.
+Первый native parser/C# gate4f2026c4 passed; readonly Windows idle подтвердил0
+active tasks/imports/workflows/applications. Python2 tests passed: committed WAL
+попадает в backup, archive не перезаписывается, ready application блокирует stop,
+новые tasks допустимы, изменение старого output отвергается.
+
+Этот код всё ещё в отдельной ветке. Нужны повторный Windows gate с исправленным
+stack/file-output и реальный --inspect перед подготовкой frozen пакета. Рабочая
+установка не остановлена/не изменена. Универсальное восстановление других epochs,
+потери питания между owner acquisition и COMMIT, frontend recovery UI отложены;
+данные/архив и rollback должны остаться доступны, а успех не обещается заранее.

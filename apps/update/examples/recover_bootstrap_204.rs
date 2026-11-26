@@ -8,7 +8,19 @@ fn main() {
 
 #[cfg(windows)]
 fn main() {
-    if let Err(error) = native::run() {
+    // Match the updater CLI: validated historical graphs can exceed the
+    // Windows executable's small default main-thread stack.
+    let result = std::thread::Builder::new()
+        .name("bootstrap-recovery-204".into())
+        .stack_size(8 * 1024 * 1024)
+        .spawn(native::run)
+        .map_err(|error| error.to_string())
+        .and_then(|thread| {
+            thread
+                .join()
+                .map_err(|_| "Recovery command panicked; inspect the same attempt".to_string())?
+        });
+    if let Err(error) = result {
         eprintln!("Recovery stopped: {error}; preserve archive and observe the same root");
         std::process::exit(1);
     }
@@ -19,8 +31,9 @@ mod native {
     use std::{
         fs::{self, File, OpenOptions},
         io::{Read, Write},
-        os::windows::fs::OpenOptionsExt,
+        os::windows::{fs::OpenOptionsExt, process::CommandExt},
         path::Path,
+        process::{Command, Stdio},
     };
     use winbridge_platform::{
         desktop_launch_gate::DesktopLaunchGate,
@@ -71,6 +84,35 @@ mod native {
             value => Err(format!("Original Job is not confirmed empty: {value:?}")),
         }
     }
+    fn write_new(path: &Path, value: &impl serde::Serialize) -> Result<()> {
+        let mut file = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(path)
+            .map_err(err)?;
+        file.write_all(&serde_json::to_vec(value).map_err(err)?)
+            .map_err(err)?;
+        file.sync_all().map_err(err)
+    }
+    fn spawn_with_log_files(
+        command: &mut Command,
+        archive: &Path,
+    ) -> std::io::Result<std::process::Child> {
+        let stdout = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(archive.join("worker-stdout.log"))?;
+        let stderr = OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(archive.join("worker-stderr.log"))?;
+        command
+            .stdin(Stdio::null())
+            .stdout(stdout)
+            .stderr(stderr)
+            .creation_flags(windows_sys::Win32::System::Threading::CREATE_NO_WINDOW)
+            .spawn()
+    }
     // Holding write access with no sharing prevents image mapping/creation.
     // Identity binds this to the original file, without reopening an old PID.
     pub(super) fn exclusive_image(path: &Path, identity: &str, sha: &str) -> Result<File> {
@@ -91,10 +133,12 @@ mod native {
     }
     pub(super) fn run() -> Result<()> {
         let args: Vec<_> = std::env::args().skip(1).collect();
-        let archive = match args.as_slice() {
-            [inspect] if inspect == "--inspect" => None,
-            [apply, archive] if apply == "--retire" => Some(Path::new(archive)),
-            _ => return Err("Use --inspect or --retire EXISTING_VERIFIED_ARCHIVE".into()),
+        let (archive, starting) = match args.as_slice() {
+            [inspect] if inspect == "--inspect" => (None, false),
+            [apply, archive] if apply == "--retire" || apply == "--start" => {
+                (Some(Path::new(archive)), apply == "--start")
+            }
+            _ => return Err("Use --inspect, --retire ARCHIVE or --start ARCHIVE".into()),
         };
         let runtime = Path::new(ROOT).join("runtime");
         let config_path = runtime.join("winbridge-update.local.json");
@@ -152,19 +196,31 @@ mod native {
                 serde_json::json!({"readOnly":true,"updateId":UPDATE,"phase":root.phase,"revision":root.revision,
                 "supervisorPhase":supervisor.phase,"currentEpoch":info.owner_epoch,"parentEpoch":supervisor.spec.parent_epoch,
                 "sourceCommit":SOURCE,"activeUpdateId":info.active_update_id,
-                "desktopAbsent":DesktopLaunchGate::try_acquire(&directory).is_ok()})
+                "desktopAbsent":directory.join("desktop-launch.lock").is_file() && DesktopLaunchGate::try_acquire(&directory).is_ok(),
+                "executionDomainEmpty":matches!(winbridge_platform::execution_domain::observe_domain(&reservation.intent.excluded_domain), ProcessObservation::Empty(_))})
             );
             return Ok(());
         }
-        require(
-            root.phase == UpdatePhase::Requested
-                && root.revision == 0
-                && supervisor.phase == SupervisorPhase::Intent
-                && supervisor.revision == 0
-                && supervisor.process.is_none()
-                && info.owner_epoch == supervisor.spec.parent_epoch,
-            "Original Requested0/Intent0/owner changed; no owner acquired",
-        )?;
+        if !starting {
+            require(
+                root.phase == UpdatePhase::Requested
+                    && root.revision == 0
+                    && supervisor.phase == SupervisorPhase::Intent
+                    && supervisor.revision == 0
+                    && supervisor.process.is_none()
+                    && info.owner_epoch == supervisor.spec.parent_epoch,
+                "Original Requested0/Intent0/owner changed; no owner acquired",
+            )?;
+        } else {
+            require(
+                root.phase == UpdatePhase::FailedBeforeCutover
+                    && root.revision == 1
+                    && supervisor.phase == SupervisorPhase::Stopped
+                    && supervisor.revision == 1
+                    && info.active_update_id.is_none(),
+                "Offline retirement is not confirmed; no cold start",
+            )?;
+        }
         let archive = archive.unwrap();
         let archives = Path::new(ROOT).join(".winbridge/updater/archives");
         winbridge_platform::require_safe_path(archive).map_err(err)?;
@@ -261,6 +317,53 @@ mod native {
             &config.source_directory,
             &root.request.expected.baseline_manifest_sha256,
         )?;
+        if starting {
+            let own = winbridge_platform::infrastructure::stamp(std::process::id()).map_err(err)?;
+            require(
+                winbridge_platform::infrastructure::job_observation(&own).map_err(err)?
+                    == Some(false),
+                "Cold production start requires this reviewed helper outside Windows Jobs",
+            )?;
+            // Release only the offline worker lock. The child's ordinary
+            // startup independently reconciles its original completed guard.
+            drop(state);
+            write_new(
+                &archive.join("cold-start-intent.json"),
+                &serde_json::json!({"updateId":UPDATE,"sourceCommit":SOURCE,"automaticReplay":false}),
+            )?;
+            // Regular file handles belong to the child, with no parent pipes.
+            let child = spawn_with_log_files(
+                Command::new(runtime.join("winbridge-worker.exe"))
+                    .arg("--config")
+                    .arg(&config.worker_config_path)
+                    .arg("serve")
+                    .current_dir(&runtime),
+                &archive,
+            )
+            .map_err(|error| format!("Cold start unconfirmed; do not repeat: {error}"))?;
+            write_new(
+                &archive.join("cold-created-pid.json"),
+                &serde_json::json!({"processId":child.id(),"identityConfirmed":false}),
+            )
+            .map_err(|error| {
+                format!(
+                    "Worker PID {} created; preserve logs, do not repeat: {error}",
+                    child.id()
+                )
+            })?;
+            let process = winbridge_platform::infrastructure::stamp(child.id()).map_err(err)?;
+            require(
+                winbridge_platform::infrastructure::job_observation(&process).map_err(err)?
+                    == Some(false),
+                "Created worker Job scope unconfirmed; inspect the same child",
+            )?;
+            write_new(&archive.join("cold-created-process.json"), &process)?;
+            println!(
+                "{}",
+                serde_json::json!({"kind":"cold_start_accepted","process":process,"updateId":UPDATE,"sourceCommit":SOURCE,"connectedConfirmed":false})
+            );
+            return Ok(());
+        }
         require(
             !archive.join("recovery-write-intent.json").exists(),
             "Native recovery was already issued; inspect the same root",
@@ -303,6 +406,67 @@ mod native {
         #[ignore = "Child of the explicit exclusive-image native test only"]
         fn dormant_child() {
             std::thread::sleep(Duration::from_secs(60));
+        }
+        #[test]
+        #[ignore = "Child of the explicit file-output native test only"]
+        fn output_child() {
+            let gate = std::env::var_os("WINBRIDGE_RECOVERY_OUTPUT_TEST_GATE").unwrap();
+            let until = Instant::now() + Duration::from_secs(10);
+            while !Path::new(&gate).exists() {
+                assert!(
+                    Instant::now() < until,
+                    "Parent output test did not release its child"
+                );
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            std::io::stdout()
+                .write_all(b"stdout survives parent handle drop\n")
+                .unwrap();
+            std::io::stderr()
+                .write_all(b"stderr survives parent handle drop\n")
+                .unwrap();
+            fs::write(
+                std::env::var_os("WINBRIDGE_RECOVERY_OUTPUT_TEST_MARKER").unwrap(),
+                b"done",
+            )
+            .unwrap();
+        }
+        #[test]
+        fn child_file_output_survives_dropped_parent_stream_handles() {
+            let directory = tempfile::tempdir().unwrap();
+            let marker = directory.path().join("child-done");
+            let gate = directory.path().join("parent-streams-dropped");
+            let image = directory.path().join("owned-file-output-child.exe");
+            fs::copy(std::env::current_exe().unwrap(), &image).unwrap();
+            let child = spawn_with_log_files(
+                Command::new(&image)
+                    .args([
+                        "--ignored",
+                        "--nocapture",
+                        "--exact",
+                        "native::tests::output_child",
+                    ])
+                    .env("WINBRIDGE_RECOVERY_OUTPUT_TEST_MARKER", &marker)
+                    .env("WINBRIDGE_RECOVERY_OUTPUT_TEST_GATE", &gate),
+                directory.path(),
+            )
+            .unwrap();
+            let identity = winbridge_platform::infrastructure::stamp(child.id()).unwrap();
+            let pin = winbridge_platform::infrastructure::PinnedProcess::live(&identity).unwrap();
+            drop(child);
+            fs::write(&gate, b"released").unwrap();
+            pin.wait_for_exit().unwrap();
+            assert!(marker.exists());
+            assert!(
+                fs::read_to_string(directory.path().join("worker-stdout.log"))
+                    .unwrap()
+                    .contains("stdout survives")
+            );
+            assert!(
+                fs::read_to_string(directory.path().join("worker-stderr.log"))
+                    .unwrap()
+                    .contains("stderr survives")
+            );
         }
         #[test]
         fn exclusive_image_blocks_execution_and_refuses_a_running_image() {
