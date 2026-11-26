@@ -34,4 +34,7 @@ runtime moves136,56s; activation preparation отказ3,63s.
 Полная native приёмка исправления ещё требуется.
 
 Проверки кода:233 Linux activation tests passed/0 failed/0 ignored (17,21s),
-MSVC Clippy lib/tests `-D warnings` passed (50,59s). Native regression pending.
+MSVC Clippy lib/tests `-D warnings` passed (50,59s). Native task10b0c1d5:3 passed/0 ignored.
+Тест с retained moved DELETE handle прошёл0,10s; frozen-window и writer checks
+0,26/0,24s, сборка110s. Working runtime не менялся; free15,86→15,77GB.
+Полная следующая установка ещё не подтверждена.

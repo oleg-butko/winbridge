@@ -34,7 +34,15 @@ moved handle, затем поставка исправленных worker/update
 Нативный тест теперь удерживает moved DELETE handle, воспроизводит отказ прежнего
 artifact::pin и проверяет запрет writer/delete после успешного budget read.
 MSVC Clippy lib/tests passed50,59s; Linux233 activation tests passed/0 ignored,
-17,21s. Native moved-handle regression ещё ожидается.
+17,21s. Native task10b0c1d5:3 tests passed/0 ignored, включая moved DELETE handle,
+legacy fallback и frozen480s writer. Сборка110s, tests0,10/0,26/0,24s.
+Рабочий runtime не менялся; Windows free15,86→15,77GB.
+Полный source164d с UI: `startup-budget-204-20261126/owned-budget-full-sources/
+winbridge-20261126T125454Z-164d2b8-a65ffd9b.zip`, SHAace9774fed80679fc4646dff337d474fdbd3787ecb5cd7944e775c5b5b771c82,
+manifesta1e33b826c48d717db7477f1e91cff602bc50b1dba4a722cb8cb7c55811c3bed.
+Native-tested partial manifest1e27f7b0...; executable source bytes identical.
+Windows candidate build taskb471cc7b-7ebd-471d-8915-45d1663da910 выполняется,
+stage production-owned-budget-164d-204-20261126. Пока никаких installation/Start.
 Launcher27368/TEST25236 run15 остаются независимым runner на1144. Temporary direct
 policy не возвращать до owned stop15; original backupc00c690e сохранён.
 [Разбор](analysis/activation-sharing-2eba-204-2026-11-26.md).
