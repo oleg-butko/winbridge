@@ -63,5 +63,11 @@ Worker connected, queue running, config/context сохранены; нет worke
 
 
 Полный package9f8d10e6 с built UI закреплён в handoff; executable source bytes
-сверены с native-tested snapshot. Следующий Windows installed scenario ещё не
-начат. Пакет source, а не опубликованная готовая runtime-сборка.
+сверены с native-tested snapshot. Кандидат собран на Windows: Rust50,96s, Desktop77s, после сборки16,97GB.
+First delivery обеих исправленных ролей через launcher7095f4ef завершена:
+worker12276 connected/running/outside Job, source9f8d10e6.
+Все612 задач/5682 output rows совпали, все строки updater DB также сохранены.
+Перед заменой прошли Windows3 preservation tests и SQLite close/move rehearsal.
+Обе базы оставлены текущими, архив прежнего комплекта указан в handoff.
+Следующий ordinary Standard ещё не подтверждён; успешный cold start не заменяет
+проверку480s activation/lifetime/commit/release.

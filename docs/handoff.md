@@ -1,54 +1,47 @@
 # WinBridge: текущая точка продолжения
 
-26 ноября/.204: **подготовленный откат99421 завершён, B48 работает.**
-Worker27948/birth134401672490635628, generation36baf30b-19fc-455e-99fc-a7c89a3c096b,
-source b48f16e1, build e8970966..., manifest488daa2c...; connected .204:1143,
-queue running, maintenanceError=null. Journal context48f843d5 прежний, worker
-journal schema19/authority15. **611 исходных tasks и5680 output rows сверены
-целиком**, старую task DB поверх нынешней не восстанавливали.
+26 ноября/.204: **исправленные worker и updater9f8d10e6 установлены через launcher.**
+First delivery завершена, рабочий worker12276/birth134401692270618613,
+generationacad2122-7fe0-4665-879e-579167b647a8, buildb8d1cdae...,
+manifest59e60ad5dd41916038628ff47eeb07cf1ac26fe45957d841e446263d4306c86d.
+Actual connected .204:1143, queue running, maintenanceError=null, вне Windows Job.
+Config/installation/journal incarnation48f843d5 сохранены; worker authority16.
+**Все612 TaskRecords и5682 output rows сверены целиком**. Обе текущие базы
+сохранены на месте; все строки updater DB также совпали с backup.
+Никакой старый worker/updater DB поверх нынешних не восстанавливался.
 
-Нативная попытка main57b99421d13-d0dd-4d99-aac9-b88e89279e33 НЕ завершилась:
-240s startup window истекло в10:33:27.520UTC, lifetime failure в10:33:27.973
-(дельта453ms). Local IPC и controller успели подтвердиться, worker19636 завершился
-до resident lifetime. Original statec16328fe-076a-476c-b7d3-ddba601fabc5 остаётся
-историческим needs-inspection; **не resume/Start старого ключа**.
+First delivery не является обычным обновлением: launcher остановил exact idle B48
+по retained process handle, проверил оба OS locks, архивировал согласованные DB,
+прежние файлы и manifest-owned source, заменил4 роли+installed set+source,
+выполнил native verify-runtime/verify-source и cold start один раз.
+Архив: `K:\_proj-26\winbridge\.winbridge\updater\archives\first-budget-delivery-204-20261126T121942236273Z`.
+Launcher operation7095f4ef-44ac-4223-8670-c13f9ad59d0c exited0;
+TEST taskbfcd8e51-4659-42be-9542-b638156911df succeeded.
+Windows preservation3 tests, SQLite close/move/reopen и outside-Job guard passed.
+Shared proof: `startup-budget-204-20261126/delivery-completed.json`.
 
-Архив `K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-99421-204-20261126-20261126T114316871260Z`
-содержит оба текущих consistent DB backups, неудачные файлы/исходники, все более
-новые updater control directories/history. Для рабочего updater восстановлен
-согласованный snapshot epoch4 с двумя ранними committed roots; это offline
-rollback, не fake commit99421. Worker task authority сохранена14 и штатно стала15
-при cold start. Откат выполнил launcher, пользовательских команд не потребовалось.
-Initial rollback остановился на незакрытом SQLite connection; phase-only resume
-закрыл handles и закончил DB swap/lease release без повторного runtime copy.
-Финальная проверка отдельно исправила путь Python; worker spawn не повторялся.
-Task505ccf2b подтвердил completion. Shared receipt:
-`recovery-99421-204-20261126/recovery-completed.json`.
+**Следующее:** ordinary Standard из исправленного supervisor, затем совместимый
+возврат. Fresh capable windows480s, legacy300s, max600s; старые окна не продлеваются.
+Native3 budget gates и readonly marker прошли; первый установленный worker marker
+также подтверждён. Это ещё не доказательство нового обычного installed цикла.
+Full source9f8d package и проверенный candidate остаются в
+`startup-budget-204-20261126/full-sources` и Windows staging
+`production-budget-9f8d-204-20261126`; prepared report SHA5fcce22f...
+Rust build50,96s, Desktop77s, после сборки свободно16,97GB.
+
+Предыдущая попытка main57b99421d13-d0dd-4d99-aac9-b88e89279e33 не завершилась:
+240s startup window истекло в10:33:27.520UTC, lifetime failure+453ms.
+Её operatorc16328fe остаётся историческим needs-inspection; **не resume/Start
+старого ключа**. Подготовленный rollback B48 успешно сохранил611 задач/5680 rows;
+более новая updater history в archive rollback-99421-204-20261126-20261126T114316871260Z.
+После rollback новая task6d9d0066 прошла и вошла в текущие612; baseline сохранён.
 
 Launcher27368/code81b13e38, TEST run15/worker25236 остаются независимым observer
 на1144/context7032e8c9. Temporary generated direct policy сохранить до окончания
 owned run15; original backup SHA c00c690e... вернуть после его штатного stop.
-User разрешил в дальнейшем подготовленные откаты без новых вопросов (AGENTS.md).
-
-**Следующее:** доставить обе исправленные worker/updater роли, затем повторить
-Standard. Увеличение startup budget в коде main:480s для marker-capable target,
-300s для старого SDK; верхняя граница600s, сохранённые окна не продлеваются.
-89 activation+8 worker tests и MSVC Clippy passed; Windows taskea6e6336:
-3 native tests passed/0 ignored и новый readonly marker query прошёл. **Установленный B48 supervisor по-прежнему использует старый default240s**:
-не считать замену только candidate достаточной. First delivery исправленного
-updater выполнять через проверенный outside-Job launcher с архивом/данными;
-далее ordinary update и совместимый возврат. Никакого нового update Start пока нет.
-После отката задача6d9d0066-bf13-438c-bd74-9ca2a24cdd0f успешно выполнена,
-119 bytes/SHA64035264e38022be191f2249a8753b98c883c4b0c11d148c056c88c71203aeac;
-полный TaskRecord/output baseline в `.winbridge/review-204-2026-11-23/post-rollback-99421-data-baseline.json`.
-Текущее число tasks612. Полный следующий source package уже проверен:
-`startup-budget-204-20261126/full-sources/winbridge-20261126T120533Z-9f8d10e-9e5c72c0.zip`,
-SHA a9dcb57e6e682ecd1cc349cce08a8f4d98067d6299757c4835db729385ef3c6a,
-manifest59e60ad5dd41916038628ff47eeb07cf1ac26fe45957d841e446263d4306c86d.
-Code9f8d10e6; executable source blobs совпали с native-tested archive04137a1a...,
-frontend inputs не менялись с57b, built UI включён. Это source package, не готовая
-Windows установка. Active working tree теперь main; разовые helpers сохранены в
-feat/launcher-reviewed-operations-204 и frozen Windows staging, не смешивать их с main.
+User разрешил подготовленные откаты без новых вопросов (AGENTS.md).
+Active worktree main; исторические one-off helpers остаются в отдельной
+feat/launcher-reviewed-operations-204/frozen Windows staging, не merge целиком.
 [Разбор](analysis/activation-timeout-99421-204-2026-11-26.md).
 
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**
