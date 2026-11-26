@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: повтор185 дошёл до verified candidate, но Save/Exit отказал:
+живой Desktop остался привязан к worker до cold restart. Runtime ещё не заменён.
+Подготовлен scoped fix независимой повторной проверки configured worker в GUI;
+native gate и restart+Save/Exit ещё нужны. Paired keeper transition не подтверждён.
+
 2026-11-26/.204: обычный self-hosted164d→canaryc2 прошёл, startup480s/release234s,
 644 tasks/5932 output rows сохранены. Return отказал на Store mutex перед Handoff;
 новый supervisor сам stopped/failed_before_cutover, старый runtime сохранён.

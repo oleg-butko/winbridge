@@ -1,5 +1,24 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204, после screenshot153900: **root185 остановился на Desktop до
+замены runtime**, operator needs-inspection. Причина: `Original GUI refused
+command/observation: Worker binding differs from original configured GUI scope`.
+Desktop17872 пережил cold restart C2 и сохранил прежнюю process/generation
+привязку. Candidate verified10, исходный worker26552 ещё отвечает; успеха
+обновления нет. Не повторять Start/resume как восстановление этой ошибки.
+Новый supervisor26080 и source lease нужно сверить перед восстановлением.
+Скриншот153900 относится к старому root2eba/os32, уже исправленному и откаченному.
+
+Ветка `fix/desktop-worker-restart-binding-204`: Desktop независимо захватывает
+configured worker при каждом control exchange, проверяет прежние pinned
+image/config/manifest, сравнивает полный binding с пакетом. Существующие attempts
+сохраняют исходные request/process handles; их нельзя перенести на новый worker.
+Это пока исходники, не установленное исправление. Форматирование passed;
+Debian cross-check Desktop остановился на отсутствующем llvm-rc, до проверки
+самого Desktop. Нужны native Windows Clippy и затем реальный restart+Save/Exit.
+Не убивать GUI с несохранёнными данными ради обхода отказа. Восстановление185
+и paired keeper update ещё предстоят; предыдущие инструкции ниже — история.
+
 26 ноября/.204: **coldC2→fixed canaryf7 ordinary update выполняется**.
 Root1855606b-7d75-4395-b311-dd213b981773,
 key standard-b2c2daab-4c05-4ef7-9cc3-4500513c5859,
