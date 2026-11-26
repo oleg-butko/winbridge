@@ -114,3 +114,30 @@ Pause ACK unconfirmed разрешается readonly Observe commandId. Пер�
 execution domain; после cold start — actual PID/birth, generation, context,
 config SHA/build и connected к .204:1143. История сравнивается до resume очереди.
 Пакет ещё нужно заморозить и проверить через -InspectOnly; запуск Apply не делался.
+
+
+## Frozen пакет доставлен; ожидается запуск пользователем
+
+`K:\VMs\shared\WinBridge\recover-bootstrap-204-9038-20261126\Start-recovery-204.cmd`.
+Local staging `.winbridge/updater/staging/recover-bootstrap-9038-204-20261126`.
+Native helper6969/SHA60322b30..., coordinator901d/SHAf0a9bf4a..., PythonSHA6b468128....
+Файлы локально закреплены hash checks; launcher использует реальный portable
+PowerShell `K:\_portable\_utils\ps765\pwsh.exe`, без изменения execution policy.
+
+Delivery task6ee9f43c-6127-4fa5-9f06-f70a68adfbd3 succeeded. Frozen coordinator
+реально вызван с -InspectOnly, C# и новая обработка stdout/stderr работают;
+requested0/intent/epoch10, domainEmpty=true, Desktop присутствует. Shared
+package-inspection.json/ready.json подтверждают проверку пакета, не Apply.
+
+Пользователю отправлен запрос: выбрать в трее «Завершить интерфейс…», открыть
+CMD из Проводника; worker и TEST launcher не закрывать вручную. Запуск нужен
+вне Job: установленный test launcher управляет только тестовыми слотами.
+Применение ещё не наблюдалось; не повторять старый update Start или native --retire
+по тайм-ауту. Наблюдать тот же внешне запущенный процесс и новый archive
+`.winbridge/updater/archives/recover-bootstrap-9038-*`.
+
+После запуска native retirement и cold-start имеют отдельные create-only intents.
+Сначала подтвердить RootFailed/SupervisorStopped, actual новый b48 PID/birth,
+новую generation, прежний context48f843d5, history-verified.json и restore running;
+затем отдельный обычный Standard устанавливает код57b. Нынешний пакет binaries
+worker не заменяет. TEST2672/launcher2948/run14 остаются независимым observer.
