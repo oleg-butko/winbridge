@@ -93,7 +93,7 @@ mod native {
             self.check_current(None)
         }
         fn require_current_during_staging(&self) -> Result<()> {
-            self.check_current(Some(std::time::Duration::from_millis(250)))
+            self.check_current(Some(ORIGINAL_SESSION_STORE_WAIT))
         }
         fn check_current(&self, store_wait: Option<std::time::Duration>) -> Result<()> {
             let started = std::time::Instant::now();

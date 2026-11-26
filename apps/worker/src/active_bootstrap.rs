@@ -3,11 +3,11 @@
 //! an updater SQL transaction may be holding its own locks.
 use super::*;
 use crate::local_service::ORIGINAL_SESSION_STORE_WAIT;
-use std::sync::TryLockError;
+use std::sync::{Mutex, MutexGuard, TryLockError};
 
 #[derive(Debug)]
 enum ActiveCheckFailure {
-    StoreBusy,
+    Busy(&'static str),
     Invalid(String),
 }
 impl From<String> for ActiveCheckFailure {
@@ -23,43 +23,45 @@ impl From<&str> for ActiveCheckFailure {
 impl From<ActiveCheckFailure> for String {
     fn from(error: ActiveCheckFailure) -> Self {
         match error {
-            ActiveCheckFailure::StoreBusy => "Bootstrap Store busy".into(),
+            ActiveCheckFailure::Busy(name) => format!("Bootstrap {name} busy"),
             ActiveCheckFailure::Invalid(error) => error,
         }
     }
 }
 
-fn try_bootstrap_store(
-    worker: &Worker,
-) -> std::result::Result<std::sync::MutexGuard<'_, Store>, ActiveCheckFailure> {
-    worker.store.try_lock().map_err(|error| match error {
-        TryLockError::Poisoned(_) => ActiveCheckFailure::from("Bootstrap Store poisoned"),
-        TryLockError::WouldBlock => ActiveCheckFailure::StoreBusy,
+fn try_bootstrap_lock<'a, T>(
+    mutex: &'a Mutex<T>,
+    name: &'static str,
+) -> std::result::Result<MutexGuard<'a, T>, ActiveCheckFailure> {
+    mutex.try_lock().map_err(|error| match error {
+        TryLockError::Poisoned(_) => ActiveCheckFailure::from(format!("Bootstrap {name} poisoned")),
+        TryLockError::WouldBlock => ActiveCheckFailure::Busy(name),
     })
 }
 
 /// For preparation outside updater SQL transactions. Each attempt releases
-/// its Worker locks before returning, including on transient Store contention.
+/// its Worker locks before returning, including on transient Worker-lock contention.
 #[cfg(any(windows, test))]
-fn retry_staging_store<T>(
+fn retry_staging_checks<T>(
     budget: Duration,
     mut check: impl FnMut() -> std::result::Result<T, ActiveCheckFailure>,
 ) -> Result<T> {
     let started = Instant::now();
     let until = started + budget;
-    let mut store_busy = false;
+    let mut busy_lock = None;
     loop {
         match check() {
-            Err(ActiveCheckFailure::StoreBusy) if Instant::now() < until => {
-                store_busy = true;
+            Err(ActiveCheckFailure::Busy(name)) if Instant::now() < until => {
+                busy_lock = Some(name);
                 std::thread::sleep(Duration::from_millis(5));
             }
             result => {
-                if store_busy || matches!(result, Err(ActiveCheckFailure::StoreBusy)) {
+                if busy_lock.is_some() || matches!(result, Err(ActiveCheckFailure::Busy(_))) {
                     eprintln!(
-                        "WinBridge bootstrap Store contention {}",
+                        "WinBridge bootstrap lock contention {}",
                         serde_json::json!({
                             "elapsedMs": started.elapsed().as_millis(),
+                            "lock": busy_lock,
                             "result": if result.is_ok() { "ready" } else { "refused" },
                         })
                     );
@@ -107,11 +109,8 @@ impl ActiveModeWitness {
             .ok_or("Bootstrap requires the original resident worker; no cold Active adoption")?;
         // Keep the established Store -> mode order. The capture itself must
         // remain nonblocking for callers with an updater transaction.
-        let state = try_bootstrap_store(worker)?;
-        let mode = scope
-            .lifetime
-            .try_lock()
-            .map_err(|_| "Bootstrap mode busy/poisoned")?;
+        let state = try_bootstrap_lock(&worker.store, "Store")?;
+        let mode = try_bootstrap_lock(&scope.lifetime, "mode")?;
         let ServiceLifetime::Active(active) = &*mode else {
             return Err("Bootstrap requires the sealed in-memory Active mode".into());
         };
@@ -122,17 +121,19 @@ impl ActiveModeWitness {
         value.require_locked(worker, &state, &mode)?;
         Ok(value)
     }
-    fn require_locked(&self, worker: &Worker, state: &Store, mode: &ServiceLifetime) -> Result<()> {
+    fn require_locked(
+        &self,
+        worker: &Worker,
+        state: &Store,
+        mode: &ServiceLifetime,
+    ) -> std::result::Result<(), ActiveCheckFailure> {
         if worker.inspection || worker.stop.load(Ordering::Acquire) {
             return Err("Bootstrap unavailable during inspection/stop".into());
         }
         if !matches!(mode, ServiceLifetime::Active(v) if Arc::ptr_eq(v, &self.active)) {
             return Err("Bootstrap lost the original sealed Active owner".into());
         }
-        let recovery = worker
-            .unreconciled_tasks
-            .try_lock()
-            .map_err(|_| "Bootstrap recovery registry busy/poisoned")?;
+        let recovery = try_bootstrap_lock(&worker.unreconciled_tasks, "recovery registry")?;
         if !recovery.is_empty() {
             return Err("Bootstrap unavailable during journal recovery".into());
         }
@@ -148,20 +149,20 @@ impl ActiveModeWitness {
         // Running tasks and a nonempty domain are legitimate here. Drain is a
         // later operation, not an admission prerequisite.
         worker._instance_lock.revalidate()?;
-        self.active.resident.keeper.require_live()
+        self.active
+            .resident
+            .keeper
+            .require_live()
+            .map_err(Into::into)
     }
     fn require_current(&self, worker: &Worker) -> std::result::Result<(), ActiveCheckFailure> {
         let scope = worker
             .local_activation
             .as_ref()
             .ok_or("Original resident scope missing")?;
-        let state = try_bootstrap_store(worker)?;
-        let mode = scope
-            .lifetime
-            .try_lock()
-            .map_err(|_| "Bootstrap mode busy/poisoned")?;
+        let state = try_bootstrap_lock(&worker.store, "Store")?;
+        let mode = try_bootstrap_lock(&scope.lifetime, "mode")?;
         self.require_locked(worker, &state, &mode)
-            .map_err(Into::into)
     }
 }
 
@@ -179,13 +180,17 @@ pub struct ActiveWorkerBootstrap {
 #[cfg(windows)]
 impl Worker {
     pub(crate) fn require_unused_standard_keeper(&self, journal: &std::path::Path) -> Result<()> {
-        let original = ActiveModeWitness::capture(self)?;
+        let original = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            ActiveModeWitness::capture(self)
+        })?;
         let launch_id = &original.active.resident.command.binding.launch_id;
         let previous = winbridge_update::journal::UpdateJournal::inspect_bootstrap_successor(
             journal, launch_id,
         )
         .map_err(|error| error.to_string())?;
-        original.require_current(self)?;
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            original.require_current(self)
+        })?;
         if let Some(update_id) = previous {
             return Err(format!(
                 "Keeper already delegated update {update_id}. Inspect that update before retrying; no new request or build was started"
@@ -197,23 +202,20 @@ impl Worker {
     /// Trusted Rust preparation before acquiring any updater-journal locks.
     /// Ordinary workers keep the refusal to launch from an unverified Job.
     pub fn active_worker_bootstrap(self: &Arc<Self>) -> Result<ActiveWorkerBootstrap> {
-        let mode = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+        let mode = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
             ActiveModeWitness::capture(self)
         })?;
-        let runtime = self
-            .runtime_guard
-            .try_lock()
-            .map_err(|_| "Bootstrap runtime guard busy/poisoned")?
-            .clone()
-            .ok_or("Actual loaded runtime guard missing")?;
-        let domain = self
-            .execution_domain
-            .try_lock()
-            .map_err(|_| "Bootstrap execution domain busy/poisoned")?
-            .as_ref()
-            .ok_or("Actual execution domain missing")?
-            .identity()
-            .clone();
+        let (runtime, domain) = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            let runtime = try_bootstrap_lock(&self.runtime_guard, "runtime guard")?
+                .clone()
+                .ok_or("Actual loaded runtime guard missing")?;
+            let domain = try_bootstrap_lock(&self.execution_domain, "execution domain")?
+                .as_ref()
+                .ok_or("Actual execution domain missing")?
+                .identity()
+                .clone();
+            Ok((runtime, domain))
+        })?;
         let process =
             winbridge_platform::infrastructure::PinnedProcess::live(&runtime.identity().process)
                 .map_err(|e| e.to_string())?;
@@ -224,7 +226,7 @@ impl Worker {
             domain,
             process,
         };
-        retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || value.check_current())?;
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || value.check_current())?;
         Ok(value)
     }
 }
@@ -243,27 +245,23 @@ impl ActiveWorkerBootstrap {
     /// Per-chunk staging fence only. Full process/image/content checks remain
     /// mandatory before/after copying and before any capture/Start.
     pub(crate) fn require_copy_guard(&self) -> Result<()> {
+        // Used only by filesystem staging, before updater SQL is acquired.
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || self.check_copy_guard())
+    }
+    fn check_copy_guard(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.mode.require_current(&self.worker)?;
-        let runtime = self
-            .worker
-            .runtime_guard
-            .try_lock()
-            .map_err(|_| "Forward copy runtime guard busy/poisoned")?;
+        let runtime = try_bootstrap_lock(&self.worker.runtime_guard, "runtime guard")?;
         if !runtime
             .as_ref()
             .is_some_and(|r| Arc::ptr_eq(r, &self.runtime))
         {
             return Err("Forward copy lost original runtime owner".into());
         }
-        let domain = self
-            .worker
-            .execution_domain
-            .try_lock()
-            .map_err(|_| "Forward copy domain busy/poisoned")?;
+        let domain = try_bootstrap_lock(&self.worker.execution_domain, "execution domain")?;
         if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
             return Err("Forward copy execution domain changed".into());
         }
-        self.mode.require_current(&self.worker).map_err(Into::into)
+        self.mode.require_current(&self.worker)
     }
     /// Immutable data from the sealed original lifetime, never updater SQL.
     pub(crate) fn bridge_origin(
@@ -289,7 +287,7 @@ impl ActiveWorkerBootstrap {
         request: &UpdateRequest,
         store_wait: Duration,
     ) -> Result<()> {
-        retry_staging_store(store_wait, || self.check_current())?;
+        retry_staging_checks(store_wait, || self.check_current())?;
         self.require_request_pin(request)
     }
     fn require_request_pin(&self, request: &UpdateRequest) -> Result<()> {
@@ -329,22 +327,14 @@ impl ActiveWorkerBootstrap {
     }
     fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.mode.require_current(&self.worker)?;
-        let runtime = self
-            .worker
-            .runtime_guard
-            .try_lock()
-            .map_err(|_| "Bootstrap runtime guard busy/poisoned")?;
+        let runtime = try_bootstrap_lock(&self.worker.runtime_guard, "runtime guard")?;
         if !runtime
             .as_ref()
             .is_some_and(|r| Arc::ptr_eq(r, &self.runtime))
         {
             return Err("Bootstrap loaded runtime owner changed".into());
         }
-        let domain = self
-            .worker
-            .execution_domain
-            .try_lock()
-            .map_err(|_| "Bootstrap execution domain busy/poisoned")?;
+        let domain = try_bootstrap_lock(&self.worker.execution_domain, "execution domain")?;
         if domain.as_ref().map(|d| d.identity()) != Some(&self.domain) {
             return Err("Bootstrap execution domain changed".into());
         }

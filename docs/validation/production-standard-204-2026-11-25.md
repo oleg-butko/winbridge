@@ -1,0 +1,75 @@
+# Ordinary production Standard: fixed2de → main226d
+
+25 ноября2026, .204. **Первое обычное production обновление прошло** через
+Debian operator, без разовой замены файлов. Проверенный main ZIP содержит
+code226d943a: последующий коммит358028d6 менял только документацию и правильно
+не меняет identity экспортируемого кода. Manifest6bda436e..., built UI присутствует.
+
+Root0ddcbe42-885e-49f3-8463-953226b2d7b8, key standard-e51ef5c8-8c14-49c3-9e80-f4a6c8d83f1d,
+state `.winbridge/installed-updates/1a460915-011a-40ad-9578-26b04cbe4878/state.json`.
+Новый worker20320, generation5d7f6da3-1ad3-4c5e-b4b8-07ebd35af25e,
+actual .204:1143 connected, root committed/worker_confirmed/keeper.
+Original instance/journal incarnation48f843d5 и config df72ab30... сохранены.
+
+Independent runner — test launcher2948/run14/worker2672, source2de/context7032e8c9,
+port1144. Он остаётся доступен при замене target worker. Generated fixture policy
+временно direct=true; перед завершением остановить owned run14 и вернуть исходный
+config байт в байт из `production-standard-runner-204-20261125` (SHAc00c690e...).
+
+## Сохранность данных
+
+До Start readonly snapshot transaction закрепила hash **каждой** строки tasks
+и output:588 задач,5532 output rows,4,894,598 bytes. После обновления все исходные
+строки и bytes совпали; это не проверка только нескольких выбранных task IDs.
+Метаданные/контрольные hashes сохранены локально на Windows, содержимое пользовательского
+вывода не публиковалось в shared. Новая задача4ad95faf-2fa6-4d4b-b81e-1c494517fa08
+прошла и сохранила126 bytes UTF-8, SHA256
+a9a2e66a03b8d0382ebc83b543768667f8bcaf375ec7f8541b46ff8252868c96.
+Её сохранность после возврата версии ещё требуется подтвердить.
+
+## Время
+
+Native stages суммарно841,848s (≈14min02s). Самые долгие:
+
+| Этап | Секунды |
+| --- | ---: |
+| Сборка candidate | 182,756 |
+| Замена runtime files | 136,723 |
+| Drain | 73,019 |
+| Вход в resident lifetime | 49,750 |
+| Запуск local service | 43,418 |
+| Подготовка source | 37,014 |
+| Проверка candidate health | 37,315 |
+| Проверка production support | 35,182 |
+
+Полный список — shared `WinBridge/production-standard-204-20261125/forward-stage-times.json`.
+Замеры показывают значительное время вне компилятора; причина каждой проверки
+пока не профилирована. Нельзя приписывать всё замедление размеру истории без измерений.
+GUI не открывался; Main33/full GUI здесь не повторялись.
+
+## Ревью: self-hosted возврат выявил contention bug
+
+Следующая попытка226d→2de через **тот же** production runner отказала до root/helper/
+build и изменения source/runtime: `Bootstrap execution domain busy/poisoned`.
+State `.winbridge/installed-updates/2c01fd34-fa5e-4322-982e-81a0040e8c6c/state.json`,
+key standard-323e9a3f-b83a-4f58-9625-c16d40399c0a.
+Independent runner проверил отсутствие root/helper-start и штатно отправил
+native update-abort того же key. Native подтвердил aborted, root=null,
+рабочий226d/root0ddcbe42 не менялся. Это **не** успешный возврат версии; Start не повторять.
+
+Причина в коде: transient WouldBlock для execution-domain/runtime/mode/recovery
+mutex превращался в Invalid; повторялась только конкуренция Store. Занятый
+execution domain на admission уже разрешён, ожидать завершения всех задач здесь
+не нужно. Подготовка теперь различает Busy и poisoned, повторяет только Busy с
+прежним bounded2s staging wait и заново проверяет исходный Active owner. Остаточный
+250ms staging wait заменён тем же общим budget. FS prepare checkpoints используют
+staging-путь. SQL-bound callbacks сохраняют однократные try_lock, без ожидания.
+
+Ветка `fix/active-bootstrap-contention-204`. Linux worker198 passed/3 ignored,
+включая4 новых concurrency/poison/budget/authority regression tests.
+MSVC Clippy проверяет Windows-код без bundled feature; для bundled cross в Debian
+нет lib.exe. Actual bundled tests на Windows и self-hosted приёмка исправления
+ещё нужны. Оно не меняет DTO/schema, не отключает owner/domain/Job checks и не
+продлевает updater startup grants. Старый worker226d сам этого исправления не
+содержит: первую доставку делать через независимый runner, затем повторить
+self-hosted сценарий с новым key после подтверждённого abort прежнего.

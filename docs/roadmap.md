@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: ordinary production2de→main code226d прошёл;
+все588 tasks/5532 output rows/4,894,598 bytes сохранены. Следующий self-hosted
+возврат отказал **до root/helper/runtime changes** на transient domain mutex;
+исходный key штатно aborted. Исправление staging contention в отдельной ветке,
+Linux198 worker tests passed/3 ignored; actual Windows и self-hosted proof pending.
+[Состояние и времена](validation/production-standard-204-2026-11-25.md).
+
 2026-11-25/.204: fixed Standard D1024→2de прошёл с2MiB сохранённого output,
 committed/worker_confirmed/keeper и новой успешной задачей. Затем исправление
 доставлено в legacy production:2de, actual1143 connected, PID4828 вне Job,

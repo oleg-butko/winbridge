@@ -5,6 +5,49 @@ Fixed native update в тестовом runtime прошёл с сохранен
 первая доставка исправления в legacy production выполнена отдельно, автоматически
 после уже сделанного пользователем Explorer запуска. Новых ручных команд не требуется.
 
+## Текущий этап: ordinary production и staging contention
+
+Ordinary Standard2de→main code226d **прошёл**, root0ddcbe42-885e-49f3-8463-953226b2d7b8.
+Operator state `.winbridge/installed-updates/1a460915-011a-40ad-9578-26b04cbe4878/state.json`
+подтвердил committed/worker_confirmed/keeper. Live worker20320,
+generation5d7f6da3-1ad3-4c5e-b4b8-07ebd35af25e, source226d943a,
+manifest6bda436eec429e4fa2516cae46e2a2eabc631508687b4072f2cfee551b0b81bf,
+прежний journal48f843d5. Все588 исходных задач/5532 output rows/4,894,598 bytes
+сверены без изменений. Новая задача4ad95faf создала126 bytes на226d,
+SHAa9a2e66a03b8d0382ebc83b543768667f8bcaf375ec7f8541b46ff8252868c96.
+Native стадии841,848s (build182,756; replacement136,723); shared report
+`WinBridge/production-standard-204-20261125/forward-stage-times.json`.
+
+Self-hosted возврат226d→2de остановился **до root/helper/build/runtime changes**:
+state `.winbridge/installed-updates/2c01fd34-fa5e-4322-982e-81a0040e8c6c/state.json`,
+keystandard-323e9a3f-b83a-4f58-9625-c16d40399c0a,
+ошибка `Bootstrap execution domain busy/poisoned`. Native abort того же key
+подтвердил **aborted**, root=null; task053b3bd8 succeeded. Start не повторять.
+Рабочий226d/root0ddcbe42 продолжает работать. Это ещё не успешный rollback.
+
+Найдена важная причина: try_lock execution-domain Mutex неверно превращает
+WouldBlock в фатальную ошибку. Непустой domain на admission уже разрешён;
+это конкуренция mutex, не необходимость отключать проверку занятости процессов.
+Ветка `fix/active-bootstrap-contention-204`: typed Busy/poison distinction и
+ограниченные повторы только staging вне updater SQL; SQL callbacks по-прежнему
+не ждут Worker locks. Четыре новых tests проверяют domain/mode/recovery contention,
+повторную проверку authority, конечный budget и немедленный отказ poisoned.
+Linux11 focused и worker198 tests прошли/3 ignored; MSVC Clippy прошёл без bundled.
+Actual native bundled Windows tests ещё в работе.
+Исправление ещё не установлено. Bundled SQLite cross-Clippy в Debian не работает
+без lib.exe; cross-check без bundled, actual bundled tests — на Windows.
+
+**Независимый observer сейчас работает:** launcher2948/run14, test worker2672,
+incarnation7032e8c9. Временно generated fixture direct=true; вернуть byte-for-byte
+SHAc00c690e... из
+`.winbridge/updater/staging/production-standard-runner-204-20261125/original-generated-fixture.json`
+после подтверждённого owned stop run14. Не использовать прежний run13 finish повторно.
+Следующее: Windows проверка fix, доставка через independent runner (installed226d
+сам ещё содержит mutex bug), затем self-hosted update/возврат и сохранение нового4ad task.
+
+Ниже — исходный подтверждённый checkpoint до ordinary Standard; PID4828/2de/run13
+**уже исторические**, актуальные процессы и операция указаны выше.
+
 ## Рабочая установка
 
 `K:\_proj-26\winbridge\runtime`, source2de5d672699cd0c5b074789476d28f3bd1dfd83a,

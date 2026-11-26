@@ -126,11 +126,11 @@ async fn bootstrap_checkpoints_refuse_contended_worker_locks_without_waiting() {
         let _held = worker.store.lock().unwrap();
         assert!(matches!(
             ActiveModeWitness::capture(worker),
-            Err(ActiveCheckFailure::StoreBusy)
+            Err(ActiveCheckFailure::Busy("Store"))
         ));
         assert!(matches!(
             witness.require_current(worker),
-            Err(ActiveCheckFailure::StoreBusy)
+            Err(ActiveCheckFailure::Busy("Store"))
         ));
     }
     {
@@ -156,7 +156,7 @@ async fn original_session_staging_retries_store_contention_and_rechecks_active_a
     {
         let worker = &running.service.worker;
         let mut held = Some(worker.store.lock().unwrap());
-        let witness = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+        let witness = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
             let result = ActiveModeWitness::capture(worker);
             drop(held.take());
             result
@@ -166,7 +166,7 @@ async fn original_session_staging_retries_store_contention_and_rechecks_active_a
 
         let mut held = Some(worker.store.lock().unwrap());
         let mut attempts = 0;
-        let error = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+        let error = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
             attempts += 1;
             let result = witness.require_current(worker);
             if held.take().is_some() {
@@ -197,9 +197,9 @@ async fn original_session_staging_waits_for_a_worker_store_commit() {
         });
         held.recv().unwrap();
         let mut observed_busy = false;
-        let witness = retry_staging_store(ORIGINAL_SESSION_STORE_WAIT, || {
+        let witness = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
             let result = ActiveModeWitness::capture(worker);
-            observed_busy |= matches!(result, Err(ActiveCheckFailure::StoreBusy));
+            observed_busy |= matches!(result, Err(ActiveCheckFailure::Busy("Store")));
             result
         })
         .unwrap();
@@ -238,4 +238,132 @@ async fn bootstrap_rejects_recovery_and_stopping_and_keeps_store_unchanged() {
         before
     );
     running.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn staging_retries_mode_and_recovery_contention_without_changing_the_sealed_owner() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, _) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    let before = worker.store().unwrap().state_backup_authority().unwrap();
+    let scope = worker.local_activation.as_ref().unwrap();
+    {
+        let mut held = Some(scope.lifetime.lock().unwrap());
+        let mut attempts = 0;
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            attempts += 1;
+            let result = witness.require_current(worker);
+            if attempts == 1 {
+                assert!(matches!(result, Err(ActiveCheckFailure::Busy("mode"))));
+                drop(held.take());
+            }
+            result
+        })
+        .unwrap();
+        assert_eq!(attempts, 2);
+    }
+    {
+        let mut held = Some(worker.unreconciled_tasks.lock().unwrap());
+        let mut attempts = 0;
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            attempts += 1;
+            let result = witness.require_current(worker);
+            if attempts == 1 {
+                assert!(matches!(
+                    result,
+                    Err(ActiveCheckFailure::Busy("recovery registry"))
+                ));
+                drop(held.take());
+            }
+            result
+        })
+        .unwrap();
+        assert_eq!(attempts, 2);
+    }
+    assert_eq!(
+        worker.store().unwrap().state_backup_authority().unwrap(),
+        before
+    );
+    running.close().await.unwrap();
+}
+
+#[tokio::test]
+async fn staging_waits_for_execution_domain_and_rechecks_original_authority() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, live) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    std::thread::scope(|threads| {
+        let (ready, held) = std::sync::mpsc::sync_channel(0);
+        threads.spawn(move || {
+            let _domain = worker.execution_domain.lock().unwrap();
+            ready.send(()).unwrap();
+            std::thread::sleep(Duration::from_millis(50));
+        });
+        held.recv().unwrap();
+        let mut observed_busy = false;
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            let domain = try_bootstrap_lock(&worker.execution_domain, "execution domain");
+            observed_busy |= matches!(domain, Err(ActiveCheckFailure::Busy("execution domain")));
+            let _domain = domain?;
+            witness.require_current(worker)
+        })
+        .unwrap();
+        assert!(observed_busy);
+    });
+    let mut held = Some(worker.execution_domain.lock().unwrap());
+    let mut attempts = 0;
+    let error = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+        attempts += 1;
+        let domain = try_bootstrap_lock(&worker.execution_domain, "execution domain");
+        if held.take().is_some() {
+            live.store(false, Ordering::Release);
+        }
+        let _domain = domain?;
+        witness.require_current(worker)
+    })
+    .unwrap_err();
+    assert_eq!(attempts, 2);
+    assert!(
+        !error.contains("busy"),
+        "Authority loss must not be retried"
+    );
+    drop(held);
+    live.store(true, Ordering::Release);
+    running.close().await.unwrap();
+}
+
+#[test]
+fn busy_domain_checkpoint_stays_nonblocking_and_staging_has_a_finite_budget() {
+    let domain = Mutex::new(());
+    let _held = domain.lock().unwrap();
+    assert!(matches!(
+        try_bootstrap_lock(&domain, "execution domain"),
+        Err(ActiveCheckFailure::Busy("execution domain"))
+    ));
+    let started = Instant::now();
+    let error = retry_staging_checks(Duration::from_millis(30), || {
+        try_bootstrap_lock(&domain, "execution domain").map(drop)
+    })
+    .unwrap_err();
+    assert_eq!(error, "Bootstrap execution domain busy");
+    assert!(started.elapsed() >= Duration::from_millis(30));
+}
+
+#[test]
+fn poisoned_domain_is_not_retried_as_contention() {
+    let domain = Mutex::new(());
+    let _ = std::panic::catch_unwind(|| {
+        let _held = domain.lock().unwrap();
+        panic!("fixture poisons its private mutex");
+    });
+    let mut attempts = 0;
+    let error = retry_staging_checks(Duration::from_secs(1), || {
+        attempts += 1;
+        try_bootstrap_lock(&domain, "execution domain").map(drop)
+    })
+    .unwrap_err();
+    assert_eq!(attempts, 1);
+    assert_eq!(error, "Bootstrap execution domain poisoned");
 }

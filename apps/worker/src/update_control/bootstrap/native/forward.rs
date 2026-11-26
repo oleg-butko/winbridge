@@ -87,7 +87,7 @@ impl Worker {
             if !Arc::ptr_eq(self, &value.context.worker) {
                 return Err("Forward session belongs to another worker".into());
             }
-            value.context.require_current()?;
+            value.context.require_current_during_staging()?;
             let reg = &value.context.registration.guard.0;
             let (domain, owner_id, epoch) = value.context.active.bridge_origin();
             // No Worker mutex is retained across copying/config verification.
@@ -103,10 +103,10 @@ impl Worker {
                     keeper_owner_epoch: epoch,
                 },
                 fresh,
-                || value.context.require_current(),
+                || value.context.require_current_during_staging(),
                 || value.context.require_copy_guard(),
             )?;
-            value.context.require_current()?;
+            value.context.require_current_during_staging()?;
             Ok(files)
         })();
         match result {
