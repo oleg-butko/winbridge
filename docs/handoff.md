@@ -1,5 +1,24 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: **coldC2→fixed canaryf7 ordinary update выполняется**.
+Root1855606b-7d75-4395-b311-dd213b981773,
+key standard-b2c2daab-4c05-4ef7-9cc3-4500513c5859,
+state `.winbridge/installed-updates/8ae3d872-7aae-4d4e-8ee6-a1527b5025c1/state.json`.
+Start уже выдан; только resume/readonly того же root. Initial worker26552/genfa1c8b24,
+sourceC2; actual текущий PID сверять по этой попытке после cutover.
+Desktop auto фактически выбрал save_and_exit; Desktop17872/background до обновления.
+Fresh baseline690 tasks/6296 rows/authority20 в Windows staging
+`handoff-roundtrip-start-204-20261126`. Targetf7d25e89 содержит handoff fix501 и
+единственный canary comment, full manifest87b9e363.../ZIPad091134...
+Windows native taskedc192df **passed3/0 ignored**, staging2=1,23s/nonblocking1=0,68s,
+сборка79s, working runtime не менялся; Windows free14,12→14,05GB.
+После этого update начат: installation сейчас ещё не подтверждена.
+После успеха: сверить все690 rows и новую task, потом keeper-f7→main501 ZIP69e08923...
+Так keeper путь выполнит fixed handoff callback. Другие старые keys не resume.
+Launcher27368/TEST25236 run15 оставить для независимого наблюдения.
+
+## История cold recovery и подготовки handoff fix
+
 26 ноября/.204: **cold restart C2 завершён без замены runtime/DB.**
 Worker26552/birth134401884385815049, generationfa1c8b24-cbb4-4853-9b8c-fa687466223c,
 sourcec2a8348d/build692475ba/manifest80d61cef..., actual connected .204:1143,

@@ -34,3 +34,9 @@ Cold restart467399ad завершён: новый worker26552/sourceC2 connected
 архивирован самим startup; ни одна DB не восстанавливалась. Старый Desktop17872
 сохранён живым вне worker Job. Для следующего gate подготовлены main501 и fixture
 f7d25e89 с исправленным callback на обеих сторонах. Native3 test taskedc192df running.
+
+
+Native Windows taskedc192df passed3/0 ignored (staging2/nonblocking1), tests1,23/0,68s,
+сборка79s; свободно14,12→14,05GB. Новый ordinary coldC2→f7/source501+canary начат,
+root1855606b-7d75-4395-b311-dd213b981773, modeSaveAndExit. Результат пока pending;
+после него нужен keeper→main501, чтобы проверить actual исправленную точку Handoff.
