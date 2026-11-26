@@ -1,11 +1,21 @@
 # WinBridge: текущая точка продолжения
 
-26 ноября/.204: в отдельной ветке `feat/launcher-reviewed-operations-204` добавляются
-служебные пакеты launcher вне TEST Job (`run-package`/`package-status`). Цель —
-автоматический запуск подготовленного recovery рабочего runtime из Debian после
-одного перезапуска launcher. Linux10 tests и MSVC Clippy прошли; actual native
-сборка/приёмка и поставка пока не подтверждены. Старый launcher2948/run14 ещё
-используется, recovery9038 не запущен. [Контракт](plans/worker-self-update/test-launcher.md#служебные-пакеты-вне-test-job--реализация-26-ноября-native-gate-pending).
+26 ноября/.204: ветка `feat/launcher-reviewed-operations-204`, code81b13e38:
+добавлены `run-package`/`package-status` для проверенных служебных пакетов вне TEST
+Job. Linux10 tests, Windows15 tests, MSVC Clippy passed. Native EXE SHA
+6c46ea12469e10fa41bfef4a467bc673b19f46fdeb06af32affac1fda0c2b165 доставлен в
+`.winbridge/updater/test-launcher-204-service-v1`. Старый EXE не заменён.
+**Run14 штатно stopped**, tracked=[], test processes отсутствуют, оба state locks
+свободны (task8104bfde). Старое окно launcher2948 теперь можно закрыть.
+Ожидается один ручной запуск из Проводника
+`K:\VMs\shared\WinBridge\launcher-service-packages-204-20261126\Start-launcher-204.cmd`.
+После ready: actual package probe (outside Job, оба logs, duplicate same UUID),
+затем TEST run15 как независимый observer и recovery9038 через новый launcher.
+Production остаётся b48/5068, bootstrap9038 Requested0; Apply ещё не запускался.
+Temporary generated fixture direct policy пока сохранена для observer15; exact
+original backup/SHA c00c690e... проверен. Вернуть её после окончательной остановки
+нового observer. [Контракт](plans/worker-self-update/test-launcher.md),
+[приёмка и следующие команды](validation/launcher-service-packages-204-2026-11-26.md).
 
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**
 Fixed native update в тестовом runtime прошёл с сохранением2MiB output;
@@ -35,7 +45,7 @@ key standard-8ff52d48-d384-46a0-bcb2-1ac8507bd871, `Bootstrap execution domain b
 Runtime остаётся b48/worker5068. Native abort taskbd3f694d отказал:
 `No acknowledged original supervisor; preserve bootstrap/helper custody`.
 **Не считать отменённым, не повторять Start/abort и не начинать новый key.**
-Независимый observer14 остаётся доступен. Readonly SQL task4b877d60/ec84ba66
+Независимый observer14 использовался для диагностики; теперь штатно stopped перед перезапуском launcher (см. верх документа). Readonly SQL task4b877d60/ec84ba66
 подтвердил **reservation=1, supervisor intent=1, только intent receipt**.
 Следующее — проверить actual исходную keeper attempt/процессы и восстановить
 эту попытку; Requested0 не доказывает отсутствия process creation.
@@ -68,7 +78,7 @@ task5db248fd; сборка53,03s/tests1,62s. В production **ещё не уст�
 imports/workflows/applications пусты, все5 worker update leases released/inactive.
 **Production Desktop5308 жив** (создан01:53:30UTC). Не останавливать keeper/его
 Job до сохранения Desktop: он мог унаследовать этот Job. Обновление9038 ещё
-не дошло до Save/Exit. Production worker5068 и независимый TEST2672 подключены.
+не дошло до Save/Exit. Production worker5068 подключён. TEST2672/run14 позднее штатно остановлен для замены launcher (см. верх документа).
 
 Следующий практический этап: узкий recovery Requested0+supervisor Intent без
 Spawned receipt, с архивом через SQLite backup API и сохранением TaskRecord/output.
