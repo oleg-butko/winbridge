@@ -68,8 +68,19 @@ staging-путь. SQL-bound callbacks сохраняют однократные 
 Ветка `fix/active-bootstrap-contention-204`. Linux worker198 passed/3 ignored,
 включая4 новых concurrency/poison/budget/authority regression tests.
 MSVC Clippy проверяет Windows-код без bundled feature; для bundled cross в Debian
-нет lib.exe. Actual bundled tests на Windows и self-hosted приёмка исправления
-ещё нужны. Оно не меняет DTO/schema, не отключает owner/domain/Job checks и не
+нет lib.exe. Actual bundled Windows12 tests прошли на sourceb48f16e1, task5f73f139,
+80,931s whole command, tests1,56s; report `bootstrap-contention-native-report.json`.
+Self-hosted приёмка исправления ещё нужна. Оно не меняет DTO/schema, не отключает owner/domain/Job checks и не
 продлевает updater startup grants. Старый worker226d сам этого исправления не
 содержит: первую доставку делать через независимый runner, затем повторить
 self-hosted сценарий с новым key после подтверждённого abort прежнего.
+
+
+## CPU после успешного обновления
+
+Независимый runner измерил worker20320 и keeper19152 по закреплённым birth/handles
+за10,045s до старта compiler, без Desktop и активного native update. Worker:
+7515,625ms CPU,74,816% одного ядра; keeper0ms. Исходный CPU дефект воспроизведён.
+Это наблюдение не разделяет scheduler/watchdog/Store pin проверки и не доказывает
+их связь с domain mutex contention. Следующий точечный профиль — после рабочего
+self-hosted install. Сырые counters — `production-idle-after-main.json` в shared.

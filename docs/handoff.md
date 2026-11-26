@@ -33,8 +33,15 @@ WouldBlock в фатальную ошибку. Непустой domain на admi
 не ждут Worker locks. Четыре новых tests проверяют domain/mode/recovery contention,
 повторную проверку authority, конечный budget и немедленный отказ poisoned.
 Linux11 focused и worker198 tests прошли/3 ignored; MSVC Clippy прошёл без bundled.
-Actual native bundled Windows tests ещё в работе.
-Исправление ещё не установлено. Bundled SQLite cross-Clippy в Debian не работает
+Actual bundled Windows12 tests прошли, sourceb48f16e1; shared
+`production-standard-204-20261125/bootstrap-contention-native-report.json`.
+Native task5f73f139 succeeded, build/test80,931s (tests1,56s), Windows free22,3GB.
+Исправление ещё не установлено. До компиляции 10s idle sample worker20320
+показал74,816% одного ядра, keeper19152 —0%; Desktop не запускался. Это отдельный
+подтверждённый CPU дефект; связь с mutex contention пока не доказана.
+Shared `production-standard-204-20261125/production-idle-after-main.json`.
+Сначала установить/проверить исправление self-hosted, затем раздельно измерить
+scheduler/watchdog/Store pins; не ослаблять проверки владения ради снижения CPU. Bundled SQLite cross-Clippy в Debian не работает
 без lib.exe; cross-check без bundled, actual bundled tests — на Windows.
 
 **Независимый observer сейчас работает:** launcher2948/run14, test worker2672,
