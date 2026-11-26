@@ -5,7 +5,7 @@ Fixed native update в тестовом runtime прошёл с сохранен
 первая доставка исправления в legacy production выполнена отдельно, автоматически
 после уже сделанного пользователем Explorer запуска. Новых ручных команд не требуется.
 
-## Текущий этап: self-hosted отказ до запуска supervisor; keeper-checkpoint follow-up
+## Текущий этап: незавершённый bootstrap9038 и immutable domain fix
 
 Ordinary Standard226d→b48f16e1 **прошёл**, root2295a578-7f86-4ca5-9645-8d78bf23dcb0.
 State `.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`
@@ -47,6 +47,15 @@ release-owner получили разные префиксы. Readonly process c
 на момент census нет, но это не доказательство отсутствия более раннего запуска.
 По одному старому тексту нельзя уверенно
 отличить post-COMMIT checkpoint от publish-spawned до записи SQL.
+
+Рефакторинг domain: ветка `fix/immutable-execution-domain-204`, source57b1c8d0.
+ExecutionDomain назначается один раз через OnceLock, без read mutex во время
+CreateProcess/observations. Original identity/Job/Store checks сохранены.
+Linux198 tests/3 ignored, MSVC Clippy, actual bundled Windows12 tests passed,
+task5db248fd; сборка53,03s/tests1,62s. В production **ещё не установлен**.
+[Ревью и proof](analysis/immutable-execution-domain-204-2026-11-25.md).
+Следующий шаг — native восстановление исходного9038, затем доставка fixed57b
+и повтор обычного update/возврата. Не путать unit gate со сквозной приёмкой.
 
 Code review fix: Busy отличается от poison; bounded2s retry только вне updater SQL,
 SQL callbacks сохраняют nonblocking try_lock и проверку исходного Active owner.

@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: domain mutex заменён неизменяемым OnceLock owner (57b1c8d0):
+Linux198/3 ignored, MSVC Clippy и actual Windows12 tests passed. Это устраняет
+конкуренцию при чтении domain во время process creation без ослабления Job checks.
+Production остаётся b48, bootstrap9038 не восстановлен; новый код не установлен.
+[Ревью](analysis/immutable-execution-domain-204-2026-11-25.md).
+
 2026-11-25/.204: contention fix b48 установлен обычным Standard через независимый
 runner; committed/worker_confirmed/keeper, все588 исходных tasks и новый4ad output
 сохранены. Self-hosted b48→226d затем отказал до cutover на keeper-checkpoint contention;
