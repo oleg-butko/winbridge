@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+**АКТИВНАЯ попытка26 ноября/.204:** ordinaryfc→canary82741191,
+roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a,
+key standard-cab44e75-65bf-4165-918a-2180cdcdc7a7,
+state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`.
+Start выдан ровно один раз, observerPID65785/лог
+`.winbridge/review-204-2026-11-23/gui-fixed-forward-observer.log`.
+Первый ACK timeout/offline был transient: та же попытка принята, связь вернулась,
+coordinator preparing_candidate. Не Start повторно; только observe/resume same state.
+Auto фактически save_and_exit того же GUI20356 после worker cold restart.
+Initial worker20752/gen90280e9d; baseline720 tasks/6524 rows/authority22,
+staging `gui-fixed-roundtrip-start-204-20261126`. Новая task748c8bd3 succeeded,
+157bytes/SHAf7191ffedaa746121ad116dca8f58ccadfa6fffbaa59bafb3212ccf8381135d3;
+local full baseline `gui-fixed-production-data-baseline.json` в review dir.
+Target full ZIP `desktop-restart-binding-204-20261126/canary-sources/winbridge-20261126T181410Z-8274119-10cea677.zip`,
+SHA928d9078bd30d1a7221f921e0464f41d16ee090334bf5261d74e3b6ab2b754c0,
+manifestc0a006b6475efac5608f19a698af3009fcab016a9681ba4c4abfd3e07895a861.
+Fixture branch отличается только comment в fixture bin; не merge.
+После успеха проверить все720 rows/новуюtask/GUI Save Exit receipt; затем keeper
+canary→main codefc (full ZIPb18/587 ниже). Main mergef3c460db намеренно сохраняет
+code_revisionfc: executable inputs равны reviewedfc. Полный paired gate ещё нужен.
+
 26 ноября/.204: **fixedfc962759 установлен; cold restart с живым GUI прошёл**.
 Windows full candidate built/четыре roles и exact files checked; native Clippy9,10s.
 Старый Desktop пользователь штатно завершил через tray. Preparec6fab9d3 отказал
