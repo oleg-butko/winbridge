@@ -1,3 +1,4 @@
+// Installed-update canary: distinct source generation, unchanged fixture behavior.
 //! Explicit test executable; writes only into its chosen fixture working directory.
 use std::{
     fs::OpenOptions,
