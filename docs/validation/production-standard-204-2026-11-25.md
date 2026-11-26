@@ -79,8 +79,14 @@ self-hosted сценарий с новым key после подтверждён
 ## CPU после успешного обновления
 
 Независимый runner измерил worker20320 и keeper19152 по закреплённым birth/handles
-за10,045s до старта compiler, без Desktop и активного native update. Worker:
-7515,625ms CPU,74,816% одного ядра; keeper0ms. Исходный CPU дефект воспроизведён.
-Это наблюдение не разделяет scheduler/watchdog/Store pin проверки и не доказывает
+за10,045s до старта compiler и нового native update. Worker:
+7515,625ms CPU,74,816% одного ядра; keeper0ms. Высокая загрузка worker воспроизведена.
+Позднейший census обнаружил Desktop12700 (создан00:57:19UTC): native failure
+presentation сам запустил tray по notifyDesktopInTray=true после первого отказа.
+Пробник не снимал Desktop census на границах интервала, поэтому этот результат
+не доказывает изолированный idle без Desktop. Очереди проверены отдельно: tasks
+только terminal, imports/workflows/applications пусты, четыре update leases released.
+Нужно повторить CPU с census на обеих границах после спокойного состояния.
+Этот замер не разделяет scheduler/watchdog/Store pin проверки и не доказывает
 их связь с domain mutex contention. Следующий точечный профиль — после рабочего
 self-hosted install. Сырые counters — `production-idle-after-main.json` в shared.

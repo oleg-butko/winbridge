@@ -37,12 +37,35 @@ Actual bundled Windows12 tests прошли, sourceb48f16e1; shared
 `production-standard-204-20261125/bootstrap-contention-native-report.json`.
 Native task5f73f139 succeeded, build/test80,931s (tests1,56s), Windows free22,3GB.
 Исправление ещё не установлено. До компиляции 10s idle sample worker20320
-показал74,816% одного ядра, keeper19152 —0%; Desktop не запускался. Это отдельный
-подтверждённый CPU дефект; связь с mutex contention пока не доказана.
+показал74,816% одного ядра, keeper19152 —0%. Позднейший census обнаружил
+Desktop12700, автоматически запущенный failure presentation после первого отказа.
+Это высокая загрузка, но не доказанный изолированный idle без Desktop; связь
+с mutex contention не установлена.
 Shared `production-standard-204-20261125/production-idle-after-main.json`.
 Сначала установить/проверить исправление self-hosted, затем раздельно измерить
 scheduler/watchdog/Store pins; не ослаблять проверки владения ради снижения CPU. Bundled SQLite cross-Clippy в Debian не работает
 без lib.exe; cross-check без bundled, actual bundled tests — на Windows.
+
+**Первая доставка b48 старым actor тоже остановилась на staging**:
+root0fb33c94-e680-4b2f-93ce-ef6b384b1922 Requested0, `Bootstrap Store busy`,
+state6e40ec8b... Native abort подтвердил failed_before_cutover1/aborted,
+причина «before contacting the keeper; runtime unchanged»; task89194e4a succeeded.
+Старые Start/abort не повторять. Prepared-only stateeb94ffb7... headless
+superseded (sidecar); **Start не отправлялся**, не использовать его.
+
+**Текущая попытка** — state
+`.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`,
+keystandard-e83d0612-be9d-4981-81c8-77b59e9310a7, Desktop auto→save_and_exit.
+Start отправлен ровно один раз, task9cf5fc94-0a43-4f35-b6d0-e165ad172410.
+На bootstrap старого actor полноценные Info probes временно не запускаются;
+readonly journal observer task/контекст
+`observe-legacy-bootstrap-journal-feff-204-20261125` использует независимый updater,
+не трогает Worker Store и читает latched attempt-result при early failure.
+Readonly observer task44465852 подтвердил root2295a578-7f86-4ca5-9645-8d78bf23dcb0,
+Preparing после155,550s, workerInfoQueried=false. Bootstrap старого actor пройден.
+Обычный resume **того же** state уже запущен; Start не повторять. Это первая доставка в старый actor, не приёмка исправленного
+self-hosted пути. Desktop12700 нужно сохранять/закрывать через штатный Save/Exit,
+не завершать принудительно; он появился автоматически после отказа.
 
 **Независимый observer сейчас работает:** launcher2948/run14, test worker2672,
 incarnation7032e8c9. Временно generated fixture direct=true; вернуть byte-for-byte
