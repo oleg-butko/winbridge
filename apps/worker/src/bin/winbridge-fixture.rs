@@ -1,4 +1,5 @@
 //! Explicit test executable; writes only into its chosen fixture working directory.
+// Distinct source identity for the main15 full GUI preservation roundtrip.
 use std::{
     fs::OpenOptions,
     io::{self, Write},
