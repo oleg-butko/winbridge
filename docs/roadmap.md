@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: sealed keeper827→main de57aa4e успешно завершён через TEST
+runner; все763 tasks/6859 rows сохранены, новая задача выполнена. Worker8300
+connected/running, authority24, startup341/480s. Далее изолированный full GUI
+gate с непустыми формами на точных main15 binaries, затем CPU/скорость.
+
 2026-11-26/.204: ordinaryfc→827 с автоматическим Save/Exit после restart прошёл;
 все720 tasks/6524 rows сохранены, activation296/480s. Return отказал до root из-за
 2s Store budget, штатно aborted/keeper slot unused. Outside-SQL budget15s и

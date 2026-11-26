@@ -1,31 +1,46 @@
 # WinBridge: текущая точка продолжения
 
-**Сейчас идёт keeper827→main de57aa4e через независимый TEST runner.**
-State `.winbridge/installed-updates/fb255cd9-5757-4fdb-a41f-146f5e89b3f3/state.json`,
-key standard-154b25e0-5375-4f15-b33e-728ef16effdb,
-observerPID67267/`.winbridge/review-204-2026-11-23/store15-return-observer.log`.
-Start уже выдан ОДИН раз; только observe/resume того же state.
-**Root132ed189-7754-4164-ba34-26a6e352d3d0**, phase preparing_candidate/preparing.
-Original Active session, fresh helper build (86s, Job empty/readers joined),
-keeper bootstrap/Handoff пройдены; новый supervisor уже готовит source.
-Не abort/restart без проверки исходной попытки.
-Readonly helper `.winbridge/review-204-2026-11-23/inspect-store15-return-progress.ps1`.
-После успеха `prove-store15-keeper-return.ps1` сверяет все763 tasks/6859 rows,
-`collect-store15-keeper-return-timing.ps1` собирает chronology; их не запускали.
-Runner context TEST7032e8c9, target context main48f843d5 независимо проверены;
-auto выбрал save_and_exit GUI18244. Initial worker7508/gen9a96ad60/keeper22432.
-Fresh baseline763 tasks/6859 output rows/authority23 в Windows staging
-`store15-keeper-return-start-204-20261126`, shared `store15-return-baseline.json`.
-Target full ZIP `desktop-restart-binding-204-20261126/store-wait-sources/winbridge-20261126T184633Z-de57aa4-8f41c254.zip`,
+26 ноября/.204: **sealed keeper827→main de57aa4e полностью прошёл**.
+Root132ed189-7754-4164-ba34-26a6e352d3d0 committed17/worker_confirmed/keeper;
+state `.winbridge/installed-updates/fb255cd9-5757-4fdb-a41f-146f5e89b3f3/state.json`
+succeeded. Observer67267 завершился; НЕ повторять Start/resume. Независимый TEST
+runner сохранил наблюдение при отключении рабочего worker.
+Все763 baseline TaskRecords/6859 output rows идентичны (task6b80c416 succeeded).
+Реальный keeper bootstrap/Handoff и полный install→confirm пройдены.
+Actual worker8300/birth134401936841720646,
+gen1b61b23a-b268-4d86-ab74-62b4618d0dba, source de57aa4e/buildbb714336,
+manifest889c2db2, actual connected .204:1143, authority24, queue running.
+Keeper18572, новый Desktop17736/background. Конфиги не менялись, БД не откатывались.
+Новая task5064799f-8c57-4618-808c-a5b5ec6282af succeeded после обновления;
+полные record/output/SHA в `store15-production-data-baseline.json` review dir.
+Shared `desktop-restart-binding-204-20261126/store15-keeper-return-proof.json`
+и `store15-keeper-return-timing.json`.
+Accepted→release1206,358s; activation341,275/480s; GUI Save/Exit105,788/120s.
+Store15s теперь установлен; native12/0ignored, Linux11/MSVC Clippy passed.
+Исходный827 запускался с2s, initial capture прошла с независимым runner;
+это не доказательство живой contention15s при следующем sealed update.
+
+**Далее:** точные main15 binaries в изолированном `runtime-test-204`, два обычных
+GUI перехода с непустыми формами и sealed-keeper путём. Рабочий runtime больше
+не переключать ради этого. TESTrun15 (25236/launcher27368) пока нужен; перед
+переиспользованием подтвердить owned stop, архивировать его данные и проверить
+locks/отсутствие test processes. Затем штатный initialize-windows-updater.ps1
+в пустом TEST runtime, без NotifyDesktopInTray. Версионированные сценарии
+`test-windows-installed-update-chain.ps1 -Mode full` уже проверяют непустые формы,
+восстановление, новую задачу, keeper tracking и финальный stop.
+Candidate main15 сохранён в рабочем runtime/update/132ed189.../candidate/payload;
+reportSHA99c32f2152a49d7dc6fb504464d2f996f8c23104d9673f32ad412b16e77fcf2a.
+Перед использованием штатно inspect-candidate-files/verify-source.
+Источник de57 ZIP `desktop-restart-binding-204-20261126/store-wait-sources/winbridge-20261126T184633Z-de57aa4-8f41c254.zip`,
 SHAf967d351b4a7cb461a6f1ac10611c1234c22b9a5499dd1d1b14d13f6b0fe9bc1,
 manifest889c2db2b0b7bada27dd5bfded6344eac62475741cba65b1e2d933c4d9e15304.
-Windows native12 **passed/0 ignored**, taskc78a0a04-e355-4cbd-aacc-5717f966c739,
-tests9,58s/build53,46s, free11,016→10,922GB. Report `native-active-capture-store15-report.json`.
-Исправление15s ещё не установлено до подтверждения текущего перехода; исходный
-worker827 всё ещё имеет2s. Независимый runner уже позволил пройти initial capture.
-После committed/worker_confirmed проверить все763 rows, обе proof tasks и новый
-запуск; затем продолжить sealed-keeper acceptance из установленного15s worker.
-Старый ключ23c90 ниже aborted, не resume/Start. Worker/TEST/launcher не закрывать.
+Текущий тестовый config DirectCommands=true временно; original c00c690e... в
+staging production-standard-runner-204-20261125/original-generated-fixture.json.
+Fresh TEST можно строить из original template (DirectCommands=false), state внутри
+runtime-test-204; команды во время GUI gate выполнять через production runner/launcher.
+При fresh DB изменится TEST incarnation — не использовать старый pinned helper7032e8c9.
+План CPU/скорости после GUI gate, осторожно с выводами: независимый runner улучшил
+observability/initial capture, но ускорения полного прогона измерения не доказали.
 
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
