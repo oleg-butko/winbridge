@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: ordinary main57b99421 дошёл до actual controller session,
+но не до resident lifetime:240s window истекло (failure+453ms). Выполнен
+подготовленный offline rollback B48 через launcher,611 tasks/5680 output rows
+сохранены; recent updater history архивирована, current worker healthy.
+Новые capable startup windows480s, legacy300s; native final gate/поставка ещё
+нужны. [Разбор](analysis/activation-timeout-99421-204-2026-11-26.md).
+
 2026-11-26/.204: actual launcher packages приняты; recovery9038 завершён с611
 TaskRecords/5680 output rows без изменений. Cold b48/21444 connected, queue running,
 rootFailed1/supervisorStopped1/epoch11. Helper EOF hang исправлен без replay:

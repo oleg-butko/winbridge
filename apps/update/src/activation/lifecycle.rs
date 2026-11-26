@@ -99,7 +99,7 @@ impl ActivationContext {
             || self.worker_journal_schema == 0
             || self.updater_journal_schema == 0
             || self.protocol_version == 0
-            || !(1000..=300000).contains(&self.startup_timeout_ms)
+            || !(1000..=super::MAX_STARTUP_TIMEOUT_MS).contains(&self.startup_timeout_ms)
             || !valid_hash(&self.channel_nonce_sha256, &[64])
         {
             return Err("Activation context/config/schema/deadline rejected".into());

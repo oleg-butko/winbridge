@@ -6,7 +6,18 @@ fn fixture() -> (
     WorkerJournalActivationCommand,
     WorkerJournalActivationReceipt,
 ) {
-    let (replacement, initial) = crate::activation::activation_fixture();
+    fixture_with_budget(120_000)
+}
+fn fixture_with_budget(
+    budget: u64,
+) -> (
+    ActivationRecord,
+    StateBackupAuthority,
+    WorkerJournalActivationCommand,
+    WorkerJournalActivationReceipt,
+) {
+    let (replacement, mut initial) = crate::activation::activation_fixture();
+    initial.intent.context.startup_timeout_ms = budget;
     let r = crate::activation::activation_stages(&initial, &replacement)[6].clone();
     let expected = StateBackupAuthority {
         incarnation: r.intent.context.worker_context.journal_incarnation.clone(),
@@ -195,4 +206,23 @@ fn persisted_writer_receipt_never_certifies_a_self_consistent_invalid_command() 
         forged.command_sha256 = command_sha256(&bad).unwrap();
         assert!(validate_receipt(&forged, &bad).is_err());
     }
+}
+
+#[test]
+fn fresh_eight_minute_window_reaches_writer_without_five_minute_rejection_or_renewal() {
+    let (record, expected, command, receipt) =
+        fixture_with_budget(crate::activation::STARTUP_TIMEOUT_MS);
+    assert!(validate_receipt(&receipt, &command).is_ok());
+    assert_eq!(
+        command.deadline_at_ms,
+        record.intent.admitted_at_ms + 480_000
+    );
+    let later = prepare_command(
+        &record,
+        &expected,
+        &uuid::Uuid::new_v4().to_string(),
+        command.issued_at_ms + 1,
+    )
+    .unwrap();
+    assert_eq!(later.deadline_at_ms, command.deadline_at_ms);
 }

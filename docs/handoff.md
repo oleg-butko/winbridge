@@ -1,42 +1,44 @@
 # WinBridge: текущая точка продолжения
 
-26 ноября/.204: **launcher service packages приняты, recovery9038 завершён.**
-Launcher27368/code81b13e38 работает вне Job, TEST run15/worker25236 подключён
-к1144 (generation46cfab10-4651-452b-ad05-36ac766ffa0f, context7032e8c9 прежний).
-Рабочий worker21444/b48 подключён к1143, generation5f437d7a-04e5-4b11-b7bb-224850cef9a7,
-birth134401609594007201. Очередь running revision2, config/context/installation
-сохранены; root9038 FailedBeforeCutover1, supervisorStopped1, updater epoch11,
-activeUpdateId=null. Архив `.winbridge/updater/archives/recover-bootstrap-9038-20261126T1001582790Z-e9f32abb`:
-**611 исходных tasks и5680 output rows сверены целиком**, DB restore/runtime
-replacement не выполнялись. Worker после cold start не перезапускался повторно.
+26 ноября/.204: **подготовленный откат99421 завершён, B48 работает.**
+Worker27948/birth134401672490635628, generation36baf30b-19fc-455e-99fc-a7c89a3c096b,
+source b48f16e1, build e8970966..., manifest488daa2c...; connected .204:1143,
+queue running, maintenanceError=null. Journal context48f843d5 прежний, worker
+journal schema19/authority15. **611 исходных tasks и5680 output rows сверены
+целиком**, старую task DB поверх нынешней не восстанавливали.
 
-Actual launcher package probe task5cbf6b3f: outside Job, оба UTF-8 logs,
-Unicode/space/literal arguments, duplicate live/exited UUID same PID, conflicting
-payload refusal. Recovery operation3139568c выполнила retirement и cold start,
-но PowerShell ожидал EOF helper pipes после выхода helper. Original coordinator11280
-завершён по закреплённому PID/birth/image после проверки cold21444 и отсутствия
-native children; taskaecb08c0 закончил только history verify/queue resume.
-Не считать оригинальную service operation exited0: она завершена125, semantic
-completion подтверждён отдельным recovery-completed.json. Никаких ручных команд
-после нового launcher ready не требовалось.
+Нативная попытка main57b99421d13-d0dd-4d99-aac9-b88e89279e33 НЕ завершилась:
+240s startup window истекло в10:33:27.520UTC, lifetime failure в10:33:27.973
+(дельта453ms). Local IPC и controller успели подтвердиться, worker19636 завершился
+до resident lifetime. Original statec16328fe-076a-476c-b7d3-ddba601fabc5 остаётся
+историческим needs-inspection; **не resume/Start старого ключа**.
 
-В экспериментальной ветке после ревью Json больше не использует EOF как cold-start acceptance: exit0 плюс
-create-only original intent/process receipt, затем прежние actual child/history
-checks. Остальные exited commands получают bounded EOF diagnostic, без replay.
-Windows task36a05887:4 gates passed, включая actual inherited writer с живым
-потомком (2,30s до отказа вместо зависания), потомок штатно завершён gate release.
-Frozen старый пакет не менялся и не должен повторяться.
+Архив `K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-99421-204-20261126-20261126T114316871260Z`
+содержит оба текущих consistent DB backups, неудачные файлы/исходники, все более
+новые updater control directories/history. Для рабочего updater восстановлен
+согласованный snapshot epoch4 с двумя ранними committed roots; это offline
+rollback, не fake commit99421. Worker task authority сохранена14 и штатно стала15
+при cold start. Откат выполнил launcher, пользовательских команд не потребовалось.
+Initial rollback остановился на незакрытом SQLite connection; phase-only resume
+закрыл handles и закончил DB swap/lease release без повторного runtime copy.
+Финальная проверка отдельно исправила путь Python; worker spawn не повторялся.
+Task505ccf2b подтвердил completion. Shared receipt:
+`recovery-99421-204-20261126/recovery-completed.json`.
 
-**Ordinary Standard cold b48→main57b выполняется**: root99421d13-d0dd-4d99-aac9-b88e89279e33,
-key standard-a017d5ed-7fa0-444e-a102-976372ffd75a, state
-`.winbridge/installed-updates/c16328fe-076a-476c-b7d3-ddba601fabc5/state.json`.
-Последняя фаза building; не повторять Start, наблюдать тот же state через resume.
-Launcher code81b перенесён в main как92431a09 после actual package gate;
-разовые recovery helpers/SQL остаются в экспериментальной ветке, не в main.
-Далее — подтверждение установки/истории и совместимый возврат.
-Temporary generated TEST direct policy сохраняется для observer15; original
-backup/SHA c00c690e... вернуть после окончательного owned stop15.
-[Доказательства и команды](validation/launcher-service-packages-204-2026-11-26.md).
+Launcher27368/code81b13e38, TEST run15/worker25236 остаются независимым observer
+на1144/context7032e8c9. Temporary generated direct policy сохранить до окончания
+owned run15; original backup SHA c00c690e... вернуть после его штатного stop.
+User разрешил в дальнейшем подготовленные откаты без новых вопросов (AGENTS.md).
+
+**Следующее:** доставить обе исправленные worker/updater роли, затем повторить
+Standard. Увеличение startup budget в коде main:480s для marker-capable target,
+300s для старого SDK; верхняя граница600s, сохранённые окна не продлеваются.
+89 activation+8 worker tests и MSVC Clippy passed; новый native marker gate ещё
+предстоит. **Установленный B48 supervisor по-прежнему использует старый default240s**:
+не считать замену только candidate достаточной. First delivery исправленного
+updater выполнять через проверенный outside-Job launcher с архивом/данными;
+далее ordinary update и совместимый возврат. Никакого нового update Start пока нет.
+[Разбор](analysis/activation-timeout-99421-204-2026-11-26.md).
 
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**
 Fixed native update в тестовом runtime прошёл с сохранением2MiB output;

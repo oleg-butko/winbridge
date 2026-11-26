@@ -77,6 +77,15 @@ fn new_startup_budget_allows_slow_activation_but_never_renews_a_saved_attempt() 
         )
         .is_err());
     assert_eq!(legacy.intent.context.startup_timeout_ms, 120_000);
+    let mut previous = legacy.intent.clone();
+    previous.context.startup_timeout_ms = 240_000;
+    let previous = ActivationRecord::prepared(previous, &r).unwrap();
+    let after_previous_deadline = previous.intent.admitted_at_ms + 240_001;
+    assert!(previous.issue_create(after_previous_deadline, &r).is_err());
+    assert!(fresh.issue_create(after_previous_deadline, &r).is_ok());
+    let mut oversized = fresh.intent.clone();
+    oversized.context.startup_timeout_ms = crate::activation::MAX_STARTUP_TIMEOUT_MS + 1;
+    assert!(ActivationRecord::prepared(oversized, &r).is_err());
 }
 pub(crate) fn stages(
     initial: &ActivationRecord,
@@ -340,4 +349,24 @@ fn invalid_deadline_context_and_fabricated_authority_are_rejected() {
     let mut value = serde_json::to_value(&initial).unwrap();
     value["permit"] = true.into();
     assert!(serde_json::from_value::<ActivationRecord>(value).is_err());
+}
+
+#[cfg(windows)]
+#[test]
+fn budget_discovery_pins_the_image_and_does_not_probe_an_old_executable() {
+    let directory = tempfile::tempdir().unwrap();
+    let old = directory.path().join("old.exe");
+    std::fs::write(&old, b"Old image without the new query switch").unwrap();
+    let old = crate::artifact::pin(&old).unwrap();
+    assert_eq!(
+        super::super::startup_timeout_for_pinned_worker(&old).unwrap(),
+        super::super::LEGACY_STARTUP_TIMEOUT_MS
+    );
+    let new = directory.path().join("new.exe");
+    std::fs::write(&new, super::super::STARTUP_BUDGET_MARKER.as_bytes()).unwrap();
+    let new = crate::artifact::pin(&new).unwrap();
+    assert_eq!(
+        super::super::startup_timeout_for_pinned_worker(&new).unwrap(),
+        super::super::STARTUP_TIMEOUT_MS
+    );
 }

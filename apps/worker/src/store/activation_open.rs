@@ -292,7 +292,7 @@ impl ActivationJournal {
         let remaining = command
             .deadline_at_ms
             .saturating_sub(super::now_ms())
-            .min(300_000);
+            .min(winbridge_update::activation::MAX_STARTUP_TIMEOUT_MS);
         let deadline = std::time::Instant::now() + std::time::Duration::from_millis(remaining);
         match prepare(&state, &command, &shutdown, &mut checkpoint) {
             Ok(store) => Ok(Self {

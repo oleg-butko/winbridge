@@ -66,7 +66,22 @@ pub use timing::ActivationTiming;
 
 /// Default for newly admitted attempts. A persisted attempt keeps its original
 /// deadline across all phases and observations; this never renews an old grant.
-pub const STARTUP_TIMEOUT_MS: u64 = 240_000;
+pub const STARTUP_TIMEOUT_MS: u64 = 480_000;
+/// Upper bound for newly admitted startup windows, shared by writer validators.
+pub const MAX_STARTUP_TIMEOUT_MS: u64 = 600_000;
+/// Old runtime SDKs accept at most five minutes. Absence never probes a new flag.
+pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;
+pub const STARTUP_BUDGET_MARKER: &str = "winbridge.worker.activation-startup.1:max600000";
+#[cfg(windows)]
+pub(crate) fn startup_timeout_for_pinned_worker(pin: &crate::artifact::Pinned) -> Result<u64> {
+    let extended = crate::worker_rehearsal::supports(pin, STARTUP_BUDGET_MARKER.as_bytes())?;
+    pin.require_current_name()?;
+    Ok(if extended {
+        STARTUP_TIMEOUT_MS
+    } else {
+        LEGACY_STARTUP_TIMEOUT_MS
+    })
+}
 
 /// Fresh metadata preparation retains authentication material only in memory.
 /// It grants no launch or instance-lock transfer; there is no JSON constructor.

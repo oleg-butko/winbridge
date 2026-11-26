@@ -397,6 +397,28 @@ impl UpdateJournal {
     ) -> Result<ActivationPreparationAdmission> {
         let mut timing = crate::activation::ActivationTiming::new("prepare", None);
         self.check_directory(a)?;
+        // Capability selection precedes SQL; the held immutable image and the
+        // existing physical guard bind it to the installed candidate. Existing
+        // attempts only observe their original window.
+        {
+            let snapshot = self.connection.transaction().map_err(storage)?;
+            check_authority(&snapshot, a)?;
+            if let Some(value) = read(&snapshot, &s.spec.update_id)? {
+                return Ok(ActivationPreparationAdmission::Existing(Box::new(value)));
+            }
+            snapshot.commit().map_err(storage)?;
+        }
+        let plan = &guard.permit().intent().preparation.plan;
+        let image = &plan.manifest.artifacts[0];
+        let pin = crate::artifact::pin(&Path::new(&plan.runtime_directory).join(&image.name))
+            .map_err(changed)?;
+        if pin.evidence.sha256 != image.sha256 || pin.evidence.bytes != image.bytes {
+            return Err(changed(
+                "Activation budget image differs from owned replacement",
+            ));
+        }
+        let startup_timeout =
+            crate::activation::startup_timeout_for_pinned_worker(&pin).map_err(changed)?;
         let tx = self
             .connection
             .transaction_with_behavior(TransactionBehavior::Immediate)
@@ -433,12 +455,7 @@ impl UpdateJournal {
             health::read(&tx, &s.spec.update_id)?.ok_or_else(|| changed("Health missing"))?;
         crate::health::validate_fresh_success(&health).map_err(changed)?;
         let nonce = format!("{}{}", Uuid::new_v4().simple(), Uuid::new_v4().simple());
-        let context = context(
-            &tx,
-            &r,
-            &crate::sha256(nonce.as_bytes()),
-            STARTUP_TIMEOUT_MS,
-        )?;
+        let context = context(&tx, &r, &crate::sha256(nonce.as_bytes()), startup_timeout)?;
         let deadline = std::time::Instant::now()
             .checked_add(std::time::Duration::from_millis(context.startup_timeout_ms))
             .ok_or_else(|| changed("Activation monotonic deadline exhausted"))?;

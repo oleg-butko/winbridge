@@ -64,6 +64,19 @@ async fn run() -> Result<(), String> {
         );
         return Ok(());
     }
+    if args
+        .first()
+        .is_some_and(|arg| arg == "--activation-startup-support")
+    {
+        if args.len() != 1 {
+            return Err(
+                "Use --activation-startup-support without arguments; no configuration opened"
+                    .into(),
+            );
+        }
+        println!("{}", winbridge_update::activation::STARTUP_BUDGET_MARKER);
+        return Ok(());
+    }
     if args.first().is_some_and(|arg| arg == "--activate-update") {
         if let [_, config, update, attempt] = args.as_slice() {
             #[cfg(all(windows, feature = "update-validation"))]

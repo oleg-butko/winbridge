@@ -92,7 +92,7 @@ pub fn validate_command_envelope(command: &WorkerJournalActivationCommand) -> Re
         || command.issued_at_ms == 0
         || command.issued_at_ms > command.deadline_at_ms
         || command.deadline_at_ms > MAX_UPDATE_COUNTER
-        || command.deadline_at_ms - command.issued_at_ms > 300000
+        || command.deadline_at_ms - command.issued_at_ms > super::MAX_STARTUP_TIMEOUT_MS
     {
         return Err("Writer command envelope scope/header/counters/window invalid".into());
     }
