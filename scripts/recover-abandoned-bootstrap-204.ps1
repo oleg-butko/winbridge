@@ -12,15 +12,29 @@ $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 $root='K:\_proj-26\winbridge';$runtime=Join-Path $root 'runtime'
 $id='9038f0f0-4134-4e7d-8592-ae0c4e7dccbd';$previous='2295a578-7f86-4ca5-9645-8d78bf23dcb0'
 $worker=Join-Path $runtime 'winbridge-worker.exe';$config=Join-Path $runtime 'winbridge-worker.local.json'
-$updater=Join-Path $runtime 'winbridge-update.exe';$updateConfig=Join-Path $runtime 'winbridge-update.local.json'
+$updater=Join-Path $runtime 'winbridge-update.exe';$updateConfig=Join-Path $runtime 'winbridge-update.local.json';$archive=$null
 function Write-NewJson($Path,$Value){
  $f=[IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
  try{$b=[Text.UTF8Encoding]::new($false).GetBytes(($Value|ConvertTo-Json -Depth 30));$f.Write($b,0,$b.Length);$f.Flush($true)}finally{$f.Dispose()}
 }
 function Json($Image,$Argv){
- $raw=& $Image @Argv
- if($LASTEXITCODE -ne 0){throw "Native command failed; inspect same attempt: $Image"}
- ($raw -join "`n")|ConvertFrom-Json -Depth 70
+ $start=[Diagnostics.ProcessStartInfo]::new($Image);$start.UseShellExecute=$false;$start.CreateNoWindow=$true
+ $start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
+ $start.StandardOutputEncoding=[Text.UTF8Encoding]::new($false);$start.StandardErrorEncoding=[Text.UTF8Encoding]::new($false)
+ foreach($arg in $Argv){$start.ArgumentList.Add([string]$arg)}
+ $native=[Diagnostics.Process]::Start($start)
+ $output=$native.StandardOutput.ReadToEndAsync();$errors=$native.StandardError.ReadToEndAsync();$notice=[Diagnostics.Stopwatch]::StartNew()
+ while(-not $native.WaitForExit(1000)){
+  if($notice.Elapsed.TotalSeconds -ge 30){Write-Host ('Ожидаю тот же native process '+$native.Id+'; '+[IO.Path]::GetFileName($Image));$notice.Restart()}
+ }
+ $text=$output.GetAwaiter().GetResult();$detail=$errors.GetAwaiter().GetResult();$nativePid=$native.Id;$nativeCode=$native.ExitCode;$native.Dispose()
+ if($nativeCode -ne 0){
+  if($script:archive -and [IO.Directory]::Exists($script:archive)){
+   try{Write-NewJson (Join-Path $script:archive ('native-failure-'+[guid]::NewGuid().ToString('N')+'.json')) @{image=$Image;arguments=$Argv;nativeCommandProcessId=$nativePid;exitCode=$nativeCode;stderr=$detail}}catch{}
+  }
+  throw ('Native command failed; no replay: '+$Image+'; '+$detail)
+ }
+ $text|ConvertFrom-Json -Depth 70
 }
 function Read-Exact($Stream,[int]$Count){
  $data=[byte[]]::new($Count);$offset=0
@@ -97,7 +111,7 @@ try{
    $_.ExecutablePath.Replace('\\?\','') -ieq (Join-Path $runtime 'winbridge-desktop.exe')
   })
   if(-not $desktop.Count){break}
-  Write-Host 'Ожидаю обычный Выход из WinBridge Desktop (меню в трее). Worker не остановлен.'
+  Write-Host 'Ожидаю «Завершить интерфейс…» в трее WinBridge. Worker не остановлен.'
   if([DateTime]::UtcNow -ge $deadline){throw 'Desktop still running; production unchanged'}
   Start-Sleep -Seconds 5
  }while($true)
@@ -107,7 +121,7 @@ try{
  if((Json $HelperExecutable @('--inspect')).desktopAbsent -ne $false){throw 'Desktop launch exclusion not confirmed; no stop'}
  $before=(Json $worker @('--config',$config,'info')).info
  $scope=$before.fencedRequests.context;$queue=$before.contractCatalog.queueControl
- if($before.controllerConnection.state -cne 'connected' -or $before.activeTaskCount -ne 0 -or $before.maintenanceError -or $before.journalRecoveryRequired -or $queue.mode -cne 'running' -or $queue.readOnly){throw 'Production is busy/unhealthy or user queue already paused; nothing stopped'}
+ if($before.controllerConnection.state -cne 'connected' -or $before.controllerConnection.url -cne 'ws://192.168.44.204:1143' -or $before.activeTaskCount -ne 0 -or $before.maintenanceError -or $before.journalRecoveryRequired -or $queue.mode -cne 'running' -or $queue.readOnly){throw 'Production is busy/unhealthy or user queue already paused; nothing stopped'}
  $management=Json $worker @('--config',$config,'update-info')
  $target=Json $updater @('--config',$updateConfig,'journal','supervisor-status',$id)
  $keeper=Json $updater @('--config',$updateConfig,'journal','supervisor-status',$previous)
@@ -140,14 +154,15 @@ try{
  do{
   if($newPin.Exited()){throw 'Original cold child exited; preserve logs, no restart'}
   try{$after=(Json $worker @('--config',$config,'info')).info}catch{$after=$null}
-  if($after -and $after.controllerConnection.state -ceq 'connected'){break}
+  if($after -and $after.controllerConnection.state -ceq 'connected' -and $after.controllerConnection.url -ceq 'ws://192.168.44.204:1143'){break}
   if([DateTime]::UtcNow -ge $deadline){throw 'Same cold child not connected yet; no automatic restart'}
   Write-Host ('Ожидаю тот же worker PID '+$newborn.processId+'; ws://192.168.44.204:1143');Start-Sleep -Seconds 2
  }while($true)
  $current=Json $worker @('--config',$config,'update-info')
- if($current.worker.process.processId -ne $newborn.processId -or $after.generation -ceq $before.generation -or
+ if($current.worker.process.processId -ne $newborn.processId -or $current.worker.process.birth -cne $newborn.birth -or $current.worker.configSha256 -cne $management.worker.configSha256 -or
+    $current.worker.generation -cne $after.generation -or $after.generation -ceq $before.generation -or $after.nodeId -cne $before.nodeId -or
     $after.fencedRequests.context.instanceId -cne $scope.instanceId -or $after.fencedRequests.context.journalIncarnation -cne $scope.journalIncarnation -or
-    $after.build.buildId -cne $before.build.buildId -or $after.maintenanceError -or $after.journalRecoveryRequired){throw 'Cold child identity/readiness changed; queue remains paused'}
+    $after.build.buildId -cne $before.build.buildId -or $after.maintenanceAvailable -ne $true -or $after.maintenanceError -or $after.journalRecoveryRequired){throw 'Cold child identity/readiness changed; queue remains paused'}
  $null=Json 'C:\Python311\python.exe' @('-I','-S','-X','utf8',$StateHelper,'verify',$archive)
  $resume=Set-Queue $scope ('recovery-resume-'+$suffix) $pause.toRevision 'running' $archive
  Write-NewJson (Join-Path $archive 'recovery-completed.json') @{updateId=$id;worker=$current.worker;generation=$after.generation;connected=$true;queueReceipt=$resume;runtimeFilesChanged=$false;workerDataRestored=$false}

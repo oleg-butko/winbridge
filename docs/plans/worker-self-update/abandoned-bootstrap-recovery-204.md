@@ -93,3 +93,24 @@ stack/file-output и реальный --inspect перед подготовко�
 установка не остановлена/не изменена. Универсальное восстановление других epochs,
 потери питания между owner acquisition и COMMIT, frontend recovery UI отложены;
 данные/архив и rollback должны остаться доступны, а успех не обещается заранее.
+
+
+## Windows v2: gates пройдены, production ещё не восстановлен
+
+Native taskd6c56486-4edd-4dab-b890-2a29cea08416 succeeded, source6969c8fb,
+helperSHA60322b3086ab1d52f5b25134f9fb2551c617c1e3c430f47a7cb412f8e3c97d57.
+Два native tests прошли: image exclusion и file-output после drop parent handles;
+два ignored entrypoints запускаются как owned children этих tests. Сборка tests5,50s,
+сами tests1,11s; сборка helper4,81s. Повтор SQL gate не требовался: body/fixtures
+не менялись после native5 passed на5ad. Mirror copied5/reused1230, verify1,91s.
+Readonly --inspect прошёл: requested0/intent, epoch10/parent10,
+executionDomainEmpty=true, desktopAbsent=false, Sourceb48. Stack исправлен.
+Windows free18,70GB→18,55GB. Report `bootstrap-recovery-native-report-v2.json`.
+
+Review coordinator: оба native stdout/stderr читаются одновременно, native ошибки
+сохраняются в архив. Live child не перезапускается по observation timeout.
+Pause ACK unconfirmed разрешается readonly Observe commandId. Перед остановкой
+проверяются SQL statuses (включая application ready), activeTaskCount и actual
+execution domain; после cold start — actual PID/birth, generation, context,
+config SHA/build и connected к .204:1143. История сравнивается до resume очереди.
+Пакет ещё нужно заморозить и проверить через -InspectOnly; запуск Apply не делался.
