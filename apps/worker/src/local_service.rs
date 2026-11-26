@@ -13,10 +13,10 @@ mod controller;
 use controller::ControllerStartup;
 #[path = "lifetime_service.rs"]
 mod lifetime;
-/// Budget for initial Active session capture in the blocking pool. The task
-/// that submitted the update may still be committing its output and exit.
+/// Outside-SQL staging can race normal Store work, including the initiating
+/// task's output. This does not extend a keeper capture or activation deadline.
 #[cfg(any(windows, test))]
-pub(crate) const ORIGINAL_SESSION_STORE_WAIT: Duration = Duration::from_secs(2);
+pub(crate) const ORIGINAL_SESSION_STORE_WAIT: Duration = Duration::from_secs(15);
 #[cfg(windows)]
 pub use lifetime::ActiveWorkerBootstrap;
 pub(crate) use lifetime::{

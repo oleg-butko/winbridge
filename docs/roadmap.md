@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: ordinaryfc→827 с автоматическим Save/Exit после restart прошёл;
+все720 tasks/6524 rows сохранены, activation296/480s. Return отказал до root из-за
+2s Store budget, штатно aborted/keeper slot unused. Outside-SQL budget15s и
+checkpoint diagnostics готовы, Linux11/MSVC Clippy passed; native Windows и
+sealed keeper return ещё нужны. Далее использовать независимый TEST runner.
+
 2026-11-26/.204: fixedfc доставлен через launcher; все719 tasks/6522 rows и обе
 текущие DB сохранены. Worker cold restart с тем же background GUI прошёл,
 source/runtime согласованы; sound off. Далее ordinary Save/Exit этого GUI после

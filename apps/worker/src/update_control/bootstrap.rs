@@ -138,8 +138,12 @@ mod native {
             self: &Arc<Self>,
             request: &UpdateRequest,
         ) -> Result<OriginalUpdaterSession> {
-            let active = self.active_worker_bootstrap()?;
-            active.require_request_during_staging(request, ORIGINAL_SESSION_STORE_WAIT)?;
+            let active = self
+                .active_worker_bootstrap()
+                .map_err(|e| format!("Original Active scope capture: {e}"))?;
+            active
+                .require_request_during_staging(request, ORIGINAL_SESSION_STORE_WAIT)
+                .map_err(|e| format!("Original session request checkpoint: {e}"))?;
             let registration = RegistrationLease::capture(self)?;
             let reg = &registration.guard.0;
             active.require_worker_binding(
@@ -170,7 +174,9 @@ mod native {
                 request: request.clone(),
                 private_correlation: uuid::Uuid::new_v4().to_string(),
             };
-            session.check_current(Some(ORIGINAL_SESSION_STORE_WAIT))?;
+            session
+                .check_current(Some(ORIGINAL_SESSION_STORE_WAIT))
+                .map_err(|e| format!("Original session final checkpoint: {e}"))?;
             Ok(session)
         }
     }

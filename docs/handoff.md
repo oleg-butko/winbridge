@@ -1,25 +1,44 @@
 # WinBridge: текущая точка продолжения
 
-**АКТИВНАЯ попытка26 ноября/.204:** ordinaryfc→canary82741191,
-roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a,
-key standard-cab44e75-65bf-4165-918a-2180cdcdc7a7,
-state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`.
-Start выдан ровно один раз, observerPID65785/лог
-`.winbridge/review-204-2026-11-23/gui-fixed-forward-observer.log`.
-Первый ACK timeout/offline был transient: та же попытка принята, связь вернулась,
-coordinator preparing_candidate. Не Start повторно; только observe/resume same state.
-Auto фактически save_and_exit того же GUI20356 после worker cold restart.
-Initial worker20752/gen90280e9d; baseline720 tasks/6524 rows/authority22,
-staging `gui-fixed-roundtrip-start-204-20261126`. Новая task748c8bd3 succeeded,
-157bytes/SHAf7191ffedaa746121ad116dca8f58ccadfa6fffbaa59bafb3212ccf8381135d3;
-local full baseline `gui-fixed-production-data-baseline.json` в review dir.
-Target full ZIP `desktop-restart-binding-204-20261126/canary-sources/winbridge-20261126T181410Z-8274119-10cea677.zip`,
-SHA928d9078bd30d1a7221f921e0464f41d16ee090334bf5261d74e3b6ab2b754c0,
-manifestc0a006b6475efac5608f19a698af3009fcab016a9681ba4c4abfd3e07895a861.
-Fixture branch отличается только comment в fixture bin; не merge.
-После успеха проверить все720 rows/новуюtask/GUI Save Exit receipt; затем keeper
-canary→main codefc (full ZIPb18/587 ниже). Main mergef3c460db намеренно сохраняет
-code_revisionfc: executable inputs равны reviewedfc. Полный paired gate ещё нужен.
+26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
+Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
+state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`
+succeeded. Auto Save/Exit ТОГО ЖЕ GUI20356 после worker restart прошёл за79,976s;
+запись состояния50ms. Все720 baseline TaskRecords/6524 output rows идентичны.
+Proof `desktop-restart-binding-204-20261126/gui-fixed-forward-proof.json`.
+Текущий worker7508/birth134401913469528910, gen9a96ad60-cc2c-4103-b3ab-9626f76bdd73,
+source82741191906605342db1e187cb2a4db141e648a4/buildf1c5eb49/sourcec0a006b6,
+actual connected1143, authority23; keeper22432, Desktop18244/background.
+Новая taskaff15bba succeeded,155bytes/SHA0aa9702a0f3892fe347807ae1b8cb28451e2a6abc3823a8e0489c387e573a580;
+full local proof `gui-canary-production-data-baseline.json` в review dir.
+Точный timing: accepted→release1040,839s, activation→release295,606s при480s.
+[Этапы и ограничения](validation/gui-worker-restart-204-2026-11-26.md).
+
+**Return пока НЕ прошёл.** Key standard-23c90f01-e2cc-4e83-bf10-b5dba5db6a71
+отказал через2343ms с Bootstrap Store busy ещё до helper build/root/reservation.
+State `.winbridge/installed-updates/410af7f5-0338-4a79-87f8-d8cce9aad6b0/state.json`
+needs-inspection — не Start/resume. Native проверил no root/no active update/no
+bootstrap successor для keeper launchb56ec7b3-9f25-45cc-908e-9c4028a5579c.
+Same-key штатно aborted, task632b9239 succeeded; worker/GUI не перезапускали,
+keeper delegation не использовано. Receipt `keeper-store-preflight-aborted.json`
+в shared desktop-restart-binding folder. Source/runtime остались согласованы827.
+Fresh pre-return backup760 tasks/6835 rows — staging `gui-fixed-return-start-204-20261126`;
+после отказа появились новые служебные task rows, перед новым Start снять свежий baseline.
+
+Main follow-up: staging Store budget2→15s ТОЛЬКО вне SQL, префиксы ошибок capture/
+request/final checkpoint. SQL callbacks остаются nonblocking, исходные keeper/
+activation deadlines не продлеваются. Linux Active bootstrap11 passed2,53s,
+включая Store hold2200ms; MSVC Clippy lib/tests passed14,68s (без bundled C cross-build).
+Windows native тесты и установка этого follow-up ЕЩЁ нужны. Рабочий827 пока с2s.
+**Следующий ordinary готовить с независимым TEST runner:** существующий
+`scripts/update-installed.py prepare --controller-config .winbridge/review-204-2026-11-23/controller-test-204-v2.json --project fixture --runtime K:\_proj-26\winbridge\runtime ...`.
+Проверено по коду: runnerContext относится к TEST, target binding берётся независимо
+из prepared.before/CLI и сравнивается по full scope. CLI прямо разрешает target!=runner.
+Это сохраняет наблюдение при отключении target и не пишет output самого Start
+в Store обновляемого worker. Не менять/подменять старые operator states.
+После native gate: fresh full main source ZIP, новый prepare/key, sealed keeper
+827→newmain с auto Save/Exit, затем проверка данных и повторный keeper переход.
+TEST25236/run15/launcher27368 оставить. Активной Windows попытки сейчас нет.
 
 26 ноября/.204: **fixedfc962759 установлен; cold restart с живым GUI прошёл**.
 Windows full candidate built/четыре roles и exact files checked; native Clippy9,10s.

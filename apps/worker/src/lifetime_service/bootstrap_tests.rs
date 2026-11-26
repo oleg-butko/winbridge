@@ -192,8 +192,8 @@ async fn original_session_staging_waits_for_a_worker_store_commit() {
         threads.spawn(move || {
             let _store = worker.store.lock().unwrap();
             ready.send(()).unwrap();
-            // Longer than the prior 250 ms, which failed a real self-submit.
-            std::thread::sleep(Duration::from_millis(500));
+            // A real keeper self-submit exhausted the prior two-second wait.
+            std::thread::sleep(Duration::from_millis(2200));
         });
         held.recv().unwrap();
         let mut observed_busy = false;
