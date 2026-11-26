@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: first delivery9f8d прошла, ordinary2eba выявил sharing violation
+до activation. Rollback launcher восстановил9f8d и сохранил643 tasks/5930 rows.
+Capability read переводится на original moved DELETE handle, без ослабления
+file sharing; native regression и повтор ordinary ещё нужны.
+[Разбор](analysis/activation-sharing-2eba-204-2026-11-26.md).
+
 2026-11-26/.204: ordinary main57b99421 дошёл до actual controller session,
 но не до resident lifetime:240s window истекло (failure+453ms). Выполнен
 подготовленный offline rollback B48 через launcher,611 tasks/5680 output rows

@@ -1,26 +1,43 @@
 # WinBridge: текущая точка продолжения
 
-26 ноября/.204, **ordinary self-hosted Standard выполняется; не повторять Start.**
-Root2eba67a5-57aa-47bb-86f2-abb06a27d502, key
-standard-c6268c93-7429-4396-83a5-b668a2e7d5cf; operator state
-`.winbridge/installed-updates/d8a69746-ffd9-402f-82f6-d5036a8f3626/state.json`.
-Original worker9f8d/12276 завершён штатно; authoritative current identity читать
-из этой попытки/receipt, не считать PID12276 всё ещё рабочим.
-Targeta89b7280 (только дополнительные budget timing checkpoints), manifest
-ee220c8169c891c74aea9a05c748df56e087245f03dc48cb7cab78f2a1ae5534,
-full source `startup-budget-204-20261126/standard-sources/winbridge-20261126T122539Z-a89b728-1c6225d0.zip`,
-SHAb9821f919270c9152a8372fe83953ca7fc6698268999598f07d007025de67bf3.
-Supervisor11568/launch010a2f7f-0776-40c9-933a-942f5c82c32b,
-rootreplacing14 после backup. Пока не заявлять commit/новый connected worker.
-Наблюдатель `scripts/update-installed.py resume <state>`; при frozen/offline target
-наблюдать readonly через TEST runner, не менять state/ключ ради новых мутаций.
-Pre-update consistent backups текущих worker/updater DB: Windows staging
-`ordinary-budget-baseline-204-20261126`,612 tasks/5682 output rows, authority16;
-это proof baseline, не разрешение восстанавливать старую task DB.
-Тестовые callbacks продолжают работать через launcher27368/TEST25236 run15.
-Diagnostic follow-up233 Linux tests/MSVC Clippy passed; проверка нового ordinary
-activation/lifetime ещё идёт. One-off first delivery sources архивированы отдельно
-в feat/launcher-reviewed-operations-204/bf555cb1, не merge их в main.
+26 ноября/.204: **откат2eba через launcher завершён, рабочий9f8d восстановлен.**
+Worker27172/birth134401709095977571, generationdf151bc5-a1c7-456a-bb58-1ab5567627ea,
+source9f8d10e6/buildb8d1cdae/manifest59e60ad5..., actual connected .204:1143,
+queue running/outside Job, config прежний, journal48f843d5/authority17.
+**643 TaskRecords и5930 output rows сверены целиком**; worker DB не заменялась.
+Updater control возвращён к settled epoch4/двум committed roots; новая история
+сохранена в `K:\_proj-26\winbridge\.winbridge\updater\archives\rollback-2eba-204-20261126T124751949521Z`.
+Shared proof `startup-budget-204-20261126/rollback-2eba-completed.json`.
+Package operationd8700988-ac9d-4d65-98c1-22a8b3d10d03 exited0, taskb26a1951
+succeeded; native3 release/backup tests passed. Original b217 package refused
+до stop из-за console childconhost; v2 учитывает console host и не повторяет
+никакие выполненные file/DB effects. Подготовленный откат выполнен без вопроса.
+
+Ordinary self-hosted9f8d→a89b7280 остановился **до activation admission**:
+root2eba67a5-57aa-47bb-86f2-abb06a27d502 verifying_local15,
+key standard-c6268c93-7429-4396-83a5-b668a2e7d5cf, ошибка os32 в prepare_activation.
+Новая capability проверка открывала artifact::pin с no-delete sharing, тогда как
+RuntimeReplacementGuard ещё удерживает DELETE handle на перемещённом worker.
+Это настоящий конфликт file sharing, не firewall и не исчерпание480s.
+Скриншот пользователя2026-11-26 153900 подтвердил ту же попытку.
+Supervisor11568 завершён exact retained handle при rollback; не оживлять его.
+Activation records отсутствуют, новый worker этой попытки не запускался.
+Operator `.winbridge/installed-updates/d8a69746-ffd9-402f-82f6-d5036a8f3626/state.json`
+остаётся историческим, observer остановлен без отмены/replay. **Не resume/Start
+старого ключа**; текущий control уже другой, вся попытка в rollback archive.
+
+**Следующее:** native Windows regression чтения capability через original owned
+moved handle, затем поставка исправленных worker/updater и новый ordinary цикл.
+Не начинать новый Standard из текущего9f8d/a89: они содержат sharing bug.
+Исправление в main использует bounded verified read существующего OwnedRuntimeFile,
+сохраняет DELETE custody и сопоставляет bytes SHA с manifest до SQL.
+Нативный тест теперь удерживает moved DELETE handle, воспроизводит отказ прежнего
+artifact::pin и проверяет запрет writer/delete после успешного budget read.
+MSVC Clippy lib/tests passed50,59s; Linux233 activation tests passed/0 ignored,
+17,21s. Native moved-handle regression ещё ожидается.
+Launcher27368/TEST25236 run15 остаются независимым runner на1144. Temporary direct
+policy не возвращать до owned stop15; original backupc00c690e сохранён.
+[Разбор](analysis/activation-sharing-2eba-204-2026-11-26.md).
 
 26 ноября/.204: **исправленные worker и updater9f8d10e6 установлены через launcher.**
 First delivery завершена, рабочий worker12276/birth134401692270618613,

@@ -253,6 +253,30 @@ impl RuntimeReplacementGuard {
     pub fn permit(&self) -> &RuntimeReplacementPermit {
         &self.permit
     }
+    /// Budget discovery borrows the original moved worker custody. Reopening a
+    /// no-delete artifact pin here conflicts with our retained DELETE handle.
+    pub(crate) fn worker_startup_timeout(&mut self) -> Result<u64> {
+        let image = self
+            .permit
+            .intent
+            .preparation
+            .plan
+            .manifest
+            .artifacts
+            .first()
+            .filter(|image| image.name == "winbridge-worker.exe")
+            .ok_or("Replacement worker descriptor missing")?;
+        let Some(ReplacementFile::Ordinary(owner)) = self.prepared.first_mut() else {
+            return Err("Original moved worker custody missing".into());
+        };
+        let bytes = owner
+            .read_verified_bytes(image.bytes)
+            .map_err(|e| e.to_string())?;
+        if crate::sha256(&bytes) != image.sha256 {
+            return Err("Owned worker differs from replacement manifest".into());
+        }
+        Ok(crate::activation::startup_timeout_for_worker_bytes(&bytes))
+    }
     pub fn error(&self) -> Option<&str> {
         self.error.as_deref()
     }

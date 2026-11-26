@@ -409,17 +409,7 @@ impl UpdateJournal {
             snapshot.commit().map_err(storage)?;
         }
         timing.mark("budget_image_before", None, None);
-        let plan = &guard.permit().intent().preparation.plan;
-        let image = &plan.manifest.artifacts[0];
-        let pin = crate::artifact::pin(&Path::new(&plan.runtime_directory).join(&image.name))
-            .map_err(changed)?;
-        if pin.evidence.sha256 != image.sha256 || pin.evidence.bytes != image.bytes {
-            return Err(changed(
-                "Activation budget image differs from owned replacement",
-            ));
-        }
-        let startup_timeout =
-            crate::activation::startup_timeout_for_pinned_worker(&pin).map_err(changed)?;
+        let startup_timeout = guard.worker_startup_timeout().map_err(changed)?;
         timing.mark(
             if startup_timeout == crate::activation::STARTUP_TIMEOUT_MS {
                 "budget_selected_extended"

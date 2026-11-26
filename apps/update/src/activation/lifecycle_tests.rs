@@ -353,20 +353,53 @@ fn invalid_deadline_context_and_fabricated_authority_are_rejected() {
 
 #[cfg(windows)]
 #[test]
-fn budget_discovery_pins_the_image_and_does_not_probe_an_old_executable() {
+fn budget_discovery_reads_owned_moved_images_without_reopening_or_executing_them() {
+    use std::{fs::OpenOptions, os::windows::fs::OpenOptionsExt};
+    use winbridge_platform::runtime_files::OwnedRuntimeFile;
     let directory = tempfile::tempdir().unwrap();
-    let old = directory.path().join("old.exe");
-    std::fs::write(&old, b"Old image without the new query switch").unwrap();
-    let old = crate::artifact::pin(&old).unwrap();
-    assert_eq!(
-        super::super::startup_timeout_for_pinned_worker(&old).unwrap(),
-        super::super::LEGACY_STARTUP_TIMEOUT_MS
-    );
-    let new = directory.path().join("new.exe");
-    std::fs::write(&new, super::super::STARTUP_BUDGET_MARKER.as_bytes()).unwrap();
-    let new = crate::artifact::pin(&new).unwrap();
-    assert_eq!(
-        super::super::startup_timeout_for_pinned_worker(&new).unwrap(),
-        super::super::STARTUP_TIMEOUT_MS
-    );
+    let installed = directory.path().join("runtime");
+    std::fs::create_dir(&installed).unwrap();
+    let parent = winbridge_platform::source_files::directory_identity(&installed).unwrap();
+    for (name, bytes, expected) in [
+        (
+            "old.exe",
+            b"Not executable: old image".as_slice(),
+            super::super::LEGACY_STARTUP_TIMEOUT_MS,
+        ),
+        (
+            "new.exe",
+            super::super::STARTUP_BUDGET_MARKER.as_bytes(),
+            super::super::STARTUP_TIMEOUT_MS,
+        ),
+    ] {
+        let source = directory.path().join(name);
+        std::fs::write(&source, bytes).unwrap();
+        let evidence = crate::artifact::pin(&source).unwrap().evidence;
+        let mut owner = OwnedRuntimeFile::acquire(
+            &source,
+            &evidence.file_identity,
+            evidence.bytes,
+            &evidence.sha256,
+        )
+        .unwrap();
+        let target = installed.join(name);
+        owner.move_new(&target, &parent).unwrap();
+        // Reproduce the production failure: an ordinary artifact pin denies
+        // the DELETE access still held by replacement custody.
+        assert!(crate::artifact::pin(&target).is_err());
+        assert!(owner.read_verified_bytes(evidence.bytes - 1).is_err());
+        let held = owner.read_verified_bytes(evidence.bytes).unwrap();
+        assert_eq!(
+            super::super::startup_timeout_for_worker_bytes(&held),
+            expected
+        );
+        assert!(crate::artifact::pin(&target).is_err());
+        assert!(OpenOptions::new()
+            .write(true)
+            .share_mode(7)
+            .open(&target)
+            .is_err());
+        assert!(std::fs::remove_file(&target).is_err());
+        owner.revalidate().unwrap();
+    }
 }

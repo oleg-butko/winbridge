@@ -73,14 +73,12 @@ pub const MAX_STARTUP_TIMEOUT_MS: u64 = 600_000;
 pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;
 pub const STARTUP_BUDGET_MARKER: &str = "winbridge.worker.activation-startup.1:max600000";
 #[cfg(windows)]
-pub(crate) fn startup_timeout_for_pinned_worker(pin: &crate::artifact::Pinned) -> Result<u64> {
-    let extended = crate::worker_rehearsal::supports(pin, STARTUP_BUDGET_MARKER.as_bytes())?;
-    pin.require_current_name()?;
-    Ok(if extended {
+pub(crate) fn startup_timeout_for_worker_bytes(bytes: &[u8]) -> u64 {
+    if memchr::memmem::find(bytes, STARTUP_BUDGET_MARKER.as_bytes()).is_some() {
         STARTUP_TIMEOUT_MS
     } else {
         LEGACY_STARTUP_TIMEOUT_MS
-    })
+    }
 }
 
 /// Fresh metadata preparation retains authentication material only in memory.

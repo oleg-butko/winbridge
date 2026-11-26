@@ -151,6 +151,23 @@ impl OwnedRuntimeFile {
         }
         Ok(())
     }
+    /// Read the already-owned object without opening a competing read pin.
+    /// The retained DELETE handle continues to exclude other writers/deleters.
+    pub fn read_verified_bytes(&mut self, limit: u64) -> io::Result<Vec<u8>> {
+        if limit == 0 || limit > 256 * 1024 * 1024 || self.bytes > limit {
+            return Err(error("Owned runtime read exceeds its bounded limit"));
+        }
+        self.revalidate()?;
+        self.file.rewind()?;
+        let mut bytes = Vec::new();
+        (&mut self.file).take(limit + 1).read_to_end(&mut bytes)?;
+        if bytes.len() as u64 != self.bytes
+            || format!("{:x}", Sha256::digest(&bytes)) != self.sha256
+        {
+            return Err(error("Owned runtime bytes changed while reading"));
+        }
+        Ok(bytes)
+    }
     /// Rename the owned file to an absolute path with all destination ancestors
     /// pinned against rename/reparse. Existing destination fails atomically.
     /// An error AFTER the OS call is indeterminate; caller must never retry it.
