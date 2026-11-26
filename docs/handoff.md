@@ -4,10 +4,14 @@
 State `.winbridge/installed-updates/fb255cd9-5757-4fdb-a41f-146f5e89b3f3/state.json`,
 key standard-154b25e0-5375-4f15-b33e-728ef16effdb,
 observerPID67267/`.winbridge/review-204-2026-11-23/store15-return-observer.log`.
-Start уже выдан ОДИН раз; только observe/resume того же state. Original Active
-session успешно захвачена, phase building_fresh_updater, root пока не опубликован.
-Отсутствие root на этом этапе НЕ означает, что ничего не запущено: fresh helper
-уже собирается в owned Job. Не abort/restart без проверки исходной попытки.
+Start уже выдан ОДИН раз; только observe/resume того же state.
+**Root132ed189-7754-4164-ba34-26a6e352d3d0**, phase preparing_candidate/preparing.
+Original Active session, fresh helper build (86s, Job empty/readers joined),
+keeper bootstrap/Handoff пройдены; новый supervisor уже готовит source.
+Не abort/restart без проверки исходной попытки.
+Readonly helper `.winbridge/review-204-2026-11-23/inspect-store15-return-progress.ps1`.
+После успеха `prove-store15-keeper-return.ps1` сверяет все763 tasks/6859 rows,
+`collect-store15-keeper-return-timing.ps1` собирает chronology; их не запускали.
 Runner context TEST7032e8c9, target context main48f843d5 независимо проверены;
 auto выбрал save_and_exit GUI18244. Initial worker7508/gen9a96ad60/keeper22432.
 Fresh baseline763 tasks/6859 output rows/authority23 в Windows staging
