@@ -4,6 +4,9 @@
 runner; все763 tasks/6859 rows сохранены, новая задача выполнена. Worker8300
 connected/running, authority24, startup341/480s. Далее изолированный full GUI
 gate с непустыми формами на точных main15 binaries, затем CPU/скорость.
+Лаунчер автоматически обновлён до de57 (19772), старый run16 stopped.
+Первый package завершился до update на раннем IPC; package35bed536 продолжает
+тот же run17/worker27724: двойной GUI chain; результат ещё не подтверждён.
 
 2026-11-26/.204: ordinaryfc→827 с автоматическим Save/Exit после restart прошёл;
 все720 tasks/6524 rows сохранены, activation296/480s. Return отказал до root из-за

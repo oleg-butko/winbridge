@@ -20,25 +20,39 @@ Store15s теперь установлен; native12/0ignored, Linux11/MSVC Clip
 Исходный827 запускался с2s, initial capture прошла с независимым runner;
 это не доказательство живой contention15s при следующем sealed update.
 
-**Далее:** точные main15 binaries в изолированном `runtime-test-204`, два обычных
-GUI перехода с непустыми формами и sealed-keeper путём. Рабочий runtime больше
-не переключать ради этого. TESTrun15 (25236/launcher27368) пока нужен; перед
-переиспользованием подтвердить owned stop, архивировать его данные и проверить
-locks/отсутствие test processes. Затем штатный initialize-windows-updater.ps1
-в пустом TEST runtime, без NotifyDesktopInTray. Версионированные сценарии
-`test-windows-installed-update-chain.ps1 -Mode full` уже проверяют непустые формы,
-восстановление, новую задачу, keeper tracking и финальный stop.
-Candidate main15 сохранён в рабочем runtime/update/132ed189.../candidate/payload;
-reportSHA99c32f2152a49d7dc6fb504464d2f996f8c23104d9673f32ad412b16e77fcf2a.
-Перед использованием штатно inspect-candidate-files/verify-source.
-Источник de57 ZIP `desktop-restart-binding-204-20261126/store-wait-sources/winbridge-20261126T184633Z-de57aa4-8f41c254.zip`,
-SHAf967d351b4a7cb461a6f1ac10611c1234c22b9a5499dd1d1b14d13f6b0fe9bc1,
-manifest889c2db2b0b7bada27dd5bfded6344eac62475741cba65b1e2d933c4d9e15304.
-Текущий тестовый config DirectCommands=true временно; original c00c690e... в
-staging production-standard-runner-204-20261125/original-generated-fixture.json.
-Fresh TEST можно строить из original template (DirectCommands=false), state внутри
-runtime-test-204; команды во время GUI gate выполнять через production runner/launcher.
-При fresh DB изменится TEST incarnation — не использовать старый pinned helper7032e8c9.
+**Текущая проверка:** точные четыре production binaries de57 установлены в
+изолированный `runtime-test-204`; старый TEST полностью архивирован в
+`.winbridge/updater/archives/test15-before-gui-full-204-20261126T2304530399214Z`.
+Fresh TEST incarnation7d5b46d9-4264-4d1d-b7ab-69ab00890c70, DirectCommands=false,
+NotifyDesktopInTray=false. Baseline fixture5af17d7c-7f6f-41b1-bfbc-e25a5fd61691
+succeeded. Старый helper run-migration-task.py с incarnation7032 использовать нельзя.
+
+Лаунчер81b13e38 не понимал startup480s; после подтверждённой остановки run16
+он автоматически заменён на de57 вне Job. Upgrade operation
+7af592a5-ca7a-474a-960a-aab6f6383194 сначала завершила parent package exited/0,
+затем внешний процесс закрыл pinned старый launcher27368 и запустил новый с
+отдельной свёрнутой консолью. Новый launcher19772/birth134402086535545176,
+`.winbridge/updater/test-launcher-204-service-main15/winbridge-test-launcher.exe`,
+SHA4cd3bec5e77be0cfb27efd4772fd4485e7e7e32f5cf20f50fdffb31116541e12.
+Production не затронут. Receipt shared `desktop-restart-binding-204-20261126/launcher-main15-completed.json`.
+
+Первый package2f5ade25-1a1f-4586-b6c5-37575f4d5787 exited/1 после Start run17,
+worker27724: readonly info попал до готовности IPC. Chain/Start update не вызваны.
+Не повторять package. Новый package35bed536-4fb7-4e1c-81b7-649cd6566807,
+process12996, использует тот же run17/worker27724, повторяет только readonly
+ожидание IPC/connection, затем вызывает full GUI chain de57→canaryd6cf2fb4→de57, непустые реальные формы,
+Save/Exit, восстановление, keeper tracking, новая задача и финальный owned stop.
+Это пока **running, не успех**. Наблюдать operation35bed536 через package-status;
+НЕ повторять Start/package/chain. Package staging
+`.winbridge/updater/staging/main15-gui-chain-package-v2-204-20261126`, результаты
+`main15-gui-chain-results-204-20261126` рядом. Output в namespace лаунчера
+`test-launcher-204/operations/35bed536-4fb7-4e1c-81b7-649cd6566807`.
+Review scripts сохранены отдельно: feat/launcher-reviewed-operations-204/479184e7;
+не сливать экспериментальную ветку в main.
+Команды во время проверки выполнять через production runner/launcher;
+`run-store15-production-task.py` закреплён на текущем de57 и production context48f843d5.
+Canary fixture/store15-gui-204/d6cf2fb4 отличается одним комментарием fixture;
+НЕ сливать эту ветку в main. Рабочий runtime для GUI gate не переключать.
 План CPU/скорости после GUI gate, осторожно с выводами: независимый runner улучшил
 observability/initial capture, но ускорения полного прогона измерения не доказали.
 
