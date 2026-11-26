@@ -33,11 +33,22 @@ User разрешил в дальнейшем подготовленные от�
 **Следующее:** доставить обе исправленные worker/updater роли, затем повторить
 Standard. Увеличение startup budget в коде main:480s для marker-capable target,
 300s для старого SDK; верхняя граница600s, сохранённые окна не продлеваются.
-89 activation+8 worker tests и MSVC Clippy passed; новый native marker gate ещё
-предстоит. **Установленный B48 supervisor по-прежнему использует старый default240s**:
+89 activation+8 worker tests и MSVC Clippy passed; Windows taskea6e6336:
+3 native tests passed/0 ignored и новый readonly marker query прошёл. **Установленный B48 supervisor по-прежнему использует старый default240s**:
 не считать замену только candidate достаточной. First delivery исправленного
 updater выполнять через проверенный outside-Job launcher с архивом/данными;
 далее ordinary update и совместимый возврат. Никакого нового update Start пока нет.
+После отката задача6d9d0066-bf13-438c-bd74-9ca2a24cdd0f успешно выполнена,
+119 bytes/SHA64035264e38022be191f2249a8753b98c883c4b0c11d148c056c88c71203aeac;
+полный TaskRecord/output baseline в `.winbridge/review-204-2026-11-23/post-rollback-99421-data-baseline.json`.
+Текущее число tasks612. Полный следующий source package уже проверен:
+`startup-budget-204-20261126/full-sources/winbridge-20261126T120533Z-9f8d10e-9e5c72c0.zip`,
+SHA a9dcb57e6e682ecd1cc349cce08a8f4d98067d6299757c4835db729385ef3c6a,
+manifest59e60ad5dd41916038628ff47eeb07cf1ac26fe45957d841e446263d4306c86d.
+Code9f8d10e6; executable source blobs совпали с native-tested archive04137a1a...,
+frontend inputs не менялись с57b, built UI включён. Это source package, не готовая
+Windows установка. Active working tree теперь main; разовые helpers сохранены в
+feat/launcher-reviewed-operations-204 и frozen Windows staging, не смешивать их с main.
 [Разбор](analysis/activation-timeout-99421-204-2026-11-26.md).
 
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**

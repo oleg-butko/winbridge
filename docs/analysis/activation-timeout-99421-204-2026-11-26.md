@@ -34,7 +34,10 @@ readiness/current-owner/guard повторно проверяются в исх�
 
 Linux89 activation tests и8 worker activation-open tests passed; tests сохраняют
 120/240s старые окна и отвергают >600s; fresh480s доходит до writer без старого
-пятиминутного rejection. MSVC Clippy passed; native new marker gate pending.
+пятиминутного rejection. MSVC Clippy passed. Windows taskea6e6336:3 native gates passed/0 ignored;
+новый worker readonly marker query прошёл. Сборка tests105s, tests0,05/0,23/0,23s;
+два повторных Cargo calls0,96/0,97s без новой компиляции; build worker55,48s.
+Windows free17,56→17,04GB, working runtime не менялся.
 Изменение только target не меняет default старого supervisor: сначала нужна
 поставка исправленных ролей. Новое полное обновление ещё не подтверждено.
 
@@ -57,3 +60,8 @@ Worker connected, queue running, config/context сохранены; нет worke
 Оригинальные frozen packages не менять/не повторять. Новый полный сценарий
 по-прежнему требует actual install, compatible rollback и последующего update;
 эти проверки не заменяет native unit gate.
+
+
+Полный package9f8d10e6 с built UI закреплён в handoff; executable source bytes
+сверены с native-tested snapshot. Следующий Windows installed scenario ещё не
+начат. Пакет source, а не опубликованная готовая runtime-сборка.
