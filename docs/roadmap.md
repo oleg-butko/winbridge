@@ -2,9 +2,11 @@
 
 2026-11-25/.204: contention fix b48 установлен обычным Standard через независимый
 runner; committed/worker_confirmed/keeper, все588 исходных tasks и новый4ad output
-сохранены. Следующее — self-hosted запуск уже установленным b48 и совместимый
-возврат с текущей базой; пока не заявлять его пройденным.
-[Состояние](handoff.md#текущий-этап-установлен-contention-fix-self-hosted-проверка-следующая).
+сохранены. Self-hosted b48→226d затем отказал до cutover на keeper-checkpoint contention;
+root9038 Requested0, native abort отказал без supervisor. Follow-up добавляет
+bounded retry до/после readonly keeper discovery; восстановление исходной попытки
+и native приёмка ещё нужны. Не повторять Start и не объявлять rollback успешным.
+[Состояние](handoff.md).
 
 2026-11-25/.204: ordinary production2de→main code226d прошёл;
 все588 tasks/5532 output rows/4,894,598 bytes сохранены. Следующий self-hosted

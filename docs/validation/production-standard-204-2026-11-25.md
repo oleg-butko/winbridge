@@ -95,7 +95,7 @@ self-hosted install. Сырые counters — `production-idle-after-main.json` �
 ## Доставка contention fix в production: подтверждена
 
 Root2295a578-7f86-4ca5-9645-8d78bf23dcb0, statefeff859a... завершён succeeded.
-Sourceb48f16e1, worker28212/generation71ef4aba..., keeper22452;
+Sourceb48f16e1, worker5068/generation71ef4aba..., keeper22452;
 actual .204:1143 connected, committed/worker_confirmed, activeUpdateId=null.
 Все588 исходных tasks/5532 rows/4,894,598 bytes совпали, current592 tasks.
 Новая4ad95faf также совпала целиком по TaskRecord,126 bytes иSHAa9a2e66a....
@@ -106,3 +106,36 @@ Self-hosted приёмка нового actor ещё впереди, как и �
 Shared `bootstrap-fix-stage-times.json`: building145,685s; replacement139,629s;
 drain96,027s; local-service56,520s; resident58,552s. Это сумма native этапов,
 не длительность всех операторских probes. Source/schema/ownership checks сохранены.
+
+
+## Self-hosted b48 →226d: отказ, не успешный rollback
+
+Root9038f0f0-4134-4e7d-8592-ae0c4e7dccbd Requested0, key8ff52d48,
+operator state3c2da7e9... needs-inspection: `Bootstrap execution domain busy`.
+Worker5068/b48 остаётся working. Native abort taskbd3f694d **отказал**:
+`No acknowledged original supervisor; preserve bootstrap/helper custody`.
+Это не aborted: сохранить исходные объекты/журнал, не запускать новый key.
+Ревью нашло оставшиеся single try-lock checks до/после readonly keeper discovery.
+Follow-up использует существующий bounded2s retry только там, сохраняет
+SQL nonblocking callbacks и capture.require_current после ожидания.
+Linux11 focused tests, Windows all-targets Clippy и fmt прошли; actual Windows
+follow-up/восстановление текущей попытки ещё не подтверждены.
+
+PID5068 — actual management worker, PID28212 принадлежал отдельному
+verify-runtime inspector. Последний подтверждает файлы/identity и не является
+PID обслуживающего controller процесса.
+
+Readonly SQL уточнение (tasks4b877d60/ec84ba66): reservation=1,
+supervisor phase=intent, receipt только intent. Поэтому Requested0 и отказ abort
+не означают, что keeper не мог получить Start; нужен actual original attempt.
+Дополнительный bounded keeper-checkpoint retry не объявляется исправлением
+этого конкретного post-reservation отказа. Management follow-up также сохраняет
+существующие bounded traces/phase/startAttempted в bootstrap-failure.json и
+различает admission/publish-spawned/release-owner в ошибке. Новых grant/replay нет.
+
+Follow-up full worker lib:198 passed/3 ignored (33,77s); MSVC all-targets
+Clippy21,43s, fmt passed. Review: retry bounded и вне SQL; post-probe capture
+проверяет исходный expiry; diagnostic write не подменяет исходную ошибку.
+Readonly process census taskccb6ecbd: только production5068/keeper22452 и TEST2672;
+нового supervisor на момент census нет. Это не историческое доказательство
+отсутствия CreateProcess. Нативное восстановление исходного9038 пока не сделано.

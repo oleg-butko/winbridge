@@ -419,6 +419,23 @@ impl State {
                     "Original management task failed; retained attempt: {e}"
                 ))
             });
+            if result.is_err() {
+                let resources = running.resources.lock().await;
+                if let Some(bootstrap) = resources.bootstrap.as_ref() {
+                    let diagnostic = serde_json::json!({
+                        "phase": bootstrap.phase(),
+                        "startAttempted": bootstrap.start_attempted(),
+                        "diagnostics": bootstrap.admission_diagnostics(),
+                        "authorityEvidence": false,
+                    });
+                    if let Err(error) = write_new(
+                        &running.directory.join("bootstrap-failure.json"),
+                        &diagnostic,
+                    ) {
+                        eprintln!("Bootstrap diagnostic could not be saved: {error}");
+                    }
+                }
+            }
             let persisted_error = running.finish(result);
             // UI startup must not delay the recorded result or recovery.
             tokio::task::spawn_blocking(move || state.present_failure(&running, persisted_error));
@@ -500,7 +517,10 @@ impl State {
                 .bootstrap
                 .as_mut()
                 .ok_or("Original bootstrap unavailable")?;
-            original.admit().await?;
+            original
+                .admit()
+                .await
+                .map_err(|error| format!("Original bootstrap admission: {error}"))?;
             // Exactly one Start. Unknown outcome leaves this original object.
             let mut status = match original.send_start().await {
                 Ok(status) => status,
@@ -522,8 +542,12 @@ impl State {
                     .reason
                     .unwrap_or("Original keeper creation was not confirmed".into()));
             }
-            original.publish_spawned()?;
-            original.release_owner()?;
+            original
+                .publish_spawned()
+                .map_err(|error| format!("Original bootstrap publish-spawned: {error}"))?;
+            original
+                .release_owner()
+                .map_err(|error| format!("Original bootstrap release-owner: {error}"))?;
             if let Err(initial) = original.wait_ready_and_confirm().await {
                 let status = original.observe_launch().await.map_err(|observation| {
                     format!("Ready confirmation unconfirmed: {initial}; observation: {observation}")

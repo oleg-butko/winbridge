@@ -325,6 +325,12 @@ impl ActiveWorkerBootstrap {
     pub fn require_current(&self) -> Result<()> {
         self.check_current().map_err(Into::into)
     }
+    /// Outside updater SQL only. In particular, keeper discovery does not
+    /// acquire the updater journal and may race the normal task scheduler.
+    fn require_current_at_keeper_probe(&self, checkpoint: &str) -> Result<()> {
+        retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || self.check_current())
+            .map_err(|error| format!("Original keeper {checkpoint} checkpoint: {error}"))
+    }
     fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.mode.require_current(&self.worker)?;
         let runtime = try_bootstrap_lock(&self.worker.runtime_guard, "runtime guard")?;
@@ -414,7 +420,7 @@ impl ActiveWorkerBootstrap {
     /// Ask original live custody using this worker's sealed Active receipt.
     /// No updater SQLite schema is interpreted by this discovery exchange.
     pub async fn observe_keeper(&self) -> Result<winbridge_update::supervisor::KeeperProbeCapture> {
-        self.require_current()?;
+        self.require_current_at_keeper_probe("pre-probe")?;
         self.runtime.require_installation(
             &self.mode.active.installation.0,
             &self.mode.active.installation.1,
@@ -434,7 +440,7 @@ impl ActiveWorkerBootstrap {
         );
         let capture =
             winbridge_update::supervisor::discover_original_keeper(&directory, &binding).await?;
-        self.require_current()?;
+        self.require_current_at_keeper_probe("post-probe")?;
         capture.require_current()?;
         Ok(capture)
     }

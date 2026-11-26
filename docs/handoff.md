@@ -5,12 +5,12 @@ Fixed native update в тестовом runtime прошёл с сохранен
 первая доставка исправления в legacy production выполнена отдельно, автоматически
 после уже сделанного пользователем Explorer запуска. Новых ручных команд не требуется.
 
-## Текущий этап: установлен contention fix, self-hosted проверка следующая
+## Текущий этап: self-hosted отказ до запуска supervisor; keeper-checkpoint follow-up
 
 Ordinary Standard226d→b48f16e1 **прошёл**, root2295a578-7f86-4ca5-9645-8d78bf23dcb0.
 State `.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`
 завершён succeeded: committed/worker_confirmed, keeper22452, actual1143 connected.
-Worker28212, generation71ef4aba-9f69-4dee-a30d-5953ee097d4d,
+Worker5068, generation71ef4aba-9f69-4dee-a30d-5953ee097d4d,
 build e897096640dd2de11d65d9420f6855cacb435f1e50456df9bfda219b07cf1254,
 manifest488daa2c1324907c887fc052d4ed2085f620600dde7bbfc2b8e1d27ad427e21b.
 Исходный journal48f843d5, installation/config сохранены. Все588 исходных задач,
@@ -20,11 +20,33 @@ manifest488daa2c1324907c887fc052d4ed2085f620600dde7bbfc2b8e1d27ad427e21b.
 Первую доставку выполнял независимый TEST runner: старый226d ещё содержит
 ошибку staging mutex. На bootstrap читался только updater journal, затем тот же
 operator resume. Desktop12700 штатно прошёл Save/Exit. Новых ручных команд не было.
-Это **не** приёмка self-hosted запуска исправленного actor. Следующий шаг —
-обычный оператор через production worker b48, совместимый возврат226d с текущими
-данными и последующий возврат на fixed b48. Подготовка:
-`.winbridge/installed-updates/3c2da7e9-38b4-446f-8f63-53819e63a2c7/state.json`.
-Не выдавать новый Start, если в этом state он уже принят; наблюдать тот же key.
+Это **не** приёмка self-hosted запуска исправленного actor.
+
+Self-hosted b48→226d отказал до cutover: root9038f0f0-4134-4e7d-8592-ae0c4e7dccbd
+Requested0, state `.winbridge/installed-updates/3c2da7e9-38b4-446f-8f63-53819e63a2c7/state.json`,
+key standard-8ff52d48-d384-46a0-bcb2-1ac8507bd871, `Bootstrap execution domain busy`.
+Runtime остаётся b48/worker5068. Native abort taskbd3f694d отказал:
+`No acknowledged original supervisor; preserve bootstrap/helper custody`.
+**Не считать отменённым, не повторять Start/abort и не начинать новый key.**
+Независимый observer14 остаётся доступен. Readonly SQL task4b877d60/ec84ba66
+подтвердил **reservation=1, supervisor intent=1, только intent receipt**.
+Следующее — проверить actual исходную keeper attempt/процессы и восстановить
+эту попытку; Requested0 не доказывает отсутствия process creation.
+
+В ревью найдены дополнительные nonblocking checkpoints в observe_keeper до/после
+readonly discovery (оба вне updater SQL). Добавлен тот же bounded2s staging retry
+и явные pre-probe/post-probe error labels. SQL callbacks/keeper capture expiry
+не менялись. Linux11 focused и198 worker tests прошли/3 ignored; Windows MSVC all-targets
+Clippy и fmt прошли.
+Это follow-up **ещё не установлен и не проверен в native self-hosted цикле**.
+Он сам по себе не доказывает устранение текущего отказа: reservation уже создана.
+Management теперь сохраняет redacted bounded bootstrap-failure.json с phase,
+startAttempted и существующими admission traces; ошибки admission/publish-spawned/
+release-owner получили разные префиксы. Readonly process census taskccb6ecbd
+видит только production5068/keeper22452 и TEST2672; процесса нового supervisor
+на момент census нет, но это не доказательство отсутствия более раннего запуска.
+По одному старому тексту нельзя уверенно
+отличить post-COMMIT checkpoint от publish-spawned до записи SQL.
 
 Code review fix: Busy отличается от poison; bounded2s retry только вне updater SQL,
 SQL callbacks сохраняют nonblocking try_lock и проверку исходного Active owner.
