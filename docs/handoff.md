@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: **обычный self-hosted164d→c2a8348 выполняется; Start не повторять.**
+Rootabcb8b98-7901-4cac-a801-6e1905a15e5a,
+key standard-293fe2a5-9c1b-4a83-b1f4-4d3b55f15f0b,
+state `.winbridge/installed-updates/07b9674a-abad-4808-8771-fa69f1e8857e/state.json`.
+Исходный worker27424/source164d; actual текущий PID проверять по этой попытке,
+не считать его живым после cutover. Target — отдельная fixture branch
+`fixture/owned-budget-standard-204`, c2a8348d34db2f0b069e80336ea6ad2cd1fedcbc:
+единственная executable-source разница с164d — комментарий в fixture bin,
+behavior/runtime code тот же fixed. Не merge эту canary branch в main.
+Full archive `startup-budget-204-20261126/owned-standard-canary/winbridge-20261126T130849Z-c2a8348-3b1d5b1a.zip`,
+SHAb24498cfd9393f258ea7bfcfddf8b7e956ecb2e082cb1a1fd727d353282976b6,
+manifest80d61cef9a435f1bab2d5083e8d055724424daecf46322b28c5fc5e07807383f.
+Fresh pre-update backups current DB: Windows staging
+`ordinary-owned-baseline-204-20261126`,644 tasks/5932 output rows, authority18,
+updater epoch4/no active root. Windows free15,29GB, Debian15GiB.
+Root проходит candidate preparation, ошибок пока нет. Наблюдать тот же operator
+через resume; при frozen/offline использовать TEST25236/context7032e8c9.
+Readonly progress helper `.winbridge/review-204-2026-11-23/inspect-ordinary-owned-progress.ps1`
+привязан к этому root. После forward нужны сравнение всех644 baseline rows,
+новая task, затем ordinary return к full164d/a1e33b... и cold restart.
+Не восстанавливать старую task DB и не продолжать исторические root2eba/99421.
+
 26 ноября/.204: **исправление sharing164d2b89 установлено, worker работает.**
 Worker27424/birth134401718529632782, generation2d586a2b-a1e6-41a8-9ce0-5d60dda9f5b5,
 source164d2b890f643a86dd4335d69588de11159a6423, build0565692ba5638e64db460019cc38d75dbbf801dd8cd26df895ba8111225afc11,
