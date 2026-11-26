@@ -90,3 +90,19 @@ presentation сам запустил tray по notifyDesktopInTray=true посл
 Этот замер не разделяет scheduler/watchdog/Store pin проверки и не доказывает
 их связь с domain mutex contention. Следующий точечный профиль — после рабочего
 self-hosted install. Сырые counters — `production-idle-after-main.json` в shared.
+
+
+## Доставка contention fix в production: подтверждена
+
+Root2295a578-7f86-4ca5-9645-8d78bf23dcb0, statefeff859a... завершён succeeded.
+Sourceb48f16e1, worker28212/generation71ef4aba..., keeper22452;
+actual .204:1143 connected, committed/worker_confirmed, activeUpdateId=null.
+Все588 исходных tasks/5532 rows/4,894,598 bytes совпали, current592 tasks.
+Новая4ad95faf также совпала целиком по TaskRecord,126 bytes иSHAa9a2e66a....
+Native Save/Exit закрыл Desktop перед cutover. Independent runner доставил fix
+старому actor; bootstrap наблюдался journal-only без Worker Info contention.
+Self-hosted приёмка нового actor ещё впереди, как и совместимый возврат/cold.
+
+Shared `bootstrap-fix-stage-times.json`: building145,685s; replacement139,629s;
+drain96,027s; local-service56,520s; resident58,552s. Это сумма native этапов,
+не длительность всех операторских probes. Source/schema/ownership checks сохранены.

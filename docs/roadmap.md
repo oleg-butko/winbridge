@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-25/.204: contention fix b48 установлен обычным Standard через независимый
+runner; committed/worker_confirmed/keeper, все588 исходных tasks и новый4ad output
+сохранены. Следующее — self-hosted запуск уже установленным b48 и совместимый
+возврат с текущей базой; пока не заявлять его пройденным.
+[Состояние](handoff.md#текущий-этап-установлен-contention-fix-self-hosted-проверка-следующая).
+
 2026-11-25/.204: ordinary production2de→main code226d прошёл;
 все588 tasks/5532 output rows/4,894,598 bytes сохранены. Следующий self-hosted
 возврат отказал **до root/helper/runtime changes** на transient domain mutex;

@@ -38,9 +38,12 @@ python3 scripts/update-installed.py update \
 
 По умолчанию `--desktop auto`: существующий Desktop этого runtime получает
 обычный Save/Exit, при отсутствии Desktop используется headless. Оператор сам
-не открывает GUI и не меняет настройки звука. Для явно безоконной проверки:
-`--desktop headless`. Native updater сохраняет право отказать при несовместимом
-состоянии Desktop. Параметр `--project` выбирает зарегистрированный проект с
+не открывает GUI и не меняет настройки звука. Явный `--desktop headless`
+требует отсутствия Desktop на старте. Он не отключает настроенную native policy
+`installation.notifyDesktopInTray`: при результате обновления она может запустить
+Desktop в фоне в tray, в том числе после ошибки. Для следующей попытки используйте
+`auto`, чтобы штатно сохранить и закрыть такой Desktop. Native updater сохраняет
+право отказать при несовместимом состоянии Desktop. Параметр `--project` выбирает зарегистрированный проект с
 разрешёнными direct commands; default — `snapshot-fixture`.
 Если в controller config нет `delivery.peerRoot`, указать отображение общего
 каталога явно: `--peer-root 'K:\VMs\shared'`. Менять работающий controller config

@@ -5,75 +5,45 @@ Fixed native update в тестовом runtime прошёл с сохранен
 первая доставка исправления в legacy production выполнена отдельно, автоматически
 после уже сделанного пользователем Explorer запуска. Новых ручных команд не требуется.
 
-## Текущий этап: ordinary production и staging contention
+## Текущий этап: установлен contention fix, self-hosted проверка следующая
 
-Ordinary Standard2de→main code226d **прошёл**, root0ddcbe42-885e-49f3-8463-953226b2d7b8.
-Operator state `.winbridge/installed-updates/1a460915-011a-40ad-9578-26b04cbe4878/state.json`
-подтвердил committed/worker_confirmed/keeper. Live worker20320,
-generation5d7f6da3-1ad3-4c5e-b4b8-07ebd35af25e, source226d943a,
-manifest6bda436eec429e4fa2516cae46e2a2eabc631508687b4072f2cfee551b0b81bf,
-прежний journal48f843d5. Все588 исходных задач/5532 output rows/4,894,598 bytes
-сверены без изменений. Новая задача4ad95faf создала126 bytes на226d,
-SHAa9a2e66a03b8d0382ebc83b543768667f8bcaf375ec7f8541b46ff8252868c96.
-Native стадии841,848s (build182,756; replacement136,723); shared report
-`WinBridge/production-standard-204-20261125/forward-stage-times.json`.
+Ordinary Standard226d→b48f16e1 **прошёл**, root2295a578-7f86-4ca5-9645-8d78bf23dcb0.
+State `.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`
+завершён succeeded: committed/worker_confirmed, keeper22452, actual1143 connected.
+Worker28212, generation71ef4aba-9f69-4dee-a30d-5953ee097d4d,
+build e897096640dd2de11d65d9420f6855cacb435f1e50456df9bfda219b07cf1254,
+manifest488daa2c1324907c887fc052d4ed2085f620600dde7bbfc2b8e1d27ad427e21b.
+Исходный journal48f843d5, installation/config сохранены. Все588 исходных задач,
+5532 output rows/4,894,598 bytes сверены; новая задача4ad95faf целиком совпала
+с baseline TaskRecord и126 bytes/SHAa9a2e66a... (не только статус).
 
-Self-hosted возврат226d→2de остановился **до root/helper/build/runtime changes**:
-state `.winbridge/installed-updates/2c01fd34-fa5e-4322-982e-81a0040e8c6c/state.json`,
-keystandard-323e9a3f-b83a-4f58-9625-c16d40399c0a,
-ошибка `Bootstrap execution domain busy/poisoned`. Native abort того же key
-подтвердил **aborted**, root=null; task053b3bd8 succeeded. Start не повторять.
-Рабочий226d/root0ddcbe42 продолжает работать. Это ещё не успешный rollback.
+Первую доставку выполнял независимый TEST runner: старый226d ещё содержит
+ошибку staging mutex. На bootstrap читался только updater journal, затем тот же
+operator resume. Desktop12700 штатно прошёл Save/Exit. Новых ручных команд не было.
+Это **не** приёмка self-hosted запуска исправленного actor. Следующий шаг —
+обычный оператор через production worker b48, совместимый возврат226d с текущими
+данными и последующий возврат на fixed b48. Подготовка:
+`.winbridge/installed-updates/3c2da7e9-38b4-446f-8f63-53819e63a2c7/state.json`.
+Не выдавать новый Start, если в этом state он уже принят; наблюдать тот же key.
 
-Найдена важная причина: try_lock execution-domain Mutex неверно превращает
-WouldBlock в фатальную ошибку. Непустой domain на admission уже разрешён;
-это конкуренция mutex, не необходимость отключать проверку занятости процессов.
-Ветка `fix/active-bootstrap-contention-204`: typed Busy/poison distinction и
-ограниченные повторы только staging вне updater SQL; SQL callbacks по-прежнему
-не ждут Worker locks. Четыре новых tests проверяют domain/mode/recovery contention,
-повторную проверку authority, конечный budget и немедленный отказ poisoned.
-Linux11 focused и worker198 tests прошли/3 ignored; MSVC Clippy прошёл без bundled.
-Actual bundled Windows12 tests прошли, sourceb48f16e1; shared
-`production-standard-204-20261125/bootstrap-contention-native-report.json`.
-Native task5f73f139 succeeded, build/test80,931s (tests1,56s), Windows free22,3GB.
-Исправление ещё не установлено. До компиляции 10s idle sample worker20320
-показал74,816% одного ядра, keeper19152 —0%. Позднейший census обнаружил
-Desktop12700, автоматически запущенный failure presentation после первого отказа.
-Это высокая загрузка, но не доказанный изолированный idle без Desktop; связь
-с mutex contention не установлена.
-Shared `production-standard-204-20261125/production-idle-after-main.json`.
-Сначала установить/проверить исправление self-hosted, затем раздельно измерить
-scheduler/watchdog/Store pins; не ослаблять проверки владения ради снижения CPU. Bundled SQLite cross-Clippy в Debian не работает
-без lib.exe; cross-check без bundled, actual bundled tests — на Windows.
+Code review fix: Busy отличается от poison; bounded2s retry только вне updater SQL,
+SQL callbacks сохраняют nonblocking try_lock и проверку исходного Active owner.
+Linux198 passed/3 ignored; actual bundled Windows12 passed; MSVC Clippy passed
+без bundled (для bundled cross в Debian отсутствует lib.exe).
+Ранние неудачные keys323e9a3f/8e665eac штатно aborted до cutover, не повторять.
+Prepared-only headless stateeb94ffb7 superseded, Start не отправлялся.
 
-**Первая доставка b48 старым actor тоже остановилась на staging**:
-root0fb33c94-e680-4b2f-93ce-ef6b384b1922 Requested0, `Bootstrap Store busy`,
-state6e40ec8b... Native abort подтвердил failed_before_cutover1/aborted,
-причина «before contacting the keeper; runtime unchanged»; task89194e4a succeeded.
-Старые Start/abort не повторять. Prepared-only stateeb94ffb7... headless
-superseded (sidecar); **Start не отправлялся**, не использовать его.
+Высокая CPU worker226d74,816% одного ядра воспроизведена; пробник не снимал
+Desktop census на границах, поэтому изолированный idle не доказан. Позднее найден
+Desktop12700, автоматически запущенный failure presentation. Причина CPU ещё
+не установлена; сначала закончить self-hosted приёмку, затем измерять отдельно.
 
-**Текущая попытка** — state
-`.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`,
-keystandard-e83d0612-be9d-4981-81c8-77b59e9310a7, Desktop auto→save_and_exit.
-Start отправлен ровно один раз, task9cf5fc94-0a43-4f35-b6d0-e165ad172410.
-На bootstrap старого actor полноценные Info probes временно не запускаются;
-readonly journal observer task/контекст
-`observe-legacy-bootstrap-journal-feff-204-20261125` использует независимый updater,
-не трогает Worker Store и читает latched attempt-result при early failure.
-Readonly observer task44465852 подтвердил root2295a578-7f86-4ca5-9645-8d78bf23dcb0,
-Preparing после155,550s, workerInfoQueried=false. Bootstrap старого actor пройден.
-Обычный resume **того же** state уже запущен; Start не повторять. Это первая доставка в старый actor, не приёмка исправленного
-self-hosted пути. Desktop12700 нужно сохранять/закрывать через штатный Save/Exit,
-не завершать принудительно; он появился автоматически после отказа.
-
-**Независимый observer сейчас работает:** launcher2948/run14, test worker2672,
-incarnation7032e8c9. Временно generated fixture direct=true; вернуть byte-for-byte
-SHAc00c690e... из
-`.winbridge/updater/staging/production-standard-runner-204-20261125/original-generated-fixture.json`
-после подтверждённого owned stop run14. Не использовать прежний run13 finish повторно.
-Следующее: Windows проверка fix, доставка через independent runner (installed226d
-сам ещё содержит mutex bug), затем self-hosted update/возврат и сохранение нового4ad task.
+Независимый observer: launcher2948/run14, test worker2672, context7032e8c9,1144.
+Generated fixture direct=true временно; после подтверждённого owned stop run14
+вернуть exact original SHA c00c690e00b644ec4b754db5ce3b8c728b32ec8600ba2c92f924892536b576b0
+из `.winbridge/updater/staging/production-standard-runner-204-20261125/original-generated-fixture.json`.
+Не использовать старый run13 cleanup. Перед stop дать маленький fixture-success,
+чтобы старый launcher не переполнил свой64KiB Info probe; историю не удалять.
 
 Ниже — исходный подтверждённый checkpoint до ordinary Standard; PID4828/2de/run13
 **уже исторические**, актуальные процессы и операция указаны выше.
