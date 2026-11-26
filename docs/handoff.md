@@ -57,6 +57,29 @@ task5db248fd; сборка53,03s/tests1,62s. В production **ещё не уст�
 Следующий шаг — native восстановление исходного9038, затем доставка fixed57b
 и повтор обычного update/возврата. Не путать unit gate со сквозной приёмкой.
 
+Перед recovery readonly census task745d77af подтвердил606 terminal tasks,
+imports/workflows/applications пусты, все5 worker update leases released/inactive.
+**Production Desktop5308 жив** (создан01:53:30UTC). Не останавливать keeper/его
+Job до сохранения Desktop: он мог унаследовать этот Job. Обновление9038 ещё
+не дошло до Save/Exit. Production worker5068 и независимый TEST2672 подключены.
+
+Следующий практический этап: узкий recovery Requested0+supervisor Intent без
+Spawned receipt, с архивом через SQLite backup API и сохранением TaskRecord/output.
+Нужны native proof завершения исходных процессов/отсутствия candidate child и
+освобождения locks; затем атомарно отметить именно неудачу root и retire Intent,
+сохранив immutable reservation/receipts. Это не commit и не откат worker DB.
+Существующий cold completed-restart guard требует activeUpdateId=null, поэтому
+просто перезапустить worker сейчас нельзя. Работающий test launcher умеет только
+тестовый слот: не подменять его config на production и не обходить Job restrictions.
+Сначала подготовить/проверить recovery package; только затем, если необходим
+внешний запуск вне Job, объяснить точную причину и дать один готовый launcher.
+Не тратить следующий этап на повторное расследование старого PID/CPU.
+
+Native archive57b в `immutable-domain-source` имеет includesBuiltUi=false,
+предназначен только для unit gate. Для installed update нужен новый проверенный
+full source archive `--include-built-ui`; cache/native test binary не является
+проверенным installed-set candidate.
+
 Code review fix: Busy отличается от poison; bounded2s retry только вне updater SQL,
 SQL callbacks сохраняют nonblocking try_lock и проверку исходного Active owner.
 Linux198 passed/3 ignored; actual bundled Windows12 passed; MSVC Clippy passed
