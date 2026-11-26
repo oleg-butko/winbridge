@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: actual launcher packages приняты; recovery9038 завершён с611
+TaskRecords/5680 output rows без изменений. Cold b48/21444 connected, queue running,
+rootFailed1/supervisorStopped1/epoch11. Helper EOF hang исправлен без replay:
+Windows4 gates passed. Далее ordinary b48→main57b и совместимый возврат.
+[Доказательства](validation/launcher-service-packages-204-2026-11-26.md).
+
 2026-11-26/.204: launcher получил reviewed service packages вне TEST Job:
 Linux10/Windows15 tests и MSVC Clippy passed. Run14 штатно stopped; новый EXE
 доставлен рядом со старым. Один ручной restart launcher, actual package probe и

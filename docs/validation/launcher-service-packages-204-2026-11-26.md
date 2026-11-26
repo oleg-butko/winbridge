@@ -70,3 +70,45 @@ Apply manifest `recovery-apply-package.json`, SHA
 Не выполнять старый recovery CMD вручную параллельно и не повторять старый
 Standard key. После recovery — полный main57b пакет, закреплённый в
 [плане recovery](../plans/worker-self-update/abandoned-bootstrap-recovery-204.md).
+
+
+## Actual приёмка и восстановление после ready
+
+Новый launcher27368, TEST run15/worker25236/generation46cfab10 подключён к1144.
+Task5cbf6b3f принял package operationd21f2e88: actual outside Job, child12292,
+оба UTF-8 logs, exact Unicode/space/literal args; duplicate во время работы и
+после exit вернул тот же PID, другой SHA для того же UUID отвергнут. В первом
+probe v1 не был явно выставлен Console.OutputEncoding: кириллица в logs была
+заменена вопросительными знаками. Исправлен только fixture v2, не launcher EXE;
+пакеты с UTF-8 logs обязаны выставлять кодировку сами. Raw bytes не преобразуются.
+
+Readonly inspect through launcher operationa2517920 подтвердил DesktopAbsent,
+executionDomainEmpty, requested0/intent/epoch10. Apply3139568c/PS11280
+создала consistent archive, pause, retired/rootFailed1+supervisorStopped1/epoch11,
+затем cold b48 PID21444/birth134401609594007201, connected1143.
+Архив: `.winbridge/updater/archives/recover-bootstrap-9038-20261126T1001582790Z-e9f32abb`.
+
+Original coordinator завис после выхода native helper на ReadToEndAsync: live
+cold child удерживал writer handle; отсутствие EOF не означает живой helper.
+Наблюдение подтвердило отсутствие native children у11280, существующий cold
+receipt и actual подключённый21444. Завершён только закреплённый original PS11280,
+не worker и не launcher. Original service operation честно exited125.
+Taskaecb08c0 подтвердил тот же cold worker, оба journals, **611 TaskRecords и5680
+output rows без изменений** и вернул очередь revision1→2/running. Completion в
+архиве и shared/recovery-completed.json. Native retire/start не повторялись.
+
+Исправление Json в repo: успешный --start принимает durable create-only receipt
+только после native exit0 и exact helper/archive command; physical cold PID/birth/
+config/context/connection/history gates в caller сохранены. Для прочих exited
+commands отсутствие EOF теперь диагностируется за2s. Это budget только чтения
+после actual process exit, не ограничение исполнения и не новый startup deadline.
+Windows task36a05887 прошёл4 gates: actual durable acceptance, wrong root refused,
+обычный stdout/stderr JSON, настоящий inherited writer у живого finite child.
+Диагностика2,30s; child завершён по gate release с ожиданием собственного handle.
+Рабочий runtime при проверках не менялся. Старый frozen Apply не обновлялся.
+
+При чтении живого stdout.log нужен FileShare.ReadWrite (обычный ReadAllText
+отвергает открытый writer). Это также исправлено в readonly observer.
+Универсальный restart/handle adoption, UI launcher и нормализация любых epochs
+остаются отложены. Сейчас важны working service launch, preserved data/rollback,
+и последующий штатный update fixed worker; full Main33 этой проверкой не заявлен.

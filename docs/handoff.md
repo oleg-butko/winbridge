@@ -1,28 +1,44 @@
 # WinBridge: текущая точка продолжения
 
-26 ноября/.204: ветка `feat/launcher-reviewed-operations-204`, code81b13e38:
-добавлены `run-package`/`package-status` для проверенных служебных пакетов вне TEST
-Job. Linux10 tests, Windows15 tests, MSVC Clippy passed. Native EXE SHA
-6c46ea12469e10fa41bfef4a467bc673b19f46fdeb06af32affac1fda0c2b165 доставлен в
-`.winbridge/updater/test-launcher-204-service-v1`. Старый EXE не заменён.
-**Run14 штатно stopped**, tracked=[], test processes отсутствуют, оба state locks
-свободны (task8104bfde). Старое окно launcher2948 теперь можно закрыть.
-Ожидается один ручной запуск из Проводника
-`K:\VMs\shared\WinBridge\launcher-service-packages-204-20261126\Start-launcher-204.cmd`.
-После ready: actual package probe (outside Job, оба logs, duplicate same UUID),
-затем TEST run15 как независимый observer и recovery9038 через новый launcher.
-Production остаётся b48/5068, bootstrap9038 Requested0; Apply ещё не запускался.
-Temporary generated fixture direct policy пока сохранена для observer15; exact
-original backup/SHA c00c690e... проверен. Вернуть её после окончательной остановки
-нового observer. [Контракт](plans/worker-self-update/test-launcher.md),
-[приёмка и следующие команды](validation/launcher-service-packages-204-2026-11-26.md).
+26 ноября/.204: **launcher service packages приняты, recovery9038 завершён.**
+Launcher27368/code81b13e38 работает вне Job, TEST run15/worker25236 подключён
+к1144 (generation46cfab10-4651-452b-ad05-36ac766ffa0f, context7032e8c9 прежний).
+Рабочий worker21444/b48 подключён к1143, generation5f437d7a-04e5-4b11-b7bb-224850cef9a7,
+birth134401609594007201. Очередь running revision2, config/context/installation
+сохранены; root9038 FailedBeforeCutover1, supervisorStopped1, updater epoch11,
+activeUpdateId=null. Архив `.winbridge/updater/archives/recover-bootstrap-9038-20261126T1001582790Z-e9f32abb`:
+**611 исходных tasks и5680 output rows сверены целиком**, DB restore/runtime
+replacement не выполнялись. Worker после cold start не перезапускался повторно.
+
+Actual launcher package probe task5cbf6b3f: outside Job, оба UTF-8 logs,
+Unicode/space/literal arguments, duplicate live/exited UUID same PID, conflicting
+payload refusal. Recovery operation3139568c выполнила retirement и cold start,
+но PowerShell ожидал EOF helper pipes после выхода helper. Original coordinator11280
+завершён по закреплённому PID/birth/image после проверки cold21444 и отсутствия
+native children; taskaecb08c0 закончил только history verify/queue resume.
+Не считать оригинальную service operation exited0: она завершена125, semantic
+completion подтверждён отдельным recovery-completed.json. Никаких ручных команд
+после нового launcher ready не требовалось.
+
+В ревью Json больше не использует EOF как cold-start acceptance: exit0 плюс
+create-only original intent/process receipt, затем прежние actual child/history
+checks. Остальные exited commands получают bounded EOF diagnostic, без replay.
+Windows task36a05887:4 gates passed, включая actual inherited writer с живым
+потомком (2,30s до отказа вместо зависания), потомок штатно завершён gate release.
+Frozen старый пакет не менялся и не должен повторяться.
+
+**Далее — ordinary Standard cold b48→main57b**, затем совместимый возврат и
+повторное обновление. Полный ZIP57b уже подготовлен (см. recovery plan).
+Temporary generated TEST direct policy сохраняется для observer15; original
+backup/SHA c00c690e... вернуть после окончательного owned stop15.
+[Доказательства и команды](validation/launcher-service-packages-204-2026-11-26.md).
 
 25 ноября2026, .204. **Исправленный worker работает в production и подключён.**
 Fixed native update в тестовом runtime прошёл с сохранением2MiB output;
 первая доставка исправления в legacy production выполнена отдельно, автоматически
 после уже сделанного пользователем Explorer запуска. Новых ручных команд не требуется.
 
-## Текущий этап: незавершённый bootstrap9038 и immutable domain fix
+## История bootstrap9038 до восстановления 26 ноября
 
 Ordinary Standard226d→b48f16e1 **прошёл**, root2295a578-7f86-4ca5-9645-8d78bf23dcb0.
 State `.winbridge/installed-updates/feff859a-4f4b-49db-9f86-bc7dc722bb87/state.json`

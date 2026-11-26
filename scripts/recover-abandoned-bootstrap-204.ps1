@@ -17,6 +17,16 @@ function Write-NewJson($Path,$Value){
  $f=[IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
  try{$b=[Text.UTF8Encoding]::new($false).GetBytes(($Value|ConvertTo-Json -Depth 30));$f.Write($b,0,$b.Length);$f.Flush($true)}finally{$f.Dispose()}
 }
+function Read-ColdStartReceipt($Archive){
+ # The helper writes these create-only receipts before reporting success. The
+ # caller still pins/checks this actual child and verifies history before resume.
+ $intent=Get-Content -LiteralPath (Join-Path $Archive 'cold-start-intent.json') -Raw|ConvertFrom-Json
+ $process=Get-Content -LiteralPath (Join-Path $Archive 'cold-created-process.json') -Raw|ConvertFrom-Json
+ if($intent.updateId -cne $id -or $intent.sourceCommit -cne 'b48f16e11cd2f1f05131c39d6927477790525bca' -or
+    $intent.automaticReplay -ne $false -or -not $process.processId -or $process.birth -notmatch '^[0-9]+$' -or
+    $process.hostId -notmatch '^[0-9a-f]{64}$') {throw 'Cold-start durable receipt differs; no replay'}
+ [pscustomobject]@{kind='cold_start_accepted';process=$process;updateId=$intent.updateId;sourceCommit=$intent.sourceCommit;connectedConfirmed=$false}
+}
 function Json($Image,$Argv){
  $start=[Diagnostics.ProcessStartInfo]::new($Image);$start.UseShellExecute=$false;$start.CreateNoWindow=$true
  $start.RedirectStandardOutput=$true;$start.RedirectStandardError=$true
@@ -27,7 +37,18 @@ function Json($Image,$Argv){
  while(-not $native.WaitForExit(1000)){
   if($notice.Elapsed.TotalSeconds -ge 30){Write-Host ('Ожидаю тот же native process '+$native.Id+'; '+[IO.Path]::GetFileName($Image));$notice.Restart()}
  }
- $text=$output.GetAwaiter().GetResult();$detail=$errors.GetAwaiter().GetResult();$nativePid=$native.Id;$nativeCode=$native.ExitCode;$native.Dispose()
+ $nativePid=$native.Id;$nativeCode=$native.ExitCode
+ if($nativeCode -eq 0 -and $Image -ceq $HelperExecutable -and $Argv.Count -eq 2 -and $Argv[0] -ceq '--start' -and $Argv[1] -ceq $script:archive){
+  # A long-lived descendant can retain the helper's pipe writer. Native exit0
+  # plus its durable receipt is the acceptance boundary; EOF is not that boundary.
+  try{return Read-ColdStartReceipt $script:archive}finally{$native.Dispose()}
+ }
+ $drained=[Threading.Tasks.Task]::WhenAll([Threading.Tasks.Task[]]@($output,$errors))
+ if(-not $drained.Wait(2000)){
+  $native.Dispose()
+  throw ('Native process '+$nativePid+' exited '+$nativeCode+' but output remains open; preserve archive/child, no replay')
+ }
+ $text=$output.GetAwaiter().GetResult();$detail=$errors.GetAwaiter().GetResult();$native.Dispose()
  if($nativeCode -ne 0){
   if($script:archive -and [IO.Directory]::Exists($script:archive)){
    try{Write-NewJson (Join-Path $script:archive ('native-failure-'+[guid]::NewGuid().ToString('N')+'.json')) @{image=$Image;arguments=$Argv;nativeCommandProcessId=$nativePid;exitCode=$nativeCode;stderr=$detail}}catch{}
