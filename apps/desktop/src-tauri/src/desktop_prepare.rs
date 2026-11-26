@@ -213,8 +213,6 @@ struct PrepareState {
     session: Arc<LiveSession>,
     endpoint: String,
     files: super::worker_identity::WorkerFiles,
-    configured: broker::ConfiguredWorkerObservation,
-    binding: SupervisorWorkerBinding,
     store: Arc<winbridge_core::desktop_state::DesktopDraftStore>,
     book: Mutex<Book>,
     attempt_started: tokio::sync::Notify,
@@ -233,19 +231,30 @@ impl PrepareState {
             .and_then(|id| book.attempts.get(id))
             .map(|a| a.observation.clone()))
     }
-    async fn inspect(
-        &self,
-        packet: &DesktopGuiRequest,
-    ) -> Result<broker::ControlInspectionObservation, String> {
-        if packet.worker != self.binding {
+    async fn require_configured_worker(&self, packet: &DesktopGuiRequest) -> Result<(), String> {
+        // A GUI may outlive an ordinary worker restart. Capture the configured
+        // server independently for each exchange; never adopt the packet's PID.
+        // Attempts below still retain their original request and process handles.
+        let configured = broker::capture_configured(&self.endpoint)
+            .await
+            .map_err(|e| e.to_string())?;
+        let binding = configured
+            .binding(self.files.config_sha256(), self.files.state_directory())
+            .map_err(|e| e.to_string())?;
+        if packet.worker != binding {
             return Err(
                 "Incoming worker binding differs from the independently captured configured server"
                     .into(),
             );
         }
-        self.files
-            .require_worker(self.configured.process(), &self.binding)?;
-        broker::inspect_configured(&self.endpoint, &self.binding, &packet.inspection)
+        self.files.require_worker(configured.process(), &binding)
+    }
+    async fn inspect(
+        &self,
+        packet: &DesktopGuiRequest,
+    ) -> Result<broker::ControlInspectionObservation, String> {
+        self.require_configured_worker(packet).await?;
+        broker::inspect_configured(&self.endpoint, &packet.worker, &packet.inspection)
             .await
             .map_err(|e| e.to_string())
     }
@@ -255,14 +264,10 @@ impl PrepareState {
         peer: PinnedProcess,
         packet: DesktopGuiRequest,
     ) -> Result<DesktopGuiObservation, String> {
-        if packet.worker != self.binding {
-            return Err("Worker binding differs from original configured GUI scope".into());
-        }
-        self.files
-            .require_worker(self.configured.process(), &self.binding)?;
         if !packet.valid() || packet.inspection.session_id != self.session.binding.session_id {
             return Err("Invalid control packet/original primary GUI session".into());
         }
+        self.require_configured_worker(&packet).await?;
         let exit_binding = {
             let book = self.lock()?;
             if let Some(attempt) = book.existing(&packet, &peer)? {
@@ -724,8 +729,6 @@ async fn setup_live(app: &tauri::AppHandle, session: Arc<LiveSession>) {
                 session,
                 endpoint,
                 files,
-                configured,
-                binding,
                 store,
                 book: Mutex::new(Book::default()),
                 attempt_started: tokio::sync::Notify::new(),

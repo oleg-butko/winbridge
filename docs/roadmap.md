@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: fixedfc доставлен через launcher; все719 tasks/6522 rows и обе
+текущие DB сохранены. Worker cold restart с тем же background GUI прошёл,
+source/runtime согласованы; sound off. Далее ordinary Save/Exit этого GUI после
+restart, затем keeper переход обратно. Эти acceptance gates ещё не пройдены.
+
 2026-11-26/.204: root185 проверил candidate, но живой Desktop отказал Save/Exit
 после cold restart worker из-за устаревшей привязки. Штатная отмена завершена;
 worker connected/running, все690 tasks/6296 rows сохранены, lease освобождена.

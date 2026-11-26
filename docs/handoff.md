@@ -1,5 +1,35 @@
 # WinBridge: текущая точка продолжения
 
+26 ноября/.204: **fixedfc962759 установлен; cold restart с живым GUI прошёл**.
+Windows full candidate built/четыре roles и exact files checked; native Clippy9,10s.
+Старый Desktop пользователь штатно завершил через tray. Preparec6fab9d3 отказал
+ДО Start: после abort185 managed src оставалсяf7, runtimeC2. Guards не ослабляли.
+Подготовленная first delivery через launcher18a0c138-f1e2-4900-984e-c714d74004e0
+согласовала source/runtime наfc, сохранив обе текущие DB. Все719 tasks/6522 rows и
+все updater rows совпали. Archive
+`K:\_proj-26\winbridge\.winbridge\updater\archives\desktop-restart-first-delivery-204-20261126T180850787440Z`.
+Receipt `desktop-restart-binding-204-20261126/desktop-fixed-delivery-completed.json`.
+Это первая доставка, НЕ ordinary commit; failed preparec6fab не Start/resume.
+
+Затем launcher7d1a8679-a513-417a-abd2-35d564a9bf7a запустил GUI20356/
+birth134401903918919730 с --background, дождался prepare.ready/hidden tray и
+перезапустил только worker17624. **Тот же GUI сохранён**, worker20752/
+birth134401903956094289, gen90280e9d-105d-4401-9e42-d56854ea3db5,
+fc962759/build64ff2bbf/sourceb18fcdf9, actual connected1143, authority22.
+Все719 tasks/6522 rows и updater rows совпали, формы/preferences fingerprint
+не изменился, sound false. В пользовательском GUI drafts/delivery/profiles сейчас0;
+это не проверка восстановления непустых форм. Receipt
+`desktop-restart-binding-204-20261126/restart-with-gui-completed.json`.
+Save/Exit после restart ЕЩЁ не вызван: следующий ordinary проверяет это.
+
+Fix branchfc проверена ревью и native compile/lint, интегрируется в main.
+**Далее:** свежая canary с тем же code, ordinaryfc→canary (auto Save/Exit GUI20356),
+затем sealed keeper-canary→main codefc. Оба перехода и data preservation нужны.
+Current source ZIPfc b18/587... указан ниже; docs-only merge может сохранить
+code_revisionfc, поэтому для реального forward нужен отдельный fixture comment.
+Не возвращаться на старые164d/C2/f7: они не содержат GUI restart fix.
+Рабочий20752 и TEST25236/launcher27368 оставить. Старые roots не replay.
+
 26 ноября/.204, screenshot153900 и новая попытка: **root185 штатно отменён до
 замены runtime**. Screenshot153900 относится к старому root2eba/os32; его откат
 и исправление уже подтверждены. Новый root1855606b-7d75-4395-b311-dd213b981773
