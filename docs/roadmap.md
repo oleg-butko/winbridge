@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-26/.204: full baseline05c и candidate5f passed, но native CPU pair не
+подтвердил пользу document.hidden display polling: hidden29→34%, visible19→20%
+одного ядра Desktop. Perf ветка остаётся экспериментом, production не менялся.
+Исправлен измеритель Job (штатный conhost, partial evidence), Windows passed,
+все owned Jobs empty. Далее — сопоставление native/renderer visibility;
+[результаты и ограничения](validation/hidden-desktop-polling-204-2026-11-26.md).
+
 2026-11-26/.204: sealed keeper return в production и full GUI chain на точных
 main15 binaries подтверждены. Два обычных обновления с непустыми формами,
 keeper tracking и финальным stop прошли; последующий cold run18 также прошёл.

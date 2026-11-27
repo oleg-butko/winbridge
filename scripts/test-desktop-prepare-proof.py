@@ -39,6 +39,7 @@ class IdleProof(unittest.TestCase):
                 window = dict(pid=pid, visible=visible, handle=1234, title='WinBridge - TEST: idle CPU')
                 samples.append(dict(mode='visible' if visible else 'hidden', beforeWindow=window,
                                     afterWindow=dict(window), wallMs=12000, desktopProcesses=7,
+                                    workerProcesses=2, workerTotalProcesses=2, workerExit=None,
                                     desktopKernelTicks=300000, desktopUserTicks=900000,
                                     workerKernelTicks=600000, workerUserTicks=0))
             proof['trials'].append(dict(variant=variant, samples=samples, ownedJobEmpty=True, **image))
@@ -47,6 +48,14 @@ class IdleProof(unittest.TestCase):
         self.assertEqual(len(pairs), 4)
         self.assertTrue(all(x['desktopPercentOfOneCore'] == 1 and x['workerPercentOfOneCore'] == .5
                             for x in pairs))
+        sample = proof['trials'][0]['samples'][0]
+        for field, invalid in (('workerProcesses', 0), ('workerProcesses', True),
+                               ('workerTotalProcesses', 1), ('workerExit', 'exit code: 0')):
+            original = sample[field]
+            sample[field] = invalid
+            with self.assertRaisesRegex(ValueError, 'live worker Job'):
+                verify_idle(encode(), meta)
+            sample[field] = original
         window = proof['trials'][1]['samples'][1]['afterWindow']
         window['visible'] = False
         with self.assertRaisesRegex(ValueError, 'Tauri window changed'):

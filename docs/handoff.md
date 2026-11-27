@@ -57,6 +57,47 @@ Worker8300:94,31%/90,08% одного ядра, renderer19648:37,29%/37,96%, kee
 UI polls и измерения стоимости state pins. [Замеры](analysis/updater-idle-cadence-203-2026-11-18.md).
 Рабочий runtime не менять ради экспериментов; отдельная ветка и TEST.
 
+Эксперимент подготовлен в `perf/hidden-data-polling-204`/5f53a74d, worktree
+`.winbridge/worktrees/hidden-data-polling-204`. Main код не менялся. Только display
+polls приостанавливаются по document.hidden; формы сохраняются в памяти,
+Save/Exit/tray control работают, возврат требует свежего info/tasks подтверждения.
+Strict TS, UI build, scheduler/control tests и полный Unix UI integration прошли.
+Измерено17 display RPC/2.2s visible→0/2.2s hidden при живых control polls.
+Это DOM simulation, не Windows CPU/visibility proof; в main пока не сливать.
+
+Windows full baseline05c42217 принят: taskf4edecb1-e30f-4914-b74d-498fb12f7774,
+metadata `.winbridge/updater-dev/20261127-001012-a17f21ce/accepted-run-info.json`.
+Baseline завершён succeeded/exit0, frozen report/выбор проверок верифицированы;
+query EXE copies сохранены. Initial build91.799s/20 artifacts, warm2.327s/0.
+Всего commands1326.066s, из них Cargo build630.950s и reported test body673.120s
+(агрегаты не считать автоматически непересекающимися). Updater676/676,
+body393.700s; worker update-control body180.660s. Подробности в
+`.winbridge/review-204-2026-11-23/hidden-polling-baseline-timings.json`.
+Candidate full принят: task7350207c-4a9b-4368-89a3-9a71e43a1506, metadata
+`.winbridge/updater-dev/20261127-035520-0bc4bae9/accepted-run-info.json`.
+Candidate завершён succeeded/exit0; frozen report и выбор full проверок сверены.
+Initial build12.595s/10 artifacts, warm1.681s/0; updater676/676, worker-control44.
+Commands946.388s, test body669.360s; Desktop warm20.745s/rebuilt1 (причина пока
+не установлена, не заявлять нулевую пересборку Desktop). Подробности в
+`.winbridge/review-204-2026-11-23/hidden-polling-candidate-timings.json`.
+Candidate ZIP5f53a74d чистый, built UI:
+`hidden-ui-polling-204-20261126/candidate-sources/winbridge-20261127T001315Z-5f53a74-29a7f29c.zip`,
+SHA71f9b184a568375b26da65f67cbcae9c8905811df3672bd47912b5717f0c31dd,
+manifest89014724b26f9d20c18c33b8c524c6e1a7e5702aed4b5a1692c4997ef99ea5f3.
+**Native CPU pair завершён:** taska8f42573-f066-4065-b0d5-b7086de4151d succeeded0,
+17 файлов/ready сверены. Baseline hidden29.17%/visible18.88%, candidate
+hidden33.98%/visible19.79% одного ядра Desktop Job. Выигрыш не подтверждён:
+**perf/hidden-data-polling-204 НЕ сливать и НЕ устанавливать**. Это не доказательство
+регрессии по одной короткой паре. Worker Job1–2%, production90% не воспроизведены.
+Исправление самого измерителя слито отдельно: stable worker+conhost вместо
+ошибочного требования1 PID; partial evidence/census и dead/count verifier checks.
+Все3 owned Jobs empty, TEST окон больше нет. Production worker/launcher оставить.
+[Результаты и ревью](validation/hidden-desktop-polling-204-2026-11-26.md).
+Далее отдельный эксперимент native window visibility/minimization против renderer
+visibility. Не утверждать, что document.hidden не менялся: этого ещё не измерили.
+GUI Save/Exit gate для5f не запускать без решения продолжить этот кандидат;
+для нового кандидата full/GUI обязательны. Runtime de57 остаётся прежним.
+
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
 state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`
