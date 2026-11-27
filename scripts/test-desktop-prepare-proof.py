@@ -6,6 +6,7 @@ import hashlib
 import importlib.util
 import io
 import json
+import re
 from pathlib import Path
 import runpy
 from tempfile import TemporaryDirectory
@@ -79,7 +80,7 @@ class IdleProof(unittest.TestCase):
             verify_idle(encode(), meta)
 
 
-def fixture():
+def fixture(window_ms=30_000):
     source = dict(sourceCommit='a'*40, manifestSha256='b'*64)
     build = dict(**source, sourceManifestSha256=source['manifestSha256'], sourceDirty=False)
     build.pop('manifestSha256')
@@ -91,7 +92,7 @@ def fixture():
     desktop = dict(sessionId='session', process=gui, runtimeDirectory=runtime,
                    runtimeIdentity='directory', descriptor=dict(build=build))
     binding = dict(launchId='launch', updateId='update', supervisor=supervisor, worker=worker,
-                   ownerId='owner', ownerEpoch=2, desktop=desktop, admittedAtMs=100, deadlineAtMs=30100, rootRevision=9)
+                   ownerId='owner', ownerEpoch=2, desktop=desktop, admittedAtMs=100, deadlineAtMs=100+window_ms, rootRevision=9)
     intent = dict(schemaVersion=1, requestId='request', binding=binding, reason='Проверка 🚀')
     encoded = json.dumps([1, 'request', binding, intent['reason']], sort_keys=True,
                          separators=(',', ':'), ensure_ascii=False).encode()
@@ -121,7 +122,7 @@ def fixture():
                 expectedName='保存', expectedProfile='{"profile":true}', expectedDraft='{"draft":'),
              'gui-prepare.saved.json':dict(state=state, observation=dict(requestId='request',
                 intentSha256=intent['intentSha256'], sessionId='session', phase='saved', saved=receipt,
-                error=None, deadlineAtMs=30100)),
+                error=None, deadlineAtMs=binding['deadlineAtMs'])),
              'gui-prepare.waiting.json':dict(state=dict(drafts=[])),
              'gui-restored.json':dict(state=state, process=restored)}
     lease = dict(spec=dict(instanceId='desktop-gate-205-test'), revision=1, phase='source_held')
@@ -189,6 +190,23 @@ class Proof(unittest.TestCase):
     def test_matching_data_only_chain(self):
         files, proof, source = fixture()
         gate.verify_original_chain(files.__getitem__, proof, source)
+
+    def test_preparation_window_matches_protocol_and_keeps_legacy_windows(self):
+        protocol = (gate.ROOT/'crates/protocol/src/update/desktop_control.rs').read_text()
+        values = re.findall(r'^pub const DESKTOP_PREPARATION_WINDOW_MS: u64 = ([0-9_]+);$', protocol, re.M)
+        self.assertEqual(len(values), 1)
+        self.assertEqual(gate.DESKTOP_PREPARATION_WINDOW_MS, int(values[0].replace('_', '')))
+        for window_ms in (30_000, 60_000, 120_000):
+            with self.subTest(window_ms=window_ms):
+                files, proof, source = fixture(window_ms)
+                gate.verify_original_chain(files.__getitem__, proof, source)
+
+    def test_preparation_window_never_accepts_zero_or_above_protocol_limit(self):
+        for window_ms in (0, 120_001):
+            with self.subTest(window_ms=window_ms):
+                files, proof, source = fixture(window_ms)
+                with self.assertRaisesRegex(ValueError, 'Original save/exit time window differs'):
+                    gate.verify_original_chain(files.__getitem__, proof, source)
 
     def test_late_exit_requires_the_live_refusal_and_original_process(self):
         files, proof, source = fixture()
