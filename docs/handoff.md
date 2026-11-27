@@ -84,16 +84,19 @@ Candidate ZIP5f53a74d чистый, built UI:
 `hidden-ui-polling-204-20261126/candidate-sources/winbridge-20261127T001315Z-5f53a74-29a7f29c.zip`,
 SHA71f9b184a568375b26da65f67cbcae9c8905811df3672bd47912b5717f0c31dd,
 manifest89014724b26f9d20c18c33b8c524c6e1a7e5702aed4b5a1692c4997ef99ea5f3.
-Native CPU pair начат на этих двух проверенных сборках. Первые taskcc16dce4 и
-278fac0a failed: benchmark ошибочно требовал ровно1 процесс worker Job,
-фактически stable2→2/total2→2, worker жив, оба owned cleanup confirmed.
-Диагностическая ветка `fix/desktop-idle-job-diagnostics-204` сохраняет partial
-samples/counts/exit/census; измеряет весь исходный Job при живом root и стабильных
-active/total, без изменения ownership/cleanup. Taska8f42573-f066-4065-b0d5-b7086de4151d
-наблюдать по metadata в worktree этой ветки:
-`.winbridge/desktop-idle/20261127-042708-57af50c0/accepted-run-info.json`.
-Не submit повторно. CPU результат и настоящий GUI Save/Exit gate ещё ожидаются.
-Рабочий runtime не менялся; worker/launcher оставить.
+**Native CPU pair завершён:** taska8f42573-f066-4065-b0d5-b7086de4151d succeeded0,
+17 файлов/ready сверены. Baseline hidden29.17%/visible18.88%, candidate
+hidden33.98%/visible19.79% одного ядра Desktop Job. Выигрыш не подтверждён:
+**perf/hidden-data-polling-204 НЕ сливать и НЕ устанавливать**. Это не доказательство
+регрессии по одной короткой паре. Worker Job1–2%, production90% не воспроизведены.
+Исправление самого измерителя слито отдельно: stable worker+conhost вместо
+ошибочного требования1 PID; partial evidence/census и dead/count verifier checks.
+Все3 owned Jobs empty, TEST окон больше нет. Production worker/launcher оставить.
+[Результаты и ревью](validation/hidden-desktop-polling-204-2026-11-26.md).
+Далее отдельный эксперимент native window visibility/minimization против renderer
+visibility. Не утверждать, что document.hidden не менялся: этого ещё не измерили.
+GUI Save/Exit gate для5f не запускать без решения продолжить этот кандидат;
+для нового кандидата full/GUI обязательны. Runtime de57 остаётся прежним.
 
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
