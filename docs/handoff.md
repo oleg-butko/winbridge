@@ -1,5 +1,12 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: по вопросу пользователя archives прочитаны, НЕ очищались:
+12.377GiB/36 entries/88390 files, EXE/PDB10.685GiB, SQLite/WAL≈424.73MiB.
+Это преимущественно полные старые TEST runtime с вложенной update history.
+Read-only сравнение production DB snapshots показало их Task IDs в current836;
+TEST15 имеет468 отдельных IDs, WAL-группы не трогались. Точный cleanup refs/ownership
+не выполнен, разрешения удалить archives нет. [Состав и что сохранить](analysis/updater-archives-204-2026-11-27.md).
+
 27 ноября/.204 после reboot: **worker и launcher проверены**. Current worker14292
 `runtime/winbridge-worker.exe`, source de57aa4e/buildbb714336/manifest889c2db2,
 gen626fe11f-d26a-4e2d-bcee-efffcadc8083, context48f843d5 сохранён.
