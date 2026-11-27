@@ -54,6 +54,12 @@ python3 scripts/check-updater.py --dry-run
 
 ## Общий target и разные SDK
 
+Если внутри compiler target найдены `*.sqlite*`, `*.local.json` или `.env`,
+Apply отказывает до очистки всех выбранных targets. Это могут быть сохранённые
+failed fixtures с журналами: их нельзя удалять как обычные compiler artifacts.
+Проверка самой защиты: `scripts/test-compiler-cache-cleanup.ps1` создаёт только
+одноразовые фиктивные данные, реальные кэши не очищает.
+
 В Windows `scripts/clear-validation-compiler-cache.ps1 -Target tests` показывает
 только выходные файлы тестового компилятора. С `-Apply` очищается этот target
 под блокировками кэша. Выбор `tests` сохраняет кэши сборки runtime и Desktop,

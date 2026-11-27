@@ -2,7 +2,9 @@
 """Measure Windows worker, updater and Desktop CPU through the existing controller.
 
 Requests are saved before submission; an uncertain submission is never replayed.
-No worker is started, stopped or reconfigured. Requires the native controller.
+No worker is started, stopped or reconfigured. Each snapshot is itself a worker
+task and can affect CPU during the interval; use measure-worker-idle.ps1 through
+the external launcher for idle CPU outside the task queue. Requires the native controller.
 """
 import argparse
 from datetime import datetime
@@ -285,7 +287,8 @@ def main():
             time.sleep(args.interval)
     intervals = [compare(first, last) for first, last in zip(samples, samples[1:])]
     report = dict(schemaVersion=4, generation=info['generation'], build=info['build'], samples=samples, intervals=intervals,
-        caveat='The worker queue, compiler census and Desktop Tauri-window visibility are sampled at interval boundaries. '
+        caveat='Each snapshot executes as a worker task and can increase CPU; use the external launcher observer for true idle. '
+               'The worker queue, compiler census and Desktop Tauri-window visibility are sampled at interval boundaries. '
                'One occupied slot can represent the recorded SourceHeld reservation. '
                'Missing or ambiguous Tauri windows are reported as unknown. Work or window changes between samples can affect CPU.')
     report_path = directory / 'report.json'

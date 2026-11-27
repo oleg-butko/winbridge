@@ -1,5 +1,33 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **продолжение CPU после reboot завершило первый полезный fix**.
+Controller349fb7c установлен только в Debian из immutable path
+`.winbridge/controller-runtime-updates/20261127T101627Z-projection-snapshot/winbridge-controller-0.2.0`.
+Worker14292/de57/gen626fe11f/context48f843d5 не менялся; actual connected,
+новая controller sessiond9a24e71. Внешний launcher observer: ordinary idle
+29.73/36.31% ядра →4.68/4.16%; без controller чистый interval0.10%.
+Убран N+1 Info в readiness publication (10 views, до11 RPC→1/cycle).
+Direct readiness сохраняет fresh RPC и прежние guards. Linux18/Clippy passed,
+actual native tasks и output через новый controller прошли. Финальная queue0,
+maintenance/recovery errors none. Ротация37085161 completed:true: recovery1,
+history3, diagnostics3, тот же recovery kit переиспользован. Старый controller48c
+сохранён для возврата; config не редактировали.
+Подготовленная cache cleanup защита проверена расходуемым Windows fixture f8fbc8cb:
+state/config в target запрещают весь Apply до удаления, realCachesChanged=false.
+[Результаты, доказательства и ограничения](validation/native-visibility-and-controller-idle-204-2026-11-27.md).
+
+**Следующее:** измерить Active-origin worker с новым controller отдельно от
+ordinary cold startup; не приписывать этим замерам исправление всех прежних90%.
+Desktop CPU pair a62 прошёл: native hidden, но documentHidden=false и polls идут.
+Новая ветка `perf/native-display-polling-204`/7d60a9b8 готова локально; Windows
+compile/full/CPU gain/GUI SaveExit pending, в main НЕ сливать/не устанавливать.
+Измерительные утилиты используют внешний launcher, не держать CPU observer
+как принятую worker task. Обычный diagnose-worker-idle полезен для census, но
+сам влияет на исполнителя. Worker и launcher11748 оставить, TEST run18 stopped.
+Старые archive/restore ZIP paths ниже исторические: удалены новой retention;
+для следующих TEST готовить свежие fixtures, не восстанавливать уже истёкшие пути.
+
+
 27 ноября/.204: **ограниченная ротация archives выполнена** по новому разрешению
 пользователя:12.377GiB→234.2MiB,36 полных старых entries удалены после проверки
 замен. Один recovery-20261127T094522974992Z, два history snapshots (лимит3),
@@ -165,10 +193,9 @@ V3 использует independent query copies и проверяет actual co
 
 **Новый full a62 принят после disk correction:** taskb7bd5516-5793-4cd8-85b4-8b45a1766be7,
 metadata `.winbridge/updater-dev/20261127-050914-ccf3bc52/accepted-run-info.json`.
-Observer74105; initial11.386s/2, warm1.757s/0, unit tests идут. Наблюдать ту же
-попытку, не submit повторно. После full success — CPU validator из worktree
-native-visibility-probe-204, baseline metadata001012, candidate050914. Он умеет
-новые visibilityObservations. Только exact pass не заменяет полный gate.
+Full завершён succeeded0 до reboot; initial11.386s/2, warm1.757s/0.
+Reference/report повторно проверены перед новым CPU pair10b17d43 (описан в начале
+handoff); повторять full не требуется. Baseline metadata001012, candidate050914.
 
 Main idle diagnostic с GetThreadDescription проверен на Windows: source de57
 worker97.27%/103.08%, renderer43.27%/38.86%, keeper0%;10 processes/0 skipped/

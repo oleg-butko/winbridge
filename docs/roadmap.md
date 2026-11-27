@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-27/.204: первый CPU fix установлен без обновления worker: controller
+использует один свежий Info на readiness publication вместо N+1.
+External idle30–36%→4.2–4.7%, Linux18/Clippy/native commands passed.
+Далее Active-origin CPU; native display polling остаётся отдельным экспериментом
+до Windows full/CPU/GUI. [Проверка](validation/native-visibility-and-controller-idle-204-2026-11-27.md).
+
 2026-11-27/.204: завершена ограниченная ротация updater archives1/3/3 с verified
 recovery kit и consistent SQLite snapshots.12.377GiB→234.2MiB, повторное
 обслуживание не дублирует recovery,840 tasks/7648 output rows неизменны.

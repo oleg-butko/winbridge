@@ -2,8 +2,9 @@
 
 Эксперимент perf/controller-projection-snapshot-204, 27 ноября 2026.
 Рабочий worker de57 после reboot не меняется. Внешний launcher измерил
-29.73/36.31% ядра при activeTaskCount0; после отключения только controller .204
-тот же worker показал0.52/0.10%. Controller48c уже возвращён, actual connected.
+29.73/36.31% ядра при activeTaskCount0; при отключении только controller .204
+чистый offline interval показал0.10%, переходный0.52%. На этапе подготовки
+Controller48c был возвращён, actual connected.
 Desktop/компиляторов в этих замерах не было.
 
 Старый controller48c и main выполняют один Info в projection::publish и ещё один
@@ -23,3 +24,8 @@ replacement-session/foreign-generation/offline test и реальные2/3/4-con
 TCP сценарии. Следующее: Clippy, clean Linux binary, временная подстановка только
 controller, внешний idle замер; при отсутствии эффекта вернуть прежний controller.
 Бинарник старого controller хранится отдельно и не перезаписывается сборкой.
+
+Проверка завершена: clean349fb7c установлен в Debian, native external observer
+показал4.68/4.16% ядра, worker не перезапускался. Main принял fix;
+[полные результаты и границы доказательства](../validation/native-visibility-and-controller-idle-204-2026-11-27.md).
+Первый offline interval включал572ms до SIGINT, второй целиком offline.
