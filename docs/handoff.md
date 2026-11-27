@@ -13,8 +13,9 @@ Stage `.winbridge/updater/staging/fast-active-worker-update-20261127T153859Z`,
 Shared `WinBridge/fast-active-worker-update-20261127T153859Z/result`.
 Pointer `.winbridge/review-204-2026-11-23/current-fast-active-update.json`;
 readonly observer `fast-active-progress.ps1` в том же review directory.
-Progress01 c71e4b53 подтвердил original package running; update root/key ещё
-не получены. Наблюдать ту же попытку. После commit цикл track-successor и
+Progress02 task810cc5f2 подтвердил original package running и same key
+`standard-9d6457f4-5819-45d8-a52a-108f643170dc`, phasebuilding_fresh_updater;
+update root ещё не получен. Наблюдать ту же попытку. После commit цикл track-successor и
 outside-queue CPU выполнятся автоматически; successor останется запущенным.
 Результат нового update/CPU ещё НЕ подтверждён, main runtime fix не слит.
 
