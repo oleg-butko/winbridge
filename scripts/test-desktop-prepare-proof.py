@@ -41,10 +41,23 @@ class IdleProof(unittest.TestCase):
                 samples.append(dict(mode='visible' if visible else 'hidden', beforeWindow=window,
                                     afterWindow=dict(window), wallMs=12000, desktopProcesses=7,
                                     workerProcesses=2, workerTotalProcesses=2, workerExit=None,
+                                    startedAtMs=20000 if visible else 1, finishedAtMs=32000 if visible else 12001,
                                     desktopKernelTicks=300000, desktopUserTicks=900000,
                                     workerKernelTicks=600000, workerUserTicks=0))
             proof['trials'].append(dict(variant=variant, samples=samples, ownedJobEmpty=True, **image))
         encode = lambda: {name: json.dumps(value).encode() for name, value in files.items()}
+        log = [dict(event='ui.heartbeat', pid=12, timestampMs=10000,
+                    details=dict(documentHidden=False, nativeVisible=False,
+                                 nativeMinimized=False, displayPollCount=23)),
+               dict(event='ui.heartbeat', pid=999, timestampMs=11000, details={}),
+               dict(event='ui.heartbeat', pid=12, timestampMs=15000, details={})]
+        encoded = encode()
+        encoded['candidate-logs-desktop.jsonl'] = b'\n'.join(json.dumps(row).encode() for row in log)
+        observed = verify_idle(encoded, meta)['trials']
+        self.assertEqual(observed[2]['visibilityObservations'],
+                         [dict(timestampMs=10000, documentHidden=False, nativeVisible=False,
+                               nativeMinimized=False, displayPollCount=23)])
+        self.assertEqual(observed[3]['visibilityObservations'], [])
         pairs = verify_idle(encode(), meta)['trials']
         self.assertEqual(len(pairs), 4)
         self.assertTrue(all(x['desktopPercentOfOneCore'] == 1 and x['workerPercentOfOneCore'] == .5

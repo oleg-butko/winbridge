@@ -508,6 +508,7 @@ fn main() {
             #[cfg(windows)]
             desktop_prepare::desktop_prepare_failed,
             diagnostics::desktop_log_status,
+            diagnostics::desktop_display_visible,
             diagnostics::desktop_ui_event,
             diagnostic_directory,
             save_diagnostic,

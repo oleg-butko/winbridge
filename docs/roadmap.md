@@ -1,5 +1,13 @@
 # Roadmap WinBridge
 
+2026-11-27/.204: native display polling принят после полного Windows874,
+paired CPU и настоящего GUI Save/Exit/restore. Desktop hidden27.91→16.76%,
+visible21.02→20.53%; worker от UI в hidden1.56→0.21%. Скрытый display poll1→1.
+Stale actions при native show исправлены, whole real-Unix browser suite passed.
+GUI reader согласован с protocol120s, native42 files twice verified без replay.
+Далее actual GUI keeper chain0f→236→0f и рабочая поставка; residualCPU отложен.
+[Ревью и ограничения](validation/native-display-polling-204-2026-11-27.md).
+
 2026-11-27/.204: Active idle CPU fix принят в main. Native16, Linux/MSVC Clippy,
 Windows full874 passed results и keeper→Active через launcher прошли.
 CPU12–13%→2.2–2.3% одного ядра; тот же journal, anchor/new fixture подтверждены.

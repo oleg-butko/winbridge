@@ -1,5 +1,25 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **native display polling принято в main** после full/CPU/GUI.
+Frozen runtime source23669e09, manifest9a07a9b2…, built-UI ZIP52d31a4f… тот же;
+Rust/UI runtime после проверок не менялся. Verifier-only исправление b26 согласовало
+120s окно с protocol;7 data tests passed, guards/chronology сохранены.
+Native GUI c180d238 succeeded0, повторное чтение42 файлов прошло без нового
+Windows действия. Saved5.425s, physical Exit9.433s, Unicode forms restored,
+original receipts/drain refusal/lost-ACK/abort/cleanup подтверждены. CPU и full ниже.
+[Полное ревью/доказательства](validation/native-display-polling-204-2026-11-27.md).
+
+**Далее:** настоящая GUI update chain через original launcher11748/run19:
+текущий retained Active12520/source0f/root81c9 → frozen236 → обратно0f.
+Оба источника имеют full gates и retained query copies. Это проверит Save/Exit
+именно нового GUI перед возвратом, затем можно делать рабочую поставку236.
+Не делать cold Start/не чистить slot204: managed cycle принимает PreviousUpdateId81c9,
+BeforeFixtureTaskId023e4371-7f13-420a-a5df-7b890f5708f3, LauncherExecutable service-main15.
+Первый cycle KeepRunningForNextUpdate, второй управляет newest root; stop только
+после подтверждённого исхода. Root/key ещё не созданы, новую chain пока НЕ запускали.
+Worker/launcher оставить. Windows sound off, GUI minimized/background, без фокуса.
+Production14292/de57/gen626fe11f и Debian controller349 остались прежними.
+
 27 ноября/.204: **paired Desktop CPU236 прошёл** task342e78d3-e538-4843-85db-b933d8b3eb67.
 19 files twice verified, все3 private Jobs empty. Baseline0f hidden27.91%→candidate236
 16.76% ядра; visible21.02→20.53%; IPC worker hidden1.56→0.21%.
@@ -11,17 +31,17 @@ Native Clippy application taskae7bf9fa succeeded0 (6699ms,2 files verified twice
 items_after_test_module в unchanged installed_forms.rs; перестановка отложена,
 all-target Clippy не объявлять passed. Рабочий runtime не менялся.
 
-**GUI236 Save/Exit/restore сейчас выполняется** taskc180d238-9a22-4e40-a774-47a29fa22c78,
+**GUI236 Save/Exit/restore завершён и проверен**, taskc180d238-9a22-4e40-a774-47a29fa22c78,
 runner27114, metadata в perf worktree
 `.winbridge/desktop-native/20261127-205259-98bf3cd1/accepted-run-info.json`.
 Native readonly diagnostic7879bbc2 из production project fixture подтвердил
 baseline/preimages/source phases и активную candidate compilation. GUI gate
-включает подготовительную сборку; GUI результат ещё НЕ подтверждён.
+включал подготовительную сборку; terminal и corrected-reader результат подтверждены выше.
 Script `.winbridge/review-204-2026-11-23/desktop-236-gui-progress.ps1`, helper
 `run-production-readonly-fixture-task-20261127.py`: другой разрешённый project
 fixture допускает readonly diagnostic, пока snapshot-fixture занят long task.
 Private nonce files не читать/не экспортировать. Наблюдать ту же GUI attempt.
-После GUI gate — review/merge Desktop в main, затем настоящая GUI update chain.
+Review/merge Desktop завершён; следующая настоящая GUI update chain ещё не запущена.
 
 27 ноября/.204: **важная UI ошибка исправлена в perf/native-display-polling-main-204**,
 commit23669e09. Native show не обязан давать DOM event; старые action controls

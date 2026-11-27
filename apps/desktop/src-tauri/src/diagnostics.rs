@@ -53,6 +53,8 @@ pub fn desktop_ui_event(
     phase: String,
     pending_saves: usize,
     elapsed_ms: u64,
+    document_hidden: Option<bool>,
+    display_poll_count: Option<u64>,
 ) -> Result<(), String> {
     if window.label() != "main" && window.label() != "attention-popup" {
         return Err("Unknown diagnostic window".into());
@@ -81,8 +83,38 @@ pub fn desktop_ui_event(
     {
         return Err("Unknown desktop diagnostic event".into());
     }
-    state.record(&format!("ui.{event}"),json!({"window":window.label(),"source":source,"quit":quit,"phase":phase,"pendingSaves":pending_saves,"elapsedMs":elapsed_ms}));
+    let (native_visible, native_minimized) = window_visibility(&window);
+    state.record(&format!("ui.{event}"),json!({"window":window.label(),"source":source,"quit":quit,"phase":phase,"pendingSaves":pending_saves,"elapsedMs":elapsed_ms,
+        "documentHidden":document_hidden,"nativeVisible":native_visible,"nativeMinimized":native_minimized,"displayPollCount":display_poll_count}));
     Ok(())
+}
+/// Read-only display cadence hint. Never controls execution or Save/Exit admission.
+#[tauri::command]
+pub fn desktop_display_visible(window: tauri::WebviewWindow) -> Result<Option<bool>, String> {
+    super::main_only(&window)?;
+    let (visible, minimized) = window_visibility(&window);
+    Ok(visible.zip(minimized).map(|(visible, minimized)| visible && !minimized))
+}
+// Raw Win32 observation: SW_SHOWNOACTIVATE can leave Tao's cached visibility
+// unchanged. This is diagnostic metadata only, never permission to act.
+fn window_visibility(window: &tauri::WebviewWindow) -> (Option<bool>, Option<bool>) {
+    #[cfg(windows)]
+    {
+        let Ok(hwnd) = window.hwnd() else {
+            return (None, None);
+        };
+        unsafe {
+            use windows_sys::Win32::UI::WindowsAndMessaging::{IsIconic, IsWindowVisible};
+            (
+                Some(IsWindowVisible(hwnd.0 as _) != 0),
+                Some(IsIconic(hwnd.0 as _) != 0),
+            )
+        }
+    }
+    #[cfg(not(windows))]
+    {
+        (window.is_visible().ok(), window.is_minimized().ok())
+    }
 }
 /// An independent thread still records stalled dispatch when async IPC or the GUI stalls.
 pub fn watchdog(app: tauri::AppHandle) {

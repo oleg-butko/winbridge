@@ -1,3 +1,4 @@
+import { displayVisibility, startNativeDisplayVisibility, startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -43,7 +44,6 @@ function TaskSession({ id, readOnly, requestContext, info, connected }: { id: st
     let disposed = false;
     let buffer = new OutputBuffer();
     let completedOutputBytes: number | null = null;
-    let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       let delayMs = 750;
       try {
@@ -76,10 +76,10 @@ function TaskSession({ id, readOnly, requestContext, info, connected }: { id: st
         setTask(record); setConfirmedAt(Date.now()); setError(null);
         if (completedOutputBytes !== null) delayMs = 3000;
       } catch (error) { if (!disposed) setError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), delayMs);
+      return delayMs;
     }
-    void poll();
-    return () => { disposed = true; clearTimeout(timer); };
+    const stopPolling = startVisibleDataPolling(poll, 750);
+    return () => { disposed = true; stopPolling(); };
   }, [id, requestContext?.journalIncarnation]);
   async function cancel() {
     setCancelling(true);
@@ -162,6 +162,7 @@ export function NativeWorkbench() {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<BoundWorkerRequest<{ method: "submit"; request: TaskSubmission }> | null>(null);
   const selectedRef = useRef(selectedId); selectedRef.current = selectedId;
+  useEffect(() => startNativeDisplayVisibility(() => invoke<boolean | null>("desktop_display_visible")), []);
   useEffect(() => {
     let disposed = false;
     const heartbeat = () => {
@@ -246,18 +247,26 @@ export function NativeWorkbench() {
     void pendingSave.then(() => { if (sequence === preferencesSequence.current) setPreferencesStatus("Настройки сохранены"); }).catch((error) => { if (sequence === preferencesSequence.current) { setPreferencesError(String(error)); setPreferencesStatus("Настройки не сохранены"); } });
   }
   useEffect(() => {
-    let disposed = false; let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
+    let visibilityRevision = 0;
     async function poll() {
+      const observedVisibilityRevision = visibilityRevision;
       try {
         const info = expectResult(await workerCall({ method: "info" }), "info").info;
         const tasks = expectResult(await workerCall({ method: "list_tasks" }), "tasks").tasks;
         if (disposed) return;
-        setInfo(info); setTasks(tasks); setConnected(true); setConnectionError(null);
+        setInfo(info); setTasks(tasks);
+        setConnected(!displayVisibility.hidden && observedVisibilityRevision === visibilityRevision);
+        setConnectionError(null);
         if (!selectedRef.current && tasks.length) setSelectedId(tasks[0].taskId);
       } catch (error) { if (!disposed) { setConnected(false); setConnectionError(String(error)); } }
-      if (!disposed) timer = setTimeout(() => void poll(), 1000);
     }
-    void poll(); return () => { disposed = true; clearTimeout(timer); };
+    // Native hide/show may leave document.hidden unchanged. Invalidate before
+    // resuming reads, including replies from a read started before hiding.
+    const markStale = () => { visibilityRevision++; setConnected(false); };
+    displayVisibility.addEventListener("visibilitychange", markStale);
+    const stopPolling = startVisibleDataPolling(poll, 1000);
+    return () => { disposed = true; stopPolling(); displayVisibility.removeEventListener("visibilitychange", markStale); };
   }, []);
   useEffect(() => {
     if (!info || drafts === null) return;
