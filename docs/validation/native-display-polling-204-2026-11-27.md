@@ -51,7 +51,20 @@ Workbench и scheduler используют один visibility signal; old in-f
 не подтверждает новый visibility revision. Backend admission не менялся.
 Display cadence hint не является разрешением выполнять команды.
 
-GUI Save/Exit/restore taskc180d238-9a22-4e40-a774-47a29fa22c78 запущен;
+GUI Save/Exit/restore taskc180d238-9a22-4e40-a774-47a29fa22c78 succeeded0;
 metadata в worktree `.winbridge/desktop-native/20261127-205259-98bf3cd1`.
-Его результат пока не подтверждён. До GUI gate UI fix не сливать/не ставить.
-Настоящая последовательная установка через keeper — отдельный следующий этап.
+42 files twice verified; reportSHAe3115abe911884508e33af008ebf67130437b25c054a3183023a56d78c5edcc2.
+Saved через5.425s после admission, physical Exit через9.433s; исходное окно120s.
+Непустые Unicode формы сохранены и восстановлены, original binding/receipt/OS exit,
+отказ раннего drain, single lost-ACK observation, abort/release и owned Job cleanup
+подтверждены. Runtime не заменялся, сеть не запускалась.
+
+Первое чтение reader отказало: в нём оставался максимум30s, тогда как protocol
+DESKTOP_PREPARATION_WINDOW_MS=120000. Исправлен только reader (b26a94a1 в main,
+72f33e89 в perf),7 data-only tests passed: parity с Rust, legacy30/60, current120s,
+отказ0/120001. Chronology/identity/ownership checks сохранены. Повторное чтение
+ТОГО ЖЕ terminal отчёта прошло; Windows действие не повторяли.
+
+Повторное ревью важных ошибок не выявило. UI fix готов к main по full/CPU/GUI.
+Настоящая последовательная установка через keeper — отдельный следующий этап;
+production ещё не обновлялся. Рабочий worker и launcher оставить запущенными.
