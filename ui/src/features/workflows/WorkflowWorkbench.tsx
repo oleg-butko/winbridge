@@ -1,3 +1,4 @@
+import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
 import { useEffect, useRef, useState } from "react";
@@ -26,7 +27,7 @@ function ApplicationLog({ applicationId, connected }: { applicationId: string; c
   useEffect(() => { cursor.current = null; decoder.current = new TextDecoder(); setContent(""); setReset(null); setPath(""); setConfirmed(null); }, [applicationId]);
   useEffect(() => {
     if (!connected) return;
-    let disposed = false; let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
     async function poll() {
       try {
         const page = expectResult(await workerCall({ method: "read_application_log", applicationId, cursor: cursor.current, maxBytes: 65536 }), "log").page;
@@ -36,9 +37,9 @@ function ApplicationLog({ applicationId, connected }: { applicationId: string; c
         cursor.current = page.cursor; setPath(page.path); setOffset(page.cursor.offset); setConfirmed(Date.now()); setError(null);
         setContent((previous) => [...previous + text].slice(-65536).join(""));
       } catch (error) { if (!disposed) setError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), 750);
     }
-    void poll(); return () => { disposed = true; clearTimeout(timer); };
+    const stopPolling = startVisibleDataPolling(poll, 750);
+    return () => { disposed = true; stopPolling(); };
   }, [applicationId, connected]);
   return <Stack gap="xs">
     <Title order={4}>Лог приложения</Title>
@@ -124,7 +125,7 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
       readiness: { stdoutContains: "READY Привет ✓", timeoutMs: 10000 }, logPath: "logs/app.log" }, null, 2), project.id);
   }, [snapshotKey]);
   useEffect(() => {
-    let disposed = false; let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
     async function poll() {
       try {
         const flows = expectResult(await workerCall({ method: "list_workflows" }), "workflows").workflows;
@@ -136,9 +137,9 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
         const current = applicationId ? expectResult(await workerCall({ method: "get_application", applicationId }), "application").application : null;
         if (!disposed && selectedRef.current === selectedAtStart && appRef.current === appAtStart) { setFlows(flows); setRecord(flow); setApplications(list); setApplication(current); setPollError(null); }
       } catch (error) { if (!disposed) setPollError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), 750);
     }
-    void poll(); return () => { disposed = true; clearTimeout(timer); };
+    const stopPolling = startVisibleDataPolling(poll, 750);
+    return () => { disposed = true; stopPolling(); };
   }, []);
   async function send(request: WorkflowSubmission, bound?: BoundWorkerRequest<{ method: "submit_workflow"; request: WorkflowSubmission }>) {
     const pinned = bound ?? bindWorkerRequest({ method: "submit_workflow", request }, info.fencedRequests?.context);

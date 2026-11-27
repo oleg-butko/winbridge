@@ -148,6 +148,8 @@ try {
   const deltaImportCalls=[];
   let loseOutputReadAck = false;
   const outputReadCalls = [];
+  let visibilityInfoGate;
+  let releaseVisibilityInfo;
   const settingsCalls=[];const cleanupCalls=[];
   async function attachNative(nativePage) {
     await nativePage.exposeFunction("controllerConnectionsBridge", async ({ context }) => {
@@ -165,6 +167,7 @@ try {
     });
     await nativePage.exposeFunction("workerBridge", async (wire) => {
       const request = wire.requestContractVersion === 2 ? wire.request : wire;
+      if (request.method === "info" && visibilityInfoGate) await visibilityInfoGate;
       const raw = await call(wire, ["import_delta_snapshot", "submit_workflow", "request_attention", "list_attention", "acknowledge_attention", "list_attention_events", "acknowledge_attention_event", "history", "prepare_task_diagnostic", "storage_usage"].includes(request.method) ? join(run, "controller/controller-ui-test.sock") : socket);
       const response = wire.requestContractVersion === 2 ? raw.response : raw;
       if (request.method === "read_output") {
@@ -230,6 +233,8 @@ try {
         metadata: { currentWindow: { label: "main" } },
         transformCallback: (callback) => { const id = ++nextCallback; callbacks.set(id, callback); return id; },
         invoke: (command, args) => {
+          const counts = window.__invokeCounts ??= {};
+          counts[command] = (counts[command] ?? 0) + 1;
           if (command === "controller_connections") return window.controllerConnectionsBridge(args.request);
           if (command === "operation_page") return window.operationBridge(args.request);
           if (["diagnostic_directory","save_diagnostic"].includes(command)) return window.diagnosticBridge(command,args);
@@ -256,6 +261,41 @@ try {
   await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
   await page.getByTestId("work-scheduling").getByText("Общий лимит не включён", { exact: true }).waitFor();
   await waitForControllerLink(page, "connected");
+  // Controlled DOM visibility exercises the real display loops and Linux worker.
+  // Native Windows hide/minimize delivery is a separate gate, not proved here.
+  await sleep(2000);
+  const countReads = () => page.evaluate(() => window.__invokeCounts.worker_rpc ?? 0);
+  const visibleStart = await countReads();
+  await sleep(2200);
+  const visibleCalls = await countReads() - visibleStart;
+  assert.ok(visibleCalls > 0, "Visible display must refresh real worker data");
+  await page.evaluate(() => {
+    window.__visibilityRoot = document.getElementById("native-command");
+    Object.defineProperty(document, "hidden", { configurable: true, get: () => true });
+    document.dispatchEvent(new Event("visibilitychange"));
+  });
+  await sleep(1000); // Let the original in-flight reads finish.
+  const hiddenStart = await page.evaluate(() => structuredClone(window.__invokeCounts));
+  await sleep(2200);
+  const hiddenEnd = await page.evaluate(() => structuredClone(window.__invokeCounts));
+  assert.equal(hiddenEnd.worker_rpc, hiddenStart.worker_rpc, "Hidden display must not poll worker data");
+  assert.ok(hiddenEnd.desktop_prepare_status > hiddenStart.desktop_prepare_status, "Save/Exit control must remain live while hidden");
+  assert.ok(hiddenEnd.companion_status > hiddenStart.companion_status, "Tray quit/open control must remain live while hidden");
+  visibilityInfoGate = new Promise((resolve) => { releaseVisibilityInfo = resolve; });
+  try {
+    await page.evaluate(() => {
+      delete document.hidden;
+      document.dispatchEvent(new Event("visibilitychange"));
+    });
+    await page.waitForFunction((previous) => window.__invokeCounts.worker_rpc > previous, hiddenEnd.worker_rpc);
+    await page.getByText("Worker недоступен", { exact: true }).waitFor();
+  } finally {
+    visibilityInfoGate = undefined;
+    releaseVisibilityInfo();
+  }
+  await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => window.__visibilityRoot === document.getElementById("native-command")), "Visibility must retain the form DOM");
+  console.log(`Visibility display RPC: visible ${visibleCalls}/2.2s; hidden 0/2.2s; control handlers remained live`);
   await page.getByText("Совместимость компонентов", { exact: true }).click();
   await page.getByTestId("contract-readiness").waitFor();
   assert.match(await page.getByTestId("contract-readiness").innerText(), /Проверены сборки: нет/i);
