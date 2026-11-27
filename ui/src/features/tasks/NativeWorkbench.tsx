@@ -1,4 +1,4 @@
-import { startNativeDisplayVisibility, startVisibleDataPolling } from "../../runtime/visibleDataPolling";
+import { displayVisibility, startNativeDisplayVisibility, startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -248,21 +248,25 @@ export function NativeWorkbench() {
   }
   useEffect(() => {
     let disposed = false;
+    let visibilityRevision = 0;
     async function poll() {
+      const observedVisibilityRevision = visibilityRevision;
       try {
         const info = expectResult(await workerCall({ method: "info" }), "info").info;
         const tasks = expectResult(await workerCall({ method: "list_tasks" }), "tasks").tasks;
         if (disposed) return;
-        setInfo(info); setTasks(tasks); setConnected(true); setConnectionError(null);
+        setInfo(info); setTasks(tasks);
+        setConnected(!displayVisibility.hidden && observedVisibilityRevision === visibilityRevision);
+        setConnectionError(null);
         if (!selectedRef.current && tasks.length) setSelectedId(tasks[0].taskId);
       } catch (error) { if (!disposed) { setConnected(false); setConnectionError(String(error)); } }
     }
-    // The hidden view held a snapshot. Do not enable actions from that stale
-    // connection claim while the first resumed worker read is still pending.
-    const markStale = () => { if (!document.hidden) setConnected(false); };
-    document.addEventListener("visibilitychange", markStale);
+    // Native hide/show may leave document.hidden unchanged. Invalidate before
+    // resuming reads, including replies from a read started before hiding.
+    const markStale = () => { visibilityRevision++; setConnected(false); };
+    displayVisibility.addEventListener("visibilitychange", markStale);
     const stopPolling = startVisibleDataPolling(poll, 1000);
-    return () => { disposed = true; stopPolling(); document.removeEventListener("visibilitychange", markStale); };
+    return () => { disposed = true; stopPolling(); displayVisibility.removeEventListener("visibilitychange", markStale); };
   }, []);
   useEffect(() => {
     if (!info || drafts === null) return;

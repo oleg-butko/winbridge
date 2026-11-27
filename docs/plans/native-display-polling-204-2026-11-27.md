@@ -41,3 +41,31 @@ runtime-test-204 ради этого измерения. После подтве
 Save/Exit и update/restore. В CPU comparison видимое TEST окно требуется для
 сравнения; заранее сообщить о нём, не включать звук/не захватывать фокус.
 Остаточные2% worker и дальнейшее сокращение тестов отложены до рабочей поставки.
+
+## Важное исправление после ревью
+
+Native show не обязан отправлять DOM visibilitychange. Старый markStale слушал
+только document: кнопки могли остаться доступны с hidden snapshot во время
+первого resumed read. Ещё один случай — ответ запроса, начатого до hide/show,
+возвращался после показа и преждевременно подтверждал connection.
+
+Workbench теперь использует тот же объединённый native/DOM visibility signal,
+что и display schedulers. Hide/show снимает подтверждение; его возвращает только
+ответ запроса, начатого в текущем visibility revision, пока окно видно.
+Save/Exit, save queue и backend admission не изменены. Это важно сейчас для
+достоверности действий UI; косметику connection label и остаточный CPU отложили.
+
+В browser integration с настоящим Linux worker добавлена controlled native
+видимость при document.hidden=false и два независимо задержанных Info ответа.
+Проверяются недоступность submission после hide, отказ принять старый ответ
+за свежий после show, последующее восстановление и сохранение DOM формы.
+Новый case и весь browser suite с настоящим Linux worker прошли; strict TS,
+UI build и scheduler tests passed. Generated screenshots восстановлены из Git,
+временные dependency/target symlinks убраны без изменения их targets.
+Full Windows taske4466381 проверяет frozen889 до этого UI исправления. Его можно
+использовать для perf evidence, но он НЕ подтверждает исправленную UI версию.
+Перед слиянием/поставкой нужен full/GUI gate нового снимка с этим исправлением.
+
+После исправления отдельный CPU/GUI прогон промежуточного889 пропускаем: он
+не нужен для поставки. Дождаться terminal текущего full, затем проверить новый
+fixed source и выполнить один paired CPU0f→fixed, далее Save/Exit/restore.

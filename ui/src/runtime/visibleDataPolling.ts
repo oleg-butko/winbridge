@@ -5,7 +5,7 @@ type PollVisibility = {
 };
 let nativeVisible: boolean | null = null;
 const nativeListeners = new Set<() => void>();
-const displayPage: PollVisibility = {
+export const displayVisibility: PollVisibility = {
   get hidden() { return document.hidden || nativeVisible === false; },
   addEventListener(type, listener) { document.addEventListener(type, listener); nativeListeners.add(listener); },
   removeEventListener(type, listener) { document.removeEventListener(type, listener); nativeListeners.delete(listener); },
@@ -44,7 +44,7 @@ export function startVisibleDataPolling(
   poll: () => Promise<void | number>,
   intervalMs: number,
   initialDelayMs = 0,
-  page: PollVisibility = displayPage,
+  page: PollVisibility = displayVisibility,
 ): () => void {
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new RangeError("Invalid polling interval");
   let stopped = false;

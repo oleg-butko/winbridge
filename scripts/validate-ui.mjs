@@ -150,6 +150,7 @@ try {
   const outputReadCalls = [];
   let visibilityInfoGate;
   let releaseVisibilityInfo;
+  let visibilityInfoArrivals = 0;
   const settingsCalls=[];const cleanupCalls=[];
   async function attachNative(nativePage) {
     await nativePage.exposeFunction("controllerConnectionsBridge", async ({ context }) => {
@@ -167,7 +168,10 @@ try {
     });
     await nativePage.exposeFunction("workerBridge", async (wire) => {
       const request = wire.requestContractVersion === 2 ? wire.request : wire;
-      if (request.method === "info" && visibilityInfoGate) await visibilityInfoGate;
+      if (request.method === "info") {
+        visibilityInfoArrivals++;
+        if (visibilityInfoGate) await visibilityInfoGate;
+      }
       const raw = await call(wire, ["import_delta_snapshot", "submit_workflow", "request_attention", "list_attention", "acknowledge_attention", "list_attention_events", "acknowledge_attention_event", "history", "prepare_task_diagnostic", "storage_usage"].includes(request.method) ? join(run, "controller/controller-ui-test.sock") : socket);
       const response = wire.requestContractVersion === 2 ? raw.response : raw;
       if (request.method === "read_output") {
@@ -235,6 +239,10 @@ try {
         invoke: (command, args) => {
           const counts = window.__invokeCounts ??= {};
           counts[command] = (counts[command] ?? 0) + 1;
+          if (command === "desktop_display_visible") {
+            window.__lastNativeDisplayVisible = window.__nativeDisplayVisible ?? null;
+            return Promise.resolve(window.__lastNativeDisplayVisible);
+          }
           if (command === "controller_connections") return window.controllerConnectionsBridge(args.request);
           if (command === "operation_page") return window.operationBridge(args.request);
           if (["diagnostic_directory","save_diagnostic"].includes(command)) return window.diagnosticBridge(command,args);
@@ -296,6 +304,34 @@ try {
   await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
   assert.ok(await page.evaluate(() => window.__visibilityRoot === document.getElementById("native-command")), "Visibility must retain the form DOM");
   console.log(`Visibility display RPC: visible ${visibleCalls}/2.2s; hidden 0/2.2s; control handlers remained live`);
+  // A real Windows show can leave document.hidden=false. A response from a
+  // read started before hiding must not confirm the newly shown connection.
+  let releaseOldInfo;
+  let releaseFreshInfo;
+  visibilityInfoGate = new Promise((resolve) => { releaseOldInfo = resolve; });
+  const oldInfoCount = visibilityInfoArrivals;
+  try {
+    await until(async () => visibilityInfoArrivals > oldInfoCount, "Old display read did not start");
+    await page.evaluate(() => { window.__nativeDisplayVisible = false; });
+    await page.getByText("Worker недоступен", { exact: true }).waitFor();
+    assert.equal(await page.evaluate(() => document.hidden), false, "Native visibility case must keep the renderer visible");
+    visibilityInfoGate = new Promise((resolve) => { releaseFreshInfo = resolve; });
+    await page.evaluate(() => { window.__nativeDisplayVisible = true; });
+    await page.waitForFunction(() => window.__lastNativeDisplayVisible === true);
+    const freshInfoCount = visibilityInfoArrivals;
+    releaseOldInfo();
+    await until(async () => visibilityInfoArrivals > freshInfoCount, "Resumed display did not request a fresh read");
+    assert.ok(await page.getByText("Worker недоступен", { exact: true }).isVisible(), "An old in-flight reply re-enabled the resumed view");
+    assert.ok(await page.getByRole("button", { name: "Передать задачу worker", exact: true }).isDisabled(), "Stale connection enabled task submission");
+  } finally {
+    visibilityInfoGate = undefined;
+    releaseOldInfo?.();
+    releaseFreshInfo?.();
+    await page.evaluate(() => { window.__nativeDisplayVisible = null; });
+  }
+  await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
+  assert.ok(await page.evaluate(() => window.__visibilityRoot === document.getElementById("native-command")), "Native visibility remounted the command form");
+  console.log("Native visibility: hide disables actions; an old reply cannot confirm the resumed connection");
   await page.getByText("Совместимость компонентов", { exact: true }).click();
   await page.getByTestId("contract-readiness").waitFor();
   assert.match(await page.getByTestId("contract-readiness").innerText(), /Проверены сборки: нет/i);
