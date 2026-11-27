@@ -1,5 +1,23 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **full Windows candidate0f879f80 прошёл** task
+ae04f487-51a2-41d9-9d94-bce5fe973364 succeeded0:874 passed results/45 ignored,
+81 report files ready/length/SHA twice verified. Command elapsed1288.119s,
+Cargo build587.61s/test body678.27s (разные timing scopes, не складывать повторно).
+Same source built-UI manifest901832d7…; production worker de57 не менялся.
+**Новый managed Standard a62→0f запущен**, НЕ повторять:
+launcher11748/run19, baseline tracked roota7c7ac10…, package
+`81b0a926-3b9c-4cc8-b569-cb6492800e9d`, process18248, accepted running;
+trigger45b3d805-b7b6-4ff2-8f9b-00c99742c963 succeeded0.
+Stage `.winbridge/updater/staging/fast-active-worker-update-20261127T153859Z`,
+Shared `WinBridge/fast-active-worker-update-20261127T153859Z/result`.
+Pointer `.winbridge/review-204-2026-11-23/current-fast-active-update.json`;
+readonly observer `fast-active-progress.ps1` в том же review directory.
+Progress01 c71e4b53 подтвердил original package running; update root/key ещё
+не получены. Наблюдать ту же попытку. После commit цикл track-successor и
+outside-queue CPU выполнятся автоматически; successor останется запущенным.
+Результат нового update/CPU ещё НЕ подтверждён, main runtime fix не слит.
+
 27 ноября/.204: **headless Standard→Active comparison завершён**.
 Package60de9a28-cd9e-46be-acbc-bd660b187eb8 exited0; root
 `a7c7ac10-11c3-4a9a-a29e-2429e24a532a` committed17/worker_confirmed/keeper.
@@ -27,9 +45,9 @@ root name и held file identities, полноценные capture checks сох�
 64 checks73.7ms вместо607.2ms (8.24×); capture49.9ms вместо32.9ms.
 Platform6/state9/benchmark1 =16 passed; ready/length/SHA дважды проверены.
 Linux2 platform/8 state tests и Linux/MSVC all-target Clippy passed.
-Full Windows taskae04f487-51a2-41d9-9d94-bce5fe973364 сейчас выполняется,
+Full Windows taskae04f487-51a2-41d9-9d94-bce5fe973364 завершён успешно,
 accepted metadata `.winbridge/updater-dev/20261127-151633-8d2961cf/accepted-run-info.json`.
-Наблюдать ту же задачу, не resubmit. Built-UI source manifest901832d7…,
+Не resubmit. Built-UI source manifest901832d7…,
 Shared `WinBridge/active-state-pin-benchmark-204-20261127/full-sources`.
 После full gate нужен следующий managed update из run19/roota7 без cold restart
 и actual new Active CPU; primitive benchmark не доказывает общий CPU выигрыш.
