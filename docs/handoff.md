@@ -1,24 +1,34 @@
 # WinBridge: текущая точка продолжения
 
-27 ноября/.204: **Active idle comparison запущено, НЕ повторять Start/package**.
-Launcher11748 принял package60de9a28-cd9e-46be-acbc-bd660b187eb8, PS process3412,
-slot204/run19. Cold TEST worker20180 actual connected1144, fixture
-2bf98797-415b-4af0-a4e3-37585059a866 succeeded, outsideJob/dedup подтверждены.
-Cold external CPU0.00/0.52% ядра. Одна Standard попытка имеет key
-`standard-ba38c008-13b6-4664-b817-ac750749721d`, targeta62de856 (full Windows passed;
-worker/updater Rust code совпадает с de57). Прогон headless, TEST only.
-После commit/keeper он измерит новый Active process и оставит successor tracked
-для ревью; сам НЕ остановит/не перезапустит этот процесс.
-Stage `.winbridge/updater/staging/active-worker-idle-20261127T105323Z`,
-Shared `WinBridge/active-worker-idle-20261127T105323Z` (ready/result появятся в конце).
-Debian context `.winbridge/review-204-2026-11-23/current-active-idle.json`,
-наблюдение `active-idle-progress.ps1` через production helper (тот же package ID).
-Production worker14292/de57 не менялся. TEST controller349 запущен1144 с
-`controller-test-204-v2.json`, exec18781; production controller349 остаётся1143.
-Ветка `perf/active-worker-idle-204` добавляет optional LauncherExecutable для
-cycle/chain, как в cold harness; проверки parser/binding прошли в текущем package,
-полный cycle и Active CPU пока pending. Новых ручных действий пользователя нет.
+27 ноября/.204: **headless Standard→Active comparison завершён**.
+Package60de9a28-cd9e-46be-acbc-bd660b187eb8 exited0; root
+`a7c7ac10-11c3-4a9a-a29e-2429e24a532a` committed17/worker_confirmed/keeper.
+Slot204/run19, launcher11748 retains trackedUpdates[a7c7ac10…]. Cold worker20180
+завершён, Active worker **19476/birth134402512093717063**, generationcb76d1c5…,
+sourcea62de856/build7f4f6d96 жив, keeper19260. НЕ Start/package/update повторно.
+Legacy run.phase indeterminate относится к вышедшему cold PID20180; current
+successor удерживается по tracked root и actual process pins. Не считать его lost.
+Production14292/de57 не менялся. Test controller349 на1144 остаётся запущенным.
+Cold CPU0.00/0.52%→Active12.37/12.70%, same journal7d5b46d9. Frame/connection,
+original history и after-fixture подтверждены. Ещё один outside-queue profile
+того же19476 дал11.65/10.51%, hot TID15388 `activation-receiver`.
+Shared `WinBridge/active-worker-idle-20261127T105323Z/result`:5 files/ready twice
+verified, commandLine--activate-update подтверждён. Profile packageac7526f5…,
+Shared `WinBridge/external-worker-idle-active-profile-20261127T144852Z/result`.
 
+**Сейчас perf/active-worker-idle-204:** baseline readonly native benchmark90558319
+прошёл task78124f44-5d68-4b87-88f8-237efa492ee6:64 state revalidations607ms,
+kernel562.5/user46.875ms, capture32.9ms. Reader НЕ открывает SQLite writer/lock.
+Stage/ready `WinBridge/state-pin-baseline-20261127T145645Z`.
+Рабочая гипотеза: повторные state pathname/local-disk opens в watchdog/store.
+В ветке подготовлен Windows held-directory-chain fast check с проверкой drive
+root name и held file identities, полноценные capture checks сохранены. Unix
+остался с pathname revalidation. Новые negative tests и Linux/MSVC checks идут;
+native candidate benchmark/Windows tests и actual update+Active CPU pending.
+В main runtime-оптимизацию пока НЕ сливать/не устанавливать.
+Продолжение: `.winbridge/review-204-2026-11-23/current-active-idle.json`, original
+run19/roota7. До stop/export/reuse проверять те же launcher/worker/keeper pins.
+В cycle/chain optional LauncherExecutable native headless cycle уже прошёл.
 
 27 ноября/.204: **продолжение CPU после reboot завершило первый полезный fix**.
 Controller349fb7c установлен только в Debian из immutable path
