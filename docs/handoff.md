@@ -67,14 +67,21 @@ Strict TS, UI build, scheduler/control tests и полный Unix UI integration
 
 Windows full baseline05c42217 принят: taskf4edecb1-e30f-4914-b74d-498fb12f7774,
 metadata `.winbridge/updater-dev/20261127-001012-a17f21ce/accepted-run-info.json`.
-Наблюдать ту же task, не submit повторно. Initial build91.799s/20 artifacts,
-warm2.327s/0 artifacts; проверки ещё идут. Сохраняются query EXE copies.
+Baseline завершён succeeded/exit0, frozen report/выбор проверок верифицированы;
+query EXE copies сохранены. Initial build91.799s/20 artifacts, warm2.327s/0.
+Всего commands1326.066s, из них Cargo build630.950s и reported test body673.120s
+(агрегаты не считать автоматически непересекающимися). Updater676/676,
+body393.700s; worker update-control body180.660s. Подробности в
+`.winbridge/review-204-2026-11-23/hidden-polling-baseline-timings.json`.
+Candidate full принят: task7350207c-4a9b-4368-89a3-9a71e43a1506, metadata
+`.winbridge/updater-dev/20261127-035520-0bc4bae9/accepted-run-info.json`.
+Наблюдать ту же task (локальный observer session46362), не submit повторно.
+Initial build12.595s/10 artifacts, warm1.681s/0; updater tests пока идут.
 Candidate ZIP5f53a74d чистый, built UI:
 `hidden-ui-polling-204-20261126/candidate-sources/winbridge-20261127T001315Z-5f53a74-29a7f29c.zip`,
 SHA71f9b184a568375b26da65f67cbcae9c8905811df3672bd47912b5717f0c31dd,
 manifest89014724b26f9d20c18c33b8c524c6e1a7e5702aed4b5a1692c4997ef99ea5f3.
-Далее после terminal baseline/release cache lease — full candidate с
-`--keep-query-copies`, затем штатный native Desktop CPU pair на этих двух
+После terminal candidate/release cache lease — штатный native Desktop CPU pair на этих двух
 проверенных сборках и настоящий GUI Save/Exit gate. Full/ownership проверки
 не ослаблять. Рабочий worker/launcher оставить; GUI ещё не запускался.
 
