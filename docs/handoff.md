@@ -1,5 +1,28 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **paired Desktop CPU236 прошёл** task342e78d3-e538-4843-85db-b933d8b3eb67.
+19 files twice verified, все3 private Jobs empty. Baseline0f hidden27.91%→candidate236
+16.76% ядра; visible21.02→20.53%; IPC worker hidden1.56→0.21%.
+Candidate nativeVisible=false/documentHidden=false/displayPollCount1→1;
+visible poll count17→37→56. Эффект подтверждён, residual16.8% отложен.
+Metadata в perf worktree `.winbridge/desktop-idle/20261127-204845-3d4232d6`.
+Native Clippy application taskae7bf9fa succeeded0 (6699ms,2 files verified twice),
+`--bin winbridge-desktop -- -D warnings`. All-target9140 failed только на existing
+items_after_test_module в unchanged installed_forms.rs; перестановка отложена,
+all-target Clippy не объявлять passed. Рабочий runtime не менялся.
+
+**GUI236 Save/Exit/restore сейчас выполняется** taskc180d238-9a22-4e40-a774-47a29fa22c78,
+runner27114, metadata в perf worktree
+`.winbridge/desktop-native/20261127-205259-98bf3cd1/accepted-run-info.json`.
+Native readonly diagnostic7879bbc2 из production project fixture подтвердил
+baseline/preimages/source phases и активную candidate compilation. GUI gate
+включает подготовительную сборку; GUI результат ещё НЕ подтверждён.
+Script `.winbridge/review-204-2026-11-23/desktop-236-gui-progress.ps1`, helper
+`run-production-readonly-fixture-task-20261127.py`: другой разрешённый project
+fixture допускает readonly diagnostic, пока snapshot-fixture занят long task.
+Private nonce files не читать/не экспортировать. Наблюдать ту же GUI attempt.
+После GUI gate — review/merge Desktop в main, затем настоящая GUI update chain.
+
 27 ноября/.204: **важная UI ошибка исправлена в perf/native-display-polling-main-204**,
 commit23669e09. Native show не обязан давать DOM event; старые action controls
 могли считаться fresh по hidden snapshot/старому in-flight ответу. Теперь
@@ -20,9 +43,9 @@ build263.46s/test bodies675.83s. Metadata та же, не resubmit.
 После временной паузы actual production de57/gen626 и TEST0f/genc3c21 остались
 connected/queue0/healthy. Native taskdb1afcfa подтвердил original launcher11748/
 run19 и retained12520/birth134402685116742713/root81c9, Windows free28.28GB.
-**Native Desktop Clippy запущен** task9140d830-ebda-400d-9cc6-18aa5e64e095,
+**Исторический native all-target Clippy failed style-only**, task9140d830-ebda-400d-9cc6-18aa5e64e095,
 review pointer `current-desktop-native-clippy.json`, tagdesktop-native-clippy-20261127T204428Z,
-runner84552. Не повторять; observer — run-store15-production-task.py observe <tag>.
+runner84552 завершён. Результат application Clippy и GUI попытка указаны выше.
 Cross Clippy на Debian остановился на missing llvm-rc; ошибок кода этим не доказано,
 ничего системного не устанавливали. Temporary detached checkout удалён.
 После native Clippy — paired CPU0f→236, затем GUI Save/Exit/restore.
