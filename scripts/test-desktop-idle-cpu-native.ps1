@@ -60,6 +60,11 @@ finally {
             [IO.File]::Copy($from,(Join-Path $ReportDirectory ($relative.Replace('/','-'))),$false)
         }
     }
+    if(Test-Path -LiteralPath $root){
+        foreach($sample in Get-ChildItem -LiteralPath $root -Filter 'sample-*.json' -File){
+            [IO.File]::Copy($sample.FullName,(Join-Path $ReportDirectory $sample.Name),$false)
+        }
+    }
     $report.availableBytesAfter=$drive.AvailableFreeSpace
     [IO.File]::WriteAllText((Join-Path $ReportDirectory 'report.json'),($report|ConvertTo-Json -Depth 8))
     $files=@(Get-ChildItem -LiteralPath $ReportDirectory -File|ForEach-Object {

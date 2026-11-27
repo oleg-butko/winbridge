@@ -173,14 +173,25 @@ fn measure(
     let (wck, wcu, wca, wct) = worker.tree_cpu_ticks().unwrap();
     let wall_ms = start.elapsed().as_millis();
     let after_window = window(gate, desktop.id(), mode);
+    // Preserve the measured boundary even when a membership assertion fails.
+    // Counts include descendants and must not be inferred from a generic panic.
+    write(
+        &gate.root.join(format!("sample-{}-{mode}.json", desktop.id())),
+        &json!({"mode":mode,"wallMs":wall_ms,"desktop":desktop.identity(),
+            "worker":worker.identity(),"beforeWindow":before_window,"afterWindow":after_window,
+            "desktopBefore":{"active":da,"total":dt},"desktopAfter":{"active":dca,"total":dct},
+            "workerBefore":{"active":wa,"total":wt},"workerAfter":{"active":wca,"total":wct},
+            "desktopKernelTicks":dck.checked_sub(dk),"desktopUserTicks":dcu.checked_sub(du),
+            "workerKernelTicks":wck.checked_sub(wk),"workerUserTicks":wcu.checked_sub(wu)}),
+    );
     assert!(desktop.try_wait().unwrap().is_none());
     assert!(
         da > 1 && da == dca && dt == dct,
-        "Desktop/WebView process set changed"
+        "Desktop/WebView process set changed: active {da}->{dca}, total {dt}->{dct}"
     );
     assert!(
         wa == 1 && wa == wca && wt == wct,
-        "Isolated worker process set changed"
+        "Isolated worker process set changed: active {wa}->{wca}, total {wt}->{wct}"
     );
     json!({"mode":mode,"wallMs":wall_ms,"desktopProcesses":da,"beforeWindow":before_window,"afterWindow":after_window,
       "desktopKernelTicks":dck.checked_sub(dk).unwrap(),"desktopUserTicks":dcu.checked_sub(du).unwrap(),
