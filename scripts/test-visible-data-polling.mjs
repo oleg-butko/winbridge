@@ -12,7 +12,7 @@ const errors = [];
 let nextTimer = 0;
 const exports = {};
 vm.runInNewContext(compiled, {
-  exports, console: { error: (...args) => errors.push(args) },
+  exports, document: page(), console: { error: (...args) => errors.push(args) },
   setTimeout: (callback, delay) => { const id = ++nextTimer; timers.set(id, { callback, delay }); return id; },
   clearTimeout: (id) => timers.delete(id),
 });
@@ -70,3 +70,25 @@ const stopFailed = start(async () => { if (++failures === 1) throw new Error("IP
 await flush(); assert.equal(errors.length, 1); await next(1000); assert.equal(failures, 2);
 clean(stopFailed, failed);
 console.log("Visible data polling: initialization, hide/show, in-flight ownership, cleanup, delays and error recovery passed");
+
+// Real WebView2 can report document.hidden=false while Win32 hides the window.
+let nativeCalls = 0;
+exports.setNativeDisplayVisibility(false);
+const nativeStop = start(async () => { nativeCalls++; }, 1000);
+await flush(); assert.equal(nativeCalls, 1); assert.equal(timers.size, 0);
+exports.setNativeDisplayVisibility(true);
+await flush(); assert.equal(nativeCalls, 2); await next(1000);
+exports.setNativeDisplayVisibility(false); assert.equal(timers.size, 0);
+exports.setNativeDisplayVisibility(null); // Failed observation must not wedge reads.
+await flush(); assert.equal(nativeCalls, 4);
+nativeStop(); assert.equal(timers.size, 0);
+
+// A late native reply after hook cleanup cannot hide a newly mounted workbench.
+let reply;
+const stopNative = exports.startNativeDisplayVisibility(() => new Promise((resolve) => { reply = resolve; }));
+stopNative(); reply(false); await flush();
+let restoredCalls = 0;
+const stopRestored = start(async () => { restoredCalls++; }, 1000);
+await flush(); await next(1000); assert.equal(restoredCalls, 2);
+stopRestored(); assert.equal(timers.size, 0);
+console.log("Native hidden/renderer-visible, recovery and late observation checks passed");

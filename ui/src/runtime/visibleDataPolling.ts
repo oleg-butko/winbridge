@@ -1,3 +1,38 @@
+type PollVisibility = {
+  readonly hidden: boolean;
+  addEventListener(type: "visibilitychange", listener: () => void): void;
+  removeEventListener(type: "visibilitychange", listener: () => void): void;
+};
+let nativeVisible: boolean | null = null;
+const nativeListeners = new Set<() => void>();
+const displayPage: PollVisibility = {
+  get hidden() { return document.hidden || nativeVisible === false; },
+  addEventListener(type, listener) { document.addEventListener(type, listener); nativeListeners.add(listener); },
+  removeEventListener(type, listener) { document.removeEventListener(type, listener); nativeListeners.delete(listener); },
+};
+export function setNativeDisplayVisibility(visible: boolean | null): void {
+  if (nativeVisible === visible) return;
+  nativeVisible = visible;
+  for (const listener of nativeListeners) listener();
+}
+
+/** One cheap native observation per second; never pauses Save/Exit or saves.
+ * Unknown native state falls back to the renderer; reads remain available.
+ */
+export function startNativeDisplayVisibility(read: () => Promise<boolean | null>): () => void {
+  let stopped = false;
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  async function poll() {
+    let visible: boolean | null = null;
+    try { visible = await read(); } catch { /* Retry without blocking display reads. */ }
+    if (stopped) return;
+    setNativeDisplayVisibility(visible);
+    timer = setTimeout(() => void poll(), 1000);
+  }
+  void poll();
+  return () => { stopped = true; clearTimeout(timer); setNativeDisplayVisibility(null); };
+}
+
 let displayPollCount = 0;
 export function readDisplayPollCount(): number { return displayPollCount; }
 
@@ -9,7 +44,7 @@ export function startVisibleDataPolling(
   poll: () => Promise<void | number>,
   intervalMs: number,
   initialDelayMs = 0,
-  page: Pick<Document, "hidden" | "addEventListener" | "removeEventListener"> = document,
+  page: PollVisibility = displayPage,
 ): () => void {
   if (!Number.isFinite(intervalMs) || intervalMs <= 0) throw new RangeError("Invalid polling interval");
   let stopped = false;

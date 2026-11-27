@@ -88,6 +88,13 @@ pub fn desktop_ui_event(
         "documentHidden":document_hidden,"nativeVisible":native_visible,"nativeMinimized":native_minimized,"displayPollCount":display_poll_count}));
     Ok(())
 }
+/// Read-only display cadence hint. Never controls execution or Save/Exit admission.
+#[tauri::command]
+pub fn desktop_display_visible(window: tauri::WebviewWindow) -> Result<Option<bool>, String> {
+    super::main_only(&window)?;
+    let (visible, minimized) = window_visibility(&window);
+    Ok(visible.zip(minimized).map(|(visible, minimized)| visible && !minimized))
+}
 // Raw Win32 observation: SW_SHOWNOACTIVATE can leave Tao's cached visibility
 // unchanged. This is diagnostic metadata only, never permission to act.
 fn window_visibility(window: &tauri::WebviewWindow) -> (Option<bool>, Option<bool>) {
