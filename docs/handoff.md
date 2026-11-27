@@ -112,11 +112,30 @@ Windows free6.05GiB/cargo0: новую full сборку пока не запу�
 остановленного runtime-test-204/update двух committed roots7ad/787. Current
 EXE/config/SQLite/output/reports не затрагиваются. Own locks + empty execution
 Jobs + launcher run18/stopped/trackedUpdates[] проверяются перед архивом.
-Task8420155b-b614-4428-946d-35abf5f11e4b ещё наблюдается: локальный helper
-`run-store15-production-task.py observe archive-visibility-test204-binaries-204-20261126`.
-НЕ submit повторно: ZIP/partial report могли уже появиться. После завершения
-проверить отчёт `.winbridge/updater/archives/visibility-test204-binaries-20261126.json`
-и free space; потом full native gate и CPU observations. Main runtime не менять.
+Archive task8420155b-b614-4428-946d-35abf5f11e4b succeeded0:26 copies
+архивированы/сверены/удалены из старых TEST update payloads, не current EXE.
+ZIP `.winbridge/updater/archives/visibility-test204-binaries-20261126.zip`,
+SHAe2eab26f394a842ca2856ae2c8f8506ef7f2cb57292051982771874b95249f59,
+149133480 bytes; соседний JSON содержит inventory/hashes/deleted26/completed.
+Restore при необходимости (только остановленный test slot):
+`Expand-Archive -LiteralPath K:\_proj-26\winbridge\.winbridge\updater\archives\visibility-test204-binaries-20261126.zip -DestinationPath K:\_proj-26\winbridge\runtime-test-204`.
+Free до6500442112/после6984749056 bytes (не считать всю разницу эффектом архива).
+Старые TEST update paths требуют восстановления из ZIP для reuse/recovery;
+следующие новые тесты используют свежую подготовку. Production не менялся.
+
+Новый Windows full diagnostic sourcea62 принят: taskf269c4f4-cd10-4230-9370-4b8387bb5c85,
+metadata `.winbridge/updater-dev/20261127-044002-f5e24015/accepted-run-info.json`.
+Observer14477; initial14.261s/10 artifacts, warm1.817s/0; unit tests идут.
+Наблюдать ту же task, не submit повторно. После полного успеха CPU validator
+из worktree native-visibility-probe-204 с baseline metadata001012 и candidate
+044002. Только он умеет выдавать новые visibilityObservations из JSONL.
+Full output не является подтверждением GUI или смены рабочего runtime.
+
+Main read-only idle diagnostic дополнен именами горячих worker threads через
+GetThreadDescription (без debugger/suspend/system settings) и birth каждого TID,
+чтобы не складывать CPU при reuse TID. Два Python attribution checks passed;
+новый native diagnostic запустить после full/CPU завершения и cargo0.
+Нативная проверка этого C# helper пока pending.
 
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
