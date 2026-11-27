@@ -1,5 +1,37 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204, актуально после21:40UTC: **GUI chain остановилась на первом
+переходе, рабочая поставка запрещена до устранения причины**. Package9b6a30ad
+exited1, rootd5488daa-10a4-4d5f-a0cd-c9af9ad4aee0 остаётся awaiting_controller16;
+coordinator indeterminate на confirming-resident-connection, без replay.
+TEST worker20272 и original supervisor15284 были живы; original launcher11748/
+run19 удерживает прежние links, newest tracked root81c9 не является новым worker.
+НЕ stop81c9/Start20/cold-script/новая chain поверх этой попытки. Для подготовленного
+TEST recovery нужен exact d548, original owner и confirmed whole Job exit.
+Production14292/de57 не менялся. Prepared production keya70d8586 и operator
+state90949186 **не запускать**: frozen236 не содержит нового diagnostic fix.
+Следующая поставка требует нового verified source после исправления отказа.
+
+Frozen partial result3 files twice verified в Shared
+`WinBridge/gui-update-chain-204-20261127T211513Z/result`.
+Readonly SQL taska560026e succeeded0: все7 исходных task records и21 output chunks/
+580 bytes ТОЧНО сохранены, journal7d5b46d9, state `runtime-test-204/state`.
+Save/Exit старого0f Desktop завершился0, примерно111s. Обратный GUI236 и cold
+после этой попытки НЕ запускались. Current failed stage18.462s не раскрывал
+resident.reason: coordinator заменял его generic text. В коде исправляется
+передача actual reason и добавлены bounded checkpoint/IPC timings без payload,
+изменения deadlines/authority/replay.11 coordinator tests и1 resident probe test,
+updater all-targets Clippy Linux/MSVC и fmt passed. Recovery script принимает
+versioned LauncherExecutable, как остальные launcher runners; native parser task
+0addadda passed, действий recovery не выполнял. Native repro ещё нужен.
+Конкретная причина runtime отказа НЕ доказана.
+[Ревью и таблица времён](validation/gui-resident-refusal-204-2026-11-27.md).
+
+Далее: завершить review/check диагностического исправления, сохранить/закрыть
+failed TEST через original launcher, подготовить проверенный diagnostic candidate
+и повторить реальный переход. Лимиты без причины не менять. Рабочий runtime
+оставить; новая ручная команда пользователя сейчас не требуется.
+
 27 ноября/.204: **native display polling принято в main** после full/CPU/GUI.
 Frozen runtime source23669e09, manifest9a07a9b2…, built-UI ZIP52d31a4f… тот же;
 Rust/UI runtime после проверок не менялся. Verifier-only исправление b26 согласовало
@@ -13,7 +45,7 @@ Archive maintenance после Desktop stage task1ce2a8b8 succeeded0/completed:t
 recovery1/history3/diagnostic3, новый history-20261127T210745749927Z;
 oldest history094845 удалён после проверки замены. Recovery094522 переиспользован.
 
-**Сейчас запущена:** настоящая GUI update chain через original launcher11748/run19:
+**История запуска (исход отказа выше):** GUI update chain через original launcher11748/run19:
 текущий retained Active12520/source0f/root81c9 → frozen236 → обратно0f.
 Оба источника имеют full gates и retained query copies. Это проверит Save/Exit
 именно нового GUI перед возвратом, затем можно делать рабочую поставку236.
@@ -40,10 +72,10 @@ Local readonly reader `verify-gui-update-chain-204.py` в
 существующий `test-windows-test-launcher.ps1`, run20 после confirmed stop19,
 сохраняет image/config и проверяет history чтением каждого прежнего task ID.
 Это обычный cold restart после остановки owned tree, не эмуляция перезагрузки ОС.
-Рабочая поставка236 только **подготовлена**, Start НЕ отправлен: operator state
+Историческая поставка236 **подготовлена, сейчас НЕ запускать**, Start НЕ отправлен: operator state
 `.winbridge/installed-updates/90949186-c59e-499e-8bf3-9897d86d8f12/state.json`,
 key standard-a70d8586-a0ab-4fee-95da-ee7a69d41a10, Prepare taska838ffc2 succeeded0.
-Не создавать второй request. Перед Start нужны оба GUI cycles/cold proof,
+После исправления нужна другая проверенная поставка. Перед Start нужны оба GUI cycles/cold proof,
 согласованный recovery kit и полный baseline history/output вне очереди worker.
 Readonly preflight taskc154ec82: production14292/birth134402436001659251,
 setd6d34c4d, configdf72ab30…, updater active:null/epoch14/schema27,

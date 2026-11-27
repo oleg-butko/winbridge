@@ -10,7 +10,8 @@ param(
     [Parameter(Mandatory)][ValidateRange(1, 9223372036854775806)][long]$RunNumber,
     [Parameter(Mandatory)][guid]$UpdateId,
     [Parameter(Mandatory)][string]$BootstrapPlan,
-    [Parameter(Mandatory)][string]$ReportDirectory
+    [Parameter(Mandatory)][string]$ReportDirectory,
+    [string]$LauncherExecutable
 )
 $ErrorActionPreference='Stop'
 $PSNativeCommandUseErrorActionPreference=$false
@@ -19,7 +20,7 @@ $root='K:\_proj-26\winbridge'
 $name=if($Slot -eq '203'){'runtime-test'}else{"runtime-test-$Slot"}
 $runtime=Join-Path $root $name
 $archive=Join-Path $root ".winbridge/updater/archives/$name-unconfirmed-$UpdateId"
-$launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
+$launcher=if($LauncherExecutable){[IO.Path]::GetFullPath($LauncherExecutable)}else{Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"}
 function Outside-Runtime([string]$Path) {
     if(-not [IO.Path]::IsPathFullyQualified($Path) -or $Path -match '(^|[\\/])\.\.([\\/]|$)'){throw 'Expected absolute path without traversal'}
     $full=[IO.Path]::GetFullPath($Path).TrimEnd('\','/')

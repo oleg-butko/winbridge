@@ -11,6 +11,8 @@ pub(crate) async fn observe(
     deadline: Instant,
     mut checkpoint: impl FnMut() -> Result<()>,
 ) -> Result<ActivationResidentObservation> {
+    let mut timing =
+        super::timing::ActivationTiming::new("resident-readonly-probe", Some(deadline));
     model::validate_query(query)?;
     let physical = &service.binding.writer_command.binding.physical;
     let expected = &query.command.binding.compatibility;
@@ -34,7 +36,9 @@ pub(crate) async fn observe(
                 "Resident readonly observation timed out; no startup grant renewed".to_string()
             })
     };
+    timing.mark("before-checkpoint", None, None);
     checkpoint()?;
+    timing.mark("before-ipc", None, None);
     let observed: ActivationResidentObservation = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         physical.process.process_id,
@@ -43,8 +47,10 @@ pub(crate) async fn observe(
     )
     .await
     .map_err(|e| e.to_string())?;
+    timing.mark("after-ipc", None, None);
     model::validate_observation(query, entry, topology, &observed)?;
     checkpoint()?;
+    timing.mark("after-checkpoint", None, None);
     remaining()?;
     Ok(observed)
 }

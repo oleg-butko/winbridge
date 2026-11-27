@@ -1,5 +1,14 @@
 # Roadmap WinBridge
 
+2026-11-27/.204: actual GUI chain0f→236 остановилась после Save/Exit и запуска
+нового worker: readonly resident connection не подтверждён, root awaiting_controller,
+coordinator indeterminate. Все7 задач/21 chunks/580 bytes подтверждены неизменными
+через consistent readonly SQL; production прежний. Исправляется потеря actual
+resident.reason в ошибке coordinator, добавлены checkpoint/IPC timings.
+Следующее — native repro с диагностикой и исправление причины, затем оба GUI
+перехода/cold recovery и рабочая поставка. Предыдущие component gates остаются
+valid; они не подтверждают успех этой цепочки.
+
 2026-11-27/.204: native display polling принят после полного Windows874,
 paired CPU и настоящего GUI Save/Exit/restore. Desktop hidden27.91→16.76%,
 visible21.02→20.53%; worker от UI в hidden1.56→0.21%. Скрытый display poll1→1.

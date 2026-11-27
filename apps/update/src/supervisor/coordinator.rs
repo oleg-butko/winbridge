@@ -586,6 +586,10 @@ async fn drive_step(stage: &Step, control: &mut impl StepControl) -> Result<()> 
                     SupervisorAction::PrepareSource => {
                         view.source.as_ref().and_then(|s| s.reason.clone())
                     }
+                    SupervisorAction::ObserveResidentConnection => view
+                        .activation_resident
+                        .as_ref()
+                        .and_then(|resident| resident.reason.clone()),
                     _ => None,
                 };
                 return Err(format!(
@@ -1225,6 +1229,37 @@ mod tests {
         assert!(failure.contains("3 consecutive times: early EOF"));
         assert_eq!(control.calls[0], (27, EnterActivationLifetime));
         assert_eq!(control.calls[1..], [(27, ObserveActivationLifetime); 6]);
+        assert!(control.replies.is_empty());
+    }
+    #[tokio::test]
+    async fn unconfirmed_resident_preserves_the_actual_reason_without_replay() {
+        let step = steps()
+            .into_iter()
+            .find(|stage| stage.start == SupervisorAction::ObserveResidentConnection)
+            .unwrap();
+        let reason = "Resident readonly observation timed out; no startup grant renewed";
+        let mut view = ready();
+        view.schema_version = 20;
+        view.activation_resident = Some(ActivationResidentView {
+            phase: ActivationResidentPhase::Unconfirmed,
+            lifetime_command_id: None,
+            resident_process: None,
+            process_alive: Some(true),
+            original_custody_held: Some(true),
+            observation: None,
+            reason: Some(reason.into()),
+        });
+        let mut control = Control {
+            replies: VecDeque::from([Ok(Observation::View(Some(view)))]),
+            calls: vec![],
+        };
+        let failure = drive_step(&step, &mut control).await.unwrap_err();
+        assert!(failure.contains(reason), "{failure}");
+        assert!(failure.contains("no replay"), "{failure}");
+        assert_eq!(
+            control.calls,
+            vec![(28, SupervisorAction::ObserveResidentConnection)]
+        );
         assert!(control.replies.is_empty());
     }
     #[tokio::test]
