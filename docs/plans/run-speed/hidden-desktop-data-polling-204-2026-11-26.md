@@ -62,7 +62,22 @@ Windows CPU.
 4. После ревью выбирать слияние по измеренному эффекту. Не объявлять ускорение
    production на основании пустой тестовой БД; после поставки измерить её отдельно.
 
-Full baseline принят из основного checkout: metadata
-`.winbridge/updater-dev/20261127-001012-a17f21ce/accepted-run-info.json`.
-Его исход — наблюдать по той же task; запуск candidate следует после освобождения
-compiler-cache lease. CPU-оптимизация пока не заявлена готовой.
+## Результат Windows
+
+Full baseline05c/taskf4edecb1 и candidate5f/task7350207c прошли.
+Native CPU taska8f42573 также passed с исправленным измерителемbb116727:
+Desktop Job baseline hidden29.17%/visible18.88%, candidate hidden33.98%/visible19.79%
+одного ядра. Все owned Jobs empty,17 файлов/ready сверены.
+
+**Польза не подтверждена; эту ветку не сливать и не устанавливать.** Короткая
+последовательная пара также не доказывает регрессию. Состояние document.hidden
+на настоящем WebView не измерено: нельзя утверждать отсутствие visibilitychange.
+Изолированный worker1–2% не воспроизводит production Active worker90–94%.
+GUI Save/Exit gate для этого кандидата не запускался, поскольку пока нет причины
+его поставлять. Следующее — отдельное сопоставление native visibility/minimization
+с renderer visibility. Для нового кандидата full/GUI gates сохраняются.
+
+Ошибочное требование ровно1 worker PID исправлено отдельно в main: системный
+conhost входит в Job; учитывается всё дерево при живом root и стабильных
+active/total. Ownership, window checks и подтверждение Job empty сохранены.
+Полный отчёт в main: docs/validation/hidden-desktop-polling-204-2026-11-26.md.
