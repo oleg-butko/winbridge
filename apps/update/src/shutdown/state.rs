@@ -262,4 +262,40 @@ mod tests {
         )
         .unwrap();
     }
+    /// Opt-in readonly probe of the designated TEST state; no lock acquisition,
+    /// SQLite connection, mutation, task dispatch or process control.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the retained runtime-test-204 state"]
+    fn native_state_pin_idle_cost() {
+        use std::time::Instant;
+        let path = std::env::var_os("WINBRIDGE_STATE_PIN_BENCHMARK").expect("explicit TEST path");
+        let path = std::path::PathBuf::from(path).canonicalize().unwrap();
+        assert_eq!(
+            path,
+            std::path::Path::new(r"K:\_proj-26\winbridge\runtime-test-204\state")
+                .canonicalize()
+                .unwrap()
+        );
+        let capture = Instant::now();
+        let pin = ShutdownStateObservation::capture(&path).unwrap();
+        let capture_ms = capture.elapsed().as_secs_f64() * 1000.0;
+        let before = winbridge_platform::infrastructure::current_thread_cpu_time().unwrap();
+        let started = Instant::now();
+        for _ in 0..64 {
+            pin.revalidate().unwrap();
+        }
+        let elapsed = started.elapsed();
+        let after = winbridge_platform::infrastructure::current_thread_cpu_time().unwrap();
+        println!(
+            "STATE_PIN_BENCHMARK {}",
+            serde_json::json!({
+                "schemaVersion":1,"readOnly":true,"iterations":64,"captureMs":capture_ms,
+                "wallMs":elapsed.as_secs_f64()*1000.0,
+                "kernelMs":(after.0-before.0).as_secs_f64()*1000.0,
+                "userMs":(after.1-before.1).as_secs_f64()*1000.0,
+                "state":pin.observation(),
+            })
+        );
+    }
 }
