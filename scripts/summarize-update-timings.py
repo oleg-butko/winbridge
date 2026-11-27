@@ -75,6 +75,11 @@ def summarize_command(command, files):
                    cargoReportedBuildMs=build_ms(builds),
                    cargoReportedBeforeFirstTestMs=before_ms, cargoReportedAfterFirstTestMs=after_ms,
                    reportedTestBodyMs=round(sum(map(float, bodies))*1000))
+    counts = re.findall(r'test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored; '
+                        r'(\d+) measured; (\d+) filtered out;', output)
+    summary['reportedTestCounts'] = [dict(status=status, passed=int(passed), failed=int(failed),
+        ignored=int(ignored), measured=int(measured), filteredOut=int(filtered))
+        for status, passed, failed, ignored, measured, filtered in counts]
     if 'testArrival' in command:
         summary['sequentialTestArrivals'] = summarize_test_arrivals(command, output.replace('\r\n', '\n'))
     if 'availableBytesBefore' in command or 'availableBytesAfter' in command:

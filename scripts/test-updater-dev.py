@@ -484,6 +484,18 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertEqual(summary['diskFreeSpace'], dict(beforeBytes=1000, afterBytes=850, dropBytes=150,
                 largestDropsByCommand=[dict(name='combined', beforeBytes=1000, afterBytes=800, dropBytes=200)]))
 
+    def test_timing_summary_distinguishes_passed_and_ignored_tests(self):
+        reader = check.load('timing_counts_test', 'summarize-update-timings.py')
+        command = dict(name='updater-unit-tests', exitCode=0, elapsedMs=2000,
+                       stdout='stdout', stderr='stderr')
+        logs = dict(stdout=(b'test result: ok. 640 passed; 0 failed; 36 ignored; '
+                            b'0 measured; 0 filtered out; finished in 1.00s\r\n'), stderr=b'')
+        summary = reader.summarize_command(command, logs)
+        self.assertEqual(summary['reportedTestCounts'], [dict(status='ok', passed=640,
+                         failed=0, ignored=36, measured=0, filteredOut=0)])
+        logs['stdout'] = b'no complete libtest summary'
+        self.assertEqual(reader.summarize_command(command, logs)['reportedTestCounts'], [])
+
     def test_timing_summary_ranks_sequential_stdout_arrivals(self):
         reader = check.load('timing_arrival_test', 'summarize-update-timings.py')
         logs = {'stdout': (b'running 3 tests\r\ntest module::first ... ok\r\n'
