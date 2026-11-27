@@ -40,6 +40,16 @@ Local readonly reader `verify-gui-update-chain-204.py` в
 существующий `test-windows-test-launcher.ps1`, run20 после confirmed stop19,
 сохраняет image/config и проверяет history чтением каждого прежнего task ID.
 Это обычный cold restart после остановки owned tree, не эмуляция перезагрузки ОС.
+Рабочая поставка236 только **подготовлена**, Start НЕ отправлен: operator state
+`.winbridge/installed-updates/90949186-c59e-499e-8bf3-9897d86d8f12/state.json`,
+key standard-a70d8586-a0ab-4fee-95da-ee7a69d41a10, Prepare taska838ffc2 succeeded0.
+Не создавать второй request. Перед Start нужны оба GUI cycles/cold proof,
+согласованный recovery kit и полный baseline history/output вне очереди worker.
+Readonly preflight taskc154ec82: production14292/birth134402436001659251,
+setd6d34c4d, configdf72ab30…, updater active:null/epoch14/schema27,
+Desktop отсутствует, notifyDesktopInTray:true. Обновление откроет только фоновой tray.
+16 operator tests passed. Package watcher taskfd2adcd8 (до780s) readonly,
+exec session4358; после observation budget наблюдать ту же package, не replay.
 Worker/launcher оставить. Windows sound off, GUI minimized/background, без фокуса.
 Production14292/de57/gen626fe11f и Debian controller349 остались прежними.
 
