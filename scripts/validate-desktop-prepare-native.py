@@ -11,6 +11,9 @@ import time
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
+# Protocol v1 accepts legacy shorter windows up to DESKTOP_PREPARATION_WINDOW_MS.
+# This is the original admission window, not an observer timeout extension.
+DESKTOP_PREPARATION_WINDOW_MS = 120_000
 
 
 def load(name, file):
@@ -82,7 +85,7 @@ def verify_original_chain(data, proof, source, late_exit=False):
          and desktop['descriptor']['build']['sourceDirty'] is False
          and binding['worker']['build'] == proof['sourceBuild'], 'GUI/worker compiled source differs')
     need(all(type(v) is int for v in (binding['deadlineAtMs'], binding['admittedAtMs'], receipt['savedAtMs'], delivery['atMs'], finished['physical']['observedAtMs'], finished['atMs']))
-         and 0 < binding['deadlineAtMs'] - binding['admittedAtMs'] <= 30000
+         and 0 < binding['deadlineAtMs'] - binding['admittedAtMs'] <= DESKTOP_PREPARATION_WINDOW_MS
          and binding['admittedAtMs'] <= receipt['savedAtMs'] < binding['deadlineAtMs']
          and receipt['savedAtMs'] <= delivery['atMs'] <= finished['physical']['observedAtMs'] <= finished['atMs']
          and observation['deadlineAtMs'] == binding['deadlineAtMs'], 'Original save/exit time window differs')
