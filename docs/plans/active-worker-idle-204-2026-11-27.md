@@ -60,7 +60,11 @@ Linux2 platform +8 state/handoff tests passed, Linux/MSVC Clippy platform/update
 all-targets passed. Новые tests: root-name mismatch, actual ancestor rename
 exclusion и разрешённая запись в journal. Native candidate0f879f80 прошёл16 tests;
 64 revalidations73.7ms вместо607.2ms (8.24×), capture49.9ms вместо32.9ms.
-Полный Windows gate taskae04f487 сейчас выполняется. После него нужен managed
-Standard из run19/roota7 в0f879f80, затем CPU retained successor вне worker queue.
+Полный Windows gate taskae04f487 прошёл:874 passed results/45 ignored.
+Managed Standard из run19/roota7 в0f879f80 также прошёл, root81c9ce43…
+committed17/worker_confirmed/keeper. Новый Active12520 CPU2.29/2.18% ядра,
+тот же journal и реальная сеть, anchor/new fixture подтверждены.
+Launcher11748/run19 удерживает roots[a7…,81c9…], keeper7756; не replay/Start.
+Первый этап завершён; далее native Desktop CPU/GUI и итоговая рабочая поставка.
 Не перезапускать Active холодным стартом: это скрыло бы проверяемый residual CPU.
 [Проверенные результаты и ревью](../validation/active-worker-state-pins-204-2026-11-27.md).

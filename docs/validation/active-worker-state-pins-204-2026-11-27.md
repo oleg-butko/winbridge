@@ -19,7 +19,7 @@ Source90558319:64 readonly state revalidations607.1865ms, kernel562.5ms,
 user46.875ms, initial capture32.8634ms.
 Source0f879f80: те же64 проверки73.6959ms, kernel62.5ms, user15.625ms,
 initial capture49.9432ms. Повторная проверка ускорилась в8.24 раза;
-однократный захват стал дороже. Это ещё не измерение CPU нового Active worker.
+однократный захват стал дороже. Общий CPU измерен отдельно ниже.
 
 Native task4905f4a9-3c4b-49cc-b5ee-bc7a0c45774b succeeded0:
 benchmark1 + platform source_files6 + shutdown state/handoff9 =16 passed.
@@ -53,9 +53,36 @@ initial capture остаётся полным. Повторная проверк
 SQLite-файла и освобождение handles после drop. Unix-путь не менялся.
 Частота watchdog, deadlines, Store/authority/finalization checks не менялись.
 
-Следующее настоящее обновление из retained Active запущено: package
-81b0a926-3b9c-4cc8-b569-cb6492800e9d, launcher11748/run19, stage
-`fast-active-worker-update-20261127T153859Z`. Его результат и CPU нового
-successor вне очереди worker пока не подтверждены. Не replay/Start заново.
-До этого оптимизацию не сливать в main и не ставить в production. Desktop CPU
-эксперимент остаётся отдельным: headless успех не доказывает GUI Save/Exit.
+Следующее настоящее обновление из retained Active завершено: package
+81b0a926-3b9c-4cc8-b569-cb6492800e9d exited0, launcher11748/run19, stage
+`fast-active-worker-update-20261127T153859Z`. Root
+`81c9ce43-7554-4cb9-b079-a7dd8517d85f` committed17/worker_confirmed/keeper.
+Новый worker12520/birth134402685116742713, gen c3c21d1b…,
+build e417844a…/source0f879f80/manifest901832d7…; keeper7756.
+Command line по-прежнему `--activate-update`, холодного перезапуска не было.
+Тот же journal7d5b46d9, baseline fixture доступна; after fixture
+023e4371-7f13-420a-a5df-7b890f5708f3 succeeded. Это проверка anchor task;
+не заявляется независимое побайтовое сравнение всего журнала.
+
+Shared `WinBridge/fast-active-worker-update-20261127T153859Z/result`:
+report/active/active-process/cycle —4 files ready/length/SHA twice verified.
+Actual CPU2.2873/2.1828% одного ядра вместо12.37/12.70%; повторный старый
+profile был11.65/10.51%. Kernel1.46/1.04%, user0.83/1.14%.
+Hot activation-receiver281.25/265.625ms за15s вместо1578.125/1437.5ms.
+Процесс/birth/build/generation/incarnation стабильны, queue0, compilers0,
+actual connected .204:1144, без maintenance/recovery ошибок. Rust diff a62→0f
+для worker/update/platform содержит только state.rs и source_files.rs.
+
+Cycle1194.187s, track-successor8.186s. Из coordinator timings: baseline7.227s,
+preimages17.605s, source61.689s, candidate build193.852s, artifacts15.868s,
+candidate health52.896s, support52.217s, drain102.642s, stop37.627s,
+final backup18.987s, runtime preparation27.621s, local service53.987s,
+controller40.467s, finalization20.903s. Это вложенные этапы; они не покрывают
+весь wall time и не должны повторно суммироваться с общим временем цикла.
+
+Повторное ревью важных ошибок не выявило. Fix готов к main: native/full,
+реальный keeper→Active и CPU подтвердили цель без ослабления guards.
+Остаточные~2% и дальнейшие micro-оптимизации отложены. Production не обновлялся;
+Desktop CPU/GUI Save/Exit остаются отдельным следующим gate.
+Не replay/Start заново: launcher11748/run19 удерживает roots[a7…,81c9…],
+последний root81c9 обязателен для следующего managed cycle/stop.
