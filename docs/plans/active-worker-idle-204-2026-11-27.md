@@ -56,7 +56,11 @@ kernel562.5/user46.875ms; capture32.9ms. Ни SQLite writer, ни fs2 lock не 
 Unix сохраняет исходную pathname revalidation. Частота watchdog250ms и все
 Store/authority/finalization/deadline checks не меняются.
 
-Linux2 platform +8 state/handoff tests passed, MSVC Clippy platform/update
+Linux2 platform +8 state/handoff tests passed, Linux/MSVC Clippy platform/update
 all-targets passed. Новые tests: root-name mismatch, actual ancestor rename
-exclusion и разрешённая запись в journal. Native candidate benchmark/tests,
-полный Windows gate и настоящий Active CPU после update ЕЩЁ нужны.
+exclusion и разрешённая запись в journal. Native candidate0f879f80 прошёл16 tests;
+64 revalidations73.7ms вместо607.2ms (8.24×), capture49.9ms вместо32.9ms.
+Полный Windows gate taskae04f487 сейчас выполняется. После него нужен managed
+Standard из run19/roota7 в0f879f80, затем CPU retained successor вне worker queue.
+Не перезапускать Active холодным стартом: это скрыло бы проверяемый residual CPU.
+[Проверенные результаты и ревью](../validation/active-worker-state-pins-204-2026-11-27.md).
