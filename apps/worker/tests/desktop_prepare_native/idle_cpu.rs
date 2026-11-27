@@ -176,11 +176,19 @@ fn measure(
     let before_window = window(gate, desktop.id(), mode);
     let (dk, du, da, dt) = desktop.tree_cpu_ticks().unwrap();
     let (wk, wu, wa, wt) = worker.tree_cpu_ticks().unwrap();
+    let sample_start_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
     let start = Instant::now();
-    thread::sleep(Duration::from_secs(12));
+    thread::sleep(Duration::from_secs(22));
     let (dck, dcu, dca, dct) = desktop.tree_cpu_ticks().unwrap();
     let (wck, wcu, wca, wct) = worker.tree_cpu_ticks().unwrap();
     let wall_ms = start.elapsed().as_millis();
+    let sample_end_at_ms = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .unwrap()
+        .as_millis();
     let after_window = window(gate, desktop.id(), mode);
     let worker_exit = worker.try_wait().unwrap().map(|status| status.to_string());
     // Preserve the measured boundary even when a membership assertion fails.
@@ -189,7 +197,7 @@ fn measure(
         &gate
             .root
             .join(format!("sample-{}-{mode}.json", desktop.id())),
-        &json!({"mode":mode,"wallMs":wall_ms,"desktop":desktop.identity(),
+        &json!({"mode":mode,"wallMs":wall_ms,"startedAtMs":sample_start_at_ms,"finishedAtMs":sample_end_at_ms,"desktop":desktop.identity(),
             "worker":worker.identity(),"workerExit":worker_exit,"workerCensus":worker_census,"beforeWindow":before_window,"afterWindow":after_window,
             "desktopBefore":{"active":da,"total":dt},"desktopAfter":{"active":dca,"total":dct},
             "workerBefore":{"active":wa,"total":wt},"workerAfter":{"active":wca,"total":wct},
@@ -205,7 +213,7 @@ fn measure(
         worker_exit.is_none() && wa > 0 && wa == wca && wt == wct,
         "Isolated worker process set changed: active {wa}->{wca}, total {wt}->{wct}"
     );
-    json!({"mode":mode,"wallMs":wall_ms,"desktopProcesses":da,"workerProcesses":wa,"workerTotalProcesses":wt,"workerExit":worker_exit,"beforeWindow":before_window,"afterWindow":after_window,
+    json!({"mode":mode,"wallMs":wall_ms,"startedAtMs":sample_start_at_ms,"finishedAtMs":sample_end_at_ms,"desktopProcesses":da,"workerProcesses":wa,"workerTotalProcesses":wt,"workerExit":worker_exit,"beforeWindow":before_window,"afterWindow":after_window,
       "desktopKernelTicks":dck.checked_sub(dk).unwrap(),"desktopUserTicks":dcu.checked_sub(du).unwrap(),
       "workerKernelTicks":wck.checked_sub(wk).unwrap(),"workerUserTicks":wcu.checked_sub(wu).unwrap()})
 }

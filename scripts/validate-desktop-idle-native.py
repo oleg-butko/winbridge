@@ -76,9 +76,21 @@ def verify(files, meta):
             if any(type(n) is not int or n < 0 for n in counts) or counts[0] < 12000 or counts[1] <= 1:
                 raise ValueError('Invalid interval or Job CPU totals')
             wall_ms, children, kernel, user, worker_kernel, worker_user = counts
+            observations = []
+            log = files.get(variant+'-logs-desktop.jsonl', b'')
+            for line in log.decode('utf-8-sig').splitlines():
+                row = json.loads(line)
+                if (row['event'] == 'ui.heartbeat' and row['pid'] == process['pid']
+                        and type(sample.get('startedAtMs')) is int
+                        and type(sample.get('finishedAtMs')) is int
+                        and sample['startedAtMs'] <= row['timestampMs'] <= sample['finishedAtMs']):
+                    observations.append(dict(timestampMs=row['timestampMs'],
+                        **{key: row['details'].get(key) for key in
+                           ('documentHidden', 'nativeVisible', 'nativeMinimized', 'displayPollCount')}))
             result.append(dict(variant=variant, mode=sample['mode'], wallMs=wall_ms, desktopProcesses=children,
                                desktopPercentOfOneCore=(kernel+user)/(wall_ms*100),
-                               workerPercentOfOneCore=(worker_kernel+worker_user)/(wall_ms*100)))
+                               workerPercentOfOneCore=(worker_kernel+worker_user)/(wall_ms*100),
+                               visibilityObservations=observations))
     return dict(passed=True, filesVerifiedTwice=len(files), trials=result)
 
 

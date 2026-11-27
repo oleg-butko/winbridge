@@ -54,7 +54,8 @@ finally {
     $env:WINBRIDGE_DESKTOP_IDLE_INPUT=$previousInput
     foreach($relative in @('desktop-idle.json','worker-process.json','worker-cleanup.json','worker-stderr.log',
         'baseline/desktop-process.json','baseline/desktop-cleanup.json','baseline/desktop-stderr.log',
-        'candidate/desktop-process.json','candidate/desktop-cleanup.json','candidate/desktop-stderr.log')){
+        'candidate/desktop-process.json','candidate/desktop-cleanup.json','candidate/desktop-stderr.log',
+        'baseline/logs/desktop.jsonl','candidate/logs/desktop.jsonl')){
         $from=Join-Path $root $relative
         if(Test-Path -LiteralPath $from -PathType Leaf){
             [IO.File]::Copy($from,(Join-Path $ReportDirectory ($relative.Replace('/','-'))),$false)
