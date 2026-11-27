@@ -3352,10 +3352,22 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         assert!(accepted.driver_active);
         // Readonly image/source preflight precedes the controlled pause. This
         // is fixture staging, not the mailbox responsiveness assertion below.
-        tokio::time::timeout(Duration::from_secs(15), entered_rx)
-            .await
-            .unwrap()
-            .unwrap();
+        match tokio::time::timeout(Duration::from_secs(15), entered_rx).await {
+            Ok(Ok(())) => {}
+            outcome => {
+                let diagnostic =
+                    tokio::time::timeout(Duration::from_secs(2), h.preparation(false)).await;
+                let detail = match diagnostic {
+                    Ok(Ok(view)) => format!(
+                        "phase={:?}; driverActive={}; driverError={:?}",
+                        view.update.phase, view.driver_active, view.driver_error
+                    ),
+                    Ok(Err(error)) => format!("status unavailable: {error}"),
+                    Err(_) => "status query timed out".into(),
+                };
+                panic!("Source preparation fixture did not reach its gate within 15s: {outcome:?}; {detail}");
+            }
+        }
         let busy = tokio::time::timeout(Duration::from_secs(2), h.preparation(false))
             .await
             .unwrap()
