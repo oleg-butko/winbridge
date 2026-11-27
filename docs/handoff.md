@@ -1,5 +1,19 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204 после reboot: **worker и launcher проверены**. Current worker14292
+`runtime/winbridge-worker.exe`, source de57aa4e/buildbb714336/manifest889c2db2,
+gen626fe11f-d26a-4e2d-bcee-efffcadc8083, context48f843d5 сохранён.
+Controller .204:1143 заново запущен из immutable controller-runtime-updates image;
+actual connection43be43d6…, queue idle, maintenance/recovery ошибок нет.
+Launcher11748/birth2026-11-27T09:02:31.6027959Z, service-main15, source de57,
+SHA4cd3bec5… совпал, slot204/outsideJob. Actual status: packageVersion1,
+recoveryVersion2, trackedUpdates[], run18 stopped. Нативная task659536af succeeded0.
+Старые8300/18572/17736/19772 ниже — исторические PID ДО reboot, их не использовать.
+Full sourcea62 observer завершился succeeded0 перед reboot; автоматические CPU/GUI
+после него не запускались. Source-preflight и cleanup частные tasks не повторять.
+Uncommitted clear-validation-compiler-cache.ps1 и новый test-compiler-cache-cleanup.ps1
+— наша подготовленная защита state/config, native disposable fixture ещё НЕ запускалась.
+
 26 ноября/.204: **sealed keeper827→main de57aa4e полностью прошёл**.
 Root132ed189-7754-4164-ba34-26a6e352d3d0 committed17/worker_confirmed/keeper;
 state `.winbridge/installed-updates/fb255cd9-5757-4fdb-a41f-146f5e89b3f3/state.json`
