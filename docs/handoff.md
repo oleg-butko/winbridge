@@ -1,11 +1,17 @@
 # WinBridge: текущая точка продолжения
 
-27 ноября/.204: по вопросу пользователя archives прочитаны, НЕ очищались:
-12.377GiB/36 entries/88390 files, EXE/PDB10.685GiB, SQLite/WAL≈424.73MiB.
-Это преимущественно полные старые TEST runtime с вложенной update history.
-Read-only сравнение production DB snapshots показало их Task IDs в current836;
-TEST15 имеет468 отдельных IDs, WAL-группы не трогались. Точный cleanup refs/ownership
-не выполнен, разрешения удалить archives нет. [Состав и что сохранить](analysis/updater-archives-204-2026-11-27.md).
+27 ноября/.204: **ограниченная ротация archives выполнена** по новому разрешению
+пользователя:12.377GiB→234.2MiB,36 полных старых entries удалены после проверки
+замен. Один recovery-20261127T094522974992Z, два history snapshots (лимит3),
+три diagnostic kits. Все840 завершённых TaskRecords/7648 output rows контрольного
+сравнения неизменны. Worker/launcher не перезапускались, actual connected/healthy.
+Правило закреплено в AGENTS; после законченных этапов запускать maintenance через
+worker из проверенной локальной копии. Утилита имеет preview и Apply, сохраняет
+active refs/.keep, при незавершённом update/ошибке backup старые архивы не удаляет.
+[Политика/команды](guides/updater-archive-retention.md),
+[результат и доказательства](validation/updater-archive-retention-204-2026-11-27.md).
+Первоначальная [inventory](analysis/updater-archives-204-2026-11-27.md) описывает
+состав ДО ротации. Текущие задачи/output не очищать и не восстанавливать старой DB.
 
 27 ноября/.204 после reboot: **worker и launcher проверены**. Current worker14292
 `runtime/winbridge-worker.exe`, source de57aa4e/buildbb714336/manifest889c2db2,

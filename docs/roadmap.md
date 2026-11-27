@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-27/.204: завершена ограниченная ротация updater archives1/3/3 с verified
+recovery kit и consistent SQLite snapshots.12.377GiB→234.2MiB, повторное
+обслуживание не дублирует recovery,840 tasks/7648 output rows неизменны.
+Правило последующего обслуживания закреплено в AGENTS;
+[проверка](validation/updater-archive-retention-204-2026-11-27.md).
+
 2026-11-26/.204: full baseline05c и candidate5f passed, но native CPU pair не
 подтвердил пользу document.hidden display polling: hidden29→34%, visible19→20%
 одного ядра Desktop. Perf ветка остаётся экспериментом, production не менялся.
