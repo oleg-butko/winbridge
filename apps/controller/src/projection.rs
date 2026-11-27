@@ -39,7 +39,9 @@ pub(crate) async fn publish(
                 contract: verification.identity.contract.clone(),
                 receipt_id: verification.receipt_id.clone(),
             };
-            let view = owner.observe_contract(&adapter, &kind, query).await?;
+            let view = owner
+                .observe_projected_contract(&adapter, &kind, query, &info, &session)
+                .await?;
             if view.session_id.as_ref() != Some(&session) {
                 return Ok(());
             }
@@ -60,7 +62,13 @@ pub(crate) async fn publish(
                 receipt_id: None,
             };
             let view = owner
-                .observe_contract(&crate::build_identity(), &ControllerAdapter::Mcp, query)
+                .observe_projected_contract(
+                    &crate::build_identity(),
+                    &ControllerAdapter::Mcp,
+                    query,
+                    &info,
+                    &session,
+                )
                 .await?;
             if view.session_id.as_ref() != Some(&session) {
                 return Ok(());

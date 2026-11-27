@@ -66,6 +66,31 @@ impl Controller {
         kind: &ControllerAdapter,
         query: ContractReadinessQuery,
     ) -> Result<ContractReadinessView, String> {
+        self.observe_contract_using(adapter, kind, query, None)
+            .await
+    }
+
+    /// Reuse only the fresh Info fetched for this publication, never across cycles.
+    /// Ordinary API observations still fetch their own provider state.
+    pub(crate) async fn observe_projected_contract(
+        &self,
+        adapter: &BuildIdentity,
+        kind: &ControllerAdapter,
+        query: ContractReadinessQuery,
+        info: &WorkerInfo,
+        session: &str,
+    ) -> Result<ContractReadinessView, String> {
+        self.observe_contract_using(adapter, kind, query, Some((info, session)))
+            .await
+    }
+
+    async fn observe_contract_using(
+        &self,
+        adapter: &BuildIdentity,
+        kind: &ControllerAdapter,
+        query: ContractReadinessQuery,
+        snapshot: Option<(&WorkerInfo, &str)>,
+    ) -> Result<ContractReadinessView, String> {
         if !winbridge_core::config::valid_id(&query.project_id)
             || query.contract.id.is_empty()
             || query.contract.id.len() > 128
@@ -112,8 +137,19 @@ impl Controller {
                     .ok_or("Missing live peer identity")?,
             )
         };
-        let LocalResponse::Info { info } = sender.call(LocalRequest::Info).await? else {
-            return Err("Cannot observe provider identity".into());
+        let live_info;
+        let info = if let Some((info, original_session)) = snapshot {
+            if original_session != session {
+                view.detail = "Publication session changed; no readiness inferred".into();
+                return Ok(view);
+            }
+            info
+        } else {
+            let LocalResponse::Info { info } = sender.call(LocalRequest::Info).await? else {
+                return Err("Cannot observe provider identity".into());
+            };
+            live_info = info;
+            &live_info
         };
         let fresh = self
             .state
@@ -123,7 +159,7 @@ impl Controller {
             .as_ref()
             .is_some_and(|s| s.ready && s.id == session);
         view.session_id = Some(session.clone());
-        let supported = matches!(interpret_catalog(&info), CatalogObservation::Known(c) if c.supports(&query.contract.id,query.contract.version));
+        let supported = matches!(interpret_catalog(info), CatalogObservation::Known(c) if c.supports(&query.contract.id,query.contract.version));
         let identity = (|| {
             if info.instance_id != self.config.instance_id
                 || info.node_id != peer.node_id
@@ -140,12 +176,12 @@ impl Controller {
             if scope.instance_id != self.config.instance_id {
                 return None;
             }
-            let policies = interpret_project_policies(&info)?;
+            let policies = interpret_project_policies(info)?;
             let policy = policies
                 .projects
                 .into_iter()
                 .find(|p| p.project_id == query.project_id)?;
-            let schemas = interpret_contract_schemas(&info)?;
+            let schemas = interpret_contract_schemas(info)?;
             let schema = schemas
                 .schemas
                 .into_iter()
@@ -257,4 +293,156 @@ pub async fn call(
     .await
     .map_err(|_| "Controller readiness observation timeout")??;
     Ok(response)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{PeerIdentity, Session};
+    use winbridge_protocol::{Component, WireResponse};
+
+    #[tokio::test]
+    async fn projection_snapshot_avoids_repeated_rpc_and_preserves_session_scope() {
+        let temp = tempfile::tempdir().unwrap();
+        let worker = winbridge_worker::Worker::open(
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion":1,"instanceId":"snapshot-test","nodeId":"worker",
+                "stateDirectory":temp.path().join("worker"),"worker":{"keepRunningOnUiExit":true},
+                "projects":[{"id":"fixture","workspaceRoot":temp.path(),"allowDirectCommands":false,
+                    "maxConcurrentMutations":1,"recipes":[]}]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let LocalResponse::Info { info } = worker.handle(LocalRequest::Info) else {
+            panic!("Info")
+        };
+        let owner = Controller::new(
+            serde_json::from_value(serde_json::json!({
+                "schemaVersion":1,"instanceId":"snapshot-test","nodeId":"controller",
+                "stateDirectory":temp.path().join("controller"),"controller":{
+                    "listenAddress":"127.0.0.1:1143","workerNodeId":"worker"},"projects":[]
+            }))
+            .unwrap(),
+        )
+        .unwrap();
+        let (sender, mut calls) = winbridge_transport::websocket::rpc_channel();
+        {
+            let mut state = owner.state.lock().unwrap();
+            state.active = Some(Session {
+                sender,
+                id: "original".into(),
+                ready: true,
+            });
+            state.last_peer = Some((
+                PeerIdentity {
+                    protocol_version: 1,
+                    application_version: "0.2.0".into(),
+                    component: Component::Worker,
+                    instance_id: info.instance_id.clone(),
+                    node_id: info.node_id.clone(),
+                    generation: info.generation.clone(),
+                    capabilities: vec![],
+                },
+                "127.0.0.1:1234".parse().unwrap(),
+            ));
+        }
+        let adapter = crate::build_identity();
+        let query = || ContractReadinessQuery {
+            project_id: "fixture".into(),
+            contract: definition().contract,
+            receipt_id: None,
+        };
+        let mut projected = None;
+        for _ in 0..16 {
+            let view = tokio::time::timeout(
+                std::time::Duration::from_secs(1),
+                owner.observe_projected_contract(
+                    &adapter,
+                    &ControllerAdapter::Mcp,
+                    query(),
+                    &info,
+                    "original",
+                ),
+            )
+            .await
+            .expect("Projection must not issue another Info")
+            .unwrap();
+            assert!(view.identity.is_some());
+            assert_eq!(view.session_id.as_deref(), Some("original"));
+            assert!(
+                !view.readiness.enabled,
+                "Missing evidence never grants readiness"
+            );
+            projected = Some(view);
+        }
+        assert!(
+            calls.try_recv().is_err(),
+            "No per-receipt RPC in a publication"
+        );
+        let (fresh, ()) = tokio::time::timeout(std::time::Duration::from_secs(2), async {
+            tokio::join!(
+                owner.observe_contract(&adapter, &ControllerAdapter::Mcp, query()),
+                async {
+                    let call = calls.recv().await.unwrap();
+                    assert!(matches!(
+                        call.request,
+                        winbridge_protocol::WireRequest::Legacy(LocalRequest::Info)
+                    ));
+                    call.reply
+                        .send(Ok(WireResponse::Legacy(Box::new(LocalResponse::Info {
+                            info: info.clone(),
+                        }))))
+                        .unwrap();
+                }
+            )
+        })
+        .await
+        .unwrap();
+        assert_eq!(
+            serde_json::to_value(fresh.unwrap()).unwrap(),
+            serde_json::to_value(projected.unwrap()).unwrap()
+        );
+        owner.state.lock().unwrap().active.as_mut().unwrap().id = "replacement".into();
+        let stale = owner
+            .observe_projected_contract(
+                &adapter,
+                &ControllerAdapter::Mcp,
+                query(),
+                &info,
+                "original",
+            )
+            .await
+            .unwrap();
+        assert!(!stale.readiness.enabled);
+        assert!(stale.identity.is_none());
+        let mut foreign = info.clone();
+        foreign.generation = "foreign".into();
+        let wrong = owner
+            .observe_projected_contract(
+                &adapter,
+                &ControllerAdapter::Mcp,
+                query(),
+                &foreign,
+                "replacement",
+            )
+            .await
+            .unwrap();
+        assert!(!wrong.readiness.enabled);
+        assert!(wrong.identity.is_none());
+        owner.state.lock().unwrap().active = None;
+        let offline = owner
+            .observe_projected_contract(
+                &adapter,
+                &ControllerAdapter::Mcp,
+                query(),
+                &info,
+                "replacement",
+            )
+            .await
+            .unwrap();
+        assert!(!offline.readiness.enabled);
+        assert!(offline.session_id.is_none());
+        assert!(calls.try_recv().is_err());
+    }
 }
