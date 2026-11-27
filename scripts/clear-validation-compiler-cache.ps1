@@ -25,13 +25,30 @@ try {
     foreach($name in ($Target | Select-Object -Unique)) {
         $path=$paths[$name]
         Assert-WorkflowCachePath $path;$bytes=0L;$files=0L
+        $stateFiles=[Collections.Generic.List[string]]::new()
         if(Test-Path -LiteralPath $path){
             $pending=[Collections.Generic.Stack[IO.FileSystemInfo]]::new();$pending.Push([IO.DirectoryInfo]::new($path))
-            while($pending.Count){$node=$pending.Pop();if($node.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked cache entry; no deletion'};if($node -is [IO.DirectoryInfo]){foreach($child in $node.EnumerateFileSystemInfos()){$pending.Push($child)}}else{$bytes+=$node.Length;$files++}}
+            while($pending.Count){
+                $node=$pending.Pop()
+                if($node.Attributes -band [IO.FileAttributes]::ReparsePoint){throw 'Linked cache entry; no deletion'}
+                if($node -is [IO.DirectoryInfo]){
+                    foreach($child in $node.EnumerateFileSystemInfos()){$pending.Push($child)}
+                }else{
+                    $bytes+=$node.Length;$files++
+                    # A failed native fixture may survive inside a Cargo target.
+                    # Its state is not authorization to erase a journal or config.
+                    if($node.Name -like '*.sqlite*' -or $node.Name -like '*.local.json' -or
+                       $node.Name -eq '.env' -or $node.Name -like '.env.*'){
+                        $stateFiles.Add($node.FullName)
+                    }
+                }
+            }
         }
-        $items+=@{path=$path;bytes=$bytes;files=$files}
+        $items+=@{path=$path;bytes=$bytes;files=$files;stateFiles=$stateFiles.ToArray()}
     }
     if($Apply){
+        $protected=@($items|ForEach-Object {$_.stateFiles})
+        if($protected.Count){throw ('State/config inside compiler target; no deletion: '+($protected -join ', '))}
         foreach($item in $items){Assert-WorkflowCachePath $item.path;if(Test-Path -LiteralPath $item.path){Remove-Item -LiteralPath $item.path -Recurse -Force};[void][IO.Directory]::CreateDirectory($item.path)}
     }
     @{schemaVersion=1;kind='compiler_cache_cleanup';applied=[bool]$Apply;targets=$items;sourceBuffersRetained=$true;locksRetained=$true;runtimeChanged=$false}|ConvertTo-Json -Depth 6
