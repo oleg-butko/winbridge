@@ -1,5 +1,23 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **Desktop experiment перенесён поверх main92309455** в
+`perf/native-display-polling-main-204`, worktree
+`.winbridge/worktrees/native-display-polling-main-204`. Source889385d8,
+manifest5a938d9f…, built-UI ZIP в Shared
+`WinBridge/native-display-polling-main-204-20261127/sources`.
+Local TS/UI/scheduler/preparation/save-queue tests passed; generated dependency
+symlink удалён, real node_modules сохранён. В main UI ещё НЕ слит.
+**Full Windows gate запущен** taske4466381-968d-4511-a8bc-8daab3cc5b85; наблюдать ту же задачу:
+`.winbridge/updater-dev/20261127-160849-e6b975d2/accepted-run-info.json`.
+После success — paired CPU baseline full0f vs candidate889 через
+`validate-desktop-idle-native.py`, затем GUI Save/Exit. CPU fixture IPC-only в
+отдельных owned Jobs; живой TEST12520/run19 не заменять ради этого benchmark.
+Перед видимой частью CPU сравнения предупредить о коротких TEST окнах без
+фокуса/звука. Production worker/launcher оставить.
+Archive maintenance8bd887c4 succeeded0/completed:true: recovery1/history3/diagnostic3,
+новый history-20261127T160459444430Z проверен; oldest history094522 удалён.
+Recovery094522 переиспользован, runtime/task DB/output не заменялись.
+
 27 ноября/.204: **Active worker idle fix принят в main** после native/full и
 настоящего managed update. Full taskae04f487 succeeded0:874 passed results/
 45 ignored,81 report files ready/length/SHA twice verified. State checks64×:
@@ -27,8 +45,7 @@ Production14292/de57 и controller349 не менялись.
 
 **Следующее:** native Desktop display polling experiment7d60a9b8 надо перенести
 на обновлённый main (не потерять state-pin fix), затем Windows full/CPU/GUI SaveExit.
-Его worktree `.winbridge/worktrees/native-display-polling-204`; generated node_modules
-symlink перед export убрать только после проверки target, real dependencies сохранить.
+Актуальный worktree/full attempt указан выше; старая ветка7d сохранена как история.
 Новый GUI сценарий запускать minimized/background, sound off, без фокуса.
 До этих gates production не обновлять. Headless успех не доказывает GUI preservation.
 
