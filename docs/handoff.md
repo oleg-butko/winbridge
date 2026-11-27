@@ -13,10 +13,19 @@ Fixed ZIP Shared `WinBridge/native-display-polling-main-204-20261127/fixed-sourc
 SHA52d31a4ff68949b24b7db42f5acf9d3f7b48cc435fb058152048581e0e55da84.
 Full e4466381/frozen889 завершён succeeded0,81 report files twice verified,
 874 passed results/45 ignored, command elapsed961.833s. Это НЕ проверка fixed236.
-**Current full236 запущен** taskdbfcab41-e69b-4096-8731-57a6524f6324,
+**Full236 завершён succeeded0**, taskdbfcab41-e69b-4096-8731-57a6524f6324,
 metadata `.winbridge/updater-dev/20261127-162642-914951df/accepted-run-info.json`.
-Наблюдать ту же задачу, не resubmit. Runner session17279 (если сохранилась).
-Старый lease освобождён, новый mirror source236 проверен; новых GUI окон нет.
+874 passed results/45 ignored,81 report files twice verified; elapsed958.969s,
+build263.46s/test bodies675.83s. Metadata та же, не resubmit.
+После временной паузы actual production de57/gen626 и TEST0f/genc3c21 остались
+connected/queue0/healthy. Native taskdb1afcfa подтвердил original launcher11748/
+run19 и retained12520/birth134402685116742713/root81c9, Windows free28.28GB.
+**Native Desktop Clippy запущен** task9140d830-ebda-400d-9cc6-18aa5e64e095,
+review pointer `current-desktop-native-clippy.json`, tagdesktop-native-clippy-20261127T204428Z,
+runner84552. Не повторять; observer — run-store15-production-task.py observe <tag>.
+Cross Clippy на Debian остановился на missing llvm-rc; ошибок кода этим не доказано,
+ничего системного не устанавливали. Temporary detached checkout удалён.
+После native Clippy — paired CPU0f→236, затем GUI Save/Exit/restore.
 Отдельный CPU/GUI889 пропускаем. Paired CPU baseline0f→fixed236 после full236,
 затем GUI Save/Exit/restore. Desktop fix в main ещё НЕ слит, production прежний.
 
