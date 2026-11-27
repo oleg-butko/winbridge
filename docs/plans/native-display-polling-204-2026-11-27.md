@@ -18,5 +18,26 @@ Control preparation/Save/Exit, heartbeat и сохранение форм ост
 Локально passed: strict TS, UI build, visible/native polling tests (включая поздний
 ответ после cleanup), desktop-preparation и save-queue tests; Rustfmt passed.
 Windows Rust compile/full, native CPU с polls/visibility и GUI Save/Exit ЕЩЁ нужны.
-НЕ сливать/не устанавливать без эффекта и этих проверок. Ближайший приоритет сейчас —
-controller projection N+1 Info: его отключение уменьшило worker CPU до0.1% ядра.
+НЕ сливать/не устанавливать без эффекта и этих проверок.
+
+## Продолжение поверх исправленного main
+
+Controller N+1 исправлен; Active worker state-pin fix принят в main92309455
+после native/full и настоящего keeper→Active: CPU12–13%→2.2–2.3% ядра.
+Для Desktop создана отдельная `perf/native-display-polling-main-204` поверх этого
+main; перенесены только5f53a74d/a62de856/7d60a9b8. Runtime state-pin fix сохранён.
+Новый worktree `.winbridge/worktrees/native-display-polling-main-204`.
+
+После переноса снова прошли strict TS/UI build, visible/native scheduler,
+desktop preparation и save queue tests. Ревью не нашло важной ошибки;
+информация видимости влияет только на display cadence, Save/Exit и сохранение
+форм независимы. Один native read/сек нужен потому, что настоящий WebView2
+не сообщил document.hidden при скрытом Win32 HWND; renderer fallback сохранён.
+
+Следующий gate — full Windows для нового чистого source, затем paired CPU
+с baseline full0f879f80 (`.winbridge/updater-dev/20261127-151633-8d2961cf/accepted-run-info.json`).
+У CPU fixture собственные IPC-only worker/GUI Jobs; не заменять живой retained
+runtime-test-204 ради этого измерения. После подтверждения эффекта нужны GUI
+Save/Exit и update/restore. В CPU comparison видимое TEST окно требуется для
+сравнения; заранее сообщить о нём, не включать звук/не захватывать фокус.
+Остаточные2% worker и дальнейшее сокращение тестов отложены до рабочей поставки.
