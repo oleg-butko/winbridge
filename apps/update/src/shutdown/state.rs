@@ -12,6 +12,8 @@ pub use handoff::{ReleasedShutdownState, ShutdownStateReleaseFailure, ShutdownSt
 pub struct ShutdownStatePins {
     path: PathBuf,
     directory: File,
+    #[cfg(windows)]
+    directory_chain: winbridge_platform::source_files::PinnedDirectory,
     journal: File,
     instance: File,
     observation: WorkerShutdownState,
@@ -56,6 +58,12 @@ impl ShutdownStatePins {
         winbridge_platform::require_local_disk(path)?;
         let path = path.canonicalize()?;
         let directory = open(&path, true, false)?;
+        let directory_identity = winbridge_platform::file_identity(&directory)?;
+        #[cfg(windows)]
+        let directory_chain = winbridge_platform::source_files::PinnedDirectory::acquire(
+            &path,
+            Some(&directory_identity),
+        )?;
         let journal = open(&path.join("journal.sqlite"), false, false)?;
         // Missing worker.lock is an error, never a reason to create a new lock.
         let instance = open(&path.join("worker.lock"), false, lock_write)?;
@@ -64,7 +72,7 @@ impl ShutdownStatePins {
                 .to_str()
                 .ok_or_else(|| io::Error::other("Shutdown state path must be UTF-8"))?
                 .into(),
-            directory_identity: winbridge_platform::file_identity(&directory)?,
+            directory_identity,
             journal_identity: winbridge_platform::file_identity(&journal)?,
             lock_identity: winbridge_platform::file_identity(&instance)?,
         };
@@ -79,6 +87,8 @@ impl ShutdownStatePins {
         let pins = Self {
             path,
             directory,
+            #[cfg(windows)]
+            directory_chain,
             journal,
             instance,
             observation,
@@ -90,34 +100,69 @@ impl ShutdownStatePins {
         &self.observation
     }
     pub fn revalidate(&self) -> io::Result<()> {
-        for (path, held, expected, directory) in [
-            (
-                self.path.clone(),
-                &self.directory,
-                &self.observation.directory_identity,
-                true,
-            ),
-            (
-                self.path.join("journal.sqlite"),
-                &self.journal,
-                &self.observation.journal_identity,
-                false,
-            ),
-            (
-                self.path.join("worker.lock"),
-                &self.instance,
-                &self.observation.lock_identity,
-                false,
-            ),
-        ] {
-            // open validates the path before and after obtaining the new
-            // handle. The retained handle and current name must both match.
-            if winbridge_platform::file_identity(held)? != *expected
-                || winbridge_platform::file_identity(&open(&path, directory, false)?)? != *expected
+        #[cfg(windows)]
+        {
+            use std::os::windows::fs::MetadataExt;
+            use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+            // Initial capture verified the complete names. The ancestor chain
+            // and both file handles deny DELETE sharing throughout custody,
+            // including ReleasedShutdownState. SQLite writes remain allowed.
+            self.directory_chain.revalidate_held_chain()?;
+            if self.directory_chain.path() != self.path.as_path()
+                || self.directory_chain.identity() != self.observation.directory_identity
             {
-                return Err(io::Error::other(
-                    "Shutdown state path or held file was rebound",
-                ));
+                return Err(io::Error::other("State directory chain differs"));
+            }
+            for (file, expected, directory) in [
+                (&self.directory, &self.observation.directory_identity, true),
+                (&self.journal, &self.observation.journal_identity, false),
+                (&self.instance, &self.observation.lock_identity, false),
+            ] {
+                let metadata = file.metadata()?;
+                if metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+                    || (if directory {
+                        !metadata.is_dir()
+                    } else {
+                        !metadata.is_file()
+                    })
+                    || winbridge_platform::file_identity(file)? != *expected
+                {
+                    return Err(io::Error::other("Held shutdown state object changed"));
+                }
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            for (path, held, expected, directory) in [
+                (
+                    self.path.clone(),
+                    &self.directory,
+                    &self.observation.directory_identity,
+                    true,
+                ),
+                (
+                    self.path.join("journal.sqlite"),
+                    &self.journal,
+                    &self.observation.journal_identity,
+                    false,
+                ),
+                (
+                    self.path.join("worker.lock"),
+                    &self.instance,
+                    &self.observation.lock_identity,
+                    false,
+                ),
+            ] {
+                // open validates the path before and after obtaining the new
+                // handle. The retained handle and current name must both match.
+                if winbridge_platform::file_identity(held)? != *expected
+                    || winbridge_platform::file_identity(&open(&path, directory, false)?)?
+                        != *expected
+                {
+                    return Err(io::Error::other(
+                        "Shutdown state path or held file was rebound",
+                    ));
+                }
             }
         }
         Ok(())
@@ -261,5 +306,67 @@ mod tests {
             root.path().join("worker.lock.moved"),
         )
         .unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn state_pin_keeps_ancestor_names_and_allows_live_journal_writes() {
+        let root = tempfile::tempdir().unwrap();
+        let parent = root.path().join("parent");
+        let state = parent.join("state");
+        fs::create_dir_all(&state).unwrap();
+        for name in ["journal.sqlite", "worker.lock"] {
+            fs::write(state.join(name), b"fixture").unwrap();
+        }
+        let pins = ShutdownStatePins::capture(&state).unwrap();
+        let moved = root.path().join("moved");
+        assert!(fs::rename(&parent, &moved).is_err());
+        fs::write(
+            state.join("journal.sqlite"),
+            b"live data changes are permitted",
+        )
+        .unwrap();
+        pins.revalidate().unwrap();
+        drop(pins);
+        fs::rename(&parent, &moved).unwrap();
+        assert_eq!(
+            fs::read(moved.join("state/journal.sqlite")).unwrap(),
+            b"live data changes are permitted"
+        );
+    }
+    /// Opt-in readonly probe of the designated TEST state; no lock acquisition,
+    /// SQLite connection, mutation, task dispatch or process control.
+    #[cfg(windows)]
+    #[test]
+    #[ignore = "requires the retained runtime-test-204 state"]
+    fn native_state_pin_idle_cost() {
+        use std::time::Instant;
+        let path = std::env::var_os("WINBRIDGE_STATE_PIN_BENCHMARK").expect("explicit TEST path");
+        let path = std::path::PathBuf::from(path).canonicalize().unwrap();
+        assert_eq!(
+            path,
+            std::path::Path::new(r"K:\_proj-26\winbridge\runtime-test-204\state")
+                .canonicalize()
+                .unwrap()
+        );
+        let capture = Instant::now();
+        let pin = ShutdownStateObservation::capture(&path).unwrap();
+        let capture_ms = capture.elapsed().as_secs_f64() * 1000.0;
+        let before = winbridge_platform::infrastructure::current_thread_cpu_time().unwrap();
+        let started = Instant::now();
+        for _ in 0..64 {
+            pin.revalidate().unwrap();
+        }
+        let elapsed = started.elapsed();
+        let after = winbridge_platform::infrastructure::current_thread_cpu_time().unwrap();
+        println!(
+            "STATE_PIN_BENCHMARK {}",
+            serde_json::json!({
+                "schemaVersion":1,"readOnly":true,"iterations":64,"captureMs":capture_ms,
+                "wallMs":elapsed.as_secs_f64()*1000.0,
+                "kernelMs":(after.0-before.0).as_secs_f64()*1000.0,
+                "userMs":(after.1-before.1).as_secs_f64()*1000.0,
+                "state":pin.observation(),
+            })
+        );
     }
 }

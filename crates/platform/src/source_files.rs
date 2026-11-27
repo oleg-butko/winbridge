@@ -69,6 +69,40 @@ impl PinnedDirectory {
             .expect("canonical directory includes root")
             .0
     }
+    /// Windows sharing retains every component name. Validate those original
+    /// objects without reopening each full path; still inspect the drive root
+    /// name so a changed DOS drive mapping cannot redirect the retained chain.
+    #[cfg(windows)]
+    pub fn revalidate_held_chain(&self) -> io::Result<()> {
+        self.revalidate_held_chain_with_root(directory_identity)
+    }
+
+    #[cfg(windows)]
+    fn revalidate_held_chain_with_root(
+        &self,
+        read_root: impl FnOnce(&Path) -> io::Result<String>,
+    ) -> io::Result<()> {
+        use std::os::windows::fs::MetadataExt;
+        use windows_sys::Win32::Storage::FileSystem::FILE_ATTRIBUTE_REPARSE_POINT;
+        for (_, file, id) in &self.chain {
+            let metadata = file.metadata()?;
+            if !metadata.is_dir()
+                || metadata.file_attributes() & FILE_ATTRIBUTE_REPARSE_POINT != 0
+                || crate::file_identity(file)? != *id
+            {
+                return Err(io::Error::other("Held directory chain changed"));
+            }
+        }
+        let (root, _, expected) = self
+            .chain
+            .first()
+            .ok_or_else(|| io::Error::other("Missing root pin"))?;
+        if read_root(root)? != *expected {
+            return Err(io::Error::other("Pinned drive root name changed"));
+        }
+        Ok(())
+    }
+
     pub fn revalidate(&self) -> io::Result<()> {
         for (path, file, id) in &self.chain {
             if !file.metadata()?.is_dir()
@@ -224,6 +258,7 @@ mod tests {
             assert_eq!(blocked.raw_os_error(), Some(32));
             assert!(std::fs::rename(path, root.path().join(format!("displaced-{i}"))).is_err());
             pin.revalidate().unwrap();
+            pin.revalidate_held_chain().unwrap();
         }
         // Ordinary child creation/writes and independent listing remain usable.
         std::fs::write(third.join("live-write"), b"allowed").unwrap();
@@ -231,6 +266,25 @@ mod tests {
         drop(pin);
         drop(delete_open(&first).unwrap());
         std::fs::rename(&first, root.path().join("released")).unwrap();
+    }
+    #[cfg(windows)]
+    #[test]
+    fn held_chain_rechecks_root_name_instead_of_caching_drive_mapping() {
+        let root = tempfile::tempdir().unwrap();
+        let pin = super::PinnedDirectory::acquire(root.path(), None).unwrap();
+        let mut called = false;
+        assert!(pin
+            .revalidate_held_chain_with_root(|path| {
+                called = true;
+                assert_eq!(path, pin.chain.first().unwrap().0.as_path());
+                Ok("different-root-identity".into())
+            })
+            .is_err());
+        assert!(
+            called,
+            "A retained root handle alone cannot bind the current drive name"
+        );
+        pin.revalidate_held_chain().unwrap();
     }
     #[cfg(windows)]
     #[test]

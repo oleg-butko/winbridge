@@ -1,26 +1,36 @@
 # WinBridge: текущая точка продолжения
 
-27 ноября/.204: **full Windows candidate0f879f80 прошёл** task
-ae04f487-51a2-41d9-9d94-bce5fe973364 succeeded0:874 passed results/45 ignored,
-81 report files ready/length/SHA twice verified. Command elapsed1288.119s,
-Cargo build587.61s/test body678.27s (разные timing scopes, не складывать повторно).
-Same source built-UI manifest901832d7…; production worker de57 не менялся.
-**Новый managed Standard a62→0f запущен**, НЕ повторять:
-launcher11748/run19, baseline tracked roota7c7ac10…, package
-`81b0a926-3b9c-4cc8-b569-cb6492800e9d`, process18248, accepted running;
-trigger45b3d805-b7b6-4ff2-8f9b-00c99742c963 succeeded0.
-Stage `.winbridge/updater/staging/fast-active-worker-update-20261127T153859Z`,
-Shared `WinBridge/fast-active-worker-update-20261127T153859Z/result`.
-Pointer `.winbridge/review-204-2026-11-23/current-fast-active-update.json`;
-readonly observer `fast-active-progress.ps1` в том же review directory.
-Progress02 task810cc5f2 подтвердил original package running и same key
-`standard-9d6457f4-5819-45d8-a52a-108f643170dc`, phasebuilding_fresh_updater;
-Progress05 task44ce0708 подтвердил root
-`81c9ce43-7554-4cb9-b079-a7dd8517d85f`, supervisor7756/runtime-baseline.
-Fresh helper build занял около132s; owner/listener/source checks пройдены.
-Наблюдать ту же попытку. После commit цикл track-successor и
-outside-queue CPU выполнятся автоматически; successor останется запущенным.
-Результат нового update/CPU ещё НЕ подтверждён, main runtime fix не слит.
+27 ноября/.204: **Active worker idle fix принят в main** после native/full и
+настоящего managed update. Full taskae04f487 succeeded0:874 passed results/
+45 ignored,81 report files ready/length/SHA twice verified. State checks64×:
+607.2→73.7ms; actual retained Active CPU12.37/12.70→2.29/2.18% одного ядра.
+Kernel теперь1.46/1.04%; hot activation-receiver281/266ms за15s вместо1578/1438ms.
+Частота watchdog, deadlines и ownership guards сохранены. Residual~2% отложен.
+[Доказательства, ревью и времена](validation/active-worker-state-pins-204-2026-11-27.md).
+
+**Current TEST:** runtime-test-204, worker12520/birth134402685116742713,
+generationc3c21d1b-e737-4c99-b265-55de2f4e5d8f, source0f879f80/builde417844a,
+manifest901832d7…, journal7d5b46d9. Actual connected .204:1144, queue0,
+maintenance/recovery errors none. Keeper7756/birth134402677332980328.
+Root81c9ce43-7554-4cb9-b079-a7dd8517d85f committed17/worker_confirmed/keeper;
+key standard-9d6457f4-5819-45d8-a52a-108f643170dc. Cycle1194.187s, tracking8.186s;
+after fixture023e4371-7f13-420a-a5df-7b890f5708f3 succeeded, baseline anchor intact.
+Launcher11748/run19 держит roots[a7c7ac10…,81c9ce43…]. Original cold PID20180 и
+старый Active19476 исторические; НЕ Start/replay/package заново. Для следующего
+managed cycle/stop использовать newest root81c9 и original launcher/run.
+Package81b0a926-3b9c-4cc8-b569-cb6492800e9d exited0, progress21 task3a1ec170…
+подтвердил terminal. Shared `WinBridge/fast-active-worker-update-20261127T153859Z/result`
+4 files twice verified; same stage under `.winbridge/updater/staging`.
+Pointer `.winbridge/review-204-2026-11-23/current-fast-active-update.json`, verified
+JSON `fast-active-verified-result.json`, full timing summary `state-pin-full-timings.json`.
+Production14292/de57 и controller349 не менялись.
+
+**Следующее:** native Desktop display polling experiment7d60a9b8 надо перенести
+на обновлённый main (не потерять state-pin fix), затем Windows full/CPU/GUI SaveExit.
+Его worktree `.winbridge/worktrees/native-display-polling-204`; generated node_modules
+symlink перед export убрать только после проверки target, real dependencies сохранить.
+Новый GUI сценарий запускать minimized/background, sound off, без фокуса.
+До этих gates production не обновлять. Headless успех не доказывает GUI preservation.
 
 27 ноября/.204: **headless Standard→Active comparison завершён**.
 Package60de9a28-cd9e-46be-acbc-bd660b187eb8 exited0; root

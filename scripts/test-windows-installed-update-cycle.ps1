@@ -15,7 +15,8 @@ param(
  [Parameter(Mandatory)][string]$ReportDirectory,
  [guid]$PreviousUpdateId=[guid]::Empty,
  [switch]$KeepRunningForNextUpdate,
- [switch]$Headless
+ [switch]$Headless,
+ [string]$LauncherExecutable
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Off
@@ -24,7 +25,7 @@ $root='K:\_proj-26\winbridge'
 $runtime=Join-Path $root $(if($Slot -eq '203'){'runtime-test'}else{"runtime-test-$Slot"})
 $worker=Join-Path $runtime 'winbridge-worker.exe';$config=Join-Path $runtime 'winbridge-worker.local.json'
 $desktopImage=Join-Path $runtime 'winbridge-desktop.exe'
-$launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
+$launcher=if($LauncherExecutable){[IO.Path]::GetFullPath($LauncherExecutable)}else{Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"}
 foreach($file in @($worker,$config,$desktopImage,$launcher)){Assert-SessionFile $file}
 $reportRoot=[IO.Path]::GetFullPath($ReportDirectory).TrimEnd('\')
 Assert-SessionDirectory $reportRoot

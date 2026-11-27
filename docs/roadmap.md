@@ -1,5 +1,13 @@
 # Roadmap WinBridge
 
+2026-11-27/.204: Active idle CPU fix принят в main. Native16, Linux/MSVC Clippy,
+Windows full874 passed results и keeper→Active через launcher прошли.
+CPU12–13%→2.2–2.3% одного ядра; тот же journal, anchor/new fixture подтверждены.
+TEST12520/keeper7756 retained by11748/run19/root81c9; production de57 прежний.
+Далее native Desktop visibility/CPU/GUI, затем итоговая рабочая поставка.
+Остаточные~2% отложены ради завершения продукта.
+[Ревью и доказательства](validation/active-worker-state-pins-204-2026-11-27.md).
+
 2026-11-27/.204: первый CPU fix установлен без обновления worker: controller
 использует один свежий Info на readiness publication вместо N+1.
 External idle30–36%→4.2–4.7%, Linux18/Clippy/native commands passed.
