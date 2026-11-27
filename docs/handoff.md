@@ -9,6 +9,10 @@ Windows действия. Saved5.425s, physical Exit9.433s, Unicode forms restor
 original receipts/drain refusal/lost-ACK/abort/cleanup подтверждены. CPU и full ниже.
 [Полное ревью/доказательства](validation/native-display-polling-204-2026-11-27.md).
 
+Archive maintenance после Desktop stage task1ce2a8b8 succeeded0/completed:true:
+recovery1/history3/diagnostic3, новый history-20261127T210745749927Z;
+oldest history094845 удалён после проверки замены. Recovery094522 переиспользован.
+
 **Далее:** настоящая GUI update chain через original launcher11748/run19:
 текущий retained Active12520/source0f/root81c9 → frozen236 → обратно0f.
 Оба источника имеют full gates и retained query copies. Это проверит Save/Exit
