@@ -69,3 +69,9 @@ Full Windows taske4466381 проверяет frozen889 до этого UI исп
 После исправления отдельный CPU/GUI прогон промежуточного889 пропускаем: он
 не нужен для поставки. Дождаться terminal текущего full, затем проверить новый
 fixed source и выполнить один paired CPU0f→fixed, далее Save/Exit/restore.
+
+Full889 taske4466381 завершён succeeded0:874 passed results/45 ignored,
+81 files twice verified,961.833s command elapsed. Fixed236 full уже запущен:
+taskdbfcab41-e69b-4096-8731-57a6524f6324, metadata
+`.winbridge/updater-dev/20261127-162642-914951df/accepted-run-info.json` в основном
+checkout. Наблюдать ту же попытку. После неё paired CPU0f→236; GUI889 не запускать.
