@@ -123,19 +123,37 @@ Free до6500442112/после6984749056 bytes (не считать всю ра�
 Старые TEST update paths требуют восстановления из ZIP для reuse/recovery;
 следующие новые тесты используют свежую подготовку. Production не менялся.
 
-Новый Windows full diagnostic sourcea62 принят: taskf269c4f4-cd10-4230-9370-4b8387bb5c85,
-metadata `.winbridge/updater-dev/20261127-044002-f5e24015/accepted-run-info.json`.
-Observer14477; initial14.261s/10 artifacts, warm1.817s/0; unit tests идут.
-Наблюдать ту же task, не submit повторно. После полного успеха CPU validator
-из worktree native-visibility-probe-204 с baseline metadata001012 и candidate
-044002. Только он умеет выдавать новые visibilityObservations из JSONL.
-Full output не является подтверждением GUI или смены рабочего runtime.
+**Full diagnostic a62 taskf269c4f4 failed:** updater640 passed/36 ignored,
+worker-control36 passed/1 failed/7 ignored. Preflight gate15s timeout раньше
+mailbox2s; итоговый free6369546240 bytes (<6GiB). Failed fixture.tmp43wiAv сохранён,
+read-only root30dd338c failed_before_cutover/supervisor stopped/lease released.
+После очистки только compiler `cache/validation-v1/targets/runtime` (7.025GB logical),
+free9.29GiB. Tests/Desktop caches сохранены. Body4db45387 applied=true, wrapper
+failed из-за LASTEXITCODE; read-only f3cba8f2 подтвердил target пуст, НЕ Apply повторно.
+Тот же sourcea62 test EXE затем прошёл exact1/0/0 за8.566s без сборки/изменения
+тайм-аутов (task5baac260, verified shared source-preflight-recheck-v3).
+Первые два recheck остановились до теста на source-output/hash/hardlink checks;
+V3 использует independent query copies и проверяет actual compiled source/manifest.
+Старый конкретный driverError не сохранён: low disk — сильная гипотеза, не факт.
 
-Main read-only idle diagnostic дополнен именами горячих worker threads через
-GetThreadDescription (без debugger/suspend/system settings) и birth каждого TID,
-чтобы не складывать CPU при reuse TID. Два Python attribution checks passed;
-новый native diagnostic запустить после full/CPU завершения и cargo0.
-Нативная проверка этого C# helper пока pending.
+**Новый full a62 принят после disk correction:** taskb7bd5516-5793-4cd8-85b4-8b45a1766be7,
+metadata `.winbridge/updater-dev/20261127-050914-ccf3bc52/accepted-run-info.json`.
+Observer74105; initial11.386s/2, warm1.757s/0, unit tests идут. Наблюдать ту же
+попытку, не submit повторно. После full success — CPU validator из worktree
+native-visibility-probe-204, baseline metadata001012, candidate050914. Он умеет
+новые visibilityObservations. Только exact pass не заменяет полный gate.
+
+Main idle diagnostic с GetThreadDescription проверен на Windows: source de57
+worker97.27%/103.08%, renderer43.27%/38.86%, keeper0%;10 processes/0 skipped/
+нет смены процессов, очереди idle. Hot TID3280 activation-receiver, затем Tokio;
+подробности `.winbridge/idle-diagnostics/20261127-045554-379a3b6a/report.json`.
+Два Tauri окна main+popup объясняют прежний selector unknown; новый main-caption
+classifier в main и четыре tests passed, native selector check после full/CPU.
+[Доказательства, ограничения и следующие действия](analysis/worker-hot-threads-204-2026-11-27.md).
+Ветка fix/source-preflight-diagnostics-204/1065e502 только добавляет driver/phase
+в ошибку подготовки, deadlines не меняет; fmt passed/native compile pending, НЕ merged.
+Slot203 не менять: его old receipt run4 всё ещё started (сегодня только read-only census).
+Working runtime de57/worker8300/keeper18572/Desktop17736/launcher19772 не менялся.
 
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
