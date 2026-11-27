@@ -23,6 +23,7 @@ spec.loader.exec_module(fenced)
 
 SCRIPT = r"""$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+[Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
 Add-Type @'
 using System;
 using System.Runtime.InteropServices;
@@ -85,25 +86,39 @@ $samples=@(foreach ($item in $census.Values) {
         catch { continue } # A thread can leave while the process remains alive.
       }
     })
-    $mainWindowVisible=$null
+    $windows=@()
     if ($role -eq 'desktop' -and $item.SessionId -eq $probeSession) {
-      try {
-        $main=@(Get-NativeDesktopWindows $p.Id | Where-Object windowClass -CEQ 'Tauri Window')
-        if ($main.Count -eq 1) { $mainWindowVisible=$main[0].visible }
-      }
+      try { $windows=@(Get-NativeDesktopWindows $p.Id) }
       catch {} # Keep process counters even if window state cannot be read.
     }
     [ordered]@{pid=$p.Id; parentPid=[int]$item.ParentProcessId; desktopPid=$desktopId; role=$role;
       path=$p.Path; startedUtc=$started.ToString('o'); utc=[DateTime]::UtcNow.ToString('o');
       cpuMs=$p.TotalProcessorTime.TotalMilliseconds; userMs=$p.UserProcessorTime.TotalMilliseconds;
       kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds; workingSetBytes=$p.WorkingSet64; threads=$threads;
-      mainWindowVisible=$mainWindowVisible}
+      mainWindowVisible=$null;nativeWindows=$windows}
   } catch {
     $skipped+=@([ordered]@{pid=$item.ProcessId;role=$role;reason=$_.Exception.Message})
   }
 })
 [ordered]@{workerPid=$workerId; processes=$samples; skipped=$skipped; activeCompilerCount=$activeCompilers} | ConvertTo-Json -Depth 6 -Compress
 """
+
+
+def desktop_main_visibility(windows):
+    """Diagnostic classification only; captions never authorize process actions.
+
+    Main and attention popup share Tauri's class. Prefer the fixed main caption;
+    retain the old single-window fallback for explicitly labelled test windows.
+    """
+    tauri = [w for w in windows if w.get('windowClass') == 'Tauri Window']
+    main = [w for w in tauri if w.get('title') in
+            ('WinBridge — журнал задач', 'WinBridge - журнал задач')]
+    if not main and len(tauri) == 1 and tauri[0].get('title') not in (
+            'WinBridge — требуется внимание', 'WinBridge - требуется внимание'):
+        main = tauri
+    if len(main) == 1 and type(main[0].get('visible')) is bool:
+        return main[0]['visible']
+    return None
 
 
 def identity(row):
@@ -250,6 +265,9 @@ def main():
         if task['status'] != 'succeeded' or task['exitCode'] != 0 or task['outputTruncated']:
             raise RuntimeError('Snapshot failed; inspect saved output and task: ' + str(saved))
         snapshot = json.loads((directory / f'{index}-stdout.log').read_bytes())
+        for process in snapshot['processes']:
+            if process['role'] == 'desktop':
+                process['mainWindowVisible'] = desktop_main_visibility(process.get('nativeWindows', []))
         if type(snapshot.get('activeCompilerCount')) is not int or snapshot['activeCompilerCount'] != 0:
             raise ValueError('An active compiler or missing compiler observation invalidates the idle sample')
         if not any(row['role'] == 'worker' and row['pid'] == snapshot['workerPid']

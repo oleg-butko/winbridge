@@ -5,7 +5,9 @@ from pathlib import Path
 import runpy
 import unittest
 
-compare = runpy.run_path(str(Path(__file__).with_name('diagnose-worker-idle-native.py')))['compare']
+diagnostics = runpy.run_path(str(Path(__file__).with_name('diagnose-worker-idle-native.py')))
+compare = diagnostics['compare']
+visibility = diagnostics['desktop_main_visibility']
 
 
 class ThreadAttribution(unittest.TestCase):
@@ -38,6 +40,24 @@ class ThreadAttribution(unittest.TestCase):
                 del thread['name']
         self.assertEqual(compare(first, last)['processes'][0]['hottestThreads'],
                          [dict(id=1, startedUtc=None, name=None, cpuMs=80)])
+
+
+class MainWindowVisibility(unittest.TestCase):
+    def window(self, title, visible):
+        return dict(windowClass='Tauri Window', title=title, visible=visible)
+
+    def test_visible_popup_does_not_hide_knowledge_of_hidden_main(self):
+        popup = self.window('WinBridge — требуется внимание', True)
+        main = self.window('WinBridge - журнал задач', False)
+        self.assertIs(visibility([popup, main]), False)
+        self.assertIs(visibility([dict(main, visible=True), dict(popup, visible=False)]), True)
+        self.assertIsNone(visibility([main, dict(main)]))
+
+    def test_unknown_and_single_test_windows(self):
+        self.assertIsNone(visibility([]))
+        self.assertIsNone(visibility([self.window('WinBridge — требуется внимание', True)]))
+        self.assertIsNone(visibility([self.window('unknown', True), self.window('other', False)]))
+        self.assertIs(visibility([self.window('WinBridge - TEST: idle CPU', True)]), True)
 
 
 if __name__ == '__main__':
