@@ -1,5 +1,25 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **Active idle comparison запущено, НЕ повторять Start/package**.
+Launcher11748 принял package60de9a28-cd9e-46be-acbc-bd660b187eb8, PS process3412,
+slot204/run19. Cold TEST worker20180 actual connected1144, fixture
+2bf98797-415b-4af0-a4e3-37585059a866 succeeded, outsideJob/dedup подтверждены.
+Cold external CPU0.00/0.52% ядра. Одна Standard попытка имеет key
+`standard-ba38c008-13b6-4664-b817-ac750749721d`, targeta62de856 (full Windows passed;
+worker/updater Rust code совпадает с de57). Прогон headless, TEST only.
+После commit/keeper он измерит новый Active process и оставит successor tracked
+для ревью; сам НЕ остановит/не перезапустит этот процесс.
+Stage `.winbridge/updater/staging/active-worker-idle-20261127T105323Z`,
+Shared `WinBridge/active-worker-idle-20261127T105323Z` (ready/result появятся в конце).
+Debian context `.winbridge/review-204-2026-11-23/current-active-idle.json`,
+наблюдение `active-idle-progress.ps1` через production helper (тот же package ID).
+Production worker14292/de57 не менялся. TEST controller349 запущен1144 с
+`controller-test-204-v2.json`, exec18781; production controller349 остаётся1143.
+Ветка `perf/active-worker-idle-204` добавляет optional LauncherExecutable для
+cycle/chain, как в cold harness; проверки parser/binding прошли в текущем package,
+полный cycle и Active CPU пока pending. Новых ручных действий пользователя нет.
+
+
 27 ноября/.204: **продолжение CPU после reboot завершило первый полезный fix**.
 Controller349fb7c установлен только в Debian из immutable path
 `.winbridge/controller-runtime-updates/20261127T101627Z-projection-snapshot/winbridge-controller-0.2.0`.
