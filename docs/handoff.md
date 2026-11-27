@@ -1,5 +1,31 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204, после21:53UTC: diagnostic fix **59feb386** сохранён/pushed;
+runtime refusal ещё НЕ исправлен/не подтверждён. Новый full Windows task
+361f1460-c476-4196-a677-f82ad10a9678 **running/PID18540**, observer exec10342,
+metadata `.winbridge/updater-dev/20261127-215003-185b98aa/accepted-run-info.json`.
+Source ZIP в Shared `WinBridge/resident-probe-diagnostics-204-20261127/sources/`
+`winbridge-20261127T214948Z-59feb38-d2068e5e.zip`, SHA22bdb241…,
+manifestc725f0e1…, clean source59feb386a4d2c31ae31d7720cc3f5e7924511d25.
+Не resubmit: initial build52.866s/12 rebuilt, warm1.886s/0 rebuilt;
+дошёл до updater-unit-tests. Проверка runtime не устанавливает, окон нет.
+
+Для TEST recovery **копия candidate была корректно отклонена** inspect-candidate-files:
+artifact query proof привязан к исходным файлам/месту. Guards не ослаблять и
+report не переписывать. Taskcc179853 failed1, только generated copies в staging
+`resident-refusal-recovery-prep-204-20261127T215154Z`; runtime/processes не менялись.
+Вместо неё поставлен **queued** baseline236 build task
+200aba6a-d4e4-4e3d-8b8c-53de95898a3f, exec83021, tagbuild-resident-baseline-204-01,
+script `.winbridge/review-204-2026-11-23/build-resident-baseline-204.ps1`.
+Он выполнится ПОСЛЕ full в том же snapshot-fixture project, переиспользует
+существующий compiler cache и создаст самостоятельный candidate с настоящим
+query proof в staging `resident-baseline-rebuild-204-20261127T215328Z/candidate`.
+Никакие процессы он не останавливает. При успехе рядом будет bootstrap-plan.json.
+Наблюдать ЭТИ задачи. До confirmed candidate не делать recover/archive/init.
+После него — reviewed external launcher package с versioned recovery script,
+exact d548/run19/launcher11748, сохранить закрытый TEST runtime целиком,
+fresh baseline236/run20, затем реальный diagnostic переход на source59.
+
 27 ноября/.204, актуально после21:40UTC: **GUI chain остановилась на первом
 переходе, рабочая поставка запрещена до устранения причины**. Package9b6a30ad
 exited1, rootd5488daa-10a4-4d5f-a0cd-c9af9ad4aee0 остаётся awaiting_controller16;
