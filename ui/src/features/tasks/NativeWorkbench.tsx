@@ -1,4 +1,4 @@
-import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
+import { startNativeDisplayVisibility, startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -162,6 +162,7 @@ export function NativeWorkbench() {
   const [submitting, setSubmitting] = useState(false);
   const [pending, setPending] = useState<BoundWorkerRequest<{ method: "submit"; request: TaskSubmission }> | null>(null);
   const selectedRef = useRef(selectedId); selectedRef.current = selectedId;
+  useEffect(() => startNativeDisplayVisibility(() => invoke<boolean | null>("desktop_display_visible")), []);
   useEffect(() => {
     let disposed = false;
     const heartbeat = () => {
