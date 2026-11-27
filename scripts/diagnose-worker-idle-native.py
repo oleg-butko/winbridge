@@ -23,6 +23,26 @@ spec.loader.exec_module(fenced)
 
 SCRIPT = r"""$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
+Add-Type @'
+using System;
+using System.Runtime.InteropServices;
+public static class WinBridgeIdleThreadDescription {
+ [DllImport("kernel32.dll", SetLastError=true)] static extern IntPtr OpenThread(uint access,bool inherit,uint id);
+ [DllImport("kernel32.dll")] static extern int GetThreadDescription(IntPtr thread,out IntPtr description);
+ [DllImport("kernel32.dll")] static extern IntPtr LocalFree(IntPtr memory);
+ [DllImport("kernel32.dll")] static extern bool CloseHandle(IntPtr handle);
+ public static string Read(uint id) {
+  var handle=OpenThread(0x0800,false,id); // THREAD_QUERY_LIMITED_INFORMATION, read only
+  if(handle==IntPtr.Zero) return null;
+  var text=IntPtr.Zero;
+  try {
+   if(GetThreadDescription(handle,out text)<0 || text==IntPtr.Zero) return null;
+   return Marshal.PtrToStringUni(text);
+  } catch(EntryPointNotFoundException) { return null; }
+  finally { if(text!=IntPtr.Zero) LocalFree(text); CloseHandle(handle); }
+ }
+}
+'@
 $roles=@{'winbridge-worker.exe'='worker';'winbridge-update.exe'='updater';'winbridge-desktop.exe'='desktop'}
 $compilerNames=@('cargo.exe','rustc.exe','link.exe','lld-link.exe')
 $filter=(@($roles.Keys) + @('msedgewebview2.exe') + $compilerNames | ForEach-Object { "Name='$_'" }) -join ' OR '
@@ -60,7 +80,8 @@ $samples=@(foreach ($item in $census.Values) {
     }
     $threads=@(if ($role -eq 'worker') {
       foreach ($thread in $p.Threads) {
-        try { [ordered]@{id=$thread.Id;cpuMs=$thread.TotalProcessorTime.TotalMilliseconds} }
+        try { [ordered]@{id=$thread.Id;startedUtc=$thread.StartTime.ToUniversalTime().ToString('o');
+          name=[WinBridgeIdleThreadDescription]::Read($thread.Id);cpuMs=$thread.TotalProcessorTime.TotalMilliseconds} }
         catch { continue } # A thread can leave while the process remains alive.
       }
     })
@@ -109,9 +130,13 @@ def compare(first, last):
         if row['role'] == 'desktop':
             desktops.append(dict(pid=row['pid'], before=old.get('mainWindowVisible'),
                                  after=row.get('mainWindowVisible')))
-        threads = {t['id']: t['cpuMs'] for t in old['threads']}
-        hot = [dict(id=t['id'], cpuMs=t['cpuMs'] - threads[t['id']]) for t in row['threads']
-               if t['id'] in threads and t['cpuMs'] >= threads[t['id']]]
+        # A TID may be reused while its process survives. Bind its counters to
+        # creation time; legacy saved samples without that field remain readable.
+        thread_key = lambda t: (t['id'], t.get('startedUtc'))
+        threads = {thread_key(t): t for t in old['threads']}
+        hot = [dict(id=t['id'], startedUtc=t.get('startedUtc'), name=t.get('name'),
+                    cpuMs=t['cpuMs'] - threads[thread_key(t)]['cpuMs']) for t in row['threads']
+               if thread_key(t) in threads and t['cpuMs'] >= threads[thread_key(t)]['cpuMs']]
         measurements.append(dict(pid=row['pid'], role=row['role'], path=row['path'], desktopPid=row['desktopPid'],
                                  elapsedSeconds=wall, cpuMs=cpu, percentOfOneCore=cpu / (wall * 10),
                                  userMs=row['userMs'] - old['userMs'], kernelMs=row['kernelMs'] - old['kernelMs'],
