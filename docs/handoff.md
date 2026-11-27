@@ -98,6 +98,26 @@ visibility. Не утверждать, что document.hidden не менялс�
 GUI Save/Exit gate для5f не запускать без решения продолжить этот кандидат;
 для нового кандидата full/GUI обязательны. Runtime de57 остаётся прежним.
 
+Следующий diagnostic experiment сохранён в `perf/native-visibility-probe-204`/
+a62de856 (worktree native-visibility-probe-204). Heartbeat добавляет только
+bool documentHidden/nativeVisible/nativeMinimized и count display polls;
+Windows native использует IsWindowVisible/IsIconic собственного HWND (не Tao cache).
+CPU samples22s, UTC границы и экспорт собственного desktop.jsonl для корреляции.
+Локальные TS/build/polling/preparation/Python checks passed; Windows ещё pending.
+Clean built-UI ZIP в `WinBridge/native-visibility-204-20261126/sources/`
+`winbridge-20261127T043851Z-a62de85-bd3352fc.zip`, SHA
+b47930bb67157db21b5e94ddc2970be39a619a6481c41467f176521c7a798e66.
+Windows free6.05GiB/cargo0: новую full сборку пока не запускали.
+Подготовлен разрешённый archive26 generated EXE copies (~488MiB) только внутри
+остановленного runtime-test-204/update двух committed roots7ad/787. Current
+EXE/config/SQLite/output/reports не затрагиваются. Own locks + empty execution
+Jobs + launcher run18/stopped/trackedUpdates[] проверяются перед архивом.
+Task8420155b-b614-4428-946d-35abf5f11e4b ещё наблюдается: локальный helper
+`run-store15-production-task.py observe archive-visibility-test204-binaries-204-20261126`.
+НЕ submit повторно: ZIP/partial report могли уже появиться. После завершения
+проверить отчёт `.winbridge/updater/archives/visibility-test204-binaries-20261126.json`
+и free space; потом full native gate и CPU observations. Main runtime не менять.
+
 26 ноября/.204: **первый ordinaryfc→82741191 полностью прошёл**.
 Roota4a060d4-9d99-41ce-a39d-b9ecf186dd8a committed17/worker_confirmed/keeper;
 state `.winbridge/installed-updates/b17fa67c-27e2-4010-abe5-e3654dcb579a/state.json`
