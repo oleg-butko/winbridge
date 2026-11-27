@@ -10,7 +10,8 @@ param(
  [Parameter(Mandatory)][guid]$BeforeFixtureTaskId,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$ExpectedBaselineSourceCommit,
  [Parameter(Mandatory)][string]$TargetsFile,
- [Parameter(Mandatory)][string]$ReportDirectory
+ [Parameter(Mandatory)][string]$ReportDirectory,
+ [string]$LauncherExecutable
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
@@ -31,7 +32,7 @@ $reportRoot=[IO.Path]::GetFullPath($ReportDirectory).TrimEnd('\')
 Assert-SessionDirectory $reportRoot
 if(-not $reportRoot.StartsWith((Join-Path $root '.winbridge/updater/staging')+'\',[StringComparison]::OrdinalIgnoreCase) -or
    (Test-Path -LiteralPath $reportRoot)){throw 'Use a new owned staging report directory'}
-$launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
+$launcher=if($LauncherExecutable){[IO.Path]::GetFullPath($LauncherExecutable)}else{Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"}
 Assert-SessionFile $launcher
 $raw=& $launcher --slot $Slot status $LauncherPid $RunNumber
 if($LASTEXITCODE -ne 0){throw 'Launcher status unconfirmed; no update issued'}
@@ -52,7 +53,7 @@ try {
    BeforeFixtureTaskId=$BeforeFixtureTaskId;ExpectedBaselineSourceCommit=$baseline;
    ArchiveName=$target.archiveName;ArchiveSha256=$target.archiveSha256;
    ManifestSha256=$target.manifestSha256;SourceCommit=$target.sourceCommit;ReportDirectory=$cycleRoot;
-   PreviousUpdateId=$previousUpdate;KeepRunningForNextUpdate=(-not $last)}
+   PreviousUpdateId=$previousUpdate;KeepRunningForNextUpdate=(-not $last);LauncherExecutable=$LauncherExecutable}
   $summary.phase="cycle-$($index+1)-issued"
   # Durable intent precedes the child script's one-time update request.
   Write-NewJson (Join-Path $reportRoot ('cycle-{0:D2}-intent.json' -f ($index+1))) $arguments
