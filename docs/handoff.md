@@ -13,14 +13,33 @@ Archive maintenance после Desktop stage task1ce2a8b8 succeeded0/completed:t
 recovery1/history3/diagnostic3, новый history-20261127T210745749927Z;
 oldest history094845 удалён после проверки замены. Recovery094522 переиспользован.
 
-**Далее:** настоящая GUI update chain через original launcher11748/run19:
+**Сейчас запущена:** настоящая GUI update chain через original launcher11748/run19:
 текущий retained Active12520/source0f/root81c9 → frozen236 → обратно0f.
 Оба источника имеют full gates и retained query copies. Это проверит Save/Exit
 именно нового GUI перед возвратом, затем можно делать рабочую поставку236.
 Не делать cold Start/не чистить slot204: managed cycle принимает PreviousUpdateId81c9,
 BeforeFixtureTaskId023e4371-7f13-420a-a5df-7b890f5708f3, LauncherExecutable service-main15.
 Первый cycle KeepRunningForNextUpdate, второй управляет newest root; stop только
-после подтверждённого исхода. Root/key ещё не созданы, новую chain пока НЕ запускали.
+после подтверждённого исхода. Package9b6a30ad-636c-462f-a3e4-684080a80239,
+external runner5768, stage `gui-update-chain-204-20261127T211513Z`.
+Progress02 taskbae4e86c succeeded0: package running, cycle1 root
+d5488daa-10a4-4d5f-a0cd-c9af9ad4aee0, key
+standard-13f4f15c-b621-40f7-a0e3-df5e2c585d6c, root building.
+Сохранены все7 исходных задач с paginated output для независимого сравнения.
+Наблюдать ЭТУ package/root/key; не запускать новую chain при timeout наблюдения.
+После обоих GUI cycles — cold restart через launcher stop newest root, затем
+следующий run: code review start подтвердил запуск существующего slot image/config,
+без копирования старого production runtime. Перед start подтвердить stop/empty Jobs.
+Cold proof должен подтвердить ту же installation/task journal, всю history/output
+и actual controller connection, затем рабочая поставка проверенного source236.
+Local readonly reader `verify-gui-update-chain-204.py` в
+`.winbridge/review-204-2026-11-23` проверяет frozen ready/length/SHA twice,
+оба GUI cycles и полное равенство исходных task records/output.
+Рядом `prepare-cold-after-gui-chain-204.py`: подготовка следующей launcher package
+разрешена только после успеха этого reader; пока НЕ запускалась. Использует
+существующий `test-windows-test-launcher.ps1`, run20 после confirmed stop19,
+сохраняет image/config и проверяет history чтением каждого прежнего task ID.
+Это обычный cold restart после остановки owned tree, не эмуляция перезагрузки ОС.
 Worker/launcher оставить. Windows sound off, GUI minimized/background, без фокуса.
 Production14292/de57/gen626fe11f и Debian controller349 остались прежними.
 
@@ -45,7 +64,7 @@ Script `.winbridge/review-204-2026-11-23/desktop-236-gui-progress.ps1`, helper
 `run-production-readonly-fixture-task-20261127.py`: другой разрешённый project
 fixture допускает readonly diagnostic, пока snapshot-fixture занят long task.
 Private nonce files не читать/не экспортировать. Наблюдать ту же GUI attempt.
-Review/merge Desktop завершён; следующая настоящая GUI update chain ещё не запущена.
+Review/merge Desktop завершён; актуальная GUI update chain указана выше.
 
 27 ноября/.204: **важная UI ошибка исправлена в perf/native-display-polling-main-204**,
 commit23669e09. Native show не обязан давать DOM event; старые action controls
