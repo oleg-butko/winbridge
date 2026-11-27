@@ -1,3 +1,4 @@
+import { readDisplayPollCount } from "./visibleDataPolling";
 import { invoke } from "@tauri-apps/api/core";
 
 export type CloseSource = "titlebar" | "panel" | "tray" | "recovery";
@@ -7,7 +8,7 @@ type Event = "heartbeat" | "error" | "close.request" | "close.busy" | "close.wai
 
 export function desktopEvent(event: Event, source: CloseSource | "runtime" | "popup" = "runtime", quit = false, phase: ClosePhase = "none", pendingSaves = 0, elapsedMs = 0) {
   // Only fixed categories/counts, never form values, command arguments or exception text.
-  void invoke("desktop_ui_event", { event, source, quit, phase, pendingSaves, elapsedMs }).catch(() => {});
+  void invoke("desktop_ui_event", { event, source, quit, phase, pendingSaves, elapsedMs, documentHidden: document.hidden, displayPollCount: readDisplayPollCount() }).catch(() => {});
 }
 
 export class CloseTimeout extends Error {

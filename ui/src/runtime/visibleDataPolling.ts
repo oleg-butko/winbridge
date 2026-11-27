@@ -1,3 +1,6 @@
+let displayPollCount = 0;
+export function readDisplayPollCount(): number { return displayPollCount; }
+
 /** Poll display data while visible. Keep control requests and draft saves separate.
  * One initial read is allowed in the background to initialize forms. Hiding never
  * cancels an in-flight read or unmounts a component; showing requests fresh data.
@@ -17,6 +20,7 @@ export function startVisibleDataPolling(
     timer = undefined;
     if (stopped || running || (!initial && page.hidden)) return;
     running = true;
+    displayPollCount++;
     let delay = intervalMs;
     try {
       const next = await poll();
