@@ -161,7 +161,7 @@ fn wait_ready(process: &mut ManagedChild, log: &Path) {
 fn measure(
     gate: &IdleGate,
     desktop: &mut ManagedChild,
-    worker: &ManagedChild,
+    worker: &mut ManagedChild,
     mode: &str,
 ) -> serde_json::Value {
     let before_window = window(gate, desktop.id(), mode);
@@ -173,12 +173,15 @@ fn measure(
     let (wck, wcu, wca, wct) = worker.tree_cpu_ticks().unwrap();
     let wall_ms = start.elapsed().as_millis();
     let after_window = window(gate, desktop.id(), mode);
+    let worker_exit = worker.try_wait().unwrap().map(|status| status.to_string());
     // Preserve the measured boundary even when a membership assertion fails.
     // Counts include descendants and must not be inferred from a generic panic.
     write(
-        &gate.root.join(format!("sample-{}-{mode}.json", desktop.id())),
+        &gate
+            .root
+            .join(format!("sample-{}-{mode}.json", desktop.id())),
         &json!({"mode":mode,"wallMs":wall_ms,"desktop":desktop.identity(),
-            "worker":worker.identity(),"beforeWindow":before_window,"afterWindow":after_window,
+            "worker":worker.identity(),"workerExit":worker_exit,"beforeWindow":before_window,"afterWindow":after_window,
             "desktopBefore":{"active":da,"total":dt},"desktopAfter":{"active":dca,"total":dct},
             "workerBefore":{"active":wa,"total":wt},"workerAfter":{"active":wca,"total":wct},
             "desktopKernelTicks":dck.checked_sub(dk),"desktopUserTicks":dcu.checked_sub(du),
@@ -246,7 +249,7 @@ fn desktop_idle_cpu_pair() {
 
 fn trial(
     gate: &IdleGate,
-    worker: &ManagedChild,
+    worker: &mut ManagedChild,
     worker_config: &Path,
     name: &str,
     image: &Image,
