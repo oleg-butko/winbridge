@@ -68,6 +68,11 @@ def verify(files, meta):
                 raise ValueError('Owned Tauri window changed during the sample')
             counts = [sample[name] for name in ('wallMs', 'desktopProcesses', 'desktopKernelTicks',
                                               'desktopUserTicks', 'workerKernelTicks', 'workerUserTicks')]
+            if (sample.get('workerExit') is not None or type(sample.get('workerProcesses')) is not int
+                    or sample['workerProcesses'] < 1
+                    or type(sample.get('workerTotalProcesses')) is not int
+                    or sample['workerTotalProcesses'] < sample['workerProcesses']):
+                raise ValueError('Invalid live worker Job membership')
             if any(type(n) is not int or n < 0 for n in counts) or counts[0] < 12000 or counts[1] <= 1:
                 raise ValueError('Invalid interval or Job CPU totals')
             wall_ms, children, kernel, user, worker_kernel, worker_user = counts

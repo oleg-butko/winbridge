@@ -164,6 +164,15 @@ fn measure(
     worker: &mut ManagedChild,
     mode: &str,
 ) -> serde_json::Value {
+    // Read-only census outside the timed interval. A console host may belong
+    // to the worker Job: include its CPU instead of assuming exactly one PID.
+    let census = Command::new(&gate.powershell)
+        .creation_flags(0x08000000)
+        .args(["-NoProfile", "-NonInteractive", "-Command"])
+        .arg(format!("@(Get-CimInstance Win32_Process -Filter 'ProcessId={} OR ParentProcessId={}' | Select-Object ProcessId,ParentProcessId,Name,ExecutablePath) | ConvertTo-Json -Compress", worker.id(), worker.id()))
+        .output().unwrap();
+    assert!(census.status.success(), "Worker census failed");
+    let worker_census: serde_json::Value = serde_json::from_slice(&census.stdout).unwrap();
     let before_window = window(gate, desktop.id(), mode);
     let (dk, du, da, dt) = desktop.tree_cpu_ticks().unwrap();
     let (wk, wu, wa, wt) = worker.tree_cpu_ticks().unwrap();
@@ -181,7 +190,7 @@ fn measure(
             .root
             .join(format!("sample-{}-{mode}.json", desktop.id())),
         &json!({"mode":mode,"wallMs":wall_ms,"desktop":desktop.identity(),
-            "worker":worker.identity(),"workerExit":worker_exit,"beforeWindow":before_window,"afterWindow":after_window,
+            "worker":worker.identity(),"workerExit":worker_exit,"workerCensus":worker_census,"beforeWindow":before_window,"afterWindow":after_window,
             "desktopBefore":{"active":da,"total":dt},"desktopAfter":{"active":dca,"total":dct},
             "workerBefore":{"active":wa,"total":wt},"workerAfter":{"active":wca,"total":wct},
             "desktopKernelTicks":dck.checked_sub(dk),"desktopUserTicks":dcu.checked_sub(du),
@@ -193,10 +202,10 @@ fn measure(
         "Desktop/WebView process set changed: active {da}->{dca}, total {dt}->{dct}"
     );
     assert!(
-        wa == 1 && wa == wca && wt == wct,
+        worker_exit.is_none() && wa > 0 && wa == wca && wt == wct,
         "Isolated worker process set changed: active {wa}->{wca}, total {wt}->{wct}"
     );
-    json!({"mode":mode,"wallMs":wall_ms,"desktopProcesses":da,"beforeWindow":before_window,"afterWindow":after_window,
+    json!({"mode":mode,"wallMs":wall_ms,"desktopProcesses":da,"workerProcesses":wa,"workerTotalProcesses":wt,"workerExit":worker_exit,"beforeWindow":before_window,"afterWindow":after_window,
       "desktopKernelTicks":dck.checked_sub(dk).unwrap(),"desktopUserTicks":dcu.checked_sub(du).unwrap(),
       "workerKernelTicks":wck.checked_sub(wk).unwrap(),"workerUserTicks":wcu.checked_sub(wu).unwrap()})
 }
