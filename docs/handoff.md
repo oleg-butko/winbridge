@@ -23,8 +23,16 @@ Stage/ready `WinBridge/state-pin-baseline-20261127T145645Z`.
 Рабочая гипотеза: повторные state pathname/local-disk opens в watchdog/store.
 В ветке подготовлен Windows held-directory-chain fast check с проверкой drive
 root name и held file identities, полноценные capture checks сохранены. Unix
-остался с pathname revalidation. Новые negative tests и Linux/MSVC checks идут;
-native candidate benchmark/Windows tests и actual update+Active CPU pending.
+остался с pathname revalidation. Candidate0f879f80 native task4905f4a9 прошёл:
+64 checks73.7ms вместо607.2ms (8.24×); capture49.9ms вместо32.9ms.
+Platform6/state9/benchmark1 =16 passed; ready/length/SHA дважды проверены.
+Linux2 platform/8 state tests и Linux/MSVC all-target Clippy passed.
+Full Windows taskae04f487-51a2-41d9-9d94-bce5fe973364 сейчас выполняется,
+accepted metadata `.winbridge/updater-dev/20261127-151633-8d2961cf/accepted-run-info.json`.
+Наблюдать ту же задачу, не resubmit. Built-UI source manifest901832d7…,
+Shared `WinBridge/active-state-pin-benchmark-204-20261127/full-sources`.
+После full gate нужен следующий managed update из run19/roota7 без cold restart
+и actual new Active CPU; primitive benchmark не доказывает общий CPU выигрыш.
 В main runtime-оптимизацию пока НЕ сливать/не устанавливать.
 Продолжение: `.winbridge/review-204-2026-11-23/current-active-idle.json`, original
 run19/roota7. До stop/export/reuse проверять те же launcher/worker/keeper pins.
