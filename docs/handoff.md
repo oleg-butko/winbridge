@@ -11,9 +11,12 @@ Generated screenshots и dependency/target symlinks убраны; source clean.
 Fixed ZIP Shared `WinBridge/native-display-polling-main-204-20261127/fixed-sources/`
 `winbridge-20261127T162056Z-23669e0-8ba60697.zip`, manifest9a07a9b2…,
 SHA52d31a4ff68949b24b7db42f5acf9d3f7b48cc435fb058152048581e0e55da84.
-Текущий full e4466381 всё ещё frozen889, НЕ resubmit/не объявлять его проверкой236.
-После его terminal — full236 через check-updater.py --mode full --platform windows
---source-archive <fixed ZIP> --keep-query-copies; дождаться освобождения cache lease.
+Full e4466381/frozen889 завершён succeeded0,81 report files twice verified,
+874 passed results/45 ignored, command elapsed961.833s. Это НЕ проверка fixed236.
+**Current full236 запущен** taskdbfcab41-e69b-4096-8731-57a6524f6324,
+metadata `.winbridge/updater-dev/20261127-162642-914951df/accepted-run-info.json`.
+Наблюдать ту же задачу, не resubmit. Runner session17279 (если сохранилась).
+Старый lease освобождён, новый mirror source236 проверен; новых GUI окон нет.
 Отдельный CPU/GUI889 пропускаем. Paired CPU baseline0f→fixed236 после full236,
 затем GUI Save/Exit/restore. Desktop fix в main ещё НЕ слит, production прежний.
 
@@ -24,7 +27,7 @@ manifest5a938d9f…, built-UI ZIP в Shared
 `WinBridge/native-display-polling-main-204-20261127/sources`.
 Local TS/UI/scheduler/preparation/save-queue tests passed; generated dependency
 symlink удалён, real node_modules сохранён. В main UI ещё НЕ слит.
-**Full Windows gate запущен** taske4466381-968d-4511-a8bc-8daab3cc5b85; наблюдать ту же задачу:
+**Исторический full889 завершён**, taske4466381-968d-4511-a8bc-8daab3cc5b85; metadata:
 `.winbridge/updater-dev/20261127-160849-e6b975d2/accepted-run-info.json`.
 Исторически планировался paired CPU baseline full0f vs candidate889 через
 `validate-desktop-idle-native.py`, затем GUI Save/Exit. CPU fixture IPC-only в
