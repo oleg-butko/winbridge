@@ -1,5 +1,22 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204: **важная UI ошибка исправлена в perf/native-display-polling-main-204**,
+commit23669e09. Native show не обязан давать DOM event; старые action controls
+могли считаться fresh по hidden snapshot/старому in-flight ответу. Теперь
+Workbench и scheduler используют один native/DOM signal; подтверждение связи
+снимается при hide/show, возвращается только read текущего visibility revision.
+Strict TS/UI build/scheduler и весь реальный Unix browser suite passed, включая
+два задержанных Info ответа и Native hidden при document.hidden=false.
+Generated screenshots и dependency/target symlinks убраны; source clean.
+Fixed ZIP Shared `WinBridge/native-display-polling-main-204-20261127/fixed-sources/`
+`winbridge-20261127T162056Z-23669e0-8ba60697.zip`, manifest9a07a9b2…,
+SHA52d31a4ff68949b24b7db42f5acf9d3f7b48cc435fb058152048581e0e55da84.
+Текущий full e4466381 всё ещё frozen889, НЕ resubmit/не объявлять его проверкой236.
+После его terminal — full236 через check-updater.py --mode full --platform windows
+--source-archive <fixed ZIP> --keep-query-copies; дождаться освобождения cache lease.
+Отдельный CPU/GUI889 пропускаем. Paired CPU baseline0f→fixed236 после full236,
+затем GUI Save/Exit/restore. Desktop fix в main ещё НЕ слит, production прежний.
+
 27 ноября/.204: **Desktop experiment перенесён поверх main92309455** в
 `perf/native-display-polling-main-204`, worktree
 `.winbridge/worktrees/native-display-polling-main-204`. Source889385d8,
@@ -9,7 +26,7 @@ Local TS/UI/scheduler/preparation/save-queue tests passed; generated dependency
 symlink удалён, real node_modules сохранён. В main UI ещё НЕ слит.
 **Full Windows gate запущен** taske4466381-968d-4511-a8bc-8daab3cc5b85; наблюдать ту же задачу:
 `.winbridge/updater-dev/20261127-160849-e6b975d2/accepted-run-info.json`.
-После success — paired CPU baseline full0f vs candidate889 через
+Исторически планировался paired CPU baseline full0f vs candidate889 через
 `validate-desktop-idle-native.py`, затем GUI Save/Exit. CPU fixture IPC-only в
 отдельных owned Jobs; живой TEST12520/run19 не заменять ради этого benchmark.
 Перед видимой частью CPU сравнения предупредить о коротких TEST окнах без
