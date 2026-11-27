@@ -15,7 +15,10 @@ Pointer `.winbridge/review-204-2026-11-23/current-fast-active-update.json`;
 readonly observer `fast-active-progress.ps1` в том же review directory.
 Progress02 task810cc5f2 подтвердил original package running и same key
 `standard-9d6457f4-5819-45d8-a52a-108f643170dc`, phasebuilding_fresh_updater;
-update root ещё не получен. Наблюдать ту же попытку. После commit цикл track-successor и
+Progress05 task44ce0708 подтвердил root
+`81c9ce43-7554-4cb9-b079-a7dd8517d85f`, supervisor7756/runtime-baseline.
+Fresh helper build занял около132s; owner/listener/source checks пройдены.
+Наблюдать ту же попытку. После commit цикл track-successor и
 outside-queue CPU выполнятся автоматически; successor останется запущенным.
 Результат нового update/CPU ещё НЕ подтверждён, main runtime fix не слит.
 
