@@ -1,3 +1,4 @@
+import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
 import { useEffect, useRef, useState } from "react";
@@ -82,7 +83,7 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
     finally { setListBusy(false); }
   }
   useEffect(() => {
-    let disposed = false; let timer: ReturnType<typeof setTimeout>;
+    let disposed = false;
     async function poll() {
       try {
         const list = expectResult(await workerCall({ method: "list_imports" }), "imports").imports;
@@ -90,9 +91,9 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
         const current = id ? expectResult(await workerCall({ method: "get_import", importId: id }), "import").import : null;
         if (!disposed) { setImports(list); setRecord(current); setConfirmedAt(Date.now()); setPollError(null); }
       } catch (error) { if (!disposed) setPollError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), 750);
     }
-    void poll(); return () => { disposed = true; clearTimeout(timer); };
+    const stopPolling = startVisibleDataPolling(poll, 750);
+    return () => { disposed = true; stopPolling(); };
   }, [selected]);
   async function inspect(offset = 0) {
     if (!project || !snapshot) return;

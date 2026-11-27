@@ -1,3 +1,4 @@
+import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { useEffect, useState } from "react";
 import { useHotkeys } from "@mantine/hooks";
 import { invoke } from "@tauri-apps/api/core";
@@ -28,16 +29,16 @@ export function HistoryPanel({info,connected,closing,onOpen}: {info:WorkerInfo;c
   },[info.historyAvailable]);
   useEffect(()=>{
     if(!info.historyAvailable || !connected) return;
-    let disposed=false; let timer:ReturnType<typeof setTimeout>;
+    let disposed=false;
     async function poll(){
       try {
         const result=expectResult(await workerCall({method:"history",query:{projectId:project,kind,status,search,before}}),"history").page;
         const size=expectResult(await workerCall({method:"storage_usage"}),"storage_usage").usage;
         if(!disposed){setPage(result);setUsage(size);setError(null);}
       }catch(e){if(!disposed)setError(String(e));}
-      if(!disposed)timer=setTimeout(()=>void poll(),3000);
     }
-    timer=setTimeout(()=>void poll(),200);return()=>{disposed=true;clearTimeout(timer);};
+    const stopPolling=startVisibleDataPolling(poll,3000,200);
+    return()=>{disposed=true;stopPolling();};
   },[info.historyAvailable,info.instanceId,info.nodeId,info.generation,connected,project,kind,status,search,before,revision]);
   function open(entry:HistoryEntry){if(entry.kind==="task")setTaskId(entry.operationId);onOpen(entry);}
   async function prepare(){

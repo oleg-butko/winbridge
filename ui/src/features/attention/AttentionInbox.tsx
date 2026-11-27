@@ -1,3 +1,4 @@
+import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { useEffect, useState } from "react";
 import { Alert, Badge, Button, Card, Checkbox, Group, ScrollArea, Stack, Text, Title } from "@mantine/core";
 import type { AttentionEventPage, AttentionTarget, WorkerInfo } from "../../runtime/contracts";
@@ -24,7 +25,6 @@ export function AttentionInbox({ info, connected, onTarget }: {
   useEffect(() => {
     if (!info.attentionAvailable || !connected) return;
     let disposed = false;
-    let timer: ReturnType<typeof setTimeout>;
     async function poll() {
       try {
         let normalized: AttentionEventPage;
@@ -35,10 +35,9 @@ export function AttentionInbox({ info, connected, onTarget }: {
         }
         if (!disposed) { setPage(normalized); setError(null); }
       } catch (error) { if (!disposed) setError(String(error)); }
-      if (!disposed) timer = setTimeout(() => void poll(), 1500);
     }
-    void poll();
-    return () => { disposed = true; clearTimeout(timer); };
+    const stopPolling = startVisibleDataPolling(poll, 1500);
+    return () => { disposed = true; stopPolling(); };
   }, [scope, info.generation, info.attentionAvailable, info.attentionTargetsAvailable, connected, after, history, revision]);
   async function acknowledge(id: string) {
     setAcknowledging(id); setAckError(null);
