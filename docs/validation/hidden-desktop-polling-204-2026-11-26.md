@@ -12,7 +12,9 @@
 Обе clean full-сборки прошли; exact retained EXE и manifests сверены.
 Baseline05c42217: taskf4edecb1-e30f-4914-b74d-498fb12f7774.
 Candidate5f53a74d: task7350207c-4a9b-4368-89a3-9a71e43a1506.
-В обоих updater676/676 и worker-control44. Candidate initial12.595s,
+В обоих updater640 passed/36 ignored (676 найдено), worker-control37 passed/7 ignored
+(44 найдено). Игнорируемые сценарии требуют отдельного явного native запуска;
+не считать их выполненными этим full component gate. Candidate initial12.595s,
 warm workspace1.681s/0 artifacts; Desktop warm20.745s/rebuilt1 — отдельная
 неисследованная пересборка, не объявлять весь warm gate нулевым.
 

@@ -70,13 +70,13 @@ metadata `.winbridge/updater-dev/20261127-001012-a17f21ce/accepted-run-info.json
 Baseline завершён succeeded/exit0, frozen report/выбор проверок верифицированы;
 query EXE copies сохранены. Initial build91.799s/20 artifacts, warm2.327s/0.
 Всего commands1326.066s, из них Cargo build630.950s и reported test body673.120s
-(агрегаты не считать автоматически непересекающимися). Updater676/676,
+(агрегаты не считать автоматически непересекающимися). Updater640 passed/36 ignored (676 найдено),
 body393.700s; worker update-control body180.660s. Подробности в
 `.winbridge/review-204-2026-11-23/hidden-polling-baseline-timings.json`.
 Candidate full принят: task7350207c-4a9b-4368-89a3-9a71e43a1506, metadata
 `.winbridge/updater-dev/20261127-035520-0bc4bae9/accepted-run-info.json`.
 Candidate завершён succeeded/exit0; frozen report и выбор full проверок сверены.
-Initial build12.595s/10 artifacts, warm1.681s/0; updater676/676, worker-control44.
+Initial build12.595s/10 artifacts, warm1.681s/0; updater640 passed/36 ignored; worker-control37 passed/7 ignored (44 найдено).
 Commands946.388s, test body669.360s; Desktop warm20.745s/rebuilt1 (причина пока
 не установлена, не заявлять нулевую пересборку Desktop). Подробности в
 `.winbridge/review-204-2026-11-23/hidden-polling-candidate-timings.json`.
