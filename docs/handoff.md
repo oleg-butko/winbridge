@@ -1,5 +1,18 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20410:12UTC: **native updater-dev b524 прошёл**, task312fca06 succeeded0,
+19 selected stages, frozen report verified; elapsed command sum983.121s.
+Linux13/2ignored, Linux/MSVC all-targets Clippy passed. Timer fix merged into main.
+Report local `cold-supervisor-native-verified.json`, metadata unchanged.
+Candidate task551638fa **running**, source staged/verified, compiling full set;
+stage `cold-startup-candidate-204-20261128T100547Z`. Наблюдать, не resubmit.
+ZIP59→fullb524 byte review: менялись только supervisor.rs и manifest; frontend
+полностью прежний. Main source code и проверенный b524 равны; не пересобирать
+только из-за docs/merge, использовать уже frozen source/artifact proof.
+Repair branch650ef400 НЕ merged/НЕ применена; TEST launcher11748/run21/worker5976
+и production14292/de57 пока прежние. Следующее — actual TEST repair/restore gate
+после подтверждённого candidate. Native `.keep` bookkeeping покрыть этим gate.
+
 28 ноября/.20410:08UTC: **подготовлен отдельный путь offline whole-set repair**,
 branch **feat/runtime-repair-204/650ef400** pushed, worktree
 `.winbridge/worktrees/runtime-repair-204`. Это разовая доставка исправления старому

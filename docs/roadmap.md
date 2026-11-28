@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: initial supervisor startup20s/Ready observation22s принят в main
+после Linux13/Clippy Linux+MSVC и native updater-dev19 stages (983.121s).
+Explicit bootstrap deadlines/freshness/handoff не менялись. Full candidate
+собирается; отдельный offline whole-set repair сохраняет оба журнала и ещё
+требует actual TEST apply/restore/restart gate. Production остаётся de57.
+
 2026-11-28/.20409:49UTC: production Standard59 отказал ДО cutover на initial
 supervisor Ready; checkpoint ownership10.005s/45ms remaining. Все942 прежние
 task rows/9287 output rows/14065585bytes неизменны, production de57 прежний.
