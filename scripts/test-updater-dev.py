@@ -118,12 +118,25 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                  mock.patch.object(check.shutil, 'disk_usage', return_value=SimpleNamespace(free=10*1024**3)), \
                  mock.patch.object(check, 'observe') as observer:
                 archive.return_value.__enter__.return_value.read.return_value = check.PROFILES.read_bytes()
-                for keep in (False, True):
+                for keep, parallel in ((False, False), (True, False), (False, True)):
                     args.keep_query_copies = keep
+                    args.parallel_tests = parallel
                     check.windows_check(args, check.plan(args.mode, 'windows'))
                     self.assertEqual(' -KeepQueryCopies' in observed[-1], keep)
+                    self.assertEqual(' -ParallelTests' in observed[-1], parallel)
                     meta = json.loads(observer.call_args.args[0].read_text())
                     self.assertIs(meta['keepQueryCopies'], keep)
+                    self.assertIs(meta.get('parallelTests', False), parallel)
+
+    def test_parallel_switch_is_only_new_windows_updater_dev(self):
+        script = ROOT/'scripts/check-updater.py'
+        good = subprocess.run([sys.executable,str(script),'--platform','windows','--parallel-tests','--dry-run'],capture_output=True,text=True)
+        self.assertEqual(good.returncode,0,good.stderr)
+        self.assertIs(json.loads(good.stdout)['parallelTests'],True)
+        for extra in ([],['--platform','windows','--mode','full'],['--platform','windows','--observe','missing.json']):
+            bad = subprocess.run([sys.executable,str(script),'--parallel-tests','--dry-run',*extra],capture_output=True,text=True)
+            self.assertNotEqual(bad.returncode,0)
+            self.assertIn('only for a new Windows updater-dev',bad.stderr)
 
     def test_requested_query_copy_retention_is_required_in_the_report(self):
         profile = dict(build=['build'], roles=[], tests=[])

@@ -163,3 +163,31 @@ runner: Cargo --no-run последовательно готовит оба libt
 Cargo в том же target и не представлять prebuilt invocation как старый Cargo argv.
 Расширить verifier честной связью compile-command→artifact→selection, сохранив
 per-test arrival telemetry. Full/Main33 режимы пока не менять.
+
+## Reversed pair и интеграция (ещё не готово для main)
+
+Новая task **c26517ac-a1b9-4f9b-8e39-c67bce7de188** выполняет paired→serial
+в stage **prebuilt-test-pair-reverse-204-20261128T210626Z**. EXE SHA обязаны
+совпасть с первой парой до любого test run. Paired updater426.390s/worker188.156s
+завершились, serial ещё выполняется. Не replay/не запускать Cargo в занятых caches.
+
+Подготовлен opt-in `check-updater.py --platform windows --parallel-tests` только
+для нового updater-dev run, не full/Main33/local/observe. CLI flag сохраняется
+в принятом run-info и сверяется с отчётом. Две Cargo --no-run команды идут
+последовательно, их compiler-artifact JSON связывает paths с фактическими EXE.
+Затем два pwsh helpers запускают libtest, по одному thread внутри каждого.
+Существующая arrival telemetry вынесена в один общий helper, не продублирована.
+Timestamp каждой команды позволит считать commandWindowMs без сложения overlap.
+
+Verifier требует реальные compile argv, профиль/target/libtest artifact, actual
+EXE argv и SHA, список --list, весь per-test stdout/statuses, clocks и все остальные
+группы frozen профиля. Старый последовательный формат по-прежнему проверяется.
+Full Main33 contracts не менялись. При отказе одного child родитель ждёт обоих
+до release image pins/cache locks; общий worker Job остаётся границей процесса.
+
+Локально40 прежних/CLI tests,3 prebuilt report tests с26 mutation cases и5 pilot
+subprocess tests passed. Native parser/helper service7ef9213d exited0; native
+parent success/failure smoke f93f8552 exited0, оба children собраны до возврата.
+Это mock smoke без Cargo/runtime effects, **не** полноценный updater-dev gate.
+Source scope/report examples frozen в Shared prebuilt-helper-smoke-204-20261128T211305Z
+и prebuilt-pair-smoke-204-20261128T211423Z. До actual native gate не merge/default.

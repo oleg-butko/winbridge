@@ -127,9 +127,16 @@ def local_check(selected, output):
     print('Selected checks passed. Full Main33 was not executed. Report: '+str(output/'report.json'))
 
 
-def verify_test_selections(commands, profile):
+def verify_test_selections(commands, profile, parallel=False, files=None):
+    prebuilt = load('prebuilt_report', 'prebuilt-test-report.py') if parallel else None
     for spec in test_specs(profile, 'windows'):
         rows=[row for row in commands if row['name']==spec['name']]
+        if parallel and spec['name'] in prebuilt.PAIRED:
+            compiled=[row for row in commands if row['name']==spec['name']+'-compile']
+            if len(rows)!=1 or len(compiled)!=1:
+                raise ValueError('Missing/duplicate prebuilt compilation or test')
+            prebuilt.verify(rows[0],compiled[0],spec,files)
+            continue
         expected=spec['arguments']+['--message-format=json']
         if '--no-run' not in expected:
             expected+=['--','--test-threads=1']
@@ -216,10 +223,14 @@ def verify_desktop_query_effects(effects, artifacts):
             raise ValueError('Desktop query image/config trap evidence differs')
 
 
-def verify_report(report, meta, source_archive=None):
+def verify_report(report, meta, source_archive=None, files=None):
     profile = profile_for_report(meta, source_archive)
     commands = report['commands']
-    verify_test_selections(commands, profile)
+    parallel = meta.get('parallelTests', False)
+    if (type(parallel) is not bool or report.get('parallelTests', False) is not parallel
+            or (parallel and meta['mode'] != 'updater-dev')):
+        raise ValueError('Prebuilt parallel mode differs from accepted scope')
+    verify_test_selections(commands, profile, parallel, files)
     names = {r['name'] for r in commands if r['exitCode'] == 0}
     expected_tests = {t['name'] for t in test_specs(profile, 'windows')}
     if (report.get('validationMode') != meta['mode'] or report.get('passed') is not True
@@ -230,7 +241,8 @@ def verify_report(report, meta, source_archive=None):
     builds = [r for r in commands if r['name'] == build_name]
     if len(builds) != 1 or builds[0]['arguments'] != profile['build']+['--message-format=json']:
         raise ValueError('Compiler selection differs from selected mode')
-    if meta['mode'] == 'updater-dev' and names != expected_tests | {build_name}:
+    extra_compiles = {name+'-compile' for name in ('updater-unit-tests','worker-update-control')} if parallel else set()
+    if meta['mode'] == 'updater-dev' and names != expected_tests | {build_name} | extra_compiles:
         raise ValueError('Unexpected stage in updater-dev')
     if meta.get('keepQueryCopies') is True and report.get('artifactQueryCopies') != {
             'status': 'retained', 'reason': 'requested'}:
@@ -253,14 +265,15 @@ def verify_report(report, meta, source_archive=None):
         raise ValueError('Compiled Desktop background support proof missing')
 
 
-def read_verified_report(directory):
+def read_verified_report(directory, with_files=False):
     # Parse the bytes that were actually verified. A fresh read after hashing
     # could race a changed shared-folder report and silently use unverified data.
     reader = load('updater_report_reader', 'summarize-update-timings.py')
     files = reader.verified_files(directory)
     if 'report.json' not in files:
         raise ValueError('Missing measurement report')
-    return json.loads(files['report.json'].decode('utf-8-sig'))
+    report = json.loads(files['report.json'].decode('utf-8-sig'))
+    return (report, files) if with_files else report
 
 
 def observe(meta_path, source_archive=None):
@@ -303,8 +316,8 @@ def observe(meta_path, source_archive=None):
             detail += f' (verified report unavailable: {error})'
         raise RuntimeError(f"Windows task {task['status']} (exit {task['exitCode']}). {detail}. "
                            f"Accepted run {meta_path}. Reports {report_root}")
-    report = read_verified_report(report_root)
-    verify_report(report, meta, source_archive)
+    report, files = read_verified_report(report_root, with_files=True)
+    verify_report(report, meta, source_archive, files)
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
 
 
@@ -345,6 +358,7 @@ def windows_check(args, selected):
     work = PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/('retained-updater-dev-'+run)
     ps = native.ps_string
     keep_query_switch = ' -KeepQueryCopies' if args.keep_query_copies else ''
+    parallel_switch = ' -ParallelTests' if getattr(args, 'parallel_tests', False) else ''
     script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
 foreach($path in @($work,$archive,$peer)){{
@@ -360,7 +374,7 @@ New-Item -ItemType Directory -Path $work|Out-Null
 $copy=Join-Path $work 'source.zip';[IO.File]::Copy($archive,$copy,$false)
 if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['archiveSha256'])}){{throw 'Archive copy changed'}}
 Expand-Archive -LiteralPath $copy -DestinationPath $work
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}{keep_query_switch}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}{keep_query_switch}{parallel_switch}
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -382,6 +396,7 @@ exit $code
                 sourceArchivePath=str(args.source_archive.resolve()),
                 controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
                 availableBytesBefore=free, taskTimeoutMs=task_timeout_ms, keepQueryCopies=args.keep_query_copies)
+    if getattr(args, 'parallel_tests', False):meta['parallelTests'] = True
     save(local/'run-info.json', meta)
     print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode
           +'; task timeout='+str(task_timeout_ms)+'ms', flush=True)
@@ -407,16 +422,20 @@ def main():
     parser.add_argument('--project', default='snapshot-fixture', help='Registered Windows project for the validation task')
     parser.add_argument('--output-directory', type=Path)
     parser.add_argument('--dry-run', action='store_true')
+    parser.add_argument('--parallel-tests', action='store_true', help='Opt-in prebuilt test pair; Windows updater-dev only')
     parser.add_argument('--observe', type=Path, help='Observe an accepted run; never submit again')
     parser.add_argument('--keep-query-copies', action='store_true',
                         help='Retain native verified EXE copies for an explicitly planned follow-up')
     args = parser.parse_args()
+    if args.parallel_tests and (args.platform != 'windows' or args.mode != 'updater-dev' or args.observe):
+        parser.error('--parallel-tests is only for a new Windows updater-dev run')
     if args.keep_query_copies and (args.platform != 'windows' or args.observe):
         parser.error('--keep-query-copies is only for a new Windows run')
     if args.observe:
         observe(args.observe, args.source_archive)
         return
     selected = plan(args.mode, args.platform)
+    if args.parallel_tests:selected['parallelTests'] = True
     if args.keep_query_copies:
         selected['keepQueryCopies'] = True
     if args.dry_run:

@@ -5,6 +5,7 @@ param(
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1',
     [switch]$Desktop,
     [switch]$KeepQueryCopies,
+    [switch]$ParallelTests,
     [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -12,16 +13,20 @@ $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'lib/build-cache.ps1')
 . (Join-Path $PSScriptRoot 'lib/update-build-profile.ps1')
 . (Join-Path $PSScriptRoot 'lib/validation-storage.ps1')
+. (Join-Path $PSScriptRoot 'lib/measure-libtest.ps1')
+. (Join-Path $PSScriptRoot 'lib/prebuilt-test-pair.ps1')
 $profiles=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'updater-check-profiles.json') -Raw|ConvertFrom-Json
 $profileMode=if($Mode -ceq 'build-cache-desktop'){'full'}else{$Mode}
 $profile=$profiles.modes.$profileMode
 if($Mode -ceq 'updater-dev' -and $Desktop){throw 'Choose -Mode full for desktop validation'}
+if($ParallelTests -and $Mode -cne 'updater-dev'){throw 'ParallelTests is only for updater-dev'}
 $Desktop=[bool]$profile.desktop
 Write-Output ('WinBridge validation mode: '+$Mode+'; no runtime installation; full Main33 not executed')
 foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath $path}
 if(Test-Path -LiteralPath $ReportDirectory){throw 'Fresh compiler experiment report directory required'}
 [void][IO.Directory]::CreateDirectory($ReportDirectory)
 $report=[ordered]@{schemaVersion=1;kind='compiler_cache_native_measurement';platform='windows';measurementPhase=$Mode;validationMode=$Mode;endToEndUpdateValidated=$false;components=$profile.components;passed=$false;runtimeApplied=$false;windowsOpened=$false;networkStarted=$false;commands=@();storage=@{availableBytesBefore=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace};error=$null}
+if($ParallelTests){$report.parallelTests=$true}
 $queryDirectory = Join-Path (Split-Path ([IO.Path]::GetFullPath($ReportDirectory)) -Parent) 'artifact-query'
 $queryHashes = @{}
 $leases=@();$pins=@();$location=Get-Location
@@ -32,37 +37,11 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
     Write-Output ('Compiler experiment: '+$Name+' starting')
     Write-Output ('cargo '+($CargoArguments -join ' '))
     $stdout=Join-Path $ReportDirectory ($Name+'.jsonl');$stderr=Join-Path $ReportDirectory ($Name+'.log')
-    $timer=[Diagnostics.Stopwatch]::StartNew()
+    $started=[DateTime]::UtcNow.ToString('o');$timer=[Diagnostics.Stopwatch]::StartNew()
     $testArrival=$null
     if($Name -cin @('updater-unit-tests','worker-update-control')){
-        # Libtest runs these groups sequentially. Record line arrival without
-        # altering the test binary, arguments, or separation of stdout/stderr.
-        $testArrival=[ordered]@{startedMs=$null;results=[Collections.Generic.List[object]]::new()}
-        $totalTests=0
-        $progressStride=1
-        $writer=[IO.StreamWriter]::new($stdout,$false,[Text.UTF8Encoding]::new($false))
-        try {
-            & cargo.exe @CargoArguments 2> $stderr | ForEach-Object {
-                $arrived=$timer.ElapsedMilliseconds
-                $writer.WriteLine([string]$_)
-                if($_ -cmatch '^running ([0-9]+) tests?$'){
-                    $testArrival.startedMs=$arrived
-                    $totalTests=[int]$Matches[1]
-                    $progressStride=[Math]::Max(1,[int][Math]::Ceiling($totalTests/10))
-                    Write-Output "Compiler experiment: $Name results=0/$totalTests"
-                } elseif($null -ne $testArrival.startedMs -and
-                         $_ -cmatch '^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$'){
-                    $testArrival.results.Add(@{name=$Matches[1];outcome=$Matches[2];atMs=$arrived})
-                    $completed=$testArrival.results.Count
-                    if ($completed % $progressStride -eq 0 -or $completed -eq $totalTests -or $Matches[2] -ceq 'FAILED') {
-                        Write-Output "Compiler experiment: $Name results=$completed/$totalTests latest=$($Matches[2])"
-                    }
-                }
-            }
-            $code=$LASTEXITCODE
-        } finally {
-            $writer.Dispose()
-        }
+        $measured=Invoke-LoggedLibtest -Name $Name -Executable 'cargo.exe' -Arguments $CargoArguments -ReportDirectory $ReportDirectory
+        $testArrival=$measured.testArrival;$code=$measured.exitCode
     } else {
         & cargo.exe @CargoArguments 1> $stdout 2> $stderr
         $code=$LASTEXITCODE
@@ -75,7 +54,7 @@ function Measure-Cargo([string]$Name,[string[]]$CargoArguments) {
             if($value.fresh){$fresh++}else{$rebuilt+=@{package=$value.package_id;target=$value.target.name;kind=$value.target.kind}}
         }
     }
-    $command=@{name=$Name;arguments=$CargoArguments;exitCode=$code;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
+    $command=@{name=$Name;executable='cargo.exe';arguments=$CargoArguments;exitCode=$code;startedAt=$started;elapsedMs=$timer.ElapsedMilliseconds;availableBytesBefore=$available;availableBytesAfter=[IO.DriveInfo]::new([IO.Path]::GetPathRoot($SourceDirectory)).AvailableFreeSpace;freshArtifacts=$fresh;rebuiltArtifacts=$rebuilt;stdout=([IO.Path]::GetFileName($stdout));stderr=([IO.Path]::GetFileName($stderr))}
     if($null -ne $testArrival){$command.testArrival=$testArrival}
     $report.commands+= $command
     Write-Output ('Compiler experiment: '+$Name+' elapsedMs='+$timer.ElapsedMilliseconds+' rebuilt='+$rebuilt.Count+' exit='+$code)
@@ -144,7 +123,12 @@ try {
     if($Mode -ceq 'build-cache-desktop'){
       Measure-Cargo 'updater-cache-guards' @('test','-p','winbridge-update','--features','bundled-sqlite','--lib','build_cache::tests','--locked','--offline','--message-format=json','--','--test-threads=1','--nocapture')
     } else {
+      $pairDone=$false
       foreach($test in $profile.tests){
+        if($ParallelTests -and $test.name -cin @('updater-unit-tests','worker-update-control')){
+          if(-not $pairDone){Measure-PrebuiltTestPair;$pairDone=$true}
+          continue
+        }
         if(($test.PSObject.Properties.Name -ccontains 'platforms') -and $test.platforms -cnotcontains 'windows'){continue}
         $arguments=@($test.arguments)+@('--message-format=json')
         if($arguments -cnotcontains '--no-run'){$arguments+=@('--','--test-threads=1')}
