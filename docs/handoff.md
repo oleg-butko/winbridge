@@ -1,5 +1,54 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20420:14UTC: **20s bridge PASSED**, service2870a94f-1b61-4756-99c0-e6074abd7a34,
+runner10620 exited0, frozen5 files twice verified; local resident-budget-bridge-verified.json.
+Runtime source **bf0f61b3d11db4514b2d2856aae412b36cb5ebf4**, worker19340/
+birth134403700416571791/gen1229d56b-94a8-40e4-a570-9fa691fcc0ab,
+build0bdc2b644e29836f67051a21e2d8e0855fbf6b5d8483a72c57ce5036a8d896b1,
+manifest ea1d2da8…, same F48/configdf72, actual.204 connected/queue running.
+1019 старых tasks/9953 rows/15952896bytes неизменны; fixture9eeb3fec succeeded0.
+Updater DB НЕ заменялся. Fresh history history-20261128T200629829759Z,
+recovery recovery-20261128T162535816746Z. Это bridge, не ordinary success.
+
+**Обычный Main update сейчас RUNNING**, operator
+`.winbridge/installed-updates/fb96ead1-d21b-4b6e-a1c2-5e853311bf8f/state.json`,
+key **standard-5a746ee3-e5e4-4a0b-87e4-4f4fa8f846e2**, root
+**53aebc21-576c-4069-b816-0c9da4f13f5f**. CLI exec91307, timeout1800 observation
+не меняет updater deadlines. Не Start/replay. Outside observer
+**3b694f30-1155-4496-b0b9-531e98cb64de**, stage
+**resident-normal-observer-204-20261128T201143Z**, helper exec56806; сохраняет
+Shared current.json с full Probe + resident timings, может читать journal/log при
+readonly worker. До Start вне очереди снят baseline **1021 tasks/9966 rows/16005715bytes**,
+local/native history под observer stage/history. Завершение observer: создать в ЕГО
+Shared каталоге stop-observation и дождаться native exited; launcher slot занят,
+до этого другие service packages не отправлять. Independent client11436/e67 session
+жив, управляет без worker. При необходимости сначала остановить ТОЛЬКО этот
+readonly observer флагом, затем отправлять другие packages через тот же client.
+
+Final main source **62c27d273a4e8165861b7bccb340d5b26f631950**,
+ZIP WinBridge/resident-budget-main-204-20261128/full-sources/
+winbridge-20261128T163126Z-62c27d2-995e210e.zip,
+SHA2be07346c489467193d77e4dea60145a9f6457e17563cf675c3ea1c64d91e4b1,
+manifest **f1731707a21f25f69d16149928bce69f8f806dccbd11e052cd258d77900727ac**.
+Full native candidate taske6af6b54 succeeded0 (Windows started20:01:56UTC,
+не16:32 stage tag), reportSHA **9da52886f931e6a509a8ee989eb30bc8ca4d1cecfc9287600722e0d000491625**,
+stage resident-budget-main-candidate-204-20261128T163214Z. Rust14.86s/Desktop81s.
+Rust/code runtime byte-equal BF20s; новые main differences — verified Python
+retention/client scripts. UI4assets прежние; full Main33 повторно не заявлен.
+
+Archive maintenance13cdb55a exited0: verified current recovery1/history3/diagnostic3.
+Первыйe407 удалил часть старого и остановился на собственном empty-WAL fingerprint;
+fixed immutable archive reads/ignore empty WAL; native second completed.14 Linux
+retention tests passed (включая nonempty WAL capture и updater.sqlite detection).
+Raw resident-rollback-20261128T162057994857Z уже rotated после verified diagnostics;
+failed updater history сохранена как db-retired-updates.sqlite в diagnostics
+ diagnostic-20261128T162840558487Z-25a9b8d258d2 (и предыдущем162535), current worker
+DB всё время сохранялась, fresh complete recovery162535 проверен. Не обещать старый
+raw archive path существующим. Client merged main, runtime restored и fixture passed.
+Следующее — same root53 до actual worker_confirmed/keeper + history compare/new fixture,
+background Desktop/sound false; диагностика20s timings и короткий отчёт. Speed
+experiment остаётся отдельным, без новых широких проверок до рабочего updater.
+
 28 ноября/.20416:23UTC: **рабочий runtime восстановлен**, service
 **9bf104e7-4e75-4176-9218-848bfdab7658**, PID17976 exited0. Frozen result.json+SHA
 дважды проверены: stage resident-rollback-204-20261128T161955Z, local
