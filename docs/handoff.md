@@ -1,5 +1,35 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20410:19UTC: **actual TEST offline repair выполняется**, service package
+**3bf10c33-8bb2-4638-aeb3-31b0fba20522**, runner7296, original launcher11748.
+Stage **offline-repair-test-204-20261128T101633Z**, pointer current-offline-repair-test-204.json.
+Trigger e05642dd succeeded0. Launcher подтвердил stop **run21**; больше TEST5976
+не считать живым и НЕ start run22 вручную. Package сам выполнит first Apply,
+explicit Restore, fresh second repair, cold run22/fixture/history. Сейчас first
+Apply: Python13488/PS18516 были live при native observation6aae91c3; journal-before
+и repair-intent сохранены, исход ещё НЕ подтверждён. Не replay/не переиспользовать
+слот/не менять staged scripts. Production14292/de57 работает прежним.
+Shared `<stage-tag>/progress.json`; finally `<stage-tag>/result/report.ready.json`.
+Сначала прочитать frozen report и package-status того же operation.
+
+Первая подготовка package0146b3ba (stage101421Z) завершилась1 ДО stop/замены.
+Причина исправлена в repair branch **8c58f31a**: public CLI возвращает
+`candidate_file_inspection`/journalBound=false, не внутренний journal-bound
+`candidate_artifact_inspection`.7 disposable Linux tests passed, включая refusal
+внутреннего формата. Public candidate preflight нового package уже прошёл.
+Не ослаблялись hash/path contracts и не подменялись native reports.
+
+Full candidate551638fa **succeeded0**. Candidate directory
+`cold-startup-candidate-204-20261128T100547Z/candidate` под updater staging,
+source `.../source/winbridge`, manifestc3915628…,
+reportSHA **6f6b6da05ea750f0fdcd9fa1487bb5a880a9b3e4c675bb3ad85d72dc4595817d**.
+Worker full buildId2b10474ee2972433aa3b4d7e384dd2fba02f9fe06412eb98931fe2458b05c302,
+worker imageSHA9412a88a2f4a0ef68151a2e2ce717b74b8a9702c8d452c48f6fb91b03b0233f7.
+Rust57.47s/Desktop99s; GUI не запускался. Это build/artifact proof, не install health.
+Все4 source59 frontend assets byte-equal. Native updater-dev19 stages: updater
+642passed/37ignored, worker-control37passed/7ignored; другие CLI stages отдельно,
+не выдавать679 updater RESULTS за679passed. Native full Desktop suite не повторялась.
+
 28 ноября/.20410:12UTC: **native updater-dev b524 прошёл**, task312fca06 succeeded0,
 19 selected stages, frozen report verified; elapsed command sum983.121s.
 Linux13/2ignored, Linux/MSVC all-targets Clippy passed. Timer fix merged into main.
