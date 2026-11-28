@@ -417,3 +417,21 @@ source identity и capability живого launcher. Исходная BeforeFixt
 нельзя повторно запускать цепочку: наблюдать сохранённый request/update/key.
 Bootstrap и начальный cold start выполняются до цепочки. Скрипт не выполняет
 bootstrap, восстановление или перезапуск worker между переходами.
+
+### Какая версия coordinator выполняет переход
+
+В текущем Standard-пути холодный worker без `local_activation` запускает копию
+**установленного** updater. Поэтому обновление A→B из cold worker исполняет
+coordinator A. Изменения coordinator B проверяются следующим переходом.
+
+Уже работающий Active worker проходит forward bootstrap: свежий updater собирается
+из **целевого** архива. В этом случае coordinator A→B принадлежит B. При проверке
+исправления сверять источник исполняемого supervisor, а не только итогового worker.
+Его путь/hash хранятся в `journal supervisor-status`; stateless `--build-info`
+на проверенном образе показывает источник без запуска runtime или UI.
+
+Для проверки Active-origin без изменения поведения допустим отдельный тестовый
+canary с другой source identity. Например, Rust-комментарий создаёт новый чистый
+manifest/build identity, сохраняя логику и frontend. Явно фиксировать точный diff,
+источник унаследованных component-проверок и отдельно результат реального
+`-Mode full` перехода. Canary не означает новый выпуск и не подтверждает Main33.

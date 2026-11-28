@@ -1,5 +1,39 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204, после02:09UTC28 ноября: **Active-origin diagnostic canary запущен**.
+Package6bd900c7-39ef-4224-9fdf-91e57ce46726, runner1568, stage
+`resident-active-canary-gui-204-20261128T020547Z`, launcher11748/run20.
+Trigger task2366e51b succeeded0; watcher243ea9d7 (exec14453, readonly780s).
+Root **45f4489b-5d61-4597-a2c0-ade7aa654913**, key
+**standard-e9826a3c-22d7-4b2c-94b1-9326206a6e4f**, building-candidate на последнем read.
+Исходный retained worker17392/birth134403045901349801/source59;
+PreviousUpdateId00a9706a…, BeforeFixture3dd29bc4-8c7c-4f98-8303-0a2a896b0f02.
+Наблюдать этот Root/key, не replay/Start/stop старого00 root во время перехода.
+Pointer `.winbridge/review-204-2026-11-23/current-resident-active-canary-gui-204.json`.
+
+Тестовая ветка **test/resident-active-canary-204/a917ccc4** pushed, worktree
+`.winbridge/worktrees/resident-active-canary-204`. Единственный diff с проверенным
+runtime source59 — EOF Rust comment в apps/update/src/main.rs; все остальные
+ZIP entries (включая frontend) равны, кроме нового manifest. Matrix для canary
+не повторялась: code/component proof59 (875/45), здесь настоящий `-Mode full`
+candidate/GUI/keeper/history; это НЕ полный Main33 и НЕ release readiness.
+ZIP `WinBridge/resident-active-canary-204-20261127/sources/`
+`winbridge-20261128T020334Z-a917ccc-374a2d51.zip`, SHA fca06dab…,
+manifest95f2d8a6…, sourcea917ccc44c4c6fb0adbf6bdba5f49c3e10720a73.
+
+**Предыдущий cold-origin переход236→59 прошёл**, packageb7a64ea8 exited0,
+root00a9706a committed17/worker_confirmed/keeper14588,
+worker17392/gen5c76927c-5e22-4e31-8587-a93a07140a34, contextf712 unchanged.
+Все6 frozen files twice verified; полное сравнение task/output1→2 прошло,
+GUI21216 exited0, restore14092/tray/quit0, sound off. Update+keeper648.005s,
+restore2.969s, tracking2.506s. After fixture3dd29bc4 succeeded0.
+Metadata `.winbridge/review-204-2026-11-23/resident-diagnostic-gui-verified.json`.
+Но resident-timings пуст: cold manager запускал установленный coordinator236,
+а не целевой59. Это подтверждено кодом management.rs/supervisor.rs; диагностическое
+исправление59 этим первым переходом не было испытано. Для Active нового теста
+собирается fresh targeta917 с диагностикой. Объяснение добавлено в guide.
+Production14292/de57 остался прежним. Все тестовые окна свёрнуты/без звука.
+
 27 ноября/.204, после01:48UTC28 ноября: **новый diagnostic GUI переход запущен**,
 236→59feb386. Original launcher11748 теперь **run20**, cold baseline worker1456/
 birth134402911452651751, genf7180a2f-f52e-42bd-9ae5-072cd2938898,
