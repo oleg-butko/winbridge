@@ -82,3 +82,41 @@ updater-unit и worker-update-control, внутри каждого test-threads=
 набор/ignored/statuses, сборку вынести из measured body. Теоретический потолок
 выигрыша около191s из617s этих двух bodies, но CPU/IO contention ещё не измерен.
 До запуска нужен аудит общих файлов/ports/Job cleanup. Production updater не менять.
+
+## Подготовленный serial/paired эксперимент
+
+После успешного production root53 запущен opt-in эксперимент
+`prebuilt-test-pair-204-20261128T204635Z`, worker task
+`9deba0f4-bed1-4c8a-ac33-a0548ce11095`. Он ещё выполняется; выигрыш не заявлен.
+Source scripts находятся только в этой экспериментальной ветке.
+
+`scripts/experiment-test-pair.py` не собирает и не устанавливает компоненты.
+Сначала выполняет две группы последовательно, затем обе одновременно, внутри
+каждой `--test-threads=1`. Это сравнение wall time готовых бинарников; отдельный
+измеритель arrival не добавляется. Предыдущая штатная telemetry определяет полный
+набор679+44 names/statuses; несовпадение списка или результата останавливает опыт.
+Оба режима используют одни pinned EXE/SHA и один cwd; сборка не входит в замер.
+
+Аудит: supervisor Fixture::new_source создаёт source/runtime внутри tempfile,
+ExecutionDomain получает новый UUID. Worker update_control::tests использует
+собственный TempDir; включённые local IPC пути зависят от config/instance этих
+fixtures. Native GUI/real-network opt-in helpers остаются ignored; процессные
+WINBRIDGE_* opt-in/report variables не наследуются. Synthetic-runtime строки
+в runtime_preparation/runtime_exchange — DTO fixtures, не реальные общие записи.
+Раздельные процессы изолируют глобальные env changes. Test threads внутри каждого
+EXE не увеличиваются. Тесты реально копируют большие debug images и проверяют
+SQLite/Job/config, поэтому IO contention может полностью съесть выигрыш.
+
+Windows wrapper удерживает штатные locks/tests.lock и locks/runtime.lock,
+readonly file pins пяти test/helper EXE, проверяет свободные6GiB до старта.
+Эксперимент выполняется как одна управляемая worker task/Job, bound40 минут;
+потеря observer не разрешает повтор. После ошибки одного parallel результата
+runner дожидается второго процесса до выхода. В report остаются hashes, PID,
+полные stdout/stderr, selected names и все statuses; публикация ready содержит
+SHA/bytes каждого файла. Установка/базы/config пользователя не меняются.
+
+Предварительное ревью исправило ожидание child после ошибки записи process
+receipt: child.wait теперь в finally. Linux parser tests2 passed (шесть отказов:
+nonzero, missing, duplicate, false summary, duplicate run, FAILED). До native
+результата default runner/main не меняется; один успешный замер сам по себе
+не доказывает повторяемое ускорение.
