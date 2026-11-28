@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20414:59UTC: продолжена рабочая поставка после штатного UI Save/Exit.
+Desktop21568 завершился через UIA Invoke кнопки «Завершить интерфейс», без force;
+task2043d853 succeeded0, retained process handle подтвердил exit (его ExitCode=null).
+Предыдущий production package21f01312 отказал в preflight на живом Desktop,
+до pause/stop/замены файлов. Новая, ОТДЕЛЬНАЯ попытка **a34c863f-88fc-48b2-9357-c316c06a31d5**
+принята launcher11748, runner9976, stage **production-repair-204-20261128T145837Z**;
+triggercd8620bf succeeded0. Результат пока НЕ подтверждён. Наблюдать тот же op,
+Shared progress.json/result; не replay. Package имеет собственный prepared rollback
+с CURRENT обоими consistent journals, сохранением task DB/output и own queue CAS.
+
+Post-repair ordinary TEST root67e1cd07 **успешен**: frozen report verified,
+6 старых tasks/18 chunks/497bytes неизменны, новый fixture4f5b01cf succeeded0;
+update+keeper1022.709s. TEST run22 successor17592/keeper18240, source59,
+committed17/worker_confirmed/keeper confirmed. Local post-repair-ordinary-verified.json.
+Final full candidate main5f297e0 task3e9a0fa3 succeeded0, manifest313b11ff…,
+reportSHA9819e36408d235565569447b6bf6391ece8973c8e904bddee67c6d689ecfc7a7;
+stage main-repair-candidate-204-20261128T104210Z. Native all-applications refusal
+regression passed (8 tests, taskf974cf41), no recent-list-only check.
+Следующее: подтвердить production bridge b524/history/connection → ordinary update
+в final5f через НОВЫЙ operator, затем archive maintenance и speed experiment.
+Полный Main33 этим не заявлен.
+
 28 ноября/.20410:30UTC: **offline repair component проверен и merged main55f2bc58**.
 Комбинированный gate: first Apply → explicit Restore → fresh second Apply → cold
 run22. First service3bf10c33 exited1 ТОЛЬКО на CRLF/LF marker comparison после

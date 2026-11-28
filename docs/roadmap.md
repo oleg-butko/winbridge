@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: post-repair ordinary TEST прошёл (1022.709s), вся прежняя
+история6 tasks сохранена, новая задача успешна. Final main5f full candidate готов;
+production repair a34c863f выполняется через launcher после штатного Save/Exit
+Desktop. Production outcome ещё не подтверждён; далее ordinary рабочий update
+и измеренный speed experiment. Детали/тот же operation — docs/handoff.md.
+
 2026-11-28/.204: offline whole-set repair принят в main после actual TEST
 apply/restore/apply/cold restart и7 native regressions. Все прежние task/output
 и65 таблиц/496 строк updater journal сохранены. First package имел CRLF bookkeep
