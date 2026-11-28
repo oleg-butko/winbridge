@@ -1,5 +1,20 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20420:47UTC: **speed experiment RUNNING**, отдельная ветка
+perf/updater-test-timing-204/**65610797**. Task
+**9deba0f4-bed1-4c8a-ac33-a0548ce11095**, owned PowerShell17356,
+local observer `.winbridge/review-204-2026-11-23/run-main62-production-task.py observe prebuilt-test-pair-experiment-204`.
+Не submit повторно. Stage/Shared **prebuilt-test-pair-204-20261128T204635Z**.
+Порядок: serial updater679+worker44, затем оба concurrently/test-threads1;
+полные names/statuses обязаны совпасть с verified native reference. Без сборки,
+удерживаются tests/runtime cache locks и readonly EXE pins; не запускать Cargo
+в этих caches до terminal task/проверки отчёта. Deadline task40min, observer
+не управляет Windows lifetime. Нельзя выдавать текущий serial run за выигрыш.
+Production22004/keeper9384 прежний, GUI окон опыт не открывает. Далее дождаться
+той же task, проверить ready/files дважды, результаты каждого теста и wall time;
+повторяемость не следует из единственной пары.
+
+
 28 ноября/.20420:43UTC: **обычное рабочее обновление root53 PASSED**.
 Source62c27d27, worker22004/birth134403711711148890/gen66d36f2d-eed9-43ed-ba1a-1595d934dcce,
 keeper9384 alive, committed, .204 connected/queue running. Operatorfb96 state succeeded.
