@@ -62,3 +62,45 @@ updater-dev task7fdd4f71-33b4-458e-ba1c-a9e95f069a00 уже принят с para
 run20261128-212429-158c4f6e. Пока он выполняется, main/default runner не менять.
 Проверка actual Cargo→EXE→полный профиль ещё не завершена; прежний Standard
 production root53 остаётся подтверждённым, новая поставка runtime не выполняется.
+
+
+## Штатный opt-in runner: PASSED
+
+Task **7fdd4f71-33b4-458e-ba1c-a9e95f069a00** succeeded0; source
+**10990e72a03dcc0f9fc550122e7cbdd5708c996c** (archive07f11096…, manifest388ab4b2…).
+Все18 групп профиля сохранены: **792 passed,44 ignored**,21 команд с двумя
+отдельными компиляциями.55 файлов report прочитаны дважды с SHA/bytes;
+report SHA **4711260d38cb63d095b71b7942f97b148c04eb84bdd429804f78eaef7c7b1f58**.
+Shared `WinBridge/updater-dev/20261128-212429-158c4f6e/result`.
+Verifier принял exact profile argv, Cargo metadata/libtest target, реальные EXE,
+полный список/results/arrival, role build identities и cleanup query copies.
+
+| Неперекрывающиеся этапы | Время |
+| --- | ---: |
+| Worker/updater/fixture binaries | 59.595s |
+| Два Cargo --no-run для libtest | 101.563s |
+| Обе тестовые группы вместе, включая helpers | 434.382s |
+| Остальные проверки профиля | 199.601s |
+| Подготовка/проверки/публикация вне этих интервалов | 37.020s |
+| Вся Windows task | **832.161s (13:52.161)** |
+
+CommandWindow808.036s исключает подготовку до первой команды и завершение после
+последней; recordedCommandElapsed979.043s включает параллельные интервалы и не
+является длительностью всей задачи. Cargo reported270.380s также пересекается
+с wall intervals. Не складывать эти разные представления времени.
+Последовательного полного профиля той же source109 не было: прежний983.121s был
+суммой команд другого source. Поэтому20% ускорения всей matrix здесь не заявлено.
+Точные A/B30–31% относятся к двум группам на одних EXE в двух порядках.
+
+Короткая actual Cargo telemetry taska79226b9 succeeded0,1 protocol test/702ms:
+выделенный общий helper корректно обрабатывает и Cargo stdout с JSON/summary,
+и prebuilt EXE. Frozen smoke result verified; native parent success/failure
+проверен ранее. Дополнительная readonly task **4e8f2a35** succeeded0:
+owned test processes empty, cache locks released,17.647GB free.
+
+Послеэтапное ревью проверило ожидание обоих children при ошибке, сохранение всех
+остальных profile tests и отсутствие fake Cargo argv в report. Новых важных
+ошибок не найдено. В main перенесены **только8 рабочих script files**, byte-equal
+с tested archive109; отдельный serial/paired meter и его5 tests остаются в perf
+ветке.40 runner/CLI и3 report tests прошли и на main. Полный Main33 не повторялся;
+runtime/source62/worker22004/keeper9384 не обновлялись этим этапом.

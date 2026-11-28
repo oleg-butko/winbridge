@@ -59,6 +59,9 @@
 Для разработки updater использовать `python3 scripts/check-updater.py`:
 режим по умолчанию `updater-dev`, без сборки desktop/frontend/Windows controller.
 Для Windows использовать тот же runner с `--platform windows --source-archive`.
+В Windows updater-dev предпочитать также `--parallel-tests`: две готовые libtest
+группы выполняются одновременно, Cargo компилирует их последовательно. Для
+последовательной диагностики убрать флаг; full/Main33 и local его не принимают.
 Ограничения и обязательные случаи перехода на `--mode full` описаны в
 `docs/guides/updater-development.md`. Успех updater-dev не подтверждает полную
 установку/миграцию/compatibility. Main33 и другие полные candidate-сценарии

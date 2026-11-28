@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: штатный Windows updater-dev --parallel-tests прошёл792 tests/
+44 ignored за13:52 всей task. Verifier/cleanup/default-Cargo smoke passed.
+В main добавлена рабочая опция, лабораторный meter остаётся в perf ветке.
+Full/Main33 и установленный runtime не меняются. [Ревью](validation/prebuilt-test-pair-204-2026-11-28.md).
+
 2026-11-28/.204: повтор paired→serial подтвердил31.47% экономии тех же групп,
 все результаты совпали. Опциональная интеграция из perf ветки/source10990e72
 проверяется настоящим updater-dev task7fdd4f71. До terminal/verified report

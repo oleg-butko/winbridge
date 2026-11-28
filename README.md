@@ -4,7 +4,7 @@
 Реализованы
 [прямые сессии до четырёх Debian controller к одному worker](docs/plans/multi-controller-runtime.md).
 Worker0.2.0 установлен пользователем; [оба Debian одновременно подключены](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
-Обычное обновление Standard доступно в `main` и проверено в тестовом runtime на Windows.
+Обычное обновление Standard доступно в `main` и проверено на рабочей Windows-установке.
 Сетевой runtime новой функции подключён в main и проверен на Debian;
 Windows gate с4 отдельными controller процессами на.204 пройден; actual deployment
 .203+.204 затем подтверждён через новый readonly connections query.
@@ -33,7 +33,9 @@ local-service границ updater. Добавлены [явные Main25 schema
 
 `python3 scripts/check-updater.py` по умолчанию использует **updater-dev**:
 worker, updater, fixture и связанные тесты; desktop/frontend/Windows controller
-не собираются. `--mode full` включает расширенную проверку. Полный Main33
+не собираются. Windows updater-dev поддерживает `--parallel-tests`: две готовые
+тестовые группы выполняются одновременно после последовательной компиляции.
+`--mode full` включает расширенную проверку. Полный Main33
 запускается отдельно и требует явный `--mode full`.
 [Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
 Standard в `main` поддерживает обычное обновление через worker CLI. На Windows

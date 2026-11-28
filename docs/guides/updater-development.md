@@ -435,3 +435,30 @@ canary с другой source identity. Например, Rust-коммента�
 manifest/build identity, сохраняя логику и frontend. Явно фиксировать точный diff,
 источник унаследованных component-проверок и отдельно результат реального
 `-Mode full` перехода. Canary не означает новый выпуск и не подтверждает Main33.
+
+
+## Параллельные готовые тесты на Windows
+
+Для обычной разработки updater на Windows рекомендуется явный `--parallel-tests`:
+
+```bash
+python3 scripts/check-updater.py --platform windows --parallel-tests --source-archive /mnt/hgfs/shared/WinBridge/updater-dev/sources/ИМЯ_АРХИВА.zip
+```
+
+Флаг работает только для нового Windows `updater-dev` прогона. Cargo по очереди
+готовит две библиотеки через `--no-run`, затем группы `updater-unit-tests` и
+`worker-update-control` запускаются одновременно. Внутри каждой остаётся
+`--test-threads=1`; остальные группы, набор тестов, ignored и тайм-ауты не меняются.
+`full`, Main33 и local сохраняют прежний порядок и не принимают этот флаг.
+Для последовательной диагностики достаточно убрать флаг из нового запуска.
+Не повторять задачу с неизвестным исходом; сначала наблюдать прежний task/Job.
+
+Отчёт хранит настоящие compile commands, EXE/argv/SHA, полный `--list` и arrival
+каждого теста. Verifier связывает Cargo artifact с запущенным EXE и проверяет
+полный профиль. Для общего времени использовать `durationTotals.commandWindowMs`
+или duration всей worker task: сумма command elapsed включает overlap.
+Команда `--observe` берёт режим из сохранённого accepted meta, флаг ей не нужен.
+
+Две Windows пары дали30.38%/31.47% для этих групп. Штатный updater-dev затем прошёл
+792 tests/44 ignored,21 commands за13:52 всей задачи. Это не измерение ускорения
+всего Standard update и не полный Main33. [Отчёт и точные этапы](../validation/prebuilt-test-pair-204-2026-11-28.md).

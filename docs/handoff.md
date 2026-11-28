@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:42UTC: **штатный --parallel-tests PASSED, рабочая опция добавлена в main**.
+Task7fdd4f71 succeeded0, source10990e72,792 passed/44 ignored,21 commands,55 files
+twice, reportSHA4711260d38cb63d095b71b7942f97b148c04eb84bdd429804f78eaef7c7b1f58.
+Вся Windows task832161ms; command window808036ms, command sum979043ms включает
+перекрытие. [Ревью/точные этапы](validation/prebuilt-test-pair-204-2026-11-28.md).
+Две предыдущие пары30.38%/31.47% относятся к двум группам, не к полной matrix.
+
+В main взяты только8 рабочих scripts (byte-equal frozen source109), без
+experiment-test-pair.py/его tests/промежуточного perf plan. CLI explicit flag
+--parallel-tests только Windows updater-dev; по умолчанию CLI serial, в AGENTS
+быстрый вариант рекомендован для Windows. Full/Main33 прежние, runtime не менялся.
+Main40+3 local tests passed, actual default Cargo smokea79226b9 passed1/702ms,
+cleanup4e8f2a35 succeeded0: test processes empty, locks released,17.647GB free.
+Финальная accepted receipt скопирована из worktree в main ignored evidence:
+`.winbridge/review-204-2026-11-23/prebuilt-opt-in-native-receipt/accepted-run-info.json`.
+Активных Windows прогонов нет. Worker22004/keeper9384/native launcher11748/client13772
+оставлены работать; Desktop12936 background/sound off. Не переигрывать старые
+accepted tasks. Следующее — финальное ревью/фиксация текущей итерации и сверка
+готовности с roadmap; не запускать новый широкий gate без нового риска/изменения.
+
+
 28 ноября/.20421:25UTC: **reversed pair PASSED**,611/622s serial→425/426s paired,
 выигрыш30.38% и31.47%, все679 passed/44 ignored неизменны. Cleanup1fa042e5
 succeeded0, cache locks released/test processes empty,17.990GB free. Source scripts
