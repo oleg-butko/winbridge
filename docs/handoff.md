@@ -1,5 +1,38 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20410:30UTC: **offline repair component проверен и merged main55f2bc58**.
+Комбинированный gate: first Apply → explicit Restore → fresh second Apply → cold
+run22. First service3bf10c33 exited1 ТОЛЬКО на CRLF/LF marker comparison после
+успешного cold/fixture; отдельный finish service **7d0c8b73-d26c-40a4-94cd-814ca46b61d0**
+exited0, ничего не переустанавливал/не перезапускал, освободил только свои pins.
+Не переписывать историю first service в success. Frozen5 files twice verified:
+`WinBridge/finish-offline-repair-test-204-20261128T102223Z/result`, local
+`offline-repair-test-verified.json`. DTO mismatch первой preparation исправлен:
+public candidate_file_inspection/journalBound=false, seven regressions passed
+Linux+native (task3344c0ff,5.683s), PS parser/Restore entry прошли.
+
+Проверены все5 прежних tasks/15 chunks/414 bytes после Restore и Apply;
+новый fixture **9c6edaf3-f803-42ec-878a-a6eebcea7174** succeeded0 (теперь6 tasks).
+Весь updater journal byte-logical-equal:65 tables/496 rows/schema27,
+SHA8d61de1c9ac295cc27fea299c55c4975a41a33e652bf2f207a1fe3368b63a645,
+readonly native188c8dae. Task DB/updater DB не восстанавливались/не init.
+TEST launcher11748/**run22**, worker **5880/birth134403348386964035**, sourceb524,
+gened7dd270-11c7-4cee-aa06-71edaf0d0b75, journalf712/configc00 прежние.
+
+**Обычное обновление после repair сейчас RUNNING**, не stop/replay:
+service **80b936b0-35a1-40ff-b0de-092de6405d29**, runner4228,
+stage **post-repair-ordinary-204-20261128T102604Z**, triggerc9bc8ccc succeeded0.
+Root **67e1cd07-b8c4-4796-a1e5-9e49240305c3**, key
+**standard-7c528e33-6236-4b7a-9ba5-6ad9135b7a82**, target59/manifestc725.
+Initial cold coordinator20s прошёл Ready; last native5b4718c5 preparing5/
+preparing_candidate/error=null. Следующее — наблюдать тот же Root, frozen result
+и полную history6→7; это HEADLESS `-Mode full`, окон Desktop нет. Ordinary outcome
+ещё НЕ proven. Production14292/de57 прежний. Main runtime apps/crates/modules/ui
+byte-equal проверенномуb524; изменения repair — только3 scripts и docs.
+Для production one-time delivery нужен drain/admission pause across controllers,
+проверенный конкретный candidate и backup; текущие задачи другого агента не убивать.
+После repair требуется обычный update, не объявлять bridge полноценным успехом.
+
 28 ноября/.20410:19UTC: **actual TEST offline repair выполняется**, service package
 **3bf10c33-8bb2-4638-aeb3-31b0fba20522**, runner7296, original launcher11748.
 Stage **offline-repair-test-204-20261128T101633Z**, pointer current-offline-repair-test-204.json.

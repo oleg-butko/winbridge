@@ -1,5 +1,13 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: offline whole-set repair принят в main после actual TEST
+apply/restore/apply/cold restart и7 native regressions. Все прежние task/output
+и65 таблиц/496 строк updater journal сохранены. First package имел CRLF bookkeep
+error; отдельный finish0 исправил только pins, без повторных runtime actions.
+Обычный post-repair root67e1cd07 выполняется, начальный Ready20s прошёл.
+Далее ordinary outcome → подготовленная рабочая поставка с drain/rollback;
+production остаётся de57. Успех полного updater/Main33 ещё не заявлен.
+
 2026-11-28/.204: initial supervisor startup20s/Ready observation22s принят в main
 после Linux13/Clippy Linux+MSVC и native updater-dev19 stages (983.121s).
 Explicit bootstrap deadlines/freshness/handoff не менялись. Full candidate
