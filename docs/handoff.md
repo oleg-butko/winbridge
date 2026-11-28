@@ -1,5 +1,46 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20415:51UTC: native diagnostic **b60f0d21 завершён**, frozen9 files
+verified twice, local production-resident-diagnostic-verified.json. Resident probe:
+pre4065ms + IPC4696ms + post3796ms =12558ms при10s. Ответ IPC получен, timeout
+после post graph; updater coordinator indeterminate. Root a108 awaiting_controller16,
+worker12888/birth134403525887657579/gen98753d7a/source5f, supervisor8176/
+birth134403518073359980. Caller artifact-query PID5884 НЕ resident worker.
+Оба Debian controller оказались завершены между turns; подняты прежними бинарниками
+в detached session: production34085/test34086, restart20261128T153348Z logs.
+Оба actual подключились; это не отменяет подтверждённую отдельную ошибку10s.
+
+Recovery0037df4f (resident-rollback-204-20261128T154130Z) прошёл native4 tests и
+Prepare, но FAILED ДО stop на чрезмерно строгом Job PID list count==1.
+Runtime/DB/процессы им не менялись. User15:49 явно попросил убрать ненужные проверки,
+мешающие рабочему продукту. Эта проверка убрана; IsProcessInJob, exact original
+handles/birth, quiescence, whole Job empty и consistent backups сохранены.
+Новый recovery **42b0d6a0-4d92-4cc3-8766-42fa5d7beb1b**, stage
+**resident-rollback-204-20261128T154913Z**, native package готов, пока НЕ accepted.
+Старый user-visible Run-recovery.cmd в каталоге154130 перенаправлен на этот НОВЫЙ
+package; пользователю уже предложен повторный двойной щелчок. Старые manifest/script
+003 неизменны, это не replay. Новая версия НЕ ждёт execute.json: автоматически
+Prepare → fresh readonly check → exact stop8176 + own Job worker12888 → backup
+CURRENT обеих DB/files → verified b524 files/source + согласованный updater snapshot
+H145947(epoch16) → CAS release ТОЛЬКО lease a108 → cold once/connection.
+Текущий worker DB/output НИКОГДА не заменяются. Исходный root будет архивирован,
+а не назван успешным. Предыдущий reviewed snapshot:1016 tasks/9874 output rows,
+F48 authority27, same worker/updater/desktop config hashes. Наблюдать Shared
+result.json + result.json.sha256, не повторять запуск при неизвестном исходе.
+Неиспользованные recovery153955/154049/154648/154719 НЕ submitted.
+
+Fix branch **fix/resident-readonly-budget-204/80df1ff8** clean/pushed pending:
+CompleteReadonly overall20s; actual IPC cap10s/finalization freshness10s unchanged.
+Linux resident1 + finalization6 passed; fmt/all-targets validation Clippy passed.
+Native Windows20s ещё не запускался. Full source export started exec29578,
+4 built UI assets byte-equal frozen59, branch UI sources unchanged.
+После recovery: подтвердить task history/current DB/fixture; archive maintenance1/3/3;
+Windows candidate/native targeted checks; TEST whole-set bridge fixed updater →
+ordinary fixed-updater transition to distinct main snapshot with same fix. ВАЖНО:
+обычный update старым updater10s в target с новым updater20s сам проблему не решает;
+исправление должно сначала попасть в управляющий supervisor whole-set bridge.
+Не повторять a108 Start и не объявлять рабочий updater/keeper готовым.
+
 28 ноября/.20415:30UTC: **ordinary production НЕ прошёл**. Пользователь прислал
 Screenshot2026-11-28 182635.png; exact reason:
 `confirming-resident-connection stopped without the required original result;
