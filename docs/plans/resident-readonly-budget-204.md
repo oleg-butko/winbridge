@@ -1,6 +1,6 @@
 # Кандидат исправления readonly resident budget
 
-Статус: эксперимент, не main и не поставка. Windows timings ещё ожидаются.
+Статус: кандидат, не main и не поставка. Windows причина подтверждена frozen отчётом.
 Production root a1088011 отказал с Resident readonly observation timed out;
 новый worker подключён, но финализация не подтверждена.
 
@@ -17,3 +17,18 @@ Startup deadline и grant не меняются. Не повторять неу�
 До принятия: прочитать timings из prepared read-only launcher diagnostic b60f0d21,
 проверить реальную стоимость pre/post checkpoints; Linux targeted tests/Clippy,
 Windows build и actual TEST ordinary cycle. Fmt check прошёл, остальное не заявлено.
+
+Фактическая диагностика b60f0d21: pre-checkpoint4065ms, IPC4696ms,
+post-checkpoint3796ms, всего12558ms при10000ms. IPC завершился успешно;
+тайм-аут наступил после последнего полного graph check. Отчёт Shared
+production-resident-diagnostic-204-20261128T152843Z/result проверен по SHA дважды.
+
+Linux: resident_probe1 passed, finalization freshness/scope6 passed; all-targets
+Clippy с validation/bundled-sqlite и fmt passed. Native Windows20s ещё не проверен.
+Попытка a108 не повторяется. Текущий recovery42b0d6a возвращает проверенный b524,
+сохраняя CURRENT worker DB/output и архивируя failed updater control.
+
+Обычный update использует старый supervisor, поэтому исправления в target ZIP
+недостаточно: потребуется whole-set bridge с исправленным updater, затем обычный
+переход в отдельный main snapshot с тем же исправлением. Сначала actual TEST,
+потом рабочая доставка. Общий20s не изменяет per-IPC10s/finalization freshness10s.
