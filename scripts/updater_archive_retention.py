@@ -163,7 +163,7 @@ def verify(directory):
 
 def database_candidates(entry):
     # Keep top-level state, not duplicated health-worker/preimage databases.
-    names = ('journal.sqlite', 'updates.sqlite', 'worker.sqlite', 'worker-current.sqlite',
+    names = ('journal.sqlite', 'updates.sqlite', 'updater.sqlite', 'worker.sqlite', 'worker-current.sqlite',
              'worker-before.sqlite', 'updater-before.sqlite', 'updater-failed.sqlite', 'retired-updates.sqlite')
     result = []
     for parent in ('', 'state', 'update-state', 'databases', 'runtime/state', 'runtime/update-state'):

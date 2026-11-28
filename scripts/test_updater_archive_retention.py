@@ -160,7 +160,7 @@ class Retention(unittest.TestCase):
     def test_diagnostic_read_does_not_change_closed_wal_snapshot(self):
         entry = self.archives/'legacy-closed'
         entry.mkdir()
-        with closing(sqlite3.connect(entry/'worker.sqlite')) as db:
+        with closing(sqlite3.connect(entry/'updater.sqlite')) as db:
             db.execute('pragma journal_mode=WAL')
             db.execute('create table keep(value text)')
             db.execute("insert into keep values('current')")
@@ -168,11 +168,13 @@ class Retention(unittest.TestCase):
         before = m.fingerprint(entry)
         result = m.make_diagnostic(self.archives, 'closed', entry)
         self.assertEqual(m.fingerprint(entry), before)
-        (entry/'worker.sqlite-wal').write_bytes(b'')
-        (entry/'worker.sqlite-shm').write_bytes(bytes(32768))
+        (entry/'updater.sqlite-wal').write_bytes(b'')
+        (entry/'updater.sqlite-shm').write_bytes(bytes(32768))
         self.assertEqual(m.fingerprint(entry), before)
         m.verify(result)
-        (entry/'worker.sqlite-wal').write_bytes(b'new data')
+        with closing(sqlite3.connect(result/'db-updater.sqlite')) as copied:
+            self.assertEqual(copied.execute('select value from keep').fetchall(), [('current',)])
+        (entry/'updater.sqlite-wal').write_bytes(b'new data')
         self.assertNotEqual(m.fingerprint(entry), before)
 
     def test_diagnostic_nonempty_wal_is_included_in_backup(self):
