@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: production bridge доставлен,981 прежних tasks сохранены.
+Последующий ordinary root a1088011 отказал на resident readonly timeout; new5f
+connected, но validation mode/awaiting_controller16, рабочий успех НЕ подтверждён.
+Следующее — native checkpoint diagnostic через launcher, восстановление текущих
+данных и проверка bounded readonly budget отдельно от IPC/freshness. Windows
+perf прогон отложен; существующая telemetry уже разобрана без новых прогонов.
+
 2026-11-28/.204: post-repair ordinary TEST прошёл (1022.709s), вся прежняя
 история6 tasks сохранена, новая задача успешна. Final main5f full candidate готов;
 production repair a34c863f выполняется через launcher после штатного Save/Exit

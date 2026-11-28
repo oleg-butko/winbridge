@@ -1,5 +1,35 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20415:30UTC: **ordinary production НЕ прошёл**. Пользователь прислал
+Screenshot2026-11-28 182635.png; exact reason:
+`confirming-resident-connection stopped without the required original result;
+Resident readonly observation timed out; no startup grant renewed; no replay`.
+Это тот же root **a1088011-9291-4e4b-9992-8e8097da5fc8**, key26773ec2…;
+root остаётся awaiting_controller16. New worker5f/gen98753d7a… actual connected,
+но runtimeValidation ещё блокирует команды. Не объявлять committed/keeper/working.
+CLI81415 продолжает readonly observation до1800s, Start не повторялся.
+
+Outside readonly observer12788 остановлен своим Shared stop-observation (не kill,
+не root abort) для освобождения package slot; последняя квитанция сохранена
+production-final-observer-last.json. Новый read-only diagnostic package
+**b60f0d21-12d0-4a94-bb53-b3730a618374**, stage
+**production-resident-diagnostic-204-20261128T152843Z** подготовлен, НЕ принят пока.
+Пользователю предложен один двойной щелчок
+`K:\VMs\shared\WinBridge\production-resident-diagnostic-204-20261128T152843Z\Run-diagnostic.cmd`.
+Trigger сначала дожидается terminal old observer; только потом launcher11748
+выполнит journal/supervisor/Info/runtime/Probe и coordinator stderr tail в Shared
+result с frozen marker. Никаких runtime/DB edits. После marker проверить все hashes
+дважды, прочитать resident-readonly-probe checkpoint timings и process identities.
+Далее подготовленный rollback разрешён пользователем без нового approval; current
+TASK DB/output никогда не заменять старой копией, сохранить оба current journals.
+
+В отдельной worktree/branch **fix/resident-readonly-budget-204** есть НЕзакоммиченный
+кандидат: CompleteReadonly overall budget10→20s, actual per-IPC cap10s и
+FinalizationTransaction/freshness10s без изменений. Code review: прежние10s включают
+ДВА `activation_lifetime_owned_current` graph checkpoints вокруг IPC. Конкретную
+задержку требуется подтвердить native timings; пока fix не проверен/не доставлен.
+Speed experiment64edd668 отдельный; новые Windows builds остановлены до восстановления.
+
 28 ноября/.20415:18UTC: **тот же production root a1088011 продолжается**.
 Candidate verified10 → draining11 → quiesced12 → replacing14 → verifying_local15
 (15:16:22UTC). Worker пока offline, outside observer12788 обновляет current.json;
