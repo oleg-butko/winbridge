@@ -116,7 +116,9 @@ runner дожидается второго процесса до выхода. �
 SHA/bytes каждого файла. Установка/базы/config пользователя не меняются.
 
 Предварительное ревью исправило ожидание child после ошибки записи process
-receipt: child.wait теперь в finally. Linux parser tests2 passed (шесть отказов:
+receipt: child.wait теперь в finally. Linux tests4 passed: два реальных subprocess сценария (полная serial/paired
+последовательность и ошибка одного paired процесса с ожиданием второго),
+а также parser checks (шесть отказов:
 nonzero, missing, duplicate, false summary, duplicate run, FAILED). До native
 результата default runner/main не меняется; один успешный замер сам по себе
 не доказывает повторяемое ускорение.
