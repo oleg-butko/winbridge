@@ -132,6 +132,7 @@ def check_quiescent(runtime):
             raise ValueError('Unresolved worker state guard')
     for relative, query in (
         ('state/journal.sqlite', "SELECT COUNT(*) FROM tasks WHERE json_extract(record,'$.status') IN ('accepted','queued','running','cancel_requested')"),
+        ('state/journal.sqlite', "SELECT COUNT(*) FROM applications WHERE status IN ('starting','ready','stopping')"),
         ('update-state/updates.sqlite', 'SELECT COUNT(*) FROM updates WHERE active=1')):
         with closing(sqlite3.connect((runtime/relative).as_uri()+'?mode=ro', uri=True)) as db:
             if db.execute(query).fetchone()[0]:

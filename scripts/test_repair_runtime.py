@@ -55,6 +55,7 @@ class Repair(unittest.TestCase):
         with closing(sqlite3.connect(self.runtime/'state/journal.sqlite')) as c:
             c.execute('CREATE TABLE tasks(id TEXT, record TEXT)')
             c.execute('INSERT INTO tasks VALUES(?,?)', ('keep', json.dumps({'status':'succeeded'})))
+            c.execute('CREATE TABLE applications(status TEXT)')
             c.execute('CREATE TABLE output(bytes BLOB)')
             c.execute("INSERT INTO output VALUES(X'00FF0102')")
             c.commit()
@@ -139,6 +140,15 @@ class Repair(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not quiescent'):
             m.apply(self.plan)
         self.assertFalse((self.stage/'repair-intent.json').exists())
+
+    def test_ready_application_refused_even_when_all_tasks_are_terminal(self):
+        with closing(sqlite3.connect(self.runtime/'state/journal.sqlite')) as c:
+            c.execute("INSERT INTO applications VALUES('ready')")
+            c.commit()
+        with self.assertRaisesRegex(ValueError, 'not quiescent'):
+            m.apply(self.plan)
+        self.assertFalse((self.stage/'repair-intent.json').exists())
+        self.assertEqual((self.current/'input.rs').read_text(), 'old')
 
     def test_internal_journal_bound_inspection_is_not_a_standalone_receipt(self):
         self.inspection['kind'] = 'candidate_artifact_inspection'

@@ -77,3 +77,14 @@ pending. Production remains de57. For production, first drain/pause admissions
 across controllers and verify the concrete candidate/current installation/rollback;
 do not stop another agent's active work. The repair alone is not ordinary update
 success or full Main33 readiness.
+
+
+Final production review: terminal tasks do not imply that a Ready application
+has exited. The repair now also checks the COMPLETE applications table for
+starting/ready/stopping, rather than relying on the last10 applications returned
+by the user-facing list. A new regression proves a Ready app prevents any repair
+intent even when all tasks are terminal. All8 disposable scenarios pass on Linux
+and native Windows (f974cf41,5.598s); the original successful apply/restore used
+an empty applications table. This guard does not grant permission to terminate
+applications. Production orchestration must still pause admissions, drain accepted
+roots and verify ownership/whole execution-domain exit before file changes.
