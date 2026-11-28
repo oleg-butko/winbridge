@@ -191,3 +191,35 @@ parent success/failure smoke f93f8552 exited0, оба children собраны д
 Это mock smoke без Cargo/runtime effects, **не** полноценный updater-dev gate.
 Source scope/report examples frozen в Shared prebuilt-helper-smoke-204-20261128T211305Z
 и prebuilt-pair-smoke-204-20261128T211423Z. До actual native gate не merge/default.
+
+## Обратная Windows пара: PASSED, 31.47%
+
+Taskc26517ac succeeded0, тот же frozen EXE SHA и весь набор679 passed/44 ignored.
+22 files verified twice; report SHA
+`519ef293cf68e548c846792dca6c5032d3ea0e59d4e0d040f6aa39e7fbed5e89`.
+Shared `WinBridge/prebuilt-test-pair-reverse-204-20261128T210626Z/result`.
+
+| Режим | Updater | Worker | Вместе |
+| --- | ---: | ---: | ---: |
+| Сначала одновременно | 426.390s | 188.156s | 426.421s |
+| Затем последовательно | 429.453s | 192.719s | 622.234s |
+
+Выигрыш195.813s =31.47%; первая пара30.38%. Это две наблюдаемые пары в рабочей
+Windows среде с запущенными worker/tray; во время обратного опыта выполнялись
+два коротких offline mock smoke новой PowerShell обвязки (без compiler cache).
+Это не стерильный CPU benchmark, но эффект порядка3 минут устойчив к порядку.
+
+Readonly cleanup task1fa042e5 succeeded0: test processes empty, cache locks released,
+17.990GB free. Production22004/gen66d36f2d прежний. Послеэтапное ревью подтвердило
+одинаковые sets/statuses и отсутствие работы с установленным runtime/DB.
+
+**Штатный opt-in gate уже принят**, task7fdd4f71-33b4-458e-ba1c-a9e95f069a00,
+run20261128-212429-158c4f6e, source **10990e72a03dcc0f9fc550122e7cbdd5708c996c**.
+Archive SHA07f11096fe71a186f0ac187d0fbd494ad4bb7e965090756b6f51097fa25015a7,
+manifest388ab4b28ef47f619b382d5912105499b84b59c50b0c9c6d715571b5c41a433f.
+Run сохраняет parallelTests=true в accepted meta, проверяет весь updater-dev
+профиль с настоящим Cargo. Результат ещё неизвестен; не merge/default.
+Accepted meta находится в worktree:
+`.winbridge/updater-dev/20261128-212429-158c4f6e/accepted-run-info.json`.
+Наблюдать тем же branch/scripts/check-updater.py --observe ABS-META, без flag
+--parallel-tests и без нового submit. Все cache build locks принадлежат этой task.
