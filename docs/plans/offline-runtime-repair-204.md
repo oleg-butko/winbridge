@@ -1,0 +1,79 @@
+# One-time whole-set repair for the installed cold startup limit
+
+2026-11-28, .204. Work in progress; no production repair has been performed.
+
+The existing cold worker launches its installed updater. A timeout fix in the
+incoming ZIP cannot change that first launcher. The production attempt f170191b
+stopped before cutover, with the original worker and both journals intact.
+
+The chosen bridge is an explicit offline whole-set repair through the already
+running external launcher. It preserves both journals, their installation/scope,
+all current tasks/output, and every configuration byte. It does not initialize
+SQLite, restore an old task DB, commit an updater root, or claim a normal update
+succeeded. After the bridge a real ordinary update remains required.
+
+`repair-windows-runtime.ps1` has three explicit parameter sets:
+
+1. Prepare verifies the exact full candidate/source, checks candidate worker
+   config support and the old native installed set, then freezes a new set plan.
+2. Apply requires the owner to have stopped the runtime and confirmed its whole
+   Job empty. The script itself never kills a process or starts worker. It must
+   run outside Job, takes worker/updater/archive locks and refuses active work.
+   It retains a verified recovery kit and fresh consistent snapshots of both
+   journals before staging all files. Staged hashes are rechecked. Source and
+   four images are replaced, worker last after the complete set manifest.
+   Native verification must confirm the new set and unchanged updater info.
+3. Restore is an explicit same-plan action after interruption. It returns the
+   old images/source while preserving the CURRENT databases, including any task
+   accepted after repair. A repeated completed restore only verifies its receipt.
+
+Ordinary file-copy exceptions trigger restoration while the same locks are held.
+A crash leaves the create-only intent, rollback files and retention pins; there
+is no automatic reapplication. Native verification failure restores the original
+set and leaves worker stopped, with the original diagnostic available.
+
+The owner must restart exactly once, observe actual connection on the existing
+firewall path, compare full task/output history, and execute a new fixture.
+Only then may it release `.keep` markers created by THIS operation (never an
+older pin). No archive rotation occurs in the repair script.
+
+Initial review found and fixed an important staging race: hashing the origin
+before copying is insufficient. Both staged source and images must match the
+frozen manifest after copying, before any installed file changes.
+
+Seven disposable Python scenarios cover partial replacement rollback, a newly
+accepted task surviving later rollback, source mutation during staging, changed
+candidate bytes, busy journal, mixed candidate source and rejection of an
+internal journal-bound inspection passed in place of the public file receipt.
+All7 pass on Linux and native Windows (3344c0ff-3af8-4053-b2ca-2e6cc5afc25a,
+5.683s); PowerShell parser and Restore parameter discovery also passed.
+
+Actual TEST apply/restore/apply/cold restart succeeded on runtime-test-204.
+The first preparation stopped before any change because the helper expected the
+internal candidate_artifact_inspection DTO; it now requires the CLI's actual
+candidate_file_inspection with journalBound=false. Hash/path checks were kept.
+
+Original service3bf10c33 ended1 only at final retention marker comparison:
+Python wrote CRLF and the one-off caller expected LF. The worker had already
+connected and completed its fixture. Separate service7d0c8b73 ended0 after
+checking the same process and normalizing line endings when releasing only its
+own pins; no installation or restart was repeated. These results must remain
+separate; do not relabel the original package as exit0.
+
+Combined frozen report:
+WinBridge/finish-offline-repair-test-204-20261128T102223Z/result.
+Current worker5880/birth134403348386964035, launcher11748/run22, sourceb5241565,
+full manifestc3915628..., same journalf712 and configc00c690e.... All5 historical
+task rows and15 output rows/414 bytes match after restoration and replacement;
+a sixth fixture9c6edaf3 succeeded0 after cold startup. The COMPLETE updater SQLite
+snapshot also matches before/after:65 tables,496 rows, schema27, logical SHA
+8d61de1c9ac295cc27fea299c55c4975a41a33e652bf2f207a1fe3368b63a645
+(native188c8dae). Configs and both journals were preserved; no journal init ran.
+
+A normal updater cycle is now running separately (root67e1cd07-b8c4-4796-a1e5-9e49240305c3).
+Its successful initial supervisor launch confirms the new startup path can pass
+Ready and accept preparation. The complete ordinary update outcome is still
+pending. Production remains de57. For production, first drain/pause admissions
+across controllers and verify the concrete candidate/current installation/rollback;
+do not stop another agent's active work. The repair alone is not ordinary update
+success or full Main33 readiness.
