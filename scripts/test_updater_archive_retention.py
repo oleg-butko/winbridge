@@ -126,6 +126,37 @@ class Retention(unittest.TestCase):
                 self.assertEqual(copied.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 2)
             target.rename(self.root/'moved.sqlite')
 
+    def test_readonly_sqlite_sidecars_do_not_invalidate_snapshot(self):
+        pending = self.root/'snapshot'
+        pending.mkdir()
+        m.backup(self.runtime/'update-state/updates.sqlite', pending/'updater.sqlite')
+        archived = m.publish(pending, self.archives/'history-sidecars', 'history')
+        (archived/'updater.sqlite-wal').write_bytes(b'')
+        (archived/'updater.sqlite-shm').write_bytes(bytes(32768))
+        m.verify(archived)
+        before = m.sha(archived/'updater.sqlite')
+        m.backup(archived/'updater.sqlite', self.root/'frozen-copy.sqlite', immutable=True)
+        self.assertEqual(m.sha(archived/'updater.sqlite'), before)
+        m.verify(archived)
+        (archived/'updater.sqlite-wal').write_bytes(b'nonempty unexpected WAL')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+
+    def test_sidecars_do_not_hide_corrupt_database_or_unrelated_files(self):
+        pending = self.root/'snapshot'
+        pending.mkdir()
+        m.backup(self.runtime/'update-state/updates.sqlite', pending/'updater.sqlite')
+        archived = m.publish(pending, self.archives/'history-sidecars', 'history')
+        (archived/'unrelated.sqlite-shm').write_bytes(b'')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+        (archived/'unrelated.sqlite-shm').unlink()
+        (archived/'updater.sqlite-shm').write_bytes(bytes(32768))
+        with (archived/'updater.sqlite').open('ab') as f:
+            f.write(b'changed')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+
     def test_paths_and_credentials(self):
         for name in ('../bad', 'CON.txt', 'a\\b', '/absolute', 'a//b', 'a:bad'):
             with self.assertRaises(ValueError):

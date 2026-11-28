@@ -73,10 +73,10 @@ def fingerprint(path):
     return hashlib.sha256(json.dumps([r for r in inventory(path) if not r[0].endswith("-shm")], separators=(',', ':')).encode()).hexdigest()
 
 
-def backup(source, target):
+def backup(source, target, *, immutable=False):
     safe(source)
     # The readonly source may be live/WAL. backup() obtains a consistent snapshot.
-    with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True, timeout=10)) as src:
+    with closing(sqlite3.connect(source.as_uri()+'?mode=ro'+('&immutable=1' if immutable else ''), uri=True, timeout=10)) as src:
         with closing(sqlite3.connect(target)) as dst:
             deadline = time.monotonic()+120
             def progress(status, remaining, total):
@@ -145,7 +145,17 @@ def verify(directory):
         safe(p)
         if p.stat().st_size != item['bytes'] or sha(p) != item['sha256']:
             raise ValueError('Retained archive hash differs: '+str(p))
-    if {r[0] for r in inventory(directory)} != expected:
+    actual = {r[0] for r in inventory(directory)}
+    # Read-only SQLite connections can leave an empty WAL and a shared-memory
+    # cache next to an otherwise unchanged consistent snapshot.
+    for name in actual - expected:
+        if name.endswith(('-wal', '-shm')):
+            base = name[:-4]
+            wal = directory/(base+'-wal')
+            if (base in expected and base.endswith(('.sqlite', '.db'))
+                    and (base+'-wal' in expected or not wal.exists() or wal.stat().st_size == 0)):
+                actual.discard(name)
+    if actual != expected:
         raise ValueError('Unexpected retained archive files')
     return data
 

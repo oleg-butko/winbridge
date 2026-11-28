@@ -1,5 +1,43 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20416:23UTC: **рабочий runtime восстановлен**, service
+**9bf104e7-4e75-4176-9218-848bfdab7658**, PID17976 exited0. Frozen result.json+SHA
+дважды проверены: stage resident-rollback-204-20261128T161955Z, local
+resident-rollback-9bf-result-verified.json. Все1016 tasks/9874 output rows сохранены;
+логический SHA всех worker tables кроме ТОЛЬКО lease a108 unchanged
+ a147b99dc502a173c77a37abb51be580b45dfe7114ed2654484199bcdcced075.
+Текущая TASK DB не заменялась; lease a108 CAS released, оба нынешних journals и
+failed root сохранены в archives/**resident-rollback-20261128T162057994857Z**.
+Возвращён verified B524/set9cb/manifestc391, updater snapshotH145947 epoch16,
+новый worker gen025340a9-9ca1-48c6-aaae-03c1289ff151 actual.204:1143 connected,
+queue running/no readonly. Fixture **5b3cb291-70b7-42c2-a66a-d458416d21eb** succeeded0.
+Artifact-query PID14120 НЕ рабочий PID (см. worker.process в frozen report).
+
+**Независимый канал к launcher реально работает**, без сети/портов/служб:
+Windows Python client11436, ready session **e67a2d96-69e8-4dee-b0c7-9573d6551a52**,
+clientSHA **e829aef6df7ecad2b6c0d0121d081646d5db65d4f0c61ad03c5bb94e624f0d2f**,
+Shared WinBridge/launcher-control-204. User запустил Start-launcher-control.cmd;
+ОСТАВИТЬ ЭТО ОКНО И native launcher11748 открытыми. Worker может быть offline:
+client requests/responses не используют его. Helper
+`.winbridge/review-204-2026-11-23/launcher-control-request.py`:
+`inspect TAG OPID`, `run TAG OPID SHARED-SOURCE-DIRECTORY`, `observe SAME_TAG`.
+Перед Run публикуется local immutable request; client сохраняет intent before IPC,
+unknown никогда не replay. Root/run tasks наблюдать тем же opID.
+First inspect42 получил точный stderr; native probe **853cc096-06f3-4c7c-a4ef-11b9e8a8af9a**
+exited0/outsideJob=true; затем actual recovery9bf прошёл через этот канал без
+новых ручных команд. Branch feat/launcher-control-inbox-204/fe669a90, Linux5 passed.
+Дальнейшие prepared операции отправлять этим клиентом, не просить manual Run cmd.
+
+Причина preflight42: H145947 получил от readonly SQLite пустой updater.sqlite-wal
+и32768-byte shm, а verify запрещал любые extras. Исправление retention сохраняет
+hash/bytes основного snapshot, допускает лишь harmless SQLite aux (незаписанный
+WAL), добавляет immutable=True для verified closed snapshot. Live backups по-прежнему
+используют WAL-aware backup. Linux12 passed, native restore9bf доказал чтение H
+и целостность CURRENT worker rows. Это не разрешение игнорировать nonempty WAL.
+Следующее: сохранить проверенные fixes, собирать native20s candidate по
+current-resident-budget-candidate-204.json, обслужить archives1/3/3 пока cold worker,
+затем доставить whole set и проверить обычное обновление с20s supervisor.
+
 28 ноября/.20415:57UTC: **recovery42b0d6a всё ещё НЕ принят**, Shared154913
 нет acceptance/result. User-visible Run-recovery.cmd в154130 ведёт в НОВЫЙ154913;
 это последнее запрошенное действие пользователя, не повторять старый003.
