@@ -1,5 +1,34 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20415:03UTC: **production repair a34c863f PASSED**. Frozen5 files twice
+verified, local production-repair-verified.json. Worker17308/birth134403516388806098,
+gencd18914f/sourceb524/manifestc391, actual .204:1143 connected, same F48/configdf72;
+981 прежних tasks/9611 output rows/14233104bytes неизменны, fixturefee126f7 succeeded0,
+queue resumed running. Recovery recovery-20261127T094522974992Z проверен/reused;
+fresh history history-20261128T145947989682Z. Ни одна DB не восстанавливалась.
+Desktop штатно закрыт, production repair runner9976 exited0 подтверждён последующим
+readonly package-status. После gate review новых важных дефектов не найдено.
+
+**Обычный production update RUNNING**, новый operator
+`.winbridge/installed-updates/f85ce3c9-07b1-40ae-ae09-4d0a20627a02/state.json`,
+key **standard-26773ec2-b7f4-4e05-9c54-9afc9ce40987**, target5f/manifest313b11ff….
+Не повторять Start. Root **a1088011-9291-4e4b-9992-8e8097da5fc8**, CLI exec81415,
+observation1800s (не updater deadline). Native initial Ready прошёл;15:05UTC
+source_applying6/preparing-source/error=null. Краткий WebSocket disconnect
+восстановился сам, Start НЕ повторялся. Outside readonly observer
+**6d1f3fc1-8d8c-49f6-ab5c-9ce196ac5b5c**, runner12788, stage
+production-update-observer-204-20261128T150436Z, current.json с native journal.
+После terminal root создать в ЕГО Shared каталоге stop-observation, дождаться
+package exited (не kill); observer занимает launcher package slot.
+Перед Start отдельный outside-queue capture:984 tasks/9626 output rows/14286654bytes,
+shared production-history-capture-204-20261128T150206Z/result, verified twice.
+Baseline native path из local production-final-history-baseline.json;
+после outcome `/tmp/prepare-production-history-gate.py verify` создаст отдельный
+readonly package сравнения всех старых rows/bytes. Не запускать verify, пока root
+не terminal и accepted tasks не завершены. Repair/fixture success не считать ordinary
+update success. Далее same-root keeper/worker confirmation, новая fixture/background
+Desktop/sound, archives1/3/3 и отдельный speed experiment.
+
 28 ноября/.20414:59UTC: продолжена рабочая поставка после штатного UI Save/Exit.
 Desktop21568 завершился через UIA Invoke кнопки «Завершить интерфейс», без force;
 task2043d853 succeeded0, retained process handle подтвердил exit (его ExitCode=null).
