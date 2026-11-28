@@ -4,8 +4,9 @@
 `fix/cold-supervisor-startup-budget-204`, в main ещё НЕ слит. First startup20s,
 Ready observation22s; explicit bootstrap/freshness и Ready handoff12s неизменны.
 При ревью исправлена только before-receipt ветка crash test (старый16s bound).
-Linux coherent snapshot test passed; вся группа supervisor ещё выполняется,
-exec77549/log `cold-supervisor-linux-tests.log`. Fmt/diff-check passed.
+Linux coherent snapshot и вся группа supervisor прошли:13 passed/2 ignored,
+104.58s. Linux updater all-targets Clippy -Dwarnings и fmt/diff-check passed.
+Logs `cold-supervisor-linux-tests.log`, `cold-supervisor-linux-clippy.log`.
 
 **Native updater-dev начат**, task **312fca06-9554-4ef9-a4b4-be5fd0c2cfed**,
 exec29423; metadata `.winbridge/updater-dev/20261128-095243-f3a7d11d/accepted-run-info.json`.
