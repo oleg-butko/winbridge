@@ -156,12 +156,14 @@ class Client:
 
     def serve(self):
         # One client per slot. The native launcher remains the execution authority.
+        if sha(self.launcher) != LAUNCHER_SHA:
+            raise ValueError('Launcher executable differs; client not started')
         with (self.local/'client.lock').open('a+b') as lock:
             import msvcrt
             lock.seek(0);lock.write(b'0');lock.flush();lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             publish(self.channel/'ready.json', dict(schemaVersion=1, sessionId=self.session,
-                    processId=os.getpid(), launcherPid=self.pid, startedAt=time.time()))
+                    processId=os.getpid(), launcherPid=self.pid, clientSha256=sha(Path(__file__)), startedAt=time.time()))
             print('WinBridge launcher control ready; slot 204; '+str(self.channel), flush=True)
             completed = set()
             while True:
