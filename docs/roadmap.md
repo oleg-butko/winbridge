@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: повтор paired→serial подтвердил31.47% экономии тех же групп,
+все результаты совпали. Опциональная интеграция из perf ветки/source10990e72
+проверяется настоящим updater-dev task7fdd4f71. До terminal/verified report
+успех интеграции и merge не заявлять. Details — верх docs/handoff.md.
+
 2026-11-28/.204: первый Windows serial/prebuilt-paired опыт дал30.38%
 для двух тестовых групп (611.657→425.813s), все679 passed/44 ignored неизменны.
 Эксперимент/ревью5 local tests сохранены отдельно. Следующее — reversed-order

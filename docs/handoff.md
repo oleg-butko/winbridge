@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:25UTC: **reversed pair PASSED**,611/622s serial→425/426s paired,
+выигрыш30.38% и31.47%, все679 passed/44 ignored неизменны. Cleanup1fa042e5
+succeeded0, cache locks released/test processes empty,17.990GB free. Source scripts
+опционального runner в perf ветке10990e72; code ещё НЕ merge в main.
+
+**Полный штатный updater-dev с --parallel-tests сейчас RUNNING**:
+task **7fdd4f71-33b4-458e-ba1c-a9e95f069a00**, run **20261128-212429-158c4f6e**,
+CLI exec64096. META (absolute):
+`/home/user1/winbridge/.winbridge/worktrees/updater-test-timing-204/.winbridge/updater-dev/20261128-212429-158c4f6e/accepted-run-info.json`.
+Наблюдать branch `scripts/check-updater.py --observe ABS-META`; original source
+архив/source10990e72 сохранён в accepted meta. Не submit/replay, не запускать
+Cargo в Windows validation caches. Новый native report ещё НЕ passed.
+Report Shared `WinBridge/updater-dev/20261128-212429-158c4f6e/result`.
+Прототип добавляет sequential --no-run compiles + prebuilt children/arrival и
+проверку compile artifact→actual executable→полных --list/results. Actual helpers
+native success/failure smoke прошли, но не подменяют этот gate. После terminal
+проверить report/argv/artifacts/coverage/overlap/disk, исправить важные ошибки,
+cleanup, затем решать merge. Default/full/Main33 пока прежние. Production source62,
+worker22004/keeper9384/native launcher11748/client13772 оставлены работать.
+
+
 28 ноября/.20421:17UTC: **reversed speed run активен**, task
 **c26517ac-a1b9-4f9b-8e39-c67bce7de188**, stage
 **prebuilt-test-pair-reverse-204-20261128T210626Z**. Те же frozen EXE SHA.

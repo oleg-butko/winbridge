@@ -40,3 +40,25 @@ Production22004/gen66d36f2d остался подключённым; accepted ta
 При подтверждении подготовить opt-in штатного runner с последовательным
 Cargo --no-run, затем параллельным выполнением выбранных prebuilt tests;
 сохранить честные argv/artifact links и существующую arrival telemetry.
+
+
+## Подтверждение обратным порядком
+
+Новая taskc26517ac-a1b9-4f9b-8e39-c67bce7de188 succeeded0, все EXE SHA из
+первой пары совпали. Сначала paired426.421s (updater426.390/worker188.156), затем
+serial622.234s (updater429.453/worker192.719):195.813s экономии/**31.47%**.
+Весь набор names/statuses неизменен; снова679 passed/44 ignored.22 файлов
+проверены дважды, report SHA
+519ef293cf68e548c846792dca6c5032d3ea0e59d4e0d040f6aa39e7fbed5e89.
+Shared `WinBridge/prebuilt-test-pair-reverse-204-20261128T210626Z/result`.
+Это две пары в обычной рабочей среде; одновременно выполнялись два коротких
+offline mock smoke PowerShell, без compiler cache. Не считать стерильным CPU
+benchmark или полной matrix-проверкой. Первый результат30.38%, второй31.47%.
+Cleanup task1fa042e5 succeeded0: процессы завершены, locks released,17.990GB free.
+
+Опциональная интеграция подготовлена в perf ветке/source10990e72; Linux40+3+5
+checks и native parser/helper/parent success/failure smoke прошли. Штатный
+updater-dev task7fdd4f71-33b4-458e-ba1c-a9e95f069a00 уже принят с parallelTests=true,
+run20261128-212429-158c4f6e. Пока он выполняется, main/default runner не менять.
+Проверка actual Cargo→EXE→полный профиль ещё не завершена; прежний Standard
+production root53 остаётся подтверждённым, новая поставка runtime не выполняется.
