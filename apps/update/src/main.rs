@@ -422,3 +422,5 @@ fn main_inner() -> ExitCode {
         }
     }
 }
+
+// Active-origin updater diagnostic canary .204; executable behavior is unchanged.
