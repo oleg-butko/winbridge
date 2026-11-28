@@ -82,11 +82,11 @@ def prepare(runtime, source, candidate, inspection, staging):
         raise ValueError('Installed source differs')
     check_files(current_source, current_manifest['files'])
     artifacts = inspection.get('artifacts', [])
-    if (inspection.get('schemaVersion') != 1 or inspection.get('kind') != 'candidate_artifact_inspection'
+    if (inspection.get('schemaVersion') != 1 or inspection.get('kind') != 'candidate_file_inspection'
             or inspection.get('readOnly') is not True or inspection.get('runtimeApplied') is not False
-            or inspection.get('candidateVerified') is not False
+            or inspection.get('candidateVerified') is not False or inspection.get('journalBound') is not False
             or [a['name'] for a in artifacts] != list(retained.IMAGES)):
-        raise ValueError('Native full-set inspection required')
+        raise ValueError('Standalone candidate file inspection required')
     target_manifest = load(source/SOURCE_MANIFEST)
     target_sha = retained.sha(source/SOURCE_MANIFEST)
     if target_manifest.get('dirty') is not False or target_manifest.get('includesBuiltUi') is not True:

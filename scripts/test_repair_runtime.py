@@ -28,7 +28,7 @@ class Repair(unittest.TestCase):
         for p in (self.runtime/'state', self.runtime/'update-state', self.current,
                   self.target, self.candidate/'payload', self.stage):
             p.mkdir(parents=True)
-        self.inspection = dict(schemaVersion=1, kind='candidate_artifact_inspection',
+        self.inspection = dict(schemaVersion=1, kind='candidate_file_inspection', journalBound=False,
             readOnly=True, runtimeApplied=False, candidateVerified=False, artifacts=[])
         artifacts = []
         for source, text, commit in ((self.current, 'old', 'a'*40), (self.target, 'new', 'b'*40)):
@@ -139,6 +139,12 @@ class Repair(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'not quiescent'):
             m.apply(self.plan)
         self.assertFalse((self.stage/'repair-intent.json').exists())
+
+    def test_internal_journal_bound_inspection_is_not_a_standalone_receipt(self):
+        self.inspection['kind'] = 'candidate_artifact_inspection'
+        self.inspection['journalBound'] = True
+        with self.assertRaisesRegex(ValueError, 'Standalone candidate file inspection'):
+            m.prepare(self.runtime, self.target, self.candidate, self.inspection, self.stage)
 
     def test_mixed_source_inspection_refused(self):
         self.inspection['artifacts'][1]['descriptor']['build']['sourceCommit'] = 'c'*40
