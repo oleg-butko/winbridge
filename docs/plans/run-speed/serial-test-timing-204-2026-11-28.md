@@ -8,7 +8,7 @@
 component build65.754s. Это сумма последовательных этапов, не время одного теста.
 Полный отчёт: shared WinBridge/updater-dev/20261128-095243-f3a7d11d/result.
 
-Первый шаг — `scripts/measure-test-binary.py`: запустить уже собранный libtest
+Для Linux pilot использован временный standalone измеритель: запустить уже собранный libtest
 последовательно, сохранить SHA executable, список выбранных имён, raw stdout,
 полный набор completion statuses и интервалы между ними. Сборка и Cargo не входят
 в этот замер. Никаких retry, сокращения набора или изменения deadline тестов.
@@ -54,6 +54,31 @@ Fixture::new_source копирует и хеширует настоящий debu
 Linux target). Это возможная часть общей стоимости остальных тестов, ещё не
 измеренная отдельно. Параллелизм и fixture reuse пока не реализованы.
 
-Review измерителя: добавлена поддержка CRLF в --list, missing/duplicate/failed
-results запрещают passed, raw log сбрасывается после каждой строки для наблюдения
-хода. Три focused regression tests прошли. Результат Linux не подменяет Windows.
+При review обнаружено, что основной native runner УЖЕ сохраняет testArrival.
+Повторный Windows прогон ради этих же данных не нужен. Standalone измеритель и
+его три tests удалены из итогового состояния ветки, чтобы не дублировать штатный
+инструмент. Его исходный эксперимент и Linux результат остаются в Git/history и
+ignored evidence. Результат Linux не подменяет Windows.
+
+## Windows: использована существующая телеметрия
+
+`python3 scripts/summarize-update-timings.py` на том же frozen native report
+проверил 39 файлов дважды; report SHA
+71a7ad6351d848f0b9c94c2efbe8e1444b397b92e60fdd9fd2a2a94fe39fc58e.
+Последовательные arrivals полные:679 updater results и44 worker results.
+
+| Группа | Полное время | Cargo build | Test body |
+| --- | ---: | ---: | ---: |
+| updater-unit-tests | 490.705s | 63.000s | 425.940s |
+| worker-update-control | 226.708s | 34.240s | 191.300s |
+
+Длиннейший updater interval42.036s — тот же crash/timeout test; следующий
+12.530s — ignored_launch_and_handoff_writes_never_ack_or_duplicate. В worker
+максимум9.048s у changed_source_blocks_abort_and_retains_worker_barrier;
+ещё много интервалов5–7s. Это не один зависший тест.
+
+Следующий кандидат эксперимента: два РАЗНЫХ заранее собранных binary одновременно,
+updater-unit и worker-update-control, внутри каждого test-threads=1. Тот же полный
+набор/ignored/statuses, сборку вынести из measured body. Теоретический потолок
+выигрыша около191s из617s этих двух bodies, но CPU/IO contention ещё не измерен.
+До запуска нужен аудит общих файлов/ports/Job cleanup. Production updater не менять.
