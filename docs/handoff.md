@@ -1,5 +1,22 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:06UTC: **первая speed pair PASSED**, task9deba0f4 succeeded0.
+Serial611657ms → paired425813ms, экономия185844ms/**30.38%**. Updater642 passed/
+37 ignored, worker37 passed/7 ignored в обоих режимах;22 files verified twice.
+[Отчёт](validation/prebuilt-test-pair-204-2026-11-28.md). Cleanup taskdccca33b
+succeeded0: test processes empty, cache locks released; можно использовать caches.
+Production22004/gen66d36f2d прежний. Нет активного perf run/новых тестовых окон.
+Branch **perf/updater-test-timing-204/811076c8**, source scripts только там.
+Следующее — **новая** попытка paired→serial, plan.order=["paired","serial"],
+на тех же binary SHA (см. verified summary), source generator
+`/tmp/prepare-pair-experiment-204.py` даёт исходный template, его не запускать
+без добавления order/фиксированных expected SHA/нового submit tag. Старый
+run-prebuilt-pair.ps1/accepted task не replay. Task terminal; oldPID17356 не live.
+Новый frozen driver поддерживает оба order; Linux5 tests passed. При повторном
+выигрыше интегрировать opt-in sequential Cargo --no-run→prebuilt pair, не менять
+full/Main33 и не подменять фактические argv в verifier. Default runner пока прежний.
+
+
 28 ноября/.20420:47UTC: **speed experiment RUNNING**, отдельная ветка
 perf/updater-test-timing-204/**65610797**. Task
 **9deba0f4-bed1-4c8a-ac33-a0548ce11095**, owned PowerShell17356,

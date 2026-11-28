@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: первый Windows serial/prebuilt-paired опыт дал30.38%
+для двух тестовых групп (611.657→425.813s), все679 passed/44 ignored неизменны.
+Эксперимент/ревью5 local tests сохранены отдельно. Следующее — reversed-order
+повтор, затем opt-in интеграция в runner при подтверждении выигрыша. Default/full/
+Main33 не менялись. [Доказательства](validation/prebuilt-test-pair-204-2026-11-28.md).
+
 2026-11-28/.204: ordinary production root53 завершён на source62c27d27.
 Все1021 прежние задачи и16005715bytes вывода сохранены, новая fixture succeeded0.
 CompleteReadonly20s подтверждён actual11873ms; fresh finalization3943ms/10s.
