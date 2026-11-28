@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-28/.20409:49UTC: production Standard59 отказал ДО cutover на initial
+supervisor Ready; checkpoint ownership10.005s/45ms remaining. Все942 прежние
+task rows/9287 output rows/14065585bytes неизменны, production de57 прежний.
+Следующее — bounded cold startup20s (отдельная ветка), native проверка и
+доставка через проверенный путь; keeper/bootstrap freshness не увеличивать.
+
 2026-11-28/.204: source59 прошёл cold GUI переход, два Active GUI перехода
 59→canary→59 и cold restart той же установки с сохранением всей task/output history.
 Исходный resident отказ не воспроизведён; новые probes4.715s/6.144s в прежнем10s.

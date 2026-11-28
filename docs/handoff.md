@@ -1,5 +1,31 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.204, 09:49UTC: **рабочая попытка59 остановилась до cutover**.
+Operator48f9cf94/key standard-a419d4c5-7291-4d1b-8eb0-7e4bfc746490,
+root **f170191b-07da-49c6-aa84-7c70f5ac24b3**: failed_before_cutover1;
+operation indeterminate, `Supervisor Ready timeout`. Start task772b6518 succeeded0,
+наблюдатель завершился needs-inspection; не replay/resume Start этой попытки.
+Supervisor7048 завершён (native process inventory без winbridge-update.exe).
+Production14292/de57/gen626fe11f и config прежние, update-info.operation=null.
+Причина по checkpoints: spawn receipt3.023s, source verified4.285s,
+listener journal opened7.308s, owner acquired10.005s/remaining45ms.
+Ready не подтверждён, эффектов source/runtime не было. Это другой этап,
+не предыдущий resident d548. Новая cold startup allowance20s вместо10s
+разрабатывается в **fix/cold-supervisor-startup-budget-204**, worktree
+`.winbridge/worktrees/cold-supervisor-startup-budget-204`; bootstrap deadlines
+и freshness не менять. Исправление ещё не native-verified/не поставлено.
+
+Production history ПОЛНОСТЬЮ сверена после отказа:942 старых task rows,
+9287 output rows/14065585 bytes неизменны,8 новых diagnostic/operator tasks.
+Local `production-after-refusal-verified.json`; Shared
+`WinBridge/production-after-refused-update-204-20261128T094741Z/result`.
+Baseline `production-before-delivery-204-20261128T094404Z/history/baseline.json`
+в updater staging; внешний launcher snapshot дождался пустой очереди.
+Sound=false. Launcher11748/run21/TEST5976 остаются; readonly observer11328
+остановлен по собственной image/command/birth (CIM microsecond precision),
+новый package after-refusal завершил проверку. Не считать остановленный observer
+доступным для новых команд. Перед дальнейшей поставкой проверить package-status.
+
 28 ноября/.204, 09:43UTC: **два Active GUI перехода и последующий cold restart прошли**.
 Этот срез заменяет исторические running/awaiting указания ниже.
 59→canary a917: root45f4489b committed/worker_confirmed, package6bd900c7 exited0;
