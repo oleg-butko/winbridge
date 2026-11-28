@@ -1,5 +1,25 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: первый Windows serial/prebuilt-paired опыт дал30.38%
+для двух тестовых групп (611.657→425.813s), все679 passed/44 ignored неизменны.
+Эксперимент/ревью5 local tests сохранены отдельно. Следующее — reversed-order
+повтор, затем opt-in интеграция в runner при подтверждении выигрыша. Default/full/
+Main33 не менялись. [Доказательства](validation/prebuilt-test-pair-204-2026-11-28.md).
+
+2026-11-28/.204: ordinary production root53 завершён на source62c27d27.
+Все1021 прежние задачи и16005715bytes вывода сохранены, новая fixture succeeded0.
+CompleteReadonly20s подтверждён actual11873ms; fresh finalization3943ms/10s.
+Независимый launcher channel восстановлен автоматически, исправлена потеря клиента
+при ошибке публикации HGFS. Desktop --background/sound false. Следующее — измеренный
+speed experiment на отдельной ветке. [Отчёт](validation/production-resident-update-204-2026-11-28.md).
+
+2026-11-28/.204: production bridge доставлен,981 прежних tasks сохранены.
+Последующий ordinary root a1088011 отказал на resident readonly timeout; new5f
+connected, но validation mode/awaiting_controller16, рабочий успех НЕ подтверждён.
+Следующее — native checkpoint diagnostic через launcher, восстановление текущих
+данных и проверка bounded readonly budget отдельно от IPC/freshness. Windows
+perf прогон отложен; существующая telemetry уже разобрана без новых прогонов.
+
 2026-11-28/.204: post-repair ordinary TEST прошёл (1022.709s), вся прежняя
 история6 tasks сохранена, новая задача успешна. Final main5f full candidate готов;
 production repair a34c863f выполняется через launcher после штатного Save/Exit

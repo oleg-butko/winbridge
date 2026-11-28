@@ -126,6 +126,70 @@ class Retention(unittest.TestCase):
                 self.assertEqual(copied.execute('SELECT COUNT(*) FROM tasks').fetchone()[0], 2)
             target.rename(self.root/'moved.sqlite')
 
+    def test_readonly_sqlite_sidecars_do_not_invalidate_snapshot(self):
+        pending = self.root/'snapshot'
+        pending.mkdir()
+        m.backup(self.runtime/'update-state/updates.sqlite', pending/'updater.sqlite')
+        archived = m.publish(pending, self.archives/'history-sidecars', 'history')
+        (archived/'updater.sqlite-wal').write_bytes(b'')
+        (archived/'updater.sqlite-shm').write_bytes(bytes(32768))
+        m.verify(archived)
+        before = m.sha(archived/'updater.sqlite')
+        m.backup(archived/'updater.sqlite', self.root/'frozen-copy.sqlite', immutable=True)
+        self.assertEqual(m.sha(archived/'updater.sqlite'), before)
+        m.verify(archived)
+        (archived/'updater.sqlite-wal').write_bytes(b'nonempty unexpected WAL')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+
+    def test_sidecars_do_not_hide_corrupt_database_or_unrelated_files(self):
+        pending = self.root/'snapshot'
+        pending.mkdir()
+        m.backup(self.runtime/'update-state/updates.sqlite', pending/'updater.sqlite')
+        archived = m.publish(pending, self.archives/'history-sidecars', 'history')
+        (archived/'unrelated.sqlite-shm').write_bytes(b'')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+        (archived/'unrelated.sqlite-shm').unlink()
+        (archived/'updater.sqlite-shm').write_bytes(bytes(32768))
+        with (archived/'updater.sqlite').open('ab') as f:
+            f.write(b'changed')
+        with self.assertRaises(ValueError):
+            m.verify(archived)
+
+    def test_diagnostic_read_does_not_change_closed_wal_snapshot(self):
+        entry = self.archives/'legacy-closed'
+        entry.mkdir()
+        with closing(sqlite3.connect(entry/'updater.sqlite')) as db:
+            db.execute('pragma journal_mode=WAL')
+            db.execute('create table keep(value text)')
+            db.execute("insert into keep values('current')")
+            db.commit()
+        before = m.fingerprint(entry)
+        result = m.make_diagnostic(self.archives, 'closed', entry)
+        self.assertEqual(m.fingerprint(entry), before)
+        (entry/'updater.sqlite-wal').write_bytes(b'')
+        (entry/'updater.sqlite-shm').write_bytes(bytes(32768))
+        self.assertEqual(m.fingerprint(entry), before)
+        m.verify(result)
+        with closing(sqlite3.connect(result/'db-updater.sqlite')) as copied:
+            self.assertEqual(copied.execute('select value from keep').fetchall(), [('current',)])
+        (entry/'updater.sqlite-wal').write_bytes(b'new data')
+        self.assertNotEqual(m.fingerprint(entry), before)
+
+    def test_diagnostic_nonempty_wal_is_included_in_backup(self):
+        entry = self.archives/'legacy-wal'
+        entry.mkdir()
+        with closing(sqlite3.connect(entry/'worker.sqlite')) as db:
+            db.execute('pragma journal_mode=WAL')
+            db.execute('pragma wal_autocheckpoint=0')
+            db.execute('create table keep(value text)')
+            db.execute("insert into keep values('latest WAL data')")
+            db.commit()
+            result = m.make_diagnostic(self.archives, 'live-wal', entry)
+        with closing(sqlite3.connect(result/'db-worker.sqlite')) as copied:
+            self.assertEqual(copied.execute('select value from keep').fetchall(), [('latest WAL data',)])
+
     def test_paths_and_credentials(self):
         for name in ('../bad', 'CON.txt', 'a\\b', '/absolute', 'a//b', 'a:bad'):
             with self.assertRaises(ValueError):

@@ -1,5 +1,259 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:06UTC: **первая speed pair PASSED**, task9deba0f4 succeeded0.
+Serial611657ms → paired425813ms, экономия185844ms/**30.38%**. Updater642 passed/
+37 ignored, worker37 passed/7 ignored в обоих режимах;22 files verified twice.
+[Отчёт](validation/prebuilt-test-pair-204-2026-11-28.md). Cleanup taskdccca33b
+succeeded0: test processes empty, cache locks released; можно использовать caches.
+Production22004/gen66d36f2d прежний. Нет активного perf run/новых тестовых окон.
+Branch **perf/updater-test-timing-204/811076c8**, source scripts только там.
+Следующее — **новая** попытка paired→serial, plan.order=["paired","serial"],
+на тех же binary SHA (см. verified summary), source generator
+`/tmp/prepare-pair-experiment-204.py` даёт исходный template, его не запускать
+без добавления order/фиксированных expected SHA/нового submit tag. Старый
+run-prebuilt-pair.ps1/accepted task не replay. Task terminal; oldPID17356 не live.
+Новый frozen driver поддерживает оба order; Linux5 tests passed. При повторном
+выигрыше интегрировать opt-in sequential Cargo --no-run→prebuilt pair, не менять
+full/Main33 и не подменять фактические argv в verifier. Default runner пока прежний.
+
+
+28 ноября/.20420:47UTC: **speed experiment RUNNING**, отдельная ветка
+perf/updater-test-timing-204/**65610797**. Task
+**9deba0f4-bed1-4c8a-ac33-a0548ce11095**, owned PowerShell17356,
+local observer `.winbridge/review-204-2026-11-23/run-main62-production-task.py observe prebuilt-test-pair-experiment-204`.
+Не submit повторно. Stage/Shared **prebuilt-test-pair-204-20261128T204635Z**.
+Порядок: serial updater679+worker44, затем оба concurrently/test-threads1;
+полные names/statuses обязаны совпасть с verified native reference. Без сборки,
+удерживаются tests/runtime cache locks и readonly EXE pins; не запускать Cargo
+в этих caches до terminal task/проверки отчёта. Deadline task40min, observer
+не управляет Windows lifetime. Нельзя выдавать текущий serial run за выигрыш.
+Production22004/keeper9384 прежний, GUI окон опыт не открывает. Далее дождаться
+той же task, проверить ready/files дважды, результаты каждого теста и wall time;
+повторяемость не следует из единственной пары.
+
+
+28 ноября/.20420:43UTC: **обычное рабочее обновление root53 PASSED**.
+Source62c27d27, worker22004/birth134403711711148890/gen66d36f2d-eed9-43ed-ba1a-1595d934dcce,
+keeper9384 alive, committed, .204 connected/queue running. Operatorfb96 state succeeded.
+Final launcher proofe1a6 exited0: все1021 старые tasks/9966 rows/16005715bytes
+неизменны, fixture3c675c47 succeeded0. Desktop12936 --background, sound=false.
+CompleteReadonly11873ms в20s; fresh finalization3943ms в10s. Full Main33 не повторялся.
+[Доказательства и ревью](validation/production-resident-update-204-2026-11-28.md).
+
+Client11436 завершился, исправлена потеря канала при ошибке публикации HGFS:
+retry/serve continues/completed after publish, Linux7 passed. Без manual commands
+через native launcher запущен fixed client13772, sessione75e168d-94af-40be-9b37-e33622937d78,
+SHA88519c71de3b8882f5cb6952d22841ce2d658d01a7e3849aeac2a3e97fad4448.
+Именно он выполнил final proof. Оставить worker/keeper/native launcher11748/client13772.
+Shared startup CMD обновлён. Observer3b exited0; слот service packages свободен.
+TEST run22/root67 ещё tracked; не считать deadcold5880 остановкой successor.
+Следующее — отдельный speed experiment ветки perf/updater-test-timing-204/64edd668;
+использовать существующую telemetry, не добавлять ещё один meter.
+
+
+28 ноября/.20420:14UTC: **20s bridge PASSED**, service2870a94f-1b61-4756-99c0-e6074abd7a34,
+runner10620 exited0, frozen5 files twice verified; local resident-budget-bridge-verified.json.
+Runtime source **bf0f61b3d11db4514b2d2856aae412b36cb5ebf4**, worker19340/
+birth134403700416571791/gen1229d56b-94a8-40e4-a570-9fa691fcc0ab,
+build0bdc2b644e29836f67051a21e2d8e0855fbf6b5d8483a72c57ce5036a8d896b1,
+manifest ea1d2da8…, same F48/configdf72, actual.204 connected/queue running.
+1019 старых tasks/9953 rows/15952896bytes неизменны; fixture9eeb3fec succeeded0.
+Updater DB НЕ заменялся. Fresh history history-20261128T200629829759Z,
+recovery recovery-20261128T162535816746Z. Это bridge, не ordinary success.
+
+**Обычный Main update сейчас RUNNING**, operator
+`.winbridge/installed-updates/fb96ead1-d21b-4b6e-a1c2-5e853311bf8f/state.json`,
+key **standard-5a746ee3-e5e4-4a0b-87e4-4f4fa8f846e2**, root
+**53aebc21-576c-4069-b816-0c9da4f13f5f**. CLI exec91307, timeout1800 observation
+не меняет updater deadlines. Не Start/replay. Outside observer
+**3b694f30-1155-4496-b0b9-531e98cb64de**, stage
+**resident-normal-observer-204-20261128T201143Z**, helper exec56806; сохраняет
+Shared current.json с full Probe + resident timings, может читать journal/log при
+readonly worker. До Start вне очереди снят baseline **1021 tasks/9966 rows/16005715bytes**,
+local/native history под observer stage/history. Завершение observer: создать в ЕГО
+Shared каталоге stop-observation и дождаться native exited; launcher slot занят,
+до этого другие service packages не отправлять. Independent client11436/e67 session
+жив, управляет без worker. При необходимости сначала остановить ТОЛЬКО этот
+readonly observer флагом, затем отправлять другие packages через тот же client.
+
+Final main source **62c27d273a4e8165861b7bccb340d5b26f631950**,
+ZIP WinBridge/resident-budget-main-204-20261128/full-sources/
+winbridge-20261128T163126Z-62c27d2-995e210e.zip,
+SHA2be07346c489467193d77e4dea60145a9f6457e17563cf675c3ea1c64d91e4b1,
+manifest **f1731707a21f25f69d16149928bce69f8f806dccbd11e052cd258d77900727ac**.
+Full native candidate taske6af6b54 succeeded0 (Windows started20:01:56UTC,
+не16:32 stage tag), reportSHA **9da52886f931e6a509a8ee989eb30bc8ca4d1cecfc9287600722e0d000491625**,
+stage resident-budget-main-candidate-204-20261128T163214Z. Rust14.86s/Desktop81s.
+Rust/code runtime byte-equal BF20s; новые main differences — verified Python
+retention/client scripts. UI4assets прежние; full Main33 повторно не заявлен.
+
+Archive maintenance13cdb55a exited0: verified current recovery1/history3/diagnostic3.
+Первыйe407 удалил часть старого и остановился на собственном empty-WAL fingerprint;
+fixed immutable archive reads/ignore empty WAL; native second completed.14 Linux
+retention tests passed (включая nonempty WAL capture и updater.sqlite detection).
+Raw resident-rollback-20261128T162057994857Z уже rotated после verified diagnostics;
+failed updater history сохранена как db-retired-updates.sqlite в diagnostics
+ diagnostic-20261128T162840558487Z-25a9b8d258d2 (и предыдущем162535), current worker
+DB всё время сохранялась, fresh complete recovery162535 проверен. Не обещать старый
+raw archive path существующим. Client merged main, runtime restored и fixture passed.
+Следующее — same root53 до actual worker_confirmed/keeper + history compare/new fixture,
+background Desktop/sound false; диагностика20s timings и короткий отчёт. Speed
+experiment остаётся отдельным, без новых широких проверок до рабочего updater.
+
+28 ноября/.20416:23UTC: **рабочий runtime восстановлен**, service
+**9bf104e7-4e75-4176-9218-848bfdab7658**, PID17976 exited0. Frozen result.json+SHA
+дважды проверены: stage resident-rollback-204-20261128T161955Z, local
+resident-rollback-9bf-result-verified.json. Все1016 tasks/9874 output rows сохранены;
+логический SHA всех worker tables кроме ТОЛЬКО lease a108 unchanged
+ a147b99dc502a173c77a37abb51be580b45dfe7114ed2654484199bcdcced075.
+Текущая TASK DB не заменялась; lease a108 CAS released, оба нынешних journals и
+failed root сохранены в archives/**resident-rollback-20261128T162057994857Z**.
+Возвращён verified B524/set9cb/manifestc391, updater snapshotH145947 epoch16,
+новый worker gen025340a9-9ca1-48c6-aaae-03c1289ff151 actual.204:1143 connected,
+queue running/no readonly. Fixture **5b3cb291-70b7-42c2-a66a-d458416d21eb** succeeded0.
+Artifact-query PID14120 НЕ рабочий PID (см. worker.process в frozen report).
+
+**Независимый канал к launcher реально работает**, без сети/портов/служб:
+Windows Python client11436, ready session **e67a2d96-69e8-4dee-b0c7-9573d6551a52**,
+clientSHA **e829aef6df7ecad2b6c0d0121d081646d5db65d4f0c61ad03c5bb94e624f0d2f**,
+Shared WinBridge/launcher-control-204. User запустил Start-launcher-control.cmd;
+ОСТАВИТЬ ЭТО ОКНО И native launcher11748 открытыми. Worker может быть offline:
+client requests/responses не используют его. Helper
+`.winbridge/review-204-2026-11-23/launcher-control-request.py`:
+`inspect TAG OPID`, `run TAG OPID SHARED-SOURCE-DIRECTORY`, `observe SAME_TAG`.
+Перед Run публикуется local immutable request; client сохраняет intent before IPC,
+unknown никогда не replay. Root/run tasks наблюдать тем же opID.
+First inspect42 получил точный stderr; native probe **853cc096-06f3-4c7c-a4ef-11b9e8a8af9a**
+exited0/outsideJob=true; затем actual recovery9bf прошёл через этот канал без
+новых ручных команд. Branch feat/launcher-control-inbox-204/fe669a90, Linux5 passed.
+Дальнейшие prepared операции отправлять этим клиентом, не просить manual Run cmd.
+
+Причина preflight42: H145947 получил от readonly SQLite пустой updater.sqlite-wal
+и32768-byte shm, а verify запрещал любые extras. Исправление retention сохраняет
+hash/bytes основного snapshot, допускает лишь harmless SQLite aux (незаписанный
+WAL), добавляет immutable=True для verified closed snapshot. Live backups по-прежнему
+используют WAL-aware backup. Linux12 passed, native restore9bf доказал чтение H
+и целостность CURRENT worker rows. Это не разрешение игнорировать nonempty WAL.
+Следующее: сохранить проверенные fixes, собирать native20s candidate по
+current-resident-budget-candidate-204.json, обслужить archives1/3/3 пока cold worker,
+затем доставить whole set и проверить обычное обновление с20s supervisor.
+
+28 ноября/.20415:57UTC: **recovery42b0d6a всё ещё НЕ принят**, Shared154913
+нет acceptance/result. User-visible Run-recovery.cmd в154130 ведёт в НОВЫЙ154913;
+это последнее запрошенное действие пользователя, не повторять старый003.
+Рабочий5f остаётся readonly после a108, controller34085/34086 live.
+Windows native build/установка зависят от этого запуска. Независимые проверки
+исправления завершены: Linux1+6/fmt/Clippy и MSVC Rust all-targets Clippy passed
+(51.80s, update-validation БЕЗ bundled-sqlite). С bundled-sqlite cross check не
+прошёл из-за lib.exe, это toolchain limitation, не успешная native проверка.
+Branch fix/resident-readonly-budget-204/**538c3bf9**, code/source commitbf0 прежний,
+export/candidate proofs менять только при source change. Не наращивать проверки
+в ожидании user action; после accepted наблюдать тот же op42 и resultSHA.
+При успехе восстановить приём задач и подтвердить историю, затем native candidate
+по current-resident-budget-candidate-204.json. Не повторять a108 Start.
+
+28 ноября/.20415:51UTC: native diagnostic **b60f0d21 завершён**, frozen9 files
+verified twice, local production-resident-diagnostic-verified.json. Resident probe:
+pre4065ms + IPC4696ms + post3796ms =12558ms при10s. Ответ IPC получен, timeout
+после post graph; updater coordinator indeterminate. Root a108 awaiting_controller16,
+worker12888/birth134403525887657579/gen98753d7a/source5f, supervisor8176/
+birth134403518073359980. Caller artifact-query PID5884 НЕ resident worker.
+Оба Debian controller оказались завершены между turns; подняты прежними бинарниками
+в detached session: production34085/test34086, restart20261128T153348Z logs.
+Оба actual подключились; это не отменяет подтверждённую отдельную ошибку10s.
+
+Recovery0037df4f (resident-rollback-204-20261128T154130Z) прошёл native4 tests и
+Prepare, но FAILED ДО stop на чрезмерно строгом Job PID list count==1.
+Runtime/DB/процессы им не менялись. User15:49 явно попросил убрать ненужные проверки,
+мешающие рабочему продукту. Эта проверка убрана; IsProcessInJob, exact original
+handles/birth, quiescence, whole Job empty и consistent backups сохранены.
+Новый recovery **42b0d6a0-4d92-4cc3-8766-42fa5d7beb1b**, stage
+**resident-rollback-204-20261128T154913Z**, native package готов, пока НЕ accepted.
+Старый user-visible Run-recovery.cmd в каталоге154130 перенаправлен на этот НОВЫЙ
+package; пользователю уже предложен повторный двойной щелчок. Старые manifest/script
+003 неизменны, это не replay. Новая версия НЕ ждёт execute.json: автоматически
+Prepare → fresh readonly check → exact stop8176 + own Job worker12888 → backup
+CURRENT обеих DB/files → verified b524 files/source + согласованный updater snapshot
+H145947(epoch16) → CAS release ТОЛЬКО lease a108 → cold once/connection.
+Текущий worker DB/output НИКОГДА не заменяются. Исходный root будет архивирован,
+а не назван успешным. Предыдущий reviewed snapshot:1016 tasks/9874 output rows,
+F48 authority27, same worker/updater/desktop config hashes. Наблюдать Shared
+result.json + result.json.sha256, не повторять запуск при неизвестном исходе.
+Неиспользованные recovery153955/154049/154648/154719 НЕ submitted.
+
+Fix branch **fix/resident-readonly-budget-204/80df1ff8** clean; push pending:
+CompleteReadonly overall20s; actual IPC cap10s/finalization freshness10s unchanged.
+Linux resident1 + finalization6 passed; fmt/all-targets validation Clippy passed.
+Native Windows20s ещё не запускался. Full source export DONE exec29578: source bf0f61b3d11db4514b2d2856aae412b36cb5ebf4,
+ZIP WinBridge/resident-readonly-budget-204-20261128/full-sources/
+winbridge-20261128T155027Z-bf0f61b-e18b77d0.zip,
+SHA40879670bc648791b4e1c9d921ba6b4a28f123522901c3d1fc50b18a79c2cd8d,
+manifest ea1d2da8b36de301dcb347e70429c236d0307054d03ce4736280e73065078e45.
+Docs commit80df не меняет source identity — ожидаемая оптимизация. Byte diff от5f
+ТОЛЬКО activation_resident_observation.rs и manifest;4 built UI assets прежние.
+Candidate script prepared, NOT submitted: resident-budget-candidate-204-20261128T155212Z,
+local current-resident-budget-candidate-204.json. Ждать успешного recovery42.
+Выполнение Windows старым неработающим readonly runtime не запускать.
+После recovery: подтвердить task history/current DB/fixture; archive maintenance1/3/3;
+Windows candidate/native targeted checks; TEST whole-set bridge fixed updater →
+ordinary fixed-updater transition to distinct main snapshot with same fix. ВАЖНО:
+обычный update старым updater10s в target с новым updater20s сам проблему не решает;
+исправление должно сначала попасть в управляющий supervisor whole-set bridge.
+Не повторять a108 Start и не объявлять рабочий updater/keeper готовым.
+
+28 ноября/.20415:30UTC: **ordinary production НЕ прошёл**. Пользователь прислал
+Screenshot2026-11-28 182635.png; exact reason:
+`confirming-resident-connection stopped without the required original result;
+Resident readonly observation timed out; no startup grant renewed; no replay`.
+Это тот же root **a1088011-9291-4e4b-9992-8e8097da5fc8**, key26773ec2…;
+root остаётся awaiting_controller16. New worker5f/gen98753d7a… actual connected,
+но runtimeValidation ещё блокирует команды. Не объявлять committed/keeper/working.
+CLI81415 продолжает readonly observation до1800s, Start не повторялся.
+
+Outside readonly observer12788 остановлен своим Shared stop-observation (не kill,
+не root abort) для освобождения package slot; последняя квитанция сохранена
+production-final-observer-last.json. Новый read-only diagnostic package
+**b60f0d21-12d0-4a94-bb53-b3730a618374**, stage
+**production-resident-diagnostic-204-20261128T152843Z** подготовлен, НЕ принят пока.
+Пользователю предложен один двойной щелчок
+`K:\VMs\shared\WinBridge\production-resident-diagnostic-204-20261128T152843Z\Run-diagnostic.cmd`.
+Trigger сначала дожидается terminal old observer; только потом launcher11748
+выполнит journal/supervisor/Info/runtime/Probe и coordinator stderr tail в Shared
+result с frozen marker. Никаких runtime/DB edits. После marker проверить все hashes
+дважды, прочитать resident-readonly-probe checkpoint timings и process identities.
+Далее подготовленный rollback разрешён пользователем без нового approval; current
+TASK DB/output никогда не заменять старой копией, сохранить оба current journals.
+
+В отдельной worktree/branch **fix/resident-readonly-budget-204** есть НЕзакоммиченный
+кандидат: CompleteReadonly overall budget10→20s, actual per-IPC cap10s и
+FinalizationTransaction/freshness10s без изменений. Code review: прежние10s включают
+ДВА `activation_lifetime_owned_current` graph checkpoints вокруг IPC. Конкретную
+задержку требуется подтвердить native timings; пока fix не проверен/не доставлен.
+Speed experiment64edd668 отдельный; новые Windows builds остановлены до восстановления.
+
+28 ноября/.20415:18UTC: **тот же production root a1088011 продолжается**.
+Candidate verified10 → draining11 → quiesced12 → replacing14 → verifying_local15
+(15:16:22UTC). Worker пока offline, outside observer12788 обновляет current.json;
+CLI81415 жив и наблюдает, не Stop/не Start заново. Новые Probe requests во время
+freeze отклонены ожидаемо; это не root failure. Observer Shared
+production-update-observer-204-20261128T150436Z/stop-observation создать только
+после подтверждённого terminal outcome; перед новым launcher package проверить
+его exited. Подготовлен, НЕ submitted, history verify package
+production-history-verify-204-20261128T151657Z (pointer current-production-history-gate.json),
+исходный baseline984/9626/14286654. Native proof script production-final-native-proof.ps1
+и pinned runner run-production-5f-task.py готовы для ПОСЛЕ committed/connected.
+
+Speed investigation в отдельной **perf/updater-test-timing-204/64edd668** pushed:
+Linux supervisor13 passed/2ignored/101.100s, longest crash interval39.990s.
+Review обнаружил УЖЕ имеющийся testArrival в штатном native runner; дублирующий
+standalone script удалён из итоговой ветки. Frozen Windows report39 files twice:
+updater test body425.940s/build63s; worker-control191.300s/build34.240s.
+Windows longest crash42.036s; worker longest9.048s, остальные многие5–7s.
+Повторять Windows только для получения этих же timings НЕ нужно. Следующий
+эксперимент — audit+paired two-process test binary run с serial внутри каждого;
+это пока план, default/main без изменений. Native timing summary local
+cold-supervisor-native-timings.json, план в experimental docs/plans/run-speed/.
+
 28 ноября/.20415:03UTC: **production repair a34c863f PASSED**. Frozen5 files twice
 verified, local production-repair-verified.json. Worker17308/birth134403516388806098,
 gencd18914f/sourceb524/manifestc391, actual .204:1143 connected, same F48/configdf72;

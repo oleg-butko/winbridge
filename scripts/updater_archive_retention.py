@@ -70,13 +70,14 @@ def inventory(path):
 
 
 def fingerprint(path):
-    return hashlib.sha256(json.dumps([r for r in inventory(path) if not r[0].endswith("-shm")], separators=(',', ':')).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([r for r in inventory(path) if not r[0].endswith("-shm")
+                                          and not (r[0].endswith("-wal") and r[1] == 0)], separators=(',', ':')).encode()).hexdigest()
 
 
-def backup(source, target):
+def backup(source, target, *, immutable=False):
     safe(source)
     # The readonly source may be live/WAL. backup() obtains a consistent snapshot.
-    with closing(sqlite3.connect(source.as_uri()+'?mode=ro', uri=True, timeout=10)) as src:
+    with closing(sqlite3.connect(source.as_uri()+'?mode=ro'+('&immutable=1' if immutable else ''), uri=True, timeout=10)) as src:
         with closing(sqlite3.connect(target)) as dst:
             deadline = time.monotonic()+120
             def progress(status, remaining, total):
@@ -145,14 +146,24 @@ def verify(directory):
         safe(p)
         if p.stat().st_size != item['bytes'] or sha(p) != item['sha256']:
             raise ValueError('Retained archive hash differs: '+str(p))
-    if {r[0] for r in inventory(directory)} != expected:
+    actual = {r[0] for r in inventory(directory)}
+    # Read-only SQLite connections can leave an empty WAL and a shared-memory
+    # cache next to an otherwise unchanged consistent snapshot.
+    for name in actual - expected:
+        if name.endswith(('-wal', '-shm')):
+            base = name[:-4]
+            wal = directory/(base+'-wal')
+            if (base in expected and base.endswith(('.sqlite', '.db'))
+                    and (base+'-wal' in expected or not wal.exists() or wal.stat().st_size == 0)):
+                actual.discard(name)
+    if actual != expected:
         raise ValueError('Unexpected retained archive files')
     return data
 
 
 def database_candidates(entry):
     # Keep top-level state, not duplicated health-worker/preimage databases.
-    names = ('journal.sqlite', 'updates.sqlite', 'worker.sqlite', 'worker-current.sqlite',
+    names = ('journal.sqlite', 'updates.sqlite', 'updater.sqlite', 'worker.sqlite', 'worker-current.sqlite',
              'worker-before.sqlite', 'updater-before.sqlite', 'updater-failed.sqlite', 'retired-updates.sqlite')
     result = []
     for parent in ('', 'state', 'update-state', 'databases', 'runtime/state', 'runtime/update-state'):
@@ -276,7 +287,9 @@ def make_diagnostic(archives, timestamp, entry):
     try:
         save(pending/'origin.json', dict(name=entry.name, fingerprint=fingerprint(entry)))
         for db in database_candidates(entry):
-            backup(db, pending/('db-'+db.relative_to(entry).as_posix().replace('/', '--')))
+            wal = db.with_name(db.name+'-wal')
+            backup(db, pending/('db-'+db.relative_to(entry).as_posix().replace('/', '--')),
+                   immutable=not wal.exists() or wal.stat().st_size == 0)
         # Reports/logs directly in the archive or its log folder; no source trees,
         # private capability files, raw runtime or nested old update payloads.
         candidates = list(entry.glob('*')) + list((entry/'logs').glob('*'))

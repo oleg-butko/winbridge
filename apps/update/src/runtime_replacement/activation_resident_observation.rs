@@ -147,7 +147,14 @@ impl ActivationProcessGuard {
             receipt,
             &graph.service.command,
             topology,
-            captured + winbridge_transport::IPC_TIMEOUT,
+            captured
+                + match checkpoints {
+                    // This observation includes a full current graph before and
+                    // after normal IPC. Keep its bounded work allowance separate
+                    // from the transport timeout and finalization freshness.
+                    Checkpoints::CompleteReadonly => winbridge_transport::IPC_TIMEOUT * 2,
+                    Checkpoints::FinalizationTransaction => winbridge_transport::IPC_TIMEOUT,
+                },
             checkpoint,
         )
         .await?;
