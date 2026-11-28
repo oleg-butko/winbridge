@@ -1,5 +1,37 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.204, 09:43UTC: **два Active GUI перехода и последующий cold restart прошли**.
+Этот срез заменяет исторические running/awaiting указания ниже.
+59→canary a917: root45f4489b committed/worker_confirmed, package6bd900c7 exited0;
+canary→59: rootaacb2950-b8c1-4e1c-89f9-a4cc730f663c, package9648b7c9 exited0.
+History/output2→3→4 сохранены; обе GUI формы/Save/Exit/restore, tray/quit0, sound off.
+Readonly resident probes4.715s/6.144s при прежнем10s budget;
+finalization fresh probes1.754s/2.023s. Исходный отказd548 не воспроизведён,
+его actual reason неизвестен; не объявлять причину найденной, тайм-ауты не менялись.
+Полная component matrix59:875 passed results/45 ignored; это не полный Main33.
+
+Cold package7b680331 exited0: launcher11748 подтвердил завершение run20/всех Jobs,
+запустил **run21**, worker5976/birth134403320124324483/source59/e68c3c27,
+genbbd23a73-42fe-4125-a9fe-83691abe7a0c. Те же image/config/journalf712,
+все4 прежние task/output неизменны, fixturee193b333 succeeded0; теперь5 задач.
+Stop8.438s, start+connection+fixture19.771s. Это cold process restart, не OS reboot.
+Доказательства: local `resident-active-canary-verified.json`,
+`resident-return-verified.json`, `cold-return-verified.json` в review-204-2026-11-23.
+
+Production14292/de57 прежний. **Start ещё не отправлен**; новая подготовка
+`.winbridge/installed-updates/48f9cf94-1115-43fa-b82e-47cf2a4af6f1/state.json`,
+key standard-a419d4c5-7291-4d1b-8eb0-7e4bfc746490, target59/ZIP22bdb241….
+Не запускать старую подготовку90949186 (target236). Следующее: внеочередной
+полный fingerprint production history/output через внешний launcher, затем
+обычный Standard Start этой подготовки, наблюдение того же root/key и сравнение
+истории. Рабочий Desktop закрыт; notifyDesktopInTray=true запускает его фоном.
+
+Retention09:36UTC завершён: recovery20261127T094522974992Z повторно проверен,
+новая consistent history20261128T093624259243Z. Старый полный failed TEST archive
+runtime-test-204-unconfirmed-d548… заменён проверенным diagnostic
+**diagnostic-20261128T093624259243Z-d401697b3a15** и удалён политикой1/3/3.
+Исторический путь full archive ниже больше не существует; recovery повторять нельзя.
+
 27 ноября/.204, после02:09UTC28 ноября: **Active-origin diagnostic canary запущен**.
 Package6bd900c7-39ef-4224-9fdf-91e57ce46726, runner1568, stage
 `resident-active-canary-gui-204-20261128T020547Z`, launcher11748/run20.

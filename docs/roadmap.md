@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: source59 прошёл cold GUI переход, два Active GUI перехода
+59→canary→59 и cold restart той же установки с сохранением всей task/output history.
+Исходный resident отказ не воспроизведён; новые probes4.715s/6.144s в прежнем10s.
+Далее штатная рабочая поставка59 с recovery и полным сравнением production history,
+затем измеренный эксперимент ускорения тестов. Production пока de57.
+
 2026-11-27/.204: actual GUI chain0f→236 остановилась после Save/Exit и запуска
 нового worker: readonly resident connection не подтверждён, root awaiting_controller,
 coordinator indeterminate. Все7 задач/21 chunks/580 bytes подтверждены неизменными
