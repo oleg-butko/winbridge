@@ -367,9 +367,16 @@ fn validate_inputs_with_snapshot(
     checkpoint("image_verified");
     Ok(())
 }
+// The first supervisor validates the installed source and opens/acquires the
+// journal before Ready. On the production Windows journal those checks used
+// virtually all of the former 10s budget. This allowance applies only when no
+// keeper bootstrap carries an original, explicit startup deadline.
+const COLD_SUPERVISOR_STARTUP: Duration = Duration::from_secs(20);
+const READY_OBSERVATION_TAIL: Duration = Duration::from_secs(2);
+
 fn ready_observation_budget(spec: &SupervisorSpec, at: u64) -> Result<Duration> {
     let Some(explicit) = spec.startup_deadline_at_ms else {
-        return Ok(Duration::from_secs(12));
+        return Ok(COLD_SUPERVISOR_STARTUP + READY_OBSERVATION_TAIL);
     };
     let expires =
         winbridge_core::update::keeper_launch_deadline(spec.accepted_at_ms, Some(explicit))?;
@@ -377,7 +384,7 @@ fn ready_observation_budget(spec: &SupervisorSpec, at: u64) -> Result<Duration> 
     // durable timestamp must still precede the original explicit expiry.
     Ok(
         Duration::from_millis(expires.saturating_sub(at).min(KEEPER_LAUNCH_STARTUP_MS))
-            + Duration::from_secs(2),
+            + READY_OBSERVATION_TAIL,
     )
 }
 
@@ -2215,10 +2222,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
             b.supervisor.spec.startup_deadline_at_ms,
             now()?,
         )?,
-        None => Duration::from_secs(10),
+        None => COLD_SUPERVISOR_STARTUP,
     };
     #[cfg(not(windows))]
-    let startup_remaining = Duration::from_secs(10);
+    let startup_remaining = COLD_SUPERVISOR_STARTUP;
     let deadline = Instant::now() + startup_remaining;
     // Bounded fixed checkpoints, without paths/config/tokens. These observations
     // cannot renew the original startup deadline or grant ownership/effects.
@@ -6336,7 +6343,7 @@ mod tests {
         let at = record.spec.accepted_at_ms;
         assert_eq!(
             ready_observation_budget(&record.spec, at).unwrap(),
-            Duration::from_secs(12)
+            Duration::from_secs(22)
         );
         let mut extended = record.spec.clone();
         extended.startup_deadline_at_ms = Some(at + 20_000);
@@ -7172,7 +7179,15 @@ mod tests {
                 .unwrap();
                 assert!(reply.error.is_some());
             }
-            let until = Instant::now() + Duration::from_secs(16);
+            // Before the durable spawn receipt the child may use the complete
+            // cold startup allowance. Ready still has its separate 12s handoff
+            // deadline; extending initial startup must not extend that lifetime.
+            let exit_budget = if mode == "before_receipt" {
+                COLD_SUPERVISOR_STARTUP + Duration::from_secs(4)
+            } else {
+                Duration::from_secs(16)
+            };
+            let until = Instant::now() + exit_budget;
             loop {
                 if !infrastructure::matches(witness.process.as_ref().unwrap()).unwrap_or(false) {
                     break;
