@@ -1,5 +1,19 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20415:57UTC: **recovery42b0d6a всё ещё НЕ принят**, Shared154913
+нет acceptance/result. User-visible Run-recovery.cmd в154130 ведёт в НОВЫЙ154913;
+это последнее запрошенное действие пользователя, не повторять старый003.
+Рабочий5f остаётся readonly после a108, controller34085/34086 live.
+Windows native build/установка зависят от этого запуска. Независимые проверки
+исправления завершены: Linux1+6/fmt/Clippy и MSVC Rust all-targets Clippy passed
+(51.80s, update-validation БЕЗ bundled-sqlite). С bundled-sqlite cross check не
+прошёл из-за lib.exe, это toolchain limitation, не успешная native проверка.
+Branch fix/resident-readonly-budget-204/**538c3bf9**, code/source commitbf0 прежний,
+export/candidate proofs менять только при source change. Не наращивать проверки
+в ожидании user action; после accepted наблюдать тот же op42 и resultSHA.
+При успехе восстановить приём задач и подтвердить историю, затем native candidate
+по current-resident-budget-candidate-204.json. Не повторять a108 Start.
+
 28 ноября/.20415:51UTC: native diagnostic **b60f0d21 завершён**, frozen9 files
 verified twice, local production-resident-diagnostic-verified.json. Resident probe:
 pre4065ms + IPC4696ms + post3796ms =12558ms при10s. Ответ IPC получен, timeout
