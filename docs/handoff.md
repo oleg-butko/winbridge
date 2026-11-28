@@ -1,5 +1,24 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:17UTC: **reversed speed run активен**, task
+**c26517ac-a1b9-4f9b-8e39-c67bce7de188**, stage
+**prebuilt-test-pair-reverse-204-20261128T210626Z**. Те же frozen EXE SHA.
+Paired updater426390ms/worker188156ms прошли; serial updater ещё выполняется.
+Наблюдать `.winbridge/review-204-2026-11-23/run-main62-production-task.py observe prebuilt-test-pair-reverse-experiment-204`,
+не submit/replay. Compile caches пока заняты этим task. После terminal запустить
+`verify-prebuilt-pair-reverse.py`, затем новую readonly cleanup proof.
+
+В perf ветке **10990e72** подготовлен opt-in --parallel-tests для Windows updater-dev,
+не merge: actual sequential Cargo --no-run + concurrent prebuilt с общей arrival
+telemetry и строгим compile→EXE→list/results verifier. Linux40+3+5 passed,
+Windows parser/helper7ef9213d и parent success/failure f93f8552 smoke passed;
+оба frozen result/SHA проверены дважды. Source10990 export готовится в Shared
+updater-dev/prebuilt-pair-sources-204. Следующее после reversed terminal/cleanup —
+полный штатный **updater-dev с --parallel-tests** на этом source, затем ревью,
+только после actual native gate решать merge. Рабочий runtime source62 не меняется.
+Прототип сохраняет default/full/Main33; report argv не имитируют старый Cargo.
+
+
 28 ноября/.20421:06UTC: **первая speed pair PASSED**, task9deba0f4 succeeded0.
 Serial611657ms → paired425813ms, экономия185844ms/**30.38%**. Updater642 passed/
 37 ignored, worker37 passed/7 ignored в обоих режимах;22 files verified twice.
