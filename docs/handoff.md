@@ -1,5 +1,28 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20415:18UTC: **тот же production root a1088011 продолжается**.
+Candidate verified10 → draining11 → quiesced12 → replacing14 → verifying_local15
+(15:16:22UTC). Worker пока offline, outside observer12788 обновляет current.json;
+CLI81415 жив и наблюдает, не Stop/не Start заново. Новые Probe requests во время
+freeze отклонены ожидаемо; это не root failure. Observer Shared
+production-update-observer-204-20261128T150436Z/stop-observation создать только
+после подтверждённого terminal outcome; перед новым launcher package проверить
+его exited. Подготовлен, НЕ submitted, history verify package
+production-history-verify-204-20261128T151657Z (pointer current-production-history-gate.json),
+исходный baseline984/9626/14286654. Native proof script production-final-native-proof.ps1
+и pinned runner run-production-5f-task.py готовы для ПОСЛЕ committed/connected.
+
+Speed investigation в отдельной **perf/updater-test-timing-204/64edd668** pushed:
+Linux supervisor13 passed/2ignored/101.100s, longest crash interval39.990s.
+Review обнаружил УЖЕ имеющийся testArrival в штатном native runner; дублирующий
+standalone script удалён из итоговой ветки. Frozen Windows report39 files twice:
+updater test body425.940s/build63s; worker-control191.300s/build34.240s.
+Windows longest crash42.036s; worker longest9.048s, остальные многие5–7s.
+Повторять Windows только для получения этих же timings НЕ нужно. Следующий
+эксперимент — audit+paired two-process test binary run с serial внутри каждого;
+это пока план, default/main без изменений. Native timing summary local
+cold-supervisor-native-timings.json, план в experimental docs/plans/run-speed/.
+
 28 ноября/.20415:03UTC: **production repair a34c863f PASSED**. Frozen5 files twice
 verified, local production-repair-verified.json. Worker17308/birth134403516388806098,
 gencd18914f/sourceb524/manifestc391, actual .204:1143 connected, same F48/configdf72;
