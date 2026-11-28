@@ -1,5 +1,12 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: ordinary production root53 завершён на source62c27d27.
+Все1021 прежние задачи и16005715bytes вывода сохранены, новая fixture succeeded0.
+CompleteReadonly20s подтверждён actual11873ms; fresh finalization3943ms/10s.
+Независимый launcher channel восстановлен автоматически, исправлена потеря клиента
+при ошибке публикации HGFS. Desktop --background/sound false. Следующее — измеренный
+speed experiment на отдельной ветке. [Отчёт](validation/production-resident-update-204-2026-11-28.md).
+
 2026-11-28/.204: production bridge доставлен,981 прежних tasks сохранены.
 Последующий ordinary root a1088011 отказал на resident readonly timeout; new5f
 connected, но validation mode/awaiting_controller16, рабочий успех НЕ подтверждён.

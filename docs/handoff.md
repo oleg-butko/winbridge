@@ -1,5 +1,24 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20420:43UTC: **обычное рабочее обновление root53 PASSED**.
+Source62c27d27, worker22004/birth134403711711148890/gen66d36f2d-eed9-43ed-ba1a-1595d934dcce,
+keeper9384 alive, committed, .204 connected/queue running. Operatorfb96 state succeeded.
+Final launcher proofe1a6 exited0: все1021 старые tasks/9966 rows/16005715bytes
+неизменны, fixture3c675c47 succeeded0. Desktop12936 --background, sound=false.
+CompleteReadonly11873ms в20s; fresh finalization3943ms в10s. Full Main33 не повторялся.
+[Доказательства и ревью](validation/production-resident-update-204-2026-11-28.md).
+
+Client11436 завершился, исправлена потеря канала при ошибке публикации HGFS:
+retry/serve continues/completed after publish, Linux7 passed. Без manual commands
+через native launcher запущен fixed client13772, sessione75e168d-94af-40be-9b37-e33622937d78,
+SHA88519c71de3b8882f5cb6952d22841ce2d658d01a7e3849aeac2a3e97fad4448.
+Именно он выполнил final proof. Оставить worker/keeper/native launcher11748/client13772.
+Shared startup CMD обновлён. Observer3b exited0; слот service packages свободен.
+TEST run22/root67 ещё tracked; не считать deadcold5880 остановкой successor.
+Следующее — отдельный speed experiment ветки perf/updater-test-timing-204/64edd668;
+использовать существующую telemetry, не добавлять ещё один meter.
+
+
 28 ноября/.20420:14UTC: **20s bridge PASSED**, service2870a94f-1b61-4756-99c0-e6074abd7a34,
 runner10620 exited0, frozen5 files twice verified; local resident-budget-bridge-verified.json.
 Runtime source **bf0f61b3d11db4514b2d2856aae412b36cb5ebf4**, worker19340/

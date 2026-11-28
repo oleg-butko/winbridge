@@ -12,6 +12,27 @@ s=importlib.util.spec_from_file_location('control',Path(__file__).with_name('lau
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 
 class ControlTests(unittest.TestCase):
+    def test_publish_retries_windows_sharing_violation(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'response.json';replace=m.os.replace
+            calls=[]
+            def busy_once(src,dst):
+                calls.append(src)
+                if len(calls)==1:raise PermissionError('sharing violation')
+                replace(src,dst)
+            with patch.object(m.os,'replace',side_effect=busy_once),patch.object(m.time,'sleep'):
+                m.publish(p,{'phase':'exited'})
+            self.assertEqual(json.loads(p.read_text()),{'phase':'exited'})
+            self.assertEqual(list(Path(d).glob('*.tmp')),[])
+
+    def test_failed_publication_preserves_previous_response(self):
+        with tempfile.TemporaryDirectory() as d:
+            p=Path(d)/'response.json';p.write_text('{}')
+            with patch.object(m.os,'replace',side_effect=PermissionError('busy')),patch.object(m.time,'sleep'):
+                with self.assertRaises(PermissionError):m.publish(p,{'phase':'exited'})
+            self.assertEqual(p.read_text(),'{}')
+            self.assertEqual(list(Path(d).glob('*.tmp')),[])
+
     def setUp(self):
         self.temp=tempfile.TemporaryDirectory();self.addCleanup(self.temp.cleanup)
         self.root=Path(self.temp.name);self.shared=self.root/'shared';self.shared.mkdir()

@@ -49,7 +49,18 @@ def publish(path, value):
         json.dump(value, f, ensure_ascii=False, indent=2)
         f.flush()
         os.fsync(f.fileno())
-    os.replace(tmp, path)
+    try:
+        # A reader on HGFS can briefly deny Windows rename/delete sharing.
+        for attempt in range(20):
+            try:
+                os.replace(tmp, path)
+                break
+            except PermissionError:
+                if attempt == 19:
+                    raise
+                time.sleep(0.1)
+    finally:
+        tmp.unlink(missing_ok=True)
 
 
 def copy_package(shared, staging, request):
@@ -181,13 +192,20 @@ class Client:
                             continue
                         result = self.process(safe(path))
                         phase = result['reply']['operation']['phase']
-                        if phase == 'exited':
-                            completed.add(path.stem)
+                        terminal = phase == 'exited'
                     except Exception as error:
                         # Errors preserve intent. A retry of this file can only inspect.
                         result = dict(requestId=path.stem, sessionId=self.session, error=str(error), automaticReplay=False)
+                        terminal = True
+                    try:
+                        publish(self.channel/'responses'/(path.stem+'.json'), result)
+                    except OSError as error:
+                        # Keep serving after a shared-folder outage. Saved intents
+                        # ensure that subsequent iterations only observe an issued Run.
+                        print('Response publication delayed: '+str(error), flush=True)
+                        continue
+                    if terminal:
                         completed.add(path.stem)
-                    publish(self.channel/'responses'/(path.stem+'.json'), result)
                 time.sleep(1)
 
 
