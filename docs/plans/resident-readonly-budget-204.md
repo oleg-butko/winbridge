@@ -32,3 +32,9 @@ Clippy с validation/bundled-sqlite и fmt passed. Native Windows20s ещё не
 недостаточно: потребуется whole-set bridge с исправленным updater, затем обычный
 переход в отдельный main snapshot с тем же исправлением. Сначала actual TEST,
 потом рабочая доставка. Общий20s не изменяет per-IPC10s/finalization freshness10s.
+
+Дополнительно28 ноября: Clippy all-targets для x86_64-pc-windows-msvc прошёл
+(51.80s, update-validation, без bundled-sqlite). Это проверка Windows Rust-веток
+на Debian, не native запуск. Попытка с bundled-sqlite остановилась на отсутствии
+lib.exe; глобальное окружение не менялось. Нативная сборка с SQLite выполняется
+штатным Windows toolchain после recovery. Новых runtime проверок не добавлено.
