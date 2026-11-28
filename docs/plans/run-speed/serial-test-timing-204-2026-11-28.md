@@ -122,3 +122,44 @@ receipt: child.wait теперь в finally. Linux tests4 passed: два реа�
 nonzero, missing, duplicate, false summary, duplicate run, FAILED). До native
 результата default runner/main не меняется; один успешный замер сам по себе
 не доказывает повторяемое ускорение.
+
+## Первая Windows пара: PASSED, 30.38% для этих двух групп
+
+Task9deba0f4 succeeded0.22 ready files verified twice, report SHA
+`268770c05f682e6dbaaf73f17274e8ef1a6ee4b250d4c560ab4f17b28d29892a`.
+Shared `WinBridge/prebuilt-test-pair-204-20261128T204635Z/result`;
+local `.winbridge/review-204-2026-11-23/prebuilt-pair-verified.json`.
+
+| Режим | Updater | Worker | Общая стенка |
+| --- | ---: | ---: | ---: |
+| Последовательно | 422.922s | 188.672s | 611.657s |
+| Одновременно | 425.781s | 184.422s | 425.813s |
+
+Выигрыш185.844s =30.38%. Updater642 passed/37 ignored, worker37 passed/7 ignored
+в ОБОИХ режимах; весь набор names/statuses совпал с verified прежним report,
+а не только counts. EXE hashes:
+- updater e564c3f8dd0b3591275295fe22977cdcc471b150f89624447e50a087501b4904;
+- worker a39b2a3289046c9167e6eae2e54f67e47cb308aca74c5c3c0cb9ad58c1fe7a6b.
+
+Storage18.670→18.141GB во время замера включает прочую активность диска;
+это не количество накопившегося мусора. После automatic TempDir cleanup свободно
+18.174GB. Дополнительная readonly taskdccca33b succeeded0: test processes empty,
+tests/runtime locks released. Рабочий22004/gen66d36f2d не перезапускался.
+
+Ревью после native этапа: число679 успешных проверок и44 ignored сохраняется;
+сокращение никак не связано с отключением тестов. Но сравнение выполнено один раз,
+serial перед paired, на существующих compiler-cache EXE. Оно не доказывает
+новую скорость всей updater-dev matrix или обычного Standard update. Результат
+показывает, что выбранный параллелизм перспективен и не дал заметной IO деградации.
+
+Далее повторить в обратном порядке, чтобы проверить повторяемость и влияние
+прогрева. Plan поддерживает `order:["paired","serial"]`; первоначальный pinned
+Windows script не менялся. Local5 tests passed, включая настоящий subprocess
+reversed-order smoke и ожидание второго child при ошибке первого.
+
+Если обратная пара подтвердит выигрыш, интегрировать отдельным opt-in в штатный
+runner: Cargo --no-run последовательно готовит оба libtest и возвращает их paths;
+только затем два готовых EXE выполняются одновременно. Не запускать параллельный
+Cargo в том же target и не представлять prebuilt invocation как старый Cargo argv.
+Расширить verifier честной связью compile-command→artifact→selection, сохранив
+per-test arrival telemetry. Full/Main33 режимы пока не менять.

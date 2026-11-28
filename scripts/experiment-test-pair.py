@@ -47,6 +47,10 @@ def experiment(plan, output):
                   runtimeApplied=False, buildStarted=False, stages=[], error=None)
     env = {k: v for k, v in os.environ.items() if not k.upper().startswith('WINBRIDGE_')}
     groups = plan['groups']
+    order = plan.get('order', ['serial', 'paired'])
+    if len(order) != 2 or set(order) != {'serial', 'paired'}:
+        raise ValueError('Expected one serial and one paired stage')
+    report['executionOrder'] = order
     if len(groups) != 2 or {g['name'] for g in groups} != {'updater-unit-tests', 'worker-update-control'}:
         raise ValueError('Expected exactly the two audited groups')
     try:
@@ -96,7 +100,7 @@ def experiment(plan, output):
             print(mode+' '+name+' finished '+str(elapsed)+'ms', flush=True)
             return row
 
-        for mode in ('serial', 'paired'):
+        for mode in order:
             if shutil.disk_usage(plan['cwd']).free < 6 * 1024**3:
                 raise ValueError('Less than 6 GiB free before '+mode)
             start = time.monotonic()
@@ -109,7 +113,8 @@ def experiment(plan, output):
                     rows = [future.result() for future in futures]
             report['stages'].append(dict(mode=mode, elapsedMs=round((time.monotonic()-start)*1000), groups=rows))
             save(output/(mode+'.json'), report['stages'][-1])
-        serial, paired = report['stages']
+        by_mode = {stage['mode']: stage for stage in report['stages']}
+        serial, paired = by_mode['serial'], by_mode['paired']
         if {g['name']: g['results'] for g in serial['groups']} != {g['name']: g['results'] for g in paired['groups']}:
             raise ValueError('Serial/paired names or statuses differ')
         for group in groups:
