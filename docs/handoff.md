@@ -1,5 +1,36 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20421:45UTC: fast runner **закоммичен/отправлен в main41ec59da**,
+8 production script files byte-equal tested source109. Private meter/5 tests
+остались в perf ветке. Native792/44, default Cargo smoke, cleanup и main40+3
+проверены. Worker22004/keeper9384 connected/idle/no errors; native11748 и client13772
+оставлены работать. Широкий gate повторять без нового изменения не нужно.
+
+**При финальном startup review найден реальный оставшийся пробел:**
+`scripts/launcher-control.py` по умолчанию использует PID11748; Shared
+`WinBridge/launcher-control-204/Start-launcher-control.cmd` тоже передаёт11748.
+После перезапуска native launcher PID меняется, поэтому прежний Ready не даёт
+работающий автоматический канал. Сейчас связь исправна, это задача следующего шага.
+Исправить обнаружение текущего server PID по same-user slot204 named pipe и
+проверять ожидаемый executable/hash; native peer checks не ослаблять. При
+перезапуске native server клиент должен обновить адресацию без повторного Run;
+durable intent/unknown effect правила сохранить. Endpoint transport:
+\\.\pipe\WinBridge-<current-user-SID>-test-launcher-204. Open/close без request
+безопасен: native read::<Request> error ведёт continue, не завершает launcher.
+GetNamedPipeServerProcessId даёт actual PID; проверить image path/SHA перед выбором.
+Native11748 пока НЕ останавливать: он tracks TEST run22/root67 с successor/keeper.
+Достаточно обновить Python client и автоматически перезапустить его через тот же
+native service-package механизм (как previous2e5c8c3d). Native EXE/рабочий worker
+не требуют замены. Current native SHA4cd3bec5…/path test-launcher-204-service-main15,
+client SHA88519c71…/PID13772, ready sessione75e168d… . Полные значения в earlier entry.
+Перед изменением важного untracked Shared startup CMD и локального manually
+maintained helper launcher-control-request.py выполнить codex-backup; это не
+секреты. Generated delivered Python восстанавливается из Git. Убрать hardcoded
+PID из startup и helper assertion, сохранив client/source SHA/session fences.
+После изменения — Linux cases + actual readonly discovery/inspection via native,
+обновление delivery/ready SHA и отчёт о backup/точных restore командах.
+
+
 28 ноября/.20421:42UTC: **штатный --parallel-tests PASSED, рабочая опция добавлена в main**.
 Task7fdd4f71 succeeded0, source10990e72,792 passed/44 ignored,21 commands,55 files
 twice, reportSHA4711260d38cb63d095b71b7942f97b148c04eb84bdd429804f78eaef7c7b1f58.
