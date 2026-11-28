@@ -1,5 +1,43 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20410:08UTC: **подготовлен отдельный путь offline whole-set repair**,
+branch **feat/runtime-repair-204/650ef400** pushed, worktree
+`.winbridge/worktrees/runtime-repair-204`. Это разовая доставка исправления старому
+cold launcher, НЕ замена обычного updater success и НЕ fresh initialization.
+Сохраняет существующие task DB/output, updater journal/installation/scope и
+config bytes; отдельные Prepare/Apply/Restore, требует owner-stopped runtime,
+внешний Job-free launcher и store/archive locks. Ни процессы, ни runtime пока
+этим helper НЕ менялись. Native whole-set repair+restore ещё НЕ проверены.
+После него обязателен настоящий ordinary updater cycle.
+
+Review нашёл race копирования: staged source/images теперь повторно проверяются
+по frozen hashes ДО первой замены installed files.6 disposable tests passed Linux;
+native6 tests/parser/Restore entry passed task2f4bc98d-5a34-49e6-9ea0-6a64f0e47bdd.
+Последняя поправка retention pins (создавать только свои .keep, не менять чужие)
+ещё не повторена native; её проверить вместе с actual TEST repair.
+План/ограничения: branch docs/plans/offline-runtime-repair-204.md.
+
+Полный source b524 с НЕИЗМЕННЫМИ4 frontend assets из проверенного source59 готов:
+`WinBridge/cold-supervisor-startup-204-20261128/full-sources/`
+`winbridge-20261128T100451Z-b524156-aa9976f7.zip`, SHA36b73ad7…,
+manifestc3915628c5c46824dae71e1604fdd7e77de0a7c7b251cd6c0847b6855cc30139.
+**Candidate build queued** task **551638fa-d9ba-4d1c-91da-01dfc6cb76bb**,
+exec44258, stage `cold-startup-candidate-204-20261128T100547Z`.
+Запустится ПОСЛЕ текущего updater-dev в snapshot-fixture; cache installed-updates.
+Desktop только компилируется, installed runtime/config/state не меняются.
+При успехе Shared `<stage-tag>/candidate-proof.json`; проверить native report
+и original source/path-bound proofs, не переносить/переписывать candidate proof.
+
+Native updater-dev312fca06 ещё running: updater679 прошли (490.705s),
+worker-control44 results прошли (226.708s, includes ignored); остальные CLI/lifetime
+проверки ещё идут. MSVC Clippy запущен exec94822, log cold-supervisor-msvc-clippy.log;
+Debian free13080178688 bytes recorded перед ним. НЕ объявлять всю suite finished.
+Далее: frozen native report → main promotion timer fix; подтвердить candidate;
+external TEST run21 stop/wholeJob → helper Prepare/Apply/Restore, полная history
+сравнена → отдельный fresh repair intent, запускTESTrun22 того же journal,
+actual connection/fixture. Только затем подготовленный production repair с полным
+baseline942+новые задачи и рабочим recovery. Старый f170 не replay.
+
 28 ноября/.20409:53UTC: cold startup fix **b5241565** pushed отдельно в
 `fix/cold-supervisor-startup-budget-204`, в main ещё НЕ слит. First startup20s,
 Ready observation22s; explicit bootstrap/freshness и Ready handoff12s неизменны.
