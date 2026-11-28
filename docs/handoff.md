@@ -1,5 +1,23 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.20409:53UTC: cold startup fix **b5241565** pushed отдельно в
+`fix/cold-supervisor-startup-budget-204`, в main ещё НЕ слит. First startup20s,
+Ready observation22s; explicit bootstrap/freshness и Ready handoff12s неизменны.
+При ревью исправлена только before-receipt ветка crash test (старый16s bound).
+Linux coherent snapshot test passed; вся группа supervisor ещё выполняется,
+exec77549/log `cold-supervisor-linux-tests.log`. Fmt/diff-check passed.
+
+**Native updater-dev начат**, task **312fca06-9554-4ef9-a4b4-be5fd0c2cfed**,
+exec29423; metadata `.winbridge/updater-dev/20261128-095243-f3a7d11d/accepted-run-info.json`.
+ZIP `WinBridge/cold-supervisor-startup-204-20261128/sources/`
+`winbridge-20261128T095229Z-b524156-cb1ce87b.zip`, SHA6aaf02cd…,
+manifest6428ff87…, sourceb524156566a7726b9e081dafea518a5d476aef92/clean.
+Без Desktop/установки runtime/новых network listeners. Наблюдать ту же задачу.
+Этот ZIP без built UI предназначен для updater-dev, не для полной рабочей поставки.
+После native green проверить способ доставки: old cold worker запускает OLD installed
+updater. Fixed ZIP сам по себе не продлевает его первый startup. Не подменять
+один EXE, не переписывать installed manifest и не объявлять prod исправленным.
+
 28 ноября/.204, 09:49UTC: **рабочая попытка59 остановилась до cutover**.
 Operator48f9cf94/key standard-a419d4c5-7291-4d1b-8eb0-7e4bfc746490,
 root **f170191b-07da-49c6-aa84-7c70f5ac24b3**: failed_before_cutover1;
