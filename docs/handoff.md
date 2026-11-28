@@ -1,5 +1,39 @@
 # WinBridge: текущая точка продолжения
 
+27 ноября/.204, после01:48UTC28 ноября: **новый diagnostic GUI переход запущен**,
+236→59feb386. Original launcher11748 теперь **run20**, cold baseline worker1456/
+birth134402911452651751, genf7180a2f-f52e-42bd-9ae5-072cd2938898,
+journal **f712cbc3-6d83-4bd6-a8e1-06c1f5eefd29**, configc00c690e…;
+before fixture5076d284-13e1-47bd-b0c9-4e4ca92575fd succeeded0.
+Package **b7a64ea8-627e-4c0f-b71e-a23509205bef**, external runner10144, stage
+`resident-diagnostic-gui-204-20261127T221521Z`. Trigger taskf37bdb0b succeeded0.
+Root **00a9706a-9a39-4047-9bdc-3ac76e74880b**, key
+**standard-b025c7f1-bc38-45ca-a6cc-f472a8987320**, preparing-source на первом read.
+GUI21216 seeded/minimized/sound off. Наблюдать ЭТУ попытку, не Start/replay/cold
+и не запускать ещё один package. Watcher taskf83c689b, exec44250 (readonly780s),
+pointer `.winbridge/review-204-2026-11-23/current-resident-diagnostic-gui-204.json`.
+После завершения собрать ready/length/SHA twice, ordinary.json и resident-timings.json;
+проверить actual reason/remaining budget и полную history до дальнейших действий.
+
+**Предыдущий failed TEST d548 УЖЕ закрыт/архивирован**, не recover повторно:
+package157c3680-e014-4fe6-9765-7fbd711517fc exited0 через original11748/run19,
+отчёт4 файла twice verified. Archive:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\runtime-test-204-unconfirmed-d5488daa-10a4-4d5f-a0cd-c9af9ad4aee0`.
+Все7 task records/21 chunks/580 bytes сверены после move без изменений. Оба журнала
+сохранены закрытыми, прежний исход unconfirmed не переписан в success.
+Fresh TEST236/run20 намеренно имеет новый journalf712; новый fixture прошёл.
+Metadata `.winbridge/review-204-2026-11-23/resident-original-recovery-verified.json`;
+Shared `WinBridge/resident-original-recovery-204-20261127T221129Z/result`.
+Production14292/de57 не менялся. Ручных команд/окон Desktop при recovery не было.
+
+**Full Windows59 завершён и проверен:** task361f1460 succeeded0,
+875 passed results/45 ignored,81 files twice verified,
+reportSHA05995ff1a951c00e62934bc2fd050aaec04d8948afd04bdbd0fab9db2ecc6c10.
+Command sum1080.340s; build370.940s/test bodies689.350s — scopes overlap, не складывать.
+Native source59 runtime GUI outcome ещё НЕ подтверждён, полный Main33 не выполнялся.
+Baseline builder200aba6a succeeded0: настоящий новый candidate вне runtime,
+reportSHA0f27469a…, planSHA c2deba8d…; он использован recovery без переноса proof.
+
 27 ноября/.204, после21:53UTC: diagnostic fix **59feb386** сохранён/pushed;
 runtime refusal ещё НЕ исправлен/не подтверждён. Новый full Windows task
 361f1460-c476-4196-a677-f82ad10a9678 **running/PID18540**, observer exec10342,
