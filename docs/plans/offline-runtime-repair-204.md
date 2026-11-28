@@ -41,14 +41,39 @@ Initial review found and fixed an important staging race: hashing the origin
 before copying is insufficient. Both staged source and images must match the
 frozen manifest after copying, before any installed file changes.
 
-Six disposable Python scenarios cover partial replacement rollback, a newly
+Seven disposable Python scenarios cover partial replacement rollback, a newly
 accepted task surviving later rollback, source mutation during staging, changed
-candidate bytes, busy journal, and mixed candidate source. All six pass on Linux.
-Native Windows six-scenario run and PowerShell parser/Restore parameter discovery
-passed in task2f4bc98d-5a34-49e6-9ea0-6a64f0e47bdd. A subsequent retention-pin
-bookkeeping adjustment still needs native rerun before use.
+candidate bytes, busy journal, mixed candidate source and rejection of an
+internal journal-bound inspection passed in place of the public file receipt.
+All7 pass on Linux and native Windows (3344c0ff-3af8-4053-b2ca-2e6cc5afc25a,
+5.683s); PowerShell parser and Restore parameter discovery also passed.
 
-Remaining gate: repair + explicit restore on stopped runtime-test-204, preserve
-its same journals/history, restart via launcher, then normal updater operation.
-Production repair is not authorized by a test success alone: its concrete full
-candidate, current installation and rollback kit must also be verified.
+Actual TEST apply/restore/apply/cold restart succeeded on runtime-test-204.
+The first preparation stopped before any change because the helper expected the
+internal candidate_artifact_inspection DTO; it now requires the CLI's actual
+candidate_file_inspection with journalBound=false. Hash/path checks were kept.
+
+Original service3bf10c33 ended1 only at final retention marker comparison:
+Python wrote CRLF and the one-off caller expected LF. The worker had already
+connected and completed its fixture. Separate service7d0c8b73 ended0 after
+checking the same process and normalizing line endings when releasing only its
+own pins; no installation or restart was repeated. These results must remain
+separate; do not relabel the original package as exit0.
+
+Combined frozen report:
+WinBridge/finish-offline-repair-test-204-20261128T102223Z/result.
+Current worker5880/birth134403348386964035, launcher11748/run22, sourceb5241565,
+full manifestc3915628..., same journalf712 and configc00c690e.... All5 historical
+task rows and15 output rows/414 bytes match after restoration and replacement;
+a sixth fixture9c6edaf3 succeeded0 after cold startup. The COMPLETE updater SQLite
+snapshot also matches before/after:65 tables,496 rows, schema27, logical SHA
+8d61de1c9ac295cc27fea299c55c4975a41a33e652bf2f207a1fe3368b63a645
+(native188c8dae). Configs and both journals were preserved; no journal init ran.
+
+A normal updater cycle is now running separately (root67e1cd07-b8c4-4796-a1e5-9e49240305c3).
+Its successful initial supervisor launch confirms the new startup path can pass
+Ready and accept preparation. The complete ordinary update outcome is still
+pending. Production remains de57. For production, first drain/pause admissions
+across controllers and verify the concrete candidate/current installation/rollback;
+do not stop another agent's active work. The repair alone is not ordinary update
+success or full Main33 readiness.
