@@ -157,6 +157,37 @@ class Retention(unittest.TestCase):
         with self.assertRaises(ValueError):
             m.verify(archived)
 
+    def test_diagnostic_read_does_not_change_closed_wal_snapshot(self):
+        entry = self.archives/'legacy-closed'
+        entry.mkdir()
+        with closing(sqlite3.connect(entry/'worker.sqlite')) as db:
+            db.execute('pragma journal_mode=WAL')
+            db.execute('create table keep(value text)')
+            db.execute("insert into keep values('current')")
+            db.commit()
+        before = m.fingerprint(entry)
+        result = m.make_diagnostic(self.archives, 'closed', entry)
+        self.assertEqual(m.fingerprint(entry), before)
+        (entry/'worker.sqlite-wal').write_bytes(b'')
+        (entry/'worker.sqlite-shm').write_bytes(bytes(32768))
+        self.assertEqual(m.fingerprint(entry), before)
+        m.verify(result)
+        (entry/'worker.sqlite-wal').write_bytes(b'new data')
+        self.assertNotEqual(m.fingerprint(entry), before)
+
+    def test_diagnostic_nonempty_wal_is_included_in_backup(self):
+        entry = self.archives/'legacy-wal'
+        entry.mkdir()
+        with closing(sqlite3.connect(entry/'worker.sqlite')) as db:
+            db.execute('pragma journal_mode=WAL')
+            db.execute('pragma wal_autocheckpoint=0')
+            db.execute('create table keep(value text)')
+            db.execute("insert into keep values('latest WAL data')")
+            db.commit()
+            result = m.make_diagnostic(self.archives, 'live-wal', entry)
+        with closing(sqlite3.connect(result/'db-worker.sqlite')) as copied:
+            self.assertEqual(copied.execute('select value from keep').fetchall(), [('latest WAL data',)])
+
     def test_paths_and_credentials(self):
         for name in ('../bad', 'CON.txt', 'a\\b', '/absolute', 'a//b', 'a:bad'):
             with self.assertRaises(ValueError):

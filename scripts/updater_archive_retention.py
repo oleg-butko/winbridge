@@ -70,7 +70,8 @@ def inventory(path):
 
 
 def fingerprint(path):
-    return hashlib.sha256(json.dumps([r for r in inventory(path) if not r[0].endswith("-shm")], separators=(',', ':')).encode()).hexdigest()
+    return hashlib.sha256(json.dumps([r for r in inventory(path) if not r[0].endswith("-shm")
+                                          and not (r[0].endswith("-wal") and r[1] == 0)], separators=(',', ':')).encode()).hexdigest()
 
 
 def backup(source, target, *, immutable=False):
@@ -286,7 +287,9 @@ def make_diagnostic(archives, timestamp, entry):
     try:
         save(pending/'origin.json', dict(name=entry.name, fingerprint=fingerprint(entry)))
         for db in database_candidates(entry):
-            backup(db, pending/('db-'+db.relative_to(entry).as_posix().replace('/', '--')))
+            wal = db.with_name(db.name+'-wal')
+            backup(db, pending/('db-'+db.relative_to(entry).as_posix().replace('/', '--')),
+                   immutable=not wal.exists() or wal.stat().st_size == 0)
         # Reports/logs directly in the archive or its log folder; no source trees,
         # private capability files, raw runtime or nested old update payloads.
         candidates = list(entry.glob('*')) + list((entry/'logs').glob('*'))
