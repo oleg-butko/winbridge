@@ -29,11 +29,19 @@ F48 authority27, same worker/updater/desktop config hashes. Наблюдать S
 result.json + result.json.sha256, не повторять запуск при неизвестном исходе.
 Неиспользованные recovery153955/154049/154648/154719 НЕ submitted.
 
-Fix branch **fix/resident-readonly-budget-204/80df1ff8** clean/pushed pending:
+Fix branch **fix/resident-readonly-budget-204/80df1ff8** clean; push pending:
 CompleteReadonly overall20s; actual IPC cap10s/finalization freshness10s unchanged.
 Linux resident1 + finalization6 passed; fmt/all-targets validation Clippy passed.
-Native Windows20s ещё не запускался. Full source export started exec29578,
-4 built UI assets byte-equal frozen59, branch UI sources unchanged.
+Native Windows20s ещё не запускался. Full source export DONE exec29578: source bf0f61b3d11db4514b2d2856aae412b36cb5ebf4,
+ZIP WinBridge/resident-readonly-budget-204-20261128/full-sources/
+winbridge-20261128T155027Z-bf0f61b-e18b77d0.zip,
+SHA40879670bc648791b4e1c9d921ba6b4a28f123522901c3d1fc50b18a79c2cd8d,
+manifest ea1d2da8b36de301dcb347e70429c236d0307054d03ce4736280e73065078e45.
+Docs commit80df не меняет source identity — ожидаемая оптимизация. Byte diff от5f
+ТОЛЬКО activation_resident_observation.rs и manifest;4 built UI assets прежние.
+Candidate script prepared, NOT submitted: resident-budget-candidate-204-20261128T155212Z,
+local current-resident-budget-candidate-204.json. Ждать успешного recovery42.
+Выполнение Windows старым неработающим readonly runtime не запускать.
 После recovery: подтвердить task history/current DB/fixture; archive maintenance1/3/3;
 Windows candidate/native targeted checks; TEST whole-set bridge fixed updater →
 ordinary fixed-updater transition to distinct main snapshot with same fix. ВАЖНО:
