@@ -41,6 +41,17 @@ Windows MSVC Clippy worker/controller --all-targets (включая новые S
 прошёл с -D warnings; это компиляция, не их исполнение. TypeScript сгенерирован,
 UI typecheck passed.
 
+Полный локальный gate по source1166277e прошёл:1467 workspace tests,19 ignored,
+проверка Rust/TS contracts, desktop preparation tests, typecheck и UI build.
+Build56608ms, workspace tests368020ms, остальные этапы10079ms; свободно
+11066408960bytes до и10958405632bytes после. Отчёт сохранён в
+`.winbridge/review-204-2026-11-23/agent-management-full-local-20261129/report.json`.
+Это Linux/full, не native Windows Main33.
+
+В daily/full Windows profiles добавлены agent contract и memory-wire группы,
+чтобы финальный native gate действительно исполнил новые тесты, а не только
+скомпилировал их. Runtime-код после1166277e этим изменением не менялся.
+
 ## Осталось до приёмки
 
 Выполнение новых Windows State-тестов; full gate по правилам

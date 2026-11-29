@@ -12,10 +12,11 @@ context/generation/key без rebind, no Start replay при timeout/connection 
 исправлена: capability+fingerprint публикуются вместе только installed manager.
 23 controller lib +13 protocol +18 transport,7 MCP integration и5 worker network
 проверок пройдены. Generated TypeScript добавлен; UI typecheck и Windows MSVC Clippy
-worker/controller --all-targets passed. Native новых State-тестов и full gate
+worker/controller --all-targets passed. Linux full по1166277e passed:1467 tests/19 ignored, contracts, desktop-preparation,
+typecheck/UI build. Native новых State-тестов/Windows full и реальный MCP цикл
 ещё требуются. [Промежуточный отчёт](validation/updater-agent-entry-204-2026-11-28.md).
 
-Следующее: full checks по shared protocol/WebSocket/controller change policy, затем один
+Следующее: Windows full checks по shared protocol/WebSocket/controller policy, затем один
 настоящий MCP цикл в runtime-test-204 через независимый launcher. Рабочий worker
 не обновлять до этих результатов; Main33 guards и full package не ослаблять.
 Production22004/keeper9384, native11748/control4396 оставить работать.

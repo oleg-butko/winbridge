@@ -269,6 +269,30 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-agent-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::agent_management::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-agent-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "websocket::agent_update_tests",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -746,6 +770,30 @@
             "--manifest-path",
             "apps/desktop/src-tauri/Cargo.toml",
             "validation::installed_forms::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-agent-contract",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-protocol",
+            "--lib",
+            "update::agent_management::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-agent-wire",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "websocket::agent_update_tests",
             "--locked",
             "--offline"
           ]

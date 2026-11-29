@@ -25,6 +25,10 @@ python3 scripts/check-updater.py --dry-run
 
 - сборку binaries пакетов `winbridge-worker` и `winbridge-update`, включая fixture;
 - unit-тесты updater;
+- `updater-agent-contract` и `updater-agent-wire`: строгий контракт нового agent
+  management, memory-WebSocket framing и потеря Start ACK без автоматического
+  replay. Memory transport не открывает TCP и не требует firewall разрешений;
+  тесты не устанавливают runtime;
 - `worker-normal-ipc`: большой сохранённый output по normal IPC (1 МиБ),
   отказ при чужом PID и превышении предела; supervisor сохраняет лимит64 КиБ;
 - worker unit-тесты `update_control::tests` и `update::bridge_abort::tests`
