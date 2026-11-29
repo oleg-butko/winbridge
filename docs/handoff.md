@@ -1,5 +1,33 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября06:25UTC/.204: Windows fullf77 PASSED:884/45,41 commands,85 files twice,
+SHAc3d82911…; поздний fixb5 проверен native12 management tests task5a495c02,
+SHA9a12d0b9… . [Числа/проверки](validation/updater-agent-entry-204-2026-11-28.md).
+Следующий шаг — настоящий MCP update в TEST; готовность U2 ещё не отмечать.
+
+Normal baselineB5 candidate built через external packagee85b1ed1:
+`K:\_proj-26\winbridge\.winbridge\updater\staging\agent-mcp-baseline-build-204-20261129T061408Z\work\candidate`,
+reportSHA11829ee27e27ce679753b26422e1a6cab4db8d61a0f6720f7133bbabbebec2e7.
+Source raw `...\staging\agent-close-delta-204-20261129\winbridge`, manifest24c3c94d…,
+commitb5dcab4f2a59d4b7724546274bf2130a0d6dbf38; ZIP269e5a6d… в
+WinBridge/updater-dev/agent-management-close-sources-204.
+Prepared offline repair ab50/plan9f148328 hash26beb2a2…, apply92755678
+**refused before effects**: старый worker guard. Не менять guard/SQLite вручную.
+
+Идёт разрешённый fresh TEST reset: external package **ee27ca9c-36bd-49d8-ba8c-9322660292e0**,
+exec session88889, operator tagagent-mcp-test-reset-observe-20261129.
+Shared/staging **agent-mcp-test-reset-204-20261129T062345Z**, work child.
+Он проверяет native run22stopped/trackedUpdates[]/нет runtime processes,
+переносит весь closed runtime (включая WAL) в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\runtime-test-204-before-agent-agent-mcp-test-reset-204-20261129T062345Z`,
+затем вызывает штатный initialize-windows-updater.ps1. Old TaskDB/journals не
+переписывает, архив содержит всю прежнюю TEST историю; новые cycle fixtures будут
+проверяться отдельно. Не стартует worker. Сначала наблюдать ЭТУ операцию;
+после успеха — native launcher start **run23**, connection .204:1144 и MCP Inspect.
+Generated client `.winbridge/review-204-2026-11-23/agent-mcp-client.py` записывает
+intent до одного MCP вызова; никакого Start retry. Test controller65971/source116
+жив, savedimage SHA76dd3b… . Production source62c/gen66d36f2d unchanged/healthy.
+
 29 ноября02:41UTC /28 ноября/.204: **Windows full ВЫПОЛНЯЕТСЯ**, не повторять.
 Frozen source f77af3b162e569e1ab03153a8f2c7583b8454839, built-UI archive
 `WinBridge/updater-dev/agent-management-full-sources-204/winbridge-20261129T022248Z-f77af3b-b5cbe6b3.zip`,

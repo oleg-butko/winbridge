@@ -70,3 +70,39 @@ management run до настоящего MCP цикла. Это не новый 
 
 Поздняя ready-проверка и regression скомпилированы Windows MSVC Clippy --lib --tests
 с -D warnings. Исполнение этого нового теста пока не подтверждено.
+
+## 29 ноября: Windows full и исправление очереди проверены
+
+Frozenf77af3b1: task3623ad23-52e7-4d07-8108-07a384b9448b succeeded0,
+**884 passed /45 ignored**,41 commands,85 output files проверены дважды.
+Report SHA256 c3d82911e55798467c5e3bfd2fb56ba74de917999c0fee11fe4421846b547397,
+`WinBridge/updater-dev/20261129-022307-8335b378/result/report.json`.
+
+Вся task1445878ms (24:06); сумма последовательных команд1404623ms.
+Workspace build88527ms, warm2011ms/zero rebuilt; Desktop69219ms,
+warm2098ms/zero rebuilt. Updater unit command483847ms: libtest начался на65730ms,
+исполнение/доставка результатов418117ms. Worker-control178075ms. Это измерение
+разделяет ожидание компиляции и исполнение; причины отдельных SQL/process тестов
+не выводятся из общей длительности. Windows free19500318720→20738686976bytes.
+
+Поздний queued-close fix b5dcab4f проверен отдельно: task
+5a495c02-d18f-4182-9638-972711f16485 succeeded0, **12 management tests passed**,
+включая queued_adapter_request_cannot_dispatch_after_serving_closes.
+Elapsed116125ms, начало libtest113940ms, то есть около2.2s выполнения после
+компиляции. Report SHA2569a12d0b9796b4c6719d3bd43817e18596b844c6241a7e0e8d758b60e70d12db9,
+`WinBridge/agent-close-delta-204-20261129/report.json`; frozen files twice verified.
+Это точечное native доказательство исправления сверх fullf77, не подмена Main33.
+
+Обычный candidate b5dcab4f собран через внешний launcher e85b1ed1 и проверен:
+Rust87652ms, Desktop152752ms, четыре image identities/query/payload hashes.
+Candidate report SHA11829ee27e27ce679753b26422e1a6cab4db8d61a0f6720f7133bbabbebec2e7.
+Первый пакет8cd остановился до сборки из-за совпадения package/work directory;
+исправленный пакет использовал вложенный work. Runtime он не изменял.
+
+Offline repair TEST был подготовлен, но apply92755678 отказал **до изменения
+runtime** из-за старого worker state guard. Проверки не ослаблены. Для разрешённого
+тестового каталога выбран полный архив старого closed runtime и fresh initializer;
+операция ee27ca9c-36bd-49d8-ba8c-9322660292e0 пока наблюдается, не повторять.
+Производственный runtime62c27d27 остаётся подключён/idle без ошибок.
+
+Реальный MCP update ещё не выполнен; U2 MCP admission пока не отмечать готовым.
