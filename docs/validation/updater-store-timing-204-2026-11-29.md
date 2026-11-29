@@ -6,13 +6,12 @@ generation, waitMs и heldMs для синхронного bootstrap admission. 
 известный SQL COMMIT в ошибку updater. Никаких idle timers, новых grants, ожидания
 под SQL или дополнительных authority проверок не добавлено.
 
-12 portable bootstrap tests passed; Windows MSVC Clippy --lib --tests с -D warnings
-passed, включая финальный вариант с fallible stderr write. Native full workflow
-с baseline79 (где Store guard уже есть) ещё впереди. Переход e102→79 запускает
-старый worker и не доказывает исполнение исправленного admission. Следующий
-79→эта версия проверит guard в79; новая telemetry начнёт срабатывать на последующих
-попытках из установленной версии с этим логом. Сам log не считается подтверждением
-приёма, SQL reservation или успеха установки; это показывает общий coordinator.
+12 portable bootstrap tests и Windows MSVC Clippy прошли. Реальный Store admission
+проверен переходами79→5a и5a→26; оба завершились. Лог добавлен в stderr после
+release, но извлечение его из live resident capture ещё не подтверждено: в
+прочитанном supervisor stderr root22 событий Store timing не найдено. Это не
+доказательство отсутствия admission и не измерение wait/hold. Сам log не является
+подтверждением SQL reservation или успешной установки.
 UI не менялся, повторная сборка frontend не требуется: используется verified
 web-dist того же неизменённого frontend из e102 archive.
 
@@ -46,3 +45,6 @@ queue running/connected и точное сохранение1084 tasks/10747 out
 прогоне повторная сборка уже заняла меньше подготовки исходников и проверок.
 Причина долгого Reserve ещё не установлена; не объявлять её исправленной
 по одному recovery draft или успешной компиляции.
+
+Последний TEST5a→26 и актуальные границы проверки сведены в
+[итоговом отчёте29 ноября](updater-progress-204-2026-11-29.md).

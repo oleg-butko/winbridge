@@ -1,10 +1,17 @@
 # WinBridge
 
+**Апдейтер,29 ноября:** последний headless TEST переход5a→26 подтверждён,
+история сохранена. Рабочая установка остаётся на source62; новый Save/Exit
+и восстановление ACK ещё требуют native проверки.
+[Актуальное состояние и следующие шаги](docs/handoff.md),
+[подробный итог](docs/validation/updater-progress-204-2026-11-29.md).
+
 **Основная ветка — main.** Multi-controller слит после [ревью](docs/analysis/multi-controller-merge-review-2026-10-27.md).
 Реализованы
 [прямые сессии до четырёх Debian controller к одному worker](docs/plans/multi-controller-runtime.md).
 Worker0.2.0 установлен пользователем; [оба Debian одновременно подключены](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
-Обычное обновление Standard доступно в `main` и проверено на рабочей Windows-установке.
+Обычное обновление Standard реализовано в `main` и ранее проверено на рабочей Windows-установке;
+приёмка последних изменений описана в актуальном checkpoint выше.
 Сетевой runtime новой функции подключён в main и проверен на Debian;
 Windows gate с4 отдельными controller процессами на.204 пройден; actual deployment
 .203+.204 затем подтверждён через новый readonly connections query.

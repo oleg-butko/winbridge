@@ -1,5 +1,11 @@
 # Архитектура WinBridge
 
+Текущая приёмка,29 ноября: normal/full headless TEST5a→26 завершён, рабочий
+source62 остаётся прежним. Reservation recovery и настоящий Save/Exit на26
+ещё не подтверждены. Native результат, остаток плана и границы доказательств —
+в [checkpoint](handoff.md) и [подробном отчёте](validation/updater-progress-204-2026-11-29.md).
+Датированные сведения ниже относятся к соответствующим историческим этапам.
+
 На 2026-11-21 Standard updater обновляет рабочую Windows-установку в
 прежнем `runtime`. Worker принимает проверенный пакет через локальный
 management, исходный supervisor владеет переключением, а новый worker
