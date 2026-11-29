@@ -19,7 +19,8 @@ invalid-frame broker probe получил EOF за118ms; это не прове�
 а не сетевого firewall: обмен локальный IPC.
 Recovery/diagnostic draft в отдельной fix/desktop-reservation-recovery-204:
 после unknown Reserve только Observe same reservation, затем первый Save;
-оригинальный deadline не продлевать. Windows MSVC Clippy passed; portable Desktop tests выполняются. В main не принят.
+оригинальный deadline не продлевать. Windows MSVC Clippy и23 portable Desktop tests passed; native Save/Exit pending.
+В main не принят.
 
 **TEST79→5a/root22 полностью завершён**: root22a76ac0-67a7-4a93-b71e-5d10e97d5026,
 key store-pin-runtime-d6a3c1e8-8297-4d99-b64c-0dbda59dd63e, historical/committed/error=null.
