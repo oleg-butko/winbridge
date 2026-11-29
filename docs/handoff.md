@@ -6,19 +6,20 @@ key standard-c105e3e6-77e2-4eba-8a87-5af18640ce09, root
 **35e2885f-1594-459d-a08d-c4836711328d**. Source/build/health/support прошли;
 Desktop outbox только Prepared/rev0 (Save НЕ выдан). Reserve broker exchange
 истёк через45s из120s оригинального окна. Runtime не заменялся.
-Однократный update-abort через launcher6866409f записал failed_before_cutover;
-освобождение original supervisor18156/lease ещё проверяется, не считать один
-terminal root подтверждением settlement. Production worker18452/source62/gen
+Однократный update-abort через launcher6866409f записал failed_before_cutover.
+Последующий native proof362a1dbe: supervisor stopped/physical unavailable, lease=null,
+queue running/connected, errors null. Все1084 tasks/10747 rows/18567144 bytes
+исходной истории совпали точно; текущих tasks1123 (39 operator/observer tasks). Production worker18452/source62/gen
 c5f3aa86 и Desktop12936 прежние. Debian controller34085 прежний; НЕ активировать
 подготовленный controller по failed operator. Повторный Start не отправлять.
 Readonly history baseline15a69816:1084 tasks/10747 rows/18567144 bytes,
 `...\staging\production-final5a-history-v2-204-20261129\work\baseline.json`.
 Native inspection5e544f79 и read-only invalid broker probe626edc44 passed;
-broker после отказа отвечает за118ms. Нужна проверка live Desktop reservation,
+invalid-frame broker probe получил EOF за118ms; это не проверка Reserve. Нужна проверка live Desktop reservation,
 а не сетевого firewall: обмен локальный IPC.
 Recovery/diagnostic draft в отдельной fix/desktop-reservation-recovery-204:
 после unknown Reserve только Observe same reservation, затем первый Save;
-оригинальный deadline не продлевать. Windows Clippy pending; в main не принят.
+оригинальный deadline не продлевать. Windows MSVC Clippy passed; portable Desktop tests выполняются. В main не принят.
 
 **TEST79→5a/root22 полностью завершён**: root22a76ac0-67a7-4a93-b71e-5d10e97d5026,
 key store-pin-runtime-d6a3c1e8-8297-4d99-b64c-0dbda59dd63e, historical/committed/error=null.

@@ -26,4 +26,5 @@ Native successor tracking b074f4e1 succeeded0. Это реально прове�
 ошибка вывода не меняет SQL outcome. Сам timing log в этом переходе ещё не выполнялся.
 Production35 Standard save_and_exit остановился до cutover на broker Reserve
 (45s timeout, outbox Prepared/rev0, Save не выдан). Штатный abort записал
-failed_before_cutover; settlement проверяется. Рабочий runtime/source62 не заменён.
+failed_before_cutover; native362a1dbe подтвердил supervisor stopped/lease=null,
+queue running/connected и точное сохранение1084 tasks/10747 output rows. Рабочий runtime/source62 не заменён.

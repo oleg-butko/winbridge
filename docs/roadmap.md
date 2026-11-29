@@ -4,7 +4,7 @@
 старой task DB;1083 tasks/output сохранены. TEST79→5a завершён, guard реально
 исполнен, все4 records/output сохранены, новая fixture succeeded0. Production
 Standard Save/Exit остановился до cutover на broker Reserve; root35 отменён,
-settlement ресурсов проверяется. Далее исправить/проверить Save reservation;
+supervisor stopped/lease released и вся исходная история verified. Далее исправить/проверить Save reservation;
 production controller остаётся прежним. [Gate](validation/updater-store-timing-204-2026-11-29.md).
 
 29 ноября/.204: узкий offline retire незапущенного Requested/rev0 подготовлен
