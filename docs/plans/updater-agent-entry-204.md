@@ -56,3 +56,18 @@ Save/Exit, source verification, backup, release и подтверждение н
 Правило старого U2 об отсутствии rollback после journal effects нельзя смешивать
 с разрешённым пользователем подготовленным восстановлением: оно сохраняет текущую
 базу задач и архивирует новую историю, а не возвращает старую task DB.
+
+## Промежуточная реализация общего входа
+
+Ветка feat/updater-agent-management-204: IPC вызывает
+`Worker::manage_installed_update`, который обращается к исходному State через
+Weak registration, учитывает in-flight callback при shutdown и не создаёт новый
+manager. `State::dispatch` сериализует полный admission/history lookup. Политика,
+Start/Observe/Abort и удержание ресурсов прежние. Weak исключает цикл
+Registration → State → Registration; после остановки serving новый dispatch
+отклоняется, даже если фоновая попытка ещё удерживает State.
+
+Ревью: два Windows unit cases проверяют отказ по binding/version до чтения
+частичной истории и exact historical Start без relaunch после утраты worker.
+Windows MSVC Clippy --lib --tests passed; это пока компиляция, не исполнение
+Windows-тестов. MCP/session routing ещё не подключён.

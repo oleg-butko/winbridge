@@ -126,13 +126,69 @@ impl Entry {
         error
     }
 }
-struct State {
+pub(super) struct State {
     worker: Weak<Worker>,
     reg: Arc<Registration>,
     root: PathBuf,
     entries: std::sync::Mutex<BTreeMap<String, Arc<Entry>>>,
+    command: std::sync::Mutex<()>,
 }
 impl State {
+    fn dispatch(self: &Arc<Self>, request: UpdateManagementRequest) -> UpdateManagementReply {
+        let mut reply = UpdateManagementReply {
+            management_version: 1,
+            worker: self.reg.binding.clone(),
+            installation: None,
+            operation: None,
+            error: None,
+        };
+        let result = (|| -> Result<()> {
+            // IPC and future network callers must share this admission boundary.
+            // In particular, historical lookup must not observe request.json while
+            // another caller is still admitting the same key.
+            let _command = self
+                .command
+                .lock()
+                .map_err(|_| "Management dispatcher poisoned")?;
+            if request.management_version != 1 || request.worker != self.reg.binding {
+                return Err("Installed management scope/generation changed; no rebind".into());
+            }
+            match request.command {
+                UpdateManagementCommand::Inspect => reply.installation = Some(self.installation()?),
+                UpdateManagementCommand::Start { update } => {
+                    let key = update.request.idempotency_key.clone();
+                    if self.historical(&key)?.is_some()
+                        && !self
+                            .entries
+                            .lock()
+                            .map_err(|_| "Registry poisoned")?
+                            .contains_key(&key)
+                    {
+                        // Historical payload comparison remains exact and never launches.
+                        let old: ManagedUpdate =
+                            serde_json::from_slice(&winbridge_workspace_sync::read_bounded(
+                                &self.record_directory(&key).join("request.json"),
+                                32768,
+                            )?)
+                            .map_err(|e| e.to_string())?;
+                        if old != *update {
+                            return Err("Persisted key has another payload; no replay".into());
+                        }
+                        reply.operation = self.historical(&key)?;
+                    } else {
+                        reply.operation = Some(self.start(*update)?.snapshot(&self.reg.directory)?);
+                    }
+                }
+                UpdateManagementCommand::Observe { key } => reply.operation = self.observe(&key)?,
+                UpdateManagementCommand::AbortBeforeCutover { key } => {
+                    reply.operation = Some(self.abort(&key)?.snapshot(&self.reg.directory)?)
+                }
+            }
+            Ok(())
+        })();
+        reply.error = result.err();
+        reply
+    }
     fn installation(&self) -> Result<UpdateInstallationPin> {
         let info = UpdateJournal::inspect(&self.reg.directory).map_err(|e| e.to_string())?;
         if info.scope_sha256 != self.reg.scope {
@@ -1003,7 +1059,13 @@ impl Server {
             reg,
             root,
             entries: std::sync::Mutex::new(BTreeMap::new()),
+            command: std::sync::Mutex::new(()),
         });
+        *state
+            .reg
+            .management
+            .lock()
+            .map_err(|_| "Management registration poisoned")? = Arc::downgrade(&state);
         eprintln!(
             "WinBridge installed update management bound: {address}; contract 1; worker PID {}",
             state.reg.binding.process.process_id
@@ -1022,62 +1084,18 @@ impl Server {
                     Ok(value) => value,
                     Err(_) => continue,
                 };
-                let mut reply = UpdateManagementReply {
-                    management_version: 1,
-                    worker: state.reg.binding.clone(),
-                    installation: None,
-                    operation: None,
-                    error: None,
+                let Some(worker) = state.worker.upgrade() else {
+                    return;
                 };
-                let result = (|| -> Result<()> {
-                    if request.management_version != 1 || request.worker != state.reg.binding {
-                        return Err(
-                            "Installed management scope/generation changed; no rebind".into()
-                        );
-                    }
-                    match request.command {
-                        UpdateManagementCommand::Inspect => {
-                            reply.installation = Some(state.installation()?)
-                        }
-                        UpdateManagementCommand::Start { update } => {
-                            let key = update.request.idempotency_key.clone();
-                            if state.historical(&key)?.is_some()
-                                && !state
-                                    .entries
-                                    .lock()
-                                    .map_err(|_| "Registry poisoned")?
-                                    .contains_key(&key)
-                            {
-                                // Historical payload comparison remains exact and never launches.
-                                let old: ManagedUpdate = serde_json::from_slice(
-                                    &winbridge_workspace_sync::read_bounded(
-                                        &state.record_directory(&key).join("request.json"),
-                                        32768,
-                                    )?,
-                                )
-                                .map_err(|e| e.to_string())?;
-                                if old != *update {
-                                    return Err(
-                                        "Persisted key has another payload; no replay".into()
-                                    );
-                                }
-                                reply.operation = state.historical(&key)?;
-                            } else {
-                                reply.operation =
-                                    Some(state.start(*update)?.snapshot(&state.reg.directory)?);
-                            }
-                        }
-                        UpdateManagementCommand::Observe { key } => {
-                            reply.operation = state.observe(&key)?
-                        }
-                        UpdateManagementCommand::AbortBeforeCutover { key } => {
-                            reply.operation =
-                                Some(state.abort(&key)?.snapshot(&state.reg.directory)?)
-                        }
-                    }
-                    Ok(())
-                })();
-                reply.error = result.err();
+                let reply = worker
+                    .manage_installed_update(request)
+                    .unwrap_or_else(|error| UpdateManagementReply {
+                        management_version: 1,
+                        worker: state.reg.binding.clone(),
+                        installation: None,
+                        operation: None,
+                        error: Some(error),
+                    });
                 let _ = ipc::write(&mut stream, &reply).await;
             }
         });
@@ -1093,6 +1111,33 @@ impl Server {
 }
 
 impl Worker {
+    /// One installed manager for local IPC and typed agent adapters. Call outside
+    /// Store locks: admission inspects the store itself. Request binding must be
+    /// the actual registered Windows worker, not a client-supplied caller PID.
+    pub fn manage_installed_update(
+        &self,
+        request: UpdateManagementRequest,
+    ) -> Result<UpdateManagementReply> {
+        let reg = self.control_registration()?;
+        struct Call(Arc<Registration>);
+        impl Drop for Call {
+            fn drop(&mut self) {
+                self.0.in_flight.fetch_sub(1, Ordering::AcqRel);
+            }
+        }
+        reg.in_flight.fetch_add(1, Ordering::AcqRel);
+        let _call = Call(reg.clone());
+        if !reg.ready.load(Ordering::Acquire) {
+            return Err("Installed management is not serving; no new dispatch".into());
+        }
+        let manager = reg
+            .management
+            .lock()
+            .map_err(|_| "Management registration poisoned")?
+            .upgrade()
+            .ok_or("Installed management is unavailable; no adoption")?;
+        Ok(manager.dispatch(request))
+    }
     /// Called by normal serve only. No policy or image hash comes from a request.
     pub fn enable_installed_update_management(&self) -> Result<bool> {
         let guard = self
@@ -1165,6 +1210,7 @@ mod tests {
             reg: reg.clone(),
             root: requests,
             entries: std::sync::Mutex::new(BTreeMap::new()),
+            command: std::sync::Mutex::new(()),
         });
         let input: ManagedUpdate = serde_json::from_value(serde_json::json!({
             "request":{"contractVersion":1,"idempotencyKey":"original-key",
@@ -1176,6 +1222,61 @@ mod tests {
         drop(worker); // A duplicate must not recreate a worker or native session.
         (root, state, input)
     }
+    #[test]
+    fn dispatcher_rejects_wrong_binding_and_version_before_history_access() {
+        let (_root, state, input) = fixture();
+        // If dispatch reached history parsing this deliberately incomplete file
+        // would report malformed JSON rather than the scope/version error.
+        let directory = state.record_directory(&input.request.idempotency_key);
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("request.json"), b"{").unwrap();
+        for wrong_version in [true, false] {
+            let mut request = UpdateManagementRequest {
+                management_version: 1,
+                worker: state.reg.binding.clone(),
+                command: UpdateManagementCommand::Start {
+                    update: Box::new(input.clone()),
+                },
+            };
+            if wrong_version {
+                request.management_version = 2;
+            } else {
+                request.worker.generation = uuid::Uuid::new_v4().to_string();
+            }
+            let reply = state.dispatch(request);
+            assert!(reply.error.unwrap().contains("scope/generation changed"));
+            assert!(reply.operation.is_none());
+        }
+        assert!(state.entries.lock().unwrap().is_empty());
+    }
+
+    #[test]
+    fn dispatcher_observes_persisted_start_without_relaunch_and_rejects_changed_payload() {
+        let (_root, state, input) = fixture();
+        let directory = state.record_directory(&input.request.idempotency_key);
+        fs::create_dir(&directory).unwrap();
+        write_new(&directory.join("request.json"), &input).unwrap();
+        let request = |input| UpdateManagementRequest {
+            management_version: 1,
+            worker: state.reg.binding.clone(),
+            command: UpdateManagementCommand::Start {
+                update: Box::new(input),
+            },
+        };
+        let reply = state.dispatch(request(input.clone()));
+        assert!(reply.error.is_none(), "{:?}", reply.error);
+        assert_eq!(
+            reply.operation.unwrap().phase,
+            ManagedUpdatePhase::Historical
+        );
+        let mut changed = input;
+        changed.reason.push_str(" changed");
+        let reply = state.dispatch(request(changed));
+        assert!(reply.error.unwrap().contains("another payload"));
+        assert!(state.entries.lock().unwrap().is_empty());
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+    }
+
     #[test]
     fn headless_has_no_gui_exit_receipt_and_cannot_satisfy_gui_mode() {
         let mut reply = DesktopSupervisorReply {
