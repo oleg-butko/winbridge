@@ -28,6 +28,7 @@ pub enum Fault {
     ReceiptWriteDenied,
     DelayedInstanceLock,
     SupervisorCrashBeforeExit,
+    DesktopReservationLostAck,
 }
 #[derive(Clone, Copy, Debug, Default, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
@@ -75,6 +76,11 @@ impl Input {
         FixtureLayout::bind(&self.root, self.runtime.as_ref(), &crate::build_identity())
     }
     fn validate_layout_contract(&self) -> Result<()> {
+        if self.fault == Fault::DesktopReservationLostAck
+            && self.kind != "winbridge_desktop_main_validation"
+        {
+            return Err("Reservation ACK fault requires the explicit GUI fixture".into());
+        }
         if self.desktop_preparation && self.headless_preparation {
             return Err("Select one explicit GUI/headless preparation mode".into());
         }

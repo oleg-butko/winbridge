@@ -7,6 +7,7 @@ param(
     [Parameter(Mandatory)][string]$ComponentReportSha256,
     [Parameter(Mandatory)][string]$ReportDirectory,
     [switch]$LateExit,
+    [switch]$LoseReservationAck,
     [string]$CacheRoot='K:\_proj-26\winbridge\cache\validation-v1'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -21,7 +22,7 @@ if(Test-Path -LiteralPath $ReportDirectory){throw 'Preserve existing desktop run
 $root=Join-Path (Split-Path $ReportDirectory -Parent) 'gui'
 if(Test-Path -LiteralPath $root){throw 'Fresh owned GUI namespace required'}
 [void][IO.Directory]::CreateDirectory($root)
-$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';lateExit=[bool]$LateExit;passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;harnessScriptSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
+$report=[ordered]@{schemaVersion=1;kind='desktop_prepare_native_run';lateExit=[bool]$LateExit;lostReservationAck=[bool]$LoseReservationAck;passed=$false;runtimeApplied=$false;networkStarted=$false;windowsOpened=$false;endToEndUpdateValidated=$false;harnessScriptSha256=(Get-FileHash -LiteralPath $PSCommandPath -Algorithm SHA256).Hash.ToLowerInvariant();storage=@{availableBytesBefore=[IO.DriveInfo]::new('K:\').AvailableFreeSpace};error=$null}
 try {
     if((Get-FileHash -LiteralPath $SourceArchive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $SourceArchiveSha256){throw 'Source archive changed'}
     if((Get-FileHash -LiteralPath $ComponentReport -Algorithm SHA256).Hash.ToLowerInvariant() -cne $ComponentReportSha256){throw 'Component report changed'}
@@ -52,6 +53,7 @@ try {
     $input=Join-Path $root 'gate-input.json'
     $value=@{root=(Join-Path $root 'desktop-case');source=(Join-Path $root 'source');archive=$SourceArchive;target=@{archiveName=[IO.Path]::GetFileName($SourceArchive);archiveSha256=$SourceArchiveSha256;sourceCommit=$manifest.sourceCommit;manifestSha256=$manifestSha};images=$images;powershell=(Get-Command pwsh.exe).Source;validationCache=$CacheRoot}
     if($LateExit){$value.lateExit=$true}
+    if($LoseReservationAck){$value.lostReservationAck=$true}
     [IO.File]::WriteAllText($input,($value|ConvertTo-Json -Depth 12),[Text.UTF8Encoding]::new($false))
     $env:WINBRIDGE_DESKTOP_GATE_INPUT=$input
     $report.windowsOpened=$null # GUI may start; absence of its marker is not proof of no window.
@@ -64,6 +66,9 @@ try {
     $lateField=$proof.PSObject.Properties['lateExit']
     $actualLate=$null -ne $lateField -and $lateField.Value -eq $true
     if($proof.passed -ne $true -or $proof.runtimeApplied -ne $false -or $proof.networkStarted -ne $false -or $actualLate -ne [bool]$LateExit){throw 'Actual GUI proof missing/out of scope'}
+    $ackField=$proof.PSObject.Properties['lostReservationAck']
+    $actualLostAck=$null -ne $ackField -and $ackField.Value -eq $true
+    if($actualLostAck -ne [bool]$LoseReservationAck){throw 'Lost reservation ACK proof differs from selected case'}
     $report.passed=$true
 } catch {$report.error=$_.Exception.Message;Write-Output $report.error}
 finally {

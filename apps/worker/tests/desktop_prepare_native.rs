@@ -32,6 +32,8 @@ struct Gate {
     validation_cache: PathBuf,
     #[serde(default)]
     late_exit: bool,
+    #[serde(default)]
+    lost_reservation_ack: bool,
 }
 fn write(path: &Path, value: &impl serde::Serialize) {
     use std::io::Write;
@@ -193,7 +195,11 @@ fn desktop_prepare_save_exit_reopen() {
             root: gate.root.clone(),
             worker_config_sha256: config_sha,
             request,
-            fault: Fault::None,
+            fault: if gate.lost_reservation_ack {
+                Fault::DesktopReservationLostAck
+            } else {
+                Fault::None
+            },
             final_backup: false,
             backup_fault: BackupFault::None,
             candidate_support: false,

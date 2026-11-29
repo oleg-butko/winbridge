@@ -157,6 +157,35 @@ def fixture(window_ms=30_000):
     return json.loads(json.dumps(files)), json.loads(json.dumps(proof)), source
 
 
+class ReservationAckProof(unittest.TestCase):
+    def case(self):
+        files, proof, _ = fixture()
+        ack = dict(ackDiscarded=True, savedRevision=proof['saved']['outbox']['revision'],
+                   reservationExchanges=[dict(updateId='update', observationOnly=observe,
+                       elapsedMs=5, remainingMs=remaining, error=None)
+                       for observe, remaining in ((False, 29000), (True, 28000))])
+        proof['reservationAckProof'] = ack
+        return proof, lambda name: copy.deepcopy(ack)
+
+    def test_original_reserve_ack_loss_then_one_observe(self):
+        proof, data = self.case()
+        gate.verify_reservation_ack(data, proof, True)
+
+    def test_replay_changed_root_or_extended_deadline_is_rejected(self):
+        for field, value in (('observationOnly', False), ('updateId', 'other'),
+                             ('remainingMs', 30001), ('error', 'failed')):
+            with self.subTest(field=field):
+                proof, _ = self.case()
+                proof['reservationAckProof']['reservationExchanges'][1][field] = value
+                with self.assertRaisesRegex(ValueError, 'replays Reserve or changes root/deadline'):
+                    gate.verify_reservation_ack(lambda _: proof['reservationAckProof'], proof, True)
+
+    def test_missing_or_inconsistent_standalone_proof_is_rejected(self):
+        proof, _ = self.case()
+        with self.assertRaisesRegex(ValueError, 'matching original reservation ACK proof'):
+            gate.verify_reservation_ack(lambda _: {}, proof, True)
+
+
 class Proof(unittest.TestCase):
     def test_failed_observation_drains_output_and_explains_verified_failure(self):
         with TemporaryDirectory() as folder:

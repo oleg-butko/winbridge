@@ -358,6 +358,25 @@ impl DesktopDriver {
         {
             return Err("Broker reservation is not this original live GUI".into());
         }
+        #[cfg(feature = "update-validation")]
+        if !observe {
+            // Explicit IPC-only GUI fixture; ordinary binaries contain no hook.
+            // The real broker already handled Reserve. Discard its actual ACK
+            // before storing a reservation, exactly once in this owned case.
+            let runtime = Path::new(&self.supervisor.spec.runtime_directory);
+            if let Some(root) = runtime
+                .parent()
+                .filter(|root| root.file_name().is_some_and(|name| name == "desktop-case"))
+            {
+                match std::fs::remove_file(root.join("desktop-drop-reserve-ack")) {
+                    Ok(()) => {
+                        return Err("Validation fixture discarded original Reserve ACK".into())
+                    }
+                    Err(error) if error.kind() == std::io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(format!("Reservation ACK fixture: {error}")),
+                }
+            }
+        }
         self.reservation = Some(reservation.as_ref().clone());
         Ok(())
     }

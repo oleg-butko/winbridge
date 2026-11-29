@@ -39,7 +39,7 @@ pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Res
         || input.schema_version != 1
         || input.runtime.is_some()
         || input.controller_url.is_some()
-        || input.fault != Fault::None
+        || !matches!(input.fault, Fault::None | Fault::DesktopReservationLostAck)
         || input.backup_fault != BackupFault::None
         || input.request.expected.worker_config_sha256 != input.worker_config_sha256
         || input.final_backup
@@ -389,6 +389,11 @@ async fn drive_session(
     {
         return Err("Wrong parent probe created a desktop intent".into());
     }
+    let lost_reservation_ack = input.fault == Fault::DesktopReservationLostAck;
+    let ack_marker = root.join("desktop-drop-reserve-ack");
+    if lost_reservation_ack {
+        fs::File::create_new(&ack_marker).map_err(|error| error.to_string())?;
+    }
     let start = h
         .desktop_control(DesktopSupervisorCommand::StartSave {
             request_id: id.clone(),
@@ -398,6 +403,42 @@ async fn drive_session(
     publish(root, "desktop-save-accepted.json", &start)?;
     let saved = phase(h, &id, DesktopSupervisorPhase::Saved).await?;
     publish(root, "desktop-save-confirmed.json", &saved)?;
+    let reservation_ack_proof = if lost_reservation_ack {
+        if ack_marker.try_exists().map_err(|error| error.to_string())? {
+            return Err("Lost reservation ACK hook did not execute".into());
+        }
+        let log = Path::new(&h.record.spec.image_path)
+            .parent()
+            .ok_or("Supervisor helper directory missing")?
+            .join("stderr.log");
+        let prefix = "WinBridge Desktop reservation ";
+        let events: Vec<serde_json::Value> = fs::read_to_string(log)
+            .map_err(|error| error.to_string())?
+            .lines()
+            .filter_map(|line| line.strip_prefix(prefix))
+            .map(serde_json::from_str)
+            .collect::<std::result::Result<_, _>>()
+            .map_err(|error| error.to_string())?;
+        let events: Vec<_> = events
+            .into_iter()
+            .filter(|event| event["updateId"] == h.record.spec.update_id)
+            .collect();
+        if events.len() != 2
+            || events[0]["observationOnly"] != false
+            || events[1]["observationOnly"] != true
+        {
+            return Err("Lost reservation ACK did not use exactly one Reserve then Observe".into());
+        }
+        serde_json::json!({"ackDiscarded":true,"reservationExchanges":events,"savedRevision":saved.outbox.as_ref().and_then(|outbox|outbox.get("revision"))})
+    } else {
+        serde_json::Value::Null
+    };
+    publish(
+        root,
+        "desktop-reservation-ack-proof.json",
+        &reservation_ack_proof,
+    )?;
+
     let gui_saved = marker(&ready.with_extension("saved.json"), 5).await?;
     if gui_saved["passed"] != true {
         return Err("GUI did not confirm exact scoped state".into());
@@ -531,7 +572,7 @@ async fn drive_session(
     publish(
         root,
         "desktop-validation.json",
-        &serde_json::json!({"schemaVersion":1,"kind":"winbridge_desktop_save_exit_native","lateExit":late_exit,"passed":true,"runtimeApplied":false,"networkStarted":false,"windowsOpened":true,"endToEndUpdateValidated":false,"genuineSdkCompatibilityValidated":false,"requestId":id,"saved":saved,"exited":exited,"stateSha256":state_sha,"blockedForegroundAndBackground":true,"restoredAfterGateRelease":true,"ownedGuiJobsEmpty":true,"originalSupervisorExited":true,"workerSurvivedGuiQuit":true,"sourceBuild":crate::build_identity()}),
+        &serde_json::json!({"schemaVersion":1,"kind":"winbridge_desktop_save_exit_native","lateExit":late_exit,"lostReservationAck":lost_reservation_ack,"reservationAckProof":reservation_ack_proof,"passed":true,"runtimeApplied":false,"networkStarted":false,"windowsOpened":true,"endToEndUpdateValidated":false,"genuineSdkCompatibilityValidated":false,"requestId":id,"saved":saved,"exited":exited,"stateSha256":state_sha,"blockedForegroundAndBackground":true,"restoredAfterGateRelease":true,"ownedGuiJobsEmpty":true,"originalSupervisorExited":true,"workerSurvivedGuiQuit":true,"sourceBuild":crate::build_identity()}),
     )?;
     Ok(())
 }

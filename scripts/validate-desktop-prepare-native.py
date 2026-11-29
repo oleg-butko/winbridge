@@ -231,12 +231,38 @@ def verify_late_exit(data, saved, exited, abort, original, lease, need):
          'Abort was admitted before late physical Exit or released another lease')
 
 
-def verify(files, source, harness_sha, late_exit=False):
+def verify_reservation_ack(data, proof, selected):
+    if not selected:
+        return
+    ack = proof.get('reservationAckProof')
+    if (not isinstance(ack, dict) or ack.get('ackDiscarded') is not True
+            or ack != data('desktop-reservation-ack-proof.json')):
+        raise ValueError('Missing matching original reservation ACK proof')
+    saved = proof['saved']['outbox']
+    events = ack.get('reservationExchanges')
+    if (ack.get('savedRevision') != saved['revision'] or not isinstance(events, list)
+            or len(events) != 2):
+        raise ValueError('Reservation ACK proof has no exact single Reserve/Observe pair')
+    remaining = saved['intent']['binding']['deadlineAtMs'] - saved['intent']['binding']['admittedAtMs']
+    for event, observe in zip(events, (False, True)):
+        if (event.get('updateId') != saved['intent']['binding']['updateId']
+                or event.get('observationOnly') is not observe or event.get('error') is not None
+                or type(event.get('elapsedMs')) is not int or event['elapsedMs'] < 0
+                or type(event.get('remainingMs')) is not int
+                or not 0 < event['remainingMs'] <= remaining):
+            raise ValueError('Reservation ACK proof replays Reserve or changes root/deadline')
+        remaining = event['remainingMs']
+
+
+def verify(files, source, harness_sha, late_exit=False, lost_reservation_ack=False):
     def data(name):
         return json.loads(files[name].decode('utf-8-sig'))
     report, proof = data('report.json'), data('desktop-validation.json')
     if any(doc.get('lateExit', False) is not late_exit for doc in (report, proof)):
         raise ValueError('Executed GUI scenario differs from the original request')
+    if any(doc.get('lostReservationAck', False) is not lost_reservation_ack for doc in (report, proof)):
+        raise ValueError('Executed reservation ACK scenario differs from original request')
+    verify_reservation_ack(data, proof, lost_reservation_ack)
     if report.get('harnessScriptSha256') != harness_sha:
         raise ValueError('Executed GUI harness script differs from original saved request')
     if report.get('passed') is not True or report.get('exitCode') != 0:
@@ -312,7 +338,7 @@ def observe(meta_path):
     first, second = reader.verified_files(directory), reader.verified_files(directory)
     if first != second:
         raise ValueError('Published GUI report changed between verification reads')
-    print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256'], meta.get('lateExit', False)), ensure_ascii=False), flush=True)
+    print(json.dumps(verify(first, meta['source'], meta['harnessScriptSha256'], meta.get('lateExit', False), meta.get('lostReservationAck', False)), ensure_ascii=False), flush=True)
 
 
 def describe_failure(directory):
