@@ -1,5 +1,46 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября02:41UTC /28 ноября/.204: **Windows full ВЫПОЛНЯЕТСЯ**, не повторять.
+Frozen source f77af3b162e569e1ab03153a8f2c7583b8454839, built-UI archive
+`WinBridge/updater-dev/agent-management-full-sources-204/winbridge-20261129T022248Z-f77af3b-b5cbe6b3.zip`,
+SHA9efcf4a3a816227bd4600822436a13fa69777645a8002870636910f4ab53a4e5,
+manifestf73f3ca1a8ca20e2d88511847addfc8c03937fb7fb5cae6c2bf929ab0fdb3d39.
+Task **3623ad23-52e7-4d07-8108-07a384b9448b**, exec session42646;
+metadata `.winbridge/worktrees/updater-readiness-204/.winbridge/updater-dev/20261129-022307-8335b378/accepted-run-info.json`.
+Observe через feature runner --observe SAME meta. Native full не устанавливает runtime
+и не подтверждает Main33/реальный MCP update. Уже завершились compilation,
+desktop/backend и management group; updater679 tests ещё выполняются.
+
+При последующем ревью найден/исправлен queued-close race: adapter мог пройти
+initial ready до ожидания command lock, затем войти после закрытия serving.
+Добавлен повторный ready check под общей блокировкой и один Windows regression
+для обоих adapters/удержания callback lease. **ЭТОГО исправления нет в frozenf77**;
+после full нужны targeted native management tests актуального source, затем
+настоящий MCP цикл. Не приписывать текущему full покрытие поздней правки.
+
+Тестовый controller обновлён: PID65971, gen2985e70e-0a57-4712-b50b-55ca759b3e6f,
+source1166277e85533c361dc1f2f795dc908940212947, SHA76dd3bbd14707ce5ff1e13881b65f1ff0189e2a4eaf9c7733610d66bbf392a12,
+endpoint .204:1144, тот же test config. Saved executable/receipt в
+`.winbridge/controller-runtime-updates/20261129T022554Z-agent-management-test/`.
+Фактический MCP→Unix API test: offline worker даёт isError/"no command transmitted";
+proof `.winbridge/review-204-2026-11-23/agent-mcp-test-controller-offline-proof.json`.
+Основной controller34085 и production worker22004/source62c/gen66d36f2d connected/idle.
+
+Через независимый launcher выполнено **только чтение** TEST runtime:
+packagef087dac2-63d6-4551-a941-2a8fed2d9f97 exited0, run22stopped,trackedUpdates[].
+Targetruntime source59feb386a4d2c31ae31d7720cc3f5e7924511d25, installed set valid,
+installationa838d284-da41-4b69-8b9f-6f4be7cbc53d, updater27/activeUpdateIdnull,
+Windows свободно21742112768bytes. Config .204:1144, sourceDirectory
+`K:\_proj-26\winbridge\.winbridge\updater\staging\main15-gui-fixture-204-20261126\winbridge`,
+packages `K:\VMs\shared\WinBridge\sources\launcher-slots-204-20261123`.
+Saved response `.winbridge/review-204-2026-11-23/agent-test-runtime-preflight-observe-20261129/response.json`.
+PID9144 в verification output — разовый readonly CLI, **не** запущенный worker.
+Нормальный baseline нового code нужно собрать отдельно (full check использует
+validation worker, который ordinary Start запрещает). Рассмотреть existing
+repair-windows-runtime.ps1 для stoppedTEST с сохранением config/journals/taskDB;
+owned run/Job stop уже подтверждён native, проверки при apply не обходить.
+Native11748/control4396 оставить; ручные команды на Windows не нужны.
+
 28 ноября/.204: новая реализация находится только в feat/updater-agent-management-204
 (worktree .winbridge/worktrees/updater-readiness-204). Общий обработчик baf76874
 отдельно принят на Windows: a925985c succeeded0,794 passed/44 ignored; в main он

@@ -136,7 +136,21 @@ pub(super) struct State {
 impl State {
     fn dispatch(self: &Arc<Self>, request: UpdateManagementRequest) -> UpdateManagementReply {
         match self.command.lock() {
-            Ok(_command) => self.dispatch_inner(request),
+            Ok(_command) => {
+                if !self.reg.ready.load(Ordering::Acquire) {
+                    return UpdateManagementReply {
+                        management_version: 1,
+                        worker: self.reg.binding.clone(),
+                        installation: None,
+                        operation: None,
+                        error: Some(
+                            "Installed management is not serving; queued request not dispatched"
+                                .into(),
+                        ),
+                    };
+                }
+                self.dispatch_inner(request)
+            }
             Err(_) => UpdateManagementReply {
                 management_version: 1,
                 worker: self.reg.binding.clone(),
@@ -213,6 +227,14 @@ impl State {
                 .command
                 .lock()
                 .map_err(|_| "Management dispatcher poisoned")?;
+            // The caller can have waited behind another command since the
+            // initial installed_manager lookup. Closing serving invalidates
+            // that queued admission, even if the weak State still upgrades.
+            if !self.reg.ready.load(Ordering::Acquire) {
+                return Err(
+                    "Installed management is not serving; queued request not dispatched".into(),
+                );
+            }
             if request.management_version != AGENT_UPDATE_VERSION
                 || request.context != self.reg.binding.context
             {
@@ -1306,6 +1328,7 @@ mod tests {
             .enable_update_control(&update_config, &"a".repeat(64))
             .unwrap();
         let reg = worker.control_registration().unwrap();
+        reg.ready.store(true, Ordering::Release);
         let requests = reg.directory.join("management");
         fs::create_dir(&requests).unwrap();
         let state = Arc::new(State {
@@ -1329,6 +1352,39 @@ mod tests {
         drop(worker); // A duplicate must not recreate a worker or native session.
         (root, state, input)
     }
+    #[test]
+    fn queued_adapter_request_cannot_dispatch_after_serving_closes() {
+        let (_root, state, input, worker) = live_fixture();
+        *state.reg.management.lock().unwrap() = Arc::downgrade(&state);
+        // Lookup succeeded while serving. Model close occurring while this
+        // adapter waits for dispatch, retaining the original callback lease.
+        let (manager, call) = worker.installed_manager().unwrap();
+        assert_eq!(state.reg.in_flight.load(Ordering::Acquire), 1);
+        state.reg.ready.store(false, Ordering::Release);
+        let reply = manager.dispatch_agent(AgentUpdateRequest {
+            management_version: 1,
+            context: state.reg.binding.context.clone(),
+            expected_worker_generation: state.reg.binding.generation.clone(),
+            command: AgentUpdateCommand::Start {
+                update: Box::new(input.clone()),
+            },
+        });
+        assert_eq!(reply.outcome, AgentUpdateOutcome::RejectedBeforeDispatch);
+        assert!(reply.error.unwrap().contains("not serving"));
+        let reply = manager.dispatch(UpdateManagementRequest {
+            management_version: 1,
+            worker: state.reg.binding.clone(),
+            command: UpdateManagementCommand::Start {
+                update: Box::new(input),
+            },
+        });
+        assert!(reply.error.unwrap().contains("not serving"));
+        assert!(state.entries.lock().unwrap().is_empty());
+        assert_eq!(fs::read_dir(&state.root).unwrap().count(), 0);
+        drop(call);
+        assert_eq!(state.reg.in_flight.load(Ordering::Acquire), 0);
+    }
+
     #[test]
     fn agent_stale_unaccepted_start_does_not_rebind_but_exact_history_remains_observable() {
         let (_root, state, input, _worker) = live_fixture();

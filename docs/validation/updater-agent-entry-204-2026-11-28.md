@@ -58,3 +58,15 @@ Build56608ms, workspace tests368020ms, остальные этапы10079ms; с�
 shared protocol/WebSocket/controller изменений; настоящий MCP цикл через
 runtime-test-204. Старый native receipt baf76874 относится только к общему
 обработчику, не к этим последующим изменениям. Рабочий runtime не заменялся.
+
+## Последующее ревью queued-close
+
+После frozenf77 обнаружена гонка: initial installed-manager lookup предшествует
+ожиданию общей блокировки. После закрытия serving такой ожидавший callback не
+должен выполнять новый Start. Добавлена повторная проверка ready под command lock
+для local/agent dispatch и regression с удержанным исходным callback lease.
+Активный Windows fullf77 эту правку не содержит: для неё нужен отдельный native
+management run до настоящего MCP цикла. Это не новый механизм shutdown/rollback.
+
+Поздняя ready-проверка и regression скомпилированы Windows MSVC Clippy --lib --tests
+с -D warnings. Исполнение этого нового теста пока не подтверждено.
