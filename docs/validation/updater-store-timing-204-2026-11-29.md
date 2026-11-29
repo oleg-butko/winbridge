@@ -28,3 +28,21 @@ Production35 Standard save_and_exit остановился до cutover на bro
 (45s timeout, outbox Prepared/rev0, Save не выдан). Штатный abort записал
 failed_before_cutover; native362a1dbe подтвердил supervisor stopped/lease=null,
 queue running/connected и точное сохранение1084 tasks/10747 output rows. Рабочий runtime/source62 не заменён.
+
+Из stdout независимого diagnostic5e544f79 (исходный supervisor18156):
+
+| Этап production35 | Время |
+| --- | ---: |
+| Проверка baseline runtime | 14.385s |
+| Подготовка preimages | 28.662s |
+| Подготовка исходников | 115.979s |
+| Сборка кандидата | 47.595s |
+| Проверка artifacts | 29.218s |
+| Проверка candidate health | 87.226s |
+| Проверка production support | 87.817s |
+| Неуспешное ожидание reservation | около45s |
+
+Это времена отдельных coordinator stages, не всё wall time caller. В этом
+прогоне повторная сборка уже заняла меньше подготовки исходников и проверок.
+Причина долгого Reserve ещё не установлена; не объявлять её исправленной
+по одному recovery draft или успешной компиляции.
