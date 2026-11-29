@@ -47,3 +47,27 @@ Windows Job/native updater proof. Windows MSVC Clippy --lib --tests с -D warnin
 production установки через внешний launcher с сохранением обоих журналов и
 нынешней task DB/output; повторный рабочий update только после завершения
 этой исходной попытки. Полная crash matrix/новый UI остаются отложенными.
+
+## Native delta и сохранность после отказа
+
+Frozen de537b10: external launcher package1bd51d26-cb1d-463c-9ef3-752def67646a
+exited0, **13 tests passed/0 failed/0 ignored**. Source archiveSHA
+5c8bbfb6476ff42e263e8542016c4d1906d21417ce4c2588c858d58e1d1e4969,
+manifest7c48f7cc906fe590f315dd58a7ef60035fc08272caabb40dae182615b4d06265.
+Report `WinBridge/bootstrap-store-native-204-20261129/report.json`, SHA256
+5b45ad24be2742ec35243a52d3334ae315c4cc6e9a6c0865cd57bca2c8d7a39b.
+Все published files size/SHA сверены дважды через ready. Elapsed64657ms,
+libtest started58287ms; около6370ms выполнения/доставки после сборки.
+Windows free20134903808→20627107840bytes. Native Job/полный workflow
+этот набор не выполняет; его purpose — regressions плюс Windows compilation.
+
+Отдельный readonly proof e1315609-e71d-45fe-b020-018516330583 exited0:
+**все1068 прежних task rows,10617 output rows,17764203bytes** совпали с
+контрольным снимком до Start. Current1083 tasks (15 новых наблюдений).
+Original journal incarnation48f843d5… прежняя; actual worker22004/gen66d36f2d,
+source62c, подключён, активных задач0, maintenance/recovery errors=null.
+Receipt `.winbridge/review-204-2026-11-23/agent-production-refusal-proof-observe-204-20261129/response.json`.
+
+Новых важных ошибок при последующем ревью patch не найдено. Подтверждение
+исправления полным updater workflow и восстановление root95 — следующие этапы,
+production пока остаётся прежним. Отметки pending выше — прежние checkpoints.

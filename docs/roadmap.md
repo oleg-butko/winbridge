@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+29 ноября/.204: при production rollout обнаружен Store contention ДО cutover.
+Сохранность всех1068 tasks/10617 output rows подтверждена. Guard fix прошёл
+12 Linux/13 Windows tests и MSVC Clippy; полный workflow/recovery root95 ещё
+впереди. [Ревью и scope](validation/updater-bootstrap-store-204-2026-11-29.md).
+
 29 ноября/.204: typed updater MCP Inspect/Start/Observe проверен настоящим
 headless TEST обновлением, сохранением task/events/output, новой командой и
 exact/changed duplicate. Full Linux1467 и Windows884 плюс late-close12 passed.
