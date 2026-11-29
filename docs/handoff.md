@@ -1,5 +1,21 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.20406:50UTC: **production rollout ВЫПОЛНЯЕТСЯ**, Start не повторять.
+Operator `.winbridge/installed-updates/7bfc3dd5-5e02-4b20-8e44-42e3a2d567cd/state.json`,
+key **standard-8510fc4a-8eea-45f7-8365-45409470406c**, target **e1022a6c**.
+Prepare e90ba084 succeeded0: source/manifest/installed set согласованы,
+Windows free20529614848bytes, mode save_and_exit (Desktop обнаружен).
+Start/observe exec81126; log `.winbridge/review-204-2026-11-23/agent-production-update.log`.
+Readonly external baseline package534deba9 exited0 до Prepare; все task/output
+fingerprints в `K:\_proj-26\winbridge\.winbridge\updater\staging\agent-production-history-204-20261129\baseline.json`.
+Полный stdout Info был усечён launcher tail; baseline файл не повреждён,
+вывести только его счётчики/проверку отдельным bounded proof. Production сейчас
+ещё не объявлять обновлённым. Независимый control4396/native launcher11748
+работает; TEST successor19544/run23/root6de оставлен и не сбрасывается.
+Далее завершить ЭТУ production попытку, проверить history/new fixture,
+затем обновить production Debian controller проверенным frozen image1166277e
+и подтвердить actual MCP Inspect. Никаких ручных Windows команд не требуется.
+
 29 ноября/.204: **агентский вход updater проверен сквозным MCP update в TEST**.
 Root **6de6fe9d-524a-43e2-b81e-f3bb5b695f3f**, исходный key
 **agent-mcp-68ab1685-1e30-4058-9ebd-e7dae84db7c8**, b5dcab4f → e1022a6c.
