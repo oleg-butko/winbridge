@@ -80,6 +80,9 @@ impl DesktopDriver {
     pub(crate) fn save_started(&self) -> bool {
         self.save_started
     }
+    pub(crate) fn reservation_unconfirmed(&self) -> bool {
+        self.reserve_started && self.reservation.is_none() && !self.save_started
+    }
     pub fn record(&self) -> &DesktopExitRecord {
         &self.record
     }
@@ -308,16 +311,38 @@ impl DesktopDriver {
         } else {
             DesktopExitBrokerCommand::Reserve { spec }
         };
-        let reply = io
-            .block_on(broker::observe_configured(
-                &self.normal_worker,
-                &self.permit.intent().binding.worker,
-                &DesktopExitBrokerRequest {
-                    contract_version: 1,
-                    command,
-                },
-            ))
-            .map_err(|e| e.to_string())?;
+        let started = std::time::Instant::now();
+        let remaining = self.window_remaining();
+        let exchanged = io.block_on(async {
+            tokio::time::timeout(
+                remaining,
+                broker::observe_configured(
+                    &self.normal_worker,
+                    &self.permit.intent().binding.worker,
+                    &DesktopExitBrokerRequest {
+                        contract_version: 1,
+                        command,
+                    },
+                ),
+            )
+            .await
+            .map_err(|_| "Original Desktop reservation deadline expired".to_string())?
+            .map_err(|error| error.to_string())
+        });
+        // Best effort diagnostics cannot turn a known broker result into a panic.
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "WinBridge Desktop reservation {}",
+            serde_json::json!({
+                "updateId": self.permit.intent().binding.update_id,
+                "observationOnly": observe,
+                "elapsedMs": started.elapsed().as_millis(),
+                "remainingMs": self.window_remaining().as_millis(),
+                "error": exchanged.as_ref().err(),
+            })
+        );
+        let reply = exchanged?;
         reply.require_worker_live().map_err(|e| e.to_string())?;
         let reservation = match &reply.reply().outcome {
             DesktopExitBrokerOutcome::Observation { reservation } => reservation,
