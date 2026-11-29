@@ -211,3 +211,28 @@ async fn local_maintenance_requests_are_refused_without_a_worker_session() {
         assert!(message.contains("local IPC"));
     }
 }
+
+#[tokio::test]
+async fn duplicate_fields_are_rejected_before_dispatch_and_next_frame_survives() {
+    let mut input = lines(&[
+        init(mcp::VERSION),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ]);
+    for frame in [
+        r#"{"jsonrpc":"2.0","id":2,"id":3,"method":"ping"}"#,
+        r#"{"jsonrpc":"2.0","id":4,"method":"tools/call","params":{"name":"winbridge_submit","arguments":{"idempotencyKey":"first","idempotencyKey":"second"}}}"#,
+        r#"{"jsonrpc":"2.0","id":5,"method":"tools/call","params":{"name":"winbridge_cancel","arguments":{"taskId":"first","\u0074askId":"second"}}}"#,
+    ] {
+        input.extend_from_slice(frame.as_bytes());
+        input.push(b'\n');
+    }
+    input.extend(lines(&[json!({"jsonrpc":"2.0","id":6,"method":"ping"})]));
+    let (messages, result) = exchange(&input).await;
+    result.unwrap();
+    assert_eq!(messages.len(), 5);
+    for reply in &messages[1..4] {
+        assert_eq!(reply["id"], Value::Null);
+        assert_eq!(reply["error"]["code"], -32700);
+    }
+    assert_eq!(messages[4], json!({"jsonrpc":"2.0","id":6,"result":{}}));
+}

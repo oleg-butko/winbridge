@@ -1,5 +1,23 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.204: сверка U2 выявила настоящий пробел — agent MCP admission/observe
+ещё не подключён, хотя установленный management CLI/IPC уже работает. Выбран
+повторный вход в тот же менеджер, отдельный typed session contract; readonly
+extension и frozen LocalRequest не превращать в управляющий канал. Промежуточный
+план сохранён отдельно в review/updater-readiness-204.
+
+При подготовительном ревью исправлен MCP JSON parsing: duplicate object fields
+(включая вложенные/escaped taskId и idempotencyKey) отклоняются до dispatch, а не
+схлопываются в serde_json::Value. Ограничения размера/глубины сохранены; следующий
+корректный frame обрабатывается. 21 controller lib +6 MCP integration tests passed;
+Clippy controller lib/MCP и fmt passed. Сборка59.30s, сами тесты3.21s,
+свободно12GiB перед сборкой. Изменение касается
+Debian MCP reader; Windows runtime не заменён и новый full/Main33 не требуется.
+
+Independent control повторно ответил из Debian: request a4dadeeb-7357-409d-aa20-08b8256ea104,
+client4396/native11748, operation041f58ea exited0, TEST run22 stopped,
+trackedUpdates=[]; повторного Run не было. Launcher и рабочий worker оставить.
+
 29 ноября01:20UTC /28 ноябряEST: PID/observation исправление **a7f86302** в main,
 установленный client4396/SHA38954b50… совпадает с Git/delivered source.13 tests,
 actual discovery/inspection/TEST stop и pending→actual readonly proof passed.
