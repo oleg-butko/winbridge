@@ -43,6 +43,7 @@ pub mod source;
 pub mod source_diagnostics;
 pub mod state_backup;
 pub mod supervisor;
+pub mod unstarted_recovery;
 pub mod updater_support;
 pub mod worker_compatibility;
 pub mod worker_rehearsal;

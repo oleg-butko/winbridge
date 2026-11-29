@@ -83,7 +83,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']}, {
             'build', 'desktop-broker-contract', 'desktop-broker-wire', 'updater-bootstrap-support-cli',
-            'updater-agent-contract', 'updater-agent-wire',
+            'updater-agent-contract', 'updater-agent-wire', 'updater-unstarted-recovery-cli',
             'updater-bridge-fixture-cli', 'updater-desktop-support-cli', 'updater-unit-tests',
             'worker-activation-lifetime', 'worker-desktop-broker', 'worker-desktop-exit-observation',
             'worker-desktop-origin', 'worker-opening-cleanup', 'worker-original-abort',

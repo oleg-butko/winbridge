@@ -1,5 +1,9 @@
 # Roadmap WinBridge
 
+29 ноября/.204: узкий offline retire незапущенного Requested/rev0 подготовлен
+для root95 без отката runtime/task DB;6 unit+2 CLI/40 runner tests и Clippy
+Linux/MSVC passed. Native/application pending. [Решение](validation/updater-unstarted-recovery-204-2026-11-29.md).
+
 29 ноября/.204: при production rollout обнаружен Store contention ДО cutover.
 Сохранность всех1068 tasks/10617 output rows подтверждена. Guard fix прошёл
 12 Linux/13 Windows tests и MSVC Clippy; полный workflow/recovery root95 ещё

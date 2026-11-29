@@ -293,6 +293,20 @@
             "--locked",
             "--offline"
           ]
+        },
+        {
+          "name": "updater-unstarted-recovery-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "unstarted_recovery_cli",
+            "--locked",
+            "--offline"
+          ]
         }
       ],
       "components": [
@@ -794,6 +808,20 @@
             "winbridge-transport",
             "--lib",
             "websocket::agent_update_tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "updater-unstarted-recovery-cli",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-update",
+            "--features",
+            "winbridge-worker/bundled-sqlite,winbridge-worker/update-validation,winbridge-update/bundled-sqlite,winbridge-update/update-validation",
+            "--test",
+            "unstarted_recovery_cli",
             "--locked",
             "--offline"
           ]

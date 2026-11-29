@@ -1,5 +1,10 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: отдельная ветка `feat/updater-unstarted-recovery-204` добавляет
+узкий offline retire Requested/rev0 без supervisor/reservation. 6 Linux unit и2
+CLI tests passed; Clippy/native/application пока pending. Production root95
+прежний, не повторять Start. [Решение/границы](validation/updater-unstarted-recovery-204-2026-11-29.md).
+
 29 ноября/.204: Store admission fix **de537b10**:12 Linux tests, Windows MSVC
 Clippy и13 native Windows tests passed; reportSHA
 5b45ad24be2742ec35243a52d3334ae315c4cc6e9a6c0865cd57bca2c8d7a39b,

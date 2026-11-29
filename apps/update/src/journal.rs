@@ -28,6 +28,7 @@ mod activation_finalization;
 mod activation_lifetime;
 mod desktop_exit;
 mod desktop_status;
+pub(crate) mod unstarted;
 pub use activation_finalization::{
     ActivationFinalizationIntent, FinalizationConfirmationPermit, FinalizationDecisionAdmission,
     FinalizationDecisionPermit, FinalizationReleasePermit, RetainedFinalizationSnapshot,
