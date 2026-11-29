@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября01:20UTC /28 ноябряEST: PID/observation исправление **a7f86302** в main,
+установленный client4396/SHA38954b50… совпадает с Git/delivered source.13 tests,
+actual discovery/inspection/TEST stop и pending→actual readonly proof passed.
+Оба pre-change backups и exact restore commands в validation report выше по ссылке.
+Активных Windows операций нет; production22004/keeper9384, native11748 и скрытый
+client4396 оставить. TEST run22 stopped, trackedUpdates=[]; CLI old observers закрыты.
+
+Следующий этап — **сверка полноты updater плана**, не новый прогон того же кода.
+В docs/plans/worker-self-update/README.md остаются U2–U4 unchecked пункты;
+часть evidence уже есть (GUI drafts/cold, backup/recovery/report), поэтому сначала
+сверить фактический код/квитанции, не повторять реализацию и не отмечать полную
+fault matrix подтверждённой. Первый unchecked — отдельный MCP admission/observe
+контракт. Предварительный rg update/maintenance по apps/controller/src/mcp* пуст;
+перед выводом прочитать весь MCP route/SDK и существующий management contract.
+Идеи/промежуточный анализ — отдельная ветка, как просил пользователь. Приоритет:
+рабочий агентский updater без ручных Windows команд, сохранение данных/откат.
+Rust/full/Main33 не менялись последним Python fix; не запускать широкий gate без
+нового риска. Сам native server в PID discovery приёмке не перезапускался, не
+утверждать проверку реального reboot; kernel API реальный, PID change unit-tested.
+
+
 29 ноября01:18UTC (28 ноября/.204): **PID discovery + readonly retry установлены**.
 Control-клиент **4396**, session **e137319c-20c1-4de9-bad9-1f5a9850892f**,
 SHA **38954b50e5ce389a970b43ddd676349ff631c2090cef865b920a40a6543fd68d**,
