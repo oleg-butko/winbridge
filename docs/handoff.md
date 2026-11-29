@@ -1,5 +1,23 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: **TEST5a→26 ВЫПОЛНЯЕТСЯ**, не повторять Start.
+Root **377ba214-4c31-428a-832e-8c75a409187b**, key
+**reservation-install-4a09cf08-2acf-4bda-b474-272e26751ace**.
+Target26db774da2692155bed741265c8af7375d5390a9/fullb7f34f11, normal/headless.
+Source baseline5a/generation6cf25714-800e-40d4-be6b-dd39cc661f6a/contextd946.
+Watch exec14851, reservation-install-watch.py/log/last-observation.json;
+start reply reservation-install-start-reply.json. Все5 исходных complete histories
+в reservation-install-history-before.json. Free Windows18135560192 / Debian10292785152.
+TEST Desktop отсутствовал; production18452/launcher11748 остаются запущенными.
+При подтверждённом успехе: actual Info+compare history/new fixture+track successor,
+затем настоящий TEST save_and_exit из26. Новая ветка fix/desktop-reservation-recovery-204
+ещё не слита в main:23 portable tests/MSVC Clippy passed, native pending.
+Full ZIP WinBridge/updater-dev/desktop-reservation-full-sources-204/
+winbridge-20261129T130746Z-26db774-ff7cedc6.zip, SHA
+34ae032a8223ff51878bcdbb4456c3cfbaa5861eaeba1b90a578607fc152a15b;
+manifestb7f34f11a8bc3f8f8c25ded9cfbe886738050c0a893625072daf06e0fb731eef.
+UI exact4 verified files reused from5a: UI build inputs unchanged.
+
 29 ноября/.204: **Production35 остановлен ДО cutover; Standard Save/Exit ещё не готов**.
 Operator `.winbridge/installed-updates/46816b17-2dd6-4a63-9f18-b02f3db6c92a/state.json`,
 key standard-c105e3e6-77e2-4eba-8a87-5af18640ce09, root
