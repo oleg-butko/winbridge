@@ -1,5 +1,33 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: **TEST из worker79 ВЫПОЛНЯЕТСЯ**, Start не повторять.
+root **22a76ac0-67a7-4a93-b71e-5d10e97d5026**, key
+**store-pin-runtime-d6a3c1e8-8297-4d99-b64c-0dbda59dd63e**, target5a4936e3.
+Admission с Store guard в79 действительно прошёл, coordinator preparing candidate;
+полный исход ещё не объявлять успешным. Watch exec17679,
+`.winbridge/review-204-2026-11-23/store-timing-watch.py`; исходные4 complete
+records/output в store-timing-history-before.json. Target5a adds only on-demand
+safe stderr telemetry after Store release; Windows MSVC Clippy and12 tests passed.
+Её собственный log сработает на последующих попытках из установленного5a, не
+требовать его в исходном stderr worker79. Public Main33/полный fault gate не закрыт.
+
+Первый TEST e102→79/rootd7 committed/WorkerConfirmed/error=null. Actual source79/
+manifest6c0aba58, gen9ff17b23-39dc-454b-897d-9277a318a5d9; все3 старых records/
+events/output совпали, новая fixture55f0b9c4 succeeded0. Native run23 tracks
+**d7b089f4-30e8-43a5-bb91-4ec8e43cabf4** после packagef1e68da5 passed; теперь
+не делать cold start/stop по одному первоначальному PID20872.
+
+Production **только prepared**, Start ещё НЕ выдан:
+`.winbridge/installed-updates/46816b17-2dd6-4a63-9f18-b02f3db6c92a/state.json`,
+key **standard-c105e3e6-77e2-4eba-8a87-5af18640ce09**, target5a/full3d2a7cee,
+mode save_and_exit. Worker18452/source62/gen c5f3aa86 прежний, Desktop12936
+прежний. После успеха TEST22 — actual prod Start, current history check и update
+Debian controller. Новый подготовленный script
+`.winbridge/review-204-2026-11-23/activate-production-final-controller.py`
+использует ЭТОТ operator state и требует succeeded; прежний script привязан
+к неудачному root95 и использоваться не должен. Frozen controller116/SHA76dd3b…
+уже проверен в TEST; новый binary не собирать без изменения controller code.
+
 29 ноября/.204: **root95 metadata recovery завершён без ручных команд**.
 Apply130ad6cb-1214-4932-9cd8-6bb6d19afafa exited0, resultSHA
  da6af0f90306cc5d9f89fd3af17999e500a18599b9d8c178a275187eeaf7ab74,
