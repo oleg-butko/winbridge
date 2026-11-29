@@ -1,5 +1,10 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: on-demand Store wait/hold diagnostic готов в отдельной ветке
+feat/updater-store-timing-204,12 Linux tests и MSVC Clippy passed. Запись после
+release, logging errors ignored; idle loop/deadlines прежние. Настоящий переход
+из79 и применение пока pending. [Scope](validation/updater-store-timing-204-2026-11-29.md).
+
 29 ноября/.204: отдельная ветка `feat/updater-unstarted-recovery-204` добавляет
 узкий offline retire Requested/rev0 без supervisor/reservation. 6 Linux unit и2
 CLI tests passed; Clippy/native/application пока pending. Production root95
