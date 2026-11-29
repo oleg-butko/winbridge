@@ -4,4 +4,11 @@
 
 `load_command_drafts`/`save_command_draft` сохраняют форму в `winbridge-desktop-state.local.json` рядом с exe через core store. Scope: worker instance ID/project ID/workspace root; не более 128 последних draft scopes и 1 MiB всего. DTO экспортируются из protocol в TS. Закрытие main window ждёт save ACK; `core:window:allow-destroy` разрешает завершить только окно companion после записи. Восстановление формы не вызывает submit. При ошибке сохранения окно остаётся открытым с объяснением и кнопкой «Закрыть без сохранения».
 
-UI находится в `../../ui`, production build — `../../web-dist`. Из root: `npm run build:desktop`; для dev сначала `npm run dev:ui`, затем `npm run dev:desktop`. Tray/attention появятся на этапе 5. [Windows native shell gate пройден](../../docs/done/stage0-7/stage1/windows-gate-2026-10-05.md) на host пользователя. Linux Cargo check доступен; Windows cross-target desktop check в Debian требует отсутствующий здесь `llvm-rc`. Сохранение формы и dev:ui дополнительно подтверждены пользователем на Windows; короткий сценарий остаётся в Windows инструкции для повторных прогонов.
+UI находится в `../../ui`, production build — `../../web-dist`. Из root: `npm run build:desktop`; для dev сначала `npm run dev:ui`, затем `npm run dev:desktop`. Tray, popup, attention, quiet hours и настройки уведомлений реализованы; звук по умолчанию выключен. --background сохраняет главное окно скрытым. [Поведение companion](../../docs/guides/companion.md). [Windows native shell gate пройден](../../docs/done/stage0-7/stage1/windows-gate-2026-10-05.md) на host пользователя. Desktop требует соответствующий GUI/Windows SDK toolchain. Cross-target check не
+заменяет настоящий Windows GUI gate. Для текущих source builds и pending Save/Exit
+проверок использовать [handoff](../../docs/handoff.md), а не старый этап1.
+
+Updater использует отдельные original-session Save/Exit/launch gates и сохраняет
+состояние всех форм перед заменой. Обычные hide/quit и updater Exit имеют разные
+условия; ACK или исчезнувшее окно не доказывают успешную установку.
+[Текущий путь обновления](../../docs/guides/installed-updates.md).

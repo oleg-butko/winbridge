@@ -4,7 +4,8 @@
 страница → явное подтверждение. [Tray/popup/звук и quiet hours](companion.md)
 прошли Windows gate. Workflow/application targets также
 [прошли автоматический native gate](../done/stage0-7/stage5/windows-workflow-attention-gate-2026-10-08.md):
-19 backend tests и actual popup → workflow page → UI ACK. История, diagnostic export и MCP остаются в [этапе 5](../done/stage0-7/stage5/stage5-plan.md).
+19 backend tests и actual popup → workflow page → UI ACK. История, diagnostic export и MCP также реализованы: [history](history-diagnostics.md),
+[MCP](mcp.md); [этап5](../done/stage0-7/stage5/stage5-plan.md) содержит исторические проверки.
 
 ## Что видит пользователь
 

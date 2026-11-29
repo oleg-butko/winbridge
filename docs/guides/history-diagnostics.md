@@ -1,8 +1,10 @@
 # История и диагностические отчёты
 
 Сценарий этапа 5, реализован 2026-10-08 по [плану](../done/stage0-7/stage5/history-diagnostics-plan.md).
-[Windows gate](../done/stage0-7/stage5/windows-history-gate-2026-10-08.md) пройден автоматически: 13 тестов и actual UI. MCP, настройки
-projects/connection и политика удаления старых данных остаются дальнейшей работой.
+[Windows gate](../done/stage0-7/stage5/windows-history-gate-2026-10-08.md) пройден автоматически: 13 тестов и actual UI. MCP и настройки projects/connection реализованы отдельно: [MCP](mcp.md),
+[настройки и output cleanup](settings-retention.md). Автоматическая очистка всей
+истории и [ротация архивов updater](updater-archive-retention.md) имеют разный scope;
+наличие одной не разрешает удалять task DB или произвольные данные.
 
 ## История
 

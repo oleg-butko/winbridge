@@ -11,7 +11,10 @@
 controller, не создаёт listener, не меняет firewall/runtime configs и не заводит
 свою очередь задач. Исполнение, policy, project scope, journal, dedup и дерево
 процессов принадлежат Windows worker. Новые worker capabilities проверяет controller.
-Сначала читать `winbridge_info` и `winbridge_controller_status`.
+Сначала читать `winbridge_info` и `winbridge_controller_status`. Для уже работающей
+установки использовать её фактические executable/config из handoff; пример
+target/debug выше относится к dev setup, не определяет запущенный production build.
+Готовность конкретной пары и последние обновления — в [handoff](../handoff.md).
 
 ## Контракт
 
@@ -40,7 +43,7 @@ UTF-8 JSON-RPC messages разделены newline; stdout содержит то
 Input ограничен 1 MiB вместе с newline; превышение закрывает соединение до dispatch.
 Неполный frame при EOF не выполняется. Batch, null/fractional IDs и неверные params
 отклоняются. Ошибка JSON не превращается в команду. Обработка последовательная,
-RPC wait ограничен существующим IPC deadline; принимаемые worker tasks выполняются
+RPC wait ограничен бюджетом соответствующего семейства IPC; принимаемые worker tasks выполняются
 независимо. Клиент не должен повторно использовать JSON-RPC ID в одной сессии.
 
 Protocol errors — JSON-RPC error: parse/shape, lifecycle, unknown method/tool и
@@ -64,6 +67,10 @@ Initialize `_meta.winbridgeBuild` показывает версию/source ident
 | Application | list_applications, get_application, stop_application, read_application_log |
 | Attention | request_attention, list_attention, acknowledge_attention, list_attention_events, acknowledge_attention_event |
 | История и отчёт | history, storage_usage, prepare_task_diagnostic |
+| Закреплённые запросы и страницы | invoke_fenced, operations |
+| Readiness и проверка пары | contract_readiness, verify_pair, get_verification |
+| Несколько controller и origin | controller_connections, operation_attribution, operation_cancellation |
+| Установленный updater | installed_update (Inspect/Start/Observe) |
 
 Все имена начинаются с `winbridge_`. Для обычных worker tools аргументы совпадают
 с соответствующим LocalRequest без поля method; например, get_task принимает taskId, submit — request
@@ -87,9 +94,11 @@ attention. Diagnostic tool возвращает [preview](history-diagnostics.md
 
 ## Readonly диагностика нескольких controller
 
-Source в `feat/multi-controller`, 2026-10-27. Для этих запросов нужны новые
-controller и worker с соответствующими контрактами. Установленный worker0.1.1
-их не поддерживает; native Windows gate19 ещё не выполнен.
+Реализовано в main; multi-controller и schema19 прошли native Windows gate,
+исходная пара0.2.0 была установлена. [Приёмка](../releases/worker-0.2.0.md).
+Для каждого текущего executable проверять объявленные контракты через Info;
+legacy0.1.1 не поддерживает эти запросы. Историческая установленная версия не
+заменяет фактическую проверку worker/controller из [handoff](../handoff.md).
 
 | MCP tool | CLI после `--config CONFIG.json` | Результат |
 | --- | --- | --- |
@@ -134,6 +143,34 @@ Creator и cancellation actor — исторические источники з
 не доказывает отсутствие старой отмены, а сохранённое намерение не доказывает
 физическую остановку процесса. Для фактического состояния читать саму операцию.
 `operation-cancellation` только читает запись и не вызывает cancel/stop.
+
+## Установленный updater через MCP
+
+В main реализован winbridge_installed_update — отдельное command family,
+не обычный LocalRequest и не readonly extension. Нужны поддерживающий controller,
+объявленный worker контракт winbridge.installed-update-management v1 и explicit
+installation policy. Catalog сам по себе не подтверждает совместимость worker.
+Рабочая установка .204 source62 ещё не обновлена этим API; в TEST путь проверен.
+[Состояние](../handoff.md), [инструкция](installed-updates.md#агентский-mcp-вход).
+
+Пример аргументов Inspect:
+
+```json
+{"managementVersion":1,"context":{"instanceId":"FROM_INFO","journalIncarnation":"FROM_INFO"},"expectedWorkerGeneration":"FROM_INFO","command":{"kind":"inspect"}}
+```
+
+Context и generation берутся из фактического Info. Inspect даёт installation pin;
+Start содержит проверенный source/request/desktop/reason. При неизвестном ответе
+или отключении читать Observe с тем же key/context. Старый Start не перепривязывать
+к новому generation, новый key не создавать ради retry. Неизвестный/необъявленный
+контракт даёт отказ без shell fallback. Локальный update-abort не является четвёртой
+командой этого agent tool: текущий AgentUpdateCommand содержит только Inspect,
+Start и Observe. Для подготовленного восстановления используется отдельный launcher.
+
+Responded/ACK означает ответ менеджера, не успех установки. Нужны окончательное
+подтверждение, новый фактически подключённый worker и правильный runtime/context.
+Здесь network management budget45s, Debian IPC60s; обычные task RPC/IPC остаются8s/10s.
+Точные inputSchema доступны в tools/list и AgentUpdateRequest в protocol.
 
 ## Автоматическая проверка
 

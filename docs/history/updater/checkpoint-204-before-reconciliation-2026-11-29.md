@@ -2224,7 +2224,7 @@ launcher ready, временная direct policy возвращена. Connect-b
 прошёл Windows5 tests/MSVC Clippy. Это не новая Main33/GUI приёмка.
 Далее — ordinary production Standard fixed2de→main, возврат и cold restart;
 разовую legacy доставку повторять не нужно.
-[Точное состояние](../../handoff.md#рабочая-установка),
+[Точное состояние](#рабочая-установка),
 [рабочая миграция](../../validation/production-fixed-migration-204-2026-11-25.md).
 
 2026-11-25/.204: Debian оператор prepare/Start/observe/resume прошёл реальное

@@ -17,7 +17,7 @@ Rust workspace и native desktop. Освобождено 20,810,207,232 bytes (~
 доступно 28,755,800,064 bytes (~26.8 GiB) вместо 7,945,592,832 bytes.
 Исходники, настройки, БД, логи, reports и работающий controller не изменялись.
 
-Последний Windows gate b.1: после сборки оставалось 32,443,744,256 bytes
+Историческое измерение Windows gate b.1,13 октября: после сборки оставалось 32,443,744,256 bytes
 (~30.2 GiB); [native report](../plans/architecture-transition/windows-fenced-request-gate-2026-10-13.md).
 Это измерение конкретного прогона, а не обещание текущего свободного места.
 
@@ -25,3 +25,12 @@ Rust workspace и native desktop. Освобождено 20,810,207,232 bytes (~
 `--task-cas-reuse-build-cache <run-id>`: [проверка receipt и lease](../validation/windows-workflow-validation.md).
 Новые исходники, test-temp/state и report отдельные; Cargo target один.
 Failed тест не становится passed из-за reuse cache. Windows каталоги не удаляются.
+
+Текущие validation targets и compiler-owned source mirrors размещаются в
+cache/validation-v1 с role leases, source/work и одноразовыми tmp namespaces.
+Для инвентаризации использовать scripts/clear-validation-compiler-cache.ps1;
+Apply требует отсутствия активных владельцев и сохраняет configs/journals/reports.
+[Контракт кэша](updater-development.md),
+[отдельная ротация updater archives](updater-archive-retention.md).
+Разрешённые TEST runtime можно очищать после confirmed owned exit; Windows
+validation directories автоматически под это разрешение не подпадают.

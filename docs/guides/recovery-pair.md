@@ -1,6 +1,8 @@
 # Архив и новая пара после восстановления журнала
 
-Candidate A2.4.2b; до завершения Windows gate установленный runtime не менять.
+A2.4.2b реализован; [Windows gate14 октября](../plans/architecture-transition/windows-recovery-pair-gate-2026-10-14.md)
+завершён. Это явная процедура восстановления task journal, а не способ обычного
+обновления/отката EXE. Выбор текущего binary и scope проверять по [handoff](../handoff.md).
 Процедура сохраняет неизвестный исход старых команд, а не повторяет их.
 
 1. Остановите source worker и запустите с его config `serve-recovery`: постоянный

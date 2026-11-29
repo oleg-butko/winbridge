@@ -3,9 +3,12 @@
 ## Начало сессии
 
 1. Прочитать `README.md`, `docs/handoff.md`, `docs/architecture.md`, `docs/roadmap.md` и `docs/ux.md`.
-2. Выполнить `git status --short`, сверить фактический код с таблицей готовности в handoff.
+2. Выполнить `git status --short`, сверить код, установленные версии, незавершённые попытки и scope проверок с handoff.
+   Код в main, компиляция, TEST установка и рабочая поставка — разные состояния;
+   PID и generation из handoff перед действием проверять заново.
 3. Взять первый незавершённый этап roadmap. Завершать небольшие вертикальные сценарии с реальным исполнением и видимым результатом.
-4. Документ `docs/context/original-proposal-2026-10-04.md` — история обсуждения. Его TLS и единый workspace с Netwatch отменены последующими решениями пользователя. Текущие решения находятся в architecture и ADR.
+4. Документ `docs/context/original-proposal-2026-10-04.md` — история обсуждения. Его TLS и единый workspace с Netwatch отменены последующими решениями пользователя. Текущие решения находятся в architecture и ADR. Датированные отчёты и
+   docs/history фиксируют прошлые проверки, а не состояние запущенных процессов.
 
 ## Принятые решения пользователя
 
@@ -20,17 +23,28 @@
 
 ## Границы компонентов
 
-- `crates/protocol` — версия протокола и DTO. Это источник контрактов для Rust и будущей генерации TypeScript.
+- `crates/protocol` — версия протокола и DTO. Источник wire-контрактов Rust, JSON Schema и генерации TypeScript. Source-aware build script и metadata конкретного EXE держать вне общей библиотеки.
 - `crates/core` — логика задач и проектов, policy и interfaces обработчиков; без Tauri и HGFS путей.
-- `crates/transport` — будущее место WebSocket, local IPC и восстановления сессий.
-- `crates/platform` — будущие Windows/Linux операции с процессами и файлами.
+- `crates/transport` — реализованные WebSocket/local IPC, framing, deadlines и восстановление сессий.
+- `crates/platform` — операции с процессами/Job Object, файлами, путями и OS peer identity.
 - `apps/controller` — Debian coordinator и вход для CLI/MCP.
 - `apps/worker` — Windows execution authority, очередь, журнал и владение процессами.
-- `apps/desktop` — будущий Tauri shell, пользовательский tray и уведомления.
+- `apps/update` — updater CLI, отдельный journal, source/build/activation и supervisor/keeper.
+- `crates/worker-runtime`, `crates/update-runtime`, `crates/controller-runtime` — общая реализация без source-aware build metadata; исходники остаются в apps/*/src, executable packages используют тонкие facade. Не дублировать runtime или unit suites.
+- `crates/build-identity` — provenance исполняемых компонентов. Документация исключена из executable inputs; docs-only правки не требуют Windows пересборки.
+- `apps/desktop` — Tauri shell с настоящим worker IPC, tray, формами и уведомлениями.
 - `modules` — sync, runner, log reader, attention; возможности подключаются статически.
-- `ui` — React/Mantine. Браузерная демонстрация не выполняет команды; настоящее IPC добавляется отдельным этапом.
+- `ui` — React/Mantine. В Tauri UI обращается к настоящему worker через IPC adapter. Браузерная демонстрация не выполняет команды.
 
 Не копировать Netwatch целиком и не добавлять зависимость на соседний каталог. Любой перенос кода из Netwatch сопровождать проверкой его контракта и сохранением существенных тестов.
+
+## Порядок работы над updater
+
+- Приоритет — рабочий updater с сохранением актуальных данных и доступным откатом, без повторного ручного ввода Windows-команд. После каждого законченного этапа делать ревью и исправлять важные ошибки.
+- Сообщать о существенных архитектурных решениях: что необходимо для рабочего результата сейчас, а что отложено. Не задерживать поставку необязательными защитами, общим framework или мелкой оптимизацией; принятые ownership/data/release gates сохранять.
+- Пользователь разрешил фиксировать завершённые изменения прямо в main. Идеи, эксперименты и промежуточные реализации сохранять в отдельных ветках; не переносить их как проверенную возможность без соответствующей приёмки.
+- Использовать уже запущенный внешний launcher/control для диагностики и подготовленных операций, когда его контракт это позволяет. Путь и актуальные identities брать из handoff и проверять. Ручной первоначальный запуск нужен только если независимого владельца нет; повторный запуск из Terminal сам по себе не доказывает отсутствие внешнего Job.
+- При правках документации проверять команды, ссылки и соответствие коду/квитанциям. Пересборка runtime ради одной документации не требуется. Следующий этап и актуальный статус находятся в handoff/roadmap, прежняя хронология — в docs/history.
 
 ## Работа с файлами и безопасностью
 
@@ -58,7 +72,7 @@
 
 Для разработки updater использовать `python3 scripts/check-updater.py`:
 режим по умолчанию `updater-dev`, без сборки desktop/frontend/Windows controller.
-Для Windows использовать тот же runner с `--platform windows --source-archive`.
+Для Windows использовать тот же runner с `--platform windows --source-archive PATH_TO_ZIP`.
 В Windows updater-dev предпочитать также `--parallel-tests`: две готовые libtest
 группы выполняются одновременно, Cargo компилирует их последовательно. Для
 последовательной диагностики убрать флаг; full/Main33 и local его не принимают.

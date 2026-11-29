@@ -2,7 +2,9 @@
 
 ## Что известно
 
-Пользователь сообщил mapping `/mnt/hgfs/shared` ↔ `K:\VMs\shared`. Проверка в Debian 2026-10-04 показала, что `/mnt/hgfs` смонтирован как `fuse.vmhgfs-fuse`, а каталог shared существует. На этапах 1/2 mapping подтверждён настоящими Windows отчётами; на этапе 3 actual publisher записал manifest/ZIP/ready через HGFS. Native import/build gate ещё ожидается. Mount, права и настройки VMware не изменялись.
+Пользователь сообщил mapping `/mnt/hgfs/shared` ↔ `K:\VMs\shared`. Проверка в Debian 2026-10-04 показала, что `/mnt/hgfs` смонтирован как `fuse.vmhgfs-fuse`, а каталог shared существует. На этапах 1/2 mapping подтверждён настоящими Windows отчётами; на этапе 3 actual publisher записал manifest/ZIP/ready через HGFS. Import/build, delta и resume затем прошли свои native gates; текущие сценарии —
+[workflow](../guides/workflows.md), [delta](../guides/snapshot-delta.md),
+[resume](../guides/snapshot-resume.md). Mount, права и настройки VMware не изменялись.
 
 HGFS даёт гостю представление каталога хоста. Файл, записанный Debian через shared путь, становится доступен Windows через native путь; отдельный сетевой uploader для этой доставки не требуется. Использование user-mode `vmhgfs-fuse` описано [Broadcom](https://knowledge.broadcom.com/external/article?legacyId=60262) и [open-vm-tools](https://github.com/vmware/open-vm-tools).
 
@@ -32,7 +34,8 @@ K:\_proj-26\winbridge\runtime\state\                          Локальное
 
 Корни задаются локальными JSON; на этапе 3 UI показывает обе стороны mapping и состав snapshot. Автоматический setup editor/probe ещё не реализован. Controller выбирает relative delivery ID, а не передаёт произвольный Windows absolute path.
 
-На этапе 1 [Windows проверка](../validation/windows-validation.md) берёт reportDirectory из локального файла рядом с worker exe и сохраняет отчёты в shared. Тестовый project и live SQLite остаются в локальной папке исходников; desktop читает отдельный локальный JSON рядом со своим exe. Это экспорт диагностических файлов, не реализация snapshot import.
+На этапе 1 [Windows проверка](../validation/windows-validation.md) берёт reportDirectory из локального файла рядом с worker exe и сохраняет отчёты в shared. Тестовый project и live SQLite остаются в локальной папке исходников; desktop читает отдельный локальный JSON рядом со своим exe. Это отдельный экспорт диагностики; snapshot import реализован собственным
+protocol/workspace-sync путём.
 
 ## Публикация и импорт
 

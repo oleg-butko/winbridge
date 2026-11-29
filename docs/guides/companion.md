@@ -4,7 +4,8 @@
 и commit плана. [Автоматический Windows gate пройден](../done/stage0-7/stage5/windows-companion-gate-2026-10-07.md):
 настоящие tray/popup/sound API, close/hide/quit, task navigation и restart проверены
 в отдельном runtime. [Прежний прерванный прогон](../done/stage0-7/stage5/windows-companion-attempt-2026-10-07.md)
-сохранён как история; рабочий runtime ещё не обновлялся.
+сохранён как история. Текущие builds и приёмка новых updater изменений — в
+[handoff](../handoff.md); этот gate7 октября не описывает нынешнюю установку.
 
 ## Ежедневное использование
 
@@ -95,8 +96,10 @@ ACK отложенного события, restart cursor и сохранённ�
 При failure удерживаются runtime/logs/reports; только собственные тестовые PIDs очищаются.
 Отчёт в shared завершается `report.ready.json` с SHA-256 всех файлов.
 
-Workflow/app attention, расширенный history/audit/export и MCP остаются следующими
-сценариями этапа 5; tray сам по себе не закрывает весь этап.
+Workflow/application attention, history/diagnostic export и MCP реализованы
+отдельными сценариями этапа5. [Внимание](attention.md),
+[история](history-diagnostics.md), [MCP](mcp.md). Tray gate сам по себе
+не является проверкой всех этих компонентов.
 
 
 Перед прогоном агент сообщает: рабочий worker должен быть запущен, рабочий desktop

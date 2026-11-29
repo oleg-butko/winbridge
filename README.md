@@ -9,7 +9,7 @@
 **Основная ветка — main.** Multi-controller слит после [ревью](docs/analysis/multi-controller-merge-review-2026-10-27.md).
 Реализованы
 [прямые сессии до четырёх Debian controller к одному worker](docs/plans/multi-controller-runtime.md).
-Worker0.2.0 установлен пользователем; [оба Debian одновременно подключены](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
+Историческая поставка worker0.2.0 установлена пользователем; [оба Debian одновременно подключены при её проверке](docs/releases/controller-0.2.0-debian204-2026-10-27.md).
 Обычное обновление Standard реализовано в `main` и ранее проверено на рабочей Windows-установке;
 приёмка последних изменений описана в актуальном checkpoint выше.
 Сетевой runtime новой функции подключён в main и проверен на Debian;
@@ -100,9 +100,9 @@ ui/src/
   app/              Компоновка приложения
   features/tasks/   Task workbench
   fixtures/         Явно демонстрационные данные
-examples/           Образцы будущей конфигурации
+examples/           Образцы действующих контрактов/config
 scripts/            Проверки подготовки проекта
-tests/fixtures/     Локальные fixtures для следующих этапов
+tests/fixtures/     Локальные fixtures для проверок
 docs/               Архитектура, UX, roadmap, ADR и handoff
 ```
 
@@ -110,48 +110,43 @@ docs/               Архитектура, UX, roadmap, ADR и handoff
 
 ## Проверка и запуск
 
-Windows worker **0.2.0: пакет для ручной установки готов**. Один worker подключается
-к `.203` и `.204`, поддерживается до четырёх controller.
-[ZIP, проверка сумм, сохранение прежнего EXE и настройка двух адресов](docs/releases/worker-0.2.0.md).
-Это проверенный native image source48c834c, normal worker code equivalent main591b471;
-пользователь затем установил пакет, controller.204 обновлён до0.2.0, обе связи connected.
-Updater развивается отдельно.
+Релиз worker0.2.0 добавил до четырёх controller к одному worker;
+[исходный ручной пакет](docs/releases/worker-0.2.0.md) и
+[релиз0.1.1](docs/releases/worker-0.1.1.md) описывают исторические поставки.
+Версия0.2.0 сама по себе не определяет source build, journal schema или готовность
+updater: фактические production/TEST builds находятся в [handoff](docs/handoff.md).
 
-Windows worker **0.1.1 выпущен**: снижена нагрузка CPU в простое, добавлена
-диагностика версии, запуска и планировщика. [ZIP, проверки и установка](docs/releases/worker-0.1.1.md).
-Сетевые тесты используют постоянный каталог `runtime-test` и ждут разрешения
-файервола до 15 минут; рабочая версия устанавливается отдельно в `runtime`.
+Для разработки updater по умолчанию:
 
-Актуальная точка updater: [bootstrap следующего координатора](docs/plans/worker-self-update/next-keeper-bootstrap-2026-10-30.md),
-[keeper retirement/Main31](docs/plans/worker-self-update/keeper-runtime-2026-10-30.md)
-и [план U0–U4](docs/plans/worker-self-update/README.md).
-Development source worker19/updater26: [fresh migration/admission SQL](docs/plans/worker-self-update/fresh-admission-2026-11-06.md)
-проверены на Windows вместе с actual SDK25 refusal. Frozen Main33 остаётся SDK25;
-[original-session Main33](docs/analysis/updater-main33-original-session-205-2026-11-06.md)
-также прошёл. Actual mixed-SDK bridge ещё не подключён.
-Finalization/release/Active и продолжение исходного keeper
-после закрытия SQLite writer подтверждены на Windows. Keeper сохраняет тот же
-child/Job/readers; новый owner действительно получает OS-lock при живом worker.
-Main32 подтвердил actual следующий bootstrap/Ready/Handoff и explicit Stop на
-Windows. [Main33](docs/plans/worker-self-update/two-generations-native-plan-2026-11-01.md)
-соединяет два изолированных цикла через native v13 с отдельным production-v19
-refusal; source wiring/readers проверены, metadata-only Windows gate пройден.
-[Полный Main33 подтверждён независимым аудитом](docs/analysis/updater-main33-completed-205-2026-11-05.md)
-2026-11-05: два actual обновления,102 negative audits/10 marker negatives,
-143 files twice. Future-SDK bridge и production admission остаются впереди.
-U2–U4 не завершены.
-Public install выключен; самообновление целиком ещё не готово.
-Installed worker0.2.0/source48c834c и оба controller0.2.0 работают на1143;
-этот source checkpoint рабочие binaries не заменяет.
+```bash
+python3 scripts/check-updater.py
+```
 
-**После распаковки обновления на Windows:** закрыть desktop, остановить прежний worker
+Он использует updater-dev, без desktop/frontend/Windows controller.
+[Профили, Windows runner и обязательный full](docs/guides/updater-development.md).
+Standard updater и typed agent/MCP Inspect/Start/Observe реализованы в main;
+последний headless TEST5a→26 подтверждён. Production source62 остаётся прежним,
+а Save/Exit и ACK-loss на новой версии ещё требуют native проверки.
+[Оператор из Debian](docs/guides/installed-update-operator.md),
+[команды и восстановление](docs/guides/installed-updates.md),
+[следующие этапы](docs/roadmap.md).
+
+### Первая установка или явная ручная подготовка
+
+Следующие команды относятся к исходной установке/осознанной ручной подготовке.
+Для обычного обновления существующей установки сначала использовать оператор
+или уже запущенный внешний launcher, с проверкой текущего состояния и пакета.
+
+**При ручной подготовке на Windows:** закрыть desktop, остановить прежний worker
 через Ctrl+C и из папки исходников выполнить `.\scripts\prepare-windows-snapshot.ps1`.
 Сценарий соберёт и обновит постоянный runtime, сохранит настройки/журнал и запустит
 worker/desktop. `test-windows-workflow.ps1` предназначен для автоматических тестов;
 [назначение сценариев и параметры](docs/validation/windows-workflow-validation.md).
 
-После перезапуска Debian controller нужно снова запустить. Для уже подготовленной
-snapshot-конфигурации команда в Debian:
+После перезапуска Debian controller нужно снова запустить. Рабочий image/config
+нужно брать из текущего handoff и проверять его identity; он может находиться в
+закреплённом controller-runtime-updates, отдельно от изменяемого target. Для
+обычного dev setup со своей snapshot-конфигурацией пример команды в Debian:
 
 ```bash
 ./target/debug/winbridge-controller --config .winbridge/controller-snapshot.local.json serve
