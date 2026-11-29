@@ -24,4 +24,6 @@ fixturea475b098-6c3f-41bc-abc3-54206d1d921e succeeded0.
 Native successor tracking b074f4e1 succeeded0. Это реально проверяет Store guard
 в79. Ревью timing: SQL callback/checkpoints не изменены, Store освобождён до stderr;
 ошибка вывода не меняет SQL outcome. Сам timing log в этом переходе ещё не выполнялся.
-Production Standard save_and_exit к5a запущен отдельно, его результат pending.
+Production35 Standard save_and_exit остановился до cutover на broker Reserve
+(45s timeout, outbox Prepared/rev0, Save не выдан). Штатный abort записал
+failed_before_cutover; settlement проверяется. Рабочий runtime/source62 не заменён.
