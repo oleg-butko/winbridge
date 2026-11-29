@@ -164,6 +164,19 @@ impl ActiveModeWitness {
         let mode = try_bootstrap_lock(&scope.lifetime, "mode")?;
         self.require_locked(worker, &state, &mode)
     }
+    #[cfg(any(windows, test))]
+    fn require_with_store(
+        &self,
+        worker: &Worker,
+        state: &Store,
+    ) -> std::result::Result<(), ActiveCheckFailure> {
+        let scope = worker
+            .local_activation
+            .as_ref()
+            .ok_or("Original resident scope missing")?;
+        let mode = try_bootstrap_lock(&scope.lifetime, "mode")?;
+        self.require_locked(worker, state, &mode)
+    }
 }
 
 /// Retains the actual worker, its sealed Active owner and loaded-runtime pins.
@@ -333,8 +346,37 @@ impl ActiveWorkerBootstrap {
         retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || self.check_current())
             .map_err(|error| format!("Original keeper {checkpoint} checkpoint: {error}"))
     }
+    /// Acquire Store before entering the synchronous admission/SQL section.
+    /// Its callback rechecks the live authority using this guard; it never waits
+    /// for Worker locks under an updater transaction. No guard crosses an await.
+    pub(crate) fn with_admission_store<T>(
+        &self,
+        request: &UpdateRequest,
+        operation: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> T,
+    ) -> Result<T> {
+        let state = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+            try_bootstrap_lock(&self.worker.store, "Store")
+        })?;
+        let mut checkpoint = || {
+            self.check_current_using_store(Some(&state))
+                .map_err(String::from)?;
+            self.require_request_pin(request)
+        };
+        checkpoint()?;
+        Ok(operation(&mut checkpoint))
+    }
     fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
-        self.mode.require_current(&self.worker)?;
+        self.check_current_using_store(None)
+    }
+    fn check_current_using_store(
+        &self,
+        state: Option<&Store>,
+    ) -> std::result::Result<(), ActiveCheckFailure> {
+        let require_mode = || match state {
+            Some(state) => self.mode.require_with_store(&self.worker, state),
+            None => self.mode.require_current(&self.worker),
+        };
+        require_mode()?;
         let runtime = try_bootstrap_lock(&self.worker.runtime_guard, "runtime guard")?;
         if !runtime
             .as_ref()
@@ -381,7 +423,7 @@ impl ActiveWorkerBootstrap {
         self.runtime.revalidate()?;
         // The fresh KeeperProbe will pin this worker for its original bounded
         // capture. This checkpoint alone must not create/refresh that capture.
-        self.mode.require_current(&self.worker)
+        require_mode()
     }
     /// A historical nomination must agree with this exact sealed owner. The
     /// result still needs a fresh authenticated probe of the original keeper.

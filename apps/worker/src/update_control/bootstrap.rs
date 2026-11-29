@@ -527,15 +527,34 @@ mod native {
                 Ok(capture) => capture,
                 Err(reason) => return self.retain(Err(reason)),
             };
-            let Stage::Files { files, .. } = std::mem::replace(&mut self.stage, Stage::Unavailable)
-            else {
-                unreachable!("Checked Files stage");
-            };
             let context = &self.context;
             let journal = self.journal.as_mut().expect("Original journal");
             let owner = self.owner.as_ref().expect("Original owner");
-            let result = match (*files).admit(journal, owner, capture, || context.require_current())
-            {
+            // Store is acquired before updater SQL, not inside its checkpoint.
+            // Keep that same authority stable for the synchronous admission only.
+            let admitted = context
+                .active
+                .with_admission_store(&context.request, |active| {
+                    // Do not consume retained files until Store admission succeeds.
+                    let Stage::Files { files, .. } =
+                        std::mem::replace(&mut self.stage, Stage::Unavailable)
+                    else {
+                        unreachable!("Checked Files stage");
+                    };
+                    (*files).admit(journal, owner, capture, || {
+                        active()?;
+                        let reg = &context.registration.guard.0;
+                        context.active.require_worker_binding(
+                            &reg.binding,
+                            &reg.config_path,
+                            &reg.directory,
+                            &reg.scope,
+                        )?;
+                        context.registration.require_current(&context.worker)?;
+                        context.configurations.require_current()
+                    })
+                })?;
+            let result = match admitted {
                 Ok(BootstrapPreparation::Prepared(prepared)) => {
                     match prepared.begin_launch(journal, owner) {
                         Ok(attempt) => {

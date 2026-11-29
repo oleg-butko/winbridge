@@ -1,5 +1,9 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: экспериментальная ветка Store admission:12 portable tests passed,
+MSVC/native gate pending. Production root95 Requested/Store busy, runtime62c
+прежний; новый Start не отправлять. [Диагностика/ревью](validation/updater-bootstrap-store-204-2026-11-29.md).
+
 29 ноября/.20406:50UTC: **production rollout ВЫПОЛНЯЕТСЯ**, Start не повторять.
 Operator `.winbridge/installed-updates/7bfc3dd5-5e02-4b20-8e44-42e3a2d567cd/state.json`,
 key **standard-8510fc4a-8eea-45f7-8365-45409470406c**, target **e1022a6c**.

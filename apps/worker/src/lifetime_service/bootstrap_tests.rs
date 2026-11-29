@@ -371,3 +371,30 @@ fn poisoned_domain_is_not_retried_as_contention() {
     assert_eq!(attempts, 1);
     assert_eq!(error, "Bootstrap execution domain poisoned");
 }
+
+#[tokio::test]
+async fn admission_uses_already_locked_store_and_rechecks_live_authority() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, live) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    {
+        // The admission holds this guard before acquiring updater SQL. The
+        // ordinary checker would self-contend; the guard-aware one must not.
+        let state = worker.store.lock().unwrap();
+        assert!(matches!(
+            witness.require_current(worker),
+            Err(ActiveCheckFailure::Busy("Store"))
+        ));
+        witness.require_with_store(worker, &state).unwrap();
+        live.store(false, Ordering::Release);
+        assert!(witness.require_with_store(worker, &state).is_err());
+        live.store(true, Ordering::Release);
+        worker.stop.store(true, Ordering::Release);
+        assert!(witness.require_with_store(worker, &state).is_err());
+        worker.stop.store(false, Ordering::Release);
+        witness.require_with_store(worker, &state).unwrap();
+    }
+    witness.require_current(worker).unwrap();
+    running.close().await.unwrap();
+}
