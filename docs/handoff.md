@@ -1,20 +1,31 @@
 # WinBridge: текущая точка продолжения
 
-29 ноября/.20406:50UTC: **production rollout ВЫПОЛНЯЕТСЯ**, Start не повторять.
-Operator `.winbridge/installed-updates/7bfc3dd5-5e02-4b20-8e44-42e3a2d567cd/state.json`,
-key **standard-8510fc4a-8eea-45f7-8365-45409470406c**, target **e1022a6c**.
-Prepare e90ba084 succeeded0: source/manifest/installed set согласованы,
-Windows free20529614848bytes, mode save_and_exit (Desktop обнаружен).
-Start/observe exec81126; log `.winbridge/review-204-2026-11-23/agent-production-update.log`.
-Readonly external baseline package534deba9 exited0 до Prepare; все task/output
+29 ноября/.204: **production rollout остановился ДО замены runtime**.
+Root **95dbfe53-01d8-4b36-9e22-da550c82da58**, key
+**standard-8510fc4a-8eea-45f7-8365-45409470406c**, Requested/rev0;
+operator `.winbridge/installed-updates/7bfc3dd5-5e02-4b20-8e44-42e3a2d567cd/state.json`
+needs-inspection. Ошибка `Original bootstrap admission: Bootstrap Store busy`.
+Independent diagnostic19f02e7d: admission checkpoints files_checked236ms /
+capture_checked236ms, затем отказ до own_state_checked; knownOriginalCommit=false,
+startAttempted=false. Active root retained, не повторять Start/не править SQL.
+Production62c27d27/PID22004 продолжает работать; Desktop не закрывался,
+контроллер34085 ещё прежний. TEST successor19544/run23/root6de работает.
+Независимый control4396/native launcher11748 остаётся каналом восстановления.
+
+Baseline534deba9 exited0: **1068 tasks /10617 output rows /17764203bytes**,
 fingerprints в `K:\_proj-26\winbridge\.winbridge\updater\staging\agent-production-history-204-20261129\baseline.json`.
-Полный stdout Info был усечён launcher tail; baseline файл не повреждён,
-вывести только его счётчики/проверку отдельным bounded proof. Production сейчас
-ещё не объявлять обновлённым. Независимый control4396/native launcher11748
-работает; TEST successor19544/run23/root6de оставлен и не сбрасывается.
-Далее завершить ЭТУ production попытку, проверить history/new fixture,
-затем обновить production Debian controller проверенным frozen image1166277e
-и подтвердить actual MCP Inspect. Никаких ручных Windows команд не требуется.
+После recovery сверить все исходные task/output, не только счётчики.
+Причина локализована: nonblocking Store checkpoint в bootstrap admission может
+столкнуться с обычным scheduler/status RPC. Исправление прорабатывается отдельно
+в `fix/updater-bootstrap-store-204`, worktree `.winbridge/worktrees/updater-bootstrap-store-204`.
+Получать Store до updater SQL и проверять тот же guard внутри короткого sync
+admission; не ждать Store под SQL, не обновлять grants и не держать guard через await.
+Пока не объявлять fix/native gate или production rollout успешными.
+
+Frozen production controller1166277e уже подготовлен (не запущен) в
+`.winbridge/controller-runtime-updates/20261129T065200Z-agent-management-production`;
+activation script откажет до Windows succeeded. После исходного recovery/исправления
+и рабочего update — controller switch + actual MCP Inspect.
 
 29 ноября/.204: **агентский вход updater проверен сквозным MCP update в TEST**.
 Root **6de6fe9d-524a-43e2-b81e-f3bb5b695f3f**, исходный key
