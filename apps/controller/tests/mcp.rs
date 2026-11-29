@@ -115,7 +115,7 @@ fn catalog_is_generated_from_tagged_protocol_and_has_only_reachable_definitions(
         serde_json::to_value(schemars::schema_for!(winbridge_protocol::LocalRequest)).unwrap();
     assert_eq!(
         tools.len(),
-        request["oneOf"].as_array().unwrap().len() + 11 - 4
+        request["oneOf"].as_array().unwrap().len() + 12 - 4
     );
     assert!(!tools
         .iter()
@@ -235,4 +235,87 @@ async fn duplicate_fields_are_rejected_before_dispatch_and_next_frame_survives()
         assert_eq!(reply["error"]["code"], -32700);
     }
     assert_eq!(messages[4], json!({"jsonrpc":"2.0","id":6,"result":{}}));
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn installed_update_mcp_uses_typed_ipc_and_reports_unknown_and_operation_errors() {
+    use winbridge_protocol::{update::*, *};
+    let temp = tempfile::tempdir().unwrap();
+    let config = config(&temp);
+    std::fs::create_dir_all(&config.state_directory).unwrap();
+    let listener = tokio::net::UnixListener::bind(winbridge_controller::endpoint(&config)).unwrap();
+    let server = tokio::spawn(async move {
+        for case in 0..4 {
+            let (mut stream, _) = listener.accept().await.unwrap();
+            let bytes = winbridge_transport::read_frame(&mut stream).await.unwrap();
+            let request: ControllerApiRequest = serde_json::from_slice(&bytes).unwrap();
+            assert!(matches!(request.adapter_kind, ControllerAdapter::Mcp));
+            let ControllerOperation::InstalledUpdate { request } = request.request else {
+                panic!("Typed updater request expected");
+            };
+            assert_eq!(request.expected_worker_generation, "original-generation");
+            assert!(
+                matches!(request.command, AgentUpdateCommand::Observe { key } if key == "original-key")
+            );
+            let reply = match case {
+                0 => AgentUpdateReply::unconfirmed("Lost ACK; observe the same key".into()),
+                1 => AgentUpdateReply::rejected("Installation policy disabled".into()),
+                _ => AgentUpdateReply {
+                    management_version: 1,
+                    outcome: AgentUpdateOutcome::Responded,
+                    context: Some(request.context),
+                    worker_generation: Some("successor-generation".into()),
+                    installation: None,
+                    operation: Some(ManagedUpdateView {
+                        key: "original-key".into(),
+                        phase: ManagedUpdatePhase::Historical,
+                        update: None,
+                        coordinator: None,
+                        elapsed_ms: 0,
+                        error: (case == 2).then(|| "New worker confirmation still unknown".into()),
+                    }),
+                    error: None,
+                },
+            };
+            let response = ControllerApiResponse {
+                controller_contract_version: 1,
+                result: ControllerApiResult::InstalledUpdate {
+                    reply: Box::new(reply),
+                },
+            };
+            winbridge_transport::write_frame(&mut stream, &serde_json::to_vec(&response).unwrap())
+                .await
+                .unwrap();
+        }
+    });
+    let mut messages = vec![
+        init(mcp::VERSION),
+        json!({"jsonrpc":"2.0","method":"notifications/initialized"}),
+    ];
+    for id in 2..6 {
+        messages.push(json!({"jsonrpc":"2.0","id":id,"method":"tools/call","params":{
+            "name":"winbridge_installed_update","arguments":{"managementVersion":1,
+                "context":{"instanceId":"mcp-test","journalIncarnation":"original-journal"},
+                "expectedWorkerGeneration":"original-generation","command":{"kind":"observe","key":"original-key"}}
+        }}));
+    }
+    let mut output = Vec::new();
+    mcp::run(config, lines(&messages).as_slice(), &mut output)
+        .await
+        .unwrap();
+    server.await.unwrap();
+    let replies: Vec<Value> = std::str::from_utf8(&output)
+        .unwrap()
+        .lines()
+        .map(|line| serde_json::from_str(line).unwrap())
+        .collect();
+    assert_eq!(replies.len(), 5);
+    for (index, reply) in replies[1..].iter().enumerate() {
+        assert_eq!(reply["result"]["isError"], index < 3);
+        assert_eq!(
+            reply["result"]["structuredContent"]["result"]["kind"],
+            "installed_update"
+        );
+    }
 }

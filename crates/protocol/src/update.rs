@@ -1244,3 +1244,6 @@ pub use updater_bridge_opening_cleanup_v2::*;
 
 mod management;
 pub use management::*;
+
+mod agent_management;
+pub use agent_management::*;

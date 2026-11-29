@@ -71,3 +71,13 @@ Registration → State → Registration; после остановки serving �
 частичной истории и exact historical Start без relaunch после утраты worker.
 Windows MSVC Clippy --lib --tests passed; это пока компиляция, не исполнение
 Windows-тестов. MCP/session routing ещё не подключён.
+
+## Состояние agent entry в feature
+
+Код пунктов1–5 подключён: отдельная session family, общий State dispatcher,
+context/generation pins и original-key observation, controller negotiation и MCP.
+Linux protocol/transport/controller tests, MCP Unix IPC и unsupported-worker TCP
+проверены. MSVC --all-targets Clippy passed; TypeScript generated/typecheck passed.
+Пункт6 остаётся открытым: full/Windows и настоящая установка через этот вход.
+Текущий рабочий runtime не обновлён. Успех старого native baf76874 подтверждает
+только общий dispatch до последующих agent изменений.

@@ -186,6 +186,10 @@ pub fn tools() -> Result<Vec<Value>, String> {
         ("winbridge_operation_attribution","Read the immutable creator of one operation in the caller-pinned journal scope, including workflow inheritance. Legacy unknown stays unknown. Endpoint identity is historical attribution, not authentication or permission. No task is accepted, replayed or cancelled.",serde_json::to_value(schemars::schema_for!(winbridge_protocol::OperationAttributionRequest)).unwrap()),
         ("winbridge_operation_cancellation","Read the first recorded cancellation initiator/time and parent operation, separately from creator and actual task status. Null intent does not prove no cancellation. This tool never requests cancellation; retain the original operation and journal scope.",serde_json::to_value(schemars::schema_for!(winbridge_protocol::OperationAttributionRequest)).unwrap()),
     ] {tools.push(json!({"name":name,"description":description,"inputSchema":schema,"annotations":{"readOnlyHint":true,"destructiveHint":false,"idempotentHint":true,"openWorldHint":true}}));}
+    tools.push(json!({"name":"winbridge_installed_update",
+        "description":"Inspect the installed Windows updater, Start one explicitly pinned update, or Observe the same idempotency key after reconnect. Supply context from info.fencedRequests.context and expectedWorkerGeneration from info.generation. Keep the original source/installation/key on every observation; unknown Start reply never means retry with a new key. Requires explicit installed policy and negotiated management contract; no shell fallback. Responded means the manager answered, not that installation succeeded: inspect operation/error and final worker confirmation.",
+        "inputSchema":schemars::schema_for!(winbridge_protocol::update::AgentUpdateRequest),
+        "annotations":{"readOnlyHint":false,"destructiveHint":true,"idempotentHint":true,"openWorldHint":false}}));
     tools.sort_by(|a, b| a["name"].as_str().cmp(&b["name"].as_str()));
     Ok(tools)
 }
@@ -397,6 +401,36 @@ async fn handle(
                     let _ = request;
                     json!({"kind":"error","message":"Controller diagnostics require Debian IPC"})
                 }
+            } else if name == "winbridge_installed_update" {
+                let request = match serde_json::from_value::<winbridge_protocol::update::AgentUpdateRequest>(args) {
+                    Ok(request) => request,
+                    Err(_) => return Some(error(id, -32602, "Supply typed installed-update command with original context and worker generation")),
+                };
+                #[cfg(unix)]
+                {
+                    match super::readiness::call(
+                        &super::endpoint(config),
+                        &winbridge_protocol::ControllerApiRequest {
+                            controller_contract_version:
+                                winbridge_protocol::CONTROLLER_API_CONTRACT,
+                            adapter: crate::build_identity(),
+                            adapter_kind: winbridge_protocol::ControllerAdapter::Mcp,
+                            request: winbridge_protocol::ControllerOperation::InstalledUpdate {
+                                request: Box::new(request),
+                            },
+                        },
+                    )
+                    .await
+                    {
+                        Ok(response) => serde_json::to_value(response).unwrap(),
+                        Err(message) => json!({"kind":"error","message":message}),
+                    }
+                }
+                #[cfg(not(unix))]
+                {
+                    let _ = request;
+                    json!({"kind":"error","message":"Installed-update coordination requires Debian IPC"})
+                }
             } else if name == "winbridge_operations" {
                 let request = match serde_json::from_value::<winbridge_protocol::OperationPageRequest>(
                     args,
@@ -555,7 +589,11 @@ async fn handle(
             };
             let failed = value["kind"] == "error"
                 || value["response"]["kind"] == "error"
-                || value["result"]["kind"] == "error";
+                || value["result"]["kind"] == "error"
+                || (value["result"]["kind"] == "installed_update"
+                    && (value["result"]["reply"]["outcome"] != "responded"
+                        || value["result"]["reply"]["error"].is_string()
+                        || value["result"]["reply"]["operation"]["error"].is_string()));
             Some(response(id, tool_result(value, failed, state.structured)))
         }
         _ => Some(error(id, -32601, "Unsupported MCP method")),

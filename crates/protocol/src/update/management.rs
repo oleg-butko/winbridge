@@ -3,6 +3,8 @@
 use super::*;
 use serde::{Deserialize, Serialize};
 
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum UpdateDesktopMode {
@@ -10,6 +12,8 @@ pub enum UpdateDesktopMode {
     SaveAndExit,
 }
 
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ManagedUpdate {
@@ -35,6 +39,8 @@ pub struct UpdateManagementRequest {
     pub command: UpdateManagementCommand,
 }
 
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum ManagedUpdatePhase {
@@ -51,6 +57,8 @@ pub enum ManagedUpdatePhase {
 
 /// A live observation belongs to this worker generation. Historical data never
 /// reconstructs the original supervisor or authorizes another launch.
+#[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
+#[cfg_attr(feature = "typescript", derive(ts_rs::TS))]
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ManagedUpdateView {

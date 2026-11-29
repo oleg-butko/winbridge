@@ -135,6 +135,19 @@ pub(super) struct State {
 }
 impl State {
     fn dispatch(self: &Arc<Self>, request: UpdateManagementRequest) -> UpdateManagementReply {
+        match self.command.lock() {
+            Ok(_command) => self.dispatch_inner(request),
+            Err(_) => UpdateManagementReply {
+                management_version: 1,
+                worker: self.reg.binding.clone(),
+                installation: None,
+                operation: None,
+                error: Some("Management dispatcher poisoned".into()),
+            },
+        }
+    }
+    // Caller holds command: history must not see another partially admitted key.
+    fn dispatch_inner(self: &Arc<Self>, request: UpdateManagementRequest) -> UpdateManagementReply {
         let mut reply = UpdateManagementReply {
             management_version: 1,
             worker: self.reg.binding.clone(),
@@ -143,41 +156,16 @@ impl State {
             error: None,
         };
         let result = (|| -> Result<()> {
-            // IPC and future network callers must share this admission boundary.
-            // In particular, historical lookup must not observe request.json while
-            // another caller is still admitting the same key.
-            let _command = self
-                .command
-                .lock()
-                .map_err(|_| "Management dispatcher poisoned")?;
             if request.management_version != 1 || request.worker != self.reg.binding {
                 return Err("Installed management scope/generation changed; no rebind".into());
             }
             match request.command {
                 UpdateManagementCommand::Inspect => reply.installation = Some(self.installation()?),
                 UpdateManagementCommand::Start { update } => {
-                    let key = update.request.idempotency_key.clone();
-                    if self.historical(&key)?.is_some()
-                        && !self
-                            .entries
-                            .lock()
-                            .map_err(|_| "Registry poisoned")?
-                            .contains_key(&key)
-                    {
-                        // Historical payload comparison remains exact and never launches.
-                        let old: ManagedUpdate =
-                            serde_json::from_slice(&winbridge_workspace_sync::read_bounded(
-                                &self.record_directory(&key).join("request.json"),
-                                32768,
-                            )?)
-                            .map_err(|e| e.to_string())?;
-                        if old != *update {
-                            return Err("Persisted key has another payload; no replay".into());
-                        }
-                        reply.operation = self.historical(&key)?;
-                    } else {
-                        reply.operation = Some(self.start(*update)?.snapshot(&self.reg.directory)?);
-                    }
+                    reply.operation = match self.existing(&update)? {
+                        Some(view) => Some(view),
+                        None => Some(self.start(*update)?.snapshot(&self.reg.directory)?),
+                    };
                 }
                 UpdateManagementCommand::Observe { key } => reply.operation = self.observe(&key)?,
                 UpdateManagementCommand::AbortBeforeCutover { key } => {
@@ -189,6 +177,100 @@ impl State {
         reply.error = result.err();
         reply
     }
+    fn existing(&self, input: &ManagedUpdate) -> Result<Option<ManagedUpdateView>> {
+        let key = &input.request.idempotency_key;
+        let entry = self
+            .entries
+            .lock()
+            .map_err(|_| "Management registry poisoned")?
+            .get(key)
+            .cloned();
+        if let Some(entry) = entry {
+            if entry.input != *input {
+                return Err(
+                    "Management key already uses another request/mode; observe original".into(),
+                );
+            }
+            return entry.snapshot(&self.reg.directory).map(Some);
+        }
+        let Some(view) = self.historical(key)? else {
+            return Ok(None);
+        };
+        let old: ManagedUpdate = serde_json::from_slice(&winbridge_workspace_sync::read_bounded(
+            &self.record_directory(key).join("request.json"),
+            32768,
+        )?)
+        .map_err(|e| e.to_string())?;
+        if old != *input {
+            return Err("Persisted key has another payload; no replay".into());
+        }
+        Ok(Some(view))
+    }
+
+    fn dispatch_agent(self: &Arc<Self>, request: AgentUpdateRequest) -> AgentUpdateReply {
+        let result = (|| -> Result<UpdateManagementReply> {
+            let _command = self
+                .command
+                .lock()
+                .map_err(|_| "Management dispatcher poisoned")?;
+            if request.management_version != AGENT_UPDATE_VERSION
+                || request.context != self.reg.binding.context
+            {
+                return Err("Installed-update version/journal context changed; no dispatch".into());
+            }
+            let worker = self.worker.upgrade().ok_or("Serving worker unavailable")?;
+            if worker.request_context()? != request.context {
+                return Err("Installed-update journal incarnation changed; no dispatch".into());
+            }
+            let command = match request.command {
+                AgentUpdateCommand::Inspect => {
+                    if request.expected_worker_generation != self.reg.binding.generation {
+                        return Err(
+                            "Worker generation changed; inspect the current worker explicitly"
+                                .into(),
+                        );
+                    }
+                    UpdateManagementCommand::Inspect
+                }
+                AgentUpdateCommand::Observe { key } => UpdateManagementCommand::Observe { key },
+                AgentUpdateCommand::Start { update } => {
+                    if request.expected_worker_generation != self.reg.binding.generation {
+                        // An exact previously accepted key remains observation-only.
+                        // An unaccepted Start cannot acquire a new generation.
+                        let view = self
+                            .existing(&update)?
+                            .ok_or("Worker generation changed before admission; no new Start")?;
+                        return Ok(UpdateManagementReply {
+                            management_version: 1,
+                            worker: self.reg.binding.clone(),
+                            installation: None,
+                            operation: Some(view),
+                            error: None,
+                        });
+                    }
+                    UpdateManagementCommand::Start { update }
+                }
+            };
+            Ok(self.dispatch_inner(UpdateManagementRequest {
+                management_version: 1,
+                worker: self.reg.binding.clone(),
+                command,
+            }))
+        })();
+        match result {
+            Ok(reply) => AgentUpdateReply {
+                management_version: AGENT_UPDATE_VERSION,
+                outcome: AgentUpdateOutcome::Responded,
+                context: Some(self.reg.binding.context.clone()),
+                worker_generation: Some(self.reg.binding.generation.clone()),
+                installation: reply.installation,
+                operation: reply.operation,
+                error: reply.error,
+            },
+            Err(error) => AgentUpdateReply::rejected(error),
+        }
+    }
+
     fn installation(&self) -> Result<UpdateInstallationPin> {
         let info = UpdateJournal::inspect(&self.reg.directory).map_err(|e| e.to_string())?;
         if info.scope_sha256 != self.reg.scope {
@@ -1110,23 +1192,28 @@ impl Server {
     }
 }
 
+struct ManagementCall(Arc<Registration>);
+impl Drop for ManagementCall {
+    fn drop(&mut self) {
+        self.0.in_flight.fetch_sub(1, Ordering::AcqRel);
+    }
+}
 impl Worker {
-    /// One installed manager for local IPC and typed agent adapters. Call outside
-    /// Store locks: admission inspects the store itself. Request binding must be
-    /// the actual registered Windows worker, not a client-supplied caller PID.
-    pub fn manage_installed_update(
-        &self,
-        request: UpdateManagementRequest,
-    ) -> Result<UpdateManagementReply> {
+    pub(crate) fn installed_update_management_available(&self) -> bool {
+        let Ok(Some(reg)) = self.update_control.lock().map(|slot| slot.clone()) else {
+            return false;
+        };
+        reg.installation_enabled
+            && reg.ready.load(Ordering::Acquire)
+            && reg
+                .management
+                .lock()
+                .is_ok_and(|state| state.upgrade().is_some())
+    }
+    fn installed_manager(&self) -> Result<(Arc<State>, ManagementCall)> {
         let reg = self.control_registration()?;
-        struct Call(Arc<Registration>);
-        impl Drop for Call {
-            fn drop(&mut self) {
-                self.0.in_flight.fetch_sub(1, Ordering::AcqRel);
-            }
-        }
         reg.in_flight.fetch_add(1, Ordering::AcqRel);
-        let _call = Call(reg.clone());
+        let _call = ManagementCall(reg.clone());
         if !reg.ready.load(Ordering::Acquire) {
             return Err("Installed management is not serving; no new dispatch".into());
         }
@@ -1136,6 +1223,22 @@ impl Worker {
             .map_err(|_| "Management registration poisoned")?
             .upgrade()
             .ok_or("Installed management is unavailable; no adoption")?;
+        Ok((manager, _call))
+    }
+    pub fn manage_installed_update_agent(&self, request: AgentUpdateRequest) -> AgentUpdateReply {
+        match self.installed_manager() {
+            Ok((manager, _call)) => manager.dispatch_agent(request),
+            Err(error) => AgentUpdateReply::rejected(error),
+        }
+    }
+    /// One installed manager for local IPC and typed agent adapters. Call outside
+    /// Store locks: admission inspects the store itself. Request binding must be
+    /// the actual registered Windows worker, not a client-supplied caller PID.
+    pub fn manage_installed_update(
+        &self,
+        request: UpdateManagementRequest,
+    ) -> Result<UpdateManagementReply> {
+        let (manager, _call) = self.installed_manager()?;
         Ok(manager.dispatch(request))
     }
     /// Called by normal serve only. No policy or image hash comes from a request.
@@ -1176,7 +1279,7 @@ mod tests {
     use super::*;
     // Only journals and serialized proposals. No native capability is forged,
     // no installed manifest is adopted, and no process is created by these cases.
-    fn fixture() -> (tempfile::TempDir, Arc<State>, ManagedUpdate) {
+    fn live_fixture() -> (tempfile::TempDir, Arc<State>, ManagedUpdate, Arc<Worker>) {
         let root = tempfile::tempdir().unwrap();
         let source = root.path().join("source");
         let runtime = root.path().join("runtime");
@@ -1219,9 +1322,71 @@ mod tests {
                     "workerConfigSha256":"e".repeat(64),"baselineManifestSha256":"f".repeat(64)}},
             "desktop":"headless","reason":"Сохранить исходную попытку"
         })).unwrap();
+        (root, state, input, worker)
+    }
+    fn fixture() -> (tempfile::TempDir, Arc<State>, ManagedUpdate) {
+        let (root, state, input, worker) = live_fixture();
         drop(worker); // A duplicate must not recreate a worker or native session.
         (root, state, input)
     }
+    #[test]
+    fn agent_stale_unaccepted_start_does_not_rebind_but_exact_history_remains_observable() {
+        let (_root, state, input, _worker) = live_fixture();
+        let request = |input: ManagedUpdate| AgentUpdateRequest {
+            management_version: 1,
+            context: state.reg.binding.context.clone(),
+            expected_worker_generation: "previous-worker-generation".into(),
+            command: AgentUpdateCommand::Start {
+                update: Box::new(input),
+            },
+        };
+        let reply = state.dispatch_agent(request(input.clone()));
+        assert_eq!(reply.outcome, AgentUpdateOutcome::RejectedBeforeDispatch);
+        assert!(reply.error.unwrap().contains("before admission"));
+        assert_eq!(fs::read_dir(&state.root).unwrap().count(), 0);
+        let directory = state.record_directory(&input.request.idempotency_key);
+        fs::create_dir(&directory).unwrap();
+        write_new(&directory.join("request.json"), &input).unwrap();
+        let reply = state.dispatch_agent(request(input.clone()));
+        assert_eq!(reply.outcome, AgentUpdateOutcome::Responded);
+        assert_eq!(
+            reply.worker_generation.as_deref(),
+            Some(state.reg.binding.generation.as_str())
+        );
+        assert_eq!(
+            reply.operation.unwrap().phase,
+            ManagedUpdatePhase::Historical
+        );
+        let mut changed = input;
+        changed.desktop = UpdateDesktopMode::SaveAndExit;
+        let reply = state.dispatch_agent(request(changed));
+        assert_eq!(reply.outcome, AgentUpdateOutcome::RejectedBeforeDispatch);
+        assert!(reply.error.unwrap().contains("another payload"));
+        assert!(state.entries.lock().unwrap().is_empty());
+        assert_eq!(fs::read_dir(&directory).unwrap().count(), 1);
+    }
+
+    #[test]
+    fn agent_observation_refuses_another_journal_without_reading_partial_history() {
+        let (_root, state, input, _worker) = live_fixture();
+        let directory = state.record_directory(&input.request.idempotency_key);
+        fs::create_dir(&directory).unwrap();
+        fs::write(directory.join("request.json"), b"{").unwrap();
+        let mut context = state.reg.binding.context.clone();
+        context.journal_incarnation = "another-incarnation".into();
+        let reply = state.dispatch_agent(AgentUpdateRequest {
+            management_version: 1,
+            context,
+            expected_worker_generation: state.reg.binding.generation.clone(),
+            command: AgentUpdateCommand::Observe {
+                key: input.request.idempotency_key,
+            },
+        });
+        assert_eq!(reply.outcome, AgentUpdateOutcome::RejectedBeforeDispatch);
+        assert!(reply.error.unwrap().contains("journal context changed"));
+        assert!(reply.operation.is_none());
+    }
+
     #[test]
     fn dispatcher_rejects_wrong_binding_and_version_before_history_access() {
         let (_root, state, input) = fixture();

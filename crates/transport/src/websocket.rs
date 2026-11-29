@@ -18,6 +18,8 @@ pub use tokio_tungstenite::{
 };
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(8);
+/// Admission/observation only; does not extend updater startup/lifetime grants.
+pub const AGENT_UPDATE_RPC_TIMEOUT: Duration = Duration::from_secs(45);
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
 pub const HEARTBEAT_INTERVAL: Duration = Duration::from_secs(5);
 pub const HEARTBEAT_TIMEOUT: Duration = Duration::from_secs(10);
@@ -69,7 +71,10 @@ pub async fn receive<S: AsyncRead + AsyncWrite + Unpin>(
         None => Ok(None),
         Some(SessionFrame::Legacy(message)) => Ok(Some(message)),
         Some(
-            SessionFrame::Fenced(_) | SessionFrame::Projection(_) | SessionFrame::Extension(_),
+            SessionFrame::Fenced(_)
+            | SessionFrame::Projection(_)
+            | SessionFrame::Extension(_)
+            | SessionFrame::AgentUpdate(_),
         ) => Err("Unexpected versioned frame before negotiation".into()),
     }
 }
@@ -121,6 +126,7 @@ pub struct RpcSender(
     mpsc::Sender<RpcCall>,
     watch::Sender<Option<winbridge_protocol::ControllerReadinessProjection>>,
     mpsc::Sender<ExtensionCall>,
+    mpsc::Sender<AgentUpdateCall>,
 );
 struct ExtensionCall {
     request: winbridge_protocol::ExtensionRequest,
@@ -130,10 +136,19 @@ struct PendingExtension {
     sent: Instant,
     reply: oneshot::Sender<Result<winbridge_protocol::ExtensionResponse>>,
 }
+struct AgentUpdateCall {
+    request: winbridge_protocol::update::AgentUpdateRequest,
+    reply: oneshot::Sender<Result<winbridge_protocol::update::AgentUpdateReply>>,
+}
+struct PendingAgentUpdate {
+    sent: Instant,
+    reply: oneshot::Sender<Result<winbridge_protocol::update::AgentUpdateReply>>,
+}
 pub struct RpcChannels {
     calls: mpsc::Receiver<RpcCall>,
     projections: watch::Receiver<Option<winbridge_protocol::ControllerReadinessProjection>>,
     extensions: mpsc::Receiver<ExtensionCall>,
+    agent_updates: mpsc::Receiver<AgentUpdateCall>,
 }
 impl RpcChannels {
     pub async fn recv(&mut self) -> Option<RpcCall> {
@@ -156,16 +171,43 @@ pub fn rpc_channel() -> (RpcSender, RpcChannels) {
     let (sender, receiver) = mpsc::channel(32);
     let (projection_sender, projections) = watch::channel(None);
     let (extension_sender, extensions) = mpsc::channel(32);
+    let (agent_sender, agent_updates) = mpsc::channel(32);
     (
-        RpcSender(sender, projection_sender, extension_sender),
+        RpcSender(sender, projection_sender, extension_sender, agent_sender),
         RpcChannels {
             calls: receiver,
             projections,
             extensions,
+            agent_updates,
         },
     )
 }
 impl RpcSender {
+    /// Negotiate installed-update-management on this exact session first.
+    /// Unknown outcomes are observation-only; this method never retries Start.
+    pub async fn call_agent_update(
+        &self,
+        request: winbridge_protocol::update::AgentUpdateRequest,
+    ) -> Result<winbridge_protocol::update::AgentUpdateReply> {
+        let (reply, response) = oneshot::channel();
+        self.3
+            .try_send(AgentUpdateCall {
+                request: request.clone(),
+                reply,
+            })
+            .map_err(|_| "Installed-update channel unavailable/busy; not queued")?;
+        let response = tokio::time::timeout(AGENT_UPDATE_RPC_TIMEOUT, response)
+            .await
+            .map_err(|_| {
+                "Installed-update reply timeout; observe the same key, no automatic Start retry"
+            })?
+            .map_err(|_| {
+                "Installed-update connection lost; observe the same key, no automatic Start retry"
+            })??;
+        response.validate_for(&request)?;
+        Ok(response)
+    }
+
     /// Caller must negotiate the exact extension/business contract on this session.
     pub async fn call_extension(
         &self,
@@ -236,6 +278,7 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
 ) -> Result<()> {
     let mut pending: HashMap<String, PendingReply> = HashMap::new();
     let mut pending_extensions: HashMap<String, PendingExtension> = HashMap::new();
+    let mut pending_agent_updates: HashMap<String, PendingAgentUpdate> = HashMap::new();
     let mut counter = 0_u64;
     let mut nonce = 0_u64;
     let mut ping: Option<(u64, Instant)> = None;
@@ -250,6 +293,11 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
             .map(|reply| reply.sent)
             .chain(pending_extensions.values().map(|reply| reply.sent))
             .map(|sent| sent + RPC_TIMEOUT)
+            .chain(
+                pending_agent_updates
+                    .values()
+                    .map(|reply| reply.sent + AGENT_UPDATE_RPC_TIMEOUT),
+            )
             .fold(heartbeat_at, Instant::min);
         if timer.deadline() != deadline {
             timer.as_mut().reset(deadline);
@@ -260,7 +308,8 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                 if ping.is_some_and(|(_, sent)| now.duration_since(sent) >= HEARTBEAT_TIMEOUT) {
                     return Err("Worker heartbeat timeout; last task state is retained".into());
                 }
-                if pending.values().any(|reply| now.duration_since(reply.sent) >= RPC_TIMEOUT) || pending_extensions.values().any(|reply|now.duration_since(reply.sent)>=RPC_TIMEOUT) {
+                if pending.values().any(|reply| now.duration_since(reply.sent) >= RPC_TIMEOUT) || pending_extensions.values().any(|reply|now.duration_since(reply.sent)>=RPC_TIMEOUT)
+                    || pending_agent_updates.values().any(|reply| now.duration_since(reply.sent) >= AGENT_UPDATE_RPC_TIMEOUT) {
                     return Err("Worker response timeout; reconcile the same task/key without automatic retry".into());
                 }
                 if ping.is_none() && now >= next_ping {
@@ -269,10 +318,29 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                     ping = Some((nonce, now));
                 }
             }
+            call = channels.agent_updates.recv() => {
+                let Some(call) = call else { return Ok(()); };
+                if call.reply.is_closed() { continue; }
+                if pending.len() + pending_extensions.len() + pending_agent_updates.len() >= MAX_IN_FLIGHT {
+                    let _ = call.reply.send(Err("Installed-update request not sent: session busy".into()));
+                    continue;
+                }
+                counter += 1;
+                let id = format!("{generation}-{counter}");
+                let message = SessionFrame::AgentUpdate(winbridge_protocol::update::AgentUpdateSessionMessage::AgentUpdateRequest {
+                    id: id.clone(), request: Box::new(call.request),
+                });
+                let bytes = match encode(&message) {
+                    Ok(bytes) => bytes,
+                    Err(error) => { let _ = call.reply.send(Err(format!("{error}; request not transmitted"))); continue; }
+                };
+                pending_agent_updates.insert(id, PendingAgentUpdate { sent: Instant::now(), reply: call.reply });
+                send_encoded(&mut socket, bytes).await?;
+            }
             call=channels.extensions.recv()=> {
                 let Some(call)=call else {return Ok(());};
                 if call.reply.is_closed() {continue;}
-                if pending.len()+pending_extensions.len()>=MAX_IN_FLIGHT {let _=call.reply.send(Err("Readonly extension query rejected: session busy".into()));continue;}
+                if pending.len()+pending_extensions.len()+pending_agent_updates.len()>=MAX_IN_FLIGHT {let _=call.reply.send(Err("Readonly extension query rejected: session busy".into()));continue;}
                 counter+=1;
                 let id=format!("{generation}-{counter}");
                 let message=SessionFrame::Extension(winbridge_protocol::ExtensionSessionMessage::ExtensionRequest {id:id.clone(),request:call.request});
@@ -290,7 +358,7 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
             call = channels.calls.recv() => {
                 let Some(call) = call else { return Ok(()); };
                 if call.reply.is_closed() { continue; }
-                if pending.len()+pending_extensions.len() >= MAX_IN_FLIGHT {
+                if pending.len()+pending_extensions.len()+pending_agent_updates.len() >= MAX_IN_FLIGHT {
                     let _ = call.reply.send(Err("Worker has 16 pending requests; retry after reconciliation".into()));
                     continue;
                 }
@@ -329,6 +397,10 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                         if !matches!(reply.contract, ReplyContract::Fenced) { return Err("Fenced response to a legacy request; acceptance is unknown".into()); }
                         let _ = reply.reply.send(Ok(WireResponse::Fenced(Box::new(response))));
                     }
+                    Some(SessionFrame::AgentUpdate(winbridge_protocol::update::AgentUpdateSessionMessage::AgentUpdateResponse { id, response })) => {
+                        let Some(pending) = pending_agent_updates.remove(&id) else { return Err("Unknown installed-update correlation ID".into()); };
+                        let _ = pending.reply.send(Ok(*response));
+                    }
                     Some(SessionFrame::Extension(winbridge_protocol::ExtensionSessionMessage::ExtensionResponse {id,response}))=> {
                         let Some(pending)=pending_extensions.remove(&id) else {return Err("Unknown extension correlation ID".into());};
                         let _=pending.reply.send(Ok(response));
@@ -337,5 +409,151 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                 }
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod agent_update_tests {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicUsize, Ordering},
+        Arc,
+    };
+    use tokio_tungstenite::tungstenite::protocol::Role;
+    use winbridge_protocol::update::*;
+
+    fn request() -> AgentUpdateRequest {
+        serde_json::from_value(serde_json::json!({
+            "managementVersion":1,"context":{"instanceId":"test","journalIncarnation":"original"},
+            "expectedWorkerGeneration":"old-worker","command":{"kind":"start","update":{
+                "request":{"contractVersion":1,"idempotencyKey":"same-key",
+                    "source":{"archiveName":"source.zip","archiveSha256":"a".repeat(64),"manifestSha256":"b".repeat(64),"sourceCommit":"c".repeat(40)},
+                    "expected":{"installationId":"test","scopeSha256":"d".repeat(64),"workerBuildId":"build","workerConfigSha256":"e".repeat(64),"baselineManifestSha256":"f".repeat(64)}},
+                "desktop":"headless","reason":"transport test"
+            }}
+        })).unwrap()
+    }
+
+    async fn pair() -> (
+        WebSocketStream<tokio::io::DuplexStream>,
+        WebSocketStream<tokio::io::DuplexStream>,
+    ) {
+        let (a, b) = tokio::io::duplex(65536);
+        tokio::join!(
+            WebSocketStream::from_raw_socket(a, Role::Client, Some(config())),
+            WebSocketStream::from_raw_socket(b, Role::Server, Some(config()))
+        )
+    }
+
+    #[tokio::test]
+    async fn typed_management_roundtrip_keeps_scope_and_legacy_calls_separate() {
+        let (socket, mut worker) = pair().await;
+        let (sender, channels) = rpc_channel();
+        let session = tokio::spawn(controller_session(socket, channels, "controller"));
+        let task = tokio::spawn(async move {
+            let mut starts = 0;
+            loop {
+                match receive_frame(&mut worker).await.unwrap().unwrap() {
+                    SessionFrame::Legacy(SessionMessage::Ping { nonce }) => {
+                        send(&mut worker, &SessionMessage::Pong { nonce })
+                            .await
+                            .unwrap()
+                    }
+                    SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateRequest {
+                        id,
+                        request,
+                    }) => {
+                        starts += 1;
+                        assert!(matches!(request.command, AgentUpdateCommand::Start { .. }));
+                        let response = AgentUpdateReply {
+                            management_version: 1,
+                            outcome: AgentUpdateOutcome::Responded,
+                            context: Some(request.context),
+                            worker_generation: Some("old-worker".into()),
+                            installation: None,
+                            operation: None,
+                            error: Some("Admission refused by fixture".into()),
+                        };
+                        send_frame(
+                            &mut worker,
+                            &SessionFrame::AgentUpdate(
+                                AgentUpdateSessionMessage::AgentUpdateResponse {
+                                    id,
+                                    response: Box::new(response),
+                                },
+                            ),
+                        )
+                        .await
+                        .unwrap();
+                    }
+                    SessionFrame::Legacy(SessionMessage::Request {
+                        id,
+                        request: LocalRequest::Info,
+                    }) => {
+                        assert_eq!(starts, 1);
+                        send(
+                            &mut worker,
+                            &SessionMessage::Response {
+                                id,
+                                response: LocalResponse::Error {
+                                    message: "legacy route".into(),
+                                },
+                            },
+                        )
+                        .await
+                        .unwrap();
+                        return;
+                    }
+                    other => panic!("Unexpected frame: {other:?}"),
+                }
+            }
+        });
+        let reply = sender.call_agent_update(request()).await.unwrap();
+        assert_eq!(reply.outcome, AgentUpdateOutcome::Responded);
+        assert_eq!(reply.error.as_deref(), Some("Admission refused by fixture"));
+        assert!(
+            matches!(sender.call(LocalRequest::Info).await.unwrap(), LocalResponse::Error { message } if message == "legacy route")
+        );
+        task.await.unwrap();
+        session.abort();
+        let _ = session.await;
+    }
+
+    #[tokio::test]
+    async fn lost_start_reply_is_unknown_without_replay() {
+        let (socket, mut worker) = pair().await;
+        let (sender, channels) = rpc_channel();
+        let session = tokio::spawn(controller_session(socket, channels, "controller"));
+        let starts = Arc::new(AtomicUsize::new(0));
+        let count = starts.clone();
+        let task = tokio::spawn(async move {
+            loop {
+                match receive_frame(&mut worker).await.unwrap().unwrap() {
+                    SessionFrame::Legacy(SessionMessage::Ping { nonce }) => {
+                        send(&mut worker, &SessionMessage::Pong { nonce })
+                            .await
+                            .unwrap()
+                    }
+                    SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateRequest {
+                        request,
+                        ..
+                    }) => {
+                        assert!(matches!(request.command, AgentUpdateCommand::Start { .. }));
+                        count.fetch_add(1, Ordering::SeqCst);
+                        return; // Lose ACK after receiving the original Start.
+                    }
+                    other => panic!("Unexpected frame: {other:?}"),
+                }
+            }
+        });
+        let error =
+            tokio::time::timeout(Duration::from_secs(5), sender.call_agent_update(request()))
+                .await
+                .unwrap()
+                .unwrap_err();
+        assert!(error.contains("same key"), "{error}");
+        task.await.unwrap();
+        assert_eq!(starts.load(Ordering::SeqCst), 1);
+        assert!(session.await.unwrap().is_err());
     }
 }

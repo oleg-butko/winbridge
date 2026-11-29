@@ -15,6 +15,7 @@ use tokio::{
     time::Instant,
 };
 use winbridge_core::controller_sessions::{Endpoint, Peer, Ticket};
+use winbridge_protocol::update::{AgentUpdateReply, AgentUpdateSessionMessage};
 use winbridge_protocol::{
     Capability, Component, FencedSessionMessage, PeerIdentity, SessionFrame, SessionMessage,
     WireRequest, WireResponse, PROTOCOL_VERSION,
@@ -178,6 +179,7 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     let mut handlers: JoinSet<(String, WireResponse)> = JoinSet::new();
     let mut active_ids = HashSet::new();
     let mut extensions: JoinSet<(String, winbridge_protocol::ExtensionResponse)> = JoinSet::new();
+    let mut agent_updates: JoinSet<(String, AgentUpdateReply)> = JoinSet::new();
     let mut last_nonce = 0;
     let heartbeat_window = ws::HEARTBEAT_INTERVAL + ws::HEARTBEAT_TIMEOUT;
     let heartbeat_deadline = tokio::time::sleep(heartbeat_window);
@@ -205,6 +207,14 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                 if serde_json::to_vec(&response).map_err(|e|e.to_string())?.len()>winbridge_transport::MAX_FRAME_BYTES-512 {response=winbridge_protocol::ExtensionResponse::rejected(response.contract,winbridge_protocol::ExtensionError::QueryFailed,"Operation page exceeds frame budget; reduce limit".into());}
                 ws::send_frame(&mut socket,&SessionFrame::Extension(winbridge_protocol::ExtensionSessionMessage::ExtensionResponse {id,response})).await?;
             }
+            result = agent_updates.join_next(), if !agent_updates.is_empty() => {
+                let (id, mut response) = result.ok_or("Installed-update handler disappeared")?.map_err(|e| e.to_string())?;
+                active_ids.remove(&id);
+                if serde_json::to_vec(&response).map_err(|e| e.to_string())?.len() > winbridge_transport::MAX_FRAME_BYTES - 512 {
+                    response = AgentUpdateReply::unconfirmed("Installed-update reply exceeds frame budget; observe the same key without replay".into());
+                }
+                ws::send_frame(&mut socket, &SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateResponse { id, response: Box::new(response) })).await?;
+            }
             message = ws::receive_frame(&mut socket) => match message? {
                 None => {},
                 Some(SessionFrame::Legacy(SessionMessage::Ping { nonce })) if nonce > last_nonce => {
@@ -216,9 +226,45 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                 Some(SessionFrame::Projection(winbridge_protocol::ProjectionSessionMessage::ControllerProjection { projection })) => {
                     let _ = worker.accept_projection(&ticket, *projection)?;
                 }
+                Some(SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateRequest { id, request })) => {
+                    if id.is_empty() || id.len() > 160 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || active_ids.contains(&id) {
+                        return Err("Invalid/duplicate installed-update correlation ID".into());
+                    }
+                    if handlers.len() + extensions.len() + agent_updates.len() >= ws::MAX_IN_FLIGHT {
+                        ws::send_frame(&mut socket, &SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateResponse {
+                            id, response: Box::new(AgentUpdateReply::rejected("Session busy; update request not dispatched".into())),
+                        })).await?;
+                        continue;
+                    }
+                    let guard = match RpcGuard::admit(&links, &ticket, id.clone()) {
+                        Ok(guard) => guard,
+                        Err(error) => {
+                            ws::send_frame(&mut socket, &SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateResponse {
+                                id, response: Box::new(AgentUpdateReply::rejected(format!("Update request not dispatched: {error}"))),
+                            })).await?;
+                            continue;
+                        }
+                    };
+                    active_ids.insert(id.clone());
+                    let worker = worker.clone();
+                    agent_updates.spawn(async move {
+                        // Disconnect/timeout does not cancel an admitted manager command.
+                        // The blocking callback retains its global RPC permit and worker.
+                        let result = tokio::time::timeout(ws::AGENT_UPDATE_RPC_TIMEOUT,
+                            tokio::task::spawn_blocking(move || {
+                                let _guard = guard;
+                                worker.manage_installed_update_agent(*request)
+                            })).await;
+                        let response = match result {
+                            Ok(Ok(reply)) => reply,
+                            _ => AgentUpdateReply::unconfirmed("Installed-update outcome unknown; observe the same original key, no automatic Start retry".into()),
+                        };
+                        (id, response)
+                    });
+                }
                 Some(SessionFrame::Extension(winbridge_protocol::ExtensionSessionMessage::ExtensionRequest {id,request}))=> {
                     if id.is_empty() || id.len()>160 || !id.bytes().all(|b|b.is_ascii_alphanumeric()||b==b'-') || active_ids.contains(&id) {return Err("Invalid/duplicate extension correlation ID".into());}
-                    if handlers.len()+extensions.len()>=ws::MAX_IN_FLIGHT {
+                    if handlers.len()+extensions.len()+agent_updates.len()>=ws::MAX_IN_FLIGHT {
                         links.lock().map_err(|_|"Controller state lock poisoned")?.reject(&ticket);
                         ws::send_frame(&mut socket,&SessionFrame::Extension(winbridge_protocol::ExtensionSessionMessage::ExtensionResponse {id,response:winbridge_protocol::ExtensionResponse::rejected(request.contract,winbridge_protocol::ExtensionError::QueryFailed,"Readonly query rejected before dispatch: session busy".into())})).await?;continue;
                     }
@@ -243,7 +289,7 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                     if id.is_empty() || id.len() > 160 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || active_ids.contains(&id) {
                         return Err("Invalid/duplicate WebSocket correlation ID".into());
                     }
-                    if handlers.len()+extensions.len() >= ws::MAX_IN_FLIGHT {
+                    if handlers.len()+extensions.len()+agent_updates.len() >= ws::MAX_IN_FLIGHT {
                         links.lock().map_err(|_|"Controller state lock poisoned")?.reject(&ticket);
                         ws::send_frame(&mut socket, &SessionFrame::response(id, WireResponse::rejected_for(&request, "Worker has 16 active requests; request rejected before acceptance".into()))).await?;
                         continue;
@@ -287,6 +333,93 @@ mod tests {
             "projects":[{"id":"fixture","workspaceRoot":root,"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]
         })).unwrap()).unwrap()
     }
+    #[cfg(not(windows))]
+    #[tokio::test]
+    async fn typed_update_request_is_refused_on_unsupported_worker_without_breaking_legacy_info() {
+        use winbridge_protocol::update::*;
+        tokio::time::timeout(Duration::from_secs(5), async {
+            let root = tempfile::tempdir().unwrap();
+            let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+            let worker = test_worker(root.path(), listener.local_addr().unwrap());
+            let connector = start(worker.clone());
+            let (stream, _) = listener.accept().await.unwrap();
+            let mut socket = ws::accept_async_with_config(stream, Some(ws::config()))
+                .await
+                .unwrap();
+            let SessionMessage::Hello { peer } = ws::first(&mut socket).await.unwrap() else {
+                panic!("Expected Hello");
+            };
+            ws::send(
+                &mut socket,
+                &SessionMessage::Welcome {
+                    session_id: "session".into(),
+                    peer: PeerIdentity {
+                        protocol_version: PROTOCOL_VERSION,
+                        component: Component::Controller,
+                        instance_id: peer.instance_id,
+                        node_id: "controller".into(),
+                        generation: "controller-generation".into(),
+                        application_version: "test".into(),
+                        capabilities: vec![Capability::TaskSubmit, Capability::TaskCancel],
+                    },
+                },
+            )
+            .await
+            .unwrap();
+            let request = AgentUpdateRequest {
+                management_version: 1,
+                context: worker.request_context().unwrap(),
+                expected_worker_generation: worker.generation.clone(),
+                command: AgentUpdateCommand::Inspect,
+            };
+            ws::send_frame(
+                &mut socket,
+                &SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateRequest {
+                    id: "management-1".into(),
+                    request: Box::new(request),
+                }),
+            )
+            .await
+            .unwrap();
+            let Some(SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateResponse {
+                id,
+                response,
+            })) = ws::receive_frame(&mut socket).await.unwrap()
+            else {
+                panic!("Expected typed response");
+            };
+            assert_eq!(id, "management-1");
+            assert_eq!(response.outcome, AgentUpdateOutcome::RejectedBeforeDispatch);
+            assert!(response.error.unwrap().contains("Windows"));
+            ws::send(
+                &mut socket,
+                &SessionMessage::Request {
+                    id: "info-2".into(),
+                    request: winbridge_protocol::LocalRequest::Info,
+                },
+            )
+            .await
+            .unwrap();
+            let SessionMessage::Response {
+                response: LocalResponse::Info { info },
+                ..
+            } = ws::first(&mut socket).await.unwrap()
+            else {
+                panic!("Expected legacy Info");
+            };
+            let winbridge_protocol::CatalogObservation::Known(catalog) =
+                winbridge_protocol::interpret_catalog(&info)
+            else {
+                panic!("Expected valid catalog");
+            };
+            assert!(!catalog.supports(AGENT_UPDATE_CONTRACT, 1));
+            assert!(winbridge_protocol::interpret_contract_schemas(&info).is_some());
+            connector.close().await;
+        })
+        .await
+        .unwrap();
+    }
+
     #[tokio::test]
     async fn closing_owner_drains_every_endpoint_before_returning() {
         let root = tempfile::tempdir().unwrap();

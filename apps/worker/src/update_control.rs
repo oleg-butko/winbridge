@@ -4125,3 +4125,10 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
         f.stop().await;
     }
 }
+
+#[cfg(not(windows))]
+impl Worker {
+    pub fn manage_installed_update_agent(&self, _request: AgentUpdateRequest) -> AgentUpdateReply {
+        AgentUpdateReply::rejected("Installed update management requires a Windows runtime".into())
+    }
+}

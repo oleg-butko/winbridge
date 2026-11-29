@@ -60,8 +60,16 @@ pub async fn serve(controller: Arc<Controller>) -> Result<()> {
                 let controller = Arc::clone(&controller);
                 connections.spawn(async move {
                     let _permit = permit;
+                    let started = tokio::time::Instant::now();
+                    let request = match tokio::time::timeout(winbridge_transport::IPC_TIMEOUT,
+                        winbridge_transport::read_frame(&mut stream)).await {
+                        Ok(Ok(request)) => request,
+                        result => { eprintln!("Controller IPC frame failed: {result:?}"); return; }
+                    };
+                    let budget = serde_json::from_slice::<winbridge_protocol::ControllerApiRequest>(&request)
+                        .map(|request| crate::readiness::request_timeout(&request))
+                        .unwrap_or(winbridge_transport::IPC_TIMEOUT);
                     let operation = async {
-                        let request = winbridge_transport::read_frame(&mut stream).await?;
                         if serde_json::from_slice::<serde_json::Value>(&request).ok().is_some_and(|v|v.get("controllerDiagnosticsVersion").is_some()) {
                             let response=match serde_json::from_slice(&request) {
                                 Ok(request)=>controller.call_diagnostics(request).await,
@@ -95,7 +103,7 @@ pub async fn serve(controller: Arc<Controller>) -> Result<()> {
                         }
                         winbridge_transport::write_frame(&mut stream, &bytes).await
                     };
-                    match tokio::time::timeout(winbridge_transport::IPC_TIMEOUT, operation).await {
+                    match tokio::time::timeout_at(started + budget, operation).await {
                         Ok(Ok(())) => {},
                         result => eprintln!("Controller IPC request failed: {result:?}"),
                     }

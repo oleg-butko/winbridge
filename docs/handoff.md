@@ -1,5 +1,25 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.204: новая реализация находится только в feat/updater-agent-management-204
+(worktree .winbridge/worktrees/updater-readiness-204). Общий обработчик baf76874
+отдельно принят на Windows: a925985c succeeded0,794 passed/44 ignored; в main он
+сохранён как47c69cb7 с отчётом. Этот receipt НЕ относится к последующему MCP коду.
+
+В feature добавлены agent_update request/response, typed controller API и MCP
+winbridge_installed_update; один installed manager и общая сериализация, исходные
+context/generation/key без rebind, no Start replay при timeout/connection loss,
+общие RPC quotas и честные unknown/operation errors. Discovery regression
+исправлена: capability+fingerprint публикуются вместе только installed manager.
+23 controller lib +13 protocol +18 transport,7 MCP integration и5 worker network
+проверок пройдены. Generated TypeScript добавлен; UI typecheck и Windows MSVC Clippy
+worker/controller --all-targets passed. Native новых State-тестов и full gate
+ещё требуются. [Промежуточный отчёт](validation/updater-agent-entry-204-2026-11-28.md).
+
+Следующее: full checks по shared protocol/WebSocket/controller change policy, затем один
+настоящий MCP цикл в runtime-test-204 через независимый launcher. Рабочий worker
+не обновлять до этих результатов; Main33 guards и full package не ослаблять.
+Production22004/keeper9384, native11748/control4396 оставить работать.
+
 28 ноября/.204: сверка U2 выявила настоящий пробел — agent MCP admission/observe
 ещё не подключён, хотя установленный management CLI/IPC уже работает. Выбран
 повторный вход в тот же менеджер, отдельный typed session contract; readonly

@@ -223,6 +223,24 @@ export type UpdateInstallationPin = { installationId: string, scopeSha256: strin
 baselineManifestSha256: string, };
 export type UpdateRequest = { contractVersion: number, idempotencyKey: string, source: UpdateSourcePin, expected: UpdateInstallationPin, };
 export type UpdateRecord = { updateId: string, revision: number, phase: UpdatePhase, request: UpdateRequest, acceptedAtMs: number, updatedAtMs: number, reason: string | null, };
+export type UpdateDesktopMode = "headless" | "save_and_exit";
+export type ManagedUpdate = { request: UpdateRequest, desktop: UpdateDesktopMode, reason: string, };
+export type ManagedUpdatePhase = "admitting" | "building_fresh_updater" | "starting_supervisor" | "preparing_candidate" | "preparing_desktop" | "continuing" | "indeterminate" | "historical" | "aborted";
+export type ManagedUpdateView = { key: string, phase: ManagedUpdatePhase, update: UpdateRecord | null, coordinator: CoordinatorStatus | null, elapsedMs: number, error: string | null, };
+export type CoordinatorPhase = "historical" | "running" | "prepared" | "indeterminate" | "completed";
+export type CoordinatorStatus = { phase: CoordinatorPhase, stage: string | null, error: string | null, };
+export type AgentUpdateCommand = { "kind": "inspect" } | { "kind": "start", update: ManagedUpdate, } | { "kind": "observe", key: string, };
+export type AgentUpdateRequest = { managementVersion: number, context: RequestContext,
+/**
+ * Copied from the observed worker, never silently rebound on Start retry.
+ */
+expectedWorkerGeneration: string, command: AgentUpdateCommand, };
+export type AgentUpdateOutcome = "responded" | "rejected_before_dispatch" | "unconfirmed";
+export type AgentUpdateReply = { managementVersion: number, outcome: AgentUpdateOutcome, context: RequestContext | null,
+/**
+ * Actual serving generation; historical observation may survive cutover.
+ */
+workerGeneration: string | null, installation: UpdateInstallationPin | null, operation: ManagedUpdateView | null, error: string | null, };
 export type UpdateCommand = { idempotencyKey: string, expectedRevision: number, event: UpdateEvent, reason: string, };
 export type UpdateTransition = {
 /**
@@ -621,10 +639,10 @@ export type ReadinessReason = "unsupported_contract" | "missing_identity" | "inv
 export type ContractReadiness = { supported: boolean, buildVerified: boolean, pairTested: boolean, enabled: boolean, reasons: Array<ReadinessReason>, };
 export type ControllerAdapter = "mcp" | "cli";
 export type ControllerApiRequest = { controllerContractVersion: number, adapter: BuildIdentity, adapterKind: ControllerAdapter, request: ControllerOperation, };
-export type ControllerOperation = { "method": "operation_page", request: OperationPageRequest, } | { "method": "contract_readiness", query: ContractReadinessQuery, } | { "method": "verify_pair", request: VerifyPairRequest, } | { "method": "get_verification", verificationKey: string, };
+export type ControllerOperation = { "method": "installed_update", request: AgentUpdateRequest, } | { "method": "operation_page", request: OperationPageRequest, } | { "method": "contract_readiness", query: ContractReadinessQuery, } | { "method": "verify_pair", request: VerifyPairRequest, } | { "method": "get_verification", verificationKey: string, };
 export type ContractReadinessQuery = { projectId: string, contract: ContractRef, receiptId: string | null, };
 export type ContractReadinessView = { projectId: string, contract: ContractRef, identity: PairIdentity | null, readiness: ContractReadiness, receiptId: string | null, testProfile: string, controllerGeneration: string, sessionId: string | null, detail: string, };
-export type ControllerApiResult = { "kind": "operation_page", page: OperationPage, } | { "kind": "contract_readiness", view: ContractReadinessView, } | { "kind": "verification", view: VerificationView, } | { "kind": "error", message: string, };
+export type ControllerApiResult = { "kind": "installed_update", reply: AgentUpdateReply, } | { "kind": "operation_page", page: OperationPage, } | { "kind": "contract_readiness", view: ContractReadinessView, } | { "kind": "verification", view: VerificationView, } | { "kind": "error", message: string, };
 export type ControllerApiResponse = { controllerContractVersion: number, result: ControllerApiResult, };
 export type ControllerDiagnosticsRequest = { controllerDiagnosticsVersion: number, request: ControllerDiagnosticQuery, };
 export type ControllerDiagnosticsResponse = { controllerDiagnosticsVersion: number, result: ControllerDiagnosticResult, };

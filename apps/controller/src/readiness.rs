@@ -35,6 +35,12 @@ impl Controller {
             Err("Unsupported controller-local contract; no worker request transmitted".into())
         } else {
             match request.request {
+                ControllerOperation::InstalledUpdate { request } => self
+                    .installed_update(*request)
+                    .await
+                    .map(|reply| ControllerApiResult::InstalledUpdate {
+                        reply: Box::new(reply),
+                    }),
                 ControllerOperation::OperationPage { request } => self
                     .operation_page(*request)
                     .await
@@ -266,12 +272,23 @@ impl Controller {
     }
 }
 
+/// Existing IPC calls retain 10s. Installed management permits an 8s Info
+/// negotiation +45s manager exchange +7s connection/write margin. Updater
+/// startup/confirmation grants are independent and unchanged.
+pub fn request_timeout(request: &ControllerApiRequest) -> std::time::Duration {
+    if matches!(request.request, ControllerOperation::InstalledUpdate { .. }) {
+        std::time::Duration::from_secs(60)
+    } else {
+        winbridge_transport::IPC_TIMEOUT
+    }
+}
+
 pub async fn call(
     address: &str,
     request: &ControllerApiRequest,
 ) -> Result<ControllerApiResponse, String> {
     let bytes = serde_json::to_vec(request).map_err(|e| e.to_string())?;
-    let response = tokio::time::timeout(winbridge_transport::IPC_TIMEOUT, async {
+    let response = tokio::time::timeout(request_timeout(request), async {
         let mut stream = tokio::net::UnixStream::connect(address)
             .await
             .map_err(|e| e.to_string())?;

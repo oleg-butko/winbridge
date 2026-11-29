@@ -648,3 +648,43 @@ SHA-256 `36685de4381caeb8898d74c07be376115d096ccf1ef94a191d947cfd9904fe1a`.
 3 404 мс. Выделены два участка для следующего измерения: подготовка до
 подтверждения reservation и обработка Save между отправкой и ответом.
 Для них нужно снять отдельное время проверки полномочий и IPC.
+
+## Агентский MCP-вход (новая ветка, Windows-приёмка ещё впереди)
+
+`winbridge_installed_update` использует тот же установленный manager, что и CLI.
+Worker должен объявлять `winbridge.installed-update-management` версии1 и её
+точную схему. Старый worker явно отклоняется; запуск shell в обход API не
+выполняется. Текущая рабочая установка .204 ещё не обновлена этим изменением.
+
+Сначала получить `info`: сохранить `fencedRequests.context` и `generation`.
+Проверка установленного updater:
+
+```json
+{
+  "managementVersion": 1,
+  "context": {"instanceId": "my-instance", "journalIncarnation": "from-info"},
+  "expectedWorkerGeneration": "from-info",
+  "command": {"kind": "inspect"}
+}
+```
+
+Для Start указать `command.kind: "start"` и `command.update` с теми же
+`request`, `desktop`, `reason`, которые принимает management CLI. `expected`
+копируется из Inspect; источник — уже доставленный и закреплённый архив. Пути
+runtime, EXE, local caller binding и новую installation policy запрос не задаёт.
+
+После потери ответа или смены процесса использовать `command: {"kind":"observe",
+"key":"исходный-idempotency-key"}` и исходный context. Не создавать новый ключ,
+не заменять ожидаемое поколение в старом Start. Точный ранее принятый Start
+возвращает наблюдение; непринятый Start после смены поколения отклоняется.
+
+`outcome: "responded"` означает ответ менеджера. Успех установки устанавливается
+по `operation` и подтверждению нового worker, а не по одному этому слову.
+`unconfirmed`, `error` и `operation.error` видны как ошибка MCP вместе со
+structuredContent. Для отключённого worker сохраняется независимый launcher
+control: API через worker не заменяет восстановление через launcher.
+
+Caller management budget45s, Debian IPC60s (Info8s +45s обмен +7s margin).
+Это время ожидания ответа API; внутренние сроки startup/confirmation не меняются.
+Обычные task RPC/IPC сохраняют прежние8s/10s. После окончания Windows-приёмки
+эту секцию нужно обновить фактическим результатом, не объявляя заранее release.

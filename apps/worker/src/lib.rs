@@ -507,6 +507,10 @@ impl Worker {
                 })
             }
             LocalRequest::Info => {
+                #[cfg(windows)]
+                let installed_management = self.installed_update_management_available();
+                #[cfg(not(windows))]
+                let installed_management = false;
                 let store = self.store()?;
                 let recovery = self.journal_recovery_required()?;
                 let active_task_count = if recovery.is_some() {
@@ -516,12 +520,16 @@ impl Worker {
                 };
                 Ok(LocalResponse::Info {
                     info: Box::new(WorkerInfo {
-                        contract_schemas: Some(
-                            serde_json::to_value(winbridge_protocol::implemented_contract_schemas(
-                                crate::build_identity(),
-                            ))
-                            .map_err(|e| e.to_string())?,
-                        ),
+                        contract_schemas: Some({
+                            let mut schemas = winbridge_protocol::implemented_contract_schemas(crate::build_identity());
+                            if installed_management {
+                                schemas.schemas.push(winbridge_protocol::ContractSchemaFingerprint {
+                                    contract: winbridge_protocol::update::agent_update_contract(),
+                                    sha256: winbridge_protocol::update::agent_update_schema_sha256(),
+                                });
+                            }
+                            serde_json::to_value(schemas).map_err(|e| e.to_string())?
+                        }),
                         project_policies: Some(
                             serde_json::to_value(
                                 winbridge_core::readiness::project_policy_catalog(
@@ -537,6 +545,9 @@ impl Worker {
                                 journal_incarnation: store.journal_authority().incarnation.clone(),
                             };
                             let mut catalog = self.projection_catalog(&context)?;
+                            if installed_management {
+                                catalog.supported.push(winbridge_protocol::update::agent_update_contract());
+                            }
                             let mut observation = store.work_scheduling_observation(context.clone())?;
                             observation.read_only |= self.activation_read_only();
                             catalog.work_scheduling = Some(serde_json::to_value(observation).map_err(|e| e.to_string())?);
