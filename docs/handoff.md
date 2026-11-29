@@ -1,5 +1,38 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября/.204: **готовится/запускается metadata recovery root95 через внешний launcher**.
+Feature `feat/updater-unstarted-recovery-204`, source79bfd54b:6 unit+2 CLI/40
+runner tests, Linux/MSVC Clippy и8 native Windows tests passed. Actual live-worker
+refusal: updater epoch19/sequence126/root Requested rev0 unchanged. Normal helper
+`...\staging\unstarted-recovery-native-204-20261129\work\helper\winbridge-update.exe`,
+SHA21fef6bb20dfd6cb9d4aa7b3eba59c7ca299ad9492b2dd78137522a42b5fd810.
+Frozen native reportSHA f6d0da3b0498fbfc16a7ec024ef3b0668ca3a8253074447b359eafa7d8035bdd.
+
+Read-only preparation79f4c349 succeeded0, planSHA
+fd8b7d573b9e7f97e4d8bd41141c36a5cf9043cffacb542e6ca4dfe882a3d873,
+`...\staging\unstarted-retire-prepare-v3-204-20261129\plan.json`.
+Первый preflight ошибочно запретил любой guard (на деле завершённый53), второй
+требовал Job count1 (реально worker22004 + его conhost5332). Условия исправлены;
+ни один из них не менял runtime/journals. Job physical membership подтверждён,
+Desktop12936 вне Job, не закрывать. UIA experiment2aaa2203 сохранён отдельно и
+НЕ запускался: здесь он не нужен. Source62 runtime/TaskDB сохраняются.
+
+Apply service operation **df8de603-2cd7-4165-88c7-ea8fcb276a35**, package
+`WinBridge/unstarted-retire-apply-204-20261129`, observe tag
+`unstarted-retire-apply-observe-204-20261129`. Сначала consistent snapshots обоих
+журналов/guard в managed history archive, затем own admission pause, stop точного
+Job worker+conhost и keeper9384 после empty proof; новый retire-unstarted для95,
+существующий reconcile-completed-restart53, один cold worker62 и own resume.
+Не повторять Run при неизвестном результате; наблюдать progress/result.json
+с SHA в этом shared package. Базы из старой копии не восстанавливаются.
+После успеха сверить все1083 текущие task/output fingerprints. Production ещё
+не обновлён до нового API. TEST19544/run23/root6de оставлен, controller34085 прежний.
+Full source79bfd54b для следующего обычного update: ZIP
+`WinBridge/updater-dev/unstarted-recovery-full-sources-204/winbridge-20261129T071954Z-79bfd54-8dd1c568.zip`,
+SHAdbee3e595d9733d50e1847db0d3a8e5f7dce2b8a913487df7fb256d91c7ab1c3,
+manifest6c0aba582348e2f45add9eb1076e7fd80fd5c150fe2c567fb4c20a724a81565a.
+UI bytes взяты из verified e102 ZIP; UI/build inputs не менялись.
+
 29 ноября/.204: Store admission fix **de537b10**:12 Linux tests, Windows MSVC
 Clippy и13 native Windows tests passed; reportSHA
 5b45ad24be2742ec35243a52d3334ae315c4cc6e9a6c0865cd57bca2c8d7a39b,
