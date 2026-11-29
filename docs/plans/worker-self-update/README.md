@@ -489,7 +489,9 @@ U2–U4 и ещё не включены. Final consistent backup делаетс�
 - [x] Локальный management contract и CLI с явным разрешением в конфиге установки.
   Запрос привязан к установленному runtime и проверенному исходному пакету.
   [Руководство](../../guides/installed-updates.md).
-- [ ] Отдельный контракт MCP для admission и наблюдения той же операции.
+- [x] Отдельный контракт MCP для admission и наблюдения той же операции.
+  [Настоящий TEST переход, сохранность и дедупликация](../../validation/updater-agent-entry-204-2026-11-28.md);
+  production rollout этого API проверяется отдельно.
 - [ ] Native faults: locked exe, disk full, partial rename, crash после каждого
   file intent/receipt, manual launch при mixed set, lost reconnect/confirmation.
 - [ ] Rollback только до нового journal owner/effects и при доказанной целостности;
