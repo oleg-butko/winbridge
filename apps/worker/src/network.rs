@@ -252,6 +252,16 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                         // The blocking callback retains its global RPC permit and worker.
                         let result = tokio::time::timeout(ws::AGENT_UPDATE_RPC_TIMEOUT,
                             tokio::task::spawn_blocking(move || {
+                                if let winbridge_protocol::update::AgentUpdateCommand::Start { update } = &request.command {
+                                    let key = &update.request.idempotency_key;
+                                    let displayed_key = winbridge_core::update::validate_update_key(key).is_ok().then_some(key);
+                                    // Connection-derived actor, never a caller-supplied PID or identity.
+                                    // This records receipt of a request, not acceptance/completion.
+                                    eprintln!("WinBridge updater agent request {}", serde_json::json!({
+                                        "kind":"start_received","creator":guard.creator(),"key":displayed_key,
+                                        "workerGeneration":worker.generation,"automaticReplay":false
+                                    }));
+                                }
                                 let _guard = guard;
                                 worker.manage_installed_update_agent(*request)
                             })).await;
