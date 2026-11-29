@@ -1,0 +1,27 @@
+# Store admission timing, .204, 29 ноября
+
+Отдельная on-demand запись `WinBridge bootstrap Store timing` сообщает key,
+generation, waitMs и heldMs для синхронного bootstrap admission. Store освобождается
+до записи stderr; ошибка диагностического вывода игнорируется и не превращает
+известный SQL COMMIT в ошибку updater. Никаких idle timers, новых grants, ожидания
+под SQL или дополнительных authority проверок не добавлено.
+
+12 portable bootstrap tests passed; Windows MSVC Clippy --lib --tests с -D warnings
+passed, включая финальный вариант с fallible stderr write. Native full workflow
+с baseline79 (где Store guard уже есть) ещё впереди. Переход e102→79 запускает
+старый worker и не доказывает исполнение исправленного admission. Следующий
+79→эта версия проверит guard в79; новая telemetry начнёт срабатывать на последующих
+попытках из установленной версии с этим логом. Сам log не считается подтверждением
+приёма, SQL reservation или успеха установки; это показывает общий coordinator.
+UI не менялся, повторная сборка frontend не требуется: используется verified
+web-dist того же неизменённого frontend из e102 archive.
+
+Реальное обновление TEST79→5a завершилось 29 ноября: root
+22a76ac0-67a7-4a93-b71e-5d10e97d5026 historical/committed/error=null.
+Actual connected source5a/full3d2a7cee, generation6cf25714-800e-40d4-be6b-dd39cc661f6a.
+Все4 исходных complete task records/events/output сохранены точно; новая
+fixturea475b098-6c3f-41bc-abc3-54206d1d921e succeeded0.
+Native successor tracking b074f4e1 succeeded0. Это реально проверяет Store guard
+в79. Ревью timing: SQL callback/checkpoints не изменены, Store освобождён до stderr;
+ошибка вывода не меняет SQL outcome. Сам timing log в этом переходе ещё не выполнялся.
+Production Standard save_and_exit к5a запущен отдельно, его результат pending.

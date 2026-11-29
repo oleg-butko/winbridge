@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+29 ноября/.204: offline retirement root95 выполнен на Windows без восстановления
+старой task DB;1083 tasks/output сохранены. TEST79→5a завершён, guard реально
+исполнен, все4 records/output сохранены, новая fixture succeeded0. Production
+Standard rollout к5a запущен; окончательный результат и новый Debian controller
+ещё проверяются. [Gate](validation/updater-store-timing-204-2026-11-29.md).
+
 29 ноября/.204: узкий offline retire незапущенного Requested/rev0 подготовлен
 для root95 без отката runtime/task DB;6 unit+2 CLI/40 runner tests и Clippy
 Linux/MSVC passed. Native/application pending. [Решение](validation/updater-unstarted-recovery-204-2026-11-29.md).

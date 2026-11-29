@@ -354,16 +354,36 @@ impl ActiveWorkerBootstrap {
         request: &UpdateRequest,
         operation: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> T,
     ) -> Result<T> {
+        let started = Instant::now();
         let state = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
             try_bootstrap_lock(&self.worker.store, "Store")
         })?;
-        let mut checkpoint = || {
-            self.check_current_using_store(Some(&state))
-                .map_err(String::from)?;
-            self.require_request_pin(request)
+        let acquired = Instant::now();
+        let result = {
+            let mut checkpoint = || {
+                self.check_current_using_store(Some(&state))
+                    .map_err(String::from)?;
+                self.require_request_pin(request)
+            };
+            checkpoint()?;
+            operation(&mut checkpoint)
         };
-        checkpoint()?;
-        Ok(operation(&mut checkpoint))
+        let held_ms = acquired.elapsed().as_millis();
+        drop(state);
+        // On-demand diagnostics only. Output happens after releasing Store;
+        // completing this scope does not itself claim update acceptance.
+        use std::io::Write;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "WinBridge bootstrap Store timing {}",
+            serde_json::json!({
+                "key": request.idempotency_key, "generation": self.worker.generation,
+                "waitMs": acquired.duration_since(started).as_millis(),
+                "heldMs": held_ms, "scope": "bootstrap_admission",
+                "released": true
+            })
+        );
+        Ok(result)
     }
     fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.check_current_using_store(None)
