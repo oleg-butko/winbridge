@@ -1,9 +1,67 @@
 # WinBridge: текущая точка продолжения
 
-29 ноября/.204: отдельная ветка `feat/updater-unstarted-recovery-204` добавляет
-узкий offline retire Requested/rev0 без supervisor/reservation. 6 Linux unit и2
-CLI tests passed; Clippy/native/application пока pending. Production root95
-прежний, не повторять Start. [Решение/границы](validation/updater-unstarted-recovery-204-2026-11-29.md).
+29 ноября/.204: **root95 metadata recovery завершён без ручных команд**.
+Apply130ad6cb-1214-4932-9cd8-6bb6d19afafa exited0, resultSHA
+ da6af0f90306cc5d9f89fd3af17999e500a18599b9d8c178a275187eeaf7ab74,
+`WinBridge/unstarted-retire-apply-v2-204-20261129/result.json` twice verified.
+Все1083 tasks/10737 output rows/18514380bytes совпали полностью. Root95 теперь
+failed_before_cutover, updater idle; TaskDB не восстанавливалась и runtime не
+заменялся. Backup `...\archives\history-20261129T120754121596Z`, managed history
+со snapshots обоих SQLite/guard/планом. Старый Job worker22004+conhost5332 empty,
+keeper9384 exited. Completed guard53 архивирован существующим reconciler.
+Desktop12936 не закрывался. Новый cold worker **18452**, gen
+**c5f3aa86-5e22-4385-a20b-1f278d62fae0**, source62c27d27, connected .204:1143,
+queue running, configdf72/context48f843d5 unchanged. Первый applydf8 отказал до
+backups/queue mutation из-за sibling import под Python-I; v2 использует explicit
+verified module loader. Никаких updater/task DB из старых копий не ставилось.
+
+**Сейчас реальный MCP TEST update ВЫПОЛНЯЕТСЯ**, Start не повторять:
+key **store-fix-dcfa421f-55d0-4b0b-985c-fda6c5c575af**,
+root **d7b089f4-30e8-43a5-bb91-4ec8e43cabf4**, e1022a6c →79bfd54b/full6c0aba58.
+Исходные3 complete task records/events/output сохранены в
+`.winbridge/review-204-2026-11-23/store-fix-history-before.json`.
+Caller `.winbridge/review-204-2026-11-23/store-fix-watch.py`, log counterpart,
+exec44220; Observe original key/context/generation, no automatic Start retry.
+Native TEST run23/root6de остаётся прежним until created successor; после успеха
+track newest rootd7 и проверить actual Info+history. Production rollout ещё впереди.
+Для фактической проверки admission именно в worker с fix нужен последующий
+TEST update из79 (текущий переход начинает старый worker e102). Небольшая
+on-demand Store wait/hold telemetry готовится на отдельной ветке
+`feat/updater-store-timing-204`, не новый idle timer/не изменение deadlines.
+[Recovery gate](validation/updater-unstarted-recovery-204-2026-11-29.md).
+
+29 ноября/.204: **готовится/запускается metadata recovery root95 через внешний launcher**.
+Feature `feat/updater-unstarted-recovery-204`, source79bfd54b:6 unit+2 CLI/40
+runner tests, Linux/MSVC Clippy и8 native Windows tests passed. Actual live-worker
+refusal: updater epoch19/sequence126/root Requested rev0 unchanged. Normal helper
+`...\staging\unstarted-recovery-native-204-20261129\work\helper\winbridge-update.exe`,
+SHA21fef6bb20dfd6cb9d4aa7b3eba59c7ca299ad9492b2dd78137522a42b5fd810.
+Frozen native reportSHA f6d0da3b0498fbfc16a7ec024ef3b0668ca3a8253074447b359eafa7d8035bdd.
+
+Read-only preparation79f4c349 succeeded0, planSHA
+fd8b7d573b9e7f97e4d8bd41141c36a5cf9043cffacb542e6ca4dfe882a3d873,
+`...\staging\unstarted-retire-prepare-v3-204-20261129\plan.json`.
+Первый preflight ошибочно запретил любой guard (на деле завершённый53), второй
+требовал Job count1 (реально worker22004 + его conhost5332). Условия исправлены;
+ни один из них не менял runtime/journals. Job physical membership подтверждён,
+Desktop12936 вне Job, не закрывать. UIA experiment2aaa2203 сохранён отдельно и
+НЕ запускался: здесь он не нужен. Source62 runtime/TaskDB сохраняются.
+
+Apply service operation **df8de603-2cd7-4165-88c7-ea8fcb276a35**, package
+`WinBridge/unstarted-retire-apply-204-20261129`, observe tag
+`unstarted-retire-apply-observe-204-20261129`. Сначала consistent snapshots обоих
+журналов/guard в managed history archive, затем own admission pause, stop точного
+Job worker+conhost и keeper9384 после empty proof; новый retire-unstarted для95,
+существующий reconcile-completed-restart53, один cold worker62 и own resume.
+Не повторять Run при неизвестном результате; наблюдать progress/result.json
+с SHA в этом shared package. Базы из старой копии не восстанавливаются.
+После успеха сверить все1083 текущие task/output fingerprints. Production ещё
+не обновлён до нового API. TEST19544/run23/root6de оставлен, controller34085 прежний.
+Full source79bfd54b для следующего обычного update: ZIP
+`WinBridge/updater-dev/unstarted-recovery-full-sources-204/winbridge-20261129T071954Z-79bfd54-8dd1c568.zip`,
+SHAdbee3e595d9733d50e1847db0d3a8e5f7dce2b8a913487df7fb256d91c7ab1c3,
+manifest6c0aba582348e2f45add9eb1076e7fd80fd5c150fe2c567fb4c20a724a81565a.
+UI bytes взяты из verified e102 ZIP; UI/build inputs не менялись.
 
 29 ноября/.204: Store admission fix **de537b10**:12 Linux tests, Windows MSVC
 Clippy и13 native Windows tests passed; reportSHA
