@@ -1,41 +1,33 @@
 # WinBridge: текущая точка продолжения
 
-29 ноября/.20406:32UTC: **реальный MCP update ВЫПОЛНЯЕТСЯ**, Start не повторять.
-Original key **agent-mcp-68ab1685-1e30-4058-9ebd-e7dae84db7c8**,
-root **6de6fe9d-524a-43e2-b81e-f3bb5b695f3f**, from b5dcab4f to
-**e1022a6cc0cc6f6e60dea6c6cec9261d12f5c03b**. Target adds only bounded
-connection-derived Start diagnostic; MSVC Clippy passed. Docs-only c343 export
-правильно остался sourceb5/manifest24c — docs не меняют build source identity.
-Target archive `winbridge-20261129T062831Z-e1022a6-91b13ea7.zip`, SHA
-1bd58bc2a6f2e2996471e6edf45b15dbddb0206032169d446c9816f7fd118011,
-manifest3eeb799de1e5a0efa86a64a0ee766f5b5d90cb8117fb8ab879b79e18e387fa78,
-delivered to configured `WinBridge/sources/launcher-slots-204-20261123`.
+29 ноября/.204: **агентский вход updater проверен сквозным MCP update в TEST**.
+Root **6de6fe9d-524a-43e2-b81e-f3bb5b695f3f**, исходный key
+**agent-mcp-68ab1685-1e30-4058-9ebd-e7dae84db7c8**, b5dcab4f → e1022a6c.
+MCP Observe вернул historical/committed/error=null; supervisor completed/error=null,
+activeUpdateId=null. Actual worker **PID19544**, generation
+**d404dd08-a6c9-47ac-aee1-89f0ac6277f8**, sourcee1022a6c, connected .204:1144,
+maintenanceError/journalRecoveryRequired=null. Две исходные task records/events/
+output chunks сравнены полностью и совпали; новая fixture5f9492f6 succeeded0.
+Точный повтор старого Start вернул тот же root без новой попытки; изменённый
+payload того же key получил rejected_before_dispatch. Переход не требовал
+ручных Windows команд. [Gate и ограничения](validation/updater-agent-entry-204-2026-11-28.md).
 
-TEST fresh reset ee27 succeeded0; old guarded runtime полностью перемещён в
-указанный ниже archive, ни один старый journal не переписан. New installation
-**0aa46728-6c0b-479a-a581-221735f28b94**, scope4f03bea0…;
-Native cold start **run23/PID20872**, gen436cead7-ad6f-4751-9113-735f2aee8194,
-journal incarnation **d9460640-3af1-428d-88c7-818fb62d221a**. Actual .204:1144
-connection2236ms, outsideJob proof, fixture55d458b2 succeeded0. Native package
-544a47eb succeeded0. MCP Info+Inspect from true normal worker passed; stale-gen
-Start rejected_before_dispatch before any helper. Main62 source remains untouched.
+Native launcher11748/control4396 оставлены работать. TEST **run23** удерживает
+successor root6de после успешного track-successor package d05712e7;
+`run.pid=20872/indeterminate` описывает исходный завершившийся процесс,
+а не текущий PID19544. Слот занят этим successor: не делать cold start/reset.
+TEST installation0aa46728-6c0b-479a-a581-221735f28b94, journal
+ d9460640-3af1-428d-88c7-818fb62d221a сохранены. Старый TEST runtime целиком
+сохранён в archive `runtime-test-204-before-agent-agent-mcp-test-reset-204-20261129T062345Z`.
 
-Two complete seed task records/events/output saved in
-`.winbridge/review-204-2026-11-23/agent-mcp-history-before.json`:55d458b2 and27d4eaf1.
-Seed fenced submit hit observer parser KeyError after receiving response; resolved
-by listing/getting the SAME accepted task, submit never repeated. Its original
-intent/receipt reconciliation remain in review. StartMCP call returned admitting12ms.
-Last phase preparing_candidate/building; watch **exec84616** runs only Observe,
-script `.winbridge/review-204-2026-11-23/agent-mcp-watch.py`, last snapshot
-`agent-mcp-cycle-last-observation.json`. Inputs `agent-mcp-cycle-start-args.json`
-and observe counterpart keep original context/generation/payload/key.
-
-Next: observe THIS root through cutover. After committed/historical/error-null,
-verify actual target Info/generation/active tasks and exact saved history/output.
-Track newest successor through native launcher run23/root6de before final stop;
-tracking requires a created successor (do not Track during building).
-Original launcher11748/control4396 and mainworker оставить. No manual commands.
-Не объявлять complete по одному committed без WorkerConfirmed/current Info.
+Production62c27d27 пока не обновлялся этим входом. Следующий этап — проверенная
+поставка в рабочий runtime через существующий Standard/launcher, затем обновление
+Debian controller и actual MCP Inspect. Старый production worker не поддерживает
+новый API: shell fallback не добавлять. Полную fault matrix/новый UI откладываем;
+сохранение текущей истории, rollback и подтверждение рабочего режима обязательны.
+Frozen full1467 Linux /884 Windows и late-close12 Windows passed; новый Main33
+этим не заявлен. Ревью после gate: lock/close race исправлена b5, иных важных
+ошибок в завершённом пути не найдено. Main report общего dispatch сохранён.
 
 29 ноября06:25UTC/.204: Windows fullf77 PASSED:884/45,41 commands,85 files twice,
 SHAc3d82911…; поздний fixb5 проверен native12 management tests task5a495c02,

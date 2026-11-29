@@ -1,5 +1,11 @@
 # Roadmap WinBridge
 
+29 ноября/.204: typed updater MCP Inspect/Start/Observe проверен настоящим
+headless TEST обновлением, сохранением task/events/output, новой командой и
+exact/changed duplicate. Full Linux1467 и Windows884 плюс late-close12 passed.
+Далее production rollout этого API; Main33/fault matrix этим не закрыты.
+[Gate](validation/updater-agent-entry-204-2026-11-28.md).
+
 2026-11-28/.204: исправлены PID-bound launcher client и ложный terminal status
 после временного timeout.13 tests/actual discovery+service requests passed,
 новый control4396 установлен без ручных команд. TEST run22 stopped; production

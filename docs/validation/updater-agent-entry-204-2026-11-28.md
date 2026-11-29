@@ -106,3 +106,54 @@ runtime** из-за старого worker state guard. Проверки не о�
 Производственный runtime62c27d27 остаётся подключён/idle без ошибок.
 
 Реальный MCP update ещё не выполнен; U2 MCP admission пока не отмечать готовым.
+
+## 29 ноября: настоящий MCP цикл завершён
+
+Нормальный TEST worker b5dcab4f обновлён через новый MCP Start до
+e1022a6cc0cc6f6e60dea6c6cec9261d12f5c03b (добавляет только bounded
+connection-derived Start diagnostic). Один исходный ключ
+`agent-mcp-68ab1685-1e30-4058-9ebd-e7dae84db7c8`, root
+`6de6fe9d-524a-43e2-b81e-f3bb5b695f3f`; Start ACK admitting12ms.
+Accept-to-commit598576ms (9:59), включая сборку полного установленного комплекта.
+Окончательная finalizing-update стадия11174ms; finalization_prepare3686ms,
+finalization_delivery6239ms. Эти вложенные времена не складывать повторно.
+Подробный per-stage trace сохранён в supervisor stderr той же root.
+
+Observe после reconnect: historical/committed/error=null. Final supervisor
+status completed/error=null/automaticReplay=false, authorityReleased/writerClosed
+true; updater activeUpdateId=null, sequence18, runtimeApplied=true. После первого
+committed ещё было временное AwaitingWorkerConfirmation; оно не принято за успех.
+Actual serving PID19544 (не PID15808 отдельного verify-runtime), generation
+d404dd08-a6c9-47ac-aee1-89f0ac6277f8; configSHA c00c690e… прежний.
+Loaded image e7a32205863f54b0fae22c53d6f67a7af6c181e24c469111ac3fa6c02ea6ddd3;
+source manifest3eeb799d… и installation/journal context прежние.
+Windows free20532445184bytes после; actual WS .204:1144 connected, active0,
+maintenance/recovery errors=null.
+
+Две исходные задачи27d4eaf1 и55d458b2: полное равенство TaskRecord (включая
+события) и всех output chunks до/после. Новая fixture
+5f9492f6-72c8-4310-8d35-cd63d8a84d9c succeeded0. Exact повтор старого Start
+с исходным поколением вернул тот же historical root/error=null; changed reason
+с тем же key отклонён before_dispatch («Persisted key has another payload»).
+Нового update/helper не создавалось. Native track-successor run23/root6de прошёл
+через launcher package d05712e7; весь переход без ручных команд Windows, без GUI.
+
+Доказательства в `.winbridge/review-204-2026-11-23/`:
+`agent-mcp-history-before.json`, `agent-mcp-history-after.json`,
+`agent-mcp-after-fixture-proof.json`, `agent-mcp-final-native-proof.json`,
+`agent-mcp-calls/cycle-observe-current-20261129/reply.json`,
+`agent-mcp-calls/cycle-duplicate-exact-20261129/reply.json`,
+`agent-mcp-calls/cycle-duplicate-changed-20261129/reply.json`.
+Исходные intent/receipts сохранены, unknown Start не повторялся автоматически.
+
+Ревью после этапа: сохранены общий admission lock, late-ready check и worker
+callback lease после disconnect; context/generation не перепривязываются.
+Новых важных ошибок не найдено. Native run.pid20872/indeterminate относится
+к исходному child; текущий successor19544 подтверждён отдельно. Старый TEST
+runtime полностью архивирован до reset, production не менялся. При merge main
+сохранены его отчёт общего management dispatch и все уже проверенные source
+файлы (конфликты были из-за повторно зафиксированных одинаковых ранних правок).
+
+Этот результат закрывает узкий агентский entry gate. Не является принудительным
+production ACK-loss, новой Main33/fault matrix или GUI приёмкой этого API.
+Следующее — поставка проверенной функции в production и Debian controller.

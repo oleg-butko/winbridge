@@ -81,3 +81,15 @@ Linux protocol/transport/controller tests, MCP Unix IPC и unsupported-worker TC
 Пункт6 остаётся открытым: full/Windows и настоящая установка через этот вход.
 Текущий рабочий runtime не обновлён. Успех старого native baf76874 подтверждает
 только общий dispatch до последующих agent изменений.
+
+## Результат 29 ноября
+
+Пункты1–6 завершены для указанного вертикального сценария: Linux/full1467,
+Windows/full884, late-close12 и настоящий MCP headless переход в TEST прошли.
+Exact Start после смены поколения возвращает прежний root, changed payload
+отклонён; текущие task records/events/output сохранены полностью.
+ACK-loss проверен на настоящих memory WebSocket frames, не принудительным
+обрывом реальной установки. Старые отметки «ещё не подключён/не выполнен» выше
+описывают промежуточные checkpoints. Production rollout — отдельный следующий
+этап; полная crash matrix/Main33 этим gate не объявляются завершёнными.
+[Отчёт](../validation/updater-agent-entry-204-2026-11-28.md).
