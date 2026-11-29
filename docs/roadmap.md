@@ -1,5 +1,10 @@
 # Roadmap WinBridge
 
+2026-11-28/.204: исправлены PID-bound launcher client и ложный terminal status
+после временного timeout.13 tests/actual discovery+service requests passed,
+новый control4396 установлен без ручных команд. TEST run22 stopped; production
+прежний/connected. [Ревью и backups](validation/launcher-control-discovery-204-2026-11-28.md).
+
 2026-11-28/.204: штатный Windows updater-dev --parallel-tests прошёл792 tests/
 44 ignored за13:52 всей task. Verifier/cleanup/default-Cargo smoke passed.
 В main добавлена рабочая опция, лабораторный meter остаётся в perf ветке.

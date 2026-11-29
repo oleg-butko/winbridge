@@ -1,5 +1,28 @@
 # WinBridge: текущая точка продолжения
 
+29 ноября01:18UTC (28 ноября/.204): **PID discovery + readonly retry установлены**.
+Control-клиент **4396**, session **e137319c-20c1-4de9-bad9-1f5a9850892f**,
+SHA **38954b50e5ce389a970b43ddd676349ff631c2090cef865b920a40a6543fd68d**,
+script local staging **launcher-control-observation-204-20261129T011050Z**.
+Native launcher11748/source4cd3 прежний. Shared startup CMD БЕЗ --launcher-pid,
+helper больше не требует11748 и понимает observation_pending. Два pre-change
+backups/точные restore commands в [отчёте](validation/launcher-control-discovery-204-2026-11-28.md).
+13 Linux passed, actual kernel discovery3133, upgrades8c3/34 exited0,
+actual observation proofb94 exited0, все frozen results/SHA twice verified.
+New source больше не требует ручного ввода PID. Native server не перезапускался;
+реальная kernel discovery проверена, смена server PID — unit1234→5678.
+
+**TEST run22/root67 STOPPED**, service041f58ea exited0, native.trackedUpdates=[],
+worker17592/keeper18240/owned Job exit подтверждён native stop. Первый status
+поймал connect timeout; Run не повторяли, same-op readonly inspection подтвердила
+успех. Это вызвало исправление pending/backoff, без нового runtime guard.
+Нативные45s RPC прежние, Python CLI caller100s; updater lifetime budgets не менялись.
+Main worker22004/keeper9384/gen66d36f2d connected/idle, no recovery/maintenance error.
+Оставить native launcher11748 и рабочий worker; control4396 скрыт. Активных native
+прогонов нет, slot204 free. Next: фиксация/ревью текущего исправления, затем сверка
+оставшихся требований плана без нового широкого gate по неизменённому Rust.
+
+
 28 ноября/.20421:45UTC: fast runner **закоммичен/отправлен в main41ec59da**,
 8 production script files byte-equal tested source109. Private meter/5 tests
 остались в perf ветке. Native792/44, default Cargo smoke, cleanup и main40+3

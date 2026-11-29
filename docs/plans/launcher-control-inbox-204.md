@@ -1,7 +1,7 @@
 # Управление существующим TEST launcher независимо от worker
 
 Клиент `scripts/launcher-control.py` запускается на Windows пользователем один раз.
-Пакеты исполняет прежний native launcher11748, а клиент передаёт ему запросы через
+Пакеты исполняет native launcher слота204, а клиент передаёт ему запросы через
 локальный IPC. Debian публикует запросы в доверенном WinBridge shared namespace.
 Новых портов, firewall rules, services, конфигурации worker или прав ОС нет.
 
@@ -29,7 +29,20 @@ service package с теми же правами пользователя, что
 прежний operationId можно отправить отдельно. При ошибке не создавать новый Run
 до разбора прежней попытки. Выход клиента не останавливает принятые launcher tasks.
 
-Linux:5 tests passed (unknown acceptance/no replay, changed intent, path/hash
-refusal, dangling links, bounded fixed-scope output). Windows запуск ещё ожидается.
-Приёмка: inspect failed42 → новый read-only package/outside-Job probe с возвратом
-stdout/stderr → фактическое восстановление. Готовность Windows пока не заявлена.
+Windows канал принят: inspect/readonly probe, подготовленный production rollback
+и обновление control-клиента выполнены без новых ручных команд. Startup
+`K:\VMs\shared\WinBridge\launcher-control-204\Start-launcher-control.cmd`
+не содержит PID. Пользователь запускает native launcher и этот клиент после входа
+в Windows; дальнейшие package requests приходят из Debian. Нативный launcher
+нужен вне Windows Job, как в исходном сценарии запуска из Проводника.
+
+Actual PID берётся из named pipe текущего user SID и сверяется с expected EXE;
+client pin/hash и native peer checks сохранены. Ready содержит launcherPid как
+последнее наблюдение, clientPath, clientSha256 и sessionId. Перед запросом PID
+обновляется. Явный --launcher-pid нужен только для diagnostic pin.
+
+Ответ phase=observation_pending с observationError означает временную недоступность
+статуса, automaticReplay=false. Sender продолжает ждать тот же request/operation,
+не отправляет новый Run. Client делает readonly retry с backoff до10s; неизвестный
+Run не повторяется. Terminal error/auth/package mismatch отделены от pending.
+[13 unit tests и реальные Windows операции](../validation/launcher-control-discovery-204-2026-11-28.md).

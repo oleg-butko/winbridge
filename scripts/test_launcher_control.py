@@ -12,6 +12,56 @@ s=importlib.util.spec_from_file_location('control',Path(__file__).with_name('lau
 m=importlib.util.module_from_spec(s);s.loader.exec_module(m)
 
 class ControlTests(unittest.TestCase):
+    def test_busy_observation_is_pending_then_reads_same_operation(self):
+        calls=[]
+        def invoke(command,*args):
+            calls.append(command)
+            if len(calls)==2:raise RuntimeError('Supervisor IPC connect timeout; request not sent')
+            return self.reply
+        with patch.object(self.client,'call',side_effect=invoke):
+            result,terminal=self.client.process_response(self.path)
+            self.assertFalse(terminal);self.assertEqual(result['phase'],'observation_pending')
+            result,terminal=self.client.process_response(self.path)
+        self.assertTrue(terminal);self.assertEqual(calls,['run-package','package-status','package-status'])
+
+    def test_changed_package_remains_terminal(self):
+        self.request['manifestSha256']='a'*64;m.publish(self.path,self.request)
+        result,terminal=self.client.process_response(self.path)
+        self.assertTrue(terminal);self.assertIn('error',result)
+
+    def test_endpoint_uses_current_sid_and_rejects_unexpected_output(self):
+        reply=subprocess.CompletedProcess([],0,stdout=b'"host,user","S-1-5-21-123-1001"\r\n')
+        with patch.dict(m.os.environ,{'SystemRoot':'C:/Windows'}),patch.object(m.subprocess,'run',return_value=reply):
+            self.assertEqual(m.launcher_endpoint(),r'\\.\pipe\WinBridge-S-1-5-21-123-1001-test-launcher-204')
+            reply.stdout=b'"user","bad\\pipe"'
+            with self.assertRaises(ValueError):m.launcher_endpoint()
+
+    def test_peer_image_path_must_match(self):
+        m.verify_launcher_path(r'\\?\K:\WinBridge\launcher.exe',r'k:/winbridge/launcher.exe')
+        with self.assertRaises(ValueError):m.verify_launcher_path(r'K:\other\launcher.exe',r'K:\WinBridge\launcher.exe')
+
+    def test_pid_change_after_unknown_run_never_replays(self):
+        self.client.auto_pid=True;self.client.endpoint='test pipe';calls=[]
+        def invoke(argv,**kwargs):
+            calls.append(argv)
+            if argv[3]=='run-package':raise subprocess.TimeoutExpired('launcher',30)
+            return subprocess.CompletedProcess(argv,0,stdout=json.dumps(self.reply).encode())
+        original_sha=m.sha
+        with patch.object(m,'sha',side_effect=lambda p: m.LAUNCHER_SHA if p==self.client.launcher else original_sha(p)), \
+             patch.object(m,'discover_launcher',side_effect=[1234,5678]), \
+             patch.object(m.subprocess,'run',side_effect=invoke):
+            with self.assertRaises(subprocess.TimeoutExpired):self.client.process(self.path)
+            self.client.process(self.path)
+        self.assertEqual([(row[3],row[4]) for row in calls],[('run-package','1234'),('package-status','5678')])
+
+    def test_changed_pid_ready_publication_retried(self):
+        self.client.auto_pid=True;self.client.endpoint='test pipe';self.client.ready={'launcherPid':11748}
+        with patch.object(m,'discover_launcher',return_value=1234), \
+             patch.object(m,'publish',side_effect=[PermissionError('busy'),None]) as publish:
+            self.client.refresh_launcher();self.assertTrue(self.client.ready_pending)
+            self.client.refresh_launcher();self.assertFalse(self.client.ready_pending)
+            self.assertEqual(publish.call_count,2)
+
     def test_publish_retries_windows_sharing_violation(self):
         with tempfile.TemporaryDirectory() as d:
             p=Path(d)/'response.json';replace=m.os.replace

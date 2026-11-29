@@ -6,16 +6,80 @@ operations or copy a SHA-pinned service package and ask the native launcher to r
 A saved intent is never issued again after interruption.
 """
 import argparse
+import csv
 import hashlib
 import json
 import os
-from pathlib import Path, PurePosixPath
+from pathlib import Path, PurePosixPath, PureWindowsPath
 import re
 import subprocess
 import time
 import uuid
 
 LAUNCHER_SHA = '4cd3bec5e77be0cfb27efd4772fd4485e7e7e32f5cf20f50fdffb31116541e12'
+
+
+def launcher_endpoint():
+    whoami = Path(os.environ['SystemRoot'])/'System32/whoami.exe'
+    result = subprocess.run([str(whoami), '/user', '/fo', 'csv', '/nh'],
+                            capture_output=True, check=True, timeout=5,
+                            creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
+    rows = list(csv.reader(result.stdout.decode('utf-8', errors='replace').splitlines()))
+    if len(rows) != 1 or len(rows[0]) != 2 or not re.fullmatch(r'S-1-[0-9]+(?:-[0-9]+)+', rows[0][1]):
+        raise ValueError('Cannot identify current Windows user SID')
+    return r'\\.\pipe\WinBridge-'+rows[0][1]+'-test-launcher-204'
+
+
+def verify_launcher_path(actual, expected):
+    normalize = lambda p: PureWindowsPath(str(p)).as_posix().casefold().removeprefix('//?/')
+    if normalize(actual) != normalize(expected):
+        raise ValueError('Pipe server is not the expected launcher executable')
+
+
+def discover_launcher(endpoint, expected):
+    """Read kernel pipe ownership, then verify the server image. Never sends Run."""
+    import ctypes
+    from ctypes import wintypes as w
+    kernel = ctypes.WinDLL('kernel32', use_last_error=True)
+    kernel.CreateFileW.argtypes = [w.LPCWSTR,w.DWORD,w.DWORD,w.LPVOID,w.DWORD,w.DWORD,w.HANDLE]
+    kernel.CreateFileW.restype = w.HANDLE
+    kernel.CloseHandle.argtypes = [w.HANDLE]
+    kernel.GetNamedPipeServerProcessId.argtypes = [w.HANDLE,ctypes.POINTER(w.ULONG)]
+    kernel.WaitNamedPipeW.argtypes = [w.LPCWSTR,w.DWORD]
+    kernel.OpenProcess.argtypes = [w.DWORD,w.BOOL,w.DWORD]
+    kernel.OpenProcess.restype = w.HANDLE
+    kernel.QueryFullProcessImageNameW.argtypes = [w.HANDLE,w.DWORD,w.LPWSTR,ctypes.POINTER(w.DWORD)]
+    until = time.monotonic()+10
+    while True:
+        # Identification-only impersonation level, matching the native client.
+        pipe = kernel.CreateFileW(endpoint, 0xc0000000, 0, None, 3, 0x40110000, None)
+        if pipe != ctypes.c_void_p(-1).value:
+            break
+        error = ctypes.get_last_error()
+        if error not in (2,231) or time.monotonic() >= until:
+            raise ctypes.WinError(error)
+        if error == 231:
+            if not kernel.WaitNamedPipeW(endpoint, 1000):
+                time.sleep(0.1)
+        else:
+            time.sleep(0.1)
+    try:
+        pid = w.ULONG()
+        if not kernel.GetNamedPipeServerProcessId(pipe, ctypes.byref(pid)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        process = kernel.OpenProcess(0x1000, False, pid.value)
+        if not process:
+            raise ctypes.WinError(ctypes.get_last_error())
+        try:
+            image = ctypes.create_unicode_buffer(32768); size = w.DWORD(len(image))
+            if not kernel.QueryFullProcessImageNameW(process, 0, image, ctypes.byref(size)):
+                raise ctypes.WinError(ctypes.get_last_error())
+            verify_launcher_path(image.value, expected)
+            return pid.value
+        finally:
+            kernel.CloseHandle(process)
+    finally:
+        kernel.CloseHandle(pipe)
 
 
 def safe(path):
@@ -103,9 +167,13 @@ def copy_package(shared, staging, request):
 
 
 class Client:
-    def __init__(self, shared, installation, launcher, pid):
+    def __init__(self, shared, installation, launcher, pid=None):
         self.shared, self.installation = shared, installation
         self.launcher, self.pid = launcher, pid
+        self.auto_pid = pid is None
+        self.endpoint = None
+        self.ready = None
+        self.ready_pending = False
         self.channel = safe(shared/'launcher-control-204')
         self.local = safe(installation/'.winbridge/updater/launcher-control-204')
         self.channel.mkdir(exist_ok=True)
@@ -114,11 +182,30 @@ class Client:
             safe(self.channel/name).mkdir(exist_ok=True)
         self.session = str(uuid.uuid4())
 
-    def call(self, *args):
+    def refresh_launcher(self):
+        if self.auto_pid:
+            if self.endpoint is None:
+                self.endpoint = launcher_endpoint()
+            pid = discover_launcher(self.endpoint, self.launcher)
+            if pid != self.pid:
+                self.pid = pid
+                if self.ready is not None:
+                    self.ready['launcherPid'] = pid
+                    self.ready_pending = True
+            if self.ready_pending:
+                try:
+                    publish(self.channel/'ready.json', self.ready)
+                    self.ready_pending = False
+                except OSError as error:
+                    print('Ready publication delayed: '+str(error), flush=True)
+
+    def call(self, command, *args):
         if sha(self.launcher) != LAUNCHER_SHA:
             raise ValueError('Launcher executable changed')
-        result = subprocess.run([str(self.launcher), '--slot', '204', *map(str,args)],
-                                capture_output=True, timeout=30)
+        self.refresh_launcher()
+        result = subprocess.run([str(self.launcher), '--slot', '204', command, str(self.pid), *map(str,args)],
+                                capture_output=True, timeout=100,
+                                creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         if result.returncode:
             raise RuntimeError(result.stderr.decode('utf-8', errors='replace')[-8192:])
         reply = json.loads(result.stdout.decode('utf-8-sig'))
@@ -127,7 +214,7 @@ class Client:
         return reply
 
     def inspect(self, operation):
-        reply = self.call('package-status', self.pid, operation)
+        reply = self.call('package-status', operation)
         op = reply.get('operation') or {}
         if op.get('operationId') != operation:
             raise ValueError('Launcher returned another operation')
@@ -155,7 +242,7 @@ class Client:
             with intent.open('x', encoding='utf-8') as f:
                 json.dump(dict(request=request, manifest=str(manifest)), f)
                 f.flush(); os.fsync(f.fileno())
-            response['acceptance'] = self.call('run-package', self.pid, operation, manifest, request['manifestSha256'])
+            response['acceptance'] = self.call('run-package', operation, manifest, request['manifestSha256'])
         elif request['kind'] not in ('inspect-package','run-package'):
             raise ValueError('Unknown request kind')
         elif request['kind'] == 'run-package':
@@ -165,6 +252,24 @@ class Client:
         response.update(self.inspect(operation))
         return response
 
+    def process_response(self, path):
+        try:
+            result = self.process(path)
+            return result, result['reply']['operation']['phase'] == 'exited'
+        except Exception as error:
+            transient = (isinstance(error, subprocess.TimeoutExpired)
+                         or isinstance(error, OSError) and getattr(error, 'winerror', None) in (2,109,121,231)
+                         or isinstance(error, RuntimeError) and 'timeout' in str(error).casefold())
+            request = json.loads(path.read_text(encoding='utf-8-sig'))
+            pending = transient and (request.get('kind') == 'inspect-package'
+                                     or (self.local/(path.stem+'.intent.json')).exists())
+            result = dict(requestId=path.stem, sessionId=self.session,
+                          operationId=request.get('operationId'), automaticReplay=False)
+            result['observationError' if pending else 'error'] = str(error)
+            if pending:
+                result['phase'] = 'observation_pending'
+            return result, not pending
+
     def serve(self):
         # One client per slot. The native launcher remains the execution authority.
         if sha(self.launcher) != LAUNCHER_SHA:
@@ -173,10 +278,14 @@ class Client:
             import msvcrt
             lock.seek(0);lock.write(b'0');lock.flush();lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
-            publish(self.channel/'ready.json', dict(schemaVersion=1, sessionId=self.session,
-                    processId=os.getpid(), launcherPid=self.pid, clientSha256=sha(Path(__file__)), startedAt=time.time()))
+            self.refresh_launcher()
+            self.ready = dict(schemaVersion=1, sessionId=self.session,
+                    processId=os.getpid(), launcherPid=self.pid, clientSha256=sha(Path(__file__)),
+                    clientPath=str(Path(__file__).resolve()), startedAt=time.time())
+            publish(self.channel/'ready.json', self.ready)
             print('WinBridge launcher control ready; slot 204; '+str(self.channel), flush=True)
             completed = set()
+            delays = {}; retry_at = {}
             while True:
                 for path in sorted((self.channel/'requests').glob('*.json')):
                     try:
@@ -184,19 +293,24 @@ class Client:
                             continue
                     except ValueError:
                         continue
-                    if path.stem in completed:
+                    if path.stem in completed or time.monotonic() < retry_at.get(path.stem, 0):
                         continue
                     try:
                         request = json.loads(path.read_text(encoding='utf-8-sig'))
                         if request.get('sessionId') != self.session:
+                            completed.add(path.stem)
                             continue
-                        result = self.process(safe(path))
-                        phase = result['reply']['operation']['phase']
-                        terminal = phase == 'exited'
+                        result, terminal = self.process_response(safe(path))
                     except Exception as error:
                         # Errors preserve intent. A retry of this file can only inspect.
                         result = dict(requestId=path.stem, sessionId=self.session, error=str(error), automaticReplay=False)
                         terminal = True
+                    if result.get('phase') == 'observation_pending':
+                        delay = delays.get(path.stem, 1)
+                        retry_at[path.stem] = time.monotonic()+delay
+                        delays[path.stem] = min(delay*2, 10)
+                    else:
+                        delays.pop(path.stem, None); retry_at.pop(path.stem, None)
                     try:
                         publish(self.channel/'responses'/(path.stem+'.json'), result)
                     except OSError as error:
@@ -211,7 +325,7 @@ class Client:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--launcher-pid', type=int, default=11748)
+    parser.add_argument('--launcher-pid', type=int, help='Pin a specific launcher PID; default: discover slot 204')
     args = parser.parse_args()
     if os.name != 'nt':
         raise SystemExit('Run this client on Windows')
