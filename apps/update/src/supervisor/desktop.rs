@@ -512,7 +512,16 @@ pub(super) fn start_save(
         }
     };
     // Exactly one Save send. Losing its ACK changes observation, never dispatch.
-    let issued = driver.request_save(journal, owner, io.clone());
+    let mut issued = driver.request_save(journal, owner, io.clone());
+    if issued.is_err() && driver.reservation_unconfirmed() && !driver.window_remaining().is_zero() {
+        // Reserve may have committed while its ACK was lost. Observe that exact
+        // reservation once, under the original deadline and retained handles.
+        // Save has NOT been issued here; a successful observation permits its
+        // first send. Neither Reserve nor an already-issued Save is replayed.
+        issued = driver
+            .observe_reservation(journal, owner, io.clone())
+            .and_then(|()| driver.request_save(journal, owner, io.clone()));
+    }
     eprintln!(
         "WinBridge desktop Save {}",
         serde_json::json!({
