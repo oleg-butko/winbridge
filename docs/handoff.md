@@ -1,5 +1,18 @@
 # WinBridge: текущая точка продолжения
 
+28 ноября/.204: общий installed management dispatch проверен на настоящей Windows.
+IPC обращается к одному Worker/State; полный admission/history lookup сериализован,
+Weak registration без цикла, callbacks учитываются при close. Policy и deadlines
+не менялись. Frozen baf76874: native a925985c succeeded0,794 passed/44 ignored,
+9 management tests, включая2 новых; Windows Clippy --lib --tests passed.
+[Отчёт и время этапов](validation/updater-management-dispatch-204-2026-11-28.md).
+
+MCP/session prototype продолжается отдельно в feat/updater-agent-management-204
+(worktree updater-readiness-204). Его новые protocol/controller/worker изменения
+НЕ входят в этот Native receipt; они ещё требуют завершения ревью и Windows
+приёмки. Main содержит только проверенное выделение общего обработчика.
+Рабочий runtime не заменён, launcher/control оставить запущенными.
+
 28 ноября/.204: сверка U2 выявила настоящий пробел — agent MCP admission/observe
 ещё не подключён, хотя установленный management CLI/IPC уже работает. Выбран
 повторный вход в тот же менеджер, отдельный typed session contract; readonly

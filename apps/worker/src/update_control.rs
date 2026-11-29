@@ -46,6 +46,8 @@ pub(crate) struct Registration {
     image_sha256: String,
     #[cfg(windows)]
     installation_enabled: bool,
+    #[cfg(windows)]
+    management: std::sync::Mutex<std::sync::Weak<management::State>>,
     pub(crate) binding: SupervisorWorkerBinding,
     ready: AtomicBool,
     launching: AtomicBool,
@@ -214,6 +216,8 @@ impl Worker {
             image_sha256: image_sha256.into(),
             #[cfg(windows)]
             installation_enabled: cfg.installation.is_some(),
+            #[cfg(windows)]
+            management: std::sync::Mutex::new(std::sync::Weak::new()),
             binding: binding.clone(),
             ready: AtomicBool::new(false),
             launching: AtomicBool::new(false),
