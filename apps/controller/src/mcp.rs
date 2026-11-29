@@ -1,4 +1,6 @@
 //! A bounded stdio adapter. Acceptance, idempotency and execution remain at the worker.
+mod strict_json;
+
 use serde_json::{json, Map, Value};
 use std::collections::BTreeSet;
 use tokio::io::{AsyncBufReadExt, AsyncRead, AsyncWrite, AsyncWriteExt, BufReader};
@@ -609,9 +611,13 @@ pub async fn run<R: AsyncRead + Unpin, W: AsyncWrite + Unpin>(
         if line.last() != Some(&b'\n') {
             continue;
         }
-        let result = match serde_json::from_slice::<Value>(&line) {
-            Ok(message) => handle(&config, &catalog, &mut state, message).await,
-            Err(_) => Some(error(Value::Null, -32700, "Invalid UTF-8 JSON message")),
+        let result = match serde_json::from_slice::<strict_json::UniqueValue>(&line) {
+            Ok(message) => handle(&config, &catalog, &mut state, message.0).await,
+            Err(_) => Some(error(
+                Value::Null,
+                -32700,
+                "Invalid JSON message: malformed input or duplicate object fields",
+            )),
         };
         line.clear();
         if let Some(result) = result {
