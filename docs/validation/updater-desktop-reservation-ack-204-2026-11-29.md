@@ -1,4 +1,4 @@
-# Native-сценарий потери ACK reservation: подготовлен, не выполнен
+# Native-сценарий потери ACK reservation
 
 29 ноября 2026, .204. Ветка `test/desktop-reservation-ack-204` основана на
 `fix/desktop-reservation-recovery-204` /26db774d. Производственная логика
@@ -40,3 +40,20 @@ Runner передаёт `-LoseReservationAck` Windows harness, закрепля�
 этого проверить обычный Standard
 save_and_exit в стабильном TEST слоте на normal binaries. Слияние в main и
 обновление production этой тестовой веткой пока не выполнялись.
+
+## Результат .203 от 3 декабря
+
+Windows full `163f2ecc-6135-4a31-9c2a-24ffdde8d2f8` прошёл на чистом
+`6f1d31aa`, 42 команды и четыре подтверждённых EXE. Затем нативный GUI
+`45f4430d-c0a3-4fd1-bd90-f7a938c25641` прошёл через Debian runner с закреплённым
+`lostReservationAck=true`. Сверены 43 файла по двум чтениям. В отчёте
+`WinBridge/desktop-native/20261204-003652-8a829867/result/report.json`
+SHA-256 `1e764d70cb083efa8a0146227df2419e44b203c685cd141d295d665c9bb4c149`.
+
+Для update `4932ff2f-e6fc-4619-9e65-9ec805522d89` подтверждены один Reserve
+(1266 мс) и один Observe (365 мс). Оставшееся время уменьшилось со 118597 до
+118093 мс. Saved outbox rev2, формы совпали после повторного открытия.
+Исходный GUI, supervisor и owned Job завершились. На ревью проверены
+единственный Reserve и отсутствие повторной отправки Save после его выдачи.
+Следующая приёмка — обычный сетевой Standard Save/Exit с обычными EXE,
+историей задач и новой fixture.
