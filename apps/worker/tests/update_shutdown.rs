@@ -391,6 +391,43 @@ fn setup(
         .unwrap()
         .info()
         .unwrap();
+    if let Some(baseline) = &input.rollback_baseline {
+        assert!(info.active_update_id.is_none());
+        let directory = root.join("rollback-updater-before");
+        fs::create_dir(&directory).unwrap();
+        let snapshot = directory.join("updates.sqlite");
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&snapshot)
+            .unwrap();
+        {
+            let original = rusqlite::Connection::open_with_flags(
+                runtime.join("update-state/updates.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let mut saved = rusqlite::Connection::open_with_flags(
+                &snapshot,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            )
+            .unwrap();
+            rusqlite::backup::Backup::new(&original, &mut saved)
+                .unwrap()
+                .run_to_completion(128, Duration::from_millis(10), None)
+                .unwrap();
+        }
+        file.sync_all().unwrap();
+        assert_eq!(UpdateJournal::inspect(&directory).unwrap(), info);
+        write(
+            &directory.join("snapshot.json"),
+            &json!({
+                "journal": info,
+                "databaseSha256": cached_build_sha256(&snapshot),
+                "baselineManifestSha256": baseline.source.manifest_sha256,
+            }),
+        );
+    }
     let mut artifacts = Vec::new();
     for (name, role) in [
         ("winbridge-worker.exe", ArtifactRole::Worker),
