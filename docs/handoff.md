@@ -1,6 +1,6 @@
 # WinBridge: текущая точка продолжения
 
-## Сессия .203 от 3 декабря 2026
+## Сессия .203 от 3–4 декабря 2026
 
 `git pull --ff-only` обновил main с `2d28fefd` до `9c7150b0`. Из
 перечисленных веток deb4 все вершины уже в main, кроме отдельной диагностики
@@ -169,7 +169,7 @@ generation `0a975a9d-87d1-481a-b64f-03396d7d7ed3`, SHA-256 бинарника
 При необходимости вернуть прежний controller после штатной остановки текущего
 слушателя 1143 из корня репозитория:
 `.winbridge/controller-runtime-updates/20261204T091930Z-203-standard/previous-winbridge-controller --config .winbridge/controller-snapshot.local.json serve`.
-Тестовый controller и worker на 1144 оставлены запущенными.
+Тестовый controller и worker оставались запущенными до подготовки Main33.
 
 Задача обслуживания `11897c84-7835-4454-abda-109f05140e01` подтвердила
 Desktop PID 20788 в трее с тем же update ID и `mainVisible=false`. Ротация
@@ -186,6 +186,37 @@ archives. Закреплены `working-source-before-62-reconcile-203-20261204`
 `Copy-Item -Recurse -LiteralPath 'K:\_proj-26\winbridge\.winbridge\updater\archives\working-source-before-62-reconcile-203-20261204\src' -Destination 'K:\_proj-26\winbridge\src'`.
 Для согласованного отката на `62c27d27` нужен проверенный ZIP этого коммита
 и штатное восстановление runtime с сохранением текущего worker journal.
+
+### Main33 на .203
+
+Для full `worker19-updater27-headless` сверены три полных архива
+`26db774d → 30f3657f → 8ce9dc44` и эталонный worker17. Операция
+`aa67fa9f-218d-4227-acad-95003792b938` освободила `runtime-test-204`.
+Двенадцать исходных элементов, прежняя квитанция run 23 и два consistent
+SQLite snapshots закреплены в `K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-run23-before-main33-203-20261204`.
+Проверены исходная квитанция, завершение старых процессов после перезагрузки,
+закрытый root377, отсутствие активных операций и обе блокировки.
+Сохранена исходная строка SHA-256 квитанции
+`10ec709b36923244780a7f7af3e4cb3763f40d0d0d9f974d6de089d0d94ff70e`.
+Её можно вернуть после восстановления старого runtime при остановленном .204
+launcher:
+`[IO.File]::Copy('K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-run23-before-main33-203-20261204\original-run23.json','K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204\run.json',$false)`.
+
+Операция `96b198ef-c97c-4676-ba9a-3ad6348cde14` штатно остановила TEST run 6
+на .203 с подтверждением выхода worker и keeper. Каталог `runtime-test` на
+месте, его прежний Debian controller PID 5964 остановлен для Main33. Рабочий
+controller на 1143, production worker/keeper/Desktop и внешний launcher
+оставлены запущенными.
+
+Принята одна задача `d7d0308b-1186-4e24-b7c9-4375f2442699`, run
+`20261204-103242-c9102beb`. Controller Main33 PID 20021 слушает `.203:1144`,
+observer PID 20017. Исходные request и run-info в
+`.winbridge/update-preparation/main33-204-20261204-103242-c9102beb/`,
+stdout observer в `.winbridge/main33-native-203-20261204/runner.log`.
+До сборки свободно 23 598 952 448 байт на Debian и 16 083 206 144 байта
+при предварительной проверке K:. Точный замер Windows перед сборкой
+записывается в raw report. Наблюдать тот же task ID, controller и отчёт,
+затем выполнить ревью. Нативный результат Main33 пока ожидается.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
@@ -220,7 +251,7 @@ worktree. Она использует чистый архив с built UI и с�
 Один Reserve (1266 мс), один Observe (365 мс), исходное окно не продлено,
 Saved outbox rev2. Подтверждены штатный Exit, восстановление форм и завершение
 всего owned GUI Job. Этот этап использовал локальный IPC и validation binaries.
-Сетевой Standard на обычных EXE остаётся следующим этапом.
+Последовавший сетевой Standard на обычных EXE описан выше.
 
 ## Сохранённый checkpoint .204 от 29 ноября 2026
 

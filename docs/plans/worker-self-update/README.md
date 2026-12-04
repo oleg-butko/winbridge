@@ -1,9 +1,10 @@
 # Самообновление: план U0–U4
 
-Актуализировано29 ноября2026. Последняя headless TEST установка завершена;
-рабочий source62 остаётся прежним. На новой26 требуется отдельная native проверка
-Save/Exit и восстановления ACK. [Точный checkpoint](../../handoff.md),
-[результаты и следующий порядок](../../validation/updater-progress-204-2026-11-29.md).
+Актуализировано 4 декабря 2026. На .203 пройдены нативные TEST Save/Exit
+и восстановление потерянного Reserve ACK. Рабочий headless Standard
+`62c27d27 → 26db774d` сохранил историю, новый Debian controller прошёл проверку
+MCP. Профиль Main33 `worker19-updater27-headless` запущен.
+[Точный checkpoint](../../handoff.md), [остальные этапы](../../roadmap.md).
 
 Прежний план и хронология Main25–Main33 сохранены в
 [историческом снимке](../../history/updater/implementation-plan-through-2026-11-29.md).
@@ -15,9 +16,9 @@ Save/Exit и восстановления ACK. [Точный checkpoint](../../h
 | --- | --- | --- |
 | U0: preflight/build staging | Verify source/archive, exact manifest, source plan, сборка и candidate checks реализованы. | Закреплять новый source/пакет и scope полного candidate gate при изменениях. |
 | U1: source transaction/supervisor/maintenance | Journal, ownership, source leases, supervised build и pre-cutover abort реализованы и применялись. | Проверять текущий failure mode и окончательное освобождение original custody, не только terminal root. |
-| U2: same-schema apply/agent tracking | Standard replacement, activation, worker confirmation и MCP Inspect/Start/Observe реализованы; последние headless TEST переходы прошли. | Непройденные fault/release gates актуального source; поставка новой версии в production. |
-| U3: Desktop/миграции | Save/Exit и сохранение форм реализованы; положительные GUI проверки есть на прежних builds. | Native ACK-loss и обычный TEST Save/Exit на26. Поддержку миграции доказывать для точных схем, не произвольного downgrade. |
-| U4: следующий bootstrap/installed update | Реальные последовательные обновления, supervisor/keeper и original-session handoff проверялись. | Приёмка текущих изменений и итоговая рабочая поставка с данными и rollback. |
+| U2: same-schema apply/agent tracking | Standard replacement, activation, worker confirmation и MCP Inspect/Start/Observe реализованы. Рабочий headless переход на26 и MCP Inspect/Observe подтверждены. | Проверить оставшиеся fault/release gates актуального source. |
+| U3: Desktop/миграции | Сетевой TEST Save/Exit из26 и новый нативный Reserve ACK-loss пройдены, подтверждены сохранение форм и завершение GUI Job. | Проверять миграцию для точных схем, указанных в каждом профиле. |
+| U4: следующий bootstrap/installed update | Успешные последовательные обновления, supervisor/keeper и original-session handoff проверены на прежних сборках. В рабочей установке26 подтверждены keeper, актуальные данные и новый комплект восстановления. | Получить полный отчёт Main33 для текущего профиля. |
 
 Эта таблица различает готовый код и границы его проверки; она не объявляет
 U2–U4 закрытыми целиком. Текущий updater journal schema27 независим от worker
@@ -46,14 +47,10 @@ journal19, app version0.2.0 и frozen SDK конкретного историч�
 
 ## Ближайший порядок
 
-1. Согласовать launcher tracking с подтверждённым successor377 и выполнить fixture.
-2. Получить full component/native GUI ACK-loss proof подготовленной тестовой ветки.
-3. Выполнить normal TEST save_and_exit из26, сравнить формы и task/output history.
-4. Исправить важные ошибки и принять проверенные изменения в main.
-5. Проверить graceful путь первой production поставки: до cutover работает
-   исходный driver62, который не меняется от одного выбора нового target.
-6. Обновить рабочий runtime и Debian controller, проверить production MCP и
-   оставшиеся обязательные full/Main33/release gates.
+1. Наблюдать принятый full Main33 и проверить нативный результат по исходным
+   квитанциям обоих циклов и завершению их процессов.
+2. Проверить оставшиеся обязательные release/fault gates актуального source.
+   После каждого этапа исправлять выявленные важные ошибки.
 
 Необязательные scans/cache/CPU оптимизации, общий recovery framework и A0–A9
 отложены до рабочего результата. Data preservation, ownership и возможность

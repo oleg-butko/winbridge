@@ -37,8 +37,9 @@ Store admission fix, узкое offline retirement незапущенного ro
 6. **Пройдено на .203.** Debian controller обновлён на 1143. Рабочие MCP
    Inspect/Observe подтвердили installed baseline и исходный update ID.
    Новая контрольная задача завершилась с exit 0.
-7. Закрыть обязательные release/Main33/fault gates в full режиме. updater-dev,
-   компиляция, данные verifier и headless установка имеют разный scope доказательств.
+7. Main33 `worker19-updater27-headless` в full режиме принят на .203.
+   Наблюдать этот прогон и проверить отчёт. Затем сверить оставшиеся release
+   и fault gates по итогам. [Квитанция](handoff.md#main33-на-203).
 
 Для каждого этапа: реальный результат, отдельное ревью, исправление важных ошибок,
 честный checkpoint. Сценарий инъекции ACK-loss остаётся в тестовой ветке.
@@ -66,8 +67,9 @@ Store admission fix, узкое offline retirement незапущенного ro
 [План и квитанции](plans/worker-self-update/test-launcher.md).
 Независимый канал и исправления timeout/discovery добавлены позднее:
 [приёмка28 ноября](validation/launcher-control-discovery-204-2026-11-28.md).
-Слот .203 занят подтверждённым successor run6. Перед новым стартом проверить
-живой процесс, Job и квитанцию выбранного слота.
+Run 6 .203 остановлен с подтверждением worker и keeper. Main33 временно
+использует 1144 и отдельный `runtime-test-204`. Перед следующим запуском
+проверить живой процесс, Job и квитанцию выбранного слота.
 
 ## Остальные направления
 
