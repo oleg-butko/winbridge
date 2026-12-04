@@ -3,9 +3,8 @@
 Актуализировано 4 декабря 2026. На .203 пройдены нативные TEST Save/Exit
 и восстановление потерянного Reserve ACK. Рабочий headless Standard
 `62c27d27 → 26db774d` сохранил историю, новый Debian controller прошёл проверку
-MCP. В первом Main33 `worker19-updater27-headless` найдена устаревшая
-проверка стартового окна. После исправления проверки и освобождения места
-на K: запущен новый полный Main33.
+MCP. Пройден полный Main33 `worker19-updater27-headless` с двумя сетевыми
+циклами и независимой проверкой отчёта.
 [Точный checkpoint](../../handoff.md), [остальные этапы](../../roadmap.md).
 
 Прежний план и хронология Main25–Main33 сохранены в
@@ -20,7 +19,7 @@ MCP. В первом Main33 `worker19-updater27-headless` найдена уст�
 | U1: source transaction/supervisor/maintenance | Journal, ownership, source leases, supervised build и pre-cutover abort реализованы и применялись. | Проверять текущий failure mode и окончательное освобождение original custody, не только terminal root. |
 | U2: same-schema apply/agent tracking | Standard replacement, activation, worker confirmation и MCP Inspect/Start/Observe реализованы. Рабочий headless переход на26 и MCP Inspect/Observe подтверждены. | Проверить оставшиеся fault/release gates актуального source. |
 | U3: Desktop/миграции | Сетевой TEST Save/Exit из26 и новый нативный Reserve ACK-loss пройдены, подтверждены сохранение форм и завершение GUI Job. | Проверять миграцию для точных схем, указанных в каждом профиле. |
-| U4: следующий bootstrap/installed update | Успешные последовательные обновления, supervisor/keeper и original-session handoff проверены на прежних сборках. В рабочей установке26 подтверждены keeper, актуальные данные и новый комплект восстановления. | Получить полный отчёт Main33 для текущего профиля. |
+| U4: следующий bootstrap/installed update | Full Main33 подтвердил два нативных обновления, переход оригинального владельца и историю задач. В рабочей установке26 подтверждены keeper, актуальные данные и комплект восстановления. | Сверить оставшиеся release/fault gates перед следующей поставкой. |
 
 Эта таблица различает готовый код и границы его проверки; она не объявляет
 U2–U4 закрытыми целиком. Текущий updater journal schema27 независим от worker
@@ -49,10 +48,9 @@ journal19, app version0.2.0 и frozen SDK конкретного историч�
 
 ## Ближайший порядок
 
-1. Наблюдать принятый full Main33 и проверить нативный результат по исходным
-   квитанциям обоих циклов и завершению их процессов.
-2. Проверить оставшиеся обязательные release/fault gates актуального source.
-   После каждого этапа исправлять выявленные важные ошибки.
+1. Проверить оставшиеся обязательные release/fault gates актуального source.
+   Начать с восстановления после прерванной замены на schema27.
+2. После каждого этапа исправлять выявленные важные ошибки и проверять исходные квитанции.
 
 Необязательные scans/cache/CPU оптимизации, общий recovery framework и A0–A9
 отложены до рабочего результата. Data preservation, ownership и возможность
