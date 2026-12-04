@@ -58,6 +58,8 @@ class Repair(unittest.TestCase):
             c.execute('CREATE TABLE applications(status TEXT)')
             c.execute('CREATE TABLE output(bytes BLOB)')
             c.execute("INSERT INTO output VALUES(X'00FF0102')")
+            c.execute('CREATE TABLE worker_update_leases(active INTEGER)')
+            c.execute('PRAGMA user_version=19')
             c.commit()
         with closing(sqlite3.connect(self.runtime/'update-state/updates.sqlite')) as c:
             c.execute('CREATE TABLE updates(active INTEGER)')
@@ -149,6 +151,27 @@ class Repair(unittest.TestCase):
             m.apply(self.plan)
         self.assertFalse((self.stage/'repair-intent.json').exists())
         self.assertEqual((self.current/'input.rs').read_text(), 'old')
+
+    def test_database_only_update_lease_blocks_apply_and_restore(self):
+        def add_lease():
+            with closing(sqlite3.connect(self.runtime/'state/journal.sqlite')) as db:
+                db.execute('INSERT INTO worker_update_leases VALUES(1)')
+                db.commit()
+
+        add_lease()
+        with self.assertRaisesRegex(ValueError, 'Active worker update lease'):
+            m.apply(self.plan)
+        self.assertFalse((self.stage/'repair-intent.json').exists())
+        self.assertEqual((self.current/'input.rs').read_text(), 'old')
+        with closing(sqlite3.connect(self.runtime/'state/journal.sqlite')) as db:
+            db.execute('UPDATE worker_update_leases SET active=0')
+            db.commit()
+        m.apply(self.plan)
+        add_lease()
+        with self.assertRaisesRegex(ValueError, 'Active worker update lease'):
+            m.restore(self.plan)
+        self.assertFalse((self.stage/'repair-restored.json').exists())
+        self.assertEqual((self.current/'input.rs').read_text(), 'new')
 
     def test_internal_journal_bound_inspection_is_not_a_standalone_receipt(self):
         self.inspection['kind'] = 'candidate_artifact_inspection'

@@ -130,13 +130,25 @@ def check_quiescent(runtime):
     for marker in ('worker-update-guard.json', 'journal-recovery.required', 'journal-source-retired.required'):
         if (runtime/'state'/marker).exists():
             raise ValueError('Unresolved worker state guard')
-    for relative, query in (
-        ('state/journal.sqlite', "SELECT COUNT(*) FROM tasks WHERE json_extract(record,'$.status') IN ('accepted','queued','running','cancel_requested')"),
-        ('state/journal.sqlite', "SELECT COUNT(*) FROM applications WHERE status IN ('starting','ready','stopping')"),
-        ('update-state/updates.sqlite', 'SELECT COUNT(*) FROM updates WHERE active=1')):
-        with closing(sqlite3.connect((runtime/relative).as_uri()+'?mode=ro', uri=True)) as db:
-            if db.execute(query).fetchone()[0]:
-                raise ValueError('Runtime is not quiescent')
+    with closing(sqlite3.connect((runtime/'state/journal.sqlite').as_uri()+'?mode=ro', uri=True)) as db:
+        busy, = db.execute("""
+            SELECT EXISTS(
+                SELECT 1 FROM tasks
+                WHERE json_extract(record,'$.status') IN ('accepted','queued','running','cancel_requested')
+            ) OR EXISTS(
+                SELECT 1 FROM applications WHERE status IN ('starting','ready','stopping')
+            )
+        """).fetchone()
+        if busy:
+            raise ValueError('Runtime is not quiescent')
+        version, = db.execute('PRAGMA user_version').fetchone()
+        if version >= 15:
+            active, = db.execute('SELECT EXISTS(SELECT 1 FROM worker_update_leases WHERE active=1)').fetchone()
+            if active:
+                raise ValueError('Active worker update lease blocks offline repair')
+    with closing(sqlite3.connect((runtime/'update-state/updates.sqlite').as_uri()+'?mode=ro', uri=True)) as db:
+        if db.execute('SELECT EXISTS(SELECT 1 FROM updates WHERE active=1)').fetchone()[0]:
+            raise ValueError('Runtime is not quiescent')
 
 
 def apply(plan):
@@ -229,6 +241,7 @@ def restore(plan):
                 raise ValueError('Prior restoration no longer matches; inspect, no replay')
         check_files(source, load(source/SOURCE_MANIFEST)['files'])
         return load(staging/'repair-restored.json')
+    check_quiescent(runtime)
     # Never restore either SQLite database: current data is authoritative.
     for name in (*retained.IMAGES[1:], MANIFEST, retained.IMAGES[0]):
         temp = staging/('restore-'+name)

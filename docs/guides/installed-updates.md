@@ -587,6 +587,23 @@ Desktop Reserve fix. [Scope и квитанции](../validation/helper-build-re
 [Правила хранения](updater-archive-retention.md),
 [подтверждённое восстановление и отмена](../validation/updater-progress-204-2026-11-29.md).
 
+В сборках с командой `journal verify-previous-runtime` запускать её из
+проверенной копии апдейтера через launcher. Передать исходный локальный
+конфиг установки и ID обновления.
+
+```powershell
+winbridge-update.exe --config ABSOLUTE_CONFIG_PATH journal verify-previous-runtime UPDATE_ID
+```
+
+Команда сверяет manifest и четыре EXE архива с исходной квитанцией, включая
+идентичность файлов и установку, к которой относится квитанция. Она выдаёт
+наблюдение о целостности комплекта. Разрешение на откат требует отдельно
+проверить владение, текущие журналы и состояние worker.
+
+Штатный offline repair и возврат по его собственному плану останавливаются
+при активной блокировке обновления в журнале worker, даже если файл guard
+отсутствует.
+
 Reset тестового runtime с новой историей — отдельная операция для разрешённых
 runtime-test/runtime-test-204/runtime-test-205 после confirmed owned exit и
 архивирования нужных квитанций. Её нельзя переносить на production как типовой
