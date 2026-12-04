@@ -238,6 +238,17 @@ stdout observer в `.winbridge/main33-native-203-20261204/runner.log`.
 Файлы сверены после переноса. В зарезервированном слоте сохранены базовый
 ownership marker и lock. Свободное место K: 7 954 821 120 байт после архивации.
 
+Исправление `d58651f0` прошло MSVC `cargo check` для `update_shutdown` с
+`update-validation` из Debian, 4 wiring и 16 verifier tests. Чистый ZIP с
+собранным UI имеет SHA-256
+`e08c8cfd6bc9da4d3553218c5da1c6451aee216da5a4407bb9ebe2ba5cc289e7`.
+Новый full Main33 принят как задача `630a92e7-52ce-46b4-9381-1fe5159a1386`,
+run `20261204-111823-fe254bad`, observer PID 21867, controller PID 21885.
+В исходном принятом запросе передано `300000,240000`.
+Квитанции в `.winbridge/update-preparation/main33-204-20261204-111823-fe254bad/`,
+живой лог в `.winbridge/main33-native-startup-policy-203-20261204/runner.log`.
+Наблюдать эту задачу до её результата.
+
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
 `6c9771ff-454a-4406-9e06-8257db12929a`, inbox
