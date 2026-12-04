@@ -209,14 +209,22 @@ fn run() -> Result<bool, String> {
             Ok(true)
         }
         #[cfg(all(windows, feature = "update-validation"))]
-        [op, action, id] if op == "journal" && action == "restore-runtime-files-fixture" => {
+        [op, action, id, source @ ..]
+            if op == "journal" && action == "restore-runtime-files-fixture" =>
+        {
+            let source = match source {
+                [] => None,
+                [archive, sha] => Some((Path::new(archive), sha.as_str())),
+                _ => return Err("Expected an optional previous source ZIP and its SHA-256".into()),
+            };
             let config = winbridge_update::load_config(&config_path)?;
             if config.schema_version != 3 || config.installation.is_some() {
                 return Err(
                     "Runtime file restore validation requires an isolated schema3 fixture".into(),
                 );
             }
-            let report = winbridge_update::runtime_replacement::restore_runtime_files(&config, id)?;
+            let report =
+                winbridge_update::runtime_replacement::restore_runtime_files(&config, id, source)?;
             println!(
                 "{}",
                 serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?

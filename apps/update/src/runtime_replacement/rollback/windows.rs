@@ -20,8 +20,11 @@ use std::{
 use winbridge_platform::{
     infrastructure::require_process_gone,
     runtime_files::OwnedRuntimeFile,
-    source_files::{sync_parent, PinnedDirectory},
+    source_files::{
+        directory_identity, move_directory_new, require_same_volume, sync_parent, PinnedDirectory,
+    },
 };
+use winbridge_protocol::update::{UpdateRecord, UpdateSourcePin};
 
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
@@ -113,9 +116,97 @@ fn write_new_json(path: &Path, value: &impl Serialize) -> Result<()> {
     sync_parent(path).map_err(err)
 }
 
-/// Restore only the old files. Keep both journals and the startup barriers in
-/// place until the source and the original worker lease can be reconciled.
-pub fn restore_runtime_files(config: &UpdateConfig, id: &str) -> Result<serde_json::Value> {
+struct SourceRestore {
+    current: PathBuf,
+    current_identity: String,
+    staged: PathBuf,
+    staged_identity: String,
+    displaced: PathBuf,
+    parent: PinnedDirectory,
+    baseline: UpdateSourcePin,
+    candidate_manifest: String,
+}
+
+impl SourceRestore {
+    fn prepare(
+        config: &UpdateConfig,
+        root: &UpdateRecord,
+        previous: &winbridge_protocol::BuildIdentity,
+        stage: &Path,
+        archive: &Path,
+        archive_sha256: &str,
+    ) -> Result<Self> {
+        let manifest = &root.request.expected.baseline_manifest_sha256;
+        if previous.source_manifest_sha256.as_ref() != Some(manifest)
+            || manifest == &root.request.source.manifest_sha256
+        {
+            return Err("Original source must match the prior installed build and differ from the candidate".into());
+        }
+        let current = config.source_directory.canonicalize().map_err(err)?;
+        let parent =
+            PinnedDirectory::acquire(current.parent().ok_or("Source parent missing")?, None)
+                .map_err(err)?;
+        require_same_volume(&current, stage).map_err(err)?;
+        crate::verify_source(&current, &root.request.source.manifest_sha256)?;
+        let current_identity = directory_identity(&current).map_err(err)?;
+        let baseline = UpdateSourcePin {
+            archive_name: archive
+                .file_name()
+                .and_then(std::ffi::OsStr::to_str)
+                .ok_or("Expected a local previous source ZIP")?
+                .into(),
+            archive_sha256: archive_sha256.into(),
+            manifest_sha256: manifest.clone(),
+            source_commit: previous
+                .source_commit
+                .clone()
+                .ok_or("Previous build source commit missing")?,
+        };
+        let source_stage = stage.join("source-staged");
+        crate::archive::stage_archive(archive, &baseline, &source_stage)?;
+        let staged = source_stage.join("source");
+        let staged_identity = directory_identity(&staged).map_err(err)?;
+        Ok(Self {
+            current,
+            current_identity,
+            staged,
+            staged_identity,
+            displaced: stage.join("source-displaced"),
+            parent,
+            baseline,
+            candidate_manifest: root.request.source.manifest_sha256.clone(),
+        })
+    }
+
+    fn apply(&self) -> Result<()> {
+        self.parent.revalidate_held_chain().map_err(err)?;
+        if directory_identity(&self.current).map_err(err)? != self.current_identity
+            || directory_identity(&self.staged).map_err(err)? != self.staged_identity
+        {
+            return Err("Live or staged source directory changed before restoration".into());
+        }
+        crate::verify_source(&self.current, &self.candidate_manifest)?;
+        crate::verify_source(&self.staged, &self.baseline.manifest_sha256)?;
+        move_directory_new(&self.current, &self.displaced).map_err(err)?;
+        if directory_identity(&self.displaced).map_err(err)? != self.current_identity {
+            return Err("Displaced source directory differs from the frozen plan".into());
+        }
+        move_directory_new(&self.staged, &self.current).map_err(err)?;
+        if directory_identity(&self.current).map_err(err)? != self.staged_identity {
+            return Err("Restored source directory differs from the frozen archive".into());
+        }
+        crate::verify_source(&self.current, &self.baseline.manifest_sha256)?;
+        Ok(())
+    }
+}
+
+/// Restore the old executable set and optionally its verified source archive.
+/// Both journals and startup barriers stay in place until lease reconciliation.
+pub fn restore_runtime_files(
+    config: &UpdateConfig,
+    id: &str,
+    previous_source: Option<(&Path, &str)>,
+) -> Result<serde_json::Value> {
     let root = config.runtime_directory.canonicalize().map_err(err)?;
     let state = root.join("update-state");
     let scope = crate::installation_scope(config)?;
@@ -241,6 +332,18 @@ pub fn restore_runtime_files(config: &UpdateConfig, id: &str) -> Result<serde_js
     fs::create_dir(&stage)
         .map_err(|e| format!("Create rollback stage (existing attempts must be inspected): {e}"))?;
     let _stage_pin = PinnedDirectory::acquire(&stage, None).map_err(err)?;
+    let source_restore = previous_source
+        .map(|(archive, sha)| {
+            SourceRestore::prepare(
+                config,
+                &evidence.root,
+                &previous_set.manifest.artifacts[0].descriptor.build,
+                &stage,
+                archive,
+                sha,
+            )
+        })
+        .transpose()?;
     let worker_snapshot = stage.join("worker-before.sqlite");
     let updater_snapshot = stage.join("updater-before.sqlite");
     snapshot(&worker_journal, &worker_snapshot)?;
@@ -257,12 +360,21 @@ pub fn restore_runtime_files(config: &UpdateConfig, id: &str) -> Result<serde_js
     write_new_json(
         &stage.join("intent.json"),
         &serde_json::json!({
-            "schemaVersion": 1, "updateId": id, "rootRevision": evidence.root_revision,
+            "schemaVersion": 1, "updateId": id, "rootRevision": evidence.root.revision,
             "replacementAttemptId": replacement.intent.attempt_id, "replacementRevision": replacement.revision,
             "workerSnapshot": worker_snapshot.evidence(), "updaterSnapshot": updater_snapshot.evidence(),
+            "source": source_restore.as_ref().map(|source| serde_json::json!({
+                "current": source.current, "currentIdentity": source.current_identity,
+                "staged": source.staged, "stagedIdentity": source.staged_identity,
+                "displaced": source.displaced, "baseline": source.baseline,
+                "candidateManifestSha256": source.candidate_manifest,
+            })),
             "moves": moves.iter().map(|action| (action.file.path(), &action.destination)).collect::<Vec<_>>(),
         }),
     )?;
+    if let Some(source) = &source_restore {
+        source.apply()?;
+    }
     let count = moves.len();
     for mut action in moves {
         root_pin.revalidate_held_chain().map_err(err)?;
@@ -294,6 +406,7 @@ pub fn restore_runtime_files(config: &UpdateConfig, id: &str) -> Result<serde_js
     let report = serde_json::json!({
         "kind": "runtime_files_restored", "schemaVersion": 1, "updateId": id,
         "moves": count, "stage": stage, "installedSet": installed.observation(),
+        "sourceManifestSha256": source_restore.as_ref().map(|source| &source.baseline.manifest_sha256),
         "workerStarted": false, "workerLeaseReleased": false,
     });
     write_new_json(&stage.join("verified.json"), &report)?;

@@ -8,7 +8,7 @@ pub(crate) struct RollbackEvidence {
     pub replacement: RuntimeReplacementRecord,
     pub backup: WorkerStateBackupReport,
     pub supervisor: SupervisorProcess,
-    pub root_revision: u64,
+    pub root: UpdateRecord,
 }
 
 pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEvidence> {
@@ -55,7 +55,7 @@ pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEv
         replacement,
         backup: *backup,
         supervisor,
-        root_revision: root.revision,
+        root,
     })
 }
 
