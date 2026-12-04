@@ -361,9 +361,13 @@ def main():
     parser.add_argument('--component-metadata', type=Path)
     parser.add_argument('--controller-config', type=Path, default=ROOT / '.winbridge/controller-snapshot.local.json')
     parser.add_argument('--observe', type=Path)
-    parser.add_argument('--late-exit', action='store_true')
+    scenario = parser.add_mutually_exclusive_group()
+    scenario.add_argument('--late-exit', action='store_true')
+    scenario.add_argument('--lose-reservation-ack', action='store_true')
     args = parser.parse_args()
     if args.observe:
+        if args.late_exit or args.lose_reservation_ack:
+            parser.error('--observe uses the scenario saved in the original request')
         observe(args.observe)
         return
     if not args.source_archive or not args.component_metadata:
@@ -400,6 +404,11 @@ def main():
     harness_bytes = (ROOT / 'scripts/test-desktop-prepare-native.ps1').read_bytes()
     harness_sha = hashlib.sha256(harness_bytes).hexdigest()
     encoded_harness = base64.b64encode(harness_bytes).decode('ascii')
+    scenario_argument = ''
+    if args.late_exit:
+        scenario_argument = ' -LateExit'
+    elif args.lose_reservation_ack:
+        scenario_argument = ' -LoseReservationAck'
     ps = rpc.ps_string
     script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
@@ -425,7 +434,7 @@ $bytes=[Convert]::FromBase64String({ps(encoded_harness)})
 $file=[IO.File]::Open($gate,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::Read)
 try{{$file.Write($bytes,0,$bytes.Length);$file.Flush($true)}}finally{{$file.Dispose()}}
 if((Get-FileHash -LiteralPath $gate -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(harness_sha)}){{throw 'GUI harness copy changed'}}
-& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports'){' -LateExit' if args.late_exit else ''}
+& pwsh.exe -NoProfile -NonInteractive -File $gate -SourceDirectory (Join-Path $work 'winbridge') -SourceArchive $copy -SourceArchiveSha256 {ps(source['archiveSha256'])} -ComponentReport {ps(str(component_path))} -ComponentReportSha256 {ps(hashlib.sha256(files['report.json']).hexdigest())} -ReportDirectory (Join-Path $work 'reports'){scenario_argument}
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -440,7 +449,9 @@ exit $code
     envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'], request=dict(method='submit', request=request))
     save(local / 'request.json', envelope)
     meta = dict(schemaVersion=1, taskId=None, source=source, controllerConfig=str(cfg_path),
-                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free, harnessScriptSha256=harness_sha, lateExit=args.late_exit)
+                reportDirectory=str(report), windowsWorkDirectory=str(work), availableBytesBefore=free,
+                harnessScriptSha256=harness_sha, lateExit=args.late_exit,
+                lostReservationAck=args.lose_reservation_ack)
     save(local / 'run-info.json', meta)
     print('GUI gate: ordinary worker/controller stay running; separate automatic windows, do not touch. ' + str(local / 'run-info.json'), flush=True)
     reply = common.submit_fenced(rpc, ep, envelope)
