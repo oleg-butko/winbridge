@@ -1,6 +1,7 @@
 # Roadmap WinBridge
 
-Актуальное состояние: 4 декабря 2026. Сетевой TEST Standard завершён на .203.
+Актуальное состояние на 4 декабря 2026. На .203 завершены тестовый GUI Standard
+и рабочий headless Standard, новый Debian controller прошёл проверку MCP.
 [Рабочий checkpoint](handoff.md), [подробный итог и отложенное](validation/updater-progress-204-2026-11-29.md).
 [Аудит инструкций и руководств](validation/documentation-audit-204-2026-11-29.md)
 отделяет текущие контракты от прежних заявлений о готовности.
@@ -14,10 +15,10 @@ Store admission fix, узкое offline retirement незапущенного ro
 актуальных задач/вывода при recovery. Последний normal/full **headless** TEST5a→26
 завершён: worker подключён, пять прежних полных историй сохранены.
 
-Production35 остановился до cutover на Desktop Reserve и штатно отменён.
-Рабочий source62 отвечает. На .203 пройдены изолированный ACK-loss и
-сетевой Standard Save/Exit из26. Для рабочей поставки требуется сверить исходный
-`src`: его манифест отличается от манифеста установленного source62.
+На .203 пройдены изолированный ACK-loss и сетевой Standard Save/Exit из
+`26db774d`. В рабочей установке восстановлен согласованный `src` для
+`62c27d27`, через launcher установлен `26db774d`. Подтверждены keeper,
+подключение и сохранность всех прежних задач и вывода.
 
 Порядок следующих этапов:
 
@@ -30,13 +31,12 @@ Production35 остановился до cutover на Desktop Reserve и шта�
    прежних задач и новой fixture. Launcher удерживает подтверждённый successor.
 4. **Пройдено.** После native результата и ревью принята логика recovery
    reservation. От admission до штатного выхода Desktop прошло 3725 мс.
-5. Согласовать исходный `src` с рабочим source62, затем выпустить рабочую
-   поставку с актуальной task DB/выводом и возможностью отката.
-   Учесть, что Save до cutover выполняет исходный driver62: target с fix сам по
-   себе его не меняет. Нужен подтверждённый graceful путь первой поставки через launcher.
-6. Обновить Debian controller после подтверждения рабочей установки; проверить
-   production MCP Inspect/Observe. Старые activation bindings failed operator35
-   и target5a переподготовить; frozen совместимый controller не пересобирать без причины.
+5. **Пройдено на .203.** Рабочий headless Standard `62c27d27 → 26db774d`
+   через launcher. Согласованные снимки обоих журналов сохранены, 1 142 записи
+   задач и 20 723 123 байта прежнего вывода совпали.
+6. **Пройдено на .203.** Debian controller обновлён на 1143. Рабочие MCP
+   Inspect/Observe подтвердили installed baseline и исходный update ID.
+   Новая контрольная задача завершилась с exit 0.
 7. Закрыть обязательные release/Main33/fault gates в full режиме. updater-dev,
    компиляция, данные verifier и headless установка имеют разный scope доказательств.
 

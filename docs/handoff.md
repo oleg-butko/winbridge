@@ -115,8 +115,9 @@ Service operation `f69deac7-e7f8-4663-893a-0568a9491312`, request
 Новая задача `c71bb2a4-71e5-4614-9526-7122a93ec929` прошла с exit 0.
 
 Root committed rev17, activeUpdateId=null, projection worker_confirmed.
-Successor PID 16468 / generation `33f53c41-3522-472a-a8ae-e57550bd5e18` подключён
+Successor PID 10136 / generation `33f53c41-3522-472a-a8ae-e57550bd5e18` подключён
 на 1144. Launcher PID 16112 удерживает root `afbdd7a6…` и keeper PID 9984.
+PID 16468 из `verify-runtime` принадлежал короткому процессу верификации.
 Run6 в ответе показывает прежний PID 17276 и phase indeterminate, а живого
 successor подтверждает `trackedUpdates`. Слот занят, оба worker оставлены
 для следующего этапа. Windows отчёты в
@@ -125,15 +126,66 @@ successor подтверждает `trackedUpdates`. Слот занят, оба
 Перед прогоном Debian 24 478 691 328 байт, Windows K: 18 057 449 472 байта,
 после проверки K: 17 507 053 568 байт.
 
-Рабочий source62 отвечает на 1143, активного обновления нет. Read-only audit
+Перед поставкой рабочий source62 отвечал на 1143 без активного обновления. Read-only audit
 `fa861e75-952c-4525-ae09-66ef22f344ff` получил `Pinned source manifest SHA-256 mismatch`
 для `K:\_proj-26\winbridge\src`. Рабочую установку оставили как есть.
 Точный архив исходников62 `winbridge-20261128T163126Z-62c27d2-995e210e.zip`
 в `WinBridge/resident-budget-main-204-20261128/full-sources`, SHA-256
 `2be07346c489467193d77e4dea60145a9f6457e17563cf675c3ea1c64d91e4b1`.
 На Debian сверены SHA-256 архива и манифеста, полный состав и хэши всех 1247 файлов.
-Перед рабочим Start нужно восстановить согласованный source baseline,
-сохранив текущий `src`, runtime, оба журнала и возможность отката.
+
+### Рабочий Standard и новый Debian controller подтверждены 4 декабря
+
+Операция launcher `2ea18a30-e7c7-4f49-b396-718d629bc66a` вернула рабочий
+`src` к точному манифесту62 и проверила 1247 файлов на Windows. Прежний
+`src` от `5a4936e3` сохранён целиком в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\working-source-before-62-reconcile-203-20261204\src`.
+Само восстановление исходников сохраняло тот же PID, installed set, конфиги
+и updater journal. Квитанция в `.winbridge/working-source-203-20261204/`.
+
+Prepare `4de5bdf0-b533-428d-9cab-e6ed980bfffe` подтвердил рабочий PID 20612
+вне внешнего Job и отсутствие рабочего Desktop. Пакет launcher
+`1e2d2bc4-b3fe-47d4-b548-762a7d750c6c` сделал consistent backup обоих журналов
+в `.winbridge\updater\archives\working-before-standard-26-203-20261204`
+и ровно один раз отправил headless Start на обычный пакет `26db774d`. Root
+`54494e19-4687-46e9-97a6-9f56dd2f2ebf`, key
+`standard-e19b31a1-b00d-4225-ab0b-17e6ea5b5316`.
+Запрос `da836a14-91a8-4310-b648-c1df1bee3fc0` через inbox .203 завершился с exit 0.
+Подтверждены `committed` rev17, проекция `worker_confirmed`, set
+`49bda562-c840-4217-9af3-2c4b213ff5e7`, worker PID 14436 с generation
+`dfc94381-f8b8-4eaf-90ee-a1aea6318a74`, keeper PID 13920 и подключение к 1143.
+Совпали 1 142 прежние записи задач, включая события, и 11 320 строк вывода
+(20 723 123 байта). Наблюдение от ответа Start до полной сверки заняло 24 мин 55 с.
+Свободное место на K: изменилось с 16 765 325 312 до 15 527 968 768 байт.
+Квитанция в `.winbridge/working-apply-26-203-20261204/standard-response.json`.
+
+На 1143 запущен Debian controller PID 18769 из чистого source `97923ef1`,
+generation `0a975a9d-87d1-481a-b64f-03396d7d7ed3`, SHA-256 бинарника
+`de5ca8788c210718df53de19febed7a8972b28e36dd8dad8cef82258adcebf4f`.
+Рабочие MCP Inspect и Observe подтвердили текущий манифест и тот же root
+в `committed`. Новая fenced задача `c4fa4e79-db0e-45d5-8454-755a60dd6da9`
+завершилась с exit 0. Бинарники, ответы и build log в
+`.winbridge/controller-runtime-updates/20261204T091930Z-203-standard/`.
+При необходимости вернуть прежний controller после штатной остановки текущего
+слушателя 1143 из корня репозитория:
+`.winbridge/controller-runtime-updates/20261204T091930Z-203-standard/previous-winbridge-controller --config .winbridge/controller-snapshot.local.json serve`.
+Тестовый controller и worker на 1144 оставлены запущенными.
+
+Задача обслуживания `11897c84-7835-4454-abda-109f05140e01` подтвердила
+Desktop PID 20788 в трее с тем же update ID и `mainVisible=false`. Ротация
+создала проверенный комплект `recovery-20261204T094611636777Z` в Windows
+archives. Закреплены `working-source-before-62-reconcile-203-20261204`,
+`working-before-standard-26-203-20261204`, `test-203-run4-20261204` и
+`test-203-run5-before-delivery-20261204`. Отчёты в
+`.winbridge/working-archive-retention-203-20261204/`.
+
+Архив `working-source-before-62-reconcile-203-20261204\src` содержит
+историческое расходившееся дерево `5a4936e3`. Его можно вернуть в пустой
+`src` при восстановлении именно того состояния и после остановки всех
+операций с исходниками:
+`Copy-Item -Recurse -LiteralPath 'K:\_proj-26\winbridge\.winbridge\updater\archives\working-source-before-62-reconcile-203-20261204\src' -Destination 'K:\_proj-26\winbridge\src'`.
+Для согласованного отката на `62c27d27` нужен проверенный ZIP этого коммита
+и штатное восстановление runtime с сохранением текущего worker journal.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия

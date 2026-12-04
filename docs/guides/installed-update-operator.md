@@ -16,10 +16,11 @@
 Оператор показывает native причину отказа; Windows process/Job границы сохраняются.
 
 [Первоначальная Windows проверка](../validation/installed-update-operator-204-2026-11-25.md)
-подтвердила отдельный runner/target и resume после остановки observer. С тех пор
-Standard и последовательные TEST обновления выполнялись; последние5a→26 прошли
-headless. Production35 остановился до cutover и штатно отменён; новый Save/Exit
-ещё не проверен. [Текущий результат и границы](../validation/updater-progress-204-2026-11-29.md).
+подтвердила отдельный runner/target и resume после остановки observer.
+На .203 нативный GUI Save/Exit прошёл в TEST `26db774d → 6f1d31aa`.
+Для рабочего headless Standard `62c27d27 → 26db774d` независимый launcher
+наблюдал исходный update ID во время отключения рабочего worker, затем подтвердил
+keeper, подключение и историю задач. [Текущий результат и квитанции](../handoff.md).
 
 ## Одна команда
 
