@@ -15,6 +15,10 @@ Runner использует `K:\_proj-26\winbridge\cache\validation-v1` и со�
 Для независимой проверки сохранённого результата использовать
 `scripts/test-update-replacement-proof.py --proof PROOF --pin PINS`.
 
+4 декабря 2026 четыре сценария прошли на .203 с worker19/updater27. Подтверждены
+отказ холодного запуска смешанного комплекта и сохранение исходной попытки
+до решения оператора. [Квитанции и аудит](../../handoff.md#main33-на-203).
+
 ## Cases
 
 | Case | Инъекция | Ожидаемый сохранённый prefix / физическое состояние |
@@ -43,10 +47,11 @@ backup/preimages/worker DB preservation, live/cold status и обычный star
   config/runtime/preparation attempt. Он лишь задерживает **уже проверенный** move
   перед receipt; не выдаёт execution authority. Original guard/owned handles
   остаются на stack, fence продолжает проверять owner и исходные state locks.
-- `scripts/test-update-health-actor.ps1 -RuntimeReplacementFaults` и
-  `scripts/validate-update-health-actor-native.py --runtime-replacement-faults`:
-  оба архива требуют15/16, выбирается updater с validation feature. Четыре полных
-  Main cases идут последовательно с одним cache lease; task timeout1 hour.
+- `scripts/validate-update-health-actor-native.py --runtime-replacement-faults`
+  сверяет схемы обоих архивов с выбранным профилем до отправки задачи.
+  `scripts/test-update-health-actor.ps1 -RuntimeReplacementFaults` использует
+  updater с validation feature. Четыре Main cases идут последовательно с одним
+  cache lease и общим часовым бюджетом задачи.
 - `scripts/update-replacement-faults-proof.py`: independent schema/causal prefix,
   physical file locations, exact source/backup/preimages, withheld receipt marker,
   root CAS и отсутствие adopted custody. Header `runtimeApplied:null` означает

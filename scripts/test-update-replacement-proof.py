@@ -31,10 +31,12 @@ def audit_faults(proof, source, target, *, worker_schema=16):
     health.verify_runtime_replacement_faults_proof(proof, source, target, worker_schema=worker_schema)
     edits = [('kind', 'wrong'), ('schemaVersion', True), ('runtimeApplied', False),
              ('installedRuntimeApplied', True), ('windowsOpened', True), ('build/sourceDirty', True)]
+    other_worker_schema = 16 if worker_schema == 19 else 19
     for i in range(4):
         prefix = f'cases/{i}/replacement/'
         after = f'cases/{i}/afterOwnedExit/'
-        edits += [(prefix+'expectedFault', 'wrong'), (prefix+'record/revision', 22),
+        edits += [(f'cases/{i}/beforeReplacement/coldAfterMain/workerJournalSchema', other_worker_schema),
+                  (prefix+'expectedFault', 'wrong'), (prefix+'record/revision', 22),
                   (prefix+'actualOldFiles/0/fileIdentity', 'different'),
                   (prefix+'actualPreparedFiles/0/sha256', '0'*64),
                   (prefix+'view/runtimeReplacement/physicalCustodyHeld', False),
