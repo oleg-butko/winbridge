@@ -9,8 +9,9 @@
 Не создавайте новый полный cache для каждой небольшой проверки.
 Для освобождения места достаточно удалить неиспользуемые `target/**/incremental`
 только при отсутствии активного cargo/rustc. Эти файлы восстанавливаются сборкой.
-Работающий controller и его exe сохраняются; Windows runs без отдельного
-указания пользователя не удаляются.
+Работающий controller и его exe сохраняются. При нехватке места можно удалять
+устаревшие файлы в `K:\_proj-26\winbridge` и `K:\VMs\shared\WinBridge`
+по правилам [AGENTS.md](../../AGENTS.md#работа-с-файлами-и-безопасностью).
 
 Очистка Debian 2026-10-14: удалены только четыре incremental-каталога основного
 Rust workspace и native desktop. Освобождено 20,810,207,232 bytes (~19.4 GiB),
@@ -24,7 +25,7 @@ Rust workspace и native desktop. Освобождено 20,810,207,232 bytes (~
 Для full CAS повтора после исправления используйте
 `--task-cas-reuse-build-cache <run-id>`: [проверка receipt и lease](../validation/windows-workflow-validation.md).
 Новые исходники, test-temp/state и report отдельные; Cargo target один.
-Failed тест не становится passed из-за reuse cache. Windows каталоги не удаляются.
+Результат предыдущей попытки сохраняется в её отчёте.
 
 Текущие validation targets и compiler-owned source mirrors размещаются в
 cache/validation-v1 с role leases, source/work и одноразовыми tmp namespaces.
@@ -32,5 +33,4 @@ cache/validation-v1 с role leases, source/work и одноразовыми tmp 
 Apply требует отсутствия активных владельцев и сохраняет configs/journals/reports.
 [Контракт кэша](updater-development.md),
 [отдельная ротация updater archives](updater-archive-retention.md).
-Разрешённые TEST runtime можно очищать после confirmed owned exit; Windows
-validation directories автоматически под это разрешение не подпадают.
+Разрешённые TEST runtime можно очищать после подтверждения завершения их процессов.
