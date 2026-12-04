@@ -7,6 +7,10 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 type Result<T> = std::result::Result<T, String>;
 mod driver;
+#[cfg(any(all(windows, feature = "update-validation"), test))]
+mod rollback;
+#[cfg(all(windows, feature = "update-validation"))]
+pub use rollback::restore_runtime_files;
 // Portable checks of the same physical-owner/output source; actual Windows
 // custody/keeper conversion still requires the native original-owner gate.
 #[cfg(all(test, not(windows)))]

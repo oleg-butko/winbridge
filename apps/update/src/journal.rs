@@ -84,6 +84,8 @@ mod runtime_baseline;
 mod runtime_preimages;
 mod runtime_preparation;
 mod runtime_replacement;
+#[cfg(all(windows, feature = "update-validation"))]
+pub(crate) mod runtime_rollback;
 #[cfg(windows)]
 pub(crate) use runtime_replacement::AdmissionPins;
 mod shutdown;

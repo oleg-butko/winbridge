@@ -11,7 +11,7 @@ doctest = false
 
 [features]
 # Isolated validation handoff only; production install scripts never enable it.
-update-validation = []
+update-validation = ["rusqlite/backup"]
 bundled-sqlite = ["rusqlite/bundled"]
 
 [dependencies]

@@ -208,6 +208,21 @@ fn run() -> Result<bool, String> {
             );
             Ok(true)
         }
+        #[cfg(all(windows, feature = "update-validation"))]
+        [op, action, id] if op == "journal" && action == "restore-runtime-files-fixture" => {
+            let config = winbridge_update::load_config(&config_path)?;
+            if config.schema_version != 3 || config.installation.is_some() {
+                return Err(
+                    "Runtime file restore validation requires an isolated schema3 fixture".into(),
+                );
+            }
+            let report = winbridge_update::runtime_replacement::restore_runtime_files(&config, id)?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(true)
+        }
         [op, action, id] if op == "journal" && action == "build-status" => {
             let config = winbridge_update::load_config(&config_path)?;
             let dir = config.runtime_directory.join("update-state");
