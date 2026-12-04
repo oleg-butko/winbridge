@@ -337,6 +337,17 @@ Windows workspace Main33, его архив и публикация исходн
 задачи сохранились. Состояние после перезагрузки записано в
 `.winbridge/controllers-after-reboot-203-4UhhIxGL/`.
 
+Локальный `check-updater.py --mode full` повторён после перезагрузки.
+Прошли 1 476 Rust-тестов, проверка контрактов и Desktop preparation,
+TypeScript и сборка UI. Отчёт в
+`.winbridge/updater-dev/local-20261204-140939-07024b87/report.json`.
+
+Для replacement faults добавлен профиль `worker19-updater27` в `661e2f40`.
+Windows-задача `8bec5499-d3dc-4399-bfd2-0f1ec96d81e0` принята с чистыми
+архивами `661e2f40 → 6951f44c`, run `20261204-191359-24e549c2`.
+Наблюдать тот же task ID. Проверенные отчёт и proof копируются в
+`.winbridge/workflow-validation/20261204-191359-24e549c2/`.
+
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
 `6c9771ff-454a-4406-9e06-8257db12929a`, inbox
