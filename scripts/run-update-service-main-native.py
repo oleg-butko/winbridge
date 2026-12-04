@@ -99,6 +99,16 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                       native.updater_schema_from_source(archive.read('winbridge/apps/update/src/journal.rs')))
         checks.need(actual == expected, 'Profile differs from independently verified archive schemas')
     checks.need(source['sourceCommit'] != target['sourceCommit'], 'Distinct source/target pins required')
+    startup_argument = ''
+    if two_generations:
+        verification = load('main33_verify', 'verify-update-service-main-native.py')
+        startup_timeouts = verification.main33_startup_timeouts(*archive_paths)
+        if startup_timeouts != (240000, 240000):
+            with zipfile.ZipFile(args.source_archive) as archive:
+                fixture = archive.read('winbridge/scripts/test-update-health-actor.ps1')
+            checks.need(b'$Main33StartupTimeouts' in fixture,
+                        'Producer fixture does not support the pinned per-cycle startup budgets')
+            startup_argument = " -Main33StartupTimeouts '" + ','.join(map(str, startup_timeouts)) + "'"
     if args.cache_run:
         checks.need(re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}', args.cache_run), 'Retained native cache run ID required')
     if args.cache_root:
@@ -183,7 +193,7 @@ try{{
  $text='WinBridge: retained updater fixture. Contains journals, ownership evidence and references. Keep after task completion until references and process ownership have been reviewed. A failed task does not make this directory disposable. See docs/validation/validation-storage.md.'
  $bytes=[Text.Encoding]::UTF8.GetBytes($text);$guide.Write($bytes,0,$bytes.Length)
 }}finally{{$guide.Dispose()}}
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}{profile_argument}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $local 'winbridge/scripts/test-update-health-actor.ps1') -SourceDirectory (Join-Path $local 'winbridge') -SourceArchiveSha256 {ps(source['archiveSha256'])} -TargetArchivePath $target -TargetArchiveSha256 {ps(target['archiveSha256'])} -ValidationCacheDirectory {ps(str(cache))} -ReportDirectory {ps(str(windows_report))} -{gate_switch} -FixtureInstanceId {ps(instance)} -FixtureControllerUrl {ps(url)} -TestRuntimeDirectory {ps(str(runtime))}{migration_arg}{second_arg}{profile_argument}{startup_argument}
 exit $LASTEXITCODE
 '''
         submission = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()), 'projectId': 'snapshot-fixture',

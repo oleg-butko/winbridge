@@ -33,6 +33,7 @@ param(
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
   [ValidateSet('worker19-updater25','worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless')][string]$Main33Profile='worker19-updater25',
+  [ValidatePattern('^(240000|300000|480000),(240000|300000|480000)$')][string]$Main33StartupTimeouts,
   [string]$SecondTargetArchivePath,
   [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
@@ -48,6 +49,7 @@ param(
 )
 $ErrorActionPreference='Stop'
 if(-not $TwoGenerationsGate -and $Main33Profile -cne 'worker19-updater25'){throw 'Schema26 profile requires explicit Main33 mode'}
+if($Main33StartupTimeouts -and -not $TwoGenerationsGate){throw 'Explicit startup budgets are only used for Main33'}
 $main33UpdaterSchema=@{'worker19-updater25'=25;'worker19-updater26'=26;'worker19-updater27-desktop'=27;'worker19-updater27-headless'=27}[$Main33Profile]
 if($TwoGenerationsGate){if($NextBootstrapGate){throw 'Select Main33 explicitly'};$NextBootstrapGate=$true}
 if(-not $TwoGenerationsGate -and ($SecondTargetArchivePath -or $SecondTargetArchiveSha256)){throw 'Third source requires explicit Main33 mode'}
@@ -225,6 +227,7 @@ try {
     if($NextBootstrapGate){$shutdownArguments.nextBootstrap=$true;$report.kind='activation_bootstrap_main_native_gate'}
     if($TwoGenerationsGate){
       $shutdownArguments.secondTarget=@{source=$secondPin;archive=[IO.Path]::GetFullPath($SecondTargetArchivePath)}
+      if($Main33StartupTimeouts){$shutdownArguments.main33StartupTimeouts=@($Main33StartupTimeouts.Split(',')|ForEach-Object{[long]$_})}
       $report.kind='activation_two_generations_main_native_gate'
       $refusalRoot=Join-Path (Split-Path $source -Parent) 'support-main-cases'
       New-Item -ItemType Directory -Path $refusalRoot|Out-Null

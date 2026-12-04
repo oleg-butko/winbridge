@@ -3,7 +3,8 @@
 Актуализировано 4 декабря 2026. На .203 пройдены нативные TEST Save/Exit
 и восстановление потерянного Reserve ACK. Рабочий headless Standard
 `62c27d27 → 26db774d` сохранил историю, новый Debian controller прошёл проверку
-MCP. Профиль Main33 `worker19-updater27-headless` запущен.
+MCP. В первом Main33 `worker19-updater27-headless` найдена устаревшая
+проверка стартового окна. Исправление требует нового full прогона.
 [Точный checkpoint](../../handoff.md), [остальные этапы](../../roadmap.md).
 
 Прежний план и хронология Main25–Main33 сохранены в

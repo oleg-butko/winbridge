@@ -500,7 +500,10 @@ pub(super) fn execute(
         activation_writer::controller::execute(root, sup, &writer)
     });
     let lifetime = observed_stage("lifetime", sup, || {
-        activation_writer::lifetime::execute(root, sup, true)
+        let startup_timeout_ms = input
+            .main33_startup_timeouts
+            .map_or(240_000, |timeouts| timeouts[1]);
+        activation_writer::lifetime::execute(root, sup, true, startup_timeout_ms)
     });
     let resident = observed_stage("resident-connection", sup, || {
         activation_writer::resident::execute(root, sup, &lifetime)

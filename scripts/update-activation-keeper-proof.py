@@ -40,8 +40,8 @@ def verify_boundaries(commands,files,*,finalization_model_count=29,finalization_
     need(command['arguments']==['test','-p','winbridge-update','--features','bundled-sqlite,update-validation','--lib','supervisor::tests::keeper_control_rejects_cold_unbound_and_malformed_requests_without_retiring','--locked','--offline','--','--exact','--test-threads=1','--nocapture'],'Main31 cold keeper selection differs')
     need('test result: ok. 1 passed; 0 failed; 0 ignored;' in files[command['log']].decode('utf-8-sig'),'Main31 cold keeper test missing')
 
-def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generation=Generation.FIRST,network_slot=None):
-    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,network_slot=network_slot)
+def verify(proof,source,target,reservation,*,updater_schema=24,kind=KIND,generation=Generation.FIRST,network_slot=None,startup_timeout_ms=240000):
+    command=f.verify(proof,source,target,reservation,updater_schema=updater_schema,kind=kind,generation=generation,network_slot=network_slot,startup_timeout_ms=startup_timeout_ms)
     case,_,effect_scope=f.generations.select(proof,generation); k=case['activationKeeper']; p=case['activationFinalization']
     life=case['activationLifetime']['record']['command']['binding']
     selection=k['selection']; before=selection['before']; selected=selection['selected']; final=p['record']; receipt=final['state']['receipt']

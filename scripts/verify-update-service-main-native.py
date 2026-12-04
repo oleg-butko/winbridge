@@ -4,6 +4,7 @@ import argparse
 import hashlib
 import importlib.util
 import json
+import re
 import zipfile
 from pathlib import Path
 
@@ -22,6 +23,29 @@ def original_session_required(archive):
     # must not silently pass if its original-session proof is missing.
     with zipfile.ZipFile(archive) as source:
         return b'"original_updater_session_probe"' in source.read('winbridge/apps/worker/src/bootstrap_validation.rs')
+
+
+def main33_startup_timeouts(producer, target, second_target):
+    def budget(executor, candidate):
+        policy = executor.read('winbridge/apps/update/src/activation.rs')
+        constants = dict(re.findall(
+            rb'^pub const ((?:LEGACY_)?STARTUP_TIMEOUT_MS): u64 = ([\d_]+);$', policy, re.MULTILINE))
+        default = int(constants[b'STARTUP_TIMEOUT_MS'].replace(b'_', b''))
+        if b'LEGACY_STARTUP_TIMEOUT_MS' not in constants:
+            if default != 240000:
+                raise ValueError('Unrecognized frozen startup budget')
+            return default
+        legacy = int(constants[b'LEGACY_STARTUP_TIMEOUT_MS'].replace(b'_', b''))
+        if (default, legacy) != (480000, 300000):
+            raise ValueError('Unrecognized negotiated startup budgets')
+        candidate_main = candidate.read('winbridge/apps/worker/src/main.rs')
+        supports_extended = (b'"--activation-startup-support"' in candidate_main
+                             and b'STARTUP_BUDGET_MARKER' in candidate_main)
+        return default if supports_extended else legacy
+
+    with zipfile.ZipFile(producer) as a, zipfile.ZipFile(target) as b, zipfile.ZipFile(second_target) as c:
+        # The original coordinator uses A for B. The next coordinator is built from C.
+        return budget(a, b), budget(c, c)
 
 
 def main(controller=False, lifetime=False, ready_loss=False, resident=False, finalization=False, keeper=False, bootstrap=False, two_generations=False):
@@ -136,6 +160,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
         result = checks.audit(proof,source,target,second_target,report['activationReservation'],files,retirement,
                               report['activationMarkerSha256'],profile=args.profile,
                               require_original_session=original_session_required(args.target_archive),
+                              startup_timeouts=main33_startup_timeouts(args.source_archive, args.target_archive, args.second_target_archive),
                               network_slot=network_slot)
         if args.profile in ('worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless'):
             publication = load('desktop_terminal', 'update-desktop-terminal-proof.py')

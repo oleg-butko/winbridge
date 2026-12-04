@@ -108,6 +108,8 @@ struct GateInput {
     #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
+    main33_startup_timeouts: Option<[u64; 2]>,
+    #[serde(default)]
     runtime: Option<FixtureRuntimePin>,
     #[serde(default)]
     controller_url: Option<String>,
@@ -1500,6 +1502,18 @@ fn case(
     preparation_fault: PreparationFault,
     replacement_fault: replacement::ReplacementFault,
 ) -> serde_json::Value {
+    if let Some(timeouts) = input.main33_startup_timeouts {
+        assert!(
+            input.second_target.is_some(),
+            "Startup budgets require Main33"
+        );
+        assert!(
+            timeouts
+                .into_iter()
+                .all(|timeout| matches!(timeout, 240_000 | 300_000 | 480_000)),
+            "Unexpected Main33 startup budget"
+        );
+    }
     let mut timing = winbridge_update::activation::ActivationTiming::new("main_fixture", None);
     let (root, config, manifest) = setup(
         input,
@@ -1519,6 +1533,9 @@ fn case(
     let activate_service = input.activation_service;
     let connect_controller = input.activation_controller;
     let enter_lifetime = input.activation_lifetime;
+    let startup_timeout_ms = input
+        .main33_startup_timeouts
+        .map_or(240_000, |timeouts| timeouts[0]);
     let ready_loss = input.lifetime_ready_loss;
     let resident_connection = input.resident_connection;
     let finalize_activation = input.activation_finalization;
@@ -1871,8 +1888,12 @@ fn case(
                     timing.mark("controller_confirmation_complete", None, None);
                     if enter_lifetime {
                         timing.mark("lifetime_begin", None, None);
-                        proof["activationLifetime"] =
-                            activation_writer::lifetime::execute(&root, &sup, ready_loss);
+                        proof["activationLifetime"] = activation_writer::lifetime::execute(
+                            &root,
+                            &sup,
+                            ready_loss,
+                            startup_timeout_ms,
+                        );
                         timing.mark("lifetime_complete", None, None);
                         if resident_connection {
                             timing.mark("resident_connection_begin", None, None);

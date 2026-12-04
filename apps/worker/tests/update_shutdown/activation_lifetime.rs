@@ -47,6 +47,7 @@ pub(in super::super) fn execute(
     root: &FixtureLayout,
     sup: &Generation,
     ready_loss: bool,
+    startup_timeout_ms: u64,
 ) -> serde_json::Value {
     let rt = tokio::runtime::Runtime::new().unwrap();
     let mut q: SupervisorRequest = sup
@@ -75,7 +76,7 @@ pub(in super::super) fn execute(
     // No audit before dispatch may consume the remaining entry window.
     dispatch_once(&rt, sup, &q);
     let unknown = if ready_loss {
-        Some(wait_for_unknown(&rt, root, sup, &q))
+        Some(wait_for_unknown(&rt, root, sup, &q, startup_timeout_ms))
     } else {
         None
     };
@@ -106,13 +107,8 @@ pub(in super::super) fn execute(
     );
     let bytes = journal_bytes(root);
     let deadline = saved.command.deadline_at_ms;
-    assert_eq!(
-        deadline,
-        physical.intent.admitted_at_ms + physical.intent.context.startup_timeout_ms
-    );
-    assert_eq!(physical.intent.context.startup_timeout_ms, 240_000);
+    let wait_limit = expiry_observation_bound(&physical, deadline, startup_timeout_ms);
     eprintln!("Main27 lifetime entered; same child {}; wait for original deadline {deadline} without renewal", child.identity().process_id);
-    let wait_limit = Instant::now() + Duration::from_secs(245);
     while std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()
@@ -228,11 +224,30 @@ fn canonical_record_hash(record: &winbridge_update::activation::ActivationRecord
     );
     winbridge_update::sha256(&bytes)
 }
+
+fn expiry_observation_bound(
+    original: &winbridge_update::activation::ActivationRecord,
+    deadline_at_ms: u64,
+    startup_timeout_ms: u64,
+) -> Instant {
+    assert_eq!(
+        original.intent.context.startup_timeout_ms,
+        startup_timeout_ms
+    );
+    assert_eq!(
+        deadline_at_ms,
+        original.intent.admitted_at_ms + startup_timeout_ms
+    );
+    // Bound the test's wait under clock rollback without changing the admitted deadline.
+    Instant::now() + Duration::from_millis(startup_timeout_ms + 5_000)
+}
+
 fn wait_for_unknown(
     rt: &tokio::runtime::Runtime,
     root: &FixtureLayout,
     sup: &Generation,
     q: &SupervisorRequest,
+    startup_timeout_ms: u64,
 ) -> serde_json::Value {
     let directory = root.runtime().join("update-state");
     let id = &sup.spec.update_id;
@@ -294,7 +309,7 @@ fn wait_for_unknown(
     assert_eq!(marker["readyValidated"], false);
     assert_eq!(marker["recordSha256"], canonical_record_hash(&physical));
     let deadline = unknown.command.deadline_at_ms;
-    let bound = Instant::now() + Duration::from_secs(245);
+    let bound = expiry_observation_bound(&physical, deadline, startup_timeout_ms);
     while std::time::SystemTime::now()
         .duration_since(std::time::UNIX_EPOCH)
         .unwrap()

@@ -2,10 +2,12 @@
 import copy
 import importlib.util
 import inspect
+from io import BytesIO
 from pathlib import Path
 import subprocess
 import sys
 import unittest
+from zipfile import ZipFile
 
 
 def load(name,file):
@@ -32,6 +34,25 @@ def boundaries():
 
 
 class Wiring(unittest.TestCase):
+    def test_startup_budgets_follow_the_coordinator_and_candidate_for_each_cycle(self):
+        verifier = load('main33_verifier', 'verify-update-service-main-native.py')
+
+        def archive(extended):
+            buffer = BytesIO()
+            with ZipFile(buffer, 'w') as source:
+                policy = ('pub const STARTUP_TIMEOUT_MS: u64 = 480_000;\n'
+                          'pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;\n'
+                          if extended else 'pub const STARTUP_TIMEOUT_MS: u64 = 240_000;\n')
+                source.writestr('winbridge/apps/update/src/activation.rs', policy)
+                source.writestr('winbridge/apps/worker/src/main.rs',
+                                '"--activation-startup-support" STARTUP_BUDGET_MARKER' if extended else '')
+            return buffer
+
+        old, current = archive(False), archive(True)
+        self.assertEqual(verifier.main33_startup_timeouts(current, old, old), (300000, 240000))
+        self.assertEqual(verifier.main33_startup_timeouts(old, current, current), (240000, 480000))
+        self.assertEqual(verifier.main33_startup_timeouts(current, current, current), (480000, 480000))
+
     def test_exact_preliminary_methods_and_independent_refusal(self):
         commands,files=boundaries();p.verify_two_generation_boundaries(commands,files)
         for index in range(len(commands)):

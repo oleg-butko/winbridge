@@ -364,7 +364,7 @@ def required_files(scope):
         prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
 
 
-def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False, network_slot=None):
+def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False, network_slot=None, startup_timeouts=(240000, 240000)):
     _, updater_schema = profile_schemas(profile)
     if profile == 'worker19-updater27-desktop':
         verify_desktop(proof, source, reservation, files)
@@ -375,8 +375,8 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
     need(proof['secondTarget'] == second_target
          and len({pin['sourceCommit'] for pin in (source, target, second_target)}) == 3
          and len({pin['manifestSha256'] for pin in (source, target, second_target)}) == 3, 'Require three distinct immutable source pins')
-    command1 = k.verify(proof, source, target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.FIRST, network_slot=network_slot)
-    command2 = k.verify(proof, source, second_target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.SECOND, network_slot=network_slot)
+    command1 = k.verify(proof, source, target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.FIRST, network_slot=network_slot, startup_timeout_ms=startup_timeouts[0])
+    command2 = k.verify(proof, source, second_target, reservation, updater_schema=updater_schema, kind=KIND, generation=k.Generation.SECOND, network_slot=network_slot, startup_timeout_ms=startup_timeouts[1])
     need(command1 != command2, 'Two cycles reused a finalization command')
     first, = proof['cases']; second = first['secondWorkflow']
     sessions = [case['activationController']['record']['state']['receipt']['session']['sessionId'] for case in (first,second)]
@@ -418,10 +418,10 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         **({'originalSession':session_result} if session_result is not None else {}))
 
 
-def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False,network_slot=None):
+def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False,network_slot=None,startup_timeouts=(240000, 240000)):
     """Re-run the entire graph after deliberate corruptions, never Windows RPC."""
     args = (proof,source,target,second_target,reservation,files,retirement,marker_sha256)
-    options=dict(profile=profile,require_original_session=require_original_session,network_slot=network_slot)
+    options=dict(profile=profile,require_original_session=require_original_session,network_slot=network_slot,startup_timeouts=startup_timeouts)
     result = verify(*args,**options)
     changes = [
         ('kind',bootstrap.KIND), ('installedRuntimeApplied',True), ('secondTarget/sourceCommit',source['sourceCommit']),
