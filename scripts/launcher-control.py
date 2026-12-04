@@ -17,9 +17,10 @@ import time
 import uuid
 
 LAUNCHER_SHA = '4cd3bec5e77be0cfb27efd4772fd4485e7e7e32f5cf20f50fdffb31116541e12'
+SLOTS = ('203', '204', '205')
 
 
-def launcher_endpoint():
+def launcher_endpoint(slot):
     whoami = Path(os.environ['SystemRoot'])/'System32/whoami.exe'
     result = subprocess.run([str(whoami), '/user', '/fo', 'csv', '/nh'],
                             capture_output=True, check=True, timeout=5,
@@ -27,7 +28,7 @@ def launcher_endpoint():
     rows = list(csv.reader(result.stdout.decode('utf-8', errors='replace').splitlines()))
     if len(rows) != 1 or len(rows[0]) != 2 or not re.fullmatch(r'S-1-[0-9]+(?:-[0-9]+)+', rows[0][1]):
         raise ValueError('Cannot identify current Windows user SID')
-    return r'\\.\pipe\WinBridge-'+rows[0][1]+'-test-launcher-204'
+    return r'\\.\pipe\WinBridge-'+rows[0][1]+'-test-launcher-'+slot
 
 
 def verify_launcher_path(actual, expected):
@@ -127,7 +128,7 @@ def publish(path, value):
         tmp.unlink(missing_ok=True)
 
 
-def copy_package(shared, staging, request):
+def copy_package(shared, staging, request, slot):
     source = safe(shared/relative(request['sourceDirectory']))
     name = request['stageName']
     if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9_-]{0,127}', name):
@@ -140,7 +141,7 @@ def copy_package(shared, staging, request):
     if hashlib.sha256(raw).hexdigest() != digest:
         raise ValueError('Manifest changed')
     manifest = json.loads(raw)
-    if manifest['schemaVersion'] != 1 or manifest['slot'] != '204' or not 1 <= len(manifest['files']) <= 64:
+    if manifest['schemaVersion'] != 1 or manifest['slot'] != slot or not 1 <= len(manifest['files']) <= 64:
         raise ValueError('Unsupported package contract')
     names = [relative(item['path']) for item in manifest['files']]
     if (len(names) != len({n.casefold() for n in names}) or
@@ -167,15 +168,18 @@ def copy_package(shared, staging, request):
 
 
 class Client:
-    def __init__(self, shared, installation, launcher, pid=None):
+    def __init__(self, shared, installation, launcher, pid=None, *, slot='204'):
+        if slot not in SLOTS:
+            raise ValueError('Unsupported launcher slot')
         self.shared, self.installation = shared, installation
         self.launcher, self.pid = launcher, pid
+        self.slot = slot
         self.auto_pid = pid is None
         self.endpoint = None
         self.ready = None
         self.ready_pending = False
-        self.channel = safe(shared/'launcher-control-204')
-        self.local = safe(installation/'.winbridge/updater/launcher-control-204')
+        self.channel = safe(shared/f'launcher-control-{slot}')
+        self.local = safe(installation/'.winbridge/updater'/f'launcher-control-{slot}')
         self.channel.mkdir(exist_ok=True)
         self.local.mkdir(parents=True, exist_ok=True)
         for name in ('requests','responses'):
@@ -185,7 +189,7 @@ class Client:
     def refresh_launcher(self):
         if self.auto_pid:
             if self.endpoint is None:
-                self.endpoint = launcher_endpoint()
+                self.endpoint = launcher_endpoint(self.slot)
             pid = discover_launcher(self.endpoint, self.launcher)
             if pid != self.pid:
                 self.pid = pid
@@ -203,7 +207,7 @@ class Client:
         if sha(self.launcher) != LAUNCHER_SHA:
             raise ValueError('Launcher executable changed')
         self.refresh_launcher()
-        result = subprocess.run([str(self.launcher), '--slot', '204', command, str(self.pid), *map(str,args)],
+        result = subprocess.run([str(self.launcher), '--slot', self.slot, command, str(self.pid), *map(str,args)],
                                 capture_output=True, timeout=100,
                                 creationflags=getattr(subprocess, 'CREATE_NO_WINDOW', 0))
         if result.returncode:
@@ -218,7 +222,7 @@ class Client:
         op = reply.get('operation') or {}
         if op.get('operationId') != operation:
             raise ValueError('Launcher returned another operation')
-        directory = safe(self.installation/'.winbridge/updater/test-launcher-204/operations'/operation)
+        directory = safe(self.installation/'.winbridge/updater'/f'test-launcher-{self.slot}'/'operations'/operation)
         tails = {}
         for name in ('stdout.log','stderr.log'):
             path = safe(directory/name)
@@ -237,7 +241,7 @@ class Client:
         intent = safe(self.local/(request_id+'.intent.json'))
         response = dict(requestId=request_id, sessionId=self.session, operationId=operation)
         if request['kind'] == 'run-package' and not intent.exists():
-            manifest = copy_package(self.shared, self.installation/'.winbridge/updater/staging', request)
+            manifest = copy_package(self.shared, self.installation/'.winbridge/updater/staging', request, self.slot)
             # Save BEFORE calling. An unknown return or a client restart never reissues Run.
             with intent.open('x', encoding='utf-8') as f:
                 json.dump(dict(request=request, manifest=str(manifest)), f)
@@ -279,11 +283,11 @@ class Client:
             lock.seek(0);lock.write(b'0');lock.flush();lock.seek(0)
             msvcrt.locking(lock.fileno(), msvcrt.LK_NBLCK, 1)
             self.refresh_launcher()
-            self.ready = dict(schemaVersion=1, sessionId=self.session,
+            self.ready = dict(schemaVersion=1, sessionId=self.session, slot=self.slot,
                     processId=os.getpid(), launcherPid=self.pid, clientSha256=sha(Path(__file__)),
                     clientPath=str(Path(__file__).resolve()), startedAt=time.time())
             publish(self.channel/'ready.json', self.ready)
-            print('WinBridge launcher control ready; slot 204; '+str(self.channel), flush=True)
+            print(f'WinBridge launcher control ready; slot {self.slot}; {self.channel}', flush=True)
             completed = set()
             delays = {}; retry_at = {}
             while True:
@@ -325,14 +329,15 @@ class Client:
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--launcher-pid', type=int, help='Pin a specific launcher PID; default: discover slot 204')
+    parser.add_argument('--slot', choices=SLOTS, default='204', help='Native launcher slot and matching private inbox')
+    parser.add_argument('--launcher-pid', type=int, help='Pin a specific launcher PID; default: discover the selected slot')
     args = parser.parse_args()
     if os.name != 'nt':
         raise SystemExit('Run this client on Windows')
     root = Path('K:/_proj-26/winbridge')
     Client(Path('K:/VMs/shared/WinBridge'), root,
            root/'.winbridge/updater/test-launcher-204-service-main15/winbridge-test-launcher.exe',
-           args.launcher_pid).serve()
+           args.launcher_pid, slot=args.slot).serve()
 
 
 if __name__ == '__main__':

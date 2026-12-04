@@ -32,9 +32,37 @@ class ControlTests(unittest.TestCase):
     def test_endpoint_uses_current_sid_and_rejects_unexpected_output(self):
         reply=subprocess.CompletedProcess([],0,stdout=b'"host,user","S-1-5-21-123-1001"\r\n')
         with patch.dict(m.os.environ,{'SystemRoot':'C:/Windows'}),patch.object(m.subprocess,'run',return_value=reply):
-            self.assertEqual(m.launcher_endpoint(),r'\\.\pipe\WinBridge-S-1-5-21-123-1001-test-launcher-204')
+            self.assertEqual(m.launcher_endpoint('204'),r'\\.\pipe\WinBridge-S-1-5-21-123-1001-test-launcher-204')
+            self.assertEqual(m.launcher_endpoint('203'),r'\\.\pipe\WinBridge-S-1-5-21-123-1001-test-launcher-203')
             reply.stdout=b'"user","bad\\pipe"'
-            with self.assertRaises(ValueError):m.launcher_endpoint()
+            with self.assertRaises(ValueError):m.launcher_endpoint('203')
+
+    def test_slot_203_refuses_204_package_and_observes_only_203(self):
+        client=m.Client(self.shared,self.client.installation,self.client.launcher,14364,slot='203')
+        request=dict(self.request,sessionId=client.session)
+        path=client.channel/'requests'/self.path.name
+        m.publish(path,request)
+        self.assertNotEqual(client.channel,self.client.channel)
+        self.assertNotEqual(client.local,self.client.local)
+        with patch.object(client,'call') as call:
+            with self.assertRaises(ValueError):client.process(path)
+            call.assert_not_called()
+
+        manifest_path=self.source/'package.json'
+        manifest=json.loads(manifest_path.read_bytes())
+        raw=json.dumps(dict(manifest,slot='203')).encode()
+        manifest_path.write_bytes(raw)
+        m.publish(path,dict(request,manifestSha256=hashlib.sha256(raw).hexdigest()))
+        output=client.installation/'.winbridge/updater/test-launcher-203/operations'/self.op
+        output.mkdir(parents=True)
+        (output/'stdout.log').write_text('slot 203')
+        launcher_reply=subprocess.CompletedProcess([],0,stdout=json.dumps(self.reply).encode())
+        original_sha=m.sha
+        with patch.object(m,'sha',side_effect=lambda p: m.LAUNCHER_SHA if p==client.launcher else original_sha(p)), \
+             patch.object(m.subprocess,'run',return_value=launcher_reply) as call:
+            self.assertEqual(client.process(path)['output']['stdout.log'],'slot 203')
+            self.assertEqual([entry.args[0][1:4] for entry in call.call_args_list],
+                             [['--slot','203','run-package'],['--slot','203','package-status']])
 
     def test_peer_image_path_must_match(self):
         m.verify_launcher_path(r'\\?\K:\WinBridge\launcher.exe',r'k:/winbridge/launcher.exe')
