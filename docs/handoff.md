@@ -246,8 +246,34 @@ ownership marker и lock. Свободное место K: 7 954 821 120 бай�
 run `20261204-111823-fe254bad`, observer PID 21867, controller PID 21885.
 В исходном принятом запросе передано `300000,240000`.
 Квитанции в `.winbridge/update-preparation/main33-204-20261204-111823-fe254bad/`,
-живой лог в `.winbridge/main33-native-startup-policy-203-20261204/runner.log`.
-Наблюдать эту задачу до её результата.
+лог в `.winbridge/main33-native-startup-policy-203-20261204/runner.log`.
+
+Новый прогон завершился с exit 1 до замены файлов. `None-validation-error.json`
+показывает `Preimages deferred: preserve 6 GiB plus copy bytes` при
+6 514 896 896 свободных байтах (6,07 GiB). После прогона на K: свободно
+6 514 728 960 байт. При той же сборке до отказа расход составил около
+1,24 GiB. Требуется дополнительное место на K: для резервных копий файлов
+и последующей сборки. Порог 6 GiB сохраняется. Нативная проверка нового
+стартового окна ещё не достигнута. Рабочий build, generation и контекст
+журнала на 1143 совпали до и после.
+
+Квитанция завершения двух исходных TEST Jobs имеет SHA-256
+`c8ad7bdb59342ca89d18c093da4e31c11e1902539f945e6183987e59a6854cb2`.
+SHA-256 `report.json`
+`4fc4cbd48ad0d80a2a08b6b2842eef932fe5e497610df162d55a4b648f4fa946`.
+87 файлов из ready marker сверены дважды. Операция
+`338fd7cd-16f0-4563-98fa-db1530d4d774` повторно проверила два Jobs,
+архивировала 11 элементов и оба согласованных снимка SQLite в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-main33-storage-deferral-203-20261204`.
+После архивации свободно 6 508 560 384 байта. В `runtime-test-204` сохранены
+только базовый ownership marker и lock.
+
+Для повседневных проверок восстановлен TEST .203. Операция launcher
+`d45c9db9-5be2-45b3-a4a1-dd7798cdd961` запустила run 7, PID 6412,
+source `6f1d31aa`, generation `73765726-f8c6-4964-8621-99d9be107ba0`.
+Подтверждены соединение с Debian controller PID 22517 на 1144, доступность
+maintenance и три сохранённые fixture-задачи run 5/6. Перед новым Main33
+остановить этот run через launcher и освободить 1144 после проверки места.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
