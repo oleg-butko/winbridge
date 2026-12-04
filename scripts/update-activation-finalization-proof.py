@@ -51,8 +51,10 @@ def verify_main_selection(command, log):
          and summaries[0].startswith('ok. 1 passed; 0 failed; 0 ignored;'), 'Main30 did not execute exactly once')
 
 
-def verify_boundaries(commands, files, *, finalization_model_count=24, finalization_model_ignored=0, finalization_suite=None, resident_peer_suite=None):
-    resident.verify_boundaries(commands, files, resident_model_count=14, peer_suite=resident_peer_suite)
+def verify_boundaries(commands, files, *, finalization_model_count=24, finalization_model_ignored=0,
+                      finalization_suite=None, resident_peer_suite=None, resident_model_extra=()):
+    resident.verify_boundaries(commands, files, resident_model_count=14, peer_suite=resident_peer_suite,
+                               resident_model_extra=resident_model_extra)
     definitions = [
         ('finalization-model-ledger', 'winbridge-update', 'finalization', finalization_model_count, False),
         ('finalization-v29-mailbox', 'winbridge-worker', 'update_control::tests::finalization_v29_cannot_adopt_saved_data_and_old_views_keep_their_shape', 1, True),

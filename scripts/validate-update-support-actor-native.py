@@ -57,7 +57,8 @@ def require_profile(expected_schema, worker_schema):
          'Select reviewed support actor worker/updater schemas explicitly')
 
 
-def verify(proof, source, target, expected_root, expected_schema=16, production=False, *, worker_schema=16):
+def verify(proof, source, target, expected_root, expected_schema=16, production=False, *,
+           worker_schema=16, driver_contracts=(None, None, None)):
     require_profile(expected_schema, worker_schema)
     strict_counters(proof)
     need(type(proof.get('schemaVersion')) is int and proof['schemaVersion'] == 1
@@ -152,12 +153,18 @@ def verify(proof, source, target, expected_root, expected_schema=16, production=
     need([report[k] for k in ('finalStateBackupContract', 'runtimePreparationContract', 'runtimeReplacementContract',
                               'activationContract', 'controllerConfirmationContract', 'desktopUpdateContract')]
          == [15, 16, 17, None, None, None], 'Query advertises unavailable execution contracts')
-    expected_blockers = [dict(kind=kind, contract=contract)
-                         for contract in ('activation', 'controller_confirmation', 'desktop_update')
-                         for kind in ('missing_contract', 'driver_not_implemented')]
-    need(intent['drivers'] == dict(schemaVersion=1, buildFlavor='standard', finalStateBackup=15,
-                                  runtimePreparation=16, runtimeReplacement=17, activation=None,
-                                  controllerConfirmation=None, desktopUpdate=None)
+    activation, controller_confirmation, desktop_update = driver_contracts
+    expected_blockers = []
+    for contract, version in zip(('activation', 'controller_confirmation', 'desktop_update'), driver_contracts):
+        expected_blockers.append(dict(kind='missing_contract', contract=contract))
+        if version is None:
+            expected_blockers.append(dict(kind='driver_not_implemented', contract=contract))
+    drivers = intent['drivers']
+    need(drivers == dict(schemaVersion=1, buildFlavor='standard', finalStateBackup=15,
+                         runtimePreparation=16, runtimeReplacement=17, activation=activation,
+                         controllerConfirmation=controller_confirmation, desktopUpdate=desktop_update)
+         and all(drivers[key] is None or type(drivers[key]) is int
+                 for key in ('activation', 'controllerConfirmation', 'desktopUpdate'))
          and result['assessment'] == dict(schemaVersion=1, policy='same_schema_install_v1',
               expectedUpdaterJournalSchema=expected_schema, blockers=expected_blockers), 'Frozen policy blockers differ')
     final = result['finalWorker']

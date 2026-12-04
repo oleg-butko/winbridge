@@ -42,17 +42,18 @@ def verify_peer_suite(log, suite):
          'SDK27 actual peer tests/helper differ')
 
 
-def verify_boundaries(commands, files, *, resident_model_count=13, peer_suite=None):
+def verify_boundaries(commands, files, *, resident_model_count=13, peer_suite=None,
+                      resident_model_extra=()):
     ready.verify_boundaries(commands, files)
     definitions = [
-        ('resident-model-and-actor', 'winbridge-update', ['--features','bundled-sqlite,update-validation','--lib','resident'], resident_model_count,
+        ('resident-model-and-actor', 'winbridge-update', ['--features','bundled-sqlite,update-validation','--lib','resident'], resident_model_count + len(resident_model_extra),
          ['resident_completion_binds_the_original_graph_query_and_historical_lifetime',
           'a_cold_actor_cannot_observe_even_with_a_saved_lifetime_key',
           'pending_lifetime_reads_keep_service_started_without_enabling_a_second_start',
           'resident_cold_view20_is_separate_bounded_readonly_data_without_a_prefix_grant',
           'resident_mailbox_rejects_unbound_or_rebound_requests_without_a_worker_launch',
           'current_reconnected_session_outlives_entry_window_without_rewriting_the_receipt',
-          'responses_cannot_rebind_scope_time_provider_or_selected_current_session']),
+          'responses_cannot_rebind_scope_time_provider_or_selected_current_session', *resident_model_extra]),
         ('resident-v28-mailbox', 'winbridge-worker', ['--features','bundled-sqlite,update-validation','--lib',
           'update_control::tests::resident_connection_v28_cannot_adopt_cold_history_or_change_legacy_views'], 1,
          ['resident_connection_v28_cannot_adopt_cold_history_or_change_legacy_views']),

@@ -25,6 +25,30 @@ def original_session_required(archive):
         return b'"original_updater_session_probe"' in source.read('winbridge/apps/worker/src/bootstrap_validation.rs')
 
 
+def main33_resident_model_extra(archive):
+    # This regression entered the resident filter without changing the SDK.
+    name = 'pending_receiver_data_require_original_resident_receipt_and_exact_unconfirmed_decision'
+    with zipfile.ZipFile(archive) as source:
+        tests = source.read('winbridge/apps/update/src/journal/activation_finalization/tests.rs')
+        return ('journal::activation_finalization::tests::' + name,) if f'fn {name}()'.encode() in tests else ()
+
+
+def main33_production_driver_contracts(archive):
+    with zipfile.ZipFile(archive) as source:
+        drivers = source.read('winbridge/crates/protocol/src/update/updater_compatibility.rs')
+    _, function, implementation = drivers.partition(b'fn implemented_windows() -> Self {')
+    if not function:
+        raise ValueError('Missing frozen Windows driver definition')
+    implementation = implementation.split(b'pub fn unavailable()', 1)[0]
+    contracts = []
+    for name in (b'activation', b'controller_confirmation', b'desktop_update'):
+        values = re.findall(rb'^\s*' + name + rb': (None|Some\(1\)),\s*$', implementation, re.MULTILINE)
+        if len(values) != 1:
+            raise ValueError('Unrecognized frozen Windows driver contract')
+        contracts.append(1 if values[0] == b'Some(1)' else None)
+    return tuple(contracts)
+
+
 def main33_startup_timeouts(producer, target, second_target):
     def budget(executor, candidate):
         policy = executor.read('winbridge/apps/update/src/activation.rs')
@@ -148,7 +172,8 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
     checks.verify_main_selection(main_command, log)
     if ready_loss:
         if two_generations:
-            checks.verify_boundaries(commands, files, profile=args.profile)
+            checks.verify_boundaries(commands, files, profile=args.profile,
+                                     resident_model_extra=main33_resident_model_extra(args.source_archive))
         else:
             checks.verify_boundaries(commands, files)
     proof = checks.pipeline.read_json(files,'candidate-health-actor-proof.json') if two_generations else json.loads(files['candidate-health-actor-proof.json'].decode('utf-8-sig'))
@@ -161,6 +186,7 @@ def main(controller=False, lifetime=False, ready_loss=False, resident=False, fin
                               report['activationMarkerSha256'],profile=args.profile,
                               require_original_session=original_session_required(args.target_archive),
                               startup_timeouts=main33_startup_timeouts(args.source_archive, args.target_archive, args.second_target_archive),
+                              production_driver_contracts=main33_production_driver_contracts(args.source_archive),
                               network_slot=network_slot)
         if args.profile in ('worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless'):
             publication = load('desktop_terminal', 'update-desktop-terminal-proof.py')

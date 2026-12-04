@@ -61,10 +61,14 @@ def verify_guard_tests(commands,files):
         runs=re.findall(r'^running (\d+) tests?\s*$',log,re.M)
         need(len(summaries)==len(runs)==1 and len(re.findall(r'^test result:',log,re.M))==1 and int(summaries[0])==int(runs[0])==len(names)==len(set(names)) and all(n.startswith(selected) for n in names) and all(selected+n in names for n in required),'Incomplete, duplicated, failed or ignored Main32 guard tests')
 
-def verify_boundaries(commands,files,*,finalization_model_count=41,finalization_suite=None,resident_peer_suite=None):
+def verify_boundaries(commands, files, *, finalization_model_count=41, finalization_suite=None,
+                      resident_peer_suite=None, resident_model_extra=()):
     # Main32 source25 adds bootstrap ledger tests and the deliberately ignored
     # owned child helper. Frozen Main30/31 keep their previous defaults.
-    k.verify_boundaries(commands,files,finalization_model_count=finalization_model_count,finalization_model_ignored=1,finalization_suite=finalization_suite,resident_peer_suite=resident_peer_suite)
+    k.verify_boundaries(commands, files, finalization_model_count=finalization_model_count,
+                        finalization_model_ignored=1, finalization_suite=finalization_suite,
+                        resident_peer_suite=resident_peer_suite,
+                        resident_model_extra=resident_model_extra)
     verify_guard_tests(commands,files)
 
 def verify_creation(case,baseline,requested,b,*,before_key,keeper_alive_key,updater_schema=25):

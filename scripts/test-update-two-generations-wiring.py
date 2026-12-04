@@ -34,6 +34,26 @@ def boundaries():
 
 
 class Wiring(unittest.TestCase):
+    def test_resident_boundary_and_refusal_drivers_follow_the_producer(self):
+        verifier = load('main33_verifier', 'verify-update-service-main-native.py')
+        name = 'pending_receiver_data_require_original_resident_receipt_and_exact_unconfirmed_decision'
+        for current in (False, True):
+            archive = BytesIO()
+            with ZipFile(archive, 'w') as source:
+                source.writestr('winbridge/apps/update/src/journal/activation_finalization/tests.rs',
+                                f'fn {name}() {{}}' if current else '')
+                driver = 'Some(1)' if current else 'None'
+                source.writestr('winbridge/crates/protocol/src/update/updater_compatibility.rs',
+                                f'pub fn implemented_windows() -> Self {{\n'
+                                f'    activation: {driver},\n'
+                                f'    controller_confirmation: {driver},\n'
+                                f'    desktop_update: {driver},\n'
+                                f'}}\npub fn unavailable() -> Self {{}}\n')
+            expected = ('journal::activation_finalization::tests::' + name,) if current else ()
+            self.assertEqual(verifier.main33_resident_model_extra(archive), expected)
+            self.assertEqual(verifier.main33_production_driver_contracts(archive),
+                             (1, 1, 1) if current else (None, None, None))
+
     def test_startup_budgets_follow_the_coordinator_and_candidate_for_each_cycle(self):
         verifier = load('main33_verifier', 'verify-update-service-main-native.py')
 

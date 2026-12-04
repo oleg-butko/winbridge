@@ -78,14 +78,15 @@ SCHEMA27_PEERS = {
 }
 
 
-def verify_boundaries(commands, files, *, profile=PROFILE):
+def verify_boundaries(commands, files, *, profile=PROFILE, resident_model_extra=()):
     # Main33 includes the existing-owner finalization-history regression added
     # in 3cd19c3. Frozen Main32 keeps its original 41-test expectation.
     _, updater_schema = profile_schemas(profile)
     bootstrap.verify_boundaries(
         commands, files, finalization_model_count=42,
         finalization_suite=SCHEMA26_MODELS if updater_schema in (26, 27) else None,
-        resident_peer_suite=SCHEMA27_PEERS if updater_schema == 27 else None)
+        resident_peer_suite=SCHEMA27_PEERS if updater_schema == 27 else None,
+        resident_model_extra=resident_model_extra)
     verify_two_generation_boundaries(commands,files)
     if profile == 'worker19-updater27-headless':
         for name,selected,count in (
@@ -331,8 +332,10 @@ def verify_archive(report, files, *, profile=PROFILE):
     return retirement
 
 
-def verify_production_refusal(proof, source, target, expected_root, positive_ids, *, updater_schema=25):
-    support.verify(proof, source, target, expected_root, expected_schema=updater_schema, production=True, worker_schema=19)
+def verify_production_refusal(proof, source, target, expected_root, positive_ids, *,
+                              updater_schema=25, driver_contracts=(None, None, None)):
+    support.verify(proof, source, target, expected_root, expected_schema=updater_schema,
+                   production=True, worker_schema=19, driver_contracts=driver_contracts)
     verify_production_refusal_cleanup(proof, positive_ids)
     return dict(productionRefusalVerified=True, legacyFallbackRefused=True, productionAdmissionPassed=False)
 
@@ -364,7 +367,9 @@ def required_files(scope):
         prefix+'previous-retirement.json','None-main33-queue-runs.log','main33-production-refusal-proof.json'])
 
 
-def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE, require_original_session=False, network_slot=None, startup_timeouts=(240000, 240000)):
+def verify(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *,
+           profile=PROFILE, require_original_session=False, network_slot=None,
+           startup_timeouts=(240000, 240000), production_driver_contracts=(None, None, None)):
     _, updater_schema = profile_schemas(profile)
     if profile == 'worker19-updater27-desktop':
         verify_desktop(proof, source, reservation, files)
@@ -411,17 +416,21 @@ def verify(proof, source, target, second_target, reservation, files, retirement,
         f.service.verify_native_barriers(files, case['activationWriter'], executor_source, scope=scope)
     negative = pipeline.read_json(files, 'main33-production-refusal-proof.json')
     refusal_result = verify_production_refusal(negative, source, second_target,
-        f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid}, updater_schema=updater_schema)
+        f.windows_path(reservation['runDirectory']).parent, {binding['updateId'], uid},
+        updater_schema=updater_schema, driver_contracts=production_driver_contracts)
     return dict(kind='main33_independent_proof', profile=profile, finalizationCommandIds=[command1, command2],
         pipeline=pipeline_result, history=history_result, queue=queue_result, sentinel=sentinel_result, helper=helper_result,
         production=refusal_result, fullMain33=True, installedRuntimeApplied=False, windowsOpened=False,
         **({'originalSession':session_result} if session_result is not None else {}))
 
 
-def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *, profile=PROFILE,require_original_session=False,network_slot=None,startup_timeouts=(240000, 240000)):
+def audit(proof, source, target, second_target, reservation, files, retirement, marker_sha256, *,
+          profile=PROFILE, require_original_session=False, network_slot=None,
+          startup_timeouts=(240000, 240000), production_driver_contracts=(None, None, None)):
     """Re-run the entire graph after deliberate corruptions, never Windows RPC."""
     args = (proof,source,target,second_target,reservation,files,retirement,marker_sha256)
-    options=dict(profile=profile,require_original_session=require_original_session,network_slot=network_slot,startup_timeouts=startup_timeouts)
+    options=dict(profile=profile,require_original_session=require_original_session,network_slot=network_slot,
+                 startup_timeouts=startup_timeouts,production_driver_contracts=production_driver_contracts)
     result = verify(*args,**options)
     changes = [
         ('kind',bootstrap.KIND), ('installedRuntimeApplied',True), ('secondTarget/sourceCommit',source['sourceCommit']),
