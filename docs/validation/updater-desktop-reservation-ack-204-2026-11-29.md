@@ -25,9 +25,18 @@ revision сохранённого outbox, update ID, порядок обмено
 Это проверки verifier и компиляции, а не доказательство поведения GUI на Windows.
 
 Native GUI gate НЕ запускался. Новый full component report для этой ветки НЕ
-создан. Следующие действия: получить обязательный full component gate, затем
-выполнить существующий test-desktop-prepare-native.ps1 с -LoseReservationAck и
-проверить опубликованные файлы дважды через validate-desktop-prepare-native.py
-с закреплённым lostReservationAck=true. После этого проверить обычный Standard
+создан в сессии .204. Для запуска из Debian получите full с
+`--keep-query-copies` и передайте тот же архив и accepted metadata в runner.
+
+```bash
+python3 scripts/validate-desktop-prepare-native.py --lose-reservation-ack \
+  --source-archive "$archive" --component-metadata "$accepted_full" \
+  --controller-config "$controller_config"
+```
+
+Runner передаёт `-LoseReservationAck` Windows harness, закрепляет
+`lostReservationAck=true` в квитанции и дважды проверяет результаты. При
+разрыве связи используйте `--observe` с исходной accepted metadata. После
+этого проверить обычный Standard
 save_and_exit в стабильном TEST слоте на normal binaries. Слияние в main и
 обновление production этой тестовой веткой пока не выполнялись.
