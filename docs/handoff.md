@@ -1,6 +1,180 @@
 # WinBridge: текущая точка продолжения
 
-29 ноября 2026, .204. Итог сверён около18:00 UTC после завершения последнего прогона.
+## Сессия .203 от 3 декабря 2026
+
+`git pull --ff-only` обновил main с `2d28fefd` до `9c7150b0`. Из
+перечисленных веток deb4 все вершины уже в main, кроме отдельной диагностики
+`fix/test-launcher-stack-204` (`e95cf7e0`, `99d3d3af`). Последний коммит этой
+ветки описывает исходный сбой run 4 с PID 20476.
+
+| Проверка | Результат на .203 |
+| --- | --- |
+| Controller 1143 | PID 5965, существующая сборка и `.winbridge/controller-snapshot.local.json`, реальное подключение `windows-host / local-development` |
+| Рабочий worker | PID 20612, чистый source `62c27d273a4e8165861b7bccb340d5b26f631950`, maintenance доступен |
+| Controller 1144 | PID 5964, `.winbridge/installed-update-preflight-203/controller-1144.local.json`, слушает, test worker offline |
+| Launcher 203 | PID 14364, source `de57aa4e`, IPC `status` ответил, service packages v1, recovery v2, successor tracking v1 |
+| Слот `runtime-test` | На диске run 4 `started`, PID 20476. Живой launcher вернул `indeterminate` без tracked updates. Среди WinBridge процессов в момент проверки были только рабочий worker и launcher. |
+
+Проверка Windows `c0261718-85bb-46f7-9a81-9e6cd5670ac0` завершилась с exit 0.
+Квитанция в `.winbridge/installed-update-preflight-203/inspect-launcher-slot203-20261203/result.json`.
+Имя каталога `test-launcher-204-service-main15` допустимо с `--slot 203`:
+параметр выбирает фиксированный runtime, named pipe и отдельную квитанцию.
+Старый control-клиент в shared привязан к .204. Запрос статуса .203 прошёл через
+рабочий worker и локальный CLI launcher. Windows загружена 2 декабря после исходного run 4 от 23 ноября. Повторная
+проверка `5ee8fb4c-4eec-4738-bb3a-ed24cf32f9e6` подтвердила отсутствие PID 20476,
+тестовых процессов и активного update ID в журнале schema27. Квитанция в
+`.winbridge/installed-update-preflight-203/inspect-run4-journal-203-20261203/result.json`.
+Launcher не переводит старую квитанцию в terminal после перезагрузки. Его
+`recover` требует подходящую исходную update-транзакцию и state внутри runtime,
+а state этого слота лежит в прежнем updater staging. Восстановление updater
+и освобождение старой квитанции cold run требуют разных проверок.
+Run 4 сохранён в архиве 4 декабря. Итог освобождения слота ниже.
+
+Повторный preflight `d6925ef7-6793-4079-ad70-cea256f940aa` закрепил
+неизменённую квитанцию SHA-256
+`33570da97616d0d3d8e679dd3e000d2586e2e2084ad88d2a0f521969b5ee71fa`.
+Её запись от 23 ноября 17:52:28 UTC предшествует загрузке Windows 2 декабря
+09:03:39 UTC. Оба существующих lock-файла были доступны эксклюзивно.
+
+Нормальный baseline `26db774d` собран в задаче
+`c5a12bbf-5a7d-480c-83a2-c6d46f09071e`. Проверены четыре EXE.
+Каталог `.winbridge\updater\staging\standard-baseline-26-203-20261203\candidate`
+на Windows, SHA-256 candidate-report
+`b044f6391f270dea1f8dcbf1a84ed62041afe7b785bdbab56568bc816a733fa3`.
+До сборки Debian 24 576 237 568 байт, Windows K: 20 067 647 488 байт.
+После сборки K: 19 847 553 024 байта. Эта задача только подготовила кандидат.
+
+Подготовка сетевого сценария `26db774d → 6f1d31aa` проверена в задаче
+`bd44f029-9988-4784-84da-6f40e1f2fe0d`. Целевой пакет собран обычным
+профилем, `--bootstrap-support` вернул `buildFlavor=standard`. Подтверждены
+четыре EXE и SHA-256 отчёта
+`ad9239f5464ebb592c50fe4b2ba0bac68b82e2da7001207df7cdd6940025a469`.
+Архив назначения с SHA-256
+`a324d39f534859180797d997930658ba1f0a41c2b86a3bbd251d825c10e39666`
+доставлен в `.winbridge\updater\staging\standard-target-6f-203-20261203\packages`
+на Windows. В отдельном `rehearsal-runtime` initializer установил исходный
+набор26 и подтвердил его через `verify-runtime`, без запуска worker, scheduler,
+Desktop и сети. Контекст и результат в
+`.winbridge/installed-update-preflight-203/rehearse-standard-26-to-6f-203-20261203/`.
+Свободное место перед проверкой Debian 24 573 394 944 байта,
+Windows K: 19 852 070 912 байт, после проверки K: 18 318 340 096 байт.
+
+### Слот .203 освобождён 4 декабря
+
+Правило [AGENTS.md](../AGENTS.md#проверки-и-стиль) разрешает освобождать TEST
+слоты без дополнительного согласования. Операция
+`ce8530b0-1ac8-4d97-ad33-3f5319b4edbe` повторно сверила boot, квитанцию,
+PID/birth/EXE launcher и quiescence обоих журналов, записала архив и завершила
+launcher PID 14364. Windows отказала в переименовании корневого
+`runtime-test`. После проверки той же попытки задача
+`ada73b2e-aa59-484d-8ad2-70a4c46d9bc2` перенесла все 13 элементов по одному,
+перенесла квитанцию и проверила новый набор26 в прежнем `runtime-test`.
+Результат в `.winbridge/installed-update-preflight-203/complete-release-run4-203-20261204/result.json`.
+
+Архив `K:\_proj-26\winbridge\.winbridge\updater\archives\test-203-run4-20261204`
+содержит весь прежний runtime, два согласованных SQLite снимка и
+`original-run4.json` / `retired-run.json` с исходным SHA-256
+`33570da97616d0d3d8e679dd3e000d2586e2e2084ad88d2a0f521969b5ee71fa`.
+Исходный внешний worker state остался на месте. Для возврата квитанции после
+желаемого восстановления старого runtime и состояния при остановленном
+launcher: `[IO.File]::Copy('K:\_proj-26\winbridge\.winbridge\updater\archives\test-203-run4-20261204\original-run4.json','K:\_proj-26\winbridge\.winbridge\updater\test-launcher-203\run.json',$false)`.
+
+Новый набор26: set `8a944b5d-54ad-45b8-99da-e156fbfbf196`, installed manifest
+`5a8a0b7d594304240d3657499ac39d444d7c8c2922e43f486b22d8441fb3ea54`.
+После одного запуска через Win+R launcher PID 16112 снова доступен из
+Debian. Клиент .203 сам подтвердил новый PID по named pipe. Первую fixture
+run5 `04490105-a412-4e16-b061-67999e68dcb9` worker PID 7028 выполнил на 1144.
+
+Первый GUI пакет `bfb6ac26-8fe2-4f83-a44f-6a31270cc314` остановился
+до отправки Start. TEST config без `delivery` возвращал
+`workflowAvailable=false`, и Desktop отказал на подготовке формы.
+`inspect-run5-form-failure-203-20261204` подтвердил exit Desktop, отсутствие
+активного update ID и каталога `ordinary-update`. Проверку workflow добавили
+в preflight сценария, error report читается до проверки выхода Desktop.
+
+Задача `9f0af70d-eff2-4520-820f-5076676f7be4` штатно остановила run5,
+сохранила конфиг и добавила delivery только для .203 TEST.
+Архив конфига: `K:\_proj-26\winbridge\.winbridge\updater\archives\test-203-run5-before-delivery-20261204\winbridge-worker.local.json`.
+Точная команда возврата при штатно остановленном TEST worker:
+`[IO.File]::Copy('K:\_proj-26\winbridge\.winbridge\updater\archives\test-203-run5-before-delivery-20261204\winbridge-worker.local.json','K:\_proj-26\winbridge\runtime-test\winbridge-worker.local.json',$true)`.
+Run6 PID 17276 подключился с workflow, fixture
+`dab2f83b-ffba-4b38-99f8-8f3512874dbe` завершилась с exit 0. Запись, события
+и 82 байта вывода run5 совпали после cold restart. Срезы двух задач перед
+обновлением в `.winbridge/installed-update-preflight-203/prepare-run6-workflow-203-20261204/`.
+
+Завершён сетевой Standard run6 `26db774d → 6f1d31aa` с `save_and_exit`.
+Service operation `f69deac7-e7f8-4663-893a-0568a9491312`, request
+`9b8124d4-b245-4b56-ba5b-299203221edf`, root
+`afbdd7a6-9125-413b-97ac-1b2d867cf9e0`, key
+`standard-504a04ec-f8ad-411f-8862-fb95a3a54858`. Исходный Desktop PID 18636
+заполнил реальные формы в свёрнутом окне без звука. Штатный Exit с кодом 0
+прошёл за 3725 мс от Desktop admission, первый Save выдан через 891 мс.
+Уведомление показано, фокус остался у другого окна (32 из 32 измерений).
+Формы восстановлены, Desktop PID 2052 ушёл в трей и завершился с кодом 0.
+Оба прежних TaskRecord, события и весь вывод (82 байта каждый) совпали побайтно.
+Новая задача `c71bb2a4-71e5-4614-9526-7122a93ec929` прошла с exit 0.
+
+Root committed rev17, activeUpdateId=null, projection worker_confirmed.
+Successor PID 16468 / generation `33f53c41-3522-472a-a8ae-e57550bd5e18` подключён
+на 1144. Launcher PID 16112 удерживает root `afbdd7a6…` и keeper PID 9984.
+Run6 в ответе показывает прежний PID 17276 и phase indeterminate, а живого
+successor подтверждает `trackedUpdates`. Слот занят, оба worker оставлены
+для следующего этапа. Windows отчёты в
+`.winbridge\updater\staging\standard-save-exit-run6-report-203-20261204`,
+копии сверок в `.winbridge/installed-update-preflight-203/prepare-run6-workflow-203-20261204/`.
+Перед прогоном Debian 24 478 691 328 байт, Windows K: 18 057 449 472 байта,
+после проверки K: 17 507 053 568 байт.
+
+Рабочий source62 отвечает на 1143, активного обновления нет. Read-only audit
+`fa861e75-952c-4525-ae09-66ef22f344ff` получил `Pinned source manifest SHA-256 mismatch`
+для `K:\_proj-26\winbridge\src`. Рабочую установку оставили как есть.
+Точный архив исходников62 `winbridge-20261128T163126Z-62c27d2-995e210e.zip`
+в `WinBridge/resident-budget-main-204-20261128/full-sources`, SHA-256
+`2be07346c489467193d77e4dea60145a9f6457e17563cf675c3ea1c64d91e4b1`.
+На Debian сверены SHA-256 архива и манифеста, полный состав и хэши всех 1247 файлов.
+Перед рабочим Start нужно восстановить согласованный source baseline,
+сохранив текущий `src`, runtime, оба журнала и возможность отката.
+
+Канал управления .203 запущен из Debian через service package
+`285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
+`6c9771ff-454a-4406-9e06-8257db12929a`, inbox
+`WinBridge/launcher-control-203`. Через inbox проверен выход bootstrap с
+кодом 0 и исполнен отдельный пакет `9d3f6985-e000-4c9d-bcba-da3df986f784`.
+Он подтвердил свободные блокировки, отсутствие активного updater root и ноль
+accepted operations, logical owners и update leases в worker journal schema19.
+Ответ `b75e69d8-37f1-40ef-85d1-02defb68f3d5.json` в `responses` этого inbox.
+Первый bootstrap `8e212de0-8f22-484d-805a-24bbee6840ac` завершился до
+создания клиента из-за нескольких Python в PATH. Успешный пакет закрепил
+`C:\Python311\python.exe`. Ревью и 14 тестов проверили разделение слотов,
+отклонение пакета чужого слота и наблюдение без повторной отправки.
+
+Windows full для `6f1d31aa` прошёл через 1143 в задаче
+`163f2ecc-6135-4a31-9c2a-24ffdde8d2f8`. Подтверждены 42 команды и четыре EXE.
+SHA-256 отчёта `1fb51164a9b39f644fcf1b6e18651176ae7d27c134863c8c5829df4f493c472a`.
+Изолированный worktree ветки `test/desktop-reservation-ack-203`
+`.winbridge/reservation-ack-203`, квитанция принятия
+`.winbridge/updater-dev/20261204-001435-77b6ed39/accepted-run-info.json` внутри
+worktree. Она использует чистый архив с built UI и сохранением копий EXE.
+Перед подготовкой свободно 24 GiB на Debian и 28 059 664 384 байта на Windows K:.
+Отчёт full измерил 27 753 549 824 байта на K: перед началом сборки и
+22 646 001 664 после неё.
+
+Для IPC-only GUI gate в worktree подключён флаг `--lose-reservation-ack`
+к Windows harness и исходной квитанции наблюдения в коммите `72e23442`.
+Задача `45f4430d-c0a3-4fd1-bd90-f7a938c25641` прошла с тем же архивом.
+Квитанция `.winbridge/desktop-native/20261204-003652-8a829867/accepted-run-info.json`
+внутри worktree. В отчёте проверены дважды 43 файла, SHA-256
+`1e764d70cb083efa8a0146227df2419e44b203c685cd141d295d665c9bb4c149`.
+Один Reserve (1266 мс), один Observe (365 мс), исходное окно не продлено,
+Saved outbox rev2. Подтверждены штатный Exit, восстановление форм и завершение
+всего owned GUI Job. Этот этап использовал локальный IPC и validation binaries.
+Сетевой Standard на обычных EXE остаётся следующим этапом.
+
+## Сохранённый checkpoint .204 от 29 ноября 2026
+
+Итог .204 сверён около 18:00 UTC после завершения последнего прогона.
+Ниже зафиксировано состояние на ту дату. PID, наличие launcher и подключение .204
+нужно сверять заново. Идентификаторы .204 не подходят для слота .203.
 [Подробно: сделано, измерения, оставшаяся работа и отложенное](validation/updater-progress-204-2026-11-29.md).
 Инструкции агента, архитектура и действующие руководства сверены с кодом:
 [аудит документации](validation/documentation-audit-204-2026-11-29.md).

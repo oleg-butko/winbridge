@@ -51,9 +51,9 @@ function Start-OwnedDesktop([string]$Argument,[string]$Report){
 function Wait-Forms([Diagnostics.Process]$Process,[string]$Path,[string]$Kind){
  $timer=[Diagnostics.Stopwatch]::StartNew()
  while(-not (Test-Path -LiteralPath $Path)){
-  if($Process.HasExited -or $timer.Elapsed.TotalSeconds -gt 90){throw 'Same owned Desktop exited or did not produce its forms report'}
   $errorPath=[IO.Path]::ChangeExtension($Path,'error.json')
   if(Test-Path -LiteralPath $errorPath){throw (Get-Content -LiteralPath $errorPath -Raw)}
+  if($Process.HasExited -or $timer.Elapsed.TotalSeconds -gt 90){throw 'Same owned Desktop exited or did not produce its forms report'}
   Start-Sleep -Milliseconds 250
  }
  $data=Get-Content -LiteralPath $Path -Raw|ConvertFrom-Json
@@ -76,6 +76,7 @@ try {
  $summary.originalWorkerPid=$run.run.pid
  $before=(Read-Json $worker @('--config',$config,'info')).info
  if($before.build.sourceCommit -cne $ExpectedBaselineSourceCommit -or $before.instanceId -cne "installed-update-test-$Slot" -or $before.nodeId -cne "win$Slot-updater-test" -or $before.activeTaskCount -ne 0 -or $before.controllerConnection.state -cne 'connected' -or $before.controllerConnection.url -cne "ws://192.168.44.${Slot}:1144"){throw 'Expected connected idle test worker'}
+ if(-not $Headless -and $before.workflowAvailable -ne $true){throw 'Installed GUI forms require workflowAvailable; configure delivery for this TEST worker before opening Desktop'}
  $policy=Get-Content -LiteralPath (Join-Path $runtime 'winbridge-update.local.json') -Raw|ConvertFrom-Json
  if($policy.installation.notifyDesktopInTray){throw 'This form restoration case requires an explicit non-auto-launch test installation; policy preserved'}
  $management=Read-Json $worker @('--config',$config,'update-info')

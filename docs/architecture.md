@@ -139,10 +139,12 @@ Workflow фиксирует принятый профиль и шаги; дал�
 ## Updater и передача управления
 
 Standard updater реализован в main. Рабочие переходы подтверждались на прежних
-cohorts; последние TEST headless переходы также завершены. Native Save/Exit и
-ACK-loss на текущей экспериментальной26 ещё не закрыты; production62 остаётся
-прежним. Это состояние приёмки, а не отсутствие всей реализации.
-[Точный результат и остаток](validation/updater-progress-204-2026-11-29.md).
+cohorts. Последний headless TEST переход 5a→26 подтверждён на .204.
+На .203 нативный IPC-only сценарий подтвердил восстановление после потери
+Reserve ACK, Save/Exit и возврат форм в изолированной GUI-фикстуре. Сетевой
+Standard Save/Exit из26 подтвердил замену, keeper, формы и историю на .203.
+Рабочий runtime на source62.
+[Актуальные результаты и оставшаяся проверка](handoff.md).
 
 Публичный agent entry — отдельный winbridge.installed-update-management v1,
 Inspect/Start/Observe через controller/MCP. CLI и Desktop обращаются к тому же
@@ -166,12 +168,15 @@ handles и ownership не восстанавливаются из одних с�
 а не replay, reset истории или универсальное восстановление.
 [Оператор](guides/installed-update-operator.md), [команды](guides/installed-updates.md).
 
-Внешний test launcher и независимый launcher control позволяют запускать
-подготовленные операции из Debian, когда worker отключён. Для первого запуска
-нужен независимый Windows session/Job context; последующие операции выполняются
-через существующего владельца. Тестовые runtime имеют стабильные EXE paths и
-lease/ownership guards. Их повторное использование требует confirmed process/Job
-exit, а исторический child PID не определяет текущего successor.
+Внешний test launcher работает вне Job в собственной консоли Windows. Слоты
+203, 204 и 205 выбирают отдельные runtime, named pipes и квитанции. Независимый
+файловый канал launcher control закреплён за выбранным слотом и позволяет отправлять
+подготовленные операции из Debian при отключённом worker. При работающем worker
+локальный CLI может обратиться к launcher через зарегистрированный проект.
+Тестовые runtime имеют стабильные EXE paths и lease/ownership guards. Для
+повторного использования слота требуется подтвердить завершение owned process
+и Job. При перезапуске launcher незакрытый run становится `indeterminate`.
+[Команды и выбор слота](guides/updater-development.md#launcher-тестового-worker-на-1144).
 
 ## UI и расширение
 

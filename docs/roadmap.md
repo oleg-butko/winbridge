@@ -1,6 +1,6 @@
 # Roadmap WinBridge
 
-Актуальное состояние:29 ноября 2026, .204.
+Актуальное состояние: 4 декабря 2026. Сетевой TEST Standard завершён на .203.
 [Рабочий checkpoint](handoff.md), [подробный итог и отложенное](validation/updater-progress-204-2026-11-29.md).
 [Аудит инструкций и руководств](validation/documentation-audit-204-2026-11-29.md)
 отделяет текущие контракты от прежних заявлений о готовности.
@@ -15,21 +15,23 @@ Store admission fix, узкое offline retirement незапущенного ro
 завершён: worker подключён, пять прежних полных историй сохранены.
 
 Production35 остановился до cutover на Desktop Reserve и штатно отменён.
-Рабочий source62 отвечает; его файлы не заменялись. На новой26 ещё не выполнены
-Save/Exit и ACK-loss. Ранее успешные GUI/Standard gates на других исходниках
-сохраняют историческую ценность, но не закрывают эти текущие изменения.
+Рабочий source62 отвечает. На .203 пройдены изолированный ACK-loss и
+сетевой Standard Save/Exit из26. Для рабочей поставки требуется сверить исходный
+`src`: его манифест отличается от манифеста установленного source62.
 
 Порядок следующих этапов:
 
-1. Согласовать launcher tracking с successor377, выполнить новую fixture в TEST.
-2. Получить full component gate и исполнить подготовленный native GUI ACK-loss
-   сценарий из test/desktop-reservation-ack-204. Сверить квитанции и original custody.
-3. Исполнить обычный TEST Standard save_and_exit из26: реальные формы, фоновый
-   Desktop без звука, Save/Exit, замена, worker/keeper confirmation, сохранность
-   истории и новая задача. Выполнить ревью и исправить важные ошибки.
-4. После native результата принять reservation recovery в main. Если Reserve
-   всё ещё медленный, установить причину, не маскировать её успешным headless gate.
-5. Выпустить рабочую поставку с актуальной task DB/выводом и возможностью отката.
+1. **Пройдено на .203.** Windows full и native GUI ACK-loss из
+   `test/desktop-reservation-ack-203`. Подтверждены один Reserve, один Observe,
+   Save/Exit, сохранность форм и освобождение GUI Job. [Квитанции](handoff.md).
+2. **Пройдено на .203.** Run4 архивирован. Run6 подключён на 1144 с fixture.
+3. **Пройдено на .203.** Обычный Standard save_and_exit из26 с тихим Desktop,
+   восстановлением форм, подтверждением worker/keeper, побайтной сверкой двух
+   прежних задач и новой fixture. Launcher удерживает подтверждённый successor.
+4. **Пройдено.** После native результата и ревью принята логика recovery
+   reservation. От admission до штатного выхода Desktop прошло 3725 мс.
+5. Согласовать исходный `src` с рабочим source62, затем выпустить рабочую
+   поставку с актуальной task DB/выводом и возможностью отката.
    Учесть, что Save до cutover выполняет исходный driver62: target с fix сам по
    себе его не меняет. Нужен подтверждённый graceful путь первой поставки через launcher.
 6. Обновить Debian controller после подтверждения рабочей установки; проверить
@@ -39,7 +41,7 @@ Save/Exit и ACK-loss. Ранее успешные GUI/Standard gates на др�
    компиляция, данные verifier и headless установка имеют разный scope доказательств.
 
 Для каждого этапа: реальный результат, отдельное ревью, исправление важных ошибок,
-честный checkpoint. Ветки26db774d и6f1d31aa пока отдельно от main.
+честный checkpoint. Сценарий инъекции ACK-loss остаётся в тестовой ветке.
 Режим разработки по умолчанию — updater-dev; [когда обязателен full](guides/updater-development.md).
 План U0–U4: [самообновление](plans/worker-self-update/README.md).
 Оператор: [установленные обновления](guides/installed-updates.md).
@@ -64,7 +66,8 @@ Save/Exit и ACK-loss. Ранее успешные GUI/Standard gates на др�
 [План и квитанции](plans/worker-self-update/test-launcher.md).
 Независимый канал и исправления timeout/discovery добавлены позднее:
 [приёмка28 ноября](validation/launcher-control-discovery-204-2026-11-28.md).
-Текущий слот занят worker26; исторический cold cycle не означает, что слот сейчас свободен.
+Слот .203 занят подтверждённым successor run6. Перед новым стартом проверить
+живой процесс, Job и квитанцию выбранного слота.
 
 ## Остальные направления
 

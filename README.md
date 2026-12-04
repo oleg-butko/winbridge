@@ -1,8 +1,10 @@
 # WinBridge
 
-**Апдейтер,29 ноября:** последний headless TEST переход5a→26 подтверждён,
-история сохранена. Рабочая установка остаётся на source62; новый Save/Exit
-и восстановление ACK ещё требуют native проверки.
+**Апдейтер, 4 декабря:** на .203 прошёл сетевой TEST Standard Save/Exit
+`26db774d → 6f1d31aa` с восстановлением форм и сохранением истории.
+Отдельно подтверждено восстановление после потери Reserve ACK.
+Рабочий worker на source62 подключён. Перед следующей поставкой нужно согласовать
+содержимое рабочего `src` с манифестом установленного набора.
 [Актуальное состояние и следующие шаги](docs/handoff.md),
 [подробный итог](docs/validation/updater-progress-204-2026-11-29.md).
 
@@ -47,9 +49,9 @@ worker, updater, fixture и связанные тесты; desktop/frontend/Wind
 [Команды, ограничения и условия перехода на full](docs/guides/updater-development.md).
 Standard в `main` поддерживает обычное обновление через worker CLI. На Windows
 проверены последовательные обновления, сохранение истории и Save/Exit открытого
-Desktop. В отдельном тестовом слоте готовится сквозная проверка фонового tray.
-Обычное обновление рабочей установки также подтверждено: сохранены прежние задачи
-и вывод, новая задача выполнена; Desktop запускается с `--background`, звук выключен.
+Desktop. Ранее при обновлении рабочей установки подтвердили сохранность задач
+и вывода, выполнение новой задачи и запуск Desktop в трее с `--background`
+и выключенным звуком. Для текущего кандидата действуют проверки из roadmap.
 [Команды установки](docs/guides/installed-updates.md) и [текущая точка](docs/handoff.md).
 
 ## Что готово
@@ -125,8 +127,8 @@ python3 scripts/check-updater.py
 Он использует updater-dev, без desktop/frontend/Windows controller.
 [Профили, Windows runner и обязательный full](docs/guides/updater-development.md).
 Standard updater и typed agent/MCP Inspect/Start/Observe реализованы в main;
-последний headless TEST5a→26 подтверждён. Production source62 остаётся прежним,
-а Save/Exit и ACK-loss на новой версии ещё требуют native проверки.
+подтверждены headless TEST5a→26 на .204 и сетевой Standard Save/Exit на .203.
+Подготовка следующей поставки описана в handoff.
 [Оператор из Debian](docs/guides/installed-update-operator.md),
 [команды и восстановление](docs/guides/installed-updates.md),
 [следующие этапы](docs/roadmap.md).
