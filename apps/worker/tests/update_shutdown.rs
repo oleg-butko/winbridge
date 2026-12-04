@@ -106,6 +106,8 @@ struct GateInput {
     #[serde(default)]
     next_bootstrap: bool,
     #[serde(default)]
+    rollback_baseline: Option<SecondTarget>,
+    #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
     main33_startup_timeouts: Option<[u64; 2]>,
@@ -441,7 +443,12 @@ fn setup(
             scope_sha256: scope,
             worker_build_id: manifest.artifacts[0].descriptor.build.build_id.clone(),
             worker_config_sha256: config_sha.clone(),
-            baseline_manifest_sha256: input.target.manifest_sha256.clone(),
+            baseline_manifest_sha256: input
+                .rollback_baseline
+                .as_ref()
+                .map_or(&input.target, |baseline| &baseline.source)
+                .manifest_sha256
+                .clone(),
         },
     };
     write(
@@ -2945,7 +2952,26 @@ fn run_gate_selected(
     // Each worker/runtime/state/installation remains separate. The previous
     // owned Job must be empty before the next case can lease these inputs.
     let stage = input.root.join("seed");
-    winbridge_update::archive::stage_archive(&input.archive, &input.target, &stage).unwrap();
+    let (initial_archive, initial_source) = if let Some(baseline) = &input.rollback_baseline {
+        assert!(faults_requested && mode == NativeGenerationMode::Single);
+        let build = winbridge_build_identity::build_identity();
+        assert_eq!(
+            build.source_commit.as_ref(),
+            Some(&baseline.source.source_commit)
+        );
+        assert_eq!(
+            build.source_manifest_sha256.as_ref(),
+            Some(&baseline.source.manifest_sha256)
+        );
+        assert_ne!(
+            baseline.source.manifest_sha256,
+            input.target.manifest_sha256
+        );
+        (&baseline.archive, &baseline.source)
+    } else {
+        (&input.archive, &input.target)
+    };
+    winbridge_update::archive::stage_archive(initial_archive, initial_source, &stage).unwrap();
     fs::rename(stage.join("source"), input.root.join("source")).unwrap();
     let adapter = adapter(&input);
     let mut cases = Vec::new();
@@ -2987,7 +3013,10 @@ fn run_gate_selected(
     } else {
         &[PreparationFault::None]
     };
-    let replacement_faults: &[replacement::ReplacementFault] = if input.replacement_faults {
+    let replacement_faults: &[replacement::ReplacementFault] = if input.rollback_baseline.is_some()
+    {
+        &[replacement::ReplacementFault::HoldBeforeReceipt]
+    } else if input.replacement_faults {
         &[
             replacement::ReplacementFault::ExistingDirectory,
             replacement::ReplacementFault::LockedOldFile,

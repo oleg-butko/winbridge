@@ -18,6 +18,7 @@ param(
   [switch]$RuntimePreparationFaults,
   [switch]$RuntimeReplacementGate,
   [switch]$RuntimeReplacementFaults,
+  [string]$RollbackBaselineArchivePath,
   [switch]$ActivationPreparationGate,
   [switch]$ActivationFilesGate,
   [switch]$ActivationProcessGate,
@@ -70,6 +71,7 @@ if($ActivationProcessGate){if($ActivationFilesGate -or $ActivationPreparationGat
 if($ActivationFilesGate){if($ActivationPreparationGate){throw 'Select one native gate mode'};$ActivationPreparationGate=$true}
 if($ActivationPreparationGate){if($RuntimeReplacementGate -or $RuntimeReplacementFaults){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
 if($RuntimeReplacementFaults){if($RuntimeReplacementGate){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
+if($RollbackBaselineArchivePath -and -not $RuntimeReplacementFaults){throw 'Rollback baseline requires replacement faults mode'}
 if($RuntimeReplacementGate){if($RuntimePreparationGate -or $RuntimePreparationFaults -or $DrainGate -or $ShutdownMainGate -or $ShutdownMainSupplemental -or $FinalStateBackupGate -or $FinalStateBackupFaults){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
 if($RuntimePreparationFaults){if($RuntimePreparationGate){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
 if($RuntimePreparationGate){if($DrainGate -or $ShutdownMainSupplemental -or $FinalStateBackupGate -or $FinalStateBackupFaults){throw 'Select one native gate mode'};$FinalStateBackupGate=$true}
@@ -213,6 +215,19 @@ try {
       $report.kind='activation_files_main_native_gate'
     }
     if($RuntimeReplacementFaults){$shutdownArguments.replacementFaults=$true;$shutdownArguments.validationUpdater=(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-update.exe')}
+    if($RollbackBaselineArchivePath){
+      Assert-SessionFile $RollbackBaselineArchivePath
+      if((Get-FileHash -LiteralPath $RollbackBaselineArchivePath -Algorithm SHA256).Hash.ToLowerInvariant() -cne $SourceArchiveSha256){throw 'Rollback baseline archive differs from producer'}
+      $shutdownArguments.rollbackBaseline=@{
+        archive=[IO.Path]::GetFullPath($RollbackBaselineArchivePath)
+        source=@{
+          archiveName=[IO.Path]::GetFileName($RollbackBaselineArchivePath)
+          archiveSha256=$SourceArchiveSha256
+          manifestSha256=(Get-FileHash -LiteralPath $manifestPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          sourceCommit=$manifest.sourceCommit
+        }
+      }
+    }
     if($RuntimePreparationFaults){$shutdownArguments.preparationFaults=$true;$shutdownArguments.validationUpdater=(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-update.exe')}
     if($ActivationProcessGate){$shutdownArguments.activationProcess=$true;$report.kind='activation_process_main_native_gate'}
     if($ActivationStateGate){$shutdownArguments.activationState=$true;$report.kind='activation_state_main_native_gate'}
@@ -553,7 +568,7 @@ try {
   if($KeeperRetirementGate){$expectedKind='activation_keeper_main_native_proof'}
   if($NextBootstrapGate){$expectedKind='activation_bootstrap_main_native_proof'}
   if($TwoGenerationsGate){$expectedKind='activation_two_generations_main_native_proof'}
-  $expectedCases=if($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
+  $expectedCases=if($RollbackBaselineArchivePath){1}elseif($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
   $expectedRuntimeApplied=if($RuntimeReplacementFaults){$null}else{[bool]$RuntimeReplacementGate}
   if($proof.kind -cne $expectedKind -or $proof.passed -ne $true -or $proof.runtimeApplied -ne $expectedRuntimeApplied -or $proof.windowsOpened -ne $false -or $proof.cases.Count -ne $expectedCases){throw 'Actual health actor proof incomplete'}
   if($RuntimeReplacementGate){if($proof.installedRuntimeApplied -ne $false){throw 'Installed runtime must remain unchanged'};$report.runtimeApplied=$proof.runtimeApplied}
