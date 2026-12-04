@@ -1,8 +1,10 @@
 //! Trusted previous-runtime archiver. Never replaces or starts runtime files.
 use crate::{
     artifact::{ImageEvidence, Pinned},
+    installed_set::{pin_installed_set, PinnedInstalledSet},
     journal::{UpdateAuthority, UpdateJournal},
     runtime_baseline::{digest, RuntimeBaselineReceipt},
+    UpdateConfig,
 };
 use serde::{Deserialize, Serialize};
 use std::path::{Path, PathBuf};
@@ -78,6 +80,63 @@ pub enum RuntimePreimagesAdmission {
     Existing(Box<RuntimePreimagesSnapshot>),
     Fresh(Box<RuntimePreimagesPermit>),
 }
+
+/// Pin the archived set for the exact installed scope and original receipt.
+/// The returned file handles carry no permission to replace the live runtime.
+pub fn pin_saved_runtime(config: &UpdateConfig, id: &str) -> Result<PinnedInstalledSet> {
+    if uuid::Uuid::parse_str(id)
+        .ok()
+        .map(|id| id.to_string())
+        .as_deref()
+        != Some(id)
+    {
+        return Err("Expected the exact update UUID".into());
+    }
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let state = runtime.join("update-state");
+    let (info, root) = UpdateJournal::read_snapshot(&state, Some(id)).map_err(err)?;
+    let root = root.ok_or("Original update missing")?;
+    if info.scope_sha256 != crate::installation_scope(config)?
+        || root.request.expected.scope_sha256 != info.scope_sha256
+        || root.request.expected.installation_id != info.installation_id
+    {
+        return Err("Update belongs to another installed scope".into());
+    }
+    let saved = UpdateJournal::inspect_runtime_preimages(&state, id).map_err(err)?;
+    let intent = saved.intent.ok_or("Previous runtime intent missing")?;
+    let receipt = saved
+        .receipt
+        .ok_or("Verified previous runtime receipt missing")?;
+    pin_archived_runtime(&runtime, &root.request.expected, &intent, &receipt)
+}
+
+pub(crate) fn pin_archived_runtime(
+    runtime: &Path,
+    expected: &UpdateInstallationPin,
+    intent: &RuntimePreimagesIntent,
+    receipt: &RuntimePreimagesReceipt,
+) -> Result<PinnedInstalledSet> {
+    let parent = runtime.join("update").join(&intent.update_id);
+    let archived = parent.join(DIRECTORY);
+    if Path::new(&intent.parent_directory) != parent
+        || Path::new(&intent.directory) != archived
+        || directory_identity(&parent).map_err(err)? != intent.parent_identity
+    {
+        return Err("Original previous runtime path or parent identity changed".into());
+    }
+    let files = pin_installed_set(&archived, &expected.installation_id, &expected.scope_sha256)?;
+    let observation = files.observation();
+    if observation.runtime_identity != receipt.directory_identity
+        || std::iter::once(&observation.manifest_file)
+            .chain(&observation.images)
+            .ne(&receipt.files)
+        || directory_identity(&parent).map_err(err)? != intent.parent_identity
+    {
+        return Err("Previous runtime differs from its original receipt".into());
+    }
+    Ok(files)
+}
+
 pub(crate) fn parent_path(runtime: &str, id: &str) -> PathBuf {
     Path::new(runtime).join("update").join(id)
 }

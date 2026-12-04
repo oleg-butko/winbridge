@@ -104,6 +104,25 @@ fn preimages_fresh_intent_and_five_independent_copies_commit_before_source() {
         .unwrap(),
         result
     );
+    let runtime = Path::new(&f.supervisor.spec.runtime_directory);
+    let expected = f
+        .journal
+        .get(&f.supervisor.spec.update_id)
+        .unwrap()
+        .request
+        .expected;
+    let intent = result.intent.as_ref().unwrap();
+    let pinned = runtime_preimages::pin_archived_runtime(runtime, &expected, intent, receipt)
+        .expect("Archived set can be pinned even after the live runtime changes");
+    assert_eq!(pinned.observation().images, receipt.files[1..]);
+    drop(pinned);
+    let altered = Path::new(&receipt.files[1].path);
+    fs::rename(altered, altered.with_extension("original")).unwrap();
+    fs::write(altered, &before[1].1).unwrap();
+    assert!(
+        runtime_preimages::pin_archived_runtime(runtime, &expected, intent, receipt).is_err(),
+        "Equal bytes from a replacement file must not satisfy the receipt"
+    );
 }
 #[test]
 fn preimages_existing_destination_is_never_adopted_or_overwritten() {
