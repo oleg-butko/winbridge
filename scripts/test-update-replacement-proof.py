@@ -27,8 +27,8 @@ def all_records(proof, change):
         change(record)
 
 
-def audit_faults(proof, source, target):
-    health.verify_runtime_replacement_faults_proof(proof, source, target)
+def audit_faults(proof, source, target, *, worker_schema=16):
+    health.verify_runtime_replacement_faults_proof(proof, source, target, worker_schema=worker_schema)
     edits = [('kind', 'wrong'), ('schemaVersion', True), ('runtimeApplied', False),
              ('installedRuntimeApplied', True), ('windowsOpened', True), ('build/sourceDirty', True)]
     for i in range(4):
@@ -57,7 +57,7 @@ def audit_faults(proof, source, target):
         bad = copy.deepcopy(proof)
         set_value(bad, path, value)
         try:
-            health.verify_runtime_replacement_faults_proof(bad, source, target)
+            health.verify_runtime_replacement_faults_proof(bad, source, target, worker_schema=worker_schema)
         except (ValueError, KeyError, TypeError, IndexError):
             rejected.append(path)
         else:
@@ -67,7 +67,7 @@ def audit_faults(proof, source, target):
 
 def audit(proof, source, target, activation_expected=False, *, worker_schema=16):
     if proof.get('kind') == 'runtime_replacement_faults_native_proof':
-        return audit_faults(proof, source, target)
+        return audit_faults(proof, source, target, worker_schema=worker_schema)
     health.verify_runtime_replacement_proof(proof, source, target, activation_expected, worker_schema=worker_schema)
     prefix = 'cases/0/replacement/'
     paths = [
@@ -131,7 +131,8 @@ def main():
     args = parser.parse_args()
     raw = args.proof.read_bytes()
     pin = json.loads(args.pin.read_text())
-    names = audit(json.loads(raw.decode('utf-8-sig')), pin['source'], pin['target'])
+    worker_schema = health.REPLACEMENT_FAULT_SCHEMAS[pin.get('replacementFaultsProfile', 'worker16-updater15')][0]
+    names = audit(json.loads(raw.decode('utf-8-sig')), pin['source'], pin['target'], worker_schema=worker_schema)
     print(json.dumps({'passed': True, 'proofSha256': hashlib.sha256(raw).hexdigest(),
                       'negativeMutationsRejected': len(names), 'mutations': names}))
 

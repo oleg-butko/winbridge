@@ -7,6 +7,14 @@ Task63232320/run20261023-173625-e4eea0a6 terminal succeeded/0, не повтор
 Схемы updater15/worker16, supervisor17/view9 прежние;
 public install выключен. Release path не получает новый fault API.
 
+Для актуального комплекта использовать `--mode full --runtime-replacement-faults
+--replacement-faults-profile worker19-updater27`. Источник и кандидат должны
+быть разными чистыми ZIP с готовым UI и схемами worker19/updater27 в каждом.
+Runner использует `K:\_proj-26\winbridge\cache\validation-v1` и сохраняет
+`pins.json`, `report.json` и `candidate-health-actor-proof.json` на Debian.
+Для независимой проверки сохранённого результата использовать
+`scripts/test-update-replacement-proof.py --proof PROOF --pin PINS`.
+
 ## Cases
 
 | Case | Инъекция | Ожидаемый сохранённый prefix / физическое состояние |

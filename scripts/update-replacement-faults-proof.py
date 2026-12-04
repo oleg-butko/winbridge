@@ -1,4 +1,4 @@
-"""Independent checks for expected failures in the owned Main15 runtime."""
+"""Independent checks for expected failures in the owned fixture runtime."""
 import hashlib
 import json
 from pathlib import PureWindowsPath

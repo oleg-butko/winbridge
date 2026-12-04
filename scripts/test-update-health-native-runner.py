@@ -112,4 +112,18 @@ class RuntimeSchemaAdmissionTests(unittest.TestCase):
                 with self.assertRaises(ValueError):
                     health.require_runtime_schemas([producer, target], 15)
 
+    def test_current_replacement_fault_profile_pins_both_archives(self):
+        worker, updater = health.REPLACEMENT_FAULT_SCHEMAS['worker19-updater27']
+        with tempfile.TemporaryDirectory() as d:
+            root = Path(d)
+            producer = self.package(root, 'producer.zip', 27, 19)
+            target = self.package(root, 'target.zip', 27, 19)
+            health.require_runtime_schemas([producer, target], updater, expected_worker=worker)
+            for index, (candidate_updater, candidate_worker) in enumerate(((26, 19), (27, 16))):
+                wrong = self.package(root, f'wrong-{index}.zip', candidate_updater, candidate_worker)
+                with self.assertRaises(ValueError):
+                    health.require_runtime_schemas([producer, wrong], updater, expected_worker=worker)
+                with self.assertRaises(ValueError):
+                    health.require_runtime_schemas([wrong, target], updater, expected_worker=worker)
+
 if __name__=='__main__':unittest.main()

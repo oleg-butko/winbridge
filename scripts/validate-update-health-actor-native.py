@@ -27,8 +27,20 @@ faults_proof = importlib.util.module_from_spec(faults_spec)
 faults_spec.loader.exec_module(faults_proof)
 
 
-def verify_runtime_replacement_faults_proof(proof, source, target):
-    faults_proof.verify(proof, source, target, verify_runtime_preparation_proof, preimages_receipt_bytes, replacement_proof.expected_batch)
+REPLACEMENT_FAULT_SCHEMAS = {
+    'worker16-updater15': (16, 15),
+    'worker19-updater27': (19, 27),
+}
+
+
+def verify_runtime_replacement_faults_proof(proof, source, target, *, worker_schema=16):
+    if type(worker_schema) is not int or worker_schema not in (16, 19):
+        raise ValueError('Unsupported replacement fault worker schema')
+
+    def preparation(component, old, new):
+        verify_runtime_preparation_proof(component, old, new, worker_schema=worker_schema)
+
+    faults_proof.verify(proof, source, target, preparation, preimages_receipt_bytes, replacement_proof.expected_batch)
 
 
 def verify_runtime_replacement_proof(proof, source, target, activation_expected=False, *, worker_schema=16):
@@ -78,12 +90,12 @@ def archive_pin(path, *, require_built_ui=True):
             'manifestSha256': hashlib.sha256(raw).hexdigest(), 'sourceCommit': manifest['sourceCommit']}
 
 
-def require_runtime_schemas(archives, expected_updater):
+def require_runtime_schemas(archives, expected_updater, *, expected_worker=16):
     for archive in archives:
         with zipfile.ZipFile(archive) as contents:
             if (native.updater_schema_from_source(contents.read('winbridge/apps/update/src/journal.rs')) != expected_updater
-                    or native.worker_schema_from_source(contents.read('winbridge/apps/worker/src/store.rs')) != 16):
-                raise ValueError('Selected runtime mode requires matching updater schema and worker16 archives')
+                    or native.worker_schema_from_source(contents.read('winbridge/apps/worker/src/store.rs')) != expected_worker):
+                raise ValueError(f'{archive.name} must use worker schema {expected_worker} and updater schema {expected_updater}')
 
 
 def verify_proof(proof, source, target):
@@ -772,7 +784,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--archive', required=True, type=Path)
     parser.add_argument('--target-archive', required=True, type=Path)
-    parser.add_argument('--cache-run', required=True)
+    parser.add_argument('--cache-run', help='Original run ID for the legacy compiler cache')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--drain-gate', action='store_true')
     modes.add_argument('--shutdown-main-gate', action='store_true')
@@ -783,6 +795,7 @@ def main():
     modes.add_argument('--runtime-preparation-faults', action='store_true')
     modes.add_argument('--runtime-replacement-gate', action='store_true')
     modes.add_argument('--runtime-replacement-faults', action='store_true')
+    parser.add_argument('--replacement-faults-profile', choices=REPLACEMENT_FAULT_SCHEMAS)
     parser.add_argument('--previous-updater')
     parser.add_argument('--previous-updater-sha256')
     parser.add_argument('--controller-config', default='.winbridge/controller-snapshot.local.json', type=Path)
@@ -790,10 +803,19 @@ def main():
     args = parser.parse_args()
     if args.mode != 'full':
         parser.error('This scenario requires --mode full; daily checks default to scripts/check-updater.py (updater-dev)')
+    if args.replacement_faults_profile and not args.runtime_replacement_faults:
+        parser.error('--replacement-faults-profile requires --runtime-replacement-faults')
+    fault_profile = args.replacement_faults_profile or 'worker16-updater15'
+    if not args.cache_run and fault_profile != 'worker19-updater27':
+        parser.error('--cache-run is required for the legacy compiler cache')
     source, target = archive_pin(args.archive), archive_pin(args.target_archive)
     drain_parameters = ' -RuntimeReplacementFaults' if args.runtime_replacement_faults else ' -RuntimeReplacementGate' if args.runtime_replacement_gate else ' -RuntimePreparationFaults' if args.runtime_preparation_faults else ' -RuntimePreparationGate' if args.runtime_preparation_gate else ' -FinalStateBackupFaults' if args.final_state_backup_faults else ' -FinalStateBackupGate' if args.final_state_backup_gate else ' -ShutdownMainSupplemental' if args.shutdown_main_supplemental else ' -ShutdownMainGate' if args.shutdown_main_gate else ''
-    if args.runtime_replacement_faults or args.runtime_replacement_gate or args.runtime_preparation_gate or args.runtime_preparation_faults:
-        require_runtime_schemas([args.archive, args.target_archive], 15 if (args.runtime_replacement_gate or args.runtime_replacement_faults) else 14)
+    archives = [args.archive, args.target_archive]
+    if args.runtime_replacement_faults:
+        worker_schema, updater_schema = REPLACEMENT_FAULT_SCHEMAS[fault_profile]
+        require_runtime_schemas(archives, updater_schema, expected_worker=worker_schema)
+    elif args.runtime_replacement_gate or args.runtime_preparation_gate or args.runtime_preparation_faults:
+        require_runtime_schemas(archives, 15 if args.runtime_replacement_gate else 14)
     if args.drain_gate:
         if (not args.previous_updater or not re.fullmatch(r'[0-9a-f]{64}', args.previous_updater_sha256 or '')
                 or PureWindowsPath(args.previous_updater).drive.casefold() != 'k:'
@@ -801,8 +823,10 @@ def main():
             raise ValueError('Pinned absolute local schema10 updater reference required')
         drain_parameters = (' -DrainGate -PreviousUpdaterExecutable '+native.ps_string(args.previous_updater)
                             +' -PreviousUpdaterSha256 '+native.ps_string(args.previous_updater_sha256))
-    if source['sourceCommit'] == target['sourceCommit'] or not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}', args.cache_run):
-        raise ValueError('Distinct source generations and original cache run required')
+    if source['sourceCommit'] == target['sourceCommit']:
+        raise ValueError('Distinct source generations required')
+    if args.cache_run and not re.fullmatch(r'\d{8}-\d{6}-[0-9a-f]{8}', args.cache_run):
+        raise ValueError('Invalid original cache run ID')
     cfg = json.loads(args.controller_config.read_text())
     endpoint = Path(cfg['stateDirectory']) / ('controller-'+cfg['instanceId']+'.sock')
     info = native.call(endpoint, {'method': 'info'})['info']
@@ -818,7 +842,8 @@ def main():
     local_report.mkdir(parents=True)
     local = str(PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / run)
     windows_report = 'K:\\VMs\\shared\\WinBridge\\workflow-validation\\'+run
-    cache = str(PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / args.cache_run)
+    cache = (str(PureWindowsPath(project['workspaceRoot']) / 'workflow-validation' / args.cache_run)
+             if args.cache_run else r'K:\_proj-26\winbridge\cache\validation-v1')
     ps = native.ps_string
     script = f'''$ErrorActionPreference='Stop'
 $ProgressPreference='SilentlyContinue'
@@ -843,6 +868,9 @@ exit $LASTEXITCODE
                'idempotencyKey': 'native-health-'+run, 'timeoutMs': timeout_ms,
                'command': {'kind': 'direct', 'executable': 'pwsh.exe', 'arguments': ['-NoProfile', '-NonInteractive', '-EncodedCommand', base64.b64encode(script.encode('utf-16le')).decode()], 'workingDirectory': '.'}}
     (local_report / 'request.json').write_text(json.dumps(request, indent=2))
+    if args.runtime_replacement_faults:
+        (local_report / 'pins.json').write_text(json.dumps(
+            {'source': source, 'target': target, 'replacementFaultsProfile': fault_profile}, indent=2))
     task = native.call(endpoint, {'method': 'submit', 'request': request})['task']
     print(json.dumps({'taskId': task['taskId'], 'runId': run, 'reportDirectory': str(report)}), flush=True)
     chunks, sequence = [], 0
@@ -873,6 +901,8 @@ exit $LASTEXITCODE
         b = (report/name).read_bytes()
         if len(b) != entry['bytes'] or hashlib.sha256(b).hexdigest() != entry['sha256']:
             raise ValueError('Report bytes differ: '+name)
+        if args.runtime_replacement_faults and name in ('report.json', 'candidate-health-actor-proof.json'):
+            (local_report / name).write_bytes(b)
     if 'report.json' not in verified_names:
         raise ValueError('Ready manifest must cover the report')
     result = json.loads((report / 'report.json').read_text(encoding='utf-8-sig'))
@@ -888,7 +918,12 @@ exit $LASTEXITCODE
         raise ValueError('Fault report must preserve partial/unknown isolated outcome and unchanged installed runtime')
     if args.runtime_replacement_gate and (result.get('runtimeApplied') is not True or result.get('installedRuntimeApplied') is not False):
         raise ValueError('Replacement report must distinguish isolated and installed runtime effects')
-    verifier(json.loads((report/'candidate-health-actor-proof.json').read_text(encoding='utf-8-sig')), source, target)
+    proof_directory = local_report if args.runtime_replacement_faults else report
+    proof = json.loads((proof_directory/'candidate-health-actor-proof.json').read_bytes())
+    if args.runtime_replacement_faults:
+        verifier(proof, source, target, worker_schema=worker_schema)
+    else:
+        verifier(proof, source, target)
     print(json.dumps({'passed': True, 'taskId': task['taskId'], 'reportDirectory': str(report), 'filesVerified': len(ready['files'])}), flush=True)
 
 
