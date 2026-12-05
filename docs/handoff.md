@@ -76,14 +76,73 @@ Identity/generation/journal не менялись, компиляторы не �
 ready не восстанавливает процесс):
 `cp -a -- /home/user1/backup/codex/snapshots/20261205T223459.384524761Z-5585/mnt/hgfs/shared/WinBridge/launcher-control-204/ready.json /mnt/hgfs/shared/WinBridge/launcher-control-204/ready.json`
 
-Следующий продуктовый этап — подготовка актуального Standard в отдельном
-TEST .204 через существующий initializer и launcher, с сохранением рабочего
-runtime и работающего TEST .203. Сначала проверить точный candidate/source,
-содержимое освобождённого слота и ownership. Подготовленный rollback оператора
+Подготовка актуального Standard TEST .204 через initializer и launcher
+затем завершена; квитанции и дальнейший этап приведены в следующем разделе.
+Подготовленный rollback оператора
 требует исходную установленную версию с `prepare-rollback-checkpoint`;
 рабочий source26 этого контракта ещё не имеет. CPU оптимизации остаются вторичными.
 Завершённые Main33, ACK-loss и Standard rollback повторять без новой причины
 не требуется. Ниже сохранена хронология .203 и исторический checkpoint .204.
+
+## Standard TEST .204 подготовлен и подключён 5 декабря
+
+После восстановления launcher control выполнен следующий вертикальный этап:
+обычная Standard сборка точного executable source main, fresh initializer,
+холодный запуск вне Job, реальная сеть и успешная fixture. Это подготовка нового
+TEST baseline, а не проверка обновления или Save/Exit.
+
+- Build service operation `16e4d821-8638-42a0-aa64-1bb14c072cb0`, exit0.
+  Source ZIP — `WinBridge/sources/main-standard-rollback-203-20261205/winbridge-20261205T103458Z-1cb3203-3c105762.zip`.
+  Source tree/candidate:
+  `K:\_proj-26\winbridge\.winbridge\updater\staging\standard-main-204-20261205\winbridge`
+  и соседний `candidate`. Четыре EXE проверены по точному payload и identities,
+  обычная сборка без validation flags. Candidate report SHA256
+  `4150ba2cc8e243498066bdcfe119c8492ebb169d53e056da9f3851f09274f227`.
+- Перед сборкой Debian 15287967744 байта; Windows K: до/после
+  96066998272 / 95837822976 байт. Использован существующий Standard compiler cache
+  `cache/installed-updates`, без очистки и параллельной сборки.
+- Initializer service operation `426191f8-2119-4fba-9be3-7f89a0d89db1`, exit0.
+  Перед подготовкой подтверждены отсутствие процессов слота, marker ownership,
+  эксклюзивный probe lock и отсутствие launcher run receipt. Два прежних
+  воспроизводимых probe-файла сохранены в
+  `K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-probe-before-standard-20261205`
+  с `.keep`. Там нет прежних runtime/config/DB; данные TEST .203 не переносились.
+  Новый config имеет отдельные instance/node/state, delivery и fixture project.
+  Initializer подтвердил installed set и не запускал scheduler/worker/DB.
+- Cold run1 service operation `0cbb1b34-79a2-4545-9d97-a459c562b16c`, exit0,
+  phase `ready-for-standard`, `passed=false` по контракту KeepRunningForUpdate.
+  Дубликат Start сохранил исходный PID; ownership outside-Job подтверждён.
+  Подключение .204:1144 за4410ms, fixture за629ms. TEST Desktop не запускался.
+
+| Текущий TEST .204 | Значение |
+| --- | --- |
+| Runtime / launcher run | `K:\_proj-26\winbridge\runtime-test-204` / run1 |
+| Worker | PID18224, birth `134409842511814036`, gen `31b697c5-f98f-4ecb-b2cf-33aa87b6ec7b` |
+| Source / manifest | `1cb3203d7af9fcb28660485ef3987a158620c23d`, clean / `4617fb89f0a298900b11f0bc555dab5218747356e3aeeae7db33e38fb1338300` |
+| Instance / journal | installed-update-test-204 / `1d98c409-d008-4e8c-894f-525ce998418b` |
+| Set ID | `329094cb-e475-45a7-b1c1-2737aac3fbc5` |
+| Worker SHA256 | `59a35836db1a63351858a9813b9012ee5eed8066da7993bb729f01546592d0d6` |
+| Fixture | `e9f08367-9b4f-4a1b-b3f3-a00a86b2acdb`, succeeded/exit0; stdout/stderr сохранены |
+| Health | activeTaskCount0, maintenance/recovery=null, workflowAvailable=true |
+
+Рабочий worker source26 и TEST .203 PID14464 оставлены прежними. TEST .204
+удерживается launcher13204. Не запускать другой run поверх run1: наблюдать его,
+перед slot reuse подтвердить штатное завершение процесса и ownership.
+Квитанции и копии info/task/output: `.winbridge/session-204-20261205/`,
+нативный cold report: соседний с candidate `cold-run1-report`.
+
+Ротация после этапа прошла через task `ac7e2c0d-5552-4151-9cb4-b107710c8ba6`,
+exit0: recovery перепроверен, создан history `20261205T224545546686Z`,
+удалён только старейший history; восемь pinned архивов сохранены.
+
+Ревью этапа: проверены раздельные state/config/source, стабильный сетевой EXE
+path, настоящий connected session, вне-Job ownership, сохранение PID при retry
+и фактический stdout/stderr fixture. Важных ошибок этапа не обнаружено.
+Следующий продуктовый этап — подготовить переход рабочего source26 на новый
+Standard с проверенным recovery-комплектом и наблюдением через launcher .204.
+Сначала сверить возможности исходного updater26 и новый keeper/worker state;
+не приписывать ему новый `prepare-rollback-checkpoint` и не повторять старый
+production35. Тестовый baseline уже содержит новый контракт rollback.
 
 ## Сессия .203 от 3–4 декабря 2026
 

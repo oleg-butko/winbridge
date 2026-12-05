@@ -50,8 +50,9 @@ journal19, app version0.2.0 и frozen SDK конкретного историч�
 
 1. Подготовленный возврат целого комплекта и отказы при изменении журнала/владельца
    подтверждены на .203 и приняты в main. Последний component full проверен.
-   Следующий этап — актуальный Standard TEST .204 через initializer/launcher;
-   подробные ограничения исходной версии и live checkpoint в handoff.
+   Standard TEST .204 затем подготовлен через initializer/launcher, connected
+   и fixture подтверждены. Далее — подготовка рабочего перехода source26
+   с recovery и независимым observation; ограничения исходной версии в handoff.
 2. После каждого этапа исправлять выявленные важные ошибки и проверять исходные квитанции.
 
 Необязательные scans/cache/CPU оптимизации, общий recovery framework и A0–A9
