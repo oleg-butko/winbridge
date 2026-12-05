@@ -1,5 +1,52 @@
 # WinBridge: текущая точка продолжения
 
+## Рабочее обновление .204 в работе — 5 декабря 2026
+
+Start выдан один раз. **Наблюдать ту же попытку, не повторять Start.**
+
+- Operator state: `.winbridge/installed-updates/2cd7b6de-1ad0-41d7-ac43-846027d55b4c/state.json`.
+- Key: `standard-d02c7c40-4fc1-4f29-b7f3-767b66ea4558`.
+- Update ID: `85cfc886-f113-4eb6-9c35-c0386d611a75`.
+- Source26 → `1cb3203d`, target manifest `4617fb89f0a298900b11f0bc555dab5218747356e3aeeae7db33e38fb1338300`.
+- Start task `c57ed5c5-8b98-479c-a519-8982dc860957` принят; `start-result.json` exit0,
+  native management initially `admitting`. Root принят как requested/rev0,
+  исходный supervisor PID10788. Позднее пройдены preparing/source_applying/building;
+  последнее подтверждённое состояние — validating_candidate, journal sequence167.
+  Рабочий worker5768 переподключился с прежним generation, cutover ещё не подтверждён.
+- Независимый launcher monitor: operation `297f2628-f73d-4e6d-8a20-148a7bc79275`,
+  process9556, session control .204 прежняя. Он проверяет exact key/ID/scope/target,
+  читает root из updater journal во время offline worker и сам ничего не запускает.
+  Его terminal/exit0 означает только прочитанный terminal journal, не успешную поставку.
+- Debian observer `update-installed.py start ... --timeout 1800` работает; локальный
+  unified exec session40991. Если этот observer закончился, использовать `resume`
+  того же state, не `start`. Проверять текущий task/process handle перед ожиданием.
+
+Recovery перед Start: текущий installed set/source26 проверены, Desktop отсутствовал.
+Точная предыдущая source ZIP в
+`WinBridge/updater-dev/desktop-reservation-full-sources-204/winbridge-20261129T130746Z-26db774-ff7cedc6.zip`,
+SHA256 `34ae032a8223ff51878bcdbb4456c3cfbaa5861eaeba1b90a578607fc152a15b`.
+Новые Standard helpers закреплены по принятому candidate-report и скопированы в
+`K:\_proj-26\winbridge\.winbridge\updater\staging\working-recovery-main-204-20261205`.
+Нативная preparation через launcher `22778fce-0150-4924-9214-ee29ed58a6de`
+создала sealed checkpoint исходного idle journal27 / sequence158 / epoch24,
+связанный с тем же key. Checkpoint DB SHA256
+`8241b9276b5a0e413ee0f0c863d2da66eaa07ec351f1f4254e381e75084189f9`;
+recovery-plan SHA256 `a0f144a9a959471ad09921e1d9a9d1e7174df28bf95217868987bb4978ac4ffb`.
+Source26 не поддерживает новый recovery CLI: сохранённые observer EXE оператора
+не менялись. Отдельный template нового helper в delivery оператора
+`recover-working-template.ps1` принимает exact update ID; не исполнялся.
+Он сохраняет native owner/process/domain/data/phase gates. Успешная подготовка
+checkpoint не считается отдельной нативной приёмкой полного rollback source26.
+
+Перед Start task `86958671-2e6c-42e1-a107-08e88e8fccbb` повторно проверила recovery,
+создала consistent history обоих журналов `history-20261205T225207689653Z`, exit0.
+После результата сравнить **все прежние task records/events/output** с этим
+снимком; исключить только активную maintenance task в момент backup и явно
+сверить её terminal отдельно. SQLite не заменять. Заготовка readonly сравнения:
+`.winbridge/session-204-20261205/verify-working-history.py`.
+Затем проверить native verify-runtime, worker/keeper, прежний journal context,
+новую fixture, пройти ревью и ротацию. TEST .203 и TEST .204 оставлены работающими.
+
 ## Продолжение на .204 — 5 декабря 2026
 
 Main получен fast-forward `9c7150b0 → 34e7119e`. Ветки

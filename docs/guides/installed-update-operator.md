@@ -105,6 +105,56 @@ python3 scripts/update-installed.py start .winbridge/installed-updates/UUID/stat
 читает прежнюю принятую задачу/готовый receipt. Если подготовка определённо
 завершилась ошибкой, исходный отчёт сохраняется; новая попытка получает новый UUID.
 
+## Подготовленный откат Standard
+
+Новая установленная версия поддерживает `prepare-rollback-checkpoint`.
+Для неё `prepare --rollback-archive` заранее сохраняет проверенный ZIP
+**установленной исходной версии** и согласованный снимок idle updater journal,
+связанные с новым ключом запроса. Параметр `--archive` по-прежнему задаёт
+целевую версию. Оба пути должны указывать на опубликованные полные ZIP с built UI
+в `shared/WinBridge`, с исходным именем `winbridge-TIMESTAMP-COMMIT7-ID8.zip`.
+Переменные ниже нужно задать этими проверенными путями:
+
+```bash
+python3 scripts/update-installed.py prepare \
+  --controller-config .winbridge/controller-snapshot.local.json \
+  --runtime 'K:\_proj-26\winbridge\runtime-test-204' \
+  --archive "$target_archive" --rollback-archive "$installed_archive"
+python3 scripts/update-installed.py start .winbridge/installed-updates/UUID/state.json
+```
+
+Start повторно сверяет checkpoint и исходный updater journal. Если история
+изменилась после Prepare, Start отказывает до выдачи запроса. Старый source26
+не имеет этого CLI: новый target сам по себе не добавляет возможность его
+исходному observer. Для первого перехода нужен отдельно подготовленный и
+проверенный recovery через уже работающий launcher; не подменять observer
+в сохранённом операторском state вручную.
+
+Если исходная попытка прервалась в `replacing` или `verifying_local`, её
+supervisor завершён и activation ещё не допущена, подготовленный откат
+вызывается один раз:
+
+```bash
+python3 scripts/update-installed.py rollback \
+  .winbridge/installed-updates/UUID/state.json --launcher-slot 204
+python3 scripts/update-installed.py resume .winbridge/installed-updates/UUID/state.json
+```
+
+Независимый control-клиент выбранного launcher должен работать. Оператор
+передаёт закреплённый пакет в inbox `WinBridge/launcher-control-204`; worker
+может быть offline. Native проверки связывают original update ID, запрос,
+installation/scope, owner, snapshot и физическое состояние файлов. Новый
+владелец, изменение истории или непустое execution domain блокируют возврат.
+Сохраняются **текущая task DB и весь вывод**. Согласованный прежний updater
+journal возвращается только после проверки исходной попытки; более новая
+история сохраняется в локальном архиве. Оператор затем запускает прежний worker
+и проверяет его image, baseline, инкарнацию журнала и фактическое подключение.
+
+Повтор `rollback` и `resume` наблюдают ту же service operation; после смены
+сессии launcher выполняется `inspect-package`, без повторного исполнения.
+Истечение срока наблюдения не разрешает новый Start или безусловный rollback.
+Этот маршрут не выполняет общий downgrade после подтверждённой новой activation.
+
 ## Что означает успех и что пока не реализовано
 
 Успех требует совпадения исходного запроса и root ID, `committed` в журнале,
