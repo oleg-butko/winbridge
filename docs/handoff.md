@@ -546,6 +546,15 @@ stderr сохранён в `WinBridge/workflow-validation/20261205-031114-7e9c89
 независимого TEST worker через launcher. Принят повтор с `08c43b2e`, задача
 `e45bd804-a69e-4f71-8282-cc6aa39a1246`, run `20261205-032232-e6d5272b`.
 Локальные логи ожидаемой проверки в `.winbridge/rollback-standard-registration-203-20261204/`.
+Прогон `08c43b2e` прошёл существующую регистрацию и подготовил новые
+исходники. Компилятор отклонил одновременные `-CompilerCacheDirectory` и
+`-ValidationCacheDirectory`. Квитанция диагностики через launcher
+`c753eb43-54a7-49ac-a75b-257e87b2ecaf`. В `d59ce794` Standard использует
+штатный PowerShell и отдельный Standard cache для старого набора и кандидата.
+Принят full `e14e9431-286e-4277-ab3d-e851e1135062`, run
+`20261205-033304-78a783d5`. Последующий пакет launcher сможет использовать
+обычный worker из проверенного `shutdown-old-set` как offline команду.
+Локальный лог `.winbridge/rollback-standard-cache-203-20261204/runner.log`.
 
 В этой ветке `scripts/update-installed.py prepare --rollback-archive ZIP`
 передаёт оператору ZIP прежних исходников из `shared/WinBridge`. Prepare
@@ -562,6 +571,10 @@ operation ID. 18 локальных сценариев оператора про
 PowerShell через launcher `7d628902-24a0-43e0-b178-e45354629a9f` отклонила
 чужой хеш запроса до создания rollback intent. Рабочий маршрут остаётся в
 ветке до полной проверки обычного Start и запуска восстановленного worker.
+Обычная подготовка обновления TEST .203 до `d59ce794` принята отдельно как
+`e85bfe41-15e4-45fb-a5de-92681e440de8`. Операторский state в
+`.winbridge/installed-updates/bc3d2842-af81-474e-b8d3-8282d4cdcb41/state.json`.
+Start зависит от проверки исходного TEST slot и квитанции подготовки.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
