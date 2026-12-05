@@ -6,6 +6,7 @@ import sqlite3
 import tempfile
 import unittest
 from unittest.mock import patch
+import zipfile
 
 import importlib.util
 _spec = importlib.util.spec_from_file_location('retention_under_test', Path(__file__).with_name('updater_archive_retention.py'))
@@ -77,6 +78,29 @@ class Retention(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.run_maintenance()
         self.assertTrue(kits[0].exists())
+
+    def test_legacy_source_archive_is_replaced_by_an_updater_package(self):
+        self.run_maintenance()
+        old = next(self.archives.glob('recovery-*'))
+        marker = old/m.MARKER
+        data = m.verify(old)
+        del data['sourceArchiveFormat']
+        with zipfile.ZipFile(old/'source.zip', 'w') as source_zip:
+            source_zip.write(self.source/'winbridge-source-manifest.json', 'winbridge-source-manifest.json')
+            source_zip.write(self.source/'hello.rs', 'hello.rs')
+        source_entry = next(member for member in data['files'] if member['path'] == 'source.zip')
+        source_entry.update(bytes=(old/'source.zip').stat().st_size, sha256=m.sha(old/'source.zip'))
+        marker.unlink()
+        m.save(marker, data)
+        m.verify(old)
+
+        self.run_maintenance()
+        new, = self.archives.glob('recovery-*')
+        self.assertNotEqual(new, old)
+        self.assertEqual(m.verify(new)['sourceArchiveFormat'], 'winbridge-source-v1')
+        with zipfile.ZipFile(new/'source.zip') as source_zip:
+            self.assertEqual(source_zip.namelist(), ['winbridge/winbridge-source-manifest.json', 'winbridge/hello.rs'])
+            self.assertEqual(source_zip.read('winbridge/hello.rs'), b'fn main() {}')
 
     def test_dry_run_and_protection(self):
         before = m.fingerprint(self.archives)
