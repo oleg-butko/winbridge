@@ -27,12 +27,16 @@ def all_records(proof, change):
         change(record)
 
 
-def audit_faults(proof, source, target, *, worker_schema=16):
-    health.verify_runtime_replacement_faults_proof(proof, source, target, worker_schema=worker_schema)
+def audit_faults(proof, source, target, *, worker_schema=16, rollback_fixture=False):
+    def verify(observed):
+        health.verify_runtime_replacement_faults_proof(
+            observed, source, target, worker_schema=worker_schema, rollback_fixture=rollback_fixture)
+
+    verify(proof)
     edits = [('kind', 'wrong'), ('schemaVersion', True), ('runtimeApplied', False),
              ('installedRuntimeApplied', True), ('windowsOpened', True), ('build/sourceDirty', True)]
     other_worker_schema = 16 if worker_schema == 19 else 19
-    for i in range(4):
+    for i in range(len(proof['cases'])):
         prefix = f'cases/{i}/replacement/'
         after = f'cases/{i}/afterOwnedExit/'
         edits += [(f'cases/{i}/beforeReplacement/coldAfterMain/workerJournalSchema', other_worker_schema),
@@ -48,18 +52,22 @@ def audit_faults(proof, source, target, *, worker_schema=16):
                   (prefix+'activationStarted', True),
                   (after+'view/runtimeReplacement/physicalCustodyHeld', True),
                   (after+'normalStartupRefused', False), (after+'ownedJobEmpty', False)]
-    edits += [('cases/0/replacement/sentinel/sha256', '0'*64),
-              ('cases/1/replacement/causeRemovedBeforeDuplicate', False),
-              ('cases/2/replacement/causeRemovedBeforeDuplicate', False),
-              ('cases/3/replacement/heldMarker/inputSha256', '0'*64),
-              ('cases/3/replacement/heldMarker/afterEffect/revision', 3),
-              ('cases/3/replacement/heldMarker/processId', 0)]
+    if rollback_fixture:
+        edits.append(('cases/0/beforeReplacement/root/request/expected/baselineManifestSha256',
+                      target['manifestSha256']))
+    else:
+        edits += [('cases/0/replacement/sentinel/sha256', '0'*64),
+                  ('cases/1/replacement/causeRemovedBeforeDuplicate', False),
+                  ('cases/2/replacement/causeRemovedBeforeDuplicate', False)]
+    marker = f"cases/{len(proof['cases'])-1}/replacement/heldMarker/"
+    edits += [(marker+'inputSha256', '0'*64), (marker+'afterEffect/revision', 3),
+              (marker+'processId', 0)]
     rejected = []
     for path, value in edits:
         bad = copy.deepcopy(proof)
         set_value(bad, path, value)
         try:
-            health.verify_runtime_replacement_faults_proof(bad, source, target, worker_schema=worker_schema)
+            verify(bad)
         except (ValueError, KeyError, TypeError, IndexError):
             rejected.append(path)
         else:
@@ -67,9 +75,9 @@ def audit_faults(proof, source, target, *, worker_schema=16):
     return rejected
 
 
-def audit(proof, source, target, activation_expected=False, *, worker_schema=16):
+def audit(proof, source, target, activation_expected=False, *, worker_schema=16, rollback_fixture=False):
     if proof.get('kind') == 'runtime_replacement_faults_native_proof':
-        return audit_faults(proof, source, target, worker_schema=worker_schema)
+        return audit_faults(proof, source, target, worker_schema=worker_schema, rollback_fixture=rollback_fixture)
     health.verify_runtime_replacement_proof(proof, source, target, activation_expected, worker_schema=worker_schema)
     prefix = 'cases/0/replacement/'
     paths = [
@@ -134,7 +142,8 @@ def main():
     raw = args.proof.read_bytes()
     pin = json.loads(args.pin.read_text())
     worker_schema = health.REPLACEMENT_FAULT_SCHEMAS[pin.get('replacementFaultsProfile', 'worker16-updater15')][0]
-    names = audit(json.loads(raw.decode('utf-8-sig')), pin['source'], pin['target'], worker_schema=worker_schema)
+    names = audit(json.loads(raw.decode('utf-8-sig')), pin['source'], pin['target'],
+                  worker_schema=worker_schema, rollback_fixture=pin.get('rollbackFixture', False))
     print(json.dumps({'passed': True, 'proofSha256': hashlib.sha256(raw).hexdigest(),
                       'negativeMutationsRejected': len(names), 'mutations': names}))
 

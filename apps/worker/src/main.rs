@@ -170,6 +170,8 @@ async fn run() -> Result<(), String> {
         println!("WinBridge worker — local command service\n  --version | -V (no configuration; build identity)\n  --artifact-info (JSON artifact identity; no configuration)\n  --check-update-config ABSOLUTE_CONFIG SHA256 (readonly; no journal)\n  --rehearsal NEW_ABSOLUTE_DIRECTORY (fresh isolated diagnostic, no production config)\n  --describe\n  --config PATH validate\n  --config PATH verify-runtime (read-only; no journal/scheduler)\n  --config PATH serve\n  --config PATH serve-recovery (read-only; persistent execution block)\n  --config PATH prepare-recovery NEW_DIRECTORY (archive/new pair; stays blocked)\n  --config PATH activate-recovery (prepared target config; physical check required)\n  --config PATH update-info (Windows; explicit installed policy required)\n  --config PATH update REQUEST.json | update-status KEY | update-abort KEY (Windows; same accepted attempt, no automatic replay)\n  --config PATH info | list\n  --config PATH operations REQUEST.json (readonly; pinned journal scope)\n  --config PATH invoke-v2 ENVELOPE.json (caller-pinned context; no fallback)\n  --config PATH submit REQUEST.json\n  --config PATH attention REQUEST.json | attention-list [AFTER_SEQUENCE] | attention-history [AFTER_SEQUENCE] | ack-attention ID\n  --config PATH attention-events [AFTER_SEQUENCE] | attention-events-history [AFTER_SEQUENCE] | ack-attention-event ID\n  --config PATH history QUERY.json | diagnostic REQUEST.json | storage-usage\n  --config PATH import-delta REQUEST.json\n  --config PATH import REQUEST.json | imports | get-import ID | cancel-import ID\n  --config PATH preview PROJECT SNAPSHOT\n  --config PATH snapshots PROJECT [OFFSET]\n  --config PATH workflow REQUEST.json | workflows | get-workflow ID | cancel-workflow ID\n  --config PATH applications | get-application ID | stop-application ID | log ID [CURSOR.json]\n  --config PATH get TASK_ID\n  --config PATH output TASK_ID [AFTER_SEQUENCE]\n  --config PATH cancel TASK_ID\nRuntime data stays in stateDirectory; UI/client exit does not cancel tasks.");
         #[cfg(windows)]
         println!("For a confirmed update on an older installed runtime:\n  --config PATH reconcile-completed-restart RUNTIME UPDATE_ID");
+        #[cfg(windows)]
+        println!("For offline recovery of the original interrupted Standard replacement:\n  --config PATH rollback-interrupted-standard RUNTIME UPDATE_ID SNAPSHOT SHA256");
         return Ok(());
     }
     if args == ["--describe"] {
@@ -317,6 +319,26 @@ async fn run() -> Result<(), String> {
             println!(
                 "{}",
                 serde_json::json!({"updateId": id, "archivedGuard": archive})
+            );
+            Ok(())
+        }
+        #[cfg(windows)]
+        [name, runtime, id, snapshot, sha]
+            if name == "rollback-interrupted-standard"
+                || cfg!(feature = "update-validation")
+                    && name == "finish-interrupted-rollback-fixture" =>
+        {
+            let report = winbridge_worker::rollback_interrupted(
+                Path::new(&args[1]),
+                Path::new(runtime),
+                id,
+                Path::new(snapshot),
+                sha,
+                name == "rollback-interrupted-standard",
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
             Ok(())
         }

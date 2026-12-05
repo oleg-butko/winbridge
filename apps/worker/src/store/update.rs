@@ -104,6 +104,78 @@ fn frozen(phase: WorkerUpdatePhase) -> bool {
 }
 
 impl Store {
+    #[cfg(windows)]
+    pub(crate) fn release_offline_rollback(
+        &self,
+        path: &std::path::Path,
+        original: &WorkerShutdownReceipt,
+        restore_updater: &mut dyn FnMut() -> Result<()>,
+    ) -> Result<()> {
+        use rusqlite::OpenFlags;
+        let mut connection =
+            Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE).map_err(sql)?;
+        connection
+            .execute_batch("PRAGMA synchronous=FULL;")
+            .map_err(sql)?;
+        let tx = connection
+            .transaction_with_behavior(TransactionBehavior::Immediate)
+            .map_err(sql)?;
+        Self::assert_authority(&tx, &self.authority)?;
+        Self::read_admission_boundary(&tx, &self.authority.incarnation)?;
+        let spec = &original.lease.spec;
+        let id = &original.update_id;
+        if super::shutdown::read(&tx, id, &original.command)?.as_ref() != Some(original)
+            || active(&tx)?.as_ref() != Some(&original.lease)
+        {
+            return Err("Original accepted shutdown or active worker lease differs".into());
+        }
+        let command = WorkerUpdateCommand {
+            command_id: format!("rollback-offline-{id}"),
+            expected_revision: original.lease.revision,
+            action: WorkerUpdateAction::Release,
+            reason: "Original runtime and source restored offline".into(),
+            source_manifest_sha256: Some(spec.baseline_manifest_sha256.clone()),
+        };
+        if Self::update_receipt_on(&tx, spec, &command)?.is_some() {
+            return Err("Original offline lease release already recorded".into());
+        }
+        let blockers = Self::update_blockers_on(&tx, None)?;
+        if blockers.accepted_operations != 0 || blockers.logical_owners != 0 {
+            return Err("Accepted work or logical owners block offline release".into());
+        }
+        let phase = advance_worker_update(original.lease.phase, &command, &blockers)?;
+        let lease = WorkerUpdateLease {
+            phase,
+            revision: original.lease.revision + 1,
+            updated_at_ms: now_ms().max(original.lease.updated_at_ms),
+            reason: command.reason.clone(),
+            ..original.lease.clone()
+        };
+        one(tx.execute(
+            "UPDATE worker_update_leases SET record=?1,revision=?2,phase=?3,active=0 WHERE id=?4 AND revision=?5 AND active=1",
+            params![encode(&lease)?, lease.revision as i64, encode(&phase)?, id, command.expected_revision as i64],
+        ).map_err(sql)?)?;
+        one(tx.execute(
+            "INSERT INTO worker_update_commands(update_id,key,payload,receipt) VALUES(?1,?2,?3,?4)",
+            params![id, command.command_id, encode(&command)?, encode(&lease)?],
+        ).map_err(sql)?)?;
+        if active(&tx)?.is_some()
+            || Self::update_receipt_on(&tx, spec, &command)? != Some(lease.clone())
+        {
+            return Err("Offline rollback worker release readback differs".into());
+        }
+        restore_updater()?;
+        tx.commit().map_err(sql)?;
+        let verified = Self::open_read_only(path)?;
+        if verified.journal_authority() != self.journal_authority()
+            || verified.active_worker_update()?.is_some()
+            || verified.worker_update_lease(id)? != lease
+        {
+            return Err("Committed offline rollback worker lease differs".into());
+        }
+        Ok(())
+    }
+
     pub(crate) fn validate_worker_update_spec(spec: &WorkerUpdateSpec) -> Result<()> {
         validate(spec)
     }

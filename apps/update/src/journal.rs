@@ -85,6 +85,8 @@ mod runtime_preimages;
 mod runtime_preparation;
 mod runtime_replacement;
 #[cfg(windows)]
+pub(crate) mod runtime_rollback;
+#[cfg(windows)]
 pub(crate) use runtime_replacement::AdmissionPins;
 mod shutdown;
 mod source;

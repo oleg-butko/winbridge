@@ -33,14 +33,15 @@ REPLACEMENT_FAULT_SCHEMAS = {
 }
 
 
-def verify_runtime_replacement_faults_proof(proof, source, target, *, worker_schema=16):
+def verify_runtime_replacement_faults_proof(proof, source, target, *, worker_schema=16, rollback_fixture=False):
     if type(worker_schema) is not int or worker_schema not in (16, 19):
         raise ValueError('Unsupported replacement fault worker schema')
 
     def preparation(component, old, new):
         verify_runtime_preparation_proof(component, old, new, worker_schema=worker_schema)
 
-    faults_proof.verify(proof, source, target, preparation, preimages_receipt_bytes, replacement_proof.expected_batch)
+    faults_proof.verify(proof, source, target, preparation, preimages_receipt_bytes,
+                        replacement_proof.expected_batch, rollback_fixture=rollback_fixture)
 
 
 def verify_runtime_replacement_proof(proof, source, target, activation_expected=False, *, worker_schema=16):
@@ -796,6 +797,10 @@ def main():
     modes.add_argument('--runtime-replacement-gate', action='store_true')
     modes.add_argument('--runtime-replacement-faults', action='store_true')
     parser.add_argument('--replacement-faults-profile', choices=REPLACEMENT_FAULT_SCHEMAS)
+    parser.add_argument('--rollback-fixture', action='store_true',
+                        help='Prepare one interrupted replacement with the verified producer source as the baseline')
+    parser.add_argument('--standard-rollback-fixture', action='store_true',
+                        help='Use the Standard installation policy and prepare its rollback checkpoint before the fault')
     parser.add_argument('--previous-updater')
     parser.add_argument('--previous-updater-sha256')
     parser.add_argument('--controller-config', default='.winbridge/controller-snapshot.local.json', type=Path)
@@ -806,10 +811,18 @@ def main():
     if args.replacement_faults_profile and not args.runtime_replacement_faults:
         parser.error('--replacement-faults-profile requires --runtime-replacement-faults')
     fault_profile = args.replacement_faults_profile or 'worker16-updater15'
+    if args.standard_rollback_fixture and not args.rollback_fixture:
+        parser.error('--standard-rollback-fixture requires --rollback-fixture')
+    if args.rollback_fixture and (not args.runtime_replacement_faults or fault_profile != 'worker19-updater27'):
+        parser.error('--rollback-fixture requires --runtime-replacement-faults and worker19-updater27')
     if not args.cache_run and fault_profile != 'worker19-updater27':
         parser.error('--cache-run is required for the legacy compiler cache')
     source, target = archive_pin(args.archive), archive_pin(args.target_archive)
     drain_parameters = ' -RuntimeReplacementFaults' if args.runtime_replacement_faults else ' -RuntimeReplacementGate' if args.runtime_replacement_gate else ' -RuntimePreparationFaults' if args.runtime_preparation_faults else ' -RuntimePreparationGate' if args.runtime_preparation_gate else ' -FinalStateBackupFaults' if args.final_state_backup_faults else ' -FinalStateBackupGate' if args.final_state_backup_gate else ' -ShutdownMainSupplemental' if args.shutdown_main_supplemental else ' -ShutdownMainGate' if args.shutdown_main_gate else ''
+    if args.rollback_fixture:
+        drain_parameters += ' -RollbackBaselineArchivePath $copiedArchive'
+    if args.standard_rollback_fixture:
+        drain_parameters += ' -StandardRollbackFixture'
     archives = [args.archive, args.target_archive]
     if args.runtime_replacement_faults:
         worker_schema, updater_schema = REPLACEMENT_FAULT_SCHEMAS[fault_profile]
@@ -870,7 +883,8 @@ exit $LASTEXITCODE
     (local_report / 'request.json').write_text(json.dumps(request, indent=2))
     if args.runtime_replacement_faults:
         (local_report / 'pins.json').write_text(json.dumps(
-            {'source': source, 'target': target, 'replacementFaultsProfile': fault_profile}, indent=2))
+            {'source': source, 'target': target, 'replacementFaultsProfile': fault_profile,
+             'rollbackFixture': args.rollback_fixture}, indent=2))
     task = native.call(endpoint, {'method': 'submit', 'request': request})['task']
     print(json.dumps({'taskId': task['taskId'], 'runId': run, 'reportDirectory': str(report)}), flush=True)
     chunks, sequence = [], 0
@@ -921,7 +935,7 @@ exit $LASTEXITCODE
     proof_directory = local_report if args.runtime_replacement_faults else report
     proof = json.loads((proof_directory/'candidate-health-actor-proof.json').read_bytes())
     if args.runtime_replacement_faults:
-        verifier(proof, source, target, worker_schema=worker_schema)
+        verifier(proof, source, target, worker_schema=worker_schema, rollback_fixture=args.rollback_fixture)
     else:
         verifier(proof, source, target)
     print(json.dumps({'passed': True, 'taskId': task['taskId'], 'reportDirectory': str(report), 'filesVerified': len(ready['files'])}), flush=True)

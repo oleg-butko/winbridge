@@ -7,7 +7,7 @@ publish.workspace = true
 
 [features]
 # Isolated validation handoff only; production install scripts never enable it.
-update-validation = ["winbridge-update-runtime/update-validation", ]
+update-validation = ["winbridge-update-runtime/update-validation", "rusqlite/backup"]
 bundled-sqlite = ["winbridge-update-runtime/bundled-sqlite", "rusqlite/bundled"]
 
 [lib]

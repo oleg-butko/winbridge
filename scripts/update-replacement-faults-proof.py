@@ -10,19 +10,27 @@ def need(ok, reason):
         raise ValueError(reason)
 
 
-def verify(proof, source, target, before_verifier, preimages_bytes, batch_at):
+def verify(proof, source, target, before_verifier, preimages_bytes, batch_at, *, rollback_fixture=False):
     expected_faults = ['existing_directory', 'locked_old_file', 'receipt_write_denied', 'hold_before_receipt']
+    if rollback_fixture:
+        expected_faults = ['hold_before_receipt']
     need(type(proof.get('schemaVersion')) is int and proof['schemaVersion'] == 1
          and proof.get('kind') == 'runtime_replacement_faults_native_proof'
          and proof.get('passed') is True and proof.get('platform') == 'windows'
          and 'runtimeApplied' in proof and proof['runtimeApplied'] is None and proof.get('installedRuntimeApplied') is False
-         and proof.get('windowsOpened') is False and len(proof.get('cases', [])) == 4,
+         and proof.get('windowsOpened') is False and len(proof.get('cases', [])) == len(expected_faults),
          'Replacement fault proof scope differs')
     ids = set()
     for case, fault in zip(proof['cases'], expected_faults):
         before, p, after = (case[k] for k in ('beforeReplacement', 'replacement', 'afterOwnedExit'))
         before_verifier(dict(proof, kind='runtime_preparation_main_native_proof', runtimeApplied=False,
                              cases=[before]), source, target)
+        if rollback_fixture:
+            request = before['root']['request']
+            need(request['expected']['baselineManifestSha256'] == source['manifestSha256']
+                 and request['source']['manifestSha256'] == target['manifestSha256']
+                 and source['manifestSha256'] != target['manifestSha256'],
+                 'Rollback fixture requires two distinct verified source manifests')
         preparation = before['runtimePreparation']['record']
         plan = preparation['plan']
         r, view = p['record'], p['view']

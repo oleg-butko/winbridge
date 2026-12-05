@@ -203,8 +203,19 @@ pub fn attach(worker: &Arc<Worker>) -> Result<Option<tokio::task::JoinHandle<Res
     }
     let image_sha =
         winbridge_update::supervisor::image_sha256(&runtime.join("winbridge-update.exe"))?;
-    worker.enable_update_control(&config, &image_sha)?;
+    // Standard startup already registers its pinned updater. Legacy fixture
+    // configurations rely on this driver to make the initial registration.
+    if cfg.installation.is_none() {
+        worker.enable_update_control(&config, &image_sha)?;
+    }
     let reg = worker.control_registration()?;
+    if reg.config_path.canonicalize().map_err(|e| e.to_string())?
+        != config.canonicalize().map_err(|e| e.to_string())?
+        || reg.image_sha256 != image_sha
+    {
+        return Err("Main validation updater differs from the registered installation".into());
+    }
+    worker.require_control_current(&reg)?;
     if input.fault == Fault::LostAck {
         reg.drop_shutdown_ack.store(true, Ordering::Release);
     }

@@ -106,6 +106,10 @@ struct GateInput {
     #[serde(default)]
     next_bootstrap: bool,
     #[serde(default)]
+    rollback_baseline: Option<SecondTarget>,
+    #[serde(default)]
+    standard_rollback: bool,
+    #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
     main33_startup_timeouts: Option<[u64; 2]>,
@@ -238,6 +242,9 @@ fn post_crash_observation_retries_only_transient_read_io() {
     assert_eq!(calls, 1);
 }
 fn adapter(input: &GateInput) -> PathBuf {
+    if input.standard_rollback {
+        return input.powershell.clone();
+    }
     use std::os::windows::process::CommandExt;
     let source = input.root.join("build-adapter.rs");
     let image = input.root.join("build-adapter.exe");
@@ -379,16 +386,62 @@ fn setup(
     }
     write(&worker_config, &worker_settings);
     let config = runtime.join("winbridge-update.local.json");
-    write(
-        &config,
-        &json!({"schemaVersion":3,"sourceDirectory":input.root.join("source"),"runtimeDirectory":runtime,"workerConfigPath":worker_config,"sourcePackagesDirectory":root.join("packages"),"build":{"powershellExecutable":adapter,"timeoutMs":300000}}),
-    );
+    let mut update_settings = json!({"schemaVersion":3,"sourceDirectory":input.root.join("source"),"runtimeDirectory":runtime,"workerConfigPath":worker_config,"sourcePackagesDirectory":root.join("packages"),"build":{"powershellExecutable":adapter,"timeoutMs":300000}});
+    if input.standard_rollback {
+        assert!(input.rollback_baseline.is_some());
+        let cache = input.validation_cache.join("standard-rollback-runtime");
+        fs::create_dir_all(&cache).unwrap();
+        update_settings["schemaVersion"] = json!(4);
+        update_settings["installation"] = json!({"schemaVersion":1,"cargoExecutable":env!("CARGO"),"compilerCacheDirectory":cache});
+    }
+    write(&config, &update_settings);
     let cfg = winbridge_update::load_config(&config).unwrap();
     let scope = winbridge_update::installation_scope(&cfg).unwrap();
     let info = UpdateJournal::open(&runtime.join("update-state"), &scope)
         .unwrap()
         .info()
         .unwrap();
+    if let Some(baseline) = input
+        .rollback_baseline
+        .as_ref()
+        .filter(|_| !input.standard_rollback)
+    {
+        assert!(info.active_update_id.is_none());
+        let directory = root.join("rollback-updater-before");
+        fs::create_dir(&directory).unwrap();
+        let snapshot = directory.join("updates.sqlite");
+        let file = fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(&snapshot)
+            .unwrap();
+        {
+            let original = rusqlite::Connection::open_with_flags(
+                runtime.join("update-state/updates.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let mut saved = rusqlite::Connection::open_with_flags(
+                &snapshot,
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_WRITE,
+            )
+            .unwrap();
+            rusqlite::backup::Backup::new(&original, &mut saved)
+                .unwrap()
+                .run_to_completion(128, Duration::from_millis(10), None)
+                .unwrap();
+        }
+        file.sync_all().unwrap();
+        assert_eq!(UpdateJournal::inspect(&directory).unwrap(), info);
+        write(
+            &directory.join("snapshot.json"),
+            &json!({
+                "journal": info,
+                "databaseSha256": cached_build_sha256(&snapshot),
+                "baselineManifestSha256": baseline.source.manifest_sha256,
+            }),
+        );
+    }
     let mut artifacts = Vec::new();
     for (name, role) in [
         ("winbridge-worker.exe", ArtifactRole::Worker),
@@ -441,9 +494,25 @@ fn setup(
             scope_sha256: scope,
             worker_build_id: manifest.artifacts[0].descriptor.build.build_id.clone(),
             worker_config_sha256: config_sha.clone(),
-            baseline_manifest_sha256: input.target.manifest_sha256.clone(),
+            baseline_manifest_sha256: input
+                .rollback_baseline
+                .as_ref()
+                .map_or(&input.target, |baseline| &baseline.source)
+                .manifest_sha256
+                .clone(),
         },
     };
+    if input.standard_rollback {
+        let baseline = input.rollback_baseline.as_ref().unwrap();
+        winbridge_update::runtime_replacement::prepare_rollback_checkpoint(
+            &cfg,
+            &request.idempotency_key,
+            &baseline.archive,
+            &baseline.source.archive_sha256,
+            &root.join("rollback-updater-before"),
+        )
+        .unwrap();
+    }
     write(
         &root.join("input.json"),
         &Input {
@@ -2945,7 +3014,26 @@ fn run_gate_selected(
     // Each worker/runtime/state/installation remains separate. The previous
     // owned Job must be empty before the next case can lease these inputs.
     let stage = input.root.join("seed");
-    winbridge_update::archive::stage_archive(&input.archive, &input.target, &stage).unwrap();
+    let (initial_archive, initial_source) = if let Some(baseline) = &input.rollback_baseline {
+        assert!(faults_requested && mode == NativeGenerationMode::Single);
+        let build = winbridge_build_identity::build_identity();
+        assert_eq!(
+            build.source_commit.as_ref(),
+            Some(&baseline.source.source_commit)
+        );
+        assert_eq!(
+            build.source_manifest_sha256.as_ref(),
+            Some(&baseline.source.manifest_sha256)
+        );
+        assert_ne!(
+            baseline.source.manifest_sha256,
+            input.target.manifest_sha256
+        );
+        (&baseline.archive, &baseline.source)
+    } else {
+        (&input.archive, &input.target)
+    };
+    winbridge_update::archive::stage_archive(initial_archive, initial_source, &stage).unwrap();
     fs::rename(stage.join("source"), input.root.join("source")).unwrap();
     let adapter = adapter(&input);
     let mut cases = Vec::new();
@@ -2987,7 +3075,10 @@ fn run_gate_selected(
     } else {
         &[PreparationFault::None]
     };
-    let replacement_faults: &[replacement::ReplacementFault] = if input.replacement_faults {
+    let replacement_faults: &[replacement::ReplacementFault] = if input.rollback_baseline.is_some()
+    {
+        &[replacement::ReplacementFault::HoldBeforeReceipt]
+    } else if input.replacement_faults {
         &[
             replacement::ReplacementFault::ExistingDirectory,
             replacement::ReplacementFault::LockedOldFile,

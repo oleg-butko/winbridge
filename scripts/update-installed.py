@@ -216,6 +216,9 @@ class Operator:
         extra = ''
         if action == 'Probe' and self.state.get('journalProbeVersion') == 1 and self.state.get('updateId'):
             extra = f" -ExpectedUpdateId {ps(self.state['updateId'])}"
+        if action == 'Rollback':
+            extra = (f" -ExpectedUpdateId {ps(self.state['updateId'])}"
+                     f" -ExpectedRequestSha256 {ps(self.state['prepared']['requestSha256'])}")
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
@@ -299,6 +302,98 @@ class Operator:
         self.state['phase'] = 'observing'
         self.checkpoint()
 
+    def rollback(self, slot):
+        if 'rollbackDispatch' in self.state:
+            return
+        prepared = self.state.get('prepared') or {}
+        update_id = self.state.get('updateId')
+        if (not update_id or not prepared.get('rollbackCheckpoint') or
+                not any(task['action'] == 'Start' for task in self.state['tasks'])):
+            raise ValueError('Rollback requires the observed original update and its prepared checkpoint')
+        uuid.UUID(update_id)
+        if not re.fullmatch(r'[0-9a-f]{64}', prepared.get('requestSha256', '')):
+            raise ValueError('Rollback requires the pinned prepared request hash')
+        if 'launcherDeliveryRoot' not in self.state:
+            raise ValueError('This checkpoint was prepared before launcher rollback was available')
+        delivery = Path(self.state['launcherDeliveryRoot'])
+        channel = delivery / ('launcher-control-' + slot)
+        ready = json.loads((channel / 'ready.json').read_text(encoding='utf-8-sig'))
+        if ready['schemaVersion'] != 1 or ready['slot'] != slot or ready['launcherPid'] <= 0:
+            raise ValueError('Launcher identity differs from the selected slot')
+        operation_id, request_id = (str(uuid.uuid4()) for _ in range(2))
+        name = 'operator-rollback-' + operation_id
+        package = delivery / name
+        package.mkdir()
+        script = self.task_script('Rollback').encode('utf-8')
+        (package / 'run.ps1').write_bytes(script)
+        manifest = {'schemaVersion': 1, 'slot': slot, 'script': 'run.ps1', 'arguments': [],
+                    'files': [{'path': 'run.ps1', 'sha256': hashlib.sha256(script).hexdigest()}]}
+        package_bytes = json.dumps(manifest).encode('utf-8')
+        (package / 'package.json').write_bytes(package_bytes)
+        request = {'schemaVersion': 1, 'kind': 'run-package', 'requestId': request_id,
+                   'sessionId': str(uuid.UUID(ready['sessionId'])), 'operationId': operation_id,
+                   'sourceDirectory': name, 'stageName': name,
+                   'manifestSha256': hashlib.sha256(package_bytes).hexdigest()}
+        self.state['rollbackDispatch'] = {'channel': str(channel), 'request': request}
+        self.state['phase'] = 'rollback-pending'
+        self.checkpoint()
+        save(channel / 'requests' / (request_id + '.json'), request)
+
+    def observe_rollback(self, deadline, once=False):
+        dispatch = self.state['rollbackDispatch']
+        channel = Path(dispatch['channel'])
+        request = dispatch.get('observation') or dispatch['request']
+        while time.monotonic() < deadline:
+            failure = None
+            path = channel / 'responses' / (request['requestId'] + '.json')
+            if path.is_file():
+                response = json.loads(path.read_text(encoding='utf-8-sig'))
+                if any(response.get(key) != request[key] for key in ('requestId', 'sessionId', 'operationId')):
+                    raise ValueError('Rollback launcher reply belongs to a different operation')
+                operation = (response.get('reply') or {}).get('operation') or {}
+                if response.get('error') or operation.get('phase') in ('exited', 'start_failed', 'indeterminate'):
+                    self.state['rollbackResponse'] = response
+                    self.state['phase'] = 'rollback-needs-inspection'
+                    self.checkpoint()
+                    if (operation.get('operationId') == request['operationId'] and
+                            operation.get('phase') == 'exited' and operation.get('exitCode') == 0):
+                        evidence = result_from_output(response['output']['stdout.log'])
+                        if evidence['kind'] != 'installed_rollback_verified' or evidence['updateId'] != self.state['updateId']:
+                            raise ValueError('Launcher did not confirm the original rollback and restored worker')
+                        self.state['rollbackResult'] = evidence
+                        self.state['phase'] = 'rolled-back'
+                        self.checkpoint()
+                        print(json.dumps(evidence, ensure_ascii=False), flush=True)
+                        return
+                    if operation.get('phase') in ('exited', 'start_failed'):
+                        raise RuntimeError('Inspect the original rollback launcher operation ' + request['operationId'])
+                    failure = RuntimeError('Rollback observation failed for ' + request['operationId'] +
+                                           ' — ' + (response.get('error') or 'indeterminate launcher receipt'))
+            ready_path = channel / 'ready.json'
+            if ready_path.is_file():
+                ready = json.loads(ready_path.read_text(encoding='utf-8-sig'))
+                if (ready['schemaVersion'] == 1 and channel.name == 'launcher-control-' + ready['slot'] and
+                        ready['sessionId'] != request['sessionId']):
+                    # Launcher receipts outlive the control client. A new session
+                    # can only inspect the original native operation.
+                    request = {'schemaVersion': 1, 'kind': 'inspect-package', 'requestId': str(uuid.uuid4()),
+                               'sessionId': str(uuid.UUID(ready['sessionId'])),
+                               'operationId': dispatch['request']['operationId']}
+                    dispatch['observation'] = request
+                    self.checkpoint()
+                    failure = None
+            if failure:
+                raise failure
+            if request.get('kind') == 'inspect-package':
+                inbox = channel / 'requests' / (request['requestId'] + '.json')
+                if not inbox.exists():
+                    save(inbox, request)
+            if once:
+                print(json.dumps({'phase': self.state['phase'], 'operationId': request['operationId']}), flush=True)
+                return
+            time.sleep(2)
+        raise TimeoutError('Observe the same launcher operation with resume ' + str(self.path))
+
     def observe(self, deadline, once=False):
         if not any(t['action'] == 'Start' for t in self.state['tasks']):
             print('Prepared only; no Start issued. Use start with this state file.', flush=True)
@@ -361,7 +456,8 @@ def create(args):
     info = native.call(endpoint, {'method': 'info'})['info']
     if info['platform'] != 'windows' or not any(p['id'] == args.project and p['allowDirectCommands'] for p in info['projects']):
         raise ValueError('Connected Windows runner with the selected direct-command project required')
-    pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin(args.archive)
+    source_archive_pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin
+    pin = source_archive_pin(args.archive)
     if not re.fullmatch(r'winbridge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}-[0-9a-f]{8}\.zip', pin['archiveName']):
         raise ValueError('Expected a published winbridge-TIMESTAMP-COMMIT7-ID8.zip filename')
     shared = Path(cfg['delivery']['root']).resolve()
@@ -374,6 +470,16 @@ def create(args):
         raise ValueError('Set --peer-root to the Windows shared-folder root (or delivery.peerRoot in the supplied config)')
     peer_root = windows_path(peer)
     runtime = windows_path(args.runtime)
+    rollback = None
+    if args.rollback_archive:
+        previous = args.rollback_archive.resolve()
+        previous_relative = previous.relative_to(shared / namespace)
+        previous_pin = source_archive_pin(previous)
+        rollback = {'archivePath': str(peer_root / namespace / PureWindowsPath(str(previous_relative))),
+                    'archiveSha256': previous_pin['archiveSha256'],
+                    'manifestSha256': previous_pin['manifestSha256']}
+        if rollback['manifestSha256'] == pin['manifestSha256']:
+            raise ValueError('Rollback archive must contain the installed predecessor')
     run = str(uuid.uuid4())
     local = ROOT / '.winbridge' / 'installed-updates' / run
     local.mkdir(parents=True)
@@ -383,6 +489,8 @@ def create(args):
     parameters = {'runtimeDirectory': str(runtime), 'source': pin,
                   'archivePath': str(peer_root / namespace / PureWindowsPath(str(relative))),
                   'desktop': args.desktop, 'reason': args.reason}
+    if rollback is not None:
+        parameters['rollback'] = rollback
     save(delivery / 'parameters.json', parameters)
     files = {}
     for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1', 'parameters.json'):
@@ -395,6 +503,8 @@ def create(args):
              'runnerContext': info['fencedRequests']['context'], 'project': args.project,
              'stage': str(stage), 'files': files, 'parameters': parameters, 'tasks': [],
              'availableDebianBytesBefore': shutil.disk_usage(ROOT).free}
+    if rollback is not None:
+        state['launcherDeliveryRoot'] = str(shared / namespace)
     path = local / 'state.json'
     save(path, state)
     print('State: ' + str(path), flush=True)
@@ -410,14 +520,18 @@ def main():
         cmd.add_argument('--project', default='snapshot-fixture')
         cmd.add_argument('--runtime', required=True, help='Target Standard runtime (may differ from the runner)')
         cmd.add_argument('--archive', type=Path, required=True, help='Published full-UI ZIP under shared/WinBridge')
+        cmd.add_argument('--rollback-archive', type=Path,
+                         help='Verified predecessor source ZIP under shared/WinBridge for the rollback checkpoint')
         cmd.add_argument('--peer-root', help='Windows shared root; defaults to delivery.peerRoot in the supplied config')
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
-    for name in ('start', 'resume', 'status'):
+    for name in ('start', 'resume', 'status', 'rollback'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, default=1800)
+        if name == 'rollback':
+            cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
     args = parser.parse_args()
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
@@ -432,6 +546,11 @@ def main():
             return
         operator = Operator(path)
         deadline = time.monotonic() + args.timeout
+        if args.command == 'rollback':
+            operator.rollback(args.launcher_slot)
+        if 'rollbackDispatch' in operator.state:
+            operator.observe_rollback(deadline, once=args.command == 'status')
+            return
         if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
             operator.prepare(deadline, allow_issue=args.command in ('prepare', 'update'))
         if args.command in ('start', 'update'):

@@ -60,6 +60,8 @@ use std::{
 use store::Store;
 #[cfg(windows)]
 pub use update::reconcile_installed_restart;
+#[cfg(windows)]
+pub use update::rollback_interrupted;
 pub use update::UPDATE_STARTUP_GUARD;
 use winbridge_core::config::WorkerConfig;
 use winbridge_core::task::TaskEffect;

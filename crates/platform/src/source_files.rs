@@ -159,13 +159,22 @@ pub fn sync_parent(path: &Path) -> io::Result<()> {
 }
 
 pub fn move_new(source: &Path, destination: &Path) -> io::Result<()> {
+    move_new_path(source, destination, false)
+}
+
+#[cfg(windows)]
+pub fn move_directory_new(source: &Path, destination: &Path) -> io::Result<()> {
+    move_new_path(source, destination, true)
+}
+
+fn move_new_path(source: &Path, destination: &Path, directory: bool) -> io::Result<()> {
     for path in [source, destination] {
         crate::require_local_path_prefix(path)?;
         crate::require_safe_path(path)?;
         crate::require_local_disk(path)?;
     }
-    if !source.is_file() {
-        return Err(io::Error::other("Source move requires a regular file"));
+    if (directory && !source.is_dir()) || (!directory && !source.is_file()) {
+        return Err(io::Error::other("Source move has the wrong file type"));
     }
     #[cfg(windows)]
     {
