@@ -552,8 +552,15 @@ stderr сохранён в `WinBridge/workflow-validation/20261205-031114-7e9c89
 `c753eb43-54a7-49ac-a75b-257e87b2ecaf`. В `d59ce794` Standard использует
 штатный PowerShell и отдельный Standard cache для старого набора и кандидата.
 Принят full `e14e9431-286e-4277-ab3d-e851e1135062`, run
-`20261205-033304-78a783d5`. Последующий пакет launcher сможет использовать
-обычный worker из проверенного `shutdown-old-set` как offline команду.
+`20261205-033304-78a783d5`. Full завершился с exit 0, все 21 файл из ready
+manifest сверены. Launcher `2ecad289-7efa-474e-bc36-186804ac7e8c` выполнил
+откат исходной попытки `6b7b1f99-048a-4b8d-a5c6-08c774e72a52` обычным
+worker EXE из `shutdown-old-set` (SHA-256
+`ac0c8954a60496a6b58f6355ecc768afc74818b3556b3eb421b1b2c4a883c8fa`).
+Подтверждены отказ по неверному снимку, возврат пяти файлов, сохранение одной
+задачи и трёх записей её вывода, обычный запуск и новая успешная задача
+`114bbd5e-333c-4ef4-bea7-8fe2b7f54047`. Квитанция в
+`.winbridge/rollback-standard-cache-203-20261204/result.json`.
 Локальный лог `.winbridge/rollback-standard-cache-203-20261204/runner.log`.
 
 В этой ветке `scripts/update-installed.py prepare --rollback-archive ZIP`
@@ -574,7 +581,15 @@ PowerShell через launcher `7d628902-24a0-43e0-b178-e45354629a9f` откло
 Обычная подготовка обновления TEST .203 до `d59ce794` принята отдельно как
 `e85bfe41-15e4-45fb-a5de-92681e440de8`. Операторский state в
 `.winbridge/installed-updates/bc3d2842-af81-474e-b8d3-8282d4cdcb41/state.json`.
-Start зависит от проверки исходного TEST slot и квитанции подготовки.
+Подготовлен ключ `standard-8462ba25-97f8-49ad-9936-d95818ead0ba` для
+generation `0ed0a08f-5b4a-48f2-928c-c719d1dd6684`. Start ещё не выдан.
+После загрузки Debian 5 декабря в 04:15 контроллеры подняты прежним EXE.
+PID 3900 слушает 1143, PID 3902 слушает 1144. Оба Windows worker offline.
+Последняя подтверждённая сессия launcher `.203` не ответила на диагностику
+`856915e6-310c-4b5d-aeb5-55759188450f`. Логи контроллеров и исходный запрос в
+`.winbridge/controllers-restart-203-20261205-JevbXuYr/`. Для продолжения
+проверить подключение, исходный TEST generation и живой launcher. Затем
+выполнить запланированный Start и очередную ротацию архивов через worker.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
