@@ -59,29 +59,73 @@ fn require_same_journal(current: &Connection, saved: &Connection) -> Result<()> 
         }
         let quoted = name.replace('"', "\"\"");
         let sql = format!("SELECT _rowid_, * FROM main.\"{quoted}\" ORDER BY _rowid_");
-        let mut current_statement = current.prepare(&sql).map_err(error)?;
-        let mut saved_statement = saved.prepare(&sql).map_err(error)?;
-        let columns = saved_statement.column_count();
-        let mut current_rows = current_statement.query([]).map_err(error)?;
-        let mut saved_rows = saved_statement.query([]).map_err(error)?;
-        loop {
-            match (
-                current_rows.next().map_err(error)?,
-                saved_rows.next().map_err(error)?,
-            ) {
-                (Some(a), Some(b)) => {
-                    for col in 0..columns {
-                        if a.get_ref(col).map_err(error)? != b.get_ref(col).map_err(error)? {
-                            return Err(format!(
-                                "Worker journal changed after final backup: {name}"
-                            ));
-                        }
+        if !same_rows(current, &sql, [], saved, &sql).map_err(error)? {
+            return Err(format!("Journal changed after final backup: {name}"));
+        }
+    }
+    Ok(())
+}
+
+fn same_rows(
+    current: &Connection,
+    current_sql: &str,
+    parameters: impl rusqlite::Params,
+    saved: &Connection,
+    saved_sql: &str,
+) -> rusqlite::Result<bool> {
+    let mut current_statement = current.prepare(current_sql)?;
+    let mut saved_statement = saved.prepare(saved_sql)?;
+    let columns = saved_statement.column_count();
+    if current_statement.column_count() != columns {
+        return Ok(false);
+    }
+    let mut current_rows = current_statement.query(parameters)?;
+    let mut saved_rows = saved_statement.query([])?;
+    loop {
+        match (current_rows.next()?, saved_rows.next()?) {
+            (Some(a), Some(b)) => {
+                for col in 0..columns {
+                    if a.get_ref(col)? != b.get_ref(col)? {
+                        return Ok(false);
                     }
                 }
-                (None, None) => break,
-                _ => return Err(format!("Worker journal changed after final backup: {name}")),
             }
+            (None, None) => return Ok(true),
+            _ => return Ok(false),
         }
+    }
+}
+
+fn require_idle_predecessor(current: &Connection, prior: &Connection, id: &str) -> Result<()> {
+    for (table, key, order) in [
+        ("updates", "id", "id"),
+        ("transitions", "update_id", "sequence"),
+    ] {
+        let current_sql = format!("SELECT * FROM {table} WHERE {key}<>?1 ORDER BY {order}");
+        let prior_sql = format!("SELECT * FROM {table} ORDER BY {order}");
+        if !same_rows(current, &current_sql, [id], prior, &prior_sql).map_err(|e| e.to_string())? {
+            return Err(
+                "Idle updater archive is missing prior history or contains different history"
+                    .into(),
+            );
+        }
+    }
+    let previous_max: i64 = prior
+        .query_row(
+            "SELECT coalesce(max(sequence),0) FROM transitions",
+            [],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    let first: Option<i64> = current
+        .query_row(
+            "SELECT min(sequence) FROM transitions WHERE update_id=?1",
+            [id],
+            |r| r.get(0),
+        )
+        .map_err(|e| e.to_string())?;
+    if first.is_none_or(|sequence| sequence <= previous_max) {
+        return Err("Interrupted update does not follow the idle archive history".into());
     }
     Ok(())
 }
@@ -95,6 +139,36 @@ pub use windows::{finish_fixture_rollback, restore_runtime_files};
 mod tests {
     use super::*;
     use crate::artifact::ImageEvidence;
+
+    #[test]
+    fn idle_archive_cannot_drop_unrelated_updater_history() {
+        let current = Connection::open_in_memory().unwrap();
+        let prior = Connection::open_in_memory().unwrap();
+        for connection in [&current, &prior] {
+            connection
+                .execute_batch(
+                    "CREATE TABLE updates(id TEXT, record TEXT);
+                 CREATE TABLE transitions(sequence INTEGER, update_id TEXT, record TEXT);
+                 INSERT INTO updates VALUES('old','committed');
+                 INSERT INTO transitions VALUES(1,'old','committed');",
+                )
+                .unwrap();
+        }
+        current
+            .execute_batch(
+                "INSERT INTO updates VALUES('original','replacing');
+             INSERT INTO transitions VALUES(2,'original','replacing');",
+            )
+            .unwrap();
+        require_idle_predecessor(&current, &prior, "original").unwrap();
+        current
+            .execute_batch(
+                "INSERT INTO updates VALUES('foreign','committed');
+             INSERT INTO transitions VALUES(3,'foreign','committed');",
+            )
+            .unwrap();
+        assert!(require_idle_predecessor(&current, &prior, "original").is_err());
+    }
 
     #[test]
     fn additional_worker_output_or_new_authority_blocks_recovery() {

@@ -460,6 +460,39 @@ EXE, использованным launcher. Локальный лог в
 `winbridge-20261204T223701Z-6b225d1-9a789c5b.zip`, SHA-256
 `66482efbbb597dca21b61004988bbd0c0780d70ace00d53e49c80026476ae0c8`.
 
+Стенд со снимком idle updater journal прошёл full в задаче
+`f15ddc46-a7f9-4aed-9072-21c3717d202c`, run `20261204-224236-f179dd5e`.
+Исходная попытка `70e3fe7b-395a-4683-889c-c46569e3321f`, replacement
+revision 3, launcher перед возвратом подтвердил отсутствие процессов стенда.
+Архив и pins в `.winbridge/workflow-validation/20261204-224236-f179dd5e/`.
+
+В `252941c3` появился нативный шаг завершения fixture rollback.
+Launcher `640db2b9-07b9-412b-83bb-78a92e68c22c` завершился с exit 0.
+Журнал updater с прерванной попыткой сохранён как `rollback-files/updater-before.sqlite`,
+SHA-256 `c0e91edc6fac97113cbdbbd5fcc09a4cd6ad265c113e87f1681f8a7a1c617265`.
+Неверный хеш предшествующего снимка отклонён до изменений. Прежний updater
+journal возвращён с сохранением fencing epoch и счётчика новых переходов.
+На действующей worker DB освобождена только lease исходной попытки.
+Startup guard перенесён в `worker-update-guard.rollback-<update-id>.json`
+после readback. Обычный запуск прежнего EXE PID 11560 выполнил новую
+задачу `f5a7e111-dd75-4df1-b56a-06fa7c8da225` с ожидаемым выводом.
+Одна прежняя задача и три строки её вывода совпали побайтно.
+Тестовый процесс завершён. Квитанция в
+`.winbridge/rollback-finish-native-203-20261204/result.json`.
+Это приёмка нативного закрытия и запуска для validation fixture schema3.
+После ревью добавлен отказ, если снимок idle journal не содержит актуальные
+строки других обновлений и переходов. Три целевых Rust теста и Windows
+target check прошли после правки. Предыдущая нативная квитанция относится
+к сборке `252941c3`.
+Путь для установки с policy schema4 требует подготовленного комплекта
+по операторскому контракту launcher. В `main` (`ed76e253`) recovery ZIP
+приведён к формату нативного `verify-archive`. На Debian и Windows прошли
+15 проверок ротации. Нативная проверка ZIP с готовым UI прошла через
+launcher `60b18afa-7cd5-45fd-9dd9-2fc2c61f7866`; квитанция в
+`.winbridge/rollback-source-format-203-20261204/result.json`.
+Windows updater-dev после сборки
+финализатора запущен в `.winbridge/rollback-finish-build-203-lUbUgp7A/runner.log`.
+
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
 `6c9771ff-454a-4406-9e06-8257db12929a`, inbox

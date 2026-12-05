@@ -1,4 +1,4 @@
-use super::{plan_file, require_same_journal, Result, RuntimeImage};
+use super::{plan_file, require_idle_predecessor, require_same_journal, Result, RuntimeImage};
 use crate::runtime_replacement::RuntimeReplacementState;
 use crate::{
     artifact::{pin, pin_limited, ImageEvidence, Pinned},
@@ -579,7 +579,9 @@ pub fn finish_fixture_rollback(
     )?;
 
     let mut prior_copy = Connection::open_in_memory().map_err(err)?;
-    Backup::new(&read_only(idle_snapshot)?, &mut prior_copy)
+    let idle = read_only(idle_snapshot)?;
+    require_idle_predecessor(&read_only(&updater_path)?, &idle, id)?;
+    Backup::new(&idle, &mut prior_copy)
         .map_err(err)?
         .run_to_completion(128, Duration::from_millis(10), None)
         .map_err(err)?;
