@@ -17,7 +17,9 @@ pub(crate) fn lock_idle(
     scope: &str,
     key: &str,
 ) -> Result<(File, UpdateJournalInfo)> {
-    let lock = open_owner_lock(directory, false)?;
+    // A freshly initialized Standard installation can reach Prepare before any
+    // updater has created its owner lock. Use the same lock as normal admission.
+    let lock = owner_lock(directory)?;
     winbridge_platform::require_single_link_handle(&lock).map_err(storage)?;
     let mut db = connection(&directory.join("updates.sqlite"), true)?;
     let tx = db.transaction().map_err(storage)?;
