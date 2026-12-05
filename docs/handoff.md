@@ -32,9 +32,56 @@ Readonly запрос launcher .203 `f91a897e-4437-43e4-94e4-bb8137497866`
 не доказывает доступность launcher. Windows действия, зависящие от worker,
 приостановлены до восстановления фактической связи; Start не повторялся.
 
-Следующий шаг: подтвердить текущие worker/launcher identities, затем выполнить
-положенное обслуживание архивов после full из проверенной Windows копии.
-После этого продолжать измерения CPU/cache и Store timing по roadmap.
+### Связь и обслуживание восстановлены позднее 5 декабря
+
+После перезапуска с правильным config рабочий worker PID 5768 подключён
+к .204:1143, source26 clean, generation `1763be15-baae-45f2-8806-39c964f19996`,
+прежний journal `48f843d5-a748-457f-bd7b-a4cb9da56a94`, maintenance/recovery
+errors отсутствуют. TEST .203 PID14464 продолжает работать отдельно.
+Controller .204:1144 также запущен из закреплённого test image с config
+`.winbridge/review-204-2026-11-23/controller-test-204-v2.json`.
+Слот .204 не подключён: в runtime-test-204 нет worker config и slot run receipt.
+Не использовать старые generation/PID/run23 как текущую установку .204.
+
+Launcher .204 PID13204 работает из
+`.winbridge/updater/test-launcher-204-service-main15/winbridge-test-launcher.exe`.
+Рабочая task `1b40c6b7-be7f-4560-a4a8-bd7231fa778a` однократно передала
+проверенный bootstrap service package. Независимый inbox затем подтвердил
+exit0 операции `5d998327-e4b3-471b-9f39-be23ec770f98`.
+Control client PID16836, session `4d6085a6-190a-4c2c-ac39-1b25ce854f5f`,
+inbox `WinBridge/launcher-control-204`; client самостоятельно обнаруживает
+PID launcher. Новый путь клиента:
+`.winbridge/updater/staging/launcher-control-204-session-b88845cf86/launcher-control.py`.
+Перед использованием снова проверять живые identities, а не только ready.json.
+
+Ротация после full завершена через task
+`f9ba0e7c-7439-42da-9cbe-d9bf0ac34fb9`, exit0. Scripts скопированы в новый
+local staging с SHA256 проверкой. Сохранены recovery
+`K:\_proj-26\winbridge\.winbridge\updater\archives\recovery-20261205T223449399479Z`,
+три history, три diagnostic и семь pinned архивов. Актуальные task DB/output
+не заменялись. Удалены только два устаревших recovery/history комплекта,
+перечисленных в результате той же task.
+
+Через launcher выполнен внешний CPU sample без задач в worker queue:
+операция `6a9fc54f-2b22-4400-862e-6c1654258e80`, exit0. Два интервала по15s
+дали 6.648% и 5.197% одного ядра (1000 и781.25ms CPU). Основная доля у двух
+Tokio threads; короткий sample не устанавливает причину нагрузки.
+Identity/generation/journal не менялись, компиляторы не работали.
+Проверен report.ready.json по bytes/SHA256; результат в
+`WinBridge/idle-worker-204-1db3bad5d5/result`. Это baseline, не оптимизация.
+
+Предыдущий shared ready.json сохранён штатным codex-backup:
+`/home/user1/backup/codex/snapshots/20261205T223459.384524761Z-5585/mnt/hgfs/shared/WinBridge/launcher-control-204/ready.json`.
+Точная команда возврата (только при остановленном control-клиенте; старый
+ready не восстанавливает процесс):
+`cp -a -- /home/user1/backup/codex/snapshots/20261205T223459.384524761Z-5585/mnt/hgfs/shared/WinBridge/launcher-control-204/ready.json /mnt/hgfs/shared/WinBridge/launcher-control-204/ready.json`
+
+Следующий продуктовый этап — подготовка актуального Standard в отдельном
+TEST .204 через существующий initializer и launcher, с сохранением рабочего
+runtime и работающего TEST .203. Сначала проверить точный candidate/source,
+содержимое освобождённого слота и ownership. Подготовленный rollback оператора
+требует исходную установленную версию с `prepare-rollback-checkpoint`;
+рабочий source26 этого контракта ещё не имеет. CPU оптимизации остаются вторичными.
 Завершённые Main33, ACK-loss и Standard rollback повторять без новой причины
 не требуется. Ниже сохранена хронология .203 и исторический checkpoint .204.
 
