@@ -1,5 +1,43 @@
 # WinBridge: текущая точка продолжения
 
+## Продолжение на .204 — 5 декабря 2026
+
+Main получен fast-forward `9c7150b0 → 34e7119e`. Ветки
+`test/interrupted-runtime-files-203` и `test/rollback-preimages-203` уже входят
+в main. `test/desktop-reservation-ack-203` сохраняет отдельный validation-only
+сценарий; его native результат описан ниже, переносить всю ветку не требуется.
+
+Прочитаны сообщения `WinBridge/history/.203/console-log-2026-12-05`.
+Последний Windows full run `20261205-103524-897e735b` завершён: штатный
+verifier проверил 87 файлов по manifest, frozen source ZIP, состав тестов,
+provenance четырёх EXE, Desktop support и cleanup. Все 42 команды успешны.
+Source identity `1cb3203d7af9fcb28660485ef3987a158620c23d` clean относится
+к executable inputs main; merge `34e7119e` не создаёт новую code identity.
+SHA-256 report.json:
+`4e0b6152af10966e0de6a9dfec4000d72ab18483f1f2a24d2cccda47740c6048`.
+Отчёт: `WinBridge/updater-dev/20261205-103524-897e735b/result` в shared.
+Windows свободно до/после: 103060348928 / 96379596800 байт.
+Это component full: установка, окна и сеть не запускались; отдельные
+Main33 и Standard rollback подтверждены прежними квитанциями .203.
+На .204 дополнительно прошли 18 тестов оператора и 14 launcher control.
+
+Controller .204 запущен из закреплённого
+`.winbridge/controller-runtime-updates/20261129T065200Z-agent-management-production/winbridge-controller-0.2.0`
+с `.winbridge/controller-snapshot.local.json`, слушает `192.168.44.204:1143`.
+Generation `c7159379-83ae-4d1e-9815-cebee08787fc`; worker пока offline.
+Локальные результаты: `.winbridge/session-204-20261205/`.
+Readonly запрос launcher .203 `f91a897e-4437-43e4-94e4-bb8137497866`
+получил `observation_pending / WinError 2`; control .204 на запрос
+`a93deecc-0c8e-428e-b3ca-6a9267c3e63b` пока не ответил. Старый ready.json
+не доказывает доступность launcher. Windows действия, зависящие от worker,
+приостановлены до восстановления фактической связи; Start не повторялся.
+
+Следующий шаг: подтвердить текущие worker/launcher identities, затем выполнить
+положенное обслуживание архивов после full из проверенной Windows копии.
+После этого продолжать измерения CPU/cache и Store timing по roadmap.
+Завершённые Main33, ACK-loss и Standard rollback повторять без новой причины
+не требуется. Ниже сохранена хронология .203 и исторический checkpoint .204.
+
 ## Сессия .203 от 3–4 декабря 2026
 
 `git pull --ff-only` обновил main с `2d28fefd` до `9c7150b0`. Из
@@ -686,8 +724,8 @@ Saved outbox rev2. Подтверждены штатный Exit, восстан�
 закреплённых архивов сохранены. Квитанция в
 `.winbridge/rollback-source-format-203-20261204/maintenance-verified-result.json`.
 Подготовка связанного снимка updater journal подтверждена в отдельной
-validation-ветке `test/interrupted-runtime-files-203`. Полный откат schema4
-проходит отдельную приёмку перед включением в рабочий сценарий.
+validation-ветке `test/interrupted-runtime-files-203`. Полный откат schema4 затем принят в main после Standard проверки через
+оператора и launcher 5 декабря, описанной выше.
 
 ## Сохранённый checkpoint .204 от 29 ноября 2026
 
@@ -701,7 +739,7 @@ Runtime readiness от этого не меняется.
 [Прежние промежуточные записи](history/updater/checkpoint-204-before-reconciliation-2026-11-29.md)
 сохранены отдельно; их пометки «выполняется» исторические.
 
-## Последний TEST завершён успешно
+## Исторический TEST .204 от 29 ноября
 
 Normal/full headless переход **5a→26**, root
 **377ba214-4c31-428a-832e-8c75a409187b**, key
@@ -735,7 +773,7 @@ tracking и проверить актуальные Job/ownership/generation.
 От accepted root до commit16:44.684, кандидат180.071s, замена132.023s;
 полная таблица22 этапов и scope измерений — в подробном отчёте.
 
-## Рабочая установка остаётся прежней
+## Историческая рабочая установка .204 от 29 ноября
 
 Runtime `K:\_proj-26\winbridge\runtime`, source62c27d273a4e8165861b7bccb340d5b26f631950,
 worker18452/birth134404276947767598, gen c5f3aa86-5e22-4385-a20b-1f278d62fae0.
@@ -761,7 +799,7 @@ Consistent backup обоих журналов/guard/плана:
 `...\.winbridge\updater\archives\history-20261129T120754121596Z`.
 Текущую task DB/вывод сохранять; старую task DB поверх них не восстанавливать.
 
-## Ветки и проверки
+## Исторические ветки и проверки .204 от 29 ноября
 
 - Main содержит typed agent/MCP update entry, Store admission fix,
   узкий retire-unstarted и on-demand Store timing. Рабочий runtime62 их ещё не получил.
@@ -776,7 +814,7 @@ Consistent backup обоих журналов/guard/плана:
 - experiment/quiet-desktop-exit-204,2aaa2203: UIA save-and-quit эксперимент;
   не запускался, не принят в main.
 
-## Ближайший порядок работы
+## Исторический порядок работы .204 от 29 ноября
 
 1. Согласовать track-successor377 с launcher run23; проверить новую fixture.
 2. Выполнить обязательный full component и native GUI ACK-loss gate, проверить
