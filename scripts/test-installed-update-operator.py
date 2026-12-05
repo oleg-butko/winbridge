@@ -11,6 +11,9 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
+import uuid
+from contextlib import redirect_stdout
+from io import StringIO
 
 spec = importlib.util.spec_from_file_location('operator_under_test', Path(__file__).with_name('update-installed.py'))
 operator = importlib.util.module_from_spec(spec)
@@ -40,6 +43,64 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_rollback_resumes_original_launcher_operation(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            channel = root / 'launcher-control-203'
+            (channel / 'requests').mkdir(parents=True)
+            (channel / 'responses').mkdir()
+            operator.save(channel / 'ready.json', {'schemaVersion': 1, 'slot': '203',
+                          'launcherPid': 42, 'sessionId': str(uuid.uuid4())})
+            state = root / 'state.json'
+            update_id = str(uuid.uuid4())
+            operator.save(state, {'phase': 'needs-inspection', 'updateId': update_id,
+                          'launcherDeliveryRoot': str(root), 'tasks': [{'action': 'Start'}],
+                          'prepared': {'rollbackCheckpoint': {'path': 'checkpoint'}, 'requestSha256': 'a' * 64},
+                          'stage': 'K:/fixture/operator', 'files': {}})
+            operator.Operator(state).rollback('203')
+            resumed = operator.Operator(state)
+            resumed.rollback('203')
+            request_file, = (channel / 'requests').glob('*.json')
+            request = json.loads(request_file.read_text())
+            receipt = {key: request[key] for key in ('requestId', 'operationId', 'sessionId')}
+            receipt['reply'] = {'operation': {'phase': 'exited', 'exitCode': 0, 'operationId': request['operationId']}}
+            receipt['output'] = {'stdout.log': operator.MARKER + json.dumps({
+                'kind': 'installed_rollback_verified', 'updateId': str(uuid.uuid4())})}
+            operator.save(channel / 'responses' / request_file.name, receipt)
+            with self.assertRaisesRegex(ValueError, 'did not confirm the original rollback'):
+                resumed.observe_rollback(time.monotonic() + 1)
+            self.assertEqual(json.loads(state.read_text())['phase'], 'rollback-needs-inspection')
+            receipt['output']['stdout.log'] = operator.MARKER + json.dumps({
+                'kind': 'installed_rollback_verified', 'updateId': update_id})
+            operator.save(channel / 'responses' / request_file.name, receipt)
+            with redirect_stdout(StringIO()):
+                resumed.observe_rollback(time.monotonic() + 1)
+            self.assertEqual(json.loads(state.read_text())['phase'], 'rolled-back')
+            self.assertEqual(list((channel / 'requests').glob('*.json')), [request_file])
+
+    def test_rollback_after_launcher_reconnect_can_only_inspect(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            channel = root / 'launcher-control-203'
+            (channel / 'requests').mkdir(parents=True)
+            (channel / 'responses').mkdir()
+            session_id = str(uuid.uuid4())
+            operator.save(channel / 'ready.json', {'schemaVersion': 1, 'slot': '203',
+                          'launcherPid': 42, 'sessionId': session_id})
+            state = root / 'state.json'
+            original = {'requestId': str(uuid.uuid4()), 'operationId': str(uuid.uuid4()),
+                        'sessionId': str(uuid.uuid4())}
+            operator.save(state, {'phase': 'rollback-pending', 'rollbackDispatch': {
+                'channel': str(channel), 'request': original}})
+            with redirect_stdout(StringIO()):
+                operator.Operator(state).observe_rollback(time.monotonic() + 1, once=True)
+            request_file, = (channel / 'requests').glob('*.json')
+            query = json.loads(request_file.read_text())
+            self.assertEqual(query['kind'], 'inspect-package')
+            self.assertEqual(query['sessionId'], session_id)
+            self.assertEqual(query['operationId'], original['operationId'])
+            self.assertEqual(json.loads(state.read_text())['rollbackDispatch']['request'], original)
+
     def journal_probe(self, phase='verifying_local'):
         prepared, complete = confirmed()
         prepared['request']['request']['expected']['scopeSha256'] = 'scope'

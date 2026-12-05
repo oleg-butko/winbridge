@@ -130,13 +130,12 @@ fn require_idle_predecessor(current: &Connection, prior: &Connection, id: &str) 
     Ok(())
 }
 
-#[cfg(all(windows, feature = "update-validation"))]
+#[cfg(windows)]
 mod windows;
 #[cfg(all(windows, feature = "update-validation"))]
-pub use windows::{
-    finish_fixture_rollback, prepare_rollback_checkpoint, restore_runtime_files,
-    rollback_interrupted_standard,
-};
+pub use windows::{finish_fixture_rollback, restore_runtime_files};
+#[cfg(windows)]
+pub use windows::{prepare_rollback_checkpoint, rollback_interrupted_standard};
 
 #[cfg(test)]
 mod tests {

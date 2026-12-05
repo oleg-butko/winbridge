@@ -579,6 +579,26 @@ Desktop Reserve fix. [Scope и квитанции](../validation/helper-build-re
 оба журнала, SQLite — через consistent backup. Перед stop/replace подтвердить
 точные процессы/Job, целевой пакет и возможность наблюдать ту же операцию.
 
+В ветке подготовки Standard оператор принимает `--rollback-archive ZIP` на
+этапе `prepare`. ZIP исходников текущей версии размещается под
+`shared/WinBridge`. Апдейтер связывает его с согласованным снимком SQLite и
+ключом нового запроса. Сборки Windows должны поддерживать
+`journal prepare-rollback-checkpoint` и `rollback-interrupted-standard`.
+
+После подтверждённого прерывания замены операция выполняется из исходного
+файла состояния. Слот должен соответствовать действующему внешнему launcher.
+
+```bash
+python3 scripts/update-installed.py rollback /path/to/state.json --launcher-slot 203
+python3 scripts/update-installed.py resume /path/to/state.json
+```
+
+Launcher проверяет целевой ID, комплект и исходный worker перед возвратом
+runtime. Оператор подтверждает результат после запуска прежнего worker и
+его подключения к контроллеру. При потере ответа `resume` наблюдает исходный
+operation ID, в том числе после смены сессии launcher. Приёмка обычного
+операторского маршрута описана в [handoff](../handoff.md).
+
 При откате рабочей установки **сохранять актуальную task DB и весь output**.
 Не возвращать старую task DB и не создавать пустую историю/новую инкарнацию
 вместо действующих задач. Архив содержит диагностику и прежний updater cohort;

@@ -368,6 +368,7 @@ impl SourceRestore {
 
 /// Restore the old executable set and optionally its verified source archive.
 /// Both journals and startup barriers stay in place until lease reconciliation.
+#[cfg(feature = "update-validation")]
 pub fn restore_runtime_files(
     config: &UpdateConfig,
     id: &str,
@@ -618,6 +619,7 @@ fn restore_runtime_files_inner(
 /// Close the original fixture attempt under both locks. The worker callback
 /// must check its execution domain and commit only the original lease release,
 /// after the journal restore callback succeeds.
+#[cfg(feature = "update-validation")]
 pub fn finish_fixture_rollback(
     config: &UpdateConfig,
     id: &str,

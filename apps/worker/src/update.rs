@@ -12,10 +12,10 @@ use winbridge_protocol::update::*;
 mod completed_restart;
 #[cfg(windows)]
 pub use completed_restart::reconcile_installed_restart;
-#[cfg(all(windows, feature = "update-validation"))]
-mod rollback_fixture;
-#[cfg(all(windows, feature = "update-validation"))]
-pub use rollback_fixture::rollback_interrupted_validation;
+#[cfg(windows)]
+mod rollback;
+#[cfg(windows)]
+pub use rollback::rollback_interrupted;
 pub const UPDATE_STARTUP_GUARD: &str = "worker-update-guard.json";
 const MAX_GUARD_BYTES: u64 = 32 * 1024;
 

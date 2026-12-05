@@ -538,10 +538,14 @@ owner lock (`462bdc92`). Повторный full на новом стенде п
 worker. Процесс завершился до инъекции сбоя. Standard при холодном старте
 закрыл самообновление из внешнего Windows Job, а тестовый адаптер затем
 попытался повторно привязать уже настроенный update control и получил
-`Update control is already configured; no rebind`. Для полного теста schema4
-нужен независимо запущенный TEST worker под действующим launcher и ввод
-сбоя через его операторский путь. Рабочая установка не изменялась. Нативный
+`Update control is already configured; no rebind`. Нативный
 stderr сохранён в `WinBridge/workflow-validation/20261205-031114-7e9c8995/None-ReplacementHoldBeforeReceipt-stderr.log`.
+В `08c43b2e` драйвер стенда использует существующую регистрацию Standard
+после сверки пути, хеша апдейтера и текущего worker binding. Тестовый запуск
+остаётся под собственным Job стенда. Обычный операторский Start требует
+независимого TEST worker через launcher. Принят повтор с `08c43b2e`, задача
+`e45bd804-a69e-4f71-8282-cc6aa39a1246`, run `20261205-032232-e6d5272b`.
+Локальные логи ожидаемой проверки в `.winbridge/rollback-standard-registration-203-20261204/`.
 
 В этой ветке `scripts/update-installed.py prepare --rollback-archive ZIP`
 передаёт оператору ZIP прежних исходников из `shared/WinBridge`. Prepare
@@ -551,6 +555,13 @@ PowerShell-проверка через launcher `05f61bd3-eb95-4b3d-9d40-f38a75b
 прочитала реальный Standard checkpoint и отклонила чужой ZIP SHA. Формат
 оператора прошёл 16 локальных сценариев. Полный операторский Start с этим
 параметром требует сборку с `prepare-rollback-checkpoint` и отдельную приёмку.
+Операторский `rollback` передаёт связанный запрос через launcher, пока
+целевой worker недоступен. Повтор команды и `resume` наблюдают ту же
+операцию. В новой сессии launcher используется `inspect-package` с тем же
+operation ID. 18 локальных сценариев оператора прошли. Нативная проверка
+PowerShell через launcher `7d628902-24a0-43e0-b178-e45354629a9f` отклонила
+чужой хеш запроса до создания rollback intent. Рабочий маршрут остаётся в
+ветке до полной проверки обычного Start и запуска восстановленного worker.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия

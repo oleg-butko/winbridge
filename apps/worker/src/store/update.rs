@@ -104,7 +104,7 @@ fn frozen(phase: WorkerUpdatePhase) -> bool {
 }
 
 impl Store {
-    #[cfg(all(windows, feature = "update-validation"))]
+    #[cfg(windows)]
     pub(crate) fn release_offline_rollback(
         &self,
         path: &std::path::Path,

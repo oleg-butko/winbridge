@@ -5,7 +5,7 @@ use winbridge_platform::{execution_domain::observe_domain, process_identity::Pro
 use winbridge_protocol::update::WorkerStateBackupReport;
 use winbridge_protocol::RequestContext;
 
-pub fn rollback_interrupted_validation(
+pub fn rollback_interrupted(
     config_path: &Path,
     runtime: &Path,
     id: &str,
@@ -78,6 +78,9 @@ pub fn rollback_interrupted_validation(
             release,
         )
     } else {
+        #[cfg(not(feature = "update-validation"))]
+        return Err("Fixture rollback requires a validation build".into());
+        #[cfg(feature = "update-validation")]
         winbridge_update::runtime_replacement::finish_fixture_rollback(
             &updater,
             id,

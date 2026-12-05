@@ -1,9 +1,10 @@
 <# Short actions used by update-installed.py. Installation remains owned by the native updater. #>
 [CmdletBinding()]
 param(
- [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe')][string]$Action,
+ [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe','Rollback')][string]$Action,
  [Parameter(Mandatory)][string]$ParametersPath,
- [guid]$ExpectedUpdateId=[guid]::Empty
+ [guid]$ExpectedUpdateId=[guid]::Empty,
+ [string]$ExpectedRequestSha256
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Version Latest
@@ -47,10 +48,23 @@ function Read-Checkpoint($Data) {
     $receipt.archiveSha256 -cne $p.rollback.archiveSha256 -or
     (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.archiveSha256 -or
     (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.databaseSha256){
-  throw 'Rollback checkpoint differs from the prepared request; no Start issued'
+  throw 'Rollback checkpoint differs from the prepared request'
  }
  return @{path=$checkpoint;receiptSha256=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash.ToLowerInvariant()
           databaseSha256=$receipt.databaseSha256;archiveSha256=$receipt.archiveSha256;journal=$receipt.journal}
+}
+function Read-PreparedCheckpoint($Data) {
+ if(-not $p.ContainsKey('rollback') -or -not $Data.ContainsKey('rollbackCheckpoint')){
+  throw 'The original update has no prepared rollback checkpoint'
+ }
+ $pin=Read-Checkpoint $Data
+ if($Data.rollbackCheckpoint.path -cne $pin.path -or $Data.rollbackCheckpoint.receiptSha256 -cne $pin.receiptSha256){
+  throw 'Rollback checkpoint receipt changed'
+ }
+ if((Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $Data.observerUpdaterSha256){
+  throw 'Prepared updater observer changed'
+ }
+ return $pin
 }
 switch($Action){
  'Prepare' {
@@ -102,12 +116,7 @@ switch($Action){
  'Start' {
   $data=Read-Prepared
   if($p.ContainsKey('rollback')){
-   $checkpointPin=Read-Checkpoint $data
-   if(-not $data.ContainsKey('rollbackCheckpoint') -or $data.rollbackCheckpoint.path -cne $checkpointPin.path -or
-      $data.rollbackCheckpoint.receiptSha256 -cne $checkpointPin.receiptSha256){throw 'Rollback checkpoint receipt changed'}
-   if((Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerUpdaterSha256){
-    throw 'Prepared updater observer changed; no Start issued'
-   }
+   $checkpointPin=Read-PreparedCheckpoint $data
    $live=(Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','status')).info
    if(($live|ConvertTo-Json -Compress) -cne ($checkpointPin.journal|ConvertTo-Json -Compress)){
     throw 'Updater journal advanced after rollback preparation; no Start issued'
@@ -119,6 +128,61 @@ switch($Action){
   $code=$LASTEXITCODE
   Write-NewJson (Join-Path $PSScriptRoot 'start-result.json') @{exitCode=$code;output=($text -join "`n")}
   $result=@{startExitCode=$code;key=$data.request.request.idempotencyKey}
+ }
+ 'Rollback' {
+  $data=Read-Prepared
+  if($ExpectedUpdateId -eq [guid]::Empty -or $ExpectedRequestSha256 -cne $data.requestSha256){
+   throw 'Rollback requires the original update ID and prepared request hash'
+  }
+  $checkpointPin=Read-PreparedCheckpoint $data
+  $id=$ExpectedUpdateId.ToString()
+  $expected=$data.request.request
+  $updaterConfig=Join-Path $runtime 'winbridge-update.local.json'
+  $journal=Read-Native $observerUpdater @('--config',$updaterConfig,'journal','status',$id)
+  if($journal.kind -cne 'update_journal' -or -not $journal.readOnly -or $journal.update.updateId -cne $id -or
+     $journal.info.activeUpdateId -cne $id -or $journal.update.request.idempotencyKey -cne $expected.idempotencyKey -or
+     $journal.update.request.source.archiveSha256 -cne $expected.source.archiveSha256 -or
+     $journal.info.installationId -cne $expected.expected.installationId -or $journal.info.scopeSha256 -cne $expected.expected.scopeSha256 -or
+     $journal.update.phase -cnotin @('replacing','verifying_local')){
+   throw 'Rollback target differs from the original interrupted replacement'
+  }
+  Write-NewJson (Join-Path $PSScriptRoot 'rollback-intent.json') @{updateId=$id;receiptSha256=$checkpointPin.receiptSha256}
+  $restored=Read-Native $observer @('--config',$config,'rollback-interrupted-standard',$runtime,$id,
+      (Join-Path $checkpoint 'updates.sqlite'),$checkpointPin.databaseSha256)
+  if($restored.kind -cne 'standard_rollback_finished' -or $restored.updateId -cne $id -or -not $restored.workerLeaseReleased){
+   throw 'Native rollback result differs from the prepared operation'
+  }
+  Write-NewJson (Join-Path $PSScriptRoot 'rollback-result.json') $restored
+  Assert-SessionFile $worker
+  if((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerSha256){
+   throw 'Restored worker differs from the original installed image'
+  }
+  $process=Start-Process -FilePath $worker -ArgumentList @('--config',('"'+$config+'"'),'serve') -WorkingDirectory $runtime `
+      -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $PSScriptRoot 'rollback-worker.stdout.log') `
+      -RedirectStandardError (Join-Path $PSScriptRoot 'rollback-worker.stderr.log')
+  $birth=$process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString()
+  Write-NewJson (Join-Path $PSScriptRoot 'rollback-started.json') @{updateId=$id;processId=$process.Id;birth=$birth}
+  $timer=[Diagnostics.Stopwatch]::StartNew()
+  $result=$null
+  do {
+   if($process.HasExited){throw "Restored worker exited (code $($process.ExitCode))"}
+   try{$management=Read-Native $worker @('--config',$config,'update-info')}catch{$management=$null}
+   if($management -and $management.worker -and $management.worker.process.processId -eq $process.Id -and
+      $management.worker.process.birth -ceq $birth){
+    if($management.installation.baselineManifestSha256 -cne $expected.expected.baselineManifestSha256 -or
+       $management.installation.workerBuildId -cne $expected.expected.workerBuildId){throw 'Restored worker presents a different baseline'}
+    $info=(Read-Native $worker @('--config',$config,'info')).info
+    if($info.generation -ceq $management.worker.generation -and $info.controllerConnection.state -ceq 'connected'){
+     $result=@{kind='installed_rollback_verified';updateId=$id;process=$management.worker.process;generation=$info.generation;rollback=$restored}
+     Write-NewJson (Join-Path $PSScriptRoot 'rollback-verified.json') $result
+     break
+    }
+   }
+   Start-Sleep -Milliseconds 500
+  }while($timer.Elapsed.TotalSeconds -lt 60)
+  if(-not $result){
+   throw 'Restored worker was launched; controller reconnection remains unconfirmed'
+  }
  }
  'Probe' {
   $data=Read-Prepared
