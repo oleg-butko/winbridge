@@ -529,6 +529,15 @@ schema4 стенде. Экспериментальный worker вызывает
 Launcher запускает следующий шаг только после подтверждения исходного fault,
 отказа обычного запуска и закрытия owned Job.
 
+В этой ветке `scripts/update-installed.py prepare --rollback-archive ZIP`
+передаёт оператору ZIP прежних исходников из `shared/WinBridge`. Prepare
+связывает комплект с ключом запроса и сохраняет его в каталоге операции.
+Start сверяет receipt и текущий updater journal перед выдачей запроса.
+PowerShell-проверка через launcher `05f61bd3-eb95-4b3d-9d40-f38a75baa4c9`
+прочитала реальный Standard checkpoint и отклонила чужой ZIP SHA. Формат
+оператора прошёл 16 локальных сценариев. Полный операторский Start с этим
+параметром требует сборку с `prepare-rollback-checkpoint` и отдельную приёмку.
+
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
 `6c9771ff-454a-4406-9e06-8257db12929a`, inbox

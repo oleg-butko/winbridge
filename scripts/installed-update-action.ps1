@@ -16,6 +16,7 @@ $request=Join-Path $PSScriptRoot 'request.json'
 $prepared=Join-Path $PSScriptRoot 'prepared.json'
 $observer=Join-Path $PSScriptRoot 'observer-worker.exe'
 $observerUpdater=Join-Path $PSScriptRoot 'observer-updater.exe'
+$checkpoint=Join-Path $PSScriptRoot 'rollback-checkpoint'
 function Read-Native([string]$Image,[string[]]$Arguments){
  $text=& $Image @Arguments
  if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
@@ -30,6 +31,26 @@ function Read-Prepared {
   throw 'Prepared request/observer changed; original files preserved'
  }
  return $data
+}
+function Read-Checkpoint($Data) {
+ $requestPin=$Data.request.request
+ $receiptPath=Join-Path $checkpoint 'snapshot.json'
+ $archive=Join-Path $checkpoint 'source.zip'
+ $database=Join-Path $checkpoint 'updates.sqlite'
+ foreach($file in @($receiptPath,$archive,$database)){Assert-SessionFile $file}
+ $receipt=Get-Content -LiteralPath $receiptPath -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
+ if($receipt.kind -cne 'standard_rollback_checkpoint' -or $receipt.schemaVersion -ne 1 -or
+    $receipt.idempotencyKey -cne $requestPin.idempotencyKey -or
+    $receipt.baselineManifestSha256 -cne $requestPin.expected.baselineManifestSha256 -or
+    $receipt.journal.installationId -cne $requestPin.expected.installationId -or
+    $receipt.journal.scopeSha256 -cne $requestPin.expected.scopeSha256 -or $receipt.journal.activeUpdateId -or
+    $receipt.archiveSha256 -cne $p.rollback.archiveSha256 -or
+    (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.archiveSha256 -or
+    (Get-FileHash -LiteralPath $database -Algorithm SHA256).Hash.ToLowerInvariant() -cne $receipt.databaseSha256){
+  throw 'Rollback checkpoint differs from the prepared request; no Start issued'
+ }
+ return @{path=$checkpoint;receiptSha256=(Get-FileHash -LiteralPath $receiptPath -Algorithm SHA256).Hash.ToLowerInvariant()
+          databaseSha256=$receipt.databaseSha256;archiveSha256=$receipt.archiveSha256;journal=$receipt.journal}
 }
 switch($Action){
  'Prepare' {
@@ -64,15 +85,34 @@ switch($Action){
   $preparedRequest=Get-Content -LiteralPath $request -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
   $management=Read-Native $worker @('--config',$config,'update-info')
   if($management.worker.generation -cne $before.generation){throw 'Target changed during preparation; no Start issued'}
-  Write-NewJson $prepared @{request=$preparedRequest;before=$before;originalWorker=$management.worker.process;availableWindowsBytesBefore=$free
+  $data=@{request=$preparedRequest;before=$before;originalWorker=$management.worker.process;availableWindowsBytesBefore=$free
    requestSha256=(Get-FileHash -LiteralPath $request -Algorithm SHA256).Hash.ToLowerInvariant()
    observerSha256=(Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()
    observerUpdaterSha256=(Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant()}
+  if($p.ContainsKey('rollback')){
+   if($p.rollback.manifestSha256 -cne $preparedRequest.request.expected.baselineManifestSha256){throw 'Rollback archive differs from the installed source'}
+   $null=Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','prepare-rollback-checkpoint',
+       $preparedRequest.request.idempotencyKey,$p.rollback.archivePath,$p.rollback.archiveSha256,$checkpoint)
+   $data.rollbackCheckpoint=Read-Checkpoint $data
+  }
+  Write-NewJson $prepared $data
   $result=Read-Prepared
  }
  'ReadPrepared' {$result=Read-Prepared}
  'Start' {
   $data=Read-Prepared
+  if($p.ContainsKey('rollback')){
+   $checkpointPin=Read-Checkpoint $data
+   if(-not $data.ContainsKey('rollbackCheckpoint') -or $data.rollbackCheckpoint.path -cne $checkpointPin.path -or
+      $data.rollbackCheckpoint.receiptSha256 -cne $checkpointPin.receiptSha256){throw 'Rollback checkpoint receipt changed'}
+   if((Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerUpdaterSha256){
+    throw 'Prepared updater observer changed; no Start issued'
+   }
+   $live=(Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','status')).info
+   if(($live|ConvertTo-Json -Compress) -cne ($checkpointPin.journal|ConvertTo-Json -Compress)){
+    throw 'Updater journal advanced after rollback preparation; no Start issued'
+   }
+  }
   # Create-only receipt prevents replay even if the caller loses its task ACK.
   Write-NewJson (Join-Path $PSScriptRoot 'start-intent.json') @{key=$data.request.request.idempotencyKey;issuedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
   $text=& $observer --config $config update $request

@@ -361,7 +361,8 @@ def create(args):
     info = native.call(endpoint, {'method': 'info'})['info']
     if info['platform'] != 'windows' or not any(p['id'] == args.project and p['allowDirectCommands'] for p in info['projects']):
         raise ValueError('Connected Windows runner with the selected direct-command project required')
-    pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin(args.archive)
+    source_archive_pin = load('installed_source_pin', 'validate-update-health-actor-native.py').archive_pin
+    pin = source_archive_pin(args.archive)
     if not re.fullmatch(r'winbridge-[0-9]{8}T[0-9]{6}Z-[0-9a-f]{7}-[0-9a-f]{8}\.zip', pin['archiveName']):
         raise ValueError('Expected a published winbridge-TIMESTAMP-COMMIT7-ID8.zip filename')
     shared = Path(cfg['delivery']['root']).resolve()
@@ -374,6 +375,16 @@ def create(args):
         raise ValueError('Set --peer-root to the Windows shared-folder root (or delivery.peerRoot in the supplied config)')
     peer_root = windows_path(peer)
     runtime = windows_path(args.runtime)
+    rollback = None
+    if args.rollback_archive:
+        previous = args.rollback_archive.resolve()
+        previous_relative = previous.relative_to(shared / namespace)
+        previous_pin = source_archive_pin(previous)
+        rollback = {'archivePath': str(peer_root / namespace / PureWindowsPath(str(previous_relative))),
+                    'archiveSha256': previous_pin['archiveSha256'],
+                    'manifestSha256': previous_pin['manifestSha256']}
+        if rollback['manifestSha256'] == pin['manifestSha256']:
+            raise ValueError('Rollback archive must contain the installed predecessor')
     run = str(uuid.uuid4())
     local = ROOT / '.winbridge' / 'installed-updates' / run
     local.mkdir(parents=True)
@@ -383,6 +394,8 @@ def create(args):
     parameters = {'runtimeDirectory': str(runtime), 'source': pin,
                   'archivePath': str(peer_root / namespace / PureWindowsPath(str(relative))),
                   'desktop': args.desktop, 'reason': args.reason}
+    if rollback is not None:
+        parameters['rollback'] = rollback
     save(delivery / 'parameters.json', parameters)
     files = {}
     for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1', 'parameters.json'):
@@ -410,6 +423,8 @@ def main():
         cmd.add_argument('--project', default='snapshot-fixture')
         cmd.add_argument('--runtime', required=True, help='Target Standard runtime (may differ from the runner)')
         cmd.add_argument('--archive', type=Path, required=True, help='Published full-UI ZIP under shared/WinBridge')
+        cmd.add_argument('--rollback-archive', type=Path,
+                         help='Verified predecessor source ZIP under shared/WinBridge for the rollback checkpoint')
         cmd.add_argument('--peer-root', help='Windows shared root; defaults to delivery.peerRoot in the supplied config')
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
