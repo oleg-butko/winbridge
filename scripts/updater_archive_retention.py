@@ -19,6 +19,8 @@ KINDS = {'recovery': 1, 'history': 3, 'diagnostic': 3}
 IMAGES = ('winbridge-worker.exe', 'winbridge-fixture.exe', 'winbridge-desktop.exe', 'winbridge-update.exe')
 CONFIGS = ('winbridge-worker.local.json', 'winbridge-update.local.json', 'winbridge-desktop.local.json')
 MARKER = 'archive.json'
+SOURCE_ARCHIVE_FORMAT = 'winbridge-source-v1'
+SOURCE_ARCHIVE_PREFIX = 'winbridge/'
 
 
 def sha(path):
@@ -226,7 +228,8 @@ def make_recovery(root, archives, timestamp, runtime, updater):
     for existing in sorted(archives.glob('recovery-*'), reverse=True):
         if (existing/MARKER).is_file():
             data = verify(existing)
-            if data.get('installationFingerprint') == identity:
+            if (data.get('installationFingerprint') == identity and
+                    data.get('sourceArchiveFormat') == SOURCE_ARCHIVE_FORMAT):
                 return existing
     pending = archives/('.pending-recovery-'+timestamp)
     pending.mkdir()
@@ -238,8 +241,9 @@ def make_recovery(root, archives, timestamp, runtime, updater):
         names = [str(relative(item['path'])) for item in source_data['files']]
         if len(names) != len(set(names)) or 'winbridge-source-manifest.json' in names:
             raise ValueError('Duplicate source manifest member')
-        with zipfile.ZipFile(pending/'source.zip', 'x', zipfile.ZIP_DEFLATED) as z:
-            z.write(source_manifest, 'winbridge-source-manifest.json')
+        manifest_entry = SOURCE_ARCHIVE_PREFIX + 'winbridge-source-manifest.json'
+        with zipfile.ZipFile(pending/'source.zip', 'x', zipfile.ZIP_DEFLATED, allowZip64=False) as z:
+            z.write(source_manifest, manifest_entry)
             for item in source_data['files']:
                 name = str(relative(item['path']))
                 p = source/name
@@ -248,20 +252,22 @@ def make_recovery(root, archives, timestamp, runtime, updater):
                     raise ValueError('Current source changed: '+name)
                 if p.name.lower().startswith('.env'):
                     raise ValueError('Environment file cannot enter recovery source')
-                z.write(p, name)
+                z.write(p, SOURCE_ARCHIVE_PREFIX + name)
         with zipfile.ZipFile(pending/'source.zip') as z:
-            if hashlib.sha256(z.read('winbridge-source-manifest.json')).hexdigest() != expected:
+            if hashlib.sha256(z.read(manifest_entry)).hexdigest() != expected:
                 raise ValueError('Source manifest changed while creating ZIP')
             for item in source_data['files']:
-                if hashlib.sha256(z.read(item['path'])).hexdigest() != item['sha256']:
-                    raise ValueError('Source ZIP verification failed')
+                with z.open(SOURCE_ARCHIVE_PREFIX + item['path']) as member:
+                    if hashlib.file_digest(member, 'sha256').hexdigest() != item['sha256']:
+                        raise ValueError('Source ZIP verification failed')
         backup(Path(json.loads((runtime/CONFIGS[0]).read_text(encoding='utf-8-sig'))['stateDirectory'])/'journal.sqlite', pending/'worker-history.sqlite')
         backup(runtime/'update-state/updates.sqlite', pending/'updater-history.sqlite')
         save(pending/'restore-policy.json', dict(mode='preserve-current-task-database-and-output',
             configsRequireCompatibilityCheck=True, installAuthority=False,
             verification='installed-image/source hashes; restoration not executed',
             installationId=manifest['installationId'], scopeSha256=manifest['scopeSha256']))
-        return publish(pending, archives/('recovery-'+timestamp), 'recovery', installationFingerprint=identity)
+        return publish(pending, archives/('recovery-'+timestamp), 'recovery',
+                       installationFingerprint=identity, sourceArchiveFormat=SOURCE_ARCHIVE_FORMAT)
     except BaseException:
         shutil.rmtree(pending)
         raise
