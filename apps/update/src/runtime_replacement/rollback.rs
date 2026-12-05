@@ -89,7 +89,7 @@ fn require_same_journal(current: &Connection, saved: &Connection) -> Result<()> 
 #[cfg(all(windows, feature = "update-validation"))]
 mod windows;
 #[cfg(all(windows, feature = "update-validation"))]
-pub use windows::restore_runtime_files;
+pub use windows::{finish_fixture_rollback, restore_runtime_files};
 
 #[cfg(test)]
 mod tests {

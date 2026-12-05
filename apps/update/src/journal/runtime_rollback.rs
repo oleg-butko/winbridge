@@ -9,6 +9,7 @@ pub(crate) struct RollbackEvidence {
     pub backup: WorkerStateBackupReport,
     pub supervisor: SupervisorProcess,
     pub root: UpdateRecord,
+    pub info: UpdateJournalInfo,
 }
 
 pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEvidence> {
@@ -36,7 +37,10 @@ pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEv
     let replacement = runtime_replacement::read(&tx, id)?
         .ok_or_else(|| bad("Missing original runtime replacement"))?;
     let plan = &replacement.intent.preparation.plan;
-    if plan.owner_epoch != info.owner_epoch || activation::read(&tx, id)?.is_some() {
+    if migrating_owner::owner_stamp(&tx)? != (plan.owner_id.clone(), plan.owner_epoch)
+        || plan.owner_epoch != info.owner_epoch
+        || activation::read(&tx, id)?.is_some()
+    {
         return Err(fail(
             JournalErrorCode::PreconditionsChanged,
             "The updater owner changed or activation was admitted",
@@ -56,6 +60,7 @@ pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEv
         backup: *backup,
         supervisor,
         root,
+        info,
     })
 }
 

@@ -320,6 +320,21 @@ async fn run() -> Result<(), String> {
             );
             Ok(())
         }
+        #[cfg(all(windows, feature = "update-validation"))]
+        [name, runtime, id, snapshot, sha] if name == "finish-interrupted-rollback-fixture" => {
+            let report = winbridge_worker::finish_interrupted_rollback_fixture(
+                Path::new(&args[1]),
+                Path::new(runtime),
+                id,
+                Path::new(snapshot),
+                sha,
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(())
+        }
         [name] if name == "serve" || cfg!(windows) && name == "serve-test-launcher" => {
             #[cfg(windows)]
             if name == "serve-test-launcher" && !winbridge_worker::test_launcher_config(&config) {

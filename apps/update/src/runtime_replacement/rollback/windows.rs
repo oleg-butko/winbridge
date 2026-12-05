@@ -24,6 +24,7 @@ use winbridge_platform::{
         directory_identity, move_directory_new, require_same_volume, sync_parent, PinnedDirectory,
     },
 };
+use winbridge_protocol::update::WorkerStateBackupReport;
 use winbridge_protocol::update::{UpdateRecord, UpdateSourcePin};
 
 fn err(error: impl std::fmt::Display) -> String {
@@ -86,6 +87,19 @@ fn read_only(path: &Path) -> Result<Connection> {
         winbridge_platform::require_safe_path(Path::new(&name)).map_err(err)?;
     }
     Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY).map_err(err)
+}
+
+fn require_sealed_snapshot(path: &Path) -> Result<()> {
+    for suffix in ["-wal", "-journal"] {
+        let mut name = path.as_os_str().to_os_string();
+        name.push(suffix);
+        let sidecar = Path::new(&name);
+        winbridge_platform::require_safe_path(sidecar).map_err(err)?;
+        if sidecar.try_exists().map_err(err)? && sidecar.metadata().map_err(err)?.len() != 0 {
+            return Err("Archived journal has an unverified write sidecar".into());
+        }
+    }
+    Ok(())
 }
 
 fn snapshot(source: &Connection, path: &Path) -> Result<()> {
@@ -251,15 +265,7 @@ pub fn restore_runtime_files(
         return Err("Final worker backup differs from its receipt".into());
     }
     let backup_path = Path::new(&backup.backup.path);
-    for suffix in ["-wal", "-journal"] {
-        let mut name = backup_path.as_os_str().to_os_string();
-        name.push(suffix);
-        let sidecar = Path::new(&name);
-        winbridge_platform::require_safe_path(sidecar).map_err(err)?;
-        if sidecar.try_exists().map_err(err)? && sidecar.metadata().map_err(err)?.len() != 0 {
-            return Err("Final worker backup has an unverified write sidecar".into());
-        }
-    }
+    require_sealed_snapshot(backup_path)?;
     let saved_journal = read_only(backup_path)?;
     let worker_state = Path::new(&backup.state.state_directory);
     let mut guard = pin_limited(&worker_state.join("worker-update-guard.json"), 32 * 1024)?;
@@ -410,5 +416,247 @@ pub fn restore_runtime_files(
         "workerStarted": false, "workerLeaseReleased": false,
     });
     write_new_json(&stage.join("verified.json"), &report)?;
+    Ok(report)
+}
+
+/// Close the original fixture attempt under both locks. The worker callback
+/// must check its execution domain and commit only the original lease release,
+/// after the journal restore callback succeeds.
+pub fn finish_fixture_rollback(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
+) -> Result<serde_json::Value> {
+    use crate::journal::{UpdateJournal, UpdateJournalInfo};
+    if config.schema_version != 3 || config.installation.is_some() {
+        return Err("Offline rollback finalization requires a validation fixture".into());
+    }
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let state = runtime.join("update-state");
+    let scope = crate::installation_scope(config)?;
+    let evidence = runtime_rollback::lock(&state, &scope, id).map_err(err)?;
+    let plan = &evidence.replacement.intent.preparation.plan;
+    let _runtime_pin =
+        PinnedDirectory::acquire(&runtime, Some(&plan.runtime_identity)).map_err(err)?;
+    let run = runtime.join("update").join(id);
+    let _run_pin = PinnedDirectory::acquire(&run, Some(&plan.parent_identity)).map_err(err)?;
+    let stage = run.join("rollback-files");
+    let _stage_pin = PinnedDirectory::acquire(&stage, None).map_err(err)?;
+    let verified = pin_limited(&stage.join("verified.json"), 64 * 1024)?;
+    let verified: serde_json::Value =
+        serde_json::from_slice(&crate::read(Path::new(&verified.evidence.path), 64 * 1024)?)
+            .map_err(err)?;
+    let installed = pin_installed_set(&runtime, &evidence.info.installation_id, &scope)?;
+    let baseline = &evidence.root.request.expected.baseline_manifest_sha256;
+    if verified["kind"] != "runtime_files_restored"
+        || verified["updateId"] != id
+        || verified["sourceManifestSha256"] != *baseline
+        || verified["installedSet"] != serde_json::to_value(installed.observation()).map_err(err)?
+        || installed.observation().manifest_file != evidence.replacement.batch.files[4].spec.old
+        || installed
+            .observation()
+            .images
+            .iter()
+            .ne(evidence.replacement.batch.files[..4]
+                .iter()
+                .map(|file| &file.spec.old))
+    {
+        return Err(
+            "Verified restoration differs from the original installed files or source".into(),
+        );
+    }
+    let source = crate::verify_source(&config.source_directory, baseline)?;
+    if installed.observation().manifest.artifacts[0]
+        .descriptor
+        .build
+        .source_manifest_sha256
+        .as_ref()
+        != Some(baseline)
+    {
+        return Err("Restored source differs from original executable provenance".into());
+    }
+    let backup = &evidence.backup;
+    let worker_config = pin(&config.worker_config_path)?;
+    if worker_config.evidence != backup.worker_config {
+        return Err("Worker configuration differs from its shutdown receipt".into());
+    }
+    let worker_state = Path::new(&backup.state.state_directory);
+    let locked = ShutdownStatePins::capture(worker_state)
+        .and_then(ShutdownStatePins::try_lock)
+        .map_err(err)?;
+    if locked.observation() != &backup.state {
+        return Err("Original worker state differs from shutdown receipt".into());
+    }
+    require_process_gone(&evidence.supervisor).map_err(err)?;
+    require_process_gone(&backup.shutdown_receipt.process).map_err(err)?;
+    let guard_path = worker_state.join("worker-update-guard.json");
+    let archived_guard = worker_state.join(format!("worker-update-guard.rollback-{id}.json"));
+    let restore_intent = stage.join("finish-intent.json");
+    let finish_report = stage.join("finished.json");
+    for path in [&archived_guard, &restore_intent, &finish_report] {
+        winbridge_platform::require_safe_path(path).map_err(err)?;
+        if path.try_exists().map_err(err)? {
+            return Err("Fixture rollback already issued; preserve the same attempt".into());
+        }
+    }
+    let mut guard = pin_limited(&guard_path, 32 * 1024)?;
+    let guard_value: serde_json::Value =
+        serde_json::from_slice(&guard.read_verified_bytes(32 * 1024)?).map_err(err)?;
+    if guard_value["schemaVersion"] != 1
+        || guard_value["spec"]
+            != serde_json::to_value(&backup.shutdown_receipt.lease.spec).map_err(err)?
+    {
+        return Err("Original startup guard differs from its shutdown receipt".into());
+    }
+
+    let prior = pin_backup_file(idle_snapshot)?;
+    if prior.evidence().sha256 != expected_sha256 {
+        return Err("Idle updater archive hash differs".into());
+    }
+    let idle_snapshot = Path::new(&prior.evidence().path);
+    if idle_snapshot.file_name().and_then(|name| name.to_str()) != Some("updates.sqlite")
+        || idle_snapshot.starts_with(&state)
+    {
+        return Err("Expected a distinct updater archive".into());
+    }
+    require_sealed_snapshot(idle_snapshot)?;
+    let prior_info =
+        UpdateJournal::inspect(idle_snapshot.parent().ok_or("Archive directory missing")?)
+            .map_err(err)?;
+    if prior_info.active_update_id.is_some()
+        || prior_info.schema_version != evidence.info.schema_version
+        || prior_info.installation_id != evidence.info.installation_id
+        || prior_info.scope_sha256 != scope
+        || prior_info.owner_epoch >= evidence.info.owner_epoch
+        || prior_info.last_sequence >= evidence.info.last_sequence
+    {
+        return Err("Idle updater archive does not precede the original scoped attempt".into());
+    }
+    let archive_receipt: serde_json::Value = serde_json::from_slice(&crate::read(
+        &idle_snapshot.with_file_name("snapshot.json"),
+        64 * 1024,
+    )?)
+    .map_err(err)?;
+    if archive_receipt["journal"] != serde_json::to_value(&prior_info).map_err(err)?
+        || archive_receipt["databaseSha256"] != expected_sha256
+        || archive_receipt["baselineManifestSha256"] != *baseline
+    {
+        return Err(
+            "Idle updater archive does not match its original source and journal receipt".into(),
+        );
+    }
+    let final_worker = pin_backup_file(Path::new(&backup.backup.path))?;
+    if final_worker.evidence() != &backup.backup {
+        return Err("Final worker backup differs".into());
+    }
+    require_sealed_snapshot(Path::new(&backup.backup.path))?;
+    require_same_journal(
+        &read_only(&worker_state.join("journal.sqlite"))?,
+        &read_only(Path::new(&backup.backup.path))?,
+    )?;
+    let updater_path = state.join("updates.sqlite");
+    let archived = pin_backup_file(&stage.join("updater-before.sqlite"))?;
+    require_sealed_snapshot(Path::new(&archived.evidence().path))?;
+    let runtime_intent: serde_json::Value =
+        serde_json::from_slice(&crate::read(&stage.join("intent.json"), 64 * 1024)?)
+            .map_err(err)?;
+    if runtime_intent["updateId"] != id
+        || runtime_intent["rootRevision"] != evidence.root.revision
+        || runtime_intent["replacementAttemptId"] != evidence.replacement.intent.attempt_id
+        || runtime_intent["replacementRevision"] != evidence.replacement.revision
+        || runtime_intent["updaterSnapshot"]
+            != serde_json::to_value(archived.evidence()).map_err(err)?
+    {
+        return Err(
+            "Archived interrupted updater differs from its original rollback intent".into(),
+        );
+    }
+    require_same_journal(
+        &read_only(&updater_path)?,
+        &read_only(Path::new(&archived.evidence().path))?,
+    )?;
+
+    let mut prior_copy = Connection::open_in_memory().map_err(err)?;
+    Backup::new(&read_only(idle_snapshot)?, &mut prior_copy)
+        .map_err(err)?
+        .run_to_completion(128, Duration::from_millis(10), None)
+        .map_err(err)?;
+    // Preserve fencing and cursor allocation even though the failed attempt's
+    // records remain exclusively in the preserved archive.
+    prior_copy
+        .execute(
+            "UPDATE installation SET epoch=?1,owner=?2 WHERE singleton=1",
+            rusqlite::params![evidence.info.owner_epoch as i64, plan.owner_id],
+        )
+        .map_err(err)?;
+    prior_copy
+        .execute("DELETE FROM sqlite_sequence WHERE name='transitions'", [])
+        .map_err(err)?;
+    prior_copy
+        .execute(
+            "INSERT INTO sqlite_sequence(name,seq) VALUES('transitions',?1)",
+            [evidence.info.last_sequence as i64],
+        )
+        .map_err(err)?;
+    let expected = UpdateJournalInfo {
+        owner_epoch: evidence.info.owner_epoch,
+        ..prior_info
+    };
+    guard.require_current_name()?;
+    let guard_evidence = guard.evidence.clone();
+    drop(guard);
+    let mut owned_guard = OwnedRuntimeFile::acquire(
+        &guard_path,
+        &guard_evidence.file_identity,
+        guard_evidence.bytes,
+        &guard_evidence.sha256,
+    )
+    .map_err(err)?;
+    let mut restored = false;
+    release(backup, &mut || {
+        if restored {
+            return Err("Updater archive was already restored in this attempt".into());
+        }
+        locked.revalidate().map_err(err)?;
+        write_new_json(
+            &restore_intent,
+            &serde_json::json!({
+                "updateId": id, "rootRevision": evidence.root.revision,
+                "idleSnapshot": prior.evidence(), "archivedUpdater": archived.evidence(),
+                "source": source.manifest_sha256,
+            }),
+        )?;
+        let mut destination =
+            Connection::open_with_flags(&updater_path, OpenFlags::SQLITE_OPEN_READ_WRITE)
+                .map_err(err)?;
+        destination
+            .execute_batch("PRAGMA synchronous=FULL;")
+            .map_err(err)?;
+        Backup::new(&prior_copy, &mut destination)
+            .map_err(err)?
+            .run_to_completion(128, Duration::from_millis(10), None)
+            .map_err(err)?;
+        drop(destination);
+        if UpdateJournal::inspect(&state).map_err(err)? != expected {
+            return Err("Restored updater journal readback differs".into());
+        }
+        require_same_journal(&read_only(&updater_path)?, &prior_copy)?;
+        restored = true;
+        Ok(())
+    })?;
+    if !restored || UpdateJournal::inspect(&state).map_err(err)? != expected {
+        return Err("Fixture rollback did not verify both journals".into());
+    }
+    locked.revalidate().map_err(err)?;
+    owned_guard
+        .move_new(&archived_guard, &backup.state.directory_identity)
+        .map_err(err)?;
+    let report = serde_json::json!({
+        "kind": "fixture_rollback_finished", "updateId": id, "archivedGuard": archived_guard,
+        "archivedUpdater": archived.evidence(), "workerLeaseReleased": true, "workerStarted": false,
+    });
+    write_new_json(&finish_report, &report)?;
     Ok(report)
 }

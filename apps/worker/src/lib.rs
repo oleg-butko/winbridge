@@ -58,6 +58,8 @@ use std::{
     time::{Duration, Instant},
 };
 use store::Store;
+#[cfg(all(windows, feature = "update-validation"))]
+pub use update::finish_interrupted_rollback_fixture;
 #[cfg(windows)]
 pub use update::reconcile_installed_restart;
 pub use update::UPDATE_STARTUP_GUARD;
