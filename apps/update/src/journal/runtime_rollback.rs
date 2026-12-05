@@ -12,6 +12,36 @@ pub(crate) struct RollbackEvidence {
     pub info: UpdateJournalInfo,
 }
 
+pub(crate) fn lock_idle(
+    directory: &Path,
+    scope: &str,
+    key: &str,
+) -> Result<(File, UpdateJournalInfo)> {
+    let lock = open_owner_lock(directory, false)?;
+    winbridge_platform::require_single_link_handle(&lock).map_err(storage)?;
+    let mut db = connection(&directory.join("updates.sqlite"), true)?;
+    let tx = db.transaction().map_err(storage)?;
+    let info = info(&tx)?;
+    let used = tx
+        .query_row(
+            "SELECT EXISTS(SELECT 1 FROM updates WHERE key=?1)",
+            [key],
+            |row| row.get::<_, bool>(0),
+        )
+        .map_err(storage)?;
+    if info.schema_version != UPDATE_SCHEMA_VERSION
+        || info.scope_sha256 != scope
+        || info.active_update_id.is_some()
+        || used
+    {
+        return Err(bad(
+            "Rollback checkpoint requires an idle installation and a new update key",
+        ));
+    }
+    tx.commit().map_err(storage)?;
+    Ok((lock, info))
+}
+
 pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEvidence> {
     let lock = open_owner_lock(directory, false)?;
     winbridge_platform::require_single_link_handle(&lock).map_err(storage)?;

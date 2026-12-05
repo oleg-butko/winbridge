@@ -209,6 +209,24 @@ fn run() -> Result<bool, String> {
             Ok(true)
         }
         #[cfg(all(windows, feature = "update-validation"))]
+        [op, action, key, archive, sha, directory]
+            if op == "journal" && action == "prepare-rollback-checkpoint" =>
+        {
+            let config = winbridge_update::load_config(&config_path)?;
+            let report = winbridge_update::runtime_replacement::prepare_rollback_checkpoint(
+                &config,
+                key,
+                Path::new(archive),
+                sha,
+                Path::new(directory),
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
+            );
+            Ok(true)
+        }
+        #[cfg(all(windows, feature = "update-validation"))]
         [op, action, id, source @ ..]
             if op == "journal" && action == "restore-runtime-files-fixture" =>
         {

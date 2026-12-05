@@ -130,6 +130,81 @@ fn write_new_json(path: &Path, value: &impl Serialize) -> Result<()> {
     sync_parent(path).map_err(err)
 }
 
+/// Seal the predecessor while its original updater is idle. The operator keeps
+/// this directory with its request so periodic archive rotation cannot substitute it.
+pub fn prepare_rollback_checkpoint(
+    config: &UpdateConfig,
+    key: &str,
+    archive: &Path,
+    archive_sha256: &str,
+    destination: &Path,
+) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Rollback checkpoint requires a Standard installation".into());
+    }
+    winbridge_core::update::validate_update_key(key)?;
+    winbridge_platform::require_safe_path(destination).map_err(err)?;
+    winbridge_platform::require_local_disk(destination).map_err(err)?;
+    let parent = destination
+        .parent()
+        .ok_or("Missing rollback checkpoint parent")?;
+    let parent = PinnedDirectory::acquire(parent, None).map_err(err)?;
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let state = runtime.join("update-state");
+    let scope = crate::installation_scope(config)?;
+    let (_lock, info) = runtime_rollback::lock_idle(&state, &scope, key).map_err(err)?;
+    let installed = pin_installed_set(&runtime, &info.installation_id, &scope)?;
+    let build = &installed.observation().manifest.artifacts[0]
+        .descriptor
+        .build;
+    let manifest = build
+        .source_manifest_sha256
+        .as_deref()
+        .ok_or("Missing installed source manifest")?;
+    let verified = crate::archive::verify_archive(archive, archive_sha256, manifest)?;
+    if build.source_commit.as_deref() != Some(verified.source.source_commit.as_str())
+        || !verified.source.includes_built_ui
+    {
+        return Err("Rollback archive differs from the installed Standard source".into());
+    }
+    let source = pin_limited(archive, verified.archive_bytes)?;
+    if source.evidence.sha256 != archive_sha256 {
+        return Err("Archived source changed during rollback preparation".into());
+    }
+    parent.revalidate().map_err(err)?;
+    fs::create_dir(destination).map_err(err)?;
+    let checkpoint = PinnedDirectory::acquire(destination, None).map_err(err)?;
+    let source = source.copy_new(&destination.join("source.zip"))?;
+    let database = destination.join("updates.sqlite");
+    snapshot(&read_only(&state.join("updates.sqlite"))?, &database)?;
+    if crate::journal::UpdateJournal::inspect(destination).map_err(err)? != info {
+        return Err("Rollback checkpoint does not match the idle journal".into());
+    }
+    require_sealed_snapshot(&database)?;
+    if read_only(&database)?
+        .query_row("PRAGMA quick_check", [], |row| row.get::<_, String>(0))
+        .map_err(err)?
+        != "ok"
+    {
+        return Err("Rollback checkpoint database failed integrity verification".into());
+    }
+    let database = pin_backup_file(&database)?;
+    installed.revalidate()?;
+    checkpoint.revalidate().map_err(err)?;
+    let report = serde_json::json!({
+        "kind": "standard_rollback_checkpoint",
+        "schemaVersion": 1,
+        "idempotencyKey": key,
+        "journal": info,
+        "baselineManifestSha256": manifest,
+        "installedManifestSha256": installed.observation().manifest_file.sha256,
+        "archiveSha256": source.evidence.sha256,
+        "databaseSha256": database.evidence().sha256,
+    });
+    write_new_json(&destination.join("snapshot.json"), &report)?;
+    Ok(report)
+}
+
 struct SourceRestore {
     current: PathBuf,
     current_identity: String,

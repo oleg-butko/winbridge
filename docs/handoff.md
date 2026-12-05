@@ -490,8 +490,19 @@ target check прошли после правки. Предыдущая нати
 15 проверок ротации. Нативная проверка ZIP с готовым UI прошла через
 launcher `60b18afa-7cd5-45fd-9dd9-2fc2c61f7866`; квитанция в
 `.winbridge/rollback-source-format-203-20261204/result.json`.
-Windows updater-dev после сборки
-финализатора запущен в `.winbridge/rollback-finish-build-203-lUbUgp7A/runner.log`.
+Windows updater-dev на `252941c3` прошёл 24 команды в задаче
+`87b4727d-7a8e-4f60-8964-55adc7ee81a6`. Хеши updater и worker helper из
+отчёта совпали с использованными при откате EXE. Отчёт Windows на shared
+`WinBridge/updater-dev/20261205-023010-3bf16951/result/report.json`, локальный
+лог в `.winbridge/rollback-finish-build-203-lUbUgp7A/runner.log`.
+
+В validation-ветке команда `journal prepare-rollback-checkpoint KEY ZIP SHA256 NEW_DIRECTORY`
+готовит комплект для одной новой попытки schema4. Она удерживает текущий
+updater owner lock, проверяет установленный набор и архив прежних исходников,
+сохраняет `source.zip` и согласованный `updates.sqlite`, затем публикует
+`snapshot.json` с ключом запроса, scope и хешами. База задач worker остаётся на
+месте. Windows target check прошёл. Следующая проверка через launcher должна
+подтвердить создание комплекта и отказ при повторе или неверном архиве.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
