@@ -58,10 +58,10 @@ use std::{
     time::{Duration, Instant},
 };
 use store::Store;
-#[cfg(all(windows, feature = "update-validation"))]
-pub use update::finish_interrupted_rollback_fixture;
 #[cfg(windows)]
 pub use update::reconcile_installed_restart;
+#[cfg(all(windows, feature = "update-validation"))]
+pub use update::rollback_interrupted_validation;
 pub use update::UPDATE_STARTUP_GUARD;
 use winbridge_core::config::WorkerConfig;
 use winbridge_core::task::TaskEffect;

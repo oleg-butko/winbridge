@@ -105,7 +105,7 @@ fn frozen(phase: WorkerUpdatePhase) -> bool {
 
 impl Store {
     #[cfg(all(windows, feature = "update-validation"))]
-    pub(crate) fn release_fixture_rollback(
+    pub(crate) fn release_offline_rollback(
         &self,
         path: &std::path::Path,
         original: &WorkerShutdownReceipt,
@@ -130,14 +130,14 @@ impl Store {
             return Err("Original accepted shutdown or active worker lease differs".into());
         }
         let command = WorkerUpdateCommand {
-            command_id: format!("rollback-fixture-{id}"),
+            command_id: format!("rollback-offline-{id}"),
             expected_revision: original.lease.revision,
             action: WorkerUpdateAction::Release,
             reason: "Original runtime and source restored offline".into(),
             source_manifest_sha256: Some(spec.baseline_manifest_sha256.clone()),
         };
         if Self::update_receipt_on(&tx, spec, &command)?.is_some() {
-            return Err("Original fixture lease release already recorded".into());
+            return Err("Original offline lease release already recorded".into());
         }
         let blockers = Self::update_blockers_on(&tx, None)?;
         if blockers.accepted_operations != 0 || blockers.logical_owners != 0 {
@@ -162,7 +162,7 @@ impl Store {
         if active(&tx)?.is_some()
             || Self::update_receipt_on(&tx, spec, &command)? != Some(lease.clone())
         {
-            return Err("Fixture rollback worker release readback differs".into());
+            return Err("Offline rollback worker release readback differs".into());
         }
         restore_updater()?;
         tx.commit().map_err(sql)?;
@@ -171,7 +171,7 @@ impl Store {
             || verified.active_worker_update()?.is_some()
             || verified.worker_update_lease(id)? != lease
         {
-            return Err("Committed fixture rollback worker lease differs".into());
+            return Err("Committed offline rollback worker lease differs".into());
         }
         Ok(())
     }

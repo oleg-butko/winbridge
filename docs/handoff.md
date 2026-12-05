@@ -490,6 +490,11 @@ target check прошли после правки. Предыдущая нати
 15 проверок ротации. Нативная проверка ZIP с готовым UI прошла через
 launcher `60b18afa-7cd5-45fd-9dd9-2fc2c61f7866`; квитанция в
 `.winbridge/rollback-source-format-203-20261204/result.json`.
+Ротация рабочей установки завершилась в задаче
+`025ede81-436b-476d-8deb-50ef1f24184f`. Установленный апдейтер проверил
+`source.zip` комплекта `recovery-20261205T024543147719Z`. Семь закреплённых
+архивов сохранены. Разбор квитанции в
+`.winbridge/rollback-source-format-203-20261204/maintenance-verified-result.json`.
 Windows updater-dev на `252941c3` прошёл 24 команды в задаче
 `87b4727d-7a8e-4f60-8964-55adc7ee81a6`. Хеши updater и worker helper из
 отчёта совпали с использованными при откате EXE. Отчёт Windows на shared
@@ -500,9 +505,20 @@ Windows updater-dev на `252941c3` прошёл 24 команды в задач
 готовит комплект для одной новой попытки schema4. Она удерживает текущий
 updater owner lock, проверяет установленный набор и архив прежних исходников,
 сохраняет `source.zip` и согласованный `updates.sqlite`, затем публикует
-`snapshot.json` с ключом запроса, scope и хешами. База задач worker остаётся на
-месте. Windows target check прошёл. Следующая проверка через launcher должна
-подтвердить создание комплекта и отказ при повторе или неверном архиве.
+`snapshot.json` с ключом запроса, scope и хешами. Launcher
+`eda0c2f2-2a71-4f1e-a40b-13f8cb9f2b5c` проверил подготовку на работающем
+Standard `26db774d`. Неверный ZIP SHA отклонён до записи, повторный запуск
+сохранил исходные байты комплекта. Updater journal schema27, sequence 158 и
+epoch 24 совпали до и после. Generation рабочего worker осталась
+`dfc94381-f8b8-4eaf-90ee-a1aea6318a74`. Квитанция в
+`.winbridge/rollback-standard-checkpoint-native-203-20261204/result.json`.
+
+Для следующего прогона добавлен `--standard-rollback-fixture` поверх
+`--rollback-fixture`. Он готовит комплект до допуска обновления на отдельном
+schema4 стенде. Экспериментальный worker вызывает общий возврат файлов и
+закрытие попытки командой `rollback-interrupted-standard`. До переноса файлов
+сверяются ключ исходного запроса, recovery комплект, неизменённая история
+и исходный worker execution domain. Приёмка полного сценария schema4 ожидается.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия

@@ -321,13 +321,19 @@ async fn run() -> Result<(), String> {
             Ok(())
         }
         #[cfg(all(windows, feature = "update-validation"))]
-        [name, runtime, id, snapshot, sha] if name == "finish-interrupted-rollback-fixture" => {
-            let report = winbridge_worker::finish_interrupted_rollback_fixture(
+        [name, runtime, id, snapshot, sha]
+            if matches!(
+                name.as_str(),
+                "finish-interrupted-rollback-fixture" | "rollback-interrupted-standard"
+            ) =>
+        {
+            let report = winbridge_worker::rollback_interrupted_validation(
                 Path::new(&args[1]),
                 Path::new(runtime),
                 id,
                 Path::new(snapshot),
                 sha,
+                name == "rollback-interrupted-standard",
             )?;
             println!(
                 "{}",

@@ -799,6 +799,8 @@ def main():
     parser.add_argument('--replacement-faults-profile', choices=REPLACEMENT_FAULT_SCHEMAS)
     parser.add_argument('--rollback-fixture', action='store_true',
                         help='Prepare one interrupted replacement with the verified producer source as the baseline')
+    parser.add_argument('--standard-rollback-fixture', action='store_true',
+                        help='Use the Standard installation policy and prepare its rollback checkpoint before the fault')
     parser.add_argument('--previous-updater')
     parser.add_argument('--previous-updater-sha256')
     parser.add_argument('--controller-config', default='.winbridge/controller-snapshot.local.json', type=Path)
@@ -809,6 +811,8 @@ def main():
     if args.replacement_faults_profile and not args.runtime_replacement_faults:
         parser.error('--replacement-faults-profile requires --runtime-replacement-faults')
     fault_profile = args.replacement_faults_profile or 'worker16-updater15'
+    if args.standard_rollback_fixture and not args.rollback_fixture:
+        parser.error('--standard-rollback-fixture requires --rollback-fixture')
     if args.rollback_fixture and (not args.runtime_replacement_faults or fault_profile != 'worker19-updater27'):
         parser.error('--rollback-fixture requires --runtime-replacement-faults and worker19-updater27')
     if not args.cache_run and fault_profile != 'worker19-updater27':
@@ -817,6 +821,8 @@ def main():
     drain_parameters = ' -RuntimeReplacementFaults' if args.runtime_replacement_faults else ' -RuntimeReplacementGate' if args.runtime_replacement_gate else ' -RuntimePreparationFaults' if args.runtime_preparation_faults else ' -RuntimePreparationGate' if args.runtime_preparation_gate else ' -FinalStateBackupFaults' if args.final_state_backup_faults else ' -FinalStateBackupGate' if args.final_state_backup_gate else ' -ShutdownMainSupplemental' if args.shutdown_main_supplemental else ' -ShutdownMainGate' if args.shutdown_main_gate else ''
     if args.rollback_fixture:
         drain_parameters += ' -RollbackBaselineArchivePath $copiedArchive'
+    if args.standard_rollback_fixture:
+        drain_parameters += ' -StandardRollbackFixture'
     archives = [args.archive, args.target_archive]
     if args.runtime_replacement_faults:
         worker_schema, updater_schema = REPLACEMENT_FAULT_SCHEMAS[fault_profile]

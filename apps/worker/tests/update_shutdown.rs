@@ -108,6 +108,8 @@ struct GateInput {
     #[serde(default)]
     rollback_baseline: Option<SecondTarget>,
     #[serde(default)]
+    standard_rollback: bool,
+    #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
     main33_startup_timeouts: Option<[u64; 2]>,
@@ -381,17 +383,26 @@ fn setup(
     }
     write(&worker_config, &worker_settings);
     let config = runtime.join("winbridge-update.local.json");
-    write(
-        &config,
-        &json!({"schemaVersion":3,"sourceDirectory":input.root.join("source"),"runtimeDirectory":runtime,"workerConfigPath":worker_config,"sourcePackagesDirectory":root.join("packages"),"build":{"powershellExecutable":adapter,"timeoutMs":300000}}),
-    );
+    let mut update_settings = json!({"schemaVersion":3,"sourceDirectory":input.root.join("source"),"runtimeDirectory":runtime,"workerConfigPath":worker_config,"sourcePackagesDirectory":root.join("packages"),"build":{"powershellExecutable":adapter,"timeoutMs":300000}});
+    if input.standard_rollback {
+        assert!(input.rollback_baseline.is_some());
+        let cache = root.join("compiler-cache");
+        fs::create_dir(&cache).unwrap();
+        update_settings["schemaVersion"] = json!(4);
+        update_settings["installation"] = json!({"schemaVersion":1,"cargoExecutable":env!("CARGO"),"compilerCacheDirectory":cache});
+    }
+    write(&config, &update_settings);
     let cfg = winbridge_update::load_config(&config).unwrap();
     let scope = winbridge_update::installation_scope(&cfg).unwrap();
     let info = UpdateJournal::open(&runtime.join("update-state"), &scope)
         .unwrap()
         .info()
         .unwrap();
-    if let Some(baseline) = &input.rollback_baseline {
+    if let Some(baseline) = input
+        .rollback_baseline
+        .as_ref()
+        .filter(|_| !input.standard_rollback)
+    {
         assert!(info.active_update_id.is_none());
         let directory = root.join("rollback-updater-before");
         fs::create_dir(&directory).unwrap();
@@ -488,6 +499,17 @@ fn setup(
                 .clone(),
         },
     };
+    if input.standard_rollback {
+        let baseline = input.rollback_baseline.as_ref().unwrap();
+        winbridge_update::runtime_replacement::prepare_rollback_checkpoint(
+            &cfg,
+            &request.idempotency_key,
+            &baseline.archive,
+            &baseline.source.archive_sha256,
+            &root.join("rollback-updater-before"),
+        )
+        .unwrap();
+    }
     write(
         &root.join("input.json"),
         &Input {

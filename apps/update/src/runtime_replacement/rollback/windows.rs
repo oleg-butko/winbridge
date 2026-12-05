@@ -3,10 +3,10 @@ use crate::runtime_replacement::RuntimeReplacementState;
 use crate::{
     artifact::{pin, pin_limited, ImageEvidence, Pinned},
     installed_set::pin_installed_set,
-    journal::runtime_rollback,
+    journal::{runtime_rollback, UpdateJournal, UpdateJournalInfo},
     runtime_preimages::pin_saved_runtime,
     shutdown::ShutdownStatePins,
-    state_backup::pin_backup_file,
+    state_backup::{pin_backup_file, StateBackupFilePin},
     UpdateConfig,
 };
 use rusqlite::{backup::Backup, Connection, OpenFlags};
@@ -216,6 +216,83 @@ struct SourceRestore {
     candidate_manifest: String,
 }
 
+struct IdleCheckpoint {
+    database: StateBackupFilePin,
+    journal: UpdateJournalInfo,
+    archive_sha256: Option<String>,
+}
+
+fn read_idle_checkpoint(
+    state: &Path,
+    evidence: &runtime_rollback::RollbackEvidence,
+    database: &Path,
+    sha256: &str,
+    standard: bool,
+) -> Result<IdleCheckpoint> {
+    let database = pin_backup_file(database)?;
+    if database.evidence().sha256 != sha256 {
+        return Err("Idle updater archive hash differs".into());
+    }
+    let path = Path::new(&database.evidence().path);
+    if path.file_name().and_then(|name| name.to_str()) != Some("updates.sqlite")
+        || path.starts_with(state)
+    {
+        return Err("Expected a distinct updater archive".into());
+    }
+    require_sealed_snapshot(path)?;
+    let journal =
+        UpdateJournal::inspect(path.parent().ok_or("Archive directory missing")?).map_err(err)?;
+    if journal.active_update_id.is_some()
+        || journal.schema_version != evidence.info.schema_version
+        || journal.installation_id != evidence.info.installation_id
+        || journal.scope_sha256 != evidence.info.scope_sha256
+        || journal.owner_epoch >= evidence.info.owner_epoch
+        || journal.last_sequence >= evidence.info.last_sequence
+    {
+        return Err("Idle updater archive does not precede the original scoped attempt".into());
+    }
+    let mut receipt_file = pin_limited(&path.with_file_name("snapshot.json"), 64 * 1024)?;
+    let receipt: serde_json::Value =
+        serde_json::from_slice(&receipt_file.read_verified_bytes(64 * 1024)?).map_err(err)?;
+    let request = &evidence.root.request;
+    if receipt["journal"] != serde_json::to_value(&journal).map_err(err)?
+        || receipt["databaseSha256"] != sha256
+        || receipt["baselineManifestSha256"] != request.expected.baseline_manifest_sha256
+    {
+        return Err(
+            "Idle updater archive does not match its original source and journal receipt".into(),
+        );
+    }
+    let archive_sha256 = if standard {
+        if receipt["kind"] != "standard_rollback_checkpoint"
+            || receipt["schemaVersion"] != 1
+            || receipt["idempotencyKey"] != request.idempotency_key
+            || receipt["installedManifestSha256"]
+                != evidence.replacement.batch.files[4].spec.old.sha256
+        {
+            return Err("Standard rollback checkpoint belongs to another prepared request".into());
+        }
+        Some(
+            receipt["archiveSha256"]
+                .as_str()
+                .ok_or("Missing predecessor archive hash")?
+                .to_owned(),
+        )
+    } else {
+        None
+    };
+    require_idle_predecessor(
+        &read_only(&state.join("updates.sqlite"))?,
+        &read_only(path)?,
+        &evidence.root.update_id,
+    )?;
+    Ok(IdleCheckpoint {
+        database,
+        journal,
+        archive_sha256,
+    })
+}
+
 impl SourceRestore {
     fn prepare(
         config: &UpdateConfig,
@@ -296,6 +373,24 @@ pub fn restore_runtime_files(
     id: &str,
     previous_source: Option<(&Path, &str)>,
 ) -> Result<serde_json::Value> {
+    if config.schema_version != 3 || config.installation.is_some() {
+        return Err("Runtime file restore validation requires an isolated schema3 fixture".into());
+    }
+    restore_runtime_files_inner(config, id, previous_source, None)
+}
+
+struct StandardRestore<'a> {
+    snapshot: &'a Path,
+    sha256: &'a str,
+    check_worker: &'a dyn Fn(&WorkerStateBackupReport) -> Result<()>,
+}
+
+fn restore_runtime_files_inner(
+    config: &UpdateConfig,
+    id: &str,
+    previous_source: Option<(&Path, &str)>,
+    standard: Option<StandardRestore<'_>>,
+) -> Result<serde_json::Value> {
     let root = config.runtime_directory.canonicalize().map_err(err)?;
     let state = root.join("update-state");
     let scope = crate::installation_scope(config)?;
@@ -354,6 +449,29 @@ pub fn restore_runtime_files(
     }
     let worker_journal = read_only(&worker_state.join("journal.sqlite"))?;
     require_same_journal(&worker_journal, &saved_journal)?;
+    let idle = standard
+        .as_ref()
+        .map(|standard| {
+            (standard.check_worker)(backup)?;
+            read_idle_checkpoint(&state, &evidence, standard.snapshot, standard.sha256, true)
+        })
+        .transpose()?;
+    let archive = idle
+        .as_ref()
+        .map(|checkpoint| -> Result<_> {
+            Ok((
+                Path::new(&checkpoint.database.evidence().path).with_file_name("source.zip"),
+                checkpoint
+                    .archive_sha256
+                    .as_deref()
+                    .ok_or("Missing predecessor archive hash")?,
+            ))
+        })
+        .transpose()?;
+    let previous_source = archive
+        .as_ref()
+        .map(|(path, sha)| (path.as_path(), *sha))
+        .or(previous_source);
 
     // Freeze every move before making the first one. Reverse order returns the
     // original worker last. No move overwrites an existing file.
@@ -438,6 +556,9 @@ pub fn restore_runtime_files(
     checkpoint.revalidate()?;
     worker.revalidate().map_err(err)?;
     guard.require_current_name()?;
+    if let Some(standard) = &standard {
+        (standard.check_worker)(backup)?;
+    }
     write_new_json(
         &stage.join("intent.json"),
         &serde_json::json!({
@@ -504,10 +625,44 @@ pub fn finish_fixture_rollback(
     expected_sha256: &str,
     release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
 ) -> Result<serde_json::Value> {
-    use crate::journal::{UpdateJournal, UpdateJournalInfo};
     if config.schema_version != 3 || config.installation.is_some() {
         return Err("Offline rollback finalization requires a validation fixture".into());
     }
+    finish_rollback(config, id, idle_snapshot, expected_sha256, false, release)
+}
+
+pub fn rollback_interrupted_standard(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    check_worker: impl Fn(&WorkerStateBackupReport) -> Result<()>,
+    release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
+) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Standard rollback requires a schema4 installation".into());
+    }
+    restore_runtime_files_inner(
+        config,
+        id,
+        None,
+        Some(StandardRestore {
+            snapshot: idle_snapshot,
+            sha256: expected_sha256,
+            check_worker: &check_worker,
+        }),
+    )?;
+    finish_rollback(config, id, idle_snapshot, expected_sha256, true, release)
+}
+
+fn finish_rollback(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    standard: bool,
+    release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
+) -> Result<serde_json::Value> {
     let runtime = config.runtime_directory.canonicalize().map_err(err)?;
     let state = runtime.join("update-state");
     let scope = crate::installation_scope(config)?;
@@ -586,42 +741,7 @@ pub fn finish_fixture_rollback(
         return Err("Original startup guard differs from its shutdown receipt".into());
     }
 
-    let prior = pin_backup_file(idle_snapshot)?;
-    if prior.evidence().sha256 != expected_sha256 {
-        return Err("Idle updater archive hash differs".into());
-    }
-    let idle_snapshot = Path::new(&prior.evidence().path);
-    if idle_snapshot.file_name().and_then(|name| name.to_str()) != Some("updates.sqlite")
-        || idle_snapshot.starts_with(&state)
-    {
-        return Err("Expected a distinct updater archive".into());
-    }
-    require_sealed_snapshot(idle_snapshot)?;
-    let prior_info =
-        UpdateJournal::inspect(idle_snapshot.parent().ok_or("Archive directory missing")?)
-            .map_err(err)?;
-    if prior_info.active_update_id.is_some()
-        || prior_info.schema_version != evidence.info.schema_version
-        || prior_info.installation_id != evidence.info.installation_id
-        || prior_info.scope_sha256 != scope
-        || prior_info.owner_epoch >= evidence.info.owner_epoch
-        || prior_info.last_sequence >= evidence.info.last_sequence
-    {
-        return Err("Idle updater archive does not precede the original scoped attempt".into());
-    }
-    let archive_receipt: serde_json::Value = serde_json::from_slice(&crate::read(
-        &idle_snapshot.with_file_name("snapshot.json"),
-        64 * 1024,
-    )?)
-    .map_err(err)?;
-    if archive_receipt["journal"] != serde_json::to_value(&prior_info).map_err(err)?
-        || archive_receipt["databaseSha256"] != expected_sha256
-        || archive_receipt["baselineManifestSha256"] != *baseline
-    {
-        return Err(
-            "Idle updater archive does not match its original source and journal receipt".into(),
-        );
-    }
+    let prior = read_idle_checkpoint(&state, &evidence, idle_snapshot, expected_sha256, standard)?;
     let final_worker = pin_backup_file(Path::new(&backup.backup.path))?;
     if final_worker.evidence() != &backup.backup {
         return Err("Final worker backup differs".into());
@@ -654,8 +774,7 @@ pub fn finish_fixture_rollback(
     )?;
 
     let mut prior_copy = Connection::open_in_memory().map_err(err)?;
-    let idle = read_only(idle_snapshot)?;
-    require_idle_predecessor(&read_only(&updater_path)?, &idle, id)?;
+    let idle = read_only(Path::new(&prior.database.evidence().path))?;
     Backup::new(&idle, &mut prior_copy)
         .map_err(err)?
         .run_to_completion(128, Duration::from_millis(10), None)
@@ -679,7 +798,7 @@ pub fn finish_fixture_rollback(
         .map_err(err)?;
     let expected = UpdateJournalInfo {
         owner_epoch: evidence.info.owner_epoch,
-        ..prior_info
+        ..prior.journal
     };
     guard.require_current_name()?;
     let guard_evidence = guard.evidence.clone();
@@ -701,7 +820,7 @@ pub fn finish_fixture_rollback(
             &restore_intent,
             &serde_json::json!({
                 "updateId": id, "rootRevision": evidence.root.revision,
-                "idleSnapshot": prior.evidence(), "archivedUpdater": archived.evidence(),
+                "idleSnapshot": prior.database.evidence(), "archivedUpdater": archived.evidence(),
                 "source": source.manifest_sha256,
             }),
         )?;
@@ -724,14 +843,15 @@ pub fn finish_fixture_rollback(
         Ok(())
     })?;
     if !restored || UpdateJournal::inspect(&state).map_err(err)? != expected {
-        return Err("Fixture rollback did not verify both journals".into());
+        return Err("Rollback did not verify both journals".into());
     }
     locked.revalidate().map_err(err)?;
     owned_guard
         .move_new(&archived_guard, &backup.state.directory_identity)
         .map_err(err)?;
     let report = serde_json::json!({
-        "kind": "fixture_rollback_finished", "updateId": id, "archivedGuard": archived_guard,
+        "kind": if standard { "standard_rollback_finished" } else { "fixture_rollback_finished" },
+        "updateId": id, "archivedGuard": archived_guard,
         "archivedUpdater": archived.evidence(), "workerLeaseReleased": true, "workerStarted": false,
     });
     write_new_json(&finish_report, &report)?;

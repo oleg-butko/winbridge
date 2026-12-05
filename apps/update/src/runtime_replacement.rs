@@ -10,7 +10,10 @@ mod driver;
 #[cfg(any(all(windows, feature = "update-validation"), test))]
 mod rollback;
 #[cfg(all(windows, feature = "update-validation"))]
-pub use rollback::{finish_fixture_rollback, prepare_rollback_checkpoint, restore_runtime_files};
+pub use rollback::{
+    finish_fixture_rollback, prepare_rollback_checkpoint, restore_runtime_files,
+    rollback_interrupted_standard,
+};
 // Portable checks of the same physical-owner/output source; actual Windows
 // custody/keeper conversion still requires the native original-owner gate.
 #[cfg(all(test, not(windows)))]

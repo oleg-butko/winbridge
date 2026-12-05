@@ -19,6 +19,7 @@ param(
   [switch]$RuntimeReplacementGate,
   [switch]$RuntimeReplacementFaults,
   [string]$RollbackBaselineArchivePath,
+  [switch]$StandardRollbackFixture,
   [switch]$ActivationPreparationGate,
   [switch]$ActivationFilesGate,
   [switch]$ActivationProcessGate,
@@ -72,6 +73,7 @@ if($ActivationFilesGate){if($ActivationPreparationGate){throw 'Select one native
 if($ActivationPreparationGate){if($RuntimeReplacementGate -or $RuntimeReplacementFaults){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
 if($RuntimeReplacementFaults){if($RuntimeReplacementGate){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
 if($RollbackBaselineArchivePath -and -not $RuntimeReplacementFaults){throw 'Rollback baseline requires replacement faults mode'}
+if($StandardRollbackFixture -and -not $RollbackBaselineArchivePath){throw 'Standard rollback requires a verified baseline archive'}
 if($RuntimeReplacementGate){if($RuntimePreparationGate -or $RuntimePreparationFaults -or $DrainGate -or $ShutdownMainGate -or $ShutdownMainSupplemental -or $FinalStateBackupGate -or $FinalStateBackupFaults){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
 if($RuntimePreparationFaults){if($RuntimePreparationGate){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
 if($RuntimePreparationGate){if($DrainGate -or $ShutdownMainSupplemental -or $FinalStateBackupGate -or $FinalStateBackupFaults){throw 'Select one native gate mode'};$FinalStateBackupGate=$true}
@@ -227,6 +229,7 @@ try {
           sourceCommit=$manifest.sourceCommit
         }
       }
+      if($StandardRollbackFixture){$shutdownArguments.standardRollback=$true}
     }
     if($RuntimePreparationFaults){$shutdownArguments.preparationFaults=$true;$shutdownArguments.validationUpdater=(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-update.exe')}
     if($ActivationProcessGate){$shutdownArguments.activationProcess=$true;$report.kind='activation_process_main_native_gate'}
