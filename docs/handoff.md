@@ -40,6 +40,15 @@ process pins до fresh capture и сохранить их проверку по
 Не ослаблять freshness/data/owner gates. Путь продолжения уже принятой activation
 существующим публичным CLI не предоставлен; локальный fix нового EXE сам по себе
 не меняет код исходного живого supervisor26. Зависимые действия остановлены.
+Повторная проверка `e2f46a1c-5268-48a0-942a-c8f9307c8f3f` снова подтвердила
+ошибку и живые original supervisor/worker. Проверен путь через launcher:
+это ограничение native owner, а не только отсутствие CLI. В
+`supervisor/activation_finalization.rs` preparation failure переводит FilesActor
+в `FinalizationPrepareFailed`; `can_finalize` разрешает лишь Serviced без
+finalization_key, а `can_observe_finalization` — FinalizationHeld. Новый клиент
+не может легально повторить решение или восстановить утраченный release permit.
+Новая recovery-операция после activation требует отдельной реализации и приёмки;
+существующий launcher wrapper сам этого ограничения не снимает.
 
 Task `1c716e82-227f-435f-8791-37e0402637f8`, exit0, сохранила диагностический
 комплект и проверила данные: **1263 прежние закрытые task records целиком,
