@@ -579,7 +579,7 @@ Desktop Reserve fix. [Scope и квитанции](../validation/helper-build-re
 оба журнала, SQLite — через consistent backup. Перед stop/replace подтвердить
 точные процессы/Job, целевой пакет и возможность наблюдать ту же операцию.
 
-В ветке подготовки Standard оператор принимает `--rollback-archive ZIP` на
+Для Standard оператор принимает `--rollback-archive ZIP` на
 этапе `prepare`. ZIP исходников текущей версии размещается под
 `shared/WinBridge`. Апдейтер связывает его с согласованным снимком SQLite и
 ключом нового запроса. Сборки Windows должны поддерживать
