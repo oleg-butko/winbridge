@@ -10,6 +10,14 @@
 
 ## Текущий приоритет — рабочий апдейтер без ручных команд
 
+**Блокер .204:** рабочий переход26→1cb не завершил finalization:
+`Finalization original monotonic capture expired`. Root awaiting_controller,
+новый worker readonly. Данные сверены и сохранены. Следующий обязательный этап —
+разобрать срок финализации и подготовить безопасное восстановление уже принятой
+activation; pre-activation rollback неприменим. [Ownership и квитанции](handoff.md).
+Новый Start, cold restart, снятие guard или замена task DB не разрешены этим статусом.
+
+
 Подтверждены независимый launcher control, typed agent/MCP entry на TEST,
 Store admission fix, узкое offline retirement незапущенного root и сохранение
 актуальных задач/вывода при recovery. Последний normal/full **headless** TEST5a→26

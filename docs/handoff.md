@@ -1,6 +1,62 @@
 # WinBridge: текущая точка продолжения
 
-## Рабочее обновление .204 в работе — 5 декабря 2026
+## Блокер рабочего перехода .204 — 5 декабря 2026
+
+**Рабочий переход не завершён.** Root `85cfc886-f113-4eb6-9c35-c0386d611a75`
+остаётся `awaiting_controller`, coordinator завершил `finalizing-update` с
+`Corrupt: Finalization original monotonic capture expired`. Это ошибка проверки
+срока permit, а не утверждение о повреждении SQLite. Новые EXE source1cb уже
+установлены, но worker остаётся local readonly и команды ещё не разрешены.
+Не объявлять новую рабочую поставку, не повторять Start и не сбрасывать guard/lease.
+
+Последняя readonly проверка через TEST .204: supervisor PID10788 и новый worker
+PID20784 живы; generation `fb29dc65-80d1-4168-b784-1792c1734af9` подключается
+к .204:1143. Подтверждены activation writer/service/controller/lifetime;
+finalization не подтверждена. Обычный pre-activation rollback запрещён после
+этой передачи authority. Не применять `recover-working-template.ps1` к текущей
+фазе и не продлевать истёкший permit вручную. Подготовленный template не исполнялся.
+Требуется разбор/исправление пути финализации и проверенный путь восстановления
+после activation с сохранением данных и исходного ownership; существующий
+pre-activation rollback этот случай не покрывает. Зависимые Windows действия остановлены.
+
+Read-only диагностика `bbf43872-2919-49c6-8f76-fefa22d38d55` получила исходную
+root-bound ошибку coordinator из stderr; `2b89b81d-ce36-4c19-9033-b0c8739a9a7a`
+сверила записи activation. Guard ошибки:
+`apps/update/src/journal/activation_finalization.rs`,
+`commit_activation_finalization`; `MAX_OBSERVATION_AGE_MS=10000` в
+`apps/update/src/activation/finalization.rs`. Какой конкретно вызов израсходовал
+окно на рабочем наборе, пока не установлено. Не ослаблять freshness/data/owner gates.
+
+Task `1c716e82-227f-435f-8791-37e0402637f8`, exit0, сохранила диагностический
+комплект и проверила данные: **1263 прежние закрытые task records целиком,
+включая events, 21106 output rows /22558207 bytes совпали побайтно**.
+Maintenance task86958671 в исходном snapshot была running: её неизменная
+submission, старые events/output подтверждены, текущее завершение succeeded.
+Текущих задач1306. Исходная task DB не заменялась.
+
+Архив с `.keep`:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\diagnostic-preserve-finalization-204-20261205T232445Z-85cfc886`.
+Оба SQLite snapshot сделаны backup API с явным close и `integrity_check=ok`:
+worker.sqlite SHA256 `a0b4fb99c9199d93b0764db75183f305fdc4bd7bd955ba83288c7af950fc5b35`,
+updater.sqlite SHA256 `df267bffcbc55a27f517fabce5d4b2c2a9b992de94b023b7c0b0065ac1ad65f8`.
+Архив не является разрешением восстанавливать старую task DB.
+
+Debian observer session40991 завершился по1800s observation budget, exit1;
+state2cd7b6de имеет phase `indeterminate`, исходный update не отменялся.
+Существующий launcher monitor operation297f2628 /process9556 продолжает только
+readonly наблюдение (budget3600s). Его running не доказывает работу coordinator.
+Перед новой service operation проверить его исходный процесс и завершение;
+не перезапускать monitor по одному отсутствию нового вывода.
+
+Новый Debian controller собран чисто, source1cb, но **не активирован**:
+`.winbridge/controller-runtime-updates/20261205T231519Z-standard-main/winbridge-controller-0.2.0`,
+SHA256 `99577c91d7bb4dc0d29c08c3a08aa992a0957472c2a76ea5fffa1a6ed0a6a90c`.
+Существующие controller4918/5211, TEST .203 PID14464, TEST .204 PID18224 и launcher13204
+оставлены работать; их identities снова проверить перед действием.
+Новые Desktop окна не открывались. Не запускать archive maintenance до разрешения
+активной попытки; свежие snapshots и весь вывод сохранены.
+
+## Рабочее обновление .204 — исходный запуск — 5 декабря 2026
 
 Start выдан один раз. **Наблюдать ту же попытку, не повторять Start.**
 
