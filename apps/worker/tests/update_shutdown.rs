@@ -242,6 +242,9 @@ fn post_crash_observation_retries_only_transient_read_io() {
     assert_eq!(calls, 1);
 }
 fn adapter(input: &GateInput) -> PathBuf {
+    if input.standard_rollback {
+        return input.powershell.clone();
+    }
     use std::os::windows::process::CommandExt;
     let source = input.root.join("build-adapter.rs");
     let image = input.root.join("build-adapter.exe");
@@ -386,8 +389,8 @@ fn setup(
     let mut update_settings = json!({"schemaVersion":3,"sourceDirectory":input.root.join("source"),"runtimeDirectory":runtime,"workerConfigPath":worker_config,"sourcePackagesDirectory":root.join("packages"),"build":{"powershellExecutable":adapter,"timeoutMs":300000}});
     if input.standard_rollback {
         assert!(input.rollback_baseline.is_some());
-        let cache = root.join("compiler-cache");
-        fs::create_dir(&cache).unwrap();
+        let cache = input.validation_cache.join("standard-rollback-runtime");
+        fs::create_dir_all(&cache).unwrap();
         update_settings["schemaVersion"] = json!(4);
         update_settings["installation"] = json!({"schemaVersion":1,"cargoExecutable":env!("CARGO"),"compilerCacheDirectory":cache});
     }
