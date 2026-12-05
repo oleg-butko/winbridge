@@ -24,8 +24,22 @@ root-bound ошибку coordinator из stderr; `2b89b81d-ce36-4c19-9033-b0c873
 сверила записи activation. Guard ошибки:
 `apps/update/src/journal/activation_finalization.rs`,
 `commit_activation_finalization`; `MAX_OBSERVATION_AGE_MS=10000` в
-`apps/update/src/activation/finalization.rs`. Какой конкретно вызов израсходовал
-окно на рабочем наборе, пока не установлено. Не ослаблять freshness/data/owner gates.
+`apps/update/src/activation/finalization.rs`. Повторная readonly task `61520f39-b02f-4cc4-a48d-17d8d782a0cf` подтвердила
+ту же ошибку и живые PID10788/20784. Task `37d0c82a-d9f6-428b-8979-80eb495ab34e`
+прочитала штатные timing events исходного supervisor26: свежий V7 probe
+4787ms, затем `fresh_v7_observed` с remaining5204ms; финальный участок до
+ошибки занял5285ms. Artifact hashing на последнем участке: 0 calls/bytes.
+Это сужает причину до операций между fresh capture и commit, а не общей
+длительности обновления или повторного хеширования EXE. Разделить стоимость
+prepare_command, PinnedProcess::live и transactional checkpoints ещё требуется.
+Обоснованное направление исправления — вынести допускаемые предварительные
+process pins до fresh capture и сохранить их проверку под исходным COMMIT;
+это пока предложение, код не изменён и в Windows не проверен. Не увеличивать
+10s и не продлевать старый permit. Подробные events:
+`.winbridge/session-204-20261205/finalization-timing-evidence.json`.
+Не ослаблять freshness/data/owner gates. Путь продолжения уже принятой activation
+существующим публичным CLI не предоставлен; локальный fix нового EXE сам по себе
+не меняет код исходного живого supervisor26. Зависимые действия остановлены.
 
 Task `1c716e82-227f-435f-8791-37e0402637f8`, exit0, сохранила диагностический
 комплект и проверила данные: **1263 прежние закрытые task records целиком,
