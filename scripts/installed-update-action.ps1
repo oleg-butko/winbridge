@@ -170,10 +170,17 @@ switch($Action){
    if($management -and $management.worker -and $management.worker.process.processId -eq $process.Id -and
       $management.worker.process.birth -ceq $birth){
     if($management.installation.baselineManifestSha256 -cne $expected.expected.baselineManifestSha256 -or
-       $management.installation.workerBuildId -cne $expected.expected.workerBuildId){throw 'Restored worker presents a different baseline'}
+       $management.installation.workerBuildId -cne $expected.expected.workerBuildId -or
+       $management.installation.installationId -cne $expected.expected.installationId -or
+       $management.installation.scopeSha256 -cne $expected.expected.scopeSha256){throw 'Restored worker presents a different installation or baseline'}
     $info=(Read-Native $worker @('--config',$config,'info')).info
     if($info.generation -ceq $management.worker.generation -and $info.controllerConnection.state -ceq 'connected'){
-     $result=@{kind='installed_rollback_verified';updateId=$id;process=$management.worker.process;generation=$info.generation;rollback=$restored}
+     $context=$info.fencedRequests.context
+     $originalContext=$data.before.fencedRequests.context
+     if($context.instanceId -cne $originalContext.instanceId -or $context.journalIncarnation -cne $originalContext.journalIncarnation){
+      throw 'Restored worker presents a different task journal'
+     }
+     $result=@{kind='installed_rollback_verified';updateId=$id;process=$management.worker.process;generation=$info.generation;context=$context;rollback=$restored}
      Write-NewJson (Join-Path $PSScriptRoot 'rollback-verified.json') $result
      break
     }
