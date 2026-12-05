@@ -512,13 +512,22 @@ Standard `26db774d`. Неверный ZIP SHA отклонён до записи
 epoch 24 совпали до и после. Generation рабочего worker осталась
 `dfc94381-f8b8-4eaf-90ee-a1aea6318a74`. Квитанция в
 `.winbridge/rollback-standard-checkpoint-native-203-20261204/result.json`.
+Windows updater-dev на `af2f043e` прошёл 24 команды в задаче
+`c7516b77-4a9c-4e16-ab1a-b492659b5ee7`. SHA-256 EXE совпал с квитанцией
+подготовки. Отчёт в
+`.winbridge/rollback-source-format-203-20261204/checkpoint-verified-report.json`.
 
 Для следующего прогона добавлен `--standard-rollback-fixture` поверх
 `--rollback-fixture`. Он готовит комплект до допуска обновления на отдельном
 schema4 стенде. Экспериментальный worker вызывает общий возврат файлов и
 закрытие попытки командой `rollback-interrupted-standard`. До переноса файлов
 сверяются ключ исходного запроса, recovery комплект, неизменённая история
-и исходный worker execution domain. Приёмка полного сценария schema4 ожидается.
+и исходный worker execution domain. На `08cd600a` принят full прогон
+`2458d862-2a69-449f-9f7c-9b33644d8820`, run `20261205-030018-8bb5a3ef`.
+Он использует отдельный runtime в `shutdown-main-cases`. Наблюдать ту же
+задачу. Исходные pins в `.winbridge/workflow-validation/20261205-030018-8bb5a3ef/`.
+Launcher запускает следующий шаг только после подтверждения исходного fault,
+отказа обычного запуска и закрытия owned Job.
 
 Канал управления .203 запущен из Debian через service package
 `285baf16-fa13-4c2c-8a79-88dc0a58f936`. Клиент PID 13168, сессия
