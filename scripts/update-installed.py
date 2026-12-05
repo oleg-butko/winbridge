@@ -344,6 +344,7 @@ class Operator:
         channel = Path(dispatch['channel'])
         request = dispatch.get('observation') or dispatch['request']
         while time.monotonic() < deadline:
+            failure = None
             path = channel / 'responses' / (request['requestId'] + '.json')
             if path.is_file():
                 response = json.loads(path.read_text(encoding='utf-8-sig'))
@@ -354,17 +355,20 @@ class Operator:
                     self.state['rollbackResponse'] = response
                     self.state['phase'] = 'rollback-needs-inspection'
                     self.checkpoint()
-                    if (operation.get('operationId') != request['operationId'] or
-                            operation.get('phase') != 'exited' or operation.get('exitCode') != 0):
+                    if (operation.get('operationId') == request['operationId'] and
+                            operation.get('phase') == 'exited' and operation.get('exitCode') == 0):
+                        evidence = result_from_output(response['output']['stdout.log'])
+                        if evidence['kind'] != 'installed_rollback_verified' or evidence['updateId'] != self.state['updateId']:
+                            raise ValueError('Launcher did not confirm the original rollback and restored worker')
+                        self.state['rollbackResult'] = evidence
+                        self.state['phase'] = 'rolled-back'
+                        self.checkpoint()
+                        print(json.dumps(evidence, ensure_ascii=False), flush=True)
+                        return
+                    if operation.get('phase') in ('exited', 'start_failed'):
                         raise RuntimeError('Inspect the original rollback launcher operation ' + request['operationId'])
-                    evidence = result_from_output(response['output']['stdout.log'])
-                    if evidence['kind'] != 'installed_rollback_verified' or evidence['updateId'] != self.state['updateId']:
-                        raise ValueError('Launcher did not confirm the original rollback and restored worker')
-                    self.state['rollbackResult'] = evidence
-                    self.state['phase'] = 'rolled-back'
-                    self.checkpoint()
-                    print(json.dumps(evidence, ensure_ascii=False), flush=True)
-                    return
+                    failure = RuntimeError('Rollback observation failed for ' + request['operationId'] +
+                                           ' — ' + (response.get('error') or 'indeterminate launcher receipt'))
             ready_path = channel / 'ready.json'
             if ready_path.is_file():
                 ready = json.loads(ready_path.read_text(encoding='utf-8-sig'))
@@ -377,7 +381,13 @@ class Operator:
                                'operationId': dispatch['request']['operationId']}
                     dispatch['observation'] = request
                     self.checkpoint()
-                    save(channel / 'requests' / (request['requestId'] + '.json'), request)
+                    failure = None
+            if failure:
+                raise failure
+            if request.get('kind') == 'inspect-package':
+                inbox = channel / 'requests' / (request['requestId'] + '.json')
+                if not inbox.exists():
+                    save(inbox, request)
             if once:
                 print(json.dumps({'phase': self.state['phase'], 'operationId': request['operationId']}), flush=True)
                 return

@@ -92,6 +92,8 @@ class OperatorTests(unittest.TestCase):
                         'sessionId': str(uuid.uuid4())}
             operator.save(state, {'phase': 'rollback-pending', 'rollbackDispatch': {
                 'channel': str(channel), 'request': original}})
+            old_response = dict(original, error='Previous launcher client disconnected')
+            operator.save(channel / 'responses' / (original['requestId'] + '.json'), old_response)
             with redirect_stdout(StringIO()):
                 operator.Operator(state).observe_rollback(time.monotonic() + 1, once=True)
             request_file, = (channel / 'requests').glob('*.json')
@@ -100,6 +102,10 @@ class OperatorTests(unittest.TestCase):
             self.assertEqual(query['sessionId'], session_id)
             self.assertEqual(query['operationId'], original['operationId'])
             self.assertEqual(json.loads(state.read_text())['rollbackDispatch']['request'], original)
+            request_file.unlink()
+            with redirect_stdout(StringIO()):
+                operator.Operator(state).observe_rollback(time.monotonic() + 1, once=True)
+            self.assertEqual(json.loads(request_file.read_text()), query)
 
     def journal_probe(self, phase='verifying_local'):
         prepared, complete = confirmed()
