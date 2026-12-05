@@ -534,6 +534,14 @@ Launcher запускает следующий шаг только после п
 owner lock (`462bdc92`). Повторный full на новом стенде принят как задача
 `5325a051-f398-44f8-bc9c-9a079b085eae`, run `20261205-031114-7e9c8995`.
 Локальный лог в `.winbridge/rollback-schema4-fresh-lock-203-20261204/runner.log`.
+Повторный прогон подготовил комплект на свежей установке и запустил тестовый
+worker. Процесс завершился до инъекции сбоя. Standard при холодном старте
+закрыл самообновление из внешнего Windows Job, а тестовый адаптер затем
+попытался повторно привязать уже настроенный update control и получил
+`Update control is already configured; no rebind`. Для полного теста schema4
+нужен независимо запущенный TEST worker под действующим launcher и ввод
+сбоя через его операторский путь. Рабочая установка не изменялась. Нативный
+stderr сохранён в `WinBridge/workflow-validation/20261205-031114-7e9c8995/None-ReplacementHoldBeforeReceipt-stderr.log`.
 
 В этой ветке `scripts/update-installed.py prepare --rollback-archive ZIP`
 передаёт оператору ZIP прежних исходников из `shared/WinBridge`. Prepare
