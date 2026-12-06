@@ -1,5 +1,38 @@
 # WinBridge: текущая точка продолжения
 
+## Новый этап восстановления — 6 декабря 2026
+
+Timeout fix принят в main (`7befb2d9`, executable inputs `070fa9b4`):
+120s capture/60s test exit, Windows updater-dev24 commands и native652passed.
+Текущий source26 supervisor в Windows не менялся; последняя readonly проверка
+`cce49f7c-47cd-4bdb-b984-e02f48d9c570` снова подтвердила его failure и живые
+PID10788/20784. Start/повтор финализации и остановка этих процессов не выдавались.
+
+Разработка продолжена отдельно в `feat/unfinalized-activation-rollback-204`.
+Первый компонент — readonly проверка worker journal после неподтверждённой
+финализации: `runtime_replacement/rollback/unfinalized.rs`. Она сверяет header
+по source/confirmed writer fingerprints, resource policy без изменений кроме
+подтверждённого epoch и ровно одну новую запись writer activation. Схема,
+остальная activation history, все прочие таблицы и output должны совпасть с
+final backup. Старый require_same_journal продолжает полную сверку без исключений.
+Новые проверки ничего не записывают, не возвращают authority назад и не создают
+permit/OS ownership. Обычный pre-activation rollback не расширен.
+
+Два targeted unit-теста прошли: допустимый переход и отсутствие записи в header;
+отказы при изменении задач/output/policy/epoch/activation receipt или при
+добавлении посторонней activation. Перед сборкой Debian14974918656 bytes,
+Windows K:93247594496 bytes. Это только тестируемый компонент будущей recovery,
+не готовая операция и не native приёмка. В main не переносить как готовое recovery.
+
+Далее: связать проверки с typed исходным updater graph и отсутствием любого
+finalization intent/decision, owner/worker identity и подтверждённым выходом
+owned процессов/Jobs. Добавить отдельный native inspect/rollback route, сохранив
+CURRENT journal authority и current DB, затем проверить Windows fixture этого
+prefix перед рабочим восстановлением. Сначала подготовить reviewable inspect
+для текущей живой попытки; никакой ручной правки guard/epoch или восстановления
+старой task DB. После восстановления собрать/принять Standard с120s как исходный
+updater и завершить реальный цикл обновления. Работа по активной цели продолжается.
+
 ## Продолжение после разрешения увеличивать таймауты — 5 декабря 2026
 
 Пользователь разрешил самостоятельно увеличивать необходимые таймауты и отложить

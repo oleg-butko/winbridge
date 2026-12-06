@@ -35,6 +35,14 @@ fn plan_file(
 }
 
 fn require_same_journal(current: &Connection, saved: &Connection) -> Result<()> {
+    require_same_journal_except(current, saved, &[])
+}
+
+fn require_same_journal_except(
+    current: &Connection,
+    saved: &Connection,
+    checked: &[&str],
+) -> Result<()> {
     let schema = |db: &Connection| -> rusqlite::Result<Vec<(String, String, Option<String>)>> {
         let mut statement =
             db.prepare("SELECT type,name,sql FROM sqlite_schema ORDER BY type,name")?;
@@ -54,7 +62,7 @@ fn require_same_journal(current: &Connection, saved: &Connection) -> Result<()> 
         return Err("Worker journal schema changed after final backup".into());
     }
     for (kind, name, _) in tables {
-        if kind != "table" {
+        if kind != "table" || checked.contains(&name.as_str()) {
             continue;
         }
         let quoted = name.replace('"', "\"\"");
@@ -236,3 +244,5 @@ mod tests {
         assert!(plan_file(&place, Candidate, false, false).is_err());
     }
 }
+
+mod unfinalized;
