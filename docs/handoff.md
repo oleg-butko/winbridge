@@ -41,8 +41,14 @@ observer exec92617 (5400s). Независимый launcher monitor
 Наблюдать тот же Start, state и monitor; при разрыве не повторять Start.
 Independent monitor подтвердил исходный root
 `2eaa022f-240c-485e-a3aa-933704fc8609`, requested, sequence176.
-Во время чтения состояния пропала связь worker→1143. Оба controller слушают
-свои порты. Отсутствие RPC-связи не подтверждает исход рабочего обновления.
+Связь worker→1143 восстановилась, operator и monitor наблюдают ту же попытку.
+Последний подтверждённый переход — source_applying, sequence182. TEST
+controller exec21929 завершился с exit143 и перезапущен с прежним config
+в отдельной сессии PID26512. TEST worker18684 переподключился, session
+d42fca46-47cb-4e36-a37f-057451004438. Системная конфигурация не менялась.
+Подготовлена readonly MCP проверка `verify-working-standard120-mcp.py`;
+исполнять после operator verdict succeeded и перехода Debian controller
+на проверенный pinned EXE.
 Переход выполняет исходный source26 с прежним лимитом. Проверенный
 native rollback доступен, исходный worker17612 перед Start был подключён,
 очередь пуста. После committed сверить актуальную историю с новым snapshot
