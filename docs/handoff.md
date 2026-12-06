@@ -20,10 +20,16 @@ SHA `4bdad17eb23e078192511ae35249fc5374962ea23614a1a9f91ca543ff325315`.
 Ownership task `7eee3a0e-f8ba-4642-98e8-30f274cef461` перепроверила точные
 stamp и Job. Launcher operation `6470f320-b023-4daf-b1aa-82f585446cec`
 завершила исходный supervisor17824 по handle и подтвердила пустую Job.
-Native rollback dispatch `cfab9ae5-c96f-4954-a74c-4e6c47f0538b` выполняется.
-Наблюдать тот же operation; cold Start только после terminal rollback receipt.
-Подготовлен `start-restored-working-second.ps1` для отдельного запуска.
-TEST worker18684 на1144 и launcher13204 остаются в работе.
+Native rollback `cfab9ae5-c96f-4954-a74c-4e6c47f0538b` exited0.
+Lease освобождён, рабочий runtime/source26 и idle updater checkpoint
+восстановлены. Cold start operation `55d98d14-cd4b-44c2-af26-39ef4491d755`
+exited0: worker21452/birth134410587841320578, generation
+f936819e-a8da-4430-b410-b84d61464762, session cd446ff6-f516-4bc6-be84-6c389b50b0eb
+подключён на1143. Контрольная task `3ccd6042-62e1-4ee2-846b-c6aa39587bdf`
+succeeded/exit0:1403 задачи и их события,21980 output rows/27611633 bytes
+совпали. Инкарнация сохраняется, epoch38→39. TEST worker18684 и launcher13204
+остаются в работе. Archive retention task `7ec374fa-ca6b-4fca-805c-203f6c3f4626`
+выдана после cold проверки.
 
 После восстановления нужен проверенный offline Standard переход на комплект
 с120s. Сохранить обе текущие БД, исходную установку, scope, конфиги и историю,
