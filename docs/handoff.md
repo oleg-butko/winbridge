@@ -1,28 +1,42 @@
 # WinBridge: текущая точка продолжения
 
-## Рабочий откат подготовлен — 6 декабря 2026
+## Рабочий WinBridge восстановлен — 6 декабря 2026
 
-Standard helper d190db41 закреплён задачей `16ef7c46-ba0e-4081-99d2-c6aed75a82c2`.
-Повторный inspect исходного root85cfc886 подтвердил AwaitingController, отсутствие
-finalization и current authority epoch36. Задача `ce3912e9-e5d1-4d43-bab1-7561c6b44b2c`
-создала `K:\_proj-26\winbridge\.winbridge\updater\archives\unfinalized-pre-rollback-204-20261206T1025595953199Z`.
-Обе consistent SQLite копии прошли integrity check и закрыты. Архив содержит
-61 управляющий файл и журнал. Manifest preservation SHA256
-`8f76a97102c47ae04cdb9e4588c77c09836f276902edeee49a16cc9288574eb7`.
+Пользователь разрешил принудительно завершать исходные процессы WinBridge при
+подготовленном откате зависшего обновления и подтвердил разрешение останавливать
+и очищать TEST слоты. Правило закреплено в AGENTS.md, commit b7b230a8.
+Скриншот `Screenshot 2026-12-06 145443.png` показывает тот же root85cfc886,
+тот же key и ошибку срока `Finalization original monotonic capture expired`.
 
-Readonly task `df6964d2-bcea-4ed9-a9cb-aea1e07863bb` завершилась с exit0.
-Повторно проверены архивные хеши, checkpoint и helpers, точные birth/session/path
-supervisor10788 и receiver20784. В исходной activation Job ровно receiver20784
-и его conhost20876. Штатный Stop supervisor отказывает, когда он владеет resident
-Job. Для имеющейся версии нужен выход именно исходного owner и его Job.
-Принудительную остановку отдельно согласовать по требованию AGENTS.md для
-необратимых действий и просьбе пользователя уточнять границы.
+Launcher operation `e4e6c37e-c08f-4d6a-8535-2a4e0aed5392` exited0.
+Перед остановкой сверены исходный typed graph и archive pins, birth/image/session
+supervisor10788 и состав activation Job: receiver20784 и conhost20876.
+Supervisor завершён по проверенному handle, пустая Job подтверждена.
+Operation `81a322dd-631d-415d-8f03-ed1d2589c563` exited0, Standard
+`rollback-unfinalized-standard` восстановил source/runtime26 и idle checkpoint.
+Lease освобождён, epoch36 и CURRENT worker DB сохранены. Архив current journals
+и61 управляющего файла:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\unfinalized-pre-rollback-204-20261206T1025595953199Z`.
+Обе consistent SQLite копии прошли integrity check. Дополнительный native archive
+updater и guard сохранены по rollback receipt.
 
-Подготовлен локальный `working-unfinalized-rollback-package.ps1` в
-`.winbridge/session-204-20261205`. Пакет сверяет архив и исходные квитанции,
-требует подтверждённый выход всех трёх исходных процессов и пустую Job,
-фиксирует intent и вызывает tested Standard CLI единожды. Он не выдавался.
-Рабочий Start и обычная task execution ещё не восстановлены.
+Operation `cbc7094e-47db-408e-8f2c-df0dc24cf676` exited0. Рабочий worker26
+PID17612/birth134410417443592020/generation50edfcad-45c6-479b-89e4-0bb636651560
+подключился к1143, session fd2345e0-e37c-45e8-bec3-1d02fb405252. Новый cold
+owner epoch37, прежняя инкарнация48f843d5-a748-457f-bd7b-a4cb9da56a94.
+Новая задача `48a4fc0c-7e1e-4b2a-94d8-3e82bdd689bf` succeeded/exit0 и
+подтвердила1306 прежних задач и их событий,21444 output rows/24836852 bytes
+побайтно. Успешный откат и cold start подтверждены; обычный цикл обновления
+с изменённым таймаутом ещё предстоит. TEST worker11240 и launcher13204 работают.
+
+Операции можно проверить через `.winbridge/session-204-20261205/*dispatch.json`.
+Обслуживание архивов `47aea6f4-3d25-4daa-abc8-9d60b8c14410` завершилось
+с кодом 0. Новый снимок `history-20261206T144333153426Z` проверен,
+предоткатный архив защищён. Удалены две устаревшие записи по retention.
+Следующий шаг: проверить и применить поддержку120s в исходном апдейтере,
+затем закончить штатный Standard update и подтвердить worker/keeper, прежние
+задачи и вывод, новую fixture и MCP. У source26 по-прежнему прежний лимит,
+поэтому замена только целевого пакета этот риск не устраняет.
 
 ## Native recovery принят, TEST восстановлен — 6 декабря 2026
 
@@ -51,30 +65,20 @@ TEST controller использует новый pinned1cb binary
 PID22441/exec21929, generation9cebc42c-bbd0-4399-a972-4969e5f0f56e. Fixture controller
 22112/exec40118 остановлен. Production4918/exec50259 остаётся прежним на1143.
 
-Рабочий root85cfc886 всё ещё AwaitingController/readonly; supervisor10788 и
-receiver20784 не останавливались. Следующий этап — закрепить Standard helper
-из `K:\_proj-26\winbridge\.winbridge\updater\staging\unfinalized-gate-204-d190db4\shutdown-old-set`,
-повторить readonly inspect на исходном root, сохранить CURRENT DB обоих
-журналов и управляющие файлы, проверить точные identities/процессы, выполнить
-подготовленный rollback через launcher и подтвердить cold working start,
-всю прежнюю историю/вывод и новую задачу. Прежнюю task DB не восстанавливать;
-Start старой попытки/финализацию не повторять. После восстановления обеспечить
-120s в исходном updater и проверить законченный реальный цикл обновления.
-
 ## Принятый таймаут и проверенная диагностика — 6 декабря 2026
 
 Main7befb2d9 содержит capture120s и test-only exit wait60s. Timeout fix прошёл
 Windows updater-dev24 команды; он применяется к новым процессам апдейтера.
-Текущий рабочий supervisor26 содержит прежние10s и уже завершил finalization
-с ошибкой; повторный Start/продление его permit не выдавались.
+В исходной попытке supervisor26 использовал прежние10s и остановился
+на финализации. Этот процесс завершён в ходе рабочего отката.
 
 В экспериментальной ветке добавлены readonly inspect и отдельный
 `rollback-unfinalized-standard`. Обычный pre-activation rollback не расширен.
 Новый путь требует confirmed writer/lifetime, отсутствия finalization decisions,
 точного original owner/epoch, завершения всех трёх процессов, exclusive state
 lock, пустых execution domains и совпадения всех данных с final backup.
-CURRENT DB/header/activation history сохраняются. Native приёмка завершена; feature принимается в main. Рабочее применение
-и реальный законченный update cycle остаются следующими этапами.
+CURRENT DB/header/activation history сохраняются. Возможность принята в main
+и использована для рабочего отката. Полный новый цикл ещё предстоит.
 
 Readonly task `d92ee1de-a481-4fd2-b58f-fc7a54327123` подтвердила рабочий root:
 AwaitingController, noFinalizationDecision, userDataMatchesFinalBackup;
@@ -87,7 +91,9 @@ e7bf51d698e357d55019a2f2ed25b14ed1fdbee60a63f2523154209263830966.
 Подробная последовательность подготовительных проверок перенесена в
 [историю](history/updater/unfinalized-recovery-development-204-2026-12-06.md).
 
-## Блокер рабочего перехода .204 — 5 декабря 2026
+## История остановки рабочего перехода .204 — 5 декабря 2026
+
+Ниже исходная диагностика до успешного отката 6 декабря.
 
 **Рабочий переход не завершён.** Root `85cfc886-f113-4eb6-9c35-c0386d611a75`
 остаётся `awaiting_controller`, coordinator завершил `finalizing-update` с

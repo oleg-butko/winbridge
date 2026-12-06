@@ -10,15 +10,11 @@
 
 ## Текущий приоритет — рабочий апдейтер без ручных команд
 
-**Блокер .204:** рабочий переход26→1cb не завершил finalization:
-`Finalization original monotonic capture expired`. Root awaiting_controller,
-новый worker readonly. Данные сверены и сохранены. Timeout fix120s принят в main и прошёл Windows
-updater-dev. Отдельный rollback принятой readonly activation прошёл Windows full component
-и native Standard gate; обычный pre-activation rollback по-прежнему неприменим.
-TEST восстановлен,24 прежние задачи и весь их вывод совпали. Далее —
-подготовленное рабочее восстановление и реальный цикл с120s в исходном updater. [Ownership и квитанции](handoff.md).
-Новый Start, cold restart, снятие guard или замена task DB не разрешены этим статусом.
-
+**Рабочий .204 восстановлен после таймаута финализации.** Отдельный Standard
+rollback прошёл нативную проверку и был выполнен через launcher на исходной
+рабочей попытке. Worker26 снова подключён на1143. Проверены1306 прежних задач,
+их события и24836852 bytes вывода. Следующий этап — законченный штатный цикл
+с120s в исходном апдейтере. [Квитанции и текущий статус](handoff.md).
 
 Подтверждены независимый launcher control, typed agent/MCP entry на TEST,
 Store admission fix, узкое offline retirement незапущенного root и сохранение

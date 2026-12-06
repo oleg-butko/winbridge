@@ -1,8 +1,8 @@
 # Readonly activation recovery .204 — 6 декабря 2026
 
 Принят отдельный offline rollback незавершённой activation с сохранением
-CURRENT DB. Рабочая попытка .204 ещё не восстановлена; следующий шаг в
-[handoff](../handoff.md). [Контракт CLI](../guides/updater-unfinalized-recovery.md).
+CURRENT DB. Здесь зафиксирована нативная приёмка до рабочего применения.
+[Результат рабочего восстановления](../handoff.md). [Контракт CLI](../guides/updater-unfinalized-recovery.md).
 
 ## Выполненная проверка
 
@@ -77,6 +77,6 @@ Worker release использует current authority, не source authority и�
 Source/runtime восстанавливаются прежним verified mover, новые журналы и guard
 сохраняются в локальном архиве. Важных ошибок после этой приёмки не найдено.
 
-Production root85cfc886 по-прежнему readonly; его supervisor26 не получает120s
-от смены helper EXE. Подготовленное рабочее восстановление, cold рабочая задача
-и завершённый реальный update cycle с новым исходным updater ещё обязательны.
+На момент приёмки production root85cfc886 оставался readonly. Позже выполнены
+рабочий откат и cold проверка задачи. Законченный рабочий цикл с увеличенным
+таймаутом остаётся следующим этапом. [Текущий статус](../handoff.md).
