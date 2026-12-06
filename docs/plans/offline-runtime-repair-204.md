@@ -1,6 +1,9 @@
 # One-time whole-set repair for the installed cold startup limit
 
-2026-11-28, .204. Work in progress; no production repair has been performed.
+2026-11-28, .204. This document records the original rehearsal and procedure.
+On 2026-12-06, the same procedure repaired TEST-204 and the working runtime with
+d190db41. The working runtime then completed a regular update to 024ffbeb.
+[Current installation and acceptance receipts](../handoff.md).
 
 The existing cold worker launches its installed updater. A timeout fix in the
 incoming ZIP cannot change that first launcher. The production attempt f170191b
@@ -70,10 +73,10 @@ snapshot also matches before/after:65 tables,496 rows, schema27, logical SHA
 8d61de1c9ac295cc27fea299c55c4975a41a33e652bf2f207a1fe3368b63a645
 (native188c8dae). Configs and both journals were preserved; no journal init ran.
 
-A normal updater cycle is now running separately (root67e1cd07-b8c4-4796-a1e5-9e49240305c3).
-Its successful initial supervisor launch confirms the new startup path can pass
-Ready and accept preparation. The complete ordinary update outcome is still
-pending. Production remains de57. For production, first drain/pause admissions
+A separate November updater cycle (root67e1cd07-b8c4-4796-a1e5-9e49240305c3)
+passed supervisor Ready and accepted preparation. At the time of that report,
+production was still on de57 and the cycle was pending. Before applying the
+production repair, first drain/pause admissions
 across controllers and verify the concrete candidate/current installation/rollback;
 do not stop another agent's active work. The repair alone is not ordinary update
 success or full Main33 readiness.
