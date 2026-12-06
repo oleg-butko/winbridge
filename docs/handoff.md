@@ -39,6 +39,10 @@ databaseSHA `b25dbaffcbb25c9ce7549a5d9c66d09ed16377b83e261ccae2eff2cc8edffb85`.
 observer exec92617 (5400s). Независимый launcher monitor
 `9b4518e6-19fe-4fe9-a594-f1b82795c391` был ready до Start.
 Наблюдать тот же Start, state и monitor; при разрыве не повторять Start.
+Independent monitor подтвердил исходный root
+`2eaa022f-240c-485e-a3aa-933704fc8609`, requested, sequence176.
+Во время чтения состояния пропала связь worker→1143. Оба controller слушают
+свои порты. Отсутствие RPC-связи не подтверждает исход рабочего обновления.
 Переход выполняет исходный source26 с прежним лимитом. Проверенный
 native rollback доступен, исходный worker17612 перед Start был подключён,
 очередь пуста. После committed сверить актуальную историю с новым snapshot
