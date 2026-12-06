@@ -1,6 +1,35 @@
 # WinBridge: текущая точка продолжения
 
-## Штатный TEST цикл с 120 секундами — 6 декабря 2026
+## Штатный TEST цикл с 120 секундами прошёл — 6 декабря 2026
+
+Тот же TEST root `120942b6-4ba2-4b4b-a081-33649617675f` завершён со статусом
+committed. Operator verdict succeeded подтвердил keeper, фактическое соединение
+нового worker18684 на1144, source024ffbeb, generation
+0d6e5d63-d754-49d6-98f8-1cb98efd1f67 и session5ff6fc19-c1c0-4949-ba7f-b2f8a67a7cdc.
+Инкарнация0b6673bc-96eb-4f02-bc97-59b98babe2c4 сохранена. Старая fixture
+ce1e2cd6-688b-4304-98b2-0617859aa764 сохранила точную запись и82bytes вывода.
+Новая fixture `1502380e-b521-4534-9102-1320fe107787` succeeded/exit0
+с stdout и stderr. Исходный supervisor7344 опубликовал
+fresh_v7_observed/remaining119103ms и original_root_decision_committed/
+remaining117646ms, между ними1456ms. Это реальный цикл с120s в исходной сборке.
+Launcher operation `dda20e1c-ccff-4471-bed3-6de954b974d2` exited0 и закрепила
+этот update ID за run3. Для штатной остановки текущего TEST использовать
+тот же run3 и ID successor, а не PID старого worker из run receipt.
+
+Controller1143 дважды завершился с exit143 во время наблюдения. Он восстановлен
+с тем же бинарником и config в отдельной сессии, PID25978, лог
+`.winbridge/session-204-20261205/production-controller-1143-1796569107208829469.log`.
+Рабочий worker17612 переподключился. Наблюдатель продолжил ту же TEST попытку,
+без повторного Start. TEST controller1144 не перезапускался.
+
+Текущий следующий этап: подготовка рабочего Standard перехода26→024ffbeb,
+state `.winbridge/installed-updates/1ea62856-00db-4518-bb03-5a2b0be38e41/state.json`.
+Первый рабочий переход выполняет source26 с прежним лимитом. Подготовленная
+копия исходного ZIP и принятый native rollback доступны. До Start проверить
+terminal Prepare, рабочий runtime и место. Эксперимент с подменой установленного
+EXE или продлением сохранённого permit не является рабочим способом обновления.
+
+## Исходные параметры принятого TEST цикла
 
 Launcher operation `28a008b9-e03a-456c-b5da-a61291f5cb2d` завершилась с
 кодом0. Исходный run2/PID11240 остановлен. Обе его SQLite DB сохранены и
@@ -20,15 +49,11 @@ generation bba60f28-adc3-489e-a3cf-7820ee15ca2d, journal
 key `standard-6e2e7162-54ce-4d72-8e01-5d85bf492e0b`. Prepare task
 `117edcc9-d41c-44a8-8df4-8769a30b5fe7` прошла, контрольная точка отката закреплена.
 Start task `9f5a88f1-0805-48a8-b4dd-f92245e83956` выдана единожды через
-рабочий runner для TEST runtime. Наблюдатель exec69672, budget5400s.
+рабочий runner для TEST runtime. Наблюдатель exec69672 завершился с кодом0.
 TEST root `120942b6-4ba2-4b4b-a081-33649617675f`; последнее наблюдение
 preparing_candidate/preparing. Подготовлены локальная сверка
 `verify-standard-finalization120-after.py` и новая `standard-finalization120-fixture.ps1`.
 Использовать только после успешного operator verdict.
-Если наблюдатель завершится, использовать `resume` того же state.
-Дальше подтвердить committed/keeper, сравнить старую fixture и вывести новую,
-затем привязать successor к launcher run3 по оригинальному update ID.
-В рабочем runtime на1143 продолжает работать восстановленный source26.
 
 ## Рабочий WinBridge восстановлен — 6 декабря 2026
 
