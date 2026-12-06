@@ -1,5 +1,37 @@
 # WinBridge: текущая точка продолжения
 
+## Повторный рабочий таймаут исходного 26 и откат — 6 декабря 2026
+
+Рабочая попытка `2eaa022f-240c-485e-a3aa-933704fc8609` установила
+024ffbeb и достигла awaiting_controller, но старый supervisor26 снова
+получил `Corrupt: Finalization original monotonic capture expired` в
+finalizing-update. Launcher monitor9b4518e6 завершился по своему бюджету.
+Свежая task `2190311d-a024-46ec-85c5-b0c032a6726a` подтвердила фактическую
+ошибку исходного coordinator. Старый supervisor использовал прежние10s.
+Повторять штатный переход из той же старой cold сборки больше не следует.
+
+Helper inspection `a327c28c-91b3-4343-b11b-36ca14fa4f5d` подтвердил исходный
+writer/lifetime, отсутствие решения финализации, совпадение данных с final
+backup, epoch38 и прежнюю инкарнацию. Current worker/updater journals
+и 62 control entries сохранены задачей `642a044e-d986-4ed8-a29c-19f5b82ab71b`:
+`K:\_proj-26\winbridge\.winbridge\updater\archives\unfinalized-pre-rollback-204-20261206T1923315076259Z`.
+Обе SQLite копии consistent, integrity ok, connections closed. Preservation
+SHA `4bdad17eb23e078192511ae35249fc5374962ea23614a1a9f91ca543ff325315`.
+Ownership task `7eee3a0e-f8ba-4642-98e8-30f274cef461` перепроверила точные
+stamp и Job. Launcher operation `6470f320-b023-4daf-b1aa-82f585446cec`
+завершила исходный supervisor17824 по handle и подтвердила пустую Job.
+Native rollback dispatch `cfab9ae5-c96f-4954-a74c-4e6c47f0538b` выполняется.
+Наблюдать тот же operation; cold Start только после terminal rollback receipt.
+Подготовлен `start-restored-working-second.ps1` для отдельного запуска.
+TEST worker18684 на1144 и launcher13204 остаются в работе.
+
+После восстановления нужен проверенный offline Standard переход на комплект
+с120s. Сохранить обе текущие БД, исходную установку, scope, конфиги и историю,
+проверить idle owner/leases, архивировать точные прежние файлы и исходники.
+Проверить на TEST прежде рабочего применения. Существующий Legacy initializer
+отвергает уже установленный updater; никаких обходов его проверки или правки
+истёкшего permit. Затем выполнить обычный рабочий цикл и MCP.
+
 ## Штатный TEST цикл с 120 секундами прошёл — 6 декабря 2026
 
 Тот же TEST root `120942b6-4ba2-4b4b-a081-33649617675f` завершён со статусом
