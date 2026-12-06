@@ -1,5 +1,18 @@
 # WinBridge: текущая точка продолжения
 
+## Уточнение native acceptance — 6 декабря 2026
+
+После старта full изменён ТОЛЬКО ignored integration test
+`apps/worker/tests/update_shutdown.rs`: новый rollback вызывается отдельным
+Standard `oldImages/winbridge-worker.exe` через реальный CLI, с сохранением
+stdout/stderr/exitcode в recovery-cli.json. Production/runtime код, frontend,
+протокол и check profile относительно024ffbeb не менялись. MSVC check entry
+passed. Full024 наблюдать до terminal; для native gate экспортировать новый
+чистый ZIP с этой поправкой и built UI. Не повторять component full ради этой
+замены test invocation; native full-candidate gate собирает и выполняет новый
+Standard EXE. Обновить подготовленный local template по новым archive/source
+pins и instance ID до отправки launcher package. Template пока не исполнялся.
+
 ## Продолжается full validation recovery — 6 декабря 2026
 
 Ветка `feat/unfinalized-activation-rollback-204`, executable inputs024ffbeb.

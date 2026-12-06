@@ -2465,9 +2465,34 @@ fn case(
             let database = root.join("state/journal.sqlite");
             let retained_tables = ["worker_update_leases", "worker_update_commands"];
             let data_before = journal_rows_except(&database, &retained_tables);
-            let recovered =
-                winbridge_worker::rollback_unfinalized(&config, root.runtime(), id, &idle, &hash)
+            // Exercise the actual Standard CLI copied by the full candidate
+            // build, independently of this validation-enabled test process.
+            let recovery_cli =
+                std::process::Command::new(input.old_images.join("winbridge-worker.exe"))
+                    .arg("--config")
+                    .arg(&config)
+                    .arg("rollback-unfinalized-standard")
+                    .arg(root.runtime())
+                    .arg(id)
+                    .arg(&idle)
+                    .arg(&hash)
+                    .output()
                     .unwrap();
+            write(
+                &root.join("recovery-cli.json"),
+                &json!({
+                    "exitCode": recovery_cli.status.code(),
+                    "stdout": String::from_utf8_lossy(&recovery_cli.stdout),
+                    "stderr": String::from_utf8_lossy(&recovery_cli.stderr),
+                }),
+            );
+            assert!(
+                recovery_cli.status.success(),
+                "Standard recovery CLI refused: {}",
+                String::from_utf8_lossy(&recovery_cli.stderr)
+            );
+            let recovered: serde_json::Value =
+                serde_json::from_slice(&recovery_cli.stdout).unwrap();
             assert_eq!(recovered["kind"], "unfinalized_standard_rollback_finished");
             assert_eq!(recovered["workerLeaseReleased"], true);
             assert_eq!(
