@@ -13,8 +13,10 @@
 **Блокер .204:** рабочий переход26→1cb не завершил finalization:
 `Finalization original monotonic capture expired`. Root awaiting_controller,
 новый worker readonly. Данные сверены и сохранены. Timeout fix120s принят в main и прошёл Windows
-updater-dev. Для уже остановившегося старого supervisor разрабатывается отдельное
-восстановление принятой readonly activation; pre-activation rollback неприменим. [Ownership и квитанции](handoff.md).
+updater-dev. Отдельный rollback принятой readonly activation прошёл Windows full component
+и native Standard gate; обычный pre-activation rollback по-прежнему неприменим.
+TEST восстановлен,24 прежние задачи и весь их вывод совпали. Далее —
+подготовленное рабочее восстановление и реальный цикл с120s в исходном updater. [Ownership и квитанции](handoff.md).
 Новый Start, cold restart, снятие guard или замена task DB не разрешены этим статусом.
 
 

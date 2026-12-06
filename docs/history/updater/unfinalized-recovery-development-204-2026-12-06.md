@@ -172,3 +172,65 @@ worker_journal_activations. Это служебный переход activation,
 Для recovery проверять новые metadata по их typed writer/lifetime receipts;
 не возвращать старую task DB и не править epochs/guard вручную.
 
+
+## Снимок handoff во время native gate (уже завершён)
+
+Состояния процессов и будущие действия в следующем снимке исторические.
+Итог — [native acceptance](../../validation/unfinalized-recovery-204-2026-12-06.md).
+
+## Native recovery gate выполняется — 6 декабря 2026
+
+Full component run `20261206-090423-884d399e` на024ffbeb PASSED42 команды.
+Report SHA256 `f5a52b8b65a11decbc355eebf8294156eafe8e824190cc7df7fef4b4e92556b8`;
+Windows free before/after92722642944/92181286912 bytes. Это component full,
+не Main33. Последующие изменения runtime кода отсутствуют; изменён ignored
+integration test (Standard CLI и чтение actual admitted budget).
+
+Native source d190db41: ZIP `WinBridge/unfinalized-recovery-204-20261206/`
+`native-final-sources/winbridge-20261206T091735Z-d190db4-49fe8d91.zip`,
+archiveSHA `ab0fd07fc133e3e78234753f6acb2e8c61cac19236b23e3806466c1a3142ad5d`,
+manifestSHA `b2892a49ee1e79f17523d393e4a8c7b05eb3de3bc9bb8ca2c6810d2d5bd1bb75`.
+Native stage `K:\_proj-26\winbridge\.winbridge\updater\staging\unfinalized-gate-204-d190db4`.
+Target — прежний Standard1cb source/archive pins ниже в handoff.
+
+Launcher service operation `ff70db2e-b80f-418c-844b-6fdf564af523`, PID6124,
+выполняется. ManifestSHA `e4f24b83a7b35072e3b8694a9efd0918bcead14aac44c93f110553da4a99c774`.
+Наблюдать `.winbridge/session-204-20261205/native-unfinalized-gate.dispatch.json`
+через observe-service.py; НЕ отправлять пакет/Start повторно. Он сохранил обе
+TEST DB через consistent backup с explicit close/integrity check, подтвердил
+Stop run1/PID18224 и архивировал TEST в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-before-unfinalized-d190db4`.
+Пакет выполняет explicit UnfinalizedRollbackGate; исходный Standard set собран.
+Текущая установка рабочего WinBridge и PID10788/20784 не менялись.
+Старый independent monitor297f2628 подтверждён exited/exit1 по своему3600s budget.
+
+TEST controller5211 штатно остановлен. Первый fixture controller21704
+имел ошибочный instanceId и отвергал worker; он штатно остановлен. Новая
+точная пара: config `.winbridge/uf204-d190/controller-native-pair.json`,
+instanceunfinalized-recovery-204-d190db4, workerNodeIdshutdown-main-test,
+exec40118, generationedfbf577-80dd-4a85-974e-4c8a41e048d0. State dir0700.
+Actual connection подтверждена: session85e39c60-72be-4659-8fd0-4c34dc13167d,
+worker generation9c86a9bf-1c86-40fa-8c4d-59b0f9c95f0a; тот же native Main
+прошёл00-controller-preflight и01-baseline без перезапуска/продления окна.
+Production controller4918/exec50259 остаётся1143. После native gate проверить
+все retirement receipts/Jobs перед reuse слота; восстановить сохранённый TEST
+и controller v2, запустить новый launcher run и сверить историю по snapshots
+`test-worker-before.sqlite`/`test-updater-before.sqlite` в native stage, затем
+новую fixture. Native reports публикуются create-only в
+`WinBridge/unfinalized-recovery-204-20261206/native-result-d190db4`.
+Рабочий rollback ещё НЕ запускался. Native Main PID12280 уже прошёл
+replacement5/5 и StateOwned того же receiver; service operation6124 ещё running.
+Наблюдение/ожидание не означает разрешение повторить Start или reuse слота.
+
+Для следующего шага подготовлены, но НЕ отправлялись:
+`.winbridge/session-204-20261205/restore-test-after-native-template.ps1`
+(ReadySha256 закрепить только после успешного native report.ready;
+требует complete archive и повторных OS Job-empty проверок; новый cold run2)
+и `verify-test-history-after-native.py` (сравнивает прежние records/events/output
+с consistent TEST snapshot, не подменяет DB). После terminal native сначала
+проверить результат и все cleanup receipts, переключить только fixture
+controller22112/exec40118 обратно на исходный config v2 и отправить create-only
+restore package через launcher. Новый TEST run2 затем наблюдать до connection,
+fixture и сверки истории. Native архивы остаются только историей, не custody.
+Active goal продолжается.
+
