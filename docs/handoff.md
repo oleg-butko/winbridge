@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+## Native readonly inspect принят — 6 декабря 2026
+
+Windows updater-dev `20261206-084849-34a19e29` на c3e3edeb прошёл24 команды.
+Отдельная task `d92ee1de-a481-4fd2-b58f-fc7a54327123` успешно выполнила
+`inspect-unfinalized-recovery` на рабочем root85cfc886. Подтверждены
+AwaitingController, отсутствие всех finalization decisions и совпадение user data
+с final backup; current authority epoch36, incarnation48f843d5, fingerprint
+be233cdda0f8cb5dea408be9a29ba25ae82b1ef9f473407667246e8cb815293a.
+Supervisor10788/birth134409848324007311 и worker20784/birth134409858298643121
+живы. Original worker завершён. Inspect ничего не записывал и не выдавал permit.
+Inspector SHA2569ad5808b2209ec45a983560114f81290269389ae7e2413120d6221c6de8125f7.
+
 ## Экспериментальный native recovery route — 6 декабря 2026
 
 В ветке добавлен отдельный worker CLI `rollback-unfinalized-standard`.

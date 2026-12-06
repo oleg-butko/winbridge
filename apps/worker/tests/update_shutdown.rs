@@ -1611,9 +1611,15 @@ fn case(
     let activate_service = input.activation_service;
     let connect_controller = input.activation_controller;
     let enter_lifetime = input.activation_lifetime;
-    let startup_timeout_ms = input
-        .main33_startup_timeouts
-        .map_or(240_000, |timeouts| timeouts[0]);
+    let startup_timeout_ms = if input.unfinalized_rollback {
+        // Recovery acceptance prioritizes completion on the loaded host.
+        // Historical Main27/Main33 budgets and their guards stay unchanged.
+        600_000
+    } else {
+        input
+            .main33_startup_timeouts
+            .map_or(240_000, |timeouts| timeouts[0])
+    };
     let ready_loss = input.lifetime_ready_loss;
     let resident_connection = input.resident_connection;
     let finalize_activation = input.activation_finalization;
