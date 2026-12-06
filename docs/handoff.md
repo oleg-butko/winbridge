@@ -1,5 +1,31 @@
 # WinBridge: текущая точка продолжения
 
+## Штатный TEST цикл с 120 секундами — 6 декабря 2026
+
+Launcher operation `28a008b9-e03a-456c-b5da-a61291f5cb2d` завершилась с
+кодом0. Исходный run2/PID11240 остановлен. Обе его SQLite DB сохранены и
+проверены в staging `finalization120-standard-204`. Каталог прежнего слота
+сохранён в `.winbridge/updater/archives/test-204-before-finalization120`.
+На том же stable path установлен ранее проверенный Standard d190db41
+с 120s в исходном апдейтере. Run3/PID15748 подключился к1144 за4348ms,
+generation bba60f28-adc3-489e-a3cf-7820ee15ca2d, journal
+0b6673bc-96eb-4f02-bc97-59b98babe2c4. Fixture
+`ce1e2cd6-688b-4304-98b2-0617859aa764` завершилась с exit0. Её запись и82
+байта вывода сохранены в локальном `standard-finalization120-before.json`.
+
+Для штатной приёмки выбран отличающийся проверенный ZIP024ffbeb, также с120s.
+Оба Standard комплекта используют одинаковый код runtime. Различия commit
+относятся к нативному тесту. Operator state
+`.winbridge/installed-updates/89ab2dc5-d142-438d-b27c-9cd3cec90f63/state.json`,
+key `standard-6e2e7162-54ce-4d72-8e01-5d85bf492e0b`. Prepare task
+`117edcc9-d41c-44a8-8df4-8769a30b5fe7` прошла, контрольная точка отката закреплена.
+Start task `9f5a88f1-0805-48a8-b4dd-f92245e83956` выдана единожды через
+рабочий runner для TEST runtime. Наблюдатель exec69672, budget5400s.
+Если наблюдатель завершится, использовать `resume` того же state.
+Дальше подтвердить committed/keeper, сравнить старую fixture и вывести новую,
+затем привязать successor к launcher run3 по оригинальному update ID.
+В рабочем runtime на1143 продолжает работать восстановленный source26.
+
 ## Рабочий WinBridge восстановлен — 6 декабря 2026
 
 Пользователь разрешил принудительно завершать исходные процессы WinBridge при
