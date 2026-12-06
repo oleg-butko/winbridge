@@ -1,5 +1,42 @@
 # WinBridge: текущая точка продолжения
 
+## Native recovery gate выполняется — 6 декабря 2026
+
+Full component run `20261206-090423-884d399e` на024ffbeb PASSED42 команды.
+Report SHA256 `f5a52b8b65a11decbc355eebf8294156eafe8e824190cc7df7fef4b4e92556b8`;
+Windows free before/after92722642944/92181286912 bytes. Это component full,
+не Main33. Последующие изменения runtime кода отсутствуют; изменён ignored
+integration test (Standard CLI и чтение actual admitted budget).
+
+Native source d190db41: ZIP `WinBridge/unfinalized-recovery-204-20261206/`
+`native-final-sources/winbridge-20261206T091735Z-d190db4-49fe8d91.zip`,
+archiveSHA `ab0fd07fc133e3e78234753f6acb2e8c61cac19236b23e3806466c1a3142ad5d`,
+manifestSHA `b2892a49ee1e79f17523d393e4a8c7b05eb3de3bc9bb8ca2c6810d2d5bd1bb75`.
+Native stage `K:\_proj-26\winbridge\.winbridge\updater\staging\unfinalized-gate-204-d190db4`.
+Target — прежний Standard1cb source/archive pins ниже в handoff.
+
+Launcher service operation `ff70db2e-b80f-418c-844b-6fdf564af523`, PID6124,
+выполняется. ManifestSHA `e4f24b83a7b35072e3b8694a9efd0918bcead14aac44c93f110553da4a99c774`.
+Наблюдать `.winbridge/session-204-20261205/native-unfinalized-gate.dispatch.json`
+через observe-service.py; НЕ отправлять пакет/Start повторно. Он сохранил обе
+TEST DB через consistent backup с explicit close/integrity check, подтвердил
+Stop run1/PID18224 и архивировал TEST в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-before-unfinalized-d190db4`.
+Пакет сейчас собирает Standard old set и explicit UnfinalizedRollbackGate.
+Текущая установка рабочего WinBridge и PID10788/20784 не менялись.
+Старый independent monitor297f2628 подтверждён exited/exit1 по своему3600s budget.
+
+TEST controller5211 (exec67242) штатно остановлен. На1144 запущен отдельный
+controller из pinned1cb SHA99577c91...: config `.winbridge/uf204-d190/controller.json`,
+instanceuf204-d190, workerNodeIdshutdown-main-test, exec98639. Его state dir0700.
+Production controller4918/exec50259 остаётся1143. После native gate проверить
+все retirement receipts/Jobs перед reuse слота; восстановить сохранённый TEST
+и controller v2, запустить новый launcher run и сверить историю по snapshots
+`test-worker-before.sqlite`/`test-updater-before.sqlite` в native stage, затем
+новую fixture. Native reports публикуются create-only в
+`WinBridge/unfinalized-recovery-204-20261206/native-result-d190db4`.
+Рабочий rollback ещё НЕ запускался. Active goal продолжается.
+
 ## Уточнение native acceptance — 6 декабря 2026
 
 После старта full изменён ТОЛЬКО ignored integration test
