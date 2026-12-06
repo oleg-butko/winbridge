@@ -859,3 +859,60 @@ fn finish_rollback(
     write_new_json(&finish_report, &report)?;
     Ok(report)
 }
+
+/// Inspect the original unfinalized graph while its processes may still be alive.
+/// No owner lock, process adoption, lease release or execution grant is created.
+pub fn inspect_unfinalized_standard(config: &UpdateConfig, id: &str) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Unfinalized recovery inspection requires a Standard installation".into());
+    }
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let scope = crate::installation_scope(config)?;
+    let evidence = runtime_rollback::inspect_unfinalized(&runtime.join("update-state"), &scope, id)
+        .map_err(err)?;
+    let writer = evidence
+        .writer
+        .as_ref()
+        .ok_or("Original admitted writer missing")?;
+    let receipt = super::unfinalized::receipt(writer)?;
+    let current_worker = &writer.command.binding.physical.process;
+    let backup = &evidence.backup;
+    let config_pin = pin(&config.worker_config_path)?;
+    if config_pin.evidence != backup.worker_config {
+        return Err("Worker configuration changed after shutdown".into());
+    }
+    let state = crate::shutdown::ShutdownStateObservation::capture(Path::new(
+        &backup.state.state_directory,
+    ))
+    .map_err(err)?;
+    if state.observation() != &backup.state {
+        return Err("Worker state identity changed after shutdown".into());
+    }
+    let saved = pin_backup_file(Path::new(&backup.backup.path))?;
+    if saved.evidence() != &backup.backup {
+        return Err("Original final backup changed".into());
+    }
+    require_sealed_snapshot(Path::new(&backup.backup.path))?;
+    let mut current = read_only(&Path::new(&backup.state.state_directory).join("journal.sqlite"))?;
+    let tx = current.transaction().map_err(err)?;
+    let prior = read_only(Path::new(&backup.backup.path))?;
+    super::unfinalized::require_worker_snapshot(&tx, &prior, writer)?;
+    tx.commit().map_err(err)?;
+    state.revalidate().map_err(err)?;
+    let gone = |process: &winbridge_protocol::update::SupervisorProcess| {
+        require_process_gone(process).is_ok()
+    };
+    Ok(serde_json::json!({
+        "schemaVersion": 1, "kind": "unfinalized_standard_recovery_inspection",
+        "readOnly": true, "recoveryExecuted": false, "executionAuthorityCreated": false,
+        "updateId": id, "installationId": evidence.info.installation_id,
+        "scopeSha256": scope, "rootPhase": evidence.root.phase,
+        "updaterEpoch": evidence.info.owner_epoch, "noFinalizationDecision": true,
+        "userDataMatchesFinalBackup": true, "currentAuthority": receipt.authority,
+        "supervisor": evidence.supervisor, "worker": current_worker,
+        "supervisorCurrentlyGone": gone(&evidence.supervisor),
+        "workerCurrentlyGone": gone(current_worker),
+        "originalWorkerCurrentlyGone": gone(&backup.shutdown_receipt.process),
+        "note": "Historical inspection only; execution requires a new locked validation with all owned processes gone"
+    }))
+}

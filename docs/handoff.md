@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+## Readonly recovery inspect — 6 декабря 2026
+
+В той же экспериментальной ветке добавлен Windows CLI
+`--config PATH journal inspect-unfinalized-recovery UPDATE_ID`. Он читает
+исходный typed lifetime/writer graph и требует AwaitingController, неизменного
+owner/epoch и отсутствия всех finalization intents/records/history. Затем
+сверяет CURRENT journal с final backup через metadata validator. Inspect
+не берёт owner lock, не выдаёт permit, не останавливает процессы и не меняет
+базы. Состояние процессов в JSON — наблюдение, не разрешение на восстановление.
+Host rollback suite: 5 passed; MSVC cargo check passed. Native inspect ещё
+не выполнялся; executable recovery route ещё не готов.
+
 ## Новый этап восстановления — 6 декабря 2026
 
 Timeout fix принят в main (`7befb2d9`, executable inputs `070fa9b4`):

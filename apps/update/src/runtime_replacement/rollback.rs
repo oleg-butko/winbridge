@@ -143,7 +143,9 @@ mod windows;
 #[cfg(all(windows, feature = "update-validation"))]
 pub use windows::{finish_fixture_rollback, restore_runtime_files};
 #[cfg(windows)]
-pub use windows::{prepare_rollback_checkpoint, rollback_interrupted_standard};
+pub use windows::{
+    inspect_unfinalized_standard, prepare_rollback_checkpoint, rollback_interrupted_standard,
+};
 
 #[cfg(test)]
 mod tests {

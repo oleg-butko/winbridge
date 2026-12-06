@@ -5,6 +5,17 @@ use winbridge_protocol::update::{SupervisorProcess, WorkerStateBackupReport};
 
 pub(crate) struct RollbackEvidence {
     _lock: File,
+    snapshot: RollbackSnapshot,
+}
+impl std::ops::Deref for RollbackEvidence {
+    type Target = RollbackSnapshot;
+    fn deref(&self) -> &Self::Target {
+        &self.snapshot
+    }
+}
+/// Historical evidence only. A readonly snapshot never carries the owner lock.
+pub(crate) struct RollbackSnapshot {
+    pub writer: Option<crate::activation::ActivationWriterRecord>,
     pub replacement: RuntimeReplacementRecord,
     pub backup: WorkerStateBackupReport,
     pub supervisor: SupervisorProcess,
@@ -45,49 +56,133 @@ pub(crate) fn lock_idle(
 }
 
 pub(crate) fn lock(directory: &Path, scope: &str, id: &str) -> Result<RollbackEvidence> {
+    lock_mode(directory, scope, id, None)
+}
+pub(crate) fn lock_unfinalized(
+    directory: &Path,
+    scope: &str,
+    id: &str,
+    writer: &crate::activation::ActivationWriterRecord,
+) -> Result<RollbackEvidence> {
+    lock_mode(directory, scope, id, Some(writer))
+}
+fn lock_mode(
+    directory: &Path,
+    scope: &str,
+    id: &str,
+    writer: Option<&crate::activation::ActivationWriterRecord>,
+) -> Result<RollbackEvidence> {
     let lock = open_owner_lock(directory, false)?;
     winbridge_platform::require_single_link_handle(&lock).map_err(storage)?;
     let mut db = connection(&directory.join("updates.sqlite"), true)?;
     let tx = db.transaction().map_err(storage)?;
-    let info = info(&tx)?;
-    let root = record(&tx, id)?;
+    let snapshot = load(&tx, scope, id, writer.is_some())?;
+    if writer.is_some_and(|expected| snapshot.writer.as_ref() != Some(expected)) {
+        return Err(bad("Unfinalized writer changed after inspection"));
+    }
+    tx.commit().map_err(storage)?;
+    Ok(RollbackEvidence {
+        _lock: lock,
+        snapshot,
+    })
+}
+pub(crate) fn inspect_unfinalized(
+    directory: &Path,
+    scope: &str,
+    id: &str,
+) -> Result<RollbackSnapshot> {
+    check_files(directory)?;
+    let mut db = connection(&directory.join("updates.sqlite"), true)?;
+    let tx = db.transaction().map_err(storage)?;
+    let value = load(&tx, scope, id, true)?;
+    tx.commit().map_err(storage)?;
+    Ok(value)
+}
+fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<RollbackSnapshot> {
+    let info = info(tx)?;
+    let root = record(tx, id)?;
     if info.schema_version != UPDATE_SCHEMA_VERSION
         || info.active_update_id.as_deref() != Some(id)
         || info.scope_sha256 != scope
         || root.request.expected.scope_sha256 != scope
         || root.request.expected.installation_id != info.installation_id
-        || !matches!(
-            root.phase,
-            UpdatePhase::Replacing | UpdatePhase::VerifyingLocal
-        )
+        || if unfinalized {
+            root.phase != UpdatePhase::AwaitingController
+        } else {
+            !matches!(
+                root.phase,
+                UpdatePhase::Replacing | UpdatePhase::VerifyingLocal
+            )
+        }
     {
         return Err(fail(
             JournalErrorCode::PreconditionsChanged,
             "The original replacement must still own the update",
         ));
     }
-    let replacement = runtime_replacement::read(&tx, id)?
+    let replacement = runtime_replacement::read(tx, id)?
         .ok_or_else(|| bad("Missing original runtime replacement"))?;
     let plan = &replacement.intent.preparation.plan;
-    if migrating_owner::owner_stamp(&tx)? != (plan.owner_id.clone(), plan.owner_epoch)
+    if migrating_owner::owner_stamp(tx)? != (plan.owner_id.clone(), plan.owner_epoch)
         || plan.owner_epoch != info.owner_epoch
-        || activation::read(&tx, id)?.is_some()
     {
         return Err(fail(
             JournalErrorCode::PreconditionsChanged,
             "The updater owner changed or activation was admitted",
         ));
     }
-    let supervisor = supervisor::read(&tx, &plan.launch_id)?
+    let writer = if unfinalized {
+        for table in [
+            "activation_finalization_intents",
+            "activation_finalization_records",
+            "activation_finalization_history",
+        ] {
+            let count: i64 = tx
+                .query_row(
+                    &format!("SELECT count(*) FROM {table} WHERE id=?1"),
+                    [id],
+                    |r| r.get(0),
+                )
+                .map_err(storage)?;
+            if count != 0 {
+                return Err(bad(
+                    "Finalization was admitted; readonly rollback is forbidden",
+                ));
+            }
+        }
+        let graph = activation_lifetime::snapshot(tx, id)?
+            .ok_or_else(|| bad("Confirmed original lifetime missing"))?;
+        if !matches!(
+            graph.lifetime.state,
+            crate::activation::lifetime::ActivationLifetimeState::Confirmed { .. }
+        ) {
+            return Err(bad("Readonly recovery needs confirmed original lifetime"));
+        }
+        let writer = graph.controller.writer;
+        if !matches!(
+            writer.state,
+            crate::activation::ActivationWriterState::Confirmed { .. }
+        ) {
+            return Err(bad("Readonly recovery needs confirmed original writer"));
+        }
+        Some(writer)
+    } else {
+        if activation::read(tx, id)?.is_some() {
+            return Err(bad(
+                "Activation was admitted; original rollback is forbidden",
+            ));
+        }
+        None
+    };
+    let supervisor = supervisor::read(tx, &plan.launch_id)?
         .process
         .ok_or_else(|| bad("Missing original replacement supervisor process"))?;
-    let backup = state_backup::read(&tx, id)?
+    let backup = state_backup::read(tx, id)?
         .filter(|saved| saved.phase == StateBackupPhase::Verified)
         .and_then(|saved| saved.report)
         .ok_or_else(|| bad("Missing verified final worker backup"))?;
-    tx.commit().map_err(storage)?;
-    Ok(RollbackEvidence {
-        _lock: lock,
+    Ok(RollbackSnapshot {
+        writer,
         replacement,
         backup: *backup,
         supervisor,
