@@ -171,7 +171,7 @@ async fn run() -> Result<(), String> {
         #[cfg(windows)]
         println!("For a confirmed update on an older installed runtime:\n  --config PATH reconcile-completed-restart RUNTIME UPDATE_ID");
         #[cfg(windows)]
-        println!("For offline recovery of the original interrupted Standard replacement:\n  --config PATH rollback-interrupted-standard RUNTIME UPDATE_ID SNAPSHOT SHA256\n  --config PATH rollback-unfinalized-standard RUNTIME UPDATE_ID SNAPSHOT SHA256 (AwaitingController only; confirmed writer/lifetime, no finalization, all owned processes gone; preserves current DB authority)");
+        println!("For offline Standard maintenance and recovery:\n  --config PATH refresh-idle-standard RUNTIME REQUEST.json (idle installation and stopped processes; preserves both live journals)\n  --config PATH rollback-interrupted-standard RUNTIME UPDATE_ID SNAPSHOT SHA256\n  --config PATH rollback-unfinalized-standard RUNTIME UPDATE_ID SNAPSHOT SHA256 (AwaitingController only; confirmed writer/lifetime, no finalization, all owned processes gone; preserves current DB authority)");
         return Ok(());
     }
     if args == ["--describe"] {
@@ -319,6 +319,19 @@ async fn run() -> Result<(), String> {
             println!(
                 "{}",
                 serde_json::json!({"updateId": id, "archivedGuard": archive})
+            );
+            Ok(())
+        }
+        #[cfg(windows)]
+        [name, runtime, request] if name == "refresh-idle-standard" => {
+            let report = winbridge_worker::refresh_idle_standard(
+                Path::new(&args[1]),
+                Path::new(runtime),
+                Path::new(request),
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
             Ok(())
         }

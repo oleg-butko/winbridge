@@ -1,5 +1,6 @@
 //! Native custody conversion, never reconstructed from a saved record.
 //! Each native effect requires the exact already-committed intent and one owner.
+use super::file_custody::{ReadFailure, ReplacementFile};
 use super::*;
 use crate::{
     desktop_disposition::{DesktopDisposition, ReplacementDesktopCustody},
@@ -12,9 +13,6 @@ use crate::{
 };
 use std::path::Path;
 use winbridge_platform::source_files::PinnedDirectory;
-#[path = "file_custody.rs"]
-mod file_custody;
-use file_custody::{ReadFailure, ReplacementFile};
 use winbridge_protocol::update::SupervisorRecord;
 #[path = "activation_files.rs"]
 mod activation_files;

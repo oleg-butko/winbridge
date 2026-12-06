@@ -28,6 +28,9 @@ use winbridge_platform::{
 use winbridge_protocol::update::WorkerStateBackupReport;
 use winbridge_protocol::update::{UpdateRecord, UpdateSourcePin};
 
+mod refresh;
+pub use refresh::{refresh_idle_standard, IdleStandardRefresh};
+
 fn err(error: impl std::fmt::Display) -> String {
     error.to_string()
 }

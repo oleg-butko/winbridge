@@ -5,6 +5,67 @@ use winbridge_platform::{execution_domain::observe_domain, process_identity::Pro
 use winbridge_protocol::update::WorkerStateBackupReport;
 use winbridge_protocol::RequestContext;
 
+pub fn refresh_idle_standard(
+    config_path: &Path,
+    runtime: &Path,
+    request_path: &Path,
+) -> Result<serde_json::Value> {
+    let request: winbridge_update::runtime_replacement::IdleStandardRefresh =
+        serde_json::from_slice(&winbridge_workspace_sync::read_bounded(
+            request_path,
+            32 * 1024,
+        )?)
+        .map_err(|e| e.to_string())?;
+    let config = WorkerConfig::load(config_path)?;
+    let canonical = |path: &Path| path.canonicalize().map_err(|e| e.to_string());
+    let state = canonical(&config.state_directory)?;
+    winbridge_update::runtime_replacement::refresh_idle_standard(
+        &runtime.join("winbridge-update.local.json"),
+        config_path,
+        &state,
+        &request,
+        || {
+            let config = WorkerConfig::load(config_path)?;
+            crate::recovery::reject_normal_start(&config)?;
+            if canonical(&config.state_directory)? != state
+                || config.instance_id != request.context.instance_id
+            {
+                return Err("Offline refresh worker state or instance differs".into());
+            }
+            let guard = state.join(super::UPDATE_STARTUP_GUARD);
+            winbridge_platform::require_safe_path(&guard).map_err(|e| e.to_string())?;
+            if guard.try_exists().map_err(|e| e.to_string())? {
+                return Err(
+                    "Resolve the existing worker startup guard before offline refresh".into(),
+                );
+            }
+            let journal = Store::open_read_only(&state.join("journal.sqlite"))?;
+            if journal.state_backup_authority()?.incarnation != request.context.journal_incarnation
+            {
+                return Err("Offline refresh worker journal incarnation differs".into());
+            }
+            journal.require_test_worker_idle()?;
+            require_empty_domains(&state, &request.context)
+        },
+    )
+}
+
+fn require_empty_domains(state: &Path, context: &RequestContext) -> Result<()> {
+    let witness = domain::load(state, context)?;
+    if !witness.complete() {
+        return Err(witness.info().reason);
+    }
+    for identity in domain::all_identities(&witness)? {
+        match observe_domain(&identity) {
+            ProcessObservation::Empty(_) => {}
+            ProcessObservation::Occupied(reason) | ProcessObservation::Unknown(reason) => {
+                return Err(reason);
+            }
+        }
+    }
+    Ok(())
+}
+
 pub fn rollback_interrupted(
     config_path: &Path,
     runtime: &Path,
@@ -73,19 +134,7 @@ fn rollback_inner(
             instance_id: config.instance_id.clone(),
             journal_incarnation: backup.source_authority.incarnation.clone(),
         };
-        let witness = domain::load(&state, &context)?;
-        if !witness.complete() {
-            return Err(witness.info().reason);
-        }
-        for identity in domain::all_identities(&witness)? {
-            match observe_domain(&identity) {
-                ProcessObservation::Empty(_) => {}
-                ProcessObservation::Occupied(reason) | ProcessObservation::Unknown(reason) => {
-                    return Err(reason);
-                }
-            }
-        }
-        Ok(())
+        require_empty_domains(&state, &context)
     };
     let path = state.join("journal.sqlite");
     let open_journal = |backup: &WorkerStateBackupReport, authority: &StateBackupAuthority| {

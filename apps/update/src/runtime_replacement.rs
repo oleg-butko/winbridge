@@ -7,14 +7,16 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 type Result<T> = std::result::Result<T, String>;
 mod driver;
+#[cfg(windows)]
+mod file_custody;
 #[cfg(any(windows, test))]
 mod rollback;
 #[cfg(all(windows, feature = "update-validation"))]
 pub use rollback::{finish_fixture_rollback, restore_runtime_files};
 #[cfg(windows)]
 pub use rollback::{
-    inspect_unfinalized_standard, prepare_rollback_checkpoint, rollback_interrupted_standard,
-    rollback_unfinalized_standard,
+    inspect_unfinalized_standard, prepare_rollback_checkpoint, refresh_idle_standard,
+    rollback_interrupted_standard, rollback_unfinalized_standard, IdleStandardRefresh,
 };
 // Portable checks of the same physical-owner/output source; actual Windows
 // custody/keeper conversion still requires the native original-owner gate.
