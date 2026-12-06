@@ -13,7 +13,11 @@ ce1e2cd6-688b-4304-98b2-0617859aa764 сохранила точную запис�
 fresh_v7_observed/remaining119103ms и original_root_decision_committed/
 remaining117646ms, между ними1456ms. Это реальный цикл с120s в исходной сборке.
 Launcher operation `dda20e1c-ccff-4471-bed3-6de954b974d2` exited0 и закрепила
-этот update ID за run3. Для штатной остановки текущего TEST использовать
+этот update ID за run3. MCP `Inspect` и `Observe` также прошли через живой
+TEST controller с source1cb: Inspect подтвердил baseline024ffbeb, Observe
+исходного key/generation вернул тот же committed update ID. Квитанция
+`.winbridge/session-204-20261205/test-standard120-mcp-reply/result.json`.
+Для штатной остановки текущего TEST использовать
 тот же run3 и ID successor, а не PID старого worker из run receipt.
 
 Controller1143 дважды завершился с exit143 во время наблюдения. Он восстановлен
@@ -42,7 +46,7 @@ observer exec92617 (5400s). Независимый launcher monitor
 Independent monitor подтвердил исходный root
 `2eaa022f-240c-485e-a3aa-933704fc8609`, requested, sequence176.
 Связь worker→1143 восстановилась, operator и monitor наблюдают ту же попытку.
-Последний подтверждённый переход — source_applying, sequence182. TEST
+Последний подтверждённый переход — building, sequence183. TEST
 controller exec21929 завершился с exit143 и перезапущен с прежним config
 в отдельной сессии PID26512. TEST worker18684 переподключился, session
 d42fca46-47cb-4e36-a37f-057451004438. Системная конфигурация не менялась.
