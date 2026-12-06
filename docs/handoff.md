@@ -25,6 +25,13 @@ updater SQLite совпали. Комплект восстановления `re
 Windows free 84 161 957 888 байт, Debian 14 GiB перед штатной сборкой.
 Для следующего штатного d190db41 → 024ffbeb используется независимый
 TEST runner на 1144. Operator state `.winbridge/installed-updates/4fc5a5c9-decb-40c5-9408-19f4bdf518ea/state.json`.
+Prepare task `60db9946-d951-4469-a29a-a7442dcee823` закрепила idle checkpoint
+с SHA-256 `f9b1855647adda19c9648df60a0e509ca64e6e65432bdd8dd686f06264e35a71`.
+Тот же Standard Start наблюдают независимые runner и launcher
+`debf3639-dc52-4827-9aea-1206ae164c4a`. Start task
+`3d3a7c61-9b40-4b0e-9823-f58be9653fa0`, key
+`standard-2cae4dbe-0699-45fe-8f73-ac728dda451c`, root
+`efb41735-ce79-40f4-8285-5ae5bb686ae7`. После разрыва наблюдать этот root.
 
 ## Офлайн-переход TEST-204 на d190db41 — 6 декабря 2026
 
