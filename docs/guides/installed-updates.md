@@ -585,6 +585,13 @@ Desktop Reserve fix. [Scope и квитанции](../validation/helper-build-re
 ключом нового запроса. Сборки Windows должны поддерживать
 `journal prepare-rollback-checkpoint` и `rollback-interrupted-standard`.
 
+Если установленный апдейтер ещё не поддерживает подготовку точки отката,
+передайте путь к проверенному Standard EXE на локальном диске Windows через
+`--checkpoint-updater PATH --checkpoint-updater-sha256 SHA256` вместе с
+`--rollback-archive`. Оператор копирует EXE в staging, сверяет его SHA-256 и
+вызывает только `journal prepare-rollback-checkpoint`. `Start` использует
+установленный worker и сверяет исходную точку отката с текущим журналом.
+
 После подтверждённого прерывания замены операция выполняется из исходного
 файла состояния. Слот должен соответствовать действующему внешнему launcher.
 

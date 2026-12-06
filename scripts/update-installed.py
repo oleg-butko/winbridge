@@ -480,6 +480,11 @@ def create(args):
                     'manifestSha256': previous_pin['manifestSha256']}
         if rollback['manifestSha256'] == pin['manifestSha256']:
             raise ValueError('Rollback archive must contain the installed predecessor')
+        if args.checkpoint_updater:
+            rollback['checkpointUpdater'] = {
+                'path': str(windows_path(args.checkpoint_updater)),
+                'sha256': args.checkpoint_updater_sha256,
+            }
     run = str(uuid.uuid4())
     local = ROOT / '.winbridge' / 'installed-updates' / run
     local.mkdir(parents=True)
@@ -522,6 +527,8 @@ def main():
         cmd.add_argument('--archive', type=Path, required=True, help='Published full-UI ZIP under shared/WinBridge')
         cmd.add_argument('--rollback-archive', type=Path,
                          help='Verified predecessor source ZIP under shared/WinBridge for the rollback checkpoint')
+        cmd.add_argument('--checkpoint-updater', help='Verified local Standard updater EXE for checkpoint preparation on older installations')
+        cmd.add_argument('--checkpoint-updater-sha256', help='Expected SHA-256 of --checkpoint-updater')
         cmd.add_argument('--peer-root', help='Windows shared root; defaults to delivery.peerRoot in the supplied config')
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
@@ -533,6 +540,11 @@ def main():
         if name == 'rollback':
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
     args = parser.parse_args()
+    if args.command in ('prepare', 'update'):
+        if bool(args.checkpoint_updater) != bool(args.checkpoint_updater_sha256):
+            parser.error('Supply both --checkpoint-updater and --checkpoint-updater-sha256')
+        if args.checkpoint_updater and (not args.rollback_archive or not re.fullmatch(r'[0-9a-f]{64}', args.checkpoint_updater_sha256)):
+            parser.error('Checkpoint updater requires --rollback-archive and a lowercase SHA-256')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
     path = create(args) if args.command in ('prepare', 'update') else args.state.resolve()

@@ -105,7 +105,23 @@ switch($Action){
    observerUpdaterSha256=(Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant()}
   if($p.ContainsKey('rollback')){
    if($p.rollback.manifestSha256 -cne $preparedRequest.request.expected.baselineManifestSha256){throw 'Rollback archive differs from the installed source'}
-   $null=Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','prepare-rollback-checkpoint',
+   $checkpointUpdater=$observerUpdater
+   if($p.rollback.ContainsKey('checkpointUpdater')){
+    $pin=$p.rollback.checkpointUpdater
+    $sourcePath=$pin.path
+    if($sourcePath -cnotmatch '^[A-Za-z]:[\\/]' -or $sourcePath -match '(^|[\\/])\.\.?([\\/]|$)' -or
+       $pin.sha256 -cnotmatch '^[0-9a-f]{64}$' -or [IO.Path]::GetExtension($sourcePath) -ine '.exe' -or
+       [IO.DriveInfo]::new([IO.Path]::GetPathRoot($sourcePath)).DriveType -ne [IO.DriveType]::Fixed){
+     throw 'Checkpoint updater requires a pinned EXE on a fixed local drive'
+    }
+    Assert-SessionDirectory (Split-Path -Parent $sourcePath)
+    Assert-SessionFile $sourcePath
+    $checkpointUpdater=Join-Path $PSScriptRoot 'checkpoint-updater.exe'
+    [IO.File]::Copy($sourcePath,$checkpointUpdater,$false)
+    if((Get-FileHash -LiteralPath $checkpointUpdater -Algorithm SHA256).Hash.ToLowerInvariant() -cne $pin.sha256){throw 'Checkpoint updater hash differs'}
+    $data.checkpointUpdaterSha256=$pin.sha256
+   }
+   $null=Read-Native $checkpointUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','prepare-rollback-checkpoint',
        $preparedRequest.request.idempotencyKey,$p.rollback.archivePath,$p.rollback.archiveSha256,$checkpoint)
    $data.rollbackCheckpoint=Read-Checkpoint $data
   }
