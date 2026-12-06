@@ -1,6 +1,6 @@
 # Roadmap WinBridge
 
-Актуальное состояние на 5 декабря 2026. На .203 завершены тестовый GUI Standard
+Актуальное состояние на 6 декабря 2026. На .203 завершены тестовый GUI Standard
 и рабочий headless Standard, новый Debian controller прошёл проверку MCP.
 [Рабочий checkpoint](handoff.md), [подробный итог и отложенное](validation/updater-progress-204-2026-11-29.md).
 [Аудит инструкций и руководств](validation/documentation-audit-204-2026-11-29.md)
@@ -12,9 +12,9 @@
 
 **Блокер .204:** рабочий переход26→1cb не завершил finalization:
 `Finalization original monotonic capture expired`. Root awaiting_controller,
-новый worker readonly. Данные сверены и сохранены. Следующий обязательный этап —
-разобрать срок финализации и подготовить безопасное восстановление уже принятой
-activation; pre-activation rollback неприменим. [Ownership и квитанции](handoff.md).
+новый worker readonly. Данные сверены и сохранены. Timeout fix120s принят в main и прошёл Windows
+updater-dev. Для уже остановившегося старого supervisor разрабатывается отдельное
+восстановление принятой readonly activation; pre-activation rollback неприменим. [Ownership и квитанции](handoff.md).
 Новый Start, cold restart, снятие guard или замена task DB не разрешены этим статусом.
 
 

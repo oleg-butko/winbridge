@@ -145,6 +145,7 @@ pub use windows::{finish_fixture_rollback, restore_runtime_files};
 #[cfg(windows)]
 pub use windows::{
     inspect_unfinalized_standard, prepare_rollback_checkpoint, rollback_interrupted_standard,
+    rollback_unfinalized_standard,
 };
 
 #[cfg(test)]

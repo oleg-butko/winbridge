@@ -171,7 +171,7 @@ async fn run() -> Result<(), String> {
         #[cfg(windows)]
         println!("For a confirmed update on an older installed runtime:\n  --config PATH reconcile-completed-restart RUNTIME UPDATE_ID");
         #[cfg(windows)]
-        println!("For offline recovery of the original interrupted Standard replacement:\n  --config PATH rollback-interrupted-standard RUNTIME UPDATE_ID SNAPSHOT SHA256");
+        println!("For offline recovery of the original interrupted Standard replacement:\n  --config PATH rollback-interrupted-standard RUNTIME UPDATE_ID SNAPSHOT SHA256\n  --config PATH rollback-unfinalized-standard RUNTIME UPDATE_ID SNAPSHOT SHA256 (AwaitingController only; confirmed writer/lifetime, no finalization, all owned processes gone; preserves current DB authority)");
         return Ok(());
     }
     if args == ["--describe"] {
@@ -319,6 +319,21 @@ async fn run() -> Result<(), String> {
             println!(
                 "{}",
                 serde_json::json!({"updateId": id, "archivedGuard": archive})
+            );
+            Ok(())
+        }
+        #[cfg(windows)]
+        [name, runtime, id, snapshot, sha] if name == "rollback-unfinalized-standard" => {
+            let report = winbridge_worker::rollback_unfinalized(
+                Path::new(&args[1]),
+                Path::new(runtime),
+                id,
+                Path::new(snapshot),
+                sha,
+            )?;
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&report).map_err(|e| e.to_string())?
             );
             Ok(())
         }

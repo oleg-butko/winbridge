@@ -181,6 +181,14 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
         .filter(|saved| saved.phase == StateBackupPhase::Verified)
         .and_then(|saved| saved.report)
         .ok_or_else(|| bad("Missing verified final worker backup"))?;
+    if writer
+        .as_ref()
+        .is_some_and(|writer| writer.command.binding.expected_authority != backup.source_authority)
+    {
+        return Err(bad(
+            "Writer predecessor differs from final backup authority",
+        ));
+    }
     Ok(RollbackSnapshot {
         writer,
         replacement,

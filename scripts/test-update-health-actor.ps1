@@ -20,6 +20,7 @@ param(
   [switch]$RuntimeReplacementFaults,
   [string]$RollbackBaselineArchivePath,
   [switch]$StandardRollbackFixture,
+  [switch]$UnfinalizedRollbackGate,
   [switch]$ActivationPreparationGate,
   [switch]$ActivationFilesGate,
   [switch]$ActivationProcessGate,
@@ -50,6 +51,10 @@ param(
   [string]$PreviousUpdaterSha256
 )
 $ErrorActionPreference='Stop'
+if($UnfinalizedRollbackGate){
+  if($ActivationLifetimeGate -or $TwoGenerationsGate -or $RuntimeReplacementFaults -or -not $StandardRollbackFixture -or -not $RollbackBaselineArchivePath){throw 'Select a separate Standard unfinalized rollback gate with its baseline archive'}
+  $ActivationLifetimeGate=$true
+}
 if(-not $TwoGenerationsGate -and $Main33Profile -cne 'worker19-updater25'){throw 'Schema26 profile requires explicit Main33 mode'}
 if($Main33StartupTimeouts -and -not $TwoGenerationsGate){throw 'Explicit startup budgets are only used for Main33'}
 $main33UpdaterSchema=@{'worker19-updater25'=25;'worker19-updater26'=26;'worker19-updater27-desktop'=27;'worker19-updater27-headless'=27}[$Main33Profile]
@@ -72,7 +77,7 @@ if($ActivationProcessGate){if($ActivationFilesGate -or $ActivationPreparationGat
 if($ActivationFilesGate){if($ActivationPreparationGate){throw 'Select one native gate mode'};$ActivationPreparationGate=$true}
 if($ActivationPreparationGate){if($RuntimeReplacementGate -or $RuntimeReplacementFaults){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
 if($RuntimeReplacementFaults){if($RuntimeReplacementGate){throw 'Select one native gate mode'};$RuntimeReplacementGate=$true}
-if($RollbackBaselineArchivePath -and -not $RuntimeReplacementFaults){throw 'Rollback baseline requires replacement faults mode'}
+if($RollbackBaselineArchivePath -and -not ($RuntimeReplacementFaults -or $UnfinalizedRollbackGate)){throw 'Rollback baseline requires replacement faults mode'}
 if($StandardRollbackFixture -and -not $RollbackBaselineArchivePath){throw 'Standard rollback requires a verified baseline archive'}
 if($RuntimeReplacementGate){if($RuntimePreparationGate -or $RuntimePreparationFaults -or $DrainGate -or $ShutdownMainGate -or $ShutdownMainSupplemental -or $FinalStateBackupGate -or $FinalStateBackupFaults){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
 if($RuntimePreparationFaults){if($RuntimePreparationGate){throw 'Select one native gate mode'};$RuntimePreparationGate=$true}
@@ -127,7 +132,7 @@ try {
   }
   if($ActivationControllerGate){
     # Distinct profiles Main26=19/21 and Main27=19/22, never inferred from proof.
-    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($TwoGenerationsGate){$main33UpdaterSchema}elseif($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
+    $checks=@(@{path='apps/worker/src/store.rs';pattern='(?m)^pub const JOURNAL_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=19},@{path='apps/update/src/journal.rs';pattern='(?m)^pub const UPDATE_SCHEMA_VERSION: u32 = ([0-9]+);\r?$';version=$(if($UnfinalizedRollbackGate){27}elseif($TwoGenerationsGate){$main33UpdaterSchema}elseif($NextBootstrapGate){25}elseif($KeeperRetirementGate){24}elseif($ActivationFinalizationGate){23}elseif($ActivationLifetimeGate){22}else{21})})
     $zip=[IO.Compression.ZipFile]::OpenRead($TargetArchivePath)
     try {
       foreach($check in $checks){
@@ -140,7 +145,7 @@ try {
         }
       }
     }finally{$zip.Dispose()}
-    $report.profile=if($TwoGenerationsGate){$Main33Profile}elseif($NextBootstrapGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
+    $report.profile=if($UnfinalizedRollbackGate){'worker19-updater27-unfinalized-rollback'}elseif($TwoGenerationsGate){$Main33Profile}elseif($NextBootstrapGate){'worker19-updater25'}elseif($KeeperRetirementGate){'worker19-updater24'}elseif($ActivationFinalizationGate){'worker19-updater23'}elseif($ActivationLifetimeGate){'worker19-updater22'}else{'worker19-updater21'}
   }
   if($ActivationPreparationGate -and -not $ActivationServiceGate){
     Assert-SessionFile $MigrationReferenceFile
@@ -230,6 +235,7 @@ try {
         }
       }
       if($StandardRollbackFixture){$shutdownArguments.standardRollback=$true}
+      if($UnfinalizedRollbackGate){$shutdownArguments.unfinalizedRollback=$true}
     }
     if($RuntimePreparationFaults){$shutdownArguments.preparationFaults=$true;$shutdownArguments.validationUpdater=(Join-Path $env:CARGO_TARGET_DIR 'debug/winbridge-update.exe')}
     if($ActivationProcessGate){$shutdownArguments.activationProcess=$true;$report.kind='activation_process_main_native_gate'}
@@ -269,6 +275,7 @@ try {
     if($KeeperRetirementGate){$mainTest='actual_main_retires_coordinator_without_losing_worker_job_or_readers'}
     if($NextBootstrapGate){$mainTest='actual_active_worker_bootstraps_next_coordinator'}
     if($TwoGenerationsGate){$mainTest='actual_active_worker_completes_two_isolated_native_update_generations'}
+    if($UnfinalizedRollbackGate){$mainTest='actual_main_rolls_back_unfinalized_standard_without_rewinding_current_authority'}
     # The Main fixture copies its supervisor from validationUpdater. Building a
     # validation test harness alone does not enable diagnostics in that process.
     $supervisorFeatures=if($ActivationFilesGate){'bundled-sqlite,update-validation'}else{'bundled-sqlite'}
@@ -572,6 +579,7 @@ try {
   if($KeeperRetirementGate){$expectedKind='activation_keeper_main_native_proof'}
   if($NextBootstrapGate){$expectedKind='activation_bootstrap_main_native_proof'}
   if($TwoGenerationsGate){$expectedKind='activation_two_generations_main_native_proof'}
+  if($UnfinalizedRollbackGate){$expectedKind='unfinalized_standard_rollback_native_proof'}
   $expectedCases=if($RollbackBaselineArchivePath){1}elseif($RuntimeReplacementFaults){4}elseif($RuntimePreparationFaults){3}elseif($FinalStateBackupFaults){4}elseif($FinalStateBackupGate){1}elseif($ShutdownMainSupplemental){2}else{4}
   $expectedRuntimeApplied=if($RuntimeReplacementFaults){$null}else{[bool]$RuntimeReplacementGate}
   if($proof.kind -cne $expectedKind -or $proof.passed -ne $true -or $proof.runtimeApplied -ne $expectedRuntimeApplied -or $proof.windowsOpened -ne $false -or $proof.cases.Count -ne $expectedCases){throw 'Actual health actor proof incomplete'}

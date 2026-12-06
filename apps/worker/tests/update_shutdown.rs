@@ -110,6 +110,8 @@ struct GateInput {
     #[serde(default)]
     standard_rollback: bool,
     #[serde(default)]
+    unfinalized_rollback: bool,
+    #[serde(default)]
     second_target: Option<SecondTarget>,
     #[serde(default)]
     main33_startup_timeouts: Option<[u64; 2]>,
@@ -131,6 +133,7 @@ struct SecondTarget {
 enum NativeGenerationMode {
     Single,
     Two,
+    UnfinalizedRollback,
 }
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "snake_case")]
@@ -2424,6 +2427,59 @@ fn case(
             result["activationResident"] = resident;
             result["coldActivationResident"] = cold_resident.unwrap();
         }
+        if input.unfinalized_rollback {
+            let cfg =
+                winbridge_update::load_config(&root.runtime().join("winbridge-update.local.json"))
+                    .unwrap();
+            let inspection =
+                winbridge_update::runtime_replacement::inspect_unfinalized_standard(&cfg, id)
+                    .unwrap();
+            assert_eq!(inspection["supervisorCurrentlyGone"], true);
+            assert_eq!(inspection["workerCurrentlyGone"], true);
+            assert_eq!(inspection["userDataMatchesFinalBackup"], true);
+            // The original path must continue refusing an activated writer.
+            let checkpoint = root.join("rollback-updater-before");
+            let idle = checkpoint.join("updates.sqlite");
+            let hash = cached_build_sha256(&idle);
+            assert!(winbridge_worker::rollback_interrupted(
+                &config,
+                root.runtime(),
+                id,
+                &idle,
+                &hash,
+                true
+            )
+            .is_err());
+            let recovered =
+                winbridge_worker::rollback_unfinalized(&config, root.runtime(), id, &idle, &hash)
+                    .unwrap();
+            assert_eq!(recovered["kind"], "unfinalized_standard_rollback_finished");
+            assert_eq!(recovered["workerLeaseReleased"], true);
+            let db = rusqlite::Connection::open_with_flags(
+                root.join("state/journal.sqlite"),
+                rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
+            )
+            .unwrap();
+            let actual: (String, i64, String) = db
+                .query_row(
+                    "SELECT incarnation,epoch,authority FROM journal_authority WHERE singleton=1",
+                    [],
+                    |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
+                )
+                .unwrap();
+            let mut bytes = b"winbridge.worker-state-authority.v1\n".to_vec();
+            bytes.extend(serde_json::to_vec(&actual).unwrap());
+            assert_eq!(
+                winbridge_update::sha256(&bytes),
+                inspection["currentAuthority"]["fingerprintSha256"]
+            );
+            assert_eq!(
+                UpdateJournal::inspect(&directory).unwrap().active_update_id,
+                None
+            );
+            assert!(!root.join("state/worker-update-guard.json").exists());
+            result["unfinalizedRollback"] = json!({"inspection":inspection,"recovered":recovered,"currentAuthorityRetained":true,"originalPreactivationRouteRefused":true});
+        }
         if let Some(activation) = activation {
             result["activationPreparation"] = activation;
             result["coldActivationPreparation"] = cold_activation.unwrap();
@@ -2671,6 +2727,25 @@ fn actual_main_connects_same_verified_worker_to_controller_without_commit_or_rep
     );
 }
 #[test]
+#[ignore = "Explicit schema27 Standard readonly-activation rollback; stable network slot and full candidate required"]
+fn actual_main_rolls_back_unfinalized_standard_without_rewinding_current_authority() {
+    let path = PathBuf::from(
+        std::env::var_os("WINBRIDGE_SHUTDOWN_GATE_INPUT").expect("Explicit native gate input"),
+    );
+    assert_eq!(winbridge_update::journal::UPDATE_SCHEMA_VERSION, 27);
+    run_gate_selected(
+        [true, false, true, true, true, true, true],
+        true,
+        true,
+        true,
+        false,
+        false,
+        false,
+        path,
+        NativeGenerationMode::UnfinalizedRollback,
+    );
+}
+#[test]
 #[ignore = "Explicit Main27 original-custody lifetime entry and observation past verification expiry; never installed update"]
 fn actual_main_enters_same_child_lifetime_and_observes_after_original_deadline_without_replay() {
     let path = PathBuf::from(
@@ -2905,6 +2980,16 @@ fn run_gate_selected(
         mode == NativeGenerationMode::Two,
         "Only the exact Main33 selector may consume a third source; legacy selectors reject it"
     );
+    assert_eq!(
+        input.unfinalized_rollback,
+        mode == NativeGenerationMode::UnfinalizedRollback
+    );
+    if input.unfinalized_rollback {
+        assert!(
+            input.standard_rollback && input.activation_lifetime && !input.activation_finalization
+        );
+        assert!(!input.replacement_faults && input.rollback_baseline.is_some());
+    }
     if mode == NativeGenerationMode::Two {
         assert!(input.next_bootstrap && input.keeper_retirement && input.activation_finalization);
         assert!(!input.candidate_support && !input.compatible_drain && !input.supplemental);
@@ -3015,7 +3100,10 @@ fn run_gate_selected(
     // owned Job must be empty before the next case can lease these inputs.
     let stage = input.root.join("seed");
     let (initial_archive, initial_source) = if let Some(baseline) = &input.rollback_baseline {
-        assert!(faults_requested && mode == NativeGenerationMode::Single);
+        assert!(
+            (faults_requested && mode == NativeGenerationMode::Single)
+                || mode == NativeGenerationMode::UnfinalizedRollback
+        );
         let build = winbridge_build_identity::build_identity();
         assert_eq!(
             build.source_commit.as_ref(),
@@ -3075,19 +3163,19 @@ fn run_gate_selected(
     } else {
         &[PreparationFault::None]
     };
-    let replacement_faults: &[replacement::ReplacementFault] = if input.rollback_baseline.is_some()
-    {
-        &[replacement::ReplacementFault::HoldBeforeReceipt]
-    } else if input.replacement_faults {
-        &[
-            replacement::ReplacementFault::ExistingDirectory,
-            replacement::ReplacementFault::LockedOldFile,
-            replacement::ReplacementFault::ReceiptWriteDenied,
-            replacement::ReplacementFault::HoldBeforeReceipt,
-        ]
-    } else {
-        &[replacement::ReplacementFault::None]
-    };
+    let replacement_faults: &[replacement::ReplacementFault] =
+        if input.rollback_baseline.is_some() && !input.unfinalized_rollback {
+            &[replacement::ReplacementFault::HoldBeforeReceipt]
+        } else if input.replacement_faults {
+            &[
+                replacement::ReplacementFault::ExistingDirectory,
+                replacement::ReplacementFault::LockedOldFile,
+                replacement::ReplacementFault::ReceiptWriteDenied,
+                replacement::ReplacementFault::HoldBeforeReceipt,
+            ]
+        } else {
+            &[replacement::ReplacementFault::None]
+        };
     for replacement_fault in replacement_faults {
         for preparation_fault in preparation_faults {
             for (fault, backup_fault) in &selected {
@@ -3108,7 +3196,7 @@ fn run_gate_selected(
             }
         }
     }
-    let mut proof = json!({"schemaVersion":1,"kind":if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
+    let mut proof = json!({"schemaVersion":1,"kind":if input.unfinalized_rollback {"unfinalized_standard_rollback_native_proof"} else if mode == NativeGenerationMode::Two {"activation_two_generations_main_native_proof"} else if input.next_bootstrap {"activation_bootstrap_main_native_proof"} else if input.keeper_retirement {"activation_keeper_main_native_proof"} else if input.activation_finalization {"activation_finalization_main_native_proof"} else if input.resident_connection {"activation_resident_main_native_proof"} else if input.lifetime_ready_loss {"activation_lifetime_ready_loss_main_native_proof"} else if input.activation_lifetime {"activation_lifetime_main_native_proof"} else if input.activation_controller {"activation_controller_main_native_proof"} else if input.activation_service {"activation_service_main_native_proof"} else if input.activation_writer {"activation_writer_main_native_proof"} else if input.activation_state {"activation_state_main_native_proof"} else if input.activation_process {"activation_process_main_native_proof"} else if input.activation_files {"activation_files_main_native_proof"} else if input.activation_preparation {"activation_preparation_main_native_proof"} else if input.replacement_faults {"runtime_replacement_faults_native_proof"} else if input.runtime_replacement {"runtime_replacement_main_native_proof"} else if input.preparation_faults {"runtime_preparation_faults_native_proof"} else if input.runtime_preparation {"runtime_preparation_main_native_proof"} else if input.backup_faults {"state_backup_faults_native_proof"} else if input.final_backup {"state_backup_main_native_proof"} else if input.supplemental {"shutdown_main_supplemental_proof"} else {"shutdown_main_native_proof"},"passed":true,"platform":"windows","build":winbridge_build_identity::build_identity(),"target":input.target,"cases":cases,"normalMain":true,"actualOldRoles":true,"actualCandidateBuild":true,"validationFeature":true,"runtimeApplied":if input.replacement_faults {serde_json::Value::Null} else {json!(input.runtime_replacement)},"installedRuntimeApplied":false,"windowsOpened":false});
     if let Some(next) = &input.second_target {
         proof["secondTarget"] = json!(next.source);
     }

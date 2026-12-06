@@ -13,6 +13,44 @@ pub fn rollback_interrupted(
     snapshot_sha256: &str,
     standard: bool,
 ) -> Result<serde_json::Value> {
+    rollback_inner(
+        config_path,
+        runtime,
+        id,
+        idle_snapshot,
+        snapshot_sha256,
+        standard,
+        false,
+    )
+}
+
+pub fn rollback_unfinalized(
+    config_path: &Path,
+    runtime: &Path,
+    id: &str,
+    idle_snapshot: &Path,
+    snapshot_sha256: &str,
+) -> Result<serde_json::Value> {
+    rollback_inner(
+        config_path,
+        runtime,
+        id,
+        idle_snapshot,
+        snapshot_sha256,
+        true,
+        true,
+    )
+}
+
+fn rollback_inner(
+    config_path: &Path,
+    runtime: &Path,
+    id: &str,
+    idle_snapshot: &Path,
+    snapshot_sha256: &str,
+    standard: bool,
+    unfinalized: bool,
+) -> Result<serde_json::Value> {
     let error = |e: std::io::Error| e.to_string();
     let runtime = runtime.canonicalize().map_err(error)?;
     let config_path = config_path.canonicalize().map_err(error)?;
@@ -50,16 +88,18 @@ pub fn rollback_interrupted(
         Ok(())
     };
     let path = state.join("journal.sqlite");
-    let open_original_journal = |backup: &WorkerStateBackupReport| {
+    let open_journal = |backup: &WorkerStateBackupReport, authority: &StateBackupAuthority| {
         check_domains(backup)?;
         let journal = Store::open_read_only(&path)?;
-        if journal.state_backup_authority()? != backup.source_authority {
-            return Err("Original worker journal authority changed".into());
+        if journal.state_backup_authority()? != *authority {
+            return Err("Worker journal authority differs from its validated receipt".into());
         }
         Ok(journal)
     };
-    let release = |backup: &WorkerStateBackupReport, restore: &mut dyn FnMut() -> Result<()>| {
-        open_original_journal(backup)?.release_offline_rollback(
+    let release = |backup: &WorkerStateBackupReport,
+                   authority: &StateBackupAuthority,
+                   restore: &mut dyn FnMut() -> Result<()>| {
+        open_journal(backup, authority)?.release_offline_rollback(
             &path,
             &backup.shutdown_receipt,
             &mut || {
@@ -68,14 +108,24 @@ pub fn rollback_interrupted(
             },
         )
     };
+    if unfinalized {
+        return winbridge_update::runtime_replacement::rollback_unfinalized_standard(
+            &updater,
+            id,
+            idle_snapshot,
+            snapshot_sha256,
+            |backup, authority| open_journal(backup, authority).map(drop),
+            release,
+        );
+    }
     if standard {
         winbridge_update::runtime_replacement::rollback_interrupted_standard(
             &updater,
             id,
             idle_snapshot,
             snapshot_sha256,
-            |backup| open_original_journal(backup).map(drop),
-            release,
+            |backup| open_journal(backup, &backup.source_authority).map(drop),
+            |backup, restore| release(backup, &backup.source_authority, restore),
         )
     } else {
         #[cfg(not(feature = "update-validation"))]
@@ -86,7 +136,7 @@ pub fn rollback_interrupted(
             id,
             idle_snapshot,
             snapshot_sha256,
-            release,
+            |backup, restore| release(backup, &backup.source_authority, restore),
         )
     }
 }

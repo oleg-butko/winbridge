@@ -1,4 +1,5 @@
 use super::{plan_file, require_idle_predecessor, require_same_journal, Result, RuntimeImage};
+use crate::activation::ActivationWriterRecord;
 use crate::runtime_replacement::RuntimeReplacementState;
 use crate::{
     artifact::{pin, pin_limited, ImageEvidence, Pinned},
@@ -377,7 +378,7 @@ pub fn restore_runtime_files(
     if config.schema_version != 3 || config.installation.is_some() {
         return Err("Runtime file restore validation requires an isolated schema3 fixture".into());
     }
-    restore_runtime_files_inner(config, id, previous_source, None)
+    restore_runtime_files_inner(config, id, previous_source, None, None)
 }
 
 struct StandardRestore<'a> {
@@ -391,11 +392,12 @@ fn restore_runtime_files_inner(
     id: &str,
     previous_source: Option<(&Path, &str)>,
     standard: Option<StandardRestore<'_>>,
+    writer: Option<&ActivationWriterRecord>,
 ) -> Result<serde_json::Value> {
     let root = config.runtime_directory.canonicalize().map_err(err)?;
     let state = root.join("update-state");
     let scope = crate::installation_scope(config)?;
-    let evidence = runtime_rollback::lock(&state, &scope, id).map_err(err)?;
+    let evidence = lock_recovery(&state, &scope, id, writer)?;
     let replacement = &evidence.replacement;
     let plan = &replacement.intent.preparation.plan;
     let run = root.join("update").join(id);
@@ -431,6 +433,9 @@ fn restore_runtime_files_inner(
     }
     require_process_gone(&backup.shutdown_receipt.process).map_err(err)?;
     require_process_gone(&evidence.supervisor).map_err(err)?;
+    if let Some(writer) = writer {
+        require_process_gone(&writer.command.binding.physical.process).map_err(err)?;
+    }
     let checkpoint = pin_backup_file(Path::new(&backup.backup.path))?;
     if checkpoint.evidence() != &backup.backup {
         return Err("Final worker backup differs from its receipt".into());
@@ -449,7 +454,7 @@ fn restore_runtime_files_inner(
         return Err("Original worker startup guard differs".into());
     }
     let worker_journal = read_only(&worker_state.join("journal.sqlite"))?;
-    require_same_journal(&worker_journal, &saved_journal)?;
+    require_worker_journal(&worker_journal, &saved_journal, writer)?;
     let idle = standard
         .as_ref()
         .map(|standard| {
@@ -553,7 +558,7 @@ fn restore_runtime_files_inner(
     )?;
     let worker_snapshot = pin_backup_file(&worker_snapshot)?;
     let updater_snapshot = pin_backup_file(&updater_snapshot)?;
-    require_same_journal(&worker_journal, &saved_journal)?;
+    require_worker_journal(&worker_journal, &saved_journal, writer)?;
     checkpoint.revalidate()?;
     worker.revalidate().map_err(err)?;
     guard.require_current_name()?;
@@ -564,6 +569,7 @@ fn restore_runtime_files_inner(
         &stage.join("intent.json"),
         &serde_json::json!({
             "schemaVersion": 1, "updateId": id, "rootRevision": evidence.root.revision,
+            "retainedWriter": writer,
             "replacementAttemptId": replacement.intent.attempt_id, "replacementRevision": replacement.revision,
             "workerSnapshot": worker_snapshot.evidence(), "updaterSnapshot": updater_snapshot.evidence(),
             "source": source_restore.as_ref().map(|source| serde_json::json!({
@@ -605,7 +611,7 @@ fn restore_runtime_files_inner(
     {
         return Err("Restored runtime differs from the original installed set".into());
     }
-    require_same_journal(&worker_journal, &saved_journal)?;
+    require_worker_journal(&worker_journal, &saved_journal, writer)?;
     let report = serde_json::json!({
         "kind": "runtime_files_restored", "schemaVersion": 1, "updateId": id,
         "moves": count, "stage": stage, "installedSet": installed.observation(),
@@ -630,7 +636,15 @@ pub fn finish_fixture_rollback(
     if config.schema_version != 3 || config.installation.is_some() {
         return Err("Offline rollback finalization requires a validation fixture".into());
     }
-    finish_rollback(config, id, idle_snapshot, expected_sha256, false, release)
+    finish_rollback(
+        config,
+        id,
+        idle_snapshot,
+        expected_sha256,
+        false,
+        None,
+        release,
+    )
 }
 
 pub fn rollback_interrupted_standard(
@@ -653,8 +667,17 @@ pub fn rollback_interrupted_standard(
             sha256: expected_sha256,
             check_worker: &check_worker,
         }),
+        None,
     )?;
-    finish_rollback(config, id, idle_snapshot, expected_sha256, true, release)
+    finish_rollback(
+        config,
+        id,
+        idle_snapshot,
+        expected_sha256,
+        true,
+        None,
+        release,
+    )
 }
 
 fn finish_rollback(
@@ -663,12 +686,13 @@ fn finish_rollback(
     idle_snapshot: &Path,
     expected_sha256: &str,
     standard: bool,
+    writer: Option<&ActivationWriterRecord>,
     release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
 ) -> Result<serde_json::Value> {
     let runtime = config.runtime_directory.canonicalize().map_err(err)?;
     let state = runtime.join("update-state");
     let scope = crate::installation_scope(config)?;
-    let evidence = runtime_rollback::lock(&state, &scope, id).map_err(err)?;
+    let evidence = lock_recovery(&state, &scope, id, writer)?;
     let plan = &evidence.replacement.intent.preparation.plan;
     let _runtime_pin =
         PinnedDirectory::acquire(&runtime, Some(&plan.runtime_identity)).map_err(err)?;
@@ -722,6 +746,9 @@ fn finish_rollback(
         return Err("Original worker state differs from shutdown receipt".into());
     }
     require_process_gone(&evidence.supervisor).map_err(err)?;
+    if let Some(writer) = writer {
+        require_process_gone(&writer.command.binding.physical.process).map_err(err)?;
+    }
     require_process_gone(&backup.shutdown_receipt.process).map_err(err)?;
     let guard_path = worker_state.join("worker-update-guard.json");
     let archived_guard = worker_state.join(format!("worker-update-guard.rollback-{id}.json"));
@@ -749,9 +776,10 @@ fn finish_rollback(
         return Err("Final worker backup differs".into());
     }
     require_sealed_snapshot(Path::new(&backup.backup.path))?;
-    require_same_journal(
+    require_worker_journal(
         &read_only(&worker_state.join("journal.sqlite"))?,
         &read_only(Path::new(&backup.backup.path))?,
+        writer,
     )?;
     let updater_path = state.join("updates.sqlite");
     let archived = pin_backup_file(&stage.join("updater-before.sqlite"))?;
@@ -852,7 +880,8 @@ fn finish_rollback(
         .move_new(&archived_guard, &backup.state.directory_identity)
         .map_err(err)?;
     let report = serde_json::json!({
-        "kind": if standard { "standard_rollback_finished" } else { "fixture_rollback_finished" },
+        "kind": if writer.is_some() { "unfinalized_standard_rollback_finished" } else if standard { "standard_rollback_finished" } else { "fixture_rollback_finished" },
+        "retainedWriter": writer,
         "updateId": id, "archivedGuard": archived_guard,
         "archivedUpdater": archived.evidence(), "workerLeaseReleased": true, "workerStarted": false,
     });
@@ -877,6 +906,9 @@ pub fn inspect_unfinalized_standard(config: &UpdateConfig, id: &str) -> Result<s
     let receipt = super::unfinalized::receipt(writer)?;
     let current_worker = &writer.command.binding.physical.process;
     let backup = &evidence.backup;
+    if writer.command.binding.expected_authority != backup.source_authority {
+        return Err("Writer predecessor differs from the original final backup authority".into());
+    }
     let config_pin = pin(&config.worker_config_path)?;
     if config_pin.evidence != backup.worker_config {
         return Err("Worker configuration changed after shutdown".into());
@@ -915,4 +947,78 @@ pub fn inspect_unfinalized_standard(config: &UpdateConfig, id: &str) -> Result<s
         "originalWorkerCurrentlyGone": gone(&backup.shutdown_receipt.process),
         "note": "Historical inspection only; execution requires a new locked validation with all owned processes gone"
     }))
+}
+
+// The new route shares file/source restoration with pre-activation recovery,
+// but carries its independently validated writer through BOTH locked stages.
+fn lock_recovery(
+    state: &Path,
+    scope: &str,
+    id: &str,
+    writer: Option<&ActivationWriterRecord>,
+) -> Result<runtime_rollback::RollbackEvidence> {
+    match writer {
+        Some(writer) => runtime_rollback::lock_unfinalized(state, scope, id, writer),
+        None => runtime_rollback::lock(state, scope, id),
+    }
+    .map_err(err)
+}
+fn require_worker_journal(
+    current: &Connection,
+    saved: &Connection,
+    writer: Option<&ActivationWriterRecord>,
+) -> Result<()> {
+    match writer {
+        Some(writer) => super::unfinalized::require_worker_snapshot(current, saved, writer),
+        None => require_same_journal(current, saved),
+    }
+}
+
+/// Offline rollback of a confirmed readonly activation with NO finalization
+/// admission. Never restarts or adopts an original owner. All three processes
+/// must have exited, domains must be empty and current journal authority stays.
+pub fn rollback_unfinalized_standard(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    check_worker: impl Fn(
+        &WorkerStateBackupReport,
+        &winbridge_protocol::update::StateBackupAuthority,
+    ) -> Result<()>,
+    release: impl FnOnce(
+        &WorkerStateBackupReport,
+        &winbridge_protocol::update::StateBackupAuthority,
+        &mut dyn FnMut() -> Result<()>,
+    ) -> Result<()>,
+) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Unfinalized rollback requires a schema4 Standard installation".into());
+    }
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let scope = crate::installation_scope(config)?;
+    let snapshot = runtime_rollback::inspect_unfinalized(&runtime.join("update-state"), &scope, id)
+        .map_err(err)?;
+    let writer = snapshot.writer.ok_or("Confirmed original writer missing")?;
+    let authority = &super::unfinalized::receipt(&writer)?.authority;
+    restore_runtime_files_inner(
+        config,
+        id,
+        None,
+        Some(StandardRestore {
+            snapshot: idle_snapshot,
+            sha256: expected_sha256,
+            check_worker: &|backup| check_worker(backup, authority),
+        }),
+        Some(&writer),
+    )?;
+    finish_rollback(
+        config,
+        id,
+        idle_snapshot,
+        expected_sha256,
+        true,
+        Some(&writer),
+        |backup, restore| release(backup, authority, restore),
+    )
 }

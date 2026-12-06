@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+## Экспериментальный native recovery route — 6 декабря 2026
+
+В ветке добавлен отдельный worker CLI `rollback-unfinalized-standard`.
+Обычный `rollback-interrupted-standard` сохраняет отказ после activation.
+Новый путь несёт confirmed writer через оба заново проверяемых owner lock,
+требует завершения original worker/supervisor/current receiver, exclusive
+instance lock и пустых execution domains. Сверяет все данные с final backup,
+сохраняет CURRENT DB/header/activation history, освобождает только исходный
+worker update lease, сохраняет новый updater journal и возвращает подготовленный
+idle checkpoint с текущим fencing/cursor. Автозапуска worker нет.
+
+Добавлен отдельный ignored native test и явный PowerShell selector
+`-UnfinalizedRollbackGate -StandardRollbackFixture -RollbackBaselineArchivePath`.
+Это schema27 Standard/lifetime prefix, отказ прежнего rollback, новое
+восстановление и проверка неизменного текущего authority. Исторические Main27
+и Main33 selectors не расширены. MSVC check worker/updater и нового integration
+entry passed; host rollback5passed. **Native recovery ещё не выполнялся**;
+в main не слито, рабочие процессы не останавливались. Следующий этап — full
+компоненты и отдельный native gate на освобождённом TEST204 stable slot через
+launcher, затем ревью до рабочего восстановления.
+
 ## Readonly recovery inspect — 6 декабря 2026
 
 В той же экспериментальной ветке добавлен Windows CLI
