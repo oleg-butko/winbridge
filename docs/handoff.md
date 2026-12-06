@@ -22,13 +22,18 @@ Launcher service operation `ff70db2e-b80f-418c-844b-6fdf564af523`, PID6124,
 TEST DB через consistent backup с explicit close/integrity check, подтвердил
 Stop run1/PID18224 и архивировал TEST в
 `K:\_proj-26\winbridge\.winbridge\updater\archives\test-204-before-unfinalized-d190db4`.
-Пакет сейчас собирает Standard old set и explicit UnfinalizedRollbackGate.
+Пакет выполняет explicit UnfinalizedRollbackGate; исходный Standard set собран.
 Текущая установка рабочего WinBridge и PID10788/20784 не менялись.
 Старый independent monitor297f2628 подтверждён exited/exit1 по своему3600s budget.
 
-TEST controller5211 (exec67242) штатно остановлен. На1144 запущен отдельный
-controller из pinned1cb SHA99577c91...: config `.winbridge/uf204-d190/controller.json`,
-instanceuf204-d190, workerNodeIdshutdown-main-test, PID21704/exec98639. Его state dir0700.
+TEST controller5211 штатно остановлен. Первый fixture controller21704
+имел ошибочный instanceId и отвергал worker; он штатно остановлен. Новая
+точная пара: config `.winbridge/uf204-d190/controller-native-pair.json`,
+instanceunfinalized-recovery-204-d190db4, workerNodeIdshutdown-main-test,
+exec40118, generationedfbf577-80dd-4a85-974e-4c8a41e048d0. State dir0700.
+Actual connection подтверждена: session85e39c60-72be-4659-8fd0-4c34dc13167d,
+worker generation9c86a9bf-1c86-40fa-8c4d-59b0f9c95f0a; тот же native Main
+прошёл00-controller-preflight и01-baseline без перезапуска/продления окна.
 Production controller4918/exec50259 остаётся1143. После native gate проверить
 все retirement receipts/Jobs перед reuse слота; восстановить сохранённый TEST
 и controller v2, запустить новый launcher run и сверить историю по snapshots
