@@ -856,6 +856,9 @@ fn seed_history(config: &Path, runtime: &Path, root: &FixtureLayout, pause: bool
     }
 }
 fn journal_rows(path: &Path) -> (String, usize, usize) {
+    journal_rows_except(path, &[])
+}
+fn journal_rows_except(path: &Path, skip: &[&str]) -> (String, usize, usize) {
     let c = rusqlite::Connection::open_with_flags(path, rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY)
         .unwrap();
     let mut q = c
@@ -868,6 +871,9 @@ fn journal_rows(path: &Path) -> (String, usize, usize) {
         .unwrap();
     let mut data = Vec::new();
     for name in names {
+        if skip.contains(&name.as_str()) {
+            continue;
+        }
         assert!(name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'_'));
         let mut q = c
             .prepare(&format!("SELECT * FROM {name} ORDER BY rowid"))
@@ -2450,11 +2456,19 @@ fn case(
                 true
             )
             .is_err());
+            let database = root.join("state/journal.sqlite");
+            let retained_tables = ["worker_update_leases", "worker_update_commands"];
+            let data_before = journal_rows_except(&database, &retained_tables);
             let recovered =
                 winbridge_worker::rollback_unfinalized(&config, root.runtime(), id, &idle, &hash)
                     .unwrap();
             assert_eq!(recovered["kind"], "unfinalized_standard_rollback_finished");
             assert_eq!(recovered["workerLeaseReleased"], true);
+            assert_eq!(
+                journal_rows_except(&database, &retained_tables),
+                data_before
+            );
+            assert!(data_before.1 > 0 && data_before.2 > 0);
             let db = rusqlite::Connection::open_with_flags(
                 root.join("state/journal.sqlite"),
                 rusqlite::OpenFlags::SQLITE_OPEN_READ_ONLY,
@@ -2478,7 +2492,11 @@ fn case(
                 None
             );
             assert!(!root.join("state/worker-update-guard.json").exists());
-            result["unfinalizedRollback"] = json!({"inspection":inspection,"recovered":recovered,"currentAuthorityRetained":true,"originalPreactivationRouteRefused":true});
+            drop(db);
+            let reopened = winbridge_worker::Worker::open_file(&config).unwrap();
+            reopened.stop();
+            drop(reopened);
+            result["unfinalizedRollback"] = json!({"inspection":inspection,"recovered":recovered,"currentAuthorityRetained":true,"allOtherTablesUnchanged":true,"coldOpenAccepted":true,"originalPreactivationRouteRefused":true});
         }
         if let Some(activation) = activation {
             result["activationPreparation"] = activation;
