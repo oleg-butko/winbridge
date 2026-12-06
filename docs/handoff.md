@@ -22,12 +22,28 @@ Controller1143 дважды завершился с exit143 во время на
 Рабочий worker17612 переподключился. Наблюдатель продолжил ту же TEST попытку,
 без повторного Start. TEST controller1144 не перезапускался.
 
-Текущий следующий этап: подготовка рабочего Standard перехода26→024ffbeb,
-state `.winbridge/installed-updates/1ea62856-00db-4518-bb03-5a2b0be38e41/state.json`.
-Первый рабочий переход выполняет source26 с прежним лимитом. Подготовленная
-копия исходного ZIP и принятый native rollback доступны. До Start проверить
-terminal Prepare, рабочий runtime и место. Эксперимент с подменой установленного
-EXE или продлением сохранённого permit не является рабочим способом обновления.
+Первый рабочий Prepare `1ea62856-00db-4518-bb03-5a2b0be38e41` отказал:
+source26 не поддерживает prepare-rollback-checkpoint. Start не выдавался.
+Commit c9fecfac добавил `--checkpoint-updater` и обязательный SHA256 только
+для подготовки checkpoint. Повторный Prepare с новым ключом прошёл Windows
+task `5700d036-c1d7-4f99-bf65-5224b53e8c5e`. Windows free85864259584,
+Debian14936854528 bytes. Idle checkpoint ownerEpoch26, lastSequence158,
+databaseSHA `b25dbaffcbb25c9ce7549a5d9c66d09ed16377b83e261ccae2eff2cc8edffb85`.
+Архивирование task `ab521895-4e66-49b2-9888-77f2e743e515` прошло,
+свежий согласованный history-20261206T150222556469Z проверен.
+
+Штатный рабочий переход26→024ffbeb запущен единожды task
+`d7890f1c-a3a3-444c-9e48-92712abd472e`, key
+`standard-0d4b48f2-8908-4966-9060-920729c0ec7c`, state
+`.winbridge/installed-updates/a6af3013-360a-4673-803e-186006e33ed6/state.json`,
+observer exec92617 (5400s). Независимый launcher monitor
+`9b4518e6-19fe-4fe9-a594-f1b82795c391` был ready до Start.
+Наблюдать тот же Start, state и monitor; при разрыве не повторять Start.
+Переход выполняет исходный source26 с прежним лимитом. Проверенный
+native rollback доступен, исходный worker17612 перед Start был подключён,
+очередь пуста. После committed сверить актуальную историю с новым snapshot
+через подготовленный локальный `verify-working-after-standard120.ps1`,
+затем проверить новую задачу и рабочий controller/MCP.
 
 ## Исходные параметры принятого TEST цикла
 
