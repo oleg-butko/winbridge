@@ -1,8 +1,44 @@
 # WinBridge: текущая точка продолжения
 
+## Продолжается full validation recovery — 6 декабря 2026
+
+Ветка `feat/unfinalized-activation-rollback-204`, executable inputs024ffbeb.
+Windows full run `20261206-090423-884d399e`, task
+`68593f6d-ad68-4a54-a85a-e42f3181f98a`, выполняется через прежний TEST204.
+Наблюдать ту же task через
+`.winbridge/updater-dev/20261206-090423-884d399e/accepted-run-info.json`;
+повторный submit не нужен. Это full component gate, не Main33 и не установка.
+Frozen ZIP `WinBridge/unfinalized-recovery-204-20261206/full-sources/`
+`winbridge-20261206T090354Z-024ffbe-ea3802d2.zip`, archiveSHA
+`d15b8ecfdb2264d1b0db7bcd34ba3f2399c5271b583f0a036d0ded4521888cf7`,
+manifestSHA `03860458c7034432872851ee1a827430f0d1c2e3febfe22005d90568c81c5efb`.
+
+После full: освободить TEST204 только через launcher Stop исходного run1
+и проверенный выход worker18224; сохранить свежий Standard TEST целиком в
+updater archives, не очищая Windows validation directories. Заменить TEST
+controller1144 на отдельный fixture controller с workerNodeIdshutdown-main-test.
+Запустить новый explicit UnfinalizedRollbackGate через independent launcher
+service package на stable EXE runtime-test-204. Подготовлен, но НЕ выполнялся
+локальный `.winbridge/session-204-20261205/native-unfinalized-gate-template.ps1`.
+Его mandatory FullReportPath/SHA надо закрепить по успешному full report и
+убрать param из create-only run.ps1 service package. Перед Windows действием
+перепроверить ownership/identities. Старый TEST controller5211/exec67242 ещё
+запущен; service launcher13204 и client16836 прежние. Рабочие10788/20784 не
+останавливались. Перед reuse/restoration TEST slot требуется native retirement
+receipt с подтверждёнными выходами всех owned Jobs.
+
+Recovery fixture имеет startup600s (в пределах существующего MAX600s) и
+унаследованную lifetime проверку после исходного deadline; ожидание до10min
+в этом явном native gate преднамеренное. Он не продлевает сохранённый permit.
+После rollback сверяет все таблицы кроме двух изменённых lease/command tables,
+проверяет неизменный current authority и успешный cold Worker::open_file.
+Native execution/connection и новая fixture после recovery ещё не приняты.
+
 ## Native readonly inspect принят — 6 декабря 2026
 
 Windows updater-dev `20261206-084849-34a19e29` на c3e3edeb прошёл24 команды.
+Report SHA256 `e7bf51d698e357d55019a2f2ed25b14ed1fdbee60a63f2523154209263830966`.
+Windows free before/after93146689536/92831203328 bytes; Debian перед full14948253696 bytes.
 Отдельная task `d92ee1de-a481-4fd2-b58f-fc7a54327123` успешно выполнила
 `inspect-unfinalized-recovery` на рабочем root85cfc886. Подтверждены
 AwaitingController, отсутствие всех finalization decisions и совпадение user data
