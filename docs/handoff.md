@@ -21,6 +21,10 @@ key `standard-6e2e7162-54ce-4d72-8e01-5d85bf492e0b`. Prepare task
 `117edcc9-d41c-44a8-8df4-8769a30b5fe7` прошла, контрольная точка отката закреплена.
 Start task `9f5a88f1-0805-48a8-b4dd-f92245e83956` выдана единожды через
 рабочий runner для TEST runtime. Наблюдатель exec69672, budget5400s.
+TEST root `120942b6-4ba2-4b4b-a081-33649617675f`; последнее наблюдение
+preparing_candidate/preparing. Подготовлены локальная сверка
+`verify-standard-finalization120-after.py` и новая `standard-finalization120-fixture.ps1`.
+Использовать только после успешного operator verdict.
 Если наблюдатель завершится, использовать `resume` того же state.
 Дальше подтвердить committed/keeper, сравнить старую fixture и вывести новую,
 затем привязать successor к launcher run3 по оригинальному update ID.
