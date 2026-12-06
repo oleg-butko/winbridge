@@ -1,5 +1,44 @@
 # WinBridge: текущая точка продолжения
 
+## Продолжение после разрешения увеличивать таймауты — 5 декабря 2026
+
+Пользователь разрешил самостоятельно увеличивать необходимые таймауты и отложить
+оптимизацию до рабочего цикла. Эта инструкция записана в AGENTS.md и отменяет
+прежнее требование сохранять10s. В ветке `fix/finalization-time-budget-204`:
+`6781784c` увеличивает capture до120s с сохранением исходной точки отсчёта,
+проверок процесса/Job, owner/epoch и журнала. Новый тест проверяет медленный
+допуск и конечный срок. Debian updater-dev прошёл21 команду, unit suite633
+passed/5ignored; отчёт `.winbridge/updater-dev/local-20261205-190436-7b946549`.
+
+Первый Windows run `20261206-000748-e92d9795`, task
+`2e4a28a1-11ce-490f-a337-b871e1f6cf6a`, завершёнfailed/exit1. Native unit suite:
+651 passed/1 failed/37 ignored. Ошибка в тестовом helper `stopped`: после Stop
+ACK с phaseStopped ожидание фактического выхода процесса ограничивалось5s.
+`070fa9b4` увеличивает только это тестовое ожидание до60s, сохраняя проверку
+actual exit. Оба child процесса prebuilt pair завершены по runner receipt;
+повтор выполняется из нового чистого архива `070fa9b4`, а не replay старой task.
+Повтор `20261206-002334-dc08f2c9`, task `89b93797-1166-49b2-bc8f-dc176e31a588`,
+прошёл:24 команды, native updater652passed/0failed/37ignored. Проверены61 файла,
+report SHA256 `7c08b89e6c7c76780090546578730679ac77e173a4396fb7225980e72c00467e`.
+Свободно Windows до/после94096179200/93240205312 bytes. Отчёт в
+`WinBridge/updater-dev/20261206-002334-dc08f2c9/result`.
+Целевая Debian проверка изменённого stop helper также passed. Ревью: const
+используется одновременно моделью admission и monotonic factory, исходный capture
+не продлевается; actual process exit, owner/epoch и data gates сохранены.
+Изменения принимаются в main. Это updater-dev, не Main33 и не runtime установка.
+
+Текущая рабочая попытка по-прежнему indeterminate: старый живой supervisor26
+содержит10s и уже перешёл FinalizationPrepareFailed. Новый EXE не меняет его
+память и не возобновляет этот этап. Следующий этап после приёмки timeout fix —
+узкое восстановление незафинализированной activation с сохранением CURRENT DB.
+Readonly сравнение `716bedc1-52f8-461a-bf40-671a40ba2a8f` с исходным final
+state-backup `state-backup-bf745432-9623-4d6c-ad43-1d1615eb1d65.sqlite`:
+21 таблица совпала полностью; изменились journal_authority, resource_policy,
+worker_journal_activations. Это служебный переход activation, но не основание
+пропускать authority проверки: обычный pre-activation rollback неприменим.
+Для recovery проверять новые metadata по их typed writer/lifetime receipts;
+не возвращать старую task DB и не править epochs/guard вручную.
+
 ## Блокер рабочего перехода .204 — 5 декабря 2026
 
 **Рабочий переход не завершён.** Root `85cfc886-f113-4eb6-9c35-c0386d611a75`
