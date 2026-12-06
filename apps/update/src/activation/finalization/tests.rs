@@ -491,3 +491,17 @@ fn finalization_admission_age_is_not_renewed_by_a_later_proposal_time() {
     .is_err());
     assert!(validate_admission_time(&f.command, &f.observed, f.command.issued_at_ms - 1).is_err());
 }
+
+#[test]
+fn finalization_admits_a_loaded_host_within_the_larger_capture_window() {
+    let f = fixture();
+    let ActivationResidentObservationResult::Observed { observed_at_ms, .. } = f.observed.result
+    else {
+        unreachable!()
+    };
+    // The working failure exhausted its old 10s bound during probe plus commit.
+    // Exercise a much slower local host while keeping the original capture time.
+    validate_admission_time(&f.command, &f.observed, observed_at_ms + 60_000).unwrap();
+    validate_admission_time(&f.command, &f.observed, observed_at_ms + 120_000).unwrap();
+    assert!(validate_admission_time(&f.command, &f.observed, observed_at_ms + 120_001).is_err());
+}

@@ -7,8 +7,10 @@ use winbridge_core::update::{valid_hash, validate_update_request, MAX_UPDATE_COU
 use winbridge_protocol::update::*;
 
 /// Fresh capture at admission, enforced again by a future monotonic owner.
+/// Allow loaded local disks and IPC to finish the capture/commit sequence.
+/// Process custody, owner/epoch and journal checks remain mandatory throughout.
 /// This is not a replacement startup window or a delivery retry timeout.
-pub const MAX_OBSERVATION_AGE_MS: u64 = 10_000;
+pub const MAX_OBSERVATION_AGE_MS: u64 = 120_000;
 pub const RELEASE_REASON: &str =
     "Обновление WinBridge завершено; maintenance освобождён для этого обновления";
 
