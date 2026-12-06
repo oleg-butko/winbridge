@@ -40,7 +40,21 @@ Production controller4918/exec50259 остаётся1143. После native gate
 `test-worker-before.sqlite`/`test-updater-before.sqlite` в native stage, затем
 новую fixture. Native reports публикуются create-only в
 `WinBridge/unfinalized-recovery-204-20261206/native-result-d190db4`.
-Рабочий rollback ещё НЕ запускался. Active goal продолжается.
+Рабочий rollback ещё НЕ запускался. Native Main PID12280 уже прошёл
+replacement5/5 и StateOwned того же receiver; service operation6124 ещё running.
+Наблюдение/ожидание не означает разрешение повторить Start или reuse слота.
+
+Для следующего шага подготовлены, но НЕ отправлялись:
+`.winbridge/session-204-20261205/restore-test-after-native-template.ps1`
+(ReadySha256 закрепить только после успешного native report.ready;
+требует complete archive и повторных OS Job-empty проверок; новый cold run2)
+и `verify-test-history-after-native.py` (сравнивает прежние records/events/output
+с consistent TEST snapshot, не подменяет DB). После terminal native сначала
+проверить результат и все cleanup receipts, переключить только fixture
+controller22112/exec40118 обратно на исходный config v2 и отправить create-only
+restore package через launcher. Новый TEST run2 затем наблюдать до connection,
+fixture и сверки истории. Native архивы остаются только историей, не custody.
+Active goal продолжается.
 
 ## Принятый таймаут и проверенная диагностика — 6 декабря 2026
 
