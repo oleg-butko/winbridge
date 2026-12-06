@@ -40,9 +40,11 @@ service package на stable EXE runtime-test-204. Подготовлен, но �
 останавливались. Перед reuse/restoration TEST slot требуется native retirement
 receipt с подтверждёнными выходами всех owned Jobs.
 
-Recovery fixture имеет startup600s (в пределах существующего MAX600s) и
-унаследованную lifetime проверку после исходного deadline; ожидание до10min
-в этом явном native gate преднамеренное. Он не продлевает сохранённый permit.
+Recovery fixture читает startup budget из исходной сохранённой activation,
+не задаёт его заново и наследует lifetime проверку после исходного deadline.
+Ожидание до исходного deadline в этом явном native gate преднамеренное.
+Он не продлевает сохранённый permit. Прежнее test-only число600s не задавало
+actual admission budget; это несовпадение исправлено до native запуска.
 После rollback сверяет все таблицы кроме двух изменённых lease/command tables,
 проверяет неизменный current authority и успешный cold Worker::open_file.
 Native execution/connection и новая fixture после recovery ещё не приняты.

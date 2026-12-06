@@ -1611,15 +1611,10 @@ fn case(
     let activate_service = input.activation_service;
     let connect_controller = input.activation_controller;
     let enter_lifetime = input.activation_lifetime;
-    let startup_timeout_ms = if input.unfinalized_rollback {
-        // Recovery acceptance prioritizes completion on the loaded host.
-        // Historical Main27/Main33 budgets and their guards stay unchanged.
-        600_000
-    } else {
-        input
-            .main33_startup_timeouts
-            .map_or(240_000, |timeouts| timeouts[0])
-    };
+    let unfinalized_rollback = input.unfinalized_rollback;
+    let startup_timeout_ms = input
+        .main33_startup_timeouts
+        .map_or(240_000, |timeouts| timeouts[0]);
     let ready_loss = input.lifetime_ready_loss;
     let resident_connection = input.resident_connection;
     let finalize_activation = input.activation_finalization;
@@ -1972,11 +1967,23 @@ fn case(
                     timing.mark("controller_confirmation_complete", None, None);
                     if enter_lifetime {
                         timing.mark("lifetime_begin", None, None);
+                        // Recovery accepts the new Standard SDK's actual saved
+                        // budget; legacy/Main33 selectors retain their exact pins.
+                        let lifetime_timeout = if unfinalized_rollback {
+                            UpdateJournal::inspect_activation(&directory, id)
+                                .unwrap()
+                                .unwrap()
+                                .intent
+                                .context
+                                .startup_timeout_ms
+                        } else {
+                            startup_timeout_ms
+                        };
                         proof["activationLifetime"] = activation_writer::lifetime::execute(
                             &root,
                             &sup,
                             ready_loss,
-                            startup_timeout_ms,
+                            lifetime_timeout,
                         );
                         timing.mark("lifetime_complete", None, None);
                         if resident_connection {
