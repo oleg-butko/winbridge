@@ -65,13 +65,18 @@ def inspection_reason(probe):
     status = probe['status']
     operation = status.get('operation') or {}
     reason = operation.get('error') or status.get('error')
+    start = probe.get('startResult') or {}
     if not reason:
-        output = (probe.get('startResult') or {}).get('output', '')
+        output = start.get('output', '')
         try:
             reason = json.loads(output).get('error') if output else None
         except (ValueError, AttributeError):
             reason = output[:2000]
-    return (observed_root(probe).get('reason') if probe.get('journalObservation') else None) or reason or (operation.get('update') or {}).get('reason') or 'Inspect the saved native receipts'
+    root_reason = observed_root(probe).get('reason')
+    if root_reason and probe.get('journalObservation'):
+        return root_reason
+    stderr = start.get('stderr', '')[-2000:] if start.get('exitCode', 0) else ''
+    return reason or root_reason or stderr or 'Inspect the saved native receipts'
 
 
 def observed_root(probe):
@@ -228,7 +233,7 @@ class Operator:
             raise ValueError('Runner requires recovery; no mutation submitted')
         task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
                 'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
-                'timeoutMs': 180000 if action == 'Prepare' else 60000,
+                'timeoutMs': 180000 if action in ('Prepare', 'Start') else 60000,
                 'command': {'kind': 'direct', 'executable': 'pwsh.exe',
                             'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
                             'workingDirectory': '.'}}

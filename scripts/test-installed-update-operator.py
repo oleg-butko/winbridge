@@ -43,6 +43,12 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_start_reply_timeout_preserves_the_diagnostic(self):
+        probe = {'status': {'operation': None}, 'startResult': {
+            'exitCode': 1, 'output': '', 'stderr': 'Installed update reply unconfirmed: timed out',
+        }}
+        self.assertEqual(operator.inspection_reason(probe), probe['startResult']['stderr'])
+
     def test_rollback_resumes_original_launcher_operation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

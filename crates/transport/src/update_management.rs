@@ -36,18 +36,25 @@ pub async fn call(
     normal_worker: &str,
     request: &winbridge_protocol::update::UpdateManagementRequest,
 ) -> io::Result<winbridge_protocol::update::UpdateManagementReply> {
+    use winbridge_protocol::update::UpdateManagementCommand;
     original.process().require_live()?;
     if original.process().identity() != &request.worker.process {
         return Err(io::Error::other(
             "Management requires the same configured worker",
         ));
     }
+    // Start can verify the installed set and scan retained history before
+    // acknowledging the request. This only bounds the client's reply wait.
+    let timeout = match &request.command {
+        UpdateManagementCommand::Start { .. } => std::time::Duration::from_secs(120),
+        _ => crate::supervisor::CONTROL_TIMEOUT,
+    };
     let reply: winbridge_protocol::update::UpdateManagementReply =
         crate::supervisor::call_with_timeout(
             &endpoint(normal_worker)?,
             original.process().identity().process_id,
             request,
-            crate::supervisor::CONTROL_TIMEOUT,
+            timeout,
         )
         .await?;
     original.process().require_live()?;
