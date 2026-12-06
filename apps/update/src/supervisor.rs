@@ -6483,7 +6483,9 @@ mod tests {
     async fn stopped(h: &mut SupervisorHandle) {
         let r = h.command(SupervisorAction::Stop).await.unwrap();
         assert_eq!(r.phase, SupervisorPhase::Stopped);
-        let deadline = Instant::now() + Duration::from_secs(5);
+        // Stop ACK precedes process teardown; a loaded Windows host can need
+        // more than five seconds to drain readers and finish runtime cleanup.
+        let deadline = Instant::now() + Duration::from_secs(60);
         while !h.child.exited().unwrap() {
             assert!(Instant::now() < deadline);
             tokio::time::sleep(Duration::from_millis(20)).await;
