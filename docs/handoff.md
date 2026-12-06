@@ -1,5 +1,29 @@
 # WinBridge: текущая точка продолжения
 
+## Рабочий откат подготовлен — 6 декабря 2026
+
+Standard helper d190db41 закреплён задачей `16ef7c46-ba0e-4081-99d2-c6aed75a82c2`.
+Повторный inspect исходного root85cfc886 подтвердил AwaitingController, отсутствие
+finalization и current authority epoch36. Задача `ce3912e9-e5d1-4d43-bab1-7561c6b44b2c`
+создала `K:\_proj-26\winbridge\.winbridge\updater\archives\unfinalized-pre-rollback-204-20261206T1025595953199Z`.
+Обе consistent SQLite копии прошли integrity check и закрыты. Архив содержит
+61 управляющий файл и журнал. Manifest preservation SHA256
+`8f76a97102c47ae04cdb9e4588c77c09836f276902edeee49a16cc9288574eb7`.
+
+Readonly task `df6964d2-bcea-4ed9-a9cb-aea1e07863bb` завершилась с exit0.
+Повторно проверены архивные хеши, checkpoint и helpers, точные birth/session/path
+supervisor10788 и receiver20784. В исходной activation Job ровно receiver20784
+и его conhost20876. Штатный Stop supervisor отказывает, когда он владеет resident
+Job. Для имеющейся версии нужен выход именно исходного owner и его Job.
+Принудительную остановку отдельно согласовать по требованию AGENTS.md для
+необратимых действий и просьбе пользователя уточнять границы.
+
+Подготовлен локальный `working-unfinalized-rollback-package.ps1` в
+`.winbridge/session-204-20261205`. Пакет сверяет архив и исходные квитанции,
+требует подтверждённый выход всех трёх исходных процессов и пустую Job,
+фиксирует intent и вызывает tested Standard CLI единожды. Он не выдавался.
+Рабочий Start и обычная task execution ещё не восстановлены.
+
 ## Native recovery принят, TEST восстановлен — 6 декабря 2026
 
 Full component024ffbeb прошёл42 команды. Native d190db41 прошёл48 команд
