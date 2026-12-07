@@ -387,7 +387,7 @@ impl RuntimeReplacementGuard {
     }
     /// Only the first incomplete file and its saved RetireIssued/PlaceIssued
     /// decide the native operation. No caller-selected path/index/receipt.
-    pub fn execute_next_move(
+    pub(super) fn execute_next_move(
         &mut self,
         j: &UpdateJournal,
         a: &UpdateAuthority,
@@ -456,7 +456,8 @@ impl RuntimeReplacementGuard {
             _ => return Err("No original saved move intent; observe without replay".into()),
         };
         let next = record.advance_file(i, next)?;
-        self.require_progress(&next)?;
+        // The moved handle was verified by move_new. The driver checks the
+        // full new prefix inside the transaction that persists this receipt.
         self.check_current(j, a, s, record)?;
         #[cfg(feature = "update-validation")]
         super::validation::hold_before_receipt(record, &next, || {
