@@ -48,10 +48,19 @@ impl OwnedDesktopImage {
         self.file.identity()
     }
     pub fn revalidate(&mut self) -> io::Result<()> {
+        self.revalidate_with(OwnedRuntimeFile::revalidate)
+    }
+    pub fn revalidate_timed(&mut self, timing: &mut RuntimeFileValidationTiming) -> io::Result<()> {
+        self.revalidate_with(|file| file.revalidate_timed(timing))
+    }
+    fn revalidate_with(
+        &mut self,
+        check_file: impl FnOnce(&mut OwnedRuntimeFile) -> io::Result<()>,
+    ) -> io::Result<()> {
         self.original_directory.revalidate()?;
         // Hash through the SAME owned data handle; only attributes are reopened
         // to prove the current name. A new data open would conflict with us.
-        self.file.revalidate()?;
+        check_file(&mut self.file)?;
         self.original_directory.revalidate()
     }
     /// The shared one-use OS move implementation keeps this very same handle

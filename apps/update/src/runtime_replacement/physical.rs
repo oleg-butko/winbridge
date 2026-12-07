@@ -14,6 +14,7 @@ use std::{
     path::Path,
     time::{Duration, Instant},
 };
+use winbridge_platform::runtime_files::RuntimeFileValidationTiming;
 use winbridge_platform::source_files::PinnedDirectory;
 #[path = "file_custody.rs"]
 mod file_custody;
@@ -65,6 +66,7 @@ struct ReplacementTimings {
     journal_read: Duration,
     journal_write: Duration,
     verify_progress: Duration,
+    verify_files: RuntimeFileValidationTiming,
     move_files: Duration,
 }
 /// Failure keeps the very same kernel resources and any partial acquisitions.
@@ -299,6 +301,11 @@ impl RuntimeReplacementGuard {
                 "journalReadMs": timings.journal_read.as_millis(),
                 "journalWriteMs": timings.journal_write.as_millis(),
                 "verifyProgressMs": timings.verify_progress.as_millis(),
+                "verifyFileNameAndIdentityMs": timings.verify_files.name_and_identity.as_millis(),
+                "verifyFileHashMs": timings.verify_files.hash.as_millis(),
+                "verifyOtherMs": timings.verify_progress.saturating_sub(
+                    timings.verify_files.name_and_identity + timings.verify_files.hash
+                ).as_millis(),
                 "moveFilesMs": timings.move_files.as_millis(),
                 "otherMs": elapsed.saturating_sub(measured).as_millis(),
             })
@@ -532,8 +539,12 @@ impl RuntimeReplacementGuard {
                     return Err("File outcome indeterminate; no physical effects".into())
                 }
             };
-            self.old[i].revalidate().map_err(|e| e.to_string())?;
-            self.prepared[i].revalidate().map_err(|e| e.to_string())?;
+            self.old[i]
+                .revalidate_timed(&mut self.timings.verify_files)
+                .map_err(|e| e.to_string())?;
+            self.prepared[i]
+                .revalidate_timed(&mut self.timings.verify_files)
+                .map_err(|e| e.to_string())?;
             if self.old[i].path() != old
                 || self.prepared[i].path() != new
                 || self.old[i].identity() != file.spec.old.file_identity

@@ -6,6 +6,7 @@ use std::{
     io::{self, Read, Seek},
     os::windows::{ffi::OsStrExt, fs::OpenOptionsExt, io::AsRawHandle},
     path::{Path, PathBuf},
+    time::{Duration, Instant},
 };
 use windows_sys::Win32::Storage::FileSystem::{
     FileRenameInfo, SetFileInformationByHandle, FILE_FLAG_OPEN_REPARSE_POINT, FILE_READ_ATTRIBUTES,
@@ -31,6 +32,12 @@ pub struct OwnedRuntimeFile {
     sha256: String,
     attempted: bool,
     read_sharing: ReadSharing,
+}
+
+#[derive(Default)]
+pub struct RuntimeFileValidationTiming {
+    pub name_and_identity: Duration,
+    pub hash: Duration,
 }
 fn error(reason: &str) -> io::Error {
     io::Error::other(reason)
@@ -121,6 +128,24 @@ impl OwnedRuntimeFile {
         &self.identity
     }
     pub fn revalidate(&mut self) -> io::Result<()> {
+        // Hold the handle that proved the current name until hashing finishes.
+        let _current = self.require_name_and_identity()?;
+        self.require_hash()
+    }
+
+    pub fn revalidate_timed(&mut self, timing: &mut RuntimeFileValidationTiming) -> io::Result<()> {
+        let started = Instant::now();
+        let location = self.require_name_and_identity();
+        timing.name_and_identity += started.elapsed();
+        let _current = location?;
+
+        let started = Instant::now();
+        let hash = self.require_hash();
+        timing.hash += started.elapsed();
+        hash
+    }
+
+    fn require_name_and_identity(&self) -> io::Result<File> {
         crate::require_safe_path(&self.path)?;
         let m = self.file.metadata()?;
         let current = match self.read_sharing {
@@ -145,8 +170,14 @@ impl OwnedRuntimeFile {
             || m.len() != self.bytes
             || crate::file_identity(&self.file)? != self.identity
             || crate::file_identity(&current)? != self.identity
-            || hash(&mut self.file, self.bytes)? != self.sha256
         {
+            return Err(error("Owned runtime file/path/id/hash differs"));
+        }
+        Ok(current)
+    }
+
+    fn require_hash(&mut self) -> io::Result<()> {
+        if hash(&mut self.file, self.bytes)? != self.sha256 {
             return Err(error("Owned runtime file/path/id/hash differs"));
         }
         Ok(())

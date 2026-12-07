@@ -3,8 +3,8 @@ use crate::{artifact::ImageEvidence, runtime_exchange::RuntimeFile};
 use std::{io, path::Path};
 use winbridge_platform::desktop_launch_gate::DesktopLaunchGate;
 use winbridge_platform::runtime_files::{
-    DesktopReadHandoffFailure, OwnedDesktopImage, OwnedRuntimeFile, RuntimeReadHandoffFailure,
-    RuntimeReadPin,
+    DesktopReadHandoffFailure, OwnedDesktopImage, OwnedRuntimeFile, RuntimeFileValidationTiming,
+    RuntimeReadHandoffFailure, RuntimeReadPin,
 };
 
 pub(super) enum ReplacementFile {
@@ -60,6 +60,15 @@ impl ReplacementFile {
         match self {
             Self::Ordinary(owner) => owner.revalidate(),
             Self::Desktop(owner) => owner.revalidate(),
+        }
+    }
+    pub(super) fn revalidate_timed(
+        &mut self,
+        timing: &mut RuntimeFileValidationTiming,
+    ) -> io::Result<()> {
+        match self {
+            Self::Ordinary(owner) => owner.revalidate_timed(timing),
+            Self::Desktop(owner) => owner.revalidate_timed(timing),
         }
     }
     pub(super) fn move_new(&mut self, path: &Path, parent: &str) -> io::Result<()> {
@@ -147,8 +156,9 @@ mod tests {
             .zip(roles)
             .map(|(image, role)| ReplacementFile::acquire(image, role, true).unwrap())
             .collect();
+        let mut timing = RuntimeFileValidationTiming::default();
         for owner in &mut owners {
-            owner.revalidate().unwrap();
+            owner.revalidate_timed(&mut timing).unwrap();
         }
         assert!(matches!(owners[2], ReplacementFile::Desktop(_)));
         assert!(File::open(&images[2].path).is_err());
