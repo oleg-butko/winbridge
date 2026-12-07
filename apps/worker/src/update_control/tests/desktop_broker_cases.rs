@@ -30,7 +30,7 @@ async fn desktop_broker_uses_configured_normal_worker_and_refuses_payload_superv
         command: DesktopExitBrokerCommand::Reserve {
             spec: Box::new(DesktopExitReserveSpec {
                 request_id: id.clone(),
-                deadline_at_ms: crate::store::now_ms() + 20_000,
+                deadline_at_ms: crate::store::now_ms() + 115_000,
                 origin: WorkerUpdateControlRequest {
                     control_version: 1,
                     binding: reg.binding.clone(),
@@ -44,9 +44,23 @@ async fn desktop_broker_uses_configured_normal_worker_and_refuses_payload_superv
             }),
         },
     };
+    // Hold the real IPC callback past the old 45-second reply timeout. Even
+    // under a slow reply, the broker must reject this untrusted binding.
+    let (entered, wait) = tokio::sync::oneshot::channel();
+    let (release, resume) = std::sync::mpsc::channel();
+    *reg.test_gate.lock().unwrap() = Some(Arc::new(ControlTestGate {
+        entered: std::sync::Mutex::new(Some(entered)),
+        release: std::sync::Mutex::new(resume),
+    }));
+    let slow_reply = tokio::spawn(async move {
+        wait.await.unwrap();
+        tokio::time::sleep(Duration::from_secs(50)).await;
+        release.send(()).unwrap();
+    });
     let observation = wire::observe_configured(&normal, &reg.binding, &request)
         .await
         .unwrap();
+    slow_reply.await.unwrap();
     observation.require_worker_live().unwrap();
     let DesktopExitBrokerOutcome::Error { message } = &observation.reply().outcome else {
         panic!("Forged PID was admitted")

@@ -33,8 +33,13 @@ pub fn endpoint(normal_worker: &str) -> io::Result<String> {
 mod native {
     use super::*;
     use crate::supervisor as ipc;
+    use std::time::Duration;
     use winbridge_platform::infrastructure::PinnedProcess;
     use winbridge_protocol::{update::*, LocalRequest, LocalResponse};
+
+    // Reservation revalidates the installed runtime and binds the original GUI.
+    // The Desktop driver also caps this exchange at its original Save/Exit deadline.
+    const RESERVATION_REPLY_TIMEOUT: Duration = Duration::from_secs(90);
 
     /// Capture the configured normal server independently of any command
     /// payload. The GUI separately checks this OS process against its original
@@ -217,11 +222,17 @@ mod native {
             ));
         }
         let original = configured_worker(normal_worker, expected).await?;
+        let reply_timeout = match &request.command {
+            DesktopExitBrokerCommand::Reserve { .. } | DesktopExitBrokerCommand::Observe { .. } => {
+                RESERVATION_REPLY_TIMEOUT
+            }
+            _ => ipc::CONTROL_TIMEOUT,
+        };
         let reply: DesktopExitBrokerReply = ipc::call_with_timeout(
             &endpoint(normal_worker)?,
             expected.process.process_id,
             request,
-            ipc::CONTROL_TIMEOUT,
+            reply_timeout,
         )
         .await?;
         original.require_live()?;

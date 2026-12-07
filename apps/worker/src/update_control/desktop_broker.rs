@@ -120,7 +120,7 @@ mod native {
                 gate.release
                     .lock()
                     .unwrap()
-                    .recv_timeout(std::time::Duration::from_secs(10))
+                    .recv_timeout(std::time::Duration::from_secs(65))
                     .map_err(|e| format!("Broker close fixture released: {e}"))?;
             }
         }
