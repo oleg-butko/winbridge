@@ -140,12 +140,9 @@ switch($Action){
   }
   # Create-only receipt prevents replay even if the caller loses its task ACK.
   Write-NewJson (Join-Path $PSScriptRoot 'start-intent.json') @{key=$data.request.request.idempotencyKey;issuedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}
-  $captured=@(& $observer --config $config update $request 2>&1)
-  $code=$LASTEXITCODE
-  $text=@($captured|Where-Object {$_ -isnot [System.Management.Automation.ErrorRecord]})
-  $stderr=@($captured|Where-Object {$_ -is [System.Management.Automation.ErrorRecord]})
-  Write-NewJson (Join-Path $PSScriptRoot 'start-result.json') @{exitCode=$code;output=($text -join "`n");stderr=($stderr -join "`n")}
-  $result=@{startExitCode=$code;key=$data.request.request.idempotencyKey}
+  $start=Invoke-WinBridgeManagedStart $observer $config $request
+  Write-NewJson (Join-Path $PSScriptRoot 'start-result.json') @{exitCode=$start.exitCode;output=($start.stdout -join "`n");stderr=$start.stderr}
+  $result=@{startExitCode=$start.exitCode;key=$data.request.request.idempotencyKey}
  }
  'Rollback' {
   $data=Read-Prepared

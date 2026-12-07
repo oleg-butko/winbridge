@@ -381,9 +381,13 @@ public static class WinBridgeUpdateTestWindow {
             $noticeProbe = [WinBridgeUpdateTestWindow+NoticeProbe]::new([uint32]$desktop.Id)
         }
     }
+    $observerSha256 = (Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()
     $requestStartedAt = [DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()
-    $start = & $observer --config $config update (Join-Path $report 'request.json')
-    Write-NewJson (Join-Path $report 'start.json') @{ exitCode = $LASTEXITCODE; output = $start }
+    $start = Invoke-WinBridgeManagedStart $observer $config (Join-Path $report 'request.json')
+    Write-NewJson (Join-Path $report 'start.json') @{
+        key = $key; observerSha256 = $observerSha256; elapsedMs = $start.elapsedMs
+        exitCode = $start.exitCode; output = $start.stdout; stderr = $start.stderr
+    }
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastPhase = ''
     $lastJournalRevision = $null

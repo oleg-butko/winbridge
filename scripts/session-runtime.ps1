@@ -5,6 +5,21 @@ function Write-NewJson([string]$Path, $Value) {
   $stream = [IO.File]::Open($Path, [IO.FileMode]::CreateNew, [IO.FileAccess]::Write, [IO.FileShare]::None)
   try { $stream.Write($bytes, 0, $bytes.Length); $stream.Flush($true) } finally { $stream.Dispose() }
 }
+function Invoke-WinBridgeManagedStart([string]$Image, [string]$Config, [string]$Request) {
+  $previousEncoding = [Console]::OutputEncoding
+  try {
+    [Console]::OutputEncoding = [Text.UTF8Encoding]::new($false)
+    $clock = [Diagnostics.Stopwatch]::StartNew()
+    $captured = @(& $Image --config $Config update $Request 2>&1)
+    $exitCode = $LASTEXITCODE
+    $clock.Stop()
+    return @{
+      exitCode = $exitCode; elapsedMs = $clock.ElapsedMilliseconds
+      stdout = ($captured | Where-Object { $_ -isnot [System.Management.Automation.ErrorRecord] })
+      stderr = ($captured | Where-Object { $_ -is [System.Management.Automation.ErrorRecord] }) -join "`n"
+    }
+  } finally { [Console]::OutputEncoding = $previousEncoding }
+}
 function Assert-SessionDirectory([string]$Path) {
   $current = [IO.Path]::GetFullPath($Path)
   while ($current) {
