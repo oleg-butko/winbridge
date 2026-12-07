@@ -88,6 +88,7 @@ fn execute_native(
     signal: CustodySignal,
     desktop: Option<Box<crate::desktop_disposition::DesktopDisposition>>,
 ) -> ReplacementOutcome {
+    let started = std::time::Instant::now();
     let original = match custody.take_for_replacement(j, a, s, &permit) {
         Ok(original) => original,
         Err(reason) => {
@@ -114,6 +115,7 @@ fn execute_native(
     let mut guard = match acquired {
         Ok(guard) => Box::new(guard),
         Err(failure) => {
+            failure.custody.report_timing(started.elapsed(), false);
             uncertainty(j, a, s, failure.custody.permit(), &failure.reason);
             return ReplacementOutcome {
                 guard: Some(failure.custody),
@@ -150,7 +152,10 @@ fn execute_native(
                     }
                 }
                 RuntimeReplacementState::FilesMoved { .. } => {
-                    j.finish_runtime_replacement(a, s, &r, &mut guard)
+                    guard
+                        .measure_journal_write(|guard| {
+                            j.finish_runtime_replacement(a, s, &r, guard)
+                        })
                         .map_err(|e| e.to_string())?;
                     return Ok(());
                 }
@@ -158,11 +163,12 @@ fn execute_native(
                     return Err("Replacement indeterminate; observe only".into())
                 }
             };
-            r = j
-                .update_runtime_replacement(a, s, &r, next, &mut guard)
+            r = guard
+                .measure_journal_write(|guard| j.update_runtime_replacement(a, s, &r, next, guard))
                 .map_err(|e| e.to_string())?;
         }
     })();
+    guard.report_timing(started.elapsed(), result.is_ok());
     if let Err(reason) = &result {
         guard.stop(reason.clone());
         uncertainty(j, a, s, guard.permit(), reason);

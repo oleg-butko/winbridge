@@ -10,7 +10,10 @@ use crate::{
     journal::{AdmissionPins, UpdateAuthority, UpdateJournal},
     shutdown::{ExitedStateCustody, ShutdownExitGuard},
 };
-use std::path::Path;
+use std::{
+    path::Path,
+    time::{Duration, Instant},
+};
 use winbridge_platform::source_files::PinnedDirectory;
 #[path = "file_custody.rs"]
 mod file_custody;
@@ -54,6 +57,15 @@ pub struct RuntimeReplacementGuard {
     directory_attempted: bool,
     error: Option<String>,
     signal: CustodySignal,
+    timings: ReplacementTimings,
+}
+
+#[derive(Default)]
+struct ReplacementTimings {
+    journal_read: Duration,
+    journal_write: Duration,
+    verify_progress: Duration,
+    move_files: Duration,
 }
 /// Failure keeps the very same kernel resources and any partial acquisitions.
 /// It cannot be converted back to a fresh permit or retried as a new acquisition.
@@ -151,6 +163,7 @@ impl RuntimeReplacementGuard {
             directory_attempted: false,
             error: None,
             signal,
+            timings: ReplacementTimings::default(),
         };
         match guard.acquire_inner(j, a, s) {
             Ok(()) => Ok(guard),
@@ -171,8 +184,7 @@ impl RuntimeReplacementGuard {
         s: &SupervisorRecord,
     ) -> Result<()> {
         let record = RuntimeReplacementRecord::planned(self.permit.intent.clone())?;
-        j.require_runtime_replacement_current(a, s, &record, &self.permit)
-            .map_err(|e| e.to_string())?;
+        self.check_current(j, a, s, &record)?;
         let original = self
             .original
             .as_ref()
@@ -193,8 +205,7 @@ impl RuntimeReplacementGuard {
                 .map_err(|e| e.to_string())?,
         );
         for file in &record.batch.files {
-            j.require_runtime_replacement_current(a, s, &record, &self.permit)
-                .map_err(|e| e.to_string())?;
+            self.check_current(j, a, s, &record)?;
             let image = &file.spec.prepared;
             self.prepared.push(
                 ReplacementFile::acquire(image, file.spec.file, self.desktop.is_some())
@@ -209,8 +220,7 @@ impl RuntimeReplacementGuard {
             .as_ref()
             .ok_or("Replacement anchors missing")?
             .revalidate()?;
-        j.require_runtime_replacement_current(a, s, &record, &self.permit)
-            .map_err(|e| e.to_string())?;
+        self.check_current(j, a, s, &record)?;
         // From this point no failure drops the original process/state/instance
         // locks: either success or the Failure object owns the same resources.
         if let Some(desktop) = &self.desktop {
@@ -238,8 +248,7 @@ impl RuntimeReplacementGuard {
         // separate image pin). No state/process/config/gate resource is dropped.
         drop((old_read_pins, desktop_read_pins));
         for file in &record.batch.files {
-            j.require_runtime_replacement_current(a, s, &record, &self.permit)
-                .map_err(|e| e.to_string())?;
+            self.check_current(j, a, s, &record)?;
             let image = &file.spec.old;
             self.old.push(
                 ReplacementFile::acquire(image, file.spec.file, self.desktop_exit.is_some())
@@ -247,8 +256,53 @@ impl RuntimeReplacementGuard {
             );
         }
         self.require_progress(&record)?;
-        j.require_runtime_replacement_current(a, s, &record, &self.permit)
-            .map_err(|e| e.to_string())
+        self.check_current(j, a, s, &record)
+    }
+
+    fn check_current(
+        &mut self,
+        j: &UpdateJournal,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        record: &RuntimeReplacementRecord,
+    ) -> Result<()> {
+        let started = Instant::now();
+        let result = j.require_runtime_replacement_current(a, s, record, &self.permit);
+        self.timings.journal_read += started.elapsed();
+        result.map_err(|e| e.to_string())
+    }
+
+    pub(super) fn measure_journal_write<T>(&mut self, write: impl FnOnce(&mut Self) -> T) -> T {
+        let started = Instant::now();
+        let checked = self.timings.verify_progress;
+        let result = write(self);
+        // The journal verifies physical custody inside its transaction.
+        self.timings.journal_write += started
+            .elapsed()
+            .saturating_sub(self.timings.verify_progress - checked);
+        result
+    }
+
+    pub(super) fn report_timing(&self, elapsed: Duration, completed: bool) {
+        use std::io::Write;
+        let timings = &self.timings;
+        let measured = timings.journal_read
+            + timings.journal_write
+            + timings.verify_progress
+            + timings.move_files;
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "WinBridge runtime replacement timing {}",
+            serde_json::json!({
+                "schemaVersion": 1, "updateId": self.permit.intent.preparation.plan.update_id,
+                "elapsedMs": elapsed.as_millis(), "completed": completed,
+                "journalReadMs": timings.journal_read.as_millis(),
+                "journalWriteMs": timings.journal_write.as_millis(),
+                "verifyProgressMs": timings.verify_progress.as_millis(),
+                "moveFilesMs": timings.move_files.as_millis(),
+                "otherMs": elapsed.saturating_sub(measured).as_millis(),
+            })
+        );
     }
     pub fn permit(&self) -> &RuntimeReplacementPermit {
         &self.permit
@@ -310,8 +364,7 @@ impl RuntimeReplacementGuard {
                 return Err("Retained directory needs original unexecuted saved issue".into());
             }
             self.require_progress(record)?;
-            j.require_runtime_replacement_current(a, s, record, &self.permit)
-                .map_err(|e| e.to_string())?;
+            self.check_current(j, a, s, record)?;
             let path = self.permit.intent.retained_directory();
             self.directory_attempted = true;
             std::fs::DirBuilder::new()
@@ -324,8 +377,7 @@ impl RuntimeReplacementGuard {
             self.retained = Some(retained);
             let next = record.directory_created(identity)?;
             self.require_progress(&next)?;
-            j.require_runtime_replacement_current(a, s, record, &self.permit)
-                .map_err(|e| e.to_string())?;
+            self.check_current(j, a, s, record)?;
             Ok(next)
         })();
         if let Err(reason) = &result {
@@ -356,8 +408,7 @@ impl RuntimeReplacementGuard {
         record: &RuntimeReplacementRecord,
     ) -> Result<RuntimeReplacementRecord> {
         self.require_progress(record)?;
-        j.require_runtime_replacement_current(a, s, record, &self.permit)
-            .map_err(|e| e.to_string())?;
+        self.check_current(j, a, s, record)?;
         if !matches!(record.state, RuntimeReplacementState::Replacing { .. }) {
             return Err("File move requires retained-directory receipt".into());
         }
@@ -374,9 +425,10 @@ impl RuntimeReplacementGuard {
                     .ok_or("Retained directory not owned")?
                     .identity()
                     .to_owned();
-                self.old[i]
-                    .move_new(&file.spec.retained_path(), &parent)
-                    .map_err(|e| e.to_string())?;
+                let started = Instant::now();
+                let moved = self.old[i].move_new(&file.spec.retained_path(), &parent);
+                self.timings.move_files += started.elapsed();
+                moved.map_err(|e| e.to_string())?;
                 let mut image = file.spec.old.clone();
                 image.path = self.old[i]
                     .path()
@@ -386,12 +438,13 @@ impl RuntimeReplacementGuard {
                 file.retired(image)?
             }
             FileExchangeState::PlaceIssued { .. } => {
-                self.prepared[i]
-                    .move_new(
-                        &file.spec.installed_path(),
-                        &self.permit.intent.preparation.plan.runtime_identity,
-                    )
-                    .map_err(|e| e.to_string())?;
+                let started = Instant::now();
+                let moved = self.prepared[i].move_new(
+                    &file.spec.installed_path(),
+                    &self.permit.intent.preparation.plan.runtime_identity,
+                );
+                self.timings.move_files += started.elapsed();
+                moved.map_err(|e| e.to_string())?;
                 let mut image = file.spec.prepared.clone();
                 image.path = self.prepared[i]
                     .path()
@@ -404,8 +457,7 @@ impl RuntimeReplacementGuard {
         };
         let next = record.advance_file(i, next)?;
         self.require_progress(&next)?;
-        j.require_runtime_replacement_current(a, s, record, &self.permit)
-            .map_err(|e| e.to_string())?;
+        self.check_current(j, a, s, record)?;
         #[cfg(feature = "update-validation")]
         super::validation::hold_before_receipt(record, &next, || {
             self.require_exit_custody()?;
@@ -427,6 +479,13 @@ impl RuntimeReplacementGuard {
     /// Check current locations against an exact logical prefix, rather than
     /// requiring the whole old runtime to stay installed after its first move.
     pub fn require_progress(&mut self, record: &RuntimeReplacementRecord) -> Result<()> {
+        let started = Instant::now();
+        let result = self.verify_progress(record);
+        self.timings.verify_progress += started.elapsed();
+        result
+    }
+
+    fn verify_progress(&mut self, record: &RuntimeReplacementRecord) -> Result<()> {
         record.validate()?;
         if record.intent != self.permit.intent
             || self.error.is_some()
