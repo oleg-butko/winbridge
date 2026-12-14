@@ -582,6 +582,25 @@ impl DesktopDriver {
         owner: &UpdateAuthority,
         io: tokio::runtime::Handle,
     ) -> Result<DesktopGuiObservation> {
+        self.observe_save_reply(journal, owner, io, false)
+    }
+
+    pub(crate) fn poll_saved(
+        &mut self,
+        journal: &mut UpdateJournal,
+        owner: &UpdateAuthority,
+        io: tokio::runtime::Handle,
+    ) -> Result<DesktopGuiObservation> {
+        self.observe_save_reply(journal, owner, io, true)
+    }
+
+    fn observe_save_reply(
+        &mut self,
+        journal: &mut UpdateJournal,
+        owner: &UpdateAuthority,
+        io: tokio::runtime::Handle,
+        active: bool,
+    ) -> Result<DesktopGuiObservation> {
         self.require_scope(journal, owner)?;
         if !self.save_started {
             return Err("Original Save not issued".into());
@@ -590,19 +609,15 @@ impl DesktopDriver {
             return Err("Exit already issued; observe original kernel process instead".into());
         }
         self.session.require_current()?;
-        let mut stream = io
-            .block_on(ipc::connect(
-                &Self::endpoint(&self.session)?,
-                self.session.binding().process.process_id,
-            ))
-            .map_err(|e| e.to_string())?;
-        let view = self.observation(
-            io.block_on(gui::control_exchange(
-                &mut stream,
-                &self.packet(DesktopControlAction::Observe)?,
-            ))
-            .map_err(|e| e.to_string())?,
-        )?;
+        let address = Self::endpoint(&self.session)?;
+        let pid = self.session.binding().process.process_id;
+        let packet = self.packet(DesktopControlAction::Observe)?;
+        let remaining = active.then(|| self.window_remaining());
+        let reply = io.block_on(desktop_session::observe_with_budget(remaining, async {
+            let mut stream = ipc::connect(&address, pid).await?;
+            gui::control_exchange(&mut stream, &packet).await
+        }))?;
+        let view = self.observation(reply)?;
         if view.phase == DesktopGuiPhase::Saved {
             let receipt = view
                 .saved

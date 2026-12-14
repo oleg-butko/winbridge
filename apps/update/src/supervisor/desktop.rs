@@ -544,7 +544,7 @@ pub(super) fn start_save(
                 }),
             };
         }
-        match driver.observe_saved(journal, owner, io.clone()) {
+        match driver.poll_saved(journal, owner, io.clone()) {
             Ok(view) if view.phase == DesktopGuiPhase::Saved => {
                 return Completion {
                     driver: Some(driver),
