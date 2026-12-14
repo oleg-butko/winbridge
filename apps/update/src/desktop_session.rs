@@ -6,6 +6,23 @@ use winbridge_protocol::{
 };
 type Result<T> = std::result::Result<T, String>;
 
+/// The active Save loop shares one window across connection and reply.
+/// Explicit reconciliation may still collect a late receipt, without granting Exit.
+pub(crate) async fn observe_with_budget<T>(
+    remaining: Option<std::time::Duration>,
+    exchange: impl std::future::Future<Output = std::io::Result<T>>,
+) -> Result<T> {
+    let expired = "Original Desktop Save observation deadline expired";
+    match remaining {
+        Some(limit) if limit.is_zero() => return Err(expired.into()),
+        Some(limit) => tokio::time::timeout(limit, exchange)
+            .await
+            .map_err(|_| expired)?,
+        None => exchange.await,
+    }
+    .map_err(|error| error.to_string())
+}
+
 fn require_binding(
     reply: &DesktopSessionReply,
     hello: &DesktopSessionHello,
@@ -200,6 +217,37 @@ pub use native::{observe, ObservedDesktopSession};
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[tokio::test]
+    async fn active_save_observation_expires_during_connect_or_reply_without_replay() {
+        use std::time::Duration;
+        for stall_connect in [true, false] {
+            let mut sends = 0;
+            let exchange = async {
+                if stall_connect {
+                    std::future::pending::<()>().await;
+                }
+                sends += 1;
+                std::future::pending::<std::io::Result<()>>().await
+            };
+            let error = observe_with_budget(Some(Duration::from_millis(10)), exchange)
+                .await
+                .unwrap_err();
+            assert!(error.contains("deadline expired"));
+            assert_eq!(sends, if stall_connect { 0 } else { 1 });
+        }
+        let mut opened = false;
+        let expired = observe_with_budget(Some(Duration::ZERO), async {
+            opened = true;
+            Ok(())
+        })
+        .await;
+        assert!(!opened);
+        assert!(expired.is_err());
+        assert_eq!(
+            observe_with_budget(None, async { Ok(42) }).await.unwrap(),
+            42
+        );
+    }
     #[test]
     fn desktop_session_requires_exact_challenge_original_process_image_and_runtime() {
         let id = "ab234567-89ab-4cde-8f01-23456789abcd";
