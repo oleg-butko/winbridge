@@ -11,6 +11,7 @@ import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
+from unittest.mock import patch
 import uuid
 from contextlib import redirect_stdout
 from io import StringIO
@@ -43,6 +44,62 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_watch_stops_ten_minutes_after_last_revision_even_with_fresh_replies(self):
+        now = [0]
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0]+seconds))
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()), patch.object(operator, 'time', clock):
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'phase': 'waiting', 'updateId': 'update', 'tasks': [{'action': 'Start'}]})
+            instance = operator.Operator(path)
+            _, probe = self.journal_probe('awaiting_controller')
+            calls = []
+
+            def read(slot, update_id, deadline):
+                calls.append((now[0], deadline))
+                journal = probe['journalObservation']
+                journal['update']['revision'] = 2 if now[0] >= 440 else 1
+                journal['info']['lastSequence'] = len(calls)
+                instance.state['lastProbe'] = probe
+                instance.state['lastProbeAt'] = now[0]
+
+            instance.launcher_probe = read
+            with self.assertRaisesRegex(TimeoutError, 'No update progress for 600s'):
+                instance.launcher_watch('205', 'update', float('inf'))
+            self.assertEqual(now[0], 1040)
+            self.assertEqual(calls[-1], (1020, 1040))
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved['phase'], 'indeterminate')
+            self.assertEqual(saved['tasks'], [{'action': 'Start'}])
+            self.assertEqual(saved['updateId'], 'update')
+            self.assertNotIn('rollbackDispatch', saved)
+
+    def test_worker_errors_and_old_revisions_do_not_renew_progress(self):
+        with patch.object(operator.time, 'monotonic', return_value=10) as now:
+            window = operator.ProgressWindow(600)
+            _, probe = self.journal_probe('building')
+            root = probe['journalObservation']['update']
+            root['revision'] = 4
+            self.assertTrue(window.observe(probe))
+            now.return_value = 500
+            self.assertFalse(window.observe({'status': {'error': 'disconnected'}}))
+            root.update(phase='preparing', revision=3)
+            self.assertFalse(window.observe(probe))
+            self.assertEqual(window.until, 610)
+            root.update(phase='validating_candidate', revision=5)
+            self.assertTrue(window.observe(probe))
+            self.assertEqual(window.until, 1100)
+
+    def test_launcher_watch_exits_on_coordinator_error_without_waiting(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'phase': 'waiting'})
+            instance = operator.Operator(path)
+            _, probe = self.journal_probe('awaiting_controller')
+            probe['coordinatorObservation'] = {'error': 'capture expired'}
+            instance.launcher_probe = lambda *_: instance.state.update(phase='needs-inspection', lastProbe=probe)
+            with self.assertRaisesRegex(ValueError, 'capture expired'):
+                instance.launcher_watch('205', 'update', time.monotonic()+1)
+
     def test_start_reply_timeout_preserves_the_diagnostic(self):
         probe = {'status': {'operation': None}, 'startResult': {
             'exitCode': 1, 'output': '', 'stderr': 'Installed update reply unconfirmed: timed out',

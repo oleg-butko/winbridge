@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'WINBRIDGE_OPERATOR_RESULT='
 ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
+DEFAULT_IDLE_SECONDS = 600
 
 
 def load(name, filename):
@@ -82,6 +83,28 @@ def inspection_reason(probe):
 def observed_root(probe):
     operation = (probe.get('status') or {}).get('operation') or {}
     return operation.get('update') or (probe.get('journalObservation') or {}).get('update') or {}
+
+
+class ProgressWindow:
+    """Count only transitions of the original update, never polling or reconnects."""
+    def __init__(self, seconds):
+        self.seconds = seconds
+        self.until = time.monotonic() + seconds
+        self.phase = None
+        self.revision = None
+
+    def observe(self, probe):
+        root = observed_root(probe)
+        phase, revision = root.get('phase'), root.get('revision')
+        if not phase:
+            return False
+        if self.revision is not None and (revision is None or revision <= self.revision):
+            return False
+        if phase == self.phase and revision == self.revision:
+            return False
+        self.phase, self.revision = phase, revision
+        self.until = time.monotonic() + self.seconds
+        return True
 
 
 def classify_journal(prepared, probe, known_update_id):
@@ -411,6 +434,7 @@ class Operator:
                     verdict, _ = classify_journal(prepared, probe, update_id)
                     state['lastLauncherProbe'] = state.pop('launcherProbe')
                     state.update(updateId=update_id, lastProbe=probe, lastProbeAt=time.time())
+                    state.pop('lastObservationError', None)
                     if state['phase'] not in ('succeeded', 'needs-inspection'):
                         state['phase'] = verdict
                     self.checkpoint()
@@ -489,19 +513,50 @@ class Operator:
             time.sleep(2)
         raise TimeoutError('Observe the same launcher operation with resume ' + str(self.path))
 
-    def observe(self, deadline, once=False):
+    def observation_timeout(self, window):
+        stalled = time.monotonic() >= window.until
+        reason = (f'No update progress for {window.seconds}s (phase={window.phase}, revision={window.revision})'
+                  if stalled else 'Observation budget expired')
+        self.state['phase'] = 'indeterminate'
+        self.state['lastObservationError'] = reason
+        self.checkpoint()
+        raise TimeoutError(reason + '; update was not cancelled. Inspect the same attempt: ' + str(self.path))
+
+    def launcher_watch(self, slot, update_id, deadline, idle_seconds=DEFAULT_IDLE_SECONDS):
+        window = ProgressWindow(idle_seconds)
+        while time.monotonic() < min(deadline, window.until):
+            try:
+                self.launcher_probe(slot, update_id, min(deadline, window.until))
+            except TimeoutError:
+                if time.monotonic() < min(deadline, window.until):
+                    raise
+                break
+            probe = self.state['lastProbe']
+            window.observe(probe)
+            if self.state['phase'] == 'needs-inspection':
+                raise ValueError('Inspect original attempt: ' + inspection_reason(probe))
+            if window.phase == 'committed':
+                print('Journal committed; confirm worker and keeper with resume ' + str(self.path), flush=True)
+                return
+            time.sleep(max(0, min(20, min(deadline, window.until) - time.monotonic())))
+        self.observation_timeout(window)
+
+    def observe(self, deadline, once=False, idle_seconds=DEFAULT_IDLE_SECONDS):
         if not any(t['action'] == 'Start' for t in self.state['tasks']):
             print('Prepared only; no Start issued. Use start with this state file.', flush=True)
             return
         previous = None
         pending = None
-        while time.monotonic() < deadline:
+        window = ProgressWindow(idle_seconds)
+        while time.monotonic() < min(deadline, window.until):
             try:
                 if pending is None:
                     pending = self.submit('Probe')
-                probe = self.await_task(pending, min(deadline, time.monotonic() + 100))
+                probe = self.await_task(pending, min(deadline, window.until, time.monotonic() + 100))
                 pending = None
                 verdict, update_id = classify(self.state['prepared'], probe, self.state.get('updateId'))
+                if update_id:
+                    window.observe(probe)
                 self.state['lastProbe'] = probe
                 self.state['lastProbeAt'] = time.time()
                 if update_id:
@@ -536,10 +591,8 @@ class Operator:
                     previous = message
                 if once:
                     raise
-            time.sleep(10)
-        self.state['phase'] = 'indeterminate'
-        self.checkpoint()
-        raise TimeoutError('Observation budget expired; update was not cancelled. Continue with resume ' + str(self.path))
+            time.sleep(max(0, min(10, min(deadline, window.until) - time.monotonic())))
+        self.observation_timeout(window)
 
 
 def create(args):
@@ -628,14 +681,18 @@ def main():
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
-    for name in ('start', 'resume', 'status', 'rollback', 'launcher-probe'):
+    for name in ('start', 'resume', 'status', 'rollback', 'launcher-probe', 'launcher-watch'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
-        cmd.add_argument('--timeout', type=int, default=1800)
-        if name in ('rollback', 'launcher-probe'):
+        cmd.add_argument('--timeout', type=int, default=float('inf') if name == 'launcher-watch' else 1800,
+                         help='Overall observation limit in seconds (launcher-watch defaults to idle limit only)')
+        if name in ('rollback', 'launcher-probe', 'launcher-watch'):
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
-        if name == 'launcher-probe':
+        if name in ('launcher-probe', 'launcher-watch'):
             cmd.add_argument('--update-id', required=True)
+    for name in ('update', 'start', 'resume', 'launcher-watch'):
+        commands.choices[name].add_argument('--idle-timeout', type=int, default=DEFAULT_IDLE_SECONDS,
+                                           help='Seconds without a new phase or revision (default: 600)')
     args = parser.parse_args()
     if args.command in ('prepare', 'update'):
         if bool(args.checkpoint_updater) != bool(args.checkpoint_updater_sha256):
@@ -644,6 +701,8 @@ def main():
             parser.error('Checkpoint updater requires --rollback-archive and a lowercase SHA-256')
     if args.timeout <= 0:
         parser.error('--timeout must be positive')
+    if getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS) <= 0:
+        parser.error('--idle-timeout must be positive')
     path = create(args) if args.command in ('prepare', 'update') else args.state.resolve()
     with path.with_suffix('.lock').open('a') as lock:
         try:
@@ -655,6 +714,9 @@ def main():
             return
         operator = Operator(path)
         deadline = time.monotonic() + args.timeout
+        if args.command == 'launcher-watch':
+            operator.launcher_watch(args.launcher_slot, args.update_id, deadline, args.idle_timeout)
+            return
         if args.command == 'launcher-probe':
             operator.launcher_probe(args.launcher_slot, args.update_id, deadline)
             return
@@ -668,7 +730,8 @@ def main():
         if args.command in ('start', 'update'):
             operator.start()
         if args.command != 'prepare':
-            operator.observe(deadline, once=args.command == 'status')
+            operator.observe(deadline, once=args.command == 'status',
+                             idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
 
 
 if __name__ == '__main__':
