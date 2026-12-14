@@ -320,16 +320,23 @@ class Operator:
             raise ValueError('Rollback requires the pinned prepared request hash')
         if 'launcherDeliveryRoot' not in self.state:
             raise ValueError('This checkpoint was prepared before launcher rollback was available')
+        dispatch = self.launcher_package(slot, 'rollback', self.task_script('Rollback'))
+        self.state['rollbackDispatch'] = dispatch
+        self.state['phase'] = 'rollback-pending'
+        self.checkpoint()
+        self.publish_package(dispatch)
+
+    def launcher_package(self, slot, action, source):
         delivery = Path(self.state['launcherDeliveryRoot'])
         channel = delivery / ('launcher-control-' + slot)
         ready = json.loads((channel / 'ready.json').read_text(encoding='utf-8-sig'))
         if ready['schemaVersion'] != 1 or ready['slot'] != slot or ready['launcherPid'] <= 0:
             raise ValueError('Launcher identity differs from the selected slot')
         operation_id, request_id = (str(uuid.uuid4()) for _ in range(2))
-        name = 'operator-rollback-' + operation_id
+        name = 'operator-' + action + '-' + operation_id
         package = delivery / name
         package.mkdir()
-        script = self.task_script('Rollback').encode('utf-8')
+        script = source.encode('utf-8')
         (package / 'run.ps1').write_bytes(script)
         manifest = {'schemaVersion': 1, 'slot': slot, 'script': 'run.ps1', 'arguments': [],
                     'files': [{'path': 'run.ps1', 'sha256': hashlib.sha256(script).hexdigest()}]}
@@ -339,10 +346,93 @@ class Operator:
                    'sessionId': str(uuid.UUID(ready['sessionId'])), 'operationId': operation_id,
                    'sourceDirectory': name, 'stageName': name,
                    'manifestSha256': hashlib.sha256(package_bytes).hexdigest()}
-        self.state['rollbackDispatch'] = {'channel': str(channel), 'request': request}
-        self.state['phase'] = 'rollback-pending'
-        self.checkpoint()
-        save(channel / 'requests' / (request_id + '.json'), request)
+        return {'channel': str(channel), 'request': request}
+
+    @staticmethod
+    def publish_package(dispatch):
+        request = dispatch['request']
+        save(Path(dispatch['channel']) / 'requests' / (request['requestId'] + '.json'), request)
+
+    def launcher_probe(self, slot, update_id, deadline):
+        """One journal read. Never occupy the only launcher slot waiting for a phase change."""
+        state = self.state
+        prepared = state.get('prepared') or {}
+        if ('rollbackDispatch' in state or 'launcherDeliveryRoot' not in state
+                or not any(t['action'] == 'Start' for t in state['tasks'])
+                or state.get('updateId') not in (None, update_id)
+                or str(uuid.UUID(update_id)) != update_id):
+            raise ValueError('Expected the original Start and update ID before rollback')
+        dispatch = state.get('launcherProbe')
+        if not dispatch:
+            digest = prepared.get('observerUpdaterSha256', '')
+            if not re.fullmatch('[0-9a-f]{64}', digest):
+                raise ValueError('Missing pinned updater observer')
+            stage = windows_path(state['stage'])
+            runtime = windows_path(state['parameters']['runtimeDirectory'])
+            ps = self.native.ps_string
+            helper = stage / 'session-runtime.ps1'
+            helper_digest = state['files']['session-runtime.ps1']['sha256']
+            if not re.fullmatch('[0-9a-f]{64}', helper_digest):
+                raise ValueError('Missing pinned session helper')
+            script = (f"$observer={ps(str(stage / 'observer-updater.exe'))}\n"
+                      f"$runtime={ps(str(runtime))}\n"
+                      f"$helper={ps(str(helper))}\n$helperDigest='{helper_digest}'\n"
+                      f"$digest='{digest}'\n$updateId='{update_id}'\n"
+                      + (ROOT / 'scripts/launcher-journal-probe.ps1').read_text())
+            dispatch = self.launcher_package(slot, 'probe', script)
+            dispatch['updateId'] = update_id
+            state['launcherProbe'] = dispatch
+            self.checkpoint()
+            self.publish_package(dispatch)
+        channel = Path(dispatch['channel'])
+        if dispatch['updateId'] != update_id or channel.name != 'launcher-control-' + slot:
+            raise ValueError('Observe the original probe on the same slot and update ID')
+        original = dispatch['request']
+        request = dispatch.get('observation') or original
+        print('Launcher probe: ' + original['operationId'], flush=True)
+        while time.monotonic() < deadline:
+            path = channel / 'responses' / (request['requestId'] + '.json')
+            response = {}
+            op = {}
+            if path.is_file():
+                response = json.loads(path.read_text(encoding='utf-8-sig'))
+                if any(response.get(k) != request[k] for k in ('sessionId', 'requestId', 'operationId')):
+                    raise ValueError('Journal probe reply belongs to another request')
+                op = (response.get('reply') or {}).get('operation') or {}
+                if op and (op.get('operationId') != original['operationId'] or
+                           op.get('manifestSha256') != original['manifestSha256']):
+                    raise ValueError('Journal probe operation or manifest changed')
+                if op.get('phase') in ('exited', 'start_failed'):
+                    if op['phase'] != 'exited' or op.get('exitCode') != 0:
+                        state['lastLauncherProbe'] = state.pop('launcherProbe')
+                        self.checkpoint()
+                        raise RuntimeError('Journal probe failed: ' + response['output'].get('stderr.log', '')[-1000:])
+                    probe = result_from_output(response['output']['stdout.log'])
+                    verdict, _ = classify_journal(prepared, probe, update_id)
+                    state['lastLauncherProbe'] = state.pop('launcherProbe')
+                    state.update(updateId=update_id, lastProbe=probe, lastProbeAt=time.time())
+                    if state['phase'] not in ('succeeded', 'needs-inspection'):
+                        state['phase'] = verdict
+                    self.checkpoint()
+                    print(json.dumps(cached_status(self.path), ensure_ascii=False), flush=True)
+                    return
+            # The client refreshes the same response until exit. Only a changed
+            # session needs a new read-only query for the original operation.
+            ready = json.loads((channel / 'ready.json').read_text(encoding='utf-8-sig'))
+            if ready['slot'] != slot or ready['schemaVersion'] != 1 or ready['launcherPid'] <= 0:
+                raise ValueError('Launcher slot changed')
+            if ready['sessionId'] != request['sessionId']:
+                request = dict(schemaVersion=1, kind='inspect-package', sessionId=str(uuid.UUID(ready['sessionId'])),
+                               requestId=str(uuid.uuid4()), operationId=original['operationId'])
+                dispatch['observation'] = request
+                self.checkpoint()
+            elif response.get('error') or op.get('phase') == 'indeterminate':
+                raise RuntimeError(response.get('error') or 'Journal probe outcome indeterminate')
+            inbox = channel / 'requests' / (request['requestId'] + '.json')
+            if request['kind'] == 'inspect-package' and not inbox.exists():
+                save(inbox, request)
+            time.sleep(1)
+        raise TimeoutError('Repeat launcher-probe to observe the same operation')
 
     def observe_rollback(self, deadline, once=False):
         dispatch = self.state['rollbackDispatch']
@@ -538,12 +628,14 @@ def main():
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
-    for name in ('start', 'resume', 'status', 'rollback'):
+    for name in ('start', 'resume', 'status', 'rollback', 'launcher-probe'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, default=1800)
-        if name == 'rollback':
+        if name in ('rollback', 'launcher-probe'):
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
+        if name == 'launcher-probe':
+            cmd.add_argument('--update-id', required=True)
     args = parser.parse_args()
     if args.command in ('prepare', 'update'):
         if bool(args.checkpoint_updater) != bool(args.checkpoint_updater_sha256):
@@ -563,6 +655,9 @@ def main():
             return
         operator = Operator(path)
         deadline = time.monotonic() + args.timeout
+        if args.command == 'launcher-probe':
+            operator.launcher_probe(args.launcher_slot, args.update_id, deadline)
+            return
         if args.command == 'rollback':
             operator.rollback(args.launcher_slot)
         if 'rollbackDispatch' in operator.state:

@@ -124,6 +124,58 @@ class OperatorTests(unittest.TestCase):
                                                 'info': {'installationId': 'installation', 'scopeSha256': 'scope'},
                                                 'update': root}}
 
+    def test_launcher_probe_timeout_and_reconnect_only_inspect_the_first_package(self):
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            root = Path(directory)
+            channel = root / 'launcher-control-205'
+            (channel / 'requests').mkdir(parents=True)
+            (channel / 'responses').mkdir()
+            ready = {'schemaVersion': 1, 'slot': '205', 'launcherPid': 7, 'sessionId': str(uuid.uuid4())}
+            operator.save(channel / 'ready.json', ready)
+            prepared, probe = self.journal_probe('awaiting_controller')
+            update = str(uuid.uuid4())
+            prepared['observerUpdaterSha256'] = 'b' * 64
+            probe['journalObservation']['update']['updateId'] = update
+            probe['coordinatorObservation'] = {'updateId': update, 'phase': 'indeterminate',
+                                               'stage': 'finalizing-update', 'error': 'capture expired'}
+            path = root / 'state.json'
+            operator.save(path, {'phase': 'observing', 'tasks': [{'action': 'Start'}],
+                                 'launcherDeliveryRoot': str(root), 'prepared': prepared,
+                                 'files': {'session-runtime.ps1': {'sha256': 'c' * 64}},
+                                 'parameters': {'runtimeDirectory': 'K:/bridge/runtime'},
+                                 'stage': 'K:/bridge/operator'})
+            with self.assertRaises(TimeoutError):
+                operator.Operator(path).launcher_probe('205', update, time.monotonic())
+            first, = (channel / 'requests').glob('*.json')
+            original = json.loads(first.read_text())
+            self.assertEqual(original['kind'], 'run-package')
+            self.assertIn(update, (root / original['sourceDirectory'] / 'run.ps1').read_text())
+            with self.assertRaisesRegex(ValueError, 'same slot'):
+                operator.Operator(path).launcher_probe('205', str(uuid.uuid4()), time.monotonic())
+            ready['sessionId'] = str(uuid.uuid4())
+            operator.save(channel / 'ready.json', ready)
+            with self.assertRaises(TimeoutError):
+                operator.Operator(path).launcher_probe('205', update, time.monotonic() + .5)
+            query, = [f for f in (channel / 'requests').glob('*.json') if f != first]
+            request = json.loads(query.read_text())
+            self.assertEqual(request['kind'], 'inspect-package')
+            self.assertEqual(request['operationId'], original['operationId'])
+            receipt = {k: request[k] for k in ('requestId', 'sessionId', 'operationId')}
+            op = {'phase': 'exited', 'exitCode': 0, 'operationId': request['operationId'],
+                  'manifestSha256': 'a' * 64}
+            receipt.update(reply={'operation': op}, output={'stdout.log': operator.MARKER + json.dumps(probe)})
+            operator.save(channel / 'responses' / query.name, receipt)
+            with self.assertRaisesRegex(ValueError, 'manifest changed'):
+                operator.Operator(path).launcher_probe('205', update, time.monotonic() + 1)
+            op['manifestSha256'] = original['manifestSha256']
+            operator.save(channel / 'responses' / query.name, receipt)
+            operator.Operator(path).launcher_probe('205', update, time.monotonic() + 1)
+            result = operator.cached_status(path)
+            self.assertEqual(result['phase'], 'needs-inspection')
+            self.assertEqual(result['coordinatorError'], 'capture expired')
+            self.assertEqual(result['updateId'], update)
+            self.assertEqual(len(list((channel / 'requests').glob('*.json'))), 2)
+
     def test_journal_only_observation_cannot_confirm_commit(self):
         for phase in ('verifying_local', 'committed'):
             prepared, probe = self.journal_probe(phase)
