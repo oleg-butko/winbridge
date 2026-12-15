@@ -13,7 +13,8 @@ param(
     [switch]$ExpectPreparationNotice,
     [int]$ExistingDesktopPid,
     [long]$ExistingDesktopStartedAtMs,
-    [ValidateRange(60, 2400)][int]$TimeoutSeconds = 1920
+    [ValidateRange(60, 2400)][int]$TimeoutSeconds = 1920,
+    [ValidateRange(1, 2400)][int]$IdleTimeoutSeconds = 600
 )
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $false
@@ -391,9 +392,14 @@ public static class WinBridgeUpdateTestWindow {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastPhase = ''
     $lastJournalRevision = $null
+    $highestRevision = $null
+    $idle = [Diagnostics.Stopwatch]::StartNew()
     $observedUpdateId = $null
     $observedStatus = $null
     while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
+        if ($idle.Elapsed.TotalSeconds -ge $IdleTimeoutSeconds) {
+            throw "No progress for $IdleTimeoutSeconds seconds at revision $highestRevision. Preserve original key $key."
+        }
         $raw = & $observer --config $config update-status $key 2>$null
         $workerStatusAvailable = $LASTEXITCODE -eq 0
         if ($workerStatusAvailable) {
@@ -407,6 +413,10 @@ public static class WinBridgeUpdateTestWindow {
                     }
                     $observedUpdateId = $currentUpdateId
                     $observedStatus = $status
+                    if ($null -ne $op.update.revision -and $op.update.revision -gt $highestRevision) {
+                        $highestRevision = $op.update.revision
+                        $idle.Restart()
+                    }
                 }
                 $rootPhase = if ($op.update) { $op.update.phase }
                 $stage = if ($op.coordinator) { $op.coordinator.stage }
@@ -473,6 +483,10 @@ public static class WinBridgeUpdateTestWindow {
                 $journalProgress = Read-RootJournal $observedUpdateId
                 if ($journalProgress -and $journalProgress.update.revision -ne $lastJournalRevision) {
                     $lastJournalRevision = $journalProgress.update.revision
+                    if ($lastJournalRevision -gt $highestRevision) {
+                        $highestRevision = $lastJournalRevision
+                        $idle.Restart()
+                    }
                     $progress = @{ source = 'updater_journal'; readOnly = $true; grantsAuthority = $false
                         updateId = [string]$observedUpdateId; rootPhase = $journalProgress.update.phase
                         rootRevision = $lastJournalRevision; elapsedMs = $clock.ElapsedMilliseconds }
@@ -501,7 +515,8 @@ public static class WinBridgeUpdateTestWindow {
                 }
             }
         }
-        Start-Sleep -Seconds 10
+        $remainingMs = $IdleTimeoutSeconds * 1000.0 - $idle.Elapsed.TotalMilliseconds
+        Start-Sleep -Milliseconds ([int][Math]::Min(10000.0, [Math]::Max(0.0, $remainingMs)))
     }
     throw "Observation expired. Keep the original key $key for status and recovery."
 } finally {

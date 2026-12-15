@@ -2810,12 +2810,21 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 write_activation_stage_reply(&mut stream, response, reply_pid).await;
             }
             if let Some((mut stream, reply_pid)) = lifetime_reply.take() {
+                let view_started = Instant::now();
                 let snapshot = files_actor.lifetime_view(
                     &directory,
                     &r.spec.update_id,
                     false,
                     driver_error.clone(),
                     &replacement_signal,
+                );
+                eprintln!(
+                    "WinBridge lifetime view {}",
+                    serde_json::json!({
+                        "updateId": r.spec.update_id,
+                        "elapsedMs": view_started.elapsed().as_millis(),
+                        "verified": snapshot.is_ok()
+                    })
                 );
                 let (preparation, error) = match snapshot {
                     Ok(v) => (Some(v), None),
