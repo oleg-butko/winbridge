@@ -18,9 +18,24 @@ Windows full запущен с чистым ZIP `144ce709` с UI, SHA-256
 Свободно 47 GiB Debian и 92 202 336 256 байт Windows. Наблюдать задачу
 `42c11791-db47-490f-a757-76e31b26ad9f` по
 `.winbridge/updater-dev/20261215-032230-1c28efa6/accepted-run-info.json`.
-TEST-205 содержит старый runtime и run.json. До повторного использования
-сверить Job, lease и владельца, сохранить предыдущие данные. Для проверки
-изменений coordinator именно исходный комплект TEST должен содержать правку.
+TEST-205 run1 остановлен, проверены обе блокировки, Job, отсутствие
+активных leases и процессов. Два consistent backup и прежний runtime в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-205-run1-before-resident-144ce709`.
+Сборка 0c599da9-d98c-41b6-88b6-f33e1ab2882d, cold start
+604df06a-22be-466c-b16d-561de832c539. Launcher 20344, run 2, TEST worker
+16668 подключился на 1144, задача 69c2311c-ccf6-4eab-b439-2e3758fcc2db exit 0.
+Конфиг `.winbridge/controller-test-205-20261207.local.json`.
+
+GUI TEST `144ce709 → bf9bb4ee` отправлен один раз. **Не повторять Start.**
+Пакет b5fb87fa-791d-4203-a104-e5436ed20fa4, root
+`b9ad9551-3701-4032-94a0-3fdfe0d8552c`, ключ
+`standard-b0fb4469-3ad0-443b-850e-dce493fec90e`. Квитанции в
+`WinBridge/resident-gui-205-bf9bb4ee`, Desktop 18288. Оператор только
+подготовил `.winbridge/installed-updates/15632d4c-9ac4-485b-acee-3ddc6056cf4a/state.json`.
+SQLite checkpoint `ccaebdc95d3e0f3bcdce001fb8f348068866a1c6623c1e73a329abe7fadcb633`.
+Целевой коммит добавляет замер lifetime_view и таймаут GUI-наблюдения
+после 600 с без новой ревизии. Проверены fmt и cargo check updater для MSVC.
+Windows full выше относится только к исходному комплекту.
 Рабочий worker 024ffbeb, новая поставка не принята.
 
 ## Рабочая попытка на .205 от 14 декабря 2026
