@@ -1,5 +1,67 @@
 # WinBridge: текущая точка продолжения
 
+## Кандидат TEST-205 от 14 декабря 2026
+
+Ветка `fix/resident-observation-timeout-205`. Задача чтения архива
+`e22f154f-bb9a-4404-99ca-d52df37717d8` показала 55 838 мс входа в lifetime,
+29 037, 28 841 и 28 742 мс внутри драйвера наблюдения. Общая длительность
+этапа 205 738 мс. Таймаут 45 с включал ещё и подготовку проверенного ответа.
+Длительность отдельных частей вне драйвера на прежней версии неизвестна.
+`cf74e9e7` увеличивает ожидание удерживаемых ответов v27–29 до 150 с,
+логирует длительность медленных IPC. Локальный updater-dev начат с этой
+правкой до добавления Save/Exit, 636 тестов updater прошли, 5 пропущены.
+Во время прогона добавлен `144ce709` (перенос 8550fa52), поэтому локальный
+отчёт `.winbridge/updater-dev/local-20261214-221925-f35530f1` смешанный.
+
+Windows full прошёл, 42 команды с чистым ZIP `144ce709` с UI, SHA-256
+`300351e6be957eae031f3c36e532144e35b6571c032df558227f3a191a19a5b9`.
+Свободно 47 GiB Debian и 92 202 336 256 байт Windows. Квитанция задачи
+`42c11791-db47-490f-a757-76e31b26ad9f` по
+`.winbridge/updater-dev/20261215-032230-1c28efa6/accepted-run-info.json`.
+TEST-205 run1 остановлен, проверены обе блокировки, Job, отсутствие
+активных leases и процессов. Два consistent backup и прежний runtime в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-205-run1-before-resident-144ce709`.
+Сборка 0c599da9-d98c-41b6-88b6-f33e1ab2882d, cold start
+604df06a-22be-466c-b16d-561de832c539. Launcher 20344, run 2, TEST worker
+16668 подключился на 1144, задача 69c2311c-ccf6-4eab-b439-2e3758fcc2db exit 0.
+Конфиг `.winbridge/controller-test-205-20261207.local.json`.
+
+GUI TEST `144ce709 → bf9bb4ee` отправлен один раз. **Не повторять Start.**
+Пакет b5fb87fa-791d-4203-a104-e5436ed20fa4, root
+`b9ad9551-3701-4032-94a0-3fdfe0d8552c`, ключ
+`standard-b0fb4469-3ad0-443b-850e-dce493fec90e`. Квитанции в
+`WinBridge/resident-gui-205-bf9bb4ee`, Desktop 18288. Оператор только
+подготовил `.winbridge/installed-updates/15632d4c-9ac4-485b-acee-3ddc6056cf4a/state.json`.
+SQLite checkpoint `ccaebdc95d3e0f3bcdce001fb8f348068866a1c6623c1e73a329abe7fadcb633`.
+Целевой коммит добавляет замер lifetime_view и таймаут GUI-наблюдения
+после 600 с без новой ревизии. Проверены fmt и cargo check updater для MSVC.
+Windows full выше относится только к исходному комплекту.
+Рабочий worker 024ffbeb, новая поставка не принята.
+
+GUI TEST завершился с кодом 0. Подтверждены уведомление, штатный выход
+Desktop, keeper 12476 и committed на ревизии 17 через MCP Observe.
+Замена до verifying_local заняла 132 с. На TEST наблюдение lifetime внутри
+драйвера заняло 4,8 с, поэтому условия прежнего рабочего таймаута не воспроизведены.
+Новая generation `b9cb8b68-ce65-42f4-a4a8-70bfe68e81c0`. Прежняя задача
+и весь вывод совпали с `.winbridge/resident-205-before.json`. Задача
+`b53beeeb-ef74-46e4-ba6f-24ad98103eb0` завершена с кодом 0, три записи вывода.
+Ротация `0c38fa8b-1f77-4dc5-a641-db02f84f69dc` прошла. TEST оставлен
+для независимых команд через 1144. Отдельный Windows full для bf9bb4ee
+`2b7032dc-81c0-443e-b723-bb7d4f3893a8` ещё выполняется. Квитанция
+`.winbridge/updater-dev/20261215-034030-f866ed90/accepted-run-info.json`.
+Перед ним свободно 47 GiB Debian, 87 842 197 504 байта Windows.
+
+В main включён 144ce709. Рабочий 024ffbeb ещё использует старый supervisor.
+Подготовка отдельного комплекта 144ce709 для штатного offline repair через
+launcher `5226d1e3-6371-409f-a126-de01a316bfe1`. Старый комплект TEST
+использовал изменяемый при обновлении каталог исходников, не использовать
+его для установки. Offline repair не засчитывать как цикл A → B.
+
+Ветка `feat/desktop-form-observation-205` добавляет событие после загрузки
+формы команды без содержимого полей. Прошли typecheck, сборка UI, scaffold,
+desktop-preparation, desktop-save-queue и npm run test:ui с Unix worker.
+Windows для этой версии ещё не проверена.
+
 ## Рабочая попытка на .205 от 14 декабря 2026
 
 **Откат завершён. Рабочая версия 024ffbeb.** Исходную попытку не возобновлять.
