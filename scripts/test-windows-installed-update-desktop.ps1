@@ -89,6 +89,24 @@ if ($ExpectBackgroundTray) {
         throw 'Test installation has not enabled background tray notification'
     }
 }
+function Register-UpdateProgress([hashtable]$Seen, $Revision, [string]$Phase, [string]$Stage) {
+    if ($null -eq $Revision -or $Revision -lt $Seen.revision) { return $false }
+    $advanced = $Revision -gt $Seen.revision
+    if ($advanced) {
+        $Seen.revision = $Revision
+        $Seen.stages.Clear()
+    }
+    # Journal-only views omit the management phase and coordinator stage.
+    # Never forget either on a disconnect within the same revision.
+    $rank = [array]::IndexOf(@('admitting', 'building_fresh_updater', 'starting_supervisor',
+        'preparing_candidate', 'preparing_desktop', 'continuing'), $Phase)
+    if ($rank -gt $Seen.rank) {
+        $Seen.rank = $rank
+        $advanced = $true
+    }
+    if ($Stage -and $Seen.stages.Add($Stage)) { $advanced = $true }
+    return $advanced
+}
 function Read-WorkerJson([string]$Image, [string[]]$Arguments) {
     $raw = & $Image --config $config @Arguments
     if ($LASTEXITCODE -ne 0) { throw "Worker command failed: $($Arguments[0])" }
@@ -392,13 +410,14 @@ public static class WinBridgeUpdateTestWindow {
     $clock = [Diagnostics.Stopwatch]::StartNew()
     $lastPhase = ''
     $lastJournalRevision = $null
-    $highestRevision = $null
+    $seen = @{revision=-1; rank=-1; stages=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)}
+    $nextReportMs = 0
     $idle = [Diagnostics.Stopwatch]::StartNew()
     $observedUpdateId = $null
     $observedStatus = $null
     while ($clock.Elapsed.TotalSeconds -lt $TimeoutSeconds) {
         if ($idle.Elapsed.TotalSeconds -ge $IdleTimeoutSeconds) {
-            throw "No progress for $IdleTimeoutSeconds seconds at revision $highestRevision. Preserve original key $key."
+            throw "No progress for $IdleTimeoutSeconds seconds at revision $($seen.revision). Preserve original key $key."
         }
         $raw = & $observer --config $config update-status $key 2>$null
         $workerStatusAvailable = $LASTEXITCODE -eq 0
@@ -413,8 +432,7 @@ public static class WinBridgeUpdateTestWindow {
                     }
                     $observedUpdateId = $currentUpdateId
                     $observedStatus = $status
-                    if ($null -ne $op.update.revision -and $op.update.revision -gt $highestRevision) {
-                        $highestRevision = $op.update.revision
+                    if (Register-UpdateProgress $seen $op.update.revision $op.phase $op.coordinator.stage) {
                         $idle.Restart()
                     }
                 }
@@ -422,9 +440,11 @@ public static class WinBridgeUpdateTestWindow {
                 $stage = if ($op.coordinator) { $op.coordinator.stage }
                 $updateId = if ($op.update) { $op.update.updateId }
                 $phase = "$($op.phase) $rootPhase $stage"
-                if ($phase -cne $lastPhase) {
+                if ($phase -cne $lastPhase -or $clock.ElapsedMilliseconds -ge $nextReportMs) {
                     @{ phase = $op.phase; rootPhase = $rootPhase; stage = $stage
+                       revision = $seen.revision; idleSecondsRemaining = [Math]::Max(0.0, [Math]::Ceiling($IdleTimeoutSeconds - $idle.Elapsed.TotalSeconds))
                        updateId = $updateId; elapsedMs = $op.elapsedMs; error = $op.error } | ConvertTo-Json -Compress
+                    $nextReportMs = $clock.ElapsedMilliseconds + 60000
                     $lastPhase = $phase
                 }
                 if ($op.phase -in @('indeterminate', 'aborted') -or
@@ -483,8 +503,7 @@ public static class WinBridgeUpdateTestWindow {
                 $journalProgress = Read-RootJournal $observedUpdateId
                 if ($journalProgress -and $journalProgress.update.revision -ne $lastJournalRevision) {
                     $lastJournalRevision = $journalProgress.update.revision
-                    if ($lastJournalRevision -gt $highestRevision) {
-                        $highestRevision = $lastJournalRevision
+                    if (Register-UpdateProgress $seen $lastJournalRevision) {
                         $idle.Restart()
                     }
                     $progress = @{ source = 'updater_journal'; readOnly = $true; grantsAuthority = $false
