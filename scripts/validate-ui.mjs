@@ -269,6 +269,10 @@ try {
   await page.getByText("Worker подключён · linux · ui-test", { exact: true }).waitFor();
   await page.getByTestId("work-scheduling").getByText("Общий лимит не включён", { exact: true }).waitFor();
   await waitForControllerLink(page, "connected");
+  const draftEvents = (view) => view.evaluate(() =>
+    (window.__desktopEvents ?? []).filter(({ event }) => event.startsWith("commandDraft.")));
+  await until(async () => (await draftEvents(page)).length > 0, "Missing initial command form event");
+  assert.deepEqual((await draftEvents(page)).map(({ event }) => event), ["commandDraft.default"]);
   // Controlled DOM visibility exercises the real display loops and Linux worker.
   // Native Windows hide/minimize delivery is a separate gate, not proved here.
   await sleep(2000);
@@ -612,6 +616,10 @@ try {
   assert.equal(await restoredPage.getByLabel("Аргументы — JSON-массив строк", { exact: true }).inputValue(), lastArgv);
   assert.equal(await restoredPage.getByLabel("Рабочая папка относительно корня проекта", { exact: true }).inputValue(), "nested");
   assert.equal(await restoredPage.getByLabel("Timeout, секунд", { exact: true }).inputValue(), "120");
+  const restoredEvents = await draftEvents(restoredPage);
+  assert.deepEqual(restoredEvents.map(({ event }) => event), ["commandDraft.restored"]);
+  assert.deepEqual(Object.keys(restoredEvents[0]).sort(),
+    ["displayPollCount", "documentHidden", "elapsedMs", "event", "pendingSaves", "phase", "quit", "source"]);
   assert.equal(await restoredPage.getByLabel("Громкость сигнала, %", {exact:true}).inputValue(), "30");
   await restoredPage.getByText(/Выбор восстановлен из локального файла/).waitFor();
   assert.equal(await restoredPage.getByRole("textbox", {name:"Проект доставки", exact:true}).inputValue(), "fixture");
