@@ -3783,6 +3783,16 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
 
     #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
     async fn abort_without_file_effects_releases_only_its_pending_lease() {
+        check_pending_abort(false).await;
+    }
+
+    #[cfg(feature = "update-validation")]
+    #[tokio::test(flavor = "multi_thread", worker_threads = 3)]
+    async fn abort_with_lost_reply_reconciles_original_pending_lease() {
+        check_pending_abort(true).await;
+    }
+
+    async fn check_pending_abort(truncate: bool) {
         let mut f = Fixture::new(None).await;
         f.launch().await;
         let h = f.supervisor.as_mut().unwrap();
@@ -3792,7 +3802,16 @@ Write-Output 'Four fixture executables built and queried; no WinBridge runtime h
                 .unwrap(),
         );
         assert_eq!(pending.phase, WorkerUpdatePhase::SourcePending);
-        let aborted = h.abort_before_cutover().await.unwrap();
+        let aborted = if truncate {
+            #[cfg(feature = "update-validation")]
+            {
+                h.validation_abort_with_truncated_reply().await.unwrap()
+            }
+            #[cfg(not(feature = "update-validation"))]
+            unreachable!()
+        } else {
+            h.abort_before_cutover().await.unwrap()
+        };
         assert_eq!(
             aborted.phase,
             winbridge_update::abort::AbortPhase::Completed

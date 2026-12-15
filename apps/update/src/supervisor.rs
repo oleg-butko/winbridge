@@ -1980,20 +1980,24 @@ impl SupervisorHandle {
         }
         Ok(view)
     }
-    /// Authenticated admission, then readonly receipt polling. Lost ACK never
-    /// grants a second execution; terminal failure retains the worker barrier.
-    pub async fn abort_before_cutover(&mut self) -> Result<crate::abort::AbortRecord> {
+    fn abort_request(&self) -> Result<SupervisorRequest> {
         if !infrastructure::matches(&self.child.identity).map_err(error)? {
             return Err("Supervisor exact process changed".into());
         }
-        let q = SupervisorRequest {
+        Ok(SupervisorRequest {
             contract_version: 4,
             launch_id: self.record.spec.launch_id.clone(),
             expected_revision: self.record.revision,
             action: SupervisorAction::AbortBeforeCutover,
             token: self.token.clone(),
             worker_command: None,
-        };
+        })
+    }
+
+    /// Authenticated admission, then readonly receipt polling. Lost ACK never
+    /// grants a second execution; terminal failure retains the worker barrier.
+    pub async fn abort_before_cutover(&mut self) -> Result<crate::abort::AbortRecord> {
+        let q = self.abort_request()?;
         // Admission persists the abort intent and reads the preparation snapshot
         // before replying. Send once even if the reply times out.
         let reply = ipc::call_with_timeout::<_, SupervisorResponse>(
@@ -2003,6 +2007,44 @@ impl SupervisorHandle {
             ipc::CONTROL_TIMEOUT,
         )
         .await;
+        self.finish_abort(q, reply).await
+    }
+
+    /// Exercise a real admission, cutting off the response inside its frame header.
+    #[cfg(feature = "update-validation")]
+    pub async fn validation_abort_with_truncated_reply(
+        &mut self,
+    ) -> Result<crate::abort::AbortRecord> {
+        use tokio::io::AsyncReadExt;
+        let q = self.abort_request()?;
+        let failure = tokio::time::timeout(ipc::CONTROL_TIMEOUT, async {
+            let mut stream =
+                ipc::connect(&self.record.spec.endpoint, self.child.identity.process_id)
+                    .await
+                    .map_err(error)?;
+            winbridge_transport::write_frame(&mut stream, &serde_json::to_vec(&q).map_err(error)?)
+                .await
+                .map_err(error)?;
+            let mut prefix = stream.take(1);
+            let failure = prefix
+                .read_u32_le()
+                .await
+                .expect_err("one byte cannot complete the header");
+            if failure.kind() != std::io::ErrorKind::UnexpectedEof || prefix.limit() != 0 {
+                return Err("Expected one byte of the original abort reply".to_string());
+            }
+            Ok(failure)
+        })
+        .await
+        .map_err(error)??;
+        self.finish_abort(q, Err(failure)).await
+    }
+
+    async fn finish_abort(
+        &mut self,
+        q: SupervisorRequest,
+        reply: std::io::Result<SupervisorResponse>,
+    ) -> Result<crate::abort::AbortRecord> {
         let lost_reply = match reply {
             Err(e)
                 if matches!(

@@ -103,3 +103,24 @@ async fn client_rejects_oversized_reply_header_without_replaying_request() {
     assert!(error.to_string().contains("response frame length 65537"));
     responder.await.unwrap();
 }
+
+#[tokio::test]
+async fn lost_reply_after_request_is_a_typed_timeout() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = format!("{:08x}-0000-4000-8000-000000000001", std::process::id());
+    let address = endpoint(dir.path(), &id).unwrap();
+    let mut listener = Listener::bind(&address).unwrap();
+    let call =
+        call_with_timeout::<_, bool>(&address, std::process::id(), &42u32, Duration::from_secs(1));
+    let server = async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert_eq!(read::<u32>(&mut stream).await.unwrap(), 42);
+        // Keep the accepted connection open without replying.
+        stream
+    };
+    let (result, _stream) =
+        tokio::time::timeout(Duration::from_secs(5), async { tokio::join!(call, server) })
+            .await
+            .unwrap();
+    assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
+}

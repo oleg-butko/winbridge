@@ -261,7 +261,12 @@ pub async fn call_with_timeout<Q: Serialize, R: DeserializeOwned>(
         exchange(stream, request).await
     })
     .await
-    .map_err(|_| io::Error::other("Supervisor IPC timeout; do not resend handoff or spawn"))?
+    .map_err(|_| {
+        io::Error::new(
+            io::ErrorKind::TimedOut,
+            "Supervisor IPC timeout; do not resend handoff or spawn",
+        )
+    })?
 }
 
 #[cfg(test)]
