@@ -25,8 +25,13 @@ function Read-FormSummary {
     try {
         $raw = [IO.File]::ReadAllText($stateFile, [Text.Encoding]::UTF8)
         $state = ConvertFrom-Json -InputObject $raw -AsHashtable -DateKind String
+        # DesktopDraftState defaults omitted fields. Keep absence distinct from
+        # an explicit null or a malformed value, and never rewrite the profile.
+        if (!$state.ContainsKey('deliveryDrafts')) { $state.deliveryDrafts = @() }
         if ($state.schemaVersion -ne 1 -or $state.drafts -isnot [array] -or
-            $state.deliveryDrafts -isnot [array] -or $state.notificationPreferences -isnot [Collections.IDictionary]) {
+            $state.deliveryDrafts -isnot [array] -or
+            ($state.ContainsKey('notificationPreferences') -and
+                $state.notificationPreferences -isnot [Collections.IDictionary])) {
             throw 'Unexpected Desktop state'
         }
         $forms = [ordered]@{drafts=$state.drafts; deliveryDrafts=$state.deliveryDrafts

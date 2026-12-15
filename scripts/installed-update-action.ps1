@@ -103,6 +103,9 @@ switch($Action){
    requestSha256=(Get-FileHash -LiteralPath $request -Algorithm SHA256).Hash.ToLowerInvariant()
    observerSha256=(Get-FileHash -LiteralPath $observer -Algorithm SHA256).Hash.ToLowerInvariant()
    observerUpdaterSha256=(Get-FileHash -LiteralPath $observerUpdater -Algorithm SHA256).Hash.ToLowerInvariant()}
+  if($mode -ceq 'save_and_exit'){
+   $data.expectTray=$policy['installation']['notifyDesktopInTray'] -eq $true
+  }
   if($p.ContainsKey('rollback')){
    if($p.rollback.manifestSha256 -cne $preparedRequest.request.expected.baselineManifestSha256){throw 'Rollback archive differs from the installed source'}
    $checkpointUpdater=$observerUpdater
@@ -251,6 +254,11 @@ switch($Action){
    if(Test-Path -LiteralPath $projection){$result.projection=Get-Content -LiteralPath $projection -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable}
    $result.runtime=Read-Native $worker @('--config',$config,'verify-runtime')
    $result.supervisor=Read-Native (Join-Path $runtime 'winbridge-update.exe') @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','supervisor-status',$status.operation.update.updateId)
+   if($data['expectTray'] -eq $true -and $result.supervisor.record.phase -ceq 'keeper'){
+    try{
+     $result.tray=& "$PSScriptRoot/observe-installed-tray.ps1" -RuntimeDirectory $runtime -UpdateId $status.operation.update.updateId
+    }catch{$result.tray=@{pending=$_.Exception.Message}}
+   }
   }
  }
 }

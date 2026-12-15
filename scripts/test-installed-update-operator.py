@@ -145,6 +145,19 @@ class OperatorTests(unittest.TestCase):
                 self.assertFalse(window.observe(probe))
             self.assertEqual(window.until, 1040)
 
+    def test_tray_wait_counts_once_even_if_diagnostic_changes(self):
+        _, probe = confirmed()
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            self.assertTrue(window.observe(probe))
+            now.return_value = 470
+            probe['tray'] = {'pending': 'No receipt yet'}
+            self.assertTrue(window.observe(probe))
+            now.return_value = 900
+            probe['tray'] = {'pending': 'Loading state'}
+            self.assertFalse(window.observe(probe))
+            self.assertEqual(window.until, 1070)
+
     def test_launcher_watch_exits_on_coordinator_error_without_waiting(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'state.json'
@@ -361,6 +374,23 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
         probe['info']['generation'] = 'old'
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+
+    def test_save_exit_with_tray_waits_for_original_loaded_desktop(self):
+        prepared, probe = confirmed()
+        prepared['expectTray'] = True
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+        tray = dict(kind='desktop_state_observation', trayUpdateId='update', loaded=True,
+                    ready=True, processId=987, birth='999', session='session')
+        for key in tray:
+            probe['tray'] = {k: v for k, v in tray.items() if k != key}
+            self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+        probe['tray'] = dict(tray, trayUpdateId='previous')
+        self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+        probe['tray'] = {'error': 'Desktop exited'}
+        self.assertEqual(operator.classify(prepared, probe), ('needs-inspection', 'update'))
+        self.assertEqual(operator.inspection_reason(probe), 'Desktop exited')
+        probe['tray'] = tray
+        self.assertEqual(operator.classify(prepared, probe), ('succeeded', 'update'))
 
     def test_other_journal_or_root_cannot_confirm(self):
         prepared, probe = confirmed()

@@ -60,6 +60,8 @@ def result_from_output(output):
 
 
 def inspection_reason(probe):
+    if (probe.get('tray') or {}).get('error'):
+        return probe['tray']['error']
     coordinator_error = (probe.get('coordinatorObservation') or {}).get('error')
     if coordinator_error:
         return coordinator_error
@@ -83,6 +85,12 @@ def inspection_reason(probe):
 def observed_root(probe):
     operation = (probe.get('status') or {}).get('operation') or {}
     return operation.get('update') or (probe.get('journalObservation') or {}).get('update') or {}
+
+
+def observed_stage(operation, probe):
+    if (probe.get('tray') or {}).get('pending'):
+        return 'waiting-for-desktop-tray'
+    return (operation.get('coordinator') or {}).get('stage')
 
 
 class ProgressWindow:
@@ -119,7 +127,7 @@ class ProgressWindow:
         if self.revision is not None and (revision is None or revision < self.revision):
             return False
         op = (probe.get('status') or {}).get('operation') or {}
-        stage = (op.get('coordinator') or {}).get('stage')
+        stage = observed_stage(op, probe)
         # The worker can advance to Save/Exit without changing the root journal.
         # Historical replies, reconnects and regressions never advance this rank.
         phases = self.bootstrap + ('preparing_candidate', 'preparing_desktop', 'continuing')
@@ -236,6 +244,14 @@ def classify(prepared, probe, known_update_id=None):
     if (info['controllerConnection']['state'] != 'connected' or info.get('maintenanceError') or
             info.get('journalRecoveryRequired') or info.get('maintenanceAvailable') is not True):
         return 'waiting', update_id
+    if prepared.get('expectTray'):
+        tray = probe.get('tray') or {}
+        if tray.get('error'):
+            return 'needs-inspection', update_id
+        if (tray.get('kind') != 'desktop_state_observation' or tray.get('trayUpdateId') != update_id
+                or tray.get('loaded') is not True or tray.get('ready') is not True
+                or not tray.get('processId') or not tray.get('birth') or not tray.get('session')):
+            return 'waiting', update_id
     return 'succeeded', update_id
 
 
@@ -610,7 +626,7 @@ class Operator:
                 op = probe['status'].get('operation') or {}
                 progress = (op.get('phase') or ('journal-only' if probe.get('journalObservation') else None),
                             observed_root(probe).get('phase'), verdict)
-                stage = (op.get('coordinator') or {}).get('stage')
+                stage = observed_stage(op, probe)
                 marker = (progress, stage, window.revision)
                 now = time.monotonic()
                 if marker != previous or now >= next_report:
@@ -695,7 +711,8 @@ def create(args):
         parameters['rollback'] = rollback
     save(delivery / 'parameters.json', parameters)
     files = {}
-    for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1', 'parameters.json'):
+    for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
+                 'observe-installed-tray.ps1', 'observe-installed-desktop.ps1', 'parameters.json'):
         path = delivery / name
         if name != 'parameters.json':
             shutil.copyfile(ROOT / 'scripts' / name, path)
