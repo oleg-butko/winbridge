@@ -520,6 +520,10 @@ pub(super) fn start_save(
         // first send. Neither Reserve nor an already-issued Save is replayed.
         issued = driver
             .observe_reservation(journal, owner, io.clone())
+            .map_err(|observation| match &issued {
+                Err(first) => format!("{first}. Reservation observation: {observation}"),
+                Ok(_) => observation,
+            })
             .and_then(|()| driver.request_save(journal, owner, io.clone()));
     }
     eprintln!(

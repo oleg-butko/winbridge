@@ -7,6 +7,35 @@ type Result<T> = std::result::Result<T, String>;
 
 pub const CONTRACT: u16 = 1;
 pub const MAX_EXIT_WINDOW_MS: u64 = DESKTOP_PREPARATION_WINDOW_MS;
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ExitWindow {
+    Legacy,
+    #[cfg(any(windows, test))]
+    Extended,
+}
+impl ExitWindow {
+    #[cfg(any(windows, test))]
+    pub(crate) fn installed(
+        worker: &crate::artifact::Pinned,
+        desktop: &crate::artifact::Pinned,
+    ) -> Result<Self> {
+        if crate::worker_rehearsal::supports(worker, WORKER_SAVE_300_MARKER)?
+            && crate::worker_rehearsal::supports(desktop, DESKTOP_SAVE_300_MARKER)?
+        {
+            Ok(Self::Extended)
+        } else {
+            Ok(Self::Legacy)
+        }
+    }
+
+    pub(crate) fn millis(self) -> u64 {
+        match self {
+            Self::Legacy => 120_000,
+            #[cfg(any(windows, test))]
+            Self::Extended => MAX_EXIT_WINDOW_MS,
+        }
+    }
+}
 fn id(value: &str) -> bool {
     uuid::Uuid::parse_str(value).is_ok_and(|id| id.to_string() == value)
 }

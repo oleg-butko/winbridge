@@ -112,14 +112,18 @@ impl Fixture {
         }
     }
     fn admit(&mut self) -> DesktopExitPermit {
+        self.admit_with_window(ExitWindow::Extended)
+    }
+    fn admit_with_window(&mut self, window: ExitWindow) -> DesktopExitPermit {
         let DesktopExitAdmission::Fresh(p) = self
             .j
-            .admit_desktop_exit(
+            .admit_desktop_exit_with_window(
                 &self.a,
                 &self.s,
                 Uuid::new_v4().to_string(),
                 self.desktop.clone(),
                 "Сохранить интерфейс для обновления".into(),
+                window,
             )
             .unwrap()
         else {
@@ -230,7 +234,7 @@ fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
             DesktopExitIntent::new(
                 p.intent.request_id.clone(),
                 binding.clone(),
-                p.intent.reason.clone()
+                p.intent.reason.clone(),
             )
             .is_ok(),
             allowed
@@ -248,7 +252,7 @@ fn duplicate_admission_and_lost_save_ack_return_observations_not_new_dispatch_pe
             &f.s,
             p.intent.request_id.clone(),
             f.desktop.clone(),
-            p.intent.reason.clone()
+            p.intent.reason.clone(),
         )
         .unwrap(),
         DesktopExitAdmission::Observed(_)
@@ -365,7 +369,7 @@ fn original_monotonic_deadline_cannot_be_recreated_from_saved_rows() {
             &f.s,
             p.intent.request_id.clone(),
             f.desktop.clone(),
-            p.intent.reason.clone()
+            p.intent.reason.clone(),
         )
         .unwrap(),
         DesktopExitAdmission::Observed(_)
@@ -592,4 +596,32 @@ fn schema26_live_owner_prevents_migration_before_backup_or_epoch_write() {
         .starts_with("updates-v26-")));
     drop(j);
     drop(a);
+}
+
+#[test]
+fn original_images_select_a_mutually_readable_save_deadline() {
+    let dir = tempfile::tempdir().unwrap();
+    for (worker, desktop, expected) in [
+        (false, false, 120_000),
+        (false, true, 120_000),
+        (true, false, 120_000),
+        (true, true, 300_000),
+    ] {
+        let image = |name: &str, marker: &[u8], present: bool| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, if present { marker } else { b"legacy" }).unwrap();
+            crate::artifact::pin(&path).unwrap()
+        };
+        let selected = ExitWindow::installed(
+            &image("worker", WORKER_SAVE_300_MARKER, worker),
+            &image("desktop", DESKTOP_SAVE_300_MARKER, desktop),
+        )
+        .unwrap();
+        let mut f = Fixture::new();
+        let permit = f.admit_with_window(selected);
+        let binding = &permit.intent.binding;
+        assert_eq!(binding.deadline_at_ms - binding.admitted_at_ms, expected);
+        assert_eq!(f.current().intent.binding, *binding);
+        assert!(permit.deadline <= Instant::now() + Duration::from_millis(expected));
+    }
 }

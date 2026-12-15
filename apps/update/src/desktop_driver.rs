@@ -174,6 +174,9 @@ impl DesktopDriver {
         let parent = PinnedProcess::live(&supervisor.spec.parent).map_err(|e| e.to_string())?;
         let own_process = PinnedProcess::live(&own).map_err(|e| e.to_string())?;
         // Discovery is readonly. No GUI save/window effect precedes SQL intent.
+        // The supervisor can be newer than both live readers. Select a
+        // mutually readable window before the immutable intent is written.
+        let window = ExitWindow::installed(installed.worker_image(), installed.desktop_image())?;
         let session = io.block_on(desktop_session::observe(&installed))?;
         // The discovery endpoint can be alive while setup of the command
         // endpoint failed. Authenticate a connection without sending a
@@ -190,12 +193,13 @@ impl DesktopDriver {
         configurations.require_current()?;
         parent.require_live().map_err(|e| e.to_string())?;
         match journal
-            .admit_desktop_exit(
+            .admit_desktop_exit_with_window(
                 owner,
                 supervisor,
                 request_id,
                 session.binding().clone(),
                 reason,
+                window,
             )
             .map_err(|e| e.to_string())?
         {

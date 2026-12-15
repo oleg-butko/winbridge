@@ -430,9 +430,22 @@ impl UpdateJournal {
         desktop: DesktopSessionBinding,
         reason: String,
     ) -> Result<DesktopExitAdmission> {
+        // Without both pinned images the original 120s contract is the ceiling.
+        self.admit_desktop_exit_with_window(a, s, request_id, desktop, reason, ExitWindow::Legacy)
+    }
+
+    pub(crate) fn admit_desktop_exit_with_window(
+        &mut self,
+        a: &UpdateAuthority,
+        s: &SupervisorRecord,
+        request_id: String,
+        desktop: DesktopSessionBinding,
+        reason: String,
+        window: ExitWindow,
+    ) -> Result<DesktopExitAdmission> {
         self.check_directory(a)?;
         let deadline = Instant::now()
-            .checked_add(Duration::from_millis(data::MAX_EXIT_WINDOW_MS))
+            .checked_add(Duration::from_millis(window.millis()))
             .ok_or_else(|| storage("Desktop monotonic deadline overflow"))?;
         let tx = self
             .connection
@@ -486,7 +499,7 @@ impl UpdateJournal {
                 desktop,
                 admitted_at_ms: now,
                 deadline_at_ms: now
-                    .checked_add(data::MAX_EXIT_WINDOW_MS)
+                    .checked_add(window.millis())
                     .filter(|n| *n <= MAX_UPDATE_COUNTER)
                     .ok_or_else(|| bad("Desktop wall deadline overflow"))?,
             },
