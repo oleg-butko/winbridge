@@ -374,6 +374,18 @@ fn validate_inputs_with_snapshot(
 const COLD_SUPERVISOR_STARTUP: Duration = Duration::from_secs(20);
 const READY_OBSERVATION_TAIL: Duration = Duration::from_secs(2);
 
+// These replies wait for the blocking driver and then rebuild a verified
+// journal view. Only the caller's wait changes, never the driver's lease.
+fn activation_reply_timeout(action: SupervisorAction) -> Duration {
+    match action {
+        SupervisorAction::ObserveActivationLifetime
+        | SupervisorAction::ObserveResidentConnection
+        | SupervisorAction::FinalizeActivation
+        | SupervisorAction::ObserveActivationFinalization => Duration::from_secs(150),
+        _ => ipc::CONTROL_TIMEOUT,
+    }
+}
+
 fn ready_observation_budget(spec: &SupervisorSpec, at: u64) -> Result<Duration> {
     let Some(explicit) = spec.startup_deadline_at_ms else {
         return Ok(COLD_SUPERVISOR_STARTUP + READY_OBSERVATION_TAIL);
@@ -1375,7 +1387,7 @@ impl SupervisorHandle {
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
-            ipc::CONTROL_TIMEOUT,
+            activation_reply_timeout(request.action),
         )
         .await
         .map_err(error)?;

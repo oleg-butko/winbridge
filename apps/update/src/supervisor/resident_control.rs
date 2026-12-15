@@ -18,7 +18,7 @@ impl SupervisorHandle {
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
-            ipc::CONTROL_TIMEOUT,
+            activation_reply_timeout(request.action),
         )
         .await
         .map_err(error)?;

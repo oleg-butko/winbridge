@@ -395,14 +395,25 @@ impl Client {
             token: self.token.clone(),
             worker_command: None,
         };
-        let reply: SupervisorResponse = match ipc::call_with_timeout(
+        let started = Instant::now();
+        let reply = ipc::call_with_timeout::<_, SupervisorResponse>(
             &self.record.spec.endpoint,
             self.process.identity().process_id,
             &request,
-            ipc::CONTROL_TIMEOUT,
+            activation_reply_timeout(request.action),
         )
-        .await
-        {
+        .await;
+        if started.elapsed() >= Duration::from_secs(5) || reply.is_err() {
+            eprintln!(
+                "WinBridge supervisor IPC {}",
+                serde_json::json!({
+                    "updateId": self.record.spec.update_id, "action": action,
+                    "elapsedMs": started.elapsed().as_millis(), "received": reply.is_ok(),
+                    "timeoutMs": activation_reply_timeout(action).as_millis()
+                })
+            );
+        }
+        let reply = match reply {
             Ok(reply) => reply,
             Err(failure) if known_transport_refusal(&failure) => return Err(error(failure)),
             Err(failure) => return Ok(Observation::Unconfirmed(error(failure))),
@@ -931,6 +942,26 @@ fn steps() -> Vec<Step> {
 mod tests {
     use super::*;
     use std::collections::VecDeque;
+    #[test]
+    fn held_activation_replies_cover_slow_driver_and_view_without_extending_dispatch() {
+        use SupervisorAction::*;
+        for action in [
+            ObserveActivationLifetime,
+            ObserveResidentConnection,
+            FinalizeActivation,
+            ObserveActivationFinalization,
+        ] {
+            assert_eq!(activation_reply_timeout(action), Duration::from_secs(150));
+        }
+        for action in [
+            EnterActivationLifetime,
+            ObserveActivationController,
+            Handoff,
+        ] {
+            assert_eq!(activation_reply_timeout(action), ipc::CONTROL_TIMEOUT);
+        }
+    }
+
     struct Control {
         replies: VecDeque<Result<Observation>>,
         calls: Vec<(u16, SupervisorAction)>,
