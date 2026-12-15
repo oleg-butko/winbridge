@@ -47,6 +47,18 @@
           ]
         },
         {
+          "name": "supervisor-frames",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "supervisor::frames::",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
           "name": "worker-normal-ipc",
           "arguments": [
             "test",
@@ -411,6 +423,18 @@
             "winbridge-transport",
             "--lib",
             "desktop_broker::tests",
+            "--locked",
+            "--offline"
+          ]
+        },
+        {
+          "name": "supervisor-frames",
+          "arguments": [
+            "test",
+            "-p",
+            "winbridge-transport",
+            "--lib",
+            "supervisor::frames::",
             "--locked",
             "--offline"
           ]

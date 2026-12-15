@@ -82,7 +82,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']}, {
-            'build', 'desktop-broker-contract', 'desktop-broker-wire', 'updater-bootstrap-support-cli',
+            'build', 'desktop-broker-contract', 'desktop-broker-wire', 'supervisor-frames', 'updater-bootstrap-support-cli',
             'updater-agent-contract', 'updater-agent-wire', 'updater-unstarted-recovery-cli',
             'updater-bridge-fixture-cli', 'updater-desktop-support-cli', 'updater-unit-tests',
             'worker-activation-lifetime', 'worker-desktop-broker', 'worker-desktop-exit-observation',
@@ -173,6 +173,18 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         profile = json.loads(check.PROFILES.read_text())['modes']['full']
         self.assertIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'windows')])
         self.assertNotIn('worker-installed-management', [row['name'] for row in check.test_specs(profile, 'local')])
+
+    def test_abort_reply_loss_and_transport_deadline_are_exercised_together(self):
+        for mode, platform in (('updater-dev', 'local'), ('updater-dev', 'windows'), ('full', 'windows')):
+            groups = {row['name']: row['arguments'] for row in check.plan(mode, platform)['commands']}
+            self.assertIn('supervisor::frames::', groups['supervisor-frames'])
+            self.assertIn('winbridge-transport', groups['supervisor-frames'])
+            worker = groups['worker-update-control']
+            self.assertIn('update_control::tests', worker)
+            self.assertIn('winbridge-worker/update-validation', worker[worker.index('--features') + 1].split(','))
+            for args in (groups['supervisor-frames'], worker):
+                self.assertNotIn('--no-run', args)
+                self.assertNotIn('--ignored', args)
 
     def test_desktop_exit_observation_runs_with_the_existing_worker_test_configuration(self):
         for mode, platform in (('updater-dev', 'local'), ('updater-dev', 'windows'), ('full', 'windows')):
