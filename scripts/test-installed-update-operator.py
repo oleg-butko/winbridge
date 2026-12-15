@@ -186,6 +186,14 @@ class OperatorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'capture expired'):
                 instance.launcher_watch('205', 'update', time.monotonic()+1)
 
+    def test_preflight_refusal_does_not_wait_for_a_native_update_id(self):
+        prepared, probe = confirmed()
+        probe['status']['operation'] = None
+        reason = 'Task history changed after preparation; no Start issued'
+        probe['startResult'] = dict(exitCode=1, issued=False, output='', stderr=reason)
+        self.assertEqual(operator.classify(prepared, probe), ('needs-inspection', None))
+        self.assertEqual(operator.inspection_reason(probe), reason)
+
     def test_start_reply_timeout_preserves_the_diagnostic(self):
         probe = {'status': {'operation': None}, 'startResult': {
             'exitCode': 1, 'output': '', 'stderr': 'Installed update reply unconfirmed: timed out',
@@ -413,10 +421,23 @@ class OperatorTests(unittest.TestCase):
                 baseline = history.observe(path)
                 self.assertNotIn('private', json.dumps(baseline))
                 self.assertEqual([baseline[k] for k in ('tasks','events','chunks','outputBytes')], [1,1,1,2])
+                snapshot = path.parent / 'task-checkpoint'
+                args = [sys.executable, '-I', '-B', history.__file__, str(path), '--snapshot', str(snapshot)]
+                receipt = json.loads(subprocess.check_output(args))
+                self.assertEqual(receipt['history'], baseline)
+                saved = snapshot / 'worker.sqlite'
+                self.assertEqual(operator.hashlib.sha256(saved.read_bytes()).hexdigest(), receipt['sha256'])
+                self.assertEqual(history.observe(saved), baseline)
+                with self.assertRaises(FileExistsError):
+                    history.checkpoint(path, snapshot)
+                saved.rename(snapshot / 'closed.sqlite')
                 add('after', 'running')
                 db.commit()
                 with self.assertRaisesRegex(ValueError, 'quiescent'):
                     history.observe(path)
+                with self.assertRaisesRegex(ValueError, 'quiescent'):
+                    history.checkpoint(path, path.parent / 'busy')
+                self.assertEqual(history.observe(snapshot / 'closed.sqlite'), baseline)
                 self.assertEqual(history.observe(path, baseline['through']), baseline)
                 for query in ("UPDATE output SET bytes=X'00FE'", "UPDATE output SET stream='stdout'",
                               "DELETE FROM output", "UPDATE tasks SET record=json_set(record,'$.events',json('[]'))",

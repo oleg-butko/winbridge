@@ -23,7 +23,8 @@ function Read-Native([string]$Image,[string[]]$Arguments){
  if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
  return ($text -join "`n")|ConvertFrom-Json -AsHashtable
 }
-function Read-TaskHistory($Through) {
+$taskCheckpoint=Join-Path $PSScriptRoot 'task-checkpoint'
+function Read-TaskHistory($Through,[switch]$Snapshot) {
  $state=(Get-Content -LiteralPath $config -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable).stateDirectory
  if(-not [IO.Path]::IsPathFullyQualified($state) -or $state -match '(^|[\\/])\.\.([\\/]|$)'){throw 'Expected an absolute local worker state directory'}
  Assert-SessionDirectory $state
@@ -31,6 +32,7 @@ function Read-TaskHistory($Through) {
  foreach($suffix in @('','-wal','-shm','-journal')){Assert-SessionFile ($database+$suffix)}
  $arguments=@('-I','-B',(Join-Path $PSScriptRoot 'observe-installed-history.py'),$database)
  if($null -ne $Through){$arguments+=@('--through',[string]$Through)}
+ if($Snapshot){$arguments+=@('--snapshot',$taskCheckpoint)}
  return Read-Native 'C:\Python311\python.exe' $arguments
 }
 function Read-Prepared {
@@ -138,19 +140,48 @@ switch($Action){
        $preparedRequest.request.idempotencyKey,$p.rollback.archivePath,$p.rollback.archiveSha256,$checkpoint)
    $data.rollbackCheckpoint=Read-Checkpoint $data
   }
-  if($p['verifyHistory'] -eq $true){$data.history=Read-TaskHistory $null}
+  if($p['verifyHistory'] -eq $true){
+   if($p.ContainsKey('rollback')){
+    $snapshot=Read-TaskHistory $null -Snapshot
+    $data.history=$snapshot.history
+    $data.taskCheckpoint=@{path=$taskCheckpoint;sha256=$snapshot.sha256}
+   }else{$data.history=Read-TaskHistory $null}
+  }
   Write-NewJson $prepared $data
   $result=Read-Prepared
  }
  'ReadPrepared' {$result=Read-Prepared}
  'Start' {
   $data=Read-Prepared
-  if($p.ContainsKey('rollback')){
-   $checkpointPin=Read-PreparedCheckpoint $data
-   $live=(Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','status')).info
-   if(($live|ConvertTo-Json -Compress) -cne ($checkpointPin.journal|ConvertTo-Json -Compress)){
-    throw 'Updater journal advanced after rollback preparation; no Start issued'
+  $receipt=Join-Path $PSScriptRoot 'start-result.json'
+  if((Test-Path -LiteralPath $receipt) -or (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'start-intent.json'))){
+   throw 'Existing Start attempt preserved'
+  }
+  try{
+   if($p.ContainsKey('rollback')){
+    if($p['verifyHistory'] -eq $true){
+     $taskDb=Join-Path $taskCheckpoint 'worker.sqlite'
+     Assert-SessionDirectory $taskCheckpoint
+     Assert-SessionFile $taskDb
+     if($data.taskCheckpoint.path -cne $taskCheckpoint -or
+        (Get-FileHash -LiteralPath $taskDb -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.taskCheckpoint.sha256){
+      throw 'Task checkpoint changed; no Start issued'
+     }
+     $current=Read-TaskHistory $null
+     if($current.sha256 -cne $data.history.sha256 -or $current.through -ne $data.history.through){
+      throw 'Task history changed after preparation; no Start issued'
+     }
+    }
+    $checkpointPin=Read-PreparedCheckpoint $data
+    $live=(Read-Native $observerUpdater @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','status')).info
+    if(($live|ConvertTo-Json -Compress) -cne ($checkpointPin.journal|ConvertTo-Json -Compress)){
+     throw 'Updater journal advanced after rollback preparation; no Start issued'
+    }
    }
+  }catch{
+   # Probe can surface a preflight refusal immediately, even without a native update ID.
+   Write-NewJson $receipt @{exitCode=1;output='';stderr=$_.Exception.Message;issued=$false}
+   throw
   }
   # Create-only receipt prevents replay even if the caller loses its task ACK.
   Write-NewJson (Join-Path $PSScriptRoot 'start-intent.json') @{key=$data.request.request.idempotencyKey;issuedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds()}

@@ -2,6 +2,7 @@
 import argparse
 from contextlib import closing
 import hashlib
+import importlib.util
 import json
 from pathlib import Path
 import sqlite3
@@ -44,9 +45,27 @@ def observe(path, through=None):
                 sha256=digest.hexdigest())
 
 
+def checkpoint(path, directory):
+    # The operator delivers this helper alongside the observer with a pinned hash.
+    spec = importlib.util.spec_from_file_location(
+        'archive_retention', Path(__file__).with_name('updater_archive_retention.py'))
+    retention = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(retention)
+    retention.safe(directory)
+    directory.mkdir()
+    target = directory / 'worker.sqlite'
+    retention.backup(path, target)
+    baseline = observe(target)
+    if observe(path) != baseline:
+        raise ValueError('Task history changed during checkpoint preparation')
+    return dict(history=baseline, sha256=retention.sha(target))
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('database', type=Path)
-    parser.add_argument('--through', type=int)
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--through', type=int)
+    mode.add_argument('--snapshot', type=Path)
     args = parser.parse_args()
-    print(json.dumps(observe(args.database, args.through)))
+    print(json.dumps(checkpoint(args.database, args.snapshot) if args.snapshot else observe(args.database, args.through)))

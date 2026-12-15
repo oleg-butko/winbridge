@@ -735,7 +735,7 @@ def create(args):
     files = {}
     for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
                  'observe-installed-tray.ps1', 'observe-installed-desktop.ps1',
-                 'observe-installed-history.py', 'parameters.json'):
+                 'observe-installed-history.py', 'updater_archive_retention.py', 'parameters.json'):
         path = delivery / name
         if name != 'parameters.json':
             shutil.copyfile(ROOT / 'scripts' / name, path)
