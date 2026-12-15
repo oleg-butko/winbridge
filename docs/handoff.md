@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+## Рабочий Standard 5599a7f1 → 3e273468, 15 декабря 2026
+
+Start через TEST-205, задача afe9b4fb-d9e0-4abe-b1b6-14dc0ebc7f06,
+ключ standard-e79444cc-6a85-44d1-9143-baef150cbb4b, update ID
+bdf997da-996b-4794-8f3a-feb94b612cfe. Наблюдать ту же попытку по
+`.winbridge/installed-updates/9a105c76-4269-4416-b0ef-c2b943bd4838/state.json`.
+Не повторять Start. Проверка launcher ee0480b4 и оба снимка в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\working-before-standard-205-3e273468`.
+До перехода 47 GiB Debian, 74 971 987 968 байт Windows.
+Исходный Desktop 11076, хеш форм 476753976b32945772dae10cc00e0947d78b7e11488da892036a4ac7ae584242.
+Сверить 1799 задач, 7197 событий, 24500 частей вывода и возврат Desktop.
+
 ## TEST-205 Standard 5599a7f1 → 3e273468, 15 декабря 2026
 
 Windows full 32e60222-5d9a-4a56-aa59-5abf703d913b, 43 команды,
@@ -12,10 +24,13 @@ TEST Desktop 23820 с черновиком и цепочку владельца.
 
 Start выдан один раз задачей 7f047ab6-3eec-4d0c-a0ff-b831f0935d8d.
 Ключ standard-98e9f2da-a36c-4368-8cbc-cc15b1d4fff3, update ID
-ddfb3f31-153e-4fb3-b0d5-2ad93765c1f5. Наблюдать исходную попытку по
+ddfb3f31-153e-4fb3-b0d5-2ad93765c1f5. Committed rev 17, keeper подтверждён.
 `.winbridge/installed-updates/2d680160-c6c0-44bb-8e5f-a28a5fc7bafc/state.json`.
-Не повторять Start. Проверить возврат черновика и историю 56 задач,
-224 событий и 218 частей вывода, новую задачу и цепочку launcher.
+TEST generation 93161ae7-a444-4b81-b2b4-2350efd22f63. Launcher f0a56b8b
+подтвердил цепочку и штатный выход за 118,944 с из 300. Desktop 15180
+birth 134418385584965752 восстановил черновик в трее. Совпала история
+56 задач, 224 событий, 218 частей вывода. Новая задача 9c146b73-c12d-47f1-9fad-531a2fb65550
+успешна, ротация c52f5848 завершена.
 
 Ветка feat/standard-task-checkpoint, 0016055e, добавляет снимок task DB
 к подготовке с обоими флагами. Debian 33 теста оператора. На Windows
