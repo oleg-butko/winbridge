@@ -6,7 +6,31 @@ Start выдан один раз через TEST-205, задача `453ef7f4-8bd
 Ключ `standard-544ca9a5-40f4-4bc3-a58a-9c274aca542b`,
 updateId `9c6f63db-37c7-4bad-8969-bbb53cb04beb`.
 Состояние `.winbridge/installed-updates/5b78ee2b-c0d8-42c0-b7df-8d8589183eba/state.json`.
-Наблюдать эту попытку, Start не повторять. На ревизии 7 началась сборка.
+Результат — indeterminate на candidate_verified, ревизия 10. Start не повторять.
+Оператор остановился с Original Desktop Save observation deadline expired,
+до его собственного предела без прогресса оставалось 363 секунды.
+Диагностика launcher `ee71672f-8eef-4a1b-805f-91e33378f5a0` и
+`25023a09-c6c4-4e46-9c03-2574f176788b`: от допуска до save_issued
+65 866 мс, при save.authorized оставалось 18 063 мс, frontend_ready через
+112 мс. В журнале только prepared и save_issued. Нет подтверждённой
+квитанции Save и выдачи Exit. Исходные PID и birth worker и Desktop
+подтверждены, рабочая версия 144ce709. Переход не засчитан.
+Отмена выдана один раз пакетом `17d564fb-1816-45c7-91f1-bba8b2ed4753`.
+Ответ supervisor не получен за 3 секунды. Сначала наблюдался aborting,
+затем `a283cf31-275c-4b28-bfa0-25a8bc46007e` подтвердил в SQLite
+failed_before_cutover, active=0, update_aborts completed revision 3,
+lease освобождена. Worker в памяти ещё показывает indeterminate.
+Не выдавать повторно abort, Save или Exit. Перед новым циклом проверить
+готовность Desktop и отсутствие старого владельца. Ветка
+`fix/desktop-preparation-window-205` предлагает 300 секунд для новых
+запросов. Нужны Windows full и TEST, измениться должен исходный runtime.
+Архив 9650f96f собран до этой правки.
+Локальный updater-dev `local-20261215-033937-e8dc8978` прошёл для
+окна 300 секунд. Main33 и Windows для этой правки ещё не запускались.
+Ротация после отмены сначала остановилась до удаления из-за другого
+манифеста в каталоге сборки. После проверки вложенного ZIP задача
+`010c74a7-22b3-4466-9209-f6666dcebe4f` сохранила комплект
+`recovery-20261215T082307308375Z` и снимок `history-20261215T084606725978Z`.
 До старта свободно 47 GiB Debian и 80,15 GiB Windows. Рабочий Desktop
 23324 (birth 134417966497087661) запущен в фоне, состояние загружено,
 форм нет. Квитанция desktop-before.json рядом с repair-plan.json.

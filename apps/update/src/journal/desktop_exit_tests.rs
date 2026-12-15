@@ -222,7 +222,8 @@ fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
         (30_000, true),
         (60_000, true),
         (120_000, true),
-        (120_001, false),
+        (300_000, true),
+        (300_001, false),
     ] {
         binding.deadline_at_ms = binding.admitted_at_ms + window;
         assert_eq!(

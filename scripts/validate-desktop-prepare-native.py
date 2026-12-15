@@ -13,7 +13,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 # Protocol v1 accepts legacy shorter windows up to DESKTOP_PREPARATION_WINDOW_MS.
 # This is the original admission window, not an observer timeout extension.
-DESKTOP_PREPARATION_WINDOW_MS = 120_000
+DESKTOP_PREPARATION_WINDOW_MS = 300_000
 
 
 def load(name, file):
