@@ -2,11 +2,15 @@
 
 ## Сверка истории и тест потери ответа, 15 декабря 2026
 
-Windows full `5599a7f1` с группой supervisor-frames запущен один раз,
+Windows full `5599a7f1` с группой supervisor-frames завершён,
 задача `61b12b52-9505-4cb3-9f73-cc5864bb73a7`. Отчёт
 `.winbridge/updater-dev/20261215-142419-90fe732a`. SHA-256 ZIP
 `ef5c4ee01afcd17acdb32b3e57c59fab4f59b0fe1810daf2bd2dbbe8ad4cc6cd`.
 Перед запуском Debian 47 GiB, Windows 79 830 913 024 байта.
+43 команды, 910 passed, 45 ignored, Main33 не запускался.
+В supervisor-frames.jsonl и worker-update-control.jsonl подтверждены
+`lost_reply_after_request_is_a_typed_timeout` и
+`abort_with_lost_reply_reconciles_original_pending_lease` соответственно.
 Новый параметр оператора `--verify-history` добавлен после упаковки.
 Проверены 31 тест оператора и чтение TEST-205 через launcher
 `c3a877cc-6317-428e-be8d-2d2f7244a0be`. Счётчики совпали с отдельным
@@ -24,7 +28,7 @@ SQL-запросом (3 задачи, 12 событий, 9 частей, 246 б�
 Тест `abort_with_lost_reply_reconciles_original_pending_lease` обрезал
 ответ реального supervisor после первого байта заголовка. Проверены
 завершение исходной отмены и освобождение pending lease без второй команды.
-Осталась проверка на Windows. Не входит в ZIP 17cfaf68.
+Проверка Windows завершена выше. Не входит в ZIP 17cfaf68.
 
 На Windows пройден full чистого 17cfaf68 (оператор проверяет трей),
 задача `3c094647-f53f-459b-a23d-eeb38ff62797`, каталог
