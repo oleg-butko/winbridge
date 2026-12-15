@@ -1,8 +1,59 @@
 # WinBridge: текущая точка продолжения
 
-## Рабочий 5599a7f1 после offline repair, 15 декабря 2026
+## Рабочий Standard 5599a7f1 → 3e273468, 15 декабря 2026
 
-На 1143 подключён PID 15416, birth 134418357226650871,
+Первый рабочий GUI Standard A → B завершён, committed rev 17 и keeper.
+Рабочий 3e273468 на 1143, PID 8940 birth 134418400821635698,
+generation a6e762a9-de90-4a1e-a4a2-2aeb126e63b4. Desktop 14976
+birth 134418406225474557 в трее. TEST-205 на той же версии, данные ниже.
+Далее проверить B → C с supervisor из нового архива. До перехода
+перепроверить обе установки и launcher. Для отката к B использовать
+`/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261215T192056Z-3e27346-05649e4a.zip`
+SHA-256 c5b8c0277ba23dbc8ee3af7f520135c0a82894dd99c5914e2f1aa23cb631e3b9.
+
+Start через TEST-205, задача afe9b4fb-d9e0-4abe-b1b6-14dc0ebc7f06,
+ключ standard-e79444cc-6a85-44d1-9143-baef150cbb4b, update ID
+bdf997da-996b-4794-8f3a-feb94b612cfe. Итог в
+`.winbridge/installed-updates/9a105c76-4269-4416-b0ef-c2b943bd4838/state.json`.
+Не повторять Start. Проверка launcher ee0480b4 и оба снимка в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\working-before-standard-205-3e273468`.
+До перехода 47 GiB Debian, 74 971 987 968 байт Windows.
+Исходный Desktop 11076, хеш форм 476753976b32945772dae10cc00e0947d78b7e11488da892036a4ac7ae584242.
+Сверены 1799 задач, 7197 событий, 24500 частей вывода (31654445 байт).
+Новая задача 07b1a1d1-7f40-48d6-a45e-1d7947176252 успешна, три части вывода.
+Launcher d6189f7a подтвердил saved за 176,931 с, exited за 221,847 с
+из 300. Хеш форм и настроек совпал, рабочая форма была пустой.
+Ротация 92dcd04c завершена, recovery-20261215T203836432788Z
+и history-20261215T203836432788Z в каталоге archives.
+
+## TEST-205 Standard 5599a7f1 → 3e273468, 15 декабря 2026
+
+Windows full 32e60222-5d9a-4a56-aa59-5abf703d913b, 43 команды,
+910 passed, 45 ignored, 0 failed, без Main33. Отчёт в
+`/mnt/hgfs/shared/WinBridge/updater-dev/20261215-192100-d3d58184/result/report.json`.
+Перед проверкой 47 GiB Debian и 76 364 787 712 байт Windows.
+Ротация 4cf09085 завершена. Launcher 87a6b035 подтвердил исходный
+TEST Desktop 23820 с черновиком и цепочку владельца. Перед переходом
+75 839 660 032 байта Windows, 47 GiB Debian.
+
+Start выдан один раз задачей 7f047ab6-3eec-4d0c-a0ff-b831f0935d8d.
+Ключ standard-98e9f2da-a36c-4368-8cbc-cc15b1d4fff3, update ID
+ddfb3f31-153e-4fb3-b0d5-2ad93765c1f5. Committed rev 17, keeper подтверждён.
+`.winbridge/installed-updates/2d680160-c6c0-44bb-8e5f-a28a5fc7bafc/state.json`.
+TEST generation 93161ae7-a444-4b81-b2b4-2350efd22f63. Launcher f0a56b8b
+подтвердил цепочку и штатный выход за 118,944 с из 300. Desktop 15180
+birth 134418385584965752 восстановил черновик в трее. Совпала история
+56 задач, 224 событий, 218 частей вывода. Новая задача 9c146b73-c12d-47f1-9fad-531a2fb65550
+успешна, ротация c52f5848 завершена.
+
+Ветка feat/standard-task-checkpoint, 0016055e, добавляет снимок task DB
+к подготовке с обоими флагами. Debian 33 теста оператора. На Windows
+dba87465-ccfd-44e8-aad6-879de96139bb подтвердил три отказа до Start
+на временной базе с записью причин. В Windows full 3e273468 этих изменений нет.
+
+## Предыдущая установка 5599a7f1 после offline repair, 15 декабря 2026
+
+На 1143 был подключён PID 15416, birth 134418357226650871,
 generation f73d48c0-d36d-41ab-bf2f-9d6d0c188f57. Desktop 11076
 birth 134418357752689033 в трее, настройки и SHA-256 форм совпали.
 На 1144 подключён TEST-205. Перед действиями заново проверить обе установки.
