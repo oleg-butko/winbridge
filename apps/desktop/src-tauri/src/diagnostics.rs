@@ -59,7 +59,14 @@ pub fn desktop_ui_event(
     if window.label() != "main" && window.label() != "attention-popup" {
         return Err("Unknown diagnostic window".into());
     }
+    if event.starts_with("commandDraft.") && window.label() != "main" {
+        return Err("Only the main window owns command drafts".into());
+    }
     if ![
+        "commandDraft.restored",
+        "commandDraft.default",
+        "commandDraft.recipeUnavailable",
+        "commandDraft.loadFailed",
         "heartbeat",
         "error",
         "close.request",
