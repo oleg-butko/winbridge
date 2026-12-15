@@ -1973,10 +1973,13 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        // Admission persists the abort intent and reads the preparation snapshot
+        // before replying. Send once even if the reply times out.
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
