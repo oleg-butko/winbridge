@@ -7,13 +7,14 @@ import json
 from pathlib import Path
 import tempfile
 import time
+import sqlite3
 import subprocess
 import sys
 from types import SimpleNamespace
 import unittest
 from unittest.mock import patch
 import uuid
-from contextlib import redirect_stdout
+from contextlib import closing, redirect_stdout
 from io import StringIO
 
 spec = importlib.util.spec_from_file_location('operator_under_test', Path(__file__).with_name('update-installed.py'))
@@ -374,6 +375,67 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
         probe['info']['generation'] = 'old'
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
+
+    def test_history_retains_events_binary_output_and_only_the_original_tasks(self):
+        history = operator.load('installed_history', 'observe-installed-history.py')
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'journal.sqlite'
+            with closing(sqlite3.connect(path)) as db:
+                db.executescript("""
+                    PRAGMA journal_mode=WAL;
+                    CREATE TABLE tasks(id TEXT PRIMARY KEY, project TEXT, key TEXT, payload TEXT,
+                                       record TEXT, revision INTEGER);
+                    CREATE TABLE output(task TEXT, sequence INTEGER, stream TEXT, offset INTEGER, bytes BLOB);
+                """)
+                def add(task, status):
+                    record = json.dumps(dict(taskId=task, events=['private-event'], status=status))
+                    db.execute("INSERT INTO tasks VALUES (?, 'fixture','key','private-data',?,3)", (task, record))
+
+                add('before', 'succeeded')
+                db.execute("INSERT INTO output VALUES ('before',1,'stderr',0,X'00FF')")
+                db.commit()
+                baseline = history.observe(path)
+                self.assertNotIn('private', json.dumps(baseline))
+                self.assertEqual([baseline[k] for k in ('tasks','events','chunks','outputBytes')], [1,1,1,2])
+                add('after', 'running')
+                db.commit()
+                with self.assertRaisesRegex(ValueError, 'quiescent'):
+                    history.observe(path)
+                self.assertEqual(history.observe(path, baseline['through']), baseline)
+                for query in ("UPDATE output SET bytes=X'00FE'", "UPDATE output SET stream='stdout'",
+                              "DELETE FROM output", "UPDATE tasks SET record=json_set(record,'$.events',json('[]'))",
+                              "UPDATE tasks SET record=replace(record,'private-event','changed-event')",
+                              "DELETE FROM tasks WHERE id='before'"):
+                    db.execute(query)
+                    db.commit()
+                    self.assertNotEqual(history.observe(path, baseline['through']), baseline)
+                    db.execute("DELETE FROM output")
+                    db.execute("DELETE FROM tasks")
+                    add('before', 'succeeded')
+                    db.execute("INSERT INTO output VALUES ('before',1,'stderr',0,X'00FF')")
+                    db.commit()
+                    self.assertEqual(history.observe(path, baseline['through']), baseline)
+            path.rename(path.with_suffix('.closed'))
+
+    def test_requested_history_is_required_before_start(self):
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.json'
+            operator.save(path, {'prepared': {}, 'tasks': [], 'parameters': {'verifyHistory': True}})
+            instance = operator.Operator(path)
+            with self.assertRaisesRegex(ValueError, 'Missing original history'):
+                instance.start()
+            self.assertEqual(instance.state['tasks'], [])
+
+    def test_history_mismatch_prevents_confirmation_even_with_connected_worker(self):
+        prepared, probe = confirmed()
+        receipt = dict(through=6, tasks=5, events=13, chunks=19, outputBytes=2048, sha256='a'*64)
+        prepared['history'] = receipt
+        for observed in (None, {}, dict(receipt, sha256='b'*64), dict(receipt, tasks=4)):
+            current = dict(probe, history=observed)
+            self.assertEqual(operator.classify(prepared, current), ('needs-inspection', 'update'))
+            self.assertIn('tasks, events or output', operator.inspection_reason(current))
+        probe['history'] = receipt.copy()
+        self.assertEqual(operator.classify(prepared, probe), ('succeeded', 'update'))
 
     def test_save_exit_with_tray_waits_for_original_loaded_desktop(self):
         prepared, probe = confirmed()

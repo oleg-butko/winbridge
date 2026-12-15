@@ -60,6 +60,8 @@ def result_from_output(output):
 
 
 def inspection_reason(probe):
+    if probe.get('historyError'):
+        return probe['historyError']
     if (probe.get('tray') or {}).get('error'):
         return probe['tray']['error']
     coordinator_error = (probe.get('coordinatorObservation') or {}).get('error')
@@ -184,6 +186,13 @@ def cached_status(path):
             'lastObservationError': state.get('lastObservationError')}
 
 
+def valid_history(value):
+    return (isinstance(value, dict) and isinstance(value.get('sha256'), str)
+            and re.fullmatch('[0-9a-f]{64}', value['sha256']) is not None
+            and all(type(value.get(k)) is int and value[k] >= 0
+                    for k in ('through', 'tasks', 'events', 'chunks', 'outputBytes')))
+
+
 def classify(prepared, probe, known_update_id=None):
     """Read-only verdict; neither a task ACK nor root commit alone is success."""
     request = prepared['request']['request']
@@ -244,6 +253,10 @@ def classify(prepared, probe, known_update_id=None):
     if (info['controllerConnection']['state'] != 'connected' or info.get('maintenanceError') or
             info.get('journalRecoveryRequired') or info.get('maintenanceAvailable') is not True):
         return 'waiting', update_id
+    if 'history' in prepared:
+        if not valid_history(probe.get('history')) or probe['history'] != prepared['history']:
+            probe['historyError'] = 'Previous tasks, events or output differ or could not be confirmed'
+            return 'needs-inspection', update_id
     if prepared.get('expectTray'):
         tray = probe.get('tray') or {}
         if tray.get('error'):
@@ -370,6 +383,9 @@ class Operator:
     def start(self):
         if 'prepared' not in self.state:
             raise ValueError('Prepare must finish before Start')
+        if (self.state.get('parameters', {}).get('verifyHistory') and
+                not valid_history(self.state['prepared'].get('history'))):
+            raise ValueError('Missing original history evidence. No Start issued')
         if any(t['action'] == 'Start' for t in self.state['tasks']):
             raise ValueError('Start was already issued or its acceptance is unknown; use resume')
         self.state['phase'] = 'starting'
@@ -639,6 +655,8 @@ class Operator:
                     raise ValueError('Original update requires inspection: ' + inspection_reason(probe) +
                                      '. No new Start or rollback was issued. State: ' + str(self.path))
                 if verdict == 'succeeded':
+                    if 'history' in self.state['prepared']:
+                        print(json.dumps({'verifiedHistory': probe['history']}), flush=True)
                     print('Update confirmed: new connected worker, committed journal and keeper. State: ' + str(self.path), flush=True)
                     return
                 if once:
@@ -706,13 +724,14 @@ def create(args):
     stage = runtime.parent / '.winbridge' / 'updater' / 'staging' / ('operator-' + run)
     parameters = {'runtimeDirectory': str(runtime), 'source': pin,
                   'archivePath': str(peer_root / namespace / PureWindowsPath(str(relative))),
-                  'desktop': args.desktop, 'reason': args.reason}
+                  'desktop': args.desktop, 'reason': args.reason, 'verifyHistory': args.verify_history}
     if rollback is not None:
         parameters['rollback'] = rollback
     save(delivery / 'parameters.json', parameters)
     files = {}
     for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
-                 'observe-installed-tray.ps1', 'observe-installed-desktop.ps1', 'parameters.json'):
+                 'observe-installed-tray.ps1', 'observe-installed-desktop.ps1',
+                 'observe-installed-history.py', 'parameters.json'):
         path = delivery / name
         if name != 'parameters.json':
             shutil.copyfile(ROOT / 'scripts' / name, path)
@@ -745,6 +764,8 @@ def main():
         cmd.add_argument('--checkpoint-updater-sha256', help='Expected SHA-256 of --checkpoint-updater')
         cmd.add_argument('--peer-root', help='Windows shared root; defaults to delivery.peerRoot in the supplied config')
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
+        cmd.add_argument('--verify-history', action='store_true',
+                         help='Compare prior tasks, events and output on an idle target via a separate runner')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
     for name in ('start', 'resume', 'status', 'rollback', 'launcher-probe', 'launcher-watch'):

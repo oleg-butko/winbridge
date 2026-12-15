@@ -23,6 +23,16 @@ function Read-Native([string]$Image,[string[]]$Arguments){
  if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
  return ($text -join "`n")|ConvertFrom-Json -AsHashtable
 }
+function Read-TaskHistory($Through) {
+ $state=(Get-Content -LiteralPath $config -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable).stateDirectory
+ if(-not [IO.Path]::IsPathFullyQualified($state) -or $state -match '(^|[\\/])\.\.([\\/]|$)'){throw 'Expected an absolute local worker state directory'}
+ Assert-SessionDirectory $state
+ $database=Join-Path $state 'journal.sqlite'
+ foreach($suffix in @('','-wal','-shm','-journal')){Assert-SessionFile ($database+$suffix)}
+ $arguments=@('-I','-B',(Join-Path $PSScriptRoot 'observe-installed-history.py'),$database)
+ if($null -ne $Through){$arguments+=@('--through',[string]$Through)}
+ return Read-Native 'C:\Python311\python.exe' $arguments
+}
 function Read-Prepared {
  $data=Get-Content -LiteralPath $prepared -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
  $actual=Get-Content -LiteralPath $request -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable
@@ -128,6 +138,7 @@ switch($Action){
        $preparedRequest.request.idempotencyKey,$p.rollback.archivePath,$p.rollback.archiveSha256,$checkpoint)
    $data.rollbackCheckpoint=Read-Checkpoint $data
   }
+  if($p['verifyHistory'] -eq $true){$data.history=Read-TaskHistory $null}
   Write-NewJson $prepared $data
   $result=Read-Prepared
  }
@@ -254,6 +265,9 @@ switch($Action){
    if(Test-Path -LiteralPath $projection){$result.projection=Get-Content -LiteralPath $projection -Raw -Encoding UTF8|ConvertFrom-Json -AsHashtable}
    $result.runtime=Read-Native $worker @('--config',$config,'verify-runtime')
    $result.supervisor=Read-Native (Join-Path $runtime 'winbridge-update.exe') @('--config',(Join-Path $runtime 'winbridge-update.local.json'),'journal','supervisor-status',$status.operation.update.updateId)
+   if($p['verifyHistory'] -eq $true -and $result.supervisor.record.phase -ceq 'keeper'){
+    $result.history=Read-TaskHistory $data.history.through
+   }
    if($data['expectTray'] -eq $true -and $result.supervisor.record.phase -ceq 'keeper'){
     try{
      $result.tray=& "$PSScriptRoot/observe-installed-tray.ps1" -RuntimeDirectory $runtime -UpdateId $status.operation.update.updateId
