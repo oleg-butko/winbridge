@@ -626,6 +626,33 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 with self.assertRaisesRegex(RuntimeError, r'Process exited.*verified report unavailable'):
                     check.observe(receipt)
 
+    def test_idle_windows_observation_preserves_task_and_counts_only_real_progress(self):
+        with tempfile.TemporaryDirectory() as folder:
+            receipt = Path(folder)/'accepted-run-info.json'
+            config = Path(folder)/'controller.json'
+            config.write_text(json.dumps(dict(stateDirectory=folder, instanceId='test')))
+            receipt.write_text(json.dumps(dict(taskId='original', controllerConfig=str(config))))
+            clock = [0]
+            def wait(seconds):
+                clock[0] += seconds
+                self.assertLessEqual(clock[0], 1500)
+            def call(_, request):
+                self.assertEqual(request['taskId'], 'original')
+                if request['method'] == 'get_task':
+                    return {'task': {'status': 'running' if clock[0] >= 100 else 'queued'}}
+                self.assertEqual(request['method'], 'read_output')
+                if clock[0] >= 650 and request['afterSequence'] == 0:
+                    return {'chunks': [dict(sequence=1, bytes=list(b'building'))]}
+                return {'chunks': []}
+            with mock.patch.object(check, 'load', return_value=SimpleNamespace(call=call)), \
+                    mock.patch.object(check.time, 'monotonic', lambda: clock[0]), \
+                    mock.patch.object(check.time, 'sleep', wait), mock.patch('builtins.print') as output:
+                with self.assertRaisesRegex(TimeoutError, 'original indeterminate.*--observe'):
+                    check.observe(receipt)
+            self.assertTrue(1250 <= clock[0] < 1258)
+            self.assertTrue(any('until idle timeout' in str(c) for c in output.call_args_list))
+            self.assertFalse(receipt.with_name('terminal.json').exists())
+
     def test_windows_observer_slows_quiet_polls_and_resets_on_output(self):
         with tempfile.TemporaryDirectory() as folder:
             directory = Path(folder)

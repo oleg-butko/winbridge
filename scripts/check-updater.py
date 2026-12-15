@@ -285,6 +285,8 @@ def observe(meta_path, source_archive=None):
     endpoint = Path(cfg['stateDirectory'])/('controller-'+cfg['instanceId']+'.sock')
     cursor = 0
     delay = 2
+    running_seen = False
+    last_progress = last_report = time.monotonic()
     while True:
         task = native.call(endpoint, dict(method='get_task', taskId=meta['taskId']))['task']
         previous_cursor = cursor
@@ -293,13 +295,28 @@ def observe(meta_path, source_archive=None):
             if not page:
                 break
             for chunk in page:
+                if chunk['sequence'] <= cursor:
+                    raise ValueError(f'Non-advancing output for {meta["taskId"]}. Observe the same task.')
                 cursor = chunk['sequence']
                 print(bytes(chunk['bytes']).decode('utf-8', errors='replace'), end='', flush=True)
         if task['status'] not in ('queued', 'running'):
             break
+        now = time.monotonic()
+        started = not running_seen and task['status'] == 'running'
+        running_seen |= started
+        if started or cursor != previous_cursor:
+            last_progress = last_report = now
+        remaining = 600 - (now - last_progress)
+        if remaining <= 0:
+            raise TimeoutError(f"Windows task {meta['taskId']} indeterminate after 600s without progress. "
+                               f"No cancellation or resubmission. Observe with --observe {meta_path}")
+        if now - last_report >= 60:
+            print(f"Windows task {meta['taskId']} {task['status']}, output sequence {cursor}, "
+                  f"{remaining:.0f}s until idle timeout", flush=True)
+            last_report = now
         if cursor != previous_cursor:
             delay = 2
-        time.sleep(delay)
+        time.sleep(min(delay, remaining))
         if cursor == previous_cursor:
             delay = min(delay * 2, 8)
     terminal = meta_path.with_name('terminal.json')
