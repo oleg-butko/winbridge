@@ -217,6 +217,10 @@ class OperatorTests(unittest.TestCase):
             request = json.loads(query.read_text())
             self.assertEqual(request['kind'], 'inspect-package')
             self.assertEqual(request['operationId'], original['operationId'])
+            (channel / 'responses' / query.name).write_text('{"reply":')
+            with self.assertRaises(TimeoutError):
+                operator.Operator(path).launcher_probe('205', update, time.monotonic() + .05)
+            self.assertEqual(set((channel / 'requests').glob('*.json')), {first, query})
             receipt = {k: request[k] for k in ('requestId', 'sessionId', 'operationId')}
             op = {'phase': 'exited', 'exitCode': 0, 'operationId': request['operationId'],
                   'manifestSha256': 'a' * 64}

@@ -418,7 +418,12 @@ class Operator:
             response = {}
             op = {}
             if path.is_file():
-                response = json.loads(path.read_text(encoding='utf-8-sig'))
+                try:
+                    response = json.loads(path.read_text(encoding='utf-8-sig'))
+                except (FileNotFoundError, UnicodeDecodeError, json.JSONDecodeError):
+                    # HGFS can briefly expose an incomplete receipt during refresh.
+                    time.sleep(max(0, min(1, deadline - time.monotonic())))
+                    continue
                 if any(response.get(k) != request[k] for k in ('sessionId', 'requestId', 'operationId')):
                     raise ValueError('Journal probe reply belongs to another request')
                 op = (response.get('reply') or {}).get('operation') or {}
