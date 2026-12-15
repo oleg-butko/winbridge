@@ -186,6 +186,66 @@ def cached_status(path):
             'lastObservationError': state.get('lastObservationError')}
 
 
+def attempt_report(state):
+    """Summarize one atomic checkpoint. Never contact the runner or issue a command."""
+    prepared = state.get('prepared') or {}
+    request = (prepared.get('request') or {}).get('request') or {}
+    source = request.get('source') or (state.get('parameters') or {}).get('source') or {}
+    probe = state.get('lastProbe') or {}
+    root = observed_root(probe)
+    info = probe.get('info') or {}
+    update_id = state.get('updateId')
+    phase = state['phase']
+    verdict = None
+    error = state.get('lastObservationError')
+    if prepared and probe:
+        try:
+            verdict, observed_id = classify(prepared, probe, update_id)
+            if (verdict == 'succeeded' and (state.get('parameters') or {}).get('verifyHistory')
+                    and not valid_history(prepared.get('history'))):
+                raise ValueError('Missing original history evidence')
+            if verdict == 'succeeded' and (not update_id or update_id != observed_id):
+                raise ValueError('Missing original update ID')
+            if verdict == 'needs-inspection':
+                error = inspection_reason(probe)
+        except (KeyError, TypeError, AttributeError, ValueError) as exc:
+            verdict, error = 'needs-inspection', 'Invalid update evidence: ' + str(exc)
+    if phase == 'succeeded' and verdict != 'succeeded':
+        phase = 'needs-inspection'
+        error = error or 'Saved success lacks complete confirmation'
+    rollback = (state.get('rollbackDispatch') or {}).get('request') or {}
+    response = state.get('rollbackResponse') or {}
+    operation = (response.get('reply') or {}).get('operation') or {}
+    if phase == 'rollback-needs-inspection':
+        error = response.get('error') or operation.get('error') or 'Inspect the original rollback receipt'
+    restored = state.get('rollbackResult') or {}
+    if phase == 'rolled-back' and (not rollback.get('operationId')
+                                   or operation.get('operationId') != rollback['operationId']
+                                   or operation.get('phase') != 'exited' or operation.get('exitCode') != 0
+                                   or not update_id or restored.get('updateId') != update_id
+                                   or restored.get('kind') != 'installed_rollback_verified'):
+        phase, error = 'rollback-needs-inspection', 'Missing original rollback evidence'
+    history = prepared.get('history')
+    matched = valid_history(history) and history == probe.get('history')
+    tray = probe.get('tray') or {}
+    return {
+        'schemaVersion': 1, 'cached': True, 'observedAt': state.get('lastProbeAt'),
+        'phase': phase, 'updateId': update_id, 'key': request.get('idempotencyKey'),
+        'startTasks': [t.get('taskId') for t in state.get('tasks', []) if t['action'] == 'Start'],
+        'originalCommit': ((prepared.get('before') or {}).get('build') or {}).get('sourceCommit'),
+        'targetCommit': source.get('sourceCommit'),
+        'observedCommit': (info.get('build') or {}).get('sourceCommit'),
+        'rootPhase': root.get('phase'), 'revision': root.get('revision'),
+        'lastProbeVerdict': verdict, 'error': error,
+        'rollbackOperation': rollback.get('operationId'),
+        'taskSnapshotSha256': (prepared.get('taskCheckpoint') or {}).get('sha256'),
+        'verifiedHistory': {k: history[k] for k in ('tasks', 'events', 'chunks', 'outputBytes', 'sha256')}
+                           if matched and verdict == 'succeeded' else None,
+        'trayFormsSha256': (tray.get('forms') or {}).get('formsSha256')
+                           if prepared.get('expectTray') and verdict == 'succeeded' else None,
+    }
+
+
 def valid_history(value):
     return (isinstance(value, dict) and isinstance(value.get('sha256'), str)
             and re.fullmatch('[0-9a-f]{64}', value['sha256']) is not None
@@ -756,6 +816,8 @@ def create(args):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    report = commands.add_parser('report', help='Read the saved attempt locally, without contacting Windows')
+    report.add_argument('state', type=Path)
     for name in ('prepare', 'update'):
         cmd = commands.add_parser(name)
         cmd.add_argument('--controller-config', type=Path, required=True, help='Controller connected to the Windows task runner')
@@ -785,6 +847,9 @@ def main():
         commands.choices[name].add_argument('--idle-timeout', type=int, default=DEFAULT_IDLE_SECONDS,
                                            help='Seconds without a new phase or revision (default: 600)')
     args = parser.parse_args()
+    if args.command == 'report':
+        print(json.dumps(attempt_report(json.loads(args.state.read_text())), ensure_ascii=False, indent=2))
+        return
     if args.command in ('prepare', 'update'):
         if bool(args.checkpoint_updater) != bool(args.checkpoint_updater_sha256):
             parser.error('Supply both --checkpoint-updater and --checkpoint-updater-sha256')
