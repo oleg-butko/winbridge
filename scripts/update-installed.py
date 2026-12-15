@@ -92,16 +92,26 @@ class ProgressWindow:
         self.until = time.monotonic() + seconds
         self.phase = None
         self.revision = None
+        self.stages = set()
 
     def observe(self, probe):
         root = observed_root(probe)
         phase, revision = root.get('phase'), root.get('revision')
         if not phase:
             return False
-        if self.revision is not None and (revision is None or revision <= self.revision):
+        if self.revision is not None and (revision is None or revision < self.revision):
             return False
-        if phase == self.phase and revision == self.revision:
-            return False
+        op = (probe.get('status') or {}).get('operation') or {}
+        stage = (op.get('coordinator') or {}).get('stage')
+        if self.phase is not None and revision == self.revision and (revision is not None or phase == self.phase):
+            # A journal-only reply omits the stage. Returning to the same
+            # management view, or alternating stale views, must not buy time.
+            if phase != self.phase or not stage or stage in self.stages:
+                return False
+        else:
+            self.stages.clear()
+        if stage:
+            self.stages.add(stage)
         self.phase, self.revision = phase, revision
         self.until = time.monotonic() + self.seconds
         return True
@@ -538,6 +548,8 @@ class Operator:
                 break
             probe = self.state['lastProbe']
             window.observe(probe)
+            print(json.dumps({'revision': window.revision,
+                              'idleSecondsRemaining': max(0, round(window.until - time.monotonic()))}), flush=True)
             if self.state['phase'] == 'needs-inspection':
                 raise ValueError('Inspect original attempt: ' + inspection_reason(probe))
             if window.phase == 'committed':
@@ -551,6 +563,7 @@ class Operator:
             print('Prepared only; no Start issued. Use start with this state file.', flush=True)
             return
         previous = None
+        next_report = 0
         pending = None
         window = ProgressWindow(idle_seconds)
         while time.monotonic() < min(deadline, window.until):
@@ -572,9 +585,15 @@ class Operator:
                 op = probe['status'].get('operation') or {}
                 progress = (op.get('phase') or ('journal-only' if probe.get('journalObservation') else None),
                             observed_root(probe).get('phase'), verdict)
-                if progress != previous:
-                    print(json.dumps({'phase': progress, 'updateId': update_id}), flush=True)
-                    previous = progress
+                stage = (op.get('coordinator') or {}).get('stage')
+                marker = (progress, stage, window.revision)
+                now = time.monotonic()
+                if marker != previous or now >= next_report:
+                    print(json.dumps({'phase': progress, 'updateId': update_id, 'stage': stage,
+                                      'revision': observed_root(probe).get('revision'),
+                                      'idleSecondsRemaining': max(0, round(window.until - now))}), flush=True)
+                    previous = marker
+                    next_report = now + 60
                 if verdict == 'needs-inspection':
                     raise ValueError('Original update requires inspection: ' + inspection_reason(probe) +
                                      '. No new Start or rollback was issued. State: ' + str(self.path))

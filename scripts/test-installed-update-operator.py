@@ -89,6 +89,25 @@ class OperatorTests(unittest.TestCase):
             self.assertTrue(window.observe(probe))
             self.assertEqual(window.until, 1100)
 
+    def test_new_coordinator_stage_counts_once_within_a_root_revision(self):
+        _, journal = self.journal_probe('building')
+        root = journal['journalObservation']['update']
+        root['revision'] = 7
+        coordinator = {'stage': 'building-candidate'}
+        probe = {'status': {'operation': {'update': root, 'coordinator': coordinator}}}
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            self.assertTrue(window.observe(probe))
+            now.return_value = 440
+            coordinator['stage'] = 'verifying-artifacts'
+            self.assertTrue(window.observe(probe))
+            now.return_value = 900
+            self.assertFalse(window.observe(journal))
+            for stage in ('building-candidate', 'verifying-artifacts', None):
+                coordinator['stage'] = stage
+                self.assertFalse(window.observe(probe))
+            self.assertEqual(window.until, 1040)
+
     def test_launcher_watch_exits_on_coordinator_error_without_waiting(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'state.json'
