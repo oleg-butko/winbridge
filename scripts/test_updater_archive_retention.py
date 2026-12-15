@@ -117,6 +117,19 @@ class Retention(unittest.TestCase):
                 self.run_maintenance()
         self.assertTrue(all((self.archives/f'old-{i}/huge.exe').exists() for i in range(5)))
 
+    def test_cancelled_build_reuses_only_verified_installed_sources(self):
+        self.run_maintenance()
+        kit, = self.archives.glob('recovery-*')
+        (self.source/'winbridge-source-manifest.json').write_text('{"files":[]}')
+        self.assertTrue(self.run_maintenance()['completed'])
+        self.assertEqual(list(self.archives.glob('recovery-*')), [kit])
+        with self.assertRaisesRegex(ValueError, 'Recovery source manifest differs'):
+            m.verify_recovery_source(kit, '0' * 64)
+        (self.runtime/m.CONFIGS[2]).write_text('{"changed":true}')
+        with self.assertRaisesRegex(ValueError, 'Current source manifest differs'):
+            self.run_maintenance()
+        self.assertTrue(kit.exists())
+
     def test_changed_source_preserves_originals(self):
         (self.source/'hello.rs').write_text('changed')
         with self.assertRaises(ValueError):

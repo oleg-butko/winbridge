@@ -209,6 +209,24 @@ def config(root):
     return runtime, worker, updater
 
 
+def verify_recovery_source(kit, expected):
+    # A cancelled build may leave candidate sources in the workspace.
+    # Only the installed manifest can identify a reusable recovery ZIP.
+    entry = SOURCE_ARCHIVE_PREFIX + 'winbridge-source-manifest.json'
+    with zipfile.ZipFile(kit/'source.zip') as z:
+        raw = z.read(entry)
+        if hashlib.sha256(raw).hexdigest() != expected:
+            raise ValueError('Recovery source manifest differs from installed set')
+        files = json.loads(raw.decode('utf-8-sig'))['files']
+        names = [SOURCE_ARCHIVE_PREFIX + str(relative(item['path'])) for item in files]
+        if len(set(names + [entry])) != len(names) + 1 or sorted(z.namelist()) != sorted(names + [entry]):
+            raise ValueError('Recovery ZIP membership differs')
+        for name, item in zip(names, files):
+            with z.open(name) as member:
+                if z.getinfo(name).file_size != item['bytes'] or hashlib.file_digest(member, 'sha256').hexdigest() != item['sha256']:
+                    raise ValueError('Recovery ZIP content differs: '+name)
+
+
 def make_recovery(root, archives, timestamp, runtime, updater):
     manifest_path = runtime/'winbridge-installed-set.json'
     manifest = json.loads(manifest_path.read_text(encoding='utf-8-sig'))
@@ -221,8 +239,7 @@ def make_recovery(root, archives, timestamp, runtime, updater):
     source = Path(updater['sourceDirectory'])
     source_manifest = source/'winbridge-source-manifest.json'
     expected = manifest['artifacts'][0]['descriptor']['build']['sourceManifestSha256']
-    if sha(source_manifest) != expected:
-        raise ValueError('Current source manifest differs from installed set')
+    current_source_matches = sha(source_manifest) == expected
     identity = hashlib.sha256(json.dumps([sha(manifest_path), expected,
         [(name, sha(runtime/name)) for name in CONFIGS if (runtime/name).exists()]], sort_keys=True).encode()).hexdigest()
     for existing in sorted(archives.glob('recovery-*'), reverse=True):
@@ -230,7 +247,12 @@ def make_recovery(root, archives, timestamp, runtime, updater):
             data = verify(existing)
             if (data.get('installationFingerprint') == identity and
                     data.get('sourceArchiveFormat') == SOURCE_ARCHIVE_FORMAT):
+                if not current_source_matches:
+                    verify_recovery_source(existing, expected)
+                    print('Archives: workspace differs, verified installed recovery ZIP', file=sys.stderr, flush=True)
                 return existing
+    if not current_source_matches:
+        raise ValueError('Current source manifest differs from installed set')
     pending = archives/('.pending-recovery-'+timestamp)
     pending.mkdir()
     try:
