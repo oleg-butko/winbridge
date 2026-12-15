@@ -1,5 +1,17 @@
 # WinBridge: текущая точка продолжения
 
+## Рабочий Save/Exit 144ce709 → bf9bb4ee на .205
+
+Start выдан один раз через TEST-205, задача `453ef7f4-8bde-43c9-8add-640b923fbceb`.
+Ключ `standard-544ca9a5-40f4-4bc3-a58a-9c274aca542b`,
+updateId `9c6f63db-37c7-4bad-8969-bbb53cb04beb`.
+Состояние `.winbridge/installed-updates/5b78ee2b-c0d8-42c0-b7df-8d8589183eba/state.json`.
+Наблюдать эту попытку, Start не повторять. На ревизии 7 началась сборка.
+До старта свободно 47 GiB Debian и 80,15 GiB Windows. Рабочий Desktop
+23324 (birth 134417966497087661) запущен в фоне, состояние загружено,
+форм нет. Квитанция desktop-before.json рядом с repair-plan.json.
+Пакет launcher `7a572c1b-98b8-47ed-b302-c712a4b5201b`.
+
 ## Рабочая установка .205 от 15 декабря 2026
 
 Offline repair завершён. Перед остановкой проверены собственная консоль
