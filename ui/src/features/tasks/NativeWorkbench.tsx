@@ -31,7 +31,7 @@ import type { WorkflowSnapshot } from "../workflows/WorkflowWorkbench";
 import { useDesktopPreparation } from "../../runtime/desktopPreparation";
 import { DesktopSaveQueue } from "../../runtime/desktopSaveQueue";
 import { closeDeadline, CloseTimeout, desktopEvent } from "../../runtime/desktopEvents";
-import type { ClosePhase, CloseSource, DesktopLogStatus } from "../../runtime/desktopEvents";
+import type { ClosePhase, CloseSource, CommandDraftEvent, DesktopLogStatus } from "../../runtime/desktopEvents";
 import { TaskDetail, statuses } from "./TaskDetail";
 
 function TaskSession({ id, readOnly, requestContext, info, connected }: { id: string; readOnly: boolean; requestContext?: import("../../runtime/contracts").RequestContext; info: WorkerInfo | null; connected: boolean }) {
@@ -135,6 +135,8 @@ export function NativeWorkbench() {
   const [workflowProfiles, setWorkflowProfiles] = useState<import("../../runtime/contracts").WorkflowProfile[] | null>(null);
   const [desktopBuild, setDesktopBuild] = useState<import("../../runtime/contracts").BuildIdentity | null>(null);
   const [loadedScope, setLoadedScope] = useState<string | null>(null);
+  const draftLoadFailed = useRef(false);
+  const pendingRestore = useRef<{ scope: string; form: CommandForm; event: CommandDraftEvent } | null>(null);
   const loadedScopeRef = useRef<string | null>(null);
   const saveQueue = useRef(new DesktopSaveQueue());
   const saveSequence = useRef(0);
@@ -180,7 +182,7 @@ export function NativeWorkbench() {
     void loadCommandDrafts().then((state) => {
       if (!disposed) { setDrafts(state.drafts); setDeliveryDrafts(state.deliveryDrafts); setWorkflowProfiles(state.workflowProfiles ?? []); setPreferences(state.notificationPreferences); setPreferencesStatus("Настройки загружены из локального файла"); }
     }).catch((error) => {
-      if (!disposed) { setDrafts([]); setDeliveryDrafts([]); setSaveError(String(error)); }
+      if (!disposed) { draftLoadFailed.current = true; setDrafts([]); setDeliveryDrafts([]); setSaveError(String(error)); }
     });
     return () => { disposed = true; };
   }, []);
@@ -284,15 +286,29 @@ export function NativeWorkbench() {
   const scope = info && project ? { workerInstanceId: info.instanceId, projectId: project.id, workspaceRoot: project.workspaceRoot } : null;
   const scopeKey = scope ? JSON.stringify(scope) : null;
   useEffect(() => {
-    if (!scope || drafts === null || loadedScopeRef.current === scopeKey) return;
+    if (!scope || !scopeKey || drafts === null || loadedScopeRef.current === scopeKey) return;
     const saved = drafts.find((draft) => sameDraftScope(draft, scope));
     const restored = saved ? { ...saved, recipeId: project?.recipes.some((recipe) => recipe.id === saved.recipeId) ? saved.recipeId : null } : emptyCommandForm;
+    const recipeUnavailable = saved && saved.recipeId !== restored.recipeId;
+    const event = draftLoadFailed.current ? "commandDraft.loadFailed"
+      : !saved ? "commandDraft.default"
+      : recipeUnavailable ? "commandDraft.recipeUnavailable" : "commandDraft.restored";
+    // Only the initial scope comes from disk. Later switches can use unsaved edits.
+    if (loadedScopeRef.current === null) pendingRestore.current = { scope: scopeKey, form: restored, event };
     setForm(restored); setLoadedScope(scopeKey); loadedScopeRef.current = scopeKey;
     saveSequence.current += 1;
-    setSaveStatus(saved ? "Поля восстановлены из локального файла" : "Поля пока не сохранены");
+    setSaveStatus(recipeUnavailable ? "Поля восстановлены, сохранённый рецепт недоступен"
+      : saved ? "Поля восстановлены из локального файла" : "Поля пока не сохранены");
     // scopeKey includes all identity fields; polling the same worker must not reset edits.
   }, [scopeKey, drafts]);
   const formReady = scopeKey !== null && loadedScope === scopeKey;
+  useEffect(() => {
+    const pending = pendingRestore.current;
+    if (!pending || !formReady || pending.scope !== scopeKey || pending.form !== form) return;
+    // Record only the category after React commits this scope and its form together.
+    pendingRestore.current = null;
+    desktopEvent(pending.event);
+  }, [form, formReady, scopeKey]);
   function updateForm(change: Partial<CommandForm>) {
     if (closingRef.current || !scope || !formReady) return;
     const next = { ...form, ...change };
