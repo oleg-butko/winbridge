@@ -8,6 +8,7 @@ function Invoke-LoggedLibtest {
         $testArrival=[ordered]@{startedMs=$null;results=[Collections.Generic.List[object]]::new()}
         $totalTests=0
         $progressStride=1
+        $lastReportMs=0
         $writer=[IO.StreamWriter]::new($stdout,$false,[Text.UTF8Encoding]::new($false))
         try {
             & $Executable @Arguments 2> $stderr | ForEach-Object {
@@ -15,6 +16,7 @@ function Invoke-LoggedLibtest {
                 $writer.WriteLine([string]$_)
                 if($_ -cmatch '^running ([0-9]+) tests?$'){
                     $testArrival.startedMs=$arrived
+                    $lastReportMs=$arrived
                     $totalTests=[int]$Matches[1]
                     $progressStride=[Math]::Max(1,[int][Math]::Ceiling($totalTests/10))
                     Write-Information -InformationAction Continue "Compiler experiment: $Name results=0/$totalTests"
@@ -22,8 +24,11 @@ function Invoke-LoggedLibtest {
                          $_ -cmatch '^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?$'){
                     $testArrival.results.Add(@{name=$Matches[1];outcome=$Matches[2];atMs=$arrived})
                     $completed=$testArrival.results.Count
-                    if ($completed % $progressStride -eq 0 -or $completed -eq $totalTests -or $Matches[2] -ceq 'FAILED') {
-                        Write-Information -InformationAction Continue "Compiler experiment: $Name results=$completed/$totalTests latest=$($Matches[2])"
+                    # Slow groups may take minutes to cross a 10% boundary.
+                    # Emit only on a real result, never a timer heartbeat.
+                    if ($arrived - $lastReportMs -ge 30000 -or $completed % $progressStride -eq 0 -or $completed -eq $totalTests -or $Matches[2] -ceq 'FAILED') {
+                        $lastReportMs=$arrived
+                        Write-Information -InformationAction Continue "Compiler experiment: $Name results=$completed/$totalTests latest=$($Matches[2]) test=$($Matches[1])"
                     }
                 }
             }
