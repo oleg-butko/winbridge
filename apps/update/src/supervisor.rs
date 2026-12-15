@@ -578,6 +578,27 @@ pub struct SupervisorHandle {
     token: String,
     handoff_sent: bool,
 }
+// On a lost admission reply only durable completion of the exact original
+// supervisor can replace the acknowledgement. The caller still waits for exit.
+fn matches_abort_stop(
+    original: &SupervisorRecord,
+    stopped: &SupervisorRecord,
+    spec: &crate::abort::AbortSpec,
+) -> bool {
+    original.phase == SupervisorPhase::Active
+        && original.spec.update_id == spec.update_id
+        && original.spec.runtime_directory == spec.runtime_directory
+        && original.owner_id.as_deref() == Some(spec.owner_id.as_str())
+        && original.owner_epoch == Some(spec.owner_epoch)
+        && original.process.is_some()
+        && stopped.process == original.process
+        && stopped.spec == original.spec
+        && stopped.owner_id == original.owner_id
+        && stopped.owner_epoch == original.owner_epoch
+        && original.revision.checked_add(1) == Some(stopped.revision)
+        && stopped.phase == SupervisorPhase::Stopped
+}
+
 impl PreparedSupervisor {
     pub fn record(&self) -> &SupervisorRecord {
         &self.record
@@ -1975,40 +1996,87 @@ impl SupervisorHandle {
         };
         // Admission persists the abort intent and reads the preparation snapshot
         // before replying. Send once even if the reply times out.
-        let response: SupervisorResponse = ipc::call_with_timeout(
+        let reply = ipc::call_with_timeout::<_, SupervisorResponse>(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
             ipc::CONTROL_TIMEOUT,
         )
-        .await
-        .map_err(error)?;
-        if response.contract_version != 4
-            || response.launch_id != q.launch_id
-            || response.record.is_some()
-            || response.worker_control.is_some()
-        {
-            return Err("Abort response scope/version changed".into());
-        }
-        if let Some(e) = response.error {
-            return Err(e);
-        }
-        let view = response.preparation.ok_or("Abort admission view missing")?;
-        if view.schema_version != 1 || view.update.update_id != self.record.spec.update_id {
-            return Err("Abort view belongs to another update".into());
-        }
+        .await;
+        let lost_reply = match reply {
+            Err(e)
+                if matches!(
+                    e.kind(),
+                    std::io::ErrorKind::TimedOut
+                        | std::io::ErrorKind::UnexpectedEof
+                        | std::io::ErrorKind::BrokenPipe
+                        | std::io::ErrorKind::ConnectionReset
+                ) =>
+            {
+                Some(e)
+            }
+            Err(e) => return Err(error(e)),
+            Ok(response) => {
+                if response.contract_version != 4
+                    || response.launch_id != q.launch_id
+                    || response.record.is_some()
+                    || response.worker_control.is_some()
+                {
+                    return Err("Abort response scope/version changed".into());
+                }
+                if let Some(e) = response.error {
+                    return Err(e);
+                }
+                let view = response.preparation.ok_or("Abort admission view missing")?;
+                if view.schema_version != 1 || view.update.update_id != self.record.spec.update_id {
+                    return Err("Abort view belongs to another update".into());
+                }
+                None
+            }
+        };
         let deadline = Instant::now() + Duration::from_secs(60);
         loop {
             let receipt =
-                UpdateJournal::inspect_abort(&self.directory, &self.record.spec.update_id)
-                    .map_err(error)?;
+                match UpdateJournal::inspect_abort(&self.directory, &self.record.spec.update_id) {
+                    Ok(receipt) => receipt,
+                    Err(e) if e.code == JournalErrorCode::NotFound && lost_reply.is_some() => {
+                        if Instant::now() >= deadline || self.child.exited().map_err(error)? {
+                            return Err(format!(
+                                "Abort receipt missing after {}; do not replay",
+                                lost_reply.as_ref().unwrap()
+                            ));
+                        }
+                        tokio::time::sleep(Duration::from_millis(500)).await;
+                        continue;
+                    }
+                    Err(e) => return Err(error(e)),
+                };
             match receipt.phase {
                 crate::abort::AbortPhase::Completed => {
-                    self.record = UpdateJournal::inspect_supervisor(&self.directory, &q.launch_id)
-                        .map_err(error)?;
-                    if self.record.phase != SupervisorPhase::Stopped {
+                    let (info, stopped, root) =
+                        UpdateJournal::supervisor_snapshot(&self.directory, &q.launch_id)
+                            .map_err(error)?;
+                    if stopped.phase != SupervisorPhase::Stopped {
                         return Err("Abort completion/supervisor stop differs".into());
                     }
+                    if lost_reply.is_some()
+                        && (!matches_abort_stop(&self.record, &stopped, &receipt.spec)
+                            || stopped.process.as_ref() != Some(&self.child.identity)
+                            || root.phase != UpdatePhase::FailedBeforeCutover
+                            || info.active_update_id.is_some()
+                            || info.owner_epoch != receipt.spec.owner_epoch
+                            || winbridge_platform::source_files::directory_identity(Path::new(
+                                &self.record.spec.runtime_directory,
+                            ))
+                            .map_err(error)?
+                                != receipt.spec.runtime_identity)
+                    {
+                        return Err(
+                            "Lost abort reply: original completion not confirmed; do not replay"
+                                .into(),
+                        );
+                    }
+                    self.record = stopped;
                     return Ok(receipt);
                 }
                 crate::abort::AbortPhase::Blocked => return Err(receipt.reason),
@@ -6114,6 +6182,44 @@ mod tests {
     use super::*;
     use rusqlite::Connection;
     use std::process::{Command, Stdio};
+    #[test]
+    fn lost_abort_reply_requires_exact_stopped_successor() {
+        let temp = tempfile::tempdir().unwrap();
+        let mut f = Fixture::new(temp.path());
+        let mut original = f.prepare().record.clone();
+        original.phase = SupervisorPhase::Active;
+        original.process = Some(original.spec.parent.clone());
+        original.owner_id = Some("owner".into());
+        original.owner_epoch = Some(3);
+        let mut stopped = original.clone();
+        stopped.phase = SupervisorPhase::Stopped;
+        stopped.revision += 1;
+        let mut spec = crate::abort::AbortSpec {
+            update_id: original.spec.update_id.clone(),
+            owner_id: "owner".into(),
+            owner_epoch: 3,
+            original_phase: UpdatePhase::CandidateVerified,
+            runtime_directory: original.spec.runtime_directory.clone(),
+            runtime_identity: "fixture".into(),
+            source_digest: None,
+            build_digest: None,
+            candidate_digest: None,
+            accepted_at_ms: 1,
+        };
+        assert!(matches_abort_stop(&original, &stopped, &spec));
+        assert!(!matches_abort_stop(&original, &original, &spec));
+        spec.owner_epoch += 1;
+        assert!(!matches_abort_stop(&original, &stopped, &spec));
+        spec.owner_epoch -= 1;
+        let mut foreign = stopped.clone();
+        foreign.process = None;
+        assert!(!matches_abort_stop(&original, &foreign, &spec));
+        foreign = stopped.clone();
+        foreign.spec.launch_id = uuid::Uuid::new_v4().to_string();
+        assert!(!matches_abort_stop(&original, &foreign, &spec));
+        stopped.revision += 1;
+        assert!(!matches_abort_stop(&original, &stopped, &spec));
+    }
     #[test]
     fn replacement_view_v9_does_not_add_fields_to_frozen_views() {
         let temp = tempfile::tempdir().unwrap();
