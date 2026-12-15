@@ -89,6 +89,27 @@ class OperatorTests(unittest.TestCase):
             self.assertTrue(window.observe(probe))
             self.assertEqual(window.until, 1100)
 
+    def test_save_exit_phase_advances_once_without_journal_change(self):
+        _, journal = self.journal_probe('candidate_verified')
+        root = journal['journalObservation']['update']
+        root['revision'] = 10
+        operation = {'update': root, 'phase': 'preparing_candidate'}
+        probe = {'status': {'operation': operation}}
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            self.assertTrue(window.observe(probe))
+            now.return_value = 440
+            operation['phase'] = 'preparing_desktop'
+            self.assertTrue(window.observe(probe))
+            now.return_value = 900
+            self.assertFalse(window.observe(journal))
+            for phase in ('historical', 'starting_supervisor', 'preparing_desktop', 'indeterminate'):
+                operation['phase'] = phase
+                self.assertFalse(window.observe(probe))
+            self.assertEqual(window.until, 1040)
+            operation['phase'] = 'continuing'
+            self.assertTrue(window.observe(probe))
+
     def test_new_coordinator_stage_counts_once_within_a_root_revision(self):
         _, journal = self.journal_probe('building')
         root = journal['journalObservation']['update']

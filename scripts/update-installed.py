@@ -93,6 +93,7 @@ class ProgressWindow:
         self.phase = None
         self.revision = None
         self.stages = set()
+        self.management_rank = 0
 
     def observe(self, probe):
         root = observed_root(probe)
@@ -103,15 +104,22 @@ class ProgressWindow:
             return False
         op = (probe.get('status') or {}).get('operation') or {}
         stage = (op.get('coordinator') or {}).get('stage')
+        # The worker can advance to Save/Exit without changing the root journal.
+        # Historical replies, reconnects and regressions never advance this rank.
+        phases = ('admitting', 'building_fresh_updater', 'starting_supervisor',
+                  'preparing_candidate', 'preparing_desktop', 'continuing')
+        managed = op.get('phase')
+        rank = phases.index(managed) + 1 if managed in phases else 0
         if self.phase is not None and revision == self.revision and (revision is not None or phase == self.phase):
             # A journal-only reply omits the stage. Returning to the same
             # management view, or alternating stale views, must not buy time.
-            if phase != self.phase or not stage or stage in self.stages:
+            if phase != self.phase or (rank <= self.management_rank and (not stage or stage in self.stages)):
                 return False
         else:
             self.stages.clear()
         if stage:
             self.stages.add(stage)
+        self.management_rank = max(self.management_rank, rank)
         self.phase, self.revision = phase, revision
         self.until = time.monotonic() + self.seconds
         return True
