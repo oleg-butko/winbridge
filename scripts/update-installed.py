@@ -669,9 +669,13 @@ class Operator:
                 self.state['lastObservationError'] = str(error)
                 self.checkpoint()
                 message = 'Observation unavailable: ' + str(error)
-                if message != previous:
-                    print(message, flush=True)
+                now = time.monotonic()
+                if message != previous or now >= next_report:
+                    print(json.dumps({'error': message, 'updateId': self.state.get('updateId'),
+                                      'revision': window.revision,
+                                      'idleSecondsRemaining': max(0, round(window.until - now))}), flush=True)
                     previous = message
+                    next_report = now + 60
                 if once:
                     raise
             time.sleep(max(0, min(10, min(deadline, window.until) - time.monotonic())))

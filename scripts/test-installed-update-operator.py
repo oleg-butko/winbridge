@@ -45,6 +45,22 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_repeated_probe_error_reports_remaining_time_without_extending_watch(self):
+        now = [0]
+        clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda delay: now.__setitem__(0, now[0] + delay))
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()) as output:
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'tasks': [{'action': 'Start'}], 'updateId': 'original'})
+            watcher = operator.Operator(path)
+            with patch.object(operator, 'time', clock), patch.object(watcher, 'submit', side_effect=OSError('offline')):
+                with self.assertRaisesRegex(TimeoutError, 'No update progress for 600s'):
+                    watcher.observe(5400)
+            reports = [json.loads(line) for line in output.getvalue().splitlines()]
+            self.assertEqual([r['idleSecondsRemaining'] for r in reports], list(range(600, 0, -60)))
+            self.assertTrue(all(r['updateId'] == 'original' and 'offline' in r['error'] for r in reports))
+            self.assertEqual(now[0], 600)
+
+
     def test_watch_stops_ten_minutes_after_last_revision_even_with_fresh_replies(self):
         now = [0]
         clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda seconds: now.__setitem__(0, now[0]+seconds))
