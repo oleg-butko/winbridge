@@ -90,7 +90,12 @@ if ($ExpectBackgroundTray) {
     }
 }
 function Register-UpdateProgress([hashtable]$Seen, $Revision, [string]$Phase, [string]$Stage) {
-    if ($null -eq $Revision -or $Revision -lt $Seen.revision) { return $false }
+    if ($null -eq $Revision) {
+        if ($Seen.revision -ge 0 -or $Phase -notin @('admitting','starting_supervisor','building_fresh_updater')) { return $false }
+        $Revision = -1
+        $Stage = ''
+    }
+    if ($Revision -lt $Seen.revision) { return $false }
     $advanced = $Revision -gt $Seen.revision
     if ($advanced) {
         $Seen.revision = $Revision
@@ -98,7 +103,7 @@ function Register-UpdateProgress([hashtable]$Seen, $Revision, [string]$Phase, [s
     }
     # Journal-only views omit the management phase and coordinator stage.
     # Never forget either on a disconnect within the same revision.
-    $rank = [array]::IndexOf(@('admitting', 'building_fresh_updater', 'starting_supervisor',
+    $rank = [array]::IndexOf(@('admitting', 'starting_supervisor', 'building_fresh_updater',
         'preparing_candidate', 'preparing_desktop', 'continuing'), $Phase)
     if ($rank -gt $Seen.rank) {
         $Seen.rank = $rank
@@ -425,6 +430,8 @@ public static class WinBridgeUpdateTestWindow {
             $status = ($raw -join "`n") | ConvertFrom-Json
             $op = $status.operation
             if ($op) {
+                if (!$observedUpdateId -and !$op.update -and !$status.error -and $op.key -ceq $key -and
+                    (Register-UpdateProgress $seen $null $op.phase)) { $idle.Restart() }
                 if ($op.update -and $op.key -ceq $key -and $op.update.request.idempotencyKey -ceq $key) {
                     $currentUpdateId = [guid]$op.update.updateId
                     if ($observedUpdateId -and $currentUpdateId -ne $observedUpdateId) {
@@ -442,7 +449,7 @@ public static class WinBridgeUpdateTestWindow {
                 $phase = "$($op.phase) $rootPhase $stage"
                 if ($phase -cne $lastPhase -or $clock.ElapsedMilliseconds -ge $nextReportMs) {
                     @{ phase = $op.phase; rootPhase = $rootPhase; stage = $stage
-                       revision = $seen.revision; idleSecondsRemaining = [Math]::Max(0.0, [Math]::Ceiling($IdleTimeoutSeconds - $idle.Elapsed.TotalSeconds))
+                       revision = if ($seen.revision -ge 0) { $seen.revision }; idleSecondsRemaining = [Math]::Max(0.0, [Math]::Ceiling($IdleTimeoutSeconds - $idle.Elapsed.TotalSeconds))
                        updateId = $updateId; elapsedMs = $op.elapsedMs; error = $op.error } | ConvertTo-Json -Compress
                     $nextReportMs = $clock.ElapsedMilliseconds + 60000
                     $lastPhase = $phase

@@ -89,6 +89,22 @@ class OperatorTests(unittest.TestCase):
             self.assertTrue(window.observe(probe))
             self.assertEqual(window.until, 1100)
 
+    def test_bootstrap_progress_before_root_requires_original_key_and_forward_phase(self):
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            op = {'key': 'original', 'phase': 'starting_supervisor'}
+            status = {'operation': op}
+            self.assertFalse(window.observe_bootstrap(status, 'other'))
+            self.assertTrue(window.observe_bootstrap(status, 'original'))
+            now.return_value = 150
+            op['phase'] = 'building_fresh_updater'
+            self.assertTrue(window.observe_bootstrap(status, 'original'))
+            now.return_value = 500
+            for phase in ('starting_supervisor', 'building_fresh_updater', 'historical', 'continuing'):
+                op['phase'] = phase
+                self.assertFalse(window.observe_bootstrap(status, 'original'))
+            self.assertEqual(window.until, 750)
+
     def test_save_exit_phase_advances_once_without_journal_change(self):
         _, journal = self.journal_probe('candidate_verified')
         root = journal['journalObservation']['update']

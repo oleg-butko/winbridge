@@ -7,6 +7,11 @@ $func=$tree.Find({param($n) $n -is [Management.Automation.Language.FunctionDefin
 . ([scriptblock]::Create($func.Extent.Text))
 $seen=@{revision=-1; rank=-1; stages=[Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)}
 $cases=@(
+ @($null,'starting_supervisor','',$true),
+ @($null,'building_fresh_updater','',$true),
+ @($null,'starting_supervisor','',$false),
+ @($null,'building_fresh_updater','',$false),
+ @($null,'continuing','',$false),
  @(0,'starting_supervisor','',$true),
  @(7,'preparing_candidate','building-candidate',$true),
  @(7,'','',$false),

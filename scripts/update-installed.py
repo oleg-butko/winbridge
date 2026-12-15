@@ -95,6 +95,22 @@ class ProgressWindow:
         self.stages = set()
         self.management_rank = 0
 
+    # Managed workers build a fresh updater after starting_supervisor.
+    bootstrap = ('admitting', 'starting_supervisor', 'building_fresh_updater')
+
+    def observe_bootstrap(self, status, key):
+        op = status.get('operation') or {}
+        phase = op.get('phase')
+        if (self.phase or status.get('error') or not key or op.get('key') != key
+                or op.get('update') or phase not in self.bootstrap):
+            return False
+        rank = self.bootstrap.index(phase) + 1
+        if rank <= self.management_rank:
+            return False
+        self.management_rank = rank
+        self.until = time.monotonic() + self.seconds
+        return True
+
     def observe(self, probe):
         root = observed_root(probe)
         phase, revision = root.get('phase'), root.get('revision')
@@ -106,8 +122,7 @@ class ProgressWindow:
         stage = (op.get('coordinator') or {}).get('stage')
         # The worker can advance to Save/Exit without changing the root journal.
         # Historical replies, reconnects and regressions never advance this rank.
-        phases = ('admitting', 'building_fresh_updater', 'starting_supervisor',
-                  'preparing_candidate', 'preparing_desktop', 'continuing')
+        phases = self.bootstrap + ('preparing_candidate', 'preparing_desktop', 'continuing')
         managed = op.get('phase')
         rank = phases.index(managed) + 1 if managed in phases else 0
         if self.phase is not None and revision == self.revision and (revision is not None or phase == self.phase):
@@ -583,6 +598,8 @@ class Operator:
                 verdict, update_id = classify(self.state['prepared'], probe, self.state.get('updateId'))
                 if update_id:
                     window.observe(probe)
+                elif not self.state.get('updateId'):
+                    window.observe_bootstrap(probe['status'], self.state['prepared']['request']['request']['idempotencyKey'])
                 self.state['lastProbe'] = probe
                 self.state['lastProbeAt'] = time.time()
                 if update_id:
