@@ -155,6 +155,25 @@ Standard updater и typed agent/MCP Inspect/Start/Observe реализованы
 [команды и восстановление](docs/guides/installed-updates.md),
 [следующие этапы](docs/roadmap.md).
 
+### После перезагрузки Windows на .205
+
+Если рабочий worker и внешний launcher остановлены, запустите каждую
+команду отдельно через Win+R. Оставьте оба окна открытыми.
+
+```text
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime\winbridge-worker.exe --config K:\_proj-26\winbridge\runtime\winbridge-worker.local.json serve
+```
+
+```text
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204-service-main15\winbridge-test-launcher.exe --slot 205 serve
+```
+
+Число 204 в имени каталога сохранилось от установки launcher.
+Параметр `--slot 205` выбирает слот. Эти команды не запускают Desktop,
+тестовый worker или клиент launcher-control. Перед повторным использованием
+TEST после перезагрузки проверьте предыдущую квитанцию и владельца по
+[handoff](docs/handoff.md).
+
 ### Первая установка или явная ручная подготовка
 
 Следующие команды относятся к исходной установке/осознанной ручной подготовке.

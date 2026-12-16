@@ -1,5 +1,86 @@
 # WinBridge: текущая точка продолжения
 
+## После таймаута Ready, 16 декабря 2026
+
+Рабочий 3e273468 подключён к 1143 после штатного перезапуска.
+PID 18108 birth 134418873693157121, generation 7fd9e624-1a72-4623-9da9-f607aebd4425.
+Desktop 17328 остался запущен, TEST-205 на 1144 и launcher ниже.
+Перепроверить identities перед действиями.
+
+Попытка ddc00f59 завершилась failed_before_cutover rev 1, supervisor 17336
+stopped rev 3. Запуск холодный после перезагрузки. В stderr owner_acquired
+за 19,758 с из 20, родитель не получил Ready вовремя, Handoff не выдавался.
+Наблюдение завершилось сразу при ошибке с остатком 557 с.
+Launcher 8888504b и 166c10d9 подтвердили завершение, прежние исходники,
+формы и отсутствие активной lease. Worker сохранял indeterminate в памяти.
+Нового Start и abort не было. Снимки обоих журналов и квитанции в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\working-after-ready-timeout-ddc00f59`.
+Пакет bebc3078 сохранил данные, 54803797 штатно остановил только worker,
+c898239c запустил тот же EXE, 355a3c2f подтвердил historical failed_before_cutover,
+подключение и совпадение 1903 задач, событий, вывода и журнала updater.
+Следующий шаг — проверить изменение холодного Ready. Исходный worker
+3e273468 по-прежнему использует 20 с независимо от нового архива кандидата.
+
+### Вторая рабочая попытка, 16 декабря 2026
+
+Рабочий 3e273468 → 0016055e после перезагрузки. Через TEST-205
+отправлен один Start 064a49ae-6716-491c-a773-95fc97d79909, ключ standard-d3caad73-28b9-478a-824f-3135e5ea9dbc.
+Исходная попытка ddc00f59-6b26-43ba-bd59-1df607cc7dbf по
+`.winbridge/installed-updates/ed45bc2a-1dc7-4e29-bf19-bcbfe5fddca4/state.json`.
+Не повторять Start. Пакет eeff2619 проверил владельца, установку и исходники,
+запустил Desktop 17328 в фоне. Хеш настроек и форм совпал с первым переходом.
+Перед стартом 46 GiB Debian, 87 049 850 880 байт Windows. Подготовлены оба
+снимка в staging оператора и архив отката 3e273468. До попытки 1903 задачи,
+7613 событий и 25006 частей вывода.
+
+## TEST-205 после перезагрузки, 16 декабря 2026
+
+Standard 3e273468 → 0016055e завершён на TEST, committed rev 17, keeper.
+Generation 11a4cd9b-38f5-4b0d-a35d-27405f8f9061, Desktop 10104 вернулся в трей
+с прежним непустым черновиком. Старые задачи и вывод совпали. Новая задача
+f9d32252-92a9-4df4-b6db-becb673ac07d успешна. Launcher ce3ca710 подтвердил
+выход за 131,352 с из 300 и преемника run 4. Ротация bc9ead86 завершена.
+ Задача 5c71539c-ac64-4a38-ad40-2640241d96e6,
+ключ standard-ac53fee3-3120-4151-8d02-e690e4b4d5ce, update ID db142654-790a-43aa-8e99-bef127dc8816.
+Состояние в `.winbridge/installed-updates/8c9bafac-b358-4bd5-8c28-b744c5ef8861/state.json`.
+Не повторять Start. При Prepare свободно 46 GiB Debian и 88 429 514 752 байта Windows.
+Оператор создал task-checkpoint и rollback-checkpoint. До перехода
+175 задач, 700 событий и 692 части вывода совпали с исходным снимком.
+
+Рабочий 3e273468 на 1143, Desktop после перезагрузки не запускался.
+TEST run 3 от предыдущей загрузки. Подтверждены обе свободные блокировки,
+нет активных leases, работ и процессов слота. Пакет 2decd319 сохранил
+снимки SQLite, guard и квитанцию в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-205-run3-reboot-20261216`.
+Штатный reconcile-completed-restart для ddfb3f31 архивировал guard.
+После сверки файлов и блокировок пакет eaee6dd0 перезапустил TEST launcher,
+см. `/mnt/hgfs/shared/WinBridge/test205-restart-20261216-run3.json`.
+Launcher 10056, клиент 8548, session ac3fcf68-7018-4603-b466-cd73f179b766.
+Пакет 7a7f1b29 запустил run 4, PID 4908, generation ebdb7fe3-cb8e-429c-9eef-dfe55ef7bb25,
+реальное соединение с 1144. Desktop 15872 запущен пакетом 557b5e16
+в фоне с прежним черновиком. Ротация a79003ce завершена.
+
+## Перезагрузка 16 декабря 2026, .205
+
+Пользователь запустил рабочий worker и внешний launcher командами из
+[README](../README.md#после-перезагрузки-windows-на-205). Контроллеры
+Debian заново запущены из target/debug с конфигами controller-snapshot.local.json
+и controller-test-205-20261207.local.json из .winbridge. Рабочий 3e273468,
+PID 4224, generation 9651c1a0-b7ce-47ff-afeb-09c8375bfc20 подключён к 1143.
+Desktop и TEST worker при проверке не запущены. Прежние PID и keeper устарели.
+Launcher PID 13956, slot 205, run 3 indeterminate, прежний PID из квитанции
+не использовать. Клиент управления PID 8168 запущен внешним launcher
+операцией c6e0babb-f667-4174-9ea0-642ced86fc42, exit 0.
+Сессия 0d2a2e57-7f6d-429b-ae2b-126a0a895e5b проверена ответом
+e7e5eba0-92db-4238-ac87-11f031b5e9a1. Перед TEST проверить leases, Job,
+процессы и квитанцию run 3, сохранить историю и восстановить слот.
+
+Кандидат 0016055e ветки feat/standard-task-checkpoint прошёл Windows full
+до перезагрузки. Задача 30839800-1e22-42ee-93ad-77b10e2c3707 succeeded 0,
+отчёт в /mnt/hgfs/shared/WinBridge/updater-dev/20261215-203959-342d237f/result/report.json,
+43 команды, 910 passed, 45 ignored, без Main33. До сборки 47 GiB Debian,
+74 233 991 168 байт Windows. TEST и рабочий переход к 0016055e не запускались.
+
 ## Рабочий Standard 5599a7f1 → 3e273468, 15 декабря 2026
 
 Первый рабочий GUI Standard A → B завершён, committed rev 17 и keeper.
