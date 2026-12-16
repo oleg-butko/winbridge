@@ -2,9 +2,14 @@
 
 ## TEST-205 после перезагрузки, 16 декабря 2026
 
-Запущен Standard 3e273468 → 0016055e. Задача 5c71539c-ac64-4a38-ad40-2640241d96e6,
+Standard 3e273468 → 0016055e завершён на TEST, committed rev 17, keeper.
+Generation 11a4cd9b-38f5-4b0d-a35d-27405f8f9061, Desktop 10104 вернулся в трей
+с прежним непустым черновиком. Старые задачи и вывод совпали. Новая задача
+f9d32252-92a9-4df4-b6db-becb673ac07d успешна. Launcher ce3ca710 подтвердил
+выход за 131,352 с из 300 и преемника run 4. Ротация bc9ead86 завершена.
+ Задача 5c71539c-ac64-4a38-ad40-2640241d96e6,
 ключ standard-ac53fee3-3120-4151-8d02-e690e4b4d5ce, update ID db142654-790a-43aa-8e99-bef127dc8816.
-Наблюдать ту же попытку по `.winbridge/installed-updates/8c9bafac-b358-4bd5-8c28-b744c5ef8861/state.json`.
+Состояние в `.winbridge/installed-updates/8c9bafac-b358-4bd5-8c28-b744c5ef8861/state.json`.
 Не повторять Start. При Prepare свободно 46 GiB Debian и 88 429 514 752 байта Windows.
 Оператор создал task-checkpoint и rollback-checkpoint. До перехода
 175 задач, 700 событий и 692 части вывода совпали с исходным снимком.
