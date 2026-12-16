@@ -1,5 +1,16 @@
 # WinBridge: текущая точка продолжения
 
+## TEST-205 переход 0016055e → 1236d7b7, 16 декабря 2026
+
+Windows full 38bc0241 завершён, 43 команды, 910 passed, 45 ignored.
+Проверены coherent_startup_snapshot и crashes_before_receipt_or_handoff.
+Main33 не запускался. Ротация 751f879a завершена. Перед TEST 46 GiB Debian
+и 81 933 737 984 байта Windows. Launcher fa8a08b2 подтвердил Desktop и цепочку.
+Start 4a19efd5-b0cc-4478-abba-b0fd91d7f256, ключ standard-c071d0af-6f10-4253-93d8-58f15e2c9d07, ID
+c9e46985-7567-40ca-96e1-5567e40cbbe8. Наблюдать ту же попытку в
+`.winbridge/installed-updates/84ecf636-8366-4b3d-9a67-0ef64a477b92/state.json`.
+Не повторять Start. Сверить 184 задачи, 736 событий, 724 части вывода и черновик.
+
 ## После таймаута Ready, 16 декабря 2026
 
 Рабочий 3e273468 подключён к 1143 после штатного перезапуска.
