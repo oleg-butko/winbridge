@@ -368,10 +368,11 @@ fn validate_inputs_with_snapshot(
     Ok(())
 }
 // The first supervisor validates the installed source and opens/acquires the
-// journal before Ready. On the production Windows journal those checks used
-// virtually all of the former 10s budget. This allowance applies only when no
-// keeper bootstrap carries an original, explicit startup deadline.
-const COLD_SUPERVISOR_STARTUP: Duration = Duration::from_secs(20);
+// journal before Ready. On a cold Windows launch, acquiring the owner alone
+// finished 19.758s into the original 20s window, before publishing Ready.
+// Both peers use this allowance only without a keeper bootstrap deadline.
+// The post-Ready handoff still has its own deadline.
+const COLD_SUPERVISOR_STARTUP: Duration = Duration::from_secs(90);
 const READY_OBSERVATION_TAIL: Duration = Duration::from_secs(2);
 
 // These replies wait for the blocking driver and then rebuild a verified
@@ -6515,7 +6516,7 @@ mod tests {
         let at = record.spec.accepted_at_ms;
         assert_eq!(
             ready_observation_budget(&record.spec, at).unwrap(),
-            Duration::from_secs(22)
+            Duration::from_secs(92)
         );
         let mut extended = record.spec.clone();
         extended.startup_deadline_at_ms = Some(at + 20_000);
