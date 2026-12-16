@@ -76,6 +76,23 @@ class OperatorTests(unittest.TestCase):
         state['updateId'] = 'another'
         self.assertEqual(operator.attempt_report(state)['phase'], 'needs-inspection')
 
+    def test_report_retains_initial_timeout_when_journal_later_confirms_failure(self):
+        prepared, probe = confirmed()
+        op = probe['status']['operation']
+        op.update(phase='indeterminate', error='Supervisor Ready timeout')
+        op['update']['phase'] = 'requested'
+        state = dict(phase='needs-inspection', prepared=prepared, lastProbe=probe, updateId='update')
+        operator.remember_inspection(state)
+        op.update(phase='historical', error=None)
+        op['update'].update(phase='failed_before_cutover', reason='No handoff')
+        operator.remember_inspection(state)
+        report = operator.attempt_report(state)
+        self.assertEqual(report['rootPhase'], 'failed_before_cutover')
+        self.assertEqual(report['error'], 'No handoff')
+        self.assertEqual(report['firstInspectionReason'], 'Supervisor Ready timeout')
+        state['updateId'] = 'different'
+        self.assertIsNone(operator.attempt_report(state)['firstInspectionReason'])
+
     def test_report_keeps_unknown_outcome_and_checks_rollback_receipt(self):
         state = dict(phase='indeterminate', updateId='u', lastObservationError='idle timeout')
         self.assertEqual(operator.attempt_report(state)['error'], 'idle timeout')

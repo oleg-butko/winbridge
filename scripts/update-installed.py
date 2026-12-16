@@ -186,6 +186,17 @@ def cached_status(path):
             'lastObservationError': state.get('lastObservationError')}
 
 
+def remember_inspection(state):
+    # A later journal observation can settle the root after the original
+    # supervisor has exited. Preserve the reason that prompted inspection.
+    probe = state.get('lastProbe')
+    if (state.get('phase') == 'needs-inspection' and 'firstInspection' not in state
+            and probe and probe.get('status') is not None):
+        state['firstInspection'] = dict(updateId=state.get('updateId'),
+                                        observedAt=state.get('lastProbeAt'),
+                                        reason=inspection_reason(probe))
+
+
 def attempt_report(state):
     """Summarize one atomic checkpoint. Never contact the runner or issue a command."""
     prepared = state.get('prepared') or {}
@@ -213,6 +224,7 @@ def attempt_report(state):
     if phase == 'succeeded' and verdict != 'succeeded':
         phase = 'needs-inspection'
         error = error or 'Saved success lacks complete confirmation'
+    first = state.get('firstInspection') or {}
     rollback = (state.get('rollbackDispatch') or {}).get('request') or {}
     response = state.get('rollbackResponse') or {}
     operation = (response.get('reply') or {}).get('operation') or {}
@@ -237,6 +249,7 @@ def attempt_report(state):
         'observedCommit': (info.get('build') or {}).get('sourceCommit'),
         'rootPhase': root.get('phase'), 'revision': root.get('revision'),
         'lastProbeVerdict': verdict, 'error': error,
+        'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
         'taskSnapshotSha256': (prepared.get('taskCheckpoint') or {}).get('sha256'),
         'verifiedHistory': {k: history[k] for k in ('tasks', 'events', 'chunks', 'outputBytes', 'sha256')}
@@ -563,6 +576,7 @@ class Operator:
                     probe = result_from_output(response['output']['stdout.log'])
                     verdict, _ = classify_journal(prepared, probe, update_id)
                     state['lastLauncherProbe'] = state.pop('launcherProbe')
+                    remember_inspection(state)
                     state.update(updateId=update_id, lastProbe=probe, lastProbeAt=time.time())
                     state.pop('lastObservationError', None)
                     if state['phase'] not in ('succeeded', 'needs-inspection'):
@@ -692,6 +706,7 @@ class Operator:
                     window.observe(probe)
                 elif not self.state.get('updateId'):
                     window.observe_bootstrap(probe['status'], self.state['prepared']['request']['request']['idempotencyKey'])
+                remember_inspection(self.state)
                 self.state['lastProbe'] = probe
                 self.state['lastProbeAt'] = time.time()
                 if update_id:
