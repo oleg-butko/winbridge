@@ -65,4 +65,4 @@ try {
         } finally { $reader.Dispose() }
     } finally { $file.Dispose() }
 } catch { $result.coordinatorLogError = 'Coordinator log unavailable' }
-Write-Output ('WINBRIDGE_OPERATOR_RESULT=' + ($result | ConvertTo-Json -Depth 40 -Compress))
+Write-Output ('WINBRIDGE_OPERATOR_RESULT=' + ($result | ConvertTo-Json -Depth 40 -Compress -EscapeHandling EscapeNonAscii))

@@ -45,6 +45,64 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_report_is_local_and_rechecks_the_original_attempt(self):
+        prepared, probe = confirmed()
+        prepared['before']['build'] = {'sourceCommit': 'baseline'}
+        prepared['history'] = probe['history'] = dict(through=1, tasks=1, events=2, chunks=3,
+                                                       outputBytes=4, sha256='a' * 64)
+        state = dict(phase='succeeded', updateId='update', prepared=prepared, lastProbe=probe,
+                     tasks=[dict(action='Start', taskId='original', request='private-command')])
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.json'
+            operator.save(path, state)
+            before = path.read_bytes()
+            output = subprocess.check_output([sys.executable, operator.__file__, 'report', path], text=True)
+            self.assertEqual(path.read_bytes(), before)
+            self.assertEqual(list(path.parent.iterdir()), [path])
+            self.assertNotIn('private-command', output)
+            report = json.loads(output)
+            self.assertTrue(report['cached'])
+            self.assertEqual(report['startTasks'], ['original'])
+            self.assertEqual(report['originalCommit'], 'baseline')
+            self.assertEqual(report['observedCommit'], report['targetCommit'])
+            self.assertEqual(report['verifiedHistory']['events'], 2)
+        for key in ('info', 'history', 'supervisor'):
+            with self.subTest(key=key):
+                incomplete = copy.deepcopy(state)
+                del incomplete['lastProbe'][key]
+                report = operator.attempt_report(incomplete)
+                self.assertEqual(report['phase'], 'needs-inspection')
+                self.assertIsNone(report['verifiedHistory'])
+        state['updateId'] = 'another'
+        self.assertEqual(operator.attempt_report(state)['phase'], 'needs-inspection')
+
+    def test_report_retains_initial_timeout_when_journal_later_confirms_failure(self):
+        prepared, probe = confirmed()
+        op = probe['status']['operation']
+        op.update(phase='indeterminate', error='Supervisor Ready timeout')
+        op['update']['phase'] = 'requested'
+        state = dict(phase='needs-inspection', prepared=prepared, lastProbe=probe, updateId='update')
+        operator.remember_inspection(state)
+        op.update(phase='historical', error=None)
+        op['update'].update(phase='failed_before_cutover', reason='No handoff')
+        operator.remember_inspection(state)
+        report = operator.attempt_report(state)
+        self.assertEqual(report['rootPhase'], 'failed_before_cutover')
+        self.assertEqual(report['error'], 'No handoff')
+        self.assertEqual(report['firstInspectionReason'], 'Supervisor Ready timeout')
+        state['updateId'] = 'different'
+        self.assertIsNone(operator.attempt_report(state)['firstInspectionReason'])
+
+    def test_report_keeps_unknown_outcome_and_checks_rollback_receipt(self):
+        state = dict(phase='indeterminate', updateId='u', lastObservationError='idle timeout')
+        self.assertEqual(operator.attempt_report(state)['error'], 'idle timeout')
+        state.update(phase='rolled-back', rollbackDispatch={'request': {'operationId': 'op'}},
+                     rollbackResult=dict(kind='installed_rollback_verified', updateId='u'))
+        self.assertEqual(operator.attempt_report(state)['phase'], 'rollback-needs-inspection')
+        state['rollbackResponse'] = {'reply': {'operation': dict(operationId='op', phase='exited', exitCode=0)}}
+        self.assertEqual(operator.attempt_report(state)['phase'], 'rolled-back')
+
+
     def test_repeated_probe_error_reports_remaining_time_without_extending_watch(self):
         now = [0]
         clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda delay: now.__setitem__(0, now[0] + delay))
