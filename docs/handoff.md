@@ -1,5 +1,27 @@
 # WinBridge: текущая точка продолжения
 
+## TEST-205 после перезагрузки, 16 декабря 2026
+
+Запущен Standard 3e273468 → 0016055e. Задача 5c71539c-ac64-4a38-ad40-2640241d96e6,
+ключ standard-ac53fee3-3120-4151-8d02-e690e4b4d5ce, update ID db142654-790a-43aa-8e99-bef127dc8816.
+Наблюдать ту же попытку по `.winbridge/installed-updates/8c9bafac-b358-4bd5-8c28-b744c5ef8861/state.json`.
+Не повторять Start. При Prepare свободно 46 GiB Debian и 88 429 514 752 байта Windows.
+Оператор создал task-checkpoint и rollback-checkpoint. До перехода
+175 задач, 700 событий и 692 части вывода совпали с исходным снимком.
+
+Рабочий 3e273468 на 1143, Desktop после перезагрузки не запускался.
+TEST run 3 от предыдущей загрузки. Подтверждены обе свободные блокировки,
+нет активных leases, работ и процессов слота. Пакет 2decd319 сохранил
+снимки SQLite, guard и квитанцию в
+`K:\_proj-26\winbridge\.winbridge\updater\archives\test-205-run3-reboot-20261216`.
+Штатный reconcile-completed-restart для ddfb3f31 архивировал guard.
+После сверки файлов и блокировок пакет eaee6dd0 перезапустил TEST launcher,
+см. `/mnt/hgfs/shared/WinBridge/test205-restart-20261216-run3.json`.
+Launcher 10056, клиент 8548, session ac3fcf68-7018-4603-b466-cd73f179b766.
+Пакет 7a7f1b29 запустил run 4, PID 4908, generation ebdb7fe3-cb8e-429c-9eef-dfe55ef7bb25,
+реальное соединение с 1144. Desktop 15872 запущен пакетом 557b5e16
+в фоне с прежним черновиком. Ротация a79003ce завершена.
+
 ## Перезагрузка 16 декабря 2026, .205
 
 Пользователь запустил рабочий worker и внешний launcher командами из
