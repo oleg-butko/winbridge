@@ -63,6 +63,9 @@ class OperatorTests(unittest.TestCase):
             report = json.loads(output)
             self.assertTrue(report['cached'])
             self.assertEqual(report['startTasks'], ['original'])
+            self.assertEqual(report['installationId'], 'installation')
+            self.assertEqual(report['originalGeneration'], 'old')
+            self.assertEqual(report['verifiedGeneration'], 'new')
             self.assertEqual(report['originalCommit'], 'baseline')
             self.assertEqual(report['observedCommit'], report['targetCommit'])
             self.assertEqual(report['verifiedHistory']['events'], 2)
@@ -73,8 +76,20 @@ class OperatorTests(unittest.TestCase):
                 report = operator.attempt_report(incomplete)
                 self.assertEqual(report['phase'], 'needs-inspection')
                 self.assertIsNone(report['verifiedHistory'])
+                self.assertIsNone(report['verifiedGeneration'])
         state['updateId'] = 'another'
         self.assertEqual(operator.attempt_report(state)['phase'], 'needs-inspection')
+
+    def test_report_does_not_certify_a_stale_generation(self):
+        prepared, probe = confirmed()
+        state = dict(phase='indeterminate', updateId='update', prepared=prepared, lastProbe=probe)
+        self.assertIsNone(operator.attempt_report(state)['verifiedGeneration'])
+        state['phase'] = 'succeeded'
+        probe['supervisor']['journal']['installationId'] = 'other'
+        self.assertIsNone(operator.attempt_report(state)['verifiedGeneration'])
+        probe['supervisor']['journal']['installationId'] = 'installation'
+        probe['info']['generation'] = probe['status']['worker']['generation'] = 'old'
+        self.assertIsNone(operator.attempt_report(state)['verifiedGeneration'])
 
     def test_report_retains_initial_timeout_when_journal_later_confirms_failure(self):
         prepared, probe = confirmed()
