@@ -1,5 +1,26 @@
 # WinBridge: текущая точка продолжения
 
+## Перезагрузка 16 декабря 2026, .205
+
+Пользователь запустил рабочий worker и внешний launcher командами из
+[README](../README.md#после-перезагрузки-windows-на-205). Контроллеры
+Debian заново запущены из target/debug с конфигами controller-snapshot.local.json
+и controller-test-205-20261207.local.json из .winbridge. Рабочий 3e273468,
+PID 4224, generation 9651c1a0-b7ce-47ff-afeb-09c8375bfc20 подключён к 1143.
+Desktop и TEST worker при проверке не запущены. Прежние PID и keeper устарели.
+Launcher PID 13956, slot 205, run 3 indeterminate, прежний PID из квитанции
+не использовать. Клиент управления PID 8168 запущен внешним launcher
+операцией c6e0babb-f667-4174-9ea0-642ced86fc42, exit 0.
+Сессия 0d2a2e57-7f6d-429b-ae2b-126a0a895e5b проверена ответом
+e7e5eba0-92db-4238-ac87-11f031b5e9a1. Перед TEST проверить leases, Job,
+процессы и квитанцию run 3, сохранить историю и восстановить слот.
+
+Кандидат 0016055e ветки feat/standard-task-checkpoint прошёл Windows full
+до перезагрузки. Задача 30839800-1e22-42ee-93ad-77b10e2c3707 succeeded 0,
+отчёт в /mnt/hgfs/shared/WinBridge/updater-dev/20261215-203959-342d237f/result/report.json,
+43 команды, 910 passed, 45 ignored, без Main33. До сборки 47 GiB Debian,
+74 233 991 168 байт Windows. TEST и рабочий переход к 0016055e не запускались.
+
 ## Рабочий Standard 5599a7f1 → 3e273468, 15 декабря 2026
 
 Первый рабочий GUI Standard A → B завершён, committed rev 17 и keeper.
