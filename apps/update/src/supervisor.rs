@@ -373,6 +373,10 @@ fn validate_inputs_with_snapshot(
 // Both peers use this allowance only without a keeper bootstrap deadline.
 // The post-Ready handoff still has its own deadline.
 const COLD_SUPERVISOR_STARTUP: Duration = Duration::from_secs(90);
+// Ready is durable before keeper confirmation. Leave time for a slow
+// confirmation and the pinned parent's Handoff, without renewing startup.
+const READY_HANDOFF_WAIT: Duration = Duration::from_secs(60);
+const _: () = assert!(READY_HANDOFF_WAIT.as_secs() > ipc::CONTROL_TIMEOUT.as_secs());
 const READY_OBSERVATION_TAIL: Duration = Duration::from_secs(2);
 
 // These replies wait for the blocking driver and then rebuild a verified
@@ -2632,7 +2636,7 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     // mailbox and journal owner stay available while worker verifies file hashes.
     let mut runtime_reads = tokio::task::JoinSet::new();
     let mut driver_error: Option<String> = None;
-    let ready_deadline = Instant::now() + Duration::from_secs(12);
+    let ready_deadline = Instant::now() + READY_HANDOFF_WAIT;
     loop {
         files_actor.require_scope(&r)?;
         #[cfg(windows)]
@@ -7364,14 +7368,23 @@ mod tests {
                 assert!(reply.error.is_some());
             }
             // Before the durable spawn receipt the child may use the complete
-            // cold startup allowance. Ready still has its separate 12s handoff
+            // cold startup allowance. Ready still has its separate handoff
             // deadline; extending initial startup must not extend that lifetime.
             let exit_budget = if mode == "before_receipt" {
                 COLD_SUPERVISOR_STARTUP + Duration::from_secs(4)
             } else {
-                Duration::from_secs(16)
+                READY_HANDOFF_WAIT + Duration::from_secs(4)
             };
             let until = Instant::now() + exit_budget;
+            if mode == "ready" {
+                // A slow confirmation can outlast the former 12s wait. The
+                // rejected parent must neither take ownership nor start work.
+                tokio::time::sleep(Duration::from_secs(13)).await;
+                let pending =
+                    UpdateJournal::inspect_supervisor(&state, &witness.spec.launch_id).unwrap();
+                assert_eq!(pending.phase, SupervisorPhase::Ready);
+                assert_eq!(pending.process, witness.process);
+            }
             loop {
                 if !infrastructure::matches(witness.process.as_ref().unwrap()).unwrap_or(false) {
                     break;

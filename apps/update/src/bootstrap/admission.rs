@@ -120,19 +120,14 @@ impl PreparedBootstrapFiles {
         };
         trace.finish(output.is_ok());
         if let Err(failure) = &mut output {
-            let mut snapshot = trace.snapshot();
-            snapshot["knownOriginalCommit"] = serde_json::json!(failure._known.is_some());
-            snapshot["captureRemainingMsAtEntry"] = serde_json::json!(capture_remaining_at_entry);
-            snapshot["captureBudgetMs"] =
-                serde_json::json!(winbridge_transport::supervisor::TIMEOUT.as_millis());
-            failure.diagnostics = Some(snapshot);
+            failure.diagnostics = Some(
+                trace.admission_snapshot(failure._known.is_some(), capture_remaining_at_entry),
+            );
         } else if let Ok(BootstrapPreparation::Prepared(attempt)) = &mut output {
-            let mut snapshot = trace.snapshot();
-            snapshot["knownOriginalCommit"] = serde_json::json!(true);
-            snapshot["captureRemainingMsAtEntry"] = serde_json::json!(capture_remaining_at_entry);
-            snapshot["captureBudgetMs"] =
-                serde_json::json!(winbridge_transport::supervisor::TIMEOUT.as_millis());
-            attempt.diagnostics.record("admission", snapshot);
+            attempt.diagnostics.record(
+                "admission",
+                trace.admission_snapshot(true, capture_remaining_at_entry),
+            );
         }
         output
     }
