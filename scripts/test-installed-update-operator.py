@@ -103,6 +103,67 @@ class OperatorTests(unittest.TestCase):
         self.assertEqual(operator.attempt_report(state)['phase'], 'rolled-back')
 
 
+    def test_cli_watch_has_only_idle_limit_unless_caller_sets_overall_limit(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'prepared': {}, 'tasks': [{'action': 'Start'}]})
+            for command in ('start', 'resume', 'update', 'status'):
+                for explicit in (False, True):
+                    args = ['operator', command]
+                    if command == 'update':
+                        args += ['--controller-config', 'config', '--runtime', 'test', '--archive', 'source']
+                    else:
+                        args.append(str(path))
+                    if explicit:
+                        args += ['--timeout', '2400']
+                    with self.subTest(command=command, explicit=explicit), patch.object(sys, 'argv', args), \
+                            patch.object(operator, 'create', return_value=path), \
+                            patch.object(operator.time, 'monotonic', return_value=10), \
+                            patch.object(operator.Operator, 'prepare') as prepare, \
+                            patch.object(operator.Operator, 'start') as start, \
+                            patch.object(operator.Operator, 'observe') as observe:
+                        operator.main()
+                        self.assertEqual(start.call_count, int(command in ('start', 'update')))
+                        if command == 'update':
+                            prepare.assert_called_once_with(2410 if explicit else 1810, allow_issue=True)
+                        limit = 2410 if explicit else (1810 if command == 'status' else float('inf'))
+                        observe.assert_called_once_with(limit, once=command == 'status', idle_seconds=600)
+
+    def test_resume_passes_thirty_minutes_and_stops_after_ten_idle_minutes(self):
+        prepared, probe = self.journal_probe('building')
+        root = probe['journalObservation']['update']
+        now = [0]
+        clock = SimpleNamespace(monotonic=lambda: now[0], time=lambda: now[0],
+                                sleep=lambda delay: now.__setitem__(0, now[0] + delay))
+
+        def read(task, deadline):
+            root['revision'] = min(now[0] // 500, 4)
+            return copy.deepcopy(probe)
+
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            path = Path(directory) / 'state.json'
+            operator.save(path, dict(prepared=prepared, phase='waiting', updateId=root['updateId'],
+                                     tasks=[{'action': 'Start'}]))
+            with patch.object(sys, 'argv', ['operator', 'resume', str(path)]), \
+                    patch.object(operator, 'time', clock), \
+                    patch.object(operator.Operator, 'submit', return_value={}) as submit, \
+                    patch.object(operator.Operator, 'await_task', side_effect=read):
+                with self.assertRaisesRegex(TimeoutError, 'No update progress for 600s'):
+                    operator.main()
+            self.assertEqual(now[0], 2600)
+            self.assertTrue(all(call.args == ('Probe',) for call in submit.call_args_list))
+            self.assertEqual(json.loads(path.read_text())['phase'], 'indeterminate')
+
+    def test_resume_rollback_keeps_finite_default(self):
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / 'state.json'
+            operator.save(path, {'rollbackDispatch': {}})
+            with patch.object(sys, 'argv', ['operator', 'resume', str(path)]), \
+                    patch.object(operator.time, 'monotonic', return_value=10), \
+                    patch.object(operator.Operator, 'observe_rollback') as observe:
+                operator.main()
+                observe.assert_called_once_with(1810, once=False)
+
     def test_repeated_probe_error_reports_remaining_time_without_extending_watch(self):
         now = [0]
         clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda delay: now.__setitem__(0, now[0] + delay))

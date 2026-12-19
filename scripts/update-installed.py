@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'WINBRIDGE_OPERATOR_RESULT='
 ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
 DEFAULT_IDLE_SECONDS = 600
+DEFAULT_OPERATION_SECONDS = 1800
 
 
 def load(name, filename):
@@ -849,12 +850,12 @@ def main():
         cmd.add_argument('--verify-history', action='store_true',
                          help='Compare prior tasks, events and output on an idle target via a separate runner')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
-        cmd.add_argument('--timeout', type=int, default=1800, help='Observation seconds; does not extend updater deadlines')
+        cmd.add_argument('--timeout', type=int, help='Overall limit in seconds. Default: preparation 1800s, then idle limit only')
     for name in ('start', 'resume', 'status', 'rollback', 'launcher-probe', 'launcher-watch'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
-        cmd.add_argument('--timeout', type=int, default=float('inf') if name == 'launcher-watch' else 1800,
-                         help='Overall observation limit in seconds (launcher-watch defaults to idle limit only)')
+        cmd.add_argument('--timeout', type=int, help='Overall observation limit in seconds. Default: idle limit only for '
+                         'update watches, 1800s for other operations')
         if name in ('rollback', 'launcher-probe', 'launcher-watch'):
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
         if name in ('launcher-probe', 'launcher-watch'):
@@ -871,7 +872,7 @@ def main():
             parser.error('Supply both --checkpoint-updater and --checkpoint-updater-sha256')
         if args.checkpoint_updater and (not args.rollback_archive or not re.fullmatch(r'[0-9a-f]{64}', args.checkpoint_updater_sha256)):
             parser.error('Checkpoint updater requires --rollback-archive and a lowercase SHA-256')
-    if args.timeout <= 0:
+    if args.timeout is not None and args.timeout <= 0:
         parser.error('--timeout must be positive')
     if getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS) <= 0:
         parser.error('--idle-timeout must be positive')
@@ -885,9 +886,12 @@ def main():
             print(json.dumps(cached_status(path), ensure_ascii=False), flush=True)
             return
         operator = Operator(path)
-        deadline = time.monotonic() + args.timeout
+        # Preparation and rollback have no progress window. Keep their finite
+        # limit even on resume. An explicit overall limit runs from one origin.
+        deadline = time.monotonic() + (args.timeout or DEFAULT_OPERATION_SECONDS)
+        watch_deadline = deadline if args.timeout is not None else float('inf')
         if args.command == 'launcher-watch':
-            operator.launcher_watch(args.launcher_slot, args.update_id, deadline, args.idle_timeout)
+            operator.launcher_watch(args.launcher_slot, args.update_id, watch_deadline, args.idle_timeout)
             return
         if args.command == 'launcher-probe':
             operator.launcher_probe(args.launcher_slot, args.update_id, deadline)
@@ -902,7 +906,8 @@ def main():
         if args.command in ('start', 'update'):
             operator.start()
         if args.command != 'prepare':
-            operator.observe(deadline, once=args.command == 'status',
+            operator.observe(deadline if args.command == 'status' else watch_deadline,
+                             once=args.command == 'status',
                              idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
 
 
