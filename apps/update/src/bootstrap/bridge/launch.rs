@@ -183,7 +183,7 @@ impl BridgeLaunchAttempt {
                 &updater_bridge_control_endpoint_id(&handoff.binding)?,
             )
             .map_err(|e| e.to_string())?;
-            let response = ipc::call_with_timeout(&endpoint, pid, &request, ipc::TIMEOUT)
+            let response = ipc::call_with_timeout(&endpoint, pid, &request, ipc::CONTROL_TIMEOUT)
                 .await
                 .map_err(|e| e.to_string())?;
             original()?;
@@ -352,7 +352,7 @@ impl BridgeLaunchAttempt {
         let budget = if q.command == UpdaterBridgeHandoffCommand::Commit {
             view.remaining_startup()?
         } else {
-            ipc::TIMEOUT
+            ipc::CONTROL_TIMEOUT
         };
         let endpoint = ipc::endpoint(
             &self.files.runtime.join("update-state"),
@@ -584,10 +584,17 @@ impl BridgeLaunchAttempt {
         self.retain(result)
     }
     async fn exchange(&mut self, q: KeeperBridgeLaunchRequest) -> Result<KeeperLaunchStatus> {
-        let r: KeeperBridgeLaunchResponse = ipc::call(
+        let budget = match &q.command {
+            KeeperBridgeLaunchCommand::Start { ticket } => {
+                exchange::start_reply_budget(ticket, clock()?, None)?
+            }
+            _ => ipc::CONTROL_TIMEOUT,
+        };
+        let r: KeeperBridgeLaunchResponse = ipc::call_with_timeout(
             &self.endpoint,
             self.capture.binding().coordinator.process_id,
             &q,
+            budget,
         )
         .await
         .map_err(|e| format!("Forward exchange unconfirmed; retain original process/files: {e}"))?;

@@ -124,3 +124,50 @@ async fn lost_reply_after_request_is_a_typed_timeout() {
             .unwrap();
     assert_eq!(result.unwrap_err().kind(), io::ErrorKind::TimedOut);
 }
+
+#[tokio::test]
+async fn explicit_budget_covers_slow_reply_after_one_request() {
+    let dir = tempfile::tempdir().unwrap();
+    let id = format!("{:08x}-0000-4000-8000-000000000002", std::process::id());
+    let address = endpoint(dir.path(), &id).unwrap();
+    let mut listener = Listener::bind(&address).unwrap();
+    let server = async {
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert_eq!(read::<u32>(&mut stream).await.unwrap(), 42);
+        tokio::time::sleep(TIMEOUT + Duration::from_millis(150)).await;
+        write(&mut stream, &true).await.unwrap();
+    };
+    let call = call_with_timeout::<_, bool>(&address, std::process::id(), &42u32, CONTROL_TIMEOUT);
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(call, server)
+    })
+    .await
+    .unwrap();
+    assert!(result.unwrap());
+}
+
+#[cfg(windows)]
+#[tokio::test]
+async fn explicit_budget_waits_for_busy_pipe_past_probe_timeout() {
+    let id = format!("{:08x}-0000-4000-8000-000000000003", std::process::id());
+    let address = endpoint(Path::new("."), &id).unwrap();
+    let mut listener = Listener::bind(&address).unwrap();
+    let first = tokio::net::windows::named_pipe::ClientOptions::new()
+        .open(&address)
+        .unwrap();
+    let server = async {
+        tokio::time::sleep(TIMEOUT + Duration::from_millis(150)).await;
+        let (_occupied, _) = listener.accept().await.unwrap();
+        let (mut stream, _) = listener.accept().await.unwrap();
+        assert_eq!(read::<u32>(&mut stream).await.unwrap(), 42);
+        write(&mut stream, &true).await.unwrap();
+    };
+    let call = call_with_timeout::<_, bool>(&address, std::process::id(), &42u32, CONTROL_TIMEOUT);
+    let (result, ()) = tokio::time::timeout(Duration::from_secs(10), async {
+        tokio::join!(call, server)
+    })
+    .await
+    .unwrap();
+    assert!(result.unwrap());
+    drop(first);
+}

@@ -391,7 +391,8 @@ class Operator:
             raise ValueError('Runner requires recovery; no mutation submitted')
         task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
                 'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
-                'timeoutMs': 180000 if action in ('Prepare', 'Start') else 60000,
+                # Include staging and process startup around the 240s management Start.
+                'timeoutMs': 360000 if action in ('Prepare', 'Start') else 120000,
                 'command': {'kind': 'direct', 'executable': 'pwsh.exe',
                             'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
                             'workingDirectory': '.'}}

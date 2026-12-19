@@ -199,10 +199,12 @@ impl BootstrapLaunchAttempt {
             KeeperLaunchCommand::ConfirmReady { .. } => "confirm_ready",
         };
         let result = async {
-            let reply: KeeperLaunchResponse = ipc::call(
+            let budget = reply_budget(&q.command, clock)?;
+            let reply: KeeperLaunchResponse = ipc::call_with_timeout(
                 &self.endpoint,
                 self.exchange.binding.coordinator.process_id,
                 &q,
+                budget,
             )
             .await
             .map_err(|e| format!("Keeper exchange unconfirmed; retain original attempt and Observe, never resend Start: {e}"))?;
@@ -258,7 +260,7 @@ impl BootstrapLaunchAttempt {
         self.prepared.diagnostics.record("start", trace.snapshot());
         self.retain(result)
     }
-    /// Read-only continuation, including after the original 3s probe expires.
+    /// Read-only continuation, including after the original Start deadline expires.
     /// It never refreshes a deadline, writes SQL or reconstructs custody.
     pub async fn observe(&mut self) -> Result<KeeperLaunchStatus> {
         let result = async {

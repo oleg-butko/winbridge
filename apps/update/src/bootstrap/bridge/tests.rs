@@ -370,6 +370,30 @@ fn reply(x: &exchange::Exchange, q: &KeeperBridgeLaunchRequest) -> KeeperBridgeL
     }
 }
 #[test]
+fn forward_start_uses_only_remaining_time_on_both_clocks() {
+    use exchange::start_reply_budget;
+    use std::time::Duration;
+    let (_f, x) = exchange_fixture();
+    let ticket = &x.ticket;
+    let end = ticket.startup_deadline_at_ms;
+    assert_eq!(
+        start_reply_budget(ticket, end - 9000, None).unwrap(),
+        Duration::from_secs(9)
+    );
+    assert_eq!(
+        start_reply_budget(ticket, end - 9000, Some(Duration::from_secs(4))).unwrap(),
+        Duration::from_secs(4)
+    );
+    assert_eq!(
+        start_reply_budget(ticket, end - 1, Some(Duration::from_secs(4))).unwrap(),
+        Duration::from_millis(1)
+    );
+    assert!(start_reply_budget(ticket, end - 1, Some(Duration::ZERO)).is_err());
+    assert!(start_reply_budget(ticket, end, None).is_err());
+    assert!(start_reply_budget(ticket, ticket.prepared_at_ms - 1, None).is_err());
+}
+
+#[test]
 fn forward_exchange_lost_reply_only_observes_same_attempt_and_does_not_renew_budget() {
     let (_f, mut x) = exchange_fixture();
     assert!(x.observe().is_err());

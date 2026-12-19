@@ -590,6 +590,7 @@ class OperatorTests(unittest.TestCase):
                 saved = json.loads(path.read_text())
                 self.assertEqual(saved['tasks'][0]['action'], 'Start')
                 self.assertEqual(saved['tasks'][0]['request'], envelope)
+                self.assertEqual(envelope['request']['request']['timeoutMs'], 360000)
                 raise OSError('connection lost after send')
 
             instance.common = SimpleNamespace(submit_fenced=lose_ack)

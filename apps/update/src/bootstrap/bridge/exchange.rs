@@ -1,5 +1,25 @@
 //! Pure correlation/monotonicity. No original session or process permit here.
 use super::*;
+/// Both forward launch protocols carry the same validated bridge ticket.
+/// Reentry also has a monotonic bound, which can only shorten the wait.
+pub(super) fn start_reply_budget(
+    ticket: &KeeperBridgeLaunchTicket,
+    now: u64,
+    monotonic_remaining: Option<std::time::Duration>,
+) -> Result<std::time::Duration> {
+    need(
+        now >= ticket.prepared_at_ms && now < ticket.startup_deadline_at_ms,
+        "Original bridge startup expired before dispatch",
+    )?;
+    let wall = std::time::Duration::from_millis(ticket.startup_deadline_at_ms - now);
+    let budget = wall.min(monotonic_remaining.unwrap_or(wall));
+    need(
+        !budget.is_zero(),
+        "Monotonic bridge startup expired before dispatch",
+    )?;
+    Ok(budget)
+}
+
 pub(super) struct Exchange {
     pub(super) binding: KeeperBinding,
     pub(super) ticket: KeeperBridgeLaunchTicket,

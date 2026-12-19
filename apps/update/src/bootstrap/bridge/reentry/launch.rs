@@ -253,10 +253,24 @@ impl ReentryLaunchAttempt {
     ) -> Result<KeeperBridgeReentryStatus> {
         let result = async {
             original()?;
-            let r: KeeperBridgeReentryResponse =
-                ipc::call(&self.endpoint, q.binding.coordinator.process_id, &q)
-                    .await
-                    .map_err(|e| e.to_string())?;
+            let budget = match &q.command {
+                KeeperBridgeReentryCommand::Start { ticket } => {
+                    super::super::exchange::start_reply_budget(
+                        &ticket.launch,
+                        super::super::launch::clock()?,
+                        Some(self.deadline.saturating_duration_since(Instant::now())),
+                    )?
+                }
+                KeeperBridgeReentryCommand::Observe { .. } => ipc::CONTROL_TIMEOUT,
+            };
+            let r: KeeperBridgeReentryResponse = ipc::call_with_timeout(
+                &self.endpoint,
+                q.binding.coordinator.process_id,
+                &q,
+                budget,
+            )
+            .await
+            .map_err(|e| e.to_string())?;
             self.require_original(previous)?;
             original()?;
             let keeper_job = self.exchange.input.original.keeper.job_name.clone();

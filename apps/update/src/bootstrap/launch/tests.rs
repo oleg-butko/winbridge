@@ -38,6 +38,30 @@ fn extended_window_is_frozen_in_v2_start_status_and_rejects_late_or_legacy_repli
         .is_err());
     assert!(!unstarted.start_attempted);
 }
+#[test]
+fn start_reply_uses_only_unspent_ticket_time_and_observe_survives_expiry() {
+    for window in [None, Some(20_000)] {
+        let mut e = fixture();
+        let at = e.ticket.prepared_at_ms;
+        e.ticket.startup_deadline_at_ms = window.map(|ms| at + ms);
+        let mut e = Exchange::new(e.binding, e.ticket, at).unwrap();
+        let start = e.start(at + 2_000).unwrap();
+        let end = at + window.unwrap_or(10_000);
+        for now in [at + 2_000, end - 1] {
+            assert_eq!(
+                reply_budget(&start.command, || Ok(now)).unwrap(),
+                std::time::Duration::from_millis(end - now)
+            );
+        }
+        assert!(reply_budget(&start.command, || Ok(end)).is_err());
+        assert!(e.start(at + 2_001).is_err());
+        assert_eq!(
+            reply_budget(&e.observe().unwrap().command, || panic!("must not renew")).unwrap(),
+            winbridge_transport::supervisor::CONTROL_TIMEOUT
+        );
+    }
+}
+
 fn fixture() -> Exchange {
     let i = crate::bootstrap::tests::fixture();
     let file = |f: BootstrapFile| KeeperLaunchFile {

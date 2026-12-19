@@ -46,7 +46,7 @@ pub async fn call(
     // Start can verify the installed set and scan retained history before
     // acknowledging the request. This only bounds the client's reply wait.
     let timeout = match &request.command {
-        UpdateManagementCommand::Start { .. } => std::time::Duration::from_secs(120),
+        UpdateManagementCommand::Start { .. } => std::time::Duration::from_secs(240),
         _ => crate::supervisor::CONTROL_TIMEOUT,
     };
     let reply: winbridge_protocol::update::UpdateManagementReply =

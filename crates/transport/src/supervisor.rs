@@ -257,7 +257,9 @@ pub async fn call_with_timeout<Q: Serialize, R: DeserializeOwned>(
     deadline: Duration,
 ) -> io::Result<R> {
     tokio::time::timeout(deadline, async {
-        let stream = connect(address, expected_pid).await?;
+        // Busy pipes can outlast a short probe while the server verifies files.
+        // One timer covers connection and reply. Never retry the exchange.
+        let stream = connect_with_timeout(address, expected_pid, deadline).await?;
         exchange(stream, request).await
     })
     .await

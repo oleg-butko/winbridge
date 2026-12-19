@@ -1027,10 +1027,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1586,10 +1587,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1632,10 +1634,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1698,10 +1701,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1739,10 +1743,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1884,10 +1889,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1919,10 +1925,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -1956,10 +1963,11 @@ impl SupervisorHandle {
             token: self.token.clone(),
             worker_command: None,
         };
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &q,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;
@@ -2240,10 +2248,11 @@ impl SupervisorHandle {
         if !infrastructure::matches(&self.child.identity).map_err(error)? {
             return Err("Supervisor exact process changed; no command".into());
         }
-        let response: SupervisorResponse = ipc::call(
+        let response: SupervisorResponse = ipc::call_with_timeout(
             &self.record.spec.endpoint,
             self.child.identity.process_id,
             &request,
+            ipc::CONTROL_TIMEOUT,
         )
         .await
         .map_err(error)?;

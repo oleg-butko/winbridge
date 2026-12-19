@@ -2,6 +2,24 @@
 use super::*;
 use crate::supervisor::keeper_launch::{startup_remaining, ticket_sha};
 
+// Start includes physical validation and process creation. Use only the time
+// still available after preflight. Observation must remain possible after expiry.
+fn reply_budget(
+    command: &KeeperLaunchCommand,
+    clock: impl FnOnce() -> Result<u64>,
+) -> Result<std::time::Duration> {
+    match command {
+        KeeperLaunchCommand::Start { ticket } => startup_remaining(
+            ticket.prepared_at_ms,
+            ticket.startup_deadline_at_ms,
+            clock()?,
+        ),
+        KeeperLaunchCommand::Observe { .. } | KeeperLaunchCommand::ConfirmReady { .. } => {
+            Ok(winbridge_transport::supervisor::CONTROL_TIMEOUT)
+        }
+    }
+}
+
 struct Exchange {
     binding: KeeperBinding,
     ticket: KeeperLaunchTicket,
