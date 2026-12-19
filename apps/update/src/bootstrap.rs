@@ -341,6 +341,14 @@ impl PhaseTrace {
             self.checkpoints.push(self.sample(checkpoint));
         }
     }
+    fn admission_snapshot(&self, known: bool, remaining_ms: u128) -> serde_json::Value {
+        let mut view = self.snapshot();
+        view["knownOriginalCommit"] = serde_json::json!(known);
+        view["captureRemainingMsAtEntry"] = serde_json::json!(remaining_ms);
+        view["captureBudgetMs"] =
+            serde_json::json!(crate::supervisor::KeeperProbeCapture::BUDGET.as_millis());
+        view
+    }
     fn snapshot(&self) -> serde_json::Value {
         serde_json::json!({
             "phase":self.phase,"outcome":self.outcome,"checkpoints":self.checkpoints,
@@ -409,7 +417,13 @@ mod diagnostic_tests {
             admission.mark("physical_checkpoint");
         }
         admission.finish(true);
-        let accepted = admission.snapshot();
+        let accepted = admission.admission_snapshot(true, 4500);
+        assert_eq!(accepted["captureBudgetMs"], 6000);
+        assert_eq!(accepted["captureRemainingMsAtEntry"], 4500);
+        assert_eq!(accepted["knownOriginalCommit"], true);
+        let failed = admission.admission_snapshot(false, 0);
+        assert_eq!(failed["captureBudgetMs"], accepted["captureBudgetMs"]);
+        assert_eq!(failed["knownOriginalCommit"], false);
         stored.record("admission", accepted.clone());
         let mut start = PhaseTrace::new("start", "diagnostic-fixture");
         start.mark("expired_before_start");

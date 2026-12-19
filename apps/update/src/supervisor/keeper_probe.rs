@@ -130,6 +130,9 @@ pub struct KeeperProbeCapture {
     deadline: Instant,
 }
 impl KeeperProbeCapture {
+    #[cfg(any(windows, test))]
+    pub(crate) const BUDGET: Duration = CAPTURE_TIMEOUT;
+
     pub fn binding(&self) -> &KeeperBinding {
         &self.binding
     }
