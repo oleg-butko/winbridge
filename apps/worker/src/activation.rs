@@ -21,6 +21,13 @@ fn verification_remaining(
         .ok_or_else(|| "Original monotonic activation window expired".to_string())?;
     Ok(monotonic.min(std::time::Duration::from_millis(end - wall_ms)))
 }
+#[cfg(any(windows, test))]
+fn controller_observation_wait(remaining: std::time::Duration) -> std::time::Duration {
+    remaining.min(std::time::Duration::from_millis(
+        winbridge_protocol::update::ACTIVATION_OBSERVATION_REPLY_WAIT_MS,
+    ))
+}
+
 #[cfg(windows)]
 #[path = "activation_controller.rs"]
 mod controller;
@@ -446,6 +453,17 @@ mod native {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn controller_self_probe_shares_reply_limit_and_never_renews_startup() {
+        use std::time::Duration;
+        let limit =
+            Duration::from_millis(winbridge_protocol::update::ACTIVATION_OBSERVATION_REPLY_WAIT_MS);
+        assert!(limit > winbridge_transport::IPC_TIMEOUT);
+        for remaining in [Duration::ZERO, Duration::from_millis(1), limit, limit * 2] {
+            assert_eq!(controller_observation_wait(remaining), remaining.min(limit));
+        }
+    }
+
     #[test]
     fn verification_io_uses_remaining_original_budget_and_refuses_clock_rollback() {
         use std::time::{Duration, Instant};

@@ -74,12 +74,12 @@ pub(super) async fn receive(
                     controller_observation_version: 1,
                     command: request.command.clone(),
                 },
-                deadline
-                    .saturating_duration_since(Instant::now())
-                    .min(winbridge_transport::IPC_TIMEOUT),
+                super::controller_observation_wait(
+                    deadline.saturating_duration_since(Instant::now()),
+                ),
             )
             .await
-            .map_err(|e| e.to_string())?;
+            .map_err(|e| format!("V5 local controller observation failed: {e}"))?;
         if observed.controller_observation_version != 1 {
             return Err("Controller normal IPC observation version differs".into());
         }
