@@ -196,10 +196,13 @@ python3 scripts/export-source.py --include-built-ui --output-directory /mnt/hgfs
 python3 scripts/check-updater.py --mode full --platform windows --source-archive /mnt/hgfs/shared/WinBridge/updater-dev/sources/ИМЯ_АРХИВА.zip
 ```
 
-Windows task budget: updater-dev —20 минут, full —30 минут с учётом cold build
-всех компонентов. Выбранный timeout сохраняется в accepted metadata и request.
-Это budget внешнего compiler/test task; updater startup/IPC/ownership deadlines
-не меняются. Timeout прерывает прогон, частичные тесты не означают full success.
+На Windows worker ограничивает время задачи сборки и тестов 60 минутами
+для updater-dev и 90 минутами для full. Оператор записывает выбранный лимит
+в запрос и квитанцию при приёме задачи. Сроки запуска updater и IPC сохраняются.
+Через 600 секунд без начала исполнения или нового вывода наблюдатель сообщает
+`indeterminate` и прекращает опрос. Задача остаётся у worker. Для продолжения
+наблюдения используйте `--observe` с той же квитанцией. При достижении общего
+лимита worker прерывает задачу, и частичные результаты не подтверждают full.
 
 Windows full собирает весь workspace и desktop, проверяет EXE identities,
 запускает перечисленные backend-тесты и проверяет линковку worker harness.

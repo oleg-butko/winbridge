@@ -119,13 +119,19 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                  mock.patch.object(check.shutil, 'disk_usage', return_value=SimpleNamespace(free=10*1024**3)), \
                  mock.patch.object(check, 'observe') as observer:
                 archive.return_value.__enter__.return_value.read.return_value = check.PROFILES.read_bytes()
-                for keep, parallel in ((False, False), (True, False), (False, True)):
+                for mode, keep, parallel in (('updater-dev', False, False), ('updater-dev', True, False),
+                                             ('updater-dev', False, True), ('full', False, False)):
+                    args.mode = mode
                     args.keep_query_copies = keep
                     args.parallel_tests = parallel
                     check.windows_check(args, check.plan(args.mode, 'windows'))
                     self.assertEqual(' -KeepQueryCopies' in observed[-1], keep)
                     self.assertEqual(' -ParallelTests' in observed[-1], parallel)
                     meta = json.loads(observer.call_args.args[0].read_text())
+                    request = json.loads(observer.call_args.args[0].with_name('request.json').read_text())
+                    expected = 5_400_000 if mode == 'full' else 3_600_000
+                    self.assertEqual(request['request']['request']['timeoutMs'], expected)
+                    self.assertEqual(meta['taskTimeoutMs'], expected)
                     self.assertIs(meta['keepQueryCopies'], keep)
                     self.assertIs(meta.get('parallelTests', False), parallel)
 
