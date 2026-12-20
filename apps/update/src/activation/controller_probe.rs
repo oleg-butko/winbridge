@@ -29,7 +29,7 @@ pub(crate) async fn probe(
         deadline
             .checked_duration_since(Instant::now())
             .filter(|d| !d.is_zero())
-            .map(|d| d.min(winbridge_transport::IPC_TIMEOUT))
+            .map(|d| d.min(super::OBSERVATION_REPLY_TIMEOUT))
             .ok_or_else(|| "Original controller observation window expired".to_string())
     };
     loop {
@@ -64,7 +64,7 @@ pub(crate) async fn probe(
                     &endpoint,
                     physical.process.process_id,
                     &LocalRequest::Info,
-                    remaining()?,
+                    remaining()?.min(winbridge_transport::IPC_TIMEOUT),
                 )
                 .await
                 .map_err(|e| e.to_string())?;

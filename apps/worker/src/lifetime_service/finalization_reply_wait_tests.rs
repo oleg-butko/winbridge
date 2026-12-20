@@ -65,3 +65,27 @@ async fn accepted_v8_reply_outlives_generic_ipc_deadline_without_a_second_delive
     assert!(running.service._config_pin.is_some());
     running.close().await.unwrap();
 }
+
+#[test]
+fn only_activation_observations_get_the_longer_readonly_reply_window() {
+    for key in [
+        "serviceObservationVersion",
+        "controllerObservationVersion",
+        "lifetimeObservationVersion",
+        "residentObservationVersion",
+        "finalizationObservationVersion",
+    ] {
+        let frame = serde_json::json!({(key):1});
+        assert_eq!(
+            crate::activation_observation_wait(&frame),
+            Some(Duration::from_secs(45))
+        );
+    }
+    for frame in [
+        serde_json::json!({"finalizationVersion":8}),
+        serde_json::json!({"method":"info"}),
+        serde_json::json!({"queueControlVersion":1}),
+    ] {
+        assert_eq!(crate::activation_observation_wait(&frame), None);
+    }
+}

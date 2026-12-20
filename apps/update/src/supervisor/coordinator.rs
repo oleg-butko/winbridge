@@ -951,7 +951,7 @@ mod tests {
             FinalizeActivation,
             ObserveActivationFinalization,
         ] {
-            assert_eq!(activation_reply_timeout(action), Duration::from_secs(150));
+            assert_eq!(activation_reply_timeout(action), Duration::from_secs(300));
         }
         for action in [
             EnterActivationLifetime,

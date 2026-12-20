@@ -31,7 +31,7 @@ pub(crate) async fn observe(
         deadline
             .checked_duration_since(Instant::now())
             .filter(|d| !d.is_zero())
-            .map(|d| d.min(winbridge_transport::IPC_TIMEOUT))
+            .map(|d| d.min(super::OBSERVATION_REPLY_TIMEOUT))
             .ok_or_else(|| {
                 "Resident readonly observation timed out; no startup grant renewed".to_string()
             })

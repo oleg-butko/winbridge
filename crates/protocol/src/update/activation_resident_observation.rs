@@ -3,6 +3,8 @@ use super::{WorkerLifetimeActivationCommand, WorkerLifetimeActivationReceipt};
 use crate::{BuildIdentity, ControllerLinkObservation, RequestContext};
 use serde::{Deserialize, Serialize};
 
+/// Single readonly activation reply. Does not renew startup, admission or framing.
+pub const ACTIVATION_OBSERVATION_REPLY_WAIT_MS: u64 = 45_000;
 pub const ACTIVATION_RESIDENT_OBSERVATION_CONTRACT: u16 = 7;
 pub const ACTIVATION_RESIDENT_OBSERVATION_MARKER: &[u8] = b"WINBRIDGE_PRIVATE_RESIDENT_OBSERVE_V7";
 /// The sender must not retain the receiver's verbatim marker in linked workers.

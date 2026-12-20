@@ -1666,6 +1666,21 @@ async fn accept_local(
     let replacement = winbridge_transport::create_pipe(address, false)?;
     Ok(std::mem::replace(listener, replacement))
 }
+fn activation_observation_wait(envelope: &serde_json::Value) -> Option<Duration> {
+    [
+        "residentObservationVersion",
+        "finalizationObservationVersion",
+        "lifetimeObservationVersion",
+        "controllerObservationVersion",
+        "serviceObservationVersion",
+    ]
+    .iter()
+    .any(|key| envelope.get(*key).is_some())
+    .then(|| {
+        Duration::from_millis(winbridge_protocol::update::ACTIVATION_OBSERVATION_REPLY_WAIT_MS)
+    })
+}
+
 fn accept_connection<S>(mut stream: S, worker: Arc<Worker>, permits: Arc<tokio::sync::Semaphore>)
 where
     S: tokio::io::AsyncRead
@@ -1697,20 +1712,24 @@ where
                 return;
             }
         };
-        let finalization_delivery = serde_json::from_slice::<serde_json::Value>(&bytes)
-            .ok()
+        let envelope = serde_json::from_slice::<serde_json::Value>(&bytes).ok();
+        let finalization_delivery = envelope
+            .as_ref()
             .is_some_and(|v| v.get("finalizationVersion").is_some());
-        // Authentication and bounded admission happen before the V8 handler
-        // waits for its original coordinator. Rejected envelopes/peers never
-        // enter that wait. Every other request retains the ORIGINAL deadline.
+        // A complete activation frame can require slow journal checks. Only
+        // reply time changes; the same typed handlers validate the peer and
+        // request. Ordinary traffic retains the original framing deadline.
         let reply_deadline = if finalization_delivery {
             tokio::time::Instant::now()
                 + Duration::from_millis(
                     winbridge_protocol::update::ACTIVATION_FINALIZATION_REPLY_WAIT_MS,
                 )
+        } else if let Some(wait) = envelope.as_ref().and_then(activation_observation_wait) {
+            tokio::time::Instant::now() + wait
         } else {
             original_deadline
         };
+        drop(envelope);
         let operation = async {
             if finalization_delivery {
                 let response = match (

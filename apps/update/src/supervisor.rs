@@ -386,7 +386,7 @@ fn activation_reply_timeout(action: SupervisorAction) -> Duration {
         SupervisorAction::ObserveActivationLifetime
         | SupervisorAction::ObserveResidentConnection
         | SupervisorAction::FinalizeActivation
-        | SupervisorAction::ObserveActivationFinalization => Duration::from_secs(150),
+        | SupervisorAction::ObserveActivationFinalization => Duration::from_secs(300),
         _ => ipc::CONTROL_TIMEOUT,
     }
 }
