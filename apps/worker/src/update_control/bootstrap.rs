@@ -355,7 +355,7 @@ mod native {
                         .map_err(|e| e.to_string())?,
                 );
                 let domain = self.execution_domain.get().and_then(Option::as_ref);
-                let files = PreparedBootstrapFiles::prepare(
+                let mut files = PreparedBootstrapFiles::prepare(
                     journal,
                     owner,
                     &original.update.as_ref().expect("Accepted root").update_id,
@@ -364,6 +364,7 @@ mod native {
                     domain.ok_or("Bootstrap actual domain missing")?,
                     fresh,
                 )?;
+                files.select_launch_window(journal, original.context.active.keeper_update_id())?;
                 original.stage = Stage::Files {
                     files: Box::new(files),
                     probe_attempted: false,

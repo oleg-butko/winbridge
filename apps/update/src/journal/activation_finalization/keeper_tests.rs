@@ -553,6 +553,12 @@ fn bootstrap_reservation_and_supervisor_intent_commit_atomically_without_creatio
     };
     assert_eq!(checks, 2);
     tx.commit().unwrap();
+    let (_, launch, root) = crate::journal::bootstrap::startup_snapshot(&f.c, &saved).unwrap();
+    assert_eq!(launch, saved.supervisor);
+    assert_eq!(root, saved.intent.update);
+    let mut changed = saved.clone();
+    changed.intent.prepared_at_ms += 1;
+    assert!(crate::journal::bootstrap::startup_snapshot(&f.c, &changed).is_err());
     assert_eq!(
         crate::journal::bootstrap::read(&f.c, &intent.launch_id).unwrap(),
         Some(saved.clone())

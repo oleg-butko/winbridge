@@ -25,9 +25,10 @@ pub fn keeper_launch_deadline(prepared: u64, explicit: Option<u64>) -> Result<u6
     };
     if prepared > MAX_UPDATE_COUNTER
         || expires > MAX_UPDATE_COUNTER
-        || expires
-            .checked_sub(prepared)
-            .is_none_or(|window| !(1000..=KEEPER_LAUNCH_STARTUP_MS).contains(&window))
+        || expires.checked_sub(prepared).is_none_or(|window| {
+            window != EXTENDED_KEEPER_LAUNCH_STARTUP_MS
+                && !(1000..=KEEPER_LAUNCH_STARTUP_MS).contains(&window)
+        })
     {
         return Err("Invalid original launch startup deadline".into());
     }

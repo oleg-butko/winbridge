@@ -55,7 +55,21 @@ fn explicit_twenty_second_window_keeps_legacy_ten_seconds_and_rejects_version_ch
     assert!(old
         .start(&b, &legacy, at + 15_000, || panic!("Expired legacy"))
         .is_err());
-    for expiry in [at, at + 999, at + 20_001, u64::MAX] {
+    let mut extended = fresh.clone();
+    extended.startup_deadline_at_ms = Some(at + 90_000);
+    let started = Machine::default()
+        .start(&b, &extended, at + 30_000, || Ok(b.coordinator.clone()))
+        .unwrap();
+    assert_eq!(started.expires_at_ms, at + 90_000);
+    assert!(startup_remaining(at, extended.startup_deadline_at_ms, at + 90_000).is_err());
+    for expiry in [
+        at,
+        at + 999,
+        at + 20_001,
+        at + 89_999,
+        at + 90_001,
+        u64::MAX,
+    ] {
         let mut changed = fresh.clone();
         changed.startup_deadline_at_ms = Some(expiry);
         assert!(Machine::default()

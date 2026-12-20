@@ -4,9 +4,11 @@ use serde::{Deserialize, Serialize};
 pub const LEGACY_KEEPER_LAUNCH_CONTRACT: u16 = 1;
 pub const KEEPER_LAUNCH_CONTRACT: u16 = 2;
 pub const LEGACY_KEEPER_LAUNCH_STARTUP_MS: u64 = 10_000;
-/// Default/maximum for newly prepared explicit windows. Existing deadlines are
-/// stored in the ticket/spec; changing this default never recalculates them.
+/// Existing V2 issuers and mixed-version pairs keep the original upper bound.
 pub const KEEPER_LAUNCH_STARTUP_MS: u64 = 20_000;
+/// Only new V2 launches with support in both keeper and supervisor.
+pub const EXTENDED_KEEPER_LAUNCH_STARTUP_MS: u64 = 90_000;
+pub const EXTENDED_KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V2_READY_90S";
 pub const KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V2";
 pub const LEGACY_KEEPER_LAUNCH_MARKER: &[u8] = b"WINBRIDGE_KEEPER_LAUNCH_V1";
 macro_rules! dto {($($i:item)*)=>{$(

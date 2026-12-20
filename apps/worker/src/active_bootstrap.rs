@@ -279,6 +279,9 @@ impl ActiveWorkerBootstrap {
         self.mode.require_current(&self.worker)
     }
     /// Immutable data from the sealed original lifetime, never updater SQL.
+    pub(crate) fn keeper_update_id(&self) -> &str {
+        &self.mode.active.resident.command.binding.update_id
+    }
     pub(crate) fn bridge_origin(
         &self,
     ) -> (

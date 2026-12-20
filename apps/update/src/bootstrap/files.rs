@@ -160,6 +160,7 @@ impl OutputPin {
 }
 #[must_use = "Retain helper/config/output pins until admission and creation are resolved"]
 pub struct PreparedBootstrapFiles {
+    extended_keeper: Option<String>,
     update: UpdateRecord,
     launch_id: String,
     parent_owner_id: String,
@@ -275,6 +276,7 @@ impl PreparedBootstrapFiles {
         let stdout = OutputPin::create(&helper.join("stdout.log"))?;
         let stderr = OutputPin::create(&helper.join("stderr.log"))?;
         let value = Self {
+            extended_keeper: None,
             update,
             launch_id: uuid::Uuid::new_v4().to_string(),
             parent_owner_id: a.owner_id().into(),
@@ -353,6 +355,35 @@ impl PreparedBootstrapFiles {
             startup_deadline_at_ms: spec.startup_deadline_at_ms,
         })
     }
+    /// Determine compatibility before capturing live custody or starting the
+    /// launch clock. A marker selects a duration only. Admission still needs
+    /// the original live keeper and the exact reservation.
+    #[cfg(windows)]
+    pub fn select_launch_window(&mut self, j: &mut UpdateJournal, previous_id: &str) -> Result<()> {
+        self.extended_keeper = None;
+        let prior = j.supervisor(previous_id).map_err(error)?;
+        if prior.spec.update_id != previous_id || uuid::Uuid::parse_str(previous_id).is_err() {
+            return Err("Unexpected keeper update identity".into());
+        }
+        let path = self
+            .runtime
+            .join("update")
+            .join(previous_id)
+            .join("supervisor")
+            .join("winbridge-update.exe");
+        let keeper = artifact::pin(&local(&path)?)?;
+        if keeper.evidence.sha256 != prior.spec.image_sha256
+            || keeper.evidence.file_identity != prior.spec.image_identity
+        {
+            return Err("Keeper image differs from original supervisor".into());
+        }
+        if crate::worker_rehearsal::supports(&keeper, EXTENDED_KEEPER_LAUNCH_MARKER)?
+            && crate::worker_rehearsal::supports(&self.image, EXTENDED_KEEPER_LAUNCH_MARKER)?
+        {
+            self.extended_keeper = Some(previous_id.to_owned());
+        }
+        Ok(())
+    }
     pub(super) fn intent(
         &self,
         previous: &KeeperBinding,
@@ -393,9 +424,15 @@ impl PreparedBootstrapFiles {
                 .map_err(error)?,
             accepted_at_ms: at,
             startup_deadline_at_ms: Some(
-                at.checked_add(KEEPER_LAUNCH_STARTUP_MS)
-                    .filter(|at| *at <= MAX)
-                    .ok_or("Invalid new bootstrap startup deadline")?,
+                at.checked_add(
+                    if self.extended_keeper.as_ref() == Some(&previous.update_id) {
+                        EXTENDED_KEEPER_LAUNCH_STARTUP_MS
+                    } else {
+                        KEEPER_LAUNCH_STARTUP_MS
+                    },
+                )
+                .filter(|at| *at <= MAX)
+                .ok_or("Invalid new bootstrap startup deadline")?,
             ),
             worker: Some(self.worker.clone()),
         };
@@ -444,6 +481,7 @@ mod tests {
             config_sha256: update.request.expected.worker_config_sha256.clone(),
         };
         PreparedBootstrapFiles {
+            extended_keeper: None,
             update,
             launch_id: model.launch_id,
             parent_owner_id: model.parent_owner_id,
@@ -460,6 +498,20 @@ mod tests {
             token: "6".repeat(64),
         }
     }
+    #[test]
+    fn extended_startup_window_only_applies_to_the_selected_keeper() {
+        let root = tempfile::tempdir().unwrap();
+        let mut files = prepared(root.path());
+        let previous = crate::bootstrap::tests::fixture().previous;
+        let deadline =
+            |f: &PreparedBootstrapFiles| f.intent(&previous, 123).unwrap().1.startup_deadline_at_ms;
+        assert_eq!(deadline(&files), Some(20_123));
+        files.extended_keeper = Some(previous.update_id.clone());
+        assert_eq!(deadline(&files), Some(90_123));
+        files.extended_keeper = Some(uuid::Uuid::new_v4().to_string());
+        assert_eq!(deadline(&files), Some(20_123));
+    }
+
     #[test]
     fn helper_files_bind_new_build_fixed_paths_and_separate_config_hashes() {
         // Synthetic descriptor/worker metadata, real local file handles; no CLI

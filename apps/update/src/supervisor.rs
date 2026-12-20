@@ -400,7 +400,7 @@ fn ready_observation_budget(spec: &SupervisorSpec, at: u64) -> Result<Duration> 
     // This is a readonly observation tail, not extra execution time. Ready's
     // durable timestamp must still precede the original explicit expiry.
     Ok(
-        Duration::from_millis(expires.saturating_sub(at).min(KEEPER_LAUNCH_STARTUP_MS))
+        Duration::from_millis(expires.saturating_sub(at.max(spec.accepted_at_ms)))
             + READY_OBSERVATION_TAIL,
     )
 }
@@ -2379,9 +2379,15 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
     };
     checkpoint("bootstrap_inspected");
     let (startup_info, r, startup_update) = loop {
-        // This API already validates installation/update and supervisor in one
-        // read transaction. Keep that coherent result instead of discarding it
-        // and reading the entire historical graph again during file checks.
+        // The managed path validates the current reservation and launch in
+        // one read transaction. Its owner claim still scans all history.
+        #[cfg(windows)]
+        let snapshot = match incoming.as_ref() {
+            Some(reservation) => UpdateJournal::bootstrap_startup_snapshot(&directory, reservation),
+            None => UpdateJournal::supervisor_snapshot(&directory, id),
+        }
+        .map_err(error)?;
+        #[cfg(not(windows))]
         let snapshot = UpdateJournal::supervisor_snapshot(&directory, id).map_err(error)?;
         let r = &snapshot.1;
         if sha256(token.as_bytes()) != r.spec.token_sha256 {
@@ -6544,6 +6550,11 @@ mod tests {
         assert_eq!(
             ready_observation_budget(&extended, at + 20_000).unwrap(),
             Duration::from_secs(2)
+        );
+        extended.startup_deadline_at_ms = Some(at + 90_000);
+        assert_eq!(
+            ready_observation_budget(&extended, at + 20_000).unwrap(),
+            Duration::from_secs(72)
         );
         #[cfg(windows)]
         if f.state() != directory {
