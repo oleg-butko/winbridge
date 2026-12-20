@@ -74,6 +74,10 @@ pub async fn handshake(
         .map_err(|_| io::Error::other("Desktop session handshake unconfirmed; no replay"))?
 }
 
+// The GUI pins the worker and inspects the reservation before acknowledging.
+// Dispatch and active observation also share the original driver's deadline.
+const GUI_REPLY_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(180);
+
 /// One exchange on an ALREADY authenticated original GUI connection. The
 /// coordinator commits its fresh issue before sending any command bytes.
 /// Losing this ACK never retries a frame or creates a new connection.
@@ -84,12 +88,11 @@ pub async fn control_exchange(
     if !packet.valid() {
         return Err(io::Error::other("Invalid GUI packet; no frame sent"));
     }
-    tokio::time::timeout(
-        supervisor::CONTROL_TIMEOUT,
-        supervisor::exchange(stream, packet),
-    )
-    .await
-    .map_err(|_| io::Error::other("GUI command ACK unknown; observe original attempt, no replay"))?
+    tokio::time::timeout(GUI_REPLY_TIMEOUT, supervisor::exchange(stream, packet))
+        .await
+        .map_err(|_| {
+            io::Error::other("GUI command ACK unknown; observe original attempt, no replay")
+        })?
 }
 
 /// A distinct endpoint for this one randomly generated primary GUI session.
@@ -114,6 +117,18 @@ pub fn control_endpoint(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn gui_reply_allows_broker_inspection_without_consuming_the_full_window() {
+        let inspection = crate::desktop_broker::INSPECTION_REPLY_TIMEOUT;
+        assert!(inspection > supervisor::CONTROL_TIMEOUT);
+        assert!(GUI_REPLY_TIMEOUT > inspection);
+        assert!(
+            GUI_REPLY_TIMEOUT.as_millis()
+                < u128::from(winbridge_protocol::update::DESKTOP_PREPARATION_WINDOW_MS)
+        );
+    }
+
     #[test]
     fn control_endpoint_is_bound_to_original_session_and_cannot_alias_readonly_discovery() {
         let runtime = Path::new("/fixture");

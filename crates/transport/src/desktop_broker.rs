@@ -29,6 +29,10 @@ pub fn endpoint(normal_worker: &str) -> io::Result<String> {
     }
 }
 
+#[cfg(any(windows, test))]
+pub(crate) const INSPECTION_REPLY_TIMEOUT: std::time::Duration =
+    std::time::Duration::from_secs(120);
+
 #[cfg(windows)]
 mod native {
     use super::*;
@@ -39,7 +43,7 @@ mod native {
 
     // Reservation revalidates the installed runtime and binds the original GUI.
     // The Desktop driver also caps this exchange at its original Save/Exit deadline.
-    const RESERVATION_REPLY_TIMEOUT: Duration = Duration::from_secs(90);
+    const RESERVATION_REPLY_TIMEOUT: Duration = Duration::from_secs(180);
 
     /// Capture the configured normal server independently of any command
     /// payload. The GUI separately checks this OS process against its original
@@ -188,7 +192,7 @@ mod native {
             &endpoint(normal_worker)?,
             expected.process.process_id,
             request,
-            ipc::CONTROL_TIMEOUT,
+            INSPECTION_REPLY_TIMEOUT,
         )
         .await?;
         worker.require_live()?;
@@ -226,7 +230,7 @@ mod native {
             DesktopExitBrokerCommand::Reserve { .. } | DesktopExitBrokerCommand::Observe { .. } => {
                 RESERVATION_REPLY_TIMEOUT
             }
-            _ => ipc::CONTROL_TIMEOUT,
+            _ => INSPECTION_REPLY_TIMEOUT,
         };
         let reply: DesktopExitBrokerReply = ipc::call_with_timeout(
             &endpoint(normal_worker)?,
