@@ -11,6 +11,8 @@ pub const MAX_EXIT_WINDOW_MS: u64 = DESKTOP_PREPARATION_WINDOW_MS;
 pub(crate) enum ExitWindow {
     Legacy,
     #[cfg(any(windows, test))]
+    FiveMinutes,
+    #[cfg(any(windows, test))]
     Extended,
 }
 impl ExitWindow {
@@ -19,10 +21,15 @@ impl ExitWindow {
         worker: &crate::artifact::Pinned,
         desktop: &crate::artifact::Pinned,
     ) -> Result<Self> {
+        if crate::worker_rehearsal::supports(worker, WORKER_SAVE_600_MARKER)?
+            && crate::worker_rehearsal::supports(desktop, DESKTOP_SAVE_600_MARKER)?
+        {
+            return Ok(Self::Extended);
+        }
         if crate::worker_rehearsal::supports(worker, WORKER_SAVE_300_MARKER)?
             && crate::worker_rehearsal::supports(desktop, DESKTOP_SAVE_300_MARKER)?
         {
-            Ok(Self::Extended)
+            Ok(Self::FiveMinutes)
         } else {
             Ok(Self::Legacy)
         }
@@ -31,6 +38,8 @@ impl ExitWindow {
     pub(crate) fn millis(self) -> u64 {
         match self {
             Self::Legacy => 120_000,
+            #[cfg(any(windows, test))]
+            Self::FiveMinutes => 300_000,
             #[cfg(any(windows, test))]
             Self::Extended => MAX_EXIT_WINDOW_MS,
         }

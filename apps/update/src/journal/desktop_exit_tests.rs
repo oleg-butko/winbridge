@@ -227,7 +227,8 @@ fn preparation_accepts_legacy_deadlines_but_rejects_an_unbounded_window() {
         (60_000, true),
         (120_000, true),
         (300_000, true),
-        (300_001, false),
+        (600_000, true),
+        (600_001, false),
     ] {
         binding.deadline_at_ms = binding.admitted_at_ms + window;
         assert_eq!(
@@ -601,6 +602,23 @@ fn schema26_live_owner_prevents_migration_before_backup_or_epoch_write() {
 #[test]
 fn original_images_select_a_mutually_readable_save_deadline() {
     let dir = tempfile::tempdir().unwrap();
+    let full_worker = [WORKER_SAVE_300_MARKER, WORKER_SAVE_600_MARKER].concat();
+    let full_desktop = [DESKTOP_SAVE_300_MARKER, DESKTOP_SAVE_600_MARKER].concat();
+    for (worker, desktop, expected) in [
+        (full_worker.as_slice(), full_desktop.as_slice(), 600_000),
+        (WORKER_SAVE_300_MARKER, &full_desktop, 300_000),
+        (&full_worker, DESKTOP_SAVE_300_MARKER, 300_000),
+        (&full_worker, b"legacy", 120_000),
+        (b"legacy", &full_desktop, 120_000),
+    ] {
+        let pin = |name: &str, bytes: &[u8]| {
+            let path = dir.path().join(name);
+            std::fs::write(&path, bytes).unwrap();
+            crate::artifact::pin(&path).unwrap()
+        };
+        let selected = ExitWindow::installed(&pin("w", worker), &pin("d", desktop)).unwrap();
+        assert_eq!(selected.millis(), expected);
+    }
     for (worker, desktop, expected) in [
         (false, false, 120_000),
         (false, true, 120_000),

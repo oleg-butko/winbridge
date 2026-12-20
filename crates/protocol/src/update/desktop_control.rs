@@ -9,7 +9,7 @@ use serde::{Deserialize, Serialize};
 
 /// One original Save/Exit budget, including broker authorization and physical
 /// exit. Never renew it on observation or retry. Old shorter intents stay valid.
-pub const DESKTOP_PREPARATION_WINDOW_MS: u64 = 300_000;
+pub const DESKTOP_PREPARATION_WINDOW_MS: u64 = 600_000;
 
 #[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
