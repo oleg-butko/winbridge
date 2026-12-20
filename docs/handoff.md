@@ -1,5 +1,28 @@
 # WinBridge: текущая точка продолжения
 
+## TEST-205, истечение срока V6 20 декабря
+
+14b28764 прошёл Windows full 20261220-185331-1c42dbe6, 43 команды,
+917 passed, 45 ignored, четыре образа. Ротация d3ed96b4.
+Run 10, оператор 83e481e1, попытка `aef9ea3e-41c5-4c0c-a528-10a1f9ef253d`
+из 636352d0. Save получил ответ за 46,04 с, Exit подтверждён.
+V6 issued за 48,947 с до конца 480 с, затем indeterminate rev 1,
+receiver 14948 завершился, Job пуст. Нет решения финализации.
+Повтор запрещён. Штатный rollback-unfinalized-standard требует
+подтверждённого V6 и к такому состоянию неприменим.
+
+Только для этого TEST собран отдельный helper в staging/standard205-f74aa97e-1348-4c21-af3e-cee41278daa2.
+Он проверял истёкший indeterminate V6, конкретный ID, scope, epoch,
+выход receiver и хеши пяти записей, сохранив проверки графа, Job,
+данных и отсутствия финализации. В поставку он не включён.
+Архив с .keep `.winbridge/updater/archives/test-205-unfinalized-aef9ea3e`.
+Launcher 12316 подтвердил recovered run 10. Пакет ac4ec6d3 вернул
+636352d0, оба процесса завершились, проверка 06126844 подтвердила
+sequence 253, epoch 32, 429 задач и 5 964 545 байт вывода.
+Ротация fed77d77. Перед сборкой Debian 35 GiB, Windows 67 392 253 952 байта.
+Локальный full local-20261220-150405-947ad988 прошёл, 1494 passed,
+19 ignored. Windows target и пять проверок wiring прошли. Main33 не запускался.
+
 ## TEST-205, Save/Exit 20 декабря
 
 После ротации 54fcaa2d в run 9 supervisor 14028 версии 512b93f6

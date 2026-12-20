@@ -209,13 +209,13 @@ fn persisted_writer_receipt_never_certifies_a_self_consistent_invalid_command() 
 }
 
 #[test]
-fn fresh_eight_minute_window_reaches_writer_without_five_minute_rejection_or_renewal() {
+fn fresh_ten_minute_window_reaches_writer_without_five_minute_rejection_or_renewal() {
     let (record, expected, command, receipt) =
         fixture_with_budget(crate::activation::STARTUP_TIMEOUT_MS);
     assert!(validate_receipt(&receipt, &command).is_ok());
     assert_eq!(
         command.deadline_at_ms,
-        record.intent.admitted_at_ms + 480_000
+        record.intent.admitted_at_ms + 600_000
     );
     let later = prepare_command(
         &record,

@@ -1588,7 +1588,7 @@ fn case(
         assert!(
             timeouts
                 .into_iter()
-                .all(|timeout| matches!(timeout, 240_000 | 300_000 | 480_000)),
+                .all(|timeout| matches!(timeout, 240_000 | 300_000 | 480_000 | 600_000)),
             "Unexpected Main33 startup budget"
         );
     }

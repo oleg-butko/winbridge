@@ -69,7 +69,7 @@ pub use timing::ActivationTiming;
 
 /// Default for newly admitted attempts. A persisted attempt keeps its original
 /// deadline across all phases and observations; this never renews an old grant.
-pub const STARTUP_TIMEOUT_MS: u64 = 480_000;
+pub const STARTUP_TIMEOUT_MS: u64 = 600_000;
 /// Upper bound for newly admitted startup windows, shared by writer validators.
 pub const MAX_STARTUP_TIMEOUT_MS: u64 = 600_000;
 /// Old runtime SDKs accept at most five minutes. Absence never probes a new flag.
