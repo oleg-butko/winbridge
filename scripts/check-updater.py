@@ -21,6 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'scripts/updater-check-profiles.json'
+WINDOWS_TASK_TIMEOUT_MS = {'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
 
 
 def load(name, filename):
@@ -401,7 +402,7 @@ exit $code
 '''
     # Cold full builds include desktop and every native group. This is the
     # outer compiler/test task budget, not an updater startup/RPC deadline.
-    task_timeout_ms = 1800000 if args.mode == 'full' else 1200000
+    task_timeout_ms = WINDOWS_TASK_TIMEOUT_MS[args.mode]
     request = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId=project['id'],
                    idempotencyKey='updater-dev-'+run, timeoutMs=task_timeout_ms,
                    command=dict(kind='direct', executable='pwsh.exe',
