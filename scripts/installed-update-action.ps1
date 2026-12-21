@@ -233,8 +233,9 @@ switch($Action){
        $management.installation.workerBuildId -cne $expected.expected.workerBuildId -or
        $management.installation.installationId -cne $expected.expected.installationId -or
        $management.installation.scopeSha256 -cne $expected.expected.scopeSha256){throw 'Restored worker presents a different installation or baseline'}
-    $info=(Read-Native $worker @('--config',$config,'info')).info
-    if($info.generation -ceq $management.worker.generation -and $info.controllerConnection.state -ceq 'connected'){
+    # Startup can expose management before worker IPC. Retry only observations.
+    try{$info=(Read-Native $worker @('--config',$config,'info')).info}catch{$info=$null}
+    if($info -and $info.generation -ceq $management.worker.generation -and $info.controllerConnection.state -ceq 'connected'){
      $context=$info.fencedRequests.context
      $originalContext=$data.before.fencedRequests.context
      if($context.instanceId -cne $originalContext.instanceId -or $context.journalIncarnation -cne $originalContext.journalIncarnation){
@@ -246,7 +247,7 @@ switch($Action){
     }
    }
    Start-Sleep -Milliseconds 500
-  }while($timer.Elapsed.TotalSeconds -lt 60)
+  }while($timer.Elapsed.TotalSeconds -lt 600)
   if(-not $result){
    throw 'Restored worker was launched; controller reconnection remains unconfirmed'
   }
