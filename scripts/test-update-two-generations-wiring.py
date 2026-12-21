@@ -57,10 +57,10 @@ class Wiring(unittest.TestCase):
     def test_startup_budgets_follow_the_coordinator_and_candidate_for_each_cycle(self):
         verifier = load('main33_verifier', 'verify-update-service-main-native.py')
 
-        def archive(extended):
+        def archive(extended, default=480_000):
             buffer = BytesIO()
             with ZipFile(buffer, 'w') as source:
-                policy = ('pub const STARTUP_TIMEOUT_MS: u64 = 480_000;\n'
+                policy = (f'pub const STARTUP_TIMEOUT_MS: u64 = {default:_};\n'
                           'pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;\n'
                           if extended else 'pub const STARTUP_TIMEOUT_MS: u64 = 240_000;\n')
                 source.writestr('winbridge/apps/update/src/activation.rs', policy)
@@ -72,6 +72,12 @@ class Wiring(unittest.TestCase):
         self.assertEqual(verifier.main33_startup_timeouts(current, old, old), (300000, 240000))
         self.assertEqual(verifier.main33_startup_timeouts(old, current, current), (240000, 480000))
         self.assertEqual(verifier.main33_startup_timeouts(current, current, current), (480000, 480000))
+
+        latest = archive(True, 600_000)
+        self.assertEqual(verifier.main33_startup_timeouts(current, latest, latest), (480000, 600000))
+        self.assertEqual(verifier.main33_startup_timeouts(latest, old, latest), (300000, 600000))
+        with self.assertRaises(ValueError):
+            verifier.main33_startup_timeouts(archive(True, 600_001), latest, latest)
 
     def test_exact_preliminary_methods_and_independent_refusal(self):
         commands,files=boundaries();p.verify_two_generation_boundaries(commands,files)

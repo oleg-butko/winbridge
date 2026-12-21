@@ -17,13 +17,14 @@ pub(crate) async fn probe(
     )
     .map_err(|e| e.to_string())?;
     let pid = physical.process.process_id;
-    let observed: ActivationServiceObservation = winbridge_transport::call_pinned(
+    let observed: ActivationServiceObservation = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         pid,
         &ActivationServiceQuery {
             service_observation_version: 1,
             command: command.clone(),
         },
+        super::OBSERVATION_REPLY_TIMEOUT,
     )
     .await
     .map_err(|e| e.to_string())?;

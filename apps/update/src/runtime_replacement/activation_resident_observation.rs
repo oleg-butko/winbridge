@@ -152,8 +152,12 @@ impl ActivationProcessGuard {
                     // This observation includes a full current graph before and
                     // after normal IPC. Keep its bounded work allowance separate
                     // from the transport timeout and finalization freshness.
-                    Checkpoints::CompleteReadonly => winbridge_transport::IPC_TIMEOUT * 2,
-                    Checkpoints::FinalizationTransaction => winbridge_transport::IPC_TIMEOUT,
+                    Checkpoints::CompleteReadonly => {
+                        crate::activation::READ_ONLY_OBSERVATION_TIMEOUT
+                    }
+                    Checkpoints::FinalizationTransaction => {
+                        crate::activation::OBSERVATION_REPLY_TIMEOUT
+                    }
                 },
             checkpoint,
         )

@@ -196,13 +196,13 @@ class Proof(unittest.TestCase):
         values = re.findall(r'^pub const DESKTOP_PREPARATION_WINDOW_MS: u64 = ([0-9_]+);$', protocol, re.M)
         self.assertEqual(len(values), 1)
         self.assertEqual(gate.DESKTOP_PREPARATION_WINDOW_MS, int(values[0].replace('_', '')))
-        for window_ms in (30_000, 60_000, 120_000, 300_000):
+        for window_ms in (30_000, 60_000, 120_000, 300_000, 600_000):
             with self.subTest(window_ms=window_ms):
                 files, proof, source = fixture(window_ms)
                 gate.verify_original_chain(files.__getitem__, proof, source)
 
     def test_preparation_window_never_accepts_zero_or_above_protocol_limit(self):
-        for window_ms in (0, 300_001):
+        for window_ms in (0, 600_001):
             with self.subTest(window_ms=window_ms):
                 files, proof, source = fixture(window_ms)
                 with self.assertRaisesRegex(ValueError, 'Original save/exit time window differs'):

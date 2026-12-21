@@ -83,6 +83,12 @@ fn new_startup_budget_allows_slow_activation_but_never_renews_a_saved_attempt() 
     let after_previous_deadline = previous.intent.admitted_at_ms + 240_001;
     assert!(previous.issue_create(after_previous_deadline, &r).is_err());
     assert!(fresh.issue_create(after_previous_deadline, &r).is_ok());
+    let mut eight = legacy.intent.clone();
+    eight.context.startup_timeout_ms = 480_000;
+    let eight = ActivationRecord::prepared(eight, &r).unwrap();
+    let after_eight = eight.intent.admitted_at_ms + 480_001;
+    assert!(eight.issue_create(after_eight, &r).is_err());
+    assert!(fresh.issue_create(after_eight, &r).is_ok());
     let mut oversized = fresh.intent.clone();
     oversized.context.startup_timeout_ms = crate::activation::MAX_STARTUP_TIMEOUT_MS + 1;
     assert!(ActivationRecord::prepared(oversized, &r).is_err());

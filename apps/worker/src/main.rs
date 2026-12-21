@@ -8,6 +8,7 @@ const COMMAND_STACK_BYTES: usize = 8 * 1024 * 1024;
 
 fn main() -> ExitCode {
     std::hint::black_box(winbridge_protocol::update::WORKER_SAVE_300_MARKER);
+    std::hint::black_box(winbridge_protocol::update::WORKER_SAVE_600_MARKER);
     let result = std::thread::Builder::new()
         .name("winbridge-worker-command".into())
         .stack_size(COMMAND_STACK_BYTES)

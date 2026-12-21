@@ -238,6 +238,7 @@ pub(super) fn rejected(
     q: Option<&KeeperLaunchRequest>,
     message: impl Into<String>,
 ) -> KeeperLaunchResponse {
+    std::hint::black_box(EXTENDED_KEEPER_LAUNCH_MARKER);
     std::hint::black_box(KEEPER_LAUNCH_MARKER);
     std::hint::black_box(LEGACY_KEEPER_LAUNCH_MARKER);
     KeeperLaunchResponse {

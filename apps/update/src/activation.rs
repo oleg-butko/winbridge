@@ -10,12 +10,15 @@ use winbridge_core::update::MAX_UPDATE_COUNTER;
 use winbridge_protocol::ArtifactDescriptor;
 type Result<T> = std::result::Result<T, String>;
 
-/// Budget for a composite, read-only normal-service observation. Each IPC
-/// exchange keeps its own IPC_TIMEOUT; custody checks and sequential reads also
-/// consume this window. This never extends an admission or permits dispatch.
+/// Includes the current graph checks on both sides of normal IPC.
+/// Each query is also limited by the caller's remaining deadline.
 #[cfg(windows)]
 pub(crate) const READ_ONLY_OBSERVATION_TIMEOUT: std::time::Duration =
-    std::time::Duration::from_secs(30);
+    std::time::Duration::from_secs(90);
+#[cfg(any(windows, test))]
+pub(crate) const OBSERVATION_REPLY_TIMEOUT: std::time::Duration = std::time::Duration::from_millis(
+    winbridge_protocol::update::ACTIVATION_OBSERVATION_REPLY_WAIT_MS,
+);
 mod lifecycle;
 pub use lifecycle::*;
 pub mod channel;
@@ -66,7 +69,7 @@ pub use timing::ActivationTiming;
 
 /// Default for newly admitted attempts. A persisted attempt keeps its original
 /// deadline across all phases and observations; this never renews an old grant.
-pub const STARTUP_TIMEOUT_MS: u64 = 480_000;
+pub const STARTUP_TIMEOUT_MS: u64 = 600_000;
 /// Upper bound for newly admitted startup windows, shared by writer validators.
 pub const MAX_STARTUP_TIMEOUT_MS: u64 = 600_000;
 /// Old runtime SDKs accept at most five minutes. Absence never probes a new flag.

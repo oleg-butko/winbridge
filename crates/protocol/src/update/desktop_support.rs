@@ -9,10 +9,12 @@ pub const DESKTOP_LIFECYCLE_SUPPORT_MARKER: &[u8] =
 pub const DESKTOP_BACKGROUND_START_MARKER: &[u8] =
     b"\0WinBridge.DesktopBackgroundStart.contract-1\0";
 
-/// Both original peers must understand a five-minute journal intent before
+/// Both original peers must understand the chosen journal window before
 /// a freshly built supervisor may select it. These markers grant no authority.
 pub const WORKER_SAVE_300_MARKER: &[u8] = b"\0WinBridge.WorkerSaveWindow.300s.v1\0";
+pub const WORKER_SAVE_600_MARKER: &[u8] = b"\0WinBridge.WorkerSaveWindow.600s.v1\0";
 pub const DESKTOP_SAVE_300_MARKER: &[u8] = b"\0WinBridge.DesktopSaveWindow.300s.v1\0";
+pub const DESKTOP_SAVE_600_MARKER: &[u8] = b"\0WinBridge.DesktopSaveWindow.600s.v1\0";
 
 #[cfg_attr(feature = "jsonschema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "typescript", derive(ts_rs::TS))]

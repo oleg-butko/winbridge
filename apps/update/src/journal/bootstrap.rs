@@ -204,6 +204,29 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<BootstrapReservati
     .transpose()
 }
 
+/// Only for the pre-ownership spawn wait. No finalization or admission
+/// decisions here. open_existing_owned checks the full history under the
+/// writer lock before it can claim an epoch and publish Ready.
+#[cfg(any(windows, test))]
+pub(super) fn startup_snapshot(
+    tx: &Connection,
+    expected: &BootstrapReservation,
+) -> Result<(UpdateJournalInfo, SupervisorRecord, UpdateRecord)> {
+    let id = &expected.intent.launch_id;
+    if schema(tx)? != UPDATE_SCHEMA_VERSION || read(tx, id)?.as_ref() != Some(expected) {
+        return Err(bad("Original bootstrap reservation changed during startup"));
+    }
+    let state = installation_info(tx)?;
+    let supervisor = supervisor::read(tx, id)?;
+    let update = record(tx, &supervisor.spec.update_id)?;
+    if state.active_update_id.as_ref() != Some(&update.update_id)
+        || update != expected.intent.update
+    {
+        return Err(bad("Original bootstrap request no longer active"));
+    }
+    Ok((state, supervisor, update))
+}
+
 pub(super) fn read_for_keeper(
     c: &Connection,
     launch_id: &str,
@@ -488,6 +511,19 @@ impl UpdateJournal {
         tx.commit().map_err(storage)
     }
     /// Readonly historical data. No reservation or live permission is minted.
+    #[cfg(windows)]
+    pub(crate) fn bootstrap_startup_snapshot(
+        directory: &Path,
+        expected: &BootstrapReservation,
+    ) -> Result<(UpdateJournalInfo, SupervisorRecord, UpdateRecord)> {
+        check_files(directory)?;
+        let mut c = connection(&directory.join("updates.sqlite"), true)?;
+        let tx = c.transaction().map_err(storage)?;
+        let snapshot = startup_snapshot(&tx, expected)?;
+        tx.commit().map_err(storage)?;
+        Ok(snapshot)
+    }
+
     pub fn inspect_bootstrap(directory: &Path, id: &str) -> Result<Option<BootstrapReservation>> {
         check_files(directory)?;
         let mut c = connection(&directory.join("updates.sqlite"), true)?;

@@ -40,7 +40,7 @@ fn extended_window_is_frozen_in_v2_start_status_and_rejects_late_or_legacy_repli
 }
 #[test]
 fn start_reply_uses_only_unspent_ticket_time_and_observe_survives_expiry() {
-    for window in [None, Some(20_000)] {
+    for window in [None, Some(20_000), Some(90_000)] {
         let mut e = fixture();
         let at = e.ticket.prepared_at_ms;
         e.ticket.startup_deadline_at_ms = window.map(|ms| at + ms);

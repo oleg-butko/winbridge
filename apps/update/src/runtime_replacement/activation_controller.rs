@@ -114,7 +114,20 @@ impl ActivationProcessGuard {
             remaining()?,
         )
         .await?;
-        let ready: channel::ControllerReady = channel::read(stream, remaining()?).await?;
+        let ready: channel::ControllerReady =
+            channel::read(stream, remaining()?).await.map_err(|error| {
+                // The bounded tail is diagnostic only. Never export raw child output.
+                let (_, stderr, _, _) = self.diagnostics();
+                if stderr
+                    .contains("V5 local controller observation failed: Pinned worker IPC timeout")
+                {
+                    format!("{error}; worker reported V5 local controller IPC timeout")
+                } else if stderr.contains("V5 local controller observation failed:") {
+                    format!("{error}; worker reported V5 local controller IPC failure")
+                } else {
+                    error
+                }
+            })?;
         channel::validate_controller_ready(&ready, command)?;
         let observed =
             crate::activation::controller_probe::probe(command, &ready.receipt, deadline, || {
