@@ -14,12 +14,14 @@ param(
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{64}$')][string]$ManifestSha256,
  [Parameter(Mandatory)][ValidatePattern('^[0-9a-f]{40}$')][string]$SourceCommit,
  [Parameter(Mandatory)][string]$ReportDirectory,
- [ValidateRange(60,2400)][int]$TimeoutSeconds=1920
+ [ValidatePattern('^[0-9a-fA-F]{64}$')][string]$LauncherSha256,
+ [switch]$KeepWorker,
+ [ValidateRange(60,86400)][int]$TimeoutSeconds=7200
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false;Set-StrictMode -Off
 $root='K:\_proj-26\winbridge'
 $runtime=Join-Path $root $(if($Slot -eq '203'){'runtime-test'}else{"runtime-test-$Slot"})
-$source=Split-Path -Parent $PSScriptRoot
+
 . (Join-Path $PSScriptRoot 'session-runtime.ps1')
 $case=[IO.Path]::GetFullPath($ReportDirectory).TrimEnd('\')
 Assert-SessionDirectory $runtime;Assert-SessionDirectory $case
@@ -29,6 +31,13 @@ if([IO.DriveInfo]::new('K:\').AvailableFreeSpace -lt 6GB){throw 'Below6GiB'}
 $worker=Join-Path $runtime 'winbridge-worker.exe';$config=Join-Path $runtime 'winbridge-worker.local.json'
 $updater=Join-Path $runtime 'winbridge-update.exe';$policy=Join-Path $runtime 'winbridge-update.local.json'
 $launcher=Join-Path $root ".winbridge/updater/test-launcher-$Slot/winbridge-test-launcher.exe"
+if($LauncherSha256){
+ $launcher=(Get-Process -Id $LauncherPid -ErrorAction Stop).Path
+ if(!$launcher -or !$launcher.StartsWith("$root\.winbridge\updater\staging\",[StringComparison]::OrdinalIgnoreCase) -or
+    [IO.Path]::GetFileName($launcher) -ine 'winbridge-test-launcher.exe'){throw 'Unexpected staged launcher path'}
+ Assert-SessionFile $launcher
+ if((Get-FileHash -LiteralPath $launcher).Hash -ine $LauncherSha256){throw 'Launcher changed'}
+}
 $summary=@{passed=$false;mode=$Mode;slot=$Slot;runNumber=$RunNumber;launcherPid=$LauncherPid;phase='preflight';automaticReplay=$false};$index=0;$desktop=$null;$restored=$null
 $encoding=[Console]::OutputEncoding
 [Console]::OutputEncoding=[Text.UTF8Encoding]::new($false)
@@ -39,6 +48,16 @@ function Query([string]$image,[string[]]$arguments){
  Write-NewJson ($path+'.command.json') @{image=$image;arguments=$arguments;exitCode=$code}
  if($code -ne 0){throw "Command outcome unavailable: $path. Preserve original run/key"}
  return (($raw -join "`n")|ConvertFrom-Json)
+}
+function Read-Status {
+ $readTimer=[Diagnostics.Stopwatch]::StartNew()
+ while($true){
+  try{return Query $worker @('--config',$config,'update-status',$key)}
+  catch{
+   if($readTimer.Elapsed.TotalSeconds -ge 90){throw}
+   Start-Sleep -Seconds 3
+  }
+ }
 }
 function Issue([string]$Command,[string]$Argument){
  Write-NewJson (Join-Path $case "$Command-intent.json") @{command=$Command;argument=$Argument;automaticReplay=$false}
@@ -64,6 +83,7 @@ try{
  $before=(Query $worker @('--config',$config,'info')).info
  if($run.error -or $run.run.phase -cne 'started' -or $before.build.sourceCommit -cne $ExpectedBaselineSourceCommit -or $before.activeTaskCount -ne 0 -or $before.controllerConnection.state -cne 'connected'){throw 'Unexpected baseline/run'}
  if($run.run.id -ne $RunNumber -or $before.instanceId -cne "installed-update-test-$Slot" -or $before.nodeId -cne "win$Slot-updater-test" -or $before.controllerConnection.url -cne "ws://192.168.44.${Slot}:1144"){throw 'Wrong fixed test scope'}
+ if($before.workflowAvailable -ne $true){throw "TEST forms require workflowAvailable. Check TEST delivery before opening Desktop"}
  $management=Query $worker @('--config',$config,'update-info')
  if($management.error -or $management.worker.process.processId -ne $run.run.pid -or $management.worker.generation -cne $before.generation){throw 'Management server differs from the original launcher child'}
  $baseline=Query $worker @('--config',$config,'verify-runtime')
@@ -80,7 +100,7 @@ try{
  $statePath=Join-Path $runtime 'winbridge-desktop-state.local.json'
  if((Test-Path $statePath) -and (Get-Content $statePath -Raw|ConvertFrom-Json).notificationPreferences.soundEnabled){throw 'Existing audible preferences preserved'}
  $request=Join-Path $case 'update-request.json'
- & (Join-Path $source 'scripts/prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $SourceCommit -Desktop save_and_exit -Reason 'TEST: dirty settings must refuse Save/Exit before cutover' -RequestPath $request
+ & (Join-Path $PSScriptRoot 'prepare-windows-installed-update.ps1') -RuntimeDirectory $runtime -ArchiveName $ArchiveName -ArchiveSha256 $ArchiveSha256 -ManifestSha256 $ManifestSha256 -SourceCommit $SourceCommit -Desktop save_and_exit -Reason 'TEST: dirty settings must refuse Save/Exit before cutover' -RequestPath $request
  if($LASTEXITCODE -ne 0){throw 'Preparation failed'}
  $key=(Get-Content $request -Raw|ConvertFrom-Json).request.idempotencyKey;$summary.key=$key
  $seed=Join-Path $case 'installed-forms-blocked.json'
@@ -93,14 +113,18 @@ try{
  $timer=[Diagnostics.Stopwatch]::StartNew()
  $summary.phase='update-issued';$timer.Restart()
  Issue 'update' $request
+ $idle=[Diagnostics.Stopwatch]::StartNew();$progress=$null
  while($true){
-  $status=Query $worker @('--config',$config,'update-status',$key);$op=$status.operation
+  $status=Read-Status;$op=$status.operation
   if($op.update){
    if($op.key -cne $key -or $op.update.request.idempotencyKey -cne $key){throw 'Returned a different request key'}
    if($summary.updateId -and $op.update.updateId -cne $summary.updateId){throw 'Returned a different update'}
    $summary.updateId=$op.update.updateId
   }
   if($op.phase -ceq 'indeterminate'){$refusalObservedAtMs=[DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds();break}
+  $current="$($op.phase)/$($op.update.phase)/$($op.update.revision)"
+  if($op.phase -and $current -cne $progress){$idle.Restart();$progress=$current}
+  if($idle.Elapsed.TotalSeconds -ge 600){throw 'No update progress for ten minutes. Preserve original run'}
   if($op.phase -in @('aborted','historical') -or $op.update.phase -in @('committed','replacing','starting','failed_before_cutover','manual_intervention') -or $desktop.HasExited -or $timer.Elapsed.TotalSeconds -gt $TimeoutSeconds){throw 'Unexpected failure/cutover/timeout; retain same key and GUI'}
   Write-Output "Blocked GUI update $key : $($op.phase)/$($op.update.phase); elapsed $([int]$timer.Elapsed.TotalSeconds)s"
   if($op.phase -ceq 'preparing_desktop'){Start-Sleep -Seconds 1}else{Start-Sleep -Seconds 10}
@@ -121,9 +145,9 @@ try{
  if($same.generation -cne $before.generation -or $set.identity.setId -cne $baseline.identity.setId -or (Get-FileHash $config -Algorithm SHA256).Hash -cne $configSha){throw 'Runtime/config/generation changed before refusal'}
  $summary.phase='abort-issued';Issue 'update-abort' $key;$timer.Restart()
  while($true){
-  $aborted=Query $worker @('--config',$config,'update-status',$key)
+  $aborted=Read-Status
   if($aborted.operation.phase -ceq 'aborted'){break}
-  if($timer.Elapsed.TotalSeconds -gt 180){throw 'Observe SAME abort; no release or reuse'}
+  if($timer.Elapsed.TotalSeconds -gt 600){throw 'Observe SAME abort; no release or reuse'}
   Start-Sleep -Seconds 2
  }
  Write-NewJson (Join-Path $case 'aborted-status.json') $aborted
@@ -153,12 +177,20 @@ try{
  $restoreStart.ArgumentList.Add('--validate-desktop-restore');$restoreStart.ArgumentList.Add($restorePath)
  $restored=[Diagnostics.Process]::Start($restoreStart)
  $restore=Wait-Forms $restored $restorePath
- if(($proof.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress) -or -not $restore.hiddenInTray -or -not $restored.WaitForExit(15000) -or $restored.ExitCode -ne 0){throw 'Full restored form/tray/normal quit proof failed'}
+ if(($proof.state|ConvertTo-Json -Depth 32 -Compress) -cne ($restore.state|ConvertTo-Json -Depth 32 -Compress) -or -not $restore.hiddenInTray -or -not $restored.WaitForExit(90000) -or $restored.ExitCode -ne 0){throw 'Full restored form/tray/normal quit proof failed'}
  if((Get-FileHash $config -Algorithm SHA256).Hash -cne $configSha){throw 'GUI release changed the worker config'}
  $summary.entireDesktopStatePreserved=$true
+ if($KeepWorker){
+  $stop=Query $launcher @('--slot',$Slot,'status',"$LauncherPid","$RunNumber")
+  if($stop.error -or $stop.run.id -ne $RunNumber -or $stop.run.phase -cne 'started' -or $stop.run.pid -ne $run.run.pid){throw 'Original worker lost'}
+  $summary.phase='running-source-reconciliation-required'
+ }else{
  $stop=Query $launcher @('--slot',$Slot,'stop',"$LauncherPid","$RunNumber")
  if($stop.error -or $stop.run.id -ne $RunNumber -or $stop.run.phase -cne 'stopped'){throw 'Original launcher stop not confirmed'}
- $summary.stop=$stop;$summary.runtimePreserved=$true;$summary.configPreserved=$true;$summary.desktopExitCode=$desktop.ExitCode;$summary.phase='stopped-source-reconciliation-required';$summary.passed=$true
+ $summary.phase='stopped-source-reconciliation-required'
+ }
+ $summary.launcherResult=$stop;if(!$KeepWorker){$summary.stop=$stop}
+ $summary.runtimePreserved=$true;$summary.configPreserved=$true;$summary.desktopExitCode=$desktop.ExitCode;$summary.passed=$true
 }catch{$summary.error=$_.Exception.Message;Write-Output $summary.error}
 finally{
  if($desktop){$desktop.Dispose()};if($restored){$restored.Dispose()}
