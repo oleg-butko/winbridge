@@ -1,7 +1,7 @@
 <# Short actions used by update-installed.py. Installation remains owned by the native updater. #>
 [CmdletBinding()]
 param(
- [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe','Rollback')][string]$Action,
+ [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe','Rollback','RecoverTestBuild')][string]$Action,
  [Parameter(Mandatory)][string]$ParametersPath,
  [guid]$ExpectedUpdateId=[guid]::Empty,
  [string]$ExpectedRequestSha256
@@ -250,6 +250,9 @@ switch($Action){
   if(-not $result){
    throw 'Restored worker was launched; controller reconnection remains unconfirmed'
   }
+ }
+ 'RecoverTestBuild' {
+  $result=& (Join-Path $PSScriptRoot 'recover-test-build.ps1')
  }
  'Probe' {
   $data=Read-Prepared
