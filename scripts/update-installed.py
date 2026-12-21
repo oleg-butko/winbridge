@@ -16,6 +16,7 @@ import uuid
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'WINBRIDGE_OPERATOR_RESULT='
 ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
+TEST_BUILD_RUNTIME = r'K:\_proj-26\winbridge\runtime-test-205'
 DEFAULT_IDLE_SECONDS = 600
 DEFAULT_OPERATION_SECONDS = 1800
 
@@ -238,6 +239,12 @@ def attempt_report(state):
                                    or not update_id or restored.get('updateId') != update_id
                                    or restored.get('kind') != 'installed_rollback_verified'):
         phase, error = 'rollback-needs-inspection', 'Missing original rollback evidence'
+    recovery = state.get('testBuildRecovery')
+    if phase == 'build-failed-recovered':
+        if not confirmed_test_recovery(prepared, update_id, recovery):
+            phase, error = 'needs-inspection', 'Missing TEST recovery evidence'
+        else:
+            root = dict(phase=recovery['rootPhase'], revision=recovery['revision'])
     history = prepared.get('history')
     matched = valid_history(history) and history == probe.get('history')
     tray = probe.get('tray') or {}
@@ -252,6 +259,8 @@ def attempt_report(state):
         'lastProbeVerdict': verdict, 'error': error,
         'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
+        'testBuildRecovery': state.get('testBuildRecovery'),
+        'recoveryObservedAt': state.get('recoveryObservedAt'),
         'taskSnapshotSha256': (prepared.get('taskCheckpoint') or {}).get('sha256'),
         'verifiedHistory': {k: history[k] for k in ('tasks', 'events', 'chunks', 'outputBytes', 'sha256')}
                            if matched and verdict == 'succeeded' else None,
@@ -342,6 +351,29 @@ def classify(prepared, probe, known_update_id=None):
     return 'succeeded', update_id
 
 
+def confirmed_test_recovery(prepared, uid, result):
+    return (bool(uid) and isinstance(result, dict) and result.get('kind') == 'test_build_failure_recovered'
+            and result.get('updateId') == uid and result.get('rootPhase') == 'failed_before_cutover'
+            and type(result.get('revision')) is int and result['revision'] > 0
+            and type(result.get('exitCode')) is int and result['exitCode'] != 0
+            and result.get('job') == 'empty' and bool(result.get('buildAttempt'))
+            and result.get('generation') == prepared['before']['generation']
+            and valid_history(result.get('history')) and result['history'] == prepared['history']
+            and result.get('sourceManifestSha256') == prepared['request']['request']['expected']['baselineManifestSha256'])
+
+
+def require_test_build(state):
+    p = state['parameters']
+    prepared = state['prepared']
+    if (p['runtimeDirectory'] != TEST_BUILD_RUNTIME
+            or not p.get('verifyHistory') or not valid_history(prepared.get('history'))
+            or not prepared.get('taskCheckpoint') or not prepared.get('rollbackCheckpoint')
+            or state['runnerContext'] == prepared['before']['fencedRequests']['context']
+            or state['phase'] != 'prepared' or state.get('updateId')
+            or 'recover-test-build.ps1' not in state['files']):
+        raise ValueError('Fresh TEST-205 preparation with checkpoints and an independent runner required')
+
+
 class Operator:
     def __init__(self, path):
         self.path = path
@@ -380,7 +412,7 @@ class Operator:
         extra = ''
         if action == 'Probe' and self.state.get('journalProbeVersion') == 1 and self.state.get('updateId'):
             extra = f" -ExpectedUpdateId {ps(self.state['updateId'])}"
-        if action == 'Rollback':
+        if action in ('Rollback', 'RecoverTestBuild'):
             extra = (f" -ExpectedUpdateId {ps(self.state['updateId'])}"
                      f" -ExpectedRequestSha256 {ps(self.state['prepared']['requestSha256'])}")
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
@@ -388,12 +420,12 @@ class Operator:
 
     def submit(self, action):
         info = self.runner_info()
-        if action in ('Prepare', 'Start') and (info.get('maintenanceError') or info.get('journalRecoveryRequired')):
+        if action in ('Prepare', 'Start', 'RecoverTestBuild') and (info.get('maintenanceError') or info.get('journalRecoveryRequired')):
             raise ValueError('Runner requires recovery; no mutation submitted')
         task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
                 'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
                 # Include staging and process startup around the 240s management Start.
-                'timeoutMs': 360000 if action in ('Prepare', 'Start') else 120000,
+                'timeoutMs': 600000 if action == 'RecoverTestBuild' else (360000 if action in ('Prepare', 'Start') else 120000),
                 'command': {'kind': 'direct', 'executable': 'pwsh.exe',
                             'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
                             'workingDirectory': '.'}}
@@ -469,6 +501,39 @@ class Operator:
         self.submit('Start')
         self.state['phase'] = 'observing'
         self.checkpoint()
+
+    def recover_test_build(self, deadline):
+        # Only a new, explicitly requested TEST run can enter this path.
+        state = self.state
+        prepared = state['prepared']
+        probe = state['lastProbe']
+        uid = state.get('updateId')
+        op = probe['status'].get('operation') or {}
+        if (not uid or state['phase'] != 'needs-inspection'
+                or any(t['action'] == 'RecoverTestBuild' for t in state['tasks'])
+                or classify(prepared, probe, uid) != ('needs-inspection', uid)
+                or op.get('phase') != 'indeterminate' or op['update']['phase'] != 'building'
+                or probe['status']['worker']['process'] != prepared['originalWorker']
+                or probe['info']['generation'] != prepared['before']['generation']):
+            raise ValueError('Not an unresolved original TEST build. Inspect the same attempt')
+        print('Checking original TEST build receipt and Job before cancellation', flush=True)
+        self.submit('RecoverTestBuild')
+        self.observe_test_recovery(deadline)
+
+    def observe_test_recovery(self, deadline):
+        state = self.state
+        attempts = [task for task in state['tasks'] if task['action'] == 'RecoverTestBuild']
+        if len(attempts) != 1 or not attempts[0].get('taskId'):
+            raise ValueError('TEST recovery acceptance unknown. Inspect original receipts without replay')
+        result = self.await_task(attempts[0], deadline)
+        if not confirmed_test_recovery(state['prepared'], state['updateId'], result):
+            raise ValueError('TEST build recovery unconfirmed. Inspect original receipts')
+        remember_inspection(state)
+        state['phase'] = 'build-failed-recovered'
+        state['testBuildRecovery'] = result
+        state['recoveryObservedAt'] = time.time()
+        self.checkpoint()
+        print(json.dumps(result), flush=True)
 
     def rollback(self, slot):
         if 'rollbackDispatch' in self.state:
@@ -810,9 +875,12 @@ def create(args):
         parameters['rollback'] = rollback
     save(delivery / 'parameters.json', parameters)
     files = {}
-    for name in ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
+    inputs = ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
                  'observe-installed-tray.ps1', 'observe-installed-desktop.ps1',
-                 'observe-installed-history.py', 'updater_archive_retention.py', 'parameters.json'):
+                 'observe-installed-history.py', 'updater_archive_retention.py', 'parameters.json')
+    if str(runtime) == TEST_BUILD_RUNTIME:
+        inputs += ('recover-test-build.ps1',)
+    for name in inputs:
         path = delivery / name
         if name != 'parameters.json':
             shutil.copyfile(ROOT / 'scripts' / name, path)
@@ -860,6 +928,8 @@ def main():
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
         if name in ('launcher-probe', 'launcher-watch'):
             cmd.add_argument('--update-id', required=True)
+    commands.choices['start'].add_argument('--recover-test-build-failure', action='store_true',
+        help='TEST-205 only. Abort a proven failed compiler run and restore the original source. Update still fails.')
     for name in ('update', 'start', 'resume', 'launcher-watch'):
         commands.choices[name].add_argument('--idle-timeout', type=int, default=DEFAULT_IDLE_SECONDS,
                                            help='Seconds without a new phase or revision (default: 600)')
@@ -890,6 +960,15 @@ def main():
         # limit even on resume. An explicit overall limit runs from one origin.
         deadline = time.monotonic() + (args.timeout or DEFAULT_OPERATION_SECONDS)
         watch_deadline = deadline if args.timeout is not None else float('inf')
+        if args.command in ('resume', 'status') and operator.state.get('phase') == 'build-failed-recovered':
+            print(json.dumps(attempt_report(operator.state), ensure_ascii=False))
+            if args.command == 'resume':
+                raise ValueError('TEST build failed. No new Start issued')
+            return
+        if args.command == 'resume' and any(
+                t['action'] == 'RecoverTestBuild' for t in operator.state.get('tasks', [])):
+            operator.observe_test_recovery(min(watch_deadline, time.monotonic() + args.idle_timeout))
+            raise ValueError(f'TEST build failed. Original installation restored. State: {path}')
         if args.command == 'launcher-watch':
             operator.launcher_watch(args.launcher_slot, args.update_id, watch_deadline, args.idle_timeout)
             return
@@ -903,12 +982,21 @@ def main():
             return
         if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
             operator.prepare(deadline, allow_issue=args.command in ('prepare', 'update'))
+        recover = getattr(args, 'recover_test_build_failure', False)
+        if recover:
+            require_test_build(operator.state)
         if args.command in ('start', 'update'):
             operator.start()
         if args.command != 'prepare':
-            operator.observe(deadline if args.command == 'status' else watch_deadline,
-                             once=args.command == 'status',
-                             idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
+            try:
+                operator.observe(deadline if args.command == 'status' else watch_deadline,
+                                 once=args.command == 'status',
+                                 idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
+            except ValueError:
+                if recover and operator.state['phase'] == 'needs-inspection' and time.monotonic() < watch_deadline:
+                    operator.recover_test_build(min(watch_deadline, time.monotonic() + args.idle_timeout))
+                    raise ValueError(f'TEST build failed. Original installation restored. State: {path}') from None
+                raise
 
 
 if __name__ == '__main__':

@@ -45,6 +45,81 @@ def confirmed():
 
 
 class OperatorTests(unittest.TestCase):
+    def test_build_failure_recovery_requires_test_and_separate_runner(self):
+        prepared, _ = confirmed()
+        prepared.update(history=dict(through=1, tasks=1, events=2, chunks=3, outputBytes=4, sha256='a'*64),
+                        taskCheckpoint={'sha256': 'b'*64}, rollbackCheckpoint={'path': 'saved'})
+        state = dict(parameters=dict(runtimeDirectory=r'K:\_proj-26\winbridge\runtime-test-205', verifyHistory=True),
+                     runnerContext={'instanceId': 'runner'}, files={'recover-test-build.ps1': {}},
+                     prepared=prepared, phase='prepared')
+        operator.require_test_build(state)
+        for change in (dict(parameters=dict(state['parameters'], runtimeDirectory=r'K:\_proj-26\winbridge\runtime')),
+                       dict(phase='observing'), dict(updateId='existing'), dict(files={}),
+                       dict(runnerContext=prepared['before']['fencedRequests']['context']),
+                       dict(prepared=dict(prepared, rollbackCheckpoint=None))):
+            with self.assertRaises(ValueError):
+                operator.require_test_build(dict(state, **change))
+
+    def test_recovery_receipt_binds_failure_history_and_original_worker(self):
+        prepared, _ = confirmed()
+        prepared['request']['request']['expected']['baselineManifestSha256'] = 'old-source'
+        prepared['history'] = dict(through=1, tasks=1, events=2, chunks=3, outputBytes=4, sha256='a'*64)
+        result = dict(kind='test_build_failure_recovered', updateId='update', generation='old',
+                      rootPhase='failed_before_cutover', revision=9, job='empty', exitCode=1,
+                      buildAttempt='compiler', sourceManifestSha256='old-source', history=prepared['history'])
+        state = dict(phase='build-failed-recovered', updateId='update', prepared=prepared,
+                     testBuildRecovery=result, tasks=[])
+        report = operator.attempt_report(state)
+        self.assertEqual(report['phase'], 'build-failed-recovered')
+        self.assertEqual(report['rootPhase'], 'failed_before_cutover')
+        self.assertEqual(report['revision'], 9)
+        instance = operator.Operator.__new__(operator.Operator)
+        task = dict(action='RecoverTestBuild', taskId='same-task')
+        instance.state = dict(state, phase='needs-inspection', tasks=[task])
+        instance.state.pop('testBuildRecovery')
+        instance.checkpoint = lambda: None
+        instance.submit = lambda action: self.fail('unexpected replay')
+        seen = []
+        instance.await_task = lambda entry, deadline: seen.append(entry['taskId']) or result
+        with redirect_stdout(StringIO()):
+            instance.observe_test_recovery(123)
+        self.assertEqual(seen, ['same-task'])
+        self.assertEqual(instance.state['phase'], 'build-failed-recovered')
+        task['taskId'] = None
+        with self.assertRaises(ValueError):
+            instance.observe_test_recovery(123)
+        self.assertEqual(seen, ['same-task'])
+        for field, invalid in [('exitCode', 0), ('exitCode', True), ('job', 'unknown'),
+                               ('rootPhase', 'committed'), ('generation', 'new'), ('updateId', 'other'),
+                               ('revision', None), ('history', {}), ('sourceManifestSha256', 'target')]:
+            altered = dict(state, testBuildRecovery=dict(result, **{field: invalid}))
+            self.assertEqual(operator.attempt_report(altered)['phase'], 'needs-inspection', field)
+
+    def test_build_recovery_never_replays_or_follows_a_later_phase(self):
+        prepared, probe = confirmed()
+        op = probe['status']['operation']
+        op['phase'] = 'indeterminate'
+        op['update']['phase'] = 'building'
+        probe['status']['worker']['process'] = prepared['originalWorker']
+        probe['info']['generation'] = 'old'
+        state = dict(prepared=prepared, lastProbe=probe, phase='needs-inspection', updateId='update', tasks=[])
+        instance = operator.Operator.__new__(operator.Operator)
+        instance.state = state
+        def unknown(action):
+            state['tasks'].append(dict(action=action))
+            raise RuntimeError('ACK lost')
+        instance.submit = unknown
+        for phase in ('candidate_verified', 'replacing', 'failed_before_cutover'):
+            op['update']['phase'] = phase
+            with self.assertRaises(ValueError):
+                instance.recover_test_build(100)
+        op['update']['phase'] = 'building'
+        with self.assertRaisesRegex(RuntimeError, 'ACK lost'):
+            instance.recover_test_build(100)
+        with self.assertRaises(ValueError):
+            instance.recover_test_build(100)
+        self.assertEqual(state['tasks'], [dict(action='RecoverTestBuild')])
+
     def test_report_is_local_and_rechecks_the_original_attempt(self):
         prepared, probe = confirmed()
         prepared['before']['build'] = {'sourceCommit': 'baseline'}
