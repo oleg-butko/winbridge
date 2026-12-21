@@ -411,7 +411,7 @@ impl UpdateJournal {
         timing.mark("budget_image_before", None, None);
         let startup_timeout = guard.worker_startup_timeout().map_err(changed)?;
         timing.mark(
-            if startup_timeout == crate::activation::STARTUP_TIMEOUT_MS {
+            if startup_timeout > crate::activation::LEGACY_STARTUP_TIMEOUT_MS {
                 "budget_selected_extended"
             } else {
                 "budget_selected_legacy"

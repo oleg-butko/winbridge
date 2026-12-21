@@ -64,8 +64,10 @@ class Wiring(unittest.TestCase):
                           'pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;\n'
                           if extended else 'pub const STARTUP_TIMEOUT_MS: u64 = 240_000;\n')
                 source.writestr('winbridge/apps/update/src/activation.rs', policy)
-                source.writestr('winbridge/apps/worker/src/main.rs',
-                                '"--activation-startup-support" STARTUP_BUDGET_MARKER' if extended else '')
+                markers = '"--activation-startup-support" STARTUP_BUDGET_MARKER' if extended else ''
+                if default == 1_200_000:
+                    markers += ' "--activation-startup-support-v2" STARTUP_BUDGET_MARKER_V2'
+                source.writestr('winbridge/apps/worker/src/main.rs', markers)
             return buffer
 
         old, current = archive(False), archive(True)
@@ -74,6 +76,10 @@ class Wiring(unittest.TestCase):
         self.assertEqual(verifier.main33_startup_timeouts(current, current, current), (480000, 480000))
 
         latest = archive(True, 600_000)
+        v2 = archive(True, 1_200_000)
+        self.assertEqual(verifier.main33_startup_timeouts(latest, v2, v2), (600000, 1200000))
+        self.assertEqual(verifier.main33_startup_timeouts(v2, latest, v2), (600000, 1200000))
+        self.assertEqual(verifier.main33_startup_timeouts(v2, old, v2), (300000, 1200000))
         self.assertEqual(verifier.main33_startup_timeouts(current, latest, latest), (480000, 600000))
         self.assertEqual(verifier.main33_startup_timeouts(latest, old, latest), (300000, 600000))
         with self.assertRaises(ValueError):

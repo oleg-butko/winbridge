@@ -60,11 +60,16 @@ def main33_startup_timeouts(producer, target, second_target):
                 raise ValueError('Unrecognized frozen startup budget')
             return default
         legacy = int(constants[b'LEGACY_STARTUP_TIMEOUT_MS'].replace(b'_', b''))
-        if (default, legacy) not in ((480000, 300000), (600000, 300000)):
+        if (default, legacy) not in ((480000, 300000), (600000, 300000), (1200000, 300000)):
             raise ValueError('Unrecognized negotiated startup budgets')
         candidate_main = candidate.read('winbridge/apps/worker/src/main.rs')
         supports_extended = (b'"--activation-startup-support"' in candidate_main
                              and b'STARTUP_BUDGET_MARKER' in candidate_main)
+        if default == 1200000:
+            if (b'"--activation-startup-support-v2"' in candidate_main
+                    and b'STARTUP_BUDGET_MARKER_V2' in candidate_main):
+                return default
+            return 600000 if supports_extended else legacy
         return default if supports_extended else legacy
 
     with zipfile.ZipFile(producer) as a, zipfile.ZipFile(target) as b, zipfile.ZipFile(second_target) as c:

@@ -69,16 +69,19 @@ pub use timing::ActivationTiming;
 
 /// Default for newly admitted attempts. A persisted attempt keeps its original
 /// deadline across all phases and observations; this never renews an old grant.
-pub const STARTUP_TIMEOUT_MS: u64 = 600_000;
+pub const STARTUP_TIMEOUT_MS: u64 = 1_200_000;
 /// Upper bound for newly admitted startup windows, shared by writer validators.
-pub const MAX_STARTUP_TIMEOUT_MS: u64 = 600_000;
+pub const MAX_STARTUP_TIMEOUT_MS: u64 = STARTUP_TIMEOUT_MS;
 /// Old runtime SDKs accept at most five minutes. Absence never probes a new flag.
 pub const LEGACY_STARTUP_TIMEOUT_MS: u64 = 300_000;
 pub const STARTUP_BUDGET_MARKER: &str = "winbridge.worker.activation-startup.1:max600000";
-#[cfg(windows)]
+pub const STARTUP_BUDGET_MARKER_V2: &str = "winbridge.worker.activation-startup.2:max1200000";
+#[cfg(any(windows, test))]
 pub(crate) fn startup_timeout_for_worker_bytes(bytes: &[u8]) -> u64 {
-    if memchr::memmem::find(bytes, STARTUP_BUDGET_MARKER.as_bytes()).is_some() {
+    if memchr::memmem::find(bytes, STARTUP_BUDGET_MARKER_V2.as_bytes()).is_some() {
         STARTUP_TIMEOUT_MS
+    } else if memchr::memmem::find(bytes, STARTUP_BUDGET_MARKER.as_bytes()).is_some() {
+        600_000
     } else {
         LEGACY_STARTUP_TIMEOUT_MS
     }

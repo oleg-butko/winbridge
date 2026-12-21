@@ -265,6 +265,26 @@ pub struct ActivationLifetimeRecord {
     pub updated_at_ms: u64,
 }
 impl ActivationLifetimeRecord {
+    // Used only after validation of the original graph and absence of finalization.
+    // An expired, terminal observation never grants another lifetime command.
+    #[cfg(any(windows, test))]
+    pub(crate) fn check_offline_recovery(
+        &self,
+        now: u64,
+        require_receiver_gone: impl FnOnce() -> Result<()>,
+    ) -> Result<()> {
+        self.validate()?;
+        match self.state {
+            ActivationLifetimeState::Confirmed { .. } => Ok(()),
+            ActivationLifetimeState::Indeterminate { .. }
+                if self.updated_at_ms >= self.command.deadline_at_ms && now >= self.updated_at_ms =>
+            {
+                require_receiver_gone()
+            }
+            _ => Err("Recovery requires confirmed lifetime or expired indeterminate lifetime with exited receiver".into()),
+        }
+    }
+
     pub fn issued(command: WorkerLifetimeActivationCommand) -> Result<Self> {
         let value = Self {
             schema_version: 1,

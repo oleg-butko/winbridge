@@ -377,3 +377,38 @@ fn lifetime_dtos_reject_unknown_modes_fields_and_boolean_counters() {
     bad["mode"] = json!("unmanaged");
     assert!(serde_json::from_value::<WorkerLifetimeActivationReceipt>(bad).is_err());
 }
+
+#[test]
+fn offline_recovery_requires_expired_indeterminate_record_and_proven_receiver_exit() {
+    let (_, command, receipt) = fixture();
+    let deadline = command.deadline_at_ms;
+    let issued = ActivationLifetimeRecord::issued(command).unwrap();
+    assert!(issued
+        .check_offline_recovery(deadline + 1, || Ok(()))
+        .is_err());
+    let early = issued
+        .indeterminate("lost reply".into(), deadline - 1)
+        .unwrap();
+    assert!(early
+        .check_offline_recovery(deadline + 1, || Ok(()))
+        .is_err());
+    let mut expired = issued
+        .indeterminate("timeout".into(), deadline + 1)
+        .unwrap();
+    assert!(expired.check_offline_recovery(deadline, || Ok(())).is_err());
+    assert!(expired
+        .check_offline_recovery(deadline + 2, || Err("still running".into()))
+        .is_err());
+    expired
+        .check_offline_recovery(deadline + 2, || Ok(()))
+        .unwrap();
+    assert!(expired.indeterminate("retry".into(), deadline + 2).is_err());
+    expired.revision = 2;
+    assert!(expired
+        .check_offline_recovery(deadline + 2, || Ok(()))
+        .is_err());
+    let confirmed = issued.confirmed(receipt, deadline).unwrap();
+    confirmed
+        .check_offline_recovery(deadline, || panic!("live inspection is allowed"))
+        .unwrap();
+}

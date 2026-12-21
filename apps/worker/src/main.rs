@@ -66,17 +66,21 @@ async fn run() -> Result<(), String> {
         );
         return Ok(());
     }
-    if args
-        .first()
-        .is_some_and(|arg| arg == "--activation-startup-support")
-    {
+    if args.first().is_some_and(|arg| {
+        arg == "--activation-startup-support" || arg == "--activation-startup-support-v2"
+    }) {
         if args.len() != 1 {
             return Err(
-                "Use --activation-startup-support without arguments; no configuration opened"
+                "Use --activation-startup-support or --activation-startup-support-v2 without arguments; no configuration opened"
                     .into(),
             );
         }
-        println!("{}", winbridge_update::activation::STARTUP_BUDGET_MARKER);
+        let marker = if args[0] == "--activation-startup-support-v2" {
+            winbridge_update::activation::STARTUP_BUDGET_MARKER_V2
+        } else {
+            winbridge_update::activation::STARTUP_BUDGET_MARKER
+        };
+        println!("{marker}");
         return Ok(());
     }
     if args.first().is_some_and(|arg| arg == "--activate-update") {

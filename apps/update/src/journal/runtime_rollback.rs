@@ -151,13 +151,15 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
             }
         }
         let graph = activation_lifetime::snapshot(tx, id)?
-            .ok_or_else(|| bad("Confirmed original lifetime missing"))?;
-        if !matches!(
-            graph.lifetime.state,
-            crate::activation::lifetime::ActivationLifetimeState::Confirmed { .. }
-        ) {
-            return Err(bad("Readonly recovery needs confirmed original lifetime"));
-        }
+            .ok_or_else(|| bad("Original lifetime record missing"))?;
+        let receiver = &graph.controller.writer.command.binding.physical.process;
+        graph
+            .lifetime
+            .check_offline_recovery(now_ms()?, || {
+                winbridge_platform::infrastructure::require_process_gone(receiver)
+                    .map_err(|error| format!("Cannot confirm exit of lifetime receiver: {error}"))
+            })
+            .map_err(|error| bad(&error))?;
         let writer = graph.controller.writer;
         if !matches!(
             writer.state,

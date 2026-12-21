@@ -375,6 +375,11 @@ fn budget_discovery_reads_owned_moved_images_without_reopening_or_executing_them
         (
             "new.exe",
             super::super::STARTUP_BUDGET_MARKER.as_bytes(),
+            600_000,
+        ),
+        (
+            "v2.exe",
+            super::super::STARTUP_BUDGET_MARKER_V2.as_bytes(),
             super::super::STARTUP_TIMEOUT_MS,
         ),
     ] {
@@ -408,4 +413,15 @@ fn budget_discovery_reads_owned_moved_images_without_reopening_or_executing_them
         assert!(std::fs::remove_file(&target).is_err());
         owner.revalidate().unwrap();
     }
+}
+
+#[test]
+fn startup_budget_uses_highest_supported_marker() {
+    use crate::activation::{
+        startup_timeout_for_worker_bytes as budget, STARTUP_BUDGET_MARKER as v1,
+        STARTUP_BUDGET_MARKER_V2 as v2,
+    };
+    assert_eq!(budget(b"unknown"), 300_000);
+    assert_eq!(budget(v1.as_bytes()), 600_000);
+    assert_eq!(budget(format!("{v1} {v2}").as_bytes()), 1_200_000);
 }

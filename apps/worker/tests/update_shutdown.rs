@@ -1586,9 +1586,10 @@ fn case(
             "Startup budgets require Main33"
         );
         assert!(
-            timeouts
-                .into_iter()
-                .all(|timeout| matches!(timeout, 240_000 | 300_000 | 480_000 | 600_000)),
+            timeouts.into_iter().all(|timeout| matches!(
+                timeout,
+                240_000 | 300_000 | 480_000 | 600_000 | 1_200_000
+            )),
             "Unexpected Main33 startup budget"
         );
     }
