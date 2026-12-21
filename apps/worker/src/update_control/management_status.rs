@@ -130,7 +130,10 @@ pub(super) async fn reconcile_desktop_exit_before_abort(
         return Err("Original Desktop Exit observation is still active; retain custody".into());
     }
     // This time budget is for reading the outcome of the original Exit only.
-    tokio::time::timeout(Duration::from_secs(10), async {
+    // Allow a full ObserveExit exchange, a status read after a lost ACK,
+    // and a final poll. This never extends the original Save/Exit deadline.
+    let budget = winbridge_transport::supervisor::CONTROL_TIMEOUT * 3;
+    tokio::time::timeout(budget, async {
         let issued = client
             .exchange(DesktopSupervisorCommand::ObserveExit {
                 request_id: request_id.into(),
@@ -202,6 +205,55 @@ mod tests {
             self.responses.pop_front().expect("No unexpected command")
         }
     }
+    #[tokio::test]
+    async fn slow_exit_observation_keeps_the_original_request() {
+        struct SlowObserver(ScriptedObserver);
+        impl DesktopExitObserver for SlowObserver {
+            async fn exchange(
+                &mut self,
+                command: DesktopSupervisorCommand,
+            ) -> Result<DesktopSupervisorReply, String> {
+                if matches!(command, DesktopSupervisorCommand::ObserveExit { .. }) {
+                    tokio::time::sleep(Duration::from_secs(11)).await;
+                }
+                self.0.exchange(command).await
+            }
+        }
+        let id = uuid::Uuid::new_v4().to_string();
+        let pending = DesktopSupervisorReply {
+            desktop_supervisor_version: 1,
+            launch_id: uuid::Uuid::new_v4().to_string(),
+            request_id: id.clone(),
+            phase: DesktopSupervisorPhase::Indeterminate,
+            driver_active: false,
+            exit_custody_held: false,
+            outbox: Some(serde_json::json!({"delivery":{"state":"exit_uncertain"}})),
+            error: None,
+        };
+        let exited = DesktopSupervisorReply {
+            phase: DesktopSupervisorPhase::Exited,
+            exit_custody_held: true,
+            outbox: Some(serde_json::json!({"delivery":{"state":"exited"}})),
+            ..pending.clone()
+        };
+        let mut observer = SlowObserver(ScriptedObserver {
+            responses: [Ok(pending), Ok(exited)].into(),
+            commands: vec![],
+        });
+        reconcile_desktop_exit_before_abort(&mut observer, &id)
+            .await
+            .unwrap();
+        assert_eq!(
+            observer.0.commands,
+            [
+                DesktopSupervisorCommand::Observe {
+                    request_id: id.clone()
+                },
+                DesktopSupervisorCommand::ObserveExit { request_id: id },
+            ]
+        );
+    }
+
     #[tokio::test]
     async fn abort_reconciles_one_original_exit_and_requires_confirmed_custody() {
         use DesktopSupervisorCommand::{Observe, ObserveExit};
