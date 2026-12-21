@@ -822,7 +822,12 @@ Headless допустим только после подтверждённого
 
 `exit_issued` подтверждает запись о выдаче Exit. Событие
 `native.updater.exit.received` в `logs/desktop.jsonl` подтверждает доставку
-команды в тот же сеанс Desktop. `native.updater.exit.requested` появляется
+команды в тот же сеанс Desktop. Событие `native.updater.exit.inspection`
+фиксирует длительность проверки в `elapsedMs` и её результат. Ответ worker
+даёт `worker_authorized` или `worker_refused`. При таймауте IPC брокера
+записывается `inspection_timeout`, при другой ошибке проверки — `inspection_failed`.
+Даже после `worker_authorized` Desktop проверяет привязку к процессам,
+срок и сохранённый файл. Событие `native.updater.exit.requested` появляется
 после проверки полномочий и перед вызовом завершения. Эти записи и лог
 отправки supervisor связываются по `updateId` и `requestId`. Только
 `processExitObservedAtMs` в событии `exited` подтверждает наблюдение выхода

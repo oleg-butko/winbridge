@@ -252,11 +252,11 @@ impl PrepareState {
     async fn inspect(
         &self,
         packet: &DesktopGuiRequest,
-    ) -> Result<broker::ControlInspectionObservation, String> {
-        self.require_configured_worker(packet).await?;
-        broker::inspect_configured(&self.endpoint, &packet.worker, &packet.inspection)
+    ) -> io::Result<broker::ControlInspectionObservation> {
+        self.require_configured_worker(packet)
             .await
-            .map_err(|e| e.to_string())
+            .map_err(io::Error::other)?;
+        broker::inspect_configured(&self.endpoint, &packet.worker, &packet.inspection).await
     }
     async fn command(
         &self,
@@ -294,7 +294,7 @@ impl PrepareState {
                 None
             }
         };
-        if let Some((update_id, deadline_at_ms)) = exit_binding {
+        if let Some((update_id, deadline_at_ms)) = &exit_binding {
             // This is delivery to the matching GUI attempt. Authorization and
             // native shutdown are still separate stages.
             super::diagnostics::event(
@@ -311,7 +311,30 @@ impl PrepareState {
                 serde_json::json!({"requestId": packet.inspection.request_id}),
             );
         }
-        let worker = self.inspect(&packet).await?;
+        let started = Instant::now();
+        let inspection = self.inspect(&packet).await;
+        if let Some((update_id, deadline_at_ms)) = exit_binding {
+            // A worker reply is not yet proof of local custody or process exit.
+            // Keep error strings, authorization and saved state out of the log.
+            let result = match inspection.as_ref().map(|w| &w.reply().outcome) {
+                Ok(DesktopControlInspectionOutcome::Authorized { .. }) => "worker_authorized",
+                Ok(DesktopControlInspectionOutcome::Error { .. }) => "worker_refused",
+                Err(e) if e.kind() == io::ErrorKind::TimedOut => "inspection_timeout",
+                Err(_) => "inspection_failed",
+            };
+            super::diagnostics::event(
+                app,
+                "native.updater.exit.inspection",
+                serde_json::json!({
+                    "updateId": update_id,
+                    "requestId": packet.inspection.request_id,
+                    "deadlineAtMs": deadline_at_ms,
+                    "elapsedMs": started.elapsed().as_millis(),
+                    "result": result,
+                }),
+            );
+        }
+        let worker = inspection.map_err(|e| e.to_string())?;
         let authorization = match &worker.reply().outcome {
             DesktopControlInspectionOutcome::Authorized { authorization } => authorization,
             DesktopControlInspectionOutcome::Error { message } => {
@@ -490,7 +513,7 @@ impl PrepareState {
         checkpoint("begin");
         let packet = self.require_original(id, hash)?;
         checkpoint("original-validated");
-        let observation = self.inspect(&packet).await?;
+        let observation = self.inspect(&packet).await.map_err(|e| e.to_string())?;
         checkpoint("authority-before-save");
         if !matches!(
             observation.reply().outcome,
@@ -544,7 +567,7 @@ impl PrepareState {
         .map_err(|e| e.to_string())??;
         checkpoint("state-written");
         self.require_original(id, hash)?;
-        let after = self.inspect(&packet).await?;
+        let after = self.inspect(&packet).await.map_err(|e| e.to_string())?;
         checkpoint("authority-after-save");
         match &after.reply().outcome {
             DesktopControlInspectionOutcome::Authorized { authorization }
