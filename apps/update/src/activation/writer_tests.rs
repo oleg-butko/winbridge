@@ -209,20 +209,21 @@ fn persisted_writer_receipt_never_certifies_a_self_consistent_invalid_command() 
 }
 
 #[test]
-fn fresh_ten_minute_window_reaches_writer_without_five_minute_rejection_or_renewal() {
-    let (record, expected, command, receipt) =
-        fixture_with_budget(crate::activation::STARTUP_TIMEOUT_MS);
-    assert!(validate_receipt(&receipt, &command).is_ok());
-    assert_eq!(
-        command.deadline_at_ms,
-        record.intent.admitted_at_ms + 600_000
-    );
-    let later = prepare_command(
-        &record,
-        &expected,
-        &uuid::Uuid::new_v4().to_string(),
-        command.issued_at_ms + 1,
-    )
-    .unwrap();
-    assert_eq!(later.deadline_at_ms, command.deadline_at_ms);
+fn negotiated_windows_reach_writer_without_renewal() {
+    for budget in [600_000, 1_200_000] {
+        let (record, expected, command, receipt) = fixture_with_budget(budget);
+        assert!(validate_receipt(&receipt, &command).is_ok());
+        assert_eq!(
+            command.deadline_at_ms,
+            record.intent.admitted_at_ms + budget
+        );
+        let later = prepare_command(
+            &record,
+            &expected,
+            &uuid::Uuid::new_v4().to_string(),
+            command.issued_at_ms + 1,
+        )
+        .unwrap();
+        assert_eq!(later.deadline_at_ms, command.deadline_at_ms);
+    }
 }

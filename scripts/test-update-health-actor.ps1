@@ -36,7 +36,7 @@ param(
   [switch]$NextBootstrapGate,
   [switch]$TwoGenerationsGate,
   [ValidateSet('worker19-updater25','worker19-updater26','worker19-updater27-desktop','worker19-updater27-headless')][string]$Main33Profile='worker19-updater25',
-  [ValidatePattern('^(240000|300000|480000|600000),(240000|300000|480000|600000)$')][string]$Main33StartupTimeouts,
+  [ValidatePattern('^(240000|300000|480000|600000|1200000),(240000|300000|480000|600000|1200000)$')][string]$Main33StartupTimeouts,
   [string]$SecondTargetArchivePath,
   [string]$SecondTargetArchiveSha256,
   [string]$Worker17ReferenceSha256,
