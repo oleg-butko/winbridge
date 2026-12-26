@@ -56,7 +56,7 @@ try{
   if((Test-Path $archive) -or (Test-Path "$dir\helper-spawned.json") -or (Test-Path "$dir\helper-cleanup.json")){
    throw 'Missing original TEST helper barrier'
   }
-  # A warm keeper may have started the update without a compiler helper.
+  # A cold worker can start its supervisor without the keeper's compiler helper.
   return
  }
  $markerHash=(Get-FileHash -LiteralPath $marker).Hash

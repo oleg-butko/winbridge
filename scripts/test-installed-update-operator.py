@@ -423,7 +423,9 @@ class OperatorTests(unittest.TestCase):
             path = root / 'state.json'
             update = str(uuid.uuid4())
             history = dict(through=1, tasks=1, events=2, chunks=3, outputBytes=4, sha256='a'*64)
+            context = dict(instanceId='test', journalIncarnation='original')
             prepared = dict(rollbackCheckpoint={'path': 'checkpoint'}, requestSha256='a'*64,
+                            before=dict(generation='initial', fencedRequests=dict(context=context)),
                             taskCheckpoint={'sha256': 'b'*64}, history=history)
             state = dict(phase='needs-inspection', updateId=update, launcherDeliveryRoot=str(root),
                          prepared=prepared, stage='K:/fixture/operator', files={}, tasks=[{'action': 'Start'}],
@@ -444,12 +446,18 @@ class OperatorTests(unittest.TestCase):
             op = dict(operationId=request['operationId'], phase='exited', exitCode=0)
             handoff = dict(slot='205', launcherPid=42, recoveredRun=8, nextRun=9, workerPid=43, updateId=update)
             result = dict(kind='installed_rollback_verified', updateId=update, generation='restored',
+                          context=context, rollback=dict(kind='standard_rollback_finished', updateId=update,
+                                                         workerLeaseReleased=True, workerStarted=False),
                           process=dict(processId=43, birth='123'), history=history, handoff=handoff)
             resumed.state.update(phase='rolled-back', rollbackResponse={'reply': {'operation': op}},
                                  rollbackResult=result)
             report = operator.attempt_report(resumed.state)
             self.assertEqual(report['rollbackHandoff'], handoff)
             self.assertEqual(report['verifiedHistory']['sha256'], history['sha256'])
+            for altered in (dict(context=dict(context, journalIncarnation='other')), dict(generation='initial'),
+                            dict(rollback=None), dict(rollback=dict(result['rollback'], workerLeaseReleased=False)),
+                            dict(rollback=dict(result['rollback'], workerStarted=True)), dict(process=None)):
+                self.assertFalse(operator.confirmed_handoff(resumed.state, dict(result, **altered)))
             for altered in (None, dict(handoff, workerPid=44), dict(handoff, nextRun=10),
                             dict(handoff, launcherPid=51), dict(handoff, updateId=str(uuid.uuid4()))):
                 result['handoff'] = altered

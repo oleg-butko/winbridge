@@ -205,15 +205,25 @@ def confirmed_handoff(state, result):
     handoff = result.get('handoff')
     if run is None:
         return handoff is None
+    prepared = state.get('prepared') or {}
+    before = prepared.get('before') or {}
+    context = (before.get('fencedRequests') or {}).get('context')
+    native = result.get('rollback') or {}
     process = result.get('process') or {}
+    if not isinstance(process, dict) or not isinstance(native, dict):
+        return False
     pid = process.get('processId')
     history = result.get('history')
     return (type(run) is int and 0 < run < 2147483647
+            and native.get('kind') == 'standard_rollback_finished' and native.get('updateId') == state.get('updateId')
+            and native.get('workerLeaseReleased') is True and native.get('workerStarted') is False
+            and isinstance(context, dict) and context.get('instanceId') and context.get('journalIncarnation')
+            and result.get('context') == context and result.get('generation') != before.get('generation')
             and type(pid) is int and pid > 0 and process.get('birth') and result.get('generation')
             and type(dispatch.get('launcherPid')) is int and dispatch['launcherPid'] > 0
             and handoff == dict(slot='205', launcherPid=dispatch['launcherPid'], recoveredRun=run,
                                 nextRun=run + 1, updateId=state['updateId'], workerPid=pid)
-            and valid_history(history) and history == state['prepared']['history'])
+            and valid_history(history) and history == prepared.get('history'))
 
 
 def attempt_report(state):
