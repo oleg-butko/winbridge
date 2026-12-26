@@ -246,6 +246,9 @@ switch($Action){
   }
   if($handoff){
    $next=$handoff.nextRun
+   $idle=(Read-Native $observerUpdater @('--config',$updaterConfig,'journal','status')).info
+   $helperArchive=& "$PSScriptRoot\complete-test-rollback.ps1" -Runtime $runtime -UpdateId $id -Rollback $restored -Prepared $data -Journal $idle
+   if($helperArchive){Write-NewJson (Join-Path $PSScriptRoot 'rollback-helper.json') $helperArchive}
    $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
    if($status.error -or $status.run.phase -cne 'recovered' -or $status.run.id -ne $RecoveredRun -or
       $status.run.recoveredUpdateId -cne $id -or $status.trackedUpdates.Count){
@@ -295,6 +298,7 @@ switch($Action){
        throw 'Restored task history differs from the original checkpoint'
       }
       $result.handoff=$handoff
+      $result.helperArchive=$helperArchive
      }
      Write-NewJson (Join-Path $PSScriptRoot 'rollback-verified.json') $result
      break

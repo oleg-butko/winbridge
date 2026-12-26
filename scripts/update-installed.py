@@ -278,6 +278,7 @@ def attempt_report(state):
         'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
         'rollbackHandoff': restored.get('handoff') if phase == 'rolled-back' else None,
+        'rollbackHelper': restored.get('helperArchive') if phase == 'rolled-back' else None,
         'testBuildRecovery': state.get('testBuildRecovery'),
         'recoveryObservedAt': state.get('recoveryObservedAt'),
         'taskSnapshotSha256': (prepared.get('taskCheckpoint') or {}).get('sha256'),
@@ -914,10 +915,13 @@ def create(args):
                  'observe-installed-history.py', 'updater_archive_retention.py', 'parameters.json')
     if str(runtime) == TEST_BUILD_RUNTIME:
         inputs += ('recover-test-build.ps1',)
+        if rollback is not None and args.verify_history:
+            inputs += ('complete-test-rollback.ps1', 'test-activation-archive-native.cs')
     for name in inputs:
         path = delivery / name
         if name != 'parameters.json':
-            shutil.copyfile(ROOT / 'scripts' / name, path)
+            source_path = 'lib/' + name if name == 'test-activation-archive-native.cs' else name
+            shutil.copyfile(ROOT / 'scripts' / source_path, path)
         files[name] = {'sha256': hashlib.sha256(path.read_bytes()).hexdigest(),
                        'peer': str(peer_root / namespace / 'installed-updates' / run / name)}
     state = {'schemaVersion': 1, 'journalProbeVersion': 1, 'phase': 'preparing', 'createdAt': time.time(), 'endpoint': str(endpoint),
