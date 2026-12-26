@@ -169,11 +169,7 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
         }
         Some(writer)
     } else {
-        if activation::read(tx, id)?.is_some() {
-            return Err(bad(
-                "Activation was admitted; original rollback is forbidden",
-            ));
-        }
+        activation::require_no_receiver(tx, id, root.phase, root.revision, &replacement)?;
         None
     };
     let supervisor = supervisor::read(tx, &plan.launch_id)?

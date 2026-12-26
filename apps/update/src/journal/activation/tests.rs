@@ -179,3 +179,65 @@ fn schema_seventeen_migration_preserves_history_backup_and_fences_old_owner() {
     assert_eq!(schema(&c).unwrap(), 17);
     assert_eq!(record(&c, &saved.update_id).unwrap(), saved);
 }
+
+#[test]
+fn only_terminal_creation_failure_allows_rollback_of_the_same_parent() {
+    let (replacement, initial) = activation_fixture();
+    let stages = activation_stages(&initial, &replacement);
+    let rev = initial.intent.source.parent_revision;
+    let check = |v: &ActivationRecord| {
+        confirmed_no_receiver(v, UpdatePhase::VerifyingLocal, rev, &replacement)
+    };
+    for value in &stages {
+        assert!(!check(value));
+    }
+    let creating = &stages[1];
+    assert!(!check(
+        &creating
+            .indeterminate("unknown".into(), 202, &replacement)
+            .unwrap()
+    ));
+    let mut failed = creating
+        .creation_failed("no process".into(), 202, &replacement)
+        .unwrap();
+    assert!(check(&failed));
+    assert!(!confirmed_no_receiver(
+        &failed,
+        UpdatePhase::Replacing,
+        rev,
+        &replacement
+    ));
+    assert!(!confirmed_no_receiver(
+        &failed,
+        UpdatePhase::VerifyingLocal,
+        rev + 1,
+        &replacement
+    ));
+    failed.created = stages[2].created.clone();
+    assert!(!check(&failed));
+}
+
+#[test]
+fn original_rollback_rejects_orphaned_evidence_for_this_update() {
+    let db = Connection::open_in_memory().unwrap();
+    db.pragma_update(None, "application_id", APPLICATION_ID)
+        .unwrap();
+    db.execute_batch("PRAGMA foreign_keys=OFF").unwrap();
+    migrate(&db).unwrap();
+    activation_writer::migrate(&db).unwrap();
+    activation_service::migrate(&db).unwrap();
+    activation_controller::migrate(&db).unwrap();
+    activation_lifetime::migrate(&db).unwrap();
+    activation_finalization::migrate(&db).unwrap();
+    let (replacement, _) = activation_fixture();
+    let check = |id| require_no_receiver(&db, id, UpdatePhase::Replacing, 1, &replacement);
+    check("original").unwrap();
+    db.execute_batch(
+        "INSERT INTO activation_history VALUES ('first',0,'{}');
+                      INSERT INTO activation_writer_history VALUES ('second',0,'{}');",
+    )
+    .unwrap();
+    assert!(check("first").is_err());
+    assert!(check("second").is_err());
+    check("original").unwrap();
+}
