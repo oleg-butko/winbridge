@@ -15,6 +15,7 @@ impl std::ops::Deref for RollbackEvidence {
 }
 /// Historical evidence only. A readonly snapshot never carries the owner lock.
 pub(crate) struct RollbackSnapshot {
+    failed_creation: Option<Box<crate::activation::ActivationRecord>>,
     pub writer: Option<crate::activation::ActivationWriterRecord>,
     pub replacement: RuntimeReplacementRecord,
     pub backup: WorkerStateBackupReport,
@@ -131,7 +132,7 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
             "The updater owner changed or activation was admitted",
         ));
     }
-    let writer = if unfinalized {
+    let (writer, failed_creation) = if unfinalized {
         for table in [
             "activation_finalization_intents",
             "activation_finalization_records",
@@ -167,10 +168,11 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
         ) {
             return Err(bad("Readonly recovery needs confirmed original writer"));
         }
-        Some(writer)
+        (Some(writer), None)
     } else {
-        activation::require_no_receiver(tx, id, root.phase, root.revision, &replacement)?;
-        None
+        let failed =
+            activation::require_no_receiver(tx, id, root.phase, root.revision, &replacement)?;
+        (None, failed.map(Box::new))
     };
     let supervisor = supervisor::read(tx, &plan.launch_id)?
         .process
@@ -188,6 +190,7 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
         ));
     }
     Ok(RollbackSnapshot {
+        failed_creation,
         writer,
         replacement,
         backup: *backup,
@@ -199,4 +202,32 @@ fn load(tx: &Connection, scope: &str, id: &str, unfinalized: bool) -> Result<Rol
 
 fn bad(message: &str) -> JournalError {
     fail(JournalErrorCode::PreconditionsChanged, message)
+}
+
+impl UpdateJournal {
+    /// Read-only evidence for a TEST launcher that still holds the original
+    /// process handles. This does not acquire ownership or authorize rollback.
+    pub fn inspect_failed_creation(
+        directory: &Path,
+        expected: &UpdateJournalInfo,
+        id: &str,
+    ) -> Result<Box<crate::activation::ActivationRecord>> {
+        check_files(directory)?;
+        let mut db = connection(&directory.join("updates.sqlite"), true)?;
+        let tx = db.transaction().map_err(storage)?;
+        let snapshot = load(&tx, &expected.scope_sha256, id, false)?;
+        let failed = snapshot
+            .failed_creation
+            .ok_or_else(|| bad("No confirmed creation failure"))?;
+        if snapshot.info != *expected
+            || snapshot.supervisor != failed.intent.context.supervisor
+            || snapshot.backup.shutdown_receipt.process != failed.intent.context.previous_worker
+        {
+            return Err(bad(
+                "Failed creation differs from the original supervisor or backup",
+            ));
+        }
+        tx.commit().map_err(storage)?;
+        Ok(failed)
+    }
 }

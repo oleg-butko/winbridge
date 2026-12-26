@@ -180,6 +180,10 @@ impl Packages {
             .args(["-NoLogo", "-NoProfile", "-NonInteractive", "-File"])
             .arg(parent.join(&manifest.script))
             .args(&manifest.arguments)
+            .env(
+                "WINBRIDGE_TEST_LAUNCHER_PID",
+                std::process::id().to_string(),
+            )
             .current_dir(parent)
             .stdin(Stdio::null())
             .stdout(Stdio::from(stdout))

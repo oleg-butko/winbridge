@@ -4,7 +4,8 @@ param(
  [Parameter(Mandatory)][ValidateSet('Prepare','ReadPrepared','Start','Probe','Rollback','RecoverTestBuild')][string]$Action,
  [Parameter(Mandatory)][string]$ParametersPath,
  [guid]$ExpectedUpdateId=[guid]::Empty,
- [string]$ExpectedRequestSha256
+ [string]$ExpectedRequestSha256,
+ [ValidateRange(1,2147483646)][int]$RecoveredRun
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Version Latest
@@ -206,7 +207,33 @@ switch($Action){
      $journal.update.phase -cnotin @('replacing','verifying_local')){
    throw 'Rollback target differs from the original interrupted replacement'
   }
-  Write-NewJson (Join-Path $PSScriptRoot 'rollback-intent.json') @{updateId=$id;receiptSha256=$checkpointPin.receiptSha256}
+  $handoff=$null
+  if($RecoveredRun){
+   if($runtime -cne 'K:\_proj-26\winbridge\runtime-test-205' -or $p['verifyHistory'] -ne $true -or
+      -not $data.taskCheckpoint.sha256 -or -not $data.history.sha256){
+    throw 'Launcher handoff requires TEST-205 with an original task checkpoint'
+   }
+   $launcherPid=[int]$env:WINBRIDGE_TEST_LAUNCHER_PID
+   $parent=(Get-CimInstance Win32_Process -Filter "ProcessId=$PID").ParentProcessId
+   if($launcherPid -le 0 -or $launcherPid -ne $parent){throw 'Expected the original launcher package parent'}
+   $launcher=(Get-Process -Id $launcherPid).Path
+   Assert-SessionFile $launcher
+   if([IO.Path]::GetFileName($launcher) -ine 'winbridge-test-launcher.exe'){throw 'Unexpected launcher path'}
+   $taskDb=Join-Path $taskCheckpoint 'worker.sqlite'
+   Assert-SessionDirectory $taskCheckpoint
+   Assert-SessionFile $taskDb
+   if($data.taskCheckpoint.path -cne $taskCheckpoint -or
+      (Get-FileHash -LiteralPath $taskDb -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.taskCheckpoint.sha256){
+    throw 'Original task checkpoint changed before rollback'
+   }
+   $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
+   if($status.error -or $status.creationFailureRecoveryVersion -ne 1 -or $status.trackedUpdates.Count -or
+      $status.run.phase -cne 'recovered' -or $status.run.id -ne $RecoveredRun -or $status.run.recoveredUpdateId -cne $id){
+    throw 'Launcher has not released the original TEST run for this update'
+   }
+   $handoff=@{launcherPid=$launcherPid;slot='205';recoveredRun=$RecoveredRun;nextRun=($RecoveredRun+1);updateId=$id}
+  }
+  Write-NewJson (Join-Path $PSScriptRoot 'rollback-intent.json') @{updateId=$id;receiptSha256=$checkpointPin.receiptSha256;handoff=$handoff}
   $restored=Read-Native $observer @('--config',$config,'rollback-interrupted-standard',$runtime,$id,
       (Join-Path $checkpoint 'updates.sqlite'),$checkpointPin.databaseSha256)
   if($restored.kind -cne 'standard_rollback_finished' -or $restored.updateId -cne $id -or -not $restored.workerLeaseReleased){
@@ -217,9 +244,27 @@ switch($Action){
   if((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerSha256){
    throw 'Restored worker differs from the original installed image'
   }
-  $process=Start-Process -FilePath $worker -ArgumentList @('--config',('"'+$config+'"'),'serve') -WorkingDirectory $runtime `
+  if($handoff){
+   $next=$handoff.nextRun
+   $idle=(Read-Native $observerUpdater @('--config',$updaterConfig,'journal','status')).info
+   $helperArchive=& "$PSScriptRoot\complete-test-rollback.ps1" -Runtime $runtime -UpdateId $id -Rollback $restored -Prepared $data -Journal $idle
+   if($helperArchive){Write-NewJson (Join-Path $PSScriptRoot 'rollback-helper.json') $helperArchive}
+   $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
+   if($status.error -or $status.run.phase -cne 'recovered' -or $status.run.id -ne $RecoveredRun -or
+      $status.run.recoveredUpdateId -cne $id -or $status.trackedUpdates.Count){
+    throw 'Launcher receipt changed during rollback'
+   }
+   $started=Read-Native $launcher @('--slot','205','start',"$launcherPid","$next")
+   if($started.error -or $started.run.phase -cne 'started' -or $started.run.id -ne $next -or
+      $started.run.pid -le 0 -or $started.trackedUpdates.Count){throw 'Launcher did not confirm the next TEST run'}
+   $process=Get-Process -Id $started.run.pid
+   if($process.Path -ine $worker){throw 'Launched worker path differs'}
+   $handoff.workerPid=$process.Id
+  }else{
+   $process=Start-Process -FilePath $worker -ArgumentList @('--config',('"'+$config+'"'),'serve') -WorkingDirectory $runtime `
       -WindowStyle Hidden -PassThru -RedirectStandardOutput (Join-Path $PSScriptRoot 'rollback-worker.stdout.log') `
       -RedirectStandardError (Join-Path $PSScriptRoot 'rollback-worker.stderr.log')
+  }
   $birth=$process.StartTime.ToUniversalTime().ToFileTimeUtc().ToString()
   Write-NewJson (Join-Path $PSScriptRoot 'rollback-started.json') @{updateId=$id;processId=$process.Id;birth=$birth}
   $timer=[Diagnostics.Stopwatch]::StartNew()
@@ -242,6 +287,19 @@ switch($Action){
       throw 'Restored worker presents a different task journal'
      }
      $result=@{kind='installed_rollback_verified';updateId=$id;process=$management.worker.process;generation=$info.generation;context=$context;rollback=$restored}
+     if($handoff){
+      $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$next")
+      if($status.error -or $status.run.phase -cne 'started' -or $status.run.id -ne $next -or
+         $status.run.pid -ne $process.Id -or $status.trackedUpdates.Count -or $process.HasExited){
+       throw 'Launcher lost the restored TEST worker'
+      }
+      $result.history=Read-TaskHistory $data.history.through
+      if($result.history.sha256 -cne $data.history.sha256 -or $result.history.through -ne $data.history.through){
+       throw 'Restored task history differs from the original checkpoint'
+      }
+      $result.handoff=$handoff
+      $result.helperArchive=$helperArchive
+     }
      Write-NewJson (Join-Path $PSScriptRoot 'rollback-verified.json') $result
      break
     }
