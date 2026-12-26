@@ -609,3 +609,67 @@ pub(super) fn owned_current(
 
 #[cfg(test)]
 mod tests;
+
+// A missing PID alone says nothing about whether CreateProcess ran. Only
+// the terminal no-process observation in the original ledger is sufficient.
+#[cfg(any(windows, test))]
+fn confirmed_no_receiver(
+    value: &ActivationRecord,
+    phase: UpdatePhase,
+    revision: u64,
+    replacement: &RuntimeReplacementRecord,
+) -> bool {
+    phase == UpdatePhase::VerifyingLocal
+        && revision == value.intent.source.parent_revision
+        && matches!(value.state, ActivationState::CreationFailed { .. })
+        && value.validate(replacement).is_ok()
+}
+
+#[cfg(any(windows, test))]
+pub(super) fn require_no_receiver(
+    tx: &Connection,
+    id: &str,
+    phase: UpdatePhase,
+    revision: u64,
+    replacement: &RuntimeReplacementRecord,
+) -> Result<()> {
+    if let Some(value) = read(tx, id)? {
+        if !confirmed_no_receiver(&value, phase, revision, replacement) {
+            return Err(bad(
+                "Activation was admitted without confirmed creation failure",
+            ));
+        }
+    } else {
+        require_empty_stage(tx, id, "activation")?;
+    }
+    // Fail closed even for orphaned rows in a damaged journal.
+    for stage in [
+        "activation_writer",
+        "activation_service",
+        "activation_controller",
+        "activation_lifetime",
+        "activation_finalization",
+    ] {
+        require_empty_stage(tx, id, stage)?;
+    }
+    Ok(())
+}
+
+#[cfg(any(windows, test))]
+fn require_empty_stage(tx: &Connection, id: &str, stage: &str) -> Result<()> {
+    for part in ["intents", "records", "history"] {
+        let exists: bool = tx
+            .query_row(
+                &format!("SELECT EXISTS(SELECT 1 FROM {stage}_{part} WHERE id=?1)"),
+                [id],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        if exists {
+            return Err(bad(
+                "Unexpected activation evidence forbids original rollback",
+            ));
+        }
+    }
+    Ok(())
+}
