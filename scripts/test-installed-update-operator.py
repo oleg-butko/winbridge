@@ -413,6 +413,50 @@ class OperatorTests(unittest.TestCase):
         }}
         self.assertEqual(operator.inspection_reason(probe), probe['startResult']['stderr'])
 
+    def test_rollback_handoff_requires_exact_recovered_run_and_preserved_history(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            channel = root / 'launcher-control-205'
+            (channel / 'requests').mkdir(parents=True)
+            operator.save(channel / 'ready.json', dict(schemaVersion=1, slot='205', launcherPid=42,
+                                                        sessionId=str(uuid.uuid4())))
+            path = root / 'state.json'
+            update = str(uuid.uuid4())
+            history = dict(through=1, tasks=1, events=2, chunks=3, outputBytes=4, sha256='a'*64)
+            prepared = dict(rollbackCheckpoint={'path': 'checkpoint'}, requestSha256='a'*64,
+                            taskCheckpoint={'sha256': 'b'*64}, history=history)
+            state = dict(phase='needs-inspection', updateId=update, launcherDeliveryRoot=str(root),
+                         prepared=prepared, stage='K:/fixture/operator', files={}, tasks=[{'action': 'Start'}],
+                         parameters=dict(runtimeDirectory=operator.TEST_BUILD_RUNTIME, verifyHistory=True))
+            for slot, run, version in [('205', 8, None), ('204', 8, 1), ('205', 0, 1), ('205', 2147483647, 1)]:
+                operator.save(path, dict(state, rollbackHandoffVersion=version))
+                with self.assertRaisesRegex(ValueError, 'TEST-205'):
+                    operator.Operator(path).rollback(slot, run)
+            self.assertFalse(list((channel / 'requests').iterdir()))
+            operator.Operator(path).rollback('205', 8)
+            resumed = operator.Operator(path)
+            resumed.rollback('205', 8)
+            with self.assertRaisesRegex(ValueError, 'original rollback'):
+                resumed.rollback('205', 9)
+            request_file, = (channel / 'requests').glob('*.json')
+            request = json.loads(request_file.read_text())
+            self.assertIn('-RecoveredRun 8', (root / request['sourceDirectory'] / 'run.ps1').read_text())
+            op = dict(operationId=request['operationId'], phase='exited', exitCode=0)
+            handoff = dict(slot='205', launcherPid=42, recoveredRun=8, nextRun=9, workerPid=43, updateId=update)
+            result = dict(kind='installed_rollback_verified', updateId=update, generation='restored',
+                          process=dict(processId=43, birth='123'), history=history, handoff=handoff)
+            resumed.state.update(phase='rolled-back', rollbackResponse={'reply': {'operation': op}},
+                                 rollbackResult=result)
+            report = operator.attempt_report(resumed.state)
+            self.assertEqual(report['rollbackHandoff'], handoff)
+            self.assertEqual(report['verifiedHistory']['sha256'], history['sha256'])
+            for altered in (None, dict(handoff, workerPid=44), dict(handoff, nextRun=10),
+                            dict(handoff, launcherPid=51), dict(handoff, updateId=str(uuid.uuid4()))):
+                result['handoff'] = altered
+                self.assertEqual(operator.attempt_report(resumed.state)['phase'], 'rollback-needs-inspection')
+            result.update(handoff=handoff, history=dict(history, outputBytes=3))
+            self.assertEqual(operator.attempt_report(resumed.state)['phase'], 'rollback-needs-inspection')
+
     def test_rollback_resumes_original_launcher_operation(self):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)

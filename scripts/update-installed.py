@@ -199,6 +199,23 @@ def remember_inspection(state):
                                         reason=inspection_reason(probe))
 
 
+def confirmed_handoff(state, result):
+    dispatch = state.get('rollbackDispatch') or {}
+    run = dispatch.get('recoveredRun')
+    handoff = result.get('handoff')
+    if run is None:
+        return handoff is None
+    process = result.get('process') or {}
+    pid = process.get('processId')
+    history = result.get('history')
+    return (type(run) is int and 0 < run < 2147483647
+            and type(pid) is int and pid > 0 and process.get('birth') and result.get('generation')
+            and type(dispatch.get('launcherPid')) is int and dispatch['launcherPid'] > 0
+            and handoff == dict(slot='205', launcherPid=dispatch['launcherPid'], recoveredRun=run,
+                                nextRun=run + 1, updateId=state['updateId'], workerPid=pid)
+            and valid_history(history) and history == state['prepared']['history'])
+
+
 def attempt_report(state):
     """Summarize one atomic checkpoint. Never contact the runner or issue a command."""
     prepared = state.get('prepared') or {}
@@ -237,7 +254,8 @@ def attempt_report(state):
                                    or operation.get('operationId') != rollback['operationId']
                                    or operation.get('phase') != 'exited' or operation.get('exitCode') != 0
                                    or not update_id or restored.get('updateId') != update_id
-                                   or restored.get('kind') != 'installed_rollback_verified'):
+                                   or restored.get('kind') != 'installed_rollback_verified'
+                                   or not confirmed_handoff(state, restored)):
         phase, error = 'rollback-needs-inspection', 'Missing original rollback evidence'
     recovery = state.get('testBuildRecovery')
     if phase == 'build-failed-recovered':
@@ -259,11 +277,13 @@ def attempt_report(state):
         'lastProbeVerdict': verdict, 'error': error,
         'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
+        'rollbackHandoff': restored.get('handoff') if phase == 'rolled-back' else None,
         'testBuildRecovery': state.get('testBuildRecovery'),
         'recoveryObservedAt': state.get('recoveryObservedAt'),
         'taskSnapshotSha256': (prepared.get('taskCheckpoint') or {}).get('sha256'),
         'verifiedHistory': {k: history[k] for k in ('tasks', 'events', 'chunks', 'outputBytes', 'sha256')}
-                           if matched and verdict == 'succeeded' else None,
+                           if (matched and verdict == 'succeeded') or
+                           (phase == 'rolled-back' and restored.get('handoff')) else None,
         'trayFormsSha256': (tray.get('forms') or {}).get('formsSha256')
                            if prepared.get('expectTray') and verdict == 'succeeded' else None,
     }
@@ -393,7 +413,7 @@ class Operator:
             raise ValueError('Runner journal/instance changed; no action submitted')
         return info
 
-    def task_script(self, action):
+    def task_script(self, action, recovered_run=None):
         ps = self.native.ps_string
         stage = PureWindowsPath(self.state['stage'])
         lines = ["$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'"]
@@ -415,6 +435,8 @@ class Operator:
         if action in ('Rollback', 'RecoverTestBuild'):
             extra = (f" -ExpectedUpdateId {ps(self.state['updateId'])}"
                      f" -ExpectedRequestSha256 {ps(self.state['prepared']['requestSha256'])}")
+        if recovered_run is not None:
+            extra += f' -RecoveredRun {recovered_run}'
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
@@ -535,8 +557,10 @@ class Operator:
         self.checkpoint()
         print(json.dumps(result), flush=True)
 
-    def rollback(self, slot):
+    def rollback(self, slot, recovered_run=None):
         if 'rollbackDispatch' in self.state:
+            if recovered_run is not None and self.state['rollbackDispatch'].get('recoveredRun') != recovered_run:
+                raise ValueError('Cannot change the original rollback run')
             return
         prepared = self.state.get('prepared') or {}
         update_id = self.state.get('updateId')
@@ -548,7 +572,16 @@ class Operator:
             raise ValueError('Rollback requires the pinned prepared request hash')
         if 'launcherDeliveryRoot' not in self.state:
             raise ValueError('This checkpoint was prepared before launcher rollback was available')
-        dispatch = self.launcher_package(slot, 'rollback', self.task_script('Rollback'))
+        if recovered_run is not None:
+            params = self.state.get('parameters') or {}
+            if (slot != '205' or type(recovered_run) is not int or not 0 < recovered_run < 2147483647
+                    or params.get('runtimeDirectory') != TEST_BUILD_RUNTIME
+                    or self.state.get('rollbackHandoffVersion') != 1 or not params.get('verifyHistory')
+                    or not valid_history(prepared.get('history')) or not prepared.get('taskCheckpoint')):
+                raise ValueError('Launcher handoff requires a prepared TEST-205 run with history')
+        dispatch = self.launcher_package(slot, 'rollback', self.task_script('Rollback', recovered_run))
+        if recovered_run is not None:
+            dispatch['recoveredRun'] = recovered_run
         self.state['rollbackDispatch'] = dispatch
         self.state['phase'] = 'rollback-pending'
         self.checkpoint()
@@ -574,7 +607,7 @@ class Operator:
                    'sessionId': str(uuid.UUID(ready['sessionId'])), 'operationId': operation_id,
                    'sourceDirectory': name, 'stageName': name,
                    'manifestSha256': hashlib.sha256(package_bytes).hexdigest()}
-        return {'channel': str(channel), 'request': request}
+        return {'channel': str(channel), 'request': request, 'launcherPid': ready['launcherPid']}
 
     @staticmethod
     def publish_package(dispatch):
@@ -688,7 +721,8 @@ class Operator:
                     if (operation.get('operationId') == request['operationId'] and
                             operation.get('phase') == 'exited' and operation.get('exitCode') == 0):
                         evidence = result_from_output(response['output']['stdout.log'])
-                        if evidence['kind'] != 'installed_rollback_verified' or evidence['updateId'] != self.state['updateId']:
+                        if (evidence['kind'] != 'installed_rollback_verified' or evidence['updateId'] != self.state['updateId']
+                                or not confirmed_handoff(self.state, evidence)):
                             raise ValueError('Launcher did not confirm the original rollback and restored worker')
                         self.state['rollbackResult'] = evidence
                         self.state['phase'] = 'rolled-back'
@@ -892,6 +926,8 @@ def create(args):
              'availableDebianBytesBefore': shutil.disk_usage(ROOT).free}
     if rollback is not None:
         state['launcherDeliveryRoot'] = str(shared / namespace)
+        if str(runtime) == TEST_BUILD_RUNTIME and args.verify_history:
+            state['rollbackHandoffVersion'] = 1
     path = local / 'state.json'
     save(path, state)
     print('State: ' + str(path), flush=True)
@@ -928,6 +964,8 @@ def main():
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
         if name in ('launcher-probe', 'launcher-watch'):
             cmd.add_argument('--update-id', required=True)
+    commands.choices['rollback'].add_argument('--recovered-run', type=int,
+        help='TEST-205 only. Require this recovered launcher run and return the restored worker to the next run.')
     commands.choices['start'].add_argument('--recover-test-build-failure', action='store_true',
         help='TEST-205 only. Abort a proven failed compiler run and restore the original source. Update still fails.')
     for name in ('update', 'start', 'resume', 'launcher-watch'):
@@ -976,7 +1014,7 @@ def main():
             operator.launcher_probe(args.launcher_slot, args.update_id, deadline)
             return
         if args.command == 'rollback':
-            operator.rollback(args.launcher_slot)
+            operator.rollback(args.launcher_slot, args.recovered_run)
         if 'rollbackDispatch' in operator.state:
             operator.observe_rollback(deadline, once=args.command == 'status')
             return
