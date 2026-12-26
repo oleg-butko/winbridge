@@ -383,10 +383,18 @@ impl UpdateJournal {
     }
 }
 
+mod verified_snapshot;
+#[cfg(all(test, windows))]
+pub(super) use verified_snapshot::reset_cold_sample;
+
 /// Validate every retained decision before allowing another admission. This
 /// also detects orphan current/history rows and a Committed lifetime root that
 /// has lost its mandatory release intent. Reads never recreate physical owners.
 pub(super) fn blocking(c: &Connection) -> Result<Option<String>> {
+    verified_snapshot::blocking(c)
+}
+
+fn scan(c: &Connection) -> Result<Option<String>> {
     if schema(c)? < 23 {
         return Ok(None);
     }

@@ -22,6 +22,8 @@ fn measured<T: Serialize>(
     operation: &str,
     action: impl FnOnce() -> Result<T>,
 ) -> T {
+    // Each historical measurement must exercise the full cold validation path.
+    activation_finalization::reset_cold_sample();
     let began = Instant::now();
     let loads = activation_controller::graph_loads();
     let value = action().unwrap();
