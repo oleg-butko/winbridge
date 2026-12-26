@@ -26,7 +26,7 @@ serde.workspace = true
 serde_json.workspace = true
 sha2 = "0.10.9"
 memchr = "2"
-rusqlite = "0.40"
+rusqlite = { version = "0.40", features = ["serialize"] }
 uuid = { version = "1", features = ["v4"] }
 fs2 = "0.4"
 zip = { version = "8.6", default-features = false, features = ["deflate-flate2"] }
