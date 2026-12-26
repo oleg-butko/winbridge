@@ -993,7 +993,13 @@ def main():
                                  once=args.command == 'status',
                                  idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
             except ValueError:
-                if recover and operator.state['phase'] == 'needs-inspection' and time.monotonic() < watch_deadline:
+                # A Build recovery flag must not hide later coordinator failures.
+                probe = operator.state.get('lastProbe') or {}
+                op = (probe.get('status') or {}).get('operation') or {}
+                if (recover and operator.state['phase'] == 'needs-inspection'
+                        and op.get('phase') == 'indeterminate'
+                        and (op.get('update') or {}).get('phase') == 'building'
+                        and time.monotonic() < watch_deadline):
                     operator.recover_test_build(min(watch_deadline, time.monotonic() + args.idle_timeout))
                     raise ValueError(f'TEST build failed. Original installation restored. State: {path}') from None
                 raise

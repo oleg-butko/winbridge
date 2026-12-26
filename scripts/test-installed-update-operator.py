@@ -120,6 +120,25 @@ class OperatorTests(unittest.TestCase):
             instance.recover_test_build(100)
         self.assertEqual(state['tasks'], [dict(action='RecoverTestBuild')])
 
+    def test_build_flag_preserves_original_activation_failure(self):
+        reason = 'Activation process creation stopped: Execution Job Object already exists'
+        probe = dict(status={'error': 'worker unavailable'},
+                     journalObservation={'update': {'phase': 'verifying_local'}},
+                     coordinatorObservation={'error': reason, 'stage': 'starting-worker'})
+        with tempfile.TemporaryDirectory() as folder:
+            path = Path(folder) / 'state.json'
+            with (patch.object(operator, 'Operator') as ctor,
+                  patch.object(operator, 'require_test_build'),
+                  patch.object(sys, 'argv', ['update-installed.py', 'start', str(path),
+                                             '--recover-test-build-failure'])):
+                instance = ctor.return_value
+                instance.state = dict(prepared={}, phase='needs-inspection', lastProbe=probe)
+                instance.observe.side_effect = ValueError(operator.inspection_reason(probe))
+                with self.assertRaisesRegex(ValueError, reason):
+                    operator.main()
+                instance.start.assert_called_once()
+                instance.recover_test_build.assert_not_called()
+
     def test_report_is_local_and_rechecks_the_original_attempt(self):
         prepared, probe = confirmed()
         prepared['before']['build'] = {'sourceCommit': 'baseline'}
