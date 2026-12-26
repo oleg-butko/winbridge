@@ -632,9 +632,10 @@ pub(super) fn require_no_receiver(
     phase: UpdatePhase,
     revision: u64,
     replacement: &RuntimeReplacementRecord,
-) -> Result<()> {
-    if let Some(value) = read(tx, id)? {
-        if !confirmed_no_receiver(&value, phase, revision, replacement) {
+) -> Result<Option<ActivationRecord>> {
+    let activation = read(tx, id)?;
+    if let Some(value) = &activation {
+        if !confirmed_no_receiver(value, phase, revision, replacement) {
             return Err(bad(
                 "Activation was admitted without confirmed creation failure",
             ));
@@ -652,7 +653,7 @@ pub(super) fn require_no_receiver(
     ] {
         require_empty_stage(tx, id, stage)?;
     }
-    Ok(())
+    Ok(activation)
 }
 
 #[cfg(any(windows, test))]

@@ -61,6 +61,10 @@ enum Request {
         id: u64,
         update_id: String,
     },
+    RecoverCreationFailed {
+        id: u64,
+        update_id: String,
+    },
     TrackSuccessor {
         id: u64,
         update_id: String,
@@ -80,6 +84,8 @@ struct Reply {
     operation: Option<super::package::Receipt>,
     #[serde(default, rename = "recoveryVersion")]
     recovery_version: u16,
+    #[serde(default, rename = "creationFailureRecoveryVersion")]
+    creation_failure_recovery_version: u16,
     #[serde(default, rename = "recoveryRootPhases")]
     recovery_root_phases: Vec<winbridge_protocol::update::UpdatePhase>,
     #[serde(default, rename = "successorTrackingVersion")]
@@ -115,6 +121,7 @@ enum SuccessorAction {
     Track,
     Stop,
     Recover,
+    RecoverCreationFailed,
 }
 
 struct StartedWorker {
@@ -471,7 +478,8 @@ impl Launcher {
         update_id: &str,
         action: SuccessorAction,
     ) -> io::Result<()> {
-        let recovery = action == SuccessorAction::Recover;
+        let failed_creation = action == SuccessorAction::RecoverCreationFailed;
+        let recovery = failed_creation || action == SuccessorAction::Recover;
         let run = self.current_stop(id)?;
         if recovery && run.phase == Phase::Recovered {
             return if run
@@ -531,12 +539,37 @@ impl Launcher {
         let directory = runtime.join("update-state");
         let (snapshot, supervisor, update) =
             UpdateJournal::supervisor_snapshot(&directory, update_id).map_err(io::Error::other)?;
-        let activation = UpdateJournal::inspect_activation(&directory, update_id)
-            .map_err(io::Error::other)?
-            .ok_or_else(|| io::Error::other("No Standard activation record"))?;
-        let created = activation
-            .created
-            .ok_or_else(|| io::Error::other("No successor process record"))?;
+        let activation = if failed_creation {
+            UpdateJournal::inspect_failed_creation(&directory, &snapshot, update_id)
+                .map_err(io::Error::other)?
+        } else {
+            Box::new(
+                UpdateJournal::inspect_activation(&directory, update_id)
+                    .map_err(io::Error::other)?
+                    .ok_or_else(|| io::Error::other("No Standard activation record"))?,
+            )
+        };
+        let created = activation.created.as_ref();
+        let job_name = activation.intent.job_name().map_err(io::Error::other)?;
+        if failed_creation {
+            if created.is_some()
+                || tracked_ids.contains(&update_uuid)
+                || supervisor.owner_id.as_deref()
+                    != Some(activation.intent.source.owner_id.as_str())
+                || supervisor.owner_epoch != Some(snapshot.owner_epoch)
+                || activation.intent.source.owner_epoch != snapshot.owner_epoch
+                || !matches!(
+                    observe_activation_job(&job_name, &original.pin.identity().host_id),
+                    ProcessObservation::Empty(_)
+                )
+            {
+                return Err(io::Error::other(
+                    "Failed creation requires the original owner and an empty Job",
+                ));
+            }
+        } else if created.is_none_or(|v| v.job_name != job_name) {
+            return Err(io::Error::other("No matching successor process record"));
+        }
         let keeper_stamp = supervisor
             .process
             .clone()
@@ -546,9 +579,9 @@ impl Launcher {
             .last()
             .filter(|link| link.update_id == update_uuid)
         {
-            if retained.worker.identity() != &created.process
+            if Some(retained.worker.identity()) != created.map(|v| &v.process)
                 || retained.keeper.identity() != &keeper_stamp
-                || retained.job_name != created.job_name
+                || retained.job_name != job_name
             {
                 return Err(io::Error::other("Tracked successor identity changed"));
             }
@@ -573,7 +606,6 @@ impl Launcher {
             || activation.intent.source.launch_id != supervisor.spec.launch_id
             || keeper_stamp.host_id != original.pin.identity().host_id
             || keeper_stamp.session_id != original.pin.identity().session_id
-            || created.job_name != activation.intent.job_name().map_err(io::Error::other)?
         {
             return Err(io::Error::other(
                 "Standard update is not the eligible successor of this exact test run",
@@ -586,7 +618,7 @@ impl Launcher {
                 if missing_process_recovery_allowed(
                     recovery,
                     matches!(
-                        observe_activation_job(&created.job_name, &created.process.host_id),
+                        observe_activation_job(&job_name, &keeper_stamp.host_id),
                         ProcessObservation::Empty(_)
                     ),
                     process_missing(&error),
@@ -603,13 +635,14 @@ impl Launcher {
             }
             Err(error) => return Err(error),
         };
-        let worker = match PinnedProcess::live(&created.process) {
-            Ok(worker) => Some(worker),
-            Err(error)
+        let worker = match created.map(|v| PinnedProcess::live(&v.process)) {
+            None => None,
+            Some(Ok(worker)) => Some(worker),
+            Some(Err(error))
                 if missing_process_recovery_allowed(
                     recovery,
                     matches!(
-                        observe_activation_job(&created.job_name, &created.process.host_id),
+                        observe_activation_job(&job_name, &keeper_stamp.host_id),
                         ProcessObservation::Empty(_)
                     ),
                     process_missing(&error),
@@ -620,7 +653,7 @@ impl Launcher {
                 check_worker_lock(&config, false)?;
                 None
             }
-            Err(error) => return Err(error),
+            Some(Err(error)) => return Err(error),
         };
         let keeper_image = runtime
             .join("update")
@@ -631,13 +664,19 @@ impl Launcher {
             if !image_matches(keeper, &keeper_image)? {
                 return Err(io::Error::other("Test keeper image differs"));
             }
-            keeper.require_outside_job(&created.job_name)?;
+            if failed_creation {
+                // No activation Job may ever have existed. Check that the
+                // original supervisor is standalone without opening that Job.
+                outside_job(keeper)?;
+            } else {
+                keeper.require_outside_job(&job_name)?;
+            }
         }
         if let Some(worker) = &worker {
             if !image_matches(worker, &image)? {
                 return Err(io::Error::other("Test successor image differs"));
             }
-            worker.require_job_membership(&created.job_name)?;
+            worker.require_job_membership(&job_name)?;
         }
         if recovery {
             if !config
@@ -654,17 +693,24 @@ impl Launcher {
         } else {
             require_idle(
                 &config,
-                created.process.process_id,
+                created
+                    .ok_or_else(|| io::Error::other("Missing successor"))?
+                    .process
+                    .process_id,
                 Some(&activation.intent.context.worker_context),
             )
             .await?;
         }
         if UpdateJournal::supervisor_snapshot(&directory, update_id).map_err(io::Error::other)?
             != (snapshot.clone(), supervisor.clone(), update.clone())
+            || (failed_creation
+                && UpdateJournal::inspect_failed_creation(&directory, &snapshot, update_id)
+                    .map_err(io::Error::other)?
+                    != activation)
             || match &worker {
                 Some(worker) => worker.exited()?,
                 None => !matches!(
-                    observe_activation_job(&created.job_name, &created.process.host_id),
+                    observe_activation_job(&job_name, &keeper_stamp.host_id),
                     ProcessObservation::Empty(_)
                 ),
             }
@@ -691,7 +737,7 @@ impl Launcher {
                         .ok_or_else(|| io::Error::other("Cannot track a missing worker"))?,
                     keeper: keeper
                         .ok_or_else(|| io::Error::other("Cannot track a missing keeper"))?,
-                    job_name: created.job_name,
+                    job_name,
                 });
             }
             return Ok(());
@@ -709,7 +755,7 @@ impl Launcher {
                     Some(worker) => worker.exited()?,
                     None => true,
                 } && matches!(
-                    observe_activation_job(&created.job_name, &created.process.host_id),
+                    observe_activation_job(&job_name, &keeper_stamp.host_id),
                     ProcessObservation::Empty(_)
                 ) {
                     return Ok::<_, io::Error>(());
@@ -742,6 +788,13 @@ impl Launcher {
             }
             winbridge_worker::ensure_test_worker_recovery_idle(&after, update_id)
                 .map_err(io::Error::other)?;
+            if failed_creation
+                && UpdateJournal::inspect_failed_creation(&directory, &current, update_id)
+                    .map_err(io::Error::other)?
+                    != activation
+            {
+                return Err(io::Error::other("Creation failure changed after stop"));
+            }
             let mut recovered = run;
             recovered.phase = Phase::Recovered;
             recovered.recovered_update_id =
@@ -792,6 +845,7 @@ impl Launcher {
                 service_package_version: 1,
                 operation,
                 recovery_version: 2,
+                creation_failure_recovery_version: 1,
                 recovery_root_phases: vec![
                     UpdatePhase::VerifyingLocal,
                     UpdatePhase::AwaitingController,
@@ -812,6 +866,7 @@ impl Launcher {
                 id,
                 update_id: Some(_),
             } => Some(("stop successor", *id)),
+            Request::RecoverCreationFailed { id, .. } => Some(("recover failed creation", *id)),
             Request::Recover { id, .. } => Some(("recover failed successor", *id)),
             Request::TrackSuccessor { id, .. } => Some(("track committed successor", *id)),
             Request::Status { .. } | Request::RunPackage { .. } | Request::PackageStatus { .. } => {
@@ -841,6 +896,10 @@ impl Launcher {
                 self.stop_successor(id, &update_id, SuccessorAction::Stop)
                     .await
             }
+            Request::RecoverCreationFailed { id, update_id } => {
+                self.stop_successor(id, &update_id, SuccessorAction::RecoverCreationFailed)
+                    .await
+            }
             Request::Recover { id, update_id } => {
                 self.stop_successor(id, &update_id, SuccessorAction::Recover)
                     .await
@@ -868,6 +927,7 @@ impl Launcher {
             service_package_version: 1,
             operation: None,
             recovery_version: 2,
+            creation_failure_recovery_version: 1,
             recovery_root_phases: vec![
                 UpdatePhase::VerifyingLocal,
                 UpdatePhase::AwaitingController,
@@ -964,16 +1024,25 @@ async fn run() -> io::Result<()> {
             let (_, supervisor, update) = UpdateJournal::supervisor_snapshot(&directory, id).map_err(io::Error::other)?;
             let activation = UpdateJournal::inspect_activation(&directory, id)
                 .map_err(io::Error::other)?.ok_or_else(|| io::Error::other("No activation"))?;
-            let created = activation.created.ok_or_else(|| io::Error::other("No created successor"))?;
-            let job_state = match observe_activation_job(&created.job_name, &created.process.host_id) {
+            let (successor, job_name, successor_state) = match activation.created {
+                Some(created) => {
+                    let state = match PinnedProcess::live(&created.process) {
+                        Ok(_) => "live",
+                        Err(error) if process_missing(&error) => "missing",
+                        Err(_) => "unknown",
+                    };
+                    (Some(created.process), created.job_name, state)
+                }
+                None => {
+                    let failed = UpdateJournal::inspect_failed_creation(&directory, &journal, id)
+                        .map_err(io::Error::other)?;
+                    (None, failed.intent.job_name().map_err(io::Error::other)?, "not_created")
+                }
+            };
+            let job_state = match observe_activation_job(&job_name, &activation.intent.context.supervisor.host_id) {
                 ProcessObservation::Empty(_) => "empty",
                 ProcessObservation::Occupied(_) => "occupied",
                 ProcessObservation::Unknown(_) => "unknown",
-            };
-            let successor_state = match PinnedProcess::live(&created.process) {
-                Ok(_) => "live",
-                Err(error) if process_missing(&error) => "missing",
-                Err(_) => "unknown",
             };
             // Fixed public metadata only: never print bootstrap/control secrets.
             println!("{}", serde_json::to_string(&serde_json::json!({
@@ -982,7 +1051,7 @@ async fn run() -> io::Result<()> {
                 "key":update.request.idempotency_key,"supervisorProcess":supervisor.process,
                 "supervisorPhase":supervisor.phase,"launchId":supervisor.spec.launch_id,
                 "originalWorker":supervisor.spec.worker.map(|worker| worker.process),
-                "successor":created.process,"jobName":created.job_name,
+                "successor":successor,"jobName":job_name,
                 "jobState":job_state,"successorState":successor_state,
                 "quiescent":winbridge_worker::ensure_test_worker_recovery_idle(&config, id).is_ok(),
                 "stateDirectory":config.state_directory,
@@ -992,13 +1061,14 @@ async fn run() -> io::Result<()> {
         [command, pid, id, rest @ ..]
             if matches!(
                 (command.as_str(), rest.len()),
-                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover" | "track-successor", 1)
+                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover" | "recover-creation-failed" | "track-successor", 1)
             ) =>
         {
             let pid = pid.parse().map_err(io::Error::other)?;
             let id = id.parse().map_err(io::Error::other)?;
             let request = match command.as_str() {
                 "start" => Request::Start { id },
+                "recover-creation-failed" => Request::RecoverCreationFailed { id, update_id: rest[0].clone() },
                 "recover" => Request::Recover { id, update_id: rest[0].clone() },
                 "track-successor" => Request::TrackSuccessor { id, update_id: rest[0].clone() },
                 "stop" => Request::Stop {
@@ -1007,13 +1077,14 @@ async fn run() -> io::Result<()> {
                 },
                 _ => Request::Status { id },
             };
-            if matches!(&request, Request::Recover { .. } | Request::TrackSuccessor { .. }) {
+            if matches!(&request, Request::Recover { .. } | Request::RecoverCreationFailed { .. } | Request::TrackSuccessor { .. }) {
                 let status: Reply = pipe::call_with_timeout(&endpoint, pid, &Request::Status { id }, pipe::CONTROL_TIMEOUT).await?;
-                if (matches!(&request, Request::Recover { .. }) && status.recovery_version != 2)
+                if (matches!(&request, Request::RecoverCreationFailed { .. }) && status.creation_failure_recovery_version != 1)
+                    || (matches!(&request, Request::Recover { .. }) && status.recovery_version != 2)
                     || (matches!(&request, Request::TrackSuccessor { .. }) && status.successor_tracking_version != 1) {
                     return Err(io::Error::other("Running launcher requires an update; operation was not sent"));
                 }
-                if let Request::Recover { update_id, .. } = &request {
+                if let Request::Recover { update_id, .. } | Request::RecoverCreationFailed { update_id, .. } = &request {
                     let (_, _, _, journal) = test_paths_with_update(slot, false, Some(update_id))?;
                     let directory = Path::new(ROOT).join(slot.runtime_name()).join("update-state");
                     let (current, _, update) = UpdateJournal::supervisor_snapshot(&directory, update_id)
@@ -1023,8 +1094,13 @@ async fn run() -> io::Result<()> {
                     }
                 }
             }
+            let timeout = if matches!(request, Request::RecoverCreationFailed { .. }) {
+                Duration::from_secs(600)
+            } else {
+                pipe::CONTROL_TIMEOUT
+            };
             let reply: Reply =
-                pipe::call_with_timeout(&endpoint, pid, &request, pipe::CONTROL_TIMEOUT).await?;
+                pipe::call_with_timeout(&endpoint, pid, &request, timeout).await?;
             println!("{}", serde_json::to_string(&reply)?);
             if let Some(error) = reply.error {
                 return Err(io::Error::other(error));
@@ -1032,7 +1108,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/track-successor LAUNCHER_PID RUN UPDATE_ID; run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256; package-status LAUNCHER_PID OPERATION_UUID; inspect-recovery UPDATE_ID is readonly",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/recover-creation-failed/track-successor LAUNCHER_PID RUN UPDATE_ID; run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256; package-status LAUNCHER_PID OPERATION_UUID; inspect-recovery UPDATE_ID is readonly",
         )),
     }
 }
@@ -1041,8 +1117,8 @@ async fn run() -> io::Result<()> {
 mod tests {
     use super::*;
 
-    #[test]
-    fn confirmed_recovery_is_observable_but_unknown_stop_cannot_be_replayed() {
+    #[tokio::test]
+    async fn confirmed_recovery_is_observable_but_unknown_stop_cannot_be_replayed() {
         let directory = tempfile::tempdir().unwrap();
         let mut launcher = Launcher {
             packages: package_windows::Packages::load(directory.path().join("operations")).unwrap(),
@@ -1059,10 +1135,28 @@ mod tests {
             stop_attempted: true,
             successors: Vec::new(),
         };
+        let update = uuid::Uuid::new_v4();
+        let recover = |id: u64, update: uuid::Uuid| Request::RecoverCreationFailed {
+            id,
+            update_id: update.to_string(),
+        };
         assert!(launcher.current_stop(8).is_err());
+        assert!(launcher.dispatch(recover(8, update)).await.error.is_some());
         launcher.run.as_mut().unwrap().phase = Phase::Recovered;
         assert!(launcher.current_stop(8).is_ok());
         assert!(launcher.current_stop(7).is_err());
+        assert!(launcher.dispatch(recover(8, update)).await.error.is_some());
+        launcher.run.as_mut().unwrap().recovered_update_id = Some(update);
+        assert!(launcher.dispatch(recover(7, update)).await.error.is_some());
+        assert!(launcher
+            .dispatch(recover(8, uuid::Uuid::new_v4()))
+            .await
+            .error
+            .is_some());
+        let replay = launcher.dispatch(recover(8, update)).await;
+        assert_eq!(replay.creation_failure_recovery_version, 1);
+        assert!(replay.error.is_none());
+        assert_eq!(replay.run.unwrap().phase, Phase::Recovered);
     }
 
     #[test]
@@ -1084,6 +1178,7 @@ mod tests {
             serde_json::from_str(r#"{"run":{"id":8,"phase":"started","pid":1234},"error":null}"#)
                 .unwrap();
         assert_eq!(reply.recovery_version, 0);
+        assert_eq!(reply.creation_failure_recovery_version, 0);
         assert_eq!(reply.successor_tracking_version, 0);
         assert!(reply.tracked_updates.is_empty());
     }
