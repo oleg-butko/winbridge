@@ -9,14 +9,43 @@ pub(crate) async fn publish(
     sender: RpcSender,
     session: String,
 ) -> Result<()> {
+    const INTERVAL: Duration = Duration::from_secs(3);
     let mut sequence = 0_u64;
+    let mut interrupted = false;
     loop {
-        let LocalResponse::Info { info } = sender
+        let started = tokio::time::Instant::now();
+        let info = match sender
             .projection_info()
             .await
             .map_err(|error| format!("Provider Info: {error}"))?
-        else {
-            return Err("Projection requires provider Info".into());
+        {
+            LocalResponse::Info { info } => info,
+            LocalResponse::Error { message } => {
+                // Never copy arbitrary provider text into persistent activity logs.
+                // Classification is diagnostic only and does not authorize a retry.
+                let reason = if message.starts_with("Worker handler timeout") {
+                    "handler_timeout"
+                } else if message.starts_with("Worker has 16 active requests") {
+                    "overloaded"
+                } else {
+                    "provider_error"
+                };
+                if !interrupted {
+                    owner.activity.record(serde_json::json!({
+                        "event":"projection_info_failed", "sessionId":session,
+                        "sequence":sequence, "reason":reason, "elapsedMs":started.elapsed().as_millis()
+                    }));
+                }
+                if sequence == 0 {
+                    return Err(format!("Initial provider Info failed ({reason})"));
+                }
+                // Only an already negotiated publisher may skip a sample.
+                // No cached data, new sequence, or mutation on this path.
+                interrupted = true;
+                tokio::time::sleep(INTERVAL).await;
+                continue;
+            }
+            _ => return Err("Unexpected provider Info response".into()),
         };
         if !matches!(interpret_catalog(&info), CatalogObservation::Known(catalog) if catalog.supports(CONTROLLER_PROJECTION_CONTRACT, 1))
         {
@@ -102,6 +131,12 @@ pub(crate) async fn publish(
             return Ok(());
         }
         sender.publish_projection(projection)?;
-        tokio::time::sleep(Duration::from_secs(3)).await;
+        if interrupted {
+            owner.activity.record(serde_json::json!({
+                "event":"projection_resumed", "sessionId":session, "sequence":sequence
+            }));
+            interrupted = false;
+        }
+        tokio::time::sleep(INTERVAL).await;
     }
 }

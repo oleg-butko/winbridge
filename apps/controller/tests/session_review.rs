@@ -35,7 +35,7 @@ async fn connect(
     )
     .await
 }
-async fn connect_with_capabilities(
+async fn handshake(
     controller: &Arc<Controller>,
     listener: &Arc<TcpListener>,
     capabilities: Vec<Capability>,
@@ -70,6 +70,15 @@ async fn connect_with_capabilities(
         ws::first(&mut client).await.unwrap(),
         SessionMessage::Welcome { .. }
     ));
+    (actor, client)
+}
+
+async fn connect_with_capabilities(
+    controller: &Arc<Controller>,
+    listener: &Arc<TcpListener>,
+    capabilities: Vec<Capability>,
+) -> (JoinHandle<ws::Result<()>>, Client) {
+    let (actor, mut client) = handshake(controller, listener, capabilities).await;
     // This legacy fixture has no discovery metadata. Consume the harmless
     // negotiation Info; the controller must keep the original RPC session alive
     // and send no projection frames to it.
@@ -327,4 +336,97 @@ async fn legacy_worker_rejects_attention_before_transmission_and_keeps_session()
         assert!(matches!(pending.await.unwrap(),LocalResponse::Error {message} if message=="fixture response"));
         actor.abort();let _=actor.await;
     }).await.unwrap();
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn projection_recovers_after_info_error_in_the_same_session() {
+    use winbridge_protocol::{ProjectionSessionMessage, SessionFrame};
+    let (root, controller, listener) = pair().await;
+    let project = root.path().join("fixture");
+    std::fs::create_dir(&project).unwrap();
+    let worker = winbridge_worker::Worker::open(serde_json::from_value(serde_json::json!({
+        "schemaVersion":1, "instanceId":"review", "nodeId":"windows",
+        "stateDirectory":root.path().join("worker"),
+        "worker":{"keepRunningOnUiExit":true}, "projects":[{"id":"fixture","workspaceRoot":project,"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]
+    })).unwrap()).unwrap();
+    let (actor, mut client) = handshake(
+        &controller,
+        &listener,
+        vec![Capability::TaskSubmit, Capability::TaskCancel],
+    )
+    .await;
+    let session = controller.status().unwrap().session_id.unwrap();
+    tokio::time::timeout(std::time::Duration::from_secs(12), async {
+        for sequence in [Some(1), None, Some(2)] {
+            let SessionMessage::Request {
+                id,
+                request: LocalRequest::Info,
+            } = next_request(&mut client).await
+            else {
+                panic!("expected only background Info");
+            };
+            let response = if sequence.is_some() {
+                worker.handle(LocalRequest::Info)
+            } else {
+                LocalResponse::Error {
+                    message: "Worker handler timeout; private fixture detail".into(),
+                }
+            };
+            ws::send(&mut client, &SessionMessage::Response { id, response })
+                .await
+                .unwrap();
+            if let Some(expected) = sequence {
+                loop {
+                    match ws::receive_frame(&mut client).await.unwrap().unwrap() {
+                        SessionFrame::Legacy(SessionMessage::Ping { nonce }) => {
+                            ws::send(&mut client, &SessionMessage::Pong { nonce })
+                                .await
+                                .unwrap()
+                        }
+                        SessionFrame::Projection(
+                            ProjectionSessionMessage::ControllerProjection { projection },
+                        ) => {
+                            assert!(projection.valid());
+                            assert_eq!(projection.session_id, session);
+                            assert_eq!(projection.sequence, expected);
+                            break;
+                        }
+                        _ => panic!("unexpected frame during publication"),
+                    }
+                }
+            }
+        }
+    })
+    .await
+    .unwrap();
+    let log = controller.status().unwrap().activity_log.unwrap().path;
+    tokio::time::timeout(std::time::Duration::from_secs(2), async {
+        loop {
+            let text = std::fs::read_to_string(&log).unwrap();
+            if text
+                .lines()
+                .any(|line| line.contains("projection_resumed") && line.ends_with('}'))
+            {
+                assert!(!text.contains("private fixture detail"));
+                let events: Vec<_> = text
+                    .lines()
+                    .filter(|line| line.contains("projection_"))
+                    .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+                    .collect();
+                assert_eq!(events.len(), 2);
+                assert_eq!(events[0]["event"], "projection_info_failed");
+                assert_eq!(events[0]["reason"], "handler_timeout");
+                assert_eq!(events[0]["sequence"], 1);
+                assert_eq!(events[1]["event"], "projection_resumed");
+                assert_eq!(events[1]["sequence"], 2);
+                assert!(events.iter().all(|e| e["sessionId"] == session));
+                break;
+            }
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    actor.abort();
 }
