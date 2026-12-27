@@ -52,13 +52,13 @@ class OperatorTests(unittest.TestCase):
         state = dict(parameters=dict(runtimeDirectory=r'K:\_proj-26\winbridge\runtime-test-205', verifyHistory=True),
                      runnerContext={'instanceId': 'runner'}, files={'recover-test-build.ps1': {}},
                      prepared=prepared, phase='prepared')
-        operator.require_test_build(state)
+        operator.require_test_recovery(state, build=True)
         for change in (dict(parameters=dict(state['parameters'], runtimeDirectory=r'K:\_proj-26\winbridge\runtime')),
                        dict(phase='observing'), dict(updateId='existing'), dict(files={}),
                        dict(runnerContext=prepared['before']['fencedRequests']['context']),
                        dict(prepared=dict(prepared, rollbackCheckpoint=None))):
             with self.assertRaises(ValueError):
-                operator.require_test_build(dict(state, **change))
+                operator.require_test_recovery(dict(state, **change), build=True)
 
     def test_recovery_receipt_binds_failure_history_and_original_worker(self):
         prepared, _ = confirmed()
@@ -128,7 +128,7 @@ class OperatorTests(unittest.TestCase):
         with tempfile.TemporaryDirectory() as folder:
             path = Path(folder) / 'state.json'
             with (patch.object(operator, 'Operator') as ctor,
-                  patch.object(operator, 'require_test_build'),
+                  patch.object(operator, 'require_test_recovery'),
                   patch.object(sys, 'argv', ['update-installed.py', 'start', str(path),
                                              '--recover-test-build-failure'])):
                 instance = ctor.return_value
@@ -454,6 +454,9 @@ class OperatorTests(unittest.TestCase):
             report = operator.attempt_report(resumed.state)
             self.assertEqual(report['rollbackHandoff'], handoff)
             self.assertEqual(report['verifiedHistory']['sha256'], history['sha256'])
+            prepared['before']['build'] = {'sourceCommit': 'original'}
+            resumed.state['prepared'] = prepared
+            self.assertEqual(operator.attempt_report(resumed.state)['restoredCommit'], 'original')
             for altered in (dict(context=dict(context, journalIncarnation='other')), dict(generation='initial'),
                             dict(rollback=None), dict(rollback=dict(result['rollback'], workerLeaseReleased=False)),
                             dict(rollback=dict(result['rollback'], workerStarted=True)), dict(process=None)):
@@ -464,6 +467,168 @@ class OperatorTests(unittest.TestCase):
                 self.assertEqual(operator.attempt_report(resumed.state)['phase'], 'rollback-needs-inspection')
             result.update(handoff=handoff, history=dict(history, outputBytes=3))
             self.assertEqual(operator.attempt_report(resumed.state)['phase'], 'rollback-needs-inspection')
+
+    def test_creation_probe_is_bound_to_failure_stage_scope_and_active_update(self):
+        prepared, probe = self.journal_probe()
+        journal = probe['journalObservation']
+        journal['info']['activeUpdateId'] = 'update'
+        probe['coordinatorObservation'] = dict(updateId='update', phase='indeterminate', stage='starting-worker')
+        state = dict(phase='needs-inspection', updateId='update', prepared=prepared, lastProbe=probe)
+        self.assertTrue(operator.creation_failure_candidate(state))
+        for field, change in (('stage', 'awaiting-controller'), ('phase', 'running')):
+            altered = dict(probe, coordinatorObservation=dict(probe['coordinatorObservation'], **{field: change}))
+            self.assertFalse(operator.creation_failure_candidate(dict(state, lastProbe=altered)))
+        for root in ('replacing', 'awaiting_controller', 'committed'):
+            journal['update']['phase'] = root
+            self.assertFalse(operator.creation_failure_candidate(state))
+        journal['update']['phase'] = 'verifying_local'
+        journal['info']['activeUpdateId'] = None
+        self.assertFalse(operator.creation_failure_candidate(state))
+        journal['info'].update(activeUpdateId='update', scopeSha256='other')
+        with self.assertRaisesRegex(ValueError, 'identity changed'):
+            operator.creation_failure_candidate(state)
+
+    def test_creation_snapshot_preserves_live_wal_and_rejects_replay_or_receiver(self):
+        archive = operator.load('archive_test_creation', 'archive-test-creation.py')
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            runtime = archive.RUNTIME = base / 'runtime-test-205'
+            updater = base / '.winbridge' / 'updater'
+            stage = updater / 'staging' / 'operator'
+            checkpoint = stage / 'rollback-checkpoint'
+            for path in (checkpoint, updater / 'archives', updater / 'test-launcher-205',
+                         runtime / 'state', runtime / 'update-state'):
+                path.mkdir(parents=True)
+            uid = str(uuid.uuid4())
+            request = dict(idempotencyKey='test-key')
+            inspection = dict(key='test-key', originalWorker={'processId': 33}, updateId=uid,
+                              successorState='not_created', supervisorProcess={'processId': 44})
+            operator.save(stage / 'creation-inspection.json', inspection)
+            # A tracked successor is not the initial launcher child.
+            operator.save(updater / 'test-launcher-205' / 'run.json', dict(id=7, pid=22, phase='started'))
+            operator.save(checkpoint / 'snapshot.json', dict(test=True))
+            (checkpoint / 'source.zip').write_bytes(b'fixture')
+            with closing(sqlite3.connect(checkpoint / 'updates.sqlite')) as db:
+                db.execute('CREATE TABLE saved (n INTEGER)')
+            sha = archive.ret['sha']
+            pin = dict(receiptSha256=sha(checkpoint / 'snapshot.json'), archiveSha256=sha(checkpoint / 'source.zip'),
+                       databaseSha256=sha(checkpoint / 'updates.sqlite'))
+            tasks = runtime / 'state' / 'journal.sqlite'
+            with closing(sqlite3.connect(tasks)) as db, closing(sqlite3.connect(runtime / 'update-state' / 'updates.sqlite')) as updates:
+                db.executescript('''PRAGMA journal_mode=WAL;
+                  CREATE TABLE tasks (id,project,key,payload,record,revision);
+                  CREATE TABLE output (task,sequence,stream,offset,bytes);''')
+                db.execute('INSERT INTO tasks VALUES(?,?,?,?,?,?)',
+                           ('t','fixture','k','',json.dumps(dict(taskId='t', events=[], status='succeeded')),1))
+                db.execute('INSERT INTO output VALUES(?,?,?,?,?)', ('t',1,'stdout',0,b'original'))
+                db.commit()
+                updates.executescript('''PRAGMA journal_mode=WAL;
+                  CREATE TABLE updates (id,active,record);
+                  CREATE TABLE activation_records (id,record);''')
+                root = dict(request=request, phase='verifying_local')
+                activation = dict(state=dict(phase='creation_failed'), intent=dict(context=dict(supervisor=inspection['supervisorProcess'])))
+                updates.execute('INSERT INTO updates VALUES(?,1,?)', (uid,json.dumps(root)))
+                updates.execute('INSERT INTO activation_records VALUES(?,?)', (uid,json.dumps(activation)))
+                updates.commit()
+                original = archive.observe(tasks)
+                operator.save(stage / 'prepared.json', dict(request=dict(request=request), history=original,
+                              originalWorker=inspection['originalWorker'], creationRun=7, creationRunPid=22, rollbackCheckpoint=pin))
+                result = archive.snapshot(runtime, stage, uid)
+                saved = Path(result['path'])
+                self.assertEqual(sha(saved / 'snapshot.json'), result['sha256'])
+                self.assertEqual(archive.observe(saved / 'worker.sqlite'), original)
+                with self.assertRaises(FileExistsError):
+                    archive.snapshot(runtime, stage, uid)
+                other = str(uuid.uuid4())
+                operator.save(stage / 'creation-inspection.json', dict(inspection, updateId=other))
+                updates.execute('UPDATE updates SET id=?', (other,))
+                updates.execute('UPDATE activation_records SET id=?,record=?',
+                                (other,json.dumps(dict(activation, created={'processId': 55}))))
+                updates.commit()
+                with self.assertRaisesRegex(ValueError, 'Snapshot differs'):
+                    archive.snapshot(runtime, stage, other)
+                self.assertEqual(archive.observe(tasks), original)
+
+    def test_creation_recovery_never_dispatches_twice_or_to_another_launcher(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            channel = root / 'launcher-control-205'
+            (channel / 'requests').mkdir(parents=True)
+            (channel / 'responses').mkdir()
+            ready = dict(schemaVersion=1, slot='205', launcherPid=9, sessionId=str(uuid.uuid4()))
+            operator.save(channel / 'ready.json', ready)
+            prepared, probe = self.journal_probe()
+            uid = str(uuid.uuid4())
+            probe['coordinatorObservation'] = dict(updateId=uid, phase='indeterminate', stage='starting-worker')
+            probe['journalObservation']['update']['updateId'] = uid
+            probe['journalObservation']['info']['activeUpdateId'] = uid
+            prepared.update(taskCheckpoint={'path': 'test'}, rollbackCheckpoint={'path': 'checkpoint'},
+                            history=dict(through=1, tasks=1, events=2, chunks=3, outputBytes=4, sha256='a'*64),
+                            requestSha256='b'*64, creationRun=7, creationDesktop={'birth': '123'})
+            path = root / 'state.json'
+            operator.save(path, dict(phase='needs-inspection', prepared=prepared, lastProbe=probe, updateId=uid,
+                          launcherDeliveryRoot=str(root), tasks=[dict(action='Start')], rollbackHandoffVersion=1,
+                          stage='K:/fixture/operator', files={}, parameters=dict(creationRun=7, creationLauncherPid=42,
+                          runtimeDirectory=operator.TEST_BUILD_RUNTIME, verifyHistory=True)))
+            with self.assertRaisesRegex(ValueError, 'launcher or Desktop'):
+                operator.Operator(path).recover_creation()
+            self.assertFalse(list((channel / 'requests').iterdir()))
+            operator.save(channel / 'ready.json', dict(ready, launcherPid=42))
+            operator.Operator(path).recover_creation()
+            request_file, = (channel / 'requests').glob('*.json')
+            request = json.loads(request_file.read_text())
+            self.assertIn('-RecoveredRun 7 -RecoverCreation', (root / request['sourceDirectory'] / 'run.ps1').read_text())
+            resumed = operator.Operator(path)
+            with self.assertRaises(ValueError):
+                resumed.recover_creation()
+            response = dict(request, reply=dict(operation=dict(operationId=request['operationId'], phase='running')))
+            with redirect_stdout(StringIO()):
+                for stage in ('inspecting', 'archiving', 'inspecting', 'archiving'):
+                    response['output'] = {'stdout.log': 'WINBRIDGE_RECOVERY_STAGE=' + stage}
+                    operator.save(channel / 'responses' / request_file.name, response)
+                    resumed.observe_rollback(time.monotonic() + 1, once=True)
+            self.assertEqual(operator.Operator(path).state['rollbackStage'], 'archiving')
+            resumed.state['rollbackStage'] = 'verified'
+            with redirect_stdout(StringIO()):
+                resumed.observe_rollback(time.monotonic() + 1, once=True)
+            self.assertEqual(resumed.state['rollbackStage'], 'verified')
+            self.assertEqual(list((channel / 'requests').glob('*.json')), [request_file])
+
+    def test_creation_report_needs_the_original_archive_and_new_desktop_with_matching_forms(self):
+        uid = str(uuid.uuid4())
+        forms = dict(formsSha256='a'*64)
+        state = dict(updateId=uid, rollbackDispatch=dict(launcherPid=42, recoveredRun=7, recoverCreation=True),
+                     parameters=dict(creationLauncherPid=42, creationRun=7, runtimeDirectory=operator.TEST_BUILD_RUNTIME),
+                     prepared=dict(creationRun=7, creationDesktop=dict(birth='111', forms=forms)))
+        folder = operator.PureWindowsPath(operator.TEST_BUILD_RUNTIME).parent / '.winbridge' / 'updater' / 'archives'
+        archive = dict(path=str(folder / ('test-205-creation-failed-' + uid)), updateId=uid, sha256='c'*64)
+        desktop = dict(kind='desktop_state_observation', ready=True, loaded=True, processId=6, birth='222', forms=forms)
+        evidence = dict(creationArchive=archive, desktop=desktop)
+        self.assertTrue(operator.confirmed_creation_recovery(state, evidence))
+        for change in (dict(creationArchive=None), dict(creationArchive=dict(archive, path='elsewhere')),
+                       dict(creationArchive=dict(archive, updateId='other')), dict(desktop=None),
+                       dict(desktop=dict(desktop, ready=False)), dict(desktop=dict(desktop, birth='111')),
+                       dict(desktop=dict(desktop, forms=dict(formsSha256='b'*64)))):
+            self.assertFalse(operator.confirmed_creation_recovery(state, dict(evidence, **change)))
+
+    def test_creation_resume_reports_failed_update_even_after_verified_rollback(self):
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            path = Path(directory) / 'state.json'
+            dispatch = dict(recoverCreation=True)
+            with patch.object(sys, 'argv', ['operator', 'resume', str(path)]), \
+                    patch.object(operator.Operator, 'observe_rollback') as observe:
+                operator.save(path, dict(phase='rollback-pending', rollbackDispatch=dispatch))
+                with self.assertRaisesRegex(ValueError, 'TEST update failed'):
+                    operator.main()
+                observe.assert_called_once_with(float('inf'), once=False)
+                operator.save(path, dict(phase='rolled-back', rollbackDispatch=dispatch, rollbackStage='verified'))
+                with self.assertRaisesRegex(ValueError, 'Missing original rollback evidence'):
+                    operator.main()
+                self.assertIsNone(operator.attempt_report(json.loads(path.read_text()))['rollbackStage'])
+                with patch.object(operator, 'attempt_report', return_value=dict(phase='rolled-back')):
+                    with self.assertRaisesRegex(ValueError, 'TEST update failed'):
+                        operator.main()
+                observe.assert_called_once()
 
     def test_rollback_resumes_original_launcher_operation(self):
         with tempfile.TemporaryDirectory() as directory:

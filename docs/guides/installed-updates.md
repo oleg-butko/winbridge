@@ -729,6 +729,53 @@ operation ID, в том числе после смены сессии launcher. 
 Флаг `--recover-test-build-failure` применяется к неопределённому исходу
 сборки. При более позднем отказе CLI сохраняет исходную причину для разбора.
 
+#### Восстановление TEST-205 при отказе создания worker
+
+Параметр `--recover-test-creation-failure RUN` доступен для `prepare`
+и `update`. Он относится только к TEST-205 с открытым фоновым Desktop,
+подготовленной точкой отката и независимым рабочим воркером. Сначала
+сверить текущий RUN через `status` лаунчера. После успешного перехода
+подтвердить преемника через `track-successor`. У такого запуска поле
+`run.pid` остаётся привязанным к первому процессу, а `trackedUpdates`
+отражает цепочку. Оператор сопоставляет последний ID с Desktop, launcher
+перед остановкой проверяет сохранённые дескрипторы.
+
+В примере `RUN` — текущий номер запуска, `TARGET` и `BASELINE` — полные
+пути на Debian к опубликованным архивам кандидата и установленной версии.
+
+```bash
+python3 scripts/update-installed.py update \
+  --controller-config .winbridge/controller-snapshot.local.json --project fixture \
+  --runtime 'K:\_proj-26\winbridge\runtime-test-205' \
+  --archive "$TARGET" --rollback-archive "$BASELINE" \
+  --desktop save_and_exit --verify-history --recover-test-creation-failure "$RUN"
+```
+
+При раздельных `prepare` и `start` режим сохраняется в параметрах подготовки.
+Оператор повторно проверяет запуск, хеш лаунчера и формы перед Start.
+Если исходный координатор остановился на `starting-worker` в
+`verifying_local`, один пакет через лаунчер проверяет терминальную запись
+`creation_failed`, исходный runtime, процессы и Job. При допуске пакет
+создаёт архив с `.keep` в
+`.winbridge/updater/archives/test-205-creation-failed-UPDATE_ID`,
+освобождает запуск, выполняет штатный откат, возвращает worker на RUN+1
+и открывает Desktop в фоне. Текущая база задач сохраняется.
+Оператор сопоставляет историю до исходной границы и хеш форм.
+Повторные наблюдения одной стадии не продлевают 600 секунд без прогресса.
+
+После подтверждённого отката команды `update`, `start` и `resume` возвращают
+ненулевой код, поскольку установить кандидата не удалось. В `report STATE`
+проверить `phase=rolled-back`, `rollbackStage=verified`, фактически
+возвращённую версию `restoredCommit`, причину `firstInspectionReason`,
+`creationArchive`, `rollbackHandoff`, `verifiedHistory` и `rollbackDesktop`.
+Если наблюдение прервалось, `resume STATE` запрашивает исходную операцию.
+Если до отправки пакета остался подтверждённый отказ и сохранён
+`needs-inspection`, для той же подготовки предусмотрен
+`recover-test-creation STATE`. После записи `rollbackDispatch` эта команда
+только читает исходную операцию. Её код 0 подтверждает успешный откат.
+При неизвестном исходе остановки или
+запуска сохранить квитанции и проверить тот же процесс.
+
 #### Возврат TEST-205 под управление launcher
 
 Для нового маршрута нужен запущенный **до начала попытки** launcher

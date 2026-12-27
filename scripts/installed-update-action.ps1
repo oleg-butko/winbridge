@@ -5,7 +5,8 @@ param(
  [Parameter(Mandatory)][string]$ParametersPath,
  [guid]$ExpectedUpdateId=[guid]::Empty,
  [string]$ExpectedRequestSha256,
- [ValidateRange(1,2147483646)][int]$RecoveredRun
+ [ValidateRange(1,2147483646)][int]$RecoveredRun,
+ [switch]$RecoverCreation
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Version Latest
@@ -19,6 +20,12 @@ $prepared=Join-Path $PSScriptRoot 'prepared.json'
 $observer=Join-Path $PSScriptRoot 'observer-worker.exe'
 $observerUpdater=Join-Path $PSScriptRoot 'observer-updater.exe'
 $checkpoint=Join-Path $PSScriptRoot 'rollback-checkpoint'
+if($p.ContainsKey('creationRun')){
+ if($runtime -cne 'K:\_proj-26\winbridge\runtime-test-205' -or !$p['verifyHistory'] -or
+    !$p.ContainsKey('rollback') -or $p.desktop -cne 'save_and_exit'){throw 'Invalid TEST recovery preparation'}
+ . "$PSScriptRoot\test-creation-recovery.ps1"
+}elseif($RecoverCreation){throw 'Missing prepared TEST creation recovery'}
+if($RecoverCreation -and ($Action -cne 'Rollback' -or !$RecoveredRun)){throw 'Missing TEST recovery run'}
 function Read-Native([string]$Image,[string[]]$Arguments){
  $text=& $Image @Arguments
  if($LASTEXITCODE -ne 0){throw "Native command failed: $Image $($Arguments -join ' ') (exit $LASTEXITCODE)"}
@@ -148,6 +155,7 @@ switch($Action){
     $data.taskCheckpoint=@{path=$taskCheckpoint;sha256=$snapshot.sha256}
    }else{$data.history=Read-TaskHistory $null}
   }
+  if($p.ContainsKey('creationRun')){Test-CreationBaseline $data}
   Write-NewJson $prepared $data
   $result=Read-Prepared
  }
@@ -159,6 +167,7 @@ switch($Action){
    throw 'Existing Start attempt preserved'
   }
   try{
+   if($p.ContainsKey('creationRun')){Test-CreationBaseline $data}
    if($p.ContainsKey('rollback')){
     if($p['verifyHistory'] -eq $true){
      $taskDb=Join-Path $taskCheckpoint 'worker.sqlite'
@@ -227,6 +236,10 @@ switch($Action){
     throw 'Original task checkpoint changed before rollback'
    }
    $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
+   if($RecoverCreation){
+    $creationArchive=Invoke-CreationRelease
+    $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
+   }
    if($status.error -or $status.creationFailureRecoveryVersion -ne 1 -or $status.trackedUpdates.Count -or
       $status.run.phase -cne 'recovered' -or $status.run.id -ne $RecoveredRun -or $status.run.recoveredUpdateId -cne $id){
     throw 'Launcher has not released the original TEST run for this update'
@@ -234,6 +247,7 @@ switch($Action){
    $handoff=@{launcherPid=$launcherPid;slot='205';recoveredRun=$RecoveredRun;nextRun=($RecoveredRun+1);updateId=$id}
   }
   Write-NewJson (Join-Path $PSScriptRoot 'rollback-intent.json') @{updateId=$id;receiptSha256=$checkpointPin.receiptSha256;handoff=$handoff}
+  if($RecoverCreation){Write-RecoveryStage 'rolling-back'}
   $restored=Read-Native $observer @('--config',$config,'rollback-interrupted-standard',$runtime,$id,
       (Join-Path $checkpoint 'updates.sqlite'),$checkpointPin.databaseSha256)
   if($restored.kind -cne 'standard_rollback_finished' -or $restored.updateId -cne $id -or -not $restored.workerLeaseReleased){
@@ -254,6 +268,7 @@ switch($Action){
       $status.run.recoveredUpdateId -cne $id -or $status.trackedUpdates.Count){
     throw 'Launcher receipt changed during rollback'
    }
+   if($RecoverCreation){Write-RecoveryStage 'starting-worker'}
    $started=Read-Native $launcher @('--slot','205','start',"$launcherPid","$next")
    if($started.error -or $started.run.phase -cne 'started' -or $started.run.id -ne $next -or
       $started.run.pid -le 0 -or $started.trackedUpdates.Count){throw 'Launcher did not confirm the next TEST run'}
@@ -288,6 +303,7 @@ switch($Action){
      }
      $result=@{kind='installed_rollback_verified';updateId=$id;process=$management.worker.process;generation=$info.generation;context=$context;rollback=$restored}
      if($handoff){
+      if($RecoverCreation){Write-RecoveryStage 'checking-history'}
       $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$next")
       if($status.error -or $status.run.phase -cne 'started' -or $status.run.id -ne $next -or
          $status.run.pid -ne $process.Id -or $status.trackedUpdates.Count -or $process.HasExited){
@@ -299,6 +315,10 @@ switch($Action){
       }
       $result.handoff=$handoff
       $result.helperArchive=$helperArchive
+      if($RecoverCreation){
+       $result.creationArchive=$creationArchive
+       $result.desktop=Restore-TestDesktop
+      }
      }
      Write-NewJson (Join-Path $PSScriptRoot 'rollback-verified.json') $result
      break
