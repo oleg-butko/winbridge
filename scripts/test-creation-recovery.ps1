@@ -1,4 +1,4 @@
-# Dot-sourced only for explicitly prepared TEST-205 creation failure recovery.
+# Dot-sourced only for explicitly prepared TEST-205 launcher recovery.
 function Write-RecoveryStage([string]$Name){
  Write-Host "WINBRIDGE_RECOVERY_STAGE=$Name"
 }
@@ -27,6 +27,11 @@ function Test-CreationBaseline($Data){
     $status.run.pid -le 0 -or $status.trackedUpdates.Count -ge 64){
   throw 'Expected launcher-owned TEST-205 worker before Start'
  }
+ if($partial){
+  $help=& $observer --help
+  if($status.partialReplacementRecoveryVersion -ne 1 -or $LASTEXITCODE -or
+     !(($help -join ' ').Contains('inspect-partial-replacement'))){throw 'Partial recovery unavailable'}
+ }
  $desktops=@(Find-TestDesktop)
  if($desktops.Count -ne 1){throw 'Expected a single running TEST Desktop'}
  $view=Read-TestDesktop (Get-Process -Id $desktops[0].ProcessId)
@@ -53,16 +58,55 @@ function Test-CreationBaseline($Data){
  }
  if((Get-FileHash -LiteralPath $image).Hash -cne $Data.creationLauncherSha256){throw 'Launcher changed'}
 }
-function Invoke-CreationRelease {
+function Read-PartialInspection {
+ $view=Read-Native $observer @('--config',$config,'inspect-partial-replacement',$runtime,$id,
+    (Join-Path $checkpoint 'updates.sqlite'),$checkpointPin.databaseSha256)
+ if($view.kind -cne 'partial_replacement_inspection' -or $view.schemaVersion -ne 1 -or
+    $view.readOnly -ne $true -or $view.grantsAuthority -ne $false -or
+    $view.updateId -cne $id -or $view.key -cne $expected.idempotencyKey -or
+    $view.rootPhase -cne 'replacing' -or $view.rootRevision -ne $journal.update.revision -or
+    $view.journal.activeUpdateId -cne $id -or $view.journal.lastSequence -ne $journal.info.lastSequence -or
+    $view.journal.ownerEpoch -ne $journal.info.ownerEpoch -or $view.journal.scopeSha256 -cne $journal.info.scopeSha256 -or
+    $view.journal.installationId -cne $journal.info.installationId -or
+    $view.originalWorker.processId -ne $data.originalWorker.processId -or $view.originalWorker.birth -cne $data.originalWorker.birth){
+  throw 'Partial inspection differs from the original TEST update'
+ }
+ return $view
+}
+function Invoke-PartialRelease {
+ if($status.partialReplacementRecoveryVersion -ne 1 -or $journal.update.phase -cne 'replacing'){
+  throw 'Expected partial replacement and a compatible launcher'
+ }
+ $view=Read-PartialInspection
+ Write-NewJson "$PSScriptRoot\partial-inspection.json" $view
+ Write-RecoveryStage 'archiving'
+ $archive=Read-Native 'C:\Python311\python.exe' @('-I','-B',"$PSScriptRoot\archive-test-creation.py",$id,'--partial')
+ if($archive.updateId -cne $id -or $archive.path -cne "K:\_proj-26\winbridge\.winbridge\updater\archives\test-205-partial-$id" -or
+    (Get-FileHash -LiteralPath "$($archive.path)\snapshot.json").Hash -ine $archive.sha256){throw 'Partial archive not confirmed'}
+ $again=Read-PartialInspection
+ if(($again|ConvertTo-Json -Depth 64 -Compress) -cne ($view|ConvertTo-Json -Depth 64 -Compress)){
+  throw 'Partial inspection changed during snapshot'
+ }
+ Write-NewJson "$PSScriptRoot\partial-release-intent.json" @{archive=$archive;run=$RecoveredRun;launcherPid=$launcherPid}
+ Write-RecoveryStage 'releasing'
+ $reply=Read-Native $launcher @('--slot','205','recover-partial',"$launcherPid","$RecoveredRun",$id)
+ if($reply.error -or $reply.run.id -ne $RecoveredRun -or $reply.run.phase -cne 'recovered' -or
+    $reply.run.recoveredUpdateId -cne $id -or $reply.trackedUpdates.Count){throw 'Partial TEST release unconfirmed'}
+ Write-NewJson "$PSScriptRoot\partial-released.json" $reply
+ return $archive
+}
+function Invoke-TestRelease {
  if($RecoveredRun -ne $p.creationRun -or $launcherPid -ne $p.creationLauncherPid -or
     $data.creationRun -ne $RecoveredRun -or (Get-FileHash -LiteralPath $launcher).Hash -cne $data.creationLauncherSha256 -or
     $status.error -or $status.creationFailureRecoveryVersion -ne 1 -or
     ($status.trackedUpdates -join ',') -cne ($data.creationTracked -join ',') -or
     $status.run.phase -cnotin @('started','indeterminate') -or $status.run.id -ne $RecoveredRun -or
-    $status.run.pid -ne $data.creationRunPid -or $journal.update.phase -cne 'verifying_local'){
+    $status.run.pid -ne $data.creationRunPid){
   throw 'Original TEST run or launcher changed before recovery'
  }
  Write-RecoveryStage 'inspecting'
+ if($partial){return Invoke-PartialRelease}
+ if($journal.update.phase -cne 'verifying_local'){throw 'Expected worker creation failure'}
  $view=Read-Native $launcher @('--slot','205','inspect-recovery',$id)
  if($view.kind -cne 'test_recovery_inspection' -or !$view.readOnly -or $view.grantsAuthority -or
     $view.updateId -cne $id -or $view.key -cne $expected.idempotencyKey -or !$view.quiescent -or
