@@ -10,6 +10,10 @@
 контроллер `b3f6fc5f` возобновил публикацию готовности через 3,1 с после
 таймаута Info без разрыва сессии. Сохранены 822 задачи, вывод и черновик
 Desktop. Новая задача прошла. [Подробности проверки](docs/handoff.md).
+После прерывания следующей замены до активации одна
+[команда восстановления](docs/guides/installed-updates.md#восстановление-через-оператор-test-205)
+вернула TEST-воркер на `8b046179` и фоновый Desktop. Сохранились
+823 задачи и черновик. Контрольная задача прошла.
 В тестовом апдейтере доступны отдельные кнопки
 [копирования ошибки и команды](docs/guides/installed-updates.md#значок-desktop-после-обновления).
 В более ранней попытке после отказа создания worker оператор
@@ -182,7 +186,7 @@ conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime\winbridge-worker.exe --c
 ```
 
 ```text
-conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\staging\standard205-8e76cecc-6fa4-402d-a1a0-655ec9c3be70\target\debug\winbridge-test-launcher.exe --slot 205 serve
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\staging\launcher-205-8b046179\winbridge-test-launcher.exe --slot 205 serve
 ```
 
 Каталог staging с этой сборкой launcher нужно сохранить.

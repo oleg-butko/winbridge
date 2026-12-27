@@ -516,6 +516,36 @@ class OperatorTests(unittest.TestCase):
             for pin in state['files'].values():
                 self.assertIn(path.parent.name, pin['peer'])
 
+    def test_partial_start_dispatches_on_coordinator_failure_but_not_idle_timeout(self):
+        prepared, probe = self.journal_probe('replacing')
+        probe['journalObservation']['info']['activeUpdateId'] = 'update'
+        probe['journalObservation']['update']['revision'] = 14
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            path = Path(tmp) / 'state.json'
+            for failure in (TimeoutError, ValueError):
+                with (self.subTest(failure=failure), patch.object(operator, 'Operator') as ctor,
+                      patch.object(operator, 'require_test_recovery'),
+                      patch.object(sys, 'argv', ['update-installed.py', 'start', str(path)])):
+                    client = ctor.return_value
+                    client.state = dict(prepared=prepared, updateId='update', lastProbe=probe,
+                                        parameters=dict(creationRun=23, partialReplacement=True))
+                    client.observe.side_effect = failure('interrupted')
+                    if failure is TimeoutError:
+                        client.state.update(phase='indeterminate', stalledReplacement=['update', 14])
+                        with self.assertRaises(TimeoutError):
+                            operator.main()
+                        client.recover_partial.assert_not_called()
+                        client.observe_rollback.assert_not_called()
+                    else:
+                        probe['coordinatorObservation'] = dict(phase='indeterminate', updateId='update')
+                        client.state.update(phase='needs-inspection')
+                        with self.assertRaisesRegex(ValueError, 'TEST update failed'):
+                            operator.main()
+                        client.recover_partial.assert_called_once()
+                        client.observe_rollback.assert_called_once()
+                    client.start.assert_called_once()
+                    client.recover_creation.assert_not_called()
+
     def test_partial_inspection_requires_original_active_revision_and_explicit_mode(self):
         prepared, probe = self.journal_probe('replacing')
         journal = probe['journalObservation']
