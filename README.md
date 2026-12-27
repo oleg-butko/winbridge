@@ -1,7 +1,9 @@
 # WinBridge
 
 **Состояние .205, 26 декабря.** Рабочая установка на `46b64047`.
-На TEST-205 прошёл переход на `821d4b59` с окном активации 600 секунд.
+На TEST-205 установлен 8a3f8508. После отказа создания нового worker
+оператор автоматически вернул эту версию и фоновый Desktop с черновиком.
+[Условия восстановления TEST-205](docs/guides/installed-updates.md#восстановление-test-205-при-отказе-создания-worker).
 В работе и на TEST-205 прошли два последовательных штатных обновления
 с открытым Desktop, сохранением форм и проверкой истории. На TEST-205
 отдельно подтверждено восстановление после ошибки компиляции до Save/Exit
@@ -169,10 +171,10 @@ conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\runtime\winbridge-worker.exe --c
 ```
 
 ```text
-conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\test-launcher-204-service-main15\winbridge-test-launcher.exe --slot 205 serve
+conhost.exe cmd.exe /d /k K:\_proj-26\winbridge\.winbridge\updater\staging\standard205-8e76cecc-6fa4-402d-a1a0-655ec9c3be70\target\debug\winbridge-test-launcher.exe --slot 205 serve
 ```
 
-Число 204 в имени каталога сохранилось от установки launcher.
+Каталог staging с этой сборкой launcher нужно сохранить.
 Параметр `--slot 205` выбирает слот. Эти команды не запускают Desktop,
 тестовый worker или клиент launcher-control. Перед повторным использованием
 TEST после перезагрузки проверьте предыдущую квитанцию и владельца по
