@@ -1,5 +1,49 @@
 # WinBridge: текущая точка продолжения
 
+## 27 декабря, этап 4, TEST-205 на fb81c366
+
+**Переход завершён.** Рабочий worker 1143 остался на 46b64047,
+generation 452cba79-93d9-420f-98ce-0822bf851872. Контроллер TEST 1144
+на b9362d50, PID 103072. TEST worker PID 9376 birth 134428526106185530,
+generation 2b89c532-b831-48c3-9492-ea2cea129688, keeper 13936 birth
+134428514888694815. Фоновый TEST Desktop 15868 birth 134428531686359585.
+Launcher 21248, клиент 16048, run 22. Не удалять staging из
+[команды запуска](../README.md#после-перезагрузки-windows-на-205).
+В run.pid остался исходный 14612, phase indeterminate. Пакет 229bac09
+подтвердил trackedUpdates 042ee884 → d22246b1 → 6b82de23. Перед действием
+заново сверить цепочку, процессы, generation и обе связи.
+
+На однопоточном runtime тест activation_io_progress_during_synchronous_owner_checkpoint
+истёк за 2 с. С отдельным потоком Tokio ответ получен за 0,84 мс в одном
+локальном запуске с duplex. Проверки V6 по-прежнему выполняются в потоке
+activation-receiver. Лимиты heartbeat и 600 с без прогресса не менялись.
+В full на Debian прошли 1504 теста, пропущены 19, на Windows 928 и 45
+соответственно. Main33 не запускался. До сборки свободно 21 148 434 432
+и 43 868 123 136 байт, перед переходом 21 035 687 936 и 44 043 829 248.
+
+Один Start c8c13d12-8e5b-4770-b433-2272783267fc, обновление
+6b82de23-daa2-4eb1-bcf9-1638e0fc61bc, b9362d50 → fb81c366. Получены
+committed rev 17 и worker_confirmed, sequence 589, epoch 72, активного
+обновления нет. В пакете 008e3591 от issued до confirmed V6 прошло
+69,942 с. Сессия 1a65b5cf-b059-4283-a3af-3bdc1fed5095 совпала в V5,
+после commit и после контрольной задачи. Таймаута heartbeat не было.
+Совпали 821 задача, 3284 события, 3214 блоков, 11 028 617 байт вывода
+и хеш форм. Получено ui.commandDraft.restored. Задача cf2f260d завершилась
+с кодом 0, сверены 83 байта stdout и stderr. Ротации ab8c8294 и ebb5c55e
+завершены.
+
+**Далее** разобрать остановку [публикации готовности](../apps/controller/src/projection.rs)
+в сессии 1a65b5cf. Сообщение `Projection requires provider Info`
+означает ответ, отличный от LocalResponse::Info. Причина в логе потеряна.
+[Обработчик worker](../apps/worker/src/network.rs) ограничен 8 с, даже
+если контроллер ждёт фоновый Info до 30 с. Таймаут обработчика пока
+только гипотеза. Проверить диагностику и восстановление фонового чтения
+без повторной выдачи команд. Затем вернуться к частичной замене и отказу V6.
+
+```bash
+python3 scripts/update-installed.py report .winbridge/installed-updates/b8b6b8f1-36a8-4112-89bc-19cc1cb3eba5/state.json
+```
+
 ## 27 декабря, этап 4, TEST-205 на b9362d50
 
 **Обновление завершено, активного ID нет.** Рабочий worker 1143 на
@@ -33,13 +77,11 @@ timeout при этом переходе не зарегистрировано. 
 confirmed V6. В d22246b1 по часам Windows этот интервал занял 63,801 с.
 Это общая длительность этапа, продолжительность блокировки потока неизвестна.
 
-Далее проверить, задерживают ли [синхронные проверки V6](../apps/worker/src/activation_lifetime.rs)
-обработку Ping. [Приёмник](../apps/worker/src/activation.rs) использует
+Задачей следующего перехода было проверить, задерживают ли [синхронные проверки V6](../apps/worker/src/activation_lifetime.rs)
+обработку Ping. [Приёмник](../apps/worker/src/activation.rs) в b9362d50 использует
 new_current_thread, а [сетевая задача](../apps/worker/src/network.rs)
-запускается через tokio::spawn в том же runtime. Измерить задержки до
-изменения планирования. Сохранить проверки родителя, Job, графа, эпохи
-и исходного срока активации. Предел heartbeat остался 10 с, окно
-бездействия оператора 600 с.
+запускается через tokio::spawn в том же runtime. Результат проверки
+приведён выше в разделе о fb81c366.
 
 ```bash
 python3 scripts/update-installed.py report .winbridge/installed-updates/234c01ac-ba10-41d2-8ef1-681d98fb031f/state.json
