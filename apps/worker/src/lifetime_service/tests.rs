@@ -657,3 +657,37 @@ fn receiver_config_pin_handoff_refuses_a_foreign_file_without_releasing_service_
         winbridge_protocol::update::WorkerUpdatePhase::Quiesced
     );
 }
+
+#[test]
+fn activation_io_progress_during_synchronous_owner_checkpoint() {
+    use std::time::{Duration, Instant};
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let owner = std::thread::current().id();
+    crate::activation::receiver_runtime()
+        .unwrap()
+        .block_on(async {
+            let (mut source, mut sink) = tokio::io::duplex(8);
+            let (ready, started) = tokio::sync::oneshot::channel();
+            let (reply, received) = std::sync::mpsc::sync_channel(1);
+            let task = tokio::spawn(async move {
+                ready.send(()).unwrap();
+                let nonce = sink.read_u64().await.unwrap();
+                reply.send(nonce).unwrap();
+            });
+            started.await.unwrap();
+            let start = Instant::now();
+            source.write_u64(42).await.unwrap();
+            // Deliberately do not yield the owner, just like a synchronous V6
+            // journal inspection. A spawned I/O task must still service the link.
+            let result = received.recv_timeout(Duration::from_secs(2));
+            eprintln!(
+                "activation I/O while owner blocked: {:?} after {:?}",
+                result,
+                start.elapsed()
+            );
+            assert_eq!(result, Ok(42));
+            assert_eq!(owner, std::thread::current().id());
+            task.await.unwrap();
+        });
+}
