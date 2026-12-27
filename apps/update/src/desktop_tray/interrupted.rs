@@ -23,6 +23,8 @@ use windows_sys::Win32::{
     },
 };
 
+mod details;
+
 const ICON_MESSAGE: u32 = WM_APP + 1;
 const SHOW_DETAILS: u32 = WM_APP + 2;
 const KEY_SELECT: u32 = NIN_SELECT | 1;
@@ -96,21 +98,27 @@ fn run(directory: &Path, attempt: &DesktopEarlyUpdateAttempt) -> Result<()> {
             SHOW_DETAILS => {
                 if current_early_attempt(directory, attempt)? {
                     let command = journal_command(runtime, &update.update_id)?;
-                    let detail = wide(&format!(
-                        "WinBridge не подтвердил завершение обновления.\n\n{}\n\nКлюч запроса — {}\n\nПрочитайте состояние этой попытки в PowerShell.\n{command}",
-                        attempt.detail, attempt.key,
-                    ));
-                    // The dialog is opened only by an explicit tray action.
-                    if unsafe {
-                        MessageBoxW(
-                            icon.0.hWnd,
-                            detail.as_ptr(),
-                            wide(title).as_ptr(),
-                            MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
-                        )
-                    } == 0
-                    {
-                        return Err(error(io::Error::last_os_error()));
+                    let detail = format!(
+                        "{}\r\n\r\nID обновления — {}\r\nКлюч запроса — {}",
+                        attempt.detail, update.update_id, attempt.key,
+                    );
+                    // Only a click or keyboard action on the icon opens the dialog.
+                    if !details::show(icon.0.hWnd, title, &detail, &command) {
+                        eprintln!("WinBridge could not show selectable update details");
+                        let fallback = wide(&format!(
+                            "{detail}\r\n\r\nДиагностика в PowerShell\r\n{command}\r\n\r\nCtrl+C копирует текст окна."
+                        ));
+                        if unsafe {
+                            MessageBoxW(
+                                icon.0.hWnd,
+                                fallback.as_ptr(),
+                                wide(title).as_ptr(),
+                                MB_OK | MB_ICONWARNING | MB_SETFOREGROUND,
+                            )
+                        } == 0
+                        {
+                            return Err(error(io::Error::last_os_error()));
+                        }
                     }
                 }
                 return Ok(());
