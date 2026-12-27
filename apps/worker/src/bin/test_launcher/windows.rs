@@ -61,6 +61,10 @@ enum Request {
         id: u64,
         update_id: String,
     },
+    RecoverPartial {
+        id: u64,
+        update_id: uuid::Uuid,
+    },
     RecoverCreationFailed {
         id: u64,
         update_id: String,
@@ -86,6 +90,8 @@ struct Reply {
     recovery_version: u16,
     #[serde(default, rename = "creationFailureRecoveryVersion")]
     creation_failure_recovery_version: u16,
+    #[serde(default, rename = "partialReplacementRecoveryVersion")]
+    partial_replacement_recovery_version: u16,
     #[serde(default, rename = "recoveryRootPhases")]
     recovery_root_phases: Vec<winbridge_protocol::update::UpdatePhase>,
     #[serde(default, rename = "successorTrackingVersion")]
@@ -472,6 +478,79 @@ impl Launcher {
         self.finish_stop(run)
     }
 
+    // Before activation there is no new activation Job. Nothing may be
+    // terminated here. Every retained link must already have exited.
+    fn recover_partial(&mut self, id: u64, update: uuid::Uuid) -> io::Result<()> {
+        if self.slot != TestSlot::Agent205 {
+            return Err(io::Error::other(
+                "Partial recovery is restricted to TEST-205",
+            ));
+        }
+        let mut run = self.current_stop(id)?;
+        if run.phase == Phase::Recovered && run.recovered_update_id == Some(update) {
+            return Ok(());
+        }
+        if run.phase != Phase::Indeterminate
+            || self.pending_child.is_some()
+            || self.successors.iter().any(|link| link.update_id == update)
+        {
+            return Err(io::Error::other(
+                "Expected an interrupted untracked TEST replacement",
+            ));
+        }
+        let original = self
+            .child
+            .as_ref()
+            .ok_or_else(|| io::Error::other("Original child handle unavailable"))?;
+        if run.pid != Some(original.process.id()) || !original.pin.exited()? {
+            return Err(io::Error::other("Original TEST worker exit unconfirmed"));
+        }
+        let uid = update.to_string();
+        let (image, _, config, journal) = test_paths_with_update(self.slot, false, Some(&uid))?;
+        let runtime = image.parent().expect("fixed runtime path");
+        if original.installation_id != journal.installation_id
+            || original.state != config.state_directory.canonicalize()?
+            || !original.state.starts_with(runtime.canonicalize()?)
+        {
+            return Err(io::Error::other(
+                "Partial recovery installation or state changed",
+            ));
+        }
+        let predecessor = self
+            .successors
+            .last()
+            .map_or(&original.pin, |link| &link.worker);
+        let _locks = UpdateJournal::lock_partial_replacement(
+            &runtime.join("update-state"),
+            &journal,
+            &uid,
+            &original.state,
+            predecessor.identity(),
+        )
+        .map_err(io::Error::other)?;
+        winbridge_worker::ensure_test_worker_recovery_idle(&config, &uid)
+            .map_err(io::Error::other)?;
+        for link in &self.successors {
+            if !link.worker.exited()?
+                || !link.keeper.exited()?
+                || !matches!(
+                    observe_activation_job(&link.job_name, &link.worker.identity().host_id),
+                    ProcessObservation::Empty(_)
+                )
+            {
+                return Err(io::Error::other(
+                    "Retained TEST worker, keeper or Job still present",
+                ));
+            }
+        }
+        run.phase = Phase::Recovered;
+        run.recovered_update_id = Some(update);
+        self.save(run)?;
+        self.child = None;
+        self.successors.clear();
+        Ok(())
+    }
+
     async fn stop_successor(
         &mut self,
         id: u64,
@@ -846,6 +925,7 @@ impl Launcher {
                 operation,
                 recovery_version: 2,
                 creation_failure_recovery_version: 1,
+                partial_replacement_recovery_version: u16::from(self.slot == TestSlot::Agent205),
                 recovery_root_phases: vec![
                     UpdatePhase::VerifyingLocal,
                     UpdatePhase::AwaitingController,
@@ -866,6 +946,7 @@ impl Launcher {
                 id,
                 update_id: Some(_),
             } => Some(("stop successor", *id)),
+            Request::RecoverPartial { id, .. } => Some(("release interrupted replacement", *id)),
             Request::RecoverCreationFailed { id, .. } => Some(("recover failed creation", *id)),
             Request::Recover { id, .. } => Some(("recover failed successor", *id)),
             Request::TrackSuccessor { id, .. } => Some(("track committed successor", *id)),
@@ -896,6 +977,7 @@ impl Launcher {
                 self.stop_successor(id, &update_id, SuccessorAction::Stop)
                     .await
             }
+            Request::RecoverPartial { id, update_id } => self.recover_partial(id, update_id),
             Request::RecoverCreationFailed { id, update_id } => {
                 self.stop_successor(id, &update_id, SuccessorAction::RecoverCreationFailed)
                     .await
@@ -928,6 +1010,7 @@ impl Launcher {
             operation: None,
             recovery_version: 2,
             creation_failure_recovery_version: 1,
+            partial_replacement_recovery_version: u16::from(self.slot == TestSlot::Agent205),
             recovery_root_phases: vec![
                 UpdatePhase::VerifyingLocal,
                 UpdatePhase::AwaitingController,
@@ -1061,13 +1144,14 @@ async fn run() -> io::Result<()> {
         [command, pid, id, rest @ ..]
             if matches!(
                 (command.as_str(), rest.len()),
-                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover" | "recover-creation-failed" | "track-successor", 1)
+                ("start" | "status", 0) | ("stop", 0 | 1) | ("recover" | "recover-partial" | "recover-creation-failed" | "track-successor", 1)
             ) =>
         {
             let pid = pid.parse().map_err(io::Error::other)?;
             let id = id.parse().map_err(io::Error::other)?;
             let request = match command.as_str() {
                 "start" => Request::Start { id },
+                "recover-partial" => Request::RecoverPartial { id, update_id: rest[0].parse().map_err(io::Error::other)? },
                 "recover-creation-failed" => Request::RecoverCreationFailed { id, update_id: rest[0].clone() },
                 "recover" => Request::Recover { id, update_id: rest[0].clone() },
                 "track-successor" => Request::TrackSuccessor { id, update_id: rest[0].clone() },
@@ -1077,9 +1161,10 @@ async fn run() -> io::Result<()> {
                 },
                 _ => Request::Status { id },
             };
-            if matches!(&request, Request::Recover { .. } | Request::RecoverCreationFailed { .. } | Request::TrackSuccessor { .. }) {
+            if matches!(&request, Request::RecoverPartial { .. } | Request::Recover { .. } | Request::RecoverCreationFailed { .. } | Request::TrackSuccessor { .. }) {
                 let status: Reply = pipe::call_with_timeout(&endpoint, pid, &Request::Status { id }, pipe::CONTROL_TIMEOUT).await?;
-                if (matches!(&request, Request::RecoverCreationFailed { .. }) && status.creation_failure_recovery_version != 1)
+                if (matches!(&request, Request::RecoverPartial { .. }) && (slot != TestSlot::Agent205 || status.partial_replacement_recovery_version != 1))
+                    || (matches!(&request, Request::RecoverCreationFailed { .. }) && status.creation_failure_recovery_version != 1)
                     || (matches!(&request, Request::Recover { .. }) && status.recovery_version != 2)
                     || (matches!(&request, Request::TrackSuccessor { .. }) && status.successor_tracking_version != 1) {
                     return Err(io::Error::other("Running launcher requires an update; operation was not sent"));
@@ -1094,7 +1179,7 @@ async fn run() -> io::Result<()> {
                     }
                 }
             }
-            let timeout = if matches!(request, Request::RecoverCreationFailed { .. }) {
+            let timeout = if matches!(request, Request::RecoverCreationFailed { .. } | Request::RecoverPartial { .. }) {
                 Duration::from_secs(600)
             } else {
                 pipe::CONTROL_TIMEOUT
@@ -1108,7 +1193,7 @@ async fn run() -> io::Result<()> {
             Ok(())
         }
         _ => Err(io::Error::other(
-            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/recover-creation-failed/track-successor LAUNCHER_PID RUN UPDATE_ID; run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256; package-status LAUNCHER_PID OPERATION_UUID; inspect-recovery UPDATE_ID is readonly",
+            "Use [--slot 203|204|205] serve, start/status LAUNCHER_PID RUN, stop LAUNCHER_PID RUN [UPDATE_ID], recover/recover-creation-failed/recover-partial/track-successor LAUNCHER_PID RUN UPDATE_ID; run-package LAUNCHER_PID OPERATION_UUID MANIFEST_PATH SHA256; package-status LAUNCHER_PID OPERATION_UUID; inspect-recovery UPDATE_ID is readonly",
         )),
     }
 }
@@ -1159,6 +1244,54 @@ mod tests {
         assert_eq!(replay.run.unwrap().phase, Phase::Recovered);
     }
 
+    #[tokio::test]
+    async fn partial_recovery_requires_205_and_live_custody_or_the_exact_completed_receipt() {
+        let directory = tempfile::tempdir().unwrap();
+        let mut launcher = Launcher {
+            packages: package_windows::Packages::load(directory.path().join("operations")).unwrap(),
+            slot: TestSlot::Agent204,
+            receipt: directory.path().join("run.json"),
+            run: Some(Run {
+                id: 22,
+                phase: Phase::Indeterminate,
+                pid: Some(1234),
+                recovered_update_id: None,
+            }),
+            child: None,
+            pending_child: None,
+            stop_attempted: false,
+            successors: Vec::new(),
+        };
+        let update_id = uuid::Uuid::new_v4();
+        let recover = || Request::RecoverPartial { id: 22, update_id };
+        let wrong_slot = launcher.dispatch(recover()).await;
+        assert_eq!(wrong_slot.partial_replacement_recovery_version, 0);
+        assert!(wrong_slot.error.is_some());
+        launcher.slot = TestSlot::Agent205;
+        let cold = launcher.dispatch(recover()).await;
+        assert_eq!(cold.partial_replacement_recovery_version, 1);
+        assert!(cold.error.unwrap().contains("handle unavailable"));
+        assert!(!launcher.receipt.exists());
+        let receipt = launcher.run.as_mut().unwrap();
+        receipt.phase = Phase::Recovered;
+        receipt.recovered_update_id = Some(update_id);
+        assert!(launcher.dispatch(recover()).await.error.is_none());
+        assert!(launcher
+            .dispatch(Request::RecoverPartial { id: 21, update_id })
+            .await
+            .error
+            .is_some());
+        assert!(launcher
+            .dispatch(Request::RecoverPartial {
+                id: 22,
+                update_id: uuid::Uuid::new_v4()
+            })
+            .await
+            .error
+            .is_some());
+        assert!(!launcher.receipt.exists());
+    }
+
     #[test]
     fn missing_pid_is_not_access_denied_or_identity_mismatch() {
         assert!(process_missing(&io::Error::from_raw_os_error(87)));
@@ -1179,6 +1312,7 @@ mod tests {
                 .unwrap();
         assert_eq!(reply.recovery_version, 0);
         assert_eq!(reply.creation_failure_recovery_version, 0);
+        assert_eq!(reply.partial_replacement_recovery_version, 0);
         assert_eq!(reply.successor_tracking_version, 0);
         assert!(reply.tracked_updates.is_empty());
     }
