@@ -382,9 +382,36 @@ pub fn restore_runtime_files(
 }
 
 struct StandardRestore<'a> {
+    inspect_partial: bool,
     snapshot: &'a Path,
     sha256: &'a str,
     check_worker: &'a dyn Fn(&WorkerStateBackupReport) -> Result<()>,
+}
+
+/// Observe an offline Standard replacement under the original recovery locks.
+/// The report is never consumed as a permit. Rollback must reacquire all pins.
+pub fn inspect_partial_replacement(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    check_worker: impl Fn(&WorkerStateBackupReport) -> Result<()>,
+) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Partial inspection requires a schema4 Standard installation".into());
+    }
+    restore_runtime_files_inner(
+        config,
+        id,
+        None,
+        Some(StandardRestore {
+            inspect_partial: true,
+            snapshot: idle_snapshot,
+            sha256: expected_sha256,
+            check_worker: &check_worker,
+        }),
+        None,
+    )
 }
 
 fn restore_runtime_files_inner(
@@ -398,6 +425,10 @@ fn restore_runtime_files_inner(
     let state = root.join("update-state");
     let scope = crate::installation_scope(config)?;
     let evidence = lock_recovery(&state, &scope, id, writer)?;
+    let inspecting = standard.as_ref().is_some_and(|v| v.inspect_partial);
+    if inspecting && evidence.root.phase != winbridge_protocol::update::UpdatePhase::Replacing {
+        return Err("Partial inspection requires the original Replacing phase".into());
+    }
     let replacement = &evidence.replacement;
     let plan = &replacement.intent.preparation.plan;
     let run = root.join("update").join(id);
@@ -483,6 +514,7 @@ fn restore_runtime_files_inner(
     // original worker last. No move overwrites an existing file.
     let mut moves = Vec::new();
     let mut unchanged = Vec::new();
+    let mut files = Vec::new();
     let retained = replacement.intent.retained_directory();
     for record in replacement.batch.files.iter().rev() {
         let spec = &record.spec;
@@ -501,6 +533,18 @@ fn restore_runtime_files_inner(
         let has_new = observe_expected(Path::new(&spec.prepared.path), &spec.prepared)?;
         let (return_candidate, return_original) =
             plan_file(&record.state, location, has_old, has_new)?;
+        if inspecting {
+            files.push(serde_json::json!({
+                "file": spec.file, "state": record.state,
+                "live": match location {
+                    RuntimeImage::Original => "original",
+                    RuntimeImage::Candidate => "candidate",
+                    RuntimeImage::Missing => "missing",
+                },
+                "originalRetained": has_old, "candidatePrepared": has_new,
+                "returnCandidate": return_candidate, "returnOriginal": return_original,
+            }));
+        }
         if return_candidate {
             let candidate = live
                 .ok_or("Missing live candidate after observation")?
@@ -533,6 +577,37 @@ fn restore_runtime_files_inner(
         }
         _ => None,
     };
+
+    if inspecting {
+        let (archive, sha) = previous_source.ok_or("Missing Standard source archive")?;
+        let request = &evidence.root.request;
+        let baseline = &request.expected.baseline_manifest_sha256;
+        let prior = &previous_set.manifest.artifacts[0].descriptor.build;
+        let verified = crate::archive::verify_archive(archive, sha, baseline)?;
+        if prior.source_manifest_sha256.as_ref() != Some(baseline)
+            || prior.source_commit.as_deref() != Some(verified.source.source_commit.as_str())
+            || !verified.source.includes_built_ui
+            || baseline == &request.source.manifest_sha256
+        {
+            return Err("Source archive differs from the prior Standard build".into());
+        }
+        crate::verify_source(&config.source_directory, &request.source.manifest_sha256)?;
+        checkpoint.revalidate()?;
+        worker.revalidate().map_err(err)?;
+        guard.require_current_name()?;
+        require_worker_journal(&worker_journal, &saved_journal, None)?;
+        files.reverse();
+        return Ok(serde_json::json!({
+            "schemaVersion": 1, "kind": "partial_replacement_inspection",
+            "readOnly": true, "grantsAuthority": false, "updateId": id,
+            "key": request.idempotency_key, "journal": evidence.info,
+            "rootPhase": evidence.root.phase, "rootRevision": evidence.root.revision,
+            "replacementAttemptId": replacement.intent.attempt_id,
+            "replacementRevision": replacement.revision,
+            "originalWorker": backup.shutdown_receipt.process, "supervisor": evidence.supervisor,
+            "files": files, "moveCount": moves.len(),
+        }));
+    }
 
     fs::create_dir(&stage)
         .map_err(|e| format!("Create rollback stage (existing attempts must be inspected): {e}"))?;
@@ -663,6 +738,7 @@ pub fn rollback_interrupted_standard(
         id,
         None,
         Some(StandardRestore {
+            inspect_partial: false,
             snapshot: idle_snapshot,
             sha256: expected_sha256,
             check_worker: &check_worker,
@@ -1006,6 +1082,7 @@ pub fn rollback_unfinalized_standard(
         id,
         None,
         Some(StandardRestore {
+            inspect_partial: false,
             snapshot: idle_snapshot,
             sha256: expected_sha256,
             check_worker: &|backup| check_worker(backup, authority),

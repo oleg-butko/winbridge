@@ -2333,7 +2333,7 @@ fn case(
             .unwrap()
             .remove("runtimeReplacement")
             .unwrap();
-        let after = if input.activation_service {
+        let mut after = if input.activation_service {
             replacement::after_service_exit(
                 &root,
                 &config,
@@ -2417,7 +2417,71 @@ fn case(
                 )
             }
         });
-        let mut after = after;
+        if input.standard_rollback
+            && replacement_fault == replacement::ReplacementFault::HoldBeforeReceipt
+        {
+            let idle = root.join("rollback-updater-before/updates.sqlite");
+            let hash = cached_build_sha256(&idle);
+            let inspect = |sha: &str| {
+                std::process::Command::new(input.old_images.join("winbridge-worker.exe"))
+                    .arg("--config")
+                    .arg(&config)
+                    .arg("inspect-partial-replacement")
+                    .arg(root.runtime())
+                    .arg(id)
+                    .arg(&idle)
+                    .arg(sha)
+                    .output()
+                    .unwrap()
+            };
+            let before = journal_bytes(&root);
+            let stage = root
+                .runtime()
+                .join("update")
+                .join(id)
+                .join("rollback-files");
+            let wrong = inspect(&"0".repeat(64));
+            assert!(!wrong.status.success());
+            let reason = String::from_utf8_lossy(&wrong.stderr);
+            assert!(
+                reason.contains("Idle updater archive hash differs"),
+                "{reason}"
+            );
+            let inspect_valid = || {
+                let output = inspect(&hash);
+                assert!(
+                    output.status.success(),
+                    "{}",
+                    String::from_utf8_lossy(&output.stderr)
+                );
+                serde_json::from_slice::<serde_json::Value>(&output.stdout).unwrap()
+            };
+            let report = inspect_valid();
+            assert_eq!(report["kind"], "partial_replacement_inspection");
+            assert_eq!(report["readOnly"], true);
+            assert_eq!(report["grantsAuthority"], false);
+            assert_eq!(report["updateId"], id);
+            assert_eq!(report["replacementRevision"], 3);
+            assert_eq!(
+                report["replacementAttemptId"],
+                replacement["record"]["intent"]["attemptId"]
+            );
+            assert_eq!(report["moveCount"], 1);
+            let files = report["files"].as_array().unwrap();
+            assert_eq!(files.len(), 5);
+            assert_eq!(files[0]["file"], "worker");
+            assert_eq!(files[0]["state"]["phase"], "retire_issued");
+            assert_eq!(files[0]["live"], "missing");
+            assert_eq!(files[0]["returnOriginal"], true);
+            for file in &files[1..] {
+                assert_eq!(file["live"], "original");
+                assert_eq!(file["state"]["phase"], "prepared");
+            }
+            assert_eq!(inspect_valid(), report);
+            assert!(!stage.try_exists().unwrap());
+            assert_eq!(journal_bytes(&root), before);
+            after["partialInspection"] = report;
+        }
         if process.is_some() || state.is_some() || writer.is_some() {
             after["activationStarted"] = json!(true);
         }

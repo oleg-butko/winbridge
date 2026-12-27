@@ -5,6 +5,30 @@ use winbridge_platform::{execution_domain::observe_domain, process_identity::Pro
 use winbridge_protocol::update::WorkerStateBackupReport;
 use winbridge_protocol::RequestContext;
 
+enum Recovery {
+    InspectPartial,
+    Interrupted,
+    Unfinalized,
+    Fixture,
+}
+
+pub fn inspect_partial_replacement(
+    config_path: &Path,
+    runtime: &Path,
+    id: &str,
+    idle_snapshot: &Path,
+    snapshot_sha256: &str,
+) -> Result<serde_json::Value> {
+    rollback_inner(
+        config_path,
+        runtime,
+        id,
+        idle_snapshot,
+        snapshot_sha256,
+        Recovery::InspectPartial,
+    )
+}
+
 pub fn rollback_interrupted(
     config_path: &Path,
     runtime: &Path,
@@ -19,8 +43,11 @@ pub fn rollback_interrupted(
         id,
         idle_snapshot,
         snapshot_sha256,
-        standard,
-        false,
+        if standard {
+            Recovery::Interrupted
+        } else {
+            Recovery::Fixture
+        },
     )
 }
 
@@ -37,8 +64,7 @@ pub fn rollback_unfinalized(
         id,
         idle_snapshot,
         snapshot_sha256,
-        true,
-        true,
+        Recovery::Unfinalized,
     )
 }
 
@@ -48,8 +74,7 @@ fn rollback_inner(
     id: &str,
     idle_snapshot: &Path,
     snapshot_sha256: &str,
-    standard: bool,
-    unfinalized: bool,
+    recovery: Recovery,
 ) -> Result<serde_json::Value> {
     let error = |e: std::io::Error| e.to_string();
     let runtime = runtime.canonicalize().map_err(error)?;
@@ -108,7 +133,16 @@ fn rollback_inner(
             },
         )
     };
-    if unfinalized {
+    if matches!(recovery, Recovery::InspectPartial) {
+        return winbridge_update::runtime_replacement::inspect_partial_replacement(
+            &updater,
+            id,
+            idle_snapshot,
+            snapshot_sha256,
+            |backup| open_journal(backup, &backup.source_authority).map(drop),
+        );
+    }
+    if matches!(recovery, Recovery::Unfinalized) {
         return winbridge_update::runtime_replacement::rollback_unfinalized_standard(
             &updater,
             id,
@@ -118,7 +152,7 @@ fn rollback_inner(
             release,
         );
     }
-    if standard {
+    if matches!(recovery, Recovery::Interrupted) {
         winbridge_update::runtime_replacement::rollback_interrupted_standard(
             &updater,
             id,
