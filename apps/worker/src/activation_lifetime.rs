@@ -64,6 +64,19 @@ pub(super) async fn receive(
         super::native::require_handoff_window(&snapshot.controller.local, deadline)
     };
     checkpoint()?;
+    // Disposable TEST-205 candidate only. Exercise a real issued V6 without
+    // modifying either deadline, the supervisor, or the persistent journal.
+    let image = std::env::current_exe().map_err(|error| error.to_string())?;
+    if image
+        .to_string_lossy()
+        .trim_start_matches(r"\\?\")
+        .eq_ignore_ascii_case(r"K:\_proj-26\winbridge\runtime-test-205\winbridge-worker.exe")
+    {
+        eprintln!("TEST-205: withholding V6 until the original activation deadline");
+        tokio::time::sleep_until((deadline + std::time::Duration::from_millis(300)).into()).await;
+        checkpoint()?;
+        return Err("TEST-205: unexpected valid handoff window after deadline".into());
+    }
     let receipt = running.enter_supervised_lifetime(request.command, parent, &mut checkpoint)?;
     let ready = channel::LifetimeReady {
         contract_version: channel::LIFETIME_CONTRACT,
