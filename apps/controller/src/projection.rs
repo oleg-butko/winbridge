@@ -11,7 +11,11 @@ pub(crate) async fn publish(
 ) -> Result<()> {
     let mut sequence = 0_u64;
     loop {
-        let LocalResponse::Info { info } = sender.call(LocalRequest::Info).await? else {
+        let LocalResponse::Info { info } = sender
+            .projection_info()
+            .await
+            .map_err(|error| format!("Provider Info: {error}"))?
+        else {
             return Err("Projection requires provider Info".into());
         };
         if !matches!(interpret_catalog(&info), CatalogObservation::Known(catalog) if catalog.supports(CONTROLLER_PROJECTION_CONTRACT, 1))
