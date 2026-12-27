@@ -1768,6 +1768,8 @@ fn case(
     let mut second_worker = None;
     let next_bootstrap_input = input.next_bootstrap.then_some(input);
     let desktop_exclusion = input.desktop_preparation || input.headless_preparation;
+    let partial_fixture = input.standard_rollback
+        && replacement_fault == replacement::ReplacementFault::HoldBeforeReceipt;
     let proof = || {
         if fault == Fault::SupervisorCrashBeforeExit {
             assert!(status.is_none());
@@ -1944,6 +1946,16 @@ fn case(
                 } else {
                     replacement::execute_fault(&root, &sup, &proof, replacement_fault)
                 };
+            if partial_fixture {
+                // An issued move is not evidence that the current owner stopped.
+                let journal = UpdateJournal::inspect(&directory).unwrap();
+                let state = root.join("state").canonicalize().unwrap();
+                let worker = &sup.spec.worker.as_ref().unwrap().process;
+                assert!(UpdateJournal::lock_partial_replacement(
+                    &directory, &journal, id, &state, worker
+                )
+                .is_err());
+            }
             timing.mark("replacement_complete", None, None);
             if launch_process {
                 timing.mark("activation_entry_begin", None, None);
@@ -2417,9 +2429,7 @@ fn case(
                 )
             }
         });
-        if input.standard_rollback
-            && replacement_fault == replacement::ReplacementFault::HoldBeforeReceipt
-        {
+        if partial_fixture {
             let idle = root.join("rollback-updater-before/updates.sqlite");
             let hash = cached_build_sha256(&idle);
             let inspect = |sha: &str| {
@@ -2477,7 +2487,36 @@ fn case(
                 assert_eq!(file["live"], "original");
                 assert_eq!(file["state"]["phase"], "prepared");
             }
+            let state = root.join("state").canonicalize().unwrap();
+            let journal = UpdateJournal::inspect(&directory).unwrap();
+            let worker: SupervisorProcess =
+                serde_json::from_value(report["originalWorker"].clone()).unwrap();
+            let lock = |snapshot, predecessor| {
+                UpdateJournal::lock_partial_replacement(
+                    &directory,
+                    snapshot,
+                    id,
+                    &state,
+                    predecessor,
+                )
+            };
+            let mut stale = journal.clone();
+            stale.owner_epoch += 1;
+            assert!(lock(&stale, &worker).is_err());
+            let mut foreign = worker.clone();
+            foreign.birth = "1".into();
+            assert!(lock(&journal, &foreign).is_err());
+            {
+                let _held = lock(&journal, &worker).unwrap();
+                assert!(lock(&journal, &worker).is_err());
+                assert!(
+                    winbridge_update::shutdown::ShutdownStatePins::capture(&state)
+                        .and_then(winbridge_update::shutdown::ShutdownStatePins::try_lock)
+                        .is_err()
+                );
+            }
             assert_eq!(inspect_valid(), report);
+            after["partialReleaseLocksVerified"] = json!(true);
             assert!(!stage.try_exists().unwrap());
             assert_eq!(journal_bytes(&root), before);
             after["partialInspection"] = report;

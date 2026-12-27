@@ -88,6 +88,8 @@ mod runtime_replacement;
 pub(crate) mod runtime_rollback;
 #[cfg(windows)]
 pub(crate) use runtime_replacement::AdmissionPins;
+#[cfg(windows)]
+pub use runtime_rollback::PartialReplacementGuard;
 mod shutdown;
 mod source;
 mod state_backup;

@@ -231,3 +231,68 @@ impl UpdateJournal {
         Ok(failed)
     }
 }
+
+/// Keep both locks until the TEST launcher has persisted release of its run.
+/// This is neither an updater lease nor a permit to restore or start anything.
+#[must_use]
+pub struct PartialReplacementGuard {
+    _owner: RollbackEvidence,
+    _worker: crate::shutdown::LockedShutdownState,
+}
+
+impl UpdateJournal {
+    pub fn lock_partial_replacement(
+        directory: &Path,
+        expected: &UpdateJournalInfo,
+        id: &str,
+        state: &Path,
+        predecessor: &SupervisorProcess,
+    ) -> Result<PartialReplacementGuard> {
+        use winbridge_platform::infrastructure::require_process_gone;
+        use winbridge_protocol::update::SupervisorPhase;
+
+        // The normal rollback reader rejects activation and orphaned stage rows
+        // in Replacing, and checks the retained replacement and owner graph.
+        check_files(directory)?;
+        let owner = lock(directory, &expected.scope_sha256, id)?;
+        let plan = &owner.replacement.intent.preparation.plan;
+        let receipt = &owner.backup.shutdown_receipt;
+        let (journal, supervisor, root) = Self::supervisor_snapshot(directory, id)?;
+        if owner.info != *expected
+            || journal != *expected
+            || root != owner.root
+            || root.phase != UpdatePhase::Replacing
+            || supervisor.phase != SupervisorPhase::Active
+            || supervisor.spec.launch_id != plan.launch_id
+            || supervisor.spec.update_id != id
+            || supervisor.owner_id.as_ref() != Some(&plan.owner_id)
+            || supervisor.owner_epoch != Some(plan.owner_epoch)
+            || supervisor.process.as_ref() != Some(&owner.supervisor)
+            || owner.supervisor.host_id != predecessor.host_id
+            || owner.supervisor.session_id != predecessor.session_id
+            || supervisor.spec.worker.as_ref().map(|w| &w.process) != Some(predecessor)
+            || receipt.process != *predecessor
+            || receipt.launch_id != plan.launch_id
+            || receipt.update_id != id
+            || receipt.updater_owner_id != plan.owner_id
+            || receipt.updater_epoch != plan.owner_epoch
+            || Path::new(&owner.backup.state.state_directory) != state
+        {
+            return Err(bad(
+                "Partial replacement differs from the original run or owner",
+            ));
+        }
+        let worker = crate::shutdown::ShutdownStatePins::capture(state)
+            .and_then(crate::shutdown::ShutdownStatePins::try_lock)
+            .map_err(storage)?;
+        if worker.observation() != &owner.backup.state {
+            return Err(bad("Partial replacement worker state changed"));
+        }
+        require_process_gone(predecessor).map_err(storage)?;
+        require_process_gone(&owner.supervisor).map_err(storage)?;
+        Ok(PartialReplacementGuard {
+            _owner: owner,
+            _worker: worker,
+        })
+    }
+}
