@@ -488,6 +488,111 @@ class OperatorTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, 'identity changed'):
             operator.creation_failure_candidate(state)
 
+    def test_partial_preparation_keeps_delivery_uuid_separate_from_launcher_run(self):
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            root = Path(tmp)
+            (root / 'scripts').symlink_to(Path(__file__).resolve().parent)
+            config = root / 'controller.json'
+            operator.save(config, dict(stateDirectory=tmp, instanceId='runner',
+                delivery=dict(root=tmp, namespace='WinBridge', peerRoot=r'K:\VMs\shared')))
+            channel = root / 'WinBridge' / 'launcher-control-205'
+            channel.mkdir(parents=True)
+            operator.save(channel / 'ready.json', dict(schemaVersion=1, slot='205', launcherPid=55))
+            name = 'winbridge-20261227T000000Z-1234567-12345678.zip'
+            args = SimpleNamespace(controller_config=config, project='fixture', archive=channel / name,
+                peer_root=None, runtime=operator.TEST_BUILD_RUNTIME, rollback_archive=channel / 'old.zip',
+                checkpoint_updater=None, desktop='save_and_exit', verify_history=True, reason='test',
+                recover_test_creation_failure=None, recover_test_partial_replacement=22)
+            info = dict(platform='windows', projects=[dict(id='fixture', allowDirectCommands=True)],
+                        fencedRequests=dict(context={'runner': True}))
+            stub = SimpleNamespace(call=lambda *_: dict(info=info), archive_pin=lambda path:
+                dict(archiveName=path.name, archiveSha256='a'*64, manifestSha256=path.name))
+            with (patch.object(operator, 'ROOT', root), patch.object(operator, 'load', return_value=stub),
+                  patch.object(operator.shutil, 'disk_usage', return_value=SimpleNamespace(free=10 * 1024**3))):
+                path = operator.create(args)
+            state = json.loads(path.read_text())
+            self.assertEqual(state['parameters']['creationRun'], 22)
+            self.assertTrue(state['parameters']['partialReplacement'])
+            for pin in state['files'].values():
+                self.assertIn(path.parent.name, pin['peer'])
+
+    def test_partial_inspection_requires_original_active_revision_and_explicit_mode(self):
+        prepared, probe = self.journal_probe('replacing')
+        journal = probe['journalObservation']
+        journal['info']['activeUpdateId'] = 'update'
+        journal['update']['revision'] = 14
+        state = dict(phase='indeterminate', parameters=dict(partialReplacement=True),
+                     prepared=prepared, lastProbe=probe, updateId='update')
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'state.json'
+            operator.save(path, state)
+            client = operator.Operator(path)
+            for seconds, expired, expected in [(599, True, False), (600, False, False),
+                                                (600, True, True), (600, False, False)]:
+                window = operator.ProgressWindow(seconds)
+                window.observe(probe)
+                if expired:
+                    window.until = 0
+                with self.assertRaises(TimeoutError):
+                    client.observation_timeout(window)
+                self.assertEqual(operator.partial_candidate(client.state), expected)
+                self.assertNotIn('rollbackDispatch', client.state)
+        state.update(stalledReplacement=['update', 13])
+        self.assertFalse(operator.partial_candidate(state))
+        probe['coordinatorObservation'] = dict(phase='indeterminate', updateId='update')
+        state.update(phase='needs-inspection')
+        self.assertTrue(operator.partial_candidate(state))
+        self.assertFalse(operator.partial_candidate(dict(state, parameters={})))
+        self.assertFalse(operator.creation_failure_candidate(state))
+        journal['info']['activeUpdateId'] = None
+        self.assertFalse(operator.partial_candidate(state))
+        journal['info']['activeUpdateId'] = 'update'
+        journal['update']['request']['idempotencyKey'] = 'changed'
+        with self.assertRaises(ValueError):
+            operator.partial_candidate(state)
+
+    def test_partial_archive_checks_mixed_locations_and_rejects_activation(self):
+        archive = operator.load('archive_partial', 'archive-test-creation.py')
+        uid = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp, closing(sqlite3.connect(':memory:')) as db:
+            runtime = Path(tmp) / 'runtime'
+            run = runtime / 'update' / uid
+            destination = Path(tmp) / 'saved'
+            destination.mkdir()
+            (run / 'prepared-runtime').mkdir(parents=True)
+            (run / 'displaced-runtime').mkdir()
+            intent = dict(updateId=uid, rootRevision=14, replacementRevision=7, replacementAttemptId='attempt', files=[])
+            records = []
+            for role, name in archive.FILES.items():
+                live = {'worker': 'candidate', 'fixture': 'missing'}.get(role, 'original')
+                old = (runtime if live == 'original' else run / 'displaced-runtime') / name
+                new = (runtime if live == 'candidate' else run / 'prepared-runtime') / name
+                old.write_bytes(b'{"old":true}')
+                new.write_bytes(b'{"new":true}')
+                if live != 'missing':
+                    (destination / name).write_bytes((runtime / name).read_bytes())
+                spec = dict(file=role, updateId=uid, old=dict(sha256=archive.ret['sha'](old)),
+                            prepared=dict(sha256=archive.ret['sha'](new)))
+                state = dict(phase={'candidate':'installed', 'missing':'retired', 'original':'prepared'}[live])
+                records.append(dict(spec=spec, state=state))
+                intent['files'].append(dict(file=role, state=state, live=live, originalRetained=live!='original',
+                                            candidatePrepared=live!='candidate'))
+            db.executescript('CREATE TABLE updates(id,active,record); CREATE TABLE activation_intents(id);'
+                             'CREATE TABLE runtime_replacement_records(id,record);')
+            db.execute('INSERT INTO updates VALUES(?,1,?)', (uid,json.dumps(dict(phase='replacing', request={}, revision=14))))
+            replacement = dict(revision=7, intent=dict(attemptId='attempt'), batch=dict(files=records))
+            db.execute('INSERT INTO runtime_replacement_records VALUES(?,?)', (uid,json.dumps(replacement)))
+            archive.archive_partial(db, runtime, destination, {}, intent)
+            self.assertEqual(len([p for p in destination.rglob('*') if p.is_file()]), 10)
+            with self.assertRaisesRegex(ValueError, 'Replacement changed'):
+                archive.archive_partial(db, runtime, destination, {}, dict(intent, replacementRevision=8))
+            (runtime / archive.FILES['worker']).write_bytes(b'changed')
+            with self.assertRaisesRegex(ValueError, 'image differs'):
+                archive.archive_partial(db, runtime, destination, {}, intent)
+            db.execute('INSERT INTO activation_intents VALUES(?)', (uid,))
+            with self.assertRaisesRegex(ValueError, 'without activation'):
+                archive.archive_partial(db, runtime, destination, {}, intent)
+
     def test_creation_snapshot_preserves_live_wal_and_rejects_replay_or_receiver(self):
         archive = operator.load('archive_test_creation', 'archive-test-creation.py')
         with tempfile.TemporaryDirectory() as tmp:
@@ -549,7 +654,13 @@ class OperatorTests(unittest.TestCase):
                     archive.snapshot(runtime, stage, other)
                 self.assertEqual(archive.observe(tasks), original)
 
+    def test_partial_recovery_never_dispatches_twice_or_to_another_launcher(self):
+        self.check_test_dispatch(partial=True)
+
     def test_creation_recovery_never_dispatches_twice_or_to_another_launcher(self):
+        self.check_test_dispatch(partial=False)
+
+    def check_test_dispatch(self, partial):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             channel = root / 'launcher-control-205'
@@ -557,7 +668,7 @@ class OperatorTests(unittest.TestCase):
             (channel / 'responses').mkdir()
             ready = dict(schemaVersion=1, slot='205', launcherPid=9, sessionId=str(uuid.uuid4()))
             operator.save(channel / 'ready.json', ready)
-            prepared, probe = self.journal_probe()
+            prepared, probe = self.journal_probe('replacing' if partial else 'verifying_local')
             uid = str(uuid.uuid4())
             probe['coordinatorObservation'] = dict(updateId=uid, phase='indeterminate', stage='starting-worker')
             probe['journalObservation']['update']['updateId'] = uid
@@ -568,19 +679,24 @@ class OperatorTests(unittest.TestCase):
             path = root / 'state.json'
             operator.save(path, dict(phase='needs-inspection', prepared=prepared, lastProbe=probe, updateId=uid,
                           launcherDeliveryRoot=str(root), tasks=[dict(action='Start')], rollbackHandoffVersion=1,
-                          stage='K:/fixture/operator', files={}, parameters=dict(creationRun=7, creationLauncherPid=42,
+                          stage='K:/fixture/operator', files={}, parameters=dict(partialReplacement=partial, creationRun=7, creationLauncherPid=42,
                           runtimeDirectory=operator.TEST_BUILD_RUNTIME, verifyHistory=True)))
+            recover = operator.Operator.recover_partial if partial else operator.Operator.recover_creation
             with self.assertRaisesRegex(ValueError, 'launcher or Desktop'):
-                operator.Operator(path).recover_creation()
+                recover(operator.Operator(path))
             self.assertFalse(list((channel / 'requests').iterdir()))
             operator.save(channel / 'ready.json', dict(ready, launcherPid=42))
-            operator.Operator(path).recover_creation()
+            if partial:
+                with self.assertRaises(ValueError):
+                    operator.Operator(path).recover_creation()
+            recover(operator.Operator(path))
             request_file, = (channel / 'requests').glob('*.json')
             request = json.loads(request_file.read_text())
-            self.assertIn('-RecoveredRun 7 -RecoverCreation', (root / request['sourceDirectory'] / 'run.ps1').read_text())
+            switch = '-RecoverPartial' if partial else '-RecoverCreation'
+            self.assertIn('-RecoveredRun 7 ' + switch, (root / request['sourceDirectory'] / 'run.ps1').read_text())
             resumed = operator.Operator(path)
             with self.assertRaises(ValueError):
-                resumed.recover_creation()
+                recover(resumed)
             response = dict(request, reply=dict(operation=dict(operationId=request['operationId'], phase='running')))
             with redirect_stdout(StringIO()):
                 for stage in ('inspecting', 'archiving', 'inspecting', 'archiving'):
@@ -604,12 +720,20 @@ class OperatorTests(unittest.TestCase):
         archive = dict(path=str(folder / ('test-205-creation-failed-' + uid)), updateId=uid, sha256='c'*64)
         desktop = dict(kind='desktop_state_observation', ready=True, loaded=True, processId=6, birth='222', forms=forms)
         evidence = dict(creationArchive=archive, desktop=desktop)
-        self.assertTrue(operator.confirmed_creation_recovery(state, evidence))
+        self.assertTrue(operator.confirmed_test_release(state, evidence))
         for change in (dict(creationArchive=None), dict(creationArchive=dict(archive, path='elsewhere')),
                        dict(creationArchive=dict(archive, updateId='other')), dict(desktop=None),
                        dict(desktop=dict(desktop, ready=False)), dict(desktop=dict(desktop, birth='111')),
                        dict(desktop=dict(desktop, forms=dict(formsSha256='b'*64)))):
-            self.assertFalse(operator.confirmed_creation_recovery(state, dict(evidence, **change)))
+            self.assertFalse(operator.confirmed_test_release(state, dict(evidence, **change)))
+
+        state['parameters']['partialReplacement'] = True
+        state['rollbackDispatch'] = dict(launcherPid=42, recoveredRun=7, recoverPartial=True)
+        self.assertFalse(operator.confirmed_test_release(state, evidence))
+        archive['path'] = str(folder / ('test-205-partial-' + uid))
+        self.assertTrue(operator.confirmed_test_release(state, dict(partialArchive=archive, desktop=desktop)))
+        state['rollbackDispatch']['recoverCreation'] = True
+        self.assertFalse(operator.confirmed_test_release(state, dict(partialArchive=archive, desktop=desktop)))
 
     def test_creation_resume_reports_failed_update_even_after_verified_rollback(self):
         with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):

@@ -202,8 +202,31 @@ def remember_inspection(state):
                                         reason=inspection_reason(probe))
 
 
+def partial_candidate(state):
+    """A recorded interruption can request inspection, never authorize a file move."""
+    probe = state.get('lastProbe') or {}
+    uid = state.get('updateId')
+    journal = probe.get('journalObservation') or {}
+    root = journal.get('update') or {}
+    if (not uid or not state.get('parameters', {}).get('partialReplacement')
+            or (journal.get('info') or {}).get('activeUpdateId') != uid or root.get('phase') != 'replacing'):
+        return False
+    verdict, _ = classify_journal(state['prepared'], probe, uid)
+    if state.get('phase') == 'needs-inspection':
+        return verdict == 'needs-inspection'
+    return (state.get('phase') == 'indeterminate' and verdict == 'waiting'
+            and root.get('revision') is not None
+            and state.get('stalledReplacement') == [uid, root['revision']])
+
+
+def test_release(dispatch):
+    return dispatch.get('recoverCreation') or dispatch.get('recoverPartial')
+
+
 def creation_failure_candidate(state):
-    """A diagnostic hint only. The launcher must prove terminal creation failure."""
+    if state.get('parameters', {}).get('partialReplacement'):
+        return False
+    # The launcher must prove terminal creation failure.
     probe = state.get('lastProbe') or {}
     uid = state.get('updateId')
     diagnostic = probe.get('coordinatorObservation') or {}
@@ -215,12 +238,17 @@ def creation_failure_candidate(state):
             and classify_journal(state['prepared'], probe, uid) == ('needs-inspection', uid))
 
 
-def confirmed_creation_recovery(state, result):
+def confirmed_test_release(state, result):
     dispatch = state['rollbackDispatch']
     params = state.get('parameters') or {}
     prepared = state.get('prepared') or {}
     before = prepared.get('creationDesktop') or {}
-    archive, desktop = result.get('creationArchive'), result.get('desktop')
+    partial = bool(dispatch.get('recoverPartial'))
+    if partial != bool(params.get('partialReplacement')) or (partial and dispatch.get('recoverCreation')):
+        return False
+    prefix = 'test-205-partial-' if partial else 'test-205-creation-failed-'
+    archive = result.get('partialArchive' if partial else 'creationArchive')
+    desktop = result.get('desktop')
     uid = state['updateId']
     if (not isinstance(archive, dict) or not isinstance(archive.get('sha256'), str)
             or not isinstance(desktop, dict) or not isinstance(desktop.get('forms'), dict)):
@@ -231,7 +259,7 @@ def confirmed_creation_recovery(state, result):
             and params.get('creationRun') == prepared.get('creationRun') == dispatch.get('recoveredRun')
             and params.get('creationLauncherPid') == dispatch.get('launcherPid')
             and archive.get('updateId') == uid
-            and archive.get('path') == str(expected / ('test-205-creation-failed-' + uid))
+            and archive.get('path') == str(expected / (prefix + uid))
             and re.fullmatch('[0-9a-f]{64}', archive['sha256']) is not None
             and desktop.get('kind') == 'desktop_state_observation'
             and desktop.get('ready') is True and desktop.get('loaded') is True
@@ -245,7 +273,7 @@ def confirmed_handoff(state, result):
     dispatch = state.get('rollbackDispatch') or {}
     run = dispatch.get('recoveredRun')
     handoff = result.get('handoff')
-    if dispatch.get('recoverCreation') and (run is None or not confirmed_creation_recovery(state, result)):
+    if test_release(dispatch) and (run is None or not confirmed_test_release(state, result)):
         return False
     if run is None:
         return handoff is None
@@ -324,7 +352,7 @@ def attempt_report(state):
     # The native rollback verifies the restored image against the pinned
     # predecessor. observedCommit belongs to the update probe, before rollback.
     returned = phase == 'rolled-back' and restored.get('handoff')
-    recovery_stage = 'verified' if returned and restored.get('creationArchive') else state.get('rollbackStage')
+    recovery_stage = 'verified' if returned and test_release(state.get('rollbackDispatch') or {}) else state.get('rollbackStage')
     if recovery_stage == 'verified' and not returned:
         recovery_stage = None
     return {
@@ -340,6 +368,7 @@ def attempt_report(state):
         'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
         'rollbackStage': recovery_stage,
+        'partialArchive': restored.get('partialArchive') if phase == 'rolled-back' else None,
         'creationArchive': restored.get('creationArchive') if phase == 'rolled-back' else None,
         'rollbackDesktop': restored.get('desktop') if phase == 'rolled-back' else None,
         'rollbackHandoff': restored.get('handoff') if phase == 'rolled-back' else None,
@@ -482,7 +511,7 @@ class Operator:
             raise ValueError('Runner journal/instance changed; no action submitted')
         return info
 
-    def task_script(self, action, recovered_run=None, recover_creation=False):
+    def task_script(self, action, recovered_run=None, recover_test=False):
         ps = self.native.ps_string
         stage = PureWindowsPath(self.state['stage'])
         lines = ["$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'"]
@@ -506,8 +535,8 @@ class Operator:
                      f" -ExpectedRequestSha256 {ps(self.state['prepared']['requestSha256'])}")
         if recovered_run is not None:
             extra += f' -RecoveredRun {recovered_run}'
-        if recover_creation:
-            extra += ' -RecoverCreation'
+        if recover_test:
+            extra += ' -RecoverPartial' if self.state['parameters'].get('partialReplacement') else ' -RecoverCreation'
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
@@ -628,17 +657,24 @@ class Operator:
         self.checkpoint()
         print(json.dumps(result), flush=True)
 
+    def recover_partial(self):
+        run = self.state['parameters'].get('creationRun')
+        if not run or not partial_candidate(self.state):
+            raise ValueError('Expected prepared TEST-205 interruption during replacement')
+        remember_inspection(self.state)
+        self.rollback('205', run, recover_test=True)
+
     def recover_creation(self):
         state = self.state
         run = (state.get('parameters') or {}).get('creationRun')
         if not run or not creation_failure_candidate(state):
             raise ValueError('Expected original TEST-205 starting-worker failure and prepared recovery')
         remember_inspection(state)
-        self.rollback('205', run, recover_creation=True)
+        self.rollback('205', run, recover_test=True)
 
-    def rollback(self, slot, recovered_run=None, recover_creation=False):
-        if recover_creation and recovered_run is None:
-            raise ValueError('Creation recovery requires the original TEST-205 launcher run')
+    def rollback(self, slot, recovered_run=None, recover_test=False):
+        if recover_test and recovered_run is None:
+            raise ValueError('TEST recovery requires the original TEST-205 launcher run')
         if 'rollbackDispatch' in self.state:
             if recovered_run is not None and self.state['rollbackDispatch'].get('recoveredRun') != recovered_run:
                 raise ValueError('Cannot change the original rollback run')
@@ -660,12 +696,12 @@ class Operator:
                     or self.state.get('rollbackHandoffVersion') != 1 or not params.get('verifyHistory')
                     or not valid_history(prepared.get('history')) or not prepared.get('taskCheckpoint')):
                 raise ValueError('Launcher handoff requires a prepared TEST-205 run with history')
-        dispatch = self.launcher_package(slot, 'rollback', self.task_script('Rollback', recovered_run, recover_creation))
-        if recover_creation:
+        dispatch = self.launcher_package(slot, 'rollback', self.task_script('Rollback', recovered_run, recover_test))
+        if recover_test:
             if (dispatch['launcherPid'] != params.get('creationLauncherPid')
                     or prepared.get('creationRun') != recovered_run or not prepared.get('creationDesktop')):
                 raise ValueError('TEST launcher or Desktop preparation differs. No recovery issued')
-            dispatch['recoverCreation'] = True
+            dispatch['recoverPartial' if params.get('partialReplacement') else 'recoverCreation'] = True
         if recovered_run is not None:
             dispatch['recoveredRun'] = recovered_run
         self.state['rollbackDispatch'] = dispatch
@@ -792,7 +828,7 @@ class Operator:
         dispatch = self.state['rollbackDispatch']
         channel = Path(dispatch['channel'])
         request = dispatch.get('observation') or dispatch['request']
-        idle = time.monotonic() + DEFAULT_IDLE_SECONDS if dispatch.get('recoverCreation') else float('inf')
+        idle = time.monotonic() + DEFAULT_IDLE_SECONDS if test_release(dispatch) else float('inf')
         while time.monotonic() < min(deadline, idle):
             failure = None
             path = channel / 'responses' / (request['requestId'] + '.json')
@@ -801,7 +837,7 @@ class Operator:
                 if any(response.get(key) != request[key] for key in ('requestId', 'sessionId', 'operationId')):
                     raise ValueError('Rollback launcher reply belongs to a different operation')
                 operation = (response.get('reply') or {}).get('operation') or {}
-                if dispatch.get('recoverCreation') and operation.get('operationId') == request['operationId']:
+                if test_release(dispatch) and operation.get('operationId') == request['operationId']:
                     output = (response.get('output') or {}).get('stdout.log', '')
                     for stage in RECOVERY_STAGES:
                         last = self.state.get('rollbackStage')
@@ -823,7 +859,7 @@ class Operator:
                             raise ValueError('Launcher did not confirm the original rollback and restored worker')
                         self.state['rollbackResult'] = evidence
                         self.state['phase'] = 'rolled-back'
-                        if dispatch.get('recoverCreation'):
+                        if test_release(dispatch):
                             self.state['rollbackStage'] = 'verified'
                         self.state['recoveryObservedAt'] = time.time()
                         self.checkpoint()
@@ -864,6 +900,9 @@ class Operator:
         reason = (f'No update progress for {window.seconds}s (phase={window.phase}, revision={window.revision})'
                   if stalled else 'Observation budget expired')
         self.state['phase'] = 'indeterminate'
+        self.state.pop('stalledReplacement', None)
+        if stalled and window.seconds >= DEFAULT_IDLE_SECONDS and window.phase == 'replacing':
+            self.state['stalledReplacement'] = [self.state.get('updateId'), window.revision]
         self.state['lastObservationError'] = reason
         self.checkpoint()
         raise TimeoutError(reason + '; update was not cancelled. Inspect the same attempt: ' + str(self.path))
@@ -1008,14 +1047,18 @@ def create(args):
                   'desktop': args.desktop, 'reason': args.reason, 'verifyHistory': args.verify_history}
     if rollback is not None:
         parameters['rollback'] = rollback
-    if args.recover_test_creation_failure is not None:
+    partial = args.recover_test_partial_replacement
+    launcher_run = args.recover_test_creation_failure if partial is None else partial
+    if launcher_run is not None:
         if (str(runtime) != TEST_BUILD_RUNTIME or not rollback or not args.verify_history
-                or args.desktop != 'save_and_exit' or not 0 < args.recover_test_creation_failure < 2147483647):
-            raise ValueError('TEST-205 creation recovery requires a valid launcher run, Save/Exit, history and checkpoint')
+                or args.desktop != 'save_and_exit' or not 0 < launcher_run < 2147483647):
+            raise ValueError('TEST-205 recovery requires a valid launcher run, Save/Exit, history and checkpoint')
         ready = json.loads((shared / namespace / 'launcher-control-205' / 'ready.json').read_text(encoding='utf-8-sig'))
         if ready['schemaVersion'] != 1 or ready['slot'] != '205' or ready['launcherPid'] <= 0:
             raise ValueError('TEST-205 launcher not ready')
-        parameters.update(creationRun=args.recover_test_creation_failure, creationLauncherPid=ready['launcherPid'])
+        parameters.update(creationRun=launcher_run, creationLauncherPid=ready['launcherPid'])
+        if partial is not None:
+            parameters['partialReplacement'] = True
     save(delivery / 'parameters.json', parameters)
     files = {}
     inputs = ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
@@ -1069,9 +1112,12 @@ def main():
                          help='Compare prior tasks, events and output on an idle target via a separate runner')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, help='Overall limit in seconds. Default: preparation 1800s, then idle limit only')
-        cmd.add_argument('--recover-test-creation-failure', type=int, metavar='RUN',
-                         help='TEST-205 only. On Start, recover a proven worker creation failure for this launcher run.')
-    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'launcher-probe', 'launcher-watch'):
+        recovery = cmd.add_mutually_exclusive_group()
+        recovery.add_argument('--recover-test-partial-replacement', type=int, metavar='RUN',
+                              help='TEST-205 only. Inspect interrupted replacement and recover after verified owner exit.')
+        recovery.add_argument('--recover-test-creation-failure', type=int, metavar='RUN',
+                              help='TEST-205 only. On Start, recover a proven worker creation failure for this launcher run.')
+    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'recover-test-partial', 'launcher-probe', 'launcher-watch'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, help='Overall observation limit in seconds. Default: idle limit only for '
@@ -1110,7 +1156,7 @@ def main():
             print(json.dumps(cached_status(path), ensure_ascii=False), flush=True)
             return
         operator = Operator(path)
-        # Preparation and manual rollback have a finite limit. Creation
+        # Preparation and manual rollback have a finite limit. TEST
         # recovery tracks progress. An explicit overall limit has one origin.
         deadline = time.monotonic() + (args.timeout or DEFAULT_OPERATION_SECONDS)
         watch_deadline = deadline if args.timeout is not None else float('inf')
@@ -1131,25 +1177,27 @@ def main():
             return
         if args.command == 'rollback':
             operator.rollback(args.launcher_slot, args.recovered_run)
+        if args.command == 'recover-test-partial' and 'rollbackDispatch' not in operator.state:
+            operator.recover_partial()
         if args.command == 'recover-test-creation' and 'rollbackDispatch' not in operator.state:
             operator.recover_creation()
         if 'rollbackDispatch' in operator.state:
-            creation = operator.state['rollbackDispatch'].get('recoverCreation')
-            if creation and operator.state.get('phase') == 'rolled-back':
+            test_recovery = test_release(operator.state['rollbackDispatch'])
+            if test_recovery and operator.state.get('phase') == 'rolled-back':
                 report = attempt_report(operator.state)
                 print(json.dumps(report, ensure_ascii=False), flush=True)
                 if report['phase'] != 'rolled-back':
                     raise ValueError(report['error'])
             else:
-                operator.observe_rollback(watch_deadline if creation else deadline, once=args.command == 'status')
-            if creation and args.command in ('resume', 'start'):
+                operator.observe_rollback(watch_deadline if test_recovery else deadline, once=args.command == 'status')
+            if test_recovery and args.command in ('resume', 'start'):
                 raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}')
             return
         if args.command in ('prepare', 'update') or 'prepared' not in operator.state:
             operator.prepare(deadline, allow_issue=args.command in ('prepare', 'update'))
         recover = getattr(args, 'recover_test_build_failure', False)
-        creation = (operator.state.get('parameters') or {}).get('creationRun')
-        if recover or (creation and args.command in ('start', 'update')):
+        test_recovery = (operator.state.get('parameters') or {}).get('creationRun')
+        if recover or (test_recovery and args.command in ('start', 'update')):
             require_test_recovery(operator.state, build=recover)
         if args.command in ('start', 'update'):
             operator.start()
@@ -1159,7 +1207,13 @@ def main():
                                  once=args.command == 'status',
                                  idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
             except ValueError:
-                if (creation and args.command in ('start', 'update') and time.monotonic() < watch_deadline
+                if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
+                        and partial_candidate(operator.state)):
+                    print('Checking interrupted TEST replacement and original checkpoint', flush=True)
+                    operator.recover_partial()
+                    operator.observe_rollback(watch_deadline)
+                    raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}') from None
+                if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
                         and creation_failure_candidate(operator.state)):
                     print('Checking original TEST creation failure and rollback checkpoint', flush=True)
                     operator.recover_creation()

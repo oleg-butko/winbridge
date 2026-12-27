@@ -24,24 +24,82 @@ def preserve_json(source, destination):
         raise ValueError('Control file changed while archiving: ' + str(source))
 
 
-def snapshot(runtime, stage, uid):
+FILES = dict(worker='winbridge-worker.exe', fixture='winbridge-fixture.exe',
+             desktop='winbridge-desktop.exe', updater='winbridge-update.exe',
+             manifest='winbridge-installed-set.json')
+
+
+def archive_partial(db, runtime, destination, request, intent):
+    uid = intent['updateId']
+    row = db.execute('SELECT u.record,r.record FROM updates u JOIN runtime_replacement_records r ON r.id=u.id '
+                     'WHERE u.id=? AND u.active=1 AND NOT EXISTS '
+                     '(SELECT 1 FROM activation_intents a WHERE a.id=u.id)', (uid,)).fetchone()
+    if not row:
+        raise ValueError('Expected active replacement without activation')
+    root, replacement = map(json.loads, row)
+    if (root['phase'] != 'replacing' or root['request'] != request or
+            root['revision'] != intent['rootRevision'] or replacement['revision'] != intent['replacementRevision'] or
+            replacement['intent']['attemptId'] != intent['replacementAttemptId']):
+        raise ValueError('Replacement changed before archive')
+    records = replacement['batch']['files']
+    views = {view['file']: view for view in intent['files']}
+    if (len(intent['files']) != len(FILES) or views.keys() != FILES.keys() or len(records) != len(FILES)
+            or {r['spec']['file'] for r in records} != FILES.keys()):
+        raise ValueError('Incomplete runtime replacement')
+    for record in records:
+        spec = record['spec']
+        view = views[spec['file']]
+        name = FILES[spec['file']]
+        if (spec['updateId'] != uid or view['state'] != record['state'] or
+                view['originalRetained'] is not (view['live'] != 'original') or
+                view['candidatePrepared'] is not (view['live'] != 'candidate') or
+                view['live'] not in ('missing', 'original', 'candidate')):
+            raise ValueError('Unexpected replacement layout')
+        run = Path('update') / uid
+        locations = [(Path(name), {'original': 'old', 'candidate': 'prepared'}.get(view['live'])),
+                     (run / 'prepared-runtime' / name, 'prepared' if view['candidatePrepared'] else None),
+                     (run / 'displaced-runtime' / name, 'old' if view['originalRetained'] else None)]
+        for relative, version in locations:
+            source = runtime / relative
+            ret['safe'](source)
+            if version is None:
+                if source.exists():
+                    raise ValueError('Unexpected file after inspection')
+                continue
+            target = destination / relative
+            if relative.parent != Path('.'):
+                if name.endswith('.json'):
+                    preserve_json(source, target)
+                else:
+                    ret['copy'](source, target)
+            if ret['sha'](target) != spec[version]['sha256'] or ret['sha'](source) != spec[version]['sha256']:
+                raise ValueError('Runtime image differs from replacement evidence')
+
+
+def snapshot(runtime, stage, uid, *, partial=False):
     if str(uuid.UUID(uid)) != uid or runtime != RUNTIME:
         raise ValueError('Expected TEST-205 and a canonical update ID')
     updater = runtime.parent / '.winbridge' / 'updater'
     receipt = updater / 'test-launcher-205' / 'run.json'
-    archive = updater / 'archives' / ('test-205-creation-failed-' + uid)
+    prefix = 'test-205-partial-' if partial else 'test-205-creation-failed-'
+    inspection = stage / ('partial-inspection.json' if partial else 'creation-inspection.json')
+    archive = updater / 'archives' / (prefix + uid)
     checkpoint = stage / 'rollback-checkpoint'
     for path in (stage, archive, receipt, checkpoint):
         ret['safe'](path)
     prepared = json.loads((stage / 'prepared.json').read_bytes())
-    intent = json.loads((stage / 'creation-inspection.json').read_bytes())
+    intent = json.loads(inspection.read_bytes())
     run = json.loads(receipt.read_bytes())
     request = prepared['request']['request']
-    if (intent['updateId'] != uid or intent['successorState'] != 'not_created' or
+    if (intent['updateId'] != uid or not partial and intent['successorState'] != 'not_created' or
             intent['key'] != request['idempotencyKey'] or intent['originalWorker'] != prepared['originalWorker'] or
             run['id'] != prepared['creationRun'] or run['pid'] != prepared['creationRunPid'] or
             run['phase'] not in ('started', 'indeterminate')):
         raise ValueError('Inspection changed before snapshot')
+    if partial and (intent['kind'] != 'partial_replacement_inspection' or intent['readOnly'] is not True or
+                    intent['grantsAuthority'] is not False or intent['rootPhase'] != 'replacing' or
+                    intent['journal']['activeUpdateId'] != uid):
+        raise ValueError('Invalid partial replacement inspection')
     archive.mkdir()
     (archive / '.keep').write_text(uid, encoding='ascii')
     for src, name in [('state/journal.sqlite', 'worker.sqlite'), ('update-state/updates.sqlite', 'updater.sqlite')]:
@@ -49,23 +107,26 @@ def snapshot(runtime, stage, uid):
     history = observe(archive / 'worker.sqlite')
     if history != prepared['history'] or history != observe(runtime / 'state/journal.sqlite'):
         raise ValueError('Tasks or output changed during recovery')
-    with closing(sqlite3.connect((archive / 'updater.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
-        row = db.execute('SELECT u.record,a.record FROM updates u JOIN activation_records a ON a.id=u.id '
-                         'WHERE u.id=? AND u.active=1', (uid,)).fetchone()
-        if not row:
-            raise ValueError('No active activation in updater snapshot')
-        root, activation = map(json.loads, row)
-        if (root['request'] != request or root['phase'] != 'verifying_local' or
-                activation['state']['phase'] != 'creation_failed' or activation.get('created') is not None or
-                activation['intent']['context']['supervisor'] != intent['supervisorProcess']):
-            raise ValueError('Snapshot differs from the inspected creation failure')
     preserve_json(receipt, archive / 'run.json')
-    preserve_json(stage / 'creation-inspection.json', archive / 'inspection.json')
+    preserve_json(inspection, archive / 'inspection.json')
     for src in [*runtime.glob('*.exe'), *(runtime / 'update' / uid / 'supervisor').glob('*.exe')]:
         ret['copy'](src, archive / 'runtime' / src.relative_to(runtime))
     for src in [*runtime.glob('*.json'), *(runtime / 'state').glob('*.json'),
                 *(runtime / 'update-state').rglob('*.json')]:
         preserve_json(src, archive / 'runtime' / src.relative_to(runtime))
+    with closing(sqlite3.connect((archive / 'updater.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
+        if partial:
+            archive_partial(db, runtime, archive / "runtime", request, intent)
+        else:
+            row = db.execute('SELECT u.record,a.record FROM updates u JOIN activation_records a ON a.id=u.id '
+                             'WHERE u.id=? AND u.active=1', (uid,)).fetchone()
+            if not row:
+                raise ValueError('No active activation in updater snapshot')
+            root, activation = map(json.loads, row)
+            if (root['request'] != request or root['phase'] != 'verifying_local' or
+                    activation['state']['phase'] != 'creation_failed' or activation.get('created') is not None or
+                    activation['intent']['context']['supervisor'] != intent['supervisorProcess']):
+                raise ValueError('Snapshot differs from the inspected creation failure')
     pin = prepared['rollbackCheckpoint']
     for name, field in [('source.zip', 'archiveSha256'), ('snapshot.json', 'receiptSha256'),
                         ('updates.sqlite', 'databaseSha256')]:
@@ -88,4 +149,6 @@ def snapshot(runtime, stage, uid):
 
 
 if __name__ == '__main__':
-    print(json.dumps(snapshot(RUNTIME, HERE, sys.argv[1])))
+    if sys.argv[2:] not in ([], ['--partial']):
+        raise ValueError('Unknown archive mode')
+    print(json.dumps(snapshot(RUNTIME, HERE, sys.argv[1], partial=bool(sys.argv[2:]))))
