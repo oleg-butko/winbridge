@@ -38,6 +38,18 @@ mod lifetime;
 #[path = "activation_service.rs"]
 mod service;
 
+#[cfg(any(windows, test))]
+pub(crate) fn receiver_runtime() -> std::io::Result<tokio::runtime::Runtime> {
+    // Keep spawned network and IPC tasks running while the block_on caller
+    // synchronously verifies the activation journal and installed files.
+    tokio::runtime::Builder::new_multi_thread()
+        .worker_threads(1)
+        .thread_name("activation-io")
+        .thread_stack_size(8 * 1024 * 1024)
+        .enable_all()
+        .build()
+}
+
 /// Construct the graph-heavy startup future on its own stack, as the original
 /// supervisor does. Do not enlarge the ordinary worker main coroutine frame.
 pub fn run(config: &Path, update_id: &str, attempt_id: &str) -> Result<()> {
@@ -57,9 +69,7 @@ pub fn run(config: &Path, update_id: &str, attempt_id: &str) -> Result<()> {
             .name("activation-receiver".into())
             .stack_size(8 * 1024 * 1024)
             .spawn(move || {
-                tokio::runtime::Builder::new_current_thread()
-                    .enable_all()
-                    .build()
+                receiver_runtime()
                     .map_err(|e| e.to_string())?
                     .block_on(Box::pin(receive(&config, &update, &attempt)))
             })
