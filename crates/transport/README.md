@@ -8,6 +8,7 @@ accepted task и не повторяет неизвестный запрос.
 | --- | --- |
 | Обычный local IPC | JSON, little-endian u32 frame,1 MiB,10s |
 | Обычный WebSocket RPC |1 MiB, handshake5s, write2s, RPC8s, heartbeat5s/timeout10s |
+| Фоновый запрос `Info` для публикации готовности | 30 с на ответ. Явный запрос `info` сохраняет лимит 8 с |
 | Installed-update agent RPC | Отдельный command family и45s ожидание ответа, без продления startup authority |
 | Supervisor IPC | Request32 KiB, response64 KiB; короткий обмен3s, control45s |
 

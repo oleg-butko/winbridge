@@ -68,7 +68,12 @@ Operation attribution хранит автора acceptance, а cancellation inte
 остаётся unknown. Workflow children наследуют соответствующие связи.
 [Запросы и ограничения](guides/mcp.md#readonly-диагностика-нескольких-controller).
 
-Обычный local IPC имеет1 MiB/10s; обычный WebSocket RPC8s, handshake5s и write2s.
+Для обычного local IPC действуют пределы 1 MiB и 10 с. Для WebSocket
+отведено 5 с на handshake, 2 с на запись и 8 с на обычный RPC.
+С b9362d50 контроллер ждёт до 30 с только для фонового `Info` при
+публикации готовности. Это даёт воркеру время ответить во время активации.
+У каждого ожидаемого ответа свой срок. Остальные запросы и heartbeat
+сохраняют свои пределы, разрыв соединения не повторяет команду.
 У updater отдельные request/reply schemas и бюджеты: supervisor короткий обмен3s,
 control45s; agent management network45s и Debian management IPC60s. Эти ожидания
 не продлевают исходный startup/GUI/lifetime deadline.

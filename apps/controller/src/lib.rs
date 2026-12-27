@@ -389,8 +389,8 @@ impl Controller {
             let owner = Arc::clone(&guard.controller);
             let projection_session = id.clone();
             publishers.spawn(async move {
-                if let Err(error) = projection::publish(owner, sender, projection_session).await {
-                    eprintln!("Readonly readiness projection stopped: {error}; task execution and RPC session continue");
+                if let Err(error) = projection::publish(owner, sender, projection_session.clone()).await {
+                    eprintln!("Readonly readiness projection stopped for session {projection_session}: {error}");
                 }
             });
         }

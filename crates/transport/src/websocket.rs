@@ -18,6 +18,9 @@ pub use tokio_tungstenite::{
 };
 pub const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 pub const RPC_TIMEOUT: Duration = Duration::from_secs(8);
+/// Only the periodic, read-only projection may wait through a slow activation.
+/// Heartbeats, foreground Info and command deadlines remain independent.
+const PROJECTION_INFO_TIMEOUT: Duration = Duration::from_secs(30);
 /// Admission/observation only; does not extend updater startup/lifetime grants.
 pub const AGENT_UPDATE_RPC_TIMEOUT: Duration = Duration::from_secs(45);
 pub const WRITE_TIMEOUT: Duration = Duration::from_secs(2);
@@ -118,6 +121,7 @@ pub async fn first<S: AsyncRead + AsyncWrite + Unpin>(
 }
 
 pub struct RpcCall {
+    timeout: Duration,
     pub request: WireRequest,
     pub reply: oneshot::Sender<Result<WireResponse>>,
 }
@@ -163,7 +167,7 @@ enum ReplyContract {
     Fenced,
 }
 struct PendingReply {
-    sent: Instant,
+    deadline: Instant,
     contract: ReplyContract,
     reply: oneshot::Sender<Result<WireResponse>>,
 }
@@ -238,7 +242,17 @@ impl RpcSender {
             .map_err(|_| "Projection session closed".into())
     }
     pub async fn call(&self, request: LocalRequest) -> Result<LocalResponse> {
-        match self.call_wire(WireRequest::Legacy(request)).await? {
+        self.call_legacy(request, RPC_TIMEOUT).await
+    }
+    pub async fn projection_info(&self) -> Result<LocalResponse> {
+        self.call_legacy(LocalRequest::Info, PROJECTION_INFO_TIMEOUT)
+            .await
+    }
+    async fn call_legacy(&self, request: LocalRequest, timeout: Duration) -> Result<LocalResponse> {
+        match self
+            .call_wire(WireRequest::Legacy(request), timeout)
+            .await?
+        {
             WireResponse::Legacy(response) => Ok(*response),
             WireResponse::Fenced(_) => {
                 Err("Wrong response contract; acceptance is unknown, no fallback".into())
@@ -248,7 +262,7 @@ impl RpcSender {
     pub async fn call_fenced(&self, request: FencedRequest) -> Result<FencedResponse> {
         let context = request.context.clone();
         match self
-            .call_wire(WireRequest::Fenced(Box::new(request)))
+            .call_wire(WireRequest::Fenced(Box::new(request)), RPC_TIMEOUT)
             .await?
         {
             WireResponse::Fenced(response) => {
@@ -260,12 +274,16 @@ impl RpcSender {
             }
         }
     }
-    async fn call_wire(&self, request: WireRequest) -> Result<WireResponse> {
+    async fn call_wire(&self, request: WireRequest, timeout: Duration) -> Result<WireResponse> {
         let (reply, response) = oneshot::channel();
         self.0
-            .try_send(RpcCall { request, reply })
+            .try_send(RpcCall {
+                request,
+                reply,
+                timeout,
+            })
             .map_err(|e| format!("Worker session unavailable or busy: {e}"))?;
-        tokio::time::timeout(RPC_TIMEOUT, response).await
+        tokio::time::timeout(timeout, response).await
             .map_err(|_| "Worker response timeout; acceptance is unknown. Reconcile using the same task ID/idempotency key; no automatic retry occurred".to_string())?
             .map_err(|_| "Worker connection lost; acceptance is unknown. Reconcile the same task ID/idempotency key; no automatic retry occurred".to_string())?
     }
@@ -290,9 +308,12 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
         let heartbeat_at = ping.map_or(next_ping, |(_, sent)| sent + HEARTBEAT_TIMEOUT);
         let deadline = pending
             .values()
-            .map(|reply| reply.sent)
-            .chain(pending_extensions.values().map(|reply| reply.sent))
-            .map(|sent| sent + RPC_TIMEOUT)
+            .map(|reply| reply.deadline)
+            .chain(
+                pending_extensions
+                    .values()
+                    .map(|reply| reply.sent + RPC_TIMEOUT),
+            )
             .chain(
                 pending_agent_updates
                     .values()
@@ -308,7 +329,7 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                 if ping.is_some_and(|(_, sent)| now.duration_since(sent) >= HEARTBEAT_TIMEOUT) {
                     return Err("Worker heartbeat timeout; last task state is retained".into());
                 }
-                if pending.values().any(|reply| now.duration_since(reply.sent) >= RPC_TIMEOUT) || pending_extensions.values().any(|reply|now.duration_since(reply.sent)>=RPC_TIMEOUT)
+                if pending.values().any(|reply| now >= reply.deadline) || pending_extensions.values().any(|reply|now.duration_since(reply.sent)>=RPC_TIMEOUT)
                     || pending_agent_updates.values().any(|reply| now.duration_since(reply.sent) >= AGENT_UPDATE_RPC_TIMEOUT) {
                     return Err("Worker response timeout; reconcile the same task/key without automatic retry".into());
                 }
@@ -377,7 +398,7 @@ pub async fn controller_session<S: AsyncRead + AsyncWrite + Unpin>(
                     }
                 };
                 // Insert before writing: losing this write/ACK leaves acceptance unknown.
-                pending.insert(id.clone(), PendingReply { sent: Instant::now(), contract, reply: call.reply });
+                pending.insert(id.clone(), PendingReply { deadline: Instant::now() + call.timeout, contract, reply: call.reply });
                 send_encoded(&mut socket, bytes).await?;
             }
             message = receive_frame(&mut socket) => {
@@ -443,6 +464,66 @@ mod agent_update_tests {
             WebSocketStream::from_raw_socket(a, Role::Client, Some(config())),
             WebSocketStream::from_raw_socket(b, Role::Server, Some(config()))
         )
+    }
+
+    #[tokio::test]
+    async fn slow_projection_info_outlives_regular_rpc_while_heartbeats_continue() {
+        let (socket, mut worker) = pair().await;
+        let (sender, channels) = rpc_channel();
+        let session = tokio::spawn(controller_session(socket, channels, "controller"));
+        let publisher = sender.clone();
+        let projection = tokio::spawn(async move { publisher.projection_info().await });
+        let mut info_id = None;
+        let wait = tokio::time::sleep(RPC_TIMEOUT + Duration::from_secs(1));
+        tokio::pin!(wait);
+        loop {
+            tokio::select! {
+                _ = &mut wait => break,
+                frame = receive_frame(&mut worker) => match frame.unwrap().unwrap() {
+                    SessionFrame::Legacy(SessionMessage::Ping { nonce }) => {
+                        send(&mut worker, &SessionMessage::Pong { nonce }).await.unwrap();
+                    }
+                    SessionFrame::Legacy(SessionMessage::Request { id, request: LocalRequest::Info }) => {
+                        assert!(info_id.replace(id).is_none(), "Info must not be replayed");
+                    }
+                    other => panic!("Unexpected frame: {other:?}"),
+                }
+            }
+        }
+        send(
+            &mut worker,
+            &SessionMessage::Response {
+                id: info_id.unwrap(),
+                response: LocalResponse::Error {
+                    message: "late reply".into(),
+                },
+            },
+        )
+        .await
+        .unwrap();
+        assert!(matches!(projection.await.unwrap().unwrap(),
+            LocalResponse::Error { message } if message == "late reply"));
+        session.abort();
+        let _ = session.await;
+    }
+
+    #[tokio::test]
+    async fn only_projection_info_uses_the_extended_timeout() {
+        let (sender, mut channel) = rpc_channel();
+        let (regular, background, ()) = tokio::join!(
+            biased;
+            sender.call(LocalRequest::Info),
+            sender.projection_info(),
+            async {
+                for seconds in [8, 30] {
+                    let call = channel.recv().await.unwrap();
+                    assert!(matches!(call.request, WireRequest::Legacy(LocalRequest::Info)));
+                    assert_eq!(call.timeout, Duration::from_secs(seconds));
+                    call.reply.send(Err("fixture".into())).unwrap();
+                }
+            }
+        );
+        assert!(regular.is_err() && background.is_err());
     }
 
     #[tokio::test]
