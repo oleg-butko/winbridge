@@ -394,6 +394,23 @@ switch($Action){
      }finally{$reader.Dispose()}
     }finally{$f.Dispose()}
    }catch{$result.coordinatorLogError=$_.Exception.Message}
+   # A crashed supervisor cannot publish its final coordinator diagnostic.
+   # The process list only avoids probing a busy installation. Only the native
+   # inspection can prove both exits and a reversible file layout.
+   if($partial -and $journal.info.activeUpdateId -ceq $ExpectedUpdateId.ToString() -and
+      $journal.update.phase -ceq 'replacing' -and $journal.update.request.idempotencyKey -ceq $key){
+    try{
+     $id=$ExpectedUpdateId.ToString()
+     $image="$runtime\update\$id\supervisor\winbridge-update.exe"
+     $busy=Get-CimInstance Win32_Process -Filter "Name='winbridge-update.exe'" |
+       Where-Object {$_.ExecutablePath -and $_.ExecutablePath.Replace('\\?\','') -ieq $image}
+     if(!$busy){
+      $expected=$data.request.request
+      $checkpointPin=Read-PreparedCheckpoint $data
+      $result.partialInspection=Read-PartialInspection
+     }
+    }catch{$result.partialInspectionError=$_.Exception.Message}
+   }
    break
   }
   $info=(Read-Native $observer @('--config',$config,'info')).info
