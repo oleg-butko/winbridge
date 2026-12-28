@@ -96,6 +96,20 @@ function Read-PreparedCheckpoint($Data) {
  }
  return $pin
 }
+function Read-WorkingDesktop {
+ if($runtime -cne 'K:\_proj-26\winbridge\runtime' -or $p.ContainsKey('creationRun') -or
+    !$p.ContainsKey('rollback') -or !$p.verifyHistory -or $p.desktop -cne 'save_and_exit'){
+  throw 'Expected working Standard with rollback checkpoint and Save/Exit'
+ }
+ $items=@(Get-CimInstance Win32_Process -Filter "Name='winbridge-desktop.exe'" | Where-Object {
+  if(!$_.ExecutablePath){throw 'Unknown Desktop path'}
+  $_.ExecutablePath.Replace('\\?\','') -ieq "$runtime\winbridge-desktop.exe"
+ })
+ if($items.Count -ne 1){throw 'Expected one running working Desktop'}
+ $desktopProcess=Get-Process -Id $items[0].ProcessId
+ & "$PSScriptRoot\observe-installed-desktop.ps1" -RuntimeDirectory $runtime -DesktopId $desktopProcess.Id -Birth $desktopProcess.StartTime.ToFileTimeUtc() |
+   ConvertFrom-Json -AsHashtable
+}
 switch($Action){
  'Prepare' {
   Assert-SessionDirectory $runtime
@@ -166,6 +180,10 @@ switch($Action){
    }else{$data.history=Read-TaskHistory $null}
   }
   if($p.ContainsKey('creationRun')){Test-CreationBaseline $data}
+  if($p['workingCycle']){
+   if(!$data.expectTray){throw 'Working cycle needs tray confirmation'}
+   $data.workingDesktop=Read-WorkingDesktop
+  }
   Write-NewJson $prepared $data
   $result=Read-Prepared
  }
@@ -178,6 +196,11 @@ switch($Action){
   }
   try{
    if($p.ContainsKey('creationRun')){Test-CreationBaseline $data}
+   if($p['workingCycle']){
+    $view=Read-WorkingDesktop
+    if($view.processId -ne $data.workingDesktop.processId -or $view.birth -cne $data.workingDesktop.birth -or
+       $view.forms.formsSha256 -cne $data.workingDesktop.forms.formsSha256){throw 'Working Desktop changed before Start'}
+   }
    if($p.ContainsKey('rollback')){
     if($p['verifyHistory'] -eq $true){
      $taskDb=Join-Path $taskCheckpoint 'worker.sqlite'
