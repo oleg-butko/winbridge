@@ -1,3 +1,4 @@
+import { useRecordSelection } from "../../runtime/useRecordSelection";
 import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
@@ -30,8 +31,17 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
   const saveSequence = useRef(0);
   const [preview, setPreview] = useState<SnapshotPreview | null>(null);
   const [imports, setImports] = useState<ImportRecord[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
-  useEffect(()=>{if(navigation){setSelected(navigation.importId);setRecord(null);}},[navigation]);
+  const choice = useRecordSelection<string | null>(null);
+  const selected = choice.value;
+  function selectImport(id: string | null, accepted: ImportRecord | null = null) {
+    choice.select(id);
+    setRecord(accepted);
+    setConfirmedAt(accepted ? Date.now() : null);
+    setPollError(null);
+  }
+  useEffect(() => {
+    if (navigation) selectImport(navigation.importId);
+  }, [navigation]);
   const [record, setRecord] = useState<ImportRecord | null>(null);
   const [pendingDelta, setPendingDelta] = useState(false);
   const [pending, setPending] = useState<BoundWorkerRequest<{ method: "import_snapshot" | "import_delta_snapshot"; request: ImportSubmission }> | null>(null);
@@ -89,12 +99,13 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
         const list = expectResult(await workerCall({ method: "list_imports" }), "imports").imports;
         const id = selected ?? list[0]?.importId;
         const current = id ? expectResult(await workerCall({ method: "get_import", importId: id }), "import").import : null;
-        if (!disposed) { setImports(list); setRecord(current); setConfirmedAt(Date.now()); setPollError(null); }
-      } catch (error) { if (!disposed) setPollError(String(error)); }
+        if (id && current?.importId !== id) throw new Error("Получен другой импорт");
+        if (!disposed && choice.isCurrent()) { setImports(list); setRecord(current); setConfirmedAt(Date.now()); setPollError(null); }
+      } catch (error) { if (!disposed && choice.isCurrent()) setPollError(String(error)); }
     }
     const stopPolling = startVisibleDataPolling(poll, 750);
     return () => { disposed = true; stopPolling(); };
-  }, [selected]);
+  }, [choice.token]);
   async function inspect(offset = 0) {
     if (!project || !snapshot) return;
     setBusy(true); setError(null);
@@ -111,15 +122,20 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
       const response = await workerBoundCall(pinned);
       if (response.kind === "error") { setPending(null); throw new Error(response.message); }
       const importRecord = expectResult(response, "import").import;
-      setSelected(importRecord.importId); setRecord(importRecord); setPending(null);
+      if (choice.isCurrent()) selectImport(importRecord.importId, importRecord);
+      setPending(null);
     } catch (error) { setError(String(error)); }
     finally { setBusy(false); }
   }
   async function cancel() {
-    if (!record) return;
+    if (!record || !choice.isCurrent() || (selected ?? record.importId) !== record.importId) return;
+    const importId = record.importId;
     setBusy(true);
-    try { setRecord(expectResult(await workerMutation({ method: "cancel_import", importId: record.importId }, info.fencedRequests?.context), "import").import); }
-    catch (error) { setError(String(error)); }
+    try {
+      const result = expectResult(await workerMutation({ method: "cancel_import", importId }, info.fencedRequests?.context), "import").import;
+      if (result.importId !== importId) throw new Error("Ответ worker содержит другой ID");
+      if (choice.isCurrent()) setRecord(current => current?.importId === importId ? result : current);
+    } catch (error) { setError(String(error)); }
     finally { setBusy(false); }
   }
   const copying = ["copy_payload", "verify_cached_payload", "assemble_payload", "payload_checkpoint", "verify_payload"].includes(record?.phase ?? "");
@@ -175,7 +191,8 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
     </Alert>}
     {pollError && <Alert color="yellow" title="Нет свежего подтверждения worker">{pollError}</Alert>}
     {error && <Alert color="yellow" title="Нет свежего результата операции">{error}</Alert>}
-    <Select label="Последние 10 импортов" value={selected ?? record?.importId ?? null} onChange={setSelected} data={(record&&!imports.some((r)=>r.importId===record.importId)?[record,...imports]:imports).map((r) => ({ value: r.importId, label: `${r.submission.projectId} · ${statuses[r.status].label} · ${r.importId}` }))} />
+    <Select label="Последние 10 импортов" value={selected ?? record?.importId ?? null} onChange={(id) => selectImport(id)} data={(record&&!imports.some((r)=>r.importId===record.importId)?[record,...imports]:imports).map((r) => ({ value: r.importId, label: `${r.submission.projectId} · ${statuses[r.status].label} · ${r.importId}` }))} />
+    {selected && !record && !pollError && <Text size="sm" role="status">Ожидается подтверждение импорта от worker…</Text>}
     {record && <Stack gap="xs" data-confirmed-import-id={record.importId}>
       <Group><Badge color={statuses[record.status].color}>{statuses[record.status].label}</Badge><Text>{({ verify_cached_payload: "Проверка локальных блоков ZIP", assemble_payload: "Сборка ZIP на локальном диске", payload_checkpoint: "Блок сохранён и проверен", verify_payload: "Проверка полного ZIP" } as Record<string, string>)[record.phase] ?? phases[record.phase] ?? record.phase}</Text></Group>
       <Text size="xs">Import ID: {record.importId} · подтверждение: {confirmedAt === null ? "ожидается" : new Date(confirmedAt).toLocaleTimeString()}</Text>

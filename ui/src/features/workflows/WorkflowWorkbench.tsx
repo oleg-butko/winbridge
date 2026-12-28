@@ -1,3 +1,4 @@
+import { useRecordSelection } from "../../runtime/useRecordSelection";
 import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
@@ -96,22 +97,29 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
     } catch (error) { setSaveState(`Профиль не сохранён: ${error}`); }
   }
   const [flows, setFlows] = useState<WorkflowRecord[]>([]);
-  const [selected, setSelected] = useState<string | null>(null);
+  const choice = useRecordSelection<{ selected: string | null; appId: string | null }>({ selected: null, appId: null });
+  const { selected, appId } = choice.value;
   const [record, setRecord] = useState<WorkflowRecord | null>(null);
   const [applications, setApplications] = useState<ApplicationRecord[]>([]);
-  const [appId, setAppId] = useState<string | null>(null);
   const [application, setApplication] = useState<ApplicationRecord | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [pollError, setPollError] = useState<string | null>(null);
   const [pending, setPending] = useState<BoundWorkerRequest<{ method: "submit_workflow"; request: WorkflowSubmission }> | null>(null);
   const [busy, setBusy] = useState(false);
+  function selectFlow(id: string | null, applicationId: string | null = null, accepted: WorkflowRecord | null = null) {
+    choice.select({ selected: id, appId: applicationId });
+    setRecord(accepted);
+    setApplication(null);
+    setPollError(null);
+  }
+  function selectApplication(id: string | null) {
+    choice.select({ selected, appId: id });
+    setApplication(null);
+    setPollError(null);
+  }
   useEffect(() => {
-    if (!navigation) return;
-    setSelected(navigation.workflowId); setAppId(navigation.applicationId);
-    setRecord(null); setApplication(null);
+    if (navigation) selectFlow(navigation.workflowId, navigation.applicationId);
   }, [navigation]);
-  const selectedRef = useRef(selected); selectedRef.current = selected;
-  const appRef = useRef(appId); appRef.current = appId;
   const snapshotKey = snapshot ? JSON.stringify([info.instanceId, snapshot, info.projects.find((p) => p.id === snapshot.projectId)?.workspaceRoot]) : null;
   useEffect(() => {
     if (!snapshot) return;
@@ -129,18 +137,20 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
     async function poll() {
       try {
         const flows = expectResult(await workerCall({ method: "list_workflows" }), "workflows").workflows;
-        const selectedAtStart = selectedRef.current; const appAtStart = appRef.current;
-        const id = selectedAtStart ?? flows[0]?.workflowId;
+        const id = selected ?? flows[0]?.workflowId;
         const flow = id ? expectResult(await workerCall({ method: "get_workflow", workflowId: id }), "workflow").workflow : null;
+        if (disposed || !choice.isCurrent()) return;
+        if (id && flow?.workflowId !== id) throw new Error("Получен другой workflow");
         const list = expectResult(await workerCall({ method: "list_applications" }), "applications").applications;
-        const applicationId = appAtStart ?? flow?.applicationId;
+        const applicationId = appId ?? flow?.applicationId;
         const current = applicationId ? expectResult(await workerCall({ method: "get_application", applicationId }), "application").application : null;
-        if (!disposed && selectedRef.current === selectedAtStart && appRef.current === appAtStart) { setFlows(flows); setRecord(flow); setApplications(list); setApplication(current); setPollError(null); }
-      } catch (error) { if (!disposed) setPollError(String(error)); }
+        if (applicationId && current?.applicationId !== applicationId) throw new Error("Получено другое приложение");
+        if (!disposed && choice.isCurrent()) { setFlows(flows); setRecord(flow); setApplications(list); setApplication(current); setPollError(null); }
+      } catch (error) { if (!disposed && choice.isCurrent()) setPollError(String(error)); }
     }
     const stopPolling = startVisibleDataPolling(poll, 750);
     return () => { disposed = true; stopPolling(); };
-  }, []);
+  }, [choice.token]);
   async function send(request: WorkflowSubmission, bound?: BoundWorkerRequest<{ method: "submit_workflow"; request: WorkflowSubmission }>) {
     const pinned = bound ?? bindWorkerRequest({ method: "submit_workflow", request }, info.fencedRequests?.context);
     setBusy(true); setPending(pinned); setError(null);
@@ -148,7 +158,8 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
       const response = await workerBoundCall(pinned);
       if (response.kind === "error") { setPending(null); throw new Error(response.message); }
       const accepted = expectResult(response, "workflow").workflow;
-      setSelected(accepted.workflowId); setAppId(null); setRecord(accepted); setPending(null);
+      if (choice.isCurrent()) selectFlow(accepted.workflowId, null, accepted);
+      setPending(null);
     } catch (error) { setError(String(error)); }
     finally { setBusy(false); }
   }
@@ -166,14 +177,24 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
     } catch (error) { setError(String(error)); }
   }
   async function cancel() {
-    if (!record) return; setBusy(true);
-    try { setRecord(expectResult(await workerMutation({ method: "cancel_workflow", workflowId: record.workflowId }, info.fencedRequests?.context), "workflow").workflow); }
-    catch (error) { setError(String(error)); } finally { setBusy(false); }
+    if (!record || !choice.isCurrent() || (selected ?? record.workflowId) !== record.workflowId) return;
+    const workflowId = record.workflowId;
+    setBusy(true);
+    try {
+      const result = expectResult(await workerMutation({ method: "cancel_workflow", workflowId }, info.fencedRequests?.context), "workflow").workflow;
+      if (result.workflowId !== workflowId) throw new Error("Ответ worker содержит другой ID");
+      if (choice.isCurrent()) setRecord(current => current?.workflowId === workflowId ? result : current);
+    } catch (error) { setError(String(error)); } finally { setBusy(false); }
   }
   async function stop() {
-    if (!application) return; setBusy(true);
-    try { setApplication(expectResult(await workerMutation({ method: "stop_application", applicationId: application.applicationId }, info.fencedRequests?.context), "application").application); }
-    catch (error) { setError(String(error)); } finally { setBusy(false); }
+    if (!application || !choice.isCurrent() || (appId ?? record?.applicationId ?? application.applicationId) !== application.applicationId) return;
+    const applicationId = application.applicationId;
+    setBusy(true);
+    try {
+      const result = expectResult(await workerMutation({ method: "stop_application", applicationId }, info.fencedRequests?.context), "application").application;
+      if (result.applicationId !== applicationId) throw new Error("Ответ worker содержит другой ID");
+      if (choice.isCurrent()) setApplication(current => current?.applicationId === applicationId ? result : current);
+    } catch (error) { setError(String(error)); } finally { setBusy(false); }
   }
   function restoreProfile() {
     if (!record) return;
@@ -194,7 +215,8 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
       <Button onClick={() => void send(pending.request.request, pending)} loading={busy} disabled={!connected || !!info.journalRecoveryRequired || closing}>Проверить приём workflow</Button></Alert>}
     {error && <Alert color="yellow" title="Операция workflow не подтверждена">{error}</Alert>}
     {(pollError || !connected) && <Alert color="yellow" title="Нет свежего состояния workflow">{pollError ?? "Worker недоступен; показаны последние известные записи."}</Alert>}
-    <Select label="Последние 10 workflow" value={selected ?? record?.workflowId ?? null} onChange={(id) => { setSelected(id); setAppId(null); }} data={(record && !flows.some((f)=>f.workflowId===record.workflowId) ? [record,...flows] : flows).map((f) => ({ value: f.workflowId, label: `${f.submission.name} · ${statuses[f.status].label} · ${f.workflowId}` }))} searchable />
+    <Select label="Последние 10 workflow" value={selected ?? record?.workflowId ?? null} onChange={(id) => selectFlow(id)} data={(record && !flows.some((f)=>f.workflowId===record.workflowId) ? [record,...flows] : flows).map((f) => ({ value: f.workflowId, label: `${f.submission.name} · ${statuses[f.status].label} · ${f.workflowId}` }))} searchable />
+    {selected && !record && !pollError && <Text size="sm" role="status">Ожидается подтверждение workflow от worker…</Text>}
     {record && <Stack data-confirmed-workflow-id={record.workflowId}>
       <Group><Badge color={statuses[record.status].color}>{statuses[record.status].label}</Badge><Text>Workflow ID: {record.workflowId}</Text></Group>
       <Text size="xs">Snapshot {record.submission.snapshotId} · manifest {record.submission.manifestSha256}</Text>
@@ -217,7 +239,8 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
       <JournalTimeline events={record.events} />
     </Stack>}
     <Title order={4}>Приложения</Title>
-    <Select label="Последние 10 приложений" value={appId ?? application?.applicationId ?? null} onChange={setAppId} data={(application && !applications.some((a)=>a.applicationId===application.applicationId) ? [application,...applications] : applications).map((a) => ({ value: a.applicationId, label: `${a.projectId} · ${appStates[a.status].label} · ${a.applicationId}` }))} />
+    <Select label="Последние 10 приложений" value={appId ?? application?.applicationId ?? null} onChange={selectApplication} data={(application && !applications.some((a)=>a.applicationId===application.applicationId) ? [application,...applications] : applications).map((a) => ({ value: a.applicationId, label: `${a.projectId} · ${appStates[a.status].label} · ${a.applicationId}` }))} />
+    {appId && !application && !pollError && <Text size="sm" role="status">Ожидается подтверждение приложения от worker…</Text>}
     {application && <Stack data-confirmed-application-id={application.applicationId}>
       <Group><Badge color={appStates[application.status].color}>{appStates[application.status].label}</Badge><Text size="sm">PID: {application.processId ?? "ещё не подтверждён"}</Text></Group>
       <Text size="xs">Application ID: {application.applicationId} · workflow {application.workflowId} · task {application.taskId}</Text>
