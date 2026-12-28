@@ -2,7 +2,7 @@ import { useRecordSelection } from "../../runtime/useRecordSelection";
 import { startVisibleDataPolling } from "../../runtime/visibleDataPolling";
 import { bindWorkerRequest } from "../../runtime/requestContext";
 import type { BoundWorkerRequest } from "../../runtime/requestContext";
-import { useEffect, useRef, useState } from "react";
+import { type Ref, useEffect, useImperativeHandle, useRef, useState } from "react";
 import { Alert, Badge, Button, Card, Code, Group, Select, Stack, Table, Text, Textarea, TextInput, Title } from "@mantine/core";
 import { expectResult, workerCall, workerMutation, workerBoundCall } from "../../runtime/adapter";
 import type { ApplicationRecord, ApplicationStatus, LogCursor, WorkerInfo, WorkflowProfile, WorkflowRecord, WorkflowStepStatus, WorkflowSubmission } from "../../runtime/contracts";
@@ -52,49 +52,46 @@ function ApplicationLog({ applicationId, connected }: { applicationId: string; c
   </Stack>;
 }
 
-export function WorkflowWorkbench({ navigation, info, connected, closing, snapshot, profiles, persist, onTask }: { navigation?: {sequence:number;workflowId:string;applicationId:string|null} | null; info: WorkerInfo; connected: boolean; closing: boolean; snapshot: WorkflowSnapshot | null; profiles: WorkflowProfile[] | null; persist: (profile: WorkflowProfile) => Promise<void>; onTask: (id: string) => void }) {
-  const [profile, setProfile] = useState("");
-  const [projectId, setProjectId] = useState<string | null>(null);
+export function WorkflowWorkbench({ navigation, info, connected, closing, ref, profiles, persist, onTask }: { navigation?: {sequence:number;workflowId:string;applicationId:string|null} | null; info: WorkerInfo; connected: boolean; closing: boolean; ref?: Ref<(snapshot: WorkflowSnapshot) => void>; profiles: WorkflowProfile[] | null; persist: (profile: WorkflowProfile) => Promise<void>; onTask: (id: string) => void }) {
+  const [selectedProject, setProjectId] = useState<string | null>(null);
   const [profileName, setProfileName] = useState("");
-  const [saveState, setSaveState] = useState("");
-  const loaded = useRef(false);
-  const loadedScope = useRef<string | null>(null);
+  const [save, setSave] = useState<{ key: string; message: string } | null>(null);
   const saveSequence = useRef(0);
-  const scope = (id: string) => ({ workerInstanceId: info.instanceId, projectId: id, workspaceRoot: info.projects.find((p) => p.id === id)!.workspaceRoot });
-  const scoped = profiles?.filter((p) => p.workerInstanceId === info.instanceId && p.projectId === projectId && p.workspaceRoot === info.projects.find((r) => r.id === projectId)?.workspaceRoot) ?? [];
-  useEffect(() => {
-    if (loaded.current || profiles === null) return;
-    loaded.current = true;
-    const saved = [...profiles].reverse().find((p) => p.name === "" && p.workerInstanceId === info.instanceId && info.projects.some((r) => r.id === p.projectId && r.workspaceRoot === p.workspaceRoot));
-    if (saved) { setProjectId(saved.projectId); setProfile(saved.parametersJson); }
-    else setProjectId(info.projects[0]?.id ?? null);
-  }, [profiles, info]);
-  const projectRoot = info.projects.find((p) => p.id === projectId)?.workspaceRoot;
-  useEffect(() => {
-    if (profiles === null || !projectId || !projectRoot) return;
-    const key = JSON.stringify([info.instanceId, projectId, projectRoot]);
-    if (loadedScope.current === key) return;
-    loadedScope.current = key;
-    const saved = profiles.find((p) => p.name === "" && p.workerInstanceId === info.instanceId && p.projectId === projectId && p.workspaceRoot === projectRoot);
-    setProfile(saved?.parametersJson ?? ""); setProfileName("");
-  }, [info.instanceId, projectId, projectRoot, profiles]);
+  const latest = profiles?.slice().reverse().find(p => p.name === "" && p.workerInstanceId === info.instanceId
+    && info.projects.some(project => project.id === p.projectId && project.workspaceRoot === p.workspaceRoot));
+  const project = info.projects.find(p => p.id === selectedProject)
+    ?? info.projects.find(p => p.id === latest?.projectId) ?? info.projects[0];
+  const projectId = project?.id ?? null;
+  const projectRoot = project?.workspaceRoot;
+  const scope = (id: string) => ({ workerInstanceId: info.instanceId, projectId: id, workspaceRoot: info.projects.find(p => p.id === id)!.workspaceRoot });
+  const scopeKey = JSON.stringify([info.instanceId, projectId, projectRoot]);
+  const saveState = save?.key === scopeKey ? save.message : "";
+  // persist updates this list immediately, before the queued disk write completes.
+  // Switching scopes only reads the corresponding draft, including unfinished JSON.
+  const scoped = profiles?.filter(p => p.workerInstanceId === info.instanceId
+    && p.projectId === projectId && p.workspaceRoot === projectRoot) ?? [];
+  const profile = scoped.find(p => p.name === "")?.parametersJson ?? "";
+  useEffect(() => { setProfileName(""); }, [scopeKey]);
   function changeProfile(text: string, id = projectId) {
     if (!id || !info.projects.some((p) => p.id === id)) { setError("Проект профиля больше не зарегистрирован; выберите текущий проект"); return; }
-    setProfile(text);
     setProjectId(id);
-    const sequence = ++saveSequence.current; setSaveState("Сохранение черновика…");
-    void persist({ ...scope(id), name: "", parametersJson: text }).then(() => {
-      if (sequence === saveSequence.current) setSaveState("Черновик сохранён");
-    }).catch((error) => { if (sequence === saveSequence.current) setSaveState(`Черновик не сохранён: ${error}`); });
+    const target = scope(id);
+    const key = JSON.stringify([target.workerInstanceId, id, target.workspaceRoot]);
+    const sequence = ++saveSequence.current;
+    setSave({ key, message: "Сохранение черновика…" });
+    void persist({ ...target, name: "", parametersJson: text }).then(() => {
+      if (sequence === saveSequence.current) setSave({ key, message: "Черновик сохранён" });
+    }).catch((error) => { if (sequence === saveSequence.current) setSave({ key, message: `Черновик не сохранён: ${error}` }); });
   }
   async function saveNamed() {
     if (!projectId || !profileName.trim()) return;
+    const sequence = ++saveSequence.current;
     try {
       const parsed: unknown = JSON.parse(profile);
       if (!parsed || typeof parsed !== "object" || Array.isArray(parsed) || (parsed as { projectId?: string }).projectId !== projectId) throw new Error("projectId в JSON должен совпадать с выбранным проектом");
       await persist({ ...scope(projectId), name: profileName.trim(), parametersJson: profile });
-      setSaveState("Именованный профиль сохранён");
-    } catch (error) { setSaveState(`Профиль не сохранён: ${error}`); }
+      if (sequence === saveSequence.current) setSave({ key: scopeKey, message: "Именованный профиль сохранён" });
+    } catch (error) { if (sequence === saveSequence.current) setSave({ key: scopeKey, message: `Профиль не сохранён: ${error}` }); }
   }
   const [flows, setFlows] = useState<WorkflowRecord[]>([]);
   const choice = useRecordSelection<{ selected: string | null; appId: string | null }>({ selected: null, appId: null });
@@ -120,10 +117,15 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
   useEffect(() => {
     if (navigation) selectFlow(navigation.workflowId, navigation.applicationId);
   }, [navigation]);
-  const snapshotKey = snapshot ? JSON.stringify([info.instanceId, snapshot, info.projects.find((p) => p.id === snapshot.projectId)?.workspaceRoot]) : null;
-  useEffect(() => {
-    if (!snapshot) return;
-    const project = info.projects.find((p) => p.id === snapshot.projectId); if (!project) return;
+  useImperativeHandle(ref, () => (snapshot: WorkflowSnapshot) => {
+    if (profiles === null || busy || pending || closing) {
+      setError("Форма workflow занята. Шаблон не применён.");
+      return;
+    }
+    const project = info.projects.find(p => p.id === snapshot.projectId);
+    if (!project) { setError("Проект снимка больше не зарегистрирован."); return; }
+    setError(null);
+    setProfileName("");
     const separator = info.platform === "windows" ? "\\" : "/";
     const join = (...parts: string[]) => [project.workspaceRoot.replace(/[\\/]$/, ""), ...parts].join(separator);
     changeProfile(JSON.stringify({ name: `${project.id} · build/start`, ...snapshot, timeoutMs: 180000,
@@ -131,7 +133,7 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
         : { kind: "direct", executable: "cargo", arguments: ["build", "--locked", "--offline", "--target-dir", join("build-cache")], workingDirectory: "." },
       start: { kind: "direct", executable: join("build-cache", "debug", `snapshot-fixture${info.platform === "windows" ? ".exe" : ""}`), arguments: ["serve", join("logs", "app.log"), "ready"], workingDirectory: "." },
       readiness: { stdoutContains: "READY Привет ✓", timeoutMs: 10000 }, logPath: "logs/app.log" }, null, 2), project.id);
-  }, [snapshotKey]);
+  });
   useEffect(() => {
     let disposed = false;
     async function poll() {
@@ -209,8 +211,8 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
   return <Card id="native-workflow-detail" tabIndex={-1} withBorder><Stack>
     <Title order={3}>Цикл разработки</Title>
     <Text size="sm">Импорт → сборка → запуск → готовность → лог. Ошибка блокирует следующие шаги. Worker сохраняет принятый профиль и ID; закрытие окна или потеря controller не повторяет команды.</Text>
-    <Text size="sm">Выберите snapshot в «Доставка исходников» и нажмите «Использовать в workflow». Шаблон настроен для snapshot-fixture; его параметры можно изменить или восстановить из истории.</Text>
-    <Select label="Проект профиля" value={projectId} data={info.projects.map((p) => p.id)} allowDeselect={false} disabled={profiles === null || busy || pending !== null || closing} onChange={(id) => { if (!id) return; setProjectId(id); setProfileName(""); const saved = profiles?.find((p) => p.name === "" && p.workerInstanceId === info.instanceId && p.projectId === id && p.workspaceRoot === scope(id).workspaceRoot); changeProfile(saved?.parametersJson ?? "", id); }} />
+    <Text size="sm">Выберите snapshot в «Доставка исходников» и нажмите «Использовать в workflow». Кнопка заменит черновик выбранного проекта шаблоном для snapshot-fixture. Переключение проекта только открывает его черновик.</Text>
+    <Select label="Проект профиля" value={projectId} data={info.projects.map((p) => p.id)} allowDeselect={false} disabled={profiles === null || busy || pending !== null || closing} onChange={setProjectId} />
     <Select label="Сохранённые профили" value={scoped.some((p) => p.name === profileName && p.name) ? profileName : null} data={scoped.filter((p) => p.name).map((p) => p.name)} searchable disabled={busy || pending !== null || closing} onChange={(name) => { const saved = scoped.find((p) => p.name === name); if (saved) { setProfileName(saved.name); changeProfile(saved.parametersJson); } }} />
     <Group align="end"><TextInput data-testid="prepare-profile-name" label="Имя профиля" value={profileName} onChange={(e) => setProfileName(e.currentTarget.value)} maxLength={160} disabled={busy || pending !== null || closing} /><Button data-testid="prepare-profile-save" variant="light" onClick={() => void saveNamed()} disabled={!profileName.trim() || !profile || busy || closing}>Сохранить профиль</Button></Group>
     <Text size="xs">{saveState || "Выбор профиля только заполняет форму. Запуск требует отдельной кнопки."}</Text>

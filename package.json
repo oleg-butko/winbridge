@@ -12,6 +12,7 @@
     "build:desktop": "npm run build:ui && cd apps/desktop && tauri build --no-bundle",
     "build:ui": "vite build",
     "typecheck": "tsc -p ui/tsconfig.json --noEmit",
+    "test:workflow-drafts": "node scripts/test-workflow-drafts.mjs",
     "test:selection-actions": "node scripts/test-selection-actions.mjs",
     "test:ui": "node scripts/validate-ui.mjs",
     "test:controller-connections": "node scripts/test-controller-connections.mjs",
