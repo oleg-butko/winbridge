@@ -66,20 +66,16 @@ async fn run() -> Result<(), String> {
         );
         return Ok(());
     }
-    if args.first().is_some_and(|arg| {
-        arg == "--activation-startup-support" || arg == "--activation-startup-support-v2"
-    }) {
+    // Disposable V1-only TEST candidate. The existing updater selects the
+    // supported ten-minute grant before the first activation checkpoint.
+    if args
+        .first()
+        .is_some_and(|arg| arg == "--activation-startup-support")
+    {
         if args.len() != 1 {
-            return Err(
-                "Use --activation-startup-support or --activation-startup-support-v2 without arguments; no configuration opened"
-                    .into(),
-            );
+            return Err("Use --activation-startup-support without arguments".into());
         }
-        let marker = if args[0] == "--activation-startup-support-v2" {
-            winbridge_update::activation::STARTUP_BUDGET_MARKER_V2
-        } else {
-            winbridge_update::activation::STARTUP_BUDGET_MARKER
-        };
+        let marker = winbridge_update::activation::STARTUP_BUDGET_MARKER;
         println!("{marker}");
         return Ok(());
     }
