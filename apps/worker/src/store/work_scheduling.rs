@@ -4,6 +4,16 @@ use rusqlite::Connection;
 use std::collections::BTreeMap;
 use winbridge_protocol::*;
 
+// SQLite needs the explicit IN predicates to match the queue_pending_*
+// partial indexes. Equality still excludes running work. Older journals
+// without those indexes can execute the same query during inspection.
+const COUNTS_SQL: &str = "SELECT
+        (SELECT count(*) FROM resource_leases WHERE state!='released' AND (scope='project_mutation' OR state='uncertain')),
+        (SELECT count(*) FROM resource_leases WHERE state='uncertain'),
+        (SELECT count(*) FROM tasks WHERE json_extract(record,'$.status')='queued' AND json_extract(record,'$.status') IN ('queued','running'))
+        + (SELECT count(*) FROM imports WHERE json_extract(record,'$.status')='queued' AND json_extract(record,'$.status') IN ('queued','running'))
+        + (SELECT count(*) FROM workflows WHERE status='queued' AND status IN ('queued','running'))";
+
 fn counts(connection: &Connection) -> Result<(u32, u32, u32)> {
     let version: u32 = connection
         .pragma_query_value(None, "user_version", |r| r.get(0))
@@ -17,10 +27,9 @@ fn counts(connection: &Connection) -> Result<(u32, u32, u32)> {
     } else {
         0
     };
-    let row:(i64,i64,i64)=connection.query_row("SELECT
-        (SELECT count(*) FROM resource_leases WHERE state!='released' AND (scope='project_mutation' OR state='uncertain')),
-        (SELECT count(*) FROM resource_leases WHERE state='uncertain'),
-        (SELECT count(*) FROM tasks WHERE json_extract(record,'$.status')='queued')+(SELECT count(*) FROM imports WHERE json_extract(record,'$.status')='queued')+(SELECT count(*) FROM workflows WHERE status='queued')",[],|r|Ok((r.get(0)?,r.get(1)?,r.get(2)?))).map_err(sql)?;
+    let row: (i64, i64, i64) = connection
+        .query_row(COUNTS_SQL, [], |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)))
+        .map_err(sql)?;
     Ok((
         u32::try_from(
             row.0
@@ -121,6 +130,39 @@ mod tests {
         sync::{Arc, Barrier},
         thread,
     };
+    #[test]
+    fn queue_counts_only_waiting_work_and_uses_pending_indexes() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("journal.sqlite")).unwrap();
+        let db = &store.connection;
+        let plan = db
+            .prepare(&format!("EXPLAIN QUERY PLAN {COUNTS_SQL}"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+            .join("; ");
+        for table in ["tasks", "imports", "workflows"] {
+            assert!(plan.contains(&format!("queue_pending_{table}")), "{plan}");
+        }
+        for status in ["running", "succeeded", "queued"] {
+            db.execute_batch(&format!(
+                "INSERT INTO tasks(id, project, key, payload, record)
+                    VALUES('{status}', 'p', '{status}', '{{}}', json_object('status', '{status}'));
+                 INSERT INTO imports(id, project, key, payload, record)
+                    VALUES('{status}', 'p', '{status}', '{{}}', json_object('status', '{status}'));
+                 INSERT INTO workflows(id, project, key, payload, status, record)
+                    VALUES('{status}', 'p', '{status}', '{{}}', '{status}', '{{}}');"
+            ))
+            .unwrap();
+            assert_eq!(
+                snapshot(&store).queued_operations,
+                if status == "queued" { 3 } else { 0 }
+            );
+        }
+    }
+
     fn admit(store: &mut Store, project: &str, key: &str) -> TaskRecord {
         store
             .accept(
