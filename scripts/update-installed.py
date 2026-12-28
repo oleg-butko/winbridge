@@ -30,6 +30,9 @@ def load(name, filename):
     return module
 
 
+cycle = load('installed_cycle', 'installed_cycle.py')
+
+
 def save(path, value):
     """Atomic local checkpoint; the outer flock excludes concurrent operators."""
     temporary = path.with_suffix('.tmp')
@@ -409,6 +412,7 @@ def attempt_report(state):
         recovery_stage = None
     return {
         'schemaVersion': 1, 'cached': True, 'observedAt': state.get('lastProbeAt'),
+        'cycle': cycle.summary(state, phase),
         'phase': phase, 'updateId': update_id, 'key': request.get('idempotencyKey'),
         'startTasks': [t.get('taskId') for t in state.get('tasks', []) if t['action'] == 'Start'],
         'originalCommit': original,
@@ -580,6 +584,12 @@ class Operator:
                 lines += [f'[IO.File]::Copy({ps(pin["peer"])},{ps(str(stage / name))},$false)']
         for name, pin in self.state['files'].items():
             lines += [f"if((Get-FileHash -LiteralPath {ps(str(stage / name))} -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['sha256'])}){{throw 'Staged operator input changed'}}"]
+        if action in ('TrackSuccessor', 'RotateArchives'):
+            uid = uuid.UUID(self.state['updateId'])
+            generation = uuid.UUID(self.state['cycle']['generation'])
+            lines += [f"& {ps(str(stage / 'finish-test-cycle.ps1'))} -Action {action} "
+                      f"-UpdateId {uid} -Generation {generation}"]
+            return '\n'.join(lines)
         extra = ''
         if action == 'Probe' and self.state.get('journalProbeVersion') == 1 and self.state.get('updateId'):
             extra = f" -ExpectedUpdateId {ps(self.state['updateId'])}"
@@ -596,8 +606,15 @@ class Operator:
         return '\n'.join(lines)
 
     def submit(self, action):
+        if action == 'Fixture':
+            task = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='fixture',
+                        idempotencyKey='installed-fixture-' + str(uuid.uuid4()), timeoutMs=60000,
+                        command=dict(kind='recipe', recipeId='fixture-success', arguments=[]))
+            return self.issue(action, task, self.state['cycleEndpoint'],
+                              self.state['prepared']['before']['fencedRequests']['context'])
         info = self.runner_info()
-        if action in ('Prepare', 'Start', 'RecoverTestBuild') and (info.get('maintenanceError') or info.get('journalRecoveryRequired')):
+        if (action in ('Prepare', 'Start', 'RecoverTestBuild', 'TrackSuccessor', 'RotateArchives')
+                and (info.get('maintenanceError') or info.get('journalRecoveryRequired'))):
             raise ValueError('Runner requires recovery; no mutation submitted')
         task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
                 'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
@@ -606,13 +623,18 @@ class Operator:
                 'command': {'kind': 'direct', 'executable': 'pwsh.exe',
                             'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
                             'workingDirectory': '.'}}
-        envelope = {'requestContractVersion': 2, 'context': self.state['runnerContext'],
+        if action in ('TrackSuccessor', 'RotateArchives'):
+            task['timeoutMs'] = 600000
+        return self.issue(action, task, self.state['endpoint'], self.state['runnerContext'])
+
+    def issue(self, action, task, endpoint, context):
+        envelope = {'requestContractVersion': 2, 'context': context,
                     'request': {'method': 'submit', 'request': task}}
         entry = {'action': action, 'request': envelope, 'issuedAt': time.time(), 'taskId': None}
         self.state['tasks'].append(entry)
         # Persist before crossing IPC. A lost Start acknowledgement must never permit replay.
         self.checkpoint()
-        reply = self.common.submit_fenced(self.native, self.state['endpoint'], envelope)
+        reply = self.common.submit_fenced(self.native, endpoint, envelope)
         entry['acceptance'] = reply
         self.checkpoint()
         if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context'] or
@@ -627,14 +649,25 @@ class Operator:
         if not entry.get('taskId'):
             raise RuntimeError('Task acceptance unknown; observe the same update key instead of resubmitting')
         cursor, output = 0, bytearray()
+        fixture = entry['action'] == 'Fixture'
+        streams = {'stdout': bytearray(), 'stderr': bytearray()}
+        call = (lambda q: self.native.call(self.state['cycleEndpoint'], q)) if fixture else self.call
         while time.monotonic() < deadline:
-            self.runner_info()
-            task = self.call({'method': 'get_task', 'taskId': entry['taskId']})['task']
+            if fixture:
+                if call({'method': 'info'})['info']['fencedRequests']['context'] != entry['request']['context']:
+                    raise ValueError('TEST task context changed')
+            else:
+                self.runner_info()
+            task = call({'method': 'get_task', 'taskId': entry['taskId']})['task']
             while True:
-                chunks = self.call({'method': 'read_output', 'taskId': entry['taskId'], 'afterSequence': cursor})['chunks']
+                chunks = call({'method': 'read_output', 'taskId': entry['taskId'], 'afterSequence': cursor})['chunks']
                 if not chunks:
                     break
                 for chunk in chunks:
+                    if fixture:
+                        if chunk['stream'] not in streams or chunk['sequence'] <= cursor:
+                            raise ValueError('Unexpected fixture output chunk')
+                        streams[chunk['stream']].extend(chunk['bytes'])
                     cursor = chunk['sequence']
                     output.extend(chunk['bytes'])
                     if len(output) > 4 * 1024 * 1024:
@@ -645,6 +678,11 @@ class Operator:
                 text = output.decode('utf-8', errors='replace')
                 if task['status'] != 'succeeded' or task.get('exitCode') != 0:
                     raise RuntimeError(f"{entry['action']} task {task['status']}: {text[-4000:]}")
+                if entry['action'] in ('Fixture', 'TrackSuccessor', 'RotateArchives'):
+                    if task['taskId'] != entry['taskId'] or task['submission'] != entry['request']['request']['request']:
+                        raise ValueError('Unexpected cycle task identity')
+                if fixture:
+                    return cycle.fixture_receipt(task, streams)
                 return result_from_output(text)
             time.sleep(2)
         raise TimeoutError('Task still unconfirmed; its task ID and context are saved')
@@ -672,6 +710,9 @@ class Operator:
             raise ValueError('Missing original history evidence. No Start issued')
         if any(t['action'] == 'Start' for t in self.state['tasks']):
             raise ValueError('Start was already issued or its acceptance is unknown; use resume')
+        if self.state.get('cycleEndpoint'):
+            before = self.state['prepared']['before']
+            cycle.target_info(self, before['generation'], before['build']['sourceCommit'])
         self.state['phase'] = 'starting'
         self.checkpoint()
         # Do not wait for this task: on self-update the old runner can disappear.
@@ -1137,6 +1178,13 @@ def create(args):
             inputs += ('test-creation-recovery.ps1', 'archive-test-creation.py')
         if rollback is not None and args.verify_history:
             inputs += ('complete-test-rollback.ps1', 'test-activation-archive-native.cs')
+    cycle_config = getattr(args, 'cycle_controller_config', None)
+    if cycle_config:
+        if not parameters.get('creationRun'):
+            raise ValueError('Cycle requires a TEST-205 recovery mode and a prepared launcher run')
+        target = json.loads(cycle_config.read_text())
+        cycle_endpoint = Path(target['stateDirectory']) / ('controller-' + target['instanceId'] + '.sock')
+        inputs += ('finish-test-cycle.ps1', 'maintain-updater-archives.ps1')
     for name in inputs:
         path = delivery / name
         if name != 'parameters.json':
@@ -1148,6 +1196,8 @@ def create(args):
              'runnerContext': info['fencedRequests']['context'], 'project': args.project,
              'stage': str(stage), 'files': files, 'parameters': parameters, 'tasks': [],
              'availableDebianBytesBefore': shutil.disk_usage(ROOT).free}
+    if cycle_config:
+        state['cycleEndpoint'] = str(cycle_endpoint)
     if rollback is not None:
         state['launcherDeliveryRoot'] = str(shared / namespace)
         if str(runtime) == TEST_BUILD_RUNTIME and args.verify_history:
@@ -1156,6 +1206,18 @@ def create(args):
     save(path, state)
     print('State: ' + str(path), flush=True)
     return path
+
+
+def finish_cycle(operator, deadline):
+    try:
+        cycle.finish(operator, attempt_report(operator.state), deadline)
+    except (ValueError, RuntimeError, OSError, KeyError, TimeoutError) as error:
+        if operator.state.get('cycle'):
+            operator.state['cycle']['error'] = str(error)
+            operator.checkpoint()
+        raise RuntimeError(f'Cycle incomplete: {error}. Inspect {operator.path}') from error
+    finally:
+        print(json.dumps(attempt_report(operator.state), ensure_ascii=False), flush=True)
 
 
 def main():
@@ -1177,6 +1239,8 @@ def main():
         cmd.add_argument('--desktop', choices=('auto', 'headless', 'save_and_exit'), default='auto')
         cmd.add_argument('--verify-history', action='store_true',
                          help='Compare prior tasks, events and output on an idle target via a separate runner')
+        cmd.add_argument('--cycle-controller-config', type=Path,
+                         help='TEST-205 target controller for successor tracking, fixture and archive rotation')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, help='Overall limit in seconds. Default: preparation 1800s, then idle limit only')
         recovery = cmd.add_mutually_exclusive_group()
@@ -1186,7 +1250,7 @@ def main():
                               help='TEST-205 only. Inspect interrupted replacement and recover after verified owner exit.')
         recovery.add_argument('--recover-test-creation-failure', type=int, metavar='RUN',
                               help='TEST-205 only. On Start, recover a proven worker creation failure for this launcher run.')
-    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'recover-test-partial', 'recover-test-v6', 'launcher-probe', 'launcher-watch'):
+    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'recover-test-partial', 'recover-test-v6', 'finish', 'launcher-probe', 'launcher-watch'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, help='Overall observation limit in seconds. Default: idle limit only for '
@@ -1229,6 +1293,9 @@ def main():
         # recovery tracks progress. An explicit overall limit has one origin.
         deadline = time.monotonic() + (args.timeout or DEFAULT_OPERATION_SECONDS)
         watch_deadline = deadline if args.timeout is not None else float('inf')
+        if args.command == 'finish':
+            finish_cycle(operator, watch_deadline)
+            return
         if args.command in ('resume', 'status') and operator.state.get('phase') == 'build-failed-recovered':
             print(json.dumps(attempt_report(operator.state), ensure_ascii=False))
             if args.command == 'resume':
@@ -1283,18 +1350,24 @@ def main():
                     print('Checking TEST lifetime deadline, receiver exit and finalization history', flush=True)
                     operator.recover_v6()
                     operator.observe_rollback(watch_deadline)
+                    if operator.state.get('cycleEndpoint'):
+                        finish_cycle(operator, watch_deadline)
                     raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}') from None
                 if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
                         and partial_candidate(operator.state)):
                     print('Checking interrupted TEST replacement and original checkpoint', flush=True)
                     operator.recover_partial()
                     operator.observe_rollback(watch_deadline)
+                    if operator.state.get('cycleEndpoint'):
+                        finish_cycle(operator, watch_deadline)
                     raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}') from None
                 if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
                         and creation_failure_candidate(operator.state)):
                     print('Checking original TEST creation failure and rollback checkpoint', flush=True)
                     operator.recover_creation()
                     operator.observe_rollback(watch_deadline)
+                    if operator.state.get('cycleEndpoint'):
+                        finish_cycle(operator, watch_deadline)
                     raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}') from None
                 # A Build recovery flag must not hide later coordinator failures.
                 probe = operator.state.get('lastProbe') or {}
@@ -1306,6 +1379,8 @@ def main():
                     operator.recover_test_build(min(watch_deadline, time.monotonic() + args.idle_timeout))
                     raise ValueError(f'TEST build failed. Original installation restored. State: {path}') from None
                 raise
+            if args.command in ('start', 'update') and operator.state.get('cycleEndpoint'):
+                finish_cycle(operator, watch_deadline)
 
 
 if __name__ == '__main__':

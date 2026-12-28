@@ -1,0 +1,142 @@
+"""Lifecycle checks for a completed or restored TEST-205 attempt."""
+from contextlib import redirect_stdout
+import importlib.util
+from io import StringIO
+from pathlib import Path
+import tempfile
+import time
+import unittest
+from unittest.mock import Mock, patch
+
+spec = importlib.util.spec_from_file_location('installed', Path(__file__).with_name('update-installed.py'))
+installed = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(installed)
+cycle = installed.cycle
+
+
+class CycleTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'state.json'
+        self.context = dict(instanceId='test', journalIncarnation='journal')
+        self.original = dict(creationRun=27, creationDesktop=dict(forms=dict(formsSha256='forms')),
+                             before=dict(fencedRequests=dict(context=self.context)))
+        self.state = dict(updateId='id', cycleEndpoint='test.sock', prepared=self.original, tasks=[], runnerContext={'instanceId':'runner'},
+                          parameters=dict(runtimeDirectory=installed.TEST_BUILD_RUNTIME),
+                          lastProbe=dict(info=dict(generation='new')))
+        installed.save(self.path, self.state)
+        self.op = installed.Operator(self.path)
+        self.report = dict(phase='succeeded', verifiedHistory={'tasks': 827}, observedCommit='new-code',
+                           trayFormsSha256='forms', updateId='id')
+        self.info = dict(generation='new', fencedRequests=dict(context=self.context),
+                         controllerConnection=dict(state='connected'), build=dict(sourceCommit='new-code'),
+                         maintenanceAvailable=True, projects=[dict(id='fixture', recipes=[
+                             dict(id='fixture-success', command=dict(arguments=['success'],
+                                  executable=installed.TEST_BUILD_RUNTIME + r'\winbridge-fixture.exe'))])])
+        self.op.native.call = Mock(return_value={'info':self.info})
+        self.op.submit = Mock(side_effect=self.issue)
+        self.receipts = dict(TrackSuccessor=dict(kind='tracked', updateId='id', generation='new', run=27),
+                             Fixture=dict(kind='fixture-success'),
+                             RotateArchives=dict(kind='updater_archive_retention', schemaVersion=1,
+                                                applied=True, completed=True, kept=[], removed=[]))
+        self.streams = dict(stdout='stdout: success Привет ✓\n'.encode(), stderr=b'stderr: diagnostic\n')
+        self.size = sum(map(len, self.streams.values()))
+        self.receipts['Fixture'] = cycle.fixture_receipt(dict(outputBytes=self.size), self.streams)
+        self.op.await_task = Mock(side_effect=lambda e, d: self.receipts[e['action']])
+
+    def issue(self, action):
+        task = dict(taskId=action+'-task', status='succeeded', exitCode=0, outputBytes=self.size, submission={})
+        entry = dict(action=action, taskId=task['taskId'], terminal=task, request=dict(request=dict(request={})))
+        self.op.state['tasks'].append(entry)
+        return entry
+
+    def finish(self):
+        with redirect_stdout(StringIO()):
+            cycle.finish(self.op, self.report, time.monotonic() + 60)
+
+    def test_full_cycle_and_second_finish(self):
+        self.finish()
+        self.finish()
+        self.assertEqual([e['action'] for e in self.op.state['tasks']], ['TrackSuccessor', 'Fixture', 'RotateArchives'])
+        self.assertTrue(installed.Operator(self.path).state['cycle']['completed'])
+
+    def test_cached_proof_requires_matching_task_and_generation(self):
+        self.finish()
+        state = self.op.state
+        self.assertTrue(cycle.summary(state, 'succeeded')['completed'])
+        for target, bad in [(state['cycle'], dict(generation='stale')),
+                            (state['tasks'][1]['terminal'], dict(taskId='other')),
+                            (state['tasks'][2]['terminal'], dict(status='failed')),
+                            (state['cycle']['checks']['Fixture']['result'], dict(stderr=''))]:
+            with patch.dict(target, bad):
+                self.assertFalse(cycle.summary(state, 'succeeded')['completed'])
+                with self.assertRaises(ValueError):
+                    self.finish()
+        del state['cycle']['checks']['RotateArchives']
+        self.assertFalse(cycle.summary(state, 'succeeded')['completed'])
+        self.assertEqual(self.op.submit.call_count, 3)
+
+    def test_rollback_skips_tracking(self):
+        self.report.update(phase='rolled-back', rollbackStage='verified', restoredCommit='new-code',
+                           rollbackDesktop=self.original['creationDesktop'])
+        self.op.state['rollbackResult'] = dict(generation='new')
+        self.finish()
+        self.assertEqual([e['action'] for e in self.op.state['tasks']], ['Fixture', 'RotateArchives'])
+
+    def test_no_dispatch_on_missing_proof(self):
+        for key, value in [('phase','needs-inspection'), ('verifiedHistory',None), ('trayFormsSha256','other')]:
+            with self.subTest(key=key), patch.dict(self.report, {key:value}), self.assertRaises(ValueError):
+                self.finish()
+        self.op.submit.assert_not_called()
+
+    def test_target_changed(self):
+        for key, value in [('generation','other'), ('fencedRequests',dict(context={})),
+                           ('maintenanceAvailable',False), ('projects',[]), ('build',dict(sourceCommit='other'))]:
+            with self.subTest(key=key), patch.dict(self.info, {key:value}), self.assertRaises(ValueError):
+                self.finish()
+        self.op.submit.assert_not_called()
+
+    def test_tracking_mismatch_stops_before_fixture(self):
+        self.receipts['TrackSuccessor']['updateId'] = 'other'
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.op.submit.assert_called_once_with('TrackSuccessor')
+
+    def test_observe_original_rotation_after_missing_reply(self):
+        self.receipts['RotateArchives']['completed'] = False
+        with self.assertRaises(ValueError):
+            self.finish()
+        self.assertFalse(self.op.state['cycle']['completed'])
+        self.receipts['RotateArchives']['completed'] = True
+        self.finish()
+        self.assertEqual(self.op.submit.call_count, 3)
+        self.assertEqual(self.op.await_task.call_count, 4)
+
+    def test_no_replay_after_unknown_acceptance(self):
+        self.op.state['tasks'].append(dict(action='TrackSuccessor', taskId=None))
+        del self.op.await_task
+        with self.assertRaisesRegex(RuntimeError, 'acceptance unknown'):
+            self.finish()
+        self.op.submit.assert_not_called()
+
+    def test_fixture_streams_and_fenced_acceptance(self):
+        self.op.common.submit_fenced = Mock(side_effect=OSError('lost response'))
+        with self.assertRaises(OSError):
+            installed.Operator.submit(self.op, 'Fixture')
+        saved = installed.Operator(self.path).state['tasks'][0]
+        self.assertIsNone(saved['taskId'])
+        self.assertEqual(saved['request']['context'], self.context)
+        self.assertEqual(self.op.common.submit_fenced.call_args.args[1], 'test.sock')
+        streams = dict(stdout='stdout: success Привет ✓\n'.encode(), stderr=b'stderr: diagnostic\n')
+        task = dict(outputBytes=sum(map(len, streams.values())))
+        self.assertEqual(cycle.fixture_receipt(task, streams)['bytes'], task['outputBytes'])
+        for changed in (dict(outputTruncated=True), dict(outputBytes=0), dict(outputRemovedAtMs=55)):
+            with self.assertRaises(ValueError):
+                cycle.fixture_receipt(dict(task, **changed), streams)
+        with self.assertRaises(ValueError):
+            cycle.fixture_receipt(task, dict(stdout=streams['stderr'], stderr=streams['stdout']))
+
+
+if __name__ == '__main__':
+    unittest.main()
