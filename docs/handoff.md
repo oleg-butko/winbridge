@@ -1,8 +1,29 @@
 # WinBridge: текущая точка продолжения
 
+## 27 декабря, этап 5 завершён после перезагрузки Debian
+
+Boot ID стал `036e84f6-8a0d-4c20-a4e3-d0741c20ae27`. После запуска двух
+проверенных контроллеров в Debian оба воркера на fb81c366 подключились сами.
+На Windows действий не потребовалось. При проверке 1143 PID 3300, сессия
+7a0efa85-9500-448f-bdcb-6d586dbbcb56, 1144 PID 3309, сессия
+e651f7b4-67be-43ef-a96f-df79032bc4cb. PID относятся к контроллерам.
+Поколения воркеров и оба журнала совпали с исходным снимком. Сверены
+квитанции и полный stdout/stderr контрольных задач. Клиент 2928 лаунчера
+7892 в прежней сессии 8b741f57 ответил на запрос ba8d6028, run 27
+и преемник 5115b6c3 сохранены. Новых задач и обновлений не запускали.
+
+Первый запуск через nohup дал соединения, но оба контроллера завершились
+при выходе командной сессии. После проверки свободных портов и отсутствия
+процессов запущены через setsid -f. Логи в
+`.winbridge/controllers-after-reboot-205-wtgcQA1j`, результат сверки
+`.winbridge/reboot-result-205-mK1zjFzh/after.json`, SHA-256
+`9aa7b57907de858bcfa9be1c9454c610061927d19e5d4dd919836ae29e110f30`.
+Автозапуск не настраивался. Следующий пункт ревью в roadmap касается
+остановки и отмены при смене выбора в Desktop.
+
 ## 27 декабря, этап 5, рабочее обновление одной командой
 
-**Сейчас обе установки на fb81c366.** Рабочий 1143 PID 18016 birth
+**До перезагрузки Debian обе установки на fb81c366.** Рабочий 1143 PID 18016 birth
 134429024739784255, generation a3518601-20cd-4016-8c18-87911492e287,
 сессия e54485e3-1f03-4609-a973-6dbccab2c48f. Keeper 23024 birth
 134429002786423022, Desktop 4692 birth 134429029605662773, в трее.
@@ -66,8 +87,8 @@ ss -ltnp '( sport = :1143 or sport = :1144 )'
 
 ```bash
 logdir=$(mktemp -d .winbridge/controllers-after-reboot-205-XXXXXXXX)
-nohup "$d/controller-1143" --config .winbridge/controller-snapshot.local.json serve </dev/null >"$logdir/1143.log" 2>&1 &
-nohup "$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json serve </dev/null >"$logdir/1144.log" 2>&1 &
+setsid -f "$d/controller-1143" --config .winbridge/controller-snapshot.local.json serve </dev/null >"$logdir/1143.log" 2>&1
+setsid -f "$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json serve </dev/null >"$logdir/1144.log" 2>&1
 ```
 
 Дождаться connected в обоих status с прежними workerGeneration и новыми
@@ -93,10 +114,6 @@ base=.winbridge/reboot-proof-205-EeTwsGSt/before.json
   python3 scripts/check-debian-reboot.py after "$base" | tee "$result/after.json"
 )
 ```
-
-**Далее** проверить восстановление управления после перезагрузки всей
-Debian VM без вмешательства на Windows. Перезапуск отдельного контроллера
-уже проверен. VM в этом прогоне не перезагружалась.
 
 ## 27 декабря, этап 5, полный цикл TEST-205
 
