@@ -64,6 +64,8 @@ def result_from_output(output):
 
 
 def inspection_reason(probe):
+    if probe.get('partialInspection'):
+        return 'Supervisor exited during replacement. Native inspection confirmed the interrupted layout'
     if probe.get('historyError'):
         return probe['historyError']
     if (probe.get('tray') or {}).get('error'):
@@ -169,6 +171,18 @@ def classify_journal(prepared, probe, known_update_id):
     coordinator = probe.get('coordinatorObservation') or {}
     if coordinator and coordinator.get('updateId') != known_update_id:
         raise ValueError('Coordinator diagnostic belongs to another update')
+    if 'partialInspection' in probe:
+        view = probe['partialInspection']
+        if (not isinstance(view, dict) or view.get('kind') != 'partial_replacement_inspection'
+                or view.get('schemaVersion') != 1 or view.get('readOnly') is not True
+                or view.get('grantsAuthority') is not False or view.get('updateId') != known_update_id
+                or view.get('key') != request['idempotencyKey'] or view.get('journal') != info
+                or info.get('activeUpdateId') != known_update_id or root.get('phase') != 'replacing'
+                or view.get('rootPhase') != 'replacing' or not root.get('revision')
+                or view.get('rootRevision') != root['revision'] or not prepared.get('originalWorker')
+                or view.get('originalWorker') != prepared['originalWorker']):
+            raise ValueError('Partial inspection differs from the original active replacement')
+        return 'needs-inspection', known_update_id
     if coordinator.get('phase') == 'indeterminate' and root.get('phase') != 'committed':
         return 'needs-inspection', known_update_id
     # A durable commit without the connected worker and keeper is incomplete.

@@ -685,6 +685,31 @@ class OperatorTests(unittest.TestCase):
             with self.assertRaisesRegex(ValueError, 'without finalization'):
                 archive.expired_lifetime(db, {}, intent)
 
+    def test_partial_native_exit_evidence_without_coordinator(self):
+        prepared, probe = self.journal_probe('replacing')
+        journal = probe['journalObservation']
+        journal['info'].update(activeUpdateId='update', lastSequence=20)
+        journal['update']['revision'] = 14
+        probe['partialInspectionError'] = 'File in use'
+        self.assertEqual(operator.classify(prepared, probe, 'update'), ('waiting', 'update'))
+        del probe['partialInspectionError']
+        view = dict(kind='partial_replacement_inspection', schemaVersion=1, readOnly=True,
+                    grantsAuthority=False, updateId='update', key='original-key',
+                    journal=journal['info'], rootRevision=14, rootPhase='replacing',
+                    originalWorker=prepared['originalWorker'])
+        probe['partialInspection'] = view
+        self.assertEqual(operator.classify(prepared, probe, 'update'), ('needs-inspection', 'update'))
+        self.assertIn('Supervisor exited', operator.inspection_reason(probe))
+        state = dict(phase='needs-inspection', parameters=dict(partialReplacement=True),
+                     prepared=prepared, lastProbe=probe, updateId='update')
+        self.assertTrue(operator.partial_candidate(state))
+        self.assertFalse(operator.partial_candidate(dict(state, parameters={})))
+        for key, value in dict(kind='unknown', readOnly=False, grantsAuthority=True,
+                               updateId='other', key='other', rootRevision=13, rootPhase='committed',
+                               journal=dict(journal['info'], lastSequence=19), originalWorker={}).items():
+            with self.subTest(field=key), self.assertRaisesRegex(ValueError, 'Partial inspection'):
+                operator.classify(prepared, dict(probe, partialInspection=dict(view, **{key: value})), 'update')
+
     def test_partial_inspection_requires_original_active_revision_and_explicit_mode(self):
         prepared, probe = self.journal_probe('replacing')
         journal = probe['journalObservation']
