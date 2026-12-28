@@ -180,9 +180,9 @@ try {
       }
       if(request.method==="save_runtime_settings") {settingsCalls.push(request);if(loseSettingsSaveAck&&response.kind==="settings_saved"){loseSettingsSaveAck=false;throw new Error("Test: settings save ACK lost");}}
       if(request.method==="apply_output_cleanup") {cleanupCalls.push(request);if(loseCleanupAck&&response.kind==="output_cleanup_result"){loseCleanupAck=false;throw new Error("Test: cleanup ACK lost");}}
-      if (request.method === "submit" && loseFirstAck) { loseFirstAck = false; submittedId = response.task.taskId; throw new Error("Test: acceptance response was lost"); }
+      if (request.method === "submit" && loseFirstAck && response.kind === "task") { loseFirstAck = false; submittedId = response.task.taskId; throw new Error("Test: acceptance response was lost"); }
       if(request.method==="import_delta_snapshot") deltaImportCalls.push(request);
-      if (["import_snapshot", "import_delta_snapshot"].includes(request.method) && loseFirstImportAck) { loseFirstImportAck = false; importedId = response.import.importId; throw new Error("Test: import ACK lost"); }
+      if (["import_snapshot", "import_delta_snapshot"].includes(request.method) && loseFirstImportAck && response.kind === "import") { loseFirstImportAck = false; importedId = response.import.importId; throw new Error("Test: import ACK lost"); }
       if (request.method === "submit_workflow" && loseFirstWorkflowAck && response.kind === "workflow") { loseFirstWorkflowAck = false; acceptedWorkflowId = response.workflow.workflowId; throw new Error("Test: workflow ACK lost"); }
       if (request.method === "request_attention" && loseFirstAttentionAck && response.kind === "attention") { loseFirstAttentionAck = false; throw new Error("Test: attention acceptance ACK lost"); }
       if (["acknowledge_attention","acknowledge_attention_event"].includes(request.method) && loseFirstAttentionConfirmation && ["attention","attention_event"].includes(response.kind)) { loseFirstAttentionConfirmation = false; throw new Error("Test: attention confirmation ACK lost"); }
@@ -353,8 +353,26 @@ try {
   await page.getByRole("button",{name:"Посмотреть состав snapshot",exact:true}).click();
   await page.getByRole("cell",{name:"Привет.txt",exact:true}).waitFor();
   await page.getByText(`Debian shared: ${shared}/WinBridge/deliveries/fixture/${published.snapshotId}`,{exact:true}).waitFor();
+  // Pause admission on this disposable worker only, after previewing a real package.
+  const context = (await call({ method: "info" })).info.fencedRequests.context;
+  const queue = command => call({ queueControlVersion: 1, context, command });
+  const observed = await queue({ kind: "observe", commandId: null });
+  assert.equal(observed.result.observation.mode, "running");
+  async function changeQueue(mode, expectedRevision) {
+    const reply = await queue({ kind: "set", commandId: "ui-" + mode, mode, expectedRevision });
+    assert.equal(reply.result.kind, "applied");
+    assert.equal(reply.result.observation.mode, mode);
+    return reply.result.observation.revision;
+  }
+  const paused = await changeQueue("admission_paused", observed.result.observation.revision);
+  await page.getByRole("button", { name: "Импортировать пакет", exact: true }).click();
+  await page.getByText(/Worker отклонил запрос до записи в журнал.*приём приостановлен/).waitFor();
+  assert.equal((await call({ method: "list_imports" })).imports.length, 0);
+  assert.ok(await deliverySnapshot.isEnabled());
+  await changeQueue("running", paused);
   await page.getByRole("button",{name:"Импортировать пакет",exact:true}).click();
   await page.getByText("Приём импорта не подтверждён",{exact:true}).waitFor();
+  assert.ok(await deliverySnapshot.isDisabled());
   await page.getByRole("button",{name:"Проверить приём импорта",exact:true}).click();
   await page.getByText("Готово для сборки",{exact:true}).waitFor();
   const imported=(await call({method:"get_import",importId:importedId})).import;
@@ -390,8 +408,18 @@ try {
   await page.getByLabel("Snapshot ID для сборки",{exact:true}).fill("");
   await page.getByLabel("Executable", { exact: true }).fill(fixture);
   await page.getByLabel("Аргументы — JSON-массив строк", { exact: true }).fill('["success"]');
+  // Refusal after a negative key lookup releases the form. A lost ACK must keep it locked.
+  const buildSnapshot = page.getByLabel("Snapshot ID для сборки", { exact: true });
+  const taskCount = (await call({ method: "list_tasks" })).tasks.length;
+  await buildSnapshot.fill("missing-snapshot");
+  await page.getByRole("button", { name: "Передать задачу worker", exact: true }).click();
+  await page.getByText(/Snapshot missing-snapshot не готов для сборки/).waitFor();
+  assert.ok(await buildSnapshot.isEditable());
+  assert.equal((await call({ method: "list_tasks" })).tasks.length, taskCount);
+  await buildSnapshot.fill("");
   await page.getByRole("button", { name: "Передать задачу worker", exact: true }).click();
   await page.getByText("Приём задачи не подтверждён", { exact: true }).waitFor();
+  assert.ok(await buildSnapshot.isDisabled());
   await page.getByRole("button", { name: "Проверить приём — повторить тот же запрос", exact: true }).click();
   await page.getByText("Exit code: 0", { exact: true }).waitFor();
   const record = (await call({ method: "get_task", taskId: submittedId })).task;
@@ -671,8 +699,16 @@ try {
   await workflowPage.reload();
   await until(async () => (await profileField.inputValue()).includes("fixture executable"), "workflow draft not restored after reload");
   assert.equal((await call({ method: "list_workflows" })).workflows.length, 0, "profile restore submitted a command");
+  const validProfile = await profileField.inputValue();
+  await profileField.fill(JSON.stringify({ ...JSON.parse(validProfile), name: "" }));
+  await workflowPage.getByRole("button", { name: "Запустить workflow", exact: true }).click();
+  await workflowPage.getByText(/Worker отклонил запрос до записи в журнал.*Workflow name/).waitFor();
+  assert.equal((await call({ method: "list_workflows" })).workflows.length, 0);
+  assert.ok(await profileField.isEditable());
+  await profileField.fill(validProfile);
   await workflowPage.getByRole("button", { name: "Запустить workflow", exact: true }).click();
   await workflowPage.getByText("Приём workflow не подтверждён", { exact: true }).waitFor();
+  assert.ok(await profileField.isDisabled());
   await workflowPage.getByRole("button", { name: "Проверить приём workflow", exact: true }).click();
   try { await workflowPage.getByText("Приложение готово", { exact: true }).waitFor(); }
   catch (error) { console.error(JSON.stringify(await call({ method: "get_workflow", workflowId: acceptedWorkflowId }), null, 2)); throw error; }

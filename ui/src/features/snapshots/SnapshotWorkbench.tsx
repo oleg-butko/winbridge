@@ -120,7 +120,12 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
     setPending(pinned); setPendingDelta(delta); setBusy(true); setError(null);
     try {
       const response = await workerBoundCall(pinned);
-      if (response.kind === "error") { setPending(null); throw new Error(response.message); }
+      if (response.kind === "error") {
+        if (!pinned.context) throw new Error(response.message);
+        setPending(null);
+        setError(`Worker отклонил запрос до записи в журнал. Параметры можно изменить. ${response.message}`);
+        return;
+      }
       const importRecord = expectResult(response, "import").import;
       if (choice.isCurrent()) selectImport(importRecord.importId, importRecord);
       setPending(null);
@@ -190,7 +195,7 @@ export function SnapshotWorkbench({ navigation, info, connected, closing, drafts
       <Button onClick={() => void send(pending.request.request, pendingDelta, pending)} loading={busy} disabled={!connected || !!info.journalRecoveryRequired || closing}>Проверить приём импорта</Button>
     </Alert>}
     {pollError && <Alert color="yellow" title="Нет свежего подтверждения worker">{pollError}</Alert>}
-    {error && <Alert color="yellow" title="Нет свежего результата операции">{error}</Alert>}
+    {error && <Alert color="yellow" title="Ошибка доставки">{error}</Alert>}
     <Select label="Последние 10 импортов" value={selected ?? record?.importId ?? null} onChange={(id) => selectImport(id)} data={(record&&!imports.some((r)=>r.importId===record.importId)?[record,...imports]:imports).map((r) => ({ value: r.importId, label: `${r.submission.projectId} · ${statuses[r.status].label} · ${r.importId}` }))} />
     {selected && !record && !pollError && <Text size="sm" role="status">Ожидается подтверждение импорта от worker…</Text>}
     {record && <Stack gap="xs" data-confirmed-import-id={record.importId}>

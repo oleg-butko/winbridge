@@ -212,20 +212,7 @@ fn every_legacy_mutation_and_stale_version_are_rejected_before_handler_validatio
     let cfg = config(root.path(), "pair", "state");
     prepare(&cfg);
     let worker = Worker::open(cfg).unwrap();
-    let import = ImportSubmission {
-        protocol_version: 1,
-        request_id: "r".into(),
-        project_id: "fixture".into(),
-        snapshot_id: "missing".into(),
-        manifest_sha256: "0".repeat(64),
-        idempotency_key: "import".into(),
-        timeout_ms: 1000,
-    };
-    let recipe = CommandSource::Recipe {
-        recipe_id: "missing".into(),
-        arguments: vec![],
-    };
-    let requests = vec![
+    let mut requests = vec![
         submit("key"),
         LocalRequest::Cancel {
             task_id: "missing".into(),
@@ -245,10 +232,6 @@ fn every_legacy_mutation_and_stale_version_are_rejected_before_handler_validatio
         LocalRequest::AcknowledgeAttention {
             attention_id: "missing".into(),
         },
-        LocalRequest::ImportSnapshot {
-            request: import.clone(),
-        },
-        LocalRequest::ImportDeltaSnapshot { request: import },
         LocalRequest::RequestAttention {
             request: AttentionSubmission {
                 request_id: "r".into(),
@@ -257,27 +240,6 @@ fn every_legacy_mutation_and_stale_version_are_rejected_before_handler_validatio
                 severity: AttentionSeverity::Warning,
                 message: "blocked".into(),
             },
-        },
-        LocalRequest::SubmitWorkflow {
-            request: Box::new(WorkflowSubmission {
-                protocol_version: 1,
-                request_id: "r".into(),
-                idempotency_key: "workflow".into(),
-                name: "blocked".into(),
-                project_id: "fixture".into(),
-                snapshot_id: "missing".into(),
-                manifest_sha256: "0".repeat(64),
-                timeout_ms: 1000,
-                build: recipe.clone(),
-                start: recipe,
-                readiness: ReadinessProbe {
-                    stdout_contains: "ready".into(),
-                    timeout_ms: 1000,
-                    netwatch: None,
-                },
-                log_path: "log".into(),
-                artifacts: vec![],
-            }),
         },
         LocalRequest::SaveRuntimeSettings {
             request: SaveRuntimeSettings {
@@ -307,6 +269,7 @@ fn every_legacy_mutation_and_stale_version_are_rejected_before_handler_validatio
             },
         },
     ];
+    requests.extend(invalid_imports_and_workflow());
     for request in requests {
         assert!(!request.is_observation());
         assert!(
@@ -536,4 +499,115 @@ async fn actual_ipc_and_cli_keep_the_explicit_contract_without_legacy_fallback()
             .count(),
         1
     );
+}
+
+fn invalid_imports_and_workflow() -> Vec<LocalRequest> {
+    let import = ImportSubmission {
+        protocol_version: 1,
+        request_id: "r".into(),
+        project_id: "fixture".into(),
+        snapshot_id: "missing".into(),
+        manifest_sha256: "0".repeat(64),
+        idempotency_key: "import".into(),
+        timeout_ms: 1000,
+    };
+    let recipe = CommandSource::Recipe {
+        recipe_id: "missing".into(),
+        arguments: vec![],
+    };
+    vec![
+        LocalRequest::ImportSnapshot {
+            request: import.clone(),
+        },
+        LocalRequest::ImportDeltaSnapshot { request: import },
+        LocalRequest::SubmitWorkflow {
+            request: Box::new(WorkflowSubmission {
+                protocol_version: 1,
+                request_id: "r".into(),
+                idempotency_key: "workflow".into(),
+                name: "blocked".into(),
+                project_id: "fixture".into(),
+                snapshot_id: "missing".into(),
+                manifest_sha256: "0".repeat(64),
+                timeout_ms: 1000,
+                build: recipe.clone(),
+                start: recipe,
+                readiness: ReadinessProbe {
+                    stdout_contains: "ready".into(),
+                    timeout_ms: 1000,
+                    netwatch: None,
+                },
+                log_path: "log".into(),
+                artifacts: vec![],
+            }),
+        },
+    ]
+}
+
+#[test]
+fn validation_after_key_lookup_confirms_rejection_without_admission() {
+    let root = TempDir::new().unwrap();
+    let worker = Worker::open(config(root.path(), "pair", "state")).unwrap();
+    let context = worker.request_context().unwrap();
+    let mut invalid = submit("snapshot");
+    let LocalRequest::Submit { request } = &mut invalid else {
+        unreachable!()
+    };
+    request.snapshot_id = Some("missing".into());
+    for request in invalid_imports_and_workflow().into_iter().chain([invalid]) {
+        let reply = call(&worker, context.clone(), request);
+        reply.validate_for(&context).unwrap();
+        assert!(
+            matches!(reply.response, LocalResponse::Error { .. }),
+            "{reply:?}"
+        );
+        assert_eq!(reply.outcome, FencedReplyOutcome::Responded, "{reply:?}");
+    }
+    assert!(
+        matches!(worker.handle(LocalRequest::ListTasks), LocalResponse::Tasks { tasks } if tasks.is_empty())
+    );
+    assert!(
+        matches!(worker.handle(LocalRequest::ListWorkflows), LocalResponse::Workflows { workflows } if workflows.is_empty())
+    );
+    assert!(
+        matches!(worker.handle(LocalRequest::ListImports), LocalResponse::Imports { imports } if imports.is_empty())
+    );
+    assert!(!root.path().join("project/runs.log").exists());
+}
+
+#[test]
+fn conflicting_payload_cannot_release_a_pending_key() {
+    let root = TempDir::new().unwrap();
+    let worker = Worker::open(config(root.path(), "pair", "state")).unwrap();
+    let context = worker.request_context().unwrap();
+    let first = accepted(call(&worker, context.clone(), submit("lost-ack")).response);
+    let mut changed = submit("lost-ack");
+    let LocalRequest::Submit { request } = &mut changed else {
+        unreachable!()
+    };
+    request.snapshot_id = Some("missing".into());
+    let conflict = call(&worker, context.clone(), changed);
+    assert_eq!(conflict.outcome, FencedReplyOutcome::Unconfirmed);
+    let original = accepted(call(&worker, context, submit("lost-ack")).response);
+    assert_eq!(first.task_id, original.task_id);
+    wait(&worker, &original.task_id);
+}
+
+#[test]
+fn journal_write_failure_does_not_claim_a_validation_refusal() {
+    let root = TempDir::new().unwrap();
+    let cfg = config(root.path(), "pair", "state");
+    let worker = Worker::open(cfg.clone()).unwrap();
+    let db = rusqlite::Connection::open(cfg.state_directory.join("journal.sqlite")).unwrap();
+    db.execute_batch("CREATE TRIGGER fail_insert BEFORE INSERT ON tasks BEGIN SELECT RAISE(ABORT, 'injected write failure'); END;").unwrap();
+    let reply = call(
+        &worker,
+        worker.request_context().unwrap(),
+        submit("write-fault"),
+    );
+    assert_eq!(reply.outcome, FencedReplyOutcome::Unconfirmed);
+    assert!(
+        matches!(reply.response, LocalResponse::Error { message } if message.contains("injected write failure"))
+    );
+    assert!(!root.path().join("project/runs.log").exists());
 }

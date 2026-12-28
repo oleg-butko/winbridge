@@ -52,6 +52,31 @@ pub(crate) const PENDING_IMPORTS_SQL: &str = "SELECT record FROM imports INDEXED
 mod idle_tests;
 
 pub type Result<T> = std::result::Result<T, String>;
+
+pub(crate) type AdmissionResult<T> = std::result::Result<T, AdmissionError>;
+
+#[derive(Debug)]
+pub(crate) enum AdmissionError {
+    Refused(String),
+    Unconfirmed(String),
+}
+
+impl AdmissionError {
+    pub(crate) fn message(self) -> String {
+        match self {
+            Self::Refused(message) | Self::Unconfirmed(message) => message,
+        }
+    }
+}
+
+// Journal errors never prove refusal. Only explicit policy decisions made
+// after checking the key inside the transaction can return Refused.
+impl From<String> for AdmissionError {
+    fn from(message: String) -> Self {
+        Self::Unconfirmed(message)
+    }
+}
+
 pub fn now_ms() -> u64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)
@@ -560,6 +585,7 @@ impl Store {
         recipe_origin: Option<winbridge_protocol::RecipeOrigin>,
     ) -> Result<TaskRecord> {
         self.accept_attributed(request, command, snapshot, recipe_origin, None)
+            .map_err(crate::store::AdmissionError::message)
     }
     pub(crate) fn accept_attributed(
         &mut self,
@@ -568,7 +594,7 @@ impl Store {
         snapshot: Option<winbridge_protocol::VerifiedSnapshotRef>,
         recipe_origin: Option<winbridge_protocol::RecipeOrigin>,
         creator: Option<&winbridge_protocol::OperationCreator>,
-    ) -> Result<TaskRecord> {
+    ) -> crate::store::AdmissionResult<TaskRecord> {
         self.guard_callback(None, None)?;
         if let Some(existing) = self.existing(&request)? {
             return Ok(existing);

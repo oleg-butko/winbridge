@@ -19,8 +19,10 @@ export function scopedResult(response: FencedResponse, expected: RequestContext)
   if (response.requestContractVersion !== 2) throw new Error("Несовместимый контракт ответа; автоматического повтора нет");
   const sameScope = response.context?.instanceId === expected.instanceId
     && response.context?.journalIncarnation === expected.journalIncarnation;
-  if (response.response.kind === "error" && (!sameScope || response.outcome === "unconfirmed")) throw new Error(response.response.message);
-  if (response.response.kind !== "error" && (!sameScope || response.outcome !== "responded")) {
+  // A refusal to dispatch this attempt says nothing about an earlier lost ACK.
+  // Only a scoped business reply can release the form's original request.
+  if (!sameScope || response.outcome !== "responded") {
+    if (response.response.kind === "error") throw new Error(response.response.message);
     throw new Error("Ответ принадлежит другому журналу. Исходный запрос не повторён в новой области.");
   }
   return response.response;

@@ -143,6 +143,20 @@ async fn local_ipc_pause_live_owner_duplicate_quota_cancel_receipt_and_restart()
         }),
         LocalResponse::Error { .. }
     ));
+    let full = winbridge_transport::call_fenced(
+        &endpoint,
+        &FencedRequest {
+            request_contract_version: 2,
+            context: context.clone(),
+            request: LocalRequest::Submit {
+                request: submission("b", "full", "long"),
+            },
+        },
+    )
+    .await
+    .unwrap();
+    assert_eq!(full.outcome, FencedReplyOutcome::Responded);
+    assert!(matches!(full.response, LocalResponse::Error { .. }));
     let duplicate = worker.handle(LocalRequest::Submit {
         request: submission("a", "a", "long"),
     });

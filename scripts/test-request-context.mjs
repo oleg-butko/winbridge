@@ -25,4 +25,10 @@ assert.throws(() => scopedResult({ ...replied, context, response: { kind: "error
 assert.throws(() => scopedResult({ ...replied, outcome: "unconfirmed" }, pending.context), /другому журналу/);
 assert.throws(() => scopedResult({ ...replied, outcome: "unconfirmed", response: { kind: "error", message: "acceptance unknown" } }, pending.context), /acceptance unknown/);
 assert.throws(() => scopedResult({ ...replied, outcome: "rejected_before_dispatch", context, response: { kind: "error", message: "stale scope" } }, pending.context), /stale scope/);
+const refused = { ...replied, response: { kind: "error", message: "invalid snapshot" } };
+assert.deepEqual(scopedResult(refused, pending.context), refused.response);
+for (const outcome of ["rejected_before_dispatch", "unconfirmed", "unexpected", undefined]) {
+  assert.throws(() => scopedResult({ ...refused, outcome }, pending.context), /invalid snapshot/);
+  assert.deepEqual(requestEnvelope(pending), retry);
+}
 console.log("Request context survives retry/config reload; reply scope and uncertainty validated");

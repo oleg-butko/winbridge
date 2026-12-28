@@ -175,6 +175,18 @@ async fn real_source_lease_drain_physical_quiescence_and_verified_release() {
         submit(&worker, "source", "blocked", "success"),
         LocalResponse::Error { .. }
     ));
+    let mut blocked = a.submission.clone();
+    blocked.request_id = "held-by-update".into();
+    blocked.idempotency_key = "held-by-update".into();
+    let reply = worker.handle_fenced(FencedRequest {
+        request_contract_version: 2,
+        context: worker.request_context().unwrap(),
+        request: LocalRequest::Submit { request: blocked },
+    });
+    assert_eq!(reply.outcome, FencedReplyOutcome::Responded);
+    assert!(
+        matches!(reply.response, LocalResponse::Error { message } if message.contains(&spec.update_id))
+    );
     assert!(worker
         .advance_source_update(
             &spec,
