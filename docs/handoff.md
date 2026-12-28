@@ -1,6 +1,50 @@
 # WinBridge: текущая точка продолжения
 
-## 28 декабря, ускорение подсчёта корней очереди в Info
+## 28 декабря, обе установки на 79527847
+
+Оба Standard с c9cbf968 прошли с одним Start, committed rev 17,
+cycle.completed=true. Проверены история, формы обоих Desktop в трее,
+контрольные задачи с 83 байтами stdout и stderr, ротации и подключения.
+Публикации готовности 184 → 186 на 1143 и 911 → 912 на 1144 в тех же
+сессиях, активных задач нет. Перед действиями заново проверить identities.
+
+| Проверка | Рабочий 1143 | TEST-205 1144 |
+| --- | --- | --- |
+| Worker PID / birth | 23404 / 134429618714963605 | 25372 / 134429596435002419 |
+| Desktop PID / birth | 10484 / 134429624081358942 | 24680 / 134429603336122353 |
+| Keeper PID / birth | 17828 / 134429608353201719 | 13640 / 134429582810660540 |
+| Generation worker | 258e87bd-e908-40ae-8f71-cc8c0fc8c9f9 | c3334dde-2d2a-4cd7-a189-0a0291d367e7 |
+| Сессия | 6f7f6542-1550-4c01-9bd3-4980a3dc08b3 | 45373bdc-b0c2-42db-936d-ceb67fbfb93d |
+| Каталог в .winbridge/installed-updates | 562756b9-9c54-4dec-8c81-628bf030b5f4 | a4236be9-ac6f-4631-a468-2995f638706a |
+| updateId | 62be905c-bcc1-4142-b66a-aba960ef231d | 770cf86e-7f9d-4267-b352-38f0e7e5a3d4 |
+| Start | 87709b4e-7f3f-40cb-be35-d51f55164cb2 | dac5d6e2-0bb7-42b2-bb0a-fca0b6bd5b2d |
+| Сверено задач / байт | 6015 / 79440823 | 1200 / 15756912 |
+| Задач после обоих циклов | 6016 | 1299 |
+| Цикл / accepted → committed, с | 1988 / 1548 | 2517 / 2010 |
+| Свободно Debian / Windows до цикла, байт | 18429366272 / 40144666624 | 18479431680 / 41008885760 |
+
+Debian full local-20261228-133410-33a7987e прошёл, 1510 тестов, 19 пропущено.
+Windows full 20261228-183416-238a07a6 прошёл, задача 0e0ae174-c10c-4fb9-9cef-7e2f663bd2fe.
+Main33 не запускался. Перед сборками свободно 18353512448 байт на Debian,
+40195317760 на Windows. ZIP установленной версии для следующего перехода
+`/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261228T183407Z-7952784-74136ce6.zip`,
+SHA-256 27fc10209e75c114e7c9042094de2e0b80f63c5f0a6dbb2180d894e99c0581e4.
+Manifest b491d2904c902d306899ec8dbb66d441409c0f5b82b3983d7a9649bc30108b6e.
+Оба worker EXE 4715aade8e6959967ece608765366e63e23f5963b1b6ca1648995566f3c1fe63.
+
+Операция 6c37d5ab-5939-4c0f-b8ee-5e1131df6c24 проверила IPC, отсутствие
+активного обновления, процессы и 12 файлов комплекта восстановления
+`K:\_proj-26\winbridge\.winbridge\updater\archives\recovery-20261228T201505561511Z`,
+SHA-256 archive.json db2b389671eec6d4a31de10060ac046d5537528587977f5df2a55c80a8d772e8.
+Комплект 175920 заменён. Launcher 7892, клиент 2928, run 27 indeterminate
+для исходного PID 22256. Преемники 5115b6c3 → 9fea7397 → 541dc598 → 770cf86e.
+Сохранить staging launcher-205-8b046179. Снимок для перезагрузки обновлён ниже.
+
+[Повторные замеры](validation/updater-timing-205-2026-12-28.md#после-установки-79527847).
+Далее при очередной поставке сравнить транзакцию исходников с 79527847
+в роли исходного воркера и проверить heartbeat на 1144 под нагрузкой.
+
+## 28 декабря, ускорение подсчёта корней очереди до поставки
 
 [Второй запрос очереди](validation/updater-timing-205-2026-12-28.md#подсчёт-корневых-операций-по-проектам)
 теперь начинает с операций queued и running, затем проверяет принадлежность
@@ -42,7 +86,7 @@ rev 17, cycle.completed=true. Оба Desktop в трее, хеши форм пр
 Debian full local-20261228-112156-177d6b2b прошёл, 1509 тестов, 19 пропущено.
 Windows full 20261228-162203-c2bede5f прошёл, задача 8f5375ea-7c2e-455f-b768-39695d59c982.
 Main33 не выполнялся. До сборок свободно 18358906880 байт Debian и
-43016138752 Windows. Текущий ZIP для отката следующего перехода
+43016138752 Windows. ZIP предыдущей версии
 `/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261228T162153Z-c9cbf96-e0898526.zip`,
 SHA-256 c4d5db824b4e43fa794b2db399e779da62cbb3a88e8dbd5cc1b68d29caaf3d3a.
 Manifest 95b03b8e7be727c89e981d6be7c3fba53c7b62e2df789953912ba3afbc894a0a.
@@ -340,19 +384,19 @@ sessionId. На Windows ничего не перезапускать. До пе�
 преемником 5115b6c3. Проверка after на том же Boot ID отклонена до обращения
 к Windows. Сохранить исходный снимок и оба state.json по указанным в нём путям.
 
-Снимок 27 декабря относится к fb81c366. Для c9cbf968 28 декабря выполнен
+Снимок 27 декабря относится к fb81c366. Для 79527847 28 декабря выполнен
 новый before после обоих переходов с Boot ID 036e84f6-8a0d-4c20-a4e3-d0741c20ae27
-и ответом a928ffda на inspect-package для 6bd32795.
+и ответом 00963ff0 на inspect-package для 6c37d5ab.
 После следующей перезагрузки проверить этот снимок из корня репозитория.
 Проверка требует новых поколений обоих контроллеров и новых сессий при тех же
 воркерах, журналах, задачах и ответе того же лаунчера на новый запрос.
 Новых задач Windows она не создаёт.
 
 ```bash
-base=.winbridge/roll-c9cb-8Qxlz7/before.json
+base=.winbridge/roll-7952-pqG3fx/before.json
 (
   set -eo pipefail
-  echo "aaefde8a7aa686a608139b655ebf65d0aa54fee19904dcbb0c919c9131d72a21  $base" | sha256sum -c -
+  echo "ad07e34a67be3fcb3b023e2212f407fcb8386163c244bd3900ec2cde01c4b4f6  $base" | sha256sum -c -
   result=$(mktemp -d .winbridge/reboot-result-205-XXXXXXXX)
   echo "$result"
   python3 scripts/check-debian-reboot.py after "$base" | tee "$result/after.json"
