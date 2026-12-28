@@ -1,5 +1,51 @@
 # WinBridge: текущая точка продолжения
 
+## 28 декабря, обе установки на b87336e7
+
+Оба Standard с 79527847 завершены с одним Start, committed rev 17,
+cycle.completed=true. Сверены история и хеши форм. Оба Desktop в трее,
+контрольные задачи вернули по 83 байта, обе ротации прошли. Проверять
+текущие процессы и соединения заново перед следующими действиями.
+
+| Проверка | Рабочий 1143 | TEST-205 1144 |
+| --- | --- | --- |
+| Worker PID / birth | 6316 / 134429729896426538 | 11332 / 134429706308413180 |
+| Desktop PID / birth | 22308 / 134429735453830017 | 23568 / 134429713550512848 |
+| Keeper PID / birth | 19404 / 134429719660889221 | 22020 / 134429692209098677 |
+| Generation worker | c525d7cc-3af2-4684-9401-750004aacd29 | 60f14b40-7236-4e54-a4ac-44766fb71ca9 |
+| Сессия | 51a746ee-74f4-472a-96f3-9eb68b12508f | 9e275252-2c32-4f1b-bc4a-fc52324877ff |
+| Каталог в .winbridge/installed-updates | 881bdc43-8427-4018-9db0-4c4bda8bf5e1 | b14e52d4-add8-4f33-91b5-70a1f9b3bcd1 |
+| updateId | c20b92a8-157d-4dba-83e8-4fce4c6c2e9f | 025249bd-cc1f-44c5-bb8a-cc937e784447 |
+| Start | 37892698-19c6-434b-bd83-36a2ddd68606 | 93b6f1c7-337a-47dc-ab39-c3248d904ba5 |
+| Сверено задач / байт | 6153 / 80973504 | 1299 / 16809938 |
+| Задач после обоих циклов | 6154 | 1412 |
+| Цикл / accepted → committed, с | 2070 / 1548 | 2630 / 2092 |
+| Свободно Debian / Windows до цикла, байт | 18389258240 / 39161294848 | 18386321408 / 40278036480 |
+
+Debian updater-dev local-20261228-163727-95f7dc90 и full
+local-20261228-164645-f2847627 прошли, 1511 тестов workspace, 19 пропущены.
+Windows full 20261228-213813-06601ecb прошёл с bundled-sqlite, задача
+91ea6202-1aac-4fdd-acc0-c244cd3149f2. Main33 не запускался.
+До full свободно 18265169920 байт Debian и 39269203968 Windows.
+ZIP установленной версии для следующего перехода
+`/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261228T213810Z-b87336e-88dc68f3.zip`,
+SHA-256 9f8f06de57d282e4655367522d4ccd6514b547b918a841b97d873c10a2aa89fb.
+Manifest b2c82aaf2a2f162f73723f1a039808c2cecdd4a90afc4fa277876dc06799a02a.
+Оба worker EXE b27773d7127e6e7c02207536645885c5f6ad80eca2cdf204adc493392c1d2715.
+
+Пакет eababdfb-9867-47ec-a5c8-c53e19cbd50e подтвердил IPC, процессы,
+отсутствие активных обновлений и 12 файлов комплекта
+`K:\_proj-26\winbridge\.winbridge\updater\archives\recovery-20261228T232116620262Z`,
+SHA-256 archive.json 0c57b18eb4507563cb0a7689fcf1abfd208be500bf7250b9f0e13d80193c0d84.
+Комплект 201505 заменён. Launcher 7892, клиент 2928, run 27 indeterminate
+для исходного PID 22256. Преемники 5115b6c3 → 9fea7397 → 541dc598 →
+770cf86e → 025249bd. Сохранить staging launcher-205-8b046179.
+Снимок для перезагрузки ниже обновлён.
+
+[На обеих установках сессия сохранена при update-info](validation/updater-heartbeat-205-2026-12-28.md#проверка-update-info-на-windows).
+При следующей поставке проверить сессии в Prepare и после приёма Start
+на уже исправленном исходном воркере.
+
 ## 28 декабря, heartbeat локального сервера управления
 
 [Сопоставлены шесть разрывов 1144 и воспроизведена задержка Pong](validation/updater-heartbeat-205-2026-12-28.md).
@@ -8,8 +54,7 @@ Tokio на время блокирующей работы. До сборки 18 
 39 278 297 088 на Windows. На Debian пройдено 207 тестов воркера, 3
 пропущены. Проверен target x86_64-pc-windows-msvc с update-validation.
 Для кросс-сборки bundled-sqlite отсутствует lib.exe.
-На обеих установках остаётся 79527847. Состояние ниже актуально
-до следующего обновления.
+На момент локальной проверки обе установки ещё были на 79527847.
 
 ## 28 декабря, обе установки на 79527847
 
@@ -395,19 +440,19 @@ sessionId. На Windows ничего не перезапускать. До пе�
 преемником 5115b6c3. Проверка after на том же Boot ID отклонена до обращения
 к Windows. Сохранить исходный снимок и оба state.json по указанным в нём путям.
 
-Снимок 27 декабря относится к fb81c366. Для 79527847 28 декабря выполнен
+Снимок 27 декабря относится к fb81c366. Для b87336e7 28 декабря выполнен
 новый before после обоих переходов с Boot ID 036e84f6-8a0d-4c20-a4e3-d0741c20ae27
-и ответом 00963ff0 на inspect-package для 6c37d5ab.
+и ответом 79036219 на inspect-package для eababdfb.
 После следующей перезагрузки проверить этот снимок из корня репозитория.
 Проверка требует новых поколений обоих контроллеров и новых сессий при тех же
 воркерах, журналах, задачах и ответе того же лаунчера на новый запрос.
 Новых задач Windows она не создаёт.
 
 ```bash
-base=.winbridge/roll-7952-pqG3fx/before.json
+base=.winbridge/heartbeat-o4xA5t/before.json
 (
   set -eo pipefail
-  echo "ad07e34a67be3fcb3b023e2212f407fcb8386163c244bd3900ec2cde01c4b4f6  $base" | sha256sum -c -
+  echo "b2a8fabe3c456ca0f1c8e1134e825d999044568c203f22e794bf3a3e4cc35320  $base" | sha256sum -c -
   result=$(mktemp -d .winbridge/reboot-result-205-XXXXXXXX)
   echo "$result"
   python3 scripts/check-debian-reboot.py after "$base" | tee "$result/after.json"
