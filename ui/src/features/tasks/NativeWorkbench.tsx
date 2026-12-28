@@ -102,7 +102,7 @@ function TaskSession({ id, readOnly, requestContext, info, connected }: { id: st
 
 export function NativeWorkbench() {
   const [info, setInfo] = useState<WorkerInfo | null>(null);
-  const [workflowSnapshot, setWorkflowSnapshot] = useState<WorkflowSnapshot | null>(null);
+  const applyWorkflowTemplate = useRef<((snapshot: WorkflowSnapshot) => void) | null>(null);
   const [tasks, setTasks] = useState<TaskSummary[]>([]);
   const [workflowNavigation, setWorkflowNavigation] = useState<{sequence:number;workflowId:string;applicationId:string|null} | null>(null);
   const [importNavigation,setImportNavigation] = useState<{sequence:number;importId:string}|null>(null);
@@ -423,8 +423,8 @@ export function NativeWorkbench() {
       </div>)}</Stack>
       {info.resourceRecovery.truncated && <Text size="sm" mt="xs">Показаны первые 50 ресурсов.</Text>}
     </Alert>}
-    {info && (info.snapshotImportAvailable || info.journalInspection) && <SnapshotWorkbench navigation={importNavigation} info={info} connected={connected} closing={closing} drafts={deliveryDrafts} persist={persistDelivery} onWorkflowSnapshot={info.workflowAvailable ? setWorkflowSnapshot : undefined} />}
-    {info && (info.workflowAvailable || info.journalInspection) && <WorkflowWorkbench navigation={workflowNavigation} info={info} connected={connected} closing={closing} profiles={workflowProfiles} persist={persistWorkflow} snapshot={workflowSnapshot} onTask={(id) => { setSelectedId(id); requestAnimationFrame(() => document.getElementById("native-task-detail")?.scrollIntoView({ behavior: "smooth" })); }} />}
+    {info && (info.snapshotImportAvailable || info.journalInspection) && <SnapshotWorkbench navigation={importNavigation} info={info} connected={connected} closing={closing} drafts={deliveryDrafts} persist={persistDelivery} onWorkflowSnapshot={info.workflowAvailable && workflowProfiles !== null ? snapshot => applyWorkflowTemplate.current?.(snapshot) : undefined} />}
+    {info && (info.workflowAvailable || info.journalInspection) && <WorkflowWorkbench navigation={workflowNavigation} info={info} connected={connected} closing={closing} profiles={workflowProfiles} persist={persistWorkflow} ref={applyWorkflowTemplate} onTask={(id) => { setSelectedId(id); requestAnimationFrame(() => document.getElementById("native-task-detail")?.scrollIntoView({ behavior: "smooth" })); }} />}
     <Card id="native-command" tabIndex={-1} withBorder><Stack>
       <Title order={3}>Запустить команду</Title>
       <Select label="Зарегистрированный проект" value={projectId} onChange={setProjectId} data={info?.projects.map((p) => ({ value: p.id, label: p.id })) ?? []} disabled={submitting || pending !== null || closing || drafts === null} />
