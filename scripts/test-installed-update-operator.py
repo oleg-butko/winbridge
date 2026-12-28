@@ -468,6 +468,36 @@ class OperatorTests(unittest.TestCase):
             result.update(handoff=handoff, history=dict(history, outputBytes=3))
             self.assertEqual(operator.attempt_report(resumed.state)['phase'], 'rollback-needs-inspection')
 
+    def test_v6_handoff_requires_same_writer_and_original_expiry(self):
+        uid = str(uuid.uuid4())
+        params = dict(expiredV6=True, creationRun=24, creationLauncherPid=77,
+                      runtimeDirectory=operator.TEST_BUILD_RUNTIME)
+        context = dict(instanceId='fixture', journalIncarnation='original')
+        history = dict(through=1, tasks=1, events=1, chunks=1, outputBytes=1, sha256='a'*64)
+        forms = dict(formsSha256='d'*64)
+        prepared = dict(before=dict(generation='old', fencedRequests=dict(context=context)),
+                        history=history, creationRun=24, creationDesktop=dict(birth='1', forms=forms))
+        state = dict(parameters=params, updateId=uid, prepared=prepared,
+                     rollbackDispatch=dict(recoverV6=True, launcherPid=77, recoveredRun=24))
+        receiver = dict(processId=55, birth='2')
+        folder = operator.PureWindowsPath(operator.TEST_BUILD_RUNTIME).parent / '.winbridge' / 'updater' / 'archives'
+        proof = dict(receiver=receiver, deadlineAtMs=100, updatedAtMs=101)
+        archive = dict(updateId=uid, path=str(folder / ('test-205-unfinalized-' + uid)), sha256='a'*64, expiredV6=proof)
+        writer = dict(command=dict(binding=dict(updateId=uid, physical=dict(process=receiver))),
+                      state=dict(phase='confirmed'))
+        native = dict(kind='unfinalized_standard_rollback_finished', updateId=uid,
+                      workerLeaseReleased=True, workerStarted=False, retainedWriter=writer)
+        result = dict(v6Archive=archive, context=context, history=history, rollback=native, generation='restored',
+                      process=dict(processId=56, birth='3'), handoff=dict(slot='205', launcherPid=77, recoveredRun=24,
+                      nextRun=25, updateId=uid, workerPid=56), desktop=dict(kind='desktop_state_observation',
+                      ready=True, loaded=True, processId=57, birth='4', forms=forms))
+        self.assertTrue(operator.confirmed_handoff(state, result))
+        for bad in (dict(native, retainedWriter=None), dict(native, kind='standard_rollback_finished'),
+                    dict(native, retainedWriter=dict(writer, state=dict(phase='issued')))):
+            self.assertFalse(operator.confirmed_handoff(state, dict(result, rollback=bad)))
+        for bad in (dict(proof, updatedAtMs=99), dict(proof, receiver=dict(receiver, birth='9'))):
+            self.assertFalse(operator.confirmed_handoff(state, dict(result, v6Archive=dict(archive, expiredV6=bad))))
+
     def test_creation_probe_is_bound_to_failure_stage_scope_and_active_update(self):
         prepared, probe = self.journal_probe()
         journal = probe['journalObservation']
@@ -502,7 +532,7 @@ class OperatorTests(unittest.TestCase):
             args = SimpleNamespace(controller_config=config, project='fixture', archive=channel / name,
                 peer_root=None, runtime=operator.TEST_BUILD_RUNTIME, rollback_archive=channel / 'old.zip',
                 checkpoint_updater=None, desktop='save_and_exit', verify_history=True, reason='test',
-                recover_test_creation_failure=None, recover_test_partial_replacement=22)
+                recover_test_creation_failure=None, recover_test_partial_replacement=22, recover_test_expired_v6=None)
             info = dict(platform='windows', projects=[dict(id='fixture', allowDirectCommands=True)],
                         fencedRequests=dict(context={'runner': True}))
             stub = SimpleNamespace(call=lambda *_: dict(info=info), archive_pin=lambda path:
@@ -545,6 +575,115 @@ class OperatorTests(unittest.TestCase):
                         client.observe_rollback.assert_called_once()
                     client.start.assert_called_once()
                     client.recover_creation.assert_not_called()
+
+    def test_v6_recovery_requires_explicit_mode_and_original_lifetime_failure(self):
+        prepared, probe = self.journal_probe('awaiting_controller')
+        probe['journalObservation']['info']['activeUpdateId'] = 'update'
+        diagnostic = dict(phase='indeterminate', stage='entering-resident-lifetime', updateId='update')
+        probe['coordinatorObservation'] = diagnostic
+        state = dict(parameters=dict(expiredV6=True), updateId='update', phase='needs-inspection',
+                     prepared=prepared, lastProbe=probe)
+        self.assertTrue(operator.expired_v6_candidate(state))
+        self.assertFalse(operator.partial_candidate(state))
+        self.assertFalse(operator.creation_failure_candidate(state))
+        self.assertFalse(operator.expired_v6_candidate(dict(state, phase='indeterminate')))
+        self.assertFalse(operator.expired_v6_candidate(dict(state, parameters={})))
+        for change in (dict(phase='issued'), dict(stage='finalizing'), dict(updateId='other')):
+            probe['coordinatorObservation'] = dict(diagnostic, **change)
+            self.assertFalse(operator.expired_v6_candidate(state))
+        probe['coordinatorObservation'] = diagnostic
+        probe['journalObservation']['info']['activeUpdateId'] = None
+        self.assertFalse(operator.expired_v6_candidate(state))
+
+    def test_v6_coordinator_failure_only_auto_dispatches_from_start(self):
+        prepared, probe = self.journal_probe('awaiting_controller')
+        probe['journalObservation']['info']['activeUpdateId'] = 'update'
+        probe['coordinatorObservation'] = dict(phase='indeterminate', updateId='update',
+                                               stage='entering-resident-lifetime')
+        with tempfile.TemporaryDirectory() as tmp, redirect_stdout(StringIO()):
+            path = Path(tmp) / 'state.json'
+            for command, exception in [('start', TimeoutError), ('resume', ValueError), ('start', ValueError)]:
+                with (patch.object(operator, 'Operator') as ctor, patch.object(operator, 'require_test_recovery'),
+                      patch.object(sys, 'argv', ['update-installed.py', command, str(path)])):
+                    client = ctor.return_value
+                    client.state = dict(prepared=prepared, phase='needs-inspection', lastProbe=probe,
+                                        updateId='update', parameters=dict(expiredV6=True, creationRun=24))
+                    client.observe.side_effect = exception('observation stopped')
+                    if command == 'start' and exception is ValueError:
+                        with self.assertRaisesRegex(ValueError, 'TEST update failed'):
+                            operator.main()
+                        client.recover_v6.assert_called_once()
+                        client.observe_rollback.assert_called_once()
+                    else:
+                        with self.assertRaisesRegex(exception, 'observation stopped'):
+                            operator.main()
+                        client.recover_v6.assert_not_called()
+                        client.observe_rollback.assert_not_called()
+                    self.assertEqual(client.start.call_count, int(command == 'start'))
+
+    def test_v6_archives_verified_previous_set_without_opening_displaced_images(self):
+        archive = operator.load('archive_previous', 'archive-test-creation.py')
+        uid = str(uuid.uuid4())
+        with tempfile.TemporaryDirectory() as tmp, closing(sqlite3.connect(':memory:')) as db:
+            runtime = Path(tmp) / 'runtime'
+            previous = Path('update') / uid / 'previous-runtime'
+            (runtime / previous).mkdir(parents=True)
+            records = []
+            for role, name in archive.FILES.items():
+                old, new = runtime / previous / name, runtime / name
+                old.write_bytes(b'{"old":true}')
+                new.write_bytes(b'{"new":true}')
+                records.append(dict(spec=dict(file=role, updateId=uid, old=dict(sha256=archive.ret['sha'](old)),
+                                              prepared=dict(sha256=archive.ret['sha'](new)))))
+            db.execute('CREATE TABLE runtime_replacement_records(id,record)')
+            db.execute('INSERT INTO runtime_replacement_records VALUES(?,?)',
+                       (uid, json.dumps(dict(batch=dict(files=records)))))
+            for attempt in ('valid', 'changed'):
+                saved = Path(tmp) / attempt
+                saved.mkdir()
+                for name in archive.FILES.values():
+                    (saved / name).write_bytes((runtime / name).read_bytes())
+                if attempt == 'changed':
+                    (runtime / previous / archive.FILES['worker']).write_bytes(b'changed')
+                    with self.assertRaisesRegex(ValueError, 'predecessor'):
+                        archive.archive_v6_files(db, runtime, saved, uid)
+                else:
+                    archive.archive_v6_files(db, runtime, saved, uid)
+                    for name in archive.FILES.values():
+                        self.assertEqual((saved / previous / name).read_bytes(), b'{"old":true}')
+
+    def test_v6_archive_checks_deadline_receiver_and_absence_of_finalization(self):
+        archive = operator.load('archive_v6', 'archive-test-creation.py')
+        receiver = dict(processId=11, birth='123')
+        owner = dict(processId=12, birth='234')
+        view = dict(worker=receiver, workerCurrentlyGone=True, currentAuthority={'epoch': 8},
+                    noFinalizationDecision=True)
+        intent = dict(updateId='u', inspection=view, successor=receiver, supervisorProcess=owner,
+                      jobName='job', launchId='launch', journal={'ownerEpoch': 9},
+                      jobState='empty', successorState='missing')
+        binding = dict(updateId='u', launchId='launch', keeper=owner, jobName='job', updaterEpoch=9,
+                       compatibility=dict(identity=dict(process=receiver)), authority={'epoch': 8})
+        command = dict(binding=binding, commandId='v6', issuedAtMs=10, deadlineAtMs=100)
+        record = dict(command=command, updatedAtMs=100, state=dict(phase='indeterminate'))
+        with closing(sqlite3.connect(':memory:')) as db:
+            db.executescript('CREATE TABLE updates(id,active,record); CREATE TABLE activation_lifetime_records(id,record);'
+                             'CREATE TABLE activation_finalization_intents(id);')
+            db.execute('INSERT INTO updates VALUES(?,1,?)',
+                       ('u', json.dumps(dict(phase='awaiting_controller', request={}))))
+            db.execute('INSERT INTO activation_lifetime_records VALUES(?,?)', ('u', json.dumps(record)))
+            self.assertEqual(archive.expired_lifetime(db, {}, intent)['receiver'], receiver)
+            for change in (dict(jobState='occupied'), dict(successor=dict(receiver,birth='555')),
+                           dict(supervisorProcess=receiver), dict(inspection=dict(view, workerCurrentlyGone=False))):
+                with self.assertRaises(ValueError):
+                    archive.expired_lifetime(db, {}, dict(intent, **change))
+            for change in (dict(updatedAtMs=99), dict(state={'phase':'issued'}), dict(state={'phase':'confirmed'})):
+                db.execute('UPDATE activation_lifetime_records SET record=?', (json.dumps(dict(record, **change)),))
+                with self.assertRaises(ValueError):
+                    archive.expired_lifetime(db, {}, intent)
+            db.execute('UPDATE activation_lifetime_records SET record=?', (json.dumps(record),))
+            db.execute('INSERT INTO activation_finalization_intents VALUES(?)', ('u',))
+            with self.assertRaisesRegex(ValueError, 'without finalization'):
+                archive.expired_lifetime(db, {}, intent)
 
     def test_partial_inspection_requires_original_active_revision_and_explicit_mode(self):
         prepared, probe = self.journal_probe('replacing')
@@ -690,7 +829,10 @@ class OperatorTests(unittest.TestCase):
     def test_creation_recovery_never_dispatches_twice_or_to_another_launcher(self):
         self.check_test_dispatch(partial=False)
 
-    def check_test_dispatch(self, partial):
+    def test_v6_recovery_never_dispatches_twice_or_to_another_launcher(self):
+        self.check_test_dispatch(partial=False, v6=True)
+
+    def check_test_dispatch(self, partial, v6=False):
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             channel = root / 'launcher-control-205'
@@ -698,9 +840,10 @@ class OperatorTests(unittest.TestCase):
             (channel / 'responses').mkdir()
             ready = dict(schemaVersion=1, slot='205', launcherPid=9, sessionId=str(uuid.uuid4()))
             operator.save(channel / 'ready.json', ready)
-            prepared, probe = self.journal_probe('replacing' if partial else 'verifying_local')
+            prepared, probe = self.journal_probe('awaiting_controller' if v6 else 'replacing' if partial else 'verifying_local')
             uid = str(uuid.uuid4())
-            probe['coordinatorObservation'] = dict(updateId=uid, phase='indeterminate', stage='starting-worker')
+            probe['coordinatorObservation'] = dict(updateId=uid, phase='indeterminate',
+                                                   stage='entering-resident-lifetime' if v6 else 'starting-worker')
             probe['journalObservation']['update']['updateId'] = uid
             probe['journalObservation']['info']['activeUpdateId'] = uid
             prepared.update(taskCheckpoint={'path': 'test'}, rollbackCheckpoint={'path': 'checkpoint'},
@@ -709,9 +852,10 @@ class OperatorTests(unittest.TestCase):
             path = root / 'state.json'
             operator.save(path, dict(phase='needs-inspection', prepared=prepared, lastProbe=probe, updateId=uid,
                           launcherDeliveryRoot=str(root), tasks=[dict(action='Start')], rollbackHandoffVersion=1,
-                          stage='K:/fixture/operator', files={}, parameters=dict(partialReplacement=partial, creationRun=7, creationLauncherPid=42,
+                          stage='K:/fixture/operator', files={}, parameters=dict(expiredV6=v6, partialReplacement=partial, creationRun=7, creationLauncherPid=42,
                           runtimeDirectory=operator.TEST_BUILD_RUNTIME, verifyHistory=True)))
-            recover = operator.Operator.recover_partial if partial else operator.Operator.recover_creation
+            recover = (operator.Operator.recover_v6 if v6 else
+                       operator.Operator.recover_partial if partial else operator.Operator.recover_creation)
             with self.assertRaisesRegex(ValueError, 'launcher or Desktop'):
                 recover(operator.Operator(path))
             self.assertFalse(list((channel / 'requests').iterdir()))
@@ -722,7 +866,7 @@ class OperatorTests(unittest.TestCase):
             recover(operator.Operator(path))
             request_file, = (channel / 'requests').glob('*.json')
             request = json.loads(request_file.read_text())
-            switch = '-RecoverPartial' if partial else '-RecoverCreation'
+            switch = '-RecoverV6' if v6 else '-RecoverPartial' if partial else '-RecoverCreation'
             self.assertIn('-RecoveredRun 7 ' + switch, (root / request['sourceDirectory'] / 'run.ps1').read_text())
             resumed = operator.Operator(path)
             with self.assertRaises(ValueError):

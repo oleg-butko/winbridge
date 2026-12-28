@@ -6,15 +6,17 @@ param(
  [Parameter(Mandatory)][guid]$UpdateId,
  [Parameter(Mandatory)]$Rollback,
  [Parameter(Mandatory)]$Prepared,
- [Parameter(Mandatory)]$Journal
+ [Parameter(Mandatory)]$Journal,
+ [switch]$ExpiredV6
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot\session-runtime.ps1"
+$kind=if($ExpiredV6){'unfinalized_standard_rollback_finished'}else{'standard_rollback_finished'}
 $request=$Prepared.request.request
 $key=$request.idempotencyKey
 if($Runtime -cne 'K:\_proj-26\winbridge\runtime-test-205' -or $UpdateId -eq [guid]::Empty -or
-   $Rollback.kind -cne 'standard_rollback_finished' -or $Rollback.updateId -cne "$UpdateId" -or
+   $Rollback.kind -cne $kind -or $Rollback.updateId -cne "$UpdateId" -or
    $Rollback.workerLeaseReleased -ne $true -or $Rollback.workerStarted -ne $false -or
    $Rollback.archivedGuard.Replace('\\?\','') -ine "$Runtime\state\worker-update-guard.rollback-$UpdateId.json" -or
    $Journal.activeUpdateId -or $Journal.installationId -cne $request.expected.installationId -or
