@@ -13,6 +13,7 @@ mod management;
 #[cfg(any(windows, test))]
 mod management_status;
 mod shutdown;
+
 #[cfg(windows)]
 pub use bootstrap::{
     OriginalUpdaterSession, WorkerBootstrap, WorkerBootstrapFailure, WorkerBootstrapPreparation,
@@ -36,6 +37,15 @@ use winbridge_update::{
     journal::{JournalErrorCode, UpdateJournal},
     supervisor::{Preparation, SupervisorHandle},
 };
+
+// Both serve and activation use a multi-thread runtime, but activation has
+// just one I/O worker. Let Tokio hand off the scheduler during synchronous
+// journal and file checks. Keep dispatch on the listener stack so abort and
+// close cannot detach a management command or release its guard early.
+#[cfg(any(windows, test))]
+pub(crate) fn dispatch_management<T>(dispatch: impl FnOnce() -> T) -> T {
+    tokio::task::block_in_place(dispatch)
+}
 
 pub(crate) struct Registration {
     config_path: PathBuf,

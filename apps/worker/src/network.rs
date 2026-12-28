@@ -343,6 +343,65 @@ mod tests {
             "projects":[{"id":"fixture","workspaceRoot":root,"allowDirectCommands":true,"maxConcurrentMutations":1,"recipes":[]}]
         })).unwrap()).unwrap()
     }
+    #[test]
+    fn activation_session_answers_ping_during_local_management() {
+        crate::activation::receiver_runtime()
+            .unwrap()
+            .block_on(async {
+                let dir = tempfile::tempdir().unwrap();
+                let worker = test_worker(dir.path(), "127.0.0.1:1143".parse().unwrap());
+                let links = worker.controllers.clone().unwrap();
+                let ticket = links.lock().unwrap().begin("legacy").unwrap();
+                assert!(links
+                    .lock()
+                    .unwrap()
+                    .connected(
+                        &ticket,
+                        Peer {
+                            node: "controller".into(),
+                            generation: "generation".into(),
+                            session: "session".into(),
+                        }
+                    )
+                    .unwrap());
+                let (a, b) = tokio::io::duplex(65536);
+                let (client, server) = tokio::join!(
+                    ws::client_async_with_config("ws://localhost/", a, Some(ws::config())),
+                    ws::accept_async_with_config(b, Some(ws::config()))
+                );
+                let mut controller = server.unwrap();
+                let network = tokio::spawn(session(client.unwrap().0, worker, links, ticket));
+                let (ready, started) = oneshot::channel();
+                let (release, blocked) = std::sync::mpsc::channel();
+                // The listener runs on the single activation I/O thread, not
+                // on the block_on owner. Only receiving Pong releases dispatch.
+                let command = tokio::spawn(async move {
+                    crate::update_control::dispatch_management(|| {
+                        ready.send(()).unwrap();
+                        blocked.recv_timeout(Duration::from_secs(3))
+                    })
+                });
+                started.await.unwrap();
+                ws::send(&mut controller, &SessionMessage::Ping { nonce: 42 })
+                    .await
+                    .unwrap();
+                let reply =
+                    tokio::time::timeout(Duration::from_secs(5), ws::first(&mut controller))
+                        .await
+                        .unwrap()
+                        .unwrap();
+                assert!(matches!(reply, SessionMessage::Pong { nonce: 42 }));
+                let _ = release.send(());
+                assert_eq!(
+                    command.await.unwrap(),
+                    Ok(()),
+                    "Pong was delayed until dispatch returned"
+                );
+                network.abort();
+                let _ = network.await;
+            });
+    }
+
     #[cfg(not(windows))]
     #[tokio::test]
     async fn typed_update_request_is_refused_on_unsupported_worker_without_breaking_legacy_info() {

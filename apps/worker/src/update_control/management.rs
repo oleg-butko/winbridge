@@ -1191,8 +1191,7 @@ impl Server {
                 let Some(worker) = state.worker.upgrade() else {
                     return;
                 };
-                let reply = worker
-                    .manage_installed_update(request)
+                let reply = super::dispatch_management(|| worker.manage_installed_update(request))
                     .unwrap_or_else(|error| UpdateManagementReply {
                         management_version: 1,
                         worker: state.reg.binding.clone(),
