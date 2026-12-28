@@ -11,7 +11,9 @@ Set-StrictMode -Version Latest
 $p=Get-Content -Raw "$PSScriptRoot\parameters.json" | ConvertFrom-Json
 $data=Get-Content -Raw "$PSScriptRoot\prepared.json" | ConvertFrom-Json
 $r=$p.runtimeDirectory
-if($r -cne 'K:\_proj-26\winbridge\runtime-test-205' -or $p.creationRun -ne $data.creationRun){
+if($r -ceq 'K:\_proj-26\winbridge\runtime'){
+ if($Action -ne 'RotateArchives' -or $p.workingCycle -ne $true){throw 'Invalid working cycle action'}
+}elseif($r -cne 'K:\_proj-26\winbridge\runtime-test-205' -or $p.creationRun -ne $data.creationRun){
  throw 'Expected prepared TEST-205 launcher run'
 }
 Assert-SessionDirectory $r
@@ -19,7 +21,7 @@ $worker="$r\winbridge-worker.exe"
 Assert-SessionFile $worker
 $info=(& $worker --config "$r\winbridge-worker.local.json" info | ConvertFrom-Json).info
 if($LASTEXITCODE -or $info.generation -cne "$Generation" -or $info.controllerConnection.state -cne 'connected'){
- throw 'TEST generation or connection changed'
+ throw 'Target generation or connection changed'
 }
 if($Action -eq 'TrackSuccessor'){
  $lp=$p.creationLauncherPid

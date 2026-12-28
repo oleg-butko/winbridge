@@ -299,6 +299,45 @@ worker работает, выполните команду ниже с `-PlanOnl
 Переход рабочего экземпляра с его сетевой конфигурацией должен пройти свою
 проверку подключений. [Сценарий проверки](../../scripts/test-windows-updater-legacy-bootstrap.ps1)
 
+## Полный цикл рабочей установки
+
+Входом служит полный опубликованный ZIP с UI после Windows full и проверки
+этой версии на TEST с Desktop. Задайте `TARGET` и `BASELINE` как абсолютные
+пути Debian к этому ZIP и архиву **текущей** рабочей версии. В проверенной
+конфигурации .205 обе установки доступны, независимый launcher и клиент
+работают, рабочий Desktop запущен в фоне. Проверьте отсутствие незавершённых
+операций и свободное место. Предупредите пользователя перед переходом.
+Рабочий Desktop сохранит формы и закроется. Команды после перезагрузки
+Windows приведены в [README](../../README.md#после-перезагрузки-windows-на-205).
+
+```bash
+python3 scripts/update-installed.py update \
+  --controller-config .winbridge/controller-test-205-20261207.local.json --project fixture \
+  --runtime 'K:\_proj-26\winbridge\runtime' \
+  --archive "$TARGET" --rollback-archive "$BASELINE" \
+  --desktop save_and_exit --verify-history \
+  --cycle-controller-config .winbridge/controller-snapshot.local.json
+```
+
+Здесь `--controller-config` указывает на независимый TEST-205 (1144).
+Он выполняет подготовку, наблюдение и ротацию архивов. Параметр
+`--cycle-controller-config` указывает на рабочий контроллер (1143).
+Через него оператор проверяет исходного и нового воркера, выполняет
+`fixture-success` в установленной рабочей версии и читает stdout и stderr.
+Варианты `--recover-test-*` и регистрация у тестового launcher к рабочей
+установке не применяются. Наличие точки отката не включает автоматический
+рабочий откат.
+
+До Start сверяются снимки обеих баз, процесс и хеш форм Desktop. После
+перехода нужны committed, keeper, worker_confirmed, связь новой generation,
+совпадение истории и форм. В последней строке успешного вызова проверить
+`phase=succeeded`, `cycle.completed=true`, `cycle.stage=verified` и версии.
+Путь из строки `State` относится к одной попытке. При обрыве сначала прочтите
+`python3 scripts/update-installed.py report "$state"`. Для продолжения
+наблюдения есть `resume`, для завершения оставшихся проверок после
+подтверждения установки — `finish`. Описанные ниже правила работы
+с принятыми задачами одинаковы для обеих установок.
+
 ## Полный цикл TEST-205
 
 Начинать с проверенного опубликованного ZIP с UI. В примере `TARGET` и

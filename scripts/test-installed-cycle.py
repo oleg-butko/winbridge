@@ -24,7 +24,7 @@ class CycleTests(unittest.TestCase):
                              before=dict(fencedRequests=dict(context=self.context)))
         self.state = dict(updateId='id', cycleEndpoint='test.sock', prepared=self.original, tasks=[], runnerContext={'instanceId':'runner'},
                           parameters=dict(runtimeDirectory=installed.TEST_BUILD_RUNTIME),
-                          lastProbe=dict(info=dict(generation='new')))
+                          lastProbe=dict(info=dict(generation='new'), tray=dict(forms=dict(formsSha256='forms'))))
         installed.save(self.path, self.state)
         self.op = installed.Operator(self.path)
         self.report = dict(phase='succeeded', verifiedHistory={'tasks': 827}, observedCommit='new-code',
@@ -66,6 +66,7 @@ class CycleTests(unittest.TestCase):
         state = self.op.state
         self.assertTrue(cycle.summary(state, 'succeeded')['completed'])
         for target, bad in [(state['cycle'], dict(generation='stale')),
+                            (state['lastProbe']['tray']['forms'], dict(formsSha256='changed')),
                             (state['tasks'][1]['terminal'], dict(taskId='other')),
                             (state['tasks'][2]['terminal'], dict(status='failed')),
                             (state['cycle']['checks']['Fixture']['result'], dict(stderr=''))]:
@@ -77,17 +78,44 @@ class CycleTests(unittest.TestCase):
         self.assertFalse(cycle.summary(state, 'succeeded')['completed'])
         self.assertEqual(self.op.submit.call_count, 3)
 
+    def test_working_cycle_never_tracks_test_successor(self):
+        state = self.op.state
+        state['parameters'].update(workingCycle=True, runtimeDirectory=installed.WORKING_RUNTIME)
+        state['prepared']['workingDesktop'] = state['prepared'].pop('creationDesktop')
+        state['prepared'].pop('creationRun')
+        self.info['projects'][0]['recipes'][0]['command']['executable'] = (
+            installed.WORKING_RUNTIME + r'\winbridge-fixture.exe')
+        self.finish()
+        self.assertTrue(cycle.summary(state, 'succeeded')['completed'])
+        self.assertEqual([e['action'] for e in state['tasks']], ['Fixture', 'RotateArchives'])
+        with self.assertRaises(ValueError):
+            cycle.actions_for(state, 'rolled-back')
+        state['parameters']['creationRun'] = 27
+        with self.assertRaises(ValueError):
+            cycle.actions_for(state, 'succeeded')
+
+    def test_test_fixture_cannot_verify_working_cycle(self):
+        state = self.op.state
+        state['parameters'].update(workingCycle=True, runtimeDirectory=installed.WORKING_RUNTIME)
+        state['prepared']['workingDesktop'] = state['prepared'].pop('creationDesktop')
+        with self.assertRaisesRegex(ValueError, 'fixture-success'):
+            self.finish()
+        self.op.submit.assert_not_called()
+
     def test_rollback_skips_tracking(self):
         self.report.update(phase='rolled-back', rollbackStage='verified', restoredCommit='new-code',
                            rollbackDesktop=self.original['creationDesktop'])
-        self.op.state['rollbackResult'] = dict(generation='new')
+        self.op.state['rollbackResult'] = dict(generation='new', desktop=self.original['creationDesktop'])
         self.finish()
         self.assertEqual([e['action'] for e in self.op.state['tasks']], ['Fixture', 'RotateArchives'])
 
     def test_no_dispatch_on_missing_proof(self):
-        for key, value in [('phase','needs-inspection'), ('verifiedHistory',None), ('trayFormsSha256','other')]:
+        for key, value in [('phase','needs-inspection'), ('verifiedHistory',None)]:
             with self.subTest(key=key), patch.dict(self.report, {key:value}), self.assertRaises(ValueError):
                 self.finish()
+        self.op.state['lastProbe']['tray']['forms']['formsSha256'] = 'changed'
+        with self.assertRaisesRegex(ValueError, 'forms differ'):
+            self.finish()
         self.op.submit.assert_not_called()
 
     def test_target_changed(self):

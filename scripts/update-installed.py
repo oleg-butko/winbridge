@@ -17,6 +17,7 @@ ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'WINBRIDGE_OPERATOR_RESULT='
 ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
 TEST_BUILD_RUNTIME = r'K:\_proj-26\winbridge\runtime-test-205'
+WORKING_RUNTIME = r'K:\_proj-26\winbridge\runtime'
 DEFAULT_IDLE_SECONDS = 600
 DEFAULT_OPERATION_SECONDS = 1800
 RECOVERY_STAGES = ('inspecting', 'archiving', 'releasing', 'rolling-back', 'starting-worker',
@@ -587,7 +588,11 @@ class Operator:
         if action in ('TrackSuccessor', 'RotateArchives'):
             uid = uuid.UUID(self.state['updateId'])
             generation = uuid.UUID(self.state['cycle']['generation'])
-            lines += [f"& {ps(str(stage / 'finish-test-cycle.ps1'))} -Action {action} "
+            script = ('finish-test-cycle.ps1' if 'finish-test-cycle.ps1' in self.state['files']
+                      else 'finish-installed-cycle.ps1')
+            if script not in self.state['files']:
+                raise ValueError('Missing pinned cycle script')
+            lines += [f"& {ps(str(stage / script))} -Action {action} "
                       f"-UpdateId {uid} -Generation {generation}"]
             return '\n'.join(lines)
         extra = ''
@@ -1167,6 +1172,11 @@ def create(args):
             parameters['partialReplacement'] = True
         if v6 is not None:
             parameters['expiredV6'] = True
+    cycle_config = getattr(args, 'cycle_controller_config', None)
+    if cycle_config and not parameters.get('creationRun'):
+        if str(runtime) != WORKING_RUNTIME or not rollback or not args.verify_history or args.desktop != 'save_and_exit':
+            raise ValueError('Expected working Standard with history, Save/Exit and checkpoint, or TEST-205 recovery mode')
+        parameters['workingCycle'] = True
     save(delivery / 'parameters.json', parameters)
     files = {}
     inputs = ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
@@ -1178,13 +1188,12 @@ def create(args):
             inputs += ('test-creation-recovery.ps1', 'archive-test-creation.py')
         if rollback is not None and args.verify_history:
             inputs += ('complete-test-rollback.ps1', 'test-activation-archive-native.cs')
-    cycle_config = getattr(args, 'cycle_controller_config', None)
     if cycle_config:
-        if not parameters.get('creationRun'):
-            raise ValueError('Cycle requires a TEST-205 recovery mode and a prepared launcher run')
+        if parameters.get('workingCycle'):
+            inputs += ('test-activation-archive-native.cs',)
         target = json.loads(cycle_config.read_text())
         cycle_endpoint = Path(target['stateDirectory']) / ('controller-' + target['instanceId'] + '.sock')
-        inputs += ('finish-test-cycle.ps1', 'maintain-updater-archives.ps1')
+        inputs += ('finish-installed-cycle.ps1', 'maintain-updater-archives.ps1')
     for name in inputs:
         path = delivery / name
         if name != 'parameters.json':
@@ -1240,7 +1249,7 @@ def main():
         cmd.add_argument('--verify-history', action='store_true',
                          help='Compare prior tasks, events and output on an idle target via a separate runner')
         cmd.add_argument('--cycle-controller-config', type=Path,
-                         help='TEST-205 target controller for successor tracking, fixture and archive rotation')
+                         help='Target controller for the working or TEST-205 cycle, fixture and archive rotation')
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, help='Overall limit in seconds. Default: preparation 1800s, then idle limit only')
         recovery = cmd.add_mutually_exclusive_group()
