@@ -41,6 +41,44 @@ SHA-256 archive.json `bdd35c38372a5ed21328577b87fd53295db2285502506ed6613fe00e84
 Прежний комплект удалён ротацией. ZIP установленной версии в
 `/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261227T125956Z-fb81c36-81fc5e7c.zip`.
 
+**Перед перезагрузкой Debian.** На момент проверки PID 3998 и 142885
+исполняли уже удалённые версии из target/debug. Сохранены отдельные
+копии из /proc/PID/exe без конфигураций. Не подменять их новым файлом
+из target. Проверены SHA-256, status и чтение обеих контрольных задач.
+Boot ID до перезагрузки `76d3fe67-1953-42ff-a2e8-7226283bf21f`.
+
+Из корня репозитория сверить хеши и состояние. Выполнять блоки в одной
+оболочке Bash. Проверить отсутствие работающих контроллеров и занятых
+портов до запуска. При наличии владельца наблюдать его.
+
+```bash
+d=.winbridge/controller-runtime-updates/20261227-205-cycle
+(cd "$d" && sha256sum -c SHA256SUMS)
+cat /proc/sys/kernel/random/boot_id
+ss -ltnp '( sport = :1143 or sport = :1144 )'
+"$d/controller-1143" --config .winbridge/controller-snapshot.local.json status
+"$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json status
+```
+
+После реальной перезагрузки при отсутствии обоих владельцев, совпавших
+хешах и свободных портах запустить в Debian. Для одного отсутствующего
+контроллера использовать только его строку. Логи сохранять отдельно.
+
+```bash
+logdir=$(mktemp -d .winbridge/controllers-after-reboot-205-XXXXXXXX)
+nohup "$d/controller-1143" --config .winbridge/controller-snapshot.local.json serve </dev/null >"$logdir/1143.log" 2>&1 &
+nohup "$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json serve </dev/null >"$logdir/1144.log" 2>&1 &
+```
+
+Дождаться connected в обоих status с прежними workerGeneration и новыми
+sessionId. Прочитать задачи, затем проверить свежий ответ launcher-control
+и run 27 с преемником 5115b6c3. На Windows ничего не перезапускать.
+
+```bash
+"$d/controller-1143" --config .winbridge/controller-snapshot.local.json get e4981ee9-d7c9-4e7f-8f4a-1953cbfbd5e6
+"$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json get 41b1b46b-c805-41fe-9e75-3d1d691c22f7
+```
+
 **Далее** проверить восстановление управления после перезагрузки всей
 Debian VM без вмешательства на Windows. Перезапуск отдельного контроллера
 уже проверен. VM в этом прогоне не перезагружалась.

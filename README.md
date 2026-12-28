@@ -220,7 +220,9 @@ TEST после перезагрузки проверьте предыдущую
 worker/desktop. `test-windows-workflow.ps1` предназначен для автоматических тестов;
 [назначение сценариев и параметры](docs/validation/windows-workflow-validation.md).
 
-После перезапуска Debian controller нужно снова запустить. Рабочий image/config
+После перезапуска Debian controller нужно снова запустить. Для .205
+используйте [две проверенные копии и команды](docs/handoff.md) для 1143 и 1144.
+Рабочий image/config
 нужно брать из текущего handoff и проверять его identity; он может находиться в
 закреплённом controller-runtime-updates, отдельно от изменяемого target. Для
 обычного dev setup со своей snapshot-конфигурацией пример команды в Debian:
