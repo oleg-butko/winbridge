@@ -7,7 +7,8 @@ param(
  [string]$ExpectedRequestSha256,
  [ValidateRange(1,2147483646)][int]$RecoveredRun,
  [switch]$RecoverCreation,
- [switch]$RecoverPartial
+ [switch]$RecoverPartial,
+ [switch]$RecoverV6
 )
 $ErrorActionPreference='Stop';$PSNativeCommandUseErrorActionPreference=$false
 Set-StrictMode -Version Latest
@@ -21,16 +22,19 @@ $prepared=Join-Path $PSScriptRoot 'prepared.json'
 $observer=Join-Path $PSScriptRoot 'observer-worker.exe'
 $observerUpdater=Join-Path $PSScriptRoot 'observer-updater.exe'
 $checkpoint=Join-Path $PSScriptRoot 'rollback-checkpoint'
-$recoverTest=$RecoverCreation -or $RecoverPartial
+$recoverTest=$RecoverCreation -or $RecoverPartial -or $RecoverV6
+$v6=$p['expiredV6'] -eq $true
 $partial=$p['partialReplacement'] -eq $true
-if($recoverTest -and ($RecoverCreation -eq $RecoverPartial -or $partial -ne $RecoverPartial.IsPresent)){
+if(($partial -and $v6) -or ($recoverTest -and (
+   $RecoverCreation.IsPresent -ne (!$partial -and !$v6) -or $partial -ne $RecoverPartial.IsPresent -or
+   $v6 -ne $RecoverV6.IsPresent))){
  throw 'Recovery mode differs from TEST preparation'
 }
 if($p.ContainsKey('creationRun')){
  if($runtime -cne 'K:\_proj-26\winbridge\runtime-test-205' -or !$p['verifyHistory'] -or
     !$p.ContainsKey('rollback') -or $p.desktop -cne 'save_and_exit'){throw 'Invalid TEST recovery preparation'}
  . "$PSScriptRoot\test-creation-recovery.ps1"
-}elseif($recoverTest -or $partial){throw 'Missing prepared TEST recovery'}
+}elseif($recoverTest -or $partial -or $v6){throw 'Missing prepared TEST recovery'}
 if($recoverTest -and ($Action -cne 'Rollback' -or !$RecoveredRun)){throw 'Missing TEST recovery run'}
 function Read-Native([string]$Image,[string[]]$Arguments){
  $text=& $Image @Arguments
@@ -215,11 +219,19 @@ switch($Action){
   $expected=$data.request.request
   $updaterConfig=Join-Path $runtime 'winbridge-update.local.json'
   $journal=Read-Native $observerUpdater @('--config',$updaterConfig,'journal','status',$id)
+  $rollbackCommand='rollback-interrupted-standard'
+  $rollbackKind='standard_rollback_finished'
+  $allowedPhases=@('replacing','verifying_local')
+  if($RecoverV6){
+   $rollbackCommand='rollback-unfinalized-standard'
+   $rollbackKind='unfinalized_standard_rollback_finished'
+   $allowedPhases=@('awaiting_controller')
+  }
   if($journal.kind -cne 'update_journal' -or -not $journal.readOnly -or $journal.update.updateId -cne $id -or
      $journal.info.activeUpdateId -cne $id -or $journal.update.request.idempotencyKey -cne $expected.idempotencyKey -or
      $journal.update.request.source.archiveSha256 -cne $expected.source.archiveSha256 -or
      $journal.info.installationId -cne $expected.expected.installationId -or $journal.info.scopeSha256 -cne $expected.expected.scopeSha256 -or
-     $journal.update.phase -cnotin @('replacing','verifying_local')){
+     $journal.update.phase -cnotin $allowedPhases){
    throw 'Rollback target differs from the original interrupted replacement'
   }
   $handoff=$null
@@ -254,12 +266,19 @@ switch($Action){
   }
   Write-NewJson (Join-Path $PSScriptRoot 'rollback-intent.json') @{updateId=$id;receiptSha256=$checkpointPin.receiptSha256;handoff=$handoff}
   if($recoverTest){Write-RecoveryStage 'rolling-back'}
-  $restored=Read-Native $observer @('--config',$config,'rollback-interrupted-standard',$runtime,$id,
+  $restored=Read-Native $observer @('--config',$config,$rollbackCommand,$runtime,$id,
       (Join-Path $checkpoint 'updates.sqlite'),$checkpointPin.databaseSha256)
-  if($restored.kind -cne 'standard_rollback_finished' -or $restored.updateId -cne $id -or -not $restored.workerLeaseReleased){
+  if($restored.kind -cne $rollbackKind -or $restored.updateId -cne $id -or -not $restored.workerLeaseReleased){
    throw 'Native rollback result differs from the prepared operation'
   }
   Write-NewJson (Join-Path $PSScriptRoot 'rollback-result.json') $restored
+  if($RecoverV6){
+   $writer=$restored.retainedWriter
+   if($writer.state.phase -cne 'confirmed' -or $writer.command.binding.updateId -cne $id -or
+      !(Test-RecoveryProcess $writer.command.binding.physical.process $recoveryArchive.expiredV6.receiver)){
+    throw 'Retained writer differs from the inspected V6 receiver'
+   }
+  }
   Assert-SessionFile $worker
   if((Get-FileHash -LiteralPath $worker -Algorithm SHA256).Hash.ToLowerInvariant() -cne $data.observerSha256){
    throw 'Restored worker differs from the original installed image'
@@ -267,7 +286,7 @@ switch($Action){
   if($handoff){
    $next=$handoff.nextRun
    $idle=(Read-Native $observerUpdater @('--config',$updaterConfig,'journal','status')).info
-   $helperArchive=& "$PSScriptRoot\complete-test-rollback.ps1" -Runtime $runtime -UpdateId $id -Rollback $restored -Prepared $data -Journal $idle
+   $helperArchive=& "$PSScriptRoot\complete-test-rollback.ps1" -Runtime $runtime -UpdateId $id -Rollback $restored -Prepared $data -Journal $idle -ExpiredV6:$RecoverV6
    if($helperArchive){Write-NewJson (Join-Path $PSScriptRoot 'rollback-helper.json') $helperArchive}
    $status=Read-Native $launcher @('--slot','205','status',"$launcherPid","$RecoveredRun")
    if($status.error -or $status.run.phase -cne 'recovered' -or $status.run.id -ne $RecoveredRun -or
@@ -322,7 +341,9 @@ switch($Action){
       $result.handoff=$handoff
       $result.helperArchive=$helperArchive
       if($recoverTest){
-       if($partial){$result.partialArchive=$recoveryArchive}else{$result.creationArchive=$recoveryArchive}
+       if($RecoverV6){$result.v6Archive=$recoveryArchive}
+       elseif($partial){$result.partialArchive=$recoveryArchive}
+       else{$result.creationArchive=$recoveryArchive}
        $result.desktop=Restore-TestDesktop
       }
      }

@@ -202,13 +202,31 @@ def remember_inspection(state):
                                         reason=inspection_reason(probe))
 
 
+def expired_v6_candidate(state):
+    """Only select the inspection route. Windows independently verifies the deadline and exit."""
+    params = state.get('parameters') or {}
+    probe = state.get('lastProbe') or {}
+    uid = state.get('updateId')
+    journal = probe.get('journalObservation') or {}
+    diagnostic = probe.get('coordinatorObservation') or {}
+    return (params.get('expiredV6') is True and not params.get('partialReplacement')
+            and state.get('phase') == 'needs-inspection' and bool(uid)
+            and (journal.get('info') or {}).get('activeUpdateId') == uid
+            and (journal.get('update') or {}).get('phase') == 'awaiting_controller'
+            and diagnostic.get('phase') == 'indeterminate'
+            and diagnostic.get('stage') == 'entering-resident-lifetime'
+            and diagnostic.get('updateId') == uid
+            and classify_journal(state['prepared'], probe, uid) == ('needs-inspection', uid))
+
+
 def partial_candidate(state):
     """A recorded interruption can request inspection, never authorize a file move."""
     probe = state.get('lastProbe') or {}
     uid = state.get('updateId')
     journal = probe.get('journalObservation') or {}
     root = journal.get('update') or {}
-    if (not uid or not state.get('parameters', {}).get('partialReplacement')
+    if (not uid or state.get('parameters', {}).get('expiredV6')
+            or not state.get('parameters', {}).get('partialReplacement')
             or (journal.get('info') or {}).get('activeUpdateId') != uid or root.get('phase') != 'replacing'):
         return False
     verdict, _ = classify_journal(state['prepared'], probe, uid)
@@ -220,11 +238,11 @@ def partial_candidate(state):
 
 
 def test_release(dispatch):
-    return dispatch.get('recoverCreation') or dispatch.get('recoverPartial')
+    return dispatch.get('recoverCreation') or dispatch.get('recoverPartial') or dispatch.get('recoverV6')
 
 
 def creation_failure_candidate(state):
-    if state.get('parameters', {}).get('partialReplacement'):
+    if any(state.get('parameters', {}).get(k) for k in ('partialReplacement', 'expiredV6')):
         return False
     # The launcher must prove terminal creation failure.
     probe = state.get('lastProbe') or {}
@@ -244,10 +262,16 @@ def confirmed_test_release(state, result):
     prepared = state.get('prepared') or {}
     before = prepared.get('creationDesktop') or {}
     partial = bool(dispatch.get('recoverPartial'))
-    if partial != bool(params.get('partialReplacement')) or (partial and dispatch.get('recoverCreation')):
+    v6 = bool(dispatch.get('recoverV6'))
+    if (partial != bool(params.get('partialReplacement')) or v6 != bool(params.get('expiredV6'))
+            or sum((partial, v6, bool(dispatch.get('recoverCreation')))) != 1):
         return False
-    prefix = 'test-205-partial-' if partial else 'test-205-creation-failed-'
-    archive = result.get('partialArchive' if partial else 'creationArchive')
+    if v6:
+        prefix, archive = 'test-205-unfinalized-', result.get('v6Archive')
+    elif partial:
+        prefix, archive = 'test-205-partial-', result.get('partialArchive')
+    else:
+        prefix, archive = 'test-205-creation-failed-', result.get('creationArchive')
     desktop = result.get('desktop')
     uid = state['updateId']
     if (not isinstance(archive, dict) or not isinstance(archive.get('sha256'), str)
@@ -286,8 +310,22 @@ def confirmed_handoff(state, result):
         return False
     pid = process.get('processId')
     history = result.get('history')
+    expected_kind = 'standard_rollback_finished'
+    if dispatch.get('recoverV6'):
+        expected_kind = 'unfinalized_standard_rollback_finished'
+        try:
+            writer = native['retainedWriter']
+            binding = writer['command']['binding']
+            recovered = result['v6Archive']['expiredV6']
+            if (writer['state']['phase'] != 'confirmed' or binding['updateId'] != state['updateId']
+                    or binding['physical']['process'] != recovered['receiver']
+                    or type(recovered['deadlineAtMs']) is not int or type(recovered['updatedAtMs']) is not int
+                    or not 0 < recovered['deadlineAtMs'] <= recovered['updatedAtMs']):
+                return False
+        except (KeyError, TypeError):
+            return False
     return (type(run) is int and 0 < run < 2147483647
-            and native.get('kind') == 'standard_rollback_finished' and native.get('updateId') == state.get('updateId')
+            and native.get('kind') == expected_kind and native.get('updateId') == state.get('updateId')
             and native.get('workerLeaseReleased') is True and native.get('workerStarted') is False
             and isinstance(context, dict) and context.get('instanceId') and context.get('journalIncarnation')
             and result.get('context') == context and result.get('generation') != before.get('generation')
@@ -368,6 +406,7 @@ def attempt_report(state):
         'firstInspectionReason': first.get('reason') if first.get('updateId') == update_id else None,
         'rollbackOperation': rollback.get('operationId'),
         'rollbackStage': recovery_stage,
+        'v6Archive': restored.get('v6Archive') if phase == 'rolled-back' else None,
         'partialArchive': restored.get('partialArchive') if phase == 'rolled-back' else None,
         'creationArchive': restored.get('creationArchive') if phase == 'rolled-back' else None,
         'rollbackDesktop': restored.get('desktop') if phase == 'rolled-back' else None,
@@ -536,7 +575,9 @@ class Operator:
         if recovered_run is not None:
             extra += f' -RecoveredRun {recovered_run}'
         if recover_test:
-            extra += ' -RecoverPartial' if self.state['parameters'].get('partialReplacement') else ' -RecoverCreation'
+            params = self.state['parameters']
+            extra += (' -RecoverV6' if params.get('expiredV6') else
+                      ' -RecoverPartial' if params.get('partialReplacement') else ' -RecoverCreation')
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
@@ -657,6 +698,13 @@ class Operator:
         self.checkpoint()
         print(json.dumps(result), flush=True)
 
+    def recover_v6(self):
+        run = self.state['parameters'].get('creationRun')
+        if not run or not expired_v6_candidate(self.state):
+            raise ValueError('Expected original TEST-205 lifetime failure and prepared V6 recovery')
+        remember_inspection(self.state)
+        self.rollback('205', run, recover_test=True)
+
     def recover_partial(self):
         run = self.state['parameters'].get('creationRun')
         if not run or not partial_candidate(self.state):
@@ -701,7 +749,9 @@ class Operator:
             if (dispatch['launcherPid'] != params.get('creationLauncherPid')
                     or prepared.get('creationRun') != recovered_run or not prepared.get('creationDesktop')):
                 raise ValueError('TEST launcher or Desktop preparation differs. No recovery issued')
-            dispatch['recoverPartial' if params.get('partialReplacement') else 'recoverCreation'] = True
+            mode = ('recoverV6' if params.get('expiredV6') else
+                    'recoverPartial' if params.get('partialReplacement') else 'recoverCreation')
+            dispatch[mode] = True
         if recovered_run is not None:
             dispatch['recoveredRun'] = recovered_run
         self.state['rollbackDispatch'] = dispatch
@@ -1048,7 +1098,8 @@ def create(args):
     if rollback is not None:
         parameters['rollback'] = rollback
     partial = args.recover_test_partial_replacement
-    launcher_run = args.recover_test_creation_failure if partial is None else partial
+    v6 = args.recover_test_expired_v6
+    launcher_run = next((n for n in (args.recover_test_creation_failure, partial, v6) if n is not None), None)
     if launcher_run is not None:
         if (str(runtime) != TEST_BUILD_RUNTIME or not rollback or not args.verify_history
                 or args.desktop != 'save_and_exit' or not 0 < launcher_run < 2147483647):
@@ -1059,6 +1110,8 @@ def create(args):
         parameters.update(creationRun=launcher_run, creationLauncherPid=ready['launcherPid'])
         if partial is not None:
             parameters['partialReplacement'] = True
+        if v6 is not None:
+            parameters['expiredV6'] = True
     save(delivery / 'parameters.json', parameters)
     files = {}
     inputs = ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
@@ -1113,11 +1166,13 @@ def main():
         cmd.add_argument('--reason', default='Standard update requested from Debian')
         cmd.add_argument('--timeout', type=int, help='Overall limit in seconds. Default: preparation 1800s, then idle limit only')
         recovery = cmd.add_mutually_exclusive_group()
+        recovery.add_argument('--recover-test-expired-v6', type=int, metavar='RUN',
+                              help='TEST-205 only. Recover a proven expired V6 after receiver exit, before finalization.')
         recovery.add_argument('--recover-test-partial-replacement', type=int, metavar='RUN',
                               help='TEST-205 only. Inspect interrupted replacement and recover after verified owner exit.')
         recovery.add_argument('--recover-test-creation-failure', type=int, metavar='RUN',
                               help='TEST-205 only. On Start, recover a proven worker creation failure for this launcher run.')
-    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'recover-test-partial', 'launcher-probe', 'launcher-watch'):
+    for name in ('start', 'resume', 'status', 'rollback', 'recover-test-creation', 'recover-test-partial', 'recover-test-v6', 'launcher-probe', 'launcher-watch'):
         cmd = commands.add_parser(name)
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, help='Overall observation limit in seconds. Default: idle limit only for '
@@ -1177,6 +1232,8 @@ def main():
             return
         if args.command == 'rollback':
             operator.rollback(args.launcher_slot, args.recovered_run)
+        if args.command == 'recover-test-v6' and 'rollbackDispatch' not in operator.state:
+            operator.recover_v6()
         if args.command == 'recover-test-partial' and 'rollbackDispatch' not in operator.state:
             operator.recover_partial()
         if args.command == 'recover-test-creation' and 'rollbackDispatch' not in operator.state:
@@ -1207,6 +1264,12 @@ def main():
                                  once=args.command == 'status',
                                  idle_seconds=getattr(args, 'idle_timeout', DEFAULT_IDLE_SECONDS))
             except ValueError:
+                if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
+                        and expired_v6_candidate(operator.state)):
+                    print('Checking TEST lifetime deadline, receiver exit and finalization history', flush=True)
+                    operator.recover_v6()
+                    operator.observe_rollback(watch_deadline)
+                    raise ValueError(f'TEST update failed. Original worker and Desktop restored. State: {path}') from None
                 if (test_recovery and args.command in ('start', 'update') and time.monotonic() < watch_deadline
                         and partial_candidate(operator.state)):
                     print('Checking interrupted TEST replacement and original checkpoint', flush=True)

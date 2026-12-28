@@ -76,13 +76,65 @@ def archive_partial(db, runtime, destination, request, intent):
                 raise ValueError('Runtime image differs from replacement evidence')
 
 
-def snapshot(runtime, stage, uid, *, partial=False):
+def expired_lifetime(db, request, intent):
+    """The native graph check also accepts Confirmed. This route only handles expired V6."""
+    uid = intent['updateId']
+    row = db.execute('SELECT u.record,l.record FROM updates u JOIN activation_lifetime_records l ON l.id=u.id '
+                     'WHERE u.id=? AND u.active=1 AND NOT EXISTS '
+                     '(SELECT 1 FROM activation_finalization_intents f WHERE f.id=u.id)', (uid,)).fetchone()
+    if not row:
+        raise ValueError('Expected original V6 without finalization')
+    root, lifetime = map(json.loads, row)
+    command = lifetime['command']
+    binding = command['binding']
+    view = intent['inspection']
+    if (root['request'] != request or root['phase'] != 'awaiting_controller'
+            or lifetime['state']['phase'] != 'indeterminate'
+            or not 0 < command['issuedAtMs'] < command['deadlineAtMs'] <= lifetime['updatedAtMs']
+            or binding['updateId'] != uid or binding['launchId'] != intent['launchId']
+            or binding['keeper'] != intent['supervisorProcess'] or binding['jobName'] != intent['jobName']
+            or binding['updaterEpoch'] != intent['journal']['ownerEpoch']
+            or binding['compatibility']['identity']['process'] != intent['successor']
+            or binding['authority'] != view['currentAuthority'] or view['worker'] != intent['successor']
+            or not view['workerCurrentlyGone'] or not view['noFinalizationDecision']
+            or intent['successorState'] != 'missing' or intent['jobState'] != 'empty'):
+        raise ValueError('Snapshot differs from the expired V6 inspection')
+    return dict(receiver=intent['successor'], commandId=command['commandId'],
+                updatedAtMs=lifetime['updatedAtMs'], deadlineAtMs=command['deadlineAtMs'])
+
+
+def archive_v6_files(db, runtime, destination, uid):
+    row = db.execute('SELECT record FROM runtime_replacement_records WHERE id=?', (uid,)).fetchone()
+    files = json.loads(row[0])['batch']['files'] if row else []
+    if len(files) != len(FILES) or {r['spec']['file'] for r in files} != FILES.keys():
+        raise ValueError('Expected a complete replacement before V6')
+    for record in files:
+        spec = record['spec']
+        name = FILES[spec['file']]
+        # Displaced images may still be locked. Use the verified rollback set.
+        retained = Path('update') / uid / 'previous-runtime' / name
+        if (spec['updateId'] != uid or ret['sha'](destination / name) != spec['prepared']['sha256']
+                or ret['sha'](runtime / name) != spec['prepared']['sha256']):
+            raise ValueError('Installed V6 candidate differs from replacement record')
+        if name.endswith('.json'):
+            preserve_json(runtime / retained, destination / retained)
+        else:
+            ret['copy'](runtime / retained, destination / retained)
+        if ret['sha'](destination / retained) != spec['old']['sha256']:
+            raise ValueError('Retained predecessor differs from replacement record')
+
+
+def snapshot(runtime, stage, uid, *, partial=False, v6=False):
     if str(uuid.UUID(uid)) != uid or runtime != RUNTIME:
         raise ValueError('Expected TEST-205 and a canonical update ID')
     updater = runtime.parent / '.winbridge' / 'updater'
     receipt = updater / 'test-launcher-205' / 'run.json'
     prefix = 'test-205-partial-' if partial else 'test-205-creation-failed-'
     inspection = stage / ('partial-inspection.json' if partial else 'creation-inspection.json')
+    if v6:
+        if partial:
+            raise ValueError('Conflicting recovery modes')
+        prefix, inspection = 'test-205-unfinalized-', stage / 'v6-inspection.json'
     archive = updater / 'archives' / (prefix + uid)
     checkpoint = stage / 'rollback-checkpoint'
     for path in (stage, archive, receipt, checkpoint):
@@ -91,7 +143,7 @@ def snapshot(runtime, stage, uid, *, partial=False):
     intent = json.loads(inspection.read_bytes())
     run = json.loads(receipt.read_bytes())
     request = prepared['request']['request']
-    if (intent['updateId'] != uid or not partial and intent['successorState'] != 'not_created' or
+    if (intent['updateId'] != uid or (not partial and not v6 and intent['successorState'] != 'not_created') or
             intent['key'] != request['idempotencyKey'] or intent['originalWorker'] != prepared['originalWorker'] or
             run['id'] != prepared['creationRun'] or run['pid'] != prepared['creationRunPid'] or
             run['phase'] not in ('started', 'indeterminate')):
@@ -115,7 +167,10 @@ def snapshot(runtime, stage, uid, *, partial=False):
                 *(runtime / 'update-state').rglob('*.json')]:
         preserve_json(src, archive / 'runtime' / src.relative_to(runtime))
     with closing(sqlite3.connect((archive / 'updater.sqlite').as_uri() + '?mode=ro', uri=True)) as db:
-        if partial:
+        if v6:
+            evidence = expired_lifetime(db, request, intent)
+            archive_v6_files(db, runtime, archive / 'runtime', uid)
+        elif partial:
             archive_partial(db, runtime, archive / "runtime", request, intent)
         else:
             row = db.execute('SELECT u.record,a.record FROM updates u JOIN activation_records a ON a.id=u.id '
@@ -141,14 +196,16 @@ def snapshot(runtime, stage, uid, *, partial=False):
             ret['copy'](src, dst)
     files = {str(f.relative_to(archive)): ret['sha'](f) for f in archive.rglob('*') if f.is_file()}
     manifest = archive / 'snapshot.json'
-    ret['save'](manifest, dict(updateId=uid, history=history, files=files))
+    details = {'expiredV6': evidence} if v6 else {}
+    ret['save'](manifest, dict(updateId=uid, history=history, files=files, **details))
     for name, digest in json.loads(manifest.read_bytes())['files'].items():
         if ret['sha'](archive / name) != digest:
             raise ValueError('Archive verification failed')
-    return dict(updateId=uid, path=str(archive), sha256=ret['sha'](manifest), files=len(files))
+    return dict(updateId=uid, path=str(archive), sha256=ret['sha'](manifest), files=len(files), **details)
 
 
 if __name__ == '__main__':
-    if sys.argv[2:] not in ([], ['--partial']):
+    if sys.argv[2:] not in ([], ['--partial'], ['--expired-v6']):
         raise ValueError('Unknown archive mode')
-    print(json.dumps(snapshot(RUNTIME, HERE, sys.argv[1], partial=bool(sys.argv[2:]))))
+    print(json.dumps(snapshot(RUNTIME, HERE, sys.argv[1], partial=sys.argv[2:] == ['--partial'],
+                              v6=sys.argv[2:] == ['--expired-v6'])))
