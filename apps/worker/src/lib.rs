@@ -256,12 +256,30 @@ impl Worker {
             }
         }
     }
+    fn admission_reply(
+        &self,
+        result: store::AdmissionResult<LocalResponse>,
+    ) -> Result<LocalResponse> {
+        match result {
+            Ok(response) => {
+                self.wake_scheduler();
+                Ok(response)
+            }
+            Err(store::AdmissionError::Refused(message)) => Ok(LocalResponse::Error { message }),
+            Err(store::AdmissionError::Unconfirmed(message)) => Err(message),
+        }
+    }
     fn dispatch(
         &self,
         request: LocalRequest,
         fenced: bool,
         creator: &OperationCreator,
     ) -> Result<LocalResponse> {
+        // Only after existing_* returned None under the store lock, and strictly
+        // before accept_*, can validation prove a negative business result.
+        // Keep lookup failures, conflicting keys and write errors on the Err
+        // path: they cannot settle a previous submission whose ACK was lost.
+        let refused = |message: String| Ok(LocalResponse::Error { message });
         if self.activation_read_only() && !request.is_observation() {
             return Err(local_service::READ_ONLY_REASON.into());
         }
@@ -407,25 +425,28 @@ impl Worker {
                         workflow: Box::new(record),
                     });
                 }
-                winbridge_core::workflow::validate(&self.config, &request)?;
+                if let Err(message) = winbridge_core::workflow::validate(&self.config, &request) {
+                    return refused(message);
+                }
                 if store
                     .applications(false)?
                     .iter()
                     .any(|a| a.project_id == request.project_id)
                 {
-                    return Err("An owned application is already active for this project; explicitly stop it before another startup workflow".into());
+                    return refused("An owned application is already active for this project; explicitly stop it before another startup workflow".into());
                 }
                 if store.workflows(false)?.len() >= 128 {
-                    return Err("Workflow queue limit reached (128)".into());
+                    return refused("Workflow queue limit reached (128)".into());
                 }
-                let pins = winbridge_core::workflow::recipe_pins(&self.config, &request)?;
-                let workflow =
-                    store.accept_workflow_attributed(*request, Some(pins), Some(creator))?;
+                let pins = match winbridge_core::workflow::recipe_pins(&self.config, &request) {
+                    Ok(pins) => pins,
+                    Err(message) => return refused(message),
+                };
+                let result = store.accept_workflow_attributed(*request, Some(pins), Some(creator));
                 drop(store);
-                self.wake_scheduler();
-                Ok(LocalResponse::Workflow {
+                self.admission_reply(result.map(|workflow| LocalResponse::Workflow {
                     workflow: Box::new(workflow),
-                })
+                }))
             }
             LocalRequest::ListWorkflows => {
                 let store = self.store()?;
@@ -643,20 +664,22 @@ impl Worker {
                         import: Box::new(import),
                     });
                 }
-                winbridge_workspace_sync::validate_submission(&request)?;
-                let (shared, local) =
-                    self.import_paths(&request.project_id, &request.snapshot_id)?;
-                let import = store.accept_import_attributed(
+                let paths = winbridge_workspace_sync::validate_submission(&request)
+                    .and_then(|_| self.import_paths(&request.project_id, &request.snapshot_id));
+                let (shared, local) = match paths {
+                    Ok(paths) => paths,
+                    Err(message) => return refused(message),
+                };
+                let result = store.accept_import_attributed(
                     request,
                     shared.to_string_lossy().into(),
                     local.to_string_lossy().into(),
                     Some(creator),
-                )?;
+                );
                 drop(store);
-                self.wake_scheduler();
-                Ok(LocalResponse::Import {
+                self.admission_reply(result.map(|import| LocalResponse::Import {
                     import: Box::new(import),
-                })
+                }))
             }
             LocalRequest::ListImports => {
                 let store = self.store()?;
@@ -707,20 +730,22 @@ impl Worker {
                         task: Box::new(task),
                     });
                 }
-                let command = self.resolve_task(&request)?;
-                let origin = winbridge_runner::recipe_origin(&self.config, &request)?;
-                let task = store.accept_attributed(
-                    request.clone(),
-                    command,
-                    self.snapshot_reference(&request)?,
-                    origin,
-                    Some(creator),
-                )?;
+                let validated = (|| -> Result<_> {
+                    let command = self.resolve_task(&request)?;
+                    let origin = winbridge_runner::recipe_origin(&self.config, &request)?;
+                    let snapshot = self.snapshot_reference(&request)?;
+                    Ok((command, origin, snapshot))
+                })();
+                let (command, origin, snapshot) = match validated {
+                    Ok(details) => details,
+                    Err(message) => return refused(message),
+                };
+                let result =
+                    store.accept_attributed(request, command, snapshot, origin, Some(creator));
                 drop(store);
-                self.wake_scheduler();
-                Ok(LocalResponse::Task {
+                self.admission_reply(result.map(|task| LocalResponse::Task {
                     task: Box::new(task),
-                })
+                }))
             }
             LocalRequest::GetTask { task_id } => {
                 let store = self.store()?;

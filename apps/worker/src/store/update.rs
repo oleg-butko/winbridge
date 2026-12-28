@@ -294,16 +294,19 @@ impl Store {
         }
         Ok(())
     }
-    pub(crate) fn require_update_admission(c: &Connection, project: &str) -> Result<()> {
+    pub(crate) fn require_update_admission(
+        c: &Connection,
+        project: &str,
+    ) -> super::AdmissionResult<()> {
         if let Some(lease) = active(c)? {
             if lease.phase != WorkerUpdatePhase::SourcePending
                 && lease.phase != WorkerUpdatePhase::SourceHeld
                 || lease.spec.projects.iter().any(|p| p == project)
             {
-                return Err(format!(
+                return Err(super::AdmissionError::Refused(format!(
                     "Новый запрос не принят: обновление WinBridge {} удерживает проект {project}",
                     lease.spec.update_id
-                ));
+                )));
             }
         }
         Ok(())

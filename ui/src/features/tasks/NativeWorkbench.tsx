@@ -345,7 +345,12 @@ export function NativeWorkbench() {
     setSubmitting(true); setPending(pinned); setError(null);
     try {
       const response = await workerBoundCall(pinned);
-      if (response.kind === "error") { setPending(null); throw new Error(response.message); }
+      if (response.kind === "error") {
+        if (!pinned.context) throw new Error(response.message);
+        setPending(null);
+        setError(`Worker отклонил запрос до записи в журнал. Параметры можно изменить. ${response.message}`);
+        return;
+      }
       const task = expectResult(response, "task").task;
       setSelectedId(task.taskId); setPending(null);
     } catch (error) { setError(String(error)); }
@@ -440,7 +445,7 @@ export function NativeWorkbench() {
       <NumberInput label="Timeout, секунд" value={timeout} onChange={(value) => updateForm({ timeoutSeconds: String(value) })} min={0.1} max={86400} disabled={pending !== null || !formReady || closing} />
       <Text size="xs" c="dimmed">{saveStatus}. Восстановление формы не запускает команду.</Text>
       {saveError && <Alert color="yellow" title="Не удалось сохранить поля команды">{saveError}</Alert>}
-      {error && connected && <Alert color="red" title="Запрос не завершён">{error}</Alert>}
+      {error && connected && <Alert color="red" title="Ошибка запроса">{error}</Alert>}
       {pending && !submitting && <Alert color="yellow" title="Приём задачи не подтверждён">
         Worker мог сохранить задачу до потери ответа. Повтор отправит прежние параметры и тот же ключ, чтобы получить ту же задачу.
         <Button mt="sm" disabled={!executionReady} onClick={() => void send(pending.request.request, pending)}>Проверить приём — повторить тот же запрос</Button>

@@ -156,7 +156,12 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
     setBusy(true); setPending(pinned); setError(null);
     try {
       const response = await workerBoundCall(pinned);
-      if (response.kind === "error") { setPending(null); throw new Error(response.message); }
+      if (response.kind === "error") {
+        if (!pinned.context) throw new Error(response.message);
+        setPending(null);
+        setError(`Worker отклонил запрос до записи в журнал. Параметры можно изменить. ${response.message}`);
+        return;
+      }
       const accepted = expectResult(response, "workflow").workflow;
       if (choice.isCurrent()) selectFlow(accepted.workflowId, null, accepted);
       setPending(null);
@@ -213,7 +218,7 @@ export function WorkflowWorkbench({ navigation, info, connected, closing, snapsh
     <Button onClick={() => void submit()} loading={busy} disabled={!connected || !!info.journalRecoveryRequired || !profile || pending !== null || closing}>Запустить workflow</Button>
     {pending && <Alert color="yellow" title="Приём workflow не подтверждён">Повтор использует те же параметры и ключ; новую цепочку не создаёт.
       <Button onClick={() => void send(pending.request.request, pending)} loading={busy} disabled={!connected || !!info.journalRecoveryRequired || closing}>Проверить приём workflow</Button></Alert>}
-    {error && <Alert color="yellow" title="Операция workflow не подтверждена">{error}</Alert>}
+    {error && <Alert color="yellow" title="Ошибка workflow">{error}</Alert>}
     {(pollError || !connected) && <Alert color="yellow" title="Нет свежего состояния workflow">{pollError ?? "Worker недоступен; показаны последние известные записи."}</Alert>}
     <Select label="Последние 10 workflow" value={selected ?? record?.workflowId ?? null} onChange={(id) => selectFlow(id)} data={(record && !flows.some((f)=>f.workflowId===record.workflowId) ? [record,...flows] : flows).map((f) => ({ value: f.workflowId, label: `${f.submission.name} · ${statuses[f.status].label} · ${f.workflowId}` }))} searchable />
     {selected && !record && !pollError && <Text size="sm" role="status">Ожидается подтверждение workflow от worker…</Text>}

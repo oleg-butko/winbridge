@@ -47,6 +47,7 @@ impl Store {
         workspace_path: String,
     ) -> Result<ImportRecord> {
         self.accept_import_attributed(request, shared_path, workspace_path, None)
+            .map_err(crate::store::AdmissionError::message)
     }
     pub(crate) fn accept_import_attributed(
         &mut self,
@@ -54,7 +55,7 @@ impl Store {
         shared_path: String,
         workspace_path: String,
         creator: Option<&OperationCreator>,
-    ) -> Result<ImportRecord> {
+    ) -> crate::store::AdmissionResult<ImportRecord> {
         self.guard_callback(None, None)?;
         if let Some(existing) = self.existing_import(&request)? {
             return Ok(existing);

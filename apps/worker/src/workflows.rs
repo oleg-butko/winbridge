@@ -49,13 +49,14 @@ impl Store {
         recipe_pins: Option<Vec<WorkflowRecipePin>>,
     ) -> Result<WorkflowRecord> {
         self.accept_workflow_attributed(request, recipe_pins, None)
+            .map_err(crate::store::AdmissionError::message)
     }
     pub(crate) fn accept_workflow_attributed(
         &mut self,
         request: WorkflowSubmission,
         recipe_pins: Option<Vec<WorkflowRecipePin>>,
         creator: Option<&OperationCreator>,
-    ) -> Result<WorkflowRecord> {
+    ) -> crate::store::AdmissionResult<WorkflowRecord> {
         self.guard_callback(None, None)?;
         if let Some(existing) = self.existing_workflow(&request)? {
             return Ok(existing);
@@ -100,7 +101,9 @@ impl Store {
         let changed = transaction.execute("INSERT INTO workflows(id,project,key,payload,status,record) VALUES (?1,?2,?3,?4,'queued',?5)",params![workflow.workflow_id,workflow.submission.project_id,workflow.submission.idempotency_key,serde_json::to_string(&payload).map_err(|e|e.to_string())?,serde_json::to_string(&workflow).map_err(|e|e.to_string())?]).map_err(sql)?;
         if changed != 1 {
             return Err(
-                "local journal: workflow acceptance not stored; acknowledgement rejected".into(),
+                "local journal: workflow acceptance not stored; acknowledgement rejected"
+                    .to_string()
+                    .into(),
             );
         }
         Self::record_creator(

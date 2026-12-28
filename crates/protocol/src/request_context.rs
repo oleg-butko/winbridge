@@ -38,8 +38,12 @@ pub struct FencedResponse {
 #[derive(Clone, Copy, Debug, Deserialize, Serialize, PartialEq, Eq)]
 #[serde(rename_all = "snake_case")]
 pub enum FencedReplyOutcome {
+    // A scoped business result. For task, workflow and import submissions,
+    // Error means the key was absent and validation refused admission before writing.
     Responded,
+    // This dispatch never ran. An earlier attempt may still have been accepted.
     RejectedBeforeDispatch,
+    // Keep the original request, key and context until reconciled.
     Unconfirmed,
 }
 impl FencedResponse {

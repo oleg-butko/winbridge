@@ -125,7 +125,7 @@ impl Store {
         c: &Connection,
         policy: Option<&QueuePolicy>,
         project_id: &str,
-    ) -> Result<()> {
+    ) -> super::AdmissionResult<()> {
         Self::require_update_admission(c, project_id)?;
         let (_, mode, _, _) = state(c)?;
         if !mode.admission_paused() && policy.is_none() {
@@ -134,7 +134,7 @@ impl Store {
         let projects = pending(c)?;
         let total = projects.iter().try_fold(0u32, |s, p| {
             s.checked_add(p.pending_roots)
-                .ok_or("Pending root count overflow")
+                .ok_or_else(|| "Pending root count overflow".to_string())
         })?;
         let project = projects
             .iter()
@@ -143,7 +143,7 @@ impl Store {
         if let Some(reason) = winbridge_core::queue_control::admission_blocker(
             mode, policy, total, project, project_id,
         ) {
-            return Err(match reason {
+            return Err(super::AdmissionError::Refused(match reason {
                 QueueBlocker::AdmissionPaused => {
                     "Новые запросы не приняты: приём приостановлен пользователем".into()
                 }
@@ -154,7 +154,7 @@ impl Store {
                     format!("Новый запрос не принят: лимит проекта {project_id} {project}/{limit}")
                 }
                 QueueBlocker::DispatchPaused => unreachable!(),
-            });
+            }));
         }
         Ok(())
     }
