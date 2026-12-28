@@ -29,12 +29,17 @@ pub(super) fn state(c: &Connection) -> Result<(i64, QueueMode, Option<String>, u
         u64::try_from(time).map_err(|_| "Invalid queue control timestamp")?,
     ))
 }
+// SQLite keeps CROSS JOIN operands in order. Start with each small
+// queue_pending_* index, then look up the root by (kind, id). Starting
+// with retained roots would re-read completed records on every Info.
+const PENDING_ROOTS_SQL: &str = "SELECT project,count(*) FROM (
+        SELECT r.project FROM tasks t CROSS JOIN queue_roots r ON r.kind='task' AND r.id=t.id WHERE json_extract(t.record,'$.status') IN ('queued','running')
+        UNION ALL SELECT r.project FROM imports i CROSS JOIN queue_roots r ON r.kind='import' AND r.id=i.id WHERE json_extract(i.record,'$.status') IN ('queued','running')
+        UNION ALL SELECT r.project FROM workflows w CROSS JOIN queue_roots r ON r.kind='workflow' AND r.id=w.id WHERE w.status IN ('queued','running')
+        ) GROUP BY project ORDER BY project";
+
 fn pending(c: &Connection) -> Result<Vec<QueueProjectPending>> {
-    let mut stmt=c.prepare("SELECT project,count(*) FROM (
-        SELECT r.project FROM queue_roots r JOIN tasks t ON r.kind='task' AND r.id=t.id WHERE json_extract(t.record,'$.status') IN ('queued','running')
-        UNION ALL SELECT r.project FROM queue_roots r JOIN imports i ON r.kind='import' AND r.id=i.id WHERE json_extract(i.record,'$.status') IN ('queued','running')
-        UNION ALL SELECT r.project FROM queue_roots r JOIN workflows w ON r.kind='workflow' AND r.id=w.id WHERE w.status IN ('queued','running')
-        ) GROUP BY project ORDER BY project").map_err(sql)?;
+    let mut stmt = c.prepare(PENDING_ROOTS_SQL).map_err(sql)?;
     let rows = stmt
         .query_map([], |r| Ok((r.get::<_, String>(0)?, r.get::<_, i64>(1)?)))
         .map_err(sql)?;
@@ -368,6 +373,48 @@ impl Store {
 mod tests {
     use super::*;
     use std::sync::{Arc, Barrier};
+    #[test]
+    fn pending_roots_use_live_indexes_and_match_both_kind_and_id() {
+        let dir = tempfile::tempdir().unwrap();
+        let store = Store::open(&dir.path().join("journal.sqlite")).unwrap();
+        let db = &store.connection;
+        let plan = db
+            .prepare(&format!("EXPLAIN QUERY PLAN {PENDING_ROOTS_SQL}"))
+            .unwrap()
+            .query_map([], |row| row.get::<_, String>(3))
+            .unwrap()
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .unwrap()
+            .join("; ");
+        for table in ["tasks", "imports", "workflows"] {
+            assert!(plan.contains(&format!("queue_pending_{table}")), "{plan}");
+        }
+        // A running child shares its id with a completed import root.
+        db.execute_batch(
+            r#"
+            INSERT INTO tasks(id,project,key,payload,record) VALUES
+                ('shared','a','1','{}','{"status":"running"}'),
+                ('root','b','2','{}','{"status":"queued"}');
+            INSERT INTO imports(id,project,key,payload,record) VALUES
+                ('shared','a','1','{}','{"status":"succeeded"}'),
+                ('root','b','2','{}','{"status":"running"}');
+            INSERT INTO workflows(id,project,key,payload,status,record)
+                VALUES('root','a','1','{}','queued','{}');
+            INSERT INTO queue_roots(kind,id,project) VALUES
+                ('import','shared','a'),('task','root','b'),
+                ('import','root','b'),('workflow','root','a');
+        "#,
+        )
+        .unwrap();
+        let rows = pending(db).unwrap();
+        assert_eq!(
+            rows.iter()
+                .map(|r| (r.project_id.as_str(), r.pending_roots))
+                .collect::<Vec<_>>(),
+            [("a", 1), ("b", 2)]
+        );
+    }
+
     fn context(s: &Store) -> RequestContext {
         RequestContext {
             instance_id: "queue-test".into(),
