@@ -71,12 +71,27 @@ nohup "$d/controller-1144" --config .winbridge/controller-test-205-20261207.loca
 ```
 
 Дождаться connected в обоих status с прежними workerGeneration и новыми
-sessionId. Прочитать задачи, затем проверить свежий ответ launcher-control
-и run 27 с преемником 5115b6c3. На Windows ничего не перезапускать.
+sessionId. На Windows ничего не перезапускать. До перезагрузки команда
+`scripts/check-debian-reboot.py before` сверила обе задачи и их вывод
+(82 и 83 байта), получила свежий ответ 28d39a20 на inspect-package для
+45ce1919. В ответе прежний run 27 с фазой indeterminate и зарегистрированным
+преемником 5115b6c3. Проверка after на том же Boot ID отклонена до обращения
+к Windows. Сохранить исходный снимок и оба state.json по указанным в нём путям.
+
+После перезагрузки проверить снимок и выполнить сверку из корня репозитория.
+Проверка требует новых поколений обоих контроллеров и новых сессий при тех же
+воркерах, журналах, задачах и ответе того же лаунчера на новый запрос.
+Новых задач Windows она не создаёт.
 
 ```bash
-"$d/controller-1143" --config .winbridge/controller-snapshot.local.json get e4981ee9-d7c9-4e7f-8f4a-1953cbfbd5e6
-"$d/controller-1144" --config .winbridge/controller-test-205-20261207.local.json get 41b1b46b-c805-41fe-9e75-3d1d691c22f7
+base=.winbridge/reboot-proof-205-EeTwsGSt/before.json
+(
+  set -eo pipefail
+  echo "9b188a08f95083b2b67b1660dc33f8a2f85afbd830a1724791cf9d11f2a803d0  $base" | sha256sum -c -
+  result=$(mktemp -d .winbridge/reboot-result-205-XXXXXXXX)
+  echo "$result"
+  python3 scripts/check-debian-reboot.py after "$base" | tee "$result/after.json"
+)
 ```
 
 **Далее** проверить восстановление управления после перезагрузки всей
