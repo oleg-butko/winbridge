@@ -147,7 +147,7 @@ def observation(snap, previous, changed):
     return result
 
 
-def watch(source, after, seconds, before=None):
+def watch(source, after, seconds, before=None, *, until_report=False):
     """Wait on a local run or operator file. This never calls status or renews a lease."""
     require(0 <= seconds <= 900, 'invalid-timeout')
     path = local_path(Path(source))
@@ -157,8 +157,9 @@ def watch(source, after, seconds, before=None):
                     and before['live'] is False and isinstance(before['changeToken'], str),
                     'invalid-baseline')
             after = before['changeToken']
-        action, snap = local.wait(path, seconds, after)
+        action, snap = local.wait(path, seconds, after, until_report=until_report)
         return dict(observation=action, **summary(snap))
+    require(not until_report, 'local-directory-required')
     require(path.name == 'state.json', 'checkpoint-required')
     if before is not None:
         require(after is None and before['source'] == 'operator' and before['live'] is False

@@ -837,6 +837,49 @@ class LocalTests(CliCase):
         self.assertFalse(view['releaseValidated'])
         self.assertFalse(view['endToEnd'])
 
+    def test_wait_for_report_skips_new_logs_and_preserves_failed_verdict(self):
+        before = self.cli('summary', self.root)
+        self.log.touch()
+        self.report.update(passed=False, blockedBefore='test')
+        self.report['commands'].append(dict(name='test'))
+        steps = iter([(self.root / 'next.log').touch, lambda: write(self.path, self.report)])
+        with patch('time.sleep', side_effect=lambda _: next(steps)()) as sleep:
+            result = self.cli('watch', self.root, '--until-report', '--after', before['changeToken'])
+        self.assertEqual(sleep.call_count, 2)
+        self.assertEqual(result['observation'], 'report')
+        self.assertFalse(result['reportedPassed'])
+        self.assertEqual(result['blockedBefore'], 'test')
+
+    def test_wait_rechecks_incomplete_json_once_on_the_same_file(self):
+        args = ('watch', self.root, '--until-report')
+        self.path.write_text('{')
+        with patch('time.sleep') as sleep:
+            self.cli(*args, '--seconds', 0, fail=True)
+            sleep.assert_not_called()
+            self.cli(*args, fail=True)
+            sleep.assert_called_once()
+        with patch('time.sleep', side_effect=lambda _: write(self.path, self.report)):
+            self.assertTrue(self.cli(*args)['reportedPassed'])
+        self.path.write_text('{')
+        replacement = self.root / 'replacement'
+        write(replacement, self.report)
+        with patch('time.sleep', side_effect=lambda _: replacement.replace(self.path)):
+            self.assertEqual(self.cli(*args, fail=True)['error'], 'source-changed')
+
+    def test_wait_for_report_has_one_deadline_and_rejects_disappearing_logs(self):
+        args = ('watch', self.root, '--until-report', '--seconds', 2)
+        with patch('time.monotonic', side_effect=[10, 10, 11, 12]), \
+                patch('time.sleep', side_effect=lambda _: self.log.touch()):
+            result = self.cli(*args)
+        self.assertEqual(result['observation'], 'timeout')
+        self.assertEqual(result['files'], 1)
+        self.assertIsNone(result['reportedPassed'])
+        with patch('time.sleep', side_effect=lambda _: self.log.unlink()):
+            self.assertEqual(self.cli(*args, fail=True)['error'], 'log-disappeared')
+        state = self.root / 'state.json'
+        write(state, state_fixture())
+        self.cli('watch', state, '--seconds', 0, '--until-report', fail=True)
+
     def test_watch_between_calls_ignores_growth_and_binds_directory(self):
         self.log.write_text('a')
         before = self.cli('summary', self.root)

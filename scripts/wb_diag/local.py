@@ -1,6 +1,7 @@
 """Read the existing local check-updater.py output, without guessing process state."""
 from hashlib import sha256
 from io import BytesIO
+from json import JSONDecodeError
 import os
 import re
 import stat
@@ -161,7 +162,7 @@ def observe(directory):
                          coverage='file-mtimes-no-report'), events)
 
 
-def wait(directory, seconds, after):
+def wait(directory, seconds, after, *, until_report=False):
     """Bounded wait for a new log name or a report. Byte growth never renews the budget."""
     require(0 <= seconds <= 900, 'invalid-timeout')
     require(local_run(directory), 'local-directory-required')
@@ -172,22 +173,37 @@ def wait(directory, seconds, after):
         require(re.fullmatch('[0-9]{1,3}', count) and int(count) <= 512
                 and re.fullmatch('[0-9a-f]{64}', fingerprint), 'invalid-baseline')
     deadline = time.monotonic() + seconds
-    first = None
+    previous = None
     while True:
-        snapshot = observe(directory)
+        try:
+            snapshot = observe(directory)
+        except (JSONDecodeError, UnicodeDecodeError):
+            # check-updater opens report.json exclusively, then streams the JSON.
+            # Allow one short retry on that file only, never renew the deadline.
+            path = directory / 'report.json'
+            partial = path.lstat()
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                raise
+            time.sleep(min(0.1, remaining))
+            require(os.path.samestat(partial, path.lstat()), 'source-changed')
+            snapshot = observe(directory)
+            require(os.path.samestat(partial, path.lstat()), 'source-changed')
         require(os.path.samestat(original, directory.lstat()), 'source-changed')
         if snapshot.kind == 'local-result':
             return 'report', snapshot
         names = {e['phase'] for e in snapshot.events}
-        if first is None:
-            if after is not None and after != snapshot.summary['changeToken']:
+        if previous is None:
+            changed = after is not None and after != snapshot.summary['changeToken']
+            if changed:
                 require(len(names) > int(count), 'log-set-changed')
-                return 'new-log', snapshot
-            first = names
-        if first != names:
-            require(first.issubset(names), 'log-disappeared')
+        else:
+            require(previous.issubset(names), 'log-disappeared')
+            changed = previous != names
+        if changed and not until_report:
             return 'new-log', snapshot
+        previous = names
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return 'unchanged', snapshot
+            return ('timeout' if until_report else 'unchanged'), snapshot
         time.sleep(min(1, remaining))

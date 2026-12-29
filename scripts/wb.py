@@ -46,6 +46,8 @@ def arguments(argv=None):
     initial = wait.add_mutually_exclusive_group()
     initial.add_argument('--after', help='changeToken returned by summary or watch')
     initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
+    wait.add_argument('--until-report', action='store_true',
+                      help='local-* only: skip intermediate log notifications, keeping the same deadline')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
     compare = commands.add_parser('cost', help='compare saved checks on one platform')
     compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
@@ -66,13 +68,13 @@ def run(args):
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
                             baseline=args.baseline)
     if args.command == 'watch':
+        before = None
         if args.from_summary:
             raw = sys.stdin.buffer.read(4097)
             require(len(raw) <= 4096, 'invalid-baseline')
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
-            return query.watch(args.source, None, args.seconds, before)
-        return query.watch(args.source, args.after, args.seconds)
+        return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
     snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:
         require(args.snapshot == snapshot.sha, 'source-changed')
