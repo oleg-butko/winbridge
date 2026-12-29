@@ -194,8 +194,7 @@ fn with_locked_bootstrap_store<T>(
     let acquired = Instant::now();
     let result = {
         let mut checkpoint = || validate(&state);
-        checkpoint()?;
-        operation(&mut checkpoint)
+        checkpoint().map(|()| operation(&mut checkpoint))
     };
     let held_ms = acquired.elapsed().as_millis();
     drop(state);
@@ -209,10 +208,12 @@ fn with_locked_bootstrap_store<T>(
             "key": key, "generation": worker.generation,
             "waitMs": acquired.duration_since(started).as_millis(),
             "heldMs": held_ms, "scope": scope,
+            // The operation can itself fail. This identifies only entry.
+            "operationEntered": result.is_ok(),
             "released": true
         })
     );
-    Ok(result)
+    result
 }
 
 /// Retains the actual worker, its sealed Active owner and loaded-runtime pins.

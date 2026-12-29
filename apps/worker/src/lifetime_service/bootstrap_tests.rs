@@ -441,3 +441,27 @@ async fn spawned_publication_keeps_store_through_the_final_live_check() {
     witness.require_current(worker).unwrap();
     running.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn rejected_store_checkpoint_skips_publication_and_releases_store() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, live) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    live.store(false, Ordering::Release);
+    let refused: Result<()> = with_locked_bootstrap_store(
+        worker,
+        "bootstrap_publish_spawned",
+        "fixture",
+        |state| {
+            witness
+                .require_with_store(worker, state)
+                .map_err(String::from)
+        },
+        |_| panic!("publication entered after losing Active"),
+    );
+    assert!(refused.is_err());
+    live.store(true, Ordering::Release);
+    witness.require_current(worker).unwrap();
+    running.close().await.unwrap();
+}
