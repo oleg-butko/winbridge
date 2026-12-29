@@ -240,6 +240,75 @@ pub struct UpdateJournalInfo {
     pub last_sequence: u64,
 }
 
+/// Durable observations for the operator, never proof of a live connection
+/// or authority to dispatch, release the owner or commit an installation.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "kebab-case")]
+pub enum ActivationProgress {
+    ControllerIssued,
+    ControllerConfirmed,
+    LifetimeIssued,
+    LifetimeConfirmed,
+}
+
+impl ActivationProgress {
+    fn controller(
+        state: &crate::activation::controller::ActivationControllerState,
+    ) -> Option<Self> {
+        use crate::activation::controller::ActivationControllerState::*;
+        match state {
+            Issued {} => Some(Self::ControllerIssued),
+            Confirmed { .. } => Some(Self::ControllerConfirmed),
+            Indeterminate { .. } => None,
+        }
+    }
+
+    fn lifetime(state: &crate::activation::lifetime::ActivationLifetimeState) -> Option<Self> {
+        use crate::activation::lifetime::ActivationLifetimeState::*;
+        match state {
+            Issued {} => Some(Self::LifetimeIssued),
+            Confirmed { .. } => Some(Self::LifetimeConfirmed),
+            Indeterminate { .. } => None,
+        }
+    }
+
+    fn read(tx: &Connection, root: &UpdateRecord) -> Result<Option<Self>> {
+        let id = &root.update_id;
+        // Reading lifetime already validates the preceding controller graph.
+        let (graph, stage) = if let Some(snapshot) = activation_lifetime::snapshot(tx, id)? {
+            (
+                snapshot.controller,
+                Self::lifetime(&snapshot.lifetime.state),
+            )
+        } else if let Some(graph) = activation_controller::snapshot_if_present(tx, id)? {
+            let stage = Self::controller(&graph.controller.state);
+            (graph, stage)
+        } else {
+            return Ok(None);
+        };
+        let raw: String = tx
+            .query_row(
+                "SELECT transition FROM transitions WHERE update_id=?1 AND revision=?2",
+                params![id, root.revision as i64],
+                |row| row.get(0),
+            )
+            .map_err(storage)?;
+        activation_controller::validate_local_root_edge(
+            &graph.local,
+            &graph.service,
+            root,
+            &decode(&raw)?,
+        )?;
+        Ok(stage)
+    }
+}
+
+pub struct JournalStatus {
+    pub info: UpdateJournalInfo,
+    pub update: Option<UpdateRecord>,
+    pub activation_progress: Option<ActivationProgress>,
+}
+
 /// Cannot be constructed from an agent-supplied token. The OS lock is released
 /// only after the authority and every original action reservation are dropped.
 /// Every mutation also checks the durable installation, epoch and owner ID.
@@ -843,6 +912,16 @@ impl UpdateJournal {
         directory: &Path,
         id: Option<&str>,
     ) -> Result<(UpdateJournalInfo, Option<UpdateRecord>)> {
+        let status = Self::snapshot(directory, id, false)?;
+        Ok((status.info, status.update))
+    }
+
+    /// Read the CLI progress and its root from the same SQLite snapshot.
+    pub fn read_status(directory: &Path, id: Option<&str>) -> Result<JournalStatus> {
+        Self::snapshot(directory, id, true)
+    }
+
+    fn snapshot(directory: &Path, id: Option<&str>, progress: bool) -> Result<JournalStatus> {
         check_files(directory)?;
         let mut connection = connection(&directory.join("updates.sqlite"), true)?;
         if schema(&connection)? == 0 {
@@ -854,9 +933,23 @@ impl UpdateJournal {
         let tx = connection.transaction().map_err(storage)?;
         let info = info(&tx)?;
         let target = id.or(info.active_update_id.as_deref());
-        let record = target.map(|id| record(&tx, id)).transpose()?;
+        let update = target.map(|id| record(&tx, id)).transpose()?;
+        let activation_progress = match &update {
+            Some(root)
+                if progress
+                    && root.phase == UpdatePhase::AwaitingController
+                    && info.active_update_id.as_ref() == Some(&root.update_id) =>
+            {
+                ActivationProgress::read(&tx, root)?
+            }
+            _ => None,
+        };
         tx.commit().map_err(storage)?;
-        Ok((info, record))
+        Ok(JournalStatus {
+            info,
+            update,
+            activation_progress,
+        })
     }
     pub fn info(&mut self) -> Result<UpdateJournalInfo> {
         let tx = self.connection.transaction().map_err(storage)?;

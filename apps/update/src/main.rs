@@ -439,21 +439,36 @@ fn run() -> Result<bool, String> {
             let config = winbridge_update::load_config(&config_path)?;
             let scope = winbridge_update::installation_scope(&config)?;
             let directory = config.runtime_directory.join("update-state");
-            let (info, record) = if action == "init" {
-                let mut store = winbridge_update::journal::UpdateJournal::open(&directory, &scope)
-                    .map_err(|e| e.to_string())?;
-                (store.info().map_err(|e| e.to_string())?, None)
+            use winbridge_update::journal::{JournalStatus, UpdateJournal};
+            let status = if action == "init" {
+                let mut store =
+                    UpdateJournal::open(&directory, &scope).map_err(|e| e.to_string())?;
+                JournalStatus {
+                    info: store.info().map_err(|e| e.to_string())?,
+                    update: None,
+                    activation_progress: None,
+                }
             } else {
-                winbridge_update::journal::UpdateJournal::read_snapshot(
-                    &directory,
-                    tail.first().map(String::as_str),
-                )
-                .map_err(|e| e.to_string())?
+                UpdateJournal::read_status(&directory, tail.first().map(String::as_str))
+                    .map_err(|e| e.to_string())?
             };
-            if info.scope_sha256 != scope {
+            if status.info.scope_sha256 != scope {
                 return Err("Update journal belongs to different installation paths".into());
             }
-            println!("{}",serde_json::to_string_pretty(&serde_json::json!({"schemaVersion":2,"kind":"update_journal","readOnly":action=="status","runtimeApplied":winbridge_update::runtime_replacement::applied_observation(record.as_ref().map(|r|r.phase)),"info":info,"update":record})).map_err(|e|e.to_string())?);
+            let applied = winbridge_update::runtime_replacement::applied_observation(
+                status.update.as_ref().map(|r| r.phase),
+            );
+            let mut reply = serde_json::json!({
+                "schemaVersion": 2, "kind": "update_journal", "readOnly": action == "status",
+                "runtimeApplied": applied, "info": status.info, "update": status.update,
+            });
+            if let Some(stage) = status.activation_progress {
+                reply["activationProgress"] = serde_json::json!(stage);
+            }
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&reply).map_err(|e| e.to_string())?
+            );
             Ok(true)
         }
         _ => Err(

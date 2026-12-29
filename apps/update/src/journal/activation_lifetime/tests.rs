@@ -80,6 +80,16 @@ fn lifetime_causal_history_retains_late_fact_and_rejects_terminal_replay_or_stal
         .confirmed(receipt, unknown.updated_at_ms + 1)
         .unwrap();
     append(&mut c, &unknown, &confirmed, &g).unwrap();
+    for (state, expected) in [
+        (&v.state, serde_json::json!("lifetime-issued")),
+        (&unknown.state, serde_json::Value::Null),
+        (&confirmed.state, serde_json::json!("lifetime-confirmed")),
+    ] {
+        assert_eq!(
+            serde_json::json!(ActivationProgress::lifetime(state)),
+            expected
+        );
+    }
     assert_eq!(get(&c, &v, &g).unwrap(), confirmed);
     assert_eq!(confirmed.command, v.command);
     assert!(append(&mut c, &v, &unknown, &g).is_err());

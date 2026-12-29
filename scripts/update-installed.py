@@ -100,7 +100,27 @@ def observed_root(probe):
     return operation.get('update') or (probe.get('journalObservation') or {}).get('update') or {}
 
 
+ACTIVATION_STAGES = ('controller-issued', 'controller-confirmed', 'lifetime-issued', 'lifetime-confirmed')
+
+
+def activation_stage(probe):
+    journal = probe.get('journalObservation') or {}
+    stage = journal.get('activationProgress')
+    if stage is None:
+        return None  # Older observers report only the root.
+    root = journal.get('update') or {}
+    if (stage not in ACTIVATION_STAGES or journal.get('readOnly') is not True
+            or root.get('phase') != 'awaiting_controller' or not root.get('updateId')
+            or type(root.get('revision')) is not int or root['revision'] < 0
+            or (journal.get('info') or {}).get('activeUpdateId') != root['updateId']
+            or (probe.get('status') or {}).get('operation')):
+        raise ValueError('Activation progress differs from the active journal root')
+    return stage
+
+
 def observed_stage(operation, probe):
+    if probe.get('journalObservation'):
+        return activation_stage(probe)
     if (probe.get('tray') or {}).get('pending'):
         return 'waiting-for-desktop-tray'
     return (operation.get('coordinator') or {}).get('stage')
@@ -115,6 +135,7 @@ class ProgressWindow:
         self.revision = None
         self.stages = set()
         self.management_rank = 0
+        self.activation_rank = 0
 
     # Managed workers build a fresh updater after starting_supervisor.
     bootstrap = ('admitting', 'starting_supervisor', 'building_fresh_updater')
@@ -157,6 +178,16 @@ class ProgressWindow:
             return False
         op = (probe.get('status') or {}).get('operation') or {}
         stage = observed_stage(op, probe)
+        # A later durable checkpoint can arrive before an earlier probe.
+        # Only advance the high-water mark, even across missing/stale replies.
+        if probe.get('journalObservation') and stage:
+            activation_rank = ACTIVATION_STAGES.index(stage) + 1
+            if time.monotonic() >= self.until:
+                return False
+            if self.phase is not None and revision == self.revision and (
+                    phase != self.phase or activation_rank <= self.activation_rank):
+                return False
+            self.activation_rank = max(self.activation_rank, activation_rank)
         # The worker can advance to Save/Exit without changing the root journal.
         # Historical replies, reconnects and regressions never advance this rank.
         phases = self.bootstrap + ('preparing_candidate', 'preparing_desktop', 'continuing')
@@ -189,6 +220,7 @@ def classify_journal(prepared, probe, known_update_id):
             info.get('scopeSha256') != expected['scopeSha256'] or
             info.get('activeUpdateId') not in (None, known_update_id)):
         raise ValueError('Readonly journal request/update/installation identity changed')
+    activation_stage(probe)
     coordinator = probe.get('coordinatorObservation') or {}
     if coordinator and coordinator.get('updateId') != known_update_id:
         raise ValueError('Coordinator diagnostic belongs to another update')
@@ -219,6 +251,7 @@ def cached_status(path):
     return {'cached': True, 'phase': state['phase'], 'updateId': state.get('updateId'),
             'rollbackStage': state.get('rollbackStage'),
             'rootPhase': observed_root(probe).get('phase'),
+            'stage': observed_stage((probe.get('status') or {}).get('operation') or {}, probe),
             'observationSource': 'journal' if probe.get('journalObservation') else 'management',
             'managementError': (probe.get('status') or {}).get('error'),
             'coordinatorError': (probe.get('coordinatorObservation') or {}).get('error'),
@@ -1057,7 +1090,7 @@ class Operator:
                 break
             probe = self.state['lastProbe']
             window.observe(probe)
-            print(json.dumps({'revision': window.revision,
+            print(json.dumps({'revision': window.revision, 'stage': activation_stage(probe),
                               'idleSecondsRemaining': max(0, round(window.until - time.monotonic()))}), flush=True)
             if self.state['phase'] == 'needs-inspection':
                 raise ValueError('Inspect original attempt: ' + inspection_reason(probe))
