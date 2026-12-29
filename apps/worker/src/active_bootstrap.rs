@@ -179,6 +179,42 @@ impl ActiveModeWitness {
     }
 }
 
+#[cfg(any(windows, test))]
+fn with_locked_bootstrap_store<T>(
+    worker: &Worker,
+    scope: &'static str,
+    key: &str,
+    mut validate: impl FnMut(&Store) -> Result<()>,
+    operation: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> T,
+) -> Result<T> {
+    let started = Instant::now();
+    let state = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
+        try_bootstrap_lock(&worker.store, "Store")
+    })?;
+    let acquired = Instant::now();
+    let result = {
+        let mut checkpoint = || validate(&state);
+        checkpoint()?;
+        operation(&mut checkpoint)
+    };
+    let held_ms = acquired.elapsed().as_millis();
+    drop(state);
+    // On-demand diagnostics only. Output happens after releasing Store;
+    // completing this scope does not itself claim update acceptance.
+    use std::io::Write;
+    let _ = writeln!(
+        std::io::stderr().lock(),
+        "WinBridge bootstrap Store timing {}",
+        serde_json::json!({
+            "key": key, "generation": worker.generation,
+            "waitMs": acquired.duration_since(started).as_millis(),
+            "heldMs": held_ms, "scope": scope,
+            "released": true
+        })
+    );
+    Ok(result)
+}
+
 /// Retains the actual worker, its sealed Active owner and loaded-runtime pins.
 /// This is preparation scope, NOT a keeper capture, SQL commit or spawn permit.
 /// There is deliberately no constructor from a receipt, JSON or journal row.
@@ -349,44 +385,26 @@ impl ActiveWorkerBootstrap {
         retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || self.check_current())
             .map_err(|error| format!("Original keeper {checkpoint} checkpoint: {error}"))
     }
-    /// Acquire Store before entering the synchronous admission/SQL section.
+    /// Acquire Store before entering the synchronous admission or Spawned publication.
     /// Its callback rechecks the live authority using this guard; it never waits
     /// for Worker locks under an updater transaction. No guard crosses an await.
-    pub(crate) fn with_admission_store<T>(
+    pub(crate) fn with_bootstrap_store<T>(
         &self,
+        scope: &'static str,
         request: &UpdateRequest,
         operation: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> T,
     ) -> Result<T> {
-        let started = Instant::now();
-        let state = retry_staging_checks(ORIGINAL_SESSION_STORE_WAIT, || {
-            try_bootstrap_lock(&self.worker.store, "Store")
-        })?;
-        let acquired = Instant::now();
-        let result = {
-            let mut checkpoint = || {
-                self.check_current_using_store(Some(&state))
+        with_locked_bootstrap_store(
+            &self.worker,
+            scope,
+            &request.idempotency_key,
+            |state| {
+                self.check_current_using_store(Some(state))
                     .map_err(String::from)?;
                 self.require_request_pin(request)
-            };
-            checkpoint()?;
-            operation(&mut checkpoint)
-        };
-        let held_ms = acquired.elapsed().as_millis();
-        drop(state);
-        // On-demand diagnostics only. Output happens after releasing Store;
-        // completing this scope does not itself claim update acceptance.
-        use std::io::Write;
-        let _ = writeln!(
-            std::io::stderr().lock(),
-            "WinBridge bootstrap Store timing {}",
-            serde_json::json!({
-                "key": request.idempotency_key, "generation": self.worker.generation,
-                "waitMs": acquired.duration_since(started).as_millis(),
-                "heldMs": held_ms, "scope": "bootstrap_admission",
-                "released": true
-            })
-        );
-        Ok(result)
+            },
+            operation,
+        )
     }
     fn check_current(&self) -> std::result::Result<(), ActiveCheckFailure> {
         self.check_current_using_store(None)

@@ -95,6 +95,32 @@ mod native {
         fn require_current_during_staging(&self) -> Result<()> {
             self.check_current(Some(ORIGINAL_SESSION_STORE_WAIT))
         }
+        fn require_binding_and_config(&self) -> Result<()> {
+            let reg = &self.registration.guard.0;
+            self.active.require_worker_binding(
+                &reg.binding,
+                &reg.config_path,
+                &reg.directory,
+                &reg.scope,
+            )?;
+            self.registration.require_current(&self.worker)?;
+            self.configurations.require_current()
+        }
+
+        fn with_bootstrap_store<T>(
+            &self,
+            scope: &'static str,
+            operation: impl FnOnce(&mut dyn FnMut() -> Result<()>) -> T,
+        ) -> Result<T> {
+            self.active
+                .with_bootstrap_store(scope, &self.request, |active| {
+                    operation(&mut || {
+                        active()?;
+                        self.require_binding_and_config()
+                    })
+                })
+        }
+
         fn check_current(&self, store_wait: Option<std::time::Duration>) -> Result<()> {
             let started = std::time::Instant::now();
             let active = if let Some(store_wait) = store_wait {
@@ -104,17 +130,7 @@ mod native {
                 self.active.require_request(&self.request)
             };
             let active_ms = started.elapsed().as_millis();
-            let result = active.and_then(|()| {
-                let reg = &self.registration.guard.0;
-                self.active.require_worker_binding(
-                    &reg.binding,
-                    &reg.config_path,
-                    &reg.directory,
-                    &reg.scope,
-                )?;
-                self.registration.require_current(&self.worker)?;
-                self.configurations.require_current()
-            });
+            let result = active.and_then(|()| self.require_binding_and_config());
             // On-demand phase diagnostics, never an idle timer. Existing
             // updater bootstrap traces also account for process-wide hash I/O.
             eprintln!(
@@ -531,30 +547,15 @@ mod native {
             let context = &self.context;
             let journal = self.journal.as_mut().expect("Original journal");
             let owner = self.owner.as_ref().expect("Original owner");
-            // Store is acquired before updater SQL, not inside its checkpoint.
-            // Keep that same authority stable for the synchronous admission only.
-            let admitted = context
-                .active
-                .with_admission_store(&context.request, |active| {
-                    // Do not consume retained files until Store admission succeeds.
-                    let Stage::Files { files, .. } =
-                        std::mem::replace(&mut self.stage, Stage::Unavailable)
-                    else {
-                        unreachable!("Checked Files stage");
-                    };
-                    (*files).admit(journal, owner, capture, || {
-                        active()?;
-                        let reg = &context.registration.guard.0;
-                        context.active.require_worker_binding(
-                            &reg.binding,
-                            &reg.config_path,
-                            &reg.directory,
-                            &reg.scope,
-                        )?;
-                        context.registration.require_current(&context.worker)?;
-                        context.configurations.require_current()
-                    })
-                })?;
+            let admitted = context.with_bootstrap_store("bootstrap_admission", |validate| {
+                // Do not consume retained files until Store admission succeeds.
+                let Stage::Files { files, .. } =
+                    std::mem::replace(&mut self.stage, Stage::Unavailable)
+                else {
+                    unreachable!("Checked Files stage");
+                };
+                (*files).admit(journal, owner, capture, validate)
+            })?;
             let result = match admitted {
                 Ok(BootstrapPreparation::Prepared(prepared)) => {
                     match prepared.begin_launch(journal, owner) {
@@ -591,7 +592,7 @@ mod native {
                 .send_start(
                     self.journal.as_mut().expect("Original journal"),
                     self.owner.as_ref().expect("Original owner"),
-                    || context.require_current(),
+                    || context.require_current_during_staging(),
                 )
                 .await;
             self.retain(result)
@@ -609,11 +610,17 @@ mod native {
                 return Err("No original bootstrap attempt".into());
             };
             let context = &self.context;
-            let result = attempt.publish_spawned(
-                self.journal.as_mut().expect("Original journal"),
-                self.owner.as_ref().expect("Original owner"),
-                || context.require_current(),
-            );
+            // The final live check follows the durable Spawned commit. Acquire
+            // Store once before SQL so contention cannot strand that receipt.
+            let result = context
+                .with_bootstrap_store("bootstrap_publish_spawned", |validate| {
+                    attempt.publish_spawned(
+                        self.journal.as_mut().expect("Original journal"),
+                        self.owner.as_ref().expect("Original owner"),
+                        validate,
+                    )
+                })
+                .and_then(|result| result);
             self.retain(result)
         }
         pub fn release_owner(&mut self) -> Result<()> {
@@ -627,7 +634,8 @@ mod native {
             let journal = self.journal.take().expect("Original journal");
             let owner = self.owner.take().expect("Original owner");
             let context = &self.context;
-            match attempt.release_owner(journal, owner, || context.require_current()) {
+            match attempt.release_owner(journal, owner, || context.require_current_during_staging())
+            {
                 Ok(session) => {
                     self.stage = Stage::Session(session);
                     self.reason = None;

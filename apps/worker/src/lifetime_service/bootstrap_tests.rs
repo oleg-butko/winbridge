@@ -398,3 +398,46 @@ async fn admission_uses_already_locked_store_and_rechecks_live_authority() {
     witness.require_current(worker).unwrap();
     running.close().await.unwrap();
 }
+
+#[tokio::test]
+async fn spawned_publication_keeps_store_through_the_final_live_check() {
+    let root = tempfile::tempdir().unwrap();
+    let (running, live) = active(root.path()).await;
+    let worker = &running.service.worker;
+    let witness = ActiveModeWitness::capture(worker).unwrap();
+    let mut checks = 0;
+    with_locked_bootstrap_store(
+        worker,
+        "bootstrap_publish_spawned",
+        "fixture",
+        |state| {
+            checks += 1;
+            witness
+                .require_with_store(worker, state)
+                .map_err(String::from)
+        },
+        |validate| {
+            validate().unwrap();
+            // Simulate another Store user arriving after the durable write.
+            std::thread::scope(|scope| {
+                scope
+                    .spawn(|| {
+                        assert!(matches!(
+                            worker.store.try_lock(),
+                            Err(TryLockError::WouldBlock)
+                        ))
+                    })
+                    .join()
+                    .unwrap();
+            });
+            validate().unwrap();
+            live.store(false, Ordering::Release);
+            assert!(validate().is_err());
+        },
+    )
+    .unwrap();
+    assert_eq!(checks, 4);
+    live.store(true, Ordering::Release);
+    witness.require_current(worker).unwrap();
+    running.close().await.unwrap();
+}
