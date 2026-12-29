@@ -1,4 +1,52 @@
 # WinBridge: текущая точка продолжения
+## 28 декабря, обе установки на 71352809
+
+Оба Standard с b87336e7 завершены с одним Start, committed rev 17,
+cycle.completed=true. Совпали история и формы, оба Desktop вернулись
+в трей. Контрольные задачи вернули по 83 байта. Обе ротации прошли.
+[На TEST два таймаута после Start](validation/updater-heartbeat-205-2026-12-28.md#переход-с-b87336e7-на-71352809).
+При следующей поставке проверить Prepare и первую минуту после приёма
+Start уже с 71352809. Перед действиями заново сверить процессы и сессии.
+
+| Проверка | Рабочий 1143 | TEST-205 1144 |
+| --- | --- | --- |
+| Worker PID / birth | 3952 / 134429856559858191 | 1288 / 134429832823103402 |
+| Desktop PID / birth | 4048 / 134429862290697837 | 19536 / 134429839966196699 |
+| Keeper PID / birth | 20464 / 134429845876699464 | 17544 / 134429819321778543 |
+| Generation worker | 76aace48-17dd-470f-9baf-74035cfa7bb3 | 635dddac-ffb5-4bfe-ab03-2d0335803e4d |
+| Сессия | c8ce720f-ebed-47db-8934-d618b34bdba5 | eac3b199-71bf-4876-9ca9-808867b14107 |
+| Каталог в .winbridge/installed-updates | b871a5fc-4411-42d4-8f99-6faf8b2257aa | 4fac04f9-3429-4372-a990-5a9e341a5af0 |
+| updateId | 773dabe5-4b51-4532-88b5-449420a37dcb | a78d3a84-cde6-4b1d-b514-536b407931bb |
+| Start | 8b55492e-367e-442b-8e6e-b9c4e08be3d1 | e976a41d-09e8-46b9-b2da-b2a24060f44c |
+| Сверено задач / байт | 6289 / 82492445 | 1412 / 18112611 |
+| Задач после обоих циклов | 6290 | 1522 |
+| Цикл / accepted → committed, с | 1984 / 1611 | 2479 / 2025 |
+| Свободно Debian / Windows до цикла, байт | 18140839936 / 37326016512 | 18150363136 / 38162948096 |
+
+Прошли Debian full local-20261228-195849-553dc1fe и Windows full
+20261229-011019-0ce225d0, задача 2aa4f033-7268-4d01-bfd9-d39763764cfb.
+Main33 не запускался. Перед Windows full свободно 18142900224 байта
+Debian и 38759956480 Windows.
+Пакет для следующего перехода
+`/mnt/hgfs/shared/WinBridge/updater-dev/sources/winbridge-20261229T011016Z-7135280-bbce6235.zip`,
+SHA-256 d412ffb8492b6a6e60054240d3664ae033850c865c37d18e8a4edd235a7c3963.
+Manifest 76dbf86fdc391a1a29f983a9422ca8cf7241902f4502725c8ef9316c11e643bb.
+Оба worker EXE 0cbd904d35932f8145a8c860aa858533f1166e104438aace2d2a3e3dbf29783f.
+
+Пакет f93ea64c-369a-4187-a332-35232ad1fa97 подтвердил отсутствие активных
+обновлений и 12 файлов комплекта восстановления
+`K:\_proj-26\winbridge\.winbridge\updater\archives\recovery-20261229T025237147371Z`,
+SHA-256 archive.json 87e522eb8d98f2171393825592d4ab4207e59fa7b12f5e7c15d21e1cb1d9cdc2.
+Launcher 7892, клиент 2928, исходный run 27 PID 22256 indeterminate.
+К пяти прежним преемникам добавлен a78d3a84. Сохранить staging
+launcher-205-8b046179. Снимок для перезагрузки обновлён ниже.
+
+## 28 декабря, проверка Ping при занятом журнале
+
+[Стенд с занятым Store](validation/updater-heartbeat-205-2026-12-28.md#занятый-журнал-и-получение-сведений-о-готовности)
+воспроизвёл задержку и подтвердил исправление. На Debian прошли 208 тестов
+воркера, 3 пропущены. До сборок свободно 18 386 800 640 байт Debian и
+37 805 174 784 Windows. Перед переходом обе установки на b87336e7.
 
 ## 28 декабря, обе установки на b87336e7
 
@@ -440,19 +488,19 @@ sessionId. На Windows ничего не перезапускать. До пе�
 преемником 5115b6c3. Проверка after на том же Boot ID отклонена до обращения
 к Windows. Сохранить исходный снимок и оба state.json по указанным в нём путям.
 
-Снимок 27 декабря относится к fb81c366. Для b87336e7 28 декабря выполнен
+Снимок 27 декабря относится к fb81c366. Для 71352809 28 декабря выполнен
 новый before после обоих переходов с Boot ID 036e84f6-8a0d-4c20-a4e3-d0741c20ae27
-и ответом 79036219 на inspect-package для eababdfb.
+и ответом 5b6d7a46 на inspect-package для f93ea64c.
 После следующей перезагрузки проверить этот снимок из корня репозитория.
 Проверка требует новых поколений обоих контроллеров и новых сессий при тех же
 воркерах, журналах, задачах и ответе того же лаунчера на новый запрос.
 Новых задач Windows она не создаёт.
 
 ```bash
-base=.winbridge/heartbeat-o4xA5t/before.json
+base=.winbridge/roll-ready-PC1ehK/before.json
 (
   set -eo pipefail
-  echo "b2a8fabe3c456ca0f1c8e1134e825d999044568c203f22e794bf3a3e4cc35320  $base" | sha256sum -c -
+  echo "9e6aa174b6b69e540de3252fd5cd160983ba627f2cfede8a2d6b2ca1f6b13b53  $base" | sha256sum -c -
   result=$(mktemp -d .winbridge/reboot-result-205-XXXXXXXX)
   echo "$result"
   python3 scripts/check-debian-reboot.py after "$base" | tee "$result/after.json"

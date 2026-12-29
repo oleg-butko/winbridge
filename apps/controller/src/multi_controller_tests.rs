@@ -82,6 +82,9 @@ impl Harness {
         Self::with_controllers(root, 2, 0)
     }
     fn with_controllers(root: &Path, count: usize, primary: usize) -> Self {
+        // The in-process worker shares this executable identity. Bind it before
+        // concurrent Info requests can mix library and executable metadata.
+        crate::build_identity();
         assert!((1..=winbridge_protocol::MAX_CONTROLLERS).contains(&count));
         assert!(primary < count);
         let ids: Vec<_> = (0..count)

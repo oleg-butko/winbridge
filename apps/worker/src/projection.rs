@@ -52,12 +52,21 @@ impl Worker {
             .ok_or("Selected controller observation missing")?;
         Ok((cache.projection.clone(), observed))
     }
-    pub(crate) fn accept_projection(
+    #[cfg(test)]
+    fn accept_projection(
         &self,
         ticket: &Ticket,
         projection: ControllerReadinessProjection,
     ) -> Result<bool, String> {
-        let context = self.request_context()?;
+        self.publish_checked_projection(ticket, projection, self.request_context()?, Instant::now())
+    }
+    pub(crate) fn publish_checked_projection(
+        &self,
+        ticket: &Ticket,
+        projection: ControllerReadinessProjection,
+        context: RequestContext,
+        received: Instant,
+    ) -> Result<bool, String> {
         if !projection.valid()
             || projection.context != context
             || projection.provider_build != crate::build_identity()
@@ -77,9 +86,12 @@ impl Worker {
         {
             return Ok(false);
         }
-        let now = links
-            .clock
-            .elapsed()
+        // Journal contention must not turn an expired sample into a fresh one.
+        if received.elapsed() >= MAX_AGE {
+            return Ok(false);
+        }
+        let now = received
+            .saturating_duration_since(links.clock)
             .as_millis()
             .try_into()
             .unwrap_or(u64::MAX);
@@ -95,7 +107,7 @@ impl Worker {
             .unwrap()
             .projection = Some(CachedProjection {
             projection,
-            received: Instant::now(),
+            received,
         });
         Ok(true)
     }
@@ -257,6 +269,14 @@ mod tests {
         };
         let pa = p("generation-a");
         let pb = p("generation-b");
+        assert!(!worker
+            .publish_checked_projection(
+                &a,
+                pa.clone(),
+                pa.context.clone(),
+                Instant::now() - MAX_AGE
+            )
+            .unwrap());
         assert!(worker.accept_projection(&a, pa.clone()).unwrap());
         assert!(!worker.accept_projection(&b, pa).unwrap());
         assert!(worker.accept_projection(&b, pb).unwrap());
