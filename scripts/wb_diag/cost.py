@@ -1,9 +1,10 @@
 """Compare complete, comparable command selections, without changing test profiles."""
 from collections import defaultdict
 import re
+from pathlib import Path
 from statistics import median
 
-from . import native
+from . import local, native
 from .common import digest, encode, local_path, parse, require, script, utc_ms
 
 
@@ -53,6 +54,22 @@ def collect(source):
                       report=view.summary['reportSha256'], rows=rows, arrivals=arrivals)
 
 
+def local_sample(path):
+    """Only the local sequential runner reports command times, without a clock window."""
+    raw, report = local.read_plan(local_path(path))
+    require(report['passed'], 'failed-report-not-comparable')
+    selection = []
+    for c in report['commands']:
+        require(isinstance(c['executable'], str) and c['executable']
+                and isinstance(c['arguments'], list) and all(isinstance(a, str) for a in c['arguments']),
+                'invalid-local-command')
+        selection.append((c['name'], c['executable'], c['arguments']))
+    profile = digest(encode(['local', report['mode'], selection]).encode())
+    rows = {r['name']: dict(elapsedMs=r['elapsedMs']) for r in report['results']}
+    return dict(profile=profile, report=digest(raw), mode=report['mode'], rows=rows,
+                commandSum=sum(r['elapsedMs'] for r in rows.values()))
+
+
 def test_intervals(runs, focus):
     per_test = defaultdict(list)
     for run in runs:
@@ -69,7 +86,7 @@ def delta(values, split):
     return dict(baselineMs=before, currentMs=after, deltaMs=after - before)
 
 
-def differences(runs, split, focus, limit):
+def differences(runs, split, focus, limit, is_local):
     def ranked(rows):
         return sorted(rows, key=lambda r: -abs(r['deltaMs']))[:limit]
 
@@ -77,14 +94,18 @@ def differences(runs, split, focus, limit):
     changes = []
     for name in names:
         rows = [run['rows'][name] for run in runs]
-        # A zero build time in v1 also means there was no Cargo Finished line.
-        builds = [r['cargoReportedBuildMs'] or None for r in rows]
-        changes.append(dict(command=name, **delta([r['elapsedMs'] for r in rows], split),
-                            cargoReported=delta(builds, split),
-                            testBody=delta([r['testBodyMs'] for r in rows], split)))
-    result = dict(baselineSamples=split, currentSamples=len(runs) - split,
-                  commandWindow=delta([run['window'] for run in runs], split),
-                  costs=ranked(changes))
+        change = dict(command=name, **delta([r['elapsedMs'] for r in rows], split))
+        if not is_local:
+            # A zero build time in v1 also means there was no Cargo Finished line.
+            builds = [r['cargoReportedBuildMs'] or None for r in rows]
+            change.update(cargoReported=delta(builds, split),
+                          testBody=delta([r['testBodyMs'] for r in rows], split))
+        changes.append(change)
+    result = dict(baselineSamples=split, currentSamples=len(runs) - split, costs=ranked(changes))
+    if is_local:
+        result['commandSum'] = delta([run['commandSum'] for run in runs], split)
+        return result
+    result['commandWindow'] = delta([run['window'] for run in runs], split)
     if focus:
         per_test = test_intervals(runs, focus)
         intervals = [dict(test=name, **delta(values, split)) for name, values in per_test.items()
@@ -100,6 +121,10 @@ def compare(sources, focus, limit, read=collect, *, baseline=()):
     runs = []
     indexed = 0
     for source in (*baseline, *sources):
+        path = Path(source)
+        if not str(source).startswith('@') and (path.name == 'report.json' or local.local_run(path)):
+            runs.append(local_sample(path if path.name == 'report.json' else path / 'report.json'))
+            continue
         view, sample = read(source)
         require(sample is not None, 'failed-report-not-comparable')
         indexed += int('indexedAtMs' in view.scope)
@@ -113,20 +138,28 @@ def compare(sources, focus, limit, read=collect, *, baseline=()):
                     durationsAreAdditive=False)
     total = sum(row['elapsedMs'] for run in runs for row in run['rows'].values())
     require(total > 0, 'empty-duration')
+    is_local = 'commandSum' in runs[0]
+    if is_local:
+        metadata.update(platform='local', evidence='local-report-no-manifest', releaseValidated=False)
     if baseline:
-        return metadata | differences(runs, len(baseline), focus, limit)
+        return metadata | differences(runs, len(baseline), focus, limit, is_local)
     costs = []
     for name in [focus] if focus else names:
         rows = [run['rows'][name] for run in runs]
         times = [row['elapsedMs'] for row in rows]
-        bodies = [r['testBodyMs'] for r in rows if r['testBodyMs'] is not None]
-        costs.append(dict(command=name, medianMs=median(times), maxMs=max(times),
-                          commandSumPct=round(sum(times) * 100 / total, 2),
-                          medianTestBodyMs=median(bodies) if len(bodies) == len(rows) else None,
-                          medianCargoReportedMs=median(r['cargoReportedBuildMs'] for r in rows)))
+        row = dict(command=name, medianMs=median(times), maxMs=max(times),
+                   commandSumPct=round(sum(times) * 100 / total, 2))
+        if not is_local:
+            bodies = [r['testBodyMs'] for r in rows if r['testBodyMs'] is not None]
+            row.update(medianTestBodyMs=median(bodies) if len(bodies) == len(rows) else None,
+                       medianCargoReportedMs=median(r['cargoReportedBuildMs'] for r in rows))
+        costs.append(row)
+    result = dict(**metadata, costs=sorted(costs, key=lambda c: -c['commandSumPct'])[:limit])
+    if is_local:
+        result['medianCommandSumMs'] = median(run['commandSum'] for run in runs)
+        return result
     windows = [run['window'] for run in runs]
-    result = dict(**metadata, medianCommandWindowMs=median(windows) if None not in windows else None,
-                  costs=sorted(costs, key=lambda c: -c['commandSumPct'])[:limit])
+    result['medianCommandWindowMs'] = median(windows) if None not in windows else None
     if focus:
         per_test = test_intervals(runs, focus)
         common = [dict(test=k, medianBetweenResultsMs=median(v), maxBetweenResultsMs=max(v))

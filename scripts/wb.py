@@ -47,11 +47,11 @@ def arguments(argv=None):
     initial.add_argument('--after', help='changeToken returned by summary or watch')
     initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
-    compare = commands.add_parser('cost', help='rank elapsed times in comparable saved Windows reports')
-    compare.add_argument('sources', nargs='+', help='one to 32 result directories or @run references')
+    compare = commands.add_parser('cost', help='compare saved checks on one platform')
+    compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
     compare.add_argument('--baseline', action='append', default=[], metavar='SOURCE',
                          help='compare against this earlier result or @run, repeat for multiple samples')
-    compare.add_argument('--focus', help='show sequential test intervals for this command')
+    compare.add_argument('--focus', help='select one command and include test intervals if available')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
     return parser.parse_args(argv)
 

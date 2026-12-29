@@ -32,7 +32,7 @@ def log_events(name, raw):
                        atMs=None, status='line-prefix', code=signal[2])
 
 
-def report(path):
+def read_plan(path):
     raw = read_file(path, 4 * MIB)
     r = parse(raw)
     require(type(r['schemaVersion']) is int and r['schemaVersion'] == 1
@@ -50,13 +50,23 @@ def report(path):
     if r['passed']:
         require(len(results) == len(names) and not blocked and all(c['exitCode'] == 0 for c in results),
                 'contradictory-report')
+    for command in results:
+        code = command['exitCode']
+        require(type(code) is int and -(2**31) <= code < 2**31)
+        number(command['elapsedMs'])
+    return raw, r
+
+
+def report(path):
+    raw, r = read_plan(path)
+    results = r['results']
+    blocked = r.get('blockedBefore')
     events, missing = [], []
     size = 0
     identity = sha256(raw)
     for i, command in enumerate(results):
         name = command['name']
         code = command['exitCode']
-        require(type(code) is int and -(2**31) <= code < 2**31)
         log = path.parent / (name + '.log')
         try:
             data = read_file(log, 16 * MIB)
@@ -72,7 +82,7 @@ def report(path):
                 events.append(event)
                 require(len(events) <= 10000, 'too-many-events')
         events.append(dict(actor='runner', command=i, phase=name, exitCode=code, atMs=None,
-                           level='error' if code else 'info', elapsedMs=number(command['elapsedMs'])))
+                           level='error' if code else 'info', elapsedMs=command['elapsedMs']))
     require(raw == read_file(path, 4 * MIB), 'source-changed')
     if not r['passed']:
         events.append(dict(actor='runner', level='error', status='blocked' if blocked else 'failed',
@@ -80,7 +90,7 @@ def report(path):
     scope = dict(evidence='local-report-no-manifest', mode=r['mode'], releaseValidated=False,
                  missingLogs=len(missing))
     slow = sorted(results, key=lambda c: -c['elapsedMs'])[:3]
-    summary = dict(reportedPassed=r['passed'], planned=len(names), commands=len(results),
+    summary = dict(reportedPassed=r['passed'], planned=len(r['commands']), commands=len(results),
                    blockedBefore=blocked, endToEnd=False, firstMissing=missing[:3],
                    firstFailed=[c['name'] for c in results if c['exitCode']][:3],
                    slowestMs=[[c['name'], c['elapsedMs']] for c in slow], coverage='results-and-log-markers')

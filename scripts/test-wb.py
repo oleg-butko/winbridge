@@ -746,6 +746,42 @@ class LocalTests(CliCase):
                            commands=[dict(name='build', arguments=[PRIVATE])],
                            results=[dict(name='build', exitCode=0, elapsedMs=1)])
 
+    def test_compare_local_reports_without_opening_logs(self):
+        other = self.root.parent / 'local-current'
+        other.mkdir()
+        self.report['commands'][0]['executable'] = 'cargo'
+        write(self.path, self.report)
+        self.log.symlink_to(self.path)
+        self.report['results'][0]['elapsedMs'] = 3
+        write(other / 'report.json', self.report)
+        args = ('cost', '--baseline', self.path, other, '--focus', 'build')
+        result = self.cli(*args)
+        self.assertEqual(result['commandSum'], dict(baselineMs=1, currentMs=3, deltaMs=2))
+        self.assertEqual(result['costs'][0]['deltaMs'], 2)
+        self.assertEqual(result['platform'], 'local')
+        self.assertFalse(result['releaseValidated'])
+        self.assertNotIn('arrivalIntervals', result)
+        self.assertNotIn('commandWindow', result)
+        self.assertEqual(self.cli('cost', self.root, other)['medianCommandSumMs'], 2)
+        self.cli('cost', self.root, '--baseline', self.path, fail=True)
+        self.report['commands'][0]['arguments'].append('--different')
+        write(other / 'report.json', self.report)
+        self.cli(*args, fail=True)
+        windows = self.root.parent / 'result'
+        native_fixture(windows)
+        self.cli('cost', self.path, windows, fail=True)
+
+    def test_cost_requires_complete_local_success_and_integer_times(self):
+        self.cli('cost', self.root, fail=True)
+        self.report['commands'][0]['executable'] = 'cargo'
+        for field, value in [('elapsedMs', True), ('elapsedMs', -2), ('exitCode', False)]:
+            with self.subTest(field=field, value=value):
+                row = dict(self.report['results'][0], **{field: value})
+                write(self.path, dict(self.report, results=[row]))
+                self.cli('cost', self.root, fail=True)
+        write(self.path, dict(self.report, passed=False))
+        self.cli('cost', self.root, fail=True)
+
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)
         self.assertEqual(view['observation'], 'unchanged')
