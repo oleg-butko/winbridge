@@ -48,6 +48,17 @@ pub enum StateBackupAdmission {
     Existing(Box<StateBackupRecord>),
 }
 
+/// Only the original admission carries permission to dispatch the backup helper.
+/// A saved intent is still useful for observation, even when the reply was lost.
+pub(crate) fn admitted_permit(
+    admission: Result<StateBackupAdmission>,
+) -> Result<Option<Box<StateBackupPermit>>> {
+    match admission? {
+        StateBackupAdmission::Fresh(permit) => Ok(Some(permit)),
+        StateBackupAdmission::Existing(_) => Ok(None),
+    }
+}
+
 fn text(s: &str, max: usize) -> bool {
     !s.is_empty() && s.len() <= max && !s.chars().any(char::is_control)
 }
