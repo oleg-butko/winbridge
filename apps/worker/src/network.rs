@@ -180,6 +180,9 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     let mut active_ids = HashSet::new();
     let mut extensions: JoinSet<(String, winbridge_protocol::ExtensionResponse)> = JoinSet::new();
     let mut agent_updates: JoinSet<(String, AgentUpdateReply)> = JoinSet::new();
+    // At most one journal check per session. Only this reader can publish
+    // its result, so a late blocking task cannot update a closed session.
+    let mut projections = JoinSet::new();
     let mut last_nonce = 0;
     let heartbeat_window = ws::HEARTBEAT_INTERVAL + ws::HEARTBEAT_TIMEOUT;
     let heartbeat_deadline = tokio::time::sleep(heartbeat_window);
@@ -187,6 +190,10 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
     loop {
         tokio::select! {
             _ = &mut heartbeat_deadline => return Err("Controller heartbeat timeout; accepted tasks continue locally".into()),
+            result = projections.join_next(), if !projections.is_empty() => {
+                let (projection, context, received) = result.ok_or("Projection check disappeared")?.map_err(|e| e.to_string())?;
+                worker.publish_checked_projection(&ticket, projection, context?, received)?;
+            }
             result = handlers.join_next(), if !handlers.is_empty() => {
                 let (id, response) = result.ok_or("Request handler disappeared")?.map_err(|e| e.to_string())?;
                 active_ids.remove(&id);
@@ -224,7 +231,11 @@ async fn session<S: AsyncRead + AsyncWrite + Unpin>(
                     links.lock().map_err(|_|"Controller state lock poisoned")?.heartbeat(&ticket);
                 }
                 Some(SessionFrame::Projection(winbridge_protocol::ProjectionSessionMessage::ControllerProjection { projection })) => {
-                    let _ = worker.accept_projection(&ticket, *projection)?;
+                    if projections.is_empty() {
+                        let worker = worker.clone();
+                        let received = std::time::Instant::now();
+                        projections.spawn_blocking(move || (*projection, worker.request_context(), received));
+                    }
                 }
                 Some(SessionFrame::AgentUpdate(AgentUpdateSessionMessage::AgentUpdateRequest { id, request })) => {
                     if id.is_empty() || id.len() > 160 || !id.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') || active_ids.contains(&id) {
@@ -423,25 +434,35 @@ mod tests {
                 started.await.unwrap();
                 ws::send_frame(&mut controller, &frame(1)).await.unwrap();
                 ping(&mut controller, 1).await;
+                assert!(worker
+                    .activation_controller_frame("legacy", &context)
+                    .is_err());
                 let _ = release.send(());
                 assert_eq!(
                     lock.await.unwrap(),
                     Ok(()),
                     "Pong waited for journal release"
                 );
-                assert!(worker
-                    .activation_controller_frame("legacy", &context)
-                    .is_err());
-                ws::send_frame(&mut controller, &frame(2)).await.unwrap();
-                ping(&mut controller, 2).await;
-                assert_eq!(
-                    worker
-                        .activation_controller_frame("legacy", &context)
-                        .unwrap()
-                        .0
-                        .sequence,
-                    2
-                );
+                for sequence in 1..=2 {
+                    if sequence == 2 {
+                        ws::send_frame(&mut controller, &frame(sequence))
+                            .await
+                            .unwrap();
+                    }
+                    tokio::time::timeout(Duration::from_secs(3), async {
+                        loop {
+                            if worker
+                                .activation_controller_frame("legacy", &context)
+                                .is_ok_and(|(p, _)| p.sequence == sequence)
+                            {
+                                break;
+                            }
+                            tokio::time::sleep(Duration::from_millis(10)).await;
+                        }
+                    })
+                    .await
+                    .unwrap();
+                }
                 network.abort();
                 let _ = network.await;
             });

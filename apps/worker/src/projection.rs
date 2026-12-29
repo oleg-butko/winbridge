@@ -52,32 +52,21 @@ impl Worker {
             .ok_or("Selected controller observation missing")?;
         Ok((cache.projection.clone(), observed))
     }
-    pub(crate) fn accept_projection(
+    #[cfg(test)]
+    fn accept_projection(
         &self,
         ticket: &Ticket,
         projection: ControllerReadinessProjection,
     ) -> Result<bool, String> {
-        // This runs on the socket reader. A periodic sample may be skipped,
-        // but waiting for a journal writer here also stalls Ping and Pong.
-        // Never refresh the cache or sequence without a live authority check.
-        let context = {
-            use std::sync::TryLockError;
-            self.check_store_pins()?;
-            let store = match self.store.try_lock() {
-                Ok(store) => store,
-                Err(TryLockError::WouldBlock) => return Ok(false),
-                Err(TryLockError::Poisoned(_)) => {
-                    return Err(
-                        "journal lock was poisoned; restart worker and reconcile tasks".into(),
-                    )
-                }
-            };
-            store.check_authority()?;
-            RequestContext {
-                instance_id: self.config.instance_id.clone(),
-                journal_incarnation: store.journal_authority().incarnation.clone(),
-            }
-        };
+        self.publish_checked_projection(ticket, projection, self.request_context()?, Instant::now())
+    }
+    pub(crate) fn publish_checked_projection(
+        &self,
+        ticket: &Ticket,
+        projection: ControllerReadinessProjection,
+        context: RequestContext,
+        received: Instant,
+    ) -> Result<bool, String> {
         if !projection.valid()
             || projection.context != context
             || projection.provider_build != crate::build_identity()
@@ -97,9 +86,12 @@ impl Worker {
         {
             return Ok(false);
         }
-        let now = links
-            .clock
-            .elapsed()
+        // Journal contention must not turn an expired sample into a fresh one.
+        if received.elapsed() >= MAX_AGE {
+            return Ok(false);
+        }
+        let now = received
+            .saturating_duration_since(links.clock)
             .as_millis()
             .try_into()
             .unwrap_or(u64::MAX);
@@ -115,7 +107,7 @@ impl Worker {
             .unwrap()
             .projection = Some(CachedProjection {
             projection,
-            received: Instant::now(),
+            received,
         });
         Ok(true)
     }
@@ -277,6 +269,14 @@ mod tests {
         };
         let pa = p("generation-a");
         let pb = p("generation-b");
+        assert!(!worker
+            .publish_checked_projection(
+                &a,
+                pa.clone(),
+                pa.context.clone(),
+                Instant::now() - MAX_AGE
+            )
+            .unwrap());
         assert!(worker.accept_projection(&a, pa.clone()).unwrap());
         assert!(!worker.accept_projection(&b, pa).unwrap());
         assert!(worker.accept_projection(&b, pb).unwrap());
