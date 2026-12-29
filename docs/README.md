@@ -3,9 +3,11 @@
 Начните с [краткого руководства пользователя](user-friendly-guide-v1/README.md):
 готовые возможности, интерфейс и состояния, подключение проектов, инструменты MCP.
 
-Для текущего updater: [handoff](handoff.md),
-[оператор из Debian](guides/installed-update-operator.md),
-[приёмка и остаток29 ноября](validation/updater-progress-204-2026-11-29.md).
+Текущее состояние описано в [handoff](handoff.md). Для обновления из Debian
+см. [команды установленного updater](guides/installed-updates.md).
+Для анализа прогонов см. [диагностику агента](guides/agent-diagnostics.md)
+и [ход работ .203](agents/203.md).
+
 [Ручной сценарий v1 от10 октября](user-friendly-guide-v1/winbridge-v1/README.md)
 сохраняется как историческое введение, не как обязательный путь установки.
 

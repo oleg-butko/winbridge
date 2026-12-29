@@ -1,0 +1,138 @@
+"""Read the existing local check-updater.py output, without guessing process state."""
+from hashlib import sha256
+from pathlib import Path
+import re
+import stat
+import time
+
+from .common import MIB, Snapshot, digest, encode, local_path, number, parse, read_file, require
+
+NAME = re.compile(r'[a-z][a-z0-9:_-]{0,95}')
+RESULT = re.compile(r'^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
+FAIL = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) \.\.\. FAILED$')
+SIGNAL = re.compile(r'^(warning|error)(?:\[([A-Za-z0-9_-]{1,48})\])?:')
+
+
+def log_events(name, raw):
+    for line_no, line in enumerate(raw.decode('utf-8', 'replace').splitlines(), 1):
+        failure = FAIL.match(line)
+        signal = SIGNAL.match(line)
+        counts = RESULT.match(line)
+        if failure:
+            yield dict(actor='libtest', level='error', status='failed', phase=name, line=line_no,
+                       atMs=None, test=failure[1])
+        elif counts:
+            yield dict(actor='libtest', level='info' if counts[1] == 'ok' else 'error',
+                       phase=name, line=line_no, atMs=None, status='test-result',
+                       passed=number(int(counts[2])), failed=number(int(counts[3])),
+                       ignored=number(int(counts[4])))
+        elif signal:
+            # A log prefix is a hint. Never use it to set the runner's verdict.
+            yield dict(actor='log', level=signal[1], phase=name, line=line_no,
+                       atMs=None, status='line-prefix', code=signal[2])
+
+
+def report(path):
+    raw = read_file(path, 4 * MIB)
+    r = parse(raw)
+    require(type(r['schemaVersion']) is int and r['schemaVersion'] == 1
+            and r['kind'] == 'updater_development_checks' and r['platform'] == 'local'
+            and r['mode'] in ('updater-dev', 'full') and type(r['passed']) is bool
+            and r['endToEndUpdateValidated'] is False, 'unsupported-local-report')
+    names = [c['name'] for c in r['commands']]
+    results = r['results']
+    require(0 < len(names) <= 512 and len(set(names)) == len(names)
+            and all(NAME.fullmatch(n) for n in names), 'invalid-local-plan')
+    require([c['name'] for c in results] == names[:len(results)], 'unexpected-results')
+    blocked = r.get('blockedBefore')
+    if blocked is not None:
+        require(names[len(results):len(results)+1] == [blocked], 'invalid-blocked-command')
+    if r['passed']:
+        require(len(results) == len(names) and not blocked and all(c['exitCode'] == 0 for c in results),
+                'contradictory-report')
+    events, missing = [], []
+    size = 0
+    identity = sha256(raw)
+    for i, command in enumerate(results):
+        name = command['name']
+        code = command['exitCode']
+        require(type(code) is int and -(2**31) <= code < 2**31)
+        log = path.parent / (name + '.log')
+        try:
+            data = read_file(log, 16 * MIB)
+        except FileNotFoundError:
+            missing.append(name)
+            events.append(dict(actor='log', level='unknown', status='missing', phase=name, atMs=None))
+            identity.update(b'missing')
+        else:
+            size += len(data)
+            require(size <= 64 * MIB, 'logs-too-large')
+            identity.update(sha256(data).digest())
+            for event in log_events(name, data):
+                events.append(event)
+                require(len(events) <= 10000, 'too-many-events')
+        events.append(dict(actor='runner', command=i, phase=name, exitCode=code, atMs=None,
+                           level='error' if code else 'info', elapsedMs=number(command['elapsedMs'])))
+    require(raw == read_file(path, 4 * MIB), 'source-changed')
+    if not r['passed']:
+        events.append(dict(actor='runner', level='error', status='blocked' if blocked else 'failed',
+                           phase=blocked or 'report', atMs=None))
+    scope = dict(evidence='local-report-no-manifest', mode=r['mode'], releaseValidated=False,
+                 missingLogs=len(missing))
+    slow = sorted(results, key=lambda c: -c['elapsedMs'])[:3]
+    summary = dict(reportedPassed=r['passed'], planned=len(names), commands=len(results),
+                   blockedBefore=blocked, endToEnd=False, firstMissing=missing[:3],
+                   firstFailed=[c['name'] for c in results if c['exitCode']][:3],
+                   slowestMs=[[c['name'], c['elapsedMs']] for c in slow], coverage='results-and-log-markers')
+    return Snapshot('local-result', identity.hexdigest(), scope, summary, events)
+
+
+def local_run(path):
+    return path.is_dir() and re.fullmatch(r'local-[A-Za-z0-9_-]{1,100}', path.name)
+
+
+def observe(directory):
+    path = directory / 'report.json'
+    if path.exists():
+        return report(path)
+    require(not path.is_symlink(), 'unsafe-file')
+    logs = []
+    for log in directory.glob('*.log'):
+        require(NAME.fullmatch(log.stem), 'invalid-local-log')
+        info = log.lstat()
+        require(stat.S_ISREG(info.st_mode), 'unsafe-file')
+        logs.append((info.st_mtime_ns, log.stem, info.st_size))
+        require(len(logs) <= 512, 'too-many-files')
+    logs.sort()
+    events = [dict(actor='log', phase=name, status='file-seen', level='unknown',
+                   atMs=stamp // 1000000, bytes=size) for stamp, name, size in logs]
+    return Snapshot('local-partial', digest(encode(logs).encode()),
+                    dict(evidence='file-metadata-only', releaseValidated=False),
+                    dict(reportedPassed=None, files=len(logs), newestLog=logs[-1][1] if logs else None,
+                         coverage='file-mtimes-no-report'), events)
+
+
+def wait(path, seconds):
+    """Bounded wait for a new log name or a report. Byte growth never renews the budget."""
+    require(0 <= seconds <= 900, 'invalid-timeout')
+    directory = local_path(Path(path))
+    require(local_run(directory), 'local-directory-required')
+    original = directory.stat()
+    deadline = time.monotonic() + seconds
+    first = None
+    while True:
+        require(directory.lstat().st_ino == original.st_ino and directory.stat().st_dev == original.st_dev,
+                'source-changed')
+        snapshot = observe(directory)
+        if snapshot.kind == 'local-result':
+            return 'report', snapshot
+        names = {e['phase'] for e in snapshot.events}
+        if first is None:
+            first = names
+        if first != names:
+            require(first.issubset(names), 'log-disappeared')
+            return 'new-log', snapshot
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return 'unchanged', snapshot
+        time.sleep(min(1, remaining))

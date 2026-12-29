@@ -4,6 +4,7 @@ from pathlib import Path
 import re
 import time
 
+from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
@@ -14,6 +15,10 @@ def load(source):
     path = local_path(Path(source))
     if path.is_dir() and path.name == 'result':
         return native(path)
+    if path.name == 'report.json':
+        return local.report(path)
+    if local.local_run(path):
+        return local.observe(path)
     if path.name == 'observations.jsonl':
         return observations(path)
     if path.name == 'state.json':
@@ -34,7 +39,7 @@ def grouped(rows):
     """Aggregate after filtering. Keep distinct causes and failed tests separate."""
     groups = {}
     for row in rows:
-        fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test')
+        fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test', 'code')
                   if name in row}
         if 'flags' in row:
             fields['flags'] = tuple(row['flags'])
@@ -142,6 +147,10 @@ def watch(source, after, seconds, before=None):
     """Wait on one local operator file. This never calls status or renews a lease."""
     require(0 <= seconds <= 900, 'invalid-timeout')
     path = local_path(Path(source))
+    if local.local_run(path):
+        require(after is None and before is None, 'checkpoint-required')
+        action, snap = local.wait(path, seconds)
+        return dict(observation=action, **summary(snap))
     require(path.name == 'state.json', 'checkpoint-required')
     if before is not None:
         require(after is None and before['source'] == 'operator' and before['live'] is False

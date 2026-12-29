@@ -587,5 +587,73 @@ class IndexTests(unittest.TestCase):
         self.assertFalse(self.db.exists())
 
 
+class LocalTests(CliCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name) / 'local-203'
+        self.root.mkdir()
+        self.path = self.root / 'report.json'
+        self.log = self.root / 'build.log'
+        self.report = dict(schemaVersion=1, kind='updater_development_checks', platform='local',
+                           mode='updater-dev', passed=True, endToEndUpdateValidated=False,
+                           commands=[dict(name='build', arguments=[PRIVATE])],
+                           results=[dict(name='build', exitCode=0, elapsedMs=1)])
+
+    def test_partial_then_new_log_and_report(self):
+        view = self.cli('watch', self.root, '--seconds', 0)
+        self.assertEqual(view['observation'], 'unchanged')
+        self.assertIsNone(view['reportedPassed'])
+        with patch('time.sleep', side_effect=lambda _: self.log.write_text(PRIVATE)):
+            view = self.cli('watch', self.root)
+        self.assertEqual(view['observation'], 'new-log')
+        self.assertIsNone(view['reportedPassed'])
+        with patch('time.sleep', side_effect=lambda _: write(self.path, self.report)):
+            view = self.cli('watch', self.root)
+        self.assertEqual(view['observation'], 'report')
+        self.assertTrue(view['reportedPassed'])
+        self.assertFalse(view['releaseValidated'])
+        self.assertFalse(view['endToEnd'])
+
+    def test_missing_log_and_snapshot_change(self):
+        write(self.path, self.report)
+        view = self.cli('summary', self.path)
+        self.assertEqual(view['firstMissing'], ['build'])
+        self.log.write_text('warning: ' + PRIVATE)
+        self.cli('events', self.root, '--snapshot', view['snapshot'], fail=True)
+        self.assertEqual(self.cli('summary', self.root)['missingLogs'], 0)
+
+    def test_failure_markers_without_message_text(self):
+        self.report['passed'] = False
+        self.report['results'][0]['exitCode'] = 101
+        write(self.path, self.report)
+        self.log.write_text('error[E0123]: ' + PRIVATE + '\ntest a::b ... FAILED\n'
+                            'test result: FAILED. 0 passed; 1 failed; 0 ignored;')
+        self.assertEqual(self.cli('summary', self.path)['firstFailed'], ['build'])
+        row, = self.cli('events', self.root, '--actor', 'log', '--group')['events']
+        self.assertEqual(row['code'], 'E0123')
+        row, = self.cli('events', self.root, '--actor', 'libtest', '--status', 'failed')['events']
+        self.assertEqual((row['test'], row['line']), ('a::b', 2))
+
+    def test_blocked_and_inconsistent_plan(self):
+        self.report.update(results=[], blockedBefore='build')
+        write(self.path, self.report)
+        self.cli('summary', self.root, fail=True)
+        self.report['passed'] = False
+        write(self.path, self.report)
+        self.assertEqual(self.cli('summary', self.root)['blockedBefore'], 'build')
+        self.report['blockedBefore'] = 'other'
+        write(self.path, self.report)
+        self.cli('summary', self.root, fail=True)
+
+    def test_unsafe_sources(self):
+        write(self.path, self.report)
+        self.log.symlink_to(self.path)
+        self.cli('summary', self.root, fail=True)
+        self.report['commands'][0]['name'] = self.report['results'][0]['name'] = '../escape'
+        write(self.path, self.report)
+        self.cli('summary', self.root, fail=True)
+
+
 if __name__ == '__main__':
     unittest.main()

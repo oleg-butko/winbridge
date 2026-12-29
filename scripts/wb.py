@@ -25,11 +25,11 @@ def arguments(argv=None):
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
-        view.add_argument('source', help='result directory, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
+        view.add_argument('source', help='result, local-* directory, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
-    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer'))
+    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer', 'log'))
     view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
     view.add_argument('--status', action='append', help='exact saved status or phase outcome')
     view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
@@ -41,8 +41,8 @@ def arguments(argv=None):
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
-    wait = commands.add_parser('watch', help='wait for a local operator checkpoint change (no RPC)')
-    wait.add_argument('source', help='state.json')
+    wait = commands.add_parser('watch', help='wait for a local report or operator checkpoint change (no RPC)')
+    wait.add_argument('source', help='state.json or local-* check directory')
     initial = wait.add_mutually_exclusive_group()
     initial.add_argument('--after', help='changeToken returned by summary or watch')
     initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
