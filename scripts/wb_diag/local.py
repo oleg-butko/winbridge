@@ -1,11 +1,11 @@
 """Read the existing local check-updater.py output, without guessing process state."""
 from hashlib import sha256
-from pathlib import Path
+import os
 import re
 import stat
 import time
 
-from .common import MIB, Snapshot, digest, encode, local_path, number, parse, read_file, require
+from .common import MIB, Snapshot, digest, encode, number, parse, read_file, require
 
 NAME = re.compile(r'[a-z][a-z0-9:_-]{0,95}')
 RESULT = re.compile(r'^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
@@ -91,10 +91,19 @@ def local_run(path):
     return path.is_dir() and re.fullmatch(r'local-[A-Za-z0-9_-]{1,100}', path.name)
 
 
+def directory_id(directory):
+    info = directory.lstat()
+    require(stat.S_ISDIR(info.st_mode), 'unsafe-directory')
+    return digest(encode([str(directory.absolute()), info.st_dev, info.st_ino]).encode())
+
+
 def observe(directory):
+    origin = directory_id(directory)
     path = directory / 'report.json'
     if path.exists():
-        return report(path)
+        result = report(path)
+        require(directory_id(directory) == origin, 'source-changed')
+        return result
     require(not path.is_symlink(), 'unsafe-file')
     logs = []
     for log in directory.glob('*.log'):
@@ -103,31 +112,40 @@ def observe(directory):
         require(stat.S_ISREG(info.st_mode), 'unsafe-file')
         logs.append((info.st_mtime_ns, log.stem, info.st_size))
         require(len(logs) <= 512, 'too-many-files')
+    require(directory_id(directory) == origin, 'source-changed')
     logs.sort()
+    names = digest(encode(sorted(name for _, name, _ in logs)).encode())
     events = [dict(actor='log', phase=name, status='file-seen', level='unknown',
                    atMs=stamp // 1000000, bytes=size) for stamp, name, size in logs]
     return Snapshot('local-partial', digest(encode(logs).encode()),
                     dict(evidence='file-metadata-only', releaseValidated=False),
-                    dict(reportedPassed=None, files=len(logs), newestLog=logs[-1][1] if logs else None,
+                    dict(reportedPassed=None, changeToken=f'{origin}.{len(logs)}.{names}',
+                         files=len(logs), newestLog=logs[-1][1] if logs else None,
                          coverage='file-mtimes-no-report'), events)
 
 
-def wait(path, seconds):
+def wait(directory, seconds, after):
     """Bounded wait for a new log name or a report. Byte growth never renews the budget."""
     require(0 <= seconds <= 900, 'invalid-timeout')
-    directory = local_path(Path(path))
     require(local_run(directory), 'local-directory-required')
-    original = directory.stat()
+    original = directory.lstat()
+    if after is not None:
+        origin, count, fingerprint = after.split('.')
+        require(origin == directory_id(directory), 'different-attempt')
+        require(re.fullmatch('[0-9]{1,3}', count) and int(count) <= 512
+                and re.fullmatch('[0-9a-f]{64}', fingerprint), 'invalid-baseline')
     deadline = time.monotonic() + seconds
     first = None
     while True:
-        require(directory.lstat().st_ino == original.st_ino and directory.stat().st_dev == original.st_dev,
-                'source-changed')
         snapshot = observe(directory)
+        require(os.path.samestat(original, directory.lstat()), 'source-changed')
         if snapshot.kind == 'local-result':
             return 'report', snapshot
         names = {e['phase'] for e in snapshot.events}
         if first is None:
+            if after is not None and after != snapshot.summary['changeToken']:
+                require(len(names) > int(count), 'log-set-changed')
+                return 'new-log', snapshot
             first = names
         if first != names:
             require(first.issubset(names), 'log-disappeared')

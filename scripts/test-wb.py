@@ -615,6 +615,25 @@ class LocalTests(CliCase):
         self.assertFalse(view['releaseValidated'])
         self.assertFalse(view['endToEnd'])
 
+    def test_watch_between_calls_ignores_growth_and_binds_directory(self):
+        self.log.write_text('a')
+        before = self.cli('summary', self.root)
+        self.log.write_text('ab')
+        args = ('--seconds', 0, '--after', before['changeToken'])
+        self.assertEqual(self.cli('watch', self.root, *args)['observation'], 'unchanged')
+        other = self.root.parent / 'local-other'
+        other.mkdir()
+        write(other / 'report.json', self.report)
+        self.cli('watch', other, *args, fail=True)
+        (self.root / 'next.log').touch()
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            view = self.cli('watch', self.root, '--seconds', 0, '--from-summary')
+        self.assertEqual(view['observation'], 'new-log')
+        self.log.unlink()
+        self.cli('watch', self.root, *args, fail=True)
+        self.cli('watch', self.root, '--seconds', 0, '--after', view['changeToken'], fail=True)
+
     def test_missing_log_and_snapshot_change(self):
         write(self.path, self.report)
         view = self.cli('summary', self.path)
