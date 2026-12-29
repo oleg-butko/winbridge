@@ -11,6 +11,7 @@ import re
 import shutil
 import sys
 import time
+from typing import NamedTuple
 import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -68,11 +69,11 @@ def result_from_output(output):
     return records[0]
 
 
-def inspection_reason(probe):
+def inspection_reason(probe, *, history_error=None):
     if probe.get('partialInspection'):
         return 'Supervisor exited during replacement. Native inspection confirmed the interrupted layout'
-    if probe.get('historyError'):
-        return probe['historyError']
+    if history_error or probe.get('historyError'):
+        return history_error or probe['historyError']
     if (probe.get('tray') or {}).get('error'):
         return probe['tray']['error']
     coordinator_error = (probe.get('coordinatorObservation') or {}).get('error')
@@ -418,14 +419,14 @@ def attempt_report(state):
     error = state.get('lastObservationError')
     if prepared and probe:
         try:
-            verdict, observed_id = classify(prepared, probe, update_id)
+            verdict, observed_id, history_error = decide_probe(prepared, probe, update_id)
             if (verdict == 'succeeded' and (state.get('parameters') or {}).get('verifyHistory')
                     and not valid_history(prepared.get('history'))):
                 raise ValueError('Missing original history evidence')
             if verdict == 'succeeded' and (not update_id or update_id != observed_id):
                 raise ValueError('Missing original update ID')
             if verdict == 'needs-inspection':
-                error = inspection_reason(probe)
+                error = inspection_reason(probe, history_error=history_error)
         except (KeyError, TypeError, AttributeError, ValueError) as exc:
             verdict, error = 'needs-inspection', 'Invalid update evidence: ' + str(exc)
     if phase == 'succeeded' and verdict != 'succeeded':
@@ -498,30 +499,45 @@ def valid_history(value):
                     for k in ('through', 'tasks', 'events', 'chunks', 'outputBytes')))
 
 
+class ProbeDecision(NamedTuple):
+    verdict: str
+    update_id: str | None
+    history_error: str | None = None
+
+
 def classify(prepared, probe, known_update_id=None):
+    """Preserve the operator's two-field result and diagnostic on a live probe."""
+    decision = decide_probe(prepared, probe, known_update_id)
+    if decision.history_error:
+        probe['historyError'] = decision.history_error
+    return decision.verdict, decision.update_id
+
+
+def decide_probe(prepared, probe, known_update_id=None) -> ProbeDecision:
     """Read-only verdict; neither a task ACK nor root commit alone is success."""
     request = prepared['request']['request']
     status = probe['status']
     if status.get('error'):
         if probe.get('journalObservation'):
-            return classify_journal(prepared, probe, known_update_id)
-        return 'waiting', None
+            return ProbeDecision(*classify_journal(prepared, probe, known_update_id))
+        return ProbeDecision('waiting', None)
     op = status.get('operation')
     if not op:
         refused = (probe.get('startResult') or {}).get('exitCode', 0) != 0
-        return ('needs-inspection' if refused else 'waiting'), None
+        return ProbeDecision('needs-inspection' if refused else 'waiting', None)
     if op['key'] != request['idempotencyKey']:
         raise ValueError('Different managed key returned')
     root = op.get('update')
     if not root:
-        return ('needs-inspection' if op['phase'] in ('indeterminate', 'aborted') else 'waiting'), None
+        unresolved = op['phase'] in ('indeterminate', 'aborted')
+        return ProbeDecision('needs-inspection' if unresolved else 'waiting', None)
     if root['request'] != request or (known_update_id and root['updateId'] != known_update_id):
         raise ValueError('Root request/update identity changed')
     update_id = root['updateId']
     if op['phase'] in ('indeterminate', 'aborted') or root['phase'] in ('failed_before_cutover', 'manual_intervention', 'deferred'):
-        return 'needs-inspection', update_id
+        return ProbeDecision('needs-inspection', update_id)
     if root['phase'] != 'committed':
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     before = prepared['before']
     info = probe['info']
     worker = status['worker']
@@ -534,18 +550,18 @@ def classify(prepared, probe, known_update_id=None):
             info['instanceId'] != before['instanceId'] or info['nodeId'] != before['nodeId']):
         raise ValueError('Replacement worker differs from the original installation/context')
     if info['generation'] == before['generation']:
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     if (worker['generation'] != info['generation'] or
             worker['configSha256'] != request['expected']['workerConfigSha256'] or
             info['build']['sourceCommit'] != target or worker['build']['sourceCommit'] != target):
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     if any(build.get('sourceManifestSha256') != request['source']['manifestSha256'] for build in (
             info['build'], worker['build'], runtime.get('identity', {}).get('descriptor', {}).get('build', {}))):
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     if (projection.get('updateId') != update_id or projection.get('state') != 'worker_confirmed' or
             projection.get('targetSourceCommit') != target or
             runtime.get('identity', {}).get('descriptor', {}).get('build', {}).get('sourceCommit') != target):
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     record = supervisor.get('record') or {}
     journal = supervisor.get('journal') or {}
     if (record.get('phase') != 'keeper' or record.get('spec', {}).get('updateId') != update_id or
@@ -554,23 +570,23 @@ def classify(prepared, probe, known_update_id=None):
             supervisor.get('update', {}).get('phase') != 'committed' or
             journal.get('activeUpdateId') or
             journal.get('installationId') != request['expected']['installationId']):
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     if (info['controllerConnection']['state'] != 'connected' or info.get('maintenanceError') or
             info.get('journalRecoveryRequired') or info.get('maintenanceAvailable') is not True):
-        return 'waiting', update_id
+        return ProbeDecision('waiting', update_id)
     if 'history' in prepared:
         if not valid_history(probe.get('history')) or probe['history'] != prepared['history']:
-            probe['historyError'] = 'Previous tasks, events or output differ or could not be confirmed'
-            return 'needs-inspection', update_id
+            return ProbeDecision('needs-inspection', update_id,
+                                 'Previous tasks, events or output differ or could not be confirmed')
     if prepared.get('expectTray'):
         tray = probe.get('tray') or {}
         if tray.get('error'):
-            return 'needs-inspection', update_id
+            return ProbeDecision('needs-inspection', update_id)
         if (tray.get('kind') != 'desktop_state_observation' or tray.get('trayUpdateId') != update_id
                 or tray.get('loaded') is not True or tray.get('ready') is not True
                 or not tray.get('processId') or not tray.get('birth') or not tray.get('session')):
-            return 'waiting', update_id
-    return 'succeeded', update_id
+            return ProbeDecision('waiting', update_id)
+    return ProbeDecision('succeeded', update_id)
 
 
 def confirmed_test_recovery(prepared, uid, result):
