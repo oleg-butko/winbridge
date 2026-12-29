@@ -70,11 +70,12 @@ def local_sample(path):
                 commandSum=sum(r['elapsedMs'] for r in rows.values()))
 
 
-def test_intervals(runs, focus):
+def test_intervals(runs, focus, prefix):
     per_test = defaultdict(list)
     for run in runs:
         for name, interval in run['arrivals'].get(focus, {}).items():
-            per_test[name].append(interval)
+            if prefix is None or name.startswith(prefix):
+                per_test[name].append(interval)
     return per_test
 
 
@@ -86,7 +87,7 @@ def delta(values, split):
     return dict(baselineMs=before, currentMs=after, deltaMs=after - before)
 
 
-def differences(runs, split, focus, limit, is_local):
+def differences(runs, split, focus, limit, is_local, test_prefix):
     def ranked(rows):
         return sorted(rows, key=lambda r: -abs(r['deltaMs']))[:limit]
 
@@ -107,7 +108,7 @@ def differences(runs, split, focus, limit, is_local):
         return result
     result['commandWindow'] = delta([run['window'] for run in runs], split)
     if focus:
-        per_test = test_intervals(runs, focus)
+        per_test = test_intervals(runs, focus, test_prefix)
         intervals = [dict(test=name, **delta(values, split)) for name, values in per_test.items()
                      if len(values) == len(runs)]
         result.update(missingArrivalSamples=sum(focus not in run['arrivals'] for run in runs),
@@ -116,13 +117,16 @@ def differences(runs, split, focus, limit, is_local):
     return result
 
 
-def compare(sources, focus, limit, read=collect, *, baseline=()):
+def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None):
     require(sources and len(sources) + len(baseline) <= 32 and 1 <= limit <= 10, 'invalid-budget')
+    if test_prefix is not None:
+        require(focus and re.fullmatch('[a-zA-Z0-9_:]{1,320}', test_prefix), 'invalid-test-prefix')
     runs = []
     indexed = 0
     for source in (*baseline, *sources):
         path = Path(source)
         if not str(source).startswith('@') and (path.name == 'report.json' or local.local_run(path)):
+            require(test_prefix is None, 'windows-arrivals-required')
             runs.append(local_sample(path if path.name == 'report.json' else path / 'report.json'))
             continue
         view, sample = read(source)
@@ -141,8 +145,10 @@ def compare(sources, focus, limit, read=collect, *, baseline=()):
     is_local = 'commandSum' in runs[0]
     if is_local:
         metadata.update(platform='local', evidence='local-report-no-manifest', releaseValidated=False)
+    if test_prefix is not None:
+        metadata['testPrefix'] = test_prefix
     if baseline:
-        return metadata | differences(runs, len(baseline), focus, limit, is_local)
+        return metadata | differences(runs, len(baseline), focus, limit, is_local, test_prefix)
     costs = []
     for name in [focus] if focus else names:
         rows = [run['rows'][name] for run in runs]
@@ -161,7 +167,7 @@ def compare(sources, focus, limit, read=collect, *, baseline=()):
     windows = [run['window'] for run in runs]
     result['medianCommandWindowMs'] = median(windows) if None not in windows else None
     if focus:
-        per_test = test_intervals(runs, focus)
+        per_test = test_intervals(runs, focus, test_prefix)
         common = [dict(test=k, medianBetweenResultsMs=median(v), maxBetweenResultsMs=max(v))
                   for k, v in per_test.items() if len(v) == len(runs)]
         partial = [dict(test=k, samples=len(v)) for k, v in per_test.items() if len(v) != len(runs)]

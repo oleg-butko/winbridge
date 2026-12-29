@@ -54,6 +54,7 @@ def arguments(argv=None):
     compare.add_argument('--baseline', action='append', default=[], metavar='SOURCE',
                          help='compare against this earlier result or @run, repeat for multiple samples')
     compare.add_argument('--focus', help='select one command and include test intervals if available')
+    compare.add_argument('--test-prefix', help='Windows with --focus: filter libtest names before ranking')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
     return parser.parse_args(argv)
 
@@ -66,7 +67,7 @@ def run(args):
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
-                            baseline=args.baseline)
+                            baseline=args.baseline, test_prefix=args.test_prefix)
     if args.command == 'watch':
         before = None
         if args.from_summary:
