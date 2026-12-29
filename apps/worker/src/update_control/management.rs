@@ -1,31 +1,17 @@
 //! Explicit installed-management entry. The same worker retains each original
 //! launch across an unknown reply; persisted requests are observation-only.
+use super::management_files::write_new;
 use super::management_status;
 use super::*;
-use serde::Serialize;
 use std::{
     collections::BTreeMap,
     fs,
-    io::Write,
     sync::Weak,
     time::{Duration, Instant},
 };
 use winbridge_update::bootstrap::BootstrapConfigPins;
 mod build;
 mod presentation;
-
-fn write_new(path: &Path, value: &impl Serialize) -> Result<()> {
-    winbridge_platform::require_safe_path(path).map_err(|e| e.to_string())?;
-    let mut file = fs::OpenOptions::new()
-        .write(true)
-        .create_new(true)
-        .open(path)
-        .map_err(|e| e.to_string())?;
-    file.write_all(&serde_json::to_vec_pretty(value).map_err(|e| e.to_string())?)
-        .and_then(|_| file.sync_all())
-        .map_err(|e| e.to_string())?;
-    winbridge_platform::source_files::sync_parent(path).map_err(|e| e.to_string())
-}
 
 #[derive(Default)]
 struct Resources {
@@ -735,8 +721,26 @@ impl State {
                 .bootstrap
                 .take()
                 .ok_or("Original bootstrap unavailable")?;
+            let diagnostics = original.admission_diagnostics();
             match original.finish() {
-                Ok(handle) => resources.supervisor = Some(Box::new(handle)),
+                Ok(handle) => {
+                    let handle = resources.supervisor.insert(Box::new(handle));
+                    // Handoff is settled. Neither a missing snapshot nor a write
+                    // error can turn the original launch into a failed attempt.
+                    if let Some(snapshot) = diagnostics {
+                        let spec = &handle.record.spec;
+                        if let Err(error) = super::dispatch_management(|| {
+                            super::management_files::save_handoff_timings(
+                                &entry.directory,
+                                &spec.update_id,
+                                &spec.launch_id,
+                                &snapshot,
+                            )
+                        }) {
+                            eprintln!("Bootstrap handoff timings unavailable: {error}");
+                        }
+                    }
+                }
                 Err(original) => {
                     resources.bootstrap = Some(original);
                     return Err("Original bootstrap Handoff unconfirmed".into());

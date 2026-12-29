@@ -11,6 +11,8 @@ mod desktop_origin;
 #[cfg(windows)]
 mod management;
 #[cfg(any(windows, test))]
+mod management_files;
+#[cfg(any(windows, test))]
 mod management_status;
 mod shutdown;
 
@@ -1027,6 +1029,26 @@ mod tests {
         time::{Duration, Instant},
     };
     use winbridge_protocol::*;
+
+    #[test]
+    fn handoff_timings_are_scoped_create_only_observations() {
+        use management_files::save_handoff_timings;
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("bootstrap-handoff.json");
+        let sample = serde_json::json!({"phases": {"start": {"final": {"elapsedMs": 8542}}}});
+        save_handoff_timings(dir.path(), "update-a", "launch-a", &sample).unwrap();
+        let bytes = fs::read(&file).unwrap();
+        assert_eq!(
+            serde_json::from_slice::<serde_json::Value>(&bytes).unwrap(),
+            serde_json::json!({
+                "schemaVersion": 1, "updateId": "update-a", "launchId": "launch-a",
+                "authorityEvidence": false, "diagnostics": sample,
+            })
+        );
+        assert!(save_handoff_timings(dir.path(), "update-b", "launch-b", &sample).is_err());
+        assert_eq!(fs::read(&file).unwrap(), bytes);
+        assert_eq!(fs::read_dir(dir.path()).unwrap().count(), 1);
+    }
 
     const BUILD_ACTOR_SCRIPT: &str = r#"[CmdletBinding()]
 param([string]$SourceDirectory,[string]$ManifestSha256,[string]$StagingDirectory,[string]$VerifierExecutable)
