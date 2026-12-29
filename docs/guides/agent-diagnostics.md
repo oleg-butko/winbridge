@@ -256,6 +256,24 @@ python3 scripts/wb.py cost "${runs[@]}" --focus updater-unit-tests --test-prefix
 в расчёте. Параметр работает и при сравнении групп через --baseline.
 В локальных отчётах нет последовательных меток libtest.
 
+Для одной проверки можно запросить сами результаты через events. В обычной
+выдаче успешные и игнорируемые имена скрыты, чтобы не занимать контекст.
+
+```bash
+python3 scripts/wb.py events "${runs[0]}" --test-prefix journal::state_backup:: --status ok
+log=.winbridge/updater-dev/local-20261229-204021-203backup/updater-unit-tests.log
+python3 scripts/wb.py events "$log" --test-prefix state_backup::tests::only_fresh
+```
+
+В Windows нужен исходный result. Индекс v1 не хранит ignored. Команды с
+testArrival проходят сверку имён, исходов и порядка с stdout. Поля
+commandsWithArrivals и incompleteArrivals относятся ко всему отчёту.
+Неполные группы не попадают в выборку. На Debian нужен один файл *.log
+в каталоге local-*. Строки ok, failed, ignored и slow-test представляют
+метки в логе. Последняя незавершённая строка пропускается. Успех одного
+теста не подтверждает исход команды. Для постраничного чтения сохранять
+тот же источник и --test-prefix. Изменившийся файл требует нового запроса.
+
 ### Как сравнить две группы
 
 Для каждой исходной проверки указать --baseline. Остальные источники составят

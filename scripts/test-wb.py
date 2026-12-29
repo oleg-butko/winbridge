@@ -391,6 +391,31 @@ class OfflineTests(CliCase):
         r = self.cli(*args, '--level', 'error')
         self.assertEqual((r['matched'], r['unknownLevelInScope']), (0, 1))
 
+    def test_named_windows_outcomes_require_matching_stdout_and_original_result(self):
+        native_fixture(self.result)
+        path = self.result / 'report.json'
+        report = json.loads(path.read_bytes())
+        command = report['commands'][1]
+        command['testArrival'] = dict(startedMs=1, results=[
+            dict(name='area::one', outcome='ok', atMs=10),
+            dict(name='area::two', outcome='ignored', atMs=11)])
+        write(path, report)
+        log = self.result / command['stdout']
+        log.write_text('running 2 tests\ntest area::one ... ok\ntest area::two ... ignored, ' + PRIVATE + '\n')
+        seal(self.result)
+        args = ['events', self.result, '--actor', 'libtest', '--limit', 1]
+        self.assertEqual(self.cli(*args)['matched'], 0)
+        first = self.cli(*args, '--test-prefix', 'area::')
+        self.assertEqual((first['matched'], first['events'][0]['status']), (2, 'ok'))
+        self.cli(*args, '--test-prefix', 'a', '--cursor', first['nextCursor'], fail=True)
+        second = self.cli(*args, '--test-prefix', 'area::', '--cursor', first['nextCursor'])
+        self.assertEqual(second['events'][0]['status'], 'ignored')
+        self.cli('events', '@saved', '--test-prefix', 'area::', fail=True)
+        log.write_text('running 2 tests\ntest area::one ... ok\n')
+        seal(self.result)
+        broken = self.cli(*args, '--test-prefix', 'area::')
+        self.assertEqual((broken['matched'], broken['incompleteArrivals']), (0, 1))
+
     def test_cost_rejects_duplicates_and_changed_selection(self):
         other = self.root / 'other' / 'result'
         other.parent.mkdir()
@@ -822,6 +847,17 @@ class LocalTests(CliCase):
         rest = self.cli('events', self.path, '--cursor', page['nextCursor'])
         self.assertEqual(rest['events'][0]['status'], 'test-result')
         self.assertTrue(self.cli('summary', self.path)['reportedPassed'])
+
+    def test_named_log_outcomes_are_opt_in_and_omit_unfinished_lines(self):
+        self.log.write_text('test area::one ... ok\ntest unrelated ... ok\n'
+                            'test area::two ... ignored, ' + PRIVATE + '\n'
+                            'test area::three ... FAILED')
+        self.assertEqual(self.cli('events', self.log)['matched'], 0)
+        view = self.cli('events', self.log, '--test-prefix', 'area::')
+        self.assertTrue(view['incompleteTail'])
+        self.assertEqual([(e['line'], e['status']) for e in view['events']], [(1, 'ok'), (3, 'ignored')])
+        self.cli('events', self.root, '--test-prefix', 'area::', fail=True)
+        self.cli('events', self.log, '--test-prefix', '.*', fail=True)
 
     def test_log_source_requires_local_directory_and_never_infers_success(self):
         data = 'test result: ok. 1 passed; 0 failed; 0 ignored;\n'

@@ -37,7 +37,7 @@ def verified(directory):
     return files, digest(raw)
 
 
-def command_events(index, command, files):
+def command_events(index, command, files, test_prefix=None):
     name = label(command['name'])
     code = command['exitCode']
     require(type(code) is int and -(2**31) <= code < 2**32)
@@ -78,19 +78,21 @@ def command_events(index, command, files):
                                level='unknown', atMs=None, status='incomplete-arrivals'))
         else:
             for position, item in enumerate(command['testArrival']['results']):
-                if item['outcome'] == 'FAILED':
+                failed = item['outcome'] == 'FAILED'
+                if failed or (test_prefix is not None and item['name'].startswith(test_prefix)):
                     require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', item['name']), 'unsupported-test-name')
-                    events.append(dict(actor='libtest', phase=name, command=index, level='error',
-                                       test=item['name'], result=position, status='failed',
+                    events.append(dict(actor='libtest', phase=name, command=index,
+                                       level='error' if failed else 'info',
+                                       test=item['name'], result=position, status=item['outcome'].lower(),
                                        atMs=None if start is None else start + item['atMs']))
     return row, events
 
 
-def native(directory):
-    return project(directory, *verified(directory))
+def native(directory, test_prefix=None):
+    return project(directory, *verified(directory), test_prefix=test_prefix)
 
 
-def project(directory, files, sha):
+def project(directory, files, sha, *, test_prefix=None):
     r = parse(files['report.json'])
     require(type(r['schemaVersion']) is int and r['schemaVersion'] == 1
             and r['kind'] == 'compiler_cache_native_measurement' and r['platform'] == 'windows'
@@ -102,7 +104,7 @@ def project(directory, files, sha):
     require(len({c['name'] for c in commands}) == len(commands), 'duplicate-command')
     rows, events = [], []
     for i, command in enumerate(commands):
-        row, messages = command_events(i, command, files)
+        row, messages = command_events(i, command, files, test_prefix)
         rows.append(row)
         events.extend(messages)
         events.append(row)
@@ -123,4 +125,7 @@ def project(directory, files, sha):
                    failedCommands=len(failed), firstFailed=failed[:3],
                    slowestMs=[[c['phase'], c['elapsedMs']] for c in slow],
                    coverage='commands-cargo-and-recorded-test-failures')
+    if test_prefix is not None:
+        scope['commandsWithArrivals'] = sum('testArrival' in c for c in commands)
+        scope['incompleteArrivals'] = sum(e.get('status') == 'incomplete-arrivals' for e in events)
     return Snapshot('windows-result', sha, scope, summary, events)

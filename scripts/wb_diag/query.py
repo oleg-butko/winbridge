@@ -30,6 +30,25 @@ def load(source):
     require(False, 'unsupported-source')
 
 
+def test_events(source, prefix):
+    """v1 index omits ignored outcomes. Re-read one explicit source, never guess."""
+    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+    require(not source.startswith('@'), 'original-result-required')
+    path = local_path(Path(source))
+    if path.is_dir() and path.name == 'result':
+        view = native(path, prefix)
+        view.summary['coverage'] = 'matching-verified-arrivals'
+    elif path.suffix == '.log':
+        view = local.log_snapshot(path, prefix)
+        view.summary['coverage'] = 'matching-complete-log-lines'
+    else:
+        require(False, 'test-source-required')
+    # Include the filter in the header used for pagination, even for no matches.
+    view.scope['testPrefix'] = prefix
+    view.events = [e for e in view.events if e.get('test', '').startswith(prefix)]
+    return view
+
+
 def summary(snapshot):
     counts = Counter(row['level'] for row in snapshot.events)
     result = dict(**snapshot.header(), **snapshot.summary, levels=dict(counts))

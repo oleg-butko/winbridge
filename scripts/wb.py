@@ -30,6 +30,7 @@ def arguments(argv=None):
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
     view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer', 'log'))
+    view.add_argument('--test-prefix', help='read named libtest outcomes from a Windows result or local command.log')
     view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
     view.add_argument('--status', action='append', help='exact saved status or phase outcome')
     view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
@@ -76,7 +77,10 @@ def run(args):
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
         return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
-    snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
+    if args.command == 'events' and args.test_prefix is not None:
+        snapshot = query.test_events(args.source, args.test_prefix)
+    else:
+        snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:
         require(args.snapshot == snapshot.sha, 'source-changed')
     if args.update_id is not None:

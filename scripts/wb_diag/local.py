@@ -11,23 +11,25 @@ from .common import MIB, Snapshot, digest, encode, number, parse, read_file, req
 
 NAME = re.compile(r'[a-z][a-z0-9:_-]{0,95}')
 RESULT = re.compile(r'^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
-FAIL = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) \.\.\. FAILED$')
+OUTCOME = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) \.\.\. (FAILED|ok|ignored)(?:,.*)?$')
 SLOW = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) has been running for over ([0-9]{1,9}) seconds$')
 SIGNAL = re.compile(r'^(warning|error)(?:\[([A-Za-z0-9_-]{1,48})\])?:')
 
 
-def log_events(name, raw):
+def log_events(name, raw, test_prefix=None):
     for line_no, data in enumerate(BytesIO(raw), 1):
         if not data.startswith((b'test ', b'warning', b'error')):
             continue
         line = data.rstrip(b'\r\n').decode('utf-8', 'replace')
-        failure = FAIL.match(line)
+        outcome = OUTCOME.match(line)
         slow = SLOW.match(line)
         signal = SIGNAL.match(line)
         counts = RESULT.match(line)
-        if failure:
-            yield dict(actor='libtest', level='error', status='failed', phase=name, line=line_no,
-                       atMs=None, test=failure[1])
+        if outcome:
+            failed = outcome[2] == 'FAILED'
+            if failed or (test_prefix is not None and outcome[1].startswith(test_prefix)):
+                yield dict(actor='libtest', level='error' if failed else 'info', status=outcome[2].lower(),
+                           phase=name, line=line_no, atMs=None, test=outcome[1])
         elif slow:
             yield dict(actor='libtest', level='warning', status='slow-test', phase=name, line=line_no,
                        atMs=None, test=slow[1], overSeconds=int(slow[2]))
@@ -42,7 +44,7 @@ def log_events(name, raw):
                        atMs=None, status='line-prefix', code=signal[2])
 
 
-def log_snapshot(path):
+def log_snapshot(path, test_prefix=None):
     """Inspect a single runner log without assuming the process is still alive."""
     require(local_run(path.parent) and NAME.fullmatch(path.stem), 'invalid-local-log')
     origin = directory_id(path.parent)
@@ -50,7 +52,7 @@ def log_snapshot(path):
     require(directory_id(path.parent) == origin, 'source-changed')
     complete = raw.rfind(b'\n') + 1
     events = []
-    for event in log_events(path.stem, raw[:complete]):
+    for event in log_events(path.stem, raw[:complete], test_prefix):
         events.append(event)
         require(len(events) <= 10000, 'too-many-events')
     stamp = digest(encode([origin, path.name, digest(raw)]).encode())
