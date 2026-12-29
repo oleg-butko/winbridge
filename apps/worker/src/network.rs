@@ -469,6 +469,37 @@ mod tests {
     }
 
     #[test]
+    fn activation_answers_ping_across_bootstrap_checkpoints() {
+        crate::activation::receiver_runtime()
+            .unwrap()
+            .block_on(async {
+                let dir = tempfile::tempdir().unwrap();
+                let worker = test_worker(dir.path(), "127.0.0.1:1143".parse().unwrap());
+                let (mut controller, network) = connected_session(&worker).await;
+                let (ready, mut started) = tokio::sync::mpsc::channel(1);
+                let (release, blocked) = std::sync::mpsc::channel();
+                let operation = tokio::spawn(crate::update_control::drive_bootstrap(async move {
+                    for nonce in 1..=2 {
+                        // Simulate synchronous checks on either side of an IPC wait.
+                        ready.send(nonce).await.unwrap();
+                        blocked
+                            .recv_timeout(Duration::from_secs(3))
+                            .expect("Pong blocked by bootstrap");
+                        tokio::task::yield_now().await;
+                    }
+                }));
+                for nonce in 1..=2 {
+                    assert_eq!(started.recv().await, Some(nonce));
+                    ping(&mut controller, nonce).await;
+                    release.send(()).unwrap();
+                }
+                operation.await.unwrap();
+                network.abort();
+                let _ = network.await;
+            });
+    }
+
+    #[test]
     fn activation_session_answers_ping_during_local_management() {
         crate::activation::receiver_runtime()
             .unwrap()
