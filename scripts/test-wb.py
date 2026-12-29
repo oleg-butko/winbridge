@@ -753,6 +753,27 @@ class EvidenceTests(CliCase):
         self.assertEqual(self.path.read_bytes(), before)
         return result
 
+    def test_comparison_keeps_verified_history_with_its_original_attempt(self):
+        installation = str(uuid.uuid4())
+        for request in (self.state['prepared']['request']['request'], self.root['request']):
+            request['expected'].update(installationId=installation, scopeSha256='b' * 64)
+        self.probe['supervisor']['journal']['installationId'] = installation
+        write(self.path, self.state)
+        current = self.path.parent / 'current' / 'state.json'
+        current.parent.mkdir()
+        state = json.loads(encode(self.state).replace(self.state['updateId'], str(uuid.uuid4()))
+                           .replace('original-key', 'new-key'))
+        state['createdAt'] = 8
+        state['lastProbeAt'] = 9
+        state['lastProbe']['history']['outputBytes'] += 1
+        write(current, state)
+        result = self.cli('attempts', self.path, current)
+        self.assertEqual(result['before']['phase'], 'succeeded')
+        self.assertEqual(result['before']['verifiedHistory']['outputBytes'], 42)
+        self.assertIsNone(result['after']['verifiedHistory'])
+        self.assertEqual(result['after']['phase'], 'needs-inspection')
+        self.assertEqual(result['after']['errorCode'], 'history-unconfirmed')
+
     def test_missing_history_and_mismatched_output(self):
         view = self.view()
         self.assertEqual(view['lastProbeVerdict'], 'succeeded')
