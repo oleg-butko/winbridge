@@ -13,16 +13,17 @@ def millis(value):
 
 
 def level(status):
-    if status in ('failed', 'interrupted', 'needs-inspection', 'rollback-needs-inspection'):
+    if status in ('failed', 'interrupted', 'needs-inspection', 'rollback-needs-inspection',
+                  'failed_before_cutover', 'manual_intervention'):
         return 'error'
-    if status in ('indeterminate', 'cancelled', 'build-failed-recovered'):
+    if status in ('indeterminate', 'cancelled', 'build-failed-recovered', 'deferred'):
         return 'warning'
     return 'info'
 
 
-def task_events(tasks):
+def task_events(state):
     seen = set()
-    for i, entry in enumerate(tasks):
+    for i, entry in enumerate(state['tasks']):
         action = label(entry['action'])
         task_id = identifier(entry.get('taskId'))
         when = millis(entry['issuedAt'])
@@ -34,8 +35,11 @@ def task_events(tasks):
         require(task_id not in seen, 'duplicate-task')
         seen.add(task_id)
         envelope, reply = entry['request'], entry['acceptance']
-        require(type(envelope['requestContractVersion']) is int and envelope['requestContractVersion'] == 2 and envelope['request']['method'] == 'submit'
-                and reply['context'] == envelope['context'] and reply['outcome'] == 'responded'
+        context = (state['prepared']['before']['fencedRequests']['context'] if action == 'Fixture'
+                   else state['runnerContext'])
+        require(type(envelope['requestContractVersion']) is int and envelope['requestContractVersion'] == 2
+                and envelope['request']['method'] == 'submit' and reply['outcome'] == 'responded'
+                and reply['context'] == envelope['context'] == context
                 and reply['response']['kind'] == 'task', 'task-context-mismatch')
         accepted = reply['response']['task']
         terminal = entry.get('terminal')
@@ -98,13 +102,13 @@ def checkpoint(path):
         if commit is not None:
             require(re.fullmatch('[0-9a-f]{40}', commit), 'invalid-commit')
             commits[key] = commit
-    events = list(task_events(state['tasks']))
+    events = list(task_events(state))
     reason = error_code(report['error'])
     current = dict(actor='operator', phase=phase, level='error' if reason else level(phase),
                    atMs=None, reason=reason)
     events.append(current)
     if root:
-        events.append(dict(actor='operator', phase=label(root), level='info', atMs=observed,
+        events.append(dict(actor='operator', phase=label(root), level=level(root), atMs=observed,
                            status='observed-root', revision=revision))
     if cycle.get('error'):
         events.append(dict(actor='operator', phase='cycle', level='error', atMs=None))

@@ -151,6 +151,15 @@ class OfflineTests(unittest.TestCase):
         (self.result / 'command-1.log').unlink()
         self.cli('summary', self.result, fail=True)
 
+    def test_temporary_replacement_inside_manifest_reader_is_detected(self):
+        native_fixture(self.result)
+        substituted = {p.name: p.read_bytes() for p in self.result.iterdir() if p.name != 'report.ready.json'}
+        substituted['command-1.log'] = b'other bytes'
+        with patch('wb_diag.native.script') as reader:
+            reader.return_value.verified_files.return_value = substituted
+            with self.assertRaisesRegex(DiagnosticError, 'source-changed'):
+                query.load(self.result)
+
     def test_duplicate_keys_traversal_and_links(self):
         native_fixture(self.result)
         marker = self.result / 'report.ready.json'
@@ -213,6 +222,10 @@ class OfflineTests(unittest.TestCase):
         write(self.state, state)
         r = self.cli('events', self.state, '--actor', 'worker', '--task-id', task_id, '--status', 'failed')
         self.assertEqual(r['events'][0]['sequence'], 1)
+        state['runnerContext'] = dict(instanceId='other', journalIncarnation='test')
+        write(self.state, state)
+        self.cli('summary', self.state, fail=True)
+        state['runnerContext'] = ctx
         task['events'] *= 2
         write(self.state, state)
         self.cli('summary', self.state, fail=True)

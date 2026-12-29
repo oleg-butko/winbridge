@@ -30,6 +30,10 @@ def verified(directory):
     # Reuse the runner's original double-read and SHA checks. Parse the same bytes.
     files = script('summarize-update-timings').verified_files(directory)
     require(raw == read_file(marker, MIB) and set(files) == names, 'source-changed')
+    # Bind the returned bytes to *our* marker, even if a different complete
+    # report briefly replaced it inside the reader's verification window.
+    for item in items:
+        require(digest(files[item['path']]) == item['sha256'], 'source-changed')
     return files, digest(raw)
 
 

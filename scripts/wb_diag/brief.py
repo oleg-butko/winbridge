@@ -69,8 +69,10 @@ def git_brief(peer):
     if peer:
         other = git('rev-parse', '--verify', f'refs/remotes/{peer}^{{commit}}')
         base = git('merge-base', other, 'HEAD')
+
         def paths(revision):
-            return set(git('diff', '--name-only', '-z', base, revision).split('\0')) - {''}
+            return set(git('diff', '--no-renames', '--name-only', '-z', base, revision).split('\0')) - {''}
+
         changed = paths(other)
         common = sorted(changed & paths('HEAD'))
         rows.append(f'{peer} {other[:8]} · общая база {base[:8]} · общих путей в коммитах {len(common)}')
