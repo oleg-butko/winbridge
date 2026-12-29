@@ -5,7 +5,7 @@ import argparse
 import subprocess
 import sys
 
-from wb_diag import brief, query
+from wb_diag import brief, cost, query
 from wb_diag.common import DiagnosticError, encode, identifier, require
 
 
@@ -22,7 +22,7 @@ def arguments():
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
-    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'worker', 'operator'))
+    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator'))
     view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
     view.add_argument('--status', action='append', help='exact saved status or phase outcome')
     view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
@@ -36,10 +36,16 @@ def arguments():
     wait.add_argument('source', help='state.json')
     wait.add_argument('--after', help='changeToken returned by summary or watch')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
+    compare = commands.add_parser('cost', help='rank elapsed times in comparable saved Windows reports')
+    compare.add_argument('sources', nargs='+', help='one to 32 result directories')
+    compare.add_argument('--focus', help='show sequential test intervals for this command')
+    compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
     return parser.parse_args()
 
 
 def run(args):
+    if args.command == 'cost':
+        return cost.compare(args.sources, args.focus, args.limit)
     if args.command == 'watch':
         return query.watch(args.source, args.after, args.seconds)
     snapshot = query.load(args.source)

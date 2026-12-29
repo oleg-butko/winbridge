@@ -65,11 +65,28 @@ def command_events(index, command, files):
             events.append(dict(actor='cargo', phase=name, level=level, atMs=None,
                                command=index, stream=key, line=line_no))
             require(len(events) < 10000, 'too-many-events')
+    if 'testArrival' in command:
+        stream = 'stdout' if 'stdout' in command else 'log'
+        output = files[command[stream]].decode('utf-8-sig', errors='replace').replace('\r\n', '\n')
+        arrival = script('summarize-update-timings').summarize_test_arrivals(command, output)
+        if arrival['status'] != 'observed':
+            events.append(dict(actor='libtest', phase=name, command=index,
+                               level='unknown', atMs=None, status='incomplete-arrivals'))
+        else:
+            for position, item in enumerate(command['testArrival']['results']):
+                if item['outcome'] == 'FAILED':
+                    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', item['name']), 'unsupported-test-name')
+                    events.append(dict(actor='libtest', phase=name, command=index, level='error',
+                                       test=item['name'], result=position, status='failed',
+                                       atMs=None if start is None else start + item['atMs']))
     return row, events
 
 
 def native(directory):
-    files, sha = verified(directory)
+    return project(directory, *verified(directory))
+
+
+def project(directory, files, sha):
     r = parse(files['report.json'])
     require(type(r['schemaVersion']) is int and r['schemaVersion'] == 1
             and r['kind'] == 'compiler_cache_native_measurement' and r['platform'] == 'windows'
@@ -101,5 +118,5 @@ def native(directory):
                    reportSha256=digest(files['report.json']), files=len(files), commands=len(rows),
                    failedCommands=len(failed), firstFailed=failed[:3],
                    slowestMs=[[c['phase'], c['elapsedMs']] for c in slow],
-                   coverage='commands-and-cargo-json-only')
+                   coverage='commands-cargo-and-recorded-test-failures')
     return Snapshot('windows-result', sha, scope, summary, events)

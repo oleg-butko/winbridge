@@ -282,5 +282,59 @@ class OfflineTests(unittest.TestCase):
             query.load(path)
 
 
+    def test_actual_failure_requires_matching_libtest_result(self):
+        native_fixture(self.result, passed=False)
+        path = self.result / 'report.json'
+        report = json.loads(path.read_bytes())
+        c = report['commands'][0]
+        c['elapsedMs'] = 1500
+        c['testArrival'] = dict(startedMs=0, results=[dict(name='area::case', outcome='FAILED', atMs=1400)])
+        write(path, report)
+        log = self.result / c['stdout']
+        log.write_text('running 1 test\ntest area::case ... FAILED\n')
+        seal(self.result)
+        args = ['events', self.result, '--actor', 'libtest']
+        row = self.cli(*args)['events'][0]
+        self.assertEqual((row['test'], row['status']), ('area::case', 'failed'))
+        log.write_text('running 1 test\ntest different ... FAILED\n')
+        seal(self.result)
+        r = self.cli(*args, '--level', 'error')
+        self.assertEqual((r['matched'], r['unknownLevelInScope']), (0, 1))
+
+    def test_cost_rejects_duplicates_and_changed_selection(self):
+        other = self.root / 'other' / 'result'
+        other.parent.mkdir()
+        native_fixture(self.result)
+        self.cli('cost', self.result, self.result, fail=True)
+        native_fixture(other, count=4)
+        self.cli('cost', self.result, other, fail=True)
+
+    def test_cost_separates_window_sum_and_partial_tests(self):
+        other = self.root / 'other' / 'result'
+        other.parent.mkdir()
+        for d, tests in [(self.result, ['stable']), (other, ['new', 'stable'])]:
+            native_fixture(d)
+            path = d / 'report.json'
+            report = json.loads(path.read_bytes())
+            command = report['commands'][1]
+            command['testArrival'] = dict(startedMs=0, results=[
+                dict(atMs=i * 400, name=name, outcome='ok') for i, name in enumerate(tests, 1)])
+            (d / command['stdout']).write_text(f'running {len(tests)} tests\n' +
+                ''.join(f'test {name} ... ok\n' for name in tests))
+            write(path, report)
+            seal(d)
+        r = self.cli('cost', self.result, other, '--focus', 'command-1')
+        self.assertEqual(r['medianCommandWindowMs'], 2000)
+        self.assertEqual(r['costs'][0]['commandSumPct'], 33.33)
+        self.assertEqual(r['commonTests'], 1)
+        self.assertEqual(r['firstIncomplete'], [{'test': 'new', 'samples': 1}])
+        self.assertEqual(r['arrivalIntervals'][0]['medianBetweenResultsMs'], 400)
+        (other / 'command-1.jsonl').write_text('truncated')
+        seal(other)
+        r = self.cli('cost', self.result, other, '--focus', 'command-1')
+        self.assertEqual(r['arrivalSamples'], 1)
+        self.assertEqual(r['arrivalIntervals'], [])
+
+
 if __name__ == '__main__':
     unittest.main()
