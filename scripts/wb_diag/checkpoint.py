@@ -75,7 +75,10 @@ def error_code(reason):
 
 def checkpoint(path):
     raw = read_file(path, 32 * MIB)
-    state = parse(raw)
+    return project_state(parse(raw), digest(raw))
+
+
+def project_state(state, sha):
     require(type(state['schemaVersion']) is int and state['schemaVersion'] == 1
             and isinstance(state['tasks'], list), 'unsupported-state')
     context = state['runnerContext']
@@ -146,7 +149,7 @@ def checkpoint(path):
     changes = {k: v for k, v in summary.items() if k not in ('tasksWithoutTerminal', 'missingTaskIds')}
     summary['changeToken'] = '.'.join((scope['attempt'], scope['updateId'] or '-',
                                        digest(encode(changes).encode())))
-    return Snapshot('operator', digest(raw), scope, summary, events)
+    return Snapshot('operator', sha, scope, summary, events)
 
 
 def bootstrap(path):

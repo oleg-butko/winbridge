@@ -658,6 +658,71 @@ class IndexTests(unittest.TestCase):
         self.assertFalse(self.db.exists())
 
 
+class AttemptComparisonTests(CliCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        root = Path(temp.name)
+        self.left = root / 'state.json'
+        self.right = root / 'next' / 'state.json'
+        self.right.parent.mkdir()
+        expected = dict(installationId=str(uuid.uuid4()), scopeSha256='c' * 64)
+        worker = dict(instanceId='worker', journalIncarnation=PRIVATE)
+        before = dict(fencedRequests=dict(context=worker), nodeId='windows', instanceId='worker')
+        request = dict(idempotencyKey=PRIVATE, expected=expected)
+        self.a = state_fixture()
+        self.a.update(phase='prepared', updateId=None,
+                      prepared=dict(before=before, request=dict(request=request)))
+        self.b = json.loads(encode(self.a))
+        self.b.update(phase='indeterminate', createdAt=2, lastProbeAt=5,
+                      tasks=[dict(action='Start', issuedAt=3)], lastObservationError=PRIVATE)
+        self.b['prepared']['request']['request']['idempotencyKey'] = 'other'
+        write(self.left, self.a)
+
+    def test_intent_is_distinct_from_acceptance_and_history(self):
+        write(self.right, self.b)
+        original = [p.read_bytes() for p in (self.left, self.right)]
+        result = self.cli('attempts', self.left, self.right)
+        self.assertLessEqual(len(encode(result)) + 1, 2048)
+        self.assertFalse(result['live'])
+        self.assertFalse(result['releaseValidated'])
+        self.assertEqual(result['before']['startIntents'], 0)
+        self.assertIsNone(result['before']['startToLastProbeMs'])
+        current = result['after']
+        self.assertEqual(current['phase'], 'indeterminate')
+        self.assertEqual(current['startIntents'], 1)
+        self.assertTrue(current['unconfirmedStart'])
+        self.assertEqual(current['startToLastProbeMs'], 2000)
+        self.assertIsNone(current['verifiedHistory'])
+        self.assertEqual(original, [p.read_bytes() for p in (self.left, self.right)])
+
+    def test_attempts_reject_different_installation_or_journal(self):
+        prep = self.b['prepared']
+        expected = prep['request']['request']['expected']
+        for row, field, value in [(expected, 'scopeSha256', 'd'*64),
+                                  (expected, 'installationId', str(uuid.uuid4())),
+                                  (self.b['runnerContext'], 'journalIncarnation', 'other'),
+                                  (prep['before']['fencedRequests']['context'], 'journalIncarnation', 'other')]:
+            with self.subTest(field=field):
+                with patch.dict(row, {field: value}):
+                    write(self.right, self.b)
+                    r = self.cli('attempts', self.left, self.right, fail=True)
+                    self.assertEqual(r['error'], 'different-installation-or-context')
+
+    def test_replayed_ids_and_invalid_order(self):
+        write(self.right, self.b)
+        self.cli('attempts', self.right, self.left, fail=True)
+        self.cli('attempts', self.left, self.left, fail=True)
+        self.a['updateId'] = self.b['updateId'] = str(uuid.uuid4())
+        write(self.left, self.a)
+        write(self.right, self.b)
+        self.assertEqual(self.cli('attempts', self.left, self.right, fail=True)['error'], 'same-attempt')
+        self.b['updateId'] = str(uuid.uuid4())
+        self.b['lastProbeAt'] = 2
+        write(self.right, self.b)
+        self.assertEqual(self.cli('attempts', self.left, self.right, fail=True)['error'], 'invalid-observation-order')
+
+
 class EvidenceTests(CliCase):
     """Exercise the installed operator's classifier on copies, without a dispatch."""
 

@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import brief, catalog, cost, query
+from wb_diag import attempts, brief, catalog, cost, query
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -22,6 +22,9 @@ def arguments(argv=None):
     listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
     listing.add_argument('--failed', action='store_true')
     listing.add_argument('--limit', type=int, default=10)
+    pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
+    pair.add_argument('before', help='earlier state.json')
+    pair.add_argument('after', help='later state.json')
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
@@ -61,6 +64,8 @@ def arguments(argv=None):
 
 
 def run(args):
+    if args.command == 'attempts':
+        return attempts.compare(args.before, args.after)
     if args.command == 'index':
         return catalog.add(args.sources)
     if args.command == 'catalog':
