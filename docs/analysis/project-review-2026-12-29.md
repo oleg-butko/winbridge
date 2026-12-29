@@ -69,7 +69,8 @@ python3 - /mnt/hgfs/shared/WinBridge/updater-dev/20261229-092314-7ebbaf3d/result
 import hashlib, json, pathlib, runpy, sys
 d = pathlib.Path(sys.argv[1])
 reader = runpy.run_path('scripts/summarize-update-timings.py')
-files = reader['verified_files'](d)
+verified_files = reader['verified_files']
+files = verified_files(d)
 raw = files['report.json']
 r = json.loads(raw)
 commands = r['commands']
