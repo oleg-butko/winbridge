@@ -135,7 +135,7 @@ def observation(snap, previous, changed):
         fields = ('updateId', 'phase', 'managementPhase', 'stage', 'rootPhase', 'revision',
                   'cycleStage', 'cycleCompleted', 'startIntents', 'unconfirmedStart', 'lastFailedTask',
                   'errorCode', 'firstInspectionCode', 'originalCommit', 'targetCommit',
-                  'observedCommit', 'restoredCommit')
+                  'observedCommit', 'restoredCommit', 'lastProbeVerdict', 'verifiedHistory')
         result['changedFields'] = [k for k in fields if previous.get(k) != result.get(k)]
         old, new = previous.get('revision'), result.get('revision')
         if type(old) is int and type(new) is int and new < old:

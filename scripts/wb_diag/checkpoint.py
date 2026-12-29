@@ -64,6 +64,8 @@ def error_code(reason):
     # Keep error messages, submitted payloads and idempotency keys private.
     if not reason:
         return None
+    if reason == 'Previous tasks, events or output differ or could not be confirmed':
+        return 'history-unconfirmed'
     if 'Bootstrap Store busy' in reason:
         return 'bootstrap-store-busy'
     if 'timeout' in reason.lower() or 'No update progress' in reason:
@@ -107,6 +109,14 @@ def checkpoint(path):
     current = dict(actor='operator', phase=phase, level='error' if reason else level(phase),
                    atMs=None, reason=reason)
     events.append(current)
+    verdict = report['lastProbeVerdict']
+    if verdict is not None:
+        require(verdict in ('waiting', 'needs-inspection', 'succeeded'), 'unknown-verdict')
+        events.append(dict(actor='operator', phase='Probe', status=verdict,
+                           level=level(verdict), atMs=observed))
+    history = report['verifiedHistory']
+    if history is not None:
+        history = {k: number(history[k]) for k in ('tasks', 'events', 'chunks', 'outputBytes')}
     if root:
         events.append(dict(actor='operator', phase=label(root), level=level(root), atMs=observed,
                            status='observed-root', revision=revision))
@@ -116,7 +126,8 @@ def checkpoint(path):
     require(start_count <= 1, 'duplicate-start-intent')
     scope = dict(attempt=digest(encode(identity).encode()), updateId=identifier(report['updateId']),
                  evidence='cached-operator', observedAtMs=observed)
-    summary = dict(phase=phase, stage=label(observed_stage) if observed_stage else None,
+    summary = dict(phase=phase, lastProbeVerdict=verdict, verifiedHistory=history,
+                   stage=label(observed_stage) if observed_stage else None,
                    managementPhase=label(operation['phase']) if operation.get('phase') else None,
                    rootPhase=label(root) if root else None, revision=revision,
                    cycleCompleted=cycle.get('completed') is True if cycle else None,

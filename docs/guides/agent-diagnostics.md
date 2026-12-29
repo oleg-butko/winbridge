@@ -12,7 +12,7 @@
 ```bash
 git status --short
 git fetch origin
-python3 scripts/wb.py brief --agent 203 --peer origin/fix/bootstrap-publish-store
+python3 scripts/wb.py brief --agent 203 --peer origin/feat/activation-progress
 ```
 
 Без своей записи убрать --agent. Указать существующую ветку коллеги после
@@ -164,6 +164,21 @@ phase и cycleCompleted. Последнее время Probe указано в o
 При потере ответа Start смотреть startIntents, missingTaskIds и исходную
 квитанцию, без повторной выдачи. Пропущенные между чтениями состояния
 из одного заменяемого файла восстановить нельзя.
+
+В сводке state.json поле lastProbeVerdict показывает решение классификатора
+по последней сохранённой проверке. Оно может остаться waiting после подтверждённого
+отката или стать succeeded при всё ещё неопределённом исходе Start. Поле phase
+отражает фазу попытки с проверкой квитанций. Поле verifiedHistory содержит
+четыре счётчика из отчёта оператора. null означает, что отчёт не подтвердил
+объём истории. При расхождении либо отсутствии ожидаемых данных возможен
+код history-unconfirmed. Полный текст ошибки и хеш истории не выводятся.
+
+```bash
+python3 scripts/wb.py events "$STATE" --actor operator --phase Probe --status needs-inspection
+```
+
+Такой запрос возвращает только последний вердикт по времени lastProbeAt.
+Для статусов самих задач Probe в сохранённой истории указать --actor worker.
 
 Для отдельного сохранённого снимка bootstrap выполнить
 `python3 scripts/wb.py events "$BOOTSTRAP" --actor worker --phase publish_spawned --level warning --level error`.

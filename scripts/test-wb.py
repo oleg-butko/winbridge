@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import wb
 from wb_diag import brief, catalog, cost, query
-from wb_diag.common import DiagnosticError, digest, encode
+from wb_diag.common import DiagnosticError, digest, encode, script
 
 
 class BriefTests(unittest.TestCase):
@@ -585,6 +585,87 @@ class IndexTests(unittest.TestCase):
         with self.assertRaises(DiagnosticError):
             catalog.add([self.source])
         self.assertFalse(self.db.exists())
+
+
+class EvidenceTests(CliCase):
+    """Exercise the installed operator's classifier on copies, without a dispatch."""
+
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.path = Path(temp.name) / 'state.json'
+        self.state = state_fixture()
+        # Reuse the operator's canonical confirmation fixture with typed CLI identities.
+        prepared, probe = script('test-installed-update-operator').confirmed()
+        identities = {'update': self.state['updateId'], 'target': 'a' * 40}
+
+        def bind(row):
+            return {k: identities.get(v, v) if isinstance(v, str) else v for k, v in row.items()}
+
+        prepared, self.probe = json.loads(encode([prepared, probe]), object_hook=bind)
+        self.root = self.probe['status']['operation']['update']
+        self.root['revision'] = 17
+        prepared['history'] = dict(through=4, tasks=3, events=9, chunks=8, outputBytes=42, sha256='b'*64)
+        self.probe['history'] = prepared['history'].copy()
+        self.state.update(prepared=prepared, phase='succeeded', lastProbe=self.probe, lastProbeAt=7,
+                          parameters=dict(verifyHistory=True))
+
+    def view(self):
+        write(self.path, self.state)
+        before = self.path.read_bytes()
+        result = self.cli('summary', self.path)
+        self.assertEqual(self.path.read_bytes(), before)
+        return result
+
+    def test_missing_history_and_mismatched_output(self):
+        view = self.view()
+        self.assertEqual(view['lastProbeVerdict'], 'succeeded')
+        self.assertEqual(view['verifiedHistory'], dict(tasks=3, events=9, chunks=8, outputBytes=42))
+        self.probe['history']['outputBytes'] += 1
+        for missing in (False, True):
+            if missing:
+                del self.probe['history']
+            view = self.view()
+            self.assertIsNone(view['verifiedHistory'])
+            self.assertEqual(view['phase'], 'needs-inspection')
+            self.assertEqual(view['errorCode'], 'history-unconfirmed')
+            events = self.cli('events', self.path, '--actor', 'operator', '--phase', 'Probe',
+                              '--status', 'needs-inspection')
+            self.assertEqual([e['atMs'] for e in events['events']], [7000])
+
+    def test_observation_succeeds_before_saved_phase_changes(self):
+        self.state['phase'] = 'indeterminate'
+        self.state['tasks'] = [dict(action='Start', issuedAt=1)]
+        view = self.view()
+        self.assertTrue(view['unconfirmedStart'])
+        self.assertEqual((view['phase'], view['lastProbeVerdict']), ('indeterminate', 'succeeded'))
+        self.assertEqual(view['startIntents'], 1)
+
+    def test_same_update_earlier_revision(self):
+        self.root.update(phase='awaiting_controller', revision=16)
+        view = self.view()
+        self.assertEqual((view['phase'], view['lastProbeVerdict']), ('needs-inspection', 'waiting'))
+        self.assertIsNone(view['verifiedHistory'])
+        self.root.update(phase='committed', revision=17)
+        self.view()
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(view).encode()
+            result = self.cli('watch', self.path, '--seconds', 0, '--from-summary')
+        self.assertIn('lastProbeVerdict', result['changedFields'])
+        self.assertIn('verifiedHistory', result['changedFields'])
+
+    def test_rollback_receipt_and_probe_have_separate_meanings(self):
+        self.root.update(phase='replacing', revision=14)
+        self.state.update(phase='rolled-back', rollbackDispatch={'request': {'operationId': 'op'}},
+                          rollbackResult=dict(kind='installed_rollback_verified', updateId=self.state['updateId']))
+        self.assertEqual(self.view()['phase'], 'rollback-needs-inspection')
+        receipt = dict(operationId='op', phase='exited', exitCode=0)
+        self.state['rollbackResponse'] = {'reply': {'operation': receipt}}
+        view = self.view()
+        self.assertEqual((view['phase'], view['lastProbeVerdict']), ('rolled-back', 'waiting'))
+        self.assertIsNone(view['verifiedHistory'])
+        receipt['operationId'] = 'different'
+        self.assertEqual(self.view()['phase'], 'rollback-needs-inspection')
 
 
 class LocalTests(CliCase):
