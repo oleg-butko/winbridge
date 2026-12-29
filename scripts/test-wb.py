@@ -112,14 +112,7 @@ def state_fixture():
                 updateId=str(uuid.uuid4()), runnerContext=dict(instanceId='test', journalIncarnation='test'))
 
 
-class OfflineTests(unittest.TestCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
-        self.result = self.root / 'result'
-        self.state = self.root / 'state.json'
-
+class CliCase(unittest.TestCase):
     def cli(self, *args, fail=False):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -131,6 +124,15 @@ class OfflineTests(unittest.TestCase):
         if fail:
             self.assertEqual(payload['outcome'], 'indeterminate')
         return payload
+
+
+class OfflineTests(CliCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.result = self.root / 'result'
+        self.state = self.root / 'state.json'
 
     def test_process_exit_codes_and_streams(self):
         native_fixture(self.result)
@@ -422,6 +424,84 @@ class OfflineTests(unittest.TestCase):
         r = self.cli('cost', self.result, other, '--focus', 'command-1')
         self.assertEqual(r['arrivalSamples'], 1)
         self.assertEqual(r['arrivalIntervals'], [])
+
+
+class ObservationTests(CliCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.path = Path(tmp.name) / 'observations.jsonl'
+        self.context = self.path.with_name('observation-context.json')
+        task = str(uuid.uuid4())
+        write(self.context, dict(taskId=task, readOnly=True, originalRunUnchanged=True,
+                                requestSha256='c'*64, runInfo=PRIVATE))
+        self.row = dict(taskId=task, status='running', terminal=False, atMs=500,
+                        outputSequence=2, originalContextMatches=True, workerGeneration=str(uuid.uuid4()),
+                        originalWorkerGeneration=None, originalWorkerGenerationMatches=None,
+                        outputDrainedAtObservation=True, outputTruncated=False, outputRemovedAtMs=None,
+                        exitCode=None, reason=PRIVATE, validationPassed=None, liveAuthorityGranted=False,
+                        processOwnershipConfirmed=False)
+        self.append()
+
+    def append(self, **changes):
+        with self.path.open('ab') as f:
+            f.write(encode(self.row | changes).encode() + b'\n')
+
+    def test_append_after_empty_filter_rejects_rewritten_prefix_and_scope(self):
+        args = ['events', self.path, '--level', 'error']
+        first = self.cli(*args)
+        self.assertEqual(first['matched'], 0)
+        self.append(atMs=600, status='failed', terminal=True, exitCode=1)
+        query_args = ['--after-observation', first['afterObservation']]
+        second = self.cli(*args, *query_args)
+        self.assertEqual([r['line'] for r in second['events']], [2])
+        self.cli('events', self.path, *query_args, fail=True)
+        self.path.write_bytes(self.path.read_bytes().replace(b'"atMs":500', b'"atMs":501', 1))
+        self.cli(*args, *query_args, fail=True)
+
+    def test_truncated_tail_not_consumed(self):
+        last = encode(self.row | dict(atMs=700)).encode()
+        with self.path.open('ab') as f:
+            f.write(last[:-1])
+        first = self.cli('events', self.path)
+        self.assertTrue(first['incompleteTail'])
+        self.assertEqual(first['matched'], 1)
+        with self.path.open('ab') as f:
+            f.write(b'}\n')
+        second = self.cli('events', self.path, '--after-observation', first['afterObservation'])
+        self.assertEqual(second['matched'], 1)
+        self.assertFalse(second['incompleteTail'])
+
+    def test_grouping_distinguishes_generation_or_output_loss(self):
+        self.append(atMs=600, workerGeneration=str(uuid.uuid4()), originalContextMatches=False)
+        self.append(atMs=700, outputTruncated=True, status='succeeded', terminal=True, exitCode=0,
+                    outputDrainedAtObservation=False)
+        result = self.cli('events', self.path, '--group', '--level', 'warning')
+        self.assertEqual(result['groups'], 2)
+        self.assertIn('generation-changed', result['events'][0]['flags'])
+        self.assertIn('not-drained', result['events'][1]['flags'])
+        self.assertIsNone(result['validationPassed'])
+        self.assertFalse(result['liveAuthorityGranted'] or result['processOwnershipConfirmed'])
+
+    def test_pagination_does_not_skip_appended_lines(self):
+        self.append(atMs=550)
+        first = self.cli('events', self.path, '--limit', '1')
+        self.assertNotIn('afterObservation', first)
+        second = self.cli('events', self.path, '--cursor', first['nextCursor'])
+        self.append(atMs=600)
+        third = self.cli('events', self.path, '--after-observation', second['afterObservation'])
+        self.assertEqual(third['events'][0]['line'], 3)
+        self.cli('events', self.path, '--cursor', first['nextCursor'], fail=True)
+
+    def test_malformed_mixed_or_contradictory_observations(self):
+        before = self.path.read_bytes()
+        for change in [dict(taskId=str(uuid.uuid4())), dict(outputSequence=1),
+                       dict(validationPassed=True), dict(terminal=True), dict(liveAuthorityGranted=True)]:
+            self.path.write_bytes(before)
+            self.append(**change)
+            self.cli('summary', self.path, fail=True)
+        self.path.write_bytes(before + b'{}\n')
+        self.cli('summary', self.path, fail=True)
 
 
 class IndexTests(unittest.TestCase):

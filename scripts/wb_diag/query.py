@@ -7,12 +7,15 @@ import time
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
+from .observations import observations
 
 
 def load(source):
     path = local_path(Path(source))
     if path.is_dir() and path.name == 'result':
         return native(path)
+    if path.name == 'observations.jsonl':
+        return observations(path)
     if path.name == 'state.json':
         return checkpoint(path)
     if path.name in ('bootstrap-failure.json', 'bootstrap-handoff.json'):
@@ -33,6 +36,8 @@ def grouped(rows):
     for row in rows:
         fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test')
                   if name in row}
+        if 'flags' in row:
+            fields['flags'] = tuple(row['flags'])
         key = tuple(fields.items())
         if key not in groups:
             groups[key] = dict(**fields, count=0, earliestMs=None, latestMs=None, unknownTime=0)
@@ -55,7 +60,21 @@ def page(snapshot, args):
                   level=args.level, taskId=identifier(args.task_id))
     conditions = {key: sorted(set(value)) if isinstance(value, list) else [value]
                   for key, value in fields.items() if value}
-    key = digest(encode([2, snapshot.header(), conditions, start, end, args.group]).encode())
+    filters = [conditions, start, end, args.group]
+    first = 0
+
+    def watermark(n):
+        token = digest(encode([1, snapshot.prefixes[n], filters]).encode())
+        return f'{n}.{token}'
+
+    if args.after_observation is not None:
+        require(snapshot.prefixes is not None, 'observation-log-required')
+        count, _, _ = args.after_observation.partition('.')
+        require(count.isdecimal() and len(count) <= 5, 'bad-observation-token')
+        first = int(count)
+        require(first < len(snapshot.prefixes) and args.after_observation == watermark(first),
+                'observation-prefix-or-filter-changed')
+    key = digest(encode([3, snapshot.header(), filters, first]).encode())
     offset = 0
     if args.cursor:
         tag, sep, index = args.cursor.partition('.')
@@ -63,7 +82,7 @@ def page(snapshot, args):
                 'cursor-source-or-filter-changed')
         offset = int(index)
     matches, unknown_time, unknown_level = [], 0, 0
-    for row in snapshot.events:
+    for row in snapshot.events[first:]:
         if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
             continue
         if row['level'] == 'unknown':
@@ -86,6 +105,10 @@ def page(snapshot, args):
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
     if args.group:
         result.update(groups=len(matches), order='first-occurrence')
+    if snapshot.prefixes is not None:
+        # Reserve the continuation space while packing the page. A caller must
+        # reach the final page before advancing past this snapshot.
+        result['afterObservation'] = watermark(len(snapshot.events))
     for row in matches[offset:offset + args.limit]:
         result['events'].append(row)
         pos = offset + len(result['events'])
@@ -95,6 +118,8 @@ def page(snapshot, args):
             require(result['events'], 'increase-byte-budget')
             result['nextCursor'] = f'{key}.{pos - 1}'
             break
+    if result['nextCursor']:
+        result.pop('afterObservation', None)
     require(len(encode(result)) + 1 <= args.max_bytes, 'increase-byte-budget')
     return result
 

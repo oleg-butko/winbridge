@@ -25,11 +25,11 @@ def arguments(argv=None):
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
-        view.add_argument('source', help='result directory, @run, state.json or bootstrap-{failure,handoff}.json')
+        view.add_argument('source', help='result directory, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
-    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator'))
+    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer'))
     view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
     view.add_argument('--status', action='append', help='exact saved status or phase outcome')
     view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
@@ -39,6 +39,7 @@ def arguments(argv=None):
     view.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
     view.add_argument('--limit', type=int, default=20)
     view.add_argument('--max-bytes', type=int, default=8192)
+    view.add_argument('--after-observation', help='return only lines appended since afterObservation')
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
     wait = commands.add_parser('watch', help='wait for a local operator checkpoint change (no RPC)')
     wait.add_argument('source', help='state.json')

@@ -1,0 +1,72 @@
+"""Bounded projections of observe-updater-run-native.py's append-only log."""
+from hashlib import sha256
+import re
+
+from .common import MIB, Snapshot, identifier, number, parse, read_file, require
+
+
+def observations(path):
+    context = path.with_name('observation-context.json')
+    header = read_file(context, MIB)
+    origin = parse(header)
+    task = identifier(origin['taskId'])
+    require(task and origin['readOnly'] is True and origin['originalRunUnchanged'] is True
+            and re.fullmatch('[a-f0-9]{64}', origin['requestSha256']), 'unbound-observation')
+    # Neither open paths in the header nor read output.jsonl or last-task.json.
+    raw = read_file(path, 16 * MIB)
+    require(header == read_file(context, MIB), 'source-changed')
+    require(0 < raw.count(b'\n') <= 20000, 'no-complete-records-or-over-limit')
+    complete, tail = raw.rsplit(b'\n', 1)
+    chain = sha256(header + b'\0')
+    prefixes = [chain.hexdigest()]
+    rows, previous, original = [], None, None
+    for i, line in enumerate(complete.split(b'\n'), 1):
+        r = parse(line)
+        status = r['status']
+        require(status in ('queued', 'running', 'succeeded', 'failed', 'cancelled',
+                           'interrupted', 'indeterminate') and r['taskId'] == task,
+                'different-task-or-status')
+        require(r['validationPassed'] is None and r['liveAuthorityGranted'] is False
+                and r['processOwnershipConfirmed'] is False, 'unexpected-authority')
+        require(r['terminal'] is (status not in ('queued', 'running'))
+                and (r['exitCode'] is None or type(r['exitCode']) is int)
+                and type(r['outputDrainedAtObservation']) is bool
+                and type(r['originalContextMatches']) is bool)
+        generation = identifier(r['workerGeneration'])
+        if i == 1:
+            original = identifier(r['originalWorkerGeneration'])
+        expected = None if original is None else generation == original
+        require(generation and r['originalWorkerGeneration'] == original
+                and r['originalWorkerGenerationMatches'] is expected, 'generation-binding-changed')
+        seq = number(r['outputSequence'])
+        if previous:
+            require(not previous['terminal'] and seq >= previous['outputSequence'], 'inconsistent-log')
+        flags = []
+        if not r['originalContextMatches']:
+            flags.append('context-mismatch')
+        if expected is False:
+            flags.append('generation-mismatch')
+        if previous and generation != previous['workerGeneration']:
+            flags.append('generation-changed')
+        if r['outputTruncated'] is True or r['outputRemovedAtMs'] is not None:
+            flags.append('output-loss')
+        if r['terminal'] and not r['outputDrainedAtObservation']:
+            flags.append('not-drained')
+        severity = ('error' if status in ('failed', 'interrupted') else
+                    'warning' if flags or status in ('cancelled', 'indeterminate') else 'info')
+        rows.append(dict(actor='observer', phase='task', level=severity, taskId=task, line=i,
+                         atMs=number(r['atMs']), status=status, exitCode=r['exitCode'],
+                         outputSequence=seq, flags=flags))
+        previous = r
+        chain.update(line + b'\n')
+        prefixes.append(chain.hexdigest())
+    chain.update(tail)
+    scope = dict(evidence='recorded-observations', taskId=task, incompleteTail=bool(tail),
+                 validationPassed=None, liveAuthorityGranted=False, processOwnershipConfirmed=False)
+    detail = dict(records=len(rows), observedStatus=previous['status'], observedAtMs=previous['atMs'],
+                  exitCode=previous['exitCode'], terminal=previous['terminal'],
+                  workerGeneration=previous['workerGeneration'], originalWorkerGeneration=original,
+                  outputDrainedAtObservation=previous['outputDrainedAtObservation'],
+                  flags=sorted({flag for row in rows for flag in row['flags']}),
+                  coverage='complete-lines-only')
+    return Snapshot('observations', chain.hexdigest(), scope, detail, rows, prefixes)

@@ -108,6 +108,7 @@ class Snapshot:
     scope: dict
     summary: dict
     events: list
+    prefixes: list | None = None
 
     def header(self):
         return dict(source=self.kind, snapshot=self.sha, live=False, **self.scope)
