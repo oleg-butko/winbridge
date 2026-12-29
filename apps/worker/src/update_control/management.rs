@@ -603,6 +603,59 @@ impl State {
         Ok(entry)
     }
 
+    async fn launch_original(original: &mut WorkerBootstrap) -> Result<()> {
+        original
+            .admit()
+            .await
+            .map_err(|error| format!("Original bootstrap admission: {error}"))?;
+        // Exactly one Start. Unknown outcome leaves this original object.
+        let mut status = match original.send_start().await {
+            Ok(status) => status,
+            Err(start_error) => original.observe_launch().await.map_err(|observe_error| {
+                format!("Original Start unconfirmed: {start_error}; readonly observation: {observe_error}")
+            })?,
+        };
+        while status.phase == KeeperLaunchPhase::Preparing {
+            let now = std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .map_err(|e| e.to_string())?
+                .as_millis();
+            if now >= u128::from(status.expires_at_ms) {
+                return Err("Original keeper startup grant expired; no renewal/replay".into());
+            }
+            tokio::time::sleep(Duration::from_millis(100)).await;
+            status = original.observe_launch().await?;
+        }
+        if status.phase != KeeperLaunchPhase::Created {
+            return Err(status
+                .reason
+                .unwrap_or("Original keeper creation was not confirmed".into()));
+        }
+        original
+            .publish_spawned()
+            .map_err(|error| format!("Original bootstrap publish-spawned: {error}"))?;
+        original
+            .release_owner()
+            .map_err(|error| format!("Original bootstrap release-owner: {error}"))?;
+        if let Err(initial) = original.wait_ready_and_confirm().await {
+            let status = original.observe_launch().await.map_err(|observation| {
+                format!("Ready confirmation unconfirmed: {initial}; observation: {observation}")
+            })?;
+            if status.phase != KeeperLaunchPhase::ReadyConfirmed {
+                return Err(initial);
+            }
+        }
+        if let Err(initial) = original.handoff().await {
+            let status = original.observe_handoff().await.map_err(|observation| {
+                format!("Handoff unconfirmed: {initial}; observation: {observation}")
+            })?;
+            if status.phase != SupervisorPhase::Active {
+                return Err(initial);
+            }
+        }
+        Ok(())
+    }
+
     async fn run(&self, entry: &Entry) -> Result<()> {
         let mut resources = entry.resources.lock().await;
         let worker = self
@@ -677,53 +730,7 @@ impl State {
                 .bootstrap
                 .as_mut()
                 .ok_or("Original bootstrap unavailable")?;
-            original
-                .admit()
-                .await
-                .map_err(|error| format!("Original bootstrap admission: {error}"))?;
-            // Exactly one Start. Unknown outcome leaves this original object.
-            let mut status = match original.send_start().await {
-                Ok(status) => status,
-                Err(start_error) => original.observe_launch().await.map_err(|observe_error| format!("Original Start unconfirmed: {start_error}; readonly observation: {observe_error}"))?,
-            };
-            while status.phase == KeeperLaunchPhase::Preparing {
-                let now = std::time::SystemTime::now()
-                    .duration_since(std::time::UNIX_EPOCH)
-                    .map_err(|e| e.to_string())?
-                    .as_millis();
-                if now >= u128::from(status.expires_at_ms) {
-                    return Err("Original keeper startup grant expired; no renewal/replay".into());
-                }
-                tokio::time::sleep(Duration::from_millis(100)).await;
-                status = original.observe_launch().await?;
-            }
-            if status.phase != KeeperLaunchPhase::Created {
-                return Err(status
-                    .reason
-                    .unwrap_or("Original keeper creation was not confirmed".into()));
-            }
-            original
-                .publish_spawned()
-                .map_err(|error| format!("Original bootstrap publish-spawned: {error}"))?;
-            original
-                .release_owner()
-                .map_err(|error| format!("Original bootstrap release-owner: {error}"))?;
-            if let Err(initial) = original.wait_ready_and_confirm().await {
-                let status = original.observe_launch().await.map_err(|observation| {
-                    format!("Ready confirmation unconfirmed: {initial}; observation: {observation}")
-                })?;
-                if status.phase != KeeperLaunchPhase::ReadyConfirmed {
-                    return Err(initial);
-                }
-            }
-            if let Err(initial) = original.handoff().await {
-                let status = original.observe_handoff().await.map_err(|observation| {
-                    format!("Handoff unconfirmed: {initial}; observation: {observation}")
-                })?;
-                if status.phase != SupervisorPhase::Active {
-                    return Err(initial);
-                }
-            }
+            super::drive_bootstrap(Self::launch_original(original)).await?;
             let original = resources
                 .bootstrap
                 .take()

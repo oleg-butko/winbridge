@@ -47,6 +47,16 @@ pub(crate) fn dispatch_management<T>(dispatch: impl FnOnce() -> T) -> T {
     tokio::task::block_in_place(dispatch)
 }
 
+#[cfg(any(windows, test))]
+pub(crate) async fn drive_bootstrap<F: std::future::Future>(operation: F) -> F::Output {
+    // Admission, Start and publication interleave synchronous file/SQL
+    // checks with async keeper I/O. Hand off the scheduler for each poll,
+    // including after a wakeup. Pending returns immediately to Tokio. The
+    // original task still owns the future, its guards and cancellation.
+    let mut operation = std::pin::pin!(operation);
+    std::future::poll_fn(|cx| dispatch_management(|| operation.as_mut().poll(cx))).await
+}
+
 pub(crate) struct Registration {
     config_path: PathBuf,
     config_sha256: String,
