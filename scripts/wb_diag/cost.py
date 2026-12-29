@@ -53,11 +53,53 @@ def collect(source):
                       report=view.summary['reportSha256'], rows=rows, arrivals=arrivals)
 
 
-def compare(sources, focus, limit, read=collect):
-    require(1 <= len(sources) <= 32 and 1 <= limit <= 10, 'invalid-budget')
+def test_intervals(runs, focus):
+    per_test = defaultdict(list)
+    for run in runs:
+        for name, interval in run['arrivals'].get(focus, {}).items():
+            per_test[name].append(interval)
+    return per_test
+
+
+def delta(values, split):
+    """Compare cohorts independently. Missing observations must never become zero."""
+    if None in values:
+        return None
+    before, after = median(values[:split]), median(values[split:])
+    return dict(baselineMs=before, currentMs=after, deltaMs=after - before)
+
+
+def differences(runs, split, focus, limit):
+    def ranked(rows):
+        return sorted(rows, key=lambda r: -abs(r['deltaMs']))[:limit]
+
+    names = [focus] if focus else sorted(runs[0]['rows'])
+    changes = []
+    for name in names:
+        rows = [run['rows'][name] for run in runs]
+        # A zero build time in v1 also means there was no Cargo Finished line.
+        builds = [r['cargoReportedBuildMs'] or None for r in rows]
+        changes.append(dict(command=name, **delta([r['elapsedMs'] for r in rows], split),
+                            cargoReported=delta(builds, split),
+                            testBody=delta([r['testBodyMs'] for r in rows], split)))
+    result = dict(baselineSamples=split, currentSamples=len(runs) - split,
+                  commandWindow=delta([run['window'] for run in runs], split),
+                  costs=ranked(changes))
+    if focus:
+        per_test = test_intervals(runs, focus)
+        intervals = [dict(test=name, **delta(values, split)) for name, values in per_test.items()
+                     if len(values) == len(runs)]
+        result.update(missingArrivalSamples=sum(focus not in run['arrivals'] for run in runs),
+                      commonTests=len(intervals), incompleteTests=len(per_test) - len(intervals),
+                      arrivalIntervals=ranked(intervals))
+    return result
+
+
+def compare(sources, focus, limit, read=collect, *, baseline=()):
+    require(sources and len(sources) + len(baseline) <= 32 and 1 <= limit <= 10, 'invalid-budget')
     runs = []
     indexed = 0
-    for source in sources:
+    for source in (*baseline, *sources):
         view, sample = read(source)
         require(sample is not None, 'failed-report-not-comparable')
         indexed += int('indexedAtMs' in view.scope)
@@ -66,8 +108,13 @@ def compare(sources, focus, limit, read=collect):
     require(len({run['profile'] for run in runs}) == 1, 'different-command-selections')
     names = runs[0]['rows'].keys()
     require(focus is None or focus in names, 'unknown-command')
+    metadata = dict(mode=runs[0]['mode'], indexedSamples=indexed, samples=len(runs),
+                    selection=runs[0]['profile'], sameSourceAndCacheVerified=False,
+                    durationsAreAdditive=False)
     total = sum(row['elapsedMs'] for run in runs for row in run['rows'].values())
     require(total > 0, 'empty-duration')
+    if baseline:
+        return metadata | differences(runs, len(baseline), focus, limit)
     costs = []
     for name in [focus] if focus else names:
         rows = [run['rows'][name] for run in runs]
@@ -78,15 +125,10 @@ def compare(sources, focus, limit, read=collect):
                           medianTestBodyMs=median(bodies) if len(bodies) == len(rows) else None,
                           medianCargoReportedMs=median(r['cargoReportedBuildMs'] for r in rows)))
     windows = [run['window'] for run in runs]
-    result = dict(mode=runs[0]['mode'], indexedSamples=indexed, samples=len(runs), selection=runs[0]['profile'],
-                  medianCommandWindowMs=median(windows) if None not in windows else None,
-                  sameSourceAndCacheVerified=False, durationsAreAdditive=False,
+    result = dict(**metadata, medianCommandWindowMs=median(windows) if None not in windows else None,
                   costs=sorted(costs, key=lambda c: -c['commandSumPct'])[:limit])
     if focus:
-        per_test = defaultdict(list)
-        for run in runs:
-            for name, interval in run['arrivals'].get(focus, {}).items():
-                per_test[name].append(interval)
+        per_test = test_intervals(runs, focus)
         common = [dict(test=k, medianBetweenResultsMs=median(v), maxBetweenResultsMs=max(v))
                   for k, v in per_test.items() if len(v) == len(runs)]
         partial = [dict(test=k, samples=len(v)) for k, v in per_test.items() if len(v) != len(runs)]

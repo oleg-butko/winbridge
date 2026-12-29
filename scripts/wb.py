@@ -49,6 +49,8 @@ def arguments(argv=None):
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
     compare = commands.add_parser('cost', help='rank elapsed times in comparable saved Windows reports')
     compare.add_argument('sources', nargs='+', help='one to 32 result directories or @run references')
+    compare.add_argument('--baseline', action='append', default=[], metavar='SOURCE',
+                         help='compare against this earlier result or @run, repeat for multiple samples')
     compare.add_argument('--focus', help='show sequential test intervals for this command')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
     return parser.parse_args(argv)
@@ -61,7 +63,8 @@ def run(args):
         return catalog.listing(args.limit, args.failed)
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
-                            lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src))
+                            lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
+                            baseline=args.baseline)
     if args.command == 'watch':
         if args.from_summary:
             raw = sys.stdin.buffer.read(4097)

@@ -399,6 +399,34 @@ class OfflineTests(CliCase):
         native_fixture(other, count=4)
         self.cli('cost', self.result, other, fail=True)
 
+    def test_baseline_separates_samples_and_ranks_both_directions(self):
+        runs = []
+        for i, durations in enumerate([(0, 900, 2400), (0, 1100, 2200), (0, 1200, 1600)]):
+            directory = self.root / str(i) / 'result'
+            directory.parent.mkdir()
+            native_fixture(directory)
+            path = directory / 'report.json'
+            report = json.loads(path.read_bytes())
+            for row, duration in zip(report['commands'], durations):
+                row['elapsedMs'] = duration
+            (directory / 'command-2.log').write_text(f'Finished test profile in {1 - 0.1 * i}s')
+            write(path, report)
+            seal(directory)
+            runs.append(directory)
+        args = ('cost', '--baseline', runs[0], '--baseline', runs[1])
+        r = self.cli(*args, runs[2], '--limit', 2)
+        self.assertEqual((r['baselineSamples'], r['currentSamples']), (2, 1))
+        self.assertEqual(r['commandWindow'], dict(baselineMs=2300, currentMs=1600, deltaMs=-700))
+        self.assertEqual([c['deltaMs'] for c in r['costs']], [-700, 200])
+        self.assertIsNone(r['costs'][0]['testBody'])
+        self.assertEqual(r['costs'][0]['cargoReported'], dict(baselineMs=950, currentMs=800, deltaMs=-150))
+        self.assertIsNone(r['costs'][1]['cargoReported'])
+        self.assertFalse(r['sameSourceAndCacheVerified'])
+        self.cli(*args, runs[0], fail=True)
+        self.cli(*args, *([runs[2]] * 31), fail=True)
+        native_fixture(self.result, count=4)
+        self.cli(*args, self.result, fail=True)
+
     def test_cost_separates_window_sum_and_partial_tests(self):
         other = self.root / 'other' / 'result'
         other.parent.mkdir()
@@ -419,10 +447,18 @@ class OfflineTests(CliCase):
         self.assertEqual(r['commonTests'], 1)
         self.assertEqual(r['firstIncomplete'], [{'test': 'new', 'samples': 1}])
         self.assertEqual(r['arrivalIntervals'][0]['medianBetweenResultsMs'], 400)
+        diff = ('cost', other, '--baseline', self.result, '--focus', 'command-1')
+        r = self.cli(*diff)
+        self.assertEqual((r['commonTests'], r['incompleteTests']), (1, 1))
+        self.assertEqual(r['arrivalIntervals'], [dict(test='stable', baselineMs=400,
+                                                      currentMs=400, deltaMs=0)])
         (other / 'command-1.jsonl').write_text('truncated')
         seal(other)
         r = self.cli('cost', self.result, other, '--focus', 'command-1')
         self.assertEqual(r['arrivalSamples'], 1)
+        self.assertEqual(r['arrivalIntervals'], [])
+        r = self.cli(*diff)
+        self.assertEqual(r['missingArrivalSamples'], 1)
         self.assertEqual(r['arrivalIntervals'], [])
 
 
