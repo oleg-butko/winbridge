@@ -172,13 +172,17 @@ impl Worker {
     pub fn open_recovery(config: WorkerConfig) -> Result<Arc<Self>> {
         Self::open_inner(config, None, true)
     }
-    fn store(&self) -> Result<std::sync::MutexGuard<'_, Store>> {
+    fn check_store_pins(&self) -> Result<()> {
         if self.local_activation.is_some() {
             self.active_diagnostics
                 .measure(scheduler_diagnostics::ActiveCheck::StatePins, || {
                     self._instance_lock.revalidate()
                 })?;
         }
+        Ok(())
+    }
+    fn store(&self) -> Result<std::sync::MutexGuard<'_, Store>> {
+        self.check_store_pins()?;
         let store = self
             .store
             .lock()

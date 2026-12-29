@@ -57,7 +57,27 @@ impl Worker {
         ticket: &Ticket,
         projection: ControllerReadinessProjection,
     ) -> Result<bool, String> {
-        let context = self.request_context()?;
+        // This runs on the socket reader. A periodic sample may be skipped,
+        // but waiting for a journal writer here also stalls Ping and Pong.
+        // Never refresh the cache or sequence without a live authority check.
+        let context = {
+            use std::sync::TryLockError;
+            self.check_store_pins()?;
+            let store = match self.store.try_lock() {
+                Ok(store) => store,
+                Err(TryLockError::WouldBlock) => return Ok(false),
+                Err(TryLockError::Poisoned(_)) => {
+                    return Err(
+                        "journal lock was poisoned; restart worker and reconcile tasks".into(),
+                    )
+                }
+            };
+            store.check_authority()?;
+            RequestContext {
+                instance_id: self.config.instance_id.clone(),
+                journal_incarnation: store.journal_authority().incarnation.clone(),
+            }
+        };
         if !projection.valid()
             || projection.context != context
             || projection.provider_build != crate::build_identity()
