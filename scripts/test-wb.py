@@ -178,6 +178,27 @@ class OfflineTests(unittest.TestCase):
         self.cli(*args, '--cursor', first['nextCursor'], fail=True)
         self.cli(*args, '--snapshot', first['snapshot'], fail=True)
 
+    def test_grouping_uses_filtered_rows_and_its_own_cursor(self):
+        native_fixture(self.result)
+        path = self.result / 'command-1.jsonl'
+        path.write_bytes((path.read_bytes() + b'\n') * 5)
+        seal(self.result)
+        args = ['events', self.result, '--level', 'warning', '--limit', '1']
+        first = self.cli(*args, '--group')
+        self.assertEqual((first['matched'], first['groups']), (7, 3))
+        self.cli(*args, '--cursor', first['nextCursor'], fail=True)
+        second = self.cli(*args, '--group', '--cursor', first['nextCursor'])
+        self.assertEqual(second['events'][0]['count'], 5)
+        self.assertEqual(second['events'][0]['unknownTime'], 5)
+        self.assertIsNone(second['events'][0]['latestMs'])
+
+    def test_grouping_preserves_times_and_failure_identity(self):
+        row = dict(actor='worker', phase='Probe', level='error', status='failed')
+        groups = query.grouped([row | dict(atMs=t) for t in [200, None, 40, 170]] +
+                               [row | dict(atMs=40, reason='another')])
+        self.assertEqual(len(groups), 2)
+        self.assertEqual(groups[0], row | dict(earliestMs=40, latestMs=200, count=4, unknownTime=1))
+
     def test_missing_and_changed_artifacts(self):
         self.cli('summary', self.result, fail=True)
         native_fixture(self.result)
@@ -285,6 +306,25 @@ class OfflineTests(unittest.TestCase):
         self.cli(*args, fail=True)
         write(self.state, state_fixture() | {'createdAt': 2})
         self.cli(*args, fail=True)
+
+    def test_watch_from_summary_flags_revision_regression_without_renewal(self):
+        state = state_fixture()
+        root = dict(phase='committed', revision=17, updateId=state['updateId'])
+        state.update(lastProbe=dict(journalObservation=dict(update=root)))
+        write(self.state, state)
+        before = self.cli('summary', self.state)
+        root['revision'] = 16
+        write(self.state, state)
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            result = self.cli('watch', self.state, '--seconds', '0', '--from-summary')
+            self.assertEqual(result['changedFields'], ['revision'])
+            self.assertTrue(result['revisionRegressed'])
+            stream.buffer.read.return_value = b'null'
+            self.cli('watch', self.state, '--seconds', '0', '--from-summary', fail=True)
+        before['updateId'] = str(uuid.uuid4())
+        with self.assertRaises(DiagnosticError):
+            query.watch(self.state, None, 0, before)
 
     def test_watch_observes_atomic_replace_and_loss(self):
         state = state_fixture()

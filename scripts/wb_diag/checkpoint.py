@@ -126,10 +126,10 @@ def checkpoint(path):
                    errorCode=reason, firstInspectionCode=error_code(report['firstInspectionReason']),
                    coverage='saved-task-events-and-last-probe', **commits)
     # Do not wake a long poll merely because another routine Probe was issued.
-    changes = {k: v for k, v in summary.items() if k not in ('tasksWithoutTerminal', 'missingTaskIds')}
-    changes['lastFailedTask'] = next((e.get('taskId') for e in reversed(events)
+    summary['lastFailedTask'] = next((e['taskId'] for e in reversed(events)
                                       if e.get('taskId') and e['level'] in ('error', 'warning')), None)
-    changes['unconfirmedStart'] = any(t['action'] == 'Start' and not t.get('taskId') for t in state['tasks'])
+    summary['unconfirmedStart'] = any(t['action'] == 'Start' and not t.get('taskId') for t in state['tasks'])
+    changes = {k: v for k, v in summary.items() if k not in ('tasksWithoutTerminal', 'missingTaskIds')}
     summary['changeToken'] = '.'.join((scope['attempt'], scope['updateId'] or '-',
                                        digest(encode(changes).encode())))
     return Snapshot('operator', digest(raw), scope, summary, events)

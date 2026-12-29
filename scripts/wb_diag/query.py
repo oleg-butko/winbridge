@@ -27,6 +27,26 @@ def summary(snapshot):
     return result
 
 
+def grouped(rows):
+    """Aggregate after filtering. Keep distinct causes and failed tests separate."""
+    groups = {}
+    for row in rows:
+        fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test')
+                  if name in row}
+        key = tuple(fields.items())
+        if key not in groups:
+            groups[key] = dict(**fields, count=0, earliestMs=None, latestMs=None, unknownTime=0)
+        group = groups[key]
+        group['count'] += 1
+        at = row['atMs']
+        if at is None:
+            group['unknownTime'] += 1
+        else:
+            for field, choose in (('earliestMs', min), ('latestMs', max)):
+                group[field] = at if group[field] is None else choose(at, group[field])
+    return list(groups.values())
+
+
 def page(snapshot, args):
     require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
     start, end = utc_ms(args.since), utc_ms(args.until)
@@ -35,7 +55,7 @@ def page(snapshot, args):
                   level=args.level, taskId=identifier(args.task_id))
     conditions = {key: sorted(set(value)) if isinstance(value, list) else [value]
                   for key, value in fields.items() if value}
-    key = digest(encode([1, snapshot.header(), conditions, start, end]).encode())
+    key = digest(encode([2, snapshot.header(), conditions, start, end, args.group]).encode())
     offset = 0
     if args.cursor:
         tag, sep, index = args.cursor.partition('.')
@@ -57,10 +77,15 @@ def page(snapshot, args):
         if (start is not None and at < start) or (end is not None and at >= end):
             continue
         matches.append(row)
+    count = len(matches)
+    if args.group:
+        matches = grouped(matches)
     require(not args.cursor or offset < len(matches), 'invalid-offset')
     result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], order='source',
-                  matched=len(matches), excludedUnknownTime=unknown_time,
+                  matched=count, excludedUnknownTime=unknown_time,
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
+    if args.group:
+        result.update(groups=len(matches), order='first-occurrence')
     for row in matches[offset:offset + args.limit]:
         result['events'].append(row)
         pos = offset + len(result['events'])
@@ -74,11 +99,31 @@ def page(snapshot, args):
     return result
 
 
-def watch(source, after, seconds):
+def observation(snap, previous, changed):
+    result = dict(observation='changed' if changed else 'unchanged', **summary(snap))
+    if previous is not None:
+        fields = ('updateId', 'phase', 'managementPhase', 'stage', 'rootPhase', 'revision',
+                  'cycleStage', 'cycleCompleted', 'startIntents', 'unconfirmedStart', 'lastFailedTask',
+                  'errorCode', 'firstInspectionCode', 'originalCommit', 'targetCommit',
+                  'observedCommit', 'restoredCommit')
+        result['changedFields'] = [k for k in fields if previous.get(k) != result.get(k)]
+        old, new = previous.get('revision'), result.get('revision')
+        if type(old) is int and type(new) is int and new < old:
+            result['revisionRegressed'] = True
+    return result
+
+
+def watch(source, after, seconds, before=None):
     """Wait on one local operator file. This never calls status or renews a lease."""
     require(0 <= seconds <= 900, 'invalid-timeout')
     path = local_path(Path(source))
     require(path.name == 'state.json', 'checkpoint-required')
+    if before is not None:
+        require(after is None and before['source'] == 'operator' and before['live'] is False
+                and before['evidence'] == 'cached-operator', 'invalid-baseline')
+        after = before['changeToken']
+        require(after.startswith(before['attempt'] + '.' + (before['updateId'] or '-') + '.'),
+                'invalid-baseline')
     deadline = time.monotonic() + seconds
     previous = None
     while True:
@@ -88,14 +133,15 @@ def watch(source, after, seconds):
             snap = checkpoint(path)
             token = snap.summary['changeToken']
             if after is None:
+                before = summary(snap)
                 after = token
             expected, bound_id, change = after.split('.')
             require(re.fullmatch('[0-9a-f]{64}', change) and expected == snap.scope['attempt']
                     and (bound_id == '-' or bound_id == snap.scope['updateId']), 'different-attempt')
             if token != after:
-                return dict(observation='changed', **summary(snap))
+                return observation(snap, before, True)
             previous = version
         remaining = deadline - time.monotonic()
         if remaining <= 0:
-            return dict(observation='unchanged', **summary(snap))
+            return observation(snap, before, False)
         time.sleep(min(1.0, remaining))

@@ -7,7 +7,7 @@ import subprocess
 import sys
 
 from wb_diag import brief, catalog, cost, query
-from wb_diag.common import DiagnosticError, encode, identifier, require
+from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
 def arguments(argv=None):
@@ -36,12 +36,15 @@ def arguments(argv=None):
     view.add_argument('--task-id')
     view.add_argument('--since', help='inclusive ISO timestamp with timezone')
     view.add_argument('--until', help='exclusive ISO timestamp with timezone')
+    view.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
     view.add_argument('--limit', type=int, default=20)
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
     wait = commands.add_parser('watch', help='wait for a local operator checkpoint change (no RPC)')
     wait.add_argument('source', help='state.json')
-    wait.add_argument('--after', help='changeToken returned by summary or watch')
+    initial = wait.add_mutually_exclusive_group()
+    initial.add_argument('--after', help='changeToken returned by summary or watch')
+    initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
     compare = commands.add_parser('cost', help='rank elapsed times in comparable saved Windows reports')
     compare.add_argument('sources', nargs='+', help='one to 32 result directories or @run references')
@@ -59,6 +62,12 @@ def run(args):
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src))
     if args.command == 'watch':
+        if args.from_summary:
+            raw = sys.stdin.buffer.read(4097)
+            require(len(raw) <= 4096, 'invalid-baseline')
+            before = parse(raw)
+            require(isinstance(before, dict), 'invalid-baseline')
+            return query.watch(args.source, None, args.seconds, before)
         return query.watch(args.source, args.after, args.seconds)
     snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:
