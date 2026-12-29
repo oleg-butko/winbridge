@@ -14,7 +14,8 @@ def arguments():
     commands = parser.add_subparsers(dest='command', required=True)
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
-    entry.add_argument('--peer', help='compare committed paths against origin/<branch>')
+    entry.add_argument('--peer', action='append', default=[],
+                       help='compare with origin/<branch>, repeat for additional peers')
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')

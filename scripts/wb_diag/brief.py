@@ -54,8 +54,8 @@ def git(*args):
                           capture_output=True, check=True, timeout=10).stdout.decode().strip()
 
 
-def git_brief(peer):
-    if peer and not re.fullmatch(r'origin/[a-zA-Z0-9_./-]+', peer):
+def git_brief(peers):
+    if any(not re.fullmatch(r'origin/[a-zA-Z0-9_./-]+', peer) for peer in peers):
         raise ValueError('Укажите origin/имя-ветки')
     head = git('rev-parse', '--short', 'HEAD')
     branch = git('branch', '--show-current') or 'detached'
@@ -66,7 +66,9 @@ def git_brief(peer):
     rows = [f'{branch} {head} · origin/main {main} · впереди {ahead}, позади {behind}',
             'Локальные refs, без fetch. До интеграции обновить. Вне origin/main (до 3 веток):',
             recent or '—']
-    if peer:
+    if peers:
+        rows.append('Учитываются только коммиты. Проверить локальные правки и зависимости отдельно.')
+    for peer in dict.fromkeys(peers):
         other = git('rev-parse', '--verify', f'refs/remotes/{peer}^{{commit}}')
         base = git('merge-base', other, 'HEAD')
 
@@ -77,7 +79,6 @@ def git_brief(peer):
         common = sorted(changed & paths('HEAD'))
         rows.append(f'{peer} {other[:8]} · общая база {base[:8]} · общих путей в коммитах {len(common)}')
         rows.extend(common[:10])
-        rows.append('Не учитывает незакоммиченные файлы и зависимости между разными путями.')
         if 'docs/handoff.md' in changed:
             lines = git('show', other + ':docs/handoff.md').splitlines()
             excerpt_text, _ = excerpt('docs/handoff.md', lines, None, 1800)
@@ -85,13 +86,13 @@ def git_brief(peer):
     return '\n'.join(rows)
 
 
-def render(agent=None, peer=None):
+def render(agent=None, peers=()):
     sections = list(SECTIONS)
     if agent:
         if not re.fullmatch('[0-9]{1,3}', agent):
             raise ValueError('Нужен числовой номер VM')
         sections.insert(0, (f'docs/agents/{agent}.md', None, 3200))
-    notes = [git_brief(peer), 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
+    notes = [git_brief(peers), 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
     for path, heading, budget in sections:
         lines = (ROOT / path).read_text(encoding='utf-8').splitlines()
         text, _ = excerpt(path, lines, heading, budget)

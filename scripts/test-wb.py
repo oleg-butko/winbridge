@@ -43,11 +43,30 @@ class BriefTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 brief.excerpt('d', lines, '## title', 100)
 
+    def test_multiple_peers_use_their_own_fork_points(self):
+        def fake(*args):
+            if args[0] == 'rev-list':
+                return '1 0'
+            if args[0] == 'rev-parse' and args[1] == '--verify':
+                return 'one' if '/one^' in args[-1] else 'two'
+            if args[0] == 'merge-base':
+                return 'base-' + args[1]
+            if args[0] == 'diff':
+                if args[-1] == 'HEAD':
+                    return 'shared' if args[-2] == 'base-one' else 'ours'
+                return 'shared'
+            return 'main'
+        with patch.object(brief, 'git', side_effect=fake):
+            text = brief.git_brief(['origin/one', 'origin/two', 'origin/one'])
+        self.assertEqual(text.count('origin/one '), 1)
+        self.assertIn('base-one · общих путей в коммитах 1', text)
+        self.assertIn('base-two · общих путей в коммитах 0', text)
+
     def test_invalid_scope(self):
         with self.assertRaises(ValueError):
             brief.render('../203')
         with self.assertRaises(ValueError):
-            brief.git_brief('origin/main:config')
+            brief.git_brief(['origin/main:config'])
 
 
 PRIVATE = 'do-not-echo-fixture-payload'
