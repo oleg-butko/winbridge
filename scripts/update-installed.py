@@ -15,6 +15,7 @@ import uuid
 
 ROOT = Path(__file__).resolve().parents[1]
 MARKER = 'WINBRIDGE_OPERATOR_RESULT='
+PROGRESS_MARKER = b'WINBRIDGE_OPERATOR_PROGRESS='
 ACTIVE = {'accepted', 'queued', 'running', 'cancel_requested'}
 TEST_BUILD_RUNTIME = r'K:\_proj-26\winbridge\runtime-test-205'
 WORKING_RUNTIME = r'K:\_proj-26\winbridge\runtime'
@@ -117,6 +118,22 @@ class ProgressWindow:
 
     # Managed workers build a fresh updater after starting_supervisor.
     bootstrap = ('admitting', 'starting_supervisor', 'building_fresh_updater')
+
+    def observe_commit_line(self, line, state):
+        """A complete stdout record can refresh the wait, never confirm success."""
+        if not line.startswith(PROGRESS_MARKER) or self.phase == 'committed':
+            return False
+        try:
+            root = json.loads(line[len(PROGRESS_MARKER):])
+        except (ValueError, RecursionError):
+            return False
+        if (not isinstance(root, dict) or not state.get('updateId')
+                or root.get('updateId') != state['updateId'] or root.get('phase') != 'committed'
+                or root.get('request') != state['prepared']['request']['request']
+                or type(root.get('revision')) is not int or type(self.revision) is not int
+                or root['revision'] <= self.revision or time.monotonic() >= self.until):
+            return False
+        return self.observe({'status': {'operation': {'update': root}}})
 
     def observe_bootstrap(self, status, key):
         op = status.get('operation') or {}
@@ -650,14 +667,14 @@ class Operator:
         self.checkpoint()
         return entry
 
-    def await_task(self, entry, deadline):
+    def await_task(self, entry, deadline, *, window=None):
         if not entry.get('taskId'):
             raise RuntimeError('Task acceptance unknown; observe the same update key instead of resubmitting')
         cursor, output = 0, bytearray()
         fixture = entry['action'] == 'Fixture'
         streams = {'stdout': bytearray(), 'stderr': bytearray()}
         call = (lambda q: self.native.call(self.state['cycleEndpoint'], q)) if fixture else self.call
-        while time.monotonic() < deadline:
+        while time.monotonic() < deadline and (window is None or time.monotonic() < window.until):
             if fixture:
                 if call({'method': 'info'})['info']['fencedRequests']['context'] != entry['request']['context']:
                     raise ValueError('TEST task context changed')
@@ -674,9 +691,21 @@ class Operator:
                             raise ValueError('Unexpected fixture output chunk')
                         streams[chunk['stream']].extend(chunk['bytes'])
                     cursor = chunk['sequence']
+                    if window is not None and chunk.get('stream') == 'stdout':
+                        streams['stdout'].extend(chunk['bytes'])
                     output.extend(chunk['bytes'])
                     if len(output) > 4 * 1024 * 1024:
                         raise ValueError('Operator output exceeds 4 MiB')
+            if window is not None and b'\n' in streams['stdout']:
+                if (entry['action'] != 'Probe' or task['taskId'] != entry['taskId']
+                        or task['submission'] != entry['request']['request']['request']):
+                    raise ValueError('Unexpected observation task identity')
+                *lines, streams['stdout'] = streams['stdout'].split(b'\n')
+                for line in lines:
+                    if window.observe_commit_line(line, self.state):
+                        print(json.dumps({'phase': [None, 'committed', 'waiting'], 'stage': 'checking-installation',
+                                          'updateId': self.state['updateId'], 'revision': window.revision,
+                                          'idleSecondsRemaining': window.seconds}), flush=True)
             if task['status'] not in ACTIVE:
                 entry['terminal'] = task
                 self.checkpoint()
@@ -1050,7 +1079,7 @@ class Operator:
             try:
                 if pending is None:
                     pending = self.submit('Probe')
-                probe = self.await_task(pending, min(deadline, window.until, time.monotonic() + 100))
+                probe = self.await_task(pending, min(deadline, time.monotonic() + 100), window=window)
                 pending = None
                 verdict, update_id = classify(self.state['prepared'], probe, self.state.get('updateId'))
                 if update_id:
