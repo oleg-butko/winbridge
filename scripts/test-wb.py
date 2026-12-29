@@ -1,9 +1,16 @@
 """Offline checks for the agent CLI, never issue Windows commands."""
 
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
 import unittest
+import uuid
 from unittest.mock import patch
 
-from wb_diag import brief
+from wb_diag import brief, query
+from wb_diag.common import DiagnosticError, digest, encode
 
 
 class BriefTests(unittest.TestCase):
@@ -41,6 +48,238 @@ class BriefTests(unittest.TestCase):
             brief.render('../203')
         with self.assertRaises(ValueError):
             brief.git_brief('origin/main:config')
+
+
+PRIVATE = 'do-not-echo-fixture-payload'
+
+
+def write(path, data):
+    path.write_text(encode(data), encoding='utf-8')
+
+
+def native_fixture(directory, *, passed=True, count=3):
+    directory.mkdir(exist_ok=True)
+    commands = []
+    for i in range(count):
+        name = f'command-{i}'
+        commands.append(dict(name=name, startedAt='2026-12-29T00:00:00Z', elapsedMs=i * 1000,
+                             arguments=[PRIVATE], exitCode=0 if passed or i else 1,
+                             stdout=name + '.jsonl', stderr=name + '.log'))
+        write(directory / (name + '.jsonl'), dict(reason='compiler-message',
+              message=dict(level='warning', message=PRIVATE)))
+        (directory / (name + '.log')).write_text('stderr: ' + PRIVATE)
+    write(directory / 'report.json', dict(schemaVersion=1, kind='compiler_cache_native_measurement',
+          platform='windows', validationMode='full', passed=passed, runtimeApplied=False,
+          endToEndUpdateValidated=False, commands=commands))
+    seal(directory)
+
+
+def seal(directory):
+    files = []
+    for path in sorted(directory.iterdir()):
+        if path.name == 'report.ready.json':
+            continue
+        data = path.read_bytes()
+        files.append(dict(path=path.name, bytes=len(data), sha256=digest(data)))
+    write(directory / 'report.ready.json', dict(schemaVersion=1, files=files))
+
+
+def state_fixture():
+    return dict(schemaVersion=1, createdAt=1, phase='waiting', tasks=[],
+                updateId=str(uuid.uuid4()), runnerContext=dict(instanceId='test', journalIncarnation='test'))
+
+
+class OfflineTests(unittest.TestCase):
+    def setUp(self):
+        temp = tempfile.TemporaryDirectory()
+        self.addCleanup(temp.cleanup)
+        self.root = Path(temp.name)
+        self.result = self.root / 'result'
+        self.state = self.root / 'state.json'
+
+    def cli(self, *args, fail=False):
+        run = subprocess.run([sys.executable, str(Path(__file__).with_name('wb.py')), *args],
+                             capture_output=True, text=True, timeout=10)
+        self.assertNotIn(PRIVATE, run.stdout + run.stderr)
+        self.assertEqual(run.returncode, 2 if fail else 0, run.stderr)
+        self.assertFalse(run.stdout if fail else run.stderr)
+        payload = json.loads(run.stderr if fail else run.stdout)
+        if fail:
+            self.assertEqual(payload['outcome'], 'indeterminate')
+        return payload
+
+    def test_integrity_is_not_release_acceptance(self):
+        native_fixture(self.result)
+        r = self.cli('summary', self.result)
+        self.assertTrue(r['reportedPassed'])
+        self.assertFalse(r['releaseValidated'] or r['live'] or r['runtimeApplied'] or r['endToEnd'])
+        self.assertEqual(r['levels'], dict(info=3, warning=3))
+        self.assertEqual(r['slowestMs'][0], ['command-2', 2000])
+        self.assertLessEqual(len(encode(r)) + 1, 2048)
+
+    def test_half_open_utc_interval_and_unknown_time(self):
+        native_fixture(self.result, passed=False)
+        r = self.cli('events', self.result, '--since', '2026-12-28T19:00:00-05:00',
+                     '--until', '2026-12-29T00:00:01Z', '--level', 'warning', '--level', 'error')
+        self.assertEqual([e['phase'] for e in r['events']], ['command-0'])
+        self.assertEqual(r['excludedUnknownTime'], 4)
+        self.cli('events', self.result, '--since', '2026-12-29T00:00:00', fail=True)
+
+    def test_pages_do_not_skip_and_bind_to_filter_and_source(self):
+        native_fixture(self.result, count=10)
+        args = ['events', self.result, '--actor', 'runner', '--max-bytes', '1024']
+        first = r = self.cli(*args)
+        seen = []
+        while True:
+            self.assertLessEqual(len(encode(r)) + 1, 1024)
+            seen.extend(e['command'] for e in r['events'])
+            if r['nextCursor'] is None:
+                break
+            r = self.cli(*args, '--cursor', r['nextCursor'])
+        self.assertEqual(seen, list(range(10)))
+        self.cli(*args, '--level', 'error', '--cursor', first['nextCursor'], fail=True)
+        (self.result / 'command-0.log').write_text('changed')
+        seal(self.result)
+        self.cli(*args, '--cursor', first['nextCursor'], fail=True)
+        self.cli(*args, '--snapshot', first['snapshot'], fail=True)
+
+    def test_missing_and_changed_artifacts(self):
+        self.cli('summary', self.result, fail=True)
+        native_fixture(self.result)
+        (self.result / 'command-1.log').write_text('x' * len('stderr: ' + PRIVATE))
+        self.cli('summary', self.result, fail=True)
+        (self.result / 'command-1.log').unlink()
+        self.cli('summary', self.result, fail=True)
+
+    def test_duplicate_keys_traversal_and_links(self):
+        native_fixture(self.result)
+        marker = self.result / 'report.ready.json'
+        marker.write_text('{"files":[],"files":[],"schemaVersion":1}')
+        self.cli('summary', self.result, fail=True)
+        write(marker, dict(schemaVersion=1, files=[dict(path='../' + PRIVATE)]))
+        self.cli('summary', self.result, fail=True)
+        self.state.symlink_to(self.result / 'report.json')
+        self.cli('summary', self.state, fail=True)
+
+    def test_inconsistent_verdict_and_types(self):
+        native_fixture(self.result, passed=False)
+        path = self.result / 'report.json'
+        r = json.loads(path.read_bytes())
+        r['passed'] = True
+        write(path, r)
+        seal(self.result)
+        self.cli('summary', self.result, fail=True)
+        r['commands'][0]['exitCode'] = False
+        write(path, r)
+        seal(self.result)
+        self.cli('summary', self.result, fail=True)
+
+    def test_lost_start_is_an_intent(self):
+        state = state_fixture()
+        state['tasks'].append(dict(action='Start', issuedAt=1, taskId=None, request=PRIVATE))
+        write(self.state, state)
+        before = self.state.read_bytes()
+        r = self.cli('summary', self.state)
+        self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
+        self.assertEqual(self.cli('events', self.state, '--level', 'warning')['matched'], 1)
+        self.assertEqual(before, self.state.read_bytes())
+        self.assertEqual(list(self.root.iterdir()), [self.state])
+        state['tasks'] *= 2
+        write(self.state, state)
+        self.cli('summary', self.state, fail=True)
+
+    def test_unproved_commit_and_first_error(self):
+        state = state_fixture()
+        state.update(phase='succeeded', lastObservationError=PRIVATE,
+                     firstInspection=dict(updateId=state['updateId'], reason='Bootstrap Store busy ' + PRIVATE),
+                     lastProbe=dict(journalObservation=dict(update=dict(phase='committed', revision=17))))
+        write(self.state, state)
+        r = self.cli('summary', self.state)
+        self.assertEqual((r['phase'], r['rootPhase']), ('needs-inspection', 'committed'))
+        self.assertNotEqual(r['cycleCompleted'], True)
+        self.assertEqual(r['firstInspectionCode'], 'bootstrap-store-busy')
+        self.cli('events', self.state, '--update-id', str(uuid.uuid4()), fail=True)
+
+    def test_task_submission_binding_and_sequence(self):
+        state = state_fixture()
+        task_id = str(uuid.uuid4())
+        ctx = state['runnerContext']
+        task = dict(taskId=task_id, submission=dict(data=PRIVATE),
+                    events=[dict(sequence=1, occurredAtMs=1000, status='failed', summary=PRIVATE)])
+        state['tasks'] = [dict(action='Probe', taskId=task_id, issuedAt=1,
+                               request=dict(requestContractVersion=2, context=ctx,
+                                            request=dict(method='submit', request=task['submission'])),
+                               acceptance=dict(context=ctx, outcome='responded', response=dict(kind='task', task=task)))]
+        write(self.state, state)
+        r = self.cli('events', self.state, '--actor', 'worker', '--task-id', task_id, '--status', 'failed')
+        self.assertEqual(r['events'][0]['sequence'], 1)
+        task['events'] *= 2
+        write(self.state, state)
+        self.cli('summary', self.state, fail=True)
+        task['events'].pop()
+        task['submission'] = {}
+        write(self.state, state)
+        self.cli('summary', self.state, fail=True)
+
+    def test_watch_ignores_poll_time_and_rejects_rebinding(self):
+        state = state_fixture()
+        write(self.state, state)
+        token = self.cli('summary', self.state)['changeToken']
+        state['lastProbeAt'] = 5
+        write(self.state, state)
+        args = ['watch', self.state, '--seconds', '0', '--after', token]
+        self.assertEqual(self.cli(*args)['observation'], 'unchanged')
+        state['phase'] = 'indeterminate'
+        write(self.state, state)
+        self.assertEqual(self.cli(*args)['observation'], 'changed')
+        state['updateId'] = str(uuid.uuid4())
+        write(self.state, state)
+        self.cli(*args, fail=True)
+        write(self.state, state_fixture() | {'createdAt': 2})
+        self.cli(*args, fail=True)
+
+    def test_watch_observes_atomic_replace_and_loss(self):
+        state = state_fixture()
+        write(self.state, state)
+        def advance(_):
+            temp = self.state.with_suffix('.tmp')
+            write(temp, state | {'phase': 'needs-inspection'})
+            temp.replace(self.state)
+        with patch('time.sleep', side_effect=advance):
+            self.assertEqual(query.watch(self.state, None, 1)['observation'], 'changed')
+        with patch('time.sleep', side_effect=lambda _: self.state.unlink()):
+            with self.assertRaises(FileNotFoundError):
+                query.watch(self.state, None, 1)
+
+    def test_failure_without_id_has_no_fabricated_clock(self):
+        path = self.root / 'bootstrap-failure.json'
+        trace = dict(phase='publish_spawned', outcome='failed', processWideCounters=True,
+                     final=dict(elapsedMs=1647, processHashBytesDelta=347813838, processHashCallsDelta=36))
+        failure = dict(authorityEvidence=False, phase='original_attempt', startAttempted=True,
+                       diagnostics=dict(authorityEvidence=False, processWideCounters=True,
+                                        phases={'publish_spawned': trace}))
+        write(path, failure)
+        args = ['events', path, '--actor', 'worker', '--phase', 'publish_spawned', '--level', 'error']
+        r = self.cli(*args)
+        self.assertEqual(r['events'][0]['elapsedMs'], 1647)
+        self.assertIsNone(r['updateId'])
+        self.cli(*args, '--update-id', str(uuid.uuid4()), fail=True)
+        self.assertEqual(self.cli(*args, '--since', '2026-01-01T00:00:00Z')['excludedUnknownTime'], 1)
+        failure['diagnostics'] = trace | dict(phase='admission')
+        write(path, failure)
+        self.assertEqual(self.cli('summary', path)['phaseCount'], 1)
+
+    def test_handoff_is_never_authority(self):
+        path = self.root / 'bootstrap-handoff.json'
+        row = dict(schemaVersion=1, updateId=str(uuid.uuid4()), launchId=str(uuid.uuid4()),
+                   authorityEvidence=False, diagnostics=dict(authorityEvidence=False,
+                   processWideCounters=True, phases=dict(start=dict(phase='start_preflight_and_exchange',
+                   outcome='ok', final=dict(elapsedMs=5, processHashBytesDelta=0, processHashCallsDelta=0)))))
+        write(path, row)
+        self.assertFalse(self.cli('summary', path, '--update-id', row['updateId'])['authorityEvidence'])
+        write(path, row | {'authorityEvidence': True})
+        with self.assertRaises(DiagnosticError):
+            query.load(path)
 
 
 if __name__ == '__main__':
