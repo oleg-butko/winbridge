@@ -1278,6 +1278,44 @@ class OperatorTests(unittest.TestCase):
                 instance.start()
             self.assertEqual(instance.state['tasks'], [])
 
+    def test_probe_decision_and_report_leave_missing_history_evidence_unchanged(self):
+        prepared, probe = confirmed()
+        prepared['history'] = dict(through=6, tasks=5, events=13, chunks=19, outputBytes=2048, sha256='a'*64)
+        state = dict(prepared=prepared, lastProbe=probe, updateId='update', phase='succeeded')
+        original = copy.deepcopy(state)
+        decision = operator.decide_probe(prepared, probe, 'update')
+        self.assertEqual(decision.verdict, 'needs-inspection')
+        self.assertEqual(decision.update_id, 'update')
+        self.assertIn('tasks, events or output', decision.history_error)
+        report = operator.attempt_report(state)
+        self.assertEqual(report['phase'], 'needs-inspection')
+        self.assertEqual(report['error'], decision.history_error)
+        self.assertEqual(report, operator.attempt_report(state))
+        self.assertEqual(state, original)
+        probe['history'] = prepared['history'].copy()
+        corrected = operator.decide_probe(prepared, probe, 'update')
+        self.assertEqual(corrected.verdict, 'succeeded')
+        self.assertIsNone(corrected.history_error)
+        self.assertIsNone(operator.attempt_report(state)['error'])
+
+    def test_live_observation_checkpoints_history_reason_without_another_start(self):
+        prepared, probe = confirmed()
+        prepared['history'] = dict(through=6, tasks=5, events=13, chunks=19, outputBytes=2048, sha256='a'*64)
+        with tempfile.TemporaryDirectory() as folder, redirect_stdout(StringIO()):
+            path = Path(folder) / 'state.json'
+            operator.save(path, dict(phase='observing', prepared=prepared, updateId='update',
+                                     tasks=[dict(action='Start', taskId='original')]))
+            instance = operator.Operator(path)
+            with patch.object(instance, 'submit', return_value={'taskId': 'probe'}) as submit, \
+                    patch.object(instance, 'await_task', return_value=probe):
+                with self.assertRaisesRegex(ValueError, 'tasks, events or output'):
+                    instance.observe(time.monotonic() + 30, once=True)
+                submit.assert_called_once_with('Probe')
+            saved = json.loads(path.read_text())
+            self.assertEqual(saved['phase'], 'needs-inspection')
+            self.assertEqual(saved['lastProbe']['historyError'], operator.attempt_report(saved)['error'])
+            self.assertEqual(saved['tasks'], [dict(action='Start', taskId='original')])
+
     def test_history_mismatch_prevents_confirmation_even_with_connected_worker(self):
         prepared, probe = confirmed()
         receipt = dict(through=6, tasks=5, events=13, chunks=19, outputBytes=2048, sha256='a'*64)
