@@ -86,12 +86,12 @@ def git_brief(peer):
 
 
 def render(agent=None, peer=None):
-    notes = [git_brief(peer), 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
     sections = list(SECTIONS)
     if agent:
         if not re.fullmatch('[0-9]{1,3}', agent):
             raise ValueError('Нужен числовой номер VM')
         sections.insert(0, (f'docs/agents/{agent}.md', None, 3200))
+    notes = [git_brief(peer), 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
     for path, heading, budget in sections:
         lines = (ROOT / path).read_text(encoding='utf-8').splitlines()
         text, _ = excerpt(path, lines, heading, budget)
