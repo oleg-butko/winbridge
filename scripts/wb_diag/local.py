@@ -1,5 +1,6 @@
 """Read the existing local check-updater.py output, without guessing process state."""
 from hashlib import sha256
+from io import BytesIO
 import os
 import re
 import stat
@@ -10,17 +11,25 @@ from .common import MIB, Snapshot, digest, encode, number, parse, read_file, req
 NAME = re.compile(r'[a-z][a-z0-9:_-]{0,95}')
 RESULT = re.compile(r'^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
 FAIL = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) \.\.\. FAILED$')
+SLOW = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) has been running for over ([0-9]{1,9}) seconds$')
 SIGNAL = re.compile(r'^(warning|error)(?:\[([A-Za-z0-9_-]{1,48})\])?:')
 
 
 def log_events(name, raw):
-    for line_no, line in enumerate(raw.decode('utf-8', 'replace').splitlines(), 1):
+    for line_no, data in enumerate(BytesIO(raw), 1):
+        if not data.startswith((b'test ', b'warning', b'error')):
+            continue
+        line = data.rstrip(b'\r\n').decode('utf-8', 'replace')
         failure = FAIL.match(line)
+        slow = SLOW.match(line)
         signal = SIGNAL.match(line)
         counts = RESULT.match(line)
         if failure:
             yield dict(actor='libtest', level='error', status='failed', phase=name, line=line_no,
                        atMs=None, test=failure[1])
+        elif slow:
+            yield dict(actor='libtest', level='warning', status='slow-test', phase=name, line=line_no,
+                       atMs=None, test=slow[1], overSeconds=int(slow[2]))
         elif counts:
             yield dict(actor='libtest', level='info' if counts[1] == 'ok' else 'error',
                        phase=name, line=line_no, atMs=None, status='test-result',
@@ -30,6 +39,24 @@ def log_events(name, raw):
             # A log prefix is a hint. Never use it to set the runner's verdict.
             yield dict(actor='log', level=signal[1], phase=name, line=line_no,
                        atMs=None, status='line-prefix', code=signal[2])
+
+
+def log_snapshot(path):
+    """Inspect a single runner log without assuming the process is still alive."""
+    require(local_run(path.parent) and NAME.fullmatch(path.stem), 'invalid-local-log')
+    origin = directory_id(path.parent)
+    raw = read_file(path, 16 * MIB)
+    require(directory_id(path.parent) == origin, 'source-changed')
+    complete = raw.rfind(b'\n') + 1
+    events = []
+    for event in log_events(path.stem, raw[:complete]):
+        events.append(event)
+        require(len(events) <= 10000, 'too-many-events')
+    stamp = digest(encode([origin, path.name, digest(raw)]).encode())
+    scope = dict(evidence='log-markers-only', releaseValidated=False, phase=path.stem,
+                 incompleteTail=complete != len(raw))
+    return Snapshot('local-log', stamp, scope, dict(reportedPassed=None, bytes=len(raw),
+                    coverage='complete-lines-only'), events)
 
 
 def read_plan(path):

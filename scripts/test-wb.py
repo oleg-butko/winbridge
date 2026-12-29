@@ -782,6 +782,33 @@ class LocalTests(CliCase):
         write(self.path, dict(self.report, passed=False))
         self.cli('cost', self.root, fail=True)
 
+    def test_local_log_truncated_line_slow_marker_and_changed_snapshot(self):
+        self.log.write_bytes((PRIVATE + '\r\ntest area::case has been running for over 60 seconds'
+                              '\r\ntest area::case ... FAILED').encode())
+        view = self.cli('summary', self.log)
+        self.assertTrue(view['incompleteTail'])
+        self.assertIsNone(view['reportedPassed'])
+        events = self.cli('events', self.log, '--actor', 'libtest')
+        row, = events['events']
+        self.assertEqual((row['status'], row['line'], row['overSeconds']), ('slow-test', 2, 60))
+        with self.log.open('ab') as stream:
+            stream.write(b'\n')
+        self.cli('events', self.log, '--snapshot', view['snapshot'], fail=True)
+        changed = self.cli('events', self.log, '--level', 'error')
+        self.assertFalse(changed['incompleteTail'])
+        self.assertEqual(changed['events'][0]['test'], 'area::case')
+        self.assertEqual(changed['events'][0]['line'], 3)
+
+    def test_log_source_requires_local_directory_and_never_infers_success(self):
+        data = 'test result: ok. 1 passed; 0 failed; 0 ignored;\n'
+        other = self.root.parent / 'other.log'
+        other.write_text(data)
+        self.cli('summary', other, fail=True)
+        self.log.write_text(data)
+        self.assertIsNone(self.cli('summary', self.log)['reportedPassed'])
+        (self.root / 'alias.log').symlink_to(self.log)
+        self.cli('summary', self.root / 'alias.log', fail=True)
+
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)
         self.assertEqual(view['observation'], 'unchanged')

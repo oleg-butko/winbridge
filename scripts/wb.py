@@ -25,7 +25,7 @@ def arguments(argv=None):
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
-        view.add_argument('source', help='result, local-* directory, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
+        view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']

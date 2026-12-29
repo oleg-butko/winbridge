@@ -19,6 +19,8 @@ def load(source):
         return local.report(path)
     if local.local_run(path):
         return local.observe(path)
+    if path.suffix == '.log':
+        return local.log_snapshot(path)
     if path.name == 'observations.jsonl':
         return observations(path)
     if path.name == 'state.json':

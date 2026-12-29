@@ -296,6 +296,24 @@ python3 scripts/wb.py events "$d" --actor libtest --phase updater-unit-tests --s
 и коды вида E0123 помогают найти место, текст сообщений в ответ не попадает.
 Лимиты составляют 4 МиБ на отчёт, 16 МиБ на лог и 64 МиБ на сумму логов.
 
+### Отдельный лог до появления отчёта
+
+Если имя нового лога долго не меняется, выбрать один этап из summary.
+Для updater-unit-tests достаточно двух фильтров.
+
+```bash
+python3 scripts/wb.py events "$d/updater-unit-tests.log" --level warning --level error
+python3 scripts/wb.py events "$d/updater-unit-tests.log" --actor libtest --status slow-test
+```
+
+При прямом чтении файла *.log из local-* CLI берёт только законченные
+строки, помечает неполный хвост incompleteTail и возвращает номер строки.
+slow-test отражает сообщение libtest о превышении указанного числа секунд.
+Оно сохраняется после окончания теста. Это не проверка зависания процесса.
+Даже при наличии строки test result: ok поле reportedPassed у отдельного
+лога остаётся null. При записи во время чтения возможен source-changed.
+Повторить чтение того же файла без повторного запуска команды.
+
 ### Сравнение локальных прогонов
 
 ```bash
