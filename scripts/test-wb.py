@@ -654,6 +654,35 @@ class EvidenceTests(CliCase):
         self.assertIn('lastProbeVerdict', result['changedFields'])
         self.assertIn('verifiedHistory', result['changedFields'])
 
+    def test_activation_marker_requires_bound_journal_and_operator_support(self):
+        self.state['phase'] = 'waiting'
+        self.state['prepared']['request']['request']['expected']['scopeSha256'] = 'scope'
+        self.root.update(phase='awaiting_controller', revision=16)
+        self.root['request']['expected']['scopeSha256'] = 'scope'
+        info = dict(activeUpdateId=self.state['updateId'], installationId='installation', scopeSha256='scope')
+        journal = dict(kind='update_journal', readOnly=True, update=self.root, info=info,
+                       activationProgress='controller-confirmed')
+        self.state['lastProbe'] = dict(status=dict(error=PRIVATE), journalObservation=journal)
+        view = self.view()
+        self.assertEqual(view['lastProbeVerdict'], 'waiting')
+        supported = hasattr(script('update-installed'), 'activation_stage')
+        self.assertEqual(view['stage'], 'controller-confirmed' if supported else None)
+        journal['activationProgress'] = 'lifetime-issued'
+        self.assertEqual(self.view()['changeToken'] != view['changeToken'], supported)
+        info['scopeSha256'] = 'other'
+        invalid = self.view()
+        self.assertEqual(invalid['lastProbeVerdict'], 'needs-inspection')
+        self.assertIsNone(invalid['stage'])
+
+    def test_operator_cursor_from_before_probe_events_is_rejected(self):
+        self.view()
+        snap = query.load(self.path)
+        old_key = digest(encode([3, snap.header(), [{}, None, None, False], 0]).encode())
+        self.cli('events', self.path, '--cursor', old_key + '.1', fail=True)
+        first = self.cli('events', self.path, '--limit', 1)
+        page = self.cli('events', self.path, '--cursor', first['nextCursor'])
+        self.assertEqual(page['events'][0]['phase'], 'Probe')
+
     def test_rollback_receipt_and_probe_have_separate_meanings(self):
         self.root.update(phase='replacing', revision=14)
         self.state.update(phase='rolled-back', rollbackDispatch={'request': {'operationId': 'op'}},

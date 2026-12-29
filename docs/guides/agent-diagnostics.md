@@ -179,6 +179,10 @@ python3 scripts/wb.py events "$STATE" --actor operator --phase Probe --status ne
 
 Такой запрос возвращает только последний вердикт по времени lastProbeAt.
 Для статусов самих задач Probe в сохранённой истории указать --actor worker.
+После обновления CLI заново начать постраничный запрос к state.json, поскольку
+в набор добавлено событие Probe. Для журнала на rev 16 этап controller или
+lifetime виден только при поддержке в локальном операторе и вердикте waiting
+по привязанной к запросу записи. Отсутствие этапа не доказывает простой.
 
 Для отдельного сохранённого снимка bootstrap выполнить
 `python3 scripts/wb.py events "$BOOTSTRAP" --actor worker --phase publish_spawned --level warning --level error`.

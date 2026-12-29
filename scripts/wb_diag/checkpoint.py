@@ -87,7 +87,10 @@ def checkpoint(path):
     report = operator.attempt_report(state)
     probe = state.get('lastProbe') or {}
     operation = (probe.get('status') or {}).get('operation') or {}
-    observed_stage = operator.observed_stage(operation, probe)
+    # A progress marker alone does not bind the journal to this request.
+    observed_stage = None
+    if not probe.get('journalObservation') or report['lastProbeVerdict'] == 'waiting':
+        observed_stage = operator.observed_stage(operation, probe)
     observed_id = operator.observed_root(probe).get('updateId')
     if observed_id and report['updateId']:
         require(observed_id == report['updateId'], 'update-id-mismatch')
