@@ -1,6 +1,9 @@
 """Offline checks for the agent CLI, never issue Windows commands."""
 
 import json
+from concurrent.futures import ThreadPoolExecutor
+from contextlib import redirect_stderr, redirect_stdout
+from io import StringIO
 from pathlib import Path
 import subprocess
 import sys
@@ -9,7 +12,8 @@ import unittest
 import uuid
 from unittest.mock import patch
 
-from wb_diag import brief, query
+import wb
+from wb_diag import brief, catalog, cost, query
 from wb_diag.common import DiagnosticError, digest, encode
 
 
@@ -117,15 +121,27 @@ class OfflineTests(unittest.TestCase):
         self.state = self.root / 'state.json'
 
     def cli(self, *args, fail=False):
-        run = subprocess.run([sys.executable, str(Path(__file__).with_name('wb.py')), *args],
-                             capture_output=True, text=True, timeout=10)
-        self.assertNotIn(PRIVATE, run.stdout + run.stderr)
-        self.assertEqual(run.returncode, 2 if fail else 0, run.stderr)
-        self.assertFalse(run.stdout if fail else run.stderr)
-        payload = json.loads(run.stderr if fail else run.stdout)
+        out, err = StringIO(), StringIO()
+        with redirect_stdout(out), redirect_stderr(err):
+            code = wb.main(list(map(str, args)))
+        self.assertNotIn(PRIVATE, out.getvalue() + err.getvalue())
+        self.assertEqual(code, 2 if fail else 0, err.getvalue())
+        self.assertFalse(out.getvalue() if fail else err.getvalue())
+        payload = json.loads(err.getvalue() if fail else out.getvalue())
         if fail:
             self.assertEqual(payload['outcome'], 'indeterminate')
         return payload
+
+    def test_process_exit_codes_and_streams(self):
+        native_fixture(self.result)
+        cli = [sys.executable, str(Path(__file__).with_name('wb.py')), 'summary']
+        for source, expected in [(self.result, 0), (self.state, 2)]:
+            run = subprocess.run([*cli, source], capture_output=True, text=True, timeout=10)
+            self.assertEqual(run.returncode, expected)
+            self.assertNotIn(PRIVATE, run.stdout + run.stderr)
+            self.assertFalse(run.stdout if expected else run.stderr)
+            self.assertEqual(json.loads(run.stderr if expected else run.stdout),
+                             self.cli('summary', source, fail=expected != 0))
 
     def test_integrity_is_not_release_acceptance(self):
         native_fixture(self.result)
@@ -366,6 +382,89 @@ class OfflineTests(unittest.TestCase):
         r = self.cli('cost', self.result, other, '--focus', 'command-1')
         self.assertEqual(r['arrivalSamples'], 1)
         self.assertEqual(r['arrivalIntervals'], [])
+
+
+class IndexTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch.object(catalog, 'ROOT', self.root))
+        self.db = self.root / '.winbridge/diagnostics/reports-v1.sqlite3'
+        self.run = '20261229-092314-7ebbaf3d'
+        self.ref = '@' + self.run
+        self.source = self.root / self.run / 'result'
+        self.source.parent.mkdir()
+        native_fixture(self.source)
+
+    def test_offline_is_explicit_and_preserves_projection(self):
+        original = query.load(self.source)
+        direct = cost.compare([self.source], None, 3)
+        self.assertEqual(catalog.add([self.source])['added'], 1)
+        self.assertEqual(catalog.add([self.source])['unchanged'], 1)
+        self.source.rename(self.root / 'unmounted')
+        with self.assertRaises(FileNotFoundError):
+            query.load(self.source)
+        copy, _ = catalog.read(self.ref)
+        self.assertEqual((copy.sha, copy.summary, copy.events), (original.sha, original.summary, original.events))
+        self.assertFalse(copy.scope['sourceRechecked'])
+        self.assertEqual(cost.compare([self.ref], None, 3, catalog.read), direct | dict(indexedSamples=1))
+        self.assertNotIn(PRIVATE.encode(), self.db.read_bytes())
+        self.assertNotIn(str(self.source).encode(), self.db.read_bytes())
+        self.assertEqual(self.db.stat().st_mode & 0o777, 0o600)
+        self.db.rename(self.db.with_suffix('.test'))
+        with self.assertRaises(FileNotFoundError):
+            catalog.read(self.ref)
+
+    def test_read_does_not_create_db(self):
+        with self.assertRaises(FileNotFoundError):
+            catalog.listing(3, False)
+        self.assertFalse(self.db.parent.exists())
+        with self.assertRaises(DiagnosticError):
+            catalog.read('@../result')
+
+    def test_atomic_batch_refuses_rebound_run(self):
+        catalog.add([self.source])
+        before = catalog.read(self.ref)
+        other = self.root / '20261229-131558-99a72601/result'
+        other.parent.mkdir()
+        native_fixture(other, count=4)
+        native_fixture(self.source, passed=False)
+        with self.assertRaisesRegex(DiagnosticError, 'index-conflict'):
+            catalog.add([other, self.source])
+        self.assertEqual(before, catalog.read(self.ref))
+        self.assertEqual(len(catalog.listing(5, False)['runs']), 1)
+
+    def test_failed_report_retains_events_only(self):
+        native_fixture(self.source, passed=False)
+        catalog.add([self.source])
+        self.assertEqual(catalog.listing(1, True)['runs'][0]['ref'], self.ref)
+        self.assertTrue(catalog.read(self.ref)[0].summary['failedCommands'])
+        with self.assertRaisesRegex(DiagnosticError, 'not-comparable'):
+            cost.compare([self.ref], None, 3, catalog.read)
+
+    def test_two_writers_share_one_immutable_projection(self):
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            saved = list(pool.map(catalog.add, [[self.source], [self.source]]))
+        self.assertEqual(sum(r['added'] for r in saved), 1)
+        self.assertEqual(sum(r['unchanged'] for r in saved), 1)
+        self.assertEqual(catalog.listing(1, False)['more'], False)
+
+    def test_changed_row_fails_closed(self):
+        catalog.add([self.source])
+        with catalog.database(write=True) as db:
+            db.execute("UPDATE snapshots SET mode='updater-dev'")
+        with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
+            catalog.read(self.ref)
+        with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
+            catalog.listing(1, False)
+
+    def test_refuse_alias_and_private_store_escape(self):
+        (self.root / '.winbridge').mkdir()
+        self.db.parent.symlink_to(self.source)
+        with self.assertRaises(DiagnosticError):
+            catalog.add([self.source])
+        self.assertFalse(self.db.exists())
 
 
 if __name__ == '__main__':

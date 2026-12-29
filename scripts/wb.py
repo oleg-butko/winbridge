@@ -1,25 +1,31 @@
 #!/usr/bin/env python3
-"""WinBridge read-only agent tools for a local Debian checkout."""
+"""WinBridge offline diagnostics. Only index writes a local derived database."""
 
 import argparse
+import sqlite3
 import subprocess
 import sys
 
-from wb_diag import brief, cost, query
+from wb_diag import brief, catalog, cost, query
 from wb_diag.common import DiagnosticError, encode, identifier, require
 
 
-def arguments():
+def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
     entry.add_argument('--peer', action='append', default=[],
                        help='compare with origin/<branch>, repeat for additional peers')
+    index = commands.add_parser('index', help='verify saved result directories and index projections locally')
+    index.add_argument('sources', nargs='+')
+    listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
+    listing.add_argument('--failed', action='store_true')
+    listing.add_argument('--limit', type=int, default=10)
     views = {}
     for name in ('summary', 'events'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
-        view.add_argument('source', help='result directory, state.json or bootstrap-{failure,handoff}.json')
+        view.add_argument('source', help='result directory, @run, state.json or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
@@ -38,18 +44,23 @@ def arguments():
     wait.add_argument('--after', help='changeToken returned by summary or watch')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
     compare = commands.add_parser('cost', help='rank elapsed times in comparable saved Windows reports')
-    compare.add_argument('sources', nargs='+', help='one to 32 result directories')
+    compare.add_argument('sources', nargs='+', help='one to 32 result directories or @run references')
     compare.add_argument('--focus', help='show sequential test intervals for this command')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
-    return parser.parse_args()
+    return parser.parse_args(argv)
 
 
 def run(args):
+    if args.command == 'index':
+        return catalog.add(args.sources)
+    if args.command == 'catalog':
+        return catalog.listing(args.limit, args.failed)
     if args.command == 'cost':
-        return cost.compare(args.sources, args.focus, args.limit)
+        return cost.compare(args.sources, args.focus, args.limit,
+                            lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src))
     if args.command == 'watch':
         return query.watch(args.source, args.after, args.seconds)
-    snapshot = query.load(args.source)
+    snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:
         require(args.snapshot == snapshot.sha, 'source-changed')
     if args.update_id is not None:
@@ -57,8 +68,8 @@ def run(args):
     return query.summary(snapshot) if args.command == 'summary' else query.page(snapshot, args)
 
 
-def main():
-    args = arguments()
+def main(argv=None):
+    args = arguments(argv)
     if args.command == 'brief':
         try:
             sys.stdout.write(brief.render(args.agent, args.peer))
@@ -73,6 +84,8 @@ def main():
         return 0
     except DiagnosticError as exc:
         reason = str(exc)
+    except sqlite3.Error:
+        reason = 'index-unavailable'
     except OSError:
         reason = 'source-unavailable'
     except (ValueError, KeyError, TypeError, AttributeError, IndexError, OverflowError, RecursionError):
