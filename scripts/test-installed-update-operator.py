@@ -230,7 +230,7 @@ class OperatorTests(unittest.TestCase):
         clock = SimpleNamespace(monotonic=lambda: now[0], time=lambda: now[0],
                                 sleep=lambda delay: now.__setitem__(0, now[0] + delay))
 
-        def read(task, deadline):
+        def read(task, deadline, *, window):
             root['revision'] = min(now[0] // 500, 4)
             return copy.deepcopy(probe)
 
@@ -302,6 +302,68 @@ class OperatorTests(unittest.TestCase):
             self.assertEqual(saved['tasks'], [{'action': 'Start'}])
             self.assertEqual(saved['updateId'], 'update')
             self.assertNotIn('rollbackDispatch', saved)
+
+    def test_commit_marker_is_only_forward_progress_for_the_exact_known_update(self):
+        prepared, confirmed_probe = confirmed()
+        state = dict(prepared=prepared, updateId='update', phase='waiting')
+        root = dict(confirmed_probe['status']['operation']['update'], revision=17)
+        def marker(data):
+            return operator.PROGRESS_MARKER + json.dumps(data).encode()
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            window.observe({'journalObservation': {'update': dict(root, phase='awaiting_controller', revision=16)}})
+            now.return_value = 590
+            for invalid in [None, dict(root, updateId='other'), dict(root, request={}),
+                            dict(root, revision=16), dict(root, revision='17'), dict(root, phase='replacing')]:
+                self.assertFalse(window.observe_commit_line(marker(invalid), state))
+            self.assertFalse(window.observe_commit_line(operator.PROGRESS_MARKER + b'{', state))
+            self.assertEqual(window.until, 600)
+            self.assertTrue(window.observe_commit_line(marker(root), state))
+            now.return_value = 700
+            self.assertFalse(window.observe_commit_line(marker(root), state))
+            confirmed_probe['status']['operation']['update']['revision'] = 17
+            self.assertFalse(window.observe(confirmed_probe))
+            self.assertEqual(window.until, 1190)
+            self.assertEqual(state['phase'], 'waiting')
+
+    def test_commit_progress_survives_split_stdout_and_needs_terminal_receipt(self):
+        prepared, probe = confirmed()
+        root = probe['status']['operation']['update']
+        root['revision'] = 17
+        marker = operator.PROGRESS_MARKER + json.dumps(root).encode() + b'\r\n'
+        receipt = (operator.MARKER + json.dumps(probe) + '\n').encode()
+        for stream, deadline, expected in [('stdout', 100, 'done'), ('stderr', 100, 'idle'), ('stdout', 5, 'overall')]:
+            with self.subTest(stream=stream, deadline=deadline), tempfile.TemporaryDirectory() as directory:
+                now = [0]
+                clock = SimpleNamespace(monotonic=lambda: now[0], sleep=lambda d: now.__setitem__(0, now[0]+d))
+                path = Path(directory) / 'state.json'
+                task = {'taskId': 'original', 'submission': {'projectId': 'fixture'}}
+                entry = {'action': 'Probe', 'taskId': task['taskId'], 'request': {'request': {'request': task['submission']}}}
+                operator.save(path, dict(prepared=prepared, updateId='update', phase='waiting', tasks=[entry]))
+                watcher = operator.Operator(path)
+                def call(request):
+                    if request['method'] == 'get_task':
+                        return {'task': dict(task, status='succeeded' if now[0] >= 6 else 'running', exitCode=0)}
+                    parts = [(stream, marker[:9]), (stream, marker[9:]), ('stdout', receipt)]
+                    i = request['afterSequence']
+                    if i == 3 or now[0] < [0, 2, 6][i]:
+                        return {'chunks': []}
+                    return {'chunks': [dict(sequence=i+1, stream=parts[i][0], bytes=list(parts[i][1]))]}
+                with patch.object(operator, 'time', clock), patch.object(watcher, 'runner_info'), \
+                        patch.object(watcher, 'call', side_effect=call), redirect_stdout(StringIO()) as out:
+                    window = operator.ProgressWindow(5)
+                    window.observe({'journalObservation': {'update': dict(root, phase='awaiting_controller', revision=16)}})
+                    if expected == 'done':
+                        self.assertEqual(watcher.await_task(entry, deadline, window=window), probe)
+                        progress = json.loads(out.getvalue())
+                        self.assertEqual(progress['stage'], 'checking-installation')
+                        self.assertEqual(progress['phase'], [None, 'committed', 'waiting'])
+                    else:
+                        with self.assertRaises(TimeoutError):
+                            watcher.await_task(entry, deadline, window=window)
+                        self.assertNotIn('terminal', entry)
+                    self.assertEqual(window.until, 7 if stream == 'stdout' else 5)
+                    self.assertEqual(watcher.state['phase'], 'waiting')
 
     def test_worker_errors_and_old_revisions_do_not_renew_progress(self):
         with patch.object(operator.time, 'monotonic', return_value=10) as now:

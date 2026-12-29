@@ -436,6 +436,17 @@ switch($Action){
    }
    break
   }
+  # Report the original commit before slow runtime, history and tray checks.
+  # This is progress only. The terminal receipt still carries all evidence.
+  if($ExpectedUpdateId -ne [guid]::Empty -and !$status.error -and $status.operation -and
+     $status.operation.key -ceq $key -and $status.operation.update -and
+     $status.operation.update.updateId -ceq $ExpectedUpdateId.ToString() -and
+     $status.operation.update.phase -ceq 'committed'){
+   $root=$status.operation.update
+   $progress=@{updateId=$root.updateId;revision=$root.revision;phase=$root.phase;request=$root.request}
+   [Console]::Out.WriteLine('WINBRIDGE_OPERATOR_PROGRESS='+($progress|ConvertTo-Json -Depth 50 -Compress))
+   [Console]::Out.Flush()
+  }
   $info=(Read-Native $observer @('--config',$config,'info')).info
   $result=@{status=$status;info=$info;projection=$null;runtime=$null;supervisor=$null;startResult=$null}
   $startResult=Join-Path $PSScriptRoot 'start-result.json'
