@@ -2717,16 +2717,10 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                     Ok(())
                 }
                 DriverCompletion::ShutdownPrepared(Err(e)) => Err(e),
-                DriverCompletion::BackupAdmitted(Ok(
-                    crate::state_backup::StateBackupAdmission::Fresh(p),
-                )) => {
-                    backup_permit = Some(p);
-                    Ok(())
+                DriverCompletion::BackupAdmitted(result) => {
+                    crate::state_backup::admitted_permit(result)
+                        .map(|permit| backup_permit = permit)
                 }
-                DriverCompletion::BackupAdmitted(Ok(
-                    crate::state_backup::StateBackupAdmission::Existing(_),
-                )) => Ok(()),
-                DriverCompletion::BackupAdmitted(Err(e)) => Err(e),
                 DriverCompletion::RuntimeAdmitted(Ok(
                     crate::runtime_preparation::RuntimePreparationAdmission::Fresh(p),
                 )) => {

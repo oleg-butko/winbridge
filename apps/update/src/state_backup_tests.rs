@@ -123,6 +123,25 @@ pub(crate) fn report(r: &StateBackupRecord) -> WorkerStateBackupReport {
     }
 }
 #[test]
+fn only_fresh_admission_transfers_the_original_backup_permit() {
+    let record = fixture();
+    let permit = Box::new(StateBackupPermit {
+        intent: record.intent.clone(),
+    });
+    let original = std::ptr::from_ref(permit.as_ref());
+    let transferred = admitted_permit(Ok(StateBackupAdmission::Fresh(permit)))
+        .unwrap()
+        .unwrap();
+    assert!(std::ptr::eq(original, transferred.as_ref()));
+    assert_eq!(transferred.intent(), &record.intent);
+
+    let existing = StateBackupAdmission::Existing(Box::new(record));
+    assert!(admitted_permit(Ok(existing)).unwrap().is_none());
+    let error = String::from("backup admission failed");
+    assert_eq!(admitted_permit(Err(error.clone())).err(), Some(error));
+}
+
+#[test]
 fn backup_process_order_and_reopened_issue_never_mint_a_second_attempt() {
     let r = fixture();
     assert_eq!(r.intent.parent_revision().unwrap(), 16);
