@@ -81,8 +81,8 @@ def page(snapshot, args):
         first = int(count)
         require(first < len(snapshot.prefixes) and args.after_observation == watermark(first),
                 'observation-prefix-or-filter-changed')
-    # Operator pages now include a Probe verdict. Old offsets may skip that row.
-    version = 4 if snapshot.kind == 'operator' else 3
+    # New Probe verdicts and slow-test markers shift offsets in existing files.
+    version = 4 if snapshot.kind in ('operator', 'local-result') else 3
     key = digest(encode([version, snapshot.header(), filters, first]).encode())
     offset = 0
     if args.cursor:

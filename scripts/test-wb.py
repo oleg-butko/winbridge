@@ -799,6 +799,19 @@ class LocalTests(CliCase):
         self.assertEqual(changed['events'][0]['test'], 'area::case')
         self.assertEqual(changed['events'][0]['line'], 3)
 
+    def test_slow_marker_invalidates_older_report_offsets_without_changing_outcome(self):
+        self.log.write_text('test suite::slow has been running for over 60 seconds\n'
+                            'test result: ok. 1 passed; 0 failed; 0 ignored;\n')
+        write(self.path, self.report)
+        snap = query.load(self.path)
+        old_key = digest(encode([3, snap.header(), [{}, None, None, False], 0]).encode())
+        self.cli('events', self.path, '--cursor', old_key + '.1', fail=True)
+        page = self.cli('events', self.path, '--limit', 1)
+        self.assertEqual(page['events'][0]['status'], 'slow-test')
+        rest = self.cli('events', self.path, '--cursor', page['nextCursor'])
+        self.assertEqual(rest['events'][0]['status'], 'test-result')
+        self.assertTrue(self.cli('summary', self.path)['reportedPassed'])
+
     def test_log_source_requires_local_directory_and_never_infers_success(self):
         data = 'test result: ok. 1 passed; 0 failed; 0 ignored;\n'
         other = self.root.parent / 'other.log'
