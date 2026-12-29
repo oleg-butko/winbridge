@@ -437,6 +437,66 @@ class OperatorTests(unittest.TestCase):
                 self.assertFalse(window.observe(probe))
             self.assertEqual(window.until, 1040)
 
+    def test_activation_progress_bridges_long_root_wait_but_does_not_confirm_installation(self):
+        prepared, probe = self.journal_probe('awaiting_controller')
+        journal = probe['journalObservation']
+        journal['update']['revision'] = 16
+        journal['info']['activeUpdateId'] = 'update'
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            self.assertTrue(window.observe(probe))  # old observer
+            # TEST-205 on 29 December, seconds from root revision 16.
+            for elapsed, stage in ((66.785, 'controller-issued'), (183.614, 'controller-confirmed'),
+                                   (254.058, 'lifetime-issued'), (371.263, 'lifetime-confirmed')):
+                now.return_value = elapsed
+                journal['activationProgress'] = stage
+                self.assertEqual(operator.classify(prepared, probe, 'update'), ('waiting', 'update'))
+                self.assertEqual(operator.observed_stage({}, probe), stage)
+                self.assertTrue(window.observe(probe))
+                self.assertEqual(window.until, elapsed + 600)
+                self.assertFalse(window.observe(probe))
+            now.return_value = 636.739
+            self.assertGreater(window.until, now.return_value)
+            del journal['activationProgress']
+            journal['info']['activeUpdateId'] = None
+            journal['update'].update(phase='committed', revision=17)
+            self.assertTrue(window.observe(probe))
+            self.assertEqual(operator.classify(prepared, probe, 'update'), ('waiting', 'update'))
+
+    def test_activation_progress_skipped_stages_cannot_be_replayed_or_extend_expired_wait(self):
+        _, probe = self.journal_probe('awaiting_controller')
+        journal = probe['journalObservation']
+        journal['update']['revision'] = 16
+        journal['info']['activeUpdateId'] = 'update'
+        with patch.object(operator.time, 'monotonic', return_value=0) as now:
+            window = operator.ProgressWindow(600)
+            journal['activationProgress'] = 'lifetime-issued'
+            self.assertTrue(window.observe(probe))
+            now.return_value = 550
+            for stage in ('controller-issued', None, 'controller-confirmed', 'lifetime-issued'):
+                journal['activationProgress'] = stage
+                self.assertFalse(window.observe(probe))
+            now.return_value = 600
+            journal['activationProgress'] = 'lifetime-confirmed'
+            self.assertFalse(window.observe(probe))
+            self.assertEqual(window.until, 600)
+
+    def test_only_known_progress_of_the_same_active_journal_is_accepted(self):
+        prepared, probe = self.journal_probe('awaiting_controller')
+        journal = probe['journalObservation']
+        journal['activationProgress'] = 'controller-confirmed'
+        journal['update']['revision'] = 16
+        journal['info']['activeUpdateId'] = 'update'
+        for obj, field, bad in ((journal, 'activationProgress', 'live'),
+                                (journal, 'readOnly', False),
+                                (journal['update'], 'phase', 'committed'),
+                                (journal['update'], 'revision', True),
+                                (journal['update'], 'updateId', 'other'),
+                                (journal['info'], 'activeUpdateId', None)):
+            with self.subTest(field=field), patch.dict(obj, {field: bad}):
+                with self.assertRaises(ValueError):
+                    operator.classify(prepared, probe, 'update')
+
     def test_tray_wait_counts_once_even_if_diagnostic_changes(self):
         _, probe = confirmed()
         with patch.object(operator.time, 'monotonic', return_value=0) as now:

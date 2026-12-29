@@ -109,7 +109,13 @@ function Register-UpdateProgress([hashtable]$Seen, $Revision, [string]$Phase, [s
         $Seen.rank = $rank
         $advanced = $true
     }
-    if ($Stage -and $Seen.stages.Add($Stage)) { $advanced = $true }
+    if ($Stage -and $Phase -ceq 'awaiting_controller') {
+        $step = [array]::IndexOf(@('controller-issued','controller-confirmed','lifetime-issued','lifetime-confirmed'), $Stage) + 1
+        if ($step -gt [int]$Seen.activationRank) {
+            $Seen.activationRank = $step
+            $advanced = $true
+        }
+    } elseif ($Stage -and $Seen.stages.Add($Stage)) { $advanced = $true }
     return $advanced
 }
 function Read-WorkerJson([string]$Image, [string[]]$Arguments) {
@@ -141,7 +147,11 @@ function Read-RootJournal([guid]$UpdateId) {
         if ($LASTEXITCODE -ne 0) { return $null }
         $view = ($raw -join "`n") | ConvertFrom-Json
     } catch { return $null } # The updater image can itself be mid-replacement.
-    if ($view.info.installationId -cne $inputData.request.expected.installationId -or
+    if ($view.kind -cne 'update_journal' -or $view.readOnly -ne $true -or
+        ($view.activationProgress -and ($view.info.activeUpdateId -cne [string]$UpdateId -or
+            $view.update.phase -cne 'awaiting_controller' -or
+            $view.activationProgress -cnotin @('controller-issued','controller-confirmed','lifetime-issued','lifetime-confirmed'))) -or
+        $view.info.installationId -cne $inputData.request.expected.installationId -or
         $view.info.scopeSha256 -cne $inputData.request.expected.scopeSha256 -or
         $view.update.updateId -cne [string]$UpdateId) {
         throw 'Readonly cutover progress belongs to another installation/update; retain original context'
@@ -508,16 +518,23 @@ public static class WinBridgeUpdateTestWindow {
         if ($observedUpdateId) {
             if (-not $workerStatusAvailable) {
                 $journalProgress = Read-RootJournal $observedUpdateId
-                if ($journalProgress -and $journalProgress.update.revision -ne $lastJournalRevision) {
-                    $lastJournalRevision = $journalProgress.update.revision
-                    if (Register-UpdateProgress $seen $lastJournalRevision) {
+                if ($journalProgress) {
+                    $revision = $journalProgress.update.revision
+                    $step = $journalProgress.activationProgress
+                    $newRevision = $null -eq $lastJournalRevision -or $revision -gt $lastJournalRevision
+                    $advanced = Register-UpdateProgress $seen $revision $journalProgress.update.phase $step
+                    if ($advanced -and $idle.Elapsed.TotalSeconds -lt $IdleTimeoutSeconds) {
                         $idle.Restart()
                     }
-                    $progress = @{ source = 'updater_journal'; readOnly = $true; grantsAuthority = $false
-                        updateId = [string]$observedUpdateId; rootPhase = $journalProgress.update.phase
-                        rootRevision = $lastJournalRevision; elapsedMs = $clock.ElapsedMilliseconds }
-                    Write-NewJson (Join-Path $report ('cutover-journal-{0:D4}.json' -f $lastJournalRevision)) $progress
-                    $progress | ConvertTo-Json -Compress
+                    if ($newRevision -or $advanced) {
+                        $lastJournalRevision = $revision
+                        $progress = @{ source = 'updater_journal'; readOnly = $true; grantsAuthority = $false
+                            updateId = [string]$observedUpdateId; rootPhase = $journalProgress.update.phase
+                            rootRevision = $revision; stage = $step; elapsedMs = $clock.ElapsedMilliseconds }
+                        $suffix = if ($newRevision) { '' } else { "-$step" }
+                        Write-NewJson (Join-Path $report ('cutover-journal-{0:D4}{1}.json' -f $revision,$suffix)) $progress
+                        $progress | ConvertTo-Json -Compress
+                    }
                 }
             }
             $logPath = Join-Path $runtime "update/$observedUpdateId/supervisor/stderr.log"

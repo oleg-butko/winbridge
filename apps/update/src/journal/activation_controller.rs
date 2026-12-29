@@ -154,6 +154,13 @@ fn ledger(c: &Connection, id: &str, graph: &Graph) -> Result<ActivationControlle
 }
 
 pub(super) fn read(c: &Connection, id: &str) -> Result<Option<ActivationControllerRecord>> {
+    Ok(snapshot_if_present(c, id)?.map(|s| s.controller))
+}
+
+pub(super) fn snapshot_if_present(
+    c: &Connection,
+    id: &str,
+) -> Result<Option<controller::ActivationControllerSnapshot>> {
     if schema(c)? < 21 {
         return Ok(None);
     }
@@ -167,8 +174,7 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<ActivationControll
     if !exists {
         return Ok(None);
     }
-    let graph = Graph::load(c, id)?;
-    ledger(c, id, &graph).map(Some)
+    snapshot(c, id).map(Some)
 }
 
 /// Historical data from the caller's existing read transaction. This is not
