@@ -703,6 +703,53 @@ class OfflineTests(CliCase):
         self.cli(*args, '--snapshot', 'stale', fail=True)
         self.cli('build-review', '@old-index', fail=True)
 
+    def test_build_pairs_rank_and_reconcile_with_individual_comparisons(self):
+        self.cargo_fixture()
+        args = ['build-review', self.result]
+        scan = self.cli(*args, '--pairs', '--limit', 1)
+        self.assertEqual((scan['pairsChecked'], scan['total'], scan['pairsWithRebuilds']), (10, 8, 1))
+        self.assertEqual(scan['items'], [dict(left='command-0', right='command-2', shared=1,
+                                              rebuiltInBoth=1, firstTargets=['runtime'],
+                                              changedConfigurations=0, outputsOnly=0)])
+        full = self.cli(*args, '--pairs', '--snapshot', scan['snapshot'])
+        self.assertEqual([r['right'] for r in full['items']], ['command-2'] + ['command-4'] * 4
+                         + ['command-3'] * 3)
+        for row in full['items']:
+            detail = self.cli(*args, '--compare', row['left'], row['right'], '--snapshot', scan['snapshot'])
+            for key in ('shared', 'changedConfigurations', 'outputsOnly', 'rebuiltInBoth'):
+                self.assertEqual(row[key], detail[key])
+        self.cli(*args, '--pairs', '--snapshot', 'stale', fail=True)
+
+    def test_build_pairs_no_repeats_when_only_freshness_changes(self):
+        report = self.cargo_fixture()
+        report['commands'] = report['commands'][:2]
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        args = ['build-review', self.result, '--pairs']
+        result = self.cli(*args)
+        self.assertEqual((result['pairsChecked'], result['total'], result['items']), (1, 0, []))
+        report['passed'] = False
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'failed-report-not-comparable')
+
+    def test_build_pairs_verify_unlisted_commands_and_skip_non_cargo(self):
+        report = self.cargo_fixture()
+        args = ['build-review', self.result, '--pairs', '--limit', 1]
+        for cmd in reversed(report['commands'][1:]):
+            cmd.update(freshArtifacts=0, rebuiltArtifacts=[])
+            (self.result / cmd['stdout']).write_bytes(b'')
+            write(self.result / 'report.json', report)
+            seal(self.result)
+            if cmd['name'] == 'command-4':
+                self.assertEqual(self.cli(*args)['pairsChecked'], 6)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'two-cargo-commands-required')
+        report = self.cargo_fixture()
+        report['commands'][-1]['freshArtifacts'] = 42
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'artifact-evidence-mismatch')
+
     def test_compare_commands_separates_paths_features_and_rebuilds(self):
         self.cargo_fixture()
         args = ['build-review', self.result, '--compare', 'command-0']

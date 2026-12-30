@@ -1,7 +1,9 @@
 """Review one saved Windows Cargo trace. Never emit package IDs, argv or paths."""
 from collections import Counter
 from dataclasses import dataclass, field
+from heapq import nsmallest
 from io import BytesIO
+from itertools import combinations
 from pathlib import Path
 from statistics import median
 
@@ -69,8 +71,8 @@ def read(source):
     return view, report, files
 
 
-def bounded(result, rows, limit):
-    result.update(total=len(rows), items=rows[:limit])
+def bounded(result, rows, limit, total=None):
+    result.update(total=len(rows) if total is None else total, items=rows[:limit])
     while len(encode(result)) + 1 > 8192:
         require(len(result['items']) > 1, 'review-too-large')
         result['items'].pop()
@@ -119,10 +121,7 @@ def compare_phase(args):
     return bounded(result, sorted(groups.values(), key=lambda row: row['rebuilt']), args.limit)
 
 
-def command_targets(commands, files, phase):
-    label(phase)
-    cmd = next((c for c in commands if c['name'] == phase), None)
-    require(cmd is not None, 'unknown-command')
+def command_targets(cmd, files):
     targets = {}
     for row in artifacts(cmd, files):
         package, kind, features, profile, paths = variant(row)
@@ -131,14 +130,15 @@ def command_targets(commands, files, phase):
         # A command may report the same variant more than once.
         key = features, profile, paths
         outputs[key] = outputs.get(key, False) or not row['fresh']
-    require(targets, 'cargo-artifacts-required')
     return targets
 
 
 def compare_commands(result, commands, files, phases, limit):
-    require(result['reportedPassed'], 'failed-report-not-comparable')
     require(phases[0] != phases[1], 'distinct-commands-required')
-    left, right = (command_targets(commands, files, phase) for phase in phases)
+    selected = {c['name']: c for c in commands}
+    require(all(label(p) in selected for p in phases), 'unknown-command')
+    left, right = (command_targets(selected[p], files) for p in phases)
+    require(left and right, 'cargo-artifacts-required')
     shared = left.keys() & right.keys()
     result.update(left=phases[0], right=phases[1], leftOnly=len(left) - len(shared),
                   rightOnly=len(right) - len(shared), shared=len(shared),
@@ -181,6 +181,59 @@ def compare_commands(result, commands, files, phases, limit):
     return bounded(result, rows, limit)
 
 
+@dataclass(frozen=True)
+class TargetSets:
+    configurations: frozenset
+    outputs: frozenset
+    rebuilt: frozenset
+
+
+def rank_pairs(result, commands, files, limit):
+    # Index once. Keep only the fields needed for set comparisons per pair.
+    indexed = {}
+    for cmd in commands:
+        targets = command_targets(cmd, files)
+        if targets:
+            indexed[cmd['name']] = {
+                identity: TargetSets(frozenset(k[:2] for k in variants), frozenset(variants),
+                                     frozenset(k for k, rebuilt in variants.items() if rebuilt))
+                for identity, variants in targets.items()
+            }
+    count = len(indexed)
+    require(count >= 2, 'two-cargo-commands-required')
+    result.update(commands=len(commands), commandsWithArtifacts=count,
+                  pairsChecked=count * (count - 1) // 2, pairsWithRebuilds=0,
+                  causeVerified=False, total=0)
+
+    def candidates():
+        for first, second in combinations(indexed, 2):
+            left, right = indexed[first], indexed[second]
+            shared = left.keys() & right.keys()
+            changed = paths = repeated = 0
+            for identity in shared:
+                a, b = left[identity], right[identity]
+                if a.configurations != b.configurations:
+                    changed += 1
+                elif a.outputs != b.outputs:
+                    paths += 1
+                repeated += not a.rebuilt.isdisjoint(b.rebuilt)
+            if changed or paths or repeated:
+                result['total'] += 1
+                result['pairsWithRebuilds'] += bool(repeated)
+                yield dict(left=first, right=second, shared=len(shared),
+                           rebuiltInBoth=repeated, changedConfigurations=changed, outputsOnly=paths)
+
+    # Stable ties follow report order. Do not retain all O(n²) candidate rows.
+    top = nsmallest(limit, candidates(), key=lambda r: (
+        -r['rebuiltInBoth'], -r['changedConfigurations'], -r['outputsOnly']))
+    for row in top:
+        if row['rebuiltInBoth']:
+            left, right = indexed[row['left']], indexed[row['right']]
+            row['firstTargets'] = nsmallest(3, (i[0] for i in left.keys() & right.keys()
+                                                if not left[i].rebuilt.isdisjoint(right[i].rebuilt)))
+    return bounded(result, top, limit, total=result['total'])
+
+
 def review(args):
     require(1 <= args.limit <= 32 and 1 <= len(args.sources) <= 32, 'invalid-budget')
     if args.phase is not None:
@@ -191,8 +244,11 @@ def review(args):
     view, report, files = read(args.sources[0])
     require(args.snapshot is None or args.snapshot == view.sha, 'source-changed')
     commands = report['commands']
-    if args.compare:
+    if args.compare or args.pairs:
         result = dict(**view.header(), reportedPassed=view.summary['reportedPassed'])
+        require(result['reportedPassed'], 'failed-report-not-comparable')
+        if args.pairs:
+            return rank_pairs(result, commands, files, args.limit)
         return compare_commands(result, commands, files, args.compare, args.limit)
     targets = {}
     fresh = rebuilt = measured = 0
