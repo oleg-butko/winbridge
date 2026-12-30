@@ -14,7 +14,7 @@ from unittest.mock import patch
 
 import wb
 from wb_plan_cases import CheckPlanTests
-from wb_diag import brief, catalog, cost, observations, query
+from wb_diag import attempt_delta, brief, catalog, cost, observations, query
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
@@ -1053,6 +1053,142 @@ class ObservationTests(CliCase):
                                  requestSha256=digest(self.request.read_bytes()), acceptance=PRIVATE))
         self.link = ['--observations', self.path, '--request', self.request]
         return state, handoff
+
+    def advance_view(self, before, *args, fail=False):
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            delta = self.cli('attempt-view', *args, '--from-view', fail=fail)
+        if fail:
+            return delta['error']
+        after = attempt_delta.apply_delta(before, delta)
+        source = args[:args.index('--wait-seconds')] if '--wait-seconds' in args else args
+        self.assertEqual(after, self.cli('attempt-view', *source, '--track'))
+        return delta, after
+
+    def test_attempt_delta_wait_ignores_heartbeats_without_losing_changes(self):
+        self.joined_fixture()
+        args = [self.acceptance, *self.link]
+        old = self.cli('attempt-view', *args, '--track')
+        def append_poll(seconds):
+            self.assertLessEqual(wait.call_count, 2)
+            self.assertLessEqual(seconds, 0.5)
+            if wait.call_count == 1:
+                self.append(atMs=600, outputSequence=3)
+            else:
+                self.append(atMs=700, outputSequence=4, outputTruncated=True)
+                self.append(atMs=800, outputSequence=4)
+        with patch.object(wb.attempt_view.time, 'sleep', side_effect=append_poll) as wait:
+            delta, current = self.advance_view(old, *args, '--wait-seconds', 2)
+        self.assertEqual(wait.call_count, 2)
+        self.assertEqual(delta['observation'], 'changed')
+        self.assertEqual(delta['transitions']['total'], 2)
+        self.assertEqual(current['observer']['records'], 4)
+        self.append(atMs=900, outputSequence=5)
+        with patch.object(wb.attempt_view.time, 'monotonic', side_effect=[0, 2]):
+            delta, _ = self.advance_view(current, *args, '--wait-seconds', 2)
+        self.assertEqual(delta['observation'], 'timeout')
+        self.assertEqual(delta['patch']['observer.outputSequence'], 5)
+        self.cli('attempt-view', *args, '--wait-seconds', 2, fail=True)
+        self.advance_view(current, *args, '--wait-seconds', 901, fail=True)
+
+    def test_attempt_delta_partial_tail_never_advances_complete_line_position(self):
+        self.joined_fixture()
+        args = [self.acceptance, *self.link]
+        old = self.cli('attempt-view', *args, '--track')
+        raw = encode(self.row | dict(atMs=700, outputSequence=3)).encode()
+        with self.path.open('ab') as stream:
+            stream.write(raw[:12])
+        _, partial = self.advance_view(old, *args)
+        self.assertEqual(old['position'], partial['position'])
+        self.assertTrue(partial['observer']['incompleteTail'])
+        with self.path.open('ab') as stream:
+            stream.write(raw[12:] + b'\n')
+        _, after = self.advance_view(partial, *args)
+        self.assertFalse(after['observer']['incompleteTail'])
+        self.assertEqual(after['observer']['records'], 2)
+
+    def test_attempt_delta_joins_late_terminal_and_transient_observations(self):
+        state, _ = self.joined_fixture()
+        start = state['tasks'][0]
+        state['tasks'].append(dict(action='Probe', issuedAt=2, taskId=None, request=PRIVATE))
+        write(self.operator, state)
+        args = [self.operator, '--handoff', self.handoff, *self.link]
+        before = self.cli('attempt-view', *args, '--track')
+        quiet, _ = self.advance_view(before, *args)
+        self.assertEqual(quiet['patch'], {})
+        self.assertNotIn('taskEvents', quiet)
+        accepted = start['acceptance']['response']['task']
+        start['terminal'] = accepted | dict(status='failed', events=accepted['events'] + [
+            dict(sequence=2, occurredAtMs=2000, status='running'),
+            dict(sequence=3, occurredAtMs=2100, status='failed', summary=PRIVATE)])
+        write(self.operator, state)
+        self.append(atMs=700, outputTruncated=True)
+        self.append(atMs=650, outputSequence=4)
+        change, after = self.advance_view(before, *args)
+        self.assertEqual(change['taskEvents']['total'], 2)
+        self.assertEqual(change['taskEvents']['items'][0]['status'], 'failed')
+        self.assertEqual(change['transitions']['total'], 2)
+        self.assertIn('clockRegressed', change['transitions']['items'][1]['fields'])
+        self.assertEqual(change['patch']['observer.outputSequence'], 4)
+        self.assertNotIn('operator.phase', change['patch'])
+        with self.assertRaises(DiagnosticError):
+            attempt_delta.apply_delta(after, change)
+        self.assertEqual(self.advance_view(after, *args)[0]['patch'], {})
+        start['terminal']['events'][-1]['status'] = 'succeeded'
+        write(self.operator, state)
+        self.assertEqual(self.advance_view(after, *args, fail=True), 'task-history-changed')
+
+    def test_attempt_delta_rejects_replacement_and_unrelated_baselines(self):
+        state, _ = self.joined_fixture()
+        before = self.cli('attempt-view', self.operator, '--track')
+        self.assertEqual(self.advance_view(before | dict(extra=PRIVATE), self.operator, fail=True),
+                         'invalid-baseline')
+        self.assertEqual(self.advance_view(before, self.operator, *self.link, fail=True), 'different-sources')
+        for override in (dict(createdAt=3), dict(updateId=str(uuid.uuid4()))):
+            write(self.operator, state | override)
+            self.assertEqual(self.advance_view(before, self.operator, fail=True), 'different-attempt')
+        write(self.operator, state | dict(tasks=[]))
+        self.assertEqual(self.advance_view(before, self.operator, fail=True), 'task-history-changed')
+        start = state['tasks'][0]
+        accepted = start['acceptance']['response']['task']
+        start['terminal'] = accepted | dict(events=[dict(sequence=1, status='failed', occurredAtMs=3000)])
+        write(self.operator, state)
+        self.assertEqual(self.advance_view(before, self.operator, fail=True), 'task-events-rewritten')
+
+    def test_attempt_delta_tracks_separate_intent_acceptance_and_task_id(self):
+        state, _ = self.joined_fixture()
+        task = state['tasks'][0]
+        reply = task.pop('acceptance')
+        task_id = task.pop('taskId')
+        uid = state.pop('updateId')
+        write(self.operator, state)
+        old = self.cli('attempt-view', self.operator, '--track')
+        task['acceptance'] = reply
+        write(self.operator, state)
+        delta, old = self.advance_view(old, self.operator)
+        self.assertNotIn('taskEvents', delta)
+        task['taskId'] = task_id
+        state['updateId'] = uid
+        write(self.operator, state)
+        delta, _ = self.advance_view(old, self.operator)
+        self.assertEqual(delta['patch']['updateId'], uid)
+        self.assertEqual(delta['taskEvents']['total'], 1)
+        self.assertFalse(delta['patch']['operator.unconfirmedStart'])
+
+    def test_attempt_delta_bounds_changes_and_detects_rewritten_observations(self):
+        self.joined_fixture()
+        args = [self.acceptance, *self.link]
+        old = self.cli('attempt-view', *args, '--track')
+        for i in range(8):
+            self.append(atMs=501+i, outputTruncated=i % 2 == 0)
+        self.append(atMs=550, terminal=True, status='failed', exitCode=1)
+        delta, after = self.advance_view(old, *args)
+        self.assertEqual(delta['transitions']['total'], 9)
+        self.assertEqual(len(delta['transitions']['items']), 3)
+        self.assertEqual(delta['transitions']['items'][0]['status'], 'failed')
+        self.assertEqual(after['observer']['observedStatus'], 'failed')
+        self.path.write_bytes(self.path.read_bytes().replace(b'"atMs":500', b'"atMs":499'))
+        self.assertEqual(self.advance_view(after, *args, fail=True), 'observation-prefix-changed')
 
     def test_attempt_view_keeps_stage_task_and_observation_distinct(self):
         self.joined_fixture()

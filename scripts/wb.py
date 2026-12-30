@@ -60,6 +60,11 @@ def _parser():
     joined.add_argument('--observations', help='observations.jsonl for one accepted task')
     joined.add_argument('--request', help='original request.json for --observations')
     joined.add_argument('--snapshot', help='require the same combined snapshot')
+    repeat = joined.add_mutually_exclusive_group()
+    repeat.add_argument('--track', action='store_true', help='include a position for subsequent reads')
+    repeat.add_argument('--from-view', action='store_true', help='read a tracked view from stdin and emit changes')
+    joined.add_argument('--wait-seconds', type=int, default=0,
+                        help='with --from-view: wait up to 900s for task or status changes')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
@@ -161,7 +166,13 @@ def run(args):
     if args.command == 'check-plan':
         return check_plan.plan(args.base, args.context)
     if args.command == 'attempt-view':
-        return attempt_view.describe(args)
+        before = None
+        if args.from_view:
+            raw = sys.stdin.buffer.read(8193)
+            require(len(raw) <= 8192, 'invalid-baseline')
+            before = parse(raw)
+            require(isinstance(before, dict), 'invalid-baseline')
+        return attempt_view.read(args, before)
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':

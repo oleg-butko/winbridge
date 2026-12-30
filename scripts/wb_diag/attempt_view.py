@@ -1,8 +1,9 @@
 """Correlate explicitly selected receipts without synthesizing a verdict or timeline."""
 from collections import Counter
 import json
+import time
 
-from . import checkpoint, observations, triage
+from . import attempt_delta, checkpoint, observations, triage
 from .common import MIB, digest, encode, identifier, label, local_path, parse, read_file, require
 
 
@@ -42,7 +43,7 @@ def attach_handoff(path, state, result, hashes):
                                phases=[{k: e[k] for k in fields if k in e} for e in view.events])
 
 
-def attach_observations(args, source, result, hashes):
+def attach_observations(args, source, result, hashes, tracking):
     request, log = local_path(args.request), local_path(args.observations)
     require(request.name == 'request.json' and log.name == 'observations.jsonl', 'task-files-required')
     raw = read_file(request, 32 * MIB)
@@ -51,7 +52,7 @@ def attach_observations(args, source, result, hashes):
     binding = dict(requestSha256=hashes['request'])
     if 'acceptance' in hashes:
         binding['acceptanceSha256'] = hashes['acceptance']
-    view = observations.observations(log, binding=binding)
+    view = observations.observations(log, binding=binding, include_state=tracking)
     require('context-mismatch' not in view.summary['flags'], 'observation-context-mismatch')
     task_id = view.scope['taskId']
     if 'operator' in hashes:
@@ -78,9 +79,12 @@ def attach_observations(args, source, result, hashes):
     fields = ('observedStatus', 'terminal', 'exitCode', 'outputDrainedAtObservation')
     result['observer'] = dict(**{k: view.summary[k] for k in fields},
                               incompleteTail=view.scope['incompleteTail'], **triage.observation_stats(view.events))
+    return view
 
 
-def describe(args):
+def describe(args, before=None):
+    tracking = args.track or args.from_view
+    view = observer = None
     path = local_path(args.source)
     require(path.name in ('state.json', 'acceptance.json'), 'attempt-source-required')
     operator = path.name == 'state.json'
@@ -97,8 +101,36 @@ def describe(args):
         if args.handoff is not None:
             attach_handoff(args.handoff, source, result, hashes)
     if args.observations is not None:
-        attach_observations(args, source, result, hashes)
-    result['snapshot'] = digest(encode(hashes).encode())
+        observer = attach_observations(args, source, result, hashes, tracking)
+    result['snapshot'] = attempt_delta.combined_snapshot(hashes)
     require(args.snapshot is None or args.snapshot == result['snapshot'], 'source-changed')
+    if tracking:
+        return attempt_delta.track(result, source.get('tasks', []) if operator else [], view, observer, before)
     require(len(encode(result)) + 1 <= 4096, 'attempt-view-too-large')
     return result
+
+
+def read(args, before):
+    require(0 <= args.wait_seconds <= 900, 'invalid-timeout')
+    if not args.wait_seconds:
+        return describe(args, before)
+    require(before is not None and args.snapshot is None, 'wait-requires-view')
+    paths = [local_path(p) for p in (args.source, args.request, args.observations, args.handoff) if p]
+    if args.observations:
+        paths.append(local_path(args.observations).with_name('observation-context.json'))
+    deadline = time.monotonic() + args.wait_seconds
+    previous = None
+    while True:
+        stats = [p.lstat() for p in paths]
+        version = [(s.st_dev, s.st_ino, s.st_size, s.st_mtime_ns, s.st_ctime_ns) for s in stats]
+        if version != previous:
+            delta = describe(args, before)
+            # Always compare with the caller's position, also after quiet polls.
+            if ('taskEvents' in delta or 'transitions' in delta or any(
+                    k.startswith(('worker.', 'operator.')) or k == 'updateId' for k in delta['patch'])):
+                return dict(delta, observation='changed')
+            previous = version
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return dict(delta, observation='timeout')
+        time.sleep(min(0.5, remaining))
