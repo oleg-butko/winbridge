@@ -48,6 +48,10 @@ def plan(mode, platform):
     else:
         commands += [dict(name=t['name'], executable='cargo', arguments=t['arguments'])
                      for t in test_specs(profile, platform)]
+    if platform == 'local':
+        # Both suites exercise the Debian operator without a Windows connection.
+        commands[1:1] = [dict(name=name, executable=sys.executable, arguments=['scripts/test-' + name + '.py'])
+                         for name in ('installed-update-operator', 'installed-cycle')]
     return dict(mode=mode, platform=platform, components=[c for c in profile['components'] if c != 'desktop' or platform == 'windows'],
                 desktop=profile['desktop'] and platform == 'windows', desktopRequiredOnWindows=profile['desktop'],
                 endToEndUpdateValidated=False, commands=commands)
@@ -224,6 +228,30 @@ def verify_desktop_query_effects(effects, artifacts):
             raise ValueError('Desktop query image/config trap evidence differs')
 
 
+def verify_required_passes(commands, profile, files):
+    """Require exact libtest outcomes in the original Windows group, including parallel runs."""
+    for spec in test_specs(profile, 'windows'):
+        if 'requiredPasses' not in spec:
+            continue  # Previous frozen profiles did not require named outcomes.
+        required = spec['requiredPasses']
+        name = spec['name']
+        output = name + '.jsonl'
+        row, = [command for command in commands if command['name'] == name]
+        if (not isinstance(required, list) or not required
+                or not all(isinstance(t, str) and re.fullmatch('[a-zA-Z0-9_:]+', t) for t in required)
+                or len(set(required)) != len(required) or row.get('stdout') != output
+                or not isinstance(files, dict) or output not in files):
+            raise ValueError('Missing required test evidence: ' + name)
+        outcomes = {t: [] for t in required}
+        for line in files[output].decode('utf-8-sig').splitlines():
+            match = re.fullmatch(r'test (\S+) \.\.\. (.*)', line)
+            if match and match[1] in outcomes:
+                outcomes[match[1]].append(match[2])
+        for test, results in outcomes.items():
+            if results != ['ok']:
+                raise ValueError('Required test did not pass exactly once: ' + test)
+
+
 def verify_report(report, meta, source_archive=None, files=None):
     profile = profile_for_report(meta, source_archive)
     commands = report['commands']
@@ -232,6 +260,7 @@ def verify_report(report, meta, source_archive=None, files=None):
             or (parallel and meta['mode'] != 'updater-dev')):
         raise ValueError('Prebuilt parallel mode differs from accepted scope')
     verify_test_selections(commands, profile, parallel, files)
+    verify_required_passes(commands, profile, files)
     names = {r['name'] for r in commands if r['exitCode'] == 0}
     expected_tests = {t['name'] for t in test_specs(profile, 'windows')}
     if (report.get('validationMode') != meta['mode'] or report.get('passed') is not True

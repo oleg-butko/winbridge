@@ -72,6 +72,11 @@
         },
         {
           "name": "updater-unit-tests",
+          "requiredPasses": [
+            "state_backup::tests::only_fresh_admission_transfers_the_original_backup_permit",
+            "journal::state_backup::tests::backup_reopen_retains_pid_resume_and_terminal_uncertainty_without_new_issue",
+            "drain::driver::tests::lost_ack_queries_exact_receipt_once_and_never_resends_when_missing_or_failed"
+          ],
           "arguments": [
             "test",
             "-p",
@@ -496,6 +501,11 @@
         },
         {
           "name": "updater-unit-tests",
+          "requiredPasses": [
+            "state_backup::tests::only_fresh_admission_transfers_the_original_backup_permit",
+            "journal::state_backup::tests::backup_reopen_retains_pid_resume_and_terminal_uncertainty_without_new_issue",
+            "drain::driver::tests::lost_ack_queries_exact_receipt_once_and_never_resends_when_missing_or_failed"
+          ],
           "arguments": [
             "test",
             "-p",

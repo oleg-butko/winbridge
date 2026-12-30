@@ -76,13 +76,13 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual(plan['components'], ['worker','updater','fixture'])
         self.assertFalse(plan['desktop'])
         self.assertFalse(plan['endToEndUpdateValidated'])
-        self.assertEqual({x['executable'] for x in plan['commands']}, {'cargo'})
+        self.assertEqual({x['executable'] for x in plan['commands']}, {'cargo', sys.executable})
         for row in plan['commands']:
             self.assertNotIn('--workspace', row['arguments'])
             self.assertNotIn('winbridge-controller', row['arguments'])
             self.assertNotIn('winbridge-desktop', row['arguments'])
         self.assertEqual({r['name'] for r in plan['commands']}, {
-            'build', 'desktop-broker-contract', 'desktop-broker-wire', 'supervisor-frames', 'updater-bootstrap-support-cli',
+            'build', 'installed-update-operator', 'installed-cycle', 'desktop-broker-contract', 'desktop-broker-wire', 'supervisor-frames', 'updater-bootstrap-support-cli',
             'updater-agent-contract', 'updater-agent-wire', 'updater-unstarted-recovery-cli',
             'updater-bridge-fixture-cli', 'updater-desktop-support-cli', 'updater-unit-tests',
             'worker-activation-lifetime', 'worker-desktop-broker', 'worker-desktop-exit-observation',
@@ -90,6 +90,30 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             'worker-runtime-startup', 'worker-update-control',
             'worker-test-launcher', 'worker-test-launcher-binding', 'worker-normal-ipc',
         })
+
+    def test_operator_suites_and_required_windows_outcomes(self):
+        for mode, profile in json.loads(check.PROFILES.read_text())['modes'].items():
+            for platform in ('local', 'windows'):
+                commands = check.plan(mode, platform)['commands']
+                python = [c['arguments'] for c in commands if c['executable'] == sys.executable]
+                expected = [['scripts/test-installed-update-operator.py'], ['scripts/test-installed-cycle.py']]
+                self.assertEqual(python, expected if platform == 'local' else [])
+            spec, = [s for s in profile['tests'] if s['name'] == 'updater-unit-tests']
+            names = spec['requiredPasses']
+            self.assertIn('state_backup::tests::only_fresh_admission_transfers_the_original_backup_permit', names)
+            output = 'updater-unit-tests.jsonl'
+            rows = [dict(name=spec['name'], stdout=output)]
+            lines = ['test ' + name + ' ... ok\r\n' for name in names]
+            def verify(text):
+                check.verify_required_passes(rows, profile, {output: text.encode()})
+            verify(''.join(lines))
+            for bad in ('', lines[0] * 2, lines[0].replace('ok', 'ignored'),
+                        lines[0].replace('ok', 'FAILED'), 'prefix ' + lines[0]):
+                with self.assertRaises(ValueError):
+                    verify(bad + ''.join(lines[1:]))
+            with self.assertRaises(ValueError):
+                check.verify_required_passes(rows, profile, {})
+            check.verify_required_passes(rows, {'tests': [{'name': spec['name']}]}, {})
 
     def test_query_copy_retention_is_explicit_and_saved_with_the_native_request(self):
         with tempfile.TemporaryDirectory() as folder:
