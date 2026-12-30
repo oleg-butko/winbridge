@@ -21,6 +21,8 @@ def _parser():
                       help='additional mandatory full trigger, repeat for multiple reasons')
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
+    entry.add_argument('--compact', action='store_true',
+                       help='reference exact roadmap updates already printed in the local handoff')
     entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
     entry.add_argument('--peer', action='append',
                        help='compare with origin/<branch>, repeat for additional peers')
@@ -231,7 +233,7 @@ def main(argv=None):
     args = arguments(argv)
     if args.command == 'brief':
         try:
-            sys.stdout.write(brief.render(args.agent, args.peer, args.after))
+            sys.stdout.write(brief.render(args.agent, args.peer, args.after, compact=args.compact))
             return 0
         except ValueError as exc:
             print(str(exc), file=sys.stderr)

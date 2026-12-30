@@ -112,6 +112,52 @@ class BriefTests(unittest.TestCase):
             peer['origin/one'] = '# peer\nincident-2'
             self.assertIn('incident-2', brief.render(after=token))
 
+    def test_compact_brief_only_references_visible_whole_local_updates(self):
+        update = ['**TEST-205**', 'Do not repeat Start. ' * 8]
+        lines = ['# handoff', '', *update, '', 'open issue']
+        index = {}
+        full, _ = brief.excerpt('docs/handoff.md', lines, None, 1024, handoff=index)
+        self.assertIn(update[1].strip(), full)
+        roadmap = ['# roadmap', '', 'different', '', *update, '', 'pending']
+        text, _ = brief.excerpt('docs/roadmap.md', roadmap, None, 1024, handoff=index)
+        self.assertIn('5–6 совпадают с docs/handoff.md:3–4', text)
+        self.assertIn('pending', text)
+        self.assertNotIn('repeat Start', text)
+        for rows in (roadmap[:6] + ['new warning'], roadmap[:5] + [update[1] + '!'],
+                     ['```', '', *update, '', '```']):
+            visible, _ = brief.excerpt('docs/roadmap.md', rows, None, 1024, handoff=index)
+            self.assertIn('repeat Start', visible)
+        longer = roadmap[:6] + ['new warning']
+        budget = sum(len(line.encode()) + 1 for line in longer[:6])
+        truncated, limited = brief.excerpt('docs/roadmap.md', longer, None, budget, handoff=index)
+        self.assertTrue(limited)
+        self.assertIn('repeat Start', truncated)
+        self.assertIn('docs/roadmap.md:7–7', truncated)
+
+    def test_compact_brief_after_does_not_reference_hidden_or_peer_text(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(brief, 'ROOT', Path(name)):
+            docs = Path(name) / 'docs'
+            docs.mkdir()
+            update = '**session**\n' + 'hold this attempt ' * 8
+            local = docs / 'handoff.md'
+            roadmap = docs / 'roadmap.md'
+            local.write_text(update)
+            roadmap.write_text(update)
+            sections = (('docs/handoff.md', None, 1024), ('docs/roadmap.md', None, 1024))
+            peers = {}
+            with patch.object(brief, 'SECTIONS', sections), patch.object(brief, 'git_brief', return_value=('git', peers)):
+                full = brief.render()
+                compact = brief.render(compact=True)
+                token = compact.splitlines()[-1].split()[1]
+                self.assertEqual(full.splitlines()[-1], compact.splitlines()[-1])
+                self.assertEqual(compact.count('**session**'), 1)
+                self.assertEqual(full.count('**session**'), 2)
+                peers['origin/peer'] = update
+                roadmap.write_text(update + '\n\nnew')
+                change = brief.render(after=token, compact=True)
+                self.assertNotIn('совпадают', change)
+                self.assertEqual(change.count('**session**'), 2)
+
     def test_incident_above_first_section_is_not_lost(self):
         lines = ['# header', 'incident', '## latest', 'current', '## old', 'older']
         text, limited = brief.excerpt('docs/handoff.md', lines, None, 512)

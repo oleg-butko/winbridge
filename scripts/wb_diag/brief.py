@@ -18,7 +18,37 @@ SECTIONS = (
 MAX_BYTES = 30 * 1024
 
 
-def excerpt(path, lines, heading, budget):
+def compact_updates(path, lines, end, handoff):
+    """Reference whole repeated update paragraphs in this response only."""
+    if path not in ('docs/handoff.md', 'docs/roadmap.md'):
+        return lines[:end]
+    result = []
+    start = 0
+    while start < end:
+        if lines[start].lstrip().startswith(('```', '~~~')):
+            # Do not interpret code or subsequent blocks as update notices.
+            result.extend(lines[start:end])
+            break
+        stop = start + 1
+        if lines[start].startswith('**') and (start == 0 or not lines[start - 1].strip()):
+            while stop < end and lines[stop].strip():
+                stop += 1
+        block = tuple(lines[start:stop])
+        complete = stop == len(lines) or not lines[stop].strip()
+        if complete and len(block) > 1 and block[0].endswith('**'):
+            if path == 'docs/handoff.md':
+                handoff.setdefault(block, (start + 1, stop))
+            elif block in handoff:
+                first, last = handoff[block]
+                ref = f'[строки {start + 1}–{stop} совпадают с docs/handoff.md:{first}–{last} выше]'
+                if len(ref.encode()) < len('\n'.join(block).encode()):
+                    block = (ref,)
+        result.extend(block)
+        start = stop
+    return result
+
+
+def excerpt(path, lines, heading, budget, *, handoff=None):
     """Keep the initial handoff preamble even when a new incident precedes H2."""
     start = 0
     if heading:
@@ -43,7 +73,10 @@ def excerpt(path, lines, heading, budget):
         end += 1
     if not any(line.strip() for line in lines[start:end]):
         raise ValueError(f'{path}: пустая выдержка, прочитайте файл целиком')
-    body = '\n'.join(lines[start:end]).rstrip()
+    visible = lines[start:end]
+    if handoff is not None and start == 0:
+        visible = compact_updates(path, lines, end, handoff)
+    body = '\n'.join(visible).rstrip()
     notice = ''
     if end < stop:
         notice = f'\n[… лимит, продолжение {path}:{end + 1}–{stop}]'
@@ -86,7 +119,7 @@ def git_brief(peers):
     return '\n'.join(rows), handoffs
 
 
-def render(agent=None, peers=(), after=None):
+def render(agent=None, peers=(), after=None, *, compact=False):
     sections = list(SECTIONS)
     if agent:
         if not re.fullmatch('[0-9]{1,3}', agent):
@@ -111,14 +144,16 @@ def render(agent=None, peers=(), after=None):
         for peer, handoff in handoffs.items():
             text, _ = excerpt('docs/handoff.md', handoff.splitlines(), None, 1800)
             notes.append('Данные из ветки ' + peer + ', могут отличаться от main.\n' + text)
+    printed = {} if compact else None
     for path in paths:
         raw = (ROOT / path).read_bytes()
         entries = [section for section in sections if section[0] == path]
         tags[path] = sha256(repr(entries).encode() + b'\0' + raw).hexdigest()[:32]
         lines = raw.decode('utf-8').splitlines()
         for _, heading, budget in entries:
-            text, _ = excerpt(path, lines, heading, budget)
-            if tags[path] != prior.get(path):
+            show = tags[path] != prior.get(path)
+            text, _ = excerpt(path, lines, heading, budget, handoff=printed if show else None)
+            if show:
                 notes.append(text)
     if after is not None:
         unchanged = [path for path in paths if tags[path] == prior[path]]
