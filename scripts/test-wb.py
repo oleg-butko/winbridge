@@ -260,6 +260,26 @@ class OfflineTests(CliCase):
         self.assertEqual(second['events'][0]['unknownTime'], 5)
         self.assertIsNone(second['events'][0]['latestMs'])
 
+    def test_counts_keep_missing_status_severity_time_and_filter_scope(self):
+        rows = [dict(actor='worker', level='warning', atMs=80),
+                dict(actor='worker', level='error', atMs=30),
+                dict(actor='worker', level='unknown', atMs=None)]
+        group, = query.grouped(rows, 'status')
+        self.assertEqual(group, dict(status=None, earliestMs=30, latestMs=80, unknownTime=1,
+                                     levels=dict(warning=1, error=1, unknown=1), count=3))
+        native_fixture(self.result)
+        args = ['events', self.result, '--level', 'warning', '--limit', 1]
+        first = self.cli(*args, '--count-by', 'phase')
+        self.assertEqual((first['matched'], first['groups'], first['countBy']), (3, 3, 'phase'))
+        self.assertEqual(first['events'][0]['unknownTime'], 1)
+        cursor = ['--cursor', first['nextCursor']]
+        for layout in ([], ['--group'], ['--count-by', 'actor']):
+            self.cli(*args, *layout, *cursor, fail=True)
+        second = self.cli(*args, '--count-by', 'phase', *cursor)
+        self.assertEqual(second['events'][0]['phase'], 'command-1')
+        bounded = self.cli(*args, '--since', '2026-01-01T00:00:00Z', '--count-by', 'level')
+        self.assertEqual((bounded['groups'], bounded['excludedUnknownTime']), (0, 3))
+
     def test_grouping_preserves_times_and_failure_identity(self):
         row = dict(actor='worker', phase='Probe', level='error', status='failed')
         groups = query.grouped([row | dict(atMs=t) for t in [200, None, 40, 170]] +
@@ -667,6 +687,41 @@ class ObservationTests(CliCase):
             self.cli(*args, '--after-observation', token, fail=True)
             empty = self.cli(*args, '--compact', '--after-observation', token)
             self.assertEqual((empty['common'], empty['events']), ({}, []))
+
+    def test_tail_selects_after_filters_and_cannot_advance_past_skipped_rows(self):
+        for i in range(2, 10):
+            self.append(atMs=1000 - i, outputSequence=i)
+        self.append(atMs=1500, outputSequence=10, status='succeeded', terminal=True, exitCode=0)
+        args = ['events', self.path, '--status', 'running', '--compact', '--limit', 2]
+        raw = self.cli(*args)
+        first = self.cli(*args, '--tail', 3)
+        self.assertEqual((first['matched'], first['tail'], first['omittedBefore']), (9, 3, 6))
+        self.assertEqual([r['line'] for r in first['events']], [7, 8])
+        self.assertNotIn('afterObservation', first)
+        cursor = ['--cursor', first['nextCursor']]
+        last = self.cli(*args, '--tail', 3, *cursor)
+        self.assertEqual(last['events'][0]['line'], 9)
+        self.assertIsNone(last['nextCursor'])
+        self.assertNotIn('afterObservation', last)
+        self.cli(*args, *cursor, fail=True)
+        self.cli(*args, '--tail', 4, *cursor, fail=True)
+        self.cli(*args, '--tail', 3, '--cursor', raw['nextCursor'], fail=True)
+        for option in (['--tail', 0], ['--tail', 101], ['--tail', 1, '--group'],
+                       ['--tail', 1, '--count-by', 'actor'], ['--tail', 2, '--after-observation', '0.x']):
+            self.cli(*args, *option, fail=True)
+
+    def test_tail_preserves_transition_predecessor_and_whole_intervals(self):
+        self.append(atMs=600)
+        self.append(atMs=700, status='succeeded', terminal=True, exitCode=0)
+        args = ['events', self.path, '--tail', 1]
+        change = self.cli(*args, '--changed', 'status')['events'][0]
+        self.assertEqual(change['previous']['atMs'], 600)
+        timeline = self.cli(*args, '--timeline', '--status', 'running')
+        self.assertEqual(timeline['events'][0]['throughLine'], 2)
+        self.assertEqual(timeline['events'][0]['fromLine'], 1)
+        self.assertEqual((timeline['matched'], timeline['intervals'], timeline['omittedBefore']), (2, 1, 0))
+        empty = self.cli(*args, '--status', 'failed')
+        self.assertEqual((empty['matched'], empty['omittedBefore'], empty['events']), (0, 0, []))
 
     def test_compact_distinguishes_absent_null_and_numeric_types(self):
         rows = [dict(a=None, b=[False], c=0, same='я'), dict(b=[0], c=False, same='я')]

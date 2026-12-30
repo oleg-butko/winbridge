@@ -85,6 +85,10 @@ def _parser():
     layout.add_argument('--timeline', action='store_true',
                         help='observations.jsonl: collapse consecutive identical measurements')
     layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
+    layout.add_argument('--count-by', choices=('actor', 'phase', 'status', 'level'),
+                        help='count filtered rows by one field, retaining severity and time coverage')
+    view.add_argument('--tail', type=int, metavar='N',
+                      help='last 1..100 matching events, transitions or intervals in source order')
     view.add_argument('--compact', action='store_true',
                       help='move repeated event fields to common on each page, preserving individual rows')
     view.add_argument('--limit', type=int, default=20)
