@@ -198,3 +198,6 @@ mod tests {
         assert!(check(&next, &cache, |_| Err(bad("changed"))).is_err());
     }
 }
+
+#[cfg(test)]
+mod parallel;
