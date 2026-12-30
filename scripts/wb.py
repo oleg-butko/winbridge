@@ -6,13 +6,17 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, observations, query, test_review, triage
+from wb_diag import attempts, brief, catalog, check_plan, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
 def arguments(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    plan = commands.add_parser('check-plan', help='recommend checks for local Git changes without running them')
+    plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
+    plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
+                      help='additional mandatory full trigger, repeat for multiple reasons')
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
     entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
@@ -104,6 +108,8 @@ def arguments(argv=None):
 
 
 def run(args):
+    if args.command == 'check-plan':
+        return check_plan.plan(args.base, args.context)
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':

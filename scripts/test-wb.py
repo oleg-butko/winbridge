@@ -13,6 +13,7 @@ import uuid
 from unittest.mock import patch
 
 import wb
+from wb_plan_cases import CheckPlanTests
 from wb_diag import brief, catalog, cost, observations, query
 from wb_diag.common import DiagnosticError, digest, encode, script
 

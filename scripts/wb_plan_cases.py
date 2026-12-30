@@ -1,0 +1,152 @@
+"""Temporary Git fixtures for the offline check planner, run via test-wb.py."""
+import json
+from pathlib import Path
+import subprocess
+import tempfile
+import unittest
+from unittest.mock import patch
+
+import wb
+from wb_diag import check_plan as planner
+
+
+class CheckPlanTests(unittest.TestCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name).resolve()
+        self.enterContext(patch.object(planner, 'ROOT', self.root))
+        self.git('init', '-q', '-b', 'main')
+        self.write('docs/start.md')
+        self.write('crates/protocol/src/example.rs')
+        self.commit('initial')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+
+    def git(self, *args, ok=True):
+        p = subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
+                            '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args],
+                           cwd=self.root, capture_output=True, check=ok)
+        return p.stdout.strip().decode()
+
+    def write(self, name, content='fixture'):
+        p = self.root / name
+        p.parent.mkdir(parents=True, exist_ok=True)
+        p.write_text(content)
+
+    def commit(self, msg):
+        self.git('add', '-A')
+        self.git('commit', '-q', '-m', msg)
+        return self.git('rev-parse', 'HEAD')
+
+    def plan(self, *args):
+        result = wb.run(wb.arguments(['check-plan', *args]))
+        self.assertFalse(result['executed'])
+        self.assertFalse(result['releaseValidated'])
+        self.assertNotIn('PRIVATE', json.dumps(result))
+        return result
+
+    def test_clean_scope_and_invalid_refs_cannot_claim_readiness(self):
+        self.assertIn('empty-selection', self.plan()['problems'])
+        for ref in ('missing', 'HEAD:PRIVATE', '--help'):
+            r = self.plan('--base=' + ref)
+            self.assertTrue(r['needsReview'])
+            self.assertIn('missing-base', r['problems'])
+        self.write('ui/file.ts')
+        self.assertIn(planner.FULL, self.plan('--base=missing')['required'])
+
+    def test_union_across_all_layers_and_unusual_paths(self):
+        self.write('docs/a b.md')
+        self.commit('docs only')
+        self.assertEqual(self.plan()['required'], [planner.SCAFFOLD])
+        self.write('scripts/wb_diag/check_plan.py')
+        self.git('add', 'scripts')
+        self.write('crates/protocol/src/example.rs', 'updated')
+        self.write('docs/example.html')
+        self.write('PRIVATE\n--file')
+        before = self.git('status', '--porcelain=v1', '-z')
+        result = self.plan()
+        self.assertEqual(before, self.git('status', '--porcelain=v1', '-z'))
+        self.assertEqual(result['layers'], dict(committed=1, staged=1, unstaged=1, untracked=2))
+        self.assertEqual(result['unknownPathsCount'], 1)
+        self.assertTrue(result['needsReview'])
+        self.assertTrue({planner.FULL, planner.EXPORT, planner.CLI, planner.SCAFFOLD,
+                         'compatibility-and-generation', 'browser-review'}.issubset(result['required']))
+
+    def test_rename_delete_and_unstaged_reversal_keep_both_scopes(self):
+        self.git('mv', 'crates/protocol/src/example.rs', 'docs/moved.md')
+        result = self.plan()
+        self.assertEqual(result['scope'], {'docs': 1, 'protocol': 1})
+        self.assertIn(planner.FULL, result['required'])
+        (self.root / 'docs/moved.md').unlink()
+        self.write('crates/protocol/src/example.rs')
+        self.assertIn(planner.FULL, self.plan()['required'])
+        (self.root / 'crates/protocol/src/example.rs').unlink()
+        self.commit('removed dto')
+        self.assertIn(planner.FULL, self.plan()['required'])
+
+    def test_uses_merge_base_without_counting_other_branch_work(self):
+        fork = self.git('rev-parse', 'HEAD')
+        self.git('switch', '-qc', 'other')
+        self.write('ui/feature.ts')
+        self.commit('peer')
+        self.git('switch', '-q', 'main')
+        self.write('docs/readme.md')
+        self.commit('local')
+        r = self.plan('--base', 'other')
+        self.assertEqual(r['mergeBase'], fork)
+        self.assertNotEqual(r['base'], r['mergeBase'])
+        self.assertEqual(r['scope'], {'docs': 1})
+
+    def test_conflicts_and_missing_repository_require_review(self):
+        self.git('switch', '-qc', 'other')
+        self.write('docs/start.md', 'peer')
+        self.commit('peer')
+        self.git('switch', '-q', 'main')
+        self.write('docs/start.md', 'main')
+        self.commit('local')
+        self.git('merge', '--no-commit', 'other', ok=False)
+        self.assertIn('unmerged-index', self.plan()['problems'])
+        with patch.object(planner, 'ROOT', self.root / 'docs'):
+            self.assertIn('git-unavailable-or-incomplete', self.plan()['problems'])
+
+    def test_hidden_index_flags_and_unmapped_files_block_shortcuts(self):
+        path = 'crates/protocol/src/example.rs'
+        for flag in ('assume-unchanged', 'skip-worktree'):
+            self.git('update-index', '--' + flag, path)
+            self.assertIn('hidden-index-flags', self.plan()['problems'])
+            self.git('update-index', '--no-' + flag, path)
+        self.write('scripts/PRIVATE.py')
+        result = self.plan()
+        self.assertTrue(result['needsReview'])
+        self.assertIn('classify-unmapped-changes', result['required'])
+
+    def test_archive_advice_is_disposable_and_never_requests_apply(self):
+        self.write('scripts/maintain-updater-archives.ps1')
+        result = self.plan()
+        self.assertIn('python3 scripts/test_updater_archive_retention.py', result['required'])
+        self.assertNotIn('-Apply', json.dumps(result))
+        self.assertTrue(result['needsReview'])
+
+    def test_context_and_risk_only_add_obligations(self):
+        self.write('apps/update/src/health.rs')
+        initial = self.plan()
+        self.assertIn(planner.DEV, initial['required'])
+        self.assertTrue(initial['needsReview'])
+        for context in planner.CONTEXTS:
+            r = self.plan('--context', context)
+            self.assertIn(planner.FULL, r['required'])
+            self.assertTrue(set(initial['required']).issubset(r['required']))
+            if context == 'main33':
+                self.assertIn('Main33', r['required'])
+        for path, check in [('apps/update/src/journal/v.rs', 'installation-and-recovery'),
+                            ('apps/update/src/supervisor.rs', 'ownership-and-recovery'),
+                            ('crates/transport/src/frame.rs', 'transport-integration'),
+                            ('apps/controller/src/lib.rs', 'desktop-worker-integration'),
+                            ('apps/update/src/desktop_session.rs', 'desktop-worker-integration'),
+                            ('scripts/check-updater.py', 'review-check-selection')]:
+            with self.subTest(path=path):
+                self.write(path)
+                required = self.plan()['required']
+                self.assertIn(planner.FULL, required)
+                self.assertIn(check, required)
+                (self.root / path).unlink()

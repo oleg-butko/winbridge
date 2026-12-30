@@ -1,0 +1,176 @@
+"""Advisory check selection. Read local Git metadata only, never execute a suggested check."""
+from collections import Counter
+import os
+from pathlib import Path
+import re
+import subprocess
+
+from . import ROOT
+
+
+CONTEXTS = ('release', 'vertical-stage', 'outside-dev', 'compatibility', 'package', 'main33')
+FULL = 'python3 scripts/check-updater.py --mode full'
+DEV = 'python3 scripts/check-updater.py'
+SCAFFOLD = 'npm run check:scaffold'
+CLI = 'python3 scripts/test-wb.py'
+EXPORT = 'python3 scripts/test-export-source.py'
+
+# Rules accumulate across all layers of the diff. A full requirement cannot be
+# cancelled by a second, lower-risk path. Unknowns never authorize a smaller run.
+REQUIRED = {
+    'docs': (SCAFFOLD,),
+    'html': ('browser-review',),
+    'agent-rules': (SCAFFOLD, 'review-agent-rules'),
+    'diagnostics': (CLI, EXPORT),
+    'selection': ('review-check-selection',),
+    'profile': ('python3 scripts/test-updater-dev.py',),
+    'retention': ('python3 scripts/test_updater_archive_retention.py', 'review-recovery-scope'),
+    'ui-test': ('npm run test:ui',),
+    'request-context': ('npm run test:request-context',),
+    'updater': (DEV, 'updater-failure-cases'),
+    'protocol': (FULL, 'compatibility-and-generation'),
+    'transport': (FULL, 'transport-integration'),
+    'interface': (FULL, 'desktop-worker-integration'),
+    'package': (FULL, 'installation-and-recovery'),
+    'process': (FULL, 'ownership-and-recovery'),
+    'build': (FULL, 'review-build-inputs'),
+    'runtime': (FULL, 'review-shared-contracts'),
+    'unknown': ('classify-unmapped-changes',),
+}
+REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime', 'updater', 'process', 'package'}
+
+
+def classify(path):
+    if path == 'AGENTS.md' or path.endswith('/AGENTS.md'):
+        return {'agent-rules'}
+    if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
+        return {'docs', 'html'} if path.endswith('.html') else {'docs'}
+    if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py', 'scripts/wb_diag/check_plan.py'):
+        return {'diagnostics', 'selection'}
+    if re.fullmatch('scripts/wb_diag/[a-z_0-9]+[.]py', path):
+        return {'diagnostics'}
+    if path in ('scripts/check-updater.py', 'scripts/updater-check-profiles.json', 'scripts/test-updater-dev.py'):
+        return {'build', 'selection', 'profile'}
+    if path in ('scripts/maintain-updater-archives.ps1', 'scripts/updater_archive_retention.py',
+                'scripts/test_updater_archive_retention.py'):
+        return {'retention'}
+    if path in ('scripts/check-scaffold.mjs', 'scripts/export-source.py', 'scripts/test-export-source.py'):
+        return {'build', 'selection'}
+    if path == 'scripts/test-request-context.mjs':
+        return {'interface', 'request-context'}
+    if path == 'scripts/validate-ui.mjs':
+        return {'interface', 'ui-test'}
+    if path in ('package.json', 'package-lock.json', 'vite.config.ts') or path.startswith(
+            ('ui/', 'apps/controller/', 'apps/desktop/', 'crates/controller-runtime/')):
+        return {'interface'}
+    if path.startswith('crates/protocol/'):
+        return {'protocol'}
+    if path.startswith('crates/transport/'):
+        return {'transport'}
+    if path.startswith('crates/build-identity/'):
+        return {'package'}
+    if path.startswith('crates/platform/'):
+        return {'process'}
+    if path.startswith('apps/update/src/') and path.endswith('.rs'):
+        module = path.split('/')[3].split('.')[0]
+        if module.startswith(('runtime_', 'state_backup', 'journal', 'installed_set', 'build',
+                              'archive', 'artifact', 'candidate', 'bootstrap', 'activation',
+                              'unstarted_recovery', 'worker_compatibility')):
+            return {'updater', 'package'}
+        if module.startswith('desktop_'):
+            return {'updater', 'interface'}
+        if module in ('supervisor', 'shutdown', 'drain', 'compatible_drain'):
+            return {'updater', 'process'}
+        return {'updater'}
+    if path in ('Cargo.toml', 'Cargo.lock') or path.endswith(('/Cargo.toml', '/build.rs')):
+        return {'build'}
+    if path.startswith(('apps/worker/', 'crates/core/', 'crates/worker-runtime/',
+                        'crates/update-runtime/', 'modules/')):
+        return {'runtime'}
+    return {'unknown'}
+
+
+def git(*args):
+    # Keep repository selection local even when invoked from a Git hook.
+    env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
+    env.update(GIT_OPTIONAL_LOCKS='0', GIT_NO_LAZY_FETCH='1', GIT_TERMINAL_PROMPT='0',
+               GIT_ALLOW_PROTOCOL='')
+    return subprocess.run(['git', '--no-replace-objects', '-C', str(ROOT), '-c', 'core.fsmonitor=false',
+                           *args], check=True, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL,
+                          timeout=15, env=env).stdout
+
+
+def revision(ref):
+    if not re.fullmatch(r'[a-zA-Z0-9_][a-zA-Z0-9_./~^-]{0,255}', ref):
+        return None
+    try:
+        return git('rev-parse', '--verify', '--end-of-options', ref + '^{commit}').strip().decode('ascii')
+    except subprocess.CalledProcessError:
+        return None
+
+
+def paths(*args):
+    return {os.fsdecode(p) for p in git(*args).split(b'\0') if p}
+
+
+def diff(*refs):
+    return paths('diff', '--name-only', '-z', '--no-renames', '--no-ext-diff', '--no-textconv',
+                 '--ignore-submodules=none', *refs, '--')
+
+
+def plan(base_ref, contexts):
+    base = head = ancestor = None
+    layers, issues = {}, set()
+    try:
+        if Path(os.fsdecode(git('rev-parse', '--show-toplevel').rstrip(b'\n'))) != ROOT.resolve():
+            raise ValueError
+        head = revision('HEAD')
+        base = revision(base_ref)
+        if not head:
+            issues.add('missing-head')
+        if not base:
+            issues.add('missing-base')
+        if head and base:
+            try:
+                bases = git('merge-base', '--all', base, head).splitlines()
+            except subprocess.CalledProcessError:
+                bases = []
+            if len(bases) != 1:
+                issues.add('no-unique-merge-base')
+            else:
+                ancestor = bases[0].decode('ascii')
+                layers['committed'] = diff(ancestor, head)
+        if head:
+            layers['staged'] = diff('--cached', head)
+        layers['unstaged'] = diff()
+        layers['untracked'] = paths('ls-files', '--others', '--exclude-standard', '-z', '--')
+        if git('ls-files', '-u', '-z', '--'):
+            issues.add('unmerged-index')
+        # Hidden changes must not silently reduce the recommended scope.
+        if any(tag[:1] == b'S' or tag[:1].islower()
+               for tag in git('ls-files', '-v', '-z', '--').split(b'\0')):
+            issues.add('hidden-index-flags')
+        if head != revision('HEAD') or base != revision(base_ref):
+            issues.add('ref-changed')
+    except (OSError, ValueError, subprocess.SubprocessError):
+        issues.add('git-unavailable-or-incomplete')
+    changed = set().union(*layers.values())
+    counts = Counter(area for path in changed for area in classify(path))
+    required = {check for area in counts for check in REQUIRED[area]}
+    reasons = sorted(set(contexts or []))
+    if reasons:
+        required.update((FULL, 'context-integration'))
+    if 'main33' in reasons:
+        required.add('Main33')
+    if not changed and not reasons and not issues:
+        issues.add('empty-selection')
+    if issues:
+        required.add('resolve-git-scope')
+    review = bool(issues or REVIEW.intersection(counts))
+    return dict(base=base, head=head, mergeBase=ancestor, layers={k: len(v) for k, v in layers.items()},
+                changedPaths=len(changed), scope=dict(sorted(counts.items())), unknownPathsCount=counts['unknown'],
+                context=reasons, problems=sorted(issues), required=sorted(required),
+                reasons={area: list(REQUIRED[area]) for area in sorted(counts)},
+                recommended=['confirm-full-triggers'] if FULL not in required else ['coordinate-with-owner'],
+                needsReview=review, status='needs-review' if review else 'advisory',
+                executed=False, releaseValidated=False)
