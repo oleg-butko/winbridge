@@ -28,6 +28,8 @@ mod activation_finalization;
 mod activation_lifetime;
 mod desktop_exit;
 mod desktop_status;
+#[cfg(test)]
+mod history_profile;
 pub(crate) mod unstarted;
 pub use activation_finalization::{
     ActivationFinalizationIntent, FinalizationConfirmationPermit, FinalizationDecisionAdmission,

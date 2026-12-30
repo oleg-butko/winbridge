@@ -23,6 +23,8 @@ fn id(intent: &RuntimeReplacementIntent) -> &str {
     &intent.preparation.plan.update_id
 }
 fn ledger(c: &Connection, intent: &RuntimeReplacementIntent) -> Result<RuntimeReplacementRecord> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("replacementLedger");
     let (revision, raw): (i64, String) = c
         .query_row(
             "SELECT revision,record FROM runtime_replacement_records WHERE id=?1",
@@ -67,6 +69,8 @@ fn ledger(c: &Connection, intent: &RuntimeReplacementIntent) -> Result<RuntimeRe
     Ok(current)
 }
 pub(super) fn read(c: &Connection, update_id: &str) -> Result<Option<RuntimeReplacementRecord>> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("replacement");
     if schema(c)? < 15 {
         return Ok(None);
     }

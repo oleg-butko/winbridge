@@ -26,6 +26,8 @@ PRAGMA user_version=18;
 "#).map_err(storage)
 }
 fn ledger(c: &Connection, replacement: &RuntimeReplacementRecord) -> Result<ActivationRecord> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("activationLedger");
     let id = &replacement.intent.preparation.plan.update_id;
     let raw: String = c
         .query_row(
@@ -89,6 +91,8 @@ fn context(
     nonce: &str,
     timeout: u64,
 ) -> Result<ActivationContext> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("context");
     let p = &r.intent.preparation.plan;
     let backup =
         state_backup::read(c, &p.update_id)?.ok_or_else(|| bad("Activation backup missing"))?;
@@ -159,6 +163,8 @@ pub(super) fn read_graph(
     c: &Connection,
     id: &str,
 ) -> Result<Option<(ActivationRecord, RuntimeReplacementRecord)>> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("activationGraph");
     if schema(c)? < 18 {
         return Ok(None);
     }

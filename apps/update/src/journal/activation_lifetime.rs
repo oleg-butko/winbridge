@@ -53,6 +53,8 @@ fn ledger(
     id: &str,
     graph: &ActivationControllerSnapshot,
 ) -> Result<ActivationLifetimeRecord> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("lifetimeLedger");
     let (key, raw): (String, String) = c
         .query_row(
             "SELECT command_id,command FROM activation_lifetime_intents WHERE id=?1",
@@ -128,6 +130,8 @@ pub(super) fn read(c: &Connection, id: &str) -> Result<Option<ActivationLifetime
 /// Validate the whole prefix once in the caller's transaction. This is data,
 /// never a cached cross-transaction grant or a reconstructed physical owner.
 pub(super) fn snapshot(c: &Connection, id: &str) -> Result<Option<ActivationLifetimeSnapshot>> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("prefix");
     if schema(c)? < 22 || !present(c, id)? {
         return Ok(None);
     }
