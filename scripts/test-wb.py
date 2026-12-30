@@ -599,6 +599,30 @@ class OfflineTests(CliCase):
         native_fixture(self.result, count=4)
         self.cli(*args, self.result, fail=True)
 
+    def test_overlap_counts_three_way_intersections_once_and_keeps_gaps(self):
+        spans = dict(a=(10, 30), b=(12, 18), c=(15, 25), d=(30, 35), e=(45, 47), zero=(13, 13))
+        self.assertEqual(cost.overlap_stats(spans, 'a'),
+                         dict(windowMs=37, coveredMs=27, gapMs=10, peakCommands=3, parallelMs=13,
+                              focusSoloMs=7, focusSharedMs=13))
+        self.assertEqual(cost.overlap_stats(spans, 'b')['focusSoloMs'], 0)
+        self.assertEqual(cost.overlap_stats(spans, 'zero')['focusSharedMs'], 0)
+        self.assertNotIn('focusSharedMs', cost.overlap_stats(spans, None))
+
+    def test_overlap_refuses_unavailable_or_inconsistent_clock(self):
+        native_fixture(self.result)
+        view, sample = cost.collect(self.result)
+        sample['window'] += 1
+        with self.assertRaisesRegex(DiagnosticError, 'inconsistent-command-clock'):
+            cost.command_spans(view, sample)
+        path = self.result / 'report.json'
+        report = json.loads(path.read_bytes())
+        del report['commands'][0]['startedAt']
+        write(path, report)
+        seal(self.result)
+        self.assertIsNone(self.cli('cost', self.result)['medianCommandWindowMs'])
+        failed = self.cli('cost', self.result, '--overlap', fail=True)
+        self.assertEqual(failed['error'], 'command-clock-required')
+
     def test_auto_focus_uses_current_totals_once_and_keeps_manual_result(self):
         native_fixture(self.result)
         other = self.root / 'other' / 'result'
@@ -617,6 +641,10 @@ class OfflineTests(CliCase):
         self.assertEqual(result.pop('focusSelection'), dict(command='command-0',
                          by='current-sum-elapsed-ms', tied=2))
         self.assertEqual(result, self.cli(*args, '--focus', 'command-0'))
+        overlap = self.cli(*args, '--top-command', '--overlap')['overlap']
+        self.assertEqual((overlap['baselineCount'], overlap['focus']), (1, 'command-0'))
+        self.assertEqual([s['parallelMs'] for s in overlap['samples']], [1000, 3])
+        self.assertEqual([s['focusSharedMs'] for s in overlap['samples']], [0, 3])
         self.cli(*args, '--top-command', '--test-prefix', 'abc', fail=True)
         for row in report['commands']:
             row['elapsedMs'] = 0
@@ -1456,6 +1484,7 @@ class IndexTests(CliCase):
     def test_offline_is_explicit_and_preserves_projection(self):
         original = query.load(self.source)
         direct = cost.compare([self.source], None, 3)
+        measured = self.cli('cost', self.source, '--overlap', '--top-command')
         self.assertEqual(catalog.add([self.source])['added'], 1)
         self.assertEqual(catalog.add([self.source])['unchanged'], 1)
         self.source.rename(self.root / 'unmounted')
@@ -1464,6 +1493,8 @@ class IndexTests(CliCase):
         copy, _ = catalog.read(self.ref)
         self.assertEqual((copy.sha, copy.summary, copy.events), (original.sha, original.summary, original.events))
         self.assertFalse(copy.scope['sourceRechecked'])
+        self.assertEqual(self.cli('cost', self.ref, '--overlap', '--top-command'),
+                         measured | dict(indexedSamples=1))
         self.assertEqual(cost.compare([self.ref], None, 3, catalog.read), direct | dict(indexedSamples=1))
         self.assertNotIn(PRIVATE.encode(), self.db.read_bytes())
         self.assertNotIn(str(self.source).encode(), self.db.read_bytes())
@@ -1751,6 +1782,7 @@ class LocalTests(CliCase):
         self.cli(*args, '--test-prefix', 'area::', fail=True)
         self.assertEqual(result['costs'][0]['deltaMs'], 2)
         self.assertEqual(result['platform'], 'local')
+        self.assertEqual(self.cli(*args, '--overlap', fail=True)['error'], 'command-clock-required')
         self.assertFalse(result['releaseValidated'])
         self.assertNotIn('arrivalIntervals', result)
         self.assertNotIn('commandWindow', result)

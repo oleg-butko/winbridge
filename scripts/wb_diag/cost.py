@@ -117,20 +117,69 @@ def differences(runs, split, focus, limit, is_local, test_prefix):
     return result
 
 
-def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None, top_command=False):
+def command_spans(view, sample):
+    """Reconstruct declared intervals from existing runner events, including v1 indexes."""
+    spans = {}
+    for row in view.events:
+        if row['actor'] != 'runner' or 'elapsedMs' not in row:
+            continue
+        name, end, elapsed = row['phase'], row['atMs'], row['elapsedMs']
+        require(type(end) is int, 'command-clock-required')
+        require(name not in spans and name in sample['rows'] and
+                elapsed == sample['rows'][name]['elapsedMs'], 'inconsistent-command-clock')
+        spans[name] = (end - elapsed, end)
+    require(spans and spans.keys() == sample['rows'].keys(), 'inconsistent-command-clock')
+    width = max(b for _, b in spans.values()) - min(a for a, _ in spans.values())
+    require(width == sample['window'], 'inconsistent-command-clock')
+    return spans
+
+
+def overlap_stats(spans, focus):
+    """Sweep half-open intervals. A three-way overlap is counted once."""
+    changes = defaultdict(int)
+    for begin, end in spans.values():
+        changes[begin] += 1
+        changes[end] -= 1
+    first = prev = min(changes)
+    active = covered = parallel = peak = solo = 0
+    for at in sorted(changes):
+        duration = at - prev
+        if active:
+            covered += duration
+        if active > 1:
+            parallel += duration
+        if active == 1 and focus and spans[focus][0] <= prev < spans[focus][1]:
+            solo += duration
+        active += changes[at]
+        peak = max(peak, active)
+        prev = at
+    width = prev - first
+    result = dict(windowMs=width, coveredMs=covered, gapMs=width - covered,
+                  parallelMs=parallel, peakCommands=peak)
+    if focus:
+        start, end = spans[focus]
+        result.update(focusSoloMs=solo, focusSharedMs=end - start - solo)
+    return result
+
+
+def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None, top_command=False,
+            overlap=False):
     require(sources and len(sources) + len(baseline) <= 32 and 1 <= limit <= 10, 'invalid-budget')
     if test_prefix is not None:
         require(focus and re.fullmatch('[a-zA-Z0-9_:]{1,320}', test_prefix), 'invalid-test-prefix')
-    runs = []
+    runs, spans = [], []
     indexed = 0
     for source in (*baseline, *sources):
         path = Path(source)
         if not str(source).startswith('@') and (path.name == 'report.json' or local.local_run(path)):
+            require(not overlap, 'command-clock-required')
             require(test_prefix is None, 'windows-arrivals-required')
             runs.append(local_sample(path if path.name == 'report.json' else path / 'report.json'))
             continue
         view, sample = read(source)
         require(sample is not None, 'failed-report-not-comparable')
+        if overlap:
+            spans.append(command_spans(view, sample))
         indexed += int('indexedAtMs' in view.scope)
         runs.append(sample)
     require(len({run['report'] for run in runs}) == len(runs), 'duplicate-report')
@@ -150,6 +199,9 @@ def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=Non
         focus = max(sorted(names), key=totals.get)
         metadata['focusSelection'] = dict(command=focus, by='current-sum-elapsed-ms',
                                           tied=sum(t == totals[focus] for t in totals.values()))
+    if overlap:
+        metadata['overlap'] = dict(baselineCount=len(baseline), focus=focus,
+                                   samples=[overlap_stats(s, focus) for s in spans])
     total = sum(row['elapsedMs'] for run in runs for row in run['rows'].values())
     require(total > 0, 'empty-duration')
     is_local = 'commandSum' in runs[0]
