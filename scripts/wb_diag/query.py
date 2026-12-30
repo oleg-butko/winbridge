@@ -65,18 +65,24 @@ def summary(snapshot):
     return result
 
 
-def grouped(rows):
-    """Aggregate after filtering. Keep distinct causes and failed tests separate."""
+def grouped(rows, count_by=None):
+    """Keep causes separate unless a single counting dimension was requested."""
     groups = {}
     for row in rows:
-        fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test', 'code')
-                  if name in row}
-        if 'flags' in row:
-            fields['flags'] = tuple(row['flags'])
+        if count_by:
+            fields = {count_by: row.get(count_by)}
+        else:
+            fields = {name: row[name] for name in ('actor', 'phase', 'level', 'status', 'reason', 'exitCode', 'test', 'code')
+                      if name in row}
+            if 'flags' in row:
+                fields['flags'] = tuple(row['flags'])
         key = tuple(fields.items())
         if key not in groups:
             groups[key] = dict(**fields, count=0, earliestMs=None, latestMs=None, unknownTime=0)
         group = groups[key]
+        if count_by:
+            levels = group.setdefault('levels', {})
+            levels[row['level']] = levels.get(row['level'], 0) + 1
         group['count'] += 1
         at = row['atMs']
         if at is None:
@@ -140,6 +146,15 @@ def page(snapshot, args):
     if flags or changes:
         require(snapshot.kind == 'observations', 'observation-log-required')
         filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
+    if args.count_by:
+        filters.append(dict(countBy=args.count_by))
+    if args.tail is not None:
+        require(1 <= args.tail <= 100, 'invalid-tail')
+        require(not (args.group or args.count_by), 'tail-requires-source-order')
+        require(args.after_observation is None, 'tail-cannot-advance-observation')
+        filters.append(dict(tail=args.tail))
+    if args.compact:
+        filters.append('compact-v1')
     first = 0
 
     def watermark(n):
@@ -165,36 +180,62 @@ def page(snapshot, args):
     matches, unknown_time, unknown_level = select_events(
         snapshot.events, conditions, start, end, first=first, lines=args.lines, flags=flags, changes=changes)
     count = len(matches)
-    if args.group:
-        matches = grouped(matches)
+    if args.group or args.count_by:
+        matches = grouped(matches, args.count_by)
     elif args.timeline:
         matches = timeline(matches)
-    require(not args.cursor or offset < len(matches), 'invalid-offset')
     result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], order='source',
                   matched=count, excludedUnknownTime=unknown_time,
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
     if changes:
         result.update(records=len(snapshot.events), order='source-transitions')
-    if args.group:
+    if args.count_by:
+        result['countBy'] = args.count_by
+    if args.group or args.count_by:
         result.update(groups=len(matches), order='first-occurrence')
     elif args.timeline:
         result.update(intervals=len(matches), order='consecutive-lines')
-    if snapshot.prefixes is not None:
+    if args.tail is not None:
+        # This is a window, not a complete read. Never issue an append watermark.
+        result.update(tail=args.tail, omittedBefore=max(0, len(matches) - args.tail))
+        matches = matches[-args.tail:]
+    require(not args.cursor or offset < len(matches), 'invalid-offset')
+    if snapshot.prefixes is not None and args.tail is None:
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
         result['afterObservation'] = watermark(len(snapshot.events))
-    for row in matches[offset:offset + args.limit]:
-        result['events'].append(row)
-        pos = offset + len(result['events'])
-        result['nextCursor'] = f'{key}.{pos}' if pos < len(matches) else None
-        if len(encode(result)) + 1 > args.max_bytes:
-            result['events'].pop()
+    return pack_events(result, matches, offset, key, args.limit, args.max_bytes, compact=args.compact)
+
+
+def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False):
+    candidates = matches[offset:offset + limit]
+    if compact:
+        # Compute on at most one candidate page. Trimming for bytes can only
+        # remove rows, so the retained fields still apply to every emitted row.
+        common = {}
+        if len(candidates) > 1:
+            for name, value in candidates[0].items():
+                encoded = encode(value)
+                if all(name in row and encode(row[name]) == encoded for row in candidates[1:]):
+                    common[name] = value
+        result['common'] = common
+        if common:
+            candidates = [{k: v for k, v in row.items() if k not in common} for row in candidates]
+
+    # encode uses ASCII, compact separators and a literal null for the initial
+    # cursor. Count each row once, including the final output newline.
+    size = len(encode(result)) + 1 - len('null')
+    for pos, row in enumerate(candidates, offset + 1):
+        cursor = f'{key}.{pos}' if pos < len(matches) else None
+        size += len(encode(row)) + int(bool(result['events']))
+        if size + len(encode(cursor)) > max_bytes:
             require(result['events'], 'increase-byte-budget')
-            result['nextCursor'] = f'{key}.{pos - 1}'
             break
+        result['events'].append(row)
+        result['nextCursor'] = cursor
     if result['nextCursor']:
         result.pop('afterObservation', None)
-    require(len(encode(result)) + 1 <= args.max_bytes, 'increase-byte-budget')
+    require(len(encode(result)) + 1 <= max_bytes, 'increase-byte-budget')
     return result
 
 

@@ -2,21 +2,27 @@
 """WinBridge offline diagnostics. Only index writes a local derived database."""
 
 import argparse
+from functools import lru_cache
 import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, observations, query, test_review, triage
+from wb_diag import attempts, brief, catalog, check_plan, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
-def arguments(argv=None):
+@lru_cache(maxsize=1)
+def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    plan = commands.add_parser('check-plan', help='recommend checks for local Git changes without running them')
+    plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
+    plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
+                      help='additional mandatory full trigger, repeat for multiple reasons')
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
     entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
-    entry.add_argument('--peer', action='append', default=[],
+    entry.add_argument('--peer', action='append',
                        help='compare with origin/<branch>, repeat for additional peers')
     index = commands.add_parser('index', help='verify saved result directories and index projections locally')
     index.add_argument('sources', nargs='+')
@@ -79,6 +85,12 @@ def arguments(argv=None):
     layout.add_argument('--timeline', action='store_true',
                         help='observations.jsonl: collapse consecutive identical measurements')
     layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
+    layout.add_argument('--count-by', choices=('actor', 'phase', 'status', 'level'),
+                        help='count filtered rows by one field, retaining severity and time coverage')
+    view.add_argument('--tail', type=int, metavar='N',
+                      help='last 1..100 matching events, transitions or intervals in source order')
+    view.add_argument('--compact', action='store_true',
+                      help='move repeated event fields to common on each page, preserving individual rows')
     view.add_argument('--limit', type=int, default=20)
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
@@ -95,15 +107,27 @@ def arguments(argv=None):
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
     compare = commands.add_parser('cost', help='compare saved checks on one platform')
     compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
-    compare.add_argument('--baseline', action='append', default=[], metavar='SOURCE',
+    compare.add_argument('--baseline', action='append', metavar='SOURCE',
                          help='compare against this earlier result or @run, repeat for multiple samples')
     compare.add_argument('--focus', help='select one command and include test intervals if available')
     compare.add_argument('--test-prefix', help='Windows with --focus: filter libtest names before ranking')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
-    return parser.parse_args(argv)
+    return parser
+
+
+def arguments(argv=None):
+    # Share the grammar across repeated offline calls, never a parsed namespace.
+    args = _parser().parse_args(argv)
+    if args.command == 'brief' and args.peer is None:
+        args.peer = []
+    if args.command == 'cost' and args.baseline is None:
+        args.baseline = []
+    return args
 
 
 def run(args):
+    if args.command == 'check-plan':
+        return check_plan.plan(args.base, args.context)
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':

@@ -13,11 +13,24 @@ import uuid
 from unittest.mock import patch
 
 import wb
+from wb_plan_cases import CheckPlanTests
 from wb_diag import brief, catalog, cost, observations, query
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
 class BriefTests(unittest.TestCase):
+    def test_repeated_parses_do_not_share_options_or_defaults(self):
+        for argv, name, flag in ((['brief'], 'peer', '--peer'),
+                                 (['cost', '@run'], 'baseline', '--baseline')):
+            first = wb.arguments(argv)
+            getattr(first, name).append('local')
+            self.assertEqual(getattr(wb.arguments(argv + [flag, 'new']), name), ['new'])
+            self.assertEqual(getattr(wb.arguments(argv), name), [])
+        wb.arguments(['events', 'a', '--compact', '--actor', 'worker'])
+        clean = wb.arguments(['events', 'b'])
+        self.assertIsNone(clean.actor)
+        self.assertFalse(clean.compact)
+
     def test_current_checkout(self):
         # The unexpanded document paths are part of the entry contract.
         with patch.object(brief, 'git_brief', return_value=('offline', {})):
@@ -246,6 +259,26 @@ class OfflineTests(CliCase):
         self.assertEqual(second['events'][0]['count'], 5)
         self.assertEqual(second['events'][0]['unknownTime'], 5)
         self.assertIsNone(second['events'][0]['latestMs'])
+
+    def test_counts_keep_missing_status_severity_time_and_filter_scope(self):
+        rows = [dict(actor='worker', level='warning', atMs=80),
+                dict(actor='worker', level='error', atMs=30),
+                dict(actor='worker', level='unknown', atMs=None)]
+        group, = query.grouped(rows, 'status')
+        self.assertEqual(group, dict(status=None, earliestMs=30, latestMs=80, unknownTime=1,
+                                     levels=dict(warning=1, error=1, unknown=1), count=3))
+        native_fixture(self.result)
+        args = ['events', self.result, '--level', 'warning', '--limit', 1]
+        first = self.cli(*args, '--count-by', 'phase')
+        self.assertEqual((first['matched'], first['groups'], first['countBy']), (3, 3, 'phase'))
+        self.assertEqual(first['events'][0]['unknownTime'], 1)
+        cursor = ['--cursor', first['nextCursor']]
+        for layout in ([], ['--group'], ['--count-by', 'actor']):
+            self.cli(*args, *layout, *cursor, fail=True)
+        second = self.cli(*args, '--count-by', 'phase', *cursor)
+        self.assertEqual(second['events'][0]['phase'], 'command-1')
+        bounded = self.cli(*args, '--since', '2026-01-01T00:00:00Z', '--count-by', 'level')
+        self.assertEqual((bounded['groups'], bounded['excludedUnknownTime']), (0, 3))
 
     def test_grouping_preserves_times_and_failure_identity(self):
         row = dict(actor='worker', phase='Probe', level='error', status='failed')
@@ -626,6 +659,103 @@ class ObservationTests(CliCase):
         terminal = self.delta(self.path, self.cli('summary', self.path))
         self.assertEqual(terminal['observation'], 'terminal')
         self.assertEqual(terminal['exitCode'], 1)
+
+    def test_compact_reconstructs_each_layout_and_binds_continuation(self):
+        for i in range(1, 31):
+            self.append(atMs=500 + i, outputSequence=i + 2, outputDrainedAtObservation=i % 3 == 0)
+        for layout in ([], ['--group'], ['--changed', 'any'], ['--timeline']):
+            args = ['events', self.path, *layout]
+            raw = self.cli(*args, '--max-bytes', '65536', '--limit', 100)
+            self.assertNotIn('common', raw)
+            rows = []
+            cursor = []
+            for _ in range(32):
+                page = self.cli(*args, '--compact', '--limit', 8, '--max-bytes', 1536, *cursor)
+                self.assertLessEqual(len(encode(page)) + 1, 1536)
+                self.assertEqual(page['snapshot'], raw['snapshot'])
+                for row in page['events']:
+                    self.assertFalse(page['common'].keys() & row.keys())
+                    rows.append(page['common'] | row)
+                if not page['nextCursor']:
+                    break
+                self.assertNotIn('afterObservation', page)
+                cursor = ['--cursor', page['nextCursor']]
+                self.cli(*args, *cursor, fail=True)
+            self.assertIsNone(page['nextCursor'])
+            self.assertEqual(rows, raw['events'])
+            token = page['afterObservation']
+            self.cli(*args, '--after-observation', token, fail=True)
+            empty = self.cli(*args, '--compact', '--after-observation', token)
+            self.assertEqual((empty['common'], empty['events']), ({}, []))
+
+    def test_tail_selects_after_filters_and_cannot_advance_past_skipped_rows(self):
+        for i in range(2, 10):
+            self.append(atMs=1000 - i, outputSequence=i)
+        self.append(atMs=1500, outputSequence=10, status='succeeded', terminal=True, exitCode=0)
+        args = ['events', self.path, '--status', 'running', '--compact', '--limit', 2]
+        raw = self.cli(*args)
+        first = self.cli(*args, '--tail', 3)
+        self.assertEqual((first['matched'], first['tail'], first['omittedBefore']), (9, 3, 6))
+        self.assertEqual([r['line'] for r in first['events']], [7, 8])
+        self.assertNotIn('afterObservation', first)
+        cursor = ['--cursor', first['nextCursor']]
+        last = self.cli(*args, '--tail', 3, *cursor)
+        self.assertEqual(last['events'][0]['line'], 9)
+        self.assertIsNone(last['nextCursor'])
+        self.assertNotIn('afterObservation', last)
+        self.cli(*args, *cursor, fail=True)
+        self.cli(*args, '--tail', 4, *cursor, fail=True)
+        self.cli(*args, '--tail', 3, '--cursor', raw['nextCursor'], fail=True)
+        for option in (['--tail', 0], ['--tail', 101], ['--tail', 1, '--group'],
+                       ['--tail', 1, '--count-by', 'actor'], ['--tail', 2, '--after-observation', '0.x']):
+            self.cli(*args, *option, fail=True)
+
+    def test_tail_preserves_transition_predecessor_and_whole_intervals(self):
+        self.append(atMs=600)
+        self.append(atMs=700, status='succeeded', terminal=True, exitCode=0)
+        args = ['events', self.path, '--tail', 1]
+        change = self.cli(*args, '--changed', 'status')['events'][0]
+        self.assertEqual(change['previous']['atMs'], 600)
+        timeline = self.cli(*args, '--timeline', '--status', 'running')
+        self.assertEqual(timeline['events'][0]['throughLine'], 2)
+        self.assertEqual(timeline['events'][0]['fromLine'], 1)
+        self.assertEqual((timeline['matched'], timeline['intervals'], timeline['omittedBefore']), (2, 1, 0))
+        empty = self.cli(*args, '--status', 'failed')
+        self.assertEqual((empty['matched'], empty['omittedBefore'], empty['events']), (0, 0, []))
+
+    def test_compact_distinguishes_absent_null_and_numeric_types(self):
+        rows = [dict(a=None, b=[False], c=0, same='я'), dict(b=[0], c=False, same='я')]
+        page = query.pack_events(dict(events=[], nextCursor=None), rows, 0, 'x', 2, 1024, compact=True)
+        self.assertEqual(page['common'], {'same': 'я'})
+        self.assertEqual([encode(page['common'] | r) for r in page['events']],
+                         [encode({'same': 'я'} | r) for r in rows])
+
+    def test_event_budget_at_exact_cursor_and_watermark_boundaries(self):
+        rows = [{'text': 'я"\\' * 7, 'i': i} for i in range(104)]
+        for start in (0, 8, 98):
+            for count in (1, 2, 6):
+                end = start + count
+                expected = dict(events=rows[start:end], nextCursor=f't.{end}' if end < len(rows) else None,
+                                afterObservation='104.watermark')
+                # The watermark is reserved even when a cursor hides it.
+                budget = len(encode(expected).encode()) + 1
+                if expected['nextCursor']:
+                    del expected['afterObservation']
+
+                def pack(size):
+                    envelope = dict(events=[], nextCursor=None, afterObservation='104.watermark')
+                    return query.pack_events(envelope, rows, start, 't', 100, size)
+
+                with self.subTest(start=start, count=count):
+                    self.assertEqual(pack(budget), expected)
+                    if count == 1:
+                        with self.assertRaisesRegex(DiagnosticError, 'increase-byte-budget'):
+                            pack(budget - 1)
+                    else:
+                        smaller = pack(budget - 1)
+                        self.assertEqual(smaller['events'], rows[start:end-1])
+                        self.assertEqual(smaller['nextCursor'], f't.{end-1}')
+                        self.assertNotIn('afterObservation', smaller)
 
     def test_watch_parses_only_new_complete_lines_and_matches_fresh_read(self):
         self.append(atMs=550, outputTruncated=True)
