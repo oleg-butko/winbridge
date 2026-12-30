@@ -248,6 +248,10 @@ class OfflineTests(CliCase):
         before = self.state.read_bytes()
         r = self.cli('summary', self.state)
         self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
+        view = self.cli('triage', self.state, '--update-id', state['updateId'])
+        self.assertTrue(view['facts']['unconfirmedStart'])
+        self.assertEqual(view['gaps'], {'acceptance-unknown': 1})
+        self.cli('triage', self.state, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli('events', self.state, '--level', 'warning')['matched'], 1)
         self.assertEqual(before, self.state.read_bytes())
         self.assertEqual(list(self.root.iterdir()), [self.state])
@@ -352,6 +356,10 @@ class OfflineTests(CliCase):
         args = ['events', path, '--actor', 'worker', '--phase', 'publish_spawned', '--level', 'error']
         r = self.cli(*args)
         self.assertEqual(r['events'][0]['elapsedMs'], 1647)
+        view = self.cli('triage', path)
+        self.assertEqual(view['signal']['phase'], 'publish_spawned')
+        self.assertIsNone(view['updateId'])
+        self.assertFalse(view['authorityEvidence'])
         self.assertIsNone(r['updateId'])
         self.cli(*args, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli(*args, '--since', '2026-01-01T00:00:00Z')['excludedUnknownTime'], 1)
@@ -386,10 +394,17 @@ class OfflineTests(CliCase):
         args = ['events', self.result, '--actor', 'libtest']
         row = self.cli(*args)['events'][0]
         self.assertEqual((row['test'], row['status']), ('area::case', 'failed'))
+        diagnosis = self.cli('triage', self.result)
+        self.assertEqual(diagnosis['signal']['test'], 'area::case')
+        self.assertEqual(diagnosis['commandResult']['exitCode'], 1)
+        self.cli('triage', self.result, '--snapshot', 'bad', fail=True)
         log.write_text('running 1 test\ntest different ... FAILED\n')
         seal(self.result)
         r = self.cli(*args, '--level', 'error')
         self.assertEqual((r['matched'], r['unknownLevelInScope']), (0, 1))
+        diagnosis = self.cli('triage', self.result)
+        self.assertEqual(diagnosis['signal']['actor'], 'runner')
+        self.assertEqual(diagnosis['gaps']['incomplete-arrivals'], 1)
 
     def test_named_windows_outcomes_require_matching_stdout_and_original_result(self):
         native_fixture(self.result)
@@ -517,6 +532,20 @@ class ObservationTests(CliCase):
     def append(self, **changes):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
+
+    def test_triage_collapses_duplicate_samples_and_keeps_flags(self):
+        for _ in range(60):
+            self.append()
+        self.append(status='failed', terminal=True, exitCode=2, outputTruncated=True)
+        with self.path.open('ab') as stream:
+            stream.write(b'{"incomplete"')
+        result = self.cli('triage', self.path)
+        self.assertTrue(result['incompleteTail'])
+        self.assertEqual(result['signal']['exitCode'], 2)
+        self.assertEqual(result['facts']['flags'], ['output-loss'])
+        self.assertEqual(result['recentStates'], [[1, 'running'], [62, 'failed']])
+        self.assertEqual(result['adjacentStates'][0]['status'], 'running')
+        self.assertLessEqual(len(encode(result)) + 1, 2048)
 
     def test_append_after_empty_filter_rejects_rewritten_prefix_and_scope(self):
         args = ['events', self.path, '--level', 'error']
@@ -954,6 +983,23 @@ class LocalTests(CliCase):
         self.assertIsNone(self.cli('summary', self.log)['reportedPassed'])
         (self.root / 'alias.log').symlink_to(self.log)
         self.cli('summary', self.root / 'alias.log', fail=True)
+
+    def test_triage_never_infers_verdict_or_joins_unrelated_phases(self):
+        self.log.write_text('error: ' + PRIVATE + '\n')
+        partial = self.cli('triage', self.root)
+        self.assertIsNone(partial['facts']['reportedPassed'])
+        self.assertEqual(partial['evidence'], 'file-metadata-only')
+        self.report['commands'].append(dict(name='verify'))
+        self.report['results'].append(dict(name='verify', exitCode=101, elapsedMs=25))
+        self.report['passed'] = False
+        write(self.path, self.report)
+        view = self.cli('triage', self.root)
+        self.assertEqual(view['signal']['phase'], 'verify')
+        self.assertEqual(view['gaps'], {'missing': 1})
+        (self.root / 'verify.log').write_text('test x::y ... FAILED\n')
+        view = self.cli('triage', self.path)
+        self.assertEqual(view['signal']['test'], 'x::y')
+        self.assertEqual(view['commandResult']['exitCode'], 101)
 
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)

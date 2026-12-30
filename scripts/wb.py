@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, query
+from wb_diag import attempts, brief, catalog, cost, query, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -26,7 +26,7 @@ def arguments(argv=None):
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
     views = {}
-    for name in ('summary', 'events'):
+    for name in ('summary', 'events', 'triage'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
         view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
@@ -90,6 +90,8 @@ def run(args):
         require(args.snapshot == snapshot.sha, 'source-changed')
     if args.update_id is not None:
         require(snapshot.scope.get('updateId') == identifier(args.update_id), 'update-id-mismatch')
+    if args.command == 'triage':
+        return triage.describe(snapshot)
     return query.summary(snapshot) if args.command == 'summary' else query.page(snapshot, args)
 
 
