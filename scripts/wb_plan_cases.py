@@ -57,6 +57,15 @@ class CheckPlanTests(unittest.TestCase):
         self.write('crates/transport/src/ipc.rs')
         self.assertIn('transport-integration', self.plan()['required'])
 
+    def test_extracted_diagnostics_still_require_cli_and_export(self):
+        for path in ('scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
+                     'scripts/wb_diag/session_review.py'):
+            self.write(path)
+            plan = self.plan()
+            self.assertEqual(plan['scope'], {'diagnostics': 1})
+            self.assertEqual(set(plan['required']), {planner.CLI, 'python3 scripts/test-export-source.py'})
+            (self.root / path).unlink()
+
     def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
         self.write('scripts/test-installed-update-operator.py')
         self.write('scripts/observe-updater-run-native.py')
