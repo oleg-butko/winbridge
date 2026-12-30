@@ -73,6 +73,8 @@
         {
           "name": "updater-unit-tests",
           "requiredPasses": [
+            "supervisor::tests::lost_handoff_ack_is_observed_without_replay_or_killing_supervisor",
+            "supervisor::coordinator::tests::lost_backup_ack_only_observes_the_original_attempt_until_verified",
             "state_backup::tests::only_fresh_admission_transfers_the_original_backup_permit",
             "journal::state_backup::tests::backup_reopen_retains_pid_resume_and_terminal_uncertainty_without_new_issue",
             "drain::driver::tests::lost_ack_queries_exact_receipt_once_and_never_resends_when_missing_or_failed"
@@ -502,6 +504,8 @@
         {
           "name": "updater-unit-tests",
           "requiredPasses": [
+            "supervisor::tests::lost_handoff_ack_is_observed_without_replay_or_killing_supervisor",
+            "supervisor::coordinator::tests::lost_backup_ack_only_observes_the_original_attempt_until_verified",
             "state_backup::tests::only_fresh_admission_transfers_the_original_backup_permit",
             "journal::state_backup::tests::backup_reopen_retains_pid_resume_and_terminal_uncertainty_without_new_issue",
             "drain::driver::tests::lost_ack_queries_exact_receipt_once_and_never_resends_when_missing_or_failed"

@@ -1214,6 +1214,42 @@ mod tests {
         );
     }
     #[tokio::test]
+    async fn lost_backup_ack_only_observes_the_original_attempt_until_verified() {
+        use crate::state_backup::{
+            tests::{cleanup, report, running},
+            view,
+        };
+        use SupervisorAction::{BackupWorkerState, ObserveStateBackup};
+        let step = steps()
+            .into_iter()
+            .find(|step| step.start == BackupWorkerState)
+            .unwrap();
+        let run = running();
+        let mut active = ready();
+        active.schema_version = 7;
+        active.update.update_id = run.intent.update_id().into();
+        active.driver_active = true;
+        active.candidate_state_backup = Some(view(Some(&run), true, false));
+        let clean = run.finished(cleanup(&run), 406).unwrap();
+        let verified = clean.verify(report(&clean), 410).unwrap();
+        let mut done = active.clone();
+        done.driver_active = false;
+        done.candidate_state_backup = Some(view(Some(&verified), false, false));
+        let mut control = Control {
+            replies: VecDeque::from([
+                Ok(Observation::Unconfirmed("lost backup ACK".into())),
+                Ok(Observation::View(Some(active))),
+                Ok(Observation::Unconfirmed("lost observation".into())),
+                Ok(Observation::View(Some(done))),
+            ]),
+            calls: vec![],
+        };
+        drive_step(&step, &mut control).await.unwrap();
+        assert_eq!(control.calls[0], (15, BackupWorkerState));
+        assert_eq!(control.calls[1..], [(15, ObserveStateBackup); 3]);
+        assert!(control.replies.is_empty());
+    }
+    #[tokio::test]
     async fn lost_dispatch_ack_and_lost_observations_never_repeat_the_mutation() {
         let mut control = Control {
             replies: VecDeque::from([

@@ -57,7 +57,7 @@ pub(crate) fn process(r: &StateBackupRecord) -> SupervisorProcess {
     p.birth = "124".into();
     p
 }
-fn running() -> StateBackupRecord {
+pub(crate) fn running() -> StateBackupRecord {
     let r = fixture();
     let p = process(&r);
     r.issue(input(&r), 401)
