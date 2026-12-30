@@ -406,8 +406,11 @@ async fn spawned_publication_keeps_store_through_the_final_live_check() {
     let worker = &running.service.worker;
     let witness = ActiveModeWitness::capture(worker).unwrap();
     let mut checks = 0;
+    let timings = BootstrapStoreTimings::default();
+    assert_eq!(timings.snapshot(), serde_json::json!({}));
     with_locked_bootstrap_store(
         worker,
+        &timings,
         "bootstrap_publish_spawned",
         "fixture",
         |state| {
@@ -437,6 +440,13 @@ async fn spawned_publication_keeps_store_through_the_final_live_check() {
     )
     .unwrap();
     assert_eq!(checks, 4);
+    let snapshot = timings.snapshot();
+    let sample = &snapshot["publish_spawned"];
+    assert_eq!(sample["released"], true);
+    assert_eq!(sample["operationEntered"], true);
+    assert!(sample["waitMs"].is_u64() && sample["heldMs"].is_u64());
+    assert_eq!(sample.as_object().unwrap().len(), 4);
+    assert!(snapshot.get("admission").is_none());
     live.store(true, Ordering::Release);
     witness.require_current(worker).unwrap();
     running.close().await.unwrap();
@@ -448,9 +458,24 @@ async fn rejected_store_checkpoint_skips_publication_and_releases_store() {
     let (running, live) = active(root.path()).await;
     let worker = &running.service.worker;
     let witness = ActiveModeWitness::capture(worker).unwrap();
+    let timings = BootstrapStoreTimings::default();
+    // Entering a callback does not assert that its inner work succeeded.
+    let inner = with_locked_bootstrap_store(
+        worker,
+        &timings,
+        "bootstrap_admission",
+        "fixture",
+        |_| Ok(()),
+        |_| Err::<(), _>("inner failure"),
+    )
+    .unwrap();
+    assert_eq!(inner, Err("inner failure"));
+    let first = timings.snapshot();
+    assert_eq!(first["admission"]["operationEntered"], true);
     live.store(false, Ordering::Release);
     let refused: Result<()> = with_locked_bootstrap_store(
         worker,
+        &timings,
         "bootstrap_publish_spawned",
         "fixture",
         |state| {
@@ -461,6 +486,10 @@ async fn rejected_store_checkpoint_skips_publication_and_releases_store() {
         |_| panic!("publication entered after losing Active"),
     );
     assert!(refused.is_err());
+    let snapshot = timings.snapshot();
+    assert_eq!(snapshot["admission"], first["admission"]);
+    assert_eq!(snapshot["publish_spawned"]["released"], true);
+    assert_eq!(snapshot["publish_spawned"]["operationEntered"], false);
     live.store(true, Ordering::Release);
     witness.require_current(worker).unwrap();
     running.close().await.unwrap();
