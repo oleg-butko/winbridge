@@ -13,7 +13,7 @@ import uuid
 from unittest.mock import patch
 
 import wb
-from wb_diag import brief, catalog, cost, query
+from wb_diag import brief, catalog, cost, observations, query
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
@@ -626,6 +626,60 @@ class ObservationTests(CliCase):
         terminal = self.delta(self.path, self.cli('summary', self.path))
         self.assertEqual(terminal['observation'], 'terminal')
         self.assertEqual(terminal['exitCode'], 1)
+
+    def test_watch_parses_only_new_complete_lines_and_matches_fresh_read(self):
+        self.append(atMs=550, outputTruncated=True)
+        self.append(atMs=600)
+        base = self.path.read_bytes()
+        next_row = encode(self.row | dict(atMs=650, outputSequence=3)).encode()
+        writes = iter([base + b'{"at', base + next_row, base + next_row + b'\n',
+                       base + next_row + b'\n{"partial"'])
+        with patch('time.monotonic', side_effect=[0, 0, 1, 2, 3, 4]), patch(
+                'time.sleep', side_effect=lambda _: self.path.write_bytes(next(writes))), patch.object(
+                    observations, 'parse', wraps=observations.parse) as parse:
+            result = self.cli('watch', self.path, '--seconds', 4)
+        self.assertEqual(sum(b'"atMs"' in call.args[0] for call in parse.call_args_list), 4)
+        self.assertTrue(result['incompleteTail'])
+        self.assertEqual(result['flags'], ['output-loss'])
+        self.assertEqual(result['records'], 4)
+        self.assertEqual(result, dict(observation='unchanged', **self.cli('summary', self.path)))
+
+    def test_running_watch_rejects_modified_history_and_invalid_appends(self):
+        first = self.path.read_bytes()
+        header = self.context.read_bytes()
+        for change in (
+                lambda: self.path.write_bytes(first),
+                lambda: self.path.write_bytes(first.replace(b'"atMs":500', b'"atMs":501') + first * 2),
+                lambda: self.context.write_bytes(header + b' '),
+                lambda: self.append(outputSequence=1),
+                lambda: self.append(originalWorkerGeneration=self.row['workerGeneration'],
+                                    originalWorkerGenerationMatches=True),
+                lambda: self.append(liveAuthorityGranted=True),
+                lambda: self.path.write_bytes(first * 2 + b'{bad}\n')):
+            with self.subTest(change=change):
+                self.context.write_bytes(header)
+                self.path.write_bytes(first * 2)
+                with patch('time.sleep', side_effect=lambda _: change()), patch(
+                        'time.monotonic', side_effect=[0, 0, 1]):
+                    self.cli('watch', self.path, '--seconds', 1, fail=True)
+
+    def test_running_watch_detects_transient_after_multiple_appends(self):
+        generation = str(uuid.uuid4())
+
+        def burst():
+            self.append(atMs=610, workerGeneration=generation)
+            self.append(atMs=620)
+            self.append(atMs=630)
+
+        steps = iter([lambda: self.append(atMs=600), burst])
+        with patch('time.sleep', side_effect=lambda _: next(steps)()):
+            view = self.cli('watch', self.path)
+        self.assertEqual(view['firstChange']['line'], 3)
+        self.assertEqual(view['changedFields'], ['workerGeneration', 'flags'])
+        self.assertEqual(view['currentFlags'], [])
+        self.assertEqual(view['flags'], ['generation-changed'])
+        fresh = self.cli('summary', self.path)
+        self.assertEqual({k: view[k] for k in fresh}, fresh)
 
     def test_watch_reports_transient_change_even_when_final_flags_match(self):
         before = self.cli('summary', self.path)
