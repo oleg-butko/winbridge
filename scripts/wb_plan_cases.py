@@ -7,7 +7,8 @@ import unittest
 from unittest.mock import patch
 
 import wb
-from wb_diag import check_plan as planner
+from wb_diag import check_plan as planner, doc_map
+from wb_diag.common import DiagnosticError
 
 
 class CheckPlanTests(unittest.TestCase):
@@ -44,6 +45,45 @@ class CheckPlanTests(unittest.TestCase):
         self.assertFalse(result['releaseValidated'])
         self.assertNotIn('PRIVATE', json.dumps(result))
         return result
+
+    def test_docs_map_committed_paths_and_simulated_loss(self):
+        self.write('README.md', '[entry](docs/start.md)')
+        self.write('AGENTS.md', '[code](docs/%61.md#old)')
+        self.write('docs/README.md', '[guide](guide.html)')
+        self.write('docs/guide.html', '<a href="a.md">A</a><script>ignore</script>')
+        self.write('docs/a.md', '[`step`](b.md)\n```md\n[skip](other.md)\n```')
+        self.write('docs/b.md', '[step](c.md) [linked](c.md#anchor)')
+        self.write('docs/c.md', 'back [link](b.md)')
+        self.write('docs/other.md', 'PRIVATE')
+        commit = self.commit('fixture links')
+        self.write('docs/README.md', '[change](other.md)')
+        with patch.object(doc_map, 'ROOT', self.root):
+            result = wb.run(wb.arguments(['docs-map', '--omit', 'docs/a.md']))
+            self.assertEqual(result['commit'], commit)
+            self.assertEqual(result['edges'], 7)
+            self.assertEqual(result['lostReachability']['items'], ['docs/b.md', 'docs/c.md'])
+            self.assertEqual(result['unreachable']['items'], ['docs/other.md'])
+            self.assertEqual(result['affectedLinks']['total'], 2)
+            self.assertTrue(result['affectedLinks']['items'][0]['fragment'])
+            self.assertFalse(result['safeToArchiveVerified'])
+            self.assertNotIn('PRIVATE', json.dumps(result))
+            for paths in (['AGENTS.md'], ['../private.md'], ['docs/a.md'] * 2):
+                with self.assertRaises(DiagnosticError):
+                    doc_map.audit(paths, 1)
+
+    def test_docs_map_distinguishes_cycles_missing_targets_and_group_omissions(self):
+        docs = {'AGENTS.md': '', 'README.md': '', 'docs/README.md': '[a](a.md) [b](b.md)',
+                'docs/a.md': '[c](c.md) [hidden](gone.md) [out](https://example.org/test.md)',
+                'docs/b.md': '[c](c.md)', 'docs/c.md': 'self [c](c.md)',
+                'docs/d.md': '[f](f.md)', 'docs/f.md': '[d](d.md)'}
+        single = doc_map.review(docs, {'docs/a.md'}, 1)
+        self.assertEqual(single['lostReachability']['total'], 0)
+        self.assertEqual(single['missingLinks']['items'], [dict(source='docs/a.md', line=1)])
+        self.assertEqual(single['noIncoming']['total'], 0)
+        self.assertEqual(single['unreachable'], dict(total=2, items=['docs/d.md']))
+        both = doc_map.review(docs, {'docs/a.md', 'docs/b.md'}, 1)
+        self.assertEqual(both['lostReachability']['items'], ['docs/c.md'])
+        self.assertEqual(both['affectedLinks']['total'], 2)
 
     def test_component_readme_and_desktop_verifier_have_distinct_requirements(self):
         self.write('crates/transport/README.md')

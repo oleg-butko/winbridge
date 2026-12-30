@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, observations, query, test_review, triage
+from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -15,6 +15,10 @@ from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    docs = commands.add_parser('docs-map', help='audit local document links in the committed HEAD tree')
+    docs.add_argument('--omit', action='append', metavar='PATH',
+                      help='simulate removing a tracked document, repeat up to 32 times')
+    docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
     plan = commands.add_parser('check-plan', help='recommend checks for local Git changes without running them')
     plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
     plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
@@ -165,6 +169,8 @@ def arguments(argv=None):
 
 
 def run(args):
+    if args.command == 'docs-map':
+        return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'check-plan':
         return check_plan.plan(args.base, args.context)
     if args.command == 'attempt-view':
