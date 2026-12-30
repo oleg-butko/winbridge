@@ -48,7 +48,10 @@ pub(super) fn receiver_scope(
     attempt: &str,
     actual: &SupervisorProcess,
     graph: &Graph,
-) -> Result<std::time::Duration> {
+) -> Result<(
+    std::time::Duration,
+    Option<crate::activation::FinalizationScanTiming>,
+)> {
     let local = &graph.local;
     let source = &local.intent.source;
     if schema(c)? != UPDATE_SCHEMA_VERSION
@@ -73,7 +76,7 @@ pub(super) fn receiver_scope(
     let edge: UpdateTransition = decode(&raw)?;
     local_edge(local, &graph.service, &root, &edge)?;
     let before_info = std::time::Instant::now();
-    let installation = info(c)?;
+    let (installation, scan) = timed_info(c)?;
     let info_elapsed = before_info.elapsed();
     let owner: String = c
         .query_row(
@@ -94,7 +97,7 @@ pub(super) fn receiver_scope(
     {
         return Err(bad("Controller child has stale root/owner/supervisor"));
     }
-    Ok(info_elapsed)
+    Ok((info_elapsed, scan))
 }
 
 #[cfg(windows)]
@@ -127,7 +130,7 @@ pub(super) fn timed_owned_local(
         .as_ref()
         .ok_or_else(|| bad("Controller physical ownership missing"))?
         .process;
-    let info_elapsed = receiver_scope(
+    let (info_elapsed, _) = receiver_scope(
         c,
         &s.spec.update_id,
         &local.intent.attempt_id,

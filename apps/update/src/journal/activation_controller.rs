@@ -208,9 +208,12 @@ pub(super) fn current_snapshot(
     id: &str,
     attempt: &str,
     actual: &winbridge_protocol::update::SupervisorProcess,
+    timing: &mut crate::activation::ContinuationTiming,
 ) -> Result<controller::ActivationControllerSnapshot> {
     let graph = Graph::load(c, id)?;
-    custody::receiver_scope(c, id, attempt, actual, &graph)?;
+    let (info, scan) = custody::receiver_scope(c, id, attempt, actual, &graph)?;
+    timing.info_ms = info.as_millis() as u64;
+    timing.scan = scan;
     snapshot_from_graph(c, id, graph)
 }
 

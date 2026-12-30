@@ -65,7 +65,9 @@ mod owner_stack;
 pub(crate) use owner_stack::on_original_io;
 mod timing;
 #[doc(hidden)]
-pub use timing::{ActivationTiming, LifetimeReceiverTiming};
+pub use timing::{
+    ActivationTiming, ContinuationTiming, FinalizationScanTiming, LifetimeReceiverTiming,
+};
 
 /// Default for newly admitted attempts. A persisted attempt keeps its original
 /// deadline across all phases and observations; this never renews an old grant.

@@ -2,6 +2,8 @@
 use super::*;
 use crate::activation::controller::ActivationControllerState;
 use crate::activation::lifetime::{ActivationLifetimeSnapshot, ActivationLifetimeState};
+use crate::activation::ContinuationTiming;
+use std::time::Instant;
 use winbridge_protocol::update::SupervisorProcess;
 
 fn require_issued(
@@ -67,9 +69,26 @@ impl UpdateJournal {
         expected: &winbridge_protocol::update::WorkerLifetimeActivationCommand,
         entry: &winbridge_protocol::update::WorkerLifetimeActivationReceipt,
     ) -> Result<ActivationLifetimeSnapshot> {
-        let snapshot = Self::lifetime_receiver_snapshot(directory, id, attempt, actual)?;
+        Self::timed_lifetime_continuation(directory, id, attempt, actual, expected, entry)
+            .map(|(value, _)| value)
+    }
+
+    #[doc(hidden)]
+    pub fn timed_lifetime_continuation(
+        directory: &Path,
+        id: &str,
+        attempt: &str,
+        actual: &SupervisorProcess,
+        expected: &winbridge_protocol::update::WorkerLifetimeActivationCommand,
+        entry: &winbridge_protocol::update::WorkerLifetimeActivationReceipt,
+    ) -> Result<(ActivationLifetimeSnapshot, ContinuationTiming)> {
+        let mut timing = ContinuationTiming::default();
+        let snapshot =
+            Self::lifetime_receiver_snapshot(directory, id, attempt, actual, &mut timing)?;
+        let started = Instant::now();
         require_continuation(&snapshot, expected, entry)?;
-        Ok(snapshot)
+        timing.require_ms = started.elapsed().as_millis() as u64;
+        Ok((snapshot, timing))
     }
 
     /// A snapshot is not a live receiver/keeper permit. The caller must already
@@ -81,7 +100,13 @@ impl UpdateJournal {
         attempt: &str,
         actual: &SupervisorProcess,
     ) -> Result<ActivationLifetimeSnapshot> {
-        let snapshot = Self::lifetime_receiver_snapshot(directory, id, attempt, actual)?;
+        let snapshot = Self::lifetime_receiver_snapshot(
+            directory,
+            id,
+            attempt,
+            actual,
+            &mut ContinuationTiming::default(),
+        )?;
         require_issued(&snapshot.controller, &snapshot.lifetime)?;
         Ok(snapshot)
     }
@@ -91,7 +116,9 @@ impl UpdateJournal {
         id: &str,
         attempt: &str,
         actual: &SupervisorProcess,
+        timing: &mut ContinuationTiming,
     ) -> Result<ActivationLifetimeSnapshot> {
+        let start = Instant::now();
         check_files(directory)?;
         let mut c = connection(&directory.join("updates.sqlite"), true)?;
         let tx = c.transaction().map_err(storage)?;
@@ -100,11 +127,20 @@ impl UpdateJournal {
                 "Lifetime receiver requires exact current schema and committed intent",
             ));
         }
-        let graph = activation_controller::current_snapshot(&tx, id, attempt, actual)?;
+        let opened = Instant::now();
+        let graph = activation_controller::current_snapshot(&tx, id, attempt, actual, timing)?;
+        let loaded = Instant::now();
         let record = ledger(&tx, id, &graph)?;
+        let read = Instant::now();
         record.validate().map_err(bad)?;
         lifetime::validate_command(&record.command, &graph).map_err(bad)?;
+        let validated = Instant::now();
         tx.commit().map_err(storage)?;
+        timing.commit_ms = validated.elapsed().as_millis() as u64;
+        timing.open_ms = opened.duration_since(start).as_millis() as u64;
+        timing.controller_ms = loaded.duration_since(opened).as_millis() as u64;
+        timing.ledger_ms = read.duration_since(loaded).as_millis() as u64;
+        timing.validate_ms = validated.duration_since(read).as_millis() as u64;
         Ok(ActivationLifetimeSnapshot {
             controller: graph,
             lifetime: record,

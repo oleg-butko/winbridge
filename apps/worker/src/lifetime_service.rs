@@ -263,7 +263,7 @@ impl Worker {
             .ok_or("Runtime parent missing")?
             .join("update-state");
         let checking = std::time::Instant::now();
-        winbridge_update::journal::UpdateJournal::inspect_activation_lifetime_continuation(
+        let (_, read) = winbridge_update::journal::UpdateJournal::timed_lifetime_continuation(
             &directory,
             &resident.command.binding.update_id,
             &resident.command.binding.attempt_id,
@@ -291,6 +291,7 @@ impl Worker {
             local_checks_ms: checking.duration_since(started).as_millis() as u64,
             continuation_ms: checked.duration_since(checking).as_millis() as u64,
             final_checks_ms: checked.elapsed().as_millis() as u64,
+            read,
         }
         .emit();
         Ok(ActivationLifetimeObservationResult::Observed {

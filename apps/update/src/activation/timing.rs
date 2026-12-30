@@ -60,6 +60,29 @@ impl Drop for ActivationTiming {
     }
 }
 
+/// Durations within a single worker read. A missing scan means the exact
+/// snapshot had already passed validation. Zero ms can still mean a full scan.
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ContinuationTiming {
+    pub(crate) open_ms: u64,
+    pub(crate) controller_ms: u64,
+    pub(crate) info_ms: u64,
+    pub(crate) scan: Option<FinalizationScanTiming>,
+    pub(crate) ledger_ms: u64,
+    pub(crate) validate_ms: u64,
+    pub(crate) commit_ms: u64,
+    pub(crate) require_ms: u64,
+}
+
+#[derive(Default, serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct FinalizationScanTiming {
+    pub(crate) elapsed_ms: u64,
+    pub(crate) rows: u64,
+    pub(crate) prefix_ms: u64,
+}
+
 /// Local diagnostics only, never an IPC response or evidence of authority.
 /// The supervisor forwards only numeric fields for the observed worker and time.
 #[derive(serde::Serialize, serde::Deserialize)]
@@ -70,6 +93,7 @@ pub struct LifetimeReceiverTiming {
     pub local_checks_ms: u64,
     pub continuation_ms: u64,
     pub final_checks_ms: u64,
+    pub read: ContinuationTiming,
 }
 
 impl LifetimeReceiverTiming {
@@ -102,9 +126,29 @@ mod tests {
             local_checks_ms: 1,
             continuation_ms: 2,
             final_checks_ms: 3,
+            read: super::ContinuationTiming {
+                scan: Some(super::FinalizationScanTiming {
+                    elapsed_ms: 25_000,
+                    prefix_ms: 20_000,
+                    rows: 38,
+                }),
+                ..Default::default()
+            },
         };
         let raw = serde_json::to_string(&row).unwrap();
         let line = format!("{}{}", Timing::PREFIX, raw);
+        assert!(line.len() + 2 <= 512);
+        let invalid = line.replace(r#""rows":38"#, r#""rows":38,"extra":true"#);
+        assert!(Timing::from_tail(&invalid, 42, 100).is_none());
+        assert_eq!(
+            Timing::from_tail(&line, 42, 100)
+                .unwrap()
+                .read
+                .scan
+                .unwrap()
+                .rows,
+            38
+        );
         assert!(Timing::from_tail(&line, 43, 100).is_none());
         assert!(Timing::from_tail(&line, 42, 101).is_none());
         assert!(Timing::from_tail(&raw, 42, 100).is_none());

@@ -35,8 +35,11 @@ fn fingerprint(c: &Connection) -> Option<String> {
     (data.len() as i64 == bytes).then(|| crate::sha256(&data))
 }
 
-pub(super) fn blocking(c: &Connection) -> Result<Option<String>> {
-    check(c, &VERIFIED, super::scan)
+pub(super) fn blocking(
+    c: &Connection,
+    timing: &mut Option<crate::activation::FinalizationScanTiming>,
+) -> Result<Option<String>> {
+    check(c, &VERIFIED, |c| super::scan(c, timing))
 }
 
 fn check(
@@ -121,6 +124,42 @@ mod tests {
             Some("pending")
         );
         assert!(check(&tx, &cache, |_| Err(bad("pending was not cached"))).is_err());
+    }
+
+    #[test]
+    fn empty_scan_and_snapshot_hit_have_distinct_diagnostics() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("updates.sqlite");
+        let writer = Connection::open(&path).unwrap();
+        writer
+            .execute_batch(
+                "PRAGMA application_id=1463965008; PRAGMA user_version=27;
+            CREATE TABLE updates(id TEXT, phase TEXT);
+            CREATE TABLE activation_lifetime_records(id TEXT);
+            CREATE TABLE activation_finalization_intents(id TEXT);
+            CREATE TABLE activation_finalization_records(id TEXT);
+            CREATE TABLE activation_finalization_history(id TEXT);",
+            )
+            .unwrap();
+        let cache = Mutex::new(None);
+        let mut reader = connection(&path, true).unwrap();
+        let mut inspect = || {
+            let tx = reader.transaction().unwrap();
+            let mut timing = None;
+            let pending = check(&tx, &cache, |c| super::super::scan(c, &mut timing))?;
+            assert!(pending.is_none());
+            tx.commit().map_err(storage)?;
+            Ok::<_, JournalError>(timing)
+        };
+        assert_eq!(inspect().unwrap().unwrap().rows, 0);
+        assert!(inspect().unwrap().is_none());
+        writer
+            .execute(
+                "INSERT INTO activation_finalization_history VALUES('orphan')",
+                [],
+            )
+            .unwrap();
+        assert!(inspect().is_err());
     }
 
     #[test]
