@@ -8,7 +8,7 @@ import stat
 import time
 
 from . import ROOT, cost, native, query
-from .common import MIB, Snapshot, digest, encode, local_path, parse, require
+from .common import MIB, Snapshot, digest, encode, label, local_path, parse, require
 
 RUN = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}')
 SCHEMA = """
@@ -111,11 +111,66 @@ def decode(run, sha, stamp, mode, passed, expected, data):
     return Snapshot('windows-result', sha, scope, summary, projection['events']), sample
 
 
-def listing(limit, failed, before=None, filters=None):
+def scan(conn, limit, before, failed=False):
     require(1 <= limit <= 32, 'invalid-budget')
     require(before is None or (before.startswith('@') and RUN.fullmatch(before[1:])),
             'invalid-run-reference')
     boundary = before[1:] if before else None
+    return conn.execute('''SELECT run,marker,indexed_ms,mode,passed,checksum,data
+                           FROM snapshots WHERE (?=0 OR passed=0) AND (? IS NULL OR run < ?)
+                           ORDER BY run DESC LIMIT ?''', (int(failed), boundary, boundary, limit + 1))
+
+
+def test_outcome(view, sample, phase, test):
+    # v1 retains named failures but indexes ok intervals only for successful reports.
+    command = False
+    for event in view.events:
+        if event['phase'] != phase:
+            continue
+        if event['actor'] == 'runner' and 'command' in event:
+            command = True
+        if event['actor'] == 'libtest':
+            if event['status'] == 'incomplete-arrivals':
+                return 'unknown', 'incomplete-arrivals'
+            if event['status'] == 'failed' and event['test'] == test:
+                return 'failed', None
+    if not command:
+        return 'unknown', 'command-absent'
+    if sample is None:
+        return 'unknown', 'failures-only'
+    if phase not in sample['arrivals']:
+        return 'unknown', 'no-arrivals'
+    if test not in sample['arrivals'][phase]:
+        return 'unknown', 'no-indexed-outcome'
+    return 'ok', None
+
+
+def test_history(phase, test, limit, before):
+    label(phase)
+    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', test), 'invalid-test-name')
+    entries, counts = [], {}
+    result = dict(phase=phase, test=test, runs=entries, countsByMode=counts, more=False,
+                  evidence='local-index', live=False, sourceRechecked=False, releaseValidated=False)
+    with database() as conn:
+        for index, (run, *data) in enumerate(scan(conn, limit, before)):
+            if index == limit:
+                result.update(more=True, nextBefore=entries[-1]['ref'])
+                break
+            require(RUN.fullmatch(run), 'index-corrupt')
+            view, sample = decode(run, *data)
+            mode = view.scope['mode']
+            outcome, reason = test_outcome(view, sample, phase, test)
+            entry = dict(ref='@' + run, mode=mode, indexedAtMs=view.scope['indexedAtMs'],
+                         reportedPassed=view.summary['reportedPassed'], outcome=outcome)
+            if reason:
+                entry['reason'] = reason
+            entries.append(entry)
+            counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))[outcome] += 1
+    require(len(encode(result)) + 1 <= 8192, 'history-too-large')
+    return result
+
+
+def listing(limit, failed, before=None, filters=None):
     search = filters is not None and filters != ({}, None, None)
     entries = []
     result = dict(runs=entries, more=False, live=False, sourceRechecked=False)
@@ -124,9 +179,7 @@ def listing(limit, failed, before=None, filters=None):
                       coverage=native.COVERAGE, releaseValidated=False)
     last = None
     with database() as conn:
-        rows = conn.execute('''SELECT run,marker,indexed_ms,mode,passed,checksum,data
-                               FROM snapshots WHERE (?=0 OR passed=0) AND (? IS NULL OR run < ?)
-                               ORDER BY run DESC LIMIT ?''', (int(failed), boundary, boundary, limit + 1))
+        rows = scan(conn, limit, before, failed)
         for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
             if index == limit:
                 result['more'] = True

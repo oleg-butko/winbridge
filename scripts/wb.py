@@ -22,8 +22,12 @@ def arguments(argv=None):
     index.add_argument('sources', nargs='+')
     listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
     listing.add_argument('--failed', action='store_true')
-    listing.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
-    listing.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
+    history = commands.add_parser('test-history', help='indexed evidence for one exact libtest name and command')
+    history.add_argument('phase', help='exact command name')
+    history.add_argument('test', help='fully qualified libtest name')
+    for target in (listing, history):
+        target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
+        target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
@@ -85,6 +89,8 @@ def run(args):
         return attempts.compare(args.before, args.after)
     if args.command == 'index':
         return catalog.add(args.sources)
+    if args.command == 'test-history':
+        return catalog.test_history(args.phase, args.test, args.limit, args.before)
     if args.command == 'catalog':
         return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args))
     if args.command == 'cost':

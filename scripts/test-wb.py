@@ -922,6 +922,49 @@ class IndexTests(CliCase):
         self.source.parent.mkdir()
         native_fixture(self.source)
 
+    def test_history_separates_exact_results_and_unknown_evidence_by_mode(self):
+        sources = []
+        for i, outcome in enumerate(('ok', 'FAILED', 'ignored', 'incomplete', 'absent')):
+            source = self.root / f'20261229-131558-{i:08x}/result'
+            source.parent.mkdir()
+            native_fixture(source, passed=outcome != 'FAILED')
+            path = source / 'report.json'
+            report = json.loads(path.read_bytes())
+            if outcome == 'FAILED':
+                report['validationMode'] = 'updater-dev'
+            if outcome != 'absent':
+                command = report['commands'][0]
+                observed = 'ok' if outcome == 'incomplete' else outcome
+                command['testArrival'] = dict(startedMs=0, results=[
+                    dict(name='area::case', outcome=observed, atMs=0)])
+                name = 'other' if outcome == 'incomplete' else 'area::case'
+                (source / command['stdout']).write_text(f'running 1 test\ntest {name} ... {observed}\n')
+                write(path, report)
+                seal(source)
+            sources.append(source)
+        catalog.add(sources)
+        args = ('test-history', 'command-0', 'area::case')
+        result = self.cli(*args)
+        self.assertFalse(result['sourceRechecked'])
+        self.assertFalse(result['releaseValidated'])
+        self.assertEqual(result['countsByMode'], {
+            'full': dict(ok=1, failed=0, unknown=3),
+            'updater-dev': dict(ok=0, failed=1, unknown=0)})
+        self.assertEqual([r.get('reason', r['outcome']) for r in result['runs']],
+                         ['no-arrivals', 'incomplete-arrivals', 'no-indexed-outcome', 'failed', 'ok'])
+        page = self.cli(*args, '--limit', 3)
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertEqual(page['runs'] + last['runs'], result['runs'])
+        self.assertFalse(last['more'])
+        partial = self.cli('test-history', 'command-0', 'area::ca')
+        self.assertEqual(partial['runs'][-2]['reason'], 'failures-only')
+        self.assertTrue(all(r['outcome'] == 'unknown' for r in partial['runs']))
+        other = self.cli('test-history', 'command-1', 'area::case')
+        self.assertTrue(all(r['outcome'] == 'unknown' for r in other['runs']))
+        unrelated = self.cli('test-history', 'report', 'area::case')
+        self.assertTrue(all(r['reason'] == 'command-absent' for r in unrelated['runs']))
+        self.cli('test-history', 'command-0', '.*', fail=True)
+
     def test_search_matches_events_and_accounts_for_missing_times(self):
         catalog.add([self.source])
         self.source.rename(self.root / 'unmounted')
@@ -972,6 +1015,9 @@ class IndexTests(CliCase):
             seal(path)
             sources.append(path)
         catalog.add(sources)
+        history = self.cli('test-history', 'a' * 96, 'b' * 320, '--limit', 32)
+        self.assertEqual(len(history['runs']), 32)
+        self.assertLessEqual(len(encode(history)) + 1, 8192)
         args = ('catalog', '--level', 'warning', '--limit', 32)
         page = self.cli(*args)
         self.assertTrue(page['more'])
@@ -1043,6 +1089,7 @@ class IndexTests(CliCase):
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             catalog.listing(1, False)
         self.assertEqual(self.cli('catalog', '--level', 'error', fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('test-history', 'command-0', 'case', fail=True)['error'], 'index-corrupt')
 
     def test_refuse_alias_and_private_store_escape(self):
         (self.root / '.winbridge').mkdir()
