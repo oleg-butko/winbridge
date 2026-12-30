@@ -185,6 +185,13 @@ class CliCase(unittest.TestCase):
             self.assertEqual(payload['outcome'], 'indeterminate')
         return payload
 
+    def follow(self, source, result, fail=False):
+        self.assertLessEqual(len(encode(result)) + 1, 4096)
+        follow = result['next']
+        self.assertIn(follow['command'], ('events', 'build-review'))
+        self.assertEqual(follow['options'][-2:], ['--snapshot', result['snapshot']])
+        return self.cli(follow['command'], source, *follow['options'], fail=fail)
+
 
 class OfflineTests(CliCase):
     def setUp(self):
@@ -347,6 +354,34 @@ class OfflineTests(CliCase):
                          dict(kind='command-time', phase='command-2', elapsedMs=2000,
                               sumElapsedMs=3000, timedCommands=3))
 
+    def test_automatic_triage_prioritizes_signal_and_rejects_stale_followup(self):
+        native_fixture(self.result, count=3)
+        with patch.object(wb.build_review, 'rank_pairs', side_effect=AssertionError):
+            result = self.cli('triage', self.result, '--auto')
+        self.assertEqual(result['next']['reason'], 'phase-signals')
+        self.assertEqual(self.follow(self.result, result)['matched'], 2)
+        for path in self.result.glob('command-*.jsonl'):
+            path.write_text('')
+        seal(self.result)
+        self.assertEqual(self.follow(self.result, result, fail=True)['error'], 'source-changed')
+        quiet = self.cli('triage', self.result, '--auto')
+        self.assertEqual(quiet['cargo']['commandsWithArtifacts'], 0)
+        self.assertEqual(self.follow(self.result, quiet)['events'][0]['phase'], 'command-2')
+
+    def test_automatic_triage_reuses_verified_files_and_checks_hidden_commands(self):
+        report = self.cargo_fixture()
+        with patch.object(query, 'verified', wraps=query.verified) as verify:
+            result = self.cli('triage', self.result, '--auto')
+            verify.assert_called_once()
+        self.assertEqual(result['next']['reason'], 'repeated-build')
+        self.assertEqual(result['cargo']['firstTargets'], ['runtime'])
+        self.assertEqual(self.follow(self.result, result)['rebuiltInBoth'], 1)
+        report['commands'][-1]['freshArtifacts'] = 5
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli('triage', self.result, '--auto', fail=True)['error'],
+                         'artifact-evidence-mismatch')
+
     def test_lost_start_is_an_intent(self):
         state = state_fixture()
         state['tasks'].append(dict(action='Start', issuedAt=1, taskId=None, request=PRIVATE))
@@ -356,6 +391,8 @@ class OfflineTests(CliCase):
         self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
         view = self.cli('triage', self.state, '--update-id', state['updateId'])
         self.assertTrue(view['facts']['unconfirmedStart'])
+        auto = self.cli('triage', self.state, '--auto', '--update-id', state['updateId'])
+        self.assertTrue(self.follow(self.state, auto)['matched'])
         focused = self.cli('triage', self.state, '--focus', '--update-id', state['updateId'])
         self.assertEqual(focused.pop('focus')['kind'], 'checkpoint')
         self.assertEqual(focused, view)
@@ -525,6 +562,9 @@ class OfflineTests(CliCase):
         self.assertNotIn('storeWaitMs', self.cli('events', path)['events'][0])
         diagnostics['storeTimings'] = {'admission': sample, 'publish_spawned': sample | {'waitMs': 7}}
         write(path, row)
+        auto = self.cli('triage', path, '--auto')
+        self.assertEqual(auto['focus']['storeHeldMs'], 42)
+        self.assertEqual(self.follow(path, auto)['events'][0]['phase'], auto['focus']['phase'])
         events = self.cli('events', path)['events']
         self.assertEqual({e['phase']: e['storeWaitMs'] for e in events}, {'admission': 0, 'publish_spawned': 7})
         self.assertTrue(all(e['storeHeldMs'] == 42 and e['storeOperationEntered']
@@ -552,6 +592,11 @@ class OfflineTests(CliCase):
         self.assertEqual((row['test'], row['status']), ('area::case', 'failed'))
         diagnosis = self.cli('triage', self.result)
         self.assertEqual(diagnosis['signal']['test'], 'area::case')
+        auto = self.cli('triage', self.result, '--auto')
+        self.assertEqual(auto['signal'], diagnosis['signal'])
+        self.assertNotIn('cargo', auto)
+        self.assertEqual(auto['next']['reason'], 'phase-signals')
+        self.assertGreaterEqual(self.follow(self.result, auto)['matched'], 2)
         self.assertEqual(diagnosis['commandResult']['exitCode'], 1)
         self.cli('triage', self.result, '--snapshot', 'bad', fail=True)
         log.write_text('running 1 test\ntest different ... FAILED\n')
@@ -975,6 +1020,33 @@ class ObservationTests(CliCase):
     def append(self, **changes):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
+
+    def test_automatic_triage_gap_flags_and_regressions_use_real_neighbors(self):
+        one = self.cli('triage', self.path, '--auto')
+        self.assertIsNone(one['observations']['largestGap'])
+        self.append(atMs=450)
+        self.append(atMs=510)
+        self.append(atMs=570)
+        auto = self.cli('triage', self.path, '--auto')
+        self.assertEqual(auto['observations']['largestGap'], dict(ms=60, fromLine=2, throughLine=3))
+        self.assertEqual(auto['observations']['firstRegressionLine'], 2)
+        self.assertEqual(self.follow(self.path, auto)['events'][0]['line'], 2)
+        self.append(atMs=500, outputTruncated=True, originalContextMatches=False)
+        self.append(atMs=520, outputTruncated=True)
+        alert = self.cli('triage', self.path, '--auto')
+        self.assertEqual(alert['next']['reason'], 'signal-window')
+        self.assertEqual(alert['observations']['flagCounts'], {'output-loss': 2, 'context-mismatch': 1})
+        self.assertEqual(alert['observations']['flaggedRecords'], 2)
+        self.assertEqual(alert['observations']['clockRegressions'], 2)
+
+    def test_automatic_triage_binds_observation_window(self):
+        quiet = self.cli('triage', self.path, '--auto')
+        self.assertEqual(self.follow(self.path, quiet)['intervals'], 1)
+        self.append(atMs=600, outputTruncated=True)
+        self.assertEqual(self.follow(self.path, quiet, fail=True)['error'], 'source-changed')
+        alert = self.cli('triage', self.path, '--auto')
+        self.assertEqual(alert['next']['reason'], 'signal-window')
+        self.assertEqual(self.follow(self.path, alert)['matched'], 2)
 
     def test_delta_advances_heartbeat_token_but_preserves_transient_and_terminal(self):
         before = self.cli('summary', self.path)
@@ -1683,6 +1755,15 @@ class IndexTests(CliCase):
         self.source.parent.mkdir()
         native_fixture(self.source)
 
+    def test_automatic_triage_index_never_infers_cache_reuse(self):
+        for log in self.source.glob('command-*.jsonl'):
+            log.write_text('')
+        seal(self.source)
+        self.cli('index', self.source)
+        result = self.cli('triage', self.ref, '--auto')
+        self.assertEqual(result['cargo'], dict(unavailable='not-indexed'))
+        self.assertFalse(self.follow(self.ref, result)['sourceRechecked'])
+
     def test_history_separates_exact_results_and_unknown_evidence_by_mode(self):
         sources = []
         for i, outcome in enumerate(('ok', 'FAILED', 'ignored', 'incomplete', 'absent')):
@@ -2071,6 +2152,17 @@ class LocalTests(CliCase):
                            mode='updater-dev', passed=True, endToEndUpdateValidated=False,
                            commands=[dict(name='build', arguments=[PRIVATE])],
                            results=[dict(name='build', exitCode=0, elapsedMs=1)])
+
+    def test_automatic_triage_keeps_partial_log_and_report_separate(self):
+        self.log.write_text('error: ' + PRIVATE + '\n')
+        for source, reason in [(self.root, 'recent-files'), (self.log, 'signal-window')]:
+            result = self.cli('triage', source, '--auto')
+            self.assertEqual(result['next']['reason'], reason)
+            self.assertEqual(self.follow(source, result)['matched'], 1)
+        write(self.path, self.report)
+        result = self.cli('triage', self.root, '--auto')
+        self.assertEqual(result['source'], 'local-result')
+        self.assertEqual(self.follow(self.root, result)['matched'], 2)
 
     def test_compare_local_reports_without_opening_logs(self):
         other = self.root.parent / 'local-current'

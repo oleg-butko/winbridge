@@ -7,13 +7,17 @@ import time
 from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
-from .native import native
+from .native import native, project, verified
 from .observations import observations, timeline, transition, wait_for_change
 
 
-def load(source):
+def load(source, *, result_files=None):
     path = local_path(Path(source))
     if path.is_dir() and path.name == 'result':
+        if result_files is not None:
+            files, sha = verified(path)
+            result_files.update(files)
+            return project(path, files, sha)
         return native(path)
     if path.name == 'report.json':
         return local.report(path)

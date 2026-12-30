@@ -64,11 +64,15 @@ def read(source):
     require(path.name == 'result' and path.is_dir(), 'result-required')
     files, sha = native.verified(path)
     view = native.project(path, files, sha)
+    return view, checked_report(files), files
+
+
+def checked_report(files):
     report = parse(files['report.json'])
     streams = [c.get('stdout', c.get('log')) for c in report['commands']]
     streams = [s for s in streams if s]
     require(len(set(streams)) == len(streams), 'duplicate-command-log')
-    return view, report, files
+    return report
 
 
 def bounded(result, rows, limit, total=None):
@@ -188,7 +192,7 @@ class TargetSets:
     rebuilt: frozenset
 
 
-def rank_pairs(result, commands, files, limit):
+def rank_pairs(result, commands, files, limit, *, optional=False):
     # Index once. Keep only the fields needed for set comparisons per pair.
     indexed = {}
     for cmd in commands:
@@ -200,7 +204,7 @@ def rank_pairs(result, commands, files, limit):
                 for identity, variants in targets.items()
             }
     count = len(indexed)
-    require(count >= 2, 'two-cargo-commands-required')
+    require(optional or count >= 2, 'two-cargo-commands-required')
     result.update(commands=len(commands), commandsWithArtifacts=count,
                   pairsChecked=count * (count - 1) // 2, pairsWithRebuilds=0,
                   causeVerified=False, total=0)

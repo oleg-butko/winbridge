@@ -63,8 +63,11 @@ def _parser():
         view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
-    views['triage'].add_argument('--focus', action='store_true',
-                                 help='include one source-specific detail from the same snapshot')
+    diagnosis = views['triage'].add_mutually_exclusive_group()
+    diagnosis.add_argument('--auto', action='store_true',
+                           help='select evidence and suggest one snapshot-bound offline query')
+    diagnosis.add_argument('--focus', action='store_true',
+                           help='include one source-specific detail from the same snapshot')
     view = views['events']
     for target in (listing, view):
         actors = ('runner', 'cargo', 'libtest')
@@ -183,18 +186,24 @@ def run(args):
                     and isinstance(before.get('snapshot'), str), 'delta-requires-summary')
         result = query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
         return query.watch_delta(result, before) if args.delta else result
+    automatic = args.command == 'triage' and args.auto
+    result_files = {} if automatic else None
     if args.command == 'events' and (args.timeline or args.changed):
         require(args.test_prefix is None, 'test-source-required')
         snapshot = query.observer_state(args.source)
     elif args.command == 'events' and args.test_prefix is not None:
         snapshot = query.test_events(args.source, args.test_prefix, catalog.read)
+    elif args.source.startswith('@'):
+        snapshot = catalog.read(args.source)[0]
     else:
-        snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
+        snapshot = query.load(args.source, result_files=result_files)
     if args.snapshot is not None:
         require(args.snapshot == snapshot.sha, 'source-changed')
     if args.update_id is not None:
         require(snapshot.scope.get('updateId') == identifier(args.update_id), 'update-id-mismatch')
     if args.command == 'triage':
+        if automatic:
+            return triage.automatic(snapshot, result_files)
         return triage.describe(snapshot, focus=args.focus)
     return query.summary(snapshot) if args.command == 'summary' else query.page(snapshot, args)
 
