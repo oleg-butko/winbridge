@@ -53,7 +53,56 @@ def task_context(rows, signal):
     return [changes[i] for i in (anchor - 1, anchor + 1) if 0 <= i < len(changes)]
 
 
-def describe(snapshot):
+def detail(snapshot, result):
+    """Select one bounded projection. No new reads, commands or authority."""
+    rows, summary = snapshot.events, snapshot.summary
+    if snapshot.kind == 'operator':
+        fields = ('originalCommit', 'targetCommit', 'observedCommit', 'restoredCommit',
+                  'cycleStage', 'managementPhase', 'lastFailedTask', 'verifiedHistory')
+        return dict(kind='checkpoint', **{k: summary[k] for k in fields if k in summary})
+    if snapshot.kind == 'observations':
+        # The last status may span many polls. Use the actual predecessor, not
+        # the first sample of the preceding status or a timestamp sort.
+        start = result['recentStates'][-1][0] - 1
+
+        def sample(row):
+            return {k: row[k] for k in ('line', 'atMs', 'status', 'outputSequence')}
+
+        return dict(kind='last-status', previous=sample(rows[start - 1]) if start else None,
+                    first=sample(rows[start]), throughLine=rows[-1]['line'],
+                    throughMs=rows[-1]['atMs'], outputSequence=rows[-1]['outputSequence'],
+                    clockRegressed=any(a['atMs'] > b['atMs'] for a, b in zip(rows, rows[1:])))
+    if snapshot.kind == 'local-partial':
+        return dict(kind='file-metadata', bytes=sum(r['bytes'] for r in rows),
+                    newestAtMs=rows[-1]['atMs'] if rows else None)
+    signal = result['signal']
+    if signal:
+        # Count evidence, not causes. Exclude the synthetic report failure
+        # when drilling down on a command that happens to be named "report".
+        levels = Counter()
+        actors = Counter()
+        for row in rows:
+            if row['phase'] != signal['phase'] or row['level'] == 'info':
+                continue
+            if snapshot.kind in ('windows-result', 'local-result'):
+                # Command names are unique. Local log markers have a phase
+                # but no command index, unlike their runner event.
+                synthetic = row['actor'] == 'runner' and 'command' not in row
+                if synthetic != (signal['actor'] == 'runner' and 'command' not in signal):
+                    continue
+            levels[row['level']] += 1
+            actors[row['actor']] += 1
+        return dict(kind='phase-signals', phase=signal['phase'], levels=dict(levels), actors=dict(actors))
+    if snapshot.kind in ('windows-result', 'local-result') and summary['reportedPassed']:
+        timed = [r for r in rows if r['actor'] == 'runner' and 'elapsedMs' in r]
+        if timed:
+            longest = max(timed, key=lambda row: row['elapsedMs'])
+            return dict(kind='command-time', phase=longest['phase'], elapsedMs=longest['elapsedMs'],
+                        sumElapsedMs=sum(r['elapsedMs'] for r in timed), timedCommands=len(timed))
+    return dict(kind='no-additional-evidence')
+
+
+def describe(snapshot, *, focus=False):
     rows = snapshot.events
     summary = snapshot.summary
     facts = {key: summary[key] for key in FIELDS[snapshot.kind] if key in summary}
@@ -89,4 +138,7 @@ def describe(snapshot):
         result.pop('adjacentStates', None)
         result['contextLimited'] = True
     require(len(encode(result)) + 1 <= 2048, 'triage-too-large')
+    if focus:
+        result['focus'] = detail(snapshot, result)
+        require(len(encode(result)) + 1 <= 3072, 'triage-too-large')
     return result

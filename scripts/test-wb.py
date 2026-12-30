@@ -327,6 +327,26 @@ class OfflineTests(CliCase):
         seal(self.result)
         self.cli('summary', self.result, fail=True)
 
+    def test_focus_reads_once_and_does_not_replace_the_initial_diagnosis(self):
+        native_fixture(self.result, count=3)
+        raw = self.cli('triage', self.result)
+        self.assertNotIn('focus', raw)
+        with patch.object(query, 'load', wraps=query.load) as load:
+            result = self.cli('triage', self.result, '--focus', '--snapshot', raw['snapshot'])
+            load.assert_called_once()
+        self.assertLessEqual(len(encode(result)) + 1, 3072)
+        # All commands have warnings. Do not switch to timings on passed=True alone.
+        self.assertEqual(result.pop('focus'), dict(kind='phase-signals', phase='command-0',
+                                                   levels={'warning': 1}, actors={'cargo': 1}))
+        self.assertEqual(result, raw)
+        for path in self.result.glob('command-*.jsonl'):
+            path.write_text('')
+        seal(self.result)
+        self.cli('triage', self.result, '--focus', '--snapshot', raw['snapshot'], fail=True)
+        self.assertEqual(self.cli('triage', self.result, '--focus')['focus'],
+                         dict(kind='command-time', phase='command-2', elapsedMs=2000,
+                              sumElapsedMs=3000, timedCommands=3))
+
     def test_lost_start_is_an_intent(self):
         state = state_fixture()
         state['tasks'].append(dict(action='Start', issuedAt=1, taskId=None, request=PRIVATE))
@@ -336,6 +356,10 @@ class OfflineTests(CliCase):
         self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
         view = self.cli('triage', self.state, '--update-id', state['updateId'])
         self.assertTrue(view['facts']['unconfirmedStart'])
+        focused = self.cli('triage', self.state, '--focus', '--update-id', state['updateId'])
+        self.assertEqual(focused.pop('focus')['kind'], 'checkpoint')
+        self.assertEqual(focused, view)
+        self.cli('triage', self.state, '--focus', '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(view['gaps'], {'acceptance-unknown': 1})
         self.cli('triage', self.state, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli('events', self.state, '--level', 'warning')['matched'], 1)
@@ -967,6 +991,22 @@ class ObservationTests(CliCase):
         row, = self.cli(*args, *token)['events']
         self.assertEqual(row['fromLine'], 3)
         self.assertTrue(row['clockRegressed'])
+
+    def test_focus_uses_last_status_boundary_and_reports_clock_regression(self):
+        first = self.cli('triage', self.path, '--focus')['focus']
+        self.assertIsNone(first['previous'])
+        self.append(atMs=700, outputSequence=5)
+        self.append(atMs=600, status='failed', terminal=True, exitCode=1, outputSequence=6)
+        with self.path.open('ab') as f:
+            f.write(b'{')
+        result = self.cli('triage', self.path, '--focus')
+        self.assertTrue(result['incompleteTail'])
+        detail = result['focus']
+        self.assertEqual(detail['kind'], 'last-status')
+        self.assertEqual(detail['previous'], dict(line=2, atMs=700, status='running', outputSequence=5))
+        self.assertEqual(detail['first'], dict(line=3, atMs=600, status='failed', outputSequence=6))
+        self.assertTrue(detail['clockRegressed'])
+        self.assertFalse(result['liveAuthorityGranted'])
 
     def test_triage_collapses_duplicate_samples_and_keeps_flags(self):
         for _ in range(60):
@@ -1756,6 +1796,24 @@ class LocalTests(CliCase):
         self.assertIsNone(self.cli('summary', self.log)['reportedPassed'])
         (self.root / 'alias.log').symlink_to(self.log)
         self.cli('summary', self.root / 'alias.log', fail=True)
+
+    def test_focus_retains_local_gaps_and_excludes_synthetic_report_marker(self):
+        self.log.write_text('warning: ' + PRIVATE)
+        partial = self.cli('triage', self.root, '--focus')
+        self.assertIsNone(partial['facts']['reportedPassed'])
+        self.assertEqual(partial['focus']['bytes'], self.log.stat().st_size)
+        self.report['commands'].append(dict(name='report'))
+        self.report['results'].append(dict(name='report', exitCode=1, elapsedMs=15))
+        self.report['passed'] = False
+        write(self.path, self.report)
+        view = self.cli('triage', self.root, '--focus')
+        self.assertEqual(view['focus']['levels'], {'unknown': 1, 'error': 1})
+        self.assertEqual(view['focus']['actors'], {'log': 1, 'runner': 1})
+        self.assertEqual(view['gaps'], {'missing': 1})
+        (self.root / 'report.log').write_text('error: ' + PRIVATE)
+        view = self.cli('triage', self.root, '--focus')
+        self.assertEqual(view['focus']['levels'], {'error': 2})
+        self.assertEqual(view['signal']['actor'], 'log')
 
     def test_triage_never_infers_verdict_or_joins_unrelated_phases(self):
         self.log.write_text('error: ' + PRIVATE + '\n')

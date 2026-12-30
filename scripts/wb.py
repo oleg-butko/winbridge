@@ -62,6 +62,8 @@ def _parser():
         view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
+    views['triage'].add_argument('--focus', action='store_true',
+                                 help='include one source-specific detail from the same snapshot')
     view = views['events']
     for target in (listing, view):
         actors = ('runner', 'cargo', 'libtest')
@@ -169,7 +171,7 @@ def run(args):
     if args.update_id is not None:
         require(snapshot.scope.get('updateId') == identifier(args.update_id), 'update-id-mismatch')
     if args.command == 'triage':
-        return triage.describe(snapshot)
+        return triage.describe(snapshot, focus=args.focus)
     return query.summary(snapshot) if args.command == 'summary' else query.page(snapshot, args)
 
 
