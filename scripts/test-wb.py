@@ -599,6 +599,31 @@ class OfflineTests(CliCase):
         native_fixture(self.result, count=4)
         self.cli(*args, self.result, fail=True)
 
+    def test_auto_focus_uses_current_totals_once_and_keeps_manual_result(self):
+        native_fixture(self.result)
+        other = self.root / 'other' / 'result'
+        other.parent.mkdir()
+        native_fixture(other)
+        path = other / 'report.json'
+        report = json.loads(path.read_bytes())
+        for row, duration in zip(report['commands'], (3, 3, 1)):
+            row['elapsedMs'] = duration
+        write(path, report)
+        seal(other)
+        args = ['cost', other, '--baseline', self.result]
+        with patch.object(cost, 'collect', wraps=cost.collect) as read:
+            result = self.cli(*args, '--top-command')
+            self.assertEqual(read.call_count, 2)
+        self.assertEqual(result.pop('focusSelection'), dict(command='command-0',
+                         by='current-sum-elapsed-ms', tied=2))
+        self.assertEqual(result, self.cli(*args, '--focus', 'command-0'))
+        self.cli(*args, '--top-command', '--test-prefix', 'abc', fail=True)
+        for row in report['commands']:
+            row['elapsedMs'] = 0
+        write(path, report)
+        seal(other)
+        self.assertEqual(self.cli(*args, '--top-command', fail=True)['error'], 'empty-duration')
+
     def test_cost_separates_window_sum_and_partial_tests(self):
         other = self.root / 'other' / 'result'
         other.parent.mkdir()
@@ -1719,6 +1744,9 @@ class LocalTests(CliCase):
         write(other / 'report.json', self.report)
         args = ('cost', '--baseline', self.path, other, '--focus', 'build')
         result = self.cli(*args)
+        auto = self.cli(*args[:-2], '--top-command')
+        self.assertEqual(auto.pop('focusSelection')['command'], 'build')
+        self.assertEqual(auto, result)
         self.assertEqual(result['commandSum'], dict(baselineMs=1, currentMs=3, deltaMs=2))
         self.cli(*args, '--test-prefix', 'area::', fail=True)
         self.assertEqual(result['costs'][0]['deltaMs'], 2)

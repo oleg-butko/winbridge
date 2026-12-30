@@ -111,7 +111,10 @@ def _parser():
     compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
     compare.add_argument('--baseline', action='append', metavar='SOURCE',
                          help='compare against this earlier result or @run, repeat for multiple samples')
-    compare.add_argument('--focus', help='select one command and include test intervals if available')
+    selection = compare.add_mutually_exclusive_group()
+    selection.add_argument('--top-command', action='store_true',
+                           help='focus on largest summed elapsedMs in current samples, excluding baseline')
+    selection.add_argument('--focus', help='select one command and include test intervals if available')
     compare.add_argument('--test-prefix', help='Windows with --focus: filter libtest names before ranking')
     compare.add_argument('--limit', type=int, default=3, help='1..10 rows')
     return parser
@@ -146,7 +149,7 @@ def run(args):
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
-                            baseline=args.baseline, test_prefix=args.test_prefix)
+                            baseline=args.baseline, test_prefix=args.test_prefix, top_command=args.top_command)
     if args.command == 'watch':
         before = None
         if args.from_summary:

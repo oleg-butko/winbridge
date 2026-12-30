@@ -117,7 +117,7 @@ def differences(runs, split, focus, limit, is_local, test_prefix):
     return result
 
 
-def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None):
+def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None, top_command=False):
     require(sources and len(sources) + len(baseline) <= 32 and 1 <= limit <= 10, 'invalid-budget')
     if test_prefix is not None:
         require(focus and re.fullmatch('[a-zA-Z0-9_:]{1,320}', test_prefix), 'invalid-test-prefix')
@@ -140,6 +140,16 @@ def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=Non
     metadata = dict(mode=runs[0]['mode'], indexedSamples=indexed, samples=len(runs),
                     selection=runs[0]['profile'], sameSourceAndCacheVerified=False,
                     durationsAreAdditive=False)
+    if top_command:
+        require(focus is None, 'conflicting-focus')
+        # Compare exact totals before percentage rounding. A baseline can
+        # describe the change, but must not choose the current bottleneck.
+        current = runs[len(baseline):]
+        totals = {name: sum(run['rows'][name]['elapsedMs'] for run in current) for name in names}
+        require(any(totals.values()), 'empty-duration')
+        focus = max(sorted(names), key=totals.get)
+        metadata['focusSelection'] = dict(command=focus, by='current-sum-elapsed-ms',
+                                          tied=sum(t == totals[focus] for t in totals.values()))
     total = sum(row['elapsedMs'] for run in runs for row in run['rows'].values())
     require(total > 0, 'empty-duration')
     is_local = 'commandSum' in runs[0]
