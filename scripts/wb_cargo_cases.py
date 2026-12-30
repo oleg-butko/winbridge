@@ -122,9 +122,10 @@ class CargoCases:
     def test_compare_commands_requires_verified_pair(self):
         report = self.cargo_fixture()
         args = ['build-review', self.result, '--compare', 'command-0']
-        for bad in ('command-0', 'missing'):
-            self.cli(*args, bad, fail=True)
-        self.cli(*args, 'command-2', '--snapshot', 'stale', fail=True)
+        self.assertEqual(self.cli(*args, 'command-0', fail=True)['error'], 'distinct-commands-required')
+        self.assertEqual(self.cli(*args, 'missing', fail=True)['error'], 'unknown-command')
+        self.assertEqual(self.cli(*args, 'command-2', '--snapshot', 'stale', fail=True)['error'],
+                         'source-changed')
         report['commands'][2]['rebuiltArtifacts'] = []
         write(self.result / 'report.json', report)
         seal(self.result)

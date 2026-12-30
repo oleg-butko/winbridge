@@ -274,7 +274,9 @@ class ObservationTests(CliCase):
 
     def test_automatic_triage_binds_observation_window(self):
         quiet = self.cli('triage', self.path, '--auto')
-        self.assertEqual(self.follow(self.path, quiet)['intervals'], 1)
+        window = self.follow(self.path, quiet)
+        self.assertEqual(window['order'], 'consecutive-lines')
+        self.assertEqual(window['intervals'], 1)
         self.append(atMs=600, outputTruncated=True)
         self.assertEqual(self.follow(self.path, quiet, fail=True)['error'], 'source-changed')
         alert = self.cli('triage', self.path, '--auto')
@@ -551,7 +553,10 @@ class ObservationTests(CliCase):
         args = ('events', self.path, '--flag', 'output-loss', '--flag', 'generation-changed')
         self.assertEqual(self.cli(*args, '--timeline')['intervals'], 2)
         changes = ('--changed', 'status', '--changed', 'workerGeneration')
-        row, = self.cli(*args, *changes)['events']
+        result = self.cli(*args, *changes)
+        self.assertEqual(result['matched'], 1)
+        self.assertEqual(len(result['events']), 1)
+        row = result['events'][0]
         self.assertEqual(row['previous']['workerGeneration'], self.row['workerGeneration'])
         self.assertEqual(row['previous']['flags'], ['output-loss'])
         self.assertEqual(self.cli(*args, '--group')['groups'], 2)

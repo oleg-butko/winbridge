@@ -489,9 +489,9 @@ class OfflineTests(CargoCases, CostCases, CliCase):
         self.assertEqual(self.cli(*args)['observation'], 'changed')
         state['updateId'] = str(uuid.uuid4())
         write(self.state, state)
-        self.cli(*args, fail=True)
-        write(self.state, state_fixture() | {'createdAt': 2})
-        self.cli(*args, fail=True)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'different-attempt')
+        write(self.state, state | {'createdAt': 2, 'updateId': token.split('.')[1]})
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'different-attempt')
 
     def test_watch_from_summary_flags_revision_regression_without_renewal(self):
         state = state_fixture()
