@@ -193,6 +193,12 @@ def plan(base_ref, contexts):
             issues.add('ref-changed')
     except (OSError, ValueError, subprocess.SubprocessError):
         issues.add('git-unavailable-or-incomplete')
+    return recommend(layers, contexts, issues=issues, base=base, head=head, ancestor=ancestor)
+
+
+def recommend(layers, contexts=(), *, issues=(), base=None, head=None, ancestor=None):
+    """Select checks from an already collected snapshot without reading Git."""
+    issues = set(issues)
     changed = set().union(*layers.values())
     counts = Counter(area for path in changed for area in classify(path))
     required = {check for area in counts for check in REQUIRED[area]}

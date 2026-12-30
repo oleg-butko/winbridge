@@ -53,7 +53,14 @@ class CheckPlanTests(unittest.TestCase):
         return self.git('rev-parse', 'HEAD')
 
     def plan(self, *args):
-        result = wb.run(wb.arguments(['check-plan', *args]))
+        return self.advice(wb.run(wb.arguments(['check-plan', *args])))
+
+    def rule(self, paths, *args):
+        parsed = wb.arguments(['check-plan', *args])
+        with patch.object(planner, 'git', side_effect=AssertionError('unexpected Git read')):
+            return self.advice(planner.recommend({'untracked': set(paths)}, parsed.context))
+
+    def advice(self, result):
         self.assertFalse(result['executed'])
         self.assertFalse(result['releaseValidated'])
         self.assertNotIn('PRIVATE', json.dumps(result))
@@ -111,14 +118,18 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('transport-integration', self.plan()['required'])
 
     def test_extracted_diagnostics_still_require_cli_and_export(self):
-        for path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
-                     'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
-                     'scripts/wb_diag/session_review.py'):
-            self.write(path)
-            plan = self.plan()
-            self.assertEqual(plan['scope'], {'diagnostics': 1})
-            self.assertEqual(set(plan['required']), {planner.CLI, 'python3 scripts/test-export-source.py'})
-            (self.root / path).unlink()
+        paths = ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
+                 'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
+                 'scripts/wb_diag/session_review.py')
+        for path in paths:
+            with self.subTest(path=path):
+                self.write(path)
+                plan = self.rule([path])
+                self.assertEqual(plan['scope'], {'diagnostics': 1})
+                self.assertEqual(set(plan['required']), {planner.CLI, planner.EXPORT})
+        combined = self.plan()
+        self.assertEqual(combined['scope'], {'diagnostics': len(paths)})
+        self.assertEqual(set(combined['required']), {planner.CLI, planner.EXPORT})
 
     def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
         self.write('scripts/test-installed-update-operator.py')
@@ -235,16 +246,23 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue(result['needsReview'])
 
     def test_context_and_risk_only_add_obligations(self):
-        self.write('apps/update/src/health.rs')
+        health = 'apps/update/src/health.rs'
+        self.write(health)
         initial = self.plan()
         self.assertIn(planner.DEV, initial['required'])
         self.assertTrue(initial['needsReview'])
+        args = []
         for context in planner.CONTEXTS:
-            r = self.plan('--context', context)
+            args.extend(('--context', context))
+            r = self.rule([health], '--context', context)
             self.assertIn(planner.FULL, r['required'])
             self.assertTrue(set(initial['required']).issubset(r['required']))
             if context == 'main33':
                 self.assertIn('Main33', r['required'])
+        combined = self.plan(*args)
+        self.assertEqual(combined['context'], sorted(planner.CONTEXTS))
+        self.assertEqual(combined['required'], self.rule([health], *args)['required'])
+        paths = [health]
         for path, check in [('apps/update/src/journal/v.rs', 'installation-and-recovery'),
                             ('apps/update/src/supervisor.rs', 'ownership-and-recovery'),
                             ('crates/transport/src/frame.rs', 'transport-integration'),
@@ -254,7 +272,10 @@ class CheckPlanTests(unittest.TestCase):
                             ('scripts/check-updater.py', 'review-check-selection')]:
             with self.subTest(path=path):
                 self.write(path)
-                required = self.plan()['required']
+                paths.append(path)
+                required = self.rule([health, path])['required']
                 self.assertIn(planner.FULL, required)
                 self.assertIn(check, required)
-                (self.root / path).unlink()
+        combined = self.plan()
+        self.assertEqual(combined['changedPaths'], len(paths))
+        self.assertEqual(combined['required'], self.rule(paths)['required'])
