@@ -16,7 +16,7 @@ from wb_cost_cases import CostCases
 from wb_observation_cases import ObservationTests
 from wb_plan_cases import CheckPlanTests
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, state_fixture, write
-from wb_diag import brief, query, session_review
+from wb_diag import brief, guide, query, session_review
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
@@ -46,6 +46,40 @@ class SessionReviewTests(unittest.TestCase):
         with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 2, b'', b'private')):
             with self.assertRaisesRegex(session_review.ReviewError, '^cli-failed$'):
                 session_review.benchmark('operator', 'unused')
+
+
+class GuideTests(CliCase):
+    def test_complete_topics_reconstruct_manual_including_fenced_headings(self):
+        path = guide.ROOT / guide.MANUAL
+        if not path.exists():
+            self.skipTest('source export omits documentation')
+        index = guide.render(None)
+        pieces = []
+        for key, title in guide.TOPICS.items():
+            self.assertIn(f'{key}  {title}\n', index)
+            text = guide.render(key)
+            self.assertLessEqual(len(text.encode()), 8192)
+            header, body = text.split('\n', 1)
+            self.assertIn(guide.MANUAL, header)
+            self.assertEqual(body.splitlines()[0].lstrip('# '), title)
+            self.assertEqual(body.count('```') % 2, 0)
+            pieces.append(body)
+        self.assertEqual(''.join(pieces).encode(), path.read_bytes())
+
+    def test_no_partial_fences_path_selection_or_oversize_output(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guide, 'ROOT', Path(tmp)), \
+                patch.object(guide, 'TOPICS', {'one': 'Первый', 'two': 'Второй'}):
+            path = Path(tmp) / guide.MANUAL
+            path.parent.mkdir(parents=True)
+            block = '## Первый\n```bash\n## Второй\n```\n'
+            path.write_text(block + '## Второй\n' + PRIVATE)
+            self.assertEqual(guide.render('one').split('\n', 1)[1], block)
+            self.cli('guide', '../' + PRIVATE, fail=True)
+            for bad in ('```\n', '## Второй\n', 'я' * 4096):
+                path.write_text(block + '## Второй\n' + PRIVATE + '\n' + bad)
+                self.cli('guide', 'two', fail=True)
+            path.unlink()
+            self.cli('guide', fail=True)
 
 
 class BriefTests(unittest.TestCase):
@@ -297,6 +331,32 @@ class OfflineTests(CargoCases, CostCases, CliCase):
         self.assertEqual(second['events'][0]['phase'], 'command-1')
         bounded = self.cli(*args, '--since', '2026-01-01T00:00:00Z', '--count-by', 'level')
         self.assertEqual((bounded['groups'], bounded['excludedUnknownTime']), (0, 3))
+
+    def test_totals_cover_all_matches_and_keep_unknown_time(self):
+        native_fixture(self.result, passed=False, count=25)
+        args = ['events', self.result, '--level', 'warning', '--level', 'error']
+        raw = self.cli(*args, '--limit', 100, '--max-bytes', 65536)
+        result = self.cli(*args, '--totals', '--snapshot', raw['snapshot'], '--max-bytes', 1024)
+        self.assertEqual(result['matched'], len(raw['events']))
+        self.assertEqual(result['levels'], {'warning': 25, 'error': 2})
+        self.assertEqual(result['unknownTime'], 26)
+        self.assertEqual(result['earliestMs'], result['latestMs'])
+        self.assertIsNotNone(result['earliestMs'])
+        self.assertEqual(result['coverage'], raw['coverage'])
+        self.assertFalse(result['live'])
+        self.assertNotIn('events', result)
+        empty = self.cli(*args, '--totals', '--actor', 'cargo', '--since', '2026-01-01T00:00:00Z')
+        self.assertEqual((empty['matched'], empty['excludedUnknownTime']), (0, 25))
+        self.assertIsNone(empty['earliestMs'])
+        self.assertEqual(empty['levels'], {})
+        self.cli(*args, '--totals', '--snapshot', '0' * 64, fail=True)
+
+    def test_totals_reject_page_controls(self):
+        native_fixture(self.result)
+        for flags in (['--cursor', 'bad'], ['--after-observation', 'bad'], ['--limit', 20],
+                      ['--compact'], ['--tail', 1]):
+            error = self.cli('events', self.result, '--totals', *flags, fail=True)
+            self.assertEqual(error['error'], 'totals-cannot-page')
 
     def test_grouping_preserves_times_and_failure_identity(self):
         row = dict(actor='worker', phase='Probe', level='error', status='failed')

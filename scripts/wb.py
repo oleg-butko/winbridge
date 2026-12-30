@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map, observations, query, test_review, triage
+from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map, guide, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -15,6 +15,8 @@ from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
+    manual = commands.add_parser('guide', help='list offline guide topics or print one complete section')
+    manual.add_argument('topic', nargs='?', help='short topic name from guide')
     docs = commands.add_parser('docs-map', help='audit local document links in the committed HEAD tree')
     docs.add_argument('--omit', action='append', metavar='PATH',
                       help='simulate removing a tracked document, repeat up to 32 times')
@@ -108,13 +110,15 @@ def _parser():
     layout.add_argument('--timeline', action='store_true',
                         help='observations.jsonl: collapse consecutive identical measurements')
     layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
+    layout.add_argument('--totals', action='store_true',
+                        help='only matched severity and time coverage, no event rows or continuation')
     layout.add_argument('--count-by', choices=('actor', 'phase', 'status', 'level'),
                         help='count filtered rows by one field, retaining severity and time coverage')
     view.add_argument('--tail', type=int, metavar='N',
                       help='last 1..100 matching events, transitions or intervals in source order')
     view.add_argument('--compact', action='store_true',
                       help='move repeated event fields to common on each page, preserving individual rows')
-    view.add_argument('--limit', type=int, default=20)
+    view.add_argument('--limit', type=int, help='1..100 events per page (default 20)')
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
@@ -247,7 +251,10 @@ def main(argv=None):
             print('Проверьте checkout, документы и локальные refs. Прочитайте исходные файлы.', file=sys.stderr)
         return 2
     try:
-        print(encode(run(args)))
+        if args.command == 'guide':
+            sys.stdout.write(guide.render(args.topic))
+        else:
+            print(encode(run(args)))
         return 0
     except DiagnosticError as exc:
         reason = str(exc)

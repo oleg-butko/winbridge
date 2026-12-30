@@ -32,6 +32,17 @@ class ObservationTests(CliCase):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
 
+    def test_totals_keep_clock_range_and_partial_tail_without_advancing(self):
+        self.append(atMs=100)
+        self.append(atMs=300)
+        with self.path.open('ab') as stream:
+            stream.write(b'{')
+        result = self.cli('events', self.path, '--totals', '--status', 'running', '--lines', 1, 2)
+        self.assertTrue(result['incompleteTail'])
+        self.assertEqual((result['matched'], result['earliestMs'], result['latestMs']), (2, 100, 500))
+        self.assertNotIn('afterObservation', result)
+        self.assertNotIn('nextCursor', result)
+
     def joined_fixture(self):
         root = self.path.parent
         task_id = self.row['taskId']

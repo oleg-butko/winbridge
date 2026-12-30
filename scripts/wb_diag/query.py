@@ -88,13 +88,32 @@ def grouped(rows, count_by=None):
             levels = group.setdefault('levels', {})
             levels[row['level']] = levels.get(row['level'], 0) + 1
         group['count'] += 1
-        at = row['atMs']
-        if at is None:
-            group['unknownTime'] += 1
-        else:
-            for field, choose in (('earliestMs', min), ('latestMs', max)):
-                group[field] = at if group[field] is None else choose(at, group[field])
+        record_time(group, row)
     return list(groups.values())
+
+
+def record_time(group, row):
+    at = row['atMs']
+    if at is None:
+        group['unknownTime'] += 1
+    else:
+        for field, choose in (('earliestMs', min), ('latestMs', max)):
+            group[field] = at if group[field] is None else choose(at, group[field])
+
+
+def totals(snapshot, conditions, start, end, lines, flags, budget):
+    result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], matched=0,
+                  levels=Counter(), earliestMs=None, latestMs=None, unknownTime=0)
+
+    def count(row):
+        result['matched'] += 1
+        result['levels'][row['level']] += 1
+        record_time(result, row)
+
+    result['excludedUnknownTime'], result['unknownLevelInScope'] = scan_events(
+        snapshot.events, conditions, start, end, count, lines=lines, flags=flags)
+    require(len(encode(result)) + 1 <= budget, 'totals-too-large')
+    return result
 
 
 def event_filters(args):
@@ -107,9 +126,16 @@ def event_filters(args):
     return conditions, start, end
 
 
-def select_events(events, conditions, start, end, *, first=0, lines=None, flags=None, changes=None):
-    matches, unknown_time, unknown_level = [], 0, 0
-    for index, row in enumerate(events[first:], first):
+def select_events(events, conditions, start, end, **options):
+    matches = []
+    unknown_time, unknown_level = scan_events(events, conditions, start, end, matches.append, **options)
+    return matches, unknown_time, unknown_level
+
+
+def scan_events(events, conditions, start, end, accept, *, first=0, lines=None, flags=None, changes=None):
+    unknown_time, unknown_level = 0, 0
+    for index in range(first, len(events)):
+        row = events[index]
         if lines and not lines[0] <= row['line'] <= lines[1]:
             continue
         if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
@@ -133,12 +159,16 @@ def select_events(events, conditions, start, end, *, first=0, lines=None, flags=
             row = transition(events[index - 1], row, changes)
             if row is None:
                 continue
-        matches.append(row)
-    return matches, unknown_time, unknown_level
+        accept(row)
+    return unknown_time, unknown_level
 
 
 def page(snapshot, args):
-    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+    if args.totals:
+        require(args.limit is None and args.tail is None and args.cursor is None
+                and args.after_observation is None and not args.compact, 'totals-cannot-page')
+    limit = 20 if args.limit is None else args.limit
+    require(1 <= limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
     conditions, start, end = event_filters(args)
     # Preserve existing continuation tokens for raw and grouped events.
     filters = [conditions, start, end, 'timeline' if args.timeline else args.group]
@@ -150,6 +180,8 @@ def page(snapshot, args):
     if flags or changes:
         require(snapshot.kind == 'observations', 'observation-log-required')
         filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
+    if args.totals:
+        return totals(snapshot, conditions, start, end, args.lines, flags, args.max_bytes)
     if args.count_by:
         filters.append(dict(countBy=args.count_by))
     if args.tail is not None:
@@ -208,7 +240,7 @@ def page(snapshot, args):
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
         result['afterObservation'] = watermark(len(snapshot.events))
-    return pack_events(result, matches, offset, key, args.limit, args.max_bytes, compact=args.compact)
+    return pack_events(result, matches, offset, key, limit, args.max_bytes, compact=args.compact)
 
 
 def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False):
