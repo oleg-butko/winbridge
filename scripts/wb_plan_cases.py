@@ -58,7 +58,8 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('transport-integration', self.plan()['required'])
 
     def test_extracted_diagnostics_still_require_cli_and_export(self):
-        for path in ('scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
+        for path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
+                     'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
                      'scripts/wb_diag/session_review.py'):
             self.write(path)
             plan = self.plan()

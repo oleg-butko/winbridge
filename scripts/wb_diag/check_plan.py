@@ -66,7 +66,8 @@ def classify(path):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
     if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py', 'scripts/wb_diag/check_plan.py'):
         return {'diagnostics', 'selection'}
-    if path in ('scripts/wb_test_support.py', 'scripts/wb_observation_cases.py'):
+    if path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
+                'scripts/wb_test_support.py', 'scripts/wb_observation_cases.py'):
         return {'diagnostics'}
     if re.fullmatch('scripts/wb_diag/[a-z_0-9]+[.]py', path):
         return {'diagnostics'}
