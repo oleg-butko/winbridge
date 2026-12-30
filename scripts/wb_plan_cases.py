@@ -76,6 +76,19 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('python3 scripts/test_prebuilt_test_report.py', result['required'])
         self.assertIn('python3 scripts/test-updater-dev.py', result['required'])
 
+    def test_build_tools_keep_their_own_checks_alongside_full(self):
+        for name, check in [('check-scaffold.mjs', planner.SCAFFOLD),
+                            ('export-source.py', planner.EXPORT),
+                            ('test-export-source.py', planner.EXPORT)]:
+            with self.subTest(name=name):
+                path = 'scripts/' + name
+                self.write(path)
+                required = self.plan()['required']
+                self.assertIn(check, required)
+                self.assertIn(planner.FULL, required)
+                self.assertIn('review-check-selection', required)
+                (self.root / path).unlink()
+
     def test_clean_scope_and_invalid_refs_cannot_claim_readiness(self):
         self.assertIn('empty-selection', self.plan()['problems'])
         for ref in ('missing', 'HEAD:PRIVATE', '--help'):

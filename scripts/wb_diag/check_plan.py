@@ -22,6 +22,8 @@ REQUIRED = {
     'html': ('browser-review',),
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
+    'export': (EXPORT,),
+    'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
     'operator': ('python3 scripts/test-installed-update-operator.py',),
     'cycle': ('python3 scripts/test-installed-cycle.py',),
@@ -84,8 +86,10 @@ def classify(path):
     if path in ('scripts/maintain-updater-archives.ps1', 'scripts/updater_archive_retention.py',
                 'scripts/test_updater_archive_retention.py'):
         return {'retention'}
-    if path in ('scripts/check-scaffold.mjs', 'scripts/export-source.py', 'scripts/test-export-source.py'):
-        return {'build', 'selection'}
+    if path == 'scripts/check-scaffold.mjs':
+        return {'build', 'selection', 'scaffold'}
+    if path in ('scripts/export-source.py', 'scripts/test-export-source.py'):
+        return {'build', 'selection', 'export'}
     if path == 'scripts/test-request-context.mjs':
         return {'interface', 'request-context'}
     if path == 'scripts/test-workflow-drafts.mjs':
