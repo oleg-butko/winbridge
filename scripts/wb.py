@@ -113,6 +113,8 @@ def _parser():
     build.add_argument('--snapshot', help='require the snapshot of an earlier read')
     build_view = build.add_mutually_exclusive_group()
     build_view.add_argument('--phase', help='compare the same Cargo command across up to 32 Windows results')
+    build_view.add_argument('--compare', nargs=2, metavar=('LEFT', 'RIGHT'),
+                            help='contrast two Cargo commands in one successful result')
     build_view.add_argument('--target', help='show observed variants of one exact Cargo target')
     build.add_argument('--limit', type=int, default=8, help='1..32 rows')
     compare = commands.add_parser('cost', help='compare saved checks on one platform')

@@ -703,6 +703,55 @@ class OfflineTests(CliCase):
         self.cli(*args, '--snapshot', 'stale', fail=True)
         self.cli('build-review', '@old-index', fail=True)
 
+    def test_compare_commands_separates_paths_features_and_rebuilds(self):
+        self.cargo_fixture()
+        args = ['build-review', self.result, '--compare', 'command-0']
+        warm = self.cli(*args, 'command-1')
+        self.assertEqual(warm['total'], 0)
+        self.assertEqual(warm['sharedVariants'], dict(freshBoth=0, rebuiltLeft=1, rebuiltRight=0, rebuiltBoth=0))
+        cold = self.cli('build-review', self.result, '--compare', 'command-1', 'command-0')
+        self.assertEqual(cold['sharedVariants']['rebuiltRight'], 1)
+        same = self.cli(*args, 'command-2')
+        self.assertEqual(same['items'], [dict(target='runtime', repeatedVariants=1)])
+        self.assertFalse(same['causeVerified'])
+        outputs = self.cli(*args, 'command-3', '--snapshot', same['snapshot'])
+        self.assertEqual(outputs['items'], [dict(target='runtime', outputsOnly=True)])
+        changed = self.cli(*args, 'command-4')
+        self.assertEqual(changed['changedConfigurations'], 1)
+        self.assertEqual(changed['items'][0]['update-validation'], [True, False])
+        reverse = self.cli('build-review', self.result, '--compare', 'command-4', 'command-0')
+        self.assertEqual(reverse['items'][0]['bundled-sqlite'], [False, True])
+
+    def test_compare_commands_does_not_merge_packages_or_expose_private_flags(self):
+        report = self.cargo_fixture()
+        path = self.result / 'command-1.jsonl'
+        row = json.loads(path.read_bytes())
+        extra = row | dict(features=[PRIVATE, 'io-std'])
+        path.write_text(''.join(json.dumps(x) + '\n' for x in
+                                (row, extra, extra, row | dict(package_id='different'))))
+        report['commands'][1]['freshArtifacts'] = 4
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        result = self.cli('build-review', self.result, '--compare', 'command-0', 'command-1')
+        self.assertEqual((result['shared'], result['leftOnly'], result['rightOnly']), (1, 0, 1))
+        self.assertEqual(result['items'][0]['io-std'], [False, None])
+        self.assertTrue(result['items'][0]['featuresChanged'])
+
+    def test_compare_commands_requires_verified_pair(self):
+        report = self.cargo_fixture()
+        args = ['build-review', self.result, '--compare', 'command-0']
+        for bad in ('command-0', 'missing'):
+            self.cli(*args, bad, fail=True)
+        self.cli(*args, 'command-2', '--snapshot', 'stale', fail=True)
+        report['commands'][2]['rebuiltArtifacts'] = []
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli(*args, 'command-2', fail=True)['error'], 'artifact-evidence-mismatch')
+        report['passed'] = False
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli(*args, 'command-2', fail=True)['error'], 'failed-report-not-comparable')
+
     def test_build_phase_groups_identical_artifacts_only_and_keeps_input_order(self):
         report = self.cargo_fixture()
         paths = []

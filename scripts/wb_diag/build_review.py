@@ -119,6 +119,68 @@ def compare_phase(args):
     return bounded(result, sorted(groups.values(), key=lambda row: row['rebuilt']), args.limit)
 
 
+def command_targets(commands, files, phase):
+    label(phase)
+    cmd = next((c for c in commands if c['name'] == phase), None)
+    require(cmd is not None, 'unknown-command')
+    targets = {}
+    for row in artifacts(cmd, files):
+        package, kind, features, profile, paths = variant(row)
+        identity = (label(row['target']['name']), package, kind)
+        outputs = targets.setdefault(identity, {})
+        # A command may report the same variant more than once.
+        key = features, profile, paths
+        outputs[key] = outputs.get(key, False) or not row['fresh']
+    require(targets, 'cargo-artifacts-required')
+    return targets
+
+
+def compare_commands(result, commands, files, phases, limit):
+    require(result['reportedPassed'], 'failed-report-not-comparable')
+    require(phases[0] != phases[1], 'distinct-commands-required')
+    left, right = (command_targets(commands, files, phase) for phase in phases)
+    shared = left.keys() & right.keys()
+    result.update(left=phases[0], right=phases[1], leftOnly=len(left) - len(shared),
+                  rightOnly=len(right) - len(shared), shared=len(shared),
+                  changedConfigurations=0, outputsOnly=0, rebuiltInBoth=0,
+                  causeVerified=False)
+    transitions = Counter()
+    rows = []
+    for name, package, kind in sorted(shared):
+        a, b = left[name, package, kind], right[name, package, kind]
+        changed = {k[:2] for k in a} != {k[:2] for k in b}
+        outputs_only = not changed and a.keys() != b.keys()
+        states = Counter((a[k], b[k]) for k in a.keys() & b.keys())
+        transitions.update(states)
+        repeated = states[True, True]
+        result['changedConfigurations'] += changed
+        result['outputsOnly'] += outputs_only
+        result['rebuiltInBoth'] += bool(repeated)
+        if not (changed or outputs_only or repeated):
+            continue
+        row = dict(target=name)
+        if repeated:
+            row['repeatedVariants'] = repeated
+        if outputs_only:
+            row['outputsOnly'] = True
+        if changed:
+            row['configurationChanged'] = True
+            row['profileChanged'] = {k[1] for k in a} != {k[1] for k in b}
+            row['featuresChanged'] = {k[0] for k in a} != {k[0] for k in b}
+            # Reveal only known flags. A mixture of variants is not a single flag value.
+            for flag in ('io-std', 'bundled-sqlite', 'update-validation'):
+                states = [{flag in k[0] for k in side} for side in (a, b)]
+                if states[0] != states[1]:
+                    row[flag] = [next(iter(v)) if len(v) == 1 else None for v in states]
+        rows.append(row)
+    result['sharedVariants'] = dict(freshBoth=transitions[False, False],
+                                    rebuiltLeft=transitions[True, False],
+                                    rebuiltRight=transitions[False, True],
+                                    rebuiltBoth=transitions[True, True])
+    rows.sort(key=lambda r: ('configurationChanged' not in r, 'repeatedVariants' not in r, r['target']))
+    return bounded(result, rows, limit)
+
+
 def review(args):
     require(1 <= args.limit <= 32 and 1 <= len(args.sources) <= 32, 'invalid-budget')
     if args.phase is not None:
@@ -129,6 +191,9 @@ def review(args):
     view, report, files = read(args.sources[0])
     require(args.snapshot is None or args.snapshot == view.sha, 'source-changed')
     commands = report['commands']
+    if args.compare:
+        result = dict(**view.header(), reportedPassed=view.summary['reportedPassed'])
+        return compare_commands(result, commands, files, args.compare, args.limit)
     targets = {}
     fresh = rebuilt = measured = 0
     for command in commands:
