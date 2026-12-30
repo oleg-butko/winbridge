@@ -721,7 +721,7 @@ impl State {
                 .bootstrap
                 .take()
                 .ok_or("Original bootstrap unavailable")?;
-            let diagnostics = original.admission_diagnostics();
+            let diagnostics = original.handoff_diagnostics();
             match original.finish() {
                 Ok(handle) => {
                     let handle = resources.supervisor.insert(Box::new(handle));

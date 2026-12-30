@@ -512,6 +512,30 @@ class OfflineTests(CliCase):
             query.load(path)
 
 
+    def test_store_samples_bind_to_handoff_phases_without_changing_outcome(self):
+        path = self.root / 'bootstrap-handoff.json'
+        sample = dict(waitMs=0, heldMs=42, released=True, operationEntered=True)
+        phases = {name: dict(phase=name, outcome='ok', final=dict(
+            elapsedMs=20, processHashBytesDelta=0, processHashCallsDelta=0))
+                  for name in ('admission', 'publish_spawned')}
+        diagnostics = dict(authorityEvidence=False, processWideCounters=True, phases=phases)
+        row = dict(schemaVersion=1, updateId=str(uuid.uuid4()), launchId=str(uuid.uuid4()),
+                   authorityEvidence=False, diagnostics=diagnostics)
+        write(path, row)
+        self.assertNotIn('storeWaitMs', self.cli('events', path)['events'][0])
+        diagnostics['storeTimings'] = {'admission': sample, 'publish_spawned': sample | {'waitMs': 7}}
+        write(path, row)
+        events = self.cli('events', path)['events']
+        self.assertEqual({e['phase']: e['storeWaitMs'] for e in events}, {'admission': 0, 'publish_spawned': 7})
+        self.assertTrue(all(e['storeHeldMs'] == 42 and e['storeOperationEntered']
+                            and e['status'] == 'ok' for e in events))
+        for invalid in ({'start': sample}, {'admission': sample | {'released': False}},
+                        {'admission': sample | {'waitMs': True}}, {'admission': sample | {'heldMs': -1}}):
+            diagnostics['storeTimings'] = invalid
+            write(path, row)
+            with self.assertRaises(DiagnosticError):
+                query.load(path)
+
     def test_actual_failure_requires_matching_libtest_result(self):
         native_fixture(self.result, passed=False)
         path = self.result / 'report.json'

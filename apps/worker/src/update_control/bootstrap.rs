@@ -432,6 +432,13 @@ mod native {
                 _ => None,
             }
         }
+        pub(crate) fn handoff_diagnostics(&self) -> Option<serde_json::Value> {
+            let mut data = self.admission_diagnostics()?;
+            if let Some(map) = data.as_object_mut() {
+                map.insert("storeTimings".into(), self.context.active.store_timings());
+            }
+            Some(data)
+        }
         pub fn start_attempted(&self) -> bool {
             match &self.stage {
                 Stage::Attempt(v) | Stage::Closed(v) => v.start_attempted(),

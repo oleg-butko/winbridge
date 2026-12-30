@@ -180,8 +180,30 @@ impl ActiveModeWitness {
 }
 
 #[cfg(any(windows, test))]
+#[derive(Default)]
+struct BootstrapStoreTimings {
+    admission: std::sync::OnceLock<serde_json::Value>,
+    publish_spawned: std::sync::OnceLock<serde_json::Value>,
+}
+
+impl BootstrapStoreTimings {
+    fn snapshot(&self) -> serde_json::Value {
+        let mut data = serde_json::Map::new();
+        for (phase, timing) in [
+            ("admission", &self.admission),
+            ("publish_spawned", &self.publish_spawned),
+        ] {
+            if let Some(value) = timing.get() {
+                data.insert(phase.to_owned(), value.clone());
+            }
+        }
+        data.into()
+    }
+}
+
 fn with_locked_bootstrap_store<T>(
     worker: &Worker,
+    timings: &BootstrapStoreTimings,
     scope: &'static str,
     key: &str,
     mut validate: impl FnMut(&Store) -> Result<()>,
@@ -200,18 +222,32 @@ fn with_locked_bootstrap_store<T>(
     drop(state);
     // On-demand diagnostics only. Output happens after releasing Store;
     // completing this scope does not itself claim update acceptance.
+    // Only the first released interval per phase belongs in this session's
+    // handoff. No key, process metadata or authority is copied to the snapshot.
+    let sample = serde_json::json!({
+        "waitMs": acquired.duration_since(started).as_millis(),
+        "heldMs": held_ms,
+        "operationEntered": result.is_ok(),
+        "released": true
+    });
+    match scope {
+        "bootstrap_admission" => {
+            let _ = timings.admission.set(sample.clone());
+        }
+        "bootstrap_publish_spawned" => {
+            let _ = timings.publish_spawned.set(sample.clone());
+        }
+        _ => {}
+    }
+    let mut log = sample;
+    log["key"] = key.into();
+    log["generation"] = serde_json::json!(worker.generation);
+    log["scope"] = scope.into();
     use std::io::Write;
     let _ = writeln!(
         std::io::stderr().lock(),
         "WinBridge bootstrap Store timing {}",
-        serde_json::json!({
-            "key": key, "generation": worker.generation,
-            "waitMs": acquired.duration_since(started).as_millis(),
-            "heldMs": held_ms, "scope": scope,
-            // The operation can itself fail. This identifies only entry.
-            "operationEntered": result.is_ok(),
-            "released": true
-        })
+        log
     );
     result
 }
@@ -221,6 +257,7 @@ fn with_locked_bootstrap_store<T>(
 /// There is deliberately no constructor from a receipt, JSON or journal row.
 #[cfg(windows)]
 pub struct ActiveWorkerBootstrap {
+    store_timings: BootstrapStoreTimings,
     worker: Arc<Worker>,
     mode: ActiveModeWitness,
     runtime: Arc<RuntimeGuard>,
@@ -272,6 +309,7 @@ impl Worker {
             winbridge_platform::infrastructure::PinnedProcess::live(&runtime.identity().process)
                 .map_err(|e| e.to_string())?;
         let value = ActiveWorkerBootstrap {
+            store_timings: Default::default(),
             worker: Arc::clone(self),
             mode,
             runtime,
@@ -284,6 +322,10 @@ impl Worker {
 }
 #[cfg(windows)]
 impl ActiveWorkerBootstrap {
+    pub(crate) fn store_timings(&self) -> serde_json::Value {
+        self.store_timings.snapshot()
+    }
+
     /// Data from the same actual pinned loaded runtime. It cannot construct an
     /// Active owner and never opens the updater journal, including future SQL.
     pub(crate) fn original_loaded_identity(
@@ -397,6 +439,7 @@ impl ActiveWorkerBootstrap {
     ) -> Result<T> {
         with_locked_bootstrap_store(
             &self.worker,
+            &self.store_timings,
             scope,
             &request.idempotency_key,
             |state| {

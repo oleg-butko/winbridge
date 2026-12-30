@@ -176,6 +176,9 @@ def bootstrap(path):
         require(diagnostics['authorityEvidence'] is False and diagnostics['processWideCounters'] is True)
         phases = diagnostics['phases']
     require(isinstance(phases, dict) and len(phases) <= 8)
+    timings = diagnostics.get('storeTimings', {}) if handoff else {}
+    require(isinstance(timings, dict) and timings.keys() <= {'admission', 'publish_spawned'}
+            and timings.keys() <= phases.keys(), 'invalid-store-phases')
     events = []
     # Map keys are phase names, not a timeline. The start trace uses a longer label.
     for name, trace in phases.items():
@@ -188,6 +191,13 @@ def bootstrap(path):
                            atMs=None, elapsedMs=number(final['elapsedMs']),
                            hashBytes=number(final['processHashBytesDelta']),
                            hashCalls=number(final['processHashCallsDelta'])))
+        if name in timings:
+            sample = timings[name]
+            require(isinstance(sample, dict) and sample.get('released') is True
+                    and type(sample.get('operationEntered')) is bool, 'invalid-store-sample')
+            events[-1].update(storeWaitMs=number(sample.get('waitMs')),
+                              storeHeldMs=number(sample.get('heldMs')),
+                              storeOperationEntered=sample['operationEntered'])
     if not handoff:
         events.append(dict(actor='worker', phase=label(row['phase']), level='error',
                            status='failure-record', atMs=None))

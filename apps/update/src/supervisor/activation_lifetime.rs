@@ -120,14 +120,17 @@ impl FilesActor {
         error: Option<String>,
         signal: &crate::runtime_replacement::CustodySignal,
     ) -> Result<UpdatePreparationView> {
+        let mut timing = crate::activation::ActivationTiming::new("lifetime_view", None);
         let mut view = UpdateJournal::activation_lifetime_snapshot(directory, id, active, error)
             .map_err(super::super::error)?;
+        timing.mark("snapshot_loaded", None, None);
         self.patch_files(&mut view, signal)?;
         self.patch_process(&mut view, signal)?;
         self.patch_state(&mut view, signal)?;
         self.patch_writer(&mut view, active)?;
         self.patch_service(&mut view, active)?;
         self.patch_controller(&mut view, active, directory, id)?;
+        timing.mark("controller_view_ready", None, None);
         let lifetime = view
             .activation_lifetime
             .as_mut()
@@ -157,6 +160,7 @@ impl FilesActor {
                 lifetime.resident_process = g.resident_process();
                 lifetime.process_alive = g.process_alive();
                 lifetime.original_custody_held = Some(g.lifetime_custody_held());
+                timing.mark("custody_checked", None, None);
                 let saved = UpdateJournal::inspect_activation_lifetime(directory, id)
                     .map_err(super::super::error)?;
                 let verified =
@@ -172,6 +176,7 @@ impl FilesActor {
                             )
                             .is_ok()
                         });
+                timing.mark("saved_observation_checked", None, None);
                 let current_graph = saved
                     .as_ref()
                     .zip(lifetime.resident_process.as_ref())
@@ -189,6 +194,7 @@ impl FilesActor {
                         )
                         .is_ok()
                     });
+                timing.mark("continuation_checked", None, None);
                 if matches!(self.state, State::Serviced(_))
                     && verified
                     && current_graph
