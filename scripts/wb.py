@@ -114,7 +114,11 @@ def _parser():
     selection = compare.add_mutually_exclusive_group()
     selection.add_argument('--top-command', action='store_true',
                            help='focus on largest summed elapsedMs in current samples, excluding baseline')
+    selection.add_argument('--scan-tests', type=int, metavar='MS',
+                           help='with --slowdowns: also check verified Windows test intervals at this ms minimum')
     selection.add_argument('--focus', help='select one command and include test intervals if available')
+    compare.add_argument('--slowdowns', type=int, nargs=2, metavar=('MS', 'PCT'),
+                         help='with --baseline: flag median or peak growth meeting both minimums')
     compare.add_argument('--overlap', action='store_true',
                          help='measure concurrent Windows command intervals per sample, baseline first')
     compare.add_argument('--test-prefix', help='Windows with --focus: filter libtest names before ranking')
@@ -152,7 +156,7 @@ def run(args):
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
                             baseline=args.baseline, test_prefix=args.test_prefix, top_command=args.top_command,
-                            overlap=args.overlap)
+                            overlap=args.overlap, slowdowns=args.slowdowns, scan_tests=args.scan_tests)
     if args.command == 'watch':
         before = None
         if args.from_summary:
