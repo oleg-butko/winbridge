@@ -140,6 +140,8 @@ def page(snapshot, args):
     if flags or changes:
         require(snapshot.kind == 'observations', 'observation-log-required')
         filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
+    if args.compact:
+        filters.append('compact-v1')
     first = 0
 
     def watermark(n):
@@ -183,14 +185,28 @@ def page(snapshot, args):
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
         result['afterObservation'] = watermark(len(snapshot.events))
-    return pack_events(result, matches, offset, key, args.limit, args.max_bytes)
+    return pack_events(result, matches, offset, key, args.limit, args.max_bytes, compact=args.compact)
 
 
-def pack_events(result, matches, offset, key, limit, max_bytes):
+def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False):
+    candidates = matches[offset:offset + limit]
+    if compact:
+        # Compute on at most one candidate page. Trimming for bytes can only
+        # remove rows, so the retained fields still apply to every emitted row.
+        common = {}
+        if len(candidates) > 1:
+            for name, value in candidates[0].items():
+                encoded = encode(value)
+                if all(name in row and encode(row[name]) == encoded for row in candidates[1:]):
+                    common[name] = value
+        result['common'] = common
+        if common:
+            candidates = [{k: v for k, v in row.items() if k not in common} for row in candidates]
+
     # encode uses ASCII, compact separators and a literal null for the initial
     # cursor. Count each row once, including the final output newline.
     size = len(encode(result)) + 1 - len('null')
-    for pos, row in enumerate(matches[offset:offset + limit], offset + 1):
+    for pos, row in enumerate(candidates, offset + 1):
         cursor = f'{key}.{pos}' if pos < len(matches) else None
         size += len(encode(row)) + int(bool(result['events']))
         if size + len(encode(cursor)) > max_bytes:

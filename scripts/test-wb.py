@@ -19,6 +19,18 @@ from wb_diag.common import DiagnosticError, digest, encode, script
 
 
 class BriefTests(unittest.TestCase):
+    def test_repeated_parses_do_not_share_options_or_defaults(self):
+        for argv, name, flag in ((['brief'], 'peer', '--peer'),
+                                 (['cost', '@run'], 'baseline', '--baseline')):
+            first = wb.arguments(argv)
+            getattr(first, name).append('local')
+            self.assertEqual(getattr(wb.arguments(argv + [flag, 'new']), name), ['new'])
+            self.assertEqual(getattr(wb.arguments(argv), name), [])
+        wb.arguments(['events', 'a', '--compact', '--actor', 'worker'])
+        clean = wb.arguments(['events', 'b'])
+        self.assertIsNone(clean.actor)
+        self.assertFalse(clean.compact)
+
     def test_current_checkout(self):
         # The unexpanded document paths are part of the entry contract.
         with patch.object(brief, 'git_brief', return_value=('offline', {})):
@@ -627,6 +639,41 @@ class ObservationTests(CliCase):
         terminal = self.delta(self.path, self.cli('summary', self.path))
         self.assertEqual(terminal['observation'], 'terminal')
         self.assertEqual(terminal['exitCode'], 1)
+
+    def test_compact_reconstructs_each_layout_and_binds_continuation(self):
+        for i in range(1, 31):
+            self.append(atMs=500 + i, outputSequence=i + 2, outputDrainedAtObservation=i % 3 == 0)
+        for layout in ([], ['--group'], ['--changed', 'any'], ['--timeline']):
+            args = ['events', self.path, *layout]
+            raw = self.cli(*args, '--max-bytes', '65536', '--limit', 100)
+            self.assertNotIn('common', raw)
+            rows = []
+            cursor = []
+            for _ in range(32):
+                page = self.cli(*args, '--compact', '--limit', 8, '--max-bytes', 1536, *cursor)
+                self.assertLessEqual(len(encode(page)) + 1, 1536)
+                self.assertEqual(page['snapshot'], raw['snapshot'])
+                for row in page['events']:
+                    self.assertFalse(page['common'].keys() & row.keys())
+                    rows.append(page['common'] | row)
+                if not page['nextCursor']:
+                    break
+                self.assertNotIn('afterObservation', page)
+                cursor = ['--cursor', page['nextCursor']]
+                self.cli(*args, *cursor, fail=True)
+            self.assertIsNone(page['nextCursor'])
+            self.assertEqual(rows, raw['events'])
+            token = page['afterObservation']
+            self.cli(*args, '--after-observation', token, fail=True)
+            empty = self.cli(*args, '--compact', '--after-observation', token)
+            self.assertEqual((empty['common'], empty['events']), ({}, []))
+
+    def test_compact_distinguishes_absent_null_and_numeric_types(self):
+        rows = [dict(a=None, b=[False], c=0, same='я'), dict(b=[0], c=False, same='я')]
+        page = query.pack_events(dict(events=[], nextCursor=None), rows, 0, 'x', 2, 1024, compact=True)
+        self.assertEqual(page['common'], {'same': 'я'})
+        self.assertEqual([encode(page['common'] | r) for r in page['events']],
+                         [encode({'same': 'я'} | r) for r in rows])
 
     def test_event_budget_at_exact_cursor_and_watermark_boundaries(self):
         rows = [{'text': 'я"\\' * 7, 'i': i} for i in range(104)]
