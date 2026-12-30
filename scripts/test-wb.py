@@ -575,6 +575,56 @@ class ObservationTests(CliCase):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
 
+    def test_timeline_separates_repeated_states_across_filter_gaps_and_clock_changes(self):
+        self.append(atMs=650)
+        self.append(atMs=1100)
+        self.append(atMs=1150, outputTruncated=True)
+        self.append(atMs=1200)
+        self.append(atMs=1199)
+        self.append(atMs=1300, outputSequence=3)
+        args = ('events', self.path, '--timeline')
+        r = self.cli(*args, '--level', 'info')
+        self.assertEqual((r['matched'], r['intervals']), (6, 4))
+        self.assertEqual([(e['fromLine'], e['throughLine']) for e in r['events']],
+                         [(1, 3), (5, 5), (6, 6), (7, 7)])
+        self.assertEqual(r['events'][0]['maxGapMs'], 450)
+        self.assertNotIn('gapBeforeMs', r['events'][1])
+        self.assertTrue(r['events'][2]['clockRegressed'])
+        self.assertEqual(r['events'][3]['gapBeforeMs'], 101)
+        selected = self.cli(*args, '--lines', 2, 4)
+        self.assertEqual(selected['events'][0]['count'], 2)
+        self.assertEqual(selected['events'][1]['flags'], ['output-loss'])
+        raw = self.cli('events', self.path, '--lines', 4, 4, '--snapshot', r['snapshot'])
+        self.assertEqual([e['line'] for e in raw['events']], [4])
+        self.cli(*args, '--lines', 0, 1, fail=True)
+        self.cli(*args, '--lines', 2, 1, fail=True)
+
+    def test_timeline_tracks_generation_and_drain_even_without_status_change(self):
+        self.append(atMs=550, outputDrainedAtObservation=False)
+        self.append(atMs=600, workerGeneration=str(uuid.uuid4()))
+        self.append(atMs=650, workerGeneration=str(uuid.uuid4()))
+        r = self.cli('events', self.path, '--timeline')
+        self.assertEqual(r['intervals'], 4)
+        self.assertFalse(r['events'][1]['drained'])
+        self.assertNotEqual(r['events'][2]['workerGeneration'], r['events'][3]['workerGeneration'])
+        self.assertEqual(r['events'][3]['flags'], ['generation-changed'])
+
+    def test_timeline_continuation_binds_mode_and_line_range(self):
+        self.append(atMs=600, outputSequence=3)
+        args = ('events', self.path, '--timeline', '--lines', 1, 20)
+        first = self.cli(*args, '--limit', 1, '--max-bytes', 1024)
+        self.assertNotIn('afterObservation', first)
+        cursor = first['nextCursor']
+        self.cli('events', self.path, '--lines', 1, 20, '--cursor', cursor, fail=True)
+        self.cli('events', self.path, '--timeline', '--cursor', cursor, fail=True)
+        second = self.cli(*args, '--cursor', cursor)
+        self.append(atMs=400, outputSequence=3)
+        token = ('--after-observation', second['afterObservation'])
+        self.cli('events', self.path, '--timeline', *token, fail=True)
+        row, = self.cli(*args, *token)['events']
+        self.assertEqual(row['fromLine'], 3)
+        self.assertTrue(row['clockRegressed'])
+
     def test_triage_collapses_duplicate_samples_and_keeps_flags(self):
         for _ in range(60):
             self.append()
@@ -1042,6 +1092,13 @@ class LocalTests(CliCase):
         view = self.cli('triage', self.path)
         self.assertEqual(view['signal']['test'], 'x::y')
         self.assertEqual(view['commandResult']['exitCode'], 101)
+
+    def test_raw_log_line_filter_never_returns_text_or_mixes_sources(self):
+        self.log.write_text('warning: ' + PRIVATE + '\nerror: ' + PRIVATE + '\n')
+        row, = self.cli('events', self.log, '--lines', 2, 2)['events']
+        self.assertEqual((row['line'], row['level']), (2, 'error'))
+        self.cli('events', self.log, '--timeline', fail=True)
+        self.cli('events', self.root, '--lines', 1, 2, fail=True)
 
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)

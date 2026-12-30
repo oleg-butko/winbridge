@@ -39,9 +39,14 @@ def arguments(argv=None):
     view.add_argument('--status', action='append', help='exact saved status or phase outcome')
     view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
     view.add_argument('--task-id')
+    view.add_argument('--lines', nargs=2, type=int, metavar=('FIRST', 'LAST'),
+                      help='inclusive source lines in observations.jsonl or a single local log')
     view.add_argument('--since', help='inclusive ISO timestamp with timezone')
     view.add_argument('--until', help='exclusive ISO timestamp with timezone')
-    view.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
+    layout = view.add_mutually_exclusive_group()
+    layout.add_argument('--timeline', action='store_true',
+                        help='observations.jsonl: collapse consecutive identical measurements')
+    layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
     view.add_argument('--limit', type=int, default=20)
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
@@ -83,7 +88,10 @@ def run(args):
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
         return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
-    if args.command == 'events' and args.test_prefix is not None:
+    if args.command == 'events' and args.timeline:
+        require(args.test_prefix is None, 'test-source-required')
+        snapshot = query.timeline_source(args.source)
+    elif args.command == 'events' and args.test_prefix is not None:
         snapshot = query.test_events(args.source, args.test_prefix)
     else:
         snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)

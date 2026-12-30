@@ -8,7 +8,7 @@ from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
-from .observations import observations
+from .observations import observations, timeline
 
 
 def load(source):
@@ -28,6 +28,12 @@ def load(source):
     if path.name in ('bootstrap-failure.json', 'bootstrap-handoff.json'):
         return bootstrap(path)
     require(False, 'unsupported-source')
+
+
+def timeline_source(source):
+    path = Path(source)
+    require(path.name == 'observations.jsonl', 'observation-log-required')
+    return observations(local_path(path), include_state=True)
 
 
 def test_events(source, prefix):
@@ -86,7 +92,12 @@ def page(snapshot, args):
                   level=args.level, taskId=identifier(args.task_id))
     conditions = {key: sorted(set(value)) if isinstance(value, list) else [value]
                   for key, value in fields.items() if value}
-    filters = [conditions, start, end, args.group]
+    # Preserve existing continuation tokens for raw and grouped events.
+    filters = [conditions, start, end, 'timeline' if args.timeline else args.group]
+    if args.lines:
+        require(snapshot.kind in ('observations', 'local-log'), 'single-log-required')
+        require(1 <= args.lines[0] <= args.lines[1] <= 2**31 - 1, 'invalid-line-range')
+        filters.append(args.lines)
     first = 0
 
     def watermark(n):
@@ -111,6 +122,8 @@ def page(snapshot, args):
         offset = int(index)
     matches, unknown_time, unknown_level = [], 0, 0
     for row in snapshot.events[first:]:
+        if args.lines and not args.lines[0] <= row['line'] <= args.lines[1]:
+            continue
         if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
             continue
         if row['level'] == 'unknown':
@@ -127,12 +140,16 @@ def page(snapshot, args):
     count = len(matches)
     if args.group:
         matches = grouped(matches)
+    elif args.timeline:
+        matches = timeline(matches)
     require(not args.cursor or offset < len(matches), 'invalid-offset')
     result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], order='source',
                   matched=count, excludedUnknownTime=unknown_time,
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
     if args.group:
         result.update(groups=len(matches), order='first-occurrence')
+    elif args.timeline:
+        result.update(intervals=len(matches), order='consecutive-lines')
     if snapshot.prefixes is not None:
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.

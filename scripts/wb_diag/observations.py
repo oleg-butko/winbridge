@@ -5,7 +5,7 @@ import re
 from .common import MIB, Snapshot, identifier, number, parse, read_file, require
 
 
-def observations(path):
+def observations(path, *, include_state=False):
     context = path.with_name('observation-context.json')
     header = read_file(context, MIB)
     origin = parse(header)
@@ -57,6 +57,10 @@ def observations(path):
         rows.append(dict(actor='observer', phase='task', level=severity, taskId=task, line=i,
                          atMs=number(r['atMs']), status=status, exitCode=r['exitCode'],
                          outputSequence=seq, flags=flags))
+        if include_state:
+            rows[-1].update(workerGeneration=generation, drained=r['outputDrainedAtObservation'])
+            if previous and r['atMs'] < previous['atMs']:
+                rows[-1]['clockRegressed'] = True
         previous = r
         chain.update(line + b'\n')
         prefixes.append(chain.hexdigest())
@@ -70,3 +74,31 @@ def observations(path):
                   flags=sorted({flag for row in rows for flag in row['flags']}),
                   coverage='complete-lines-only')
     return Snapshot('observations', chain.hexdigest(), scope, detail, rows, prefixes)
+
+
+def timeline(rows):
+    """Compress adjacent observations only. No claims about time between samples."""
+    intervals = []
+    last = prior_state = None
+    for row in rows:
+        state = {k: row[k] for k in ('status', 'level', 'exitCode', 'flags', 'workerGeneration',
+                                     'outputSequence', 'drained')}
+        line, at = row['line'], row['atMs']
+        adjacent = last is not None and line == last['line'] + 1
+        regressed = row.get('clockRegressed', False)
+        if adjacent and not regressed and state == prior_state:
+            segment = intervals[-1]
+            segment['count'] += 1
+            segment['throughLine'] = line
+            segment['lastMs'] = at
+            segment['maxGapMs'] = max(segment['maxGapMs'], at - last['atMs'])
+        else:
+            segment = dict(**state, fromLine=line, throughLine=line, count=1,
+                           firstMs=at, lastMs=at, maxGapMs=0)
+            if regressed:
+                segment['clockRegressed'] = True
+            elif adjacent:
+                segment['gapBeforeMs'] = at - last['atMs']
+            intervals.append(segment)
+        last, prior_state = row, state
+    return intervals
