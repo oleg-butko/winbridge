@@ -1253,6 +1253,22 @@ class OperatorTests(unittest.TestCase):
             self.assertEqual(report['observationSource'], 'journal')
             self.assertEqual(report['managementError'], 'management IPC unavailable')
 
+    def test_cached_activation_stage_and_revision_come_from_the_same_probe(self):
+        _, probe = self.journal_probe('awaiting_controller')
+        journal = probe['journalObservation']
+        journal['update']['revision'] = 16
+        journal['info']['activeUpdateId'] = 'update'
+        journal['activationProgress'] = 'lifetime-confirmed'
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory)/'state.json'
+            state = {'phase': 'waiting', 'updateId': 'update'}
+            operator.save(path, state)
+            self.assertIsNone(operator.cached_status(path)['revision'])
+            operator.save(path, dict(state, lastProbe=probe))
+            report = operator.cached_status(path)
+            self.assertEqual((report['revision'], report['stage']), (16, 'lifetime-confirmed'))
+            self.assertEqual(report['phase'], 'waiting')
+
     def test_old_staged_helpers_do_not_receive_new_probe_argument(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory)/'state.json'

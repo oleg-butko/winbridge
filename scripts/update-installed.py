@@ -248,9 +248,10 @@ def cached_status(path):
     state = json.loads(path.read_text())
     probe = state.get('lastProbe') or {}
     observed = state.get('lastProbeAt')
+    root = observed_root(probe)
     return {'cached': True, 'phase': state['phase'], 'updateId': state.get('updateId'),
             'rollbackStage': state.get('rollbackStage'),
-            'rootPhase': observed_root(probe).get('phase'),
+            'rootPhase': root.get('phase'), 'revision': root.get('revision'),
             'stage': observed_stage((probe.get('status') or {}).get('operation') or {}, probe),
             'observationSource': 'journal' if probe.get('journalObservation') else 'management',
             'managementError': (probe.get('status') or {}).get('error'),
