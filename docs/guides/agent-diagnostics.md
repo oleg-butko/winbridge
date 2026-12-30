@@ -179,8 +179,31 @@ python3 scripts/wb.py events "$log" --actor observer --level error
 python3 scripts/wb.py events "$log" --group
 python3 scripts/wb.py events "$log" --timeline
 python3 scripts/wb.py events "$log" --lines 251 252
+python3 scripts/wb.py events "$log" --changed status --status failed
+python3 scripts/wb.py events "$log" --changed flags --flag output-loss --flag not-drained
+python3 scripts/wb.py events "$log" --changed workerGeneration --changed clockRegressed
 python3 scripts/wb.py watch "$log" --seconds 120
 ```
+
+Если нужны только изменения, используйте --changed any. Критерии совпадают
+с watch. Для конкретных полей повторяйте --changed со значениями status,
+workerGeneration, exitCode, drained, flags или clockRegressed. Рост одного
+лишь outputSequence виден в --timeline. Режимы --changed, --timeline
+и --group выбираются по отдельности.
+
+Каждая строка сравнивается с предыдущей полной строкой того же журнала,
+даже если предыдущая не вошла в фильтр или уже прочитана по afterObservation.
+Время, статус, уровень и --flag относятся к новой строке. В changedFields
+перечислены все изменения этой пары, previous содержит время и старые
+значения изменившихся полей. records считает все полные строки снимка.
+Первая строка не имеет предшественника. Поэтому для поиска ошибки,
+которая могла присутствовать с самого начала, используйте --level или
+--flag без --changed.
+
+Фильтр --flag принимает context-mismatch, generation-mismatch,
+generation-changed, output-loss и not-drained. Повторы означают ИЛИ.
+Для поиска исчезновения предупреждения используйте --changed flags
+без фильтра по текущему флагу и смотрите previous.flags.
 
 Для длинного журнала начните с --timeline. Поле matched считает исходные
 записи после фильтров, intervals — интервалы. Соседние строки объединяются
