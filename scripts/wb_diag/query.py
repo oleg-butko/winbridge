@@ -183,18 +183,24 @@ def page(snapshot, args):
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
         result['afterObservation'] = watermark(len(snapshot.events))
-    for row in matches[offset:offset + args.limit]:
-        result['events'].append(row)
-        pos = offset + len(result['events'])
-        result['nextCursor'] = f'{key}.{pos}' if pos < len(matches) else None
-        if len(encode(result)) + 1 > args.max_bytes:
-            result['events'].pop()
+    return pack_events(result, matches, offset, key, args.limit, args.max_bytes)
+
+
+def pack_events(result, matches, offset, key, limit, max_bytes):
+    # encode uses ASCII, compact separators and a literal null for the initial
+    # cursor. Count each row once, including the final output newline.
+    size = len(encode(result)) + 1 - len('null')
+    for pos, row in enumerate(matches[offset:offset + limit], offset + 1):
+        cursor = f'{key}.{pos}' if pos < len(matches) else None
+        size += len(encode(row)) + int(bool(result['events']))
+        if size + len(encode(cursor)) > max_bytes:
             require(result['events'], 'increase-byte-budget')
-            result['nextCursor'] = f'{key}.{pos - 1}'
             break
+        result['events'].append(row)
+        result['nextCursor'] = cursor
     if result['nextCursor']:
         result.pop('afterObservation', None)
-    require(len(encode(result)) + 1 <= args.max_bytes, 'increase-byte-budget')
+    require(len(encode(result)) + 1 <= max_bytes, 'increase-byte-budget')
     return result
 
 

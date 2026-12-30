@@ -45,6 +45,25 @@ class CheckPlanTests(unittest.TestCase):
         self.assertNotIn('PRIVATE', json.dumps(result))
         return result
 
+    def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
+        self.write('scripts/test-installed-update-operator.py')
+        self.write('scripts/observe-updater-run-native.py')
+        narrow = self.plan()
+        self.assertTrue(narrow['needsReview'])
+        self.assertNotIn(planner.FULL, narrow['required'])
+        self.assertIn('python3 scripts/test-installed-update-operator.py', narrow['required'])
+        self.assertIn('python3 scripts/test-observe-updater-run-native.py', narrow['required'])
+        self.write('scripts/update-installed.py')
+        self.assertIn(planner.FULL, self.plan()['required'])
+        self.write('scripts/lib/prebuilt-test-pair.ps1')
+        self.write('scripts/PRIVATE.py')
+        result = self.plan()
+        self.assertEqual(result['unknownPathsCount'], 1)
+        self.assertIn('installation-and-recovery', result['required'])
+        self.assertIn('python3 scripts/test-installed-cycle.py', result['required'])
+        self.assertIn('python3 scripts/test_prebuilt_test_report.py', result['required'])
+        self.assertIn('python3 scripts/test-updater-dev.py', result['required'])
+
     def test_clean_scope_and_invalid_refs_cannot_claim_readiness(self):
         self.assertIn('empty-selection', self.plan()['problems'])
         for ref in ('missing', 'HEAD:PRIVATE', '--help'):

@@ -628,6 +628,33 @@ class ObservationTests(CliCase):
         self.assertEqual(terminal['observation'], 'terminal')
         self.assertEqual(terminal['exitCode'], 1)
 
+    def test_event_budget_at_exact_cursor_and_watermark_boundaries(self):
+        rows = [{'text': 'я"\\' * 7, 'i': i} for i in range(104)]
+        for start in (0, 8, 98):
+            for count in (1, 2, 6):
+                end = start + count
+                expected = dict(events=rows[start:end], nextCursor=f't.{end}' if end < len(rows) else None,
+                                afterObservation='104.watermark')
+                # The watermark is reserved even when a cursor hides it.
+                budget = len(encode(expected).encode()) + 1
+                if expected['nextCursor']:
+                    del expected['afterObservation']
+
+                def pack(size):
+                    envelope = dict(events=[], nextCursor=None, afterObservation='104.watermark')
+                    return query.pack_events(envelope, rows, start, 't', 100, size)
+
+                with self.subTest(start=start, count=count):
+                    self.assertEqual(pack(budget), expected)
+                    if count == 1:
+                        with self.assertRaisesRegex(DiagnosticError, 'increase-byte-budget'):
+                            pack(budget - 1)
+                    else:
+                        smaller = pack(budget - 1)
+                        self.assertEqual(smaller['events'], rows[start:end-1])
+                        self.assertEqual(smaller['nextCursor'], f't.{end-1}')
+                        self.assertNotIn('afterObservation', smaller)
+
     def test_watch_parses_only_new_complete_lines_and_matches_fresh_read(self):
         self.append(atMs=550, outputTruncated=True)
         self.append(atMs=600)

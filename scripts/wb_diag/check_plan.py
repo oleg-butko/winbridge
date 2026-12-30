@@ -23,6 +23,10 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'selection': ('review-check-selection',),
+    'operator': ('python3 scripts/test-installed-update-operator.py',),
+    'cycle': ('python3 scripts/test-installed-cycle.py',),
+    'observer': ('python3 scripts/test-observe-updater-run-native.py',),
+    'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
     'profile': ('python3 scripts/test-updater-dev.py',),
     'retention': ('python3 scripts/test_updater_archive_retention.py', 'review-recovery-scope'),
     'ui-test': ('npm run test:ui',),
@@ -41,6 +45,14 @@ REQUIRED = {
 REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime', 'updater', 'process', 'package'}
 
 
+SCRIPT_AREAS = {
+    'scripts/test-installed-update-operator.py': 'operator',
+    'scripts/test-installed-cycle.py': 'cycle',
+    'scripts/test-observe-updater-run-native.py': 'observer',
+    'scripts/test_prebuilt_test_report.py': 'prebuilt',
+}
+
+
 def classify(path):
     if path == 'AGENTS.md' or path.endswith('/AGENTS.md'):
         return {'agent-rules'}
@@ -50,6 +62,17 @@ def classify(path):
         return {'diagnostics', 'selection'}
     if re.fullmatch('scripts/wb_diag/[a-z_0-9]+[.]py', path):
         return {'diagnostics'}
+    if path in SCRIPT_AREAS:
+        return {SCRIPT_AREAS[path], 'selection'}
+    if path in ('scripts/update-installed.py', 'scripts/installed_cycle.py',
+                'scripts/installed-update-action.ps1', 'scripts/finish-installed-cycle.ps1',
+                'scripts/finish-test-cycle.ps1'):
+        return {'operator', 'cycle', 'package'}
+    if path == 'scripts/observe-updater-run-native.py':
+        return {'observer', 'selection'}
+    if path in ('scripts/prebuilt-test-report.py', 'scripts/lib/prebuilt-test-pair.ps1',
+                'scripts/lib/run-prebuilt-libtest.ps1', 'scripts/lib/measure-libtest.ps1'):
+        return {'prebuilt', 'profile', 'build', 'selection'}
     if path in ('scripts/check-updater.py', 'scripts/updater-check-profiles.json', 'scripts/test-updater-dev.py'):
         return {'build', 'selection', 'profile'}
     if path in ('scripts/maintain-updater-archives.ps1', 'scripts/updater_archive_retention.py',
