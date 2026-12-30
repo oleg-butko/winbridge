@@ -242,6 +242,12 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 </tbody></table></div>
 <p><b>Ручная проверка.</b> Выполните <code>python3 scripts/wb.py build-review RESULT --target winbridge_worker_runtime</code>, заменив RESULT каталогом отчёта. Сравните configuration, variant и флаги функций. Для нескольких каталогов укажите их подряд и замените фильтр на <code>--phase initial-workspace-build</code>. Номера runIndexes соответствуют порядку входных отчётов. Групповой запрос сократил объём ответа с 8 031 до 1 400 байт.</p>
 <p><b>Решение для агента.</b> Сохранить кэш и профили. На Debian три варианта зависимостей дали разные бинарники по одному пути. Для проверки причины задержки в Windows нужны сопоставимые исходники, кэш и нагрузка. <a href="../validation/efficiency-build-203-2026-12-30.md">Команды, замеры и проверка содержимого бинарников</a>.</p>
+<h3 id="attempt-view">Что сохранили оператор и worker</h3>
+<p>В одной завершённой попытке оператор записал succeeded, а последняя доступная запись задачи Start осталась queued. Эти данные относятся к разным этапам. Повторять Start по такой записи нельзя.</p>
+<pre data-copy>S=.winbridge/installed-updates/e46588ed-8f33-4dda-b7b8-1070b16efea9/state.json
+python3 scripts/wb.py attempt-view "$S"</pre>
+<p><b>Ручная проверка.</b> В сохранённом отчёте .203 найдите 245 событий, 62 задачи и terminalReceipt=false у Start. Для этого вопроса выдача сократилась с 31 854 до 873 байт. <a href="../validation/efficiency-attempt-view-203-2026-12-30.md">Как проверить связь файлов и повторить замеры</a>.</p>
+<p><b>Агенту.</b> Для bootstrap нужны совпадающие updateId и launchId. Для наблюдений укажите исходный запрос и журнал. При отказе привязки анализируйте файлы раздельно. Используйте snapshots для уточнения по конкретному источнику.</p>
 <h3 id="auto-triage">Первый запрос к незнакомому журналу</h3>
 <p>Начните с <code>triage --auto</code>. Он выбирает сигнал, показывает подробности и предлагает следующий запрос. Если ответ уже получен, продолжение можно пропустить.</p>
 <pre data-copy>R=.winbridge/installed-update-preflight-203/test-headless-cold-standard-observed/observations.jsonl
