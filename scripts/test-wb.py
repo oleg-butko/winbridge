@@ -14,8 +14,36 @@ from unittest.mock import patch
 
 import wb
 from wb_plan_cases import CheckPlanTests
-from wb_diag import attempt_delta, brief, catalog, cost, observations, query
+from wb_diag import attempt_delta, brief, catalog, cost, observations, query, session_review
 from wb_diag.common import DiagnosticError, digest, encode, script
+
+
+class SessionReviewTests(unittest.TestCase):
+    def test_session_review_checks_answers_and_entry_in_both_orders(self):
+        calls = []
+
+        def route(session, compact):
+            calls.append(compact)
+            return ('snapshot', dict(status='ok'))
+
+        def command(*args, **kwargs):
+            return subprocess.CompletedProcess([], 0, stdout=b'brief', stderr=b'')
+
+        with patch.dict(session_review.CASES, demo=route), patch.object(subprocess, 'run', command):
+            report = session_review.benchmark('demo', 'unused')
+            self.assertEqual(calls, [False, True, True, False])
+            self.assertEqual([row['stdoutBytes'] for row in report['runs']], [5] * 4)
+            with patch.dict(session_review.CASES, demo=lambda session, compact: ('snapshot', int(compact))):
+                with self.assertRaisesRegex(session_review.ReviewError, 'answers-differ'):
+                    session_review.benchmark('demo', 'unused')
+            with patch.object(session_review.Session, 'call', side_effect=[b'first', b'other']):
+                with self.assertRaisesRegex(session_review.ReviewError, 'brief-changed'):
+                    session_review.benchmark('demo', 'unused')
+
+    def test_session_review_rejects_cli_error_without_exposing_paths(self):
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 2, b'', b'private')):
+            with self.assertRaisesRegex(session_review.ReviewError, '^cli-failed$'):
+                session_review.benchmark('operator', 'unused')
 
 
 class BriefTests(unittest.TestCase):
