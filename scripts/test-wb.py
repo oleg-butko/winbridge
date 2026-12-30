@@ -575,6 +575,53 @@ class ObservationTests(CliCase):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
 
+    def test_watch_reports_transient_change_even_when_final_flags_match(self):
+        before = self.cli('summary', self.path)
+        self.append(atMs=600, outputSequence=3)
+        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
+        self.append(atMs=800, outputSequence=3)
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            result = self.cli('watch', self.path, '--from-summary', '--seconds', 0)
+            stream.buffer.read.return_value = encode(before | dict(taskId=str(uuid.uuid4()))).encode()
+            self.cli('watch', self.path, '--from-summary', '--seconds', 0, fail=True)
+        self.assertEqual((result['observation'], result['changedFields']), ('changed', ['flags']))
+        self.assertEqual(result['firstChange']['line'], 3)
+        self.assertEqual(result['firstChange']['flags'], ['context-mismatch'])
+        self.assertEqual((result['currentFlags'], result['records']), ([], 4))
+        again = self.cli('watch', self.path, '--seconds', 0, '--after', result['changeToken'])
+        self.assertEqual(again['observation'], 'unchanged')
+
+    def test_watch_progress_does_not_extend_deadline_or_hide_terminal(self):
+        with patch('time.monotonic', side_effect=[0, 0, 1, 2]), patch(
+                'time.sleep', side_effect=lambda _: self.append(atMs=600, outputSequence=3)):
+            result = self.cli('watch', self.path, '--seconds', 2)
+        self.assertEqual((result['observation'], result['records'], result['outputSequence']),
+                         ('unchanged', 3, 3))
+        self.append(atMs=800, outputSequence=3, status='failed', terminal=True, exitCode=1)
+        with patch('time.sleep', side_effect=AssertionError):
+            changed = self.cli('watch', self.path, '--after', result['changeToken'])
+            self.assertEqual(changed['observation'], 'changed')
+            self.assertTrue(changed['terminal'])
+            self.assertFalse(changed['liveAuthorityGranted'])
+            self.assertEqual(self.cli('watch', self.path)['observation'], 'terminal')
+
+    def test_watch_pins_completed_records_and_context_but_not_partial_tail(self):
+        raw = self.path.read_bytes()
+        self.path.write_bytes(raw + b'{')
+        token = self.cli('summary', self.path)['changeToken']
+        args = ('watch', self.path, '--seconds', 0, '--after', token)
+        self.path.write_bytes(raw)
+        self.append(atMs=400)
+        self.assertEqual(self.cli(*args)['changedFields'], ['clockRegressed'])
+        self.cli(*args, '--until-report', fail=True)
+        self.cli(*args[:-1], 'invalid', fail=True)
+        self.path.write_bytes(raw.replace(b'500', b'501', 1))
+        self.cli(*args, fail=True)
+        self.path.write_bytes(raw)
+        self.context.write_bytes(self.context.read_bytes() + b' ')
+        self.cli(*args, fail=True)
+
     def test_timeline_separates_repeated_states_across_filter_gaps_and_clock_changes(self):
         self.append(atMs=650)
         self.append(atMs=1100)

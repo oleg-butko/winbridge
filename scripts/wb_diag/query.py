@@ -8,7 +8,7 @@ from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
-from .observations import observations, timeline
+from .observations import observations, timeline, wait_for_change
 
 
 def load(source):
@@ -196,6 +196,13 @@ def watch(source, after, seconds, before=None, *, until_report=False):
         action, snap = local.wait(path, seconds, after, until_report=until_report)
         return dict(observation=action, **summary(snap))
     require(not until_report, 'local-directory-required')
+    if path.name == 'observations.jsonl':
+        if before is not None:
+            require(after is None and before['source'] == 'observations' and before['live'] is False
+                    and isinstance(before['changeToken'], str), 'invalid-baseline')
+            after = before['changeToken']
+        snap, details = wait_for_change(path, seconds, after, before)
+        return dict(**details, **summary(snap))
     require(path.name == 'state.json', 'checkpoint-required')
     if before is not None:
         require(after is None and before['source'] == 'operator' and before['live'] is False

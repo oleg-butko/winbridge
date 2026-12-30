@@ -1,6 +1,7 @@
 """Bounded projections of observe-updater-run-native.py's append-only log."""
 from hashlib import sha256
 import re
+import time
 
 from .common import MIB, Snapshot, identifier, number, parse, read_file, require
 
@@ -67,7 +68,9 @@ def observations(path, *, include_state=False):
     chain.update(tail)
     scope = dict(evidence='recorded-observations', taskId=task, incompleteTail=bool(tail),
                  validationPassed=None, liveAuthorityGranted=False, processOwnershipConfirmed=False)
-    detail = dict(records=len(rows), observedStatus=previous['status'], observedAtMs=previous['atMs'],
+    detail = dict(records=len(rows), changeToken=f'obs1.{len(rows)}.{prefixes[-1]}',
+                  currentFlags=rows[-1]['flags'], outputSequence=previous['outputSequence'],
+                  observedStatus=previous['status'], observedAtMs=previous['atMs'],
                   exitCode=previous['exitCode'], terminal=previous['terminal'],
                   workerGeneration=previous['workerGeneration'], originalWorkerGeneration=original,
                   outputDrainedAtObservation=previous['outputDrainedAtObservation'],
@@ -102,3 +105,47 @@ def timeline(rows):
             intervals.append(segment)
         last, prior_state = row, state
     return intervals
+
+
+def verify_position(snapshot, token):
+    # Include only completed lines. A trailing fragment may still be in flight.
+    match = re.fullmatch(r'obs1\.([1-9][0-9]{0,4})\.([a-f0-9]{64})', token)
+    require(match, 'invalid-baseline')
+    count = int(match[1])
+    require(count < len(snapshot.prefixes) and snapshot.prefixes[count] == match[2],
+            'observation-prefix-changed')
+    return count
+
+
+def wait_for_change(path, seconds, after, baseline=None):
+    """Observe completed lines only, including transient changes between polls."""
+    deadline = time.monotonic() + seconds
+    previous_version = None
+    context = path.with_name('observation-context.json')
+    while True:
+        version = []
+        for source in (path, context):
+            st = source.lstat()
+            version.append((st.st_dev, st.st_ino, st.st_size, st.st_mtime_ns, st.st_ctime_ns))
+        if version != previous_version:
+            snapshot = observations(path, include_state=True)
+            if baseline is not None:
+                require(baseline['taskId'] == snapshot.scope['taskId'], 'invalid-baseline')
+            start = len(snapshot.events) if after is None else verify_position(snapshot, after)
+            previous = snapshot.events[start - 1]
+            for row in snapshot.events[start:]:
+                fields = [key for key in ('status', 'workerGeneration', 'exitCode', 'drained', 'flags')
+                          if row[key] != previous[key]]
+                if row.get('clockRegressed'):
+                    fields.append('clockRegressed')
+                if fields:
+                    return snapshot, dict(observation='changed', changedFields=fields, firstChange=row)
+                previous = row
+            if snapshot.summary['terminal']:
+                return snapshot, dict(observation='terminal')
+            after = snapshot.summary['changeToken']
+            previous_version = version
+        remaining = deadline - time.monotonic()
+        if remaining <= 0:
+            return snapshot, dict(observation='unchanged')
+        time.sleep(min(1, remaining))
