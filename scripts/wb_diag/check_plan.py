@@ -25,6 +25,7 @@ REQUIRED = {
     'selection': ('review-check-selection',),
     'operator': ('python3 scripts/test-installed-update-operator.py',),
     'cycle': ('python3 scripts/test-installed-cycle.py',),
+    'desktop-proof': ('python3 scripts/test-desktop-prepare-proof.py',),
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
     'profile': ('python3 scripts/test-updater-dev.py',),
@@ -46,6 +47,7 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/test-desktop-prepare-proof.py': 'desktop-proof',
     'scripts/test-installed-update-operator.py': 'operator',
     'scripts/test-installed-cycle.py': 'cycle',
     'scripts/test-observe-updater-run-native.py': 'observer',
@@ -56,6 +58,8 @@ SCRIPT_AREAS = {
 def classify(path):
     if path == 'AGENTS.md' or path.endswith('/AGENTS.md'):
         return {'agent-rules'}
+    if re.fullmatch(r'(?:apps|crates|modules)/[a-z0-9_-]+/README[.]md', path):
+        return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
     if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py', 'scripts/wb_diag/check_plan.py'):
@@ -68,6 +72,8 @@ def classify(path):
                 'scripts/installed-update-action.ps1', 'scripts/finish-installed-cycle.ps1',
                 'scripts/finish-test-cycle.ps1'):
         return {'operator', 'cycle', 'package'}
+    if path in ('scripts/validate-desktop-prepare-native.py', 'scripts/validate-desktop-idle-native.py'):
+        return {'desktop-proof', 'interface', 'selection'}
     if path == 'scripts/observe-updater-run-native.py':
         return {'observer', 'selection'}
     if path in ('scripts/prebuilt-test-report.py', 'scripts/lib/prebuilt-test-pair.ps1',

@@ -45,6 +45,18 @@ class CheckPlanTests(unittest.TestCase):
         self.assertNotIn('PRIVATE', json.dumps(result))
         return result
 
+    def test_component_readme_and_desktop_verifier_have_distinct_requirements(self):
+        self.write('crates/transport/README.md')
+        self.assertEqual(self.plan()['required'], [planner.SCAFFOLD])
+        self.write('scripts/validate-desktop-prepare-native.py')
+        r = self.plan()
+        self.assertIn(planner.FULL, r['required'])
+        self.assertIn('python3 scripts/test-desktop-prepare-proof.py', r['required'])
+        self.assertIn('desktop-worker-integration', r['required'])
+        self.assertTrue(r['needsReview'])
+        self.write('crates/transport/src/ipc.rs')
+        self.assertIn('transport-integration', self.plan()['required'])
+
     def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
         self.write('scripts/test-installed-update-operator.py')
         self.write('scripts/observe-updater-run-native.py')
