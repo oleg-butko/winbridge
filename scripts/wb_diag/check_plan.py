@@ -26,6 +26,7 @@ REQUIRED = {
     'profile': ('python3 scripts/test-updater-dev.py',),
     'retention': ('python3 scripts/test_updater_archive_retention.py', 'review-recovery-scope'),
     'ui-test': ('npm run test:ui',),
+    'workflow-drafts': ('npm run test:workflow-drafts',),
     'request-context': ('npm run test:request-context',),
     'updater': (DEV, 'updater-failure-cases'),
     'protocol': (FULL, 'compatibility-and-generation'),
@@ -58,6 +59,8 @@ def classify(path):
         return {'build', 'selection'}
     if path == 'scripts/test-request-context.mjs':
         return {'interface', 'request-context'}
+    if path == 'scripts/test-workflow-drafts.mjs':
+        return {'interface', 'workflow-drafts'}
     if path == 'scripts/validate-ui.mjs':
         return {'interface', 'ui-test'}
     if path in ('package.json', 'package-lock.json', 'vite.config.ts') or path.startswith(

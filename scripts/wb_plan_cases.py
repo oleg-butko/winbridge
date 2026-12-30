@@ -143,6 +143,7 @@ class CheckPlanTests(unittest.TestCase):
                             ('crates/transport/src/frame.rs', 'transport-integration'),
                             ('apps/controller/src/lib.rs', 'desktop-worker-integration'),
                             ('apps/update/src/desktop_session.rs', 'desktop-worker-integration'),
+                            ('scripts/test-workflow-drafts.mjs', 'npm run test:workflow-drafts'),
                             ('scripts/check-updater.py', 'review-check-selection')]:
             with self.subTest(path=path):
                 self.write(path)
