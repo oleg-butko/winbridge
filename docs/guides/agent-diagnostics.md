@@ -924,6 +924,38 @@ python3 scripts/wb.py build-review "$A" "$B" --phase initial-workspace-build
   Если total больше числа items, список неполный. При расхождении счётчиков
   или списка пересборок с исходным stdout выдаётся artifact-evidence-mismatch.
 
+### Две команды одного прогона
+
+Вместо отдельных запросов по всем зависимостям сравните две команды
+успешного result. Порядок задаёт пользователь. Время запуска команд
+из него не следует. Для продолжения передайте --snapshot из первого ответа.
+
+```bash
+B=/mnt/hgfs/shared/WinBridge/updater-dev/20261230-145517-4d69fd53/result
+python3 scripts/wb.py build-review "$B" --compare initial-workspace-build worker-runtime-startup --limit 4
+python3 scripts/wb.py build-review "$B" --compare initial-workspace-build warm-workspace-build
+python3 scripts/wb.py build-review "$B" --compare worker-installed-management worker-test-launcher
+```
+
+- shared, leftOnly и rightOnly считают цели по пакету, имени и типу.
+  Разные пакеты могут дать одинаковое имя. В ответе нет путей и ID пакетов.
+- changedConfigurations считает общие цели с разными наборами пар
+  (функции, профиль). outputsOnly означает совпадение этих наборов при
+  различии выходных файлов. Для io-std, bundled-sqlite и update-validation
+  пара значений задаёт состояние слева и справа. null означает смесь
+  вариантов. Показываются только различающиеся флаги из этих трёх.
+- sharedVariants считает общие варианты с совпавшими конфигурацией и
+  путями. freshBoth означает отсутствие пересборок с обеих сторон,
+  rebuiltLeft и rebuiltRight — пересборку только с указанной стороны,
+  rebuiltBoth — с обеих. Любое fresh=false у варианта в команде считается
+  пересборкой. Повторные сообщения об одном варианте объединяются.
+- rebuiltInBoth считает цели хотя бы с одним таким повтором. У одной цели
+  возможны и повтор, и различия. В items сначала идут изменения конфигурации,
+  затем повторы и различия путей. total учитывает весь этот список до лимита.
+  Изменение только fresh у варианта отражается в sharedVariants.
+- Проверяются счётчики двух выбранных команд. causeVerified=false напоминает,
+  что причина пересборки и равенство байтов по одному пути не установлены.
+
 [Сопоставление 14 отчётов и локальные эксперименты](../validation/efficiency-build-203-2026-12-30.md).
 
 ## Локальный check-updater.py

@@ -242,6 +242,11 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 </tbody></table></div>
 <p><b>Ручная проверка.</b> Выполните <code>python3 scripts/wb.py build-review RESULT --target winbridge_worker_runtime</code>, заменив RESULT каталогом отчёта. Сравните configuration, variant и флаги функций. Для нескольких каталогов укажите их подряд и замените фильтр на <code>--phase initial-workspace-build</code>. Номера runIndexes соответствуют порядку входных отчётов. Групповой запрос сократил объём ответа с 8 031 до 1 400 байт.</p>
 <p><b>Решение для агента.</b> Сохранить кэш и профили. На Debian три варианта зависимостей дали разные бинарники по одному пути. Для проверки причины задержки в Windows нужны сопоставимые исходники, кэш и нагрузка. <a href="../validation/efficiency-build-203-2026-12-30.md">Команды, замеры и проверка содержимого бинарников</a>.</p>
+<h3 id="build-compare">Как проверить две команды одного прогона</h3>
+<p>Вместо четырёх запросов по известным целям можно за один вызов найти различия между командами. В проверенном примере агент получил 819 байт вместо 3 430. В первых четырёх строках видны изменение <code>tokio/io-std</code> и три повторно собранных бинарника.</p>
+<pre data-copy>B=/mnt/hgfs/shared/WinBridge/updater-dev/20261230-145517-4d69fd53/result
+python3 scripts/wb.py build-review "$B" --compare initial-workspace-build worker-runtime-startup --limit 4</pre>
+<p><b>Проверка вручную.</b> Задайте B равным пути к сохранённому result. Для проверки кэша замените вторую команду на <code>warm-workspace-build</code>. Смотрите sharedVariants даже при пустом items. В 12 прогонах справа все 134 варианта взяты из кэша. <a href="../validation/efficiency-compare-203-2026-12-30.md">36 сравнений и методика замера</a>.</p>
 <h3 id="overlap">Как выбрать тест для ускорения</h3>
 <p>Для сохранённых отчётов Windows добавьте к <code>cost</code> флаг <code>--overlap</code> и выберите команду через <code>--focus</code> или <code>--top-command</code>. Проверьте, сколько времени она выполнялась отдельно и сколько одновременно с другими командами.</p>
 <div class="table"><table><thead><tr><th>Образцы 30 декабря</th><th>Пересечение</th><th>Только updater-unit-tests</th><th>Только worker-update-control</th></tr></thead><tbody>
