@@ -1,5 +1,5 @@
 #[cfg(any(windows, feature = "update-validation"))]
-use super::super::super::scan;
+use super::super::super::{scan, timed_blocking};
 use super::*;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
@@ -159,6 +159,18 @@ fn compare_wal_fallbacks() {
         baseline.rows, baseline.elapsed_ms
     );
     tx.commit().unwrap();
+    let tx = reader.transaction().unwrap();
+    let (pending, measured) = timed_blocking(&tx).unwrap();
+    assert!(pending.is_none());
+    let measured = measured.unwrap();
+    assert_eq!(measured.rows, baseline.rows);
+    assert_eq!(measured.readers as usize, READERS);
+    assert!(timed_blocking(&tx).unwrap().1.is_none());
+    println!(
+        "wal integrated readers={} rows={} elapsedMs={} prefixSumMs={}",
+        measured.readers, measured.rows, measured.elapsed_ms, measured.prefix_ms
+    );
+    tx.commit().unwrap();
     // Each round pins the original before any additional reader. The final round
     // commits a real history gap while the first auxiliary reader is open.
     for scenario in ["stable", "reader-error", "after-last-pin", "between-pins"] {
@@ -232,7 +244,10 @@ fn compare_wal_fallbacks() {
         if scenario == "between-pins" {
             let next = reader.transaction().unwrap();
             assert_ne!(fingerprint(&next).unwrap(), key);
-            let err = check(&next, &cache, |c| scan(c, &mut None)).unwrap_err();
+            let err = check_pinned(&next, &cache, |c, key| {
+                super::super::super::scan_pinned(c, &mut None, key)
+            })
+            .unwrap_err();
             assert_eq!(err.message, "Replacement history missing/oversized");
             assert_eq!(cache.lock().unwrap().as_ref(), Some(&key));
             println!("wal next rejected missing revision; cache unchanged");

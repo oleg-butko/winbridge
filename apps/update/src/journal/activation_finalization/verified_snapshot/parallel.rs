@@ -71,4 +71,43 @@ fn confirmed(c: &Connection, ids: &[String]) -> Option<Duration> {
     Some(prefix)
 }
 
+// Limit extra connections and stacks across simultaneous cold reads. Never
+// block another admission waiting for the optimisation to become available.
+static ACTIVE: Mutex<()> = Mutex::new(());
+
+pub(in crate::journal::activation_finalization) fn all_confirmed(
+    original: &Connection,
+    key: &str,
+) -> Option<(u64, Duration, u8)> {
+    if !original.is_readonly(rusqlite::MAIN_DB).ok()? || original.is_autocommit() {
+        return None;
+    }
+    let _slot = ACTIVE.try_lock().ok()?;
+    // Bound materialization, including damaged rows. The serial path streams
+    // the original UNION on any unsupported size, id or cursor error.
+    let mut ids = Vec::new();
+    {
+        let mut q = original.prepare(super::super::RETAINED_IDS).ok()?;
+        let mut rows = q.query([]).ok()?;
+        while let Some(row) = rows.next().ok()? {
+            let id = row.get_ref(0).ok()?.as_str().ok()?;
+            if id.len() != 36 || ids.len() >= 1024 {
+                return None;
+            }
+            ids.push(id.to_owned());
+        }
+    }
+    if ids.len() < READERS * 2 || std::thread::available_parallelism().ok()?.get() < READERS {
+        return None;
+    }
+    let path = Path::new(original.path()?);
+    if !path.is_absolute() || path.file_name()? != "updates.sqlite" {
+        return None;
+    }
+    check_files(path.parent()?).ok()?;
+    let times = partitioned(original, &ids, || pin(path, key), confirmed)?;
+    Some((ids.len() as u64, times.into_iter().sum(), READERS as u8))
+}
+
+#[cfg(test)]
 mod tests;

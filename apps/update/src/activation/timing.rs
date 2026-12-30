@@ -80,7 +80,9 @@ pub struct ContinuationTiming {
 pub struct FinalizationScanTiming {
     pub(crate) elapsed_ms: u64,
     pub(crate) rows: u64,
+    /// Sum over readers. Can exceed elapsed_ms when work overlaps.
     pub(crate) prefix_ms: u64,
+    pub(crate) readers: u8,
 }
 
 /// Local diagnostics only, never an IPC response or evidence of authority.
@@ -129,7 +131,8 @@ mod tests {
             read: super::ContinuationTiming {
                 scan: Some(super::FinalizationScanTiming {
                     elapsed_ms: 25_000,
-                    prefix_ms: 20_000,
+                    prefix_ms: 40_000,
+                    readers: 4,
                     rows: 38,
                 }),
                 ..Default::default()

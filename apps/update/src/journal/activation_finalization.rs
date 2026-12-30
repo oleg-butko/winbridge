@@ -416,12 +416,24 @@ pub(super) fn timed_blocking(
     Ok((value, timing))
 }
 
+const RETAINED_IDS: &str = "SELECT id FROM activation_finalization_intents UNION SELECT id FROM activation_finalization_records UNION SELECT id FROM activation_finalization_history";
+
+#[cfg(test)]
 fn scan(
     c: &Connection,
     timing: &mut Option<crate::activation::FinalizationScanTiming>,
 ) -> Result<Option<String>> {
+    scan_pinned(c, timing, None)
+}
+
+fn scan_pinned(
+    c: &Connection,
+    timing: &mut Option<crate::activation::FinalizationScanTiming>,
+    key: Option<&str>,
+) -> Result<Option<String>> {
     let started = std::time::Instant::now();
     let sample = timing.insert(Default::default());
+    sample.readers = 1;
     let mut prefix = std::time::Duration::ZERO;
     if schema(c)? < 23 {
         return Ok(None);
@@ -432,7 +444,18 @@ fn scan(
             "Committed lifetime root has no finalization intent; preserve and reconcile",
         ));
     }
-    let mut q = c.prepare("SELECT id FROM activation_finalization_intents UNION SELECT id FROM activation_finalization_records UNION SELECT id FROM activation_finalization_history").map_err(storage)?;
+    // The missing-intent check and the complete UNION belong to this
+    // transaction. Only a fully confirmed set may skip the serial scan.
+    if let Some((count, total, readers)) =
+        key.and_then(|key| verified_snapshot::parallel::all_confirmed(c, key))
+    {
+        sample.rows = count;
+        sample.prefix_ms = total.as_millis() as u64;
+        sample.readers = readers;
+        sample.elapsed_ms = started.elapsed().as_millis() as u64;
+        return Ok(None);
+    }
+    let mut q = c.prepare(RETAINED_IDS).map_err(storage)?;
     let mut rows = q.query([]).map_err(storage)?;
     let mut blocked = None;
     while let Some(row) = rows.next().map_err(storage)? {

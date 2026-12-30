@@ -39,21 +39,30 @@ pub(super) fn blocking(
     c: &Connection,
     timing: &mut Option<crate::activation::FinalizationScanTiming>,
 ) -> Result<Option<String>> {
-    check(c, &VERIFIED, |c| super::scan(c, timing))
+    check_pinned(c, &VERIFIED, |c, key| super::scan_pinned(c, timing, key))
 }
 
+#[cfg(test)]
 fn check(
     c: &Connection,
     verified: &Mutex<Option<String>>,
     scan: impl FnOnce(&Connection) -> Result<Option<String>>,
 ) -> Result<Option<String>> {
+    check_pinned(c, verified, |c, _| scan(c))
+}
+
+fn check_pinned(
+    c: &Connection,
+    verified: &Mutex<Option<String>>,
+    scan: impl FnOnce(&Connection, Option<&str>) -> Result<Option<String>>,
+) -> Result<Option<String>> {
     let Some(key) = fingerprint(c) else {
-        return scan(c);
+        return scan(c, None);
     };
     if verified.lock().is_ok_and(|v| v.as_ref() == Some(&key)) {
         return Ok(None);
     }
-    let pending = scan(c)?;
+    let pending = scan(c, Some(&key))?;
     if pending.is_none() {
         if let Ok(mut entry) = verified.lock() {
             *entry = Some(key);
@@ -199,5 +208,4 @@ mod tests {
     }
 }
 
-#[cfg(test)]
-mod parallel;
+pub(super) mod parallel;
