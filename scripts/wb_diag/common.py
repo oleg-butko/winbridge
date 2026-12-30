@@ -109,6 +109,7 @@ class Snapshot:
     summary: dict
     events: list
     prefixes: list | None = None
+    arrival_phases: set | None = None
 
     def header(self):
         return dict(source=self.kind, snapshot=self.sha, live=False, **self.scope)

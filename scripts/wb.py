@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, query
+from wb_diag import attempts, brief, catalog, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -15,41 +15,81 @@ def arguments(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
+    entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
     entry.add_argument('--peer', action='append', default=[],
                        help='compare with origin/<branch>, repeat for additional peers')
     index = commands.add_parser('index', help='verify saved result directories and index projections locally')
     index.add_argument('sources', nargs='+')
+    index.add_argument('--with-tests', action='store_true', help='also retain verified named libtest outcomes')
     listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
     listing.add_argument('--failed', action='store_true')
-    listing.add_argument('--limit', type=int, default=10)
+    details = listing.add_mutually_exclusive_group()
+    details.add_argument('--test-prefix', help='search named outcomes retained by index --with-tests')
+    details.add_argument('--without-test-details', action='store_true',
+                         help='list only runs not yet extended by index --with-tests')
+    history = commands.add_parser('test-history', help='indexed evidence for one exact libtest name and command')
+    history.add_argument('phase', help='exact command name')
+    history.add_argument('test', help='fully qualified libtest name')
+    for target in (listing, history):
+        target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
+        target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
+    review = commands.add_parser('test-review', help='review failures and gaps by mode in up to 32 Windows reports')
+    diff = commands.add_parser('test-diff', help='compare named outcomes in two Windows reports, earlier first')
+    for target in (review, diff):
+        target.add_argument('phase', help='exact command name')
+        target.add_argument('sources', nargs='*' if target is review else 2, metavar='SOURCE',
+                            help='result directory or @run, in order. Review defaults to latest indexed names')
+        target.add_argument('--test-prefix', help='restrict libtest names before counting')
+        target.add_argument('--limit', type=int, default=10, help='1..32 example rows')
+        target.add_argument('--cursor', help='nextCursor for the same sources and filters')
+    outcomes = ('ok', 'failed', 'ignored', 'unknown')
+    diff.add_argument('--from-status', choices=outcomes, help='filter changed names by earlier observation')
+    diff.add_argument('--to-status', choices=outcomes, help='filter changed names by later observation')
+    review.add_argument('--before', metavar='@RUN', help='continue index scan at nextBefore')
+    review.add_argument('--show', choices=('failed', 'gaps', 'ignored'), default='failed')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
     views = {}
-    for name in ('summary', 'events'):
+    for name in ('summary', 'events', 'triage'):
         views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
         view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
-    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer', 'log'))
-    view.add_argument('--test-prefix', help='read named libtest outcomes from a Windows result or local command.log')
-    view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
-    view.add_argument('--status', action='append', help='exact saved status or phase outcome')
-    view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
+    for target in (listing, view):
+        actors = ('runner', 'cargo', 'libtest')
+        if target is view:
+            actors += ('worker', 'operator', 'observer', 'log')
+        target.add_argument('--actor', action='append', choices=actors)
+        target.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
+        target.add_argument('--status', action='append', help='exact saved status or phase outcome')
+        target.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
+        target.add_argument('--since', help='inclusive ISO timestamp with timezone')
+        target.add_argument('--until', help='exclusive ISO timestamp with timezone')
+    view.add_argument('--test-prefix', help='read named outcomes from a result, detailed @run or local command.log')
     view.add_argument('--task-id')
-    view.add_argument('--since', help='inclusive ISO timestamp with timezone')
-    view.add_argument('--until', help='exclusive ISO timestamp with timezone')
-    view.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
+    view.add_argument('--lines', nargs=2, type=int, metavar=('FIRST', 'LAST'),
+                      help='inclusive source lines in observations.jsonl or a single local log')
+    view.add_argument('--flag', action='append', choices=observations.FLAGS,
+                      help='observations.jsonl: require a recorded diagnostic flag')
+    layout = view.add_mutually_exclusive_group()
+    layout.add_argument('--changed', action='append', choices=('any', *observations.STATE_FIELDS, 'clockRegressed'),
+                        help='observations.jsonl: transitions since the preceding line, as in watch')
+    layout.add_argument('--timeline', action='store_true',
+                        help='observations.jsonl: collapse consecutive identical measurements')
+    layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
     view.add_argument('--limit', type=int, default=20)
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
-    wait = commands.add_parser('watch', help='wait for a local report or operator checkpoint change (no RPC)')
-    wait.add_argument('source', help='state.json or local-* check directory')
+    wait = commands.add_parser('watch', help='wait on a local report, observation log or operator checkpoint (no RPC)')
+    wait.add_argument('source', help='state.json, observations.jsonl or local-* check directory')
     initial = wait.add_mutually_exclusive_group()
     initial.add_argument('--after', help='changeToken returned by summary or watch')
     initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
+    wait.add_argument('--delta', action='store_true',
+                      help='with --from-summary: only changed summary fields on quiet polls')
     wait.add_argument('--until-report', action='store_true',
                       help='local-* only: skip intermediate log notifications, keeping the same deadline')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
@@ -67,9 +107,16 @@ def run(args):
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':
-        return catalog.add(args.sources)
+        return catalog.add(args.sources, with_tests=args.with_tests)
+    if args.command == 'test-review':
+        return test_review.review(args)
+    if args.command == 'test-diff':
+        return test_review.compare(args)
+    if args.command == 'test-history':
+        return catalog.test_history(args.phase, args.test, args.limit, args.before)
     if args.command == 'catalog':
-        return catalog.listing(args.limit, args.failed)
+        return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args),
+                               prefix=args.test_prefix, missing=args.without_test_details)
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
@@ -81,15 +128,24 @@ def run(args):
             require(len(raw) <= 4096, 'invalid-baseline')
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
-        return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
-    if args.command == 'events' and args.test_prefix is not None:
-        snapshot = query.test_events(args.source, args.test_prefix)
+        if args.delta:
+            require(before is not None and 'delta' not in before
+                    and isinstance(before.get('snapshot'), str), 'delta-requires-summary')
+        result = query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
+        return query.watch_delta(result, before) if args.delta else result
+    if args.command == 'events' and (args.timeline or args.changed):
+        require(args.test_prefix is None, 'test-source-required')
+        snapshot = query.observer_state(args.source)
+    elif args.command == 'events' and args.test_prefix is not None:
+        snapshot = query.test_events(args.source, args.test_prefix, catalog.read)
     else:
         snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:
         require(args.snapshot == snapshot.sha, 'source-changed')
     if args.update_id is not None:
         require(snapshot.scope.get('updateId') == identifier(args.update_id), 'update-id-mismatch')
+    if args.command == 'triage':
+        return triage.describe(snapshot)
     return query.summary(snapshot) if args.command == 'summary' else query.page(snapshot, args)
 
 
@@ -97,7 +153,7 @@ def main(argv=None):
     args = arguments(argv)
     if args.command == 'brief':
         try:
-            sys.stdout.write(brief.render(args.agent, args.peer))
+            sys.stdout.write(brief.render(args.agent, args.peer, args.after))
             return 0
         except ValueError as exc:
             print(str(exc), file=sys.stderr)

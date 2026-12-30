@@ -8,7 +8,7 @@ from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
-from .observations import observations
+from .observations import observations, timeline, transition, wait_for_change
 
 
 def load(source):
@@ -30,19 +30,28 @@ def load(source):
     require(False, 'unsupported-source')
 
 
-def test_events(source, prefix):
-    """v1 index omits ignored outcomes. Re-read one explicit source, never guess."""
+def observer_state(source):
+    path = Path(source)
+    require(path.name == 'observations.jsonl', 'observation-log-required')
+    return observations(local_path(path), include_state=True)
+
+
+def test_events(source, prefix, read_index):
     require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
-    require(not source.startswith('@'), 'original-result-required')
-    path = local_path(Path(source))
-    if path.is_dir() and path.name == 'result':
-        view = native(path, prefix)
+    if source.startswith('@'):
+        view, _ = read_index(source, with_tests=True)
+        require(view.arrival_phases is not None, 'test-details-not-indexed')
         view.summary['coverage'] = 'matching-verified-arrivals'
-    elif path.suffix == '.log':
-        view = local.log_snapshot(path, prefix)
-        view.summary['coverage'] = 'matching-complete-log-lines'
     else:
-        require(False, 'test-source-required')
+        path = local_path(Path(source))
+        if path.is_dir() and path.name == 'result':
+            view = native(path, prefix)
+            view.summary['coverage'] = 'matching-verified-arrivals'
+        elif path.suffix == '.log':
+            view = local.log_snapshot(path, prefix)
+            view.summary['coverage'] = 'matching-complete-log-lines'
+        else:
+            require(False, 'test-source-required')
     # Include the filter in the header used for pagination, even for no matches.
     view.scope['testPrefix'] = prefix
     view.events = [e for e in view.events if e.get('test', '').startswith(prefix)]
@@ -78,15 +87,59 @@ def grouped(rows):
     return list(groups.values())
 
 
-def page(snapshot, args):
-    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+def event_filters(args):
     start, end = utc_ms(args.since), utc_ms(args.until)
     require(start is None or end is None or start < end, 'invalid-interval')
     fields = dict(actor=args.actor, phase=args.phase, status=args.status,
-                  level=args.level, taskId=identifier(args.task_id))
+                  level=args.level, taskId=identifier(getattr(args, 'task_id', None)))
     conditions = {key: sorted(set(value)) if isinstance(value, list) else [value]
                   for key, value in fields.items() if value}
-    filters = [conditions, start, end, args.group]
+    return conditions, start, end
+
+
+def select_events(events, conditions, start, end, *, first=0, lines=None, flags=None, changes=None):
+    matches, unknown_time, unknown_level = [], 0, 0
+    for index, row in enumerate(events[first:], first):
+        if lines and not lines[0] <= row['line'] <= lines[1]:
+            continue
+        if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
+            continue
+        if flags and flags.isdisjoint(row['flags']):
+            continue
+        if row['level'] == 'unknown':
+            unknown_level += 1
+        if 'level' in conditions and row['level'] not in conditions['level']:
+            continue
+        at = row['atMs']
+        if at is None and (start is not None or end is not None):
+            unknown_time += 1
+            continue
+        if (start is not None and at < start) or (end is not None and at >= end):
+            continue
+        if changes:
+            # A filter or watermark must not replace the real predecessor.
+            if index == 0:
+                continue
+            row = transition(events[index - 1], row, changes)
+            if row is None:
+                continue
+        matches.append(row)
+    return matches, unknown_time, unknown_level
+
+
+def page(snapshot, args):
+    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+    conditions, start, end = event_filters(args)
+    # Preserve existing continuation tokens for raw and grouped events.
+    filters = [conditions, start, end, 'timeline' if args.timeline else args.group]
+    if args.lines:
+        require(snapshot.kind in ('observations', 'local-log'), 'single-log-required')
+        require(1 <= args.lines[0] <= args.lines[1] <= 2**31 - 1, 'invalid-line-range')
+        filters.append(args.lines)
+    flags, changes = set(args.flag or ()), set(args.changed or ())
+    if flags or changes:
+        require(snapshot.kind == 'observations', 'observation-log-required')
+        filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
     first = 0
 
     def watermark(n):
@@ -109,30 +162,23 @@ def page(snapshot, args):
         require(tag == key and sep and index.isdecimal() and len(index) <= 6,
                 'cursor-source-or-filter-changed')
         offset = int(index)
-    matches, unknown_time, unknown_level = [], 0, 0
-    for row in snapshot.events[first:]:
-        if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
-            continue
-        if row['level'] == 'unknown':
-            unknown_level += 1
-        if 'level' in conditions and row['level'] not in conditions['level']:
-            continue
-        at = row['atMs']
-        if at is None and (start is not None or end is not None):
-            unknown_time += 1
-            continue
-        if (start is not None and at < start) or (end is not None and at >= end):
-            continue
-        matches.append(row)
+    matches, unknown_time, unknown_level = select_events(
+        snapshot.events, conditions, start, end, first=first, lines=args.lines, flags=flags, changes=changes)
     count = len(matches)
     if args.group:
         matches = grouped(matches)
+    elif args.timeline:
+        matches = timeline(matches)
     require(not args.cursor or offset < len(matches), 'invalid-offset')
     result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], order='source',
                   matched=count, excludedUnknownTime=unknown_time,
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
+    if changes:
+        result.update(records=len(snapshot.events), order='source-transitions')
     if args.group:
         result.update(groups=len(matches), order='first-occurrence')
+    elif args.timeline:
+        result.update(intervals=len(matches), order='consecutive-lines')
     if snapshot.prefixes is not None:
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
@@ -166,6 +212,23 @@ def observation(snap, previous, changed):
     return result
 
 
+def watch_delta(result, before):
+    """Only compact quiet polls. Never echo keys or values from stdin."""
+    action = result['observation']
+    if action == 'timeout' and result['changeToken'] != before['changeToken']:
+        return result  # --until-report saw new log names during this window.
+    if action not in ('unchanged', 'timeout') or result.get('changedFields'):
+        return result
+    metadata = {'observation', 'changedFields', 'firstChange', 'revisionRegressed'}
+    if result.keys() - metadata != before.keys() - metadata:
+        return result
+    # Compare JSON types too (False and 0 are equal in Python).
+    delta = {key: value for key, value in result.items()
+             if key not in metadata and encode(value) != encode(before[key])}
+    compact = dict(observation=action, source=result['source'], live=False, delta=delta)
+    return compact if len(encode(compact)) < len(encode(result)) else result
+
+
 def watch(source, after, seconds, before=None, *, until_report=False):
     """Wait on a local run or operator file. This never calls status or renews a lease."""
     require(0 <= seconds <= 900, 'invalid-timeout')
@@ -179,6 +242,13 @@ def watch(source, after, seconds, before=None, *, until_report=False):
         action, snap = local.wait(path, seconds, after, until_report=until_report)
         return dict(observation=action, **summary(snap))
     require(not until_report, 'local-directory-required')
+    if path.name == 'observations.jsonl':
+        if before is not None:
+            require(after is None and before['source'] == 'observations' and before['live'] is False
+                    and isinstance(before['changeToken'], str), 'invalid-baseline')
+            after = before['changeToken']
+        snap, details = wait_for_change(path, seconds, after, before)
+        return dict(**details, **summary(snap))
     require(path.name == 'state.json', 'checkpoint-required')
     if before is not None:
         require(after is None and before['source'] == 'operator' and before['live'] is False

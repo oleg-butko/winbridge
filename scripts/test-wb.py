@@ -13,19 +13,61 @@ import uuid
 from unittest.mock import patch
 
 import wb
-from wb_diag import brief, catalog, cost, query
+from wb_diag import brief, catalog, cost, observations, query
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
 class BriefTests(unittest.TestCase):
     def test_current_checkout(self):
         # The unexpanded document paths are part of the entry contract.
-        with patch.object(brief, 'git_brief', return_value='offline'):
+        with patch.object(brief, 'git_brief', return_value=('offline', {})):
             text = brief.render('203')
         self.assertLessEqual(len(text.encode()), 30 * 1024)
         for path, _, _ in brief.SECTIONS:
             self.assertIn('[' + path + ':', text)
         self.assertIn('[docs/agents/203.md:', text)
+
+    def test_brief_delta_scopes_agent_and_keeps_git_visible(self):
+        with patch.object(brief, 'git_brief', return_value=('local refs', {})):
+            full = brief.render('203')
+            token = full.splitlines()[-1].split()[1]
+            delta = brief.render('203', after=token)
+            self.assertIn('local refs', delta)
+            self.assertNotIn('[docs/handoff.md:', delta)
+            self.assertLess(len(delta.encode()), len(full.encode()) // 4)
+            for user, tag in [('204', token), (None, token), ('203', token[:-1])]:
+                with self.assertRaises(ValueError):
+                    brief.render(user, after=tag)
+
+    def test_brief_delta_sees_changes_beyond_budget_and_rechecks_headings(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(brief, 'ROOT', Path(folder)), \
+                patch.object(brief, 'git_brief', return_value=('git', {})), \
+                patch.object(brief, 'SECTIONS', [('a', '## section', 16), ('b', None, 10)]):
+            a = Path(folder) / 'a'
+            a.write_text('## section\nabc\nlonger text\n')
+            (Path(folder) / 'b').write_text('other')
+            token = brief.render().splitlines()[-1].split()[1]
+            a.write_text('## section\nabc\nnew content\n')
+            changed = brief.render(after=token)
+            self.assertIn('[a:', changed)
+            self.assertIn('продолжение a:', changed)
+            self.assertNotIn('[b:', changed)
+            self.assertNotIn(token, changed)
+            a.write_text('## another')
+            with self.assertRaises(ValueError):
+                brief.render(after=token)
+
+    def test_peer_handoff_only_reappears_when_changed(self):
+        peer = {'origin/one': '# peer\nincident-1'}
+        with patch.object(brief, 'git_brief', return_value=('peer revision', peer)):
+            full = brief.render()
+            self.assertIn('incident-1', full)
+            token = full.splitlines()[-1].split()[1]
+            delta = brief.render(after=token)
+            self.assertNotIn('incident-1', delta)
+            self.assertIn('peer revision', delta)
+            peer['origin/one'] = '# peer\nincident-2'
+            self.assertIn('incident-2', brief.render(after=token))
 
     def test_incident_above_first_section_is_not_lost(self):
         lines = ['# header', 'incident', '## latest', 'current', '## old', 'older']
@@ -61,7 +103,7 @@ class BriefTests(unittest.TestCase):
                 return 'shared'
             return 'main'
         with patch.object(brief, 'git', side_effect=fake):
-            text = brief.git_brief(['origin/one', 'origin/two', 'origin/one'])
+            text, _ = brief.git_brief(['origin/one', 'origin/two', 'origin/one'])
         self.assertEqual(text.count('origin/one '), 1)
         self.assertIn('base-one · общих путей в коммитах 1', text)
         self.assertIn('base-two · общих путей в коммитах 0', text)
@@ -113,6 +155,11 @@ def state_fixture():
 
 
 class CliCase(unittest.TestCase):
+    def delta(self, path, before, *args, fail=False):
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            return self.cli('watch', path, '--from-summary', '--delta', '--seconds', 0, *args, fail=fail)
+
     def cli(self, *args, fail=False):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -133,6 +180,12 @@ class OfflineTests(CliCase):
         self.root = Path(temp.name)
         self.result = self.root / 'result'
         self.state = self.root / 'state.json'
+
+    def test_observer_filters_reject_unrelated_results(self):
+        native_fixture(self.result)
+        for opt, item in [('--flag', 'output-loss'), ('--changed', 'status')]:
+            result = self.cli('events', self.result, opt, item, fail=True)
+            self.assertEqual(result['error'], 'observation-log-required')
 
     def test_process_exit_codes_and_streams(self):
         native_fixture(self.result)
@@ -248,6 +301,10 @@ class OfflineTests(CliCase):
         before = self.state.read_bytes()
         r = self.cli('summary', self.state)
         self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
+        view = self.cli('triage', self.state, '--update-id', state['updateId'])
+        self.assertTrue(view['facts']['unconfirmedStart'])
+        self.assertEqual(view['gaps'], {'acceptance-unknown': 1})
+        self.cli('triage', self.state, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli('events', self.state, '--level', 'warning')['matched'], 1)
         self.assertEqual(before, self.state.read_bytes())
         self.assertEqual(list(self.root.iterdir()), [self.state])
@@ -291,6 +348,28 @@ class OfflineTests(CliCase):
         task['submission'] = {}
         write(self.state, state)
         self.cli('summary', self.state, fail=True)
+
+    def test_delta_compacts_quiet_operator_only_and_never_echoes_baseline(self):
+        state = state_fixture()
+        write(self.state, state)
+        before = self.cli('summary', self.state)
+        quiet = self.delta(self.state, before)
+        self.assertEqual(quiet, dict(observation='unchanged', live=False, source='operator', delta={}))
+        self.cli('watch', self.state, '--delta', '--seconds', 0, fail=True)
+        self.delta(self.state, quiet, fail=True)
+        self.delta(self.state, before | dict(attempt='0'*64), fail=True)
+        self.assertNotIn('delta', self.delta(self.state, before | {PRIVATE: PRIVATE}))
+        state['lastProbeAt'] = 5
+        write(self.state, state)
+        result = self.delta(self.state, before)
+        self.assertIn('snapshot', result['delta'])
+        self.assertEqual(before | result['delta'], self.cli('summary', self.state))
+        state['phase'] = 'indeterminate'
+        write(self.state, state)
+        changed = self.delta(self.state, before)
+        self.assertEqual(changed['observation'], 'changed')
+        self.assertIn('phase', changed['changedFields'])
+        self.assertNotIn('delta', changed)
 
     def test_watch_ignores_poll_time_and_rejects_rebinding(self):
         state = state_fixture()
@@ -352,6 +431,10 @@ class OfflineTests(CliCase):
         args = ['events', path, '--actor', 'worker', '--phase', 'publish_spawned', '--level', 'error']
         r = self.cli(*args)
         self.assertEqual(r['events'][0]['elapsedMs'], 1647)
+        view = self.cli('triage', path)
+        self.assertEqual(view['signal']['phase'], 'publish_spawned')
+        self.assertIsNone(view['updateId'])
+        self.assertFalse(view['authorityEvidence'])
         self.assertIsNone(r['updateId'])
         self.cli(*args, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli(*args, '--since', '2026-01-01T00:00:00Z')['excludedUnknownTime'], 1)
@@ -386,10 +469,17 @@ class OfflineTests(CliCase):
         args = ['events', self.result, '--actor', 'libtest']
         row = self.cli(*args)['events'][0]
         self.assertEqual((row['test'], row['status']), ('area::case', 'failed'))
+        diagnosis = self.cli('triage', self.result)
+        self.assertEqual(diagnosis['signal']['test'], 'area::case')
+        self.assertEqual(diagnosis['commandResult']['exitCode'], 1)
+        self.cli('triage', self.result, '--snapshot', 'bad', fail=True)
         log.write_text('running 1 test\ntest different ... FAILED\n')
         seal(self.result)
         r = self.cli(*args, '--level', 'error')
         self.assertEqual((r['matched'], r['unknownLevelInScope']), (0, 1))
+        diagnosis = self.cli('triage', self.result)
+        self.assertEqual(diagnosis['signal']['actor'], 'runner')
+        self.assertEqual(diagnosis['gaps']['incomplete-arrivals'], 1)
 
     def test_named_windows_outcomes_require_matching_stdout_and_original_result(self):
         native_fixture(self.result)
@@ -518,6 +608,250 @@ class ObservationTests(CliCase):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
 
+    def test_delta_advances_heartbeat_token_but_preserves_transient_and_terminal(self):
+        before = self.cli('summary', self.path)
+        self.append(atMs=600, outputSequence=3)
+        delta = self.delta(self.path, before)['delta']
+        self.assertEqual(delta['records'], 2)
+        self.assertEqual(delta['outputSequence'], 3)
+        updated = before | delta
+        self.assertEqual(updated, self.cli('summary', self.path))
+        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
+        self.append(atMs=800, outputSequence=3)
+        changed = self.delta(self.path, updated)
+        self.assertEqual(changed['firstChange']['line'], 3)
+        self.assertNotIn('delta', changed)
+        self.assertEqual(self.delta(self.path, changed)['delta'], {})
+        self.append(atMs=900, outputSequence=3, status='failed', terminal=True, exitCode=1)
+        terminal = self.delta(self.path, self.cli('summary', self.path))
+        self.assertEqual(terminal['observation'], 'terminal')
+        self.assertEqual(terminal['exitCode'], 1)
+
+    def test_watch_parses_only_new_complete_lines_and_matches_fresh_read(self):
+        self.append(atMs=550, outputTruncated=True)
+        self.append(atMs=600)
+        base = self.path.read_bytes()
+        next_row = encode(self.row | dict(atMs=650, outputSequence=3)).encode()
+        writes = iter([base + b'{"at', base + next_row, base + next_row + b'\n',
+                       base + next_row + b'\n{"partial"'])
+        with patch('time.monotonic', side_effect=[0, 0, 1, 2, 3, 4]), patch(
+                'time.sleep', side_effect=lambda _: self.path.write_bytes(next(writes))), patch.object(
+                    observations, 'parse', wraps=observations.parse) as parse:
+            result = self.cli('watch', self.path, '--seconds', 4)
+        self.assertEqual(sum(b'"atMs"' in call.args[0] for call in parse.call_args_list), 4)
+        self.assertTrue(result['incompleteTail'])
+        self.assertEqual(result['flags'], ['output-loss'])
+        self.assertEqual(result['records'], 4)
+        self.assertEqual(result, dict(observation='unchanged', **self.cli('summary', self.path)))
+
+    def test_running_watch_rejects_modified_history_and_invalid_appends(self):
+        first = self.path.read_bytes()
+        header = self.context.read_bytes()
+        for change in (
+                lambda: self.path.write_bytes(first),
+                lambda: self.path.write_bytes(first.replace(b'"atMs":500', b'"atMs":501') + first * 2),
+                lambda: self.context.write_bytes(header + b' '),
+                lambda: self.append(outputSequence=1),
+                lambda: self.append(originalWorkerGeneration=self.row['workerGeneration'],
+                                    originalWorkerGenerationMatches=True),
+                lambda: self.append(liveAuthorityGranted=True),
+                lambda: self.path.write_bytes(first * 2 + b'{bad}\n')):
+            with self.subTest(change=change):
+                self.context.write_bytes(header)
+                self.path.write_bytes(first * 2)
+                with patch('time.sleep', side_effect=lambda _: change()), patch(
+                        'time.monotonic', side_effect=[0, 0, 1]):
+                    self.cli('watch', self.path, '--seconds', 1, fail=True)
+
+    def test_running_watch_detects_transient_after_multiple_appends(self):
+        generation = str(uuid.uuid4())
+
+        def burst():
+            self.append(atMs=610, workerGeneration=generation)
+            self.append(atMs=620)
+            self.append(atMs=630)
+
+        steps = iter([lambda: self.append(atMs=600), burst])
+        with patch('time.sleep', side_effect=lambda _: next(steps)()):
+            view = self.cli('watch', self.path)
+        self.assertEqual(view['firstChange']['line'], 3)
+        self.assertEqual(view['changedFields'], ['workerGeneration', 'flags'])
+        self.assertEqual(view['currentFlags'], [])
+        self.assertEqual(view['flags'], ['generation-changed'])
+        fresh = self.cli('summary', self.path)
+        self.assertEqual({k: view[k] for k in fresh}, fresh)
+
+    def test_watch_reports_transient_change_even_when_final_flags_match(self):
+        before = self.cli('summary', self.path)
+        self.append(atMs=600, outputSequence=3)
+        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
+        self.append(atMs=800, outputSequence=3)
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            result = self.cli('watch', self.path, '--from-summary', '--seconds', 0)
+            stream.buffer.read.return_value = encode(before | dict(taskId=str(uuid.uuid4()))).encode()
+            self.cli('watch', self.path, '--from-summary', '--seconds', 0, fail=True)
+        self.assertEqual((result['observation'], result['changedFields']), ('changed', ['flags']))
+        self.assertEqual(result['firstChange']['line'], 3)
+        self.assertEqual(result['firstChange']['flags'], ['context-mismatch'])
+        self.assertEqual((result['currentFlags'], result['records']), ([], 4))
+        again = self.cli('watch', self.path, '--seconds', 0, '--after', result['changeToken'])
+        self.assertEqual(again['observation'], 'unchanged')
+
+    def test_watch_progress_does_not_extend_deadline_or_hide_terminal(self):
+        with patch('time.monotonic', side_effect=[0, 0, 1, 2]), patch(
+                'time.sleep', side_effect=lambda _: self.append(atMs=600, outputSequence=3)):
+            result = self.cli('watch', self.path, '--seconds', 2)
+        self.assertEqual((result['observation'], result['records'], result['outputSequence']),
+                         ('unchanged', 3, 3))
+        self.append(atMs=800, outputSequence=3, status='failed', terminal=True, exitCode=1)
+        with patch('time.sleep', side_effect=AssertionError):
+            changed = self.cli('watch', self.path, '--after', result['changeToken'])
+            self.assertEqual(changed['observation'], 'changed')
+            self.assertTrue(changed['terminal'])
+            self.assertFalse(changed['liveAuthorityGranted'])
+            self.assertEqual(self.cli('watch', self.path)['observation'], 'terminal')
+
+    def test_watch_pins_completed_records_and_context_but_not_partial_tail(self):
+        raw = self.path.read_bytes()
+        self.path.write_bytes(raw + b'{')
+        token = self.cli('summary', self.path)['changeToken']
+        args = ('watch', self.path, '--seconds', 0, '--after', token)
+        self.path.write_bytes(raw)
+        self.append(atMs=400)
+        self.assertEqual(self.cli(*args)['changedFields'], ['clockRegressed'])
+        self.cli(*args, '--until-report', fail=True)
+        self.cli(*args[:-1], 'invalid', fail=True)
+        self.path.write_bytes(raw.replace(b'500', b'501', 1))
+        self.cli(*args, fail=True)
+        self.path.write_bytes(raw)
+        self.context.write_bytes(self.context.read_bytes() + b' ')
+        self.cli(*args, fail=True)
+
+    def test_first_sample_has_flags_but_is_never_a_transition(self):
+        self.path.write_bytes(b'')
+        self.append(outputTruncated=True)
+        args = ('events', self.path, '--flag', 'output-loss')
+        self.assertEqual(self.cli(*args)['matched'], 1)
+        result = self.cli(*args, '--changed', 'any')
+        self.assertEqual((result['records'], result['matched']), (1, 0))
+
+    def test_changes_compare_immediate_previous_line_outside_filters(self):
+        self.append(atMs=600, originalContextMatches=False)
+        self.append(atMs=700, originalContextMatches=False)
+        self.append(atMs=800)
+        args = ('events', self.path, '--changed', 'flags')
+        self.assertEqual(self.cli(*args, '--lines', 3, 3)['matched'], 0)
+        result = self.cli(*args, '--level', 'info', '--since', '1970-01-01T00:00:00.800Z')
+        row, = result['events']
+        self.assertEqual(row['line'], 4)
+        self.assertEqual(row['previous'], dict(atMs=700, flags=['context-mismatch']))
+        self.assertEqual(row['flags'], [])
+        self.assertEqual(self.cli(*args, '--flag', 'context-mismatch')['matched'], 1)
+        self.assertEqual(self.cli(*args, '--flag', 'output-loss')['matched'], 0)
+
+    def test_changes_cross_watermark_and_agree_with_watch(self):
+        self.append(atMs=600, outputSequence=3)
+        args = ('events', self.path, '--changed', 'any')
+        before = self.cli(*args)
+        self.assertEqual(before['events'], [])
+        token = self.cli('summary', self.path)['changeToken']
+        self.append(atMs=550, outputSequence=3, outputDrainedAtObservation=False)
+        self.append(atMs=700, outputSequence=4, status='failed', terminal=True, exitCode=1)
+        tail = ('--after-observation', before['afterObservation'])
+        first = self.cli(*args, *tail, '--limit', 1)
+        self.assertEqual(first['matched'], 2)
+        self.assertNotIn('afterObservation', first)
+        row, = first['events']
+        self.assertEqual(row['previous'], dict(atMs=600, drained=True))
+        watched = self.cli('watch', self.path, '--after', token, '--seconds', 0)
+        self.assertEqual(row['changedFields'], watched['changedFields'])
+        self.assertEqual(row['changedFields'], ['drained', 'clockRegressed'])
+        cursor = ('--cursor', first['nextCursor'])
+        self.cli(*args, *tail, '--flag', 'output-loss', fail=True)
+        self.cli('events', self.path, '--changed', 'drained', *tail, fail=True)
+        self.cli(*args, *cursor, fail=True)
+        last, = self.cli(*args, *tail, *cursor)['events']
+        self.assertEqual(last['previous']['status'], 'running')
+        self.assertEqual(last['status'], 'failed')
+
+    def test_flags_and_changes_are_disjunctions_within_each_field(self):
+        self.append(atMs=600, outputTruncated=True)
+        self.append(atMs=700, workerGeneration=str(uuid.uuid4()))
+        args = ('events', self.path, '--flag', 'output-loss', '--flag', 'generation-changed')
+        self.assertEqual(self.cli(*args, '--timeline')['intervals'], 2)
+        changes = ('--changed', 'status', '--changed', 'workerGeneration')
+        row, = self.cli(*args, *changes)['events']
+        self.assertEqual(row['previous']['workerGeneration'], self.row['workerGeneration'])
+        self.assertEqual(row['previous']['flags'], ['output-loss'])
+        self.assertEqual(self.cli(*args, '--group')['groups'], 2)
+        page = self.cli(*args, '--limit', 1)
+        self.cli(*args[:-2], '--cursor', page['nextCursor'], fail=True)
+
+    def test_timeline_separates_repeated_states_across_filter_gaps_and_clock_changes(self):
+        self.append(atMs=650)
+        self.append(atMs=1100)
+        self.append(atMs=1150, outputTruncated=True)
+        self.append(atMs=1200)
+        self.append(atMs=1199)
+        self.append(atMs=1300, outputSequence=3)
+        args = ('events', self.path, '--timeline')
+        r = self.cli(*args, '--level', 'info')
+        self.assertEqual((r['matched'], r['intervals']), (6, 4))
+        self.assertEqual([(e['fromLine'], e['throughLine']) for e in r['events']],
+                         [(1, 3), (5, 5), (6, 6), (7, 7)])
+        self.assertEqual(r['events'][0]['maxGapMs'], 450)
+        self.assertNotIn('gapBeforeMs', r['events'][1])
+        self.assertTrue(r['events'][2]['clockRegressed'])
+        self.assertEqual(r['events'][3]['gapBeforeMs'], 101)
+        selected = self.cli(*args, '--lines', 2, 4)
+        self.assertEqual(selected['events'][0]['count'], 2)
+        self.assertEqual(selected['events'][1]['flags'], ['output-loss'])
+        raw = self.cli('events', self.path, '--lines', 4, 4, '--snapshot', r['snapshot'])
+        self.assertEqual([e['line'] for e in raw['events']], [4])
+        self.cli(*args, '--lines', 0, 1, fail=True)
+        self.cli(*args, '--lines', 2, 1, fail=True)
+
+    def test_timeline_tracks_generation_and_drain_even_without_status_change(self):
+        self.append(atMs=550, outputDrainedAtObservation=False)
+        self.append(atMs=600, workerGeneration=str(uuid.uuid4()))
+        self.append(atMs=650, workerGeneration=str(uuid.uuid4()))
+        r = self.cli('events', self.path, '--timeline')
+        self.assertEqual(r['intervals'], 4)
+        self.assertFalse(r['events'][1]['drained'])
+        self.assertNotEqual(r['events'][2]['workerGeneration'], r['events'][3]['workerGeneration'])
+        self.assertEqual(r['events'][3]['flags'], ['generation-changed'])
+
+    def test_timeline_continuation_binds_mode_and_line_range(self):
+        self.append(atMs=600, outputSequence=3)
+        args = ('events', self.path, '--timeline', '--lines', 1, 20)
+        first = self.cli(*args, '--limit', 1, '--max-bytes', 1024)
+        self.assertNotIn('afterObservation', first)
+        cursor = first['nextCursor']
+        self.cli('events', self.path, '--lines', 1, 20, '--cursor', cursor, fail=True)
+        self.cli('events', self.path, '--timeline', '--cursor', cursor, fail=True)
+        second = self.cli(*args, '--cursor', cursor)
+        self.append(atMs=400, outputSequence=3)
+        token = ('--after-observation', second['afterObservation'])
+        self.cli('events', self.path, '--timeline', *token, fail=True)
+        row, = self.cli(*args, *token)['events']
+        self.assertEqual(row['fromLine'], 3)
+        self.assertTrue(row['clockRegressed'])
+
+    def test_triage_collapses_duplicate_samples_and_keeps_flags(self):
+        for _ in range(60):
+            self.append()
+        self.append(status='failed', terminal=True, exitCode=2, outputTruncated=True)
+        with self.path.open('ab') as stream:
+            stream.write(b'{"incomplete"')
+        result = self.cli('triage', self.path)
+        self.assertTrue(result['incompleteTail'])
+        self.assertEqual(result['signal']['exitCode'], 2)
+        self.assertEqual(result['facts']['flags'], ['output-loss'])
+        self.assertEqual(result['recentStates'], [[1, 'running'], [62, 'failed']])
+        self.assertEqual(result['adjacentStates'][0]['status'], 'running')
+        self.assertLessEqual(len(encode(result)) + 1, 2048)
+
     def test_append_after_empty_filter_rejects_rewritten_prefix_and_scope(self):
         args = ['events', self.path, '--level', 'error']
         first = self.cli(*args)
@@ -575,7 +909,238 @@ class ObservationTests(CliCase):
         self.cli('summary', self.path, fail=True)
 
 
-class IndexTests(unittest.TestCase):
+class TestReviewTests(CliCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch.object(catalog, 'ROOT', self.root))
+
+    def result(self, index, outcomes, *, mode='full', incomplete=False):
+        path = self.root / f'20261229-131558-{index:08x}/result'
+        path.parent.mkdir()
+        native_fixture(path, count=1, passed=all(state != 'FAILED' for _, state in outcomes))
+        report = json.loads((path / 'report.json').read_bytes())
+        report['validationMode'] = mode
+        command = report['commands'][0]
+        command['elapsedMs'] = 1000 + index
+        command['testArrival'] = dict(startedMs=0, results=[
+            dict(name=name, outcome=status, atMs=i) for i, (name, status) in enumerate(outcomes)])
+        text = f'running {len(outcomes)} tests\n' + ''.join(
+            f'test {name} ... {status}\n' for name, status in outcomes)
+        (path / command['stdout']).write_text(PRIVATE if incomplete else text)
+        write(path / 'report.json', report)
+        seal(path)
+        return path
+
+    def test_add_details_once_preserves_base_and_offline_named_events(self):
+        path = self.result(1, [('area::one', 'ok'), ('area::two', 'ignored'), ('other', 'ok')])
+        ref, = catalog.add([path])['refs']
+        base = catalog.read(ref)
+        args = ('--test-prefix', 'area::', '--phase', 'command-0')
+        direct = self.cli('events', path, *args)
+        self.assertEqual(self.cli('events', ref, *args, fail=True)['error'], 'test-details-not-indexed')
+        self.assertEqual(self.cli('catalog', *args)['withoutTestDetails'], 1)
+        with patch('wb_diag.native.verified', wraps=catalog.native.verified) as verify:
+            upgrade = self.cli('index', '--with-tests', path)
+        verify.assert_called_once()
+        self.assertEqual((upgrade['added'], upgrade['unchanged'], upgrade['testDetailsAdded']), (0, 1, 1))
+        self.assertEqual(self.cli('index', path, '--with-tests')['testDetailsAdded'], 0)
+        self.assertEqual(catalog.add([path])['unchanged'], 1)
+        self.assertEqual(catalog.read(ref), base)
+        path.rename(self.root / 'unmounted')
+        indexed = self.cli('events', ref, *args)
+        self.assertEqual(indexed['events'], direct['events'])
+        self.assertEqual(indexed['snapshot'], direct['snapshot'])
+        self.assertFalse(indexed['sourceRechecked'])
+        first = self.cli('events', ref, *args, '--limit', 1)
+        self.assertEqual(self.cli('events', ref, *args, '--cursor', first['nextCursor'])['events'],
+                         direct['events'][1:])
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::two')['countsByMode']['full']['ignored'], 1)
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::')['runs'][0]['reason'], 'name-absent')
+        result = self.cli('catalog', *args, '--status', 'ignored')
+        self.assertEqual((result['withoutTestDetails'], result['runs'][0]['first']['test']), (0, 'area::two'))
+        self.assertEqual(self.cli('catalog', '--phase', 'absent', '--test-prefix', 'area')['withoutArrivals'], 1)
+        raw = (self.root / '.winbridge/diagnostics/reports-v1.sqlite3').read_bytes()
+        self.assertNotIn(PRIVATE.encode(), raw)
+        self.assertNotIn(str(self.root).encode(), raw)
+
+    def test_detailed_failed_report_and_snapshot_invalidation(self):
+        old = self.result(1, [('x', 'ok'), ('helper', 'ignored')])
+        new = self.result(2, [('x', 'ok'), ('y', 'FAILED'), ('z', 'FAILED')])
+        refs = catalog.add([old, new])['refs']
+        before = self.cli('test-review', 'command-0', *refs, '--limit', 1)
+        direct = self.cli('test-diff', 'command-0', old, new)
+        catalog.add([new], with_tests=True)
+        self.cli('test-review', 'command-0', *refs, '--cursor', before['nextCursor'], fail=True)
+        mixed = self.cli('catalog', '--test-prefix', 'x')
+        self.assertEqual((mixed['scanned'], mixed['withoutTestDetails'], len(mixed['runs'])), (2, 1, 1))
+        self.assertFalse(mixed['runs'][0]['reportedPassed'])
+        self.assertEqual(mixed['runs'][0]['first']['status'], 'ok')
+        catalog.add([old], with_tests=True)
+        diff = self.cli('test-diff', 'command-0', *refs)
+        self.assertEqual((diff['transitions'], diff['tests']), (direct['transitions'], direct['tests']))
+        self.assertEqual(self.cli('test-review', 'command-0', '--show', 'ignored')['total'], 1)
+        self.assertIsNone(catalog.read(refs[1])[1])
+
+    def test_incomplete_details_and_corruption_never_become_a_pass(self):
+        path = self.result(1, [('area::a', 'ok')], incomplete=True)
+        ref, = catalog.add([path], with_tests=True)['refs']
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::a')['runs'][0]['reason'],
+                         'incomplete-arrivals')
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'area')['incompleteArrivals'], 1)
+        view = self.cli('events', ref, '--test-prefix', 'area')
+        self.assertEqual((view['matched'], view['incompleteArrivals']), (0, 1))
+        with catalog.database(write=True) as db:
+            db.execute("UPDATE test_arrivals SET data=X'7B7D'")
+        for args in [('test-review', 'command-0'), ('events', ref, '--test-prefix', 'a'),
+                     ('catalog', '--test-prefix', 'a'), ('test-history', 'command-0', 'area::a')]:
+            self.assertEqual(self.cli(*args, fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('index', path, '--with-tests', fail=True)['error'], 'index-conflict')
+
+    def test_details_transaction_rolls_back_and_parallel_upgrade_is_idempotent(self):
+        one = self.result(1, [('a', 'ok')])
+        two = self.result(2, [('b', 'ignored')])
+        catalog.add([one, two])
+        (two / 'command-0.log').write_text('changed')
+        seal(two)
+        self.assertEqual(self.cli('index', '--with-tests', one, two, fail=True)['error'], 'index-conflict')
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 2)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            changes = list(pool.map(lambda _: catalog.add([one], with_tests=True)['testDetailsAdded'], range(2)))
+        self.assertEqual(sorted(changes), [0, 1])
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 1)
+
+    def test_missing_details_subset_pages_before_filtering_and_after_upgrade(self):
+        sources = [self.result(i, [('x', 'ok')]) for i in range(4)]
+        refs = catalog.add(sources)['refs']
+        args = ('catalog', '--without-test-details', '--limit', 1)
+        self.assertEqual(self.cli(*args)['runs'][0]['ref'], refs[-1])
+        catalog.add(sources[1::2], with_tests=True)
+        page = self.cli(*args)
+        self.assertEqual(page['nextBefore'], refs[2])
+        self.assertEqual(page['runs'][0]['ref'], refs[2])
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(last['more'])
+        self.assertEqual(last['runs'][0]['ref'], refs[0])
+        catalog.add(sources[::2], with_tests=True)
+        self.assertEqual(self.cli(*args)['runs'], [])
+        self.assertEqual(len(self.cli('catalog')['runs']), 4)
+
+    def test_detail_binding_rejects_swapped_data_even_when_test_names_match(self):
+        one = self.result(1, [('a', 'ok')])
+        two = self.result(2, [('a', 'ignored')])
+        first, second = catalog.add([one, two], with_tests=True)['refs']
+        with catalog.database(write=True) as db:
+            db.execute('UPDATE test_arrivals SET (checksum,data) = '
+                       '(SELECT checksum,data FROM test_arrivals WHERE run=?) WHERE run=?',
+                       (second[1:], first[1:]))
+        self.assertEqual(self.cli('events', first, '--test-prefix', 'a', fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('events', second, '--test-prefix', 'a')['events'][0]['status'], 'ignored')
+
+    def test_review_separates_modes_and_counts_each_run_once(self):
+        runs = [self.result(1, [('x', 'FAILED'), ('y', 'ok')]),
+                self.result(2, [('x', 'FAILED'), ('y', 'ignored')]),
+                self.result(3, [('x', 'ok')]),
+                self.result(4, [('x', 'FAILED')], mode='updater-dev')]
+        args = ('test-review', 'command-0', *runs)
+        result = self.cli(*args)
+        self.assertEqual(result['byMode']['full'], dict(runs=3, named=2, failed=1,
+                         repeatedFailures=1, gaps=1, ignored=1, limitedRuns=0))
+        self.assertEqual(result['byMode']['updater-dev']['repeatedFailures'], 0)
+        self.assertEqual(result['tests'][0]['runIndexes'], [0, 1])
+        gap, = self.cli(*args, '--show', 'gaps')['tests']
+        self.assertEqual((gap['test'], gap['runIndexes']), ('y', [2]))
+        ignored, = self.cli(*args, '--show', 'ignored')['tests']
+        self.assertEqual((ignored['test'], ignored['runIndexes']), ('y', [1]))
+        self.assertFalse(result['releaseValidated'])
+        self.cli(*args, '--before', '@20261229-131558-00000001', fail=True)
+        self.cli(*args, '--test-prefix', '.*', fail=True)
+
+    def test_diff_tracks_actual_transitions_without_inventing_missing_outcomes(self):
+        old = self.result(1, [('x', 'ok'), ('y', 'ignored'), ('z', 'FAILED'), ('other', 'ok')])
+        new = self.result(2, [('x', 'FAILED'), ('y', 'ok'), ('z', 'ok'), ('added', 'ignored')],
+                          mode='updater-dev')
+        args = ('test-diff', 'command-0', old, new)
+        diff = self.cli(*args)
+        self.assertFalse(diff['sameMode'])
+        self.assertEqual(diff['transitions'], dict(ok=dict(failed=1, unknown=1), ignored=dict(ok=1),
+                                                  failed=dict(ok=1), unknown=dict(ignored=1)))
+        self.assertEqual(diff['tests'][0], dict(test='x', before='ok', after='failed'))
+        selected = self.cli(*args, '--from-status', 'ok', '--to-status', 'unknown')
+        self.assertEqual(selected['transitions'], diff['transitions'])
+        self.assertEqual(selected['tests'], [dict(test='other', before='ok', after='unknown')])
+        self.assertEqual(self.cli(*args, '--to-status', 'failed')['total'], 1)
+        cursor = self.cli(*args, '--limit', 1)['nextCursor']
+        self.cli(*args, '--cursor', cursor, '--from-status', 'ok', fail=True)
+        self.assertEqual(self.cli(*args, '--test-prefix', 'y')['transitions'], {'ignored': {'ok': 1}})
+        self.assertEqual(self.cli('test-diff', 'absent', old, new)['runs'][0]['coverage'], 'command-absent')
+        self.cli('test-diff', 'command-0', old, old, fail=True)
+
+    def test_index_omissions_are_visible_and_sources_cannot_be_counted_twice(self):
+        old = self.result(1, [('x', 'ok'), ('y', 'ignored')])
+        new = self.result(2, [('x', 'ok'), ('z', 'FAILED')])
+        refs = catalog.add([old, new])['refs']
+        result = self.cli('test-review', 'command-0')
+        self.assertEqual(result['byMode']['full']['limitedRuns'], 2)
+        self.assertEqual(result['tests'][0]['unknown'], 1)
+        self.assertEqual([r['coverage'] for r in result['runs']], ['failures-only', 'ok-only'])
+        diff = self.cli('test-diff', 'command-0', *refs)
+        self.assertEqual(diff['transitions'], {'ok': {'unknown': 1}, 'unknown': {'failed': 1}})
+        self.cli('test-diff', 'command-0', old, refs[0], fail=True)
+        self.cli('test-review', 'command-0', refs[0], refs[0], fail=True)
+        self.cli('test-review', 'command-0', old.parent, fail=True)
+        (old / 'command-0.log').write_text('changed')
+        self.cli('test-review', 'command-0', old, fail=True)
+        self.assertEqual(self.cli('test-review', 'command-0', *refs)['total'], 1)
+
+    def test_mismatch_missing_and_duplicate_results_are_not_success(self):
+        incomplete = self.result(1, [('x', 'ok')], incomplete=True)
+        duplicate = self.result(2, [('x', 'ok'), ('x', 'FAILED')])
+        unknown = self.cli('test-review', 'command-0', incomplete)
+        self.assertEqual(unknown['runs'][0]['coverage'], 'incomplete-arrivals')
+        self.assertFalse(unknown['runs'][0]['counts'])
+        self.cli('test-review', 'command-0', duplicate, fail=True)
+        native_fixture(self.root / 'result')
+        missing = self.cli('test-review', 'command-0', self.root / 'result')
+        self.assertEqual(missing['runs'][0]['coverage'], 'no-arrivals')
+
+    def test_review_index_window_and_cursor_detect_newer_insertions(self):
+        sources = [self.result(i, [('suite::a', 'FAILED'), ('suite::b', 'FAILED')]) for i in range(33)]
+        catalog.add(sources[:32])
+        args = ('test-review', 'command-0', '--limit', 1)
+        previous = self.cli(*args)
+        self.assertNotIn('nextBefore', previous)
+        catalog.add(sources[32:])
+        self.cli(*args, '--cursor', previous['nextCursor'], fail=True)
+        first = self.cli(*args)
+        self.assertEqual(first['tests'][0]['failed'], 32)
+        self.assertEqual(first['byMode']['full']['repeatedFailures'], 2)
+        self.assertEqual(len(first['runs']), 32)
+        last = self.cli(*args, '--before', first['nextBefore'])
+        self.assertEqual([run['ref'] for run in last['runs']], ['@' + sources[0].parent.name])
+        self.assertEqual(last['tests'][0]['failed'], 1)
+        self.assertNotIn('nextBefore', last)
+        self.cli('test-review', 'command-0', *sources, fail=True)
+
+    def test_byte_budget_and_cursor_bind_layout_prefix_and_input_order(self):
+        names = ['suite::' + 'x' * 300 + str(i) for i in range(32)]
+        old = self.result(1, [(name, 'ok') for name in names])
+        new = self.result(2, [(name, 'FAILED') for name in names])
+        args = ('command-0', old, new, '--limit', 32)
+        first = self.cli('test-review', *args)
+        self.assertLessEqual(len(encode(first)) + 1, 8192)
+        cursor = ('--cursor', first['nextCursor'])
+        self.assertIsNotNone(cursor[1])
+        second = self.cli('test-review', *args, *cursor)
+        self.assertEqual([r['test'] for r in first['tests'] + second['tests']], sorted(names))
+        self.cli('test-review', *args, '--show', 'gaps', *cursor, fail=True)
+        self.cli('test-review', *args, '--test-prefix', 'suite', *cursor, fail=True)
+        self.cli('test-review', 'command-0', new, old, *cursor, fail=True)
+        self.cli('test-diff', *args, *cursor, fail=True)
+
+
+class IndexTests(CliCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -587,6 +1152,111 @@ class IndexTests(unittest.TestCase):
         self.source = self.root / self.run / 'result'
         self.source.parent.mkdir()
         native_fixture(self.source)
+
+    def test_history_separates_exact_results_and_unknown_evidence_by_mode(self):
+        sources = []
+        for i, outcome in enumerate(('ok', 'FAILED', 'ignored', 'incomplete', 'absent')):
+            source = self.root / f'20261229-131558-{i:08x}/result'
+            source.parent.mkdir()
+            native_fixture(source, passed=outcome != 'FAILED')
+            path = source / 'report.json'
+            report = json.loads(path.read_bytes())
+            if outcome == 'FAILED':
+                report['validationMode'] = 'updater-dev'
+            if outcome != 'absent':
+                command = report['commands'][0]
+                observed = 'ok' if outcome == 'incomplete' else outcome
+                command['testArrival'] = dict(startedMs=0, results=[
+                    dict(name='area::case', outcome=observed, atMs=0)])
+                name = 'other' if outcome == 'incomplete' else 'area::case'
+                (source / command['stdout']).write_text(f'running 1 test\ntest {name} ... {observed}\n')
+                write(path, report)
+                seal(source)
+            sources.append(source)
+        catalog.add(sources)
+        args = ('test-history', 'command-0', 'area::case')
+        result = self.cli(*args)
+        self.assertFalse(result['sourceRechecked'])
+        self.assertFalse(result['releaseValidated'])
+        self.assertEqual(result['countsByMode'], {
+            'full': dict(ok=1, failed=0, unknown=3),
+            'updater-dev': dict(ok=0, failed=1, unknown=0)})
+        self.assertEqual([r.get('reason', r['outcome']) for r in result['runs']],
+                         ['no-arrivals', 'incomplete-arrivals', 'no-indexed-outcome', 'failed', 'ok'])
+        page = self.cli(*args, '--limit', 3)
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertEqual(page['runs'] + last['runs'], result['runs'])
+        self.assertFalse(last['more'])
+        partial = self.cli('test-history', 'command-0', 'area::ca')
+        self.assertEqual(partial['runs'][-2]['reason'], 'failures-only')
+        self.assertTrue(all(r['outcome'] == 'unknown' for r in partial['runs']))
+        other = self.cli('test-history', 'command-1', 'area::case')
+        self.assertTrue(all(r['outcome'] == 'unknown' for r in other['runs']))
+        unrelated = self.cli('test-history', 'report', 'area::case')
+        self.assertTrue(all(r['reason'] == 'command-absent' for r in unrelated['runs']))
+        self.cli('test-history', 'command-0', '.*', fail=True)
+
+    def test_search_matches_events_and_accounts_for_missing_times(self):
+        catalog.add([self.source])
+        self.source.rename(self.root / 'unmounted')
+        args = ('--actor', 'cargo', '--phase', 'command-0', '--phase', 'command-2',
+                '--level', 'warning', '--level', 'error')
+        result = self.cli('catalog', *args)
+        row, = result['runs']
+        events = self.cli('events', self.ref, *args)
+        self.assertEqual((row['matched'], row['first']), (2, events['events'][0]))
+        self.assertTrue(row['reportedPassed'])
+        self.assertFalse(result['sourceRechecked'])
+        self.assertFalse(result['releaseValidated'])
+        missing = self.cli('catalog', *args, '--since', '1970-01-01T00:00:00Z')
+        self.assertEqual((missing['runs'], missing['excludedUnknownTime']), ([], 2))
+        timed = self.cli('catalog', '--actor', 'runner', '--since', '2026-12-29T00:00:01Z',
+                         '--until', '2026-12-29T00:00:02Z')
+        self.assertEqual(timed['runs'][0]['first']['phase'], 'command-1')
+        self.assertEqual(timed['runs'][0]['matched'], 1)
+        self.assertEqual(self.cli('catalog', '--failed', *args)['scanned'], 0)
+        self.cli('catalog', '--since', 'bad', fail=True)
+
+    def test_continue_after_empty_search_page_and_after_plain_listing(self):
+        other = self.root / '20261229-131558-99a72601/result'
+        other.parent.mkdir()
+        native_fixture(other)
+        native_fixture(self.source, passed=False)
+        catalog.add([self.source, other])
+        args = ('catalog', '--level', 'error', '--limit', 1)
+        page = self.cli(*args)
+        self.assertEqual((page['runs'], page['scanned'], page['more']), ([], 1, True))
+        self.assertEqual(page['nextBefore'], '@' + other.parent.name)
+        self.assertEqual(self.cli('catalog', '--limit', 1)['nextBefore'], page['nextBefore'])
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(last['more'])
+        self.assertEqual(last['runs'][0]['ref'], self.ref)
+        self.assertNotIn('nextBefore', last)
+        self.cli(*args, '--before', '@../bad', fail=True)
+
+    def test_catalog_byte_limit_continues_without_skipping_a_match(self):
+        sources = []
+        for i in range(32):
+            path = self.root / f'20261229-131558-{i:08x}/result'
+            path.parent.mkdir()
+            native_fixture(path, count=1)
+            report = json.loads((path / 'report.json').read_bytes())
+            report['commands'][0]['name'] = 'command-' + 'x' * 80 + str(i)
+            write(path / 'report.json', report)
+            seal(path)
+            sources.append(path)
+        catalog.add(sources)
+        history = self.cli('test-history', 'a' * 96, 'b' * 320, '--limit', 32)
+        self.assertEqual(len(history['runs']), 32)
+        self.assertLessEqual(len(encode(history)) + 1, 8192)
+        args = ('catalog', '--level', 'warning', '--limit', 32)
+        page = self.cli(*args)
+        self.assertTrue(page['more'])
+        self.assertLessEqual(len(encode(page)) + 1, 8192)
+        following = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(following['more'])
+        self.assertEqual([r['ref'] for r in page['runs'] + following['runs']],
+                         ['@' + p.parent.name for p in reversed(sources)])
 
     def test_offline_is_explicit_and_preserves_projection(self):
         original = query.load(self.source)
@@ -649,6 +1319,8 @@ class IndexTests(unittest.TestCase):
             catalog.read(self.ref)
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             catalog.listing(1, False)
+        self.assertEqual(self.cli('catalog', '--level', 'error', fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('test-history', 'command-0', 'case', fail=True)['error'], 'index-corrupt')
 
     def test_refuse_alias_and_private_store_escape(self):
         (self.root / '.winbridge').mkdir()
@@ -954,6 +1626,49 @@ class LocalTests(CliCase):
         self.assertIsNone(self.cli('summary', self.log)['reportedPassed'])
         (self.root / 'alias.log').symlink_to(self.log)
         self.cli('summary', self.root / 'alias.log', fail=True)
+
+    def test_triage_never_infers_verdict_or_joins_unrelated_phases(self):
+        self.log.write_text('error: ' + PRIVATE + '\n')
+        partial = self.cli('triage', self.root)
+        self.assertIsNone(partial['facts']['reportedPassed'])
+        self.assertEqual(partial['evidence'], 'file-metadata-only')
+        self.report['commands'].append(dict(name='verify'))
+        self.report['results'].append(dict(name='verify', exitCode=101, elapsedMs=25))
+        self.report['passed'] = False
+        write(self.path, self.report)
+        view = self.cli('triage', self.root)
+        self.assertEqual(view['signal']['phase'], 'verify')
+        self.assertEqual(view['gaps'], {'missing': 1})
+        (self.root / 'verify.log').write_text('test x::y ... FAILED\n')
+        view = self.cli('triage', self.path)
+        self.assertEqual(view['signal']['test'], 'x::y')
+        self.assertEqual(view['commandResult']['exitCode'], 101)
+
+    def test_raw_log_line_filter_never_returns_text_or_mixes_sources(self):
+        self.log.write_text('warning: ' + PRIVATE + '\nerror: ' + PRIVATE + '\n')
+        row, = self.cli('events', self.log, '--lines', 2, 2)['events']
+        self.assertEqual((row['line'], row['level']), (2, 'error'))
+        self.cli('events', self.log, '--timeline', fail=True)
+        self.cli('events', self.root, '--lines', 1, 2, fail=True)
+
+    def test_delta_keeps_local_growth_and_full_new_log_or_report(self):
+        before = self.cli('summary', self.root)
+        quiet = self.delta(self.root, before, '--until-report')
+        self.assertEqual((quiet['observation'], quiet['delta']), ('timeout', {}))
+        self.log.write_text(PRIVATE)
+        progress = self.delta(self.root, before, '--until-report')
+        self.assertEqual((progress['observation'], progress['files']), ('timeout', 1))
+        self.assertNotIn('delta', progress)
+        result = self.delta(self.root, before)
+        self.assertEqual(result['observation'], 'new-log')
+        self.assertNotIn('delta', result)
+        self.log.write_text(PRIVATE * 2)
+        delta = self.delta(self.root, result)['delta']
+        self.assertIn('snapshot', delta)
+        write(self.path, self.report)
+        report = self.delta(self.root, result)
+        self.assertEqual(report['observation'], 'report')
+        self.assertTrue(report['reportedPassed'])
 
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)

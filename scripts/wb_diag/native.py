@@ -6,6 +6,9 @@ from .common import (MIB, Snapshot, digest, label, number, parse, read_file, req
                      script, utc_ms)
 
 
+COVERAGE = 'commands-cargo-and-recorded-test-failures'
+
+
 def verified(directory):
     marker = directory / 'report.ready.json'
     raw = read_file(marker, MIB)
@@ -88,11 +91,11 @@ def command_events(index, command, files, test_prefix=None):
     return row, events
 
 
-def native(directory, test_prefix=None):
-    return project(directory, *verified(directory), test_prefix=test_prefix)
+def native(directory, test_prefix=None, *, test_phase=None):
+    return project(directory, *verified(directory), test_prefix=test_prefix, test_phase=test_phase)
 
 
-def project(directory, files, sha, *, test_prefix=None):
+def project(directory, files, sha, *, test_prefix=None, test_phase=None):
     r = parse(files['report.json'])
     require(type(r['schemaVersion']) is int and r['schemaVersion'] == 1
             and r['kind'] == 'compiler_cache_native_measurement' and r['platform'] == 'windows'
@@ -104,7 +107,8 @@ def project(directory, files, sha, *, test_prefix=None):
     require(len({c['name'] for c in commands}) == len(commands), 'duplicate-command')
     rows, events = [], []
     for i, command in enumerate(commands):
-        row, messages = command_events(i, command, files, test_prefix)
+        prefix = test_prefix if test_phase is None or command['name'] == test_phase else None
+        row, messages = command_events(i, command, files, prefix)
         rows.append(row)
         events.extend(messages)
         events.append(row)
@@ -124,8 +128,12 @@ def project(directory, files, sha, *, test_prefix=None):
                    reportSha256=digest(files['report.json']), files=len(files), commands=len(rows),
                    failedCommands=len(failed), firstFailed=failed[:3],
                    slowestMs=[[c['phase'], c['elapsedMs']] for c in slow],
-                   coverage='commands-cargo-and-recorded-test-failures')
+                   coverage=COVERAGE)
     if test_prefix is not None:
         scope['commandsWithArrivals'] = sum('testArrival' in c for c in commands)
         scope['incompleteArrivals'] = sum(e.get('status') == 'incomplete-arrivals' for e in events)
-    return Snapshot('windows-result', sha, scope, summary, events)
+    phases = None
+    if test_prefix == '':
+        phases = {c['name'] for c in commands if 'testArrival' in c
+                  and (test_phase is None or c['name'] == test_phase)}
+    return Snapshot('windows-result', sha, scope, summary, events, arrival_phases=phases)
