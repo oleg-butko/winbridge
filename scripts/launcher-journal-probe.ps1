@@ -41,6 +41,9 @@ $result = @{
     status = @{error='Independent journal observation'; operation=$null}
     journalObservation = @{kind=$journal.kind; readOnly=$true; info=$journal.info; update=$journal.update}
 }
+if ($journal.ContainsKey('activationProgress')) {
+    $result.journalObservation.activationProgress = $journal.activationProgress
+}
 # Only the final redacted coordinator status for this root may leave the machine.
 $log = Join-Path $runtime ('update/' + $updateId + '/supervisor/stderr.log')
 try {

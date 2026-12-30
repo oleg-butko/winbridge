@@ -24,7 +24,15 @@ $cases=@(
  @(10,'historical','',$false),
  @(10,'preparing_desktop','',$false),
  @(11,'','',$true),
- @(11,'','',$false))
+ @(11,'','',$false),
+ @(16,'awaiting_controller','controller-issued',$true),
+ @(16,'awaiting_controller','controller-issued',$false),
+ @(16,'awaiting_controller','lifetime-issued',$true),
+ @(16,'awaiting_controller','controller-confirmed',$false),
+ @(16,'awaiting_controller','',$false),
+ @(16,'awaiting_controller','lifetime-confirmed',$true),
+ @(16,'awaiting_controller','lifetime-confirmed',$false),
+ @(17,'committed','',$true))
 foreach($c in $cases){
  $actual=Register-UpdateProgress $seen $c[0] $c[1] $c[2]
  if($actual -ne $c[3]){throw "Unexpected result $actual for $c"}

@@ -528,6 +528,10 @@ fn exclusive_lock_and_epoch_both_fence_callbacks_including_duplicates() {
     let mut competitor = UpdateJournal::open(temp.path(), SCOPE).unwrap();
     assert!(matches!(competitor.acquire_owner(),Err(e) if e.code==C::OwnerBusy));
     let inspector = UpdateJournal::read_snapshot(temp.path(), None).unwrap();
+    let status = UpdateJournal::read_status(temp.path(), Some(&accepted.update_id)).unwrap();
+    assert_eq!(status.info, inspector.0);
+    assert_eq!(status.update, inspector.1);
+    assert_eq!(status.activation_progress, None);
     assert_eq!(inspector.0.owner_epoch, owner.epoch());
     assert_eq!(inspector.1, Some(accepted.clone()));
     // Simulate a stale asynchronous callback after the durable authority changed.
@@ -885,6 +889,7 @@ fn cli_journal_init_and_inspection_preserve_source_config_and_runtime_payload() 
     assert_eq!(status["info"], first["info"]);
     assert_eq!(status["readOnly"], true);
     assert_eq!(status["schemaVersion"], 2);
+    assert!(status.get("activationProgress").is_none());
     // No update is selected: readonly diagnostics cannot infer the state of
     // runtime files from an absent record. Actual preservation is checked below.
     assert_eq!(status.get("runtimeApplied"), Some(&serde_json::Value::Null));

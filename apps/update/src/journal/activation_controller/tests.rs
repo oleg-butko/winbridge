@@ -79,6 +79,16 @@ fn controller_history_retains_late_confirmation_without_new_epoch_window_or_reis
     append(&mut c, &v, &unknown, &g).unwrap();
     let confirmed = unknown.confirmed(r, unknown.updated_at_ms + 1).unwrap();
     append(&mut c, &unknown, &confirmed, &g).unwrap();
+    for (state, expected) in [
+        (&v.state, serde_json::json!("controller-issued")),
+        (&unknown.state, serde_json::Value::Null),
+        (&confirmed.state, serde_json::json!("controller-confirmed")),
+    ] {
+        assert_eq!(
+            serde_json::json!(ActivationProgress::controller(state)),
+            expected
+        );
+    }
     assert_eq!(get(&c, &v, &g).unwrap(), confirmed);
     assert_eq!(confirmed.command, v.command);
     assert!(append(&mut c, &v, &unknown, &g).is_err());
