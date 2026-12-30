@@ -2826,9 +2826,12 @@ async fn run_inner(config_path: &Path, id: &str, token: &str) -> Result<()> {
                 }
                 #[cfg(windows)]
                 DriverCompletion::ActivationLifetime(result) => {
+                    let mut timing =
+                        crate::activation::ActivationTiming::new("lifetime_completion", None);
                     let saved =
                         UpdateJournal::inspect_activation_lifetime(&directory, &r.spec.update_id)
                             .map_err(error);
+                    timing.mark("journal_read_finished", None, None);
                     files_actor.complete_lifetime(result, saved)
                 }
                 #[cfg(windows)]

@@ -314,6 +314,10 @@ impl ActivationProcessGuard {
         s: &SupervisorRecord,
         key: &str,
     ) -> Result<Box<ActivationLifetimePermit>> {
+        let mut timing = crate::activation::ActivationTiming::new(
+            "lifetime_prepare",
+            Some(self.files.preparation.deadline),
+        );
         self.require_lifetime_owner()?;
         let observed = self
             .controller_observation
@@ -326,6 +330,7 @@ impl ActivationProcessGuard {
         else {
             return Err("Lifetime controller was not independently observed".into());
         };
+        timing.mark("controller_observation_checked", None, None);
         let worker = crate::artifact::pin(Path::new(&self.record.intent.source.worker.path))?;
         // Construct the sender's pattern at runtime; retaining the receiver's
         // verbatim marker here would advertise V6 in linked worker images.
@@ -340,6 +345,7 @@ impl ActivationProcessGuard {
             controller::topology_from_config(&config, Some(&receipt.session.controller_id))?;
         let actual = self.resident_process().ok_or("Lifetime child missing")?;
         let live = infrastructure::PinnedProcess::live(&actual).map_err(|e| e.to_string())?;
+        timing.mark("worker_and_topology_checked", None, None);
         let admission = match j.admit_activation_lifetime(
             a,
             s,
@@ -362,6 +368,7 @@ impl ActivationProcessGuard {
         let ActivationLifetimeAdmission::Issued(permit) = admission else {
             return Err("Lifetime already admitted; observe same key without another send".into());
         };
+        timing.mark("intent_issued", None, None);
         let checked = (|| {
             j.require_activation_lifetime_issued(
                 a,
@@ -379,6 +386,7 @@ impl ActivationProcessGuard {
             self.record_lifetime_uncertainty(j, a, s, key, &topology);
             return Err(reason);
         }
+        timing.mark("issued_owner_checked", None, None);
         Ok(permit)
     }
 
