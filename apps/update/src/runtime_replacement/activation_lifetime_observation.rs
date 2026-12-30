@@ -64,13 +64,15 @@ impl ActivationProcessGuard {
             _ => None,
         };
         timing.mark("original_graph_checked", None, None);
-        let checkpoint = || {
+        let checkpoint = |probe: &mut crate::activation::ActivationTiming| {
             self.require_lifetime_custody(false)?;
             live.require_job_membership(&saved.command.binding.job_name)
                 .map_err(|e| e.to_string())?;
+            probe.mark("custody_checked", None, None);
             let actual = j
                 .activation_lifetime_owned_current(a, s, &self.files.preparation, &self.record, key)
                 .map_err(|e| e.to_string())?;
+            probe.mark("owned_snapshot_loaded", None, None);
             if actual != *snapshot {
                 return Err("Lifetime graph changed during observation".into());
             }

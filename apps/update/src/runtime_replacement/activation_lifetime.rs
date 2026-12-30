@@ -162,10 +162,11 @@ impl ActivationProcessGuard {
             &ready.receipt,
             &snapshot.controller.service.command,
             deadline,
-            || {
+            |probe| {
                 self.require_lifetime_owner()?;
                 live.require_job_membership(&command.binding.job_name)
                     .map_err(|e| e.to_string())?;
+                probe.mark("custody_checked", None, None);
                 j.require_activation_lifetime_issued(
                     a,
                     s,
