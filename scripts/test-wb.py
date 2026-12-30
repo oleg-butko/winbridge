@@ -20,12 +20,54 @@ from wb_diag.common import DiagnosticError, digest, encode, script
 class BriefTests(unittest.TestCase):
     def test_current_checkout(self):
         # The unexpanded document paths are part of the entry contract.
-        with patch.object(brief, 'git_brief', return_value='offline'):
+        with patch.object(brief, 'git_brief', return_value=('offline', {})):
             text = brief.render('203')
         self.assertLessEqual(len(text.encode()), 30 * 1024)
         for path, _, _ in brief.SECTIONS:
             self.assertIn('[' + path + ':', text)
         self.assertIn('[docs/agents/203.md:', text)
+
+    def test_brief_delta_scopes_agent_and_keeps_git_visible(self):
+        with patch.object(brief, 'git_brief', return_value=('local refs', {})):
+            full = brief.render('203')
+            token = full.splitlines()[-1].split()[1]
+            delta = brief.render('203', after=token)
+            self.assertIn('local refs', delta)
+            self.assertNotIn('[docs/handoff.md:', delta)
+            self.assertLess(len(delta.encode()), len(full.encode()) // 4)
+            for user, tag in [('204', token), (None, token), ('203', token[:-1])]:
+                with self.assertRaises(ValueError):
+                    brief.render(user, after=tag)
+
+    def test_brief_delta_sees_changes_beyond_budget_and_rechecks_headings(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(brief, 'ROOT', Path(folder)), \
+                patch.object(brief, 'git_brief', return_value=('git', {})), \
+                patch.object(brief, 'SECTIONS', [('a', '## section', 16), ('b', None, 10)]):
+            a = Path(folder) / 'a'
+            a.write_text('## section\nabc\nlonger text\n')
+            (Path(folder) / 'b').write_text('other')
+            token = brief.render().splitlines()[-1].split()[1]
+            a.write_text('## section\nabc\nnew content\n')
+            changed = brief.render(after=token)
+            self.assertIn('[a:', changed)
+            self.assertIn('продолжение a:', changed)
+            self.assertNotIn('[b:', changed)
+            self.assertNotIn(token, changed)
+            a.write_text('## another')
+            with self.assertRaises(ValueError):
+                brief.render(after=token)
+
+    def test_peer_handoff_only_reappears_when_changed(self):
+        peer = {'origin/one': '# peer\nincident-1'}
+        with patch.object(brief, 'git_brief', return_value=('peer revision', peer)):
+            full = brief.render()
+            self.assertIn('incident-1', full)
+            token = full.splitlines()[-1].split()[1]
+            delta = brief.render(after=token)
+            self.assertNotIn('incident-1', delta)
+            self.assertIn('peer revision', delta)
+            peer['origin/one'] = '# peer\nincident-2'
+            self.assertIn('incident-2', brief.render(after=token))
 
     def test_incident_above_first_section_is_not_lost(self):
         lines = ['# header', 'incident', '## latest', 'current', '## old', 'older']
@@ -61,7 +103,7 @@ class BriefTests(unittest.TestCase):
                 return 'shared'
             return 'main'
         with patch.object(brief, 'git', side_effect=fake):
-            text = brief.git_brief(['origin/one', 'origin/two', 'origin/one'])
+            text, _ = brief.git_brief(['origin/one', 'origin/two', 'origin/one'])
         self.assertEqual(text.count('origin/one '), 1)
         self.assertIn('base-one · общих путей в коммитах 1', text)
         self.assertIn('base-two · общих путей в коммитах 0', text)

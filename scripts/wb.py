@@ -15,6 +15,7 @@ def arguments(argv=None):
     commands = parser.add_subparsers(dest='command', required=True)
     entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
+    entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
     entry.add_argument('--peer', action='append', default=[],
                        help='compare with origin/<branch>, repeat for additional peers')
     index = commands.add_parser('index', help='verify saved result directories and index projections locally')
@@ -99,7 +100,7 @@ def main(argv=None):
     args = arguments(argv)
     if args.command == 'brief':
         try:
-            sys.stdout.write(brief.render(args.agent, args.peer))
+            sys.stdout.write(brief.render(args.agent, args.peer, args.after))
             return 0
         except ValueError as exc:
             print(str(exc), file=sys.stderr)

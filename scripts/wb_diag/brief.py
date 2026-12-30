@@ -1,5 +1,6 @@
 """Bounded excerpts from the checkout. No fetch, network or worktree changes."""
 
+from hashlib import sha256
 import re
 import subprocess
 
@@ -68,6 +69,7 @@ def git_brief(peers):
             recent or '—']
     if peers:
         rows.append('Учитываются только коммиты. Проверить локальные правки и зависимости отдельно.')
+    handoffs = {}
     for peer in dict.fromkeys(peers):
         other = git('rev-parse', '--verify', f'refs/remotes/{peer}^{{commit}}')
         base = git('merge-base', other, 'HEAD')
@@ -80,23 +82,49 @@ def git_brief(peers):
         rows.append(f'{peer} {other[:8]} · общая база {base[:8]} · общих путей в коммитах {len(common)}')
         rows.extend(common[:10])
         if 'docs/handoff.md' in changed:
-            lines = git('show', other + ':docs/handoff.md').splitlines()
-            excerpt_text, _ = excerpt('docs/handoff.md', lines, None, 1800)
-            rows.extend(['Данные из ветки ' + peer + ', могут отличаться от main.', excerpt_text])
-    return '\n'.join(rows)
+            handoffs[peer] = git('show', other + ':docs/handoff.md')
+    return '\n'.join(rows), handoffs
 
 
-def render(agent=None, peers=()):
+def render(agent=None, peers=(), after=None):
     sections = list(SECTIONS)
     if agent:
         if not re.fullmatch('[0-9]{1,3}', agent):
             raise ValueError('Нужен числовой номер VM')
         sections.insert(0, (f'docs/agents/{agent}.md', None, 3200))
-    notes = [git_brief(peers), 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
-    for path, heading, budget in sections:
-        lines = (ROOT / path).read_text(encoding='utf-8').splitlines()
-        text, _ = excerpt(path, lines, heading, budget)
-        notes.append(text)
+    status, handoffs = git_brief(peers)
+    notes = [status, 'Выдержки из checkout. Это не проверка живых версий, lease и попыток.']
+    # Fingerprint entire files, including content beyond the excerpt budget.
+    paths = list(dict.fromkeys(path for path, _, _ in sections))
+    scope = 'v1-' + (agent or 'base')
+    prior = {}
+    if after is not None:
+        parts = after.split('.')
+        if (parts[0] != scope or len(parts) != len(paths) + 2
+                or not all(re.fullmatch('[a-f0-9]{32}', tag) for tag in parts[1:])):
+            raise ValueError('Неверная метка brief или другой агент. Повторите без --after.')
+        prior = dict(zip(['peers', *paths], parts[1:]))
+    tags = {'peers': sha256(repr(handoffs).encode()).hexdigest()[:32]}
+    if handoffs and tags['peers'] == prior.get('peers'):
+        notes.append('Содержимое handoff коллег не изменилось.')
+    else:
+        for peer, handoff in handoffs.items():
+            text, _ = excerpt('docs/handoff.md', handoff.splitlines(), None, 1800)
+            notes.append('Данные из ветки ' + peer + ', могут отличаться от main.\n' + text)
+    for path in paths:
+        raw = (ROOT / path).read_bytes()
+        entries = [section for section in sections if section[0] == path]
+        tags[path] = sha256(repr(entries).encode() + b'\0' + raw).hexdigest()[:32]
+        lines = raw.decode('utf-8').splitlines()
+        for _, heading, budget in entries:
+            text, _ = excerpt(path, lines, heading, budget)
+            if tags[path] != prior.get(path):
+                notes.append(text)
+    if after is not None:
+        unchanged = [path for path in paths if tags[path] == prior[path]]
+        if unchanged:
+            notes.append('Без изменений в checkout · ' + ', '.join(unchanged))
+    notes.append('briefToken ' + '.'.join([scope, *tags.values()]))
     result = '\n\n'.join(notes) + '\n'
     if len(result.encode()) > MAX_BYTES:
         raise ValueError('Вход превышает 30 КиБ, прочитайте исходные разделы')
