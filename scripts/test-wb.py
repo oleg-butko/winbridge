@@ -1210,6 +1210,55 @@ class TestReviewTests(CliCase):
         seal(path)
         return path
 
+    def test_current_required_names_include_never_seen_and_bind_profile_to_cursor(self):
+        runner = script('check-updater')
+        runner.PROFILES = self.root / 'profile.json'
+        self.enterContext(patch('wb_diag.test_review.script', return_value=runner))
+        spec = dict(name='command-0', requiredPasses=['always', 'never', 'sometimes'])
+        profile = dict(schemaVersion=1, modes={'full': dict(tests=[spec]),
+                       'updater-dev': dict(tests=[dict(name='command-0', platforms=['local'])])})
+        write(runner.PROFILES, profile)
+        a = self.result(1, [('always', 'ok'), ('sometimes', 'ignored')])
+        b = self.result(2, [('always', 'ok'), ('sometimes', 'FAILED')])
+        c = self.result(3, [('never', 'ok')], mode='updater-dev')
+        args = ['test-review', 'command-0', a, b, c, '--show', 'required']
+        view = self.cli(*args)
+        self.assertFalse(view['releaseValidated'])
+        self.assertEqual(view['total'], 3)
+        self.assertFalse(view['byMode']['updater-dev']['inProfile'])
+        self.assertEqual(view['byMode']['full']['allRunsOkNames'], 1)
+        never, sometimes, always = view['tests']
+        self.assertEqual((never['test'], never['unknown'], never['runIndexes']), ('never', 2, [0, 1]))
+        self.assertEqual((sometimes['failed'], sometimes['ignored']), (1, 1))
+        self.assertEqual(always['runIndexes'], [])
+        self.cli(*args, '--test-prefix', 'always', fail=True)
+        first = self.cli(*args, '--limit', 1)
+        cursor = ['--cursor', first['nextCursor']]
+        self.assertEqual(self.cli(*args, *cursor)['tests'], view['tests'][1:])
+        spec['requiredPasses'].append('extra')
+        write(runner.PROFILES, profile)
+        self.cli(*args, *cursor, fail=True)
+        spec['requiredPasses'].append('always')
+        write(runner.PROFILES, profile)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'invalid-profile')
+
+    def test_required_review_does_not_promote_partial_index_coverage(self):
+        runner = script('check-updater')
+        runner.PROFILES = self.root / 'profile.json'
+        self.enterContext(patch('wb_diag.test_review.script', return_value=runner))
+        write(runner.PROFILES, dict(schemaVersion=1, modes={'full': dict(tests=[
+            dict(name='command-0', requiredPasses=['t'])])}))
+        path = self.result(1, [('t', 'ignored')])
+        ref, = catalog.add([path])['refs']
+        args = ['test-review', 'command-0', ref, '--show', 'required']
+        partial = self.cli(*args)
+        self.assertEqual(partial['byMode']['full']['limitedRuns'], 1)
+        self.assertEqual(partial['tests'][0]['unknown'], 1)
+        catalog.add([path], with_tests=True)
+        detail = self.cli(*args)
+        self.assertEqual(detail['tests'][0]['ignored'], 1)
+        self.assertNotEqual(detail['snapshot'], partial['snapshot'])
+
     def test_add_details_once_preserves_base_and_offline_named_events(self):
         path = self.result(1, [('area::one', 'ok'), ('area::two', 'ignored'), ('other', 'ok')])
         ref, = catalog.add([path])['refs']

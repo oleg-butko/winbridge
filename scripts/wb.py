@@ -52,7 +52,8 @@ def _parser():
     diff.add_argument('--from-status', choices=outcomes, help='filter changed names by earlier observation')
     diff.add_argument('--to-status', choices=outcomes, help='filter changed names by later observation')
     review.add_argument('--before', metavar='@RUN', help='continue index scan at nextBefore')
-    review.add_argument('--show', choices=('failed', 'gaps', 'ignored'), default='failed')
+    review.add_argument('--show', choices=('failed', 'gaps', 'ignored', 'required'), default='failed',
+                        help='required compares recorded outcomes to the current Windows profile')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
