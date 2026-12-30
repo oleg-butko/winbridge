@@ -182,7 +182,7 @@ impl ActivationProcessGuard {
         timing.mark("normal_mode_verified", None, None);
         let winbridge_protocol::update::ActivationLifetimeObservationResult::Observed {
             receipt,
-            ..
+            observed_at_ms,
         } = &observation.result
         else {
             return Err("Lifetime normal IPC did not confirm resident quarantine".into());
@@ -201,6 +201,7 @@ impl ActivationProcessGuard {
             &next,
         )
         .map_err(|e| e.to_string())?;
+        self.emit_lifetime_receiver_timing(*observed_at_ms);
         self.lifetime_observation = Some(observation);
         timing.mark("lifetime_fact_confirmed", None, None);
         Ok(())

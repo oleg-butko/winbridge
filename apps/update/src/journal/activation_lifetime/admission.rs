@@ -21,7 +21,8 @@ impl UpdateJournal {
         self.check_directory(a)?;
         let tx = self.connection.unchecked_transaction().map_err(storage)?;
         let opened = Instant::now();
-        let controller = activation_controller::owned_snapshot(&tx, a, s, preparation, local)?;
+        let (controller, timing) =
+            activation_controller::timed_owned_snapshot(&tx, a, s, preparation, local)?;
         let loaded = Instant::now();
         let lifetime = ledger(&tx, &s.spec.update_id, &controller)?;
         let snapshot = ActivationLifetimeSnapshot {
@@ -40,6 +41,7 @@ impl UpdateJournal {
                 "processId": std::process::id(),
                 "directoryAndBeginMs": opened.duration_since(started).as_millis(),
                 "controllerSnapshotMs": loaded.duration_since(opened).as_millis(),
+                "controllerRead": timing,
                 "lifetimeAndCommitMs": finished.duration_since(loaded).as_millis(),
             })
         );

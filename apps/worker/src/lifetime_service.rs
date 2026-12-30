@@ -197,6 +197,7 @@ impl Worker {
         &self,
         query: ActivationLifetimeQuery,
     ) -> Result<ActivationLifetimeObservationResult> {
+        let started = std::time::Instant::now();
         if query.lifetime_observation_version != 1 || self.stop.load(Ordering::Acquire) {
             return Err("Unsupported lifetime observation or service stopping".into());
         }
@@ -261,6 +262,7 @@ impl Worker {
             .parent()
             .ok_or("Runtime parent missing")?
             .join("update-state");
+        let checking = std::time::Instant::now();
         winbridge_update::journal::UpdateJournal::inspect_activation_lifetime_continuation(
             &directory,
             &resident.command.binding.update_id,
@@ -270,6 +272,7 @@ impl Worker {
             &resident.receipt,
         )
         .map_err(|e| e.to_string())?;
+        let checked = std::time::Instant::now();
         #[cfg(windows)]
         winbridge_platform::infrastructure::PinnedProcess::live(&guard.identity().process)
             .and_then(|p| p.require_job_membership(&resident.command.binding.job_name))
@@ -282,6 +285,14 @@ impl Worker {
         {
             return Err("Lifetime observation clock moved backwards/outside contract".into());
         }
+        winbridge_update::activation::LifetimeReceiverTiming {
+            process_id: std::process::id(),
+            observed_at_ms,
+            local_checks_ms: checking.duration_since(started).as_millis() as u64,
+            continuation_ms: checked.duration_since(checking).as_millis() as u64,
+            final_checks_ms: checked.elapsed().as_millis() as u64,
+        }
+        .emit();
         Ok(ActivationLifetimeObservationResult::Observed {
             receipt: Box::new(resident.receipt.clone()),
             observed_at_ms,
