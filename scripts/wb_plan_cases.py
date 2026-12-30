@@ -1,5 +1,7 @@
 """Temporary Git fixtures for the offline check planner, run via test-wb.py."""
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -12,22 +14,33 @@ from wb_diag.common import DiagnosticError
 
 
 class CheckPlanTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve()
-        self.enterContext(patch.object(planner, 'ROOT', self.root))
-        self.git('init', '-q', '-b', 'main')
-        self.write('docs/start.md')
-        self.write('crates/protocol/src/example.rs')
-        self.commit('initial')
-        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    @classmethod
+    def setUpClass(cls):
+        # Only synthetic inputs. Each test gets its own index, refs and objects.
+        cls.seed = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve()
+        cls.git_at(cls.seed, 'init', '-q', '--template=', '-b', 'main')
+        for name in ('docs/start.md', 'crates/protocol/src/example.rs'):
+            (cls.seed / name).parent.mkdir(parents=True)
+            (cls.seed / name).write_text('fixture')
+        cls.git_at(cls.seed, 'add', '-A')
+        cls.git_at(cls.seed, 'commit', '-q', '-m', 'initial')
+        cls.git_at(cls.seed, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
 
-    def git(self, *args, ok=True):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.root = shutil.copytree(self.seed, directory / 'repo')
+        self.enterContext(patch.object(planner, 'ROOT', self.root))
+
+    @staticmethod
+    def git_at(root, *args, ok=True):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
         p = subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                             '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args],
-                           cwd=self.root, capture_output=True, check=ok)
+                           cwd=root, env=env, capture_output=True, check=ok)
         return p.stdout.strip().decode()
+
+    def git(self, *args, ok=True):
+        return self.git_at(self.root, *args, ok=ok)
 
     def write(self, name, content='fixture'):
         p = self.root / name
