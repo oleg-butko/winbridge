@@ -1021,6 +1021,92 @@ class ObservationTests(CliCase):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
 
+    def joined_fixture(self):
+        root = self.path.parent
+        task_id = self.row['taskId']
+        state = state_fixture()
+        ctx = state['runnerContext']
+        submission = dict(command=PRIVATE, protocolVersion=1)
+        envelope = dict(requestContractVersion=2, context=ctx, request=dict(method='submit', request=submission))
+        accepted = dict(taskId=task_id, submission=submission, status='queued',
+                        events=[dict(sequence=1, occurredAtMs=1000, status='queued')])
+        reply = dict(requestContractVersion=2, context=ctx, outcome='responded',
+                     response=dict(kind='task', task=accepted))
+        state['tasks'] = [dict(action='Start', taskId=task_id, request=envelope, acceptance=reply, issuedAt=1)]
+        launch = str(uuid.uuid4())
+        spec = dict(updateId=state['updateId'], launchId=launch)
+        state['lastProbe'] = dict(supervisor=dict(record=dict(spec=spec)))
+        phase = dict(phase='admission', outcome='ok',
+                     final=dict(elapsedMs=10, processHashBytesDelta=1, processHashCallsDelta=1))
+        diagnostics = dict(authorityEvidence=False, processWideCounters=True, phases=dict(admission=phase))
+        handoff = dict(**spec, schemaVersion=1, authorityEvidence=False, diagnostics=diagnostics)
+        self.operator = root / 'state.json'
+        self.handoff = root / 'bootstrap-handoff.json'
+        self.acceptance = root / 'acceptance.json'
+        self.request = root / 'request.json'
+        write(self.operator, state)
+        write(self.handoff, handoff)
+        write(self.acceptance, reply)
+        write(self.request, envelope)
+        write(self.context, dict(taskId=task_id, readOnly=True, originalRunUnchanged=True,
+                                 acceptanceSha256=digest(self.acceptance.read_bytes()),
+                                 requestSha256=digest(self.request.read_bytes()), acceptance=PRIVATE))
+        self.link = ['--observations', self.path, '--request', self.request]
+        return state, handoff
+
+    def test_attempt_view_keeps_stage_task_and_observation_distinct(self):
+        self.joined_fixture()
+        args = ['attempt-view', self.operator, '--handoff', self.handoff, *self.link]
+        r = self.cli(*args)
+        self.assertLessEqual(len(encode(r)) + 1, 4096)
+        self.assertFalse(r['authorityEvidence'])
+        self.assertEqual(r['operator']['phase'], 'waiting')
+        self.assertEqual(r['worker']['start']['status'], 'queued')
+        self.assertFalse(r['worker']['start']['terminalReceipt'])
+        self.assertEqual(r['observer']['observedStatus'], 'running')
+        self.assertEqual(r['bootstrap']['phases'][0]['elapsedMs'], 10)
+        for name, path in [('operator', self.operator), ('bootstrap', self.handoff), ('observations', self.path)]:
+            self.cli('events', path, '--snapshot', r['snapshots'][name])
+        self.assertEqual(self.cli(*args, '--snapshot', r['snapshot']), r)
+        self.append(atMs=600)
+        self.assertEqual(self.cli(*args, '--snapshot', r['snapshot'], fail=True)['error'], 'source-changed')
+
+    def test_attempt_view_requires_both_supervisor_identifiers(self):
+        state, handoff = self.joined_fixture()
+        args = ['attempt-view', self.operator, '--handoff', self.handoff]
+        for key in ('updateId', 'launchId'):
+            write(self.handoff, handoff | {key: str(uuid.uuid4())})
+            self.cli(*args, fail=True)
+        write(self.handoff, handoff)
+        del state['lastProbe']
+        write(self.operator, state)
+        self.cli(*args, fail=True)
+        self.cli('attempt-view', self.acceptance, '--handoff', self.handoff, *self.link, fail=True)
+
+    def test_attempt_view_refuses_different_request_task_context_and_receipt(self):
+        state, _ = self.joined_fixture()
+        args = ['attempt-view', self.acceptance, *self.link]
+        self.assertEqual(self.cli(*args)['task']['binding'], 'acceptance-request')
+        self.cli('attempt-view', self.operator, '--observations', self.path, fail=True)
+        state['tasks'] = []
+        write(self.operator, state)
+        self.assertEqual(self.cli('attempt-view', self.operator, *self.link, fail=True)['error'], 'unrelated-task')
+        self.acceptance.write_bytes(self.acceptance.read_bytes() + b' ')
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'observation-binding-mismatch')
+        self.joined_fixture()
+        envelope = json.loads(self.request.read_bytes())
+        envelope['request']['request']['protocolVersion'] = True
+        write(self.request, envelope)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'observation-binding-mismatch')
+        meta = json.loads(self.context.read_bytes())
+        write(self.context, meta | dict(requestSha256=digest(self.request.read_bytes())))
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'task-identity-mismatch')
+        self.assertEqual(self.cli('attempt-view', self.operator, *self.link, fail=True)['error'],
+                         'submission-mismatch')
+        self.joined_fixture()
+        self.append(originalContextMatches=False)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'observation-context-mismatch')
+
     def test_automatic_triage_gap_flags_and_regressions_use_real_neighbors(self):
         one = self.cli('triage', self.path, '--auto')
         self.assertIsNone(one['observations']['largestGap'])

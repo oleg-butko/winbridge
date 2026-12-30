@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, build_review, catalog, check_plan, cost, observations, query, test_review, triage
+from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -54,6 +54,12 @@ def _parser():
     review.add_argument('--before', metavar='@RUN', help='continue index scan at nextBefore')
     review.add_argument('--show', choices=('failed', 'gaps', 'ignored', 'required'), default='failed',
                         help='required compares recorded outcomes to the current Windows profile')
+    joined = commands.add_parser('attempt-view', help='correlate saved operator or accepted task evidence')
+    joined.add_argument('source', help='state.json or acceptance.json')
+    joined.add_argument('--handoff', help='bootstrap-handoff.json bound by supervisor update and launch IDs')
+    joined.add_argument('--observations', help='observations.jsonl for one accepted task')
+    joined.add_argument('--request', help='original request.json for --observations')
+    joined.add_argument('--snapshot', help='require the same combined snapshot')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
@@ -154,6 +160,8 @@ def arguments(argv=None):
 def run(args):
     if args.command == 'check-plan':
         return check_plan.plan(args.base, args.context)
+    if args.command == 'attempt-view':
+        return attempt_view.describe(args)
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':
