@@ -121,28 +121,32 @@ def scan(conn, limit, before, failed=False):
                            ORDER BY run DESC LIMIT ?''', (int(failed), boundary, boundary, limit + 1))
 
 
-def test_outcome(view, sample, phase, test):
-    # v1 retains named failures but indexes ok intervals only for successful reports.
+def phase_outcomes(view, sample, phase):
+    """Named outcomes plus the reason an absent name cannot be classified."""
+    indexed = view.scope['evidence'] == 'local-index'
+    outcomes = {}
     command = False
     for event in view.events:
         if event['phase'] != phase:
             continue
         if event['actor'] == 'runner' and 'command' in event:
             command = True
-        if event['actor'] == 'libtest':
-            if event['status'] == 'incomplete-arrivals':
-                return 'unknown', 'incomplete-arrivals'
-            if event['status'] == 'failed' and event['test'] == test:
-                return 'failed', None
+        if event['actor'] != 'libtest':
+            continue
+        if event['status'] == 'incomplete-arrivals':
+            return {}, 'incomplete-arrivals'
+        name = event['test']
+        require(name not in outcomes, 'duplicate-test-result')
+        outcomes[name] = event['status']
     if not command:
-        return 'unknown', 'command-absent'
+        return {}, 'command-absent'
+    if not indexed:
+        return outcomes, None if view.scope['phaseHasArrivals'] else 'no-arrivals'
     if sample is None:
-        return 'unknown', 'failures-only'
+        return outcomes, 'failures-only'
     if phase not in sample['arrivals']:
-        return 'unknown', 'no-arrivals'
-    if test not in sample['arrivals'][phase]:
-        return 'unknown', 'no-indexed-outcome'
-    return 'ok', None
+        return {}, 'no-arrivals'
+    return dict.fromkeys(sample['arrivals'][phase], 'ok'), 'no-indexed-outcome'
 
 
 def test_history(phase, test, limit, before):
@@ -159,11 +163,12 @@ def test_history(phase, test, limit, before):
             require(RUN.fullmatch(run), 'index-corrupt')
             view, sample = decode(run, *data)
             mode = view.scope['mode']
-            outcome, reason = test_outcome(view, sample, phase, test)
+            outcomes, gap = phase_outcomes(view, sample, phase)
+            outcome = outcomes.get(test, 'unknown')
             entry = dict(ref='@' + run, mode=mode, indexedAtMs=view.scope['indexedAtMs'],
                          reportedPassed=view.summary['reportedPassed'], outcome=outcome)
-            if reason:
-                entry['reason'] = reason
+            if outcome == 'unknown':
+                entry['reason'] = gap
             entries.append(entry)
             counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))[outcome] += 1
     require(len(encode(result)) + 1 <= 8192, 'history-too-large')

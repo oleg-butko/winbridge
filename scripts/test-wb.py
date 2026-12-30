@@ -909,6 +909,132 @@ class ObservationTests(CliCase):
         self.cli('summary', self.path, fail=True)
 
 
+class TestReviewTests(CliCase):
+    def setUp(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.enterContext(patch.object(catalog, 'ROOT', self.root))
+
+    def result(self, index, outcomes, *, mode='full', incomplete=False):
+        path = self.root / f'20261229-131558-{index:08x}/result'
+        path.parent.mkdir()
+        native_fixture(path, count=1, passed=all(state != 'FAILED' for _, state in outcomes))
+        report = json.loads((path / 'report.json').read_bytes())
+        report['validationMode'] = mode
+        command = report['commands'][0]
+        command['elapsedMs'] = 1000 + index
+        command['testArrival'] = dict(startedMs=0, results=[
+            dict(name=name, outcome=status, atMs=i) for i, (name, status) in enumerate(outcomes)])
+        text = f'running {len(outcomes)} tests\n' + ''.join(
+            f'test {name} ... {status}\n' for name, status in outcomes)
+        (path / command['stdout']).write_text(PRIVATE if incomplete else text)
+        write(path / 'report.json', report)
+        seal(path)
+        return path
+
+    def test_review_separates_modes_and_counts_each_run_once(self):
+        runs = [self.result(1, [('x', 'FAILED'), ('y', 'ok')]),
+                self.result(2, [('x', 'FAILED'), ('y', 'ignored')]),
+                self.result(3, [('x', 'ok')]),
+                self.result(4, [('x', 'FAILED')], mode='updater-dev')]
+        args = ('test-review', 'command-0', *runs)
+        result = self.cli(*args)
+        self.assertEqual(result['byMode']['full'], dict(runs=3, named=2, failed=1,
+                         repeatedFailures=1, gaps=1, ignored=1, limitedRuns=0))
+        self.assertEqual(result['byMode']['updater-dev']['repeatedFailures'], 0)
+        self.assertEqual(result['tests'][0]['runIndexes'], [0, 1])
+        gap, = self.cli(*args, '--show', 'gaps')['tests']
+        self.assertEqual((gap['test'], gap['runIndexes']), ('y', [2]))
+        ignored, = self.cli(*args, '--show', 'ignored')['tests']
+        self.assertEqual((ignored['test'], ignored['runIndexes']), ('y', [1]))
+        self.assertFalse(result['releaseValidated'])
+        self.cli(*args, '--before', '@20261229-131558-00000001', fail=True)
+        self.cli(*args, '--test-prefix', '.*', fail=True)
+
+    def test_diff_tracks_actual_transitions_without_inventing_missing_outcomes(self):
+        old = self.result(1, [('x', 'ok'), ('y', 'ignored'), ('z', 'FAILED'), ('other', 'ok')])
+        new = self.result(2, [('x', 'FAILED'), ('y', 'ok'), ('z', 'ok'), ('added', 'ignored')],
+                          mode='updater-dev')
+        args = ('test-diff', 'command-0', old, new)
+        diff = self.cli(*args)
+        self.assertFalse(diff['sameMode'])
+        self.assertEqual(diff['transitions'], dict(ok=dict(failed=1, unknown=1), ignored=dict(ok=1),
+                                                  failed=dict(ok=1), unknown=dict(ignored=1)))
+        self.assertEqual(diff['tests'][0], dict(test='x', before='ok', after='failed'))
+        selected = self.cli(*args, '--from-status', 'ok', '--to-status', 'unknown')
+        self.assertEqual(selected['transitions'], diff['transitions'])
+        self.assertEqual(selected['tests'], [dict(test='other', before='ok', after='unknown')])
+        self.assertEqual(self.cli(*args, '--to-status', 'failed')['total'], 1)
+        cursor = self.cli(*args, '--limit', 1)['nextCursor']
+        self.cli(*args, '--cursor', cursor, '--from-status', 'ok', fail=True)
+        self.assertEqual(self.cli(*args, '--test-prefix', 'y')['transitions'], {'ignored': {'ok': 1}})
+        self.assertEqual(self.cli('test-diff', 'absent', old, new)['runs'][0]['coverage'], 'command-absent')
+        self.cli('test-diff', 'command-0', old, old, fail=True)
+
+    def test_index_omissions_are_visible_and_sources_cannot_be_counted_twice(self):
+        old = self.result(1, [('x', 'ok'), ('y', 'ignored')])
+        new = self.result(2, [('x', 'ok'), ('z', 'FAILED')])
+        refs = catalog.add([old, new])['refs']
+        result = self.cli('test-review', 'command-0')
+        self.assertEqual(result['byMode']['full']['limitedRuns'], 2)
+        self.assertEqual(result['tests'][0]['unknown'], 1)
+        self.assertEqual([r['coverage'] for r in result['runs']], ['failures-only', 'ok-only'])
+        diff = self.cli('test-diff', 'command-0', *refs)
+        self.assertEqual(diff['transitions'], {'ok': {'unknown': 1}, 'unknown': {'failed': 1}})
+        self.cli('test-diff', 'command-0', old, refs[0], fail=True)
+        self.cli('test-review', 'command-0', refs[0], refs[0], fail=True)
+        self.cli('test-review', 'command-0', old.parent, fail=True)
+        (old / 'command-0.log').write_text('changed')
+        self.cli('test-review', 'command-0', old, fail=True)
+        self.assertEqual(self.cli('test-review', 'command-0', *refs)['total'], 1)
+
+    def test_mismatch_missing_and_duplicate_results_are_not_success(self):
+        incomplete = self.result(1, [('x', 'ok')], incomplete=True)
+        duplicate = self.result(2, [('x', 'ok'), ('x', 'FAILED')])
+        unknown = self.cli('test-review', 'command-0', incomplete)
+        self.assertEqual(unknown['runs'][0]['coverage'], 'incomplete-arrivals')
+        self.assertFalse(unknown['runs'][0]['counts'])
+        self.cli('test-review', 'command-0', duplicate, fail=True)
+        native_fixture(self.root / 'result')
+        missing = self.cli('test-review', 'command-0', self.root / 'result')
+        self.assertEqual(missing['runs'][0]['coverage'], 'no-arrivals')
+
+    def test_review_index_window_and_cursor_detect_newer_insertions(self):
+        sources = [self.result(i, [('suite::a', 'FAILED'), ('suite::b', 'FAILED')]) for i in range(33)]
+        catalog.add(sources[:32])
+        args = ('test-review', 'command-0', '--limit', 1)
+        previous = self.cli(*args)
+        self.assertNotIn('nextBefore', previous)
+        catalog.add(sources[32:])
+        self.cli(*args, '--cursor', previous['nextCursor'], fail=True)
+        first = self.cli(*args)
+        self.assertEqual(first['tests'][0]['failed'], 32)
+        self.assertEqual(first['byMode']['full']['repeatedFailures'], 2)
+        self.assertEqual(len(first['runs']), 32)
+        last = self.cli(*args, '--before', first['nextBefore'])
+        self.assertEqual([run['ref'] for run in last['runs']], ['@' + sources[0].parent.name])
+        self.assertEqual(last['tests'][0]['failed'], 1)
+        self.assertNotIn('nextBefore', last)
+        self.cli('test-review', 'command-0', *sources, fail=True)
+
+    def test_byte_budget_and_cursor_bind_layout_prefix_and_input_order(self):
+        names = ['suite::' + 'x' * 300 + str(i) for i in range(32)]
+        old = self.result(1, [(name, 'ok') for name in names])
+        new = self.result(2, [(name, 'FAILED') for name in names])
+        args = ('command-0', old, new, '--limit', 32)
+        first = self.cli('test-review', *args)
+        self.assertLessEqual(len(encode(first)) + 1, 8192)
+        cursor = ('--cursor', first['nextCursor'])
+        self.assertIsNotNone(cursor[1])
+        second = self.cli('test-review', *args, *cursor)
+        self.assertEqual([r['test'] for r in first['tests'] + second['tests']], sorted(names))
+        self.cli('test-review', *args, '--show', 'gaps', *cursor, fail=True)
+        self.cli('test-review', *args, '--test-prefix', 'suite', *cursor, fail=True)
+        self.cli('test-review', 'command-0', new, old, *cursor, fail=True)
+        self.cli('test-diff', *args, *cursor, fail=True)
+
+
 class IndexTests(CliCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()

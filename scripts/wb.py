@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, observations, query, triage
+from wb_diag import attempts, brief, catalog, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -28,6 +28,20 @@ def arguments(argv=None):
     for target in (listing, history):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
         target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
+    review = commands.add_parser('test-review', help='review failures and gaps by mode in up to 32 Windows reports')
+    diff = commands.add_parser('test-diff', help='compare named outcomes in two Windows reports, earlier first')
+    for target in (review, diff):
+        target.add_argument('phase', help='exact command name')
+        target.add_argument('sources', nargs='*' if target is review else 2, metavar='SOURCE',
+                            help='result directory or @run, in order. Review defaults to latest indexed names')
+        target.add_argument('--test-prefix', help='restrict libtest names before counting')
+        target.add_argument('--limit', type=int, default=10, help='1..32 example rows')
+        target.add_argument('--cursor', help='nextCursor for the same sources and filters')
+    outcomes = ('ok', 'failed', 'ignored', 'unknown')
+    diff.add_argument('--from-status', choices=outcomes, help='filter changed names by earlier observation')
+    diff.add_argument('--to-status', choices=outcomes, help='filter changed names by later observation')
+    review.add_argument('--before', metavar='@RUN', help='continue index scan at nextBefore')
+    review.add_argument('--show', choices=('failed', 'gaps', 'ignored'), default='failed')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
@@ -89,6 +103,10 @@ def run(args):
         return attempts.compare(args.before, args.after)
     if args.command == 'index':
         return catalog.add(args.sources)
+    if args.command == 'test-review':
+        return test_review.review(args)
+    if args.command == 'test-diff':
+        return test_review.compare(args)
     if args.command == 'test-history':
         return catalog.test_history(args.phase, args.test, args.limit, args.before)
     if args.command == 'catalog':
