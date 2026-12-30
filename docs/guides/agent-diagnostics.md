@@ -181,8 +181,10 @@ snapshot из первого ответа. Для следующей стран�
 ### Последние совпадения и сводка за интервал
 
 ```sh
+R=/mnt/hgfs/shared/WinBridge/updater-dev/20261229-092314-7ebbaf3d/result
+F=/mnt/hgfs/shared/WinBridge/updater-dev/20261206-000748-e92d9795/result
 python3 scripts/wb.py events "$R" --actor runner --tail 3
-python3 scripts/wb.py events "$R" --level warning --level error --count-by actor
+python3 scripts/wb.py events "$F" --level warning --level error --count-by actor
 python3 scripts/wb.py events "$R" --phase updater-unit-tests --test-prefix supervisor:: \
   --since 2026-12-29T09:34:45Z --until 2026-12-29T09:35:00Z --count-by status
 ```
