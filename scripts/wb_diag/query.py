@@ -198,6 +198,23 @@ def observation(snap, previous, changed):
     return result
 
 
+def watch_delta(result, before):
+    """Only compact quiet polls. Never echo keys or values from stdin."""
+    action = result['observation']
+    if action == 'timeout' and result['changeToken'] != before['changeToken']:
+        return result  # --until-report saw new log names during this window.
+    if action not in ('unchanged', 'timeout') or result.get('changedFields'):
+        return result
+    metadata = {'observation', 'changedFields', 'firstChange', 'revisionRegressed'}
+    if result.keys() - metadata != before.keys() - metadata:
+        return result
+    # Compare JSON types too (False and 0 are equal in Python).
+    delta = {key: value for key, value in result.items()
+             if key not in metadata and encode(value) != encode(before[key])}
+    compact = dict(observation=action, source=result['source'], live=False, delta=delta)
+    return compact if len(encode(compact)) < len(encode(result)) else result
+
+
 def watch(source, after, seconds, before=None, *, until_report=False):
     """Wait on a local run or operator file. This never calls status or renews a lease."""
     require(0 <= seconds <= 900, 'invalid-timeout')

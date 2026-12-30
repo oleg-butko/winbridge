@@ -155,6 +155,11 @@ def state_fixture():
 
 
 class CliCase(unittest.TestCase):
+    def delta(self, path, before, *args, fail=False):
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = encode(before).encode()
+            return self.cli('watch', path, '--from-summary', '--delta', '--seconds', 0, *args, fail=fail)
+
     def cli(self, *args, fail=False):
         out, err = StringIO(), StringIO()
         with redirect_stdout(out), redirect_stderr(err):
@@ -343,6 +348,28 @@ class OfflineTests(CliCase):
         task['submission'] = {}
         write(self.state, state)
         self.cli('summary', self.state, fail=True)
+
+    def test_delta_compacts_quiet_operator_only_and_never_echoes_baseline(self):
+        state = state_fixture()
+        write(self.state, state)
+        before = self.cli('summary', self.state)
+        quiet = self.delta(self.state, before)
+        self.assertEqual(quiet, dict(observation='unchanged', live=False, source='operator', delta={}))
+        self.cli('watch', self.state, '--delta', '--seconds', 0, fail=True)
+        self.delta(self.state, quiet, fail=True)
+        self.delta(self.state, before | dict(attempt='0'*64), fail=True)
+        self.assertNotIn('delta', self.delta(self.state, before | {PRIVATE: PRIVATE}))
+        state['lastProbeAt'] = 5
+        write(self.state, state)
+        result = self.delta(self.state, before)
+        self.assertIn('snapshot', result['delta'])
+        self.assertEqual(before | result['delta'], self.cli('summary', self.state))
+        state['phase'] = 'indeterminate'
+        write(self.state, state)
+        changed = self.delta(self.state, before)
+        self.assertEqual(changed['observation'], 'changed')
+        self.assertIn('phase', changed['changedFields'])
+        self.assertNotIn('delta', changed)
 
     def test_watch_ignores_poll_time_and_rejects_rebinding(self):
         state = state_fixture()
@@ -580,6 +607,25 @@ class ObservationTests(CliCase):
     def append(self, **changes):
         with self.path.open('ab') as f:
             f.write(encode(self.row | changes).encode() + b'\n')
+
+    def test_delta_advances_heartbeat_token_but_preserves_transient_and_terminal(self):
+        before = self.cli('summary', self.path)
+        self.append(atMs=600, outputSequence=3)
+        delta = self.delta(self.path, before)['delta']
+        self.assertEqual(delta['records'], 2)
+        self.assertEqual(delta['outputSequence'], 3)
+        updated = before | delta
+        self.assertEqual(updated, self.cli('summary', self.path))
+        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
+        self.append(atMs=800, outputSequence=3)
+        changed = self.delta(self.path, updated)
+        self.assertEqual(changed['firstChange']['line'], 3)
+        self.assertNotIn('delta', changed)
+        self.assertEqual(self.delta(self.path, changed)['delta'], {})
+        self.append(atMs=900, outputSequence=3, status='failed', terminal=True, exitCode=1)
+        terminal = self.delta(self.path, self.cli('summary', self.path))
+        self.assertEqual(terminal['observation'], 'terminal')
+        self.assertEqual(terminal['exitCode'], 1)
 
     def test_watch_reports_transient_change_even_when_final_flags_match(self):
         before = self.cli('summary', self.path)
@@ -1212,6 +1258,25 @@ class LocalTests(CliCase):
         self.assertEqual((row['line'], row['level']), (2, 'error'))
         self.cli('events', self.log, '--timeline', fail=True)
         self.cli('events', self.root, '--lines', 1, 2, fail=True)
+
+    def test_delta_keeps_local_growth_and_full_new_log_or_report(self):
+        before = self.cli('summary', self.root)
+        quiet = self.delta(self.root, before, '--until-report')
+        self.assertEqual((quiet['observation'], quiet['delta']), ('timeout', {}))
+        self.log.write_text(PRIVATE)
+        progress = self.delta(self.root, before, '--until-report')
+        self.assertEqual((progress['observation'], progress['files']), ('timeout', 1))
+        self.assertNotIn('delta', progress)
+        result = self.delta(self.root, before)
+        self.assertEqual(result['observation'], 'new-log')
+        self.assertNotIn('delta', result)
+        self.log.write_text(PRIVATE * 2)
+        delta = self.delta(self.root, result)['delta']
+        self.assertIn('snapshot', delta)
+        write(self.path, self.report)
+        report = self.delta(self.root, result)
+        self.assertEqual(report['observation'], 'report')
+        self.assertTrue(report['reportedPassed'])
 
     def test_partial_then_new_log_and_report(self):
         view = self.cli('watch', self.root, '--seconds', 0)

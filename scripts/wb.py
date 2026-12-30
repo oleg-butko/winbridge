@@ -60,6 +60,8 @@ def arguments(argv=None):
     initial = wait.add_mutually_exclusive_group()
     initial.add_argument('--after', help='changeToken returned by summary or watch')
     initial.add_argument('--from-summary', action='store_true', help='compare with an earlier JSON summary on stdin')
+    wait.add_argument('--delta', action='store_true',
+                      help='with --from-summary: only changed summary fields on quiet polls')
     wait.add_argument('--until-report', action='store_true',
                       help='local-* only: skip intermediate log notifications, keeping the same deadline')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
@@ -91,7 +93,11 @@ def run(args):
             require(len(raw) <= 4096, 'invalid-baseline')
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
-        return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
+        if args.delta:
+            require(before is not None and 'delta' not in before
+                    and isinstance(before.get('snapshot'), str), 'delta-requires-summary')
+        result = query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
+        return query.watch_delta(result, before) if args.delta else result
     if args.command == 'events' and (args.timeline or args.changed):
         require(args.test_prefix is None, 'test-source-required')
         snapshot = query.observer_state(args.source)
