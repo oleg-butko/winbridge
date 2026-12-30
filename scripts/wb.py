@@ -7,7 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, check_plan, cost, observations, query, test_review, triage
+from wb_diag import attempts, brief, build_review, catalog, check_plan, cost, observations, query, test_review, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -108,6 +108,11 @@ def _parser():
     wait.add_argument('--until-report', action='store_true',
                       help='local-* only: skip intermediate log notifications, keeping the same deadline')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
+    build = commands.add_parser('build-review', help='audit Cargo artifact reuse in a verified Windows result')
+    build.add_argument('source', help='saved result directory with original Cargo stdout')
+    build.add_argument('--snapshot', help='require the snapshot of an earlier read')
+    build.add_argument('--target', help='show observed variants of one exact Cargo target')
+    build.add_argument('--limit', type=int, default=8, help='1..32 rows')
     compare = commands.add_parser('cost', help='compare saved checks on one platform')
     compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
     compare.add_argument('--baseline', action='append', metavar='SOURCE',
@@ -153,6 +158,8 @@ def run(args):
     if args.command == 'catalog':
         return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args),
                                prefix=args.test_prefix, missing=args.without_test_details)
+    if args.command == 'build-review':
+        return build_review.review(args)
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),

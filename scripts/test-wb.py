@@ -646,6 +646,56 @@ class OfflineTests(CliCase):
                              'baseline-required')
             read.assert_not_called()
 
+    def cargo_fixture(self):
+        native_fixture(self.result, count=5)
+        report = json.loads((self.result / 'report.json').read_bytes())
+        for i, cmd in enumerate(report['commands']):
+            target = dict(name='runtime', kind=['lib'])
+            features = ['bundled-sqlite', 'update-validation'] if i < 4 else []
+            artifact = dict(reason='compiler-artifact', package_id=PRIVATE, target=target,
+                            features=features, profile=dict(test=False), fresh=i == 1,
+                            filenames=[PRIVATE + ('a' if i < 3 else 'b')])
+            cmd.update(freshArtifacts=int(artifact['fresh']), rebuiltArtifacts=[] if artifact['fresh']
+                       else [dict(package=PRIVATE, target='runtime', kind=['lib'])])
+            write(self.result / cmd['stdout'], artifact)
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        return report
+
+    def test_build_review_distinguishes_fresh_outputs_and_feature_variants(self):
+        self.cargo_fixture()
+        args = ['build-review', self.result]
+        summary = self.cli(*args)
+        self.assertFalse(summary['releaseValidated'])
+        self.assertEqual((summary['rebuiltArtifacts'], summary['freshArtifacts']), (4, 1))
+        self.assertEqual(summary['items'], [dict(target='runtime', rebuilt=4, fresh=1, configurations=2,
+                                                variants=3, rebuildingCommands=4, repeatRebuilds=1)])
+        focus = self.cli(*args, '--target', 'runtime', '--snapshot', summary['snapshot'], '--limit', 2)
+        self.assertEqual(focus['total'], 3)
+        self.assertEqual([x['configuration'] for x in focus['items']], [1, 1])
+        self.assertEqual(focus['items'][0]['firstCommands'], ['command-0', 'command-2'])
+        self.assertFalse(self.cli(*args, '--target', 'runtime')['items'][2]['updateValidation'])
+        self.assertEqual(self.cli(*args, '--target', 'absent')['items'], [])
+        self.cli(*args, '--snapshot', 'stale', fail=True)
+        self.cli('build-review', '@old-index', fail=True)
+
+    def test_build_review_checks_all_streams_before_filtering(self):
+        native_fixture(self.result)
+        args = ['build-review', self.result, '--target', 'absent']
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'cargo-artifacts-required')
+        for field, invalid in [('freshArtifacts', 1), ('rebuiltArtifacts', []), ('stdout', 'command-0.jsonl')]:
+            with self.subTest(field=field):
+                report = self.cargo_fixture()
+                report['commands'][2][field] = invalid
+                write(self.result / 'report.json', report)
+                seal(self.result)
+                self.cli(*args, fail=True)
+        self.cargo_fixture()
+        path = self.result / 'command-2.jsonl'
+        write(path, json.loads(path.read_bytes()) | dict(fresh=0))
+        seal(self.result)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'invalid-cargo-artifact')
+
     def test_overlap_counts_three_way_intersections_once_and_keeps_gaps(self):
         spans = dict(a=(10, 30), b=(12, 18), c=(15, 25), d=(30, 35), e=(45, 47), zero=(13, 13))
         self.assertEqual(cost.overlap_stats(spans, 'a'),
