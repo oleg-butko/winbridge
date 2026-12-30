@@ -3,9 +3,10 @@ from collections import Counter
 from dataclasses import dataclass, field
 from io import BytesIO
 from pathlib import Path
+from statistics import median
 
-from . import native
-from .common import encode, label, local_path, number, parse, require
+from . import cost, native
+from .common import digest, encode, label, local_path, number, parse, require
 
 
 def artifacts(command, files):
@@ -37,6 +38,7 @@ def artifacts(command, files):
 
 @dataclass
 class Usage:
+    first_seen: str
     fresh: int = 0
     rebuilds: Counter = field(default_factory=Counter)
 
@@ -54,25 +56,82 @@ def variant(row):
             encode(sorted(profile.items())), tuple(sorted(paths)))
 
 
-def review(args):
-    require(1 <= args.limit <= 32, 'invalid-budget')
-    if args.target is not None:
-        label(args.target)
-    require(not args.source.startswith('@'), 'result-required')
-    path = local_path(Path(args.source))
+def read(source):
+    require(not source.startswith('@'), 'result-required')
+    path = local_path(Path(source))
     require(path.name == 'result' and path.is_dir(), 'result-required')
     files, sha = native.verified(path)
     view = native.project(path, files, sha)
-    if args.snapshot is not None:
-        require(args.snapshot == sha, 'source-changed')
-    commands = parse(files['report.json'])['commands']
-    targets, streams = {}, set()
+    report = parse(files['report.json'])
+    streams = [c.get('stdout', c.get('log')) for c in report['commands']]
+    streams = [s for s in streams if s]
+    require(len(set(streams)) == len(streams), 'duplicate-command-log')
+    return view, report, files
+
+
+def bounded(result, rows, limit):
+    result.update(total=len(rows), items=rows[:limit])
+    while len(encode(result)) + 1 > 8192:
+        require(len(result['items']) > 1, 'review-too-large')
+        result['items'].pop()
+    return result
+
+
+def compare_phase(args):
+    phase = label(args.phase)
+    groups, reports, snapshots = {}, set(), []
+    profile = None
+    for index, source in enumerate(args.sources):
+        view, report, files = read(source)
+        require(view.summary['reportedPassed'], 'failed-report-not-comparable')
+        report_id = view.summary['reportSha256']
+        require(report_id not in reports, 'duplicate-report')
+        reports.add(report_id)
+        snapshots.append(view.sha)
+        selection = cost.selection_digest(report)
+        require(profile is None or profile == selection, 'different-command-selections')
+        profile = selection
+        cmd = next((c for c in report['commands'] if c['name'] == phase), None)
+        require(cmd is not None, 'unknown-command')
+        outputs = []
+        for row in artifacts(cmd, files):
+            outputs.append((label(row['target']['name']), variant(row), row['fresh']))
+        require(outputs, 'cargo-artifacts-required')
+        # Preserve multiplicity. Different output sets must not be pooled
+        # merely because the total number of rebuilt artifacts is the same.
+        key = digest(encode(sorted(outputs)).encode())
+        if key not in groups:
+            rebuilt = sorted(name for name, _, fresh in outputs if not fresh)
+            groups[key] = dict(fresh=len(outputs) - len(rebuilt), rebuilt=len(rebuilt),
+                               firstTargets=rebuilt[:12], runIndexes=[], times=[])
+        groups[key]['runIndexes'].append(index)
+        groups[key]['times'].append(cmd['elapsedMs'])
+        del files
+
+    snapshot = digest(encode([phase, snapshots]).encode())
+    require(args.snapshot is None or args.snapshot == snapshot, 'source-changed')
+    for group in groups.values():
+        times = group.pop('times')
+        group.update(medianMs=median(times), minMs=min(times), maxMs=max(times))
+    result = dict(phase=phase, snapshot=snapshot, samples=len(reports), selection=profile,
+                  mode=report['validationMode'], live=False, releaseValidated=False,
+                  sameSourceAndCacheVerified=False)
+    return bounded(result, sorted(groups.values(), key=lambda row: row['rebuilt']), args.limit)
+
+
+def review(args):
+    require(1 <= args.limit <= 32 and 1 <= len(args.sources) <= 32, 'invalid-budget')
+    if args.phase is not None:
+        return compare_phase(args)
+    require(len(args.sources) == 1, 'phase-required')
+    if args.target is not None:
+        label(args.target)
+    view, report, files = read(args.sources[0])
+    require(args.snapshot is None or args.snapshot == view.sha, 'source-changed')
+    commands = report['commands']
+    targets = {}
     fresh = rebuilt = measured = 0
     for command in commands:
-        stream = command.get('stdout', command.get('log'))
-        if stream:
-            require(stream not in streams, 'duplicate-command-log')
-            streams.add(stream)
         seen = False
         for row in artifacts(command, files):
             seen = True
@@ -83,7 +142,7 @@ def review(args):
             if args.target is not None and name != args.target:
                 continue
             variants = targets.setdefault(name, {})
-            entry = variants.setdefault(key, Usage())
+            entry = variants.setdefault(key, Usage(command['name']))
             if row['fresh']:
                 entry.fresh += 1
             else:
@@ -108,6 +167,7 @@ def review(args):
             if args.target is not None:
                 rows.append(dict(variant=len(rows) + 1, configuration=config, fresh=entry.fresh,
                                  rebuilt=sum(entry.rebuilds.values()),
+                                 firstSeen=entry.first_seen, ioStd='io-std' in key[2],
                                  bundledSqlite='bundled-sqlite' in key[2],
                                  updateValidation='update-validation' in key[2],
                                  rebuildingCommands=len(entry.rebuilds), firstCommands=list(entry.rebuilds)[:3]))
@@ -119,8 +179,4 @@ def review(args):
         rows.sort(key=lambda r: (-r['rebuilt'], r['target']))
     else:
         result['target'] = args.target
-    result.update(total=len(rows), items=rows[:args.limit])
-    while len(encode(result)) + 1 > 8192:
-        require(len(result['items']) > 1, 'review-too-large')
-        result['items'].pop()
-    return result
+    return bounded(result, rows, args.limit)

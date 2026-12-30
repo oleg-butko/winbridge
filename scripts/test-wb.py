@@ -679,6 +679,40 @@ class OfflineTests(CliCase):
         self.cli(*args, '--snapshot', 'stale', fail=True)
         self.cli('build-review', '@old-index', fail=True)
 
+    def test_build_phase_groups_identical_artifacts_only_and_keeps_input_order(self):
+        report = self.cargo_fixture()
+        paths = []
+        for i, ms in enumerate((700, 300, 90)):
+            path = self.root / str(i) / 'result'
+            path.mkdir(parents=True)
+            report['commands'][0]['elapsedMs'] = ms
+            for cmd in report['commands']:
+                for key in ('stdout', 'stderr'):
+                    name = cmd[key]
+                    (path / name).write_bytes((self.result / name).read_bytes())
+            if i == 2:
+                # Equal rebuild counts and names, different Cargo features.
+                output = path / 'command-0.jsonl'
+                write(output, json.loads(output.read_bytes()) | dict(features=['io-std']))
+            write(path / 'report.json', report)
+            seal(path)
+            paths.append(path)
+        args = ['build-review', *paths, '--phase', 'command-0']
+        result = self.cli(*args)
+        self.assertEqual(result['total'], 2)
+        first, second = result['items']
+        self.assertEqual((first['runIndexes'], first['medianMs']), ([0, 1], 500))
+        self.assertEqual((second['runIndexes'], second['medianMs']), ([2], 90))
+        self.assertEqual(len(self.cli(*args, '--limit', 1)['items']), 1)
+        self.cli('build-review', *paths, fail=True)
+        self.cli('build-review', *reversed(paths), '--phase', 'command-0',
+                 '--snapshot', result['snapshot'], fail=True)
+        self.cli('build-review', paths[0], paths[0], '--phase', 'command-0', fail=True)
+        report['commands'][0]['arguments'].append('changed')
+        write(paths[2] / 'report.json', report)
+        seal(paths[2])
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'different-command-selections')
+
     def test_build_review_checks_all_streams_before_filtering(self):
         native_fixture(self.result)
         args = ['build-review', self.result, '--target', 'absent']

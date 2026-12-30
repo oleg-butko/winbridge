@@ -8,6 +8,11 @@ from . import local, native
 from .common import digest, encode, local_path, parse, require, script, utc_ms
 
 
+def selection_digest(report):
+    selection = sorted((c['name'], c.get('executable'), c['arguments']) for c in report['commands'])
+    return digest(encode([report['validationMode'], selection]).encode())
+
+
 def collect(source, *, with_tests=False):
     path = local_path(source)
     require(path.name == 'result' and path.is_dir(), 'result-required')
@@ -17,8 +22,7 @@ def collect(source, *, with_tests=False):
         return view, None
     report = parse(files['report.json'])
     commands = report['commands']
-    selection = sorted((c['name'], c.get('executable'), c['arguments']) for c in commands)
-    profile = digest(encode([report['validationMode'], selection]).encode())
+    profile = selection_digest(report)
     rows = {}
     periods = []
     arrivals = {}
