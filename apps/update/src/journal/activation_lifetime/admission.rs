@@ -16,9 +16,14 @@ impl UpdateJournal {
         local: &ActivationRecord,
         key: &str,
     ) -> Result<ActivationLifetimeSnapshot> {
+        use std::{io::Write, time::Instant};
+        let started = Instant::now();
         self.check_directory(a)?;
         let tx = self.connection.unchecked_transaction().map_err(storage)?;
-        let controller = activation_controller::owned_snapshot(&tx, a, s, preparation, local)?;
+        let opened = Instant::now();
+        let (controller, timing) =
+            activation_controller::timed_owned_snapshot(&tx, a, s, preparation, local)?;
+        let loaded = Instant::now();
         let lifetime = ledger(&tx, &s.spec.update_id, &controller)?;
         let snapshot = ActivationLifetimeSnapshot {
             controller,
@@ -26,6 +31,20 @@ impl UpdateJournal {
         };
         super::custody::require_observation_key(&snapshot, key)?;
         tx.commit().map_err(storage)?;
+        let finished = Instant::now();
+        // This read is nested in the caller's checkpoint. Never log under the
+        // transaction or serialize the command, nonce or ownership records.
+        let _ = writeln!(
+            std::io::stderr().lock(),
+            "WinBridge lifetime snapshot {}",
+            serde_json::json!({
+                "processId": std::process::id(),
+                "directoryAndBeginMs": opened.duration_since(started).as_millis(),
+                "controllerSnapshotMs": loaded.duration_since(opened).as_millis(),
+                "controllerRead": timing,
+                "lifetimeAndCommitMs": finished.duration_since(loaded).as_millis(),
+            })
+        );
         Ok(snapshot)
     }
     #[allow(clippy::too_many_arguments)]

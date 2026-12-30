@@ -4,6 +4,19 @@ use crate::activation::lifetime::{self, ActivationLifetimeState};
 use winbridge_protocol::update::ActivationLifetimeObservationResult;
 
 impl ActivationProcessGuard {
+    // Read the existing bounded capture only. A late or truncated line must
+    // never delay a reply, change its outcome, or cause a second query.
+    pub(super) fn emit_lifetime_receiver_timing(&self, observed_at_ms: u64) {
+        if let Some(pid) = self.process_id() {
+            let (_, tail, _, _) = self.diagnostics();
+            if let Some(row) =
+                crate::activation::LifetimeReceiverTiming::from_tail(&tail, pid, observed_at_ms)
+            {
+                row.emit();
+            }
+        }
+    }
+
     pub fn observe_lifetime_blocking(
         mut self: Box<Self>,
         j: &mut UpdateJournal,
@@ -64,13 +77,15 @@ impl ActivationProcessGuard {
             _ => None,
         };
         timing.mark("original_graph_checked", None, None);
-        let checkpoint = || {
+        let checkpoint = |probe: &mut crate::activation::ActivationTiming| {
             self.require_lifetime_custody(false)?;
             live.require_job_membership(&saved.command.binding.job_name)
                 .map_err(|e| e.to_string())?;
+            probe.mark("custody_checked", None, None);
             let actual = j
                 .activation_lifetime_owned_current(a, s, &self.files.preparation, &self.record, key)
                 .map_err(|e| e.to_string())?;
+            probe.mark("owned_snapshot_loaded", None, None);
             if actual != *snapshot {
                 return Err("Lifetime graph changed during observation".into());
             }
@@ -85,7 +100,11 @@ impl ActivationProcessGuard {
         )
         .await?;
         timing.mark("normal_mode_observed", None, None);
-        let ActivationLifetimeObservationResult::Observed { receipt, .. } = &observed.result else {
+        let ActivationLifetimeObservationResult::Observed {
+            receipt,
+            observed_at_ms,
+        } = &observed.result
+        else {
             return Err("Normal lifetime observation missing".into());
         };
         // This appends a late fact, not a new admission/window. Both the owned
@@ -118,6 +137,7 @@ impl ActivationProcessGuard {
             )
             .map_err(|e| e.to_string())?;
         }
+        self.emit_lifetime_receiver_timing(*observed_at_ms);
         self.lifetime_observation = Some(observed);
         timing.mark("same_command_fact_reconciled", None, None);
         Ok(())

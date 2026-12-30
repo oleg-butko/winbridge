@@ -48,7 +48,7 @@ pub(super) fn receiver_scope(
     attempt: &str,
     actual: &SupervisorProcess,
     graph: &Graph,
-) -> Result<()> {
+) -> Result<std::time::Duration> {
     let local = &graph.local;
     let source = &local.intent.source;
     if schema(c)? != UPDATE_SCHEMA_VERSION
@@ -72,7 +72,9 @@ pub(super) fn receiver_scope(
         .map_err(storage)?;
     let edge: UpdateTransition = decode(&raw)?;
     local_edge(local, &graph.service, &root, &edge)?;
+    let before_info = std::time::Instant::now();
     let installation = info(c)?;
+    let info_elapsed = before_info.elapsed();
     let owner: String = c
         .query_row(
             "SELECT owner FROM installation WHERE singleton=1",
@@ -92,7 +94,7 @@ pub(super) fn receiver_scope(
     {
         return Err(bad("Controller child has stale root/owner/supervisor"));
     }
-    Ok(())
+    Ok(info_elapsed)
 }
 
 #[cfg(windows)]
@@ -103,15 +105,29 @@ pub(super) fn owned_local(
     preparation: &crate::activation::ActivationPreparation,
     local: &ActivationRecord,
 ) -> Result<Graph> {
+    Ok(timed_owned_local(c, a, s, preparation, local)?.0)
+}
+
+#[cfg(windows)]
+pub(super) fn timed_owned_local(
+    c: &Connection,
+    a: &UpdateAuthority,
+    s: &winbridge_protocol::update::SupervisorRecord,
+    preparation: &crate::activation::ActivationPreparation,
+    local: &ActivationRecord,
+) -> Result<(Graph, ControllerReadTiming)> {
+    let started = std::time::Instant::now();
     check_authority(c, a)?;
     runtime_baseline::current_supervisor(c, a, s)?;
+    let authorized = std::time::Instant::now();
     let graph = Graph::load(c, &s.spec.update_id)?;
+    let loaded = std::time::Instant::now();
     let actual = &local
         .state_owned
         .as_ref()
         .ok_or_else(|| bad("Controller physical ownership missing"))?
         .process;
-    receiver_scope(
+    let info_elapsed = receiver_scope(
         c,
         &s.spec.update_id,
         &local.intent.attempt_id,
@@ -134,7 +150,15 @@ pub(super) fn owned_local(
             "Controller requires original resident nonce, supervisor and local7 owner",
         ));
     }
-    Ok(graph)
+    Ok((
+        graph,
+        ControllerReadTiming {
+            authority_ms: authorized.duration_since(started).as_millis(),
+            graph_ms: loaded.duration_since(authorized).as_millis(),
+            installation_info_ms: info_elapsed.as_millis(),
+            other_scope_ms: loaded.elapsed().saturating_sub(info_elapsed).as_millis(),
+        },
+    ))
 }
 
 impl UpdateJournal {

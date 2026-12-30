@@ -12,8 +12,19 @@ pub(in crate::journal) fn reset_cold_sample() {
 // Keep serialization bounded. SQLite serializes the main database as seen by
 // this transaction (including WAL pages), unlike hashing the file on disk.
 fn fingerprint(c: &Connection) -> Option<String> {
-    if c.is_autocommit() || !c.is_readonly(rusqlite::MAIN_DB).ok()? {
+    if c.is_autocommit() {
         return None;
+    }
+    // The supervisor uses its writer connection for repeated read-only
+    // observations. Only an already pinned READ snapshot is eligible there.
+    // Neither an unopened deferred transaction nor a writer can seed or hit.
+    if !c.is_readonly(rusqlite::MAIN_DB).ok()? {
+        #[cfg(not(feature = "bundled-sqlite"))]
+        return None;
+        #[cfg(feature = "bundled-sqlite")]
+        if c.transaction_state(Some(rusqlite::MAIN_DB)).ok()? != rusqlite::TransactionState::Read {
+            return None;
+        }
     }
     let size = |pragma| c.query_row(pragma, [], |r| r.get::<_, i64>(0)).ok();
     let bytes = size("PRAGMA main.page_count")?.checked_mul(size("PRAGMA main.page_size")?)?;
@@ -51,6 +62,66 @@ fn check(
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[cfg(feature = "bundled-sqlite")]
+    #[test]
+    fn writer_connection_reuses_only_pinned_read_snapshots() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("updates.sqlite");
+        let mut c = Connection::open(&path).unwrap();
+        c.execute_batch(
+            "PRAGMA journal_mode=WAL; CREATE TABLE t(body TEXT);
+                         INSERT INTO t VALUES('old');",
+        )
+        .unwrap();
+        let cache = Mutex::new(None);
+        let pin = |tx: &Connection| {
+            tx.query_row("SELECT body FROM t", [], |r| r.get::<_, String>(0))
+                .unwrap()
+        };
+
+        let tx = c.transaction().unwrap();
+        assert!(fingerprint(&tx).is_none());
+        assert_eq!(pin(&tx), "old");
+        check(&tx, &cache, |_| Ok(None)).unwrap();
+        assert!(cache.lock().unwrap().is_some());
+        tx.commit().unwrap();
+
+        let tx = c.transaction().unwrap();
+        assert_eq!(pin(&tx), "old");
+        check(&tx, &cache, |_| panic!("identical pinned read")).unwrap();
+        tx.execute("UPDATE t SET body='temporary'", []).unwrap();
+        assert!(fingerprint(&tx).is_none());
+        assert!(check(&tx, &cache, |_| Err(bad("write"))).is_err());
+        tx.rollback().unwrap();
+
+        let tx = c
+            .transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)
+            .unwrap();
+        assert_eq!(pin(&tx), "old");
+        assert!(fingerprint(&tx).is_none());
+        assert!(check(&tx, &cache, |_| Err(bad("reserved writer"))).is_err());
+        tx.rollback().unwrap();
+
+        let tx = c.transaction().unwrap();
+        assert_eq!(pin(&tx), "old");
+        Connection::open(&path)
+            .unwrap()
+            .execute("UPDATE t SET body='new'", [])
+            .unwrap();
+        check(&tx, &cache, |_| panic!("still reading old snapshot")).unwrap();
+        tx.commit().unwrap();
+        let tx = c.transaction().unwrap();
+        assert_eq!(pin(&tx), "new");
+        assert!(check(&tx, &cache, |_| Err(bad("new snapshot"))).is_err());
+        assert_eq!(
+            check(&tx, &cache, |_| Ok(Some("pending".into())))
+                .unwrap()
+                .as_deref(),
+            Some("pending")
+        );
+        assert!(check(&tx, &cache, |_| Err(bad("pending was not cached"))).is_err());
+    }
 
     #[test]
     fn same_revision_wal_change_requires_fresh_validation() {

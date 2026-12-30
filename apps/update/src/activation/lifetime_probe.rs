@@ -1,5 +1,5 @@
 //! Independent current lifetime observation, never another private delivery.
-use super::{lifetime, service_probe, Result};
+use super::{lifetime, service_probe, ActivationTiming, Result};
 use std::{path::Path, time::Instant};
 use winbridge_protocol::{update::*, LocalRequest, LocalResponse};
 
@@ -8,7 +8,7 @@ pub(crate) async fn probe(
     signal: &WorkerLifetimeActivationReceipt,
     service: &WorkerServiceActivationCommand,
     deadline: Instant,
-    checkpoint: impl FnMut() -> Result<()>,
+    checkpoint: impl FnMut(&mut ActivationTiming) -> Result<()>,
 ) -> Result<ActivationLifetimeObservation> {
     lifetime::validate_receipt(signal, command)?;
     observe(command, Some(signal), service, deadline, checkpoint).await
@@ -21,8 +21,11 @@ pub(crate) async fn observe(
     expected_entry: Option<&WorkerLifetimeActivationReceipt>,
     service: &WorkerServiceActivationCommand,
     deadline: Instant,
-    mut checkpoint: impl FnMut() -> Result<()>,
+    mut checkpoint: impl FnMut(&mut ActivationTiming) -> Result<()>,
 ) -> Result<ActivationLifetimeObservation> {
+    // Nested in either lifetime_entry or lifetime_observation. Keep the
+    // original absolute deadline, including time spent in both checkpoints.
+    let mut timing = ActivationTiming::new("lifetime_probe", Some(deadline));
     lifetime::validate_command_envelope(command)?;
     let physical = &service.binding.writer_command.binding.physical;
     if physical.context != command.binding.compatibility.context
@@ -42,7 +45,9 @@ pub(crate) async fn observe(
             .map(|d| d.min(super::OBSERVATION_REPLY_TIMEOUT))
             .ok_or_else(|| "Original lifetime observation window expired".to_string())
     };
-    checkpoint()?;
+    timing.mark("endpoint_resolved", None, None);
+    checkpoint(&mut timing)?;
+    timing.mark("before_ipc_checked", None, None);
     let observed: ActivationLifetimeObservation = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         physical.process.process_id,
@@ -54,6 +59,7 @@ pub(crate) async fn observe(
     )
     .await
     .map_err(|e| e.to_string())?;
+    timing.mark("observation_reply", None, None);
     let ActivationLifetimeObservationResult::Observed { receipt, .. } = &observed.result else {
         return Err(match &observed.result {
             ActivationLifetimeObservationResult::Rejected { message } => message.clone(),
@@ -61,6 +67,7 @@ pub(crate) async fn observe(
         });
     };
     validate_observation(&observed, command, expected_entry.unwrap_or(receipt))?;
+    timing.mark("observation_validated", None, None);
     let info: LocalResponse = winbridge_transport::call_pinned_with_timeout(
         &endpoint,
         physical.process.process_id,
@@ -69,11 +76,14 @@ pub(crate) async fn observe(
     )
     .await
     .map_err(|e| e.to_string())?;
+    timing.mark("info_reply", None, None);
     let LocalResponse::Info { info } = info else {
         return Err("Normal lifetime Info missing".into());
     };
     service_probe::validate_readonly_info(service, &info)?;
-    checkpoint()?;
+    timing.mark("info_validated", None, None);
+    checkpoint(&mut timing)?;
+    timing.mark("after_ipc_checked", None, None);
     remaining()?;
     Ok(observed)
 }
@@ -118,7 +128,7 @@ mod tests {
             &receipt,
             &graph.service.command,
             Instant::now() + std::time::Duration::from_secs(1),
-            || {
+            |_| {
                 calls += 1;
                 Ok(())
             }
@@ -131,11 +141,31 @@ mod tests {
             &receipt,
             &graph.service.command,
             Instant::now(),
-            || Ok(())
+            |_| Ok(())
         )
         .await
         .unwrap_err()
         .contains("window expired"));
+    }
+    #[tokio::test]
+    async fn checkpoint_refusal_precedes_ipc_and_is_never_retried() {
+        let (graph, command, receipt) = lifetime::test_fixture();
+        let mut calls = 0;
+        let error = observe(
+            &command,
+            Some(&receipt),
+            &graph.service.command,
+            Instant::now() + std::time::Duration::from_secs(1),
+            |timing| {
+                calls += 1;
+                timing.mark("custody_checked", None, None);
+                Err("original owner lost".into())
+            },
+        )
+        .await
+        .unwrap_err();
+        assert_eq!(error, "original owner lost");
+        assert_eq!(calls, 1);
     }
     #[test]
     fn current_time_is_separate_from_the_immutable_entry_window_and_receipt() {

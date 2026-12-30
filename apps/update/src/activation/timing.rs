@@ -59,3 +59,61 @@ impl Drop for ActivationTiming {
         self.mark("trace_end", None, None);
     }
 }
+
+/// Local diagnostics only, never an IPC response or evidence of authority.
+/// The supervisor forwards only numeric fields for the observed worker and time.
+#[derive(serde::Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct LifetimeReceiverTiming {
+    pub process_id: u32,
+    pub observed_at_ms: u64,
+    pub local_checks_ms: u64,
+    pub continuation_ms: u64,
+    pub final_checks_ms: u64,
+}
+
+impl LifetimeReceiverTiming {
+    const PREFIX: &'static str = "WinBridge lifetime receiver ";
+
+    pub fn emit(&self) {
+        if let Ok(row) = serde_json::to_string(self) {
+            let _ = writeln!(std::io::stderr().lock(), "{}{}", Self::PREFIX, row);
+        }
+    }
+
+    #[cfg(any(windows, test))]
+    pub(crate) fn from_tail(tail: &str, pid: u32, observed_at_ms: u64) -> Option<Self> {
+        tail.lines().rev().find_map(|line| {
+            let row: Self = serde_json::from_str(line.strip_prefix(Self::PREFIX)?).ok()?;
+            (row.process_id == pid && row.observed_at_ms == observed_at_ms).then_some(row)
+        })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LifetimeReceiverTiming as Timing;
+
+    #[test]
+    fn lifetime_timing_is_bound_to_observation_and_never_forwards_arbitrary_stderr() {
+        let row = Timing {
+            process_id: 42,
+            observed_at_ms: 100,
+            local_checks_ms: 1,
+            continuation_ms: 2,
+            final_checks_ms: 3,
+        };
+        let raw = serde_json::to_string(&row).unwrap();
+        let line = format!("{}{}", Timing::PREFIX, raw);
+        assert!(Timing::from_tail(&line, 43, 100).is_none());
+        assert!(Timing::from_tail(&line, 42, 101).is_none());
+        assert!(Timing::from_tail(&raw, 42, 100).is_none());
+        let extra = line.replace('{', r#"{"unexpected":"text","#);
+        assert!(Timing::from_tail(&extra, 42, 100).is_none());
+        let tail = format!("partial\n{line}\r\n{extra}\n{}{{", Timing::PREFIX);
+        assert_eq!(
+            Timing::from_tail(&tail, 42, 100).unwrap().continuation_ms,
+            2
+        );
+    }
+}

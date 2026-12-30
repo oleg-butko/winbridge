@@ -162,10 +162,11 @@ impl ActivationProcessGuard {
             &ready.receipt,
             &snapshot.controller.service.command,
             deadline,
-            || {
+            |probe| {
                 self.require_lifetime_owner()?;
                 live.require_job_membership(&command.binding.job_name)
                     .map_err(|e| e.to_string())?;
+                probe.mark("custody_checked", None, None);
                 j.require_activation_lifetime_issued(
                     a,
                     s,
@@ -181,7 +182,7 @@ impl ActivationProcessGuard {
         timing.mark("normal_mode_verified", None, None);
         let winbridge_protocol::update::ActivationLifetimeObservationResult::Observed {
             receipt,
-            ..
+            observed_at_ms,
         } = &observation.result
         else {
             return Err("Lifetime normal IPC did not confirm resident quarantine".into());
@@ -200,6 +201,7 @@ impl ActivationProcessGuard {
             &next,
         )
         .map_err(|e| e.to_string())?;
+        self.emit_lifetime_receiver_timing(*observed_at_ms);
         self.lifetime_observation = Some(observation);
         timing.mark("lifetime_fact_confirmed", None, None);
         Ok(())

@@ -222,8 +222,32 @@ pub(super) fn owned_snapshot(
     preparation: &crate::activation::ActivationPreparation,
     local: &ActivationRecord,
 ) -> Result<controller::ActivationControllerSnapshot> {
-    let graph = custody::owned_local(c, a, s, preparation, local)?;
-    snapshot_from_graph(c, &s.spec.update_id, graph)
+    Ok(timed_owned_snapshot(c, a, s, preparation, local)?.0)
+}
+
+#[cfg(windows)]
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub(super) struct ControllerReadTiming {
+    authority_ms: u128,
+    graph_ms: u128,
+    installation_info_ms: u128,
+    other_scope_ms: u128,
+}
+
+#[cfg(windows)]
+pub(super) fn timed_owned_snapshot(
+    c: &Connection,
+    a: &UpdateAuthority,
+    s: &winbridge_protocol::update::SupervisorRecord,
+    preparation: &crate::activation::ActivationPreparation,
+    local: &ActivationRecord,
+) -> Result<(
+    controller::ActivationControllerSnapshot,
+    ControllerReadTiming,
+)> {
+    let (graph, timing) = custody::timed_owned_local(c, a, s, preparation, local)?;
+    Ok((snapshot_from_graph(c, &s.spec.update_id, graph)?, timing))
 }
 
 #[cfg(any(windows, test))]
