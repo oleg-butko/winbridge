@@ -132,6 +132,8 @@ def project(directory, files, sha, *, test_prefix=None, test_phase=None):
     if test_prefix is not None:
         scope['commandsWithArrivals'] = sum('testArrival' in c for c in commands)
         scope['incompleteArrivals'] = sum(e.get('status') == 'incomplete-arrivals' for e in events)
-    if test_phase is not None:
-        scope['phaseHasArrivals'] = any(c['name'] == test_phase and 'testArrival' in c for c in commands)
-    return Snapshot('windows-result', sha, scope, summary, events)
+    phases = None
+    if test_prefix == '':
+        phases = {c['name'] for c in commands if 'testArrival' in c
+                  and (test_phase is None or c['name'] == test_phase)}
+    return Snapshot('windows-result', sha, scope, summary, events, arrival_phases=phases)

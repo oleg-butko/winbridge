@@ -20,8 +20,13 @@ def arguments(argv=None):
                        help='compare with origin/<branch>, repeat for additional peers')
     index = commands.add_parser('index', help='verify saved result directories and index projections locally')
     index.add_argument('sources', nargs='+')
+    index.add_argument('--with-tests', action='store_true', help='also retain verified named libtest outcomes')
     listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
     listing.add_argument('--failed', action='store_true')
+    details = listing.add_mutually_exclusive_group()
+    details.add_argument('--test-prefix', help='search named outcomes retained by index --with-tests')
+    details.add_argument('--without-test-details', action='store_true',
+                         help='list only runs not yet extended by index --with-tests')
     history = commands.add_parser('test-history', help='indexed evidence for one exact libtest name and command')
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
@@ -62,7 +67,7 @@ def arguments(argv=None):
         target.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
         target.add_argument('--since', help='inclusive ISO timestamp with timezone')
         target.add_argument('--until', help='exclusive ISO timestamp with timezone')
-    view.add_argument('--test-prefix', help='read named libtest outcomes from a Windows result or local command.log')
+    view.add_argument('--test-prefix', help='read named outcomes from a result, detailed @run or local command.log')
     view.add_argument('--task-id')
     view.add_argument('--lines', nargs=2, type=int, metavar=('FIRST', 'LAST'),
                       help='inclusive source lines in observations.jsonl or a single local log')
@@ -102,7 +107,7 @@ def run(args):
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
     if args.command == 'index':
-        return catalog.add(args.sources)
+        return catalog.add(args.sources, with_tests=args.with_tests)
     if args.command == 'test-review':
         return test_review.review(args)
     if args.command == 'test-diff':
@@ -110,7 +115,8 @@ def run(args):
     if args.command == 'test-history':
         return catalog.test_history(args.phase, args.test, args.limit, args.before)
     if args.command == 'catalog':
-        return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args))
+        return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args),
+                               prefix=args.test_prefix, missing=args.without_test_details)
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
@@ -131,7 +137,7 @@ def run(args):
         require(args.test_prefix is None, 'test-source-required')
         snapshot = query.observer_state(args.source)
     elif args.command == 'events' and args.test_prefix is not None:
-        snapshot = query.test_events(args.source, args.test_prefix)
+        snapshot = query.test_events(args.source, args.test_prefix, catalog.read)
     else:
         snapshot = catalog.read(args.source)[0] if args.source.startswith('@') else query.load(args.source)
     if args.snapshot is not None:

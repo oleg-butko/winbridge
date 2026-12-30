@@ -933,6 +933,111 @@ class TestReviewTests(CliCase):
         seal(path)
         return path
 
+    def test_add_details_once_preserves_base_and_offline_named_events(self):
+        path = self.result(1, [('area::one', 'ok'), ('area::two', 'ignored'), ('other', 'ok')])
+        ref, = catalog.add([path])['refs']
+        base = catalog.read(ref)
+        args = ('--test-prefix', 'area::', '--phase', 'command-0')
+        direct = self.cli('events', path, *args)
+        self.assertEqual(self.cli('events', ref, *args, fail=True)['error'], 'test-details-not-indexed')
+        self.assertEqual(self.cli('catalog', *args)['withoutTestDetails'], 1)
+        with patch('wb_diag.native.verified', wraps=catalog.native.verified) as verify:
+            upgrade = self.cli('index', '--with-tests', path)
+        verify.assert_called_once()
+        self.assertEqual((upgrade['added'], upgrade['unchanged'], upgrade['testDetailsAdded']), (0, 1, 1))
+        self.assertEqual(self.cli('index', path, '--with-tests')['testDetailsAdded'], 0)
+        self.assertEqual(catalog.add([path])['unchanged'], 1)
+        self.assertEqual(catalog.read(ref), base)
+        path.rename(self.root / 'unmounted')
+        indexed = self.cli('events', ref, *args)
+        self.assertEqual(indexed['events'], direct['events'])
+        self.assertEqual(indexed['snapshot'], direct['snapshot'])
+        self.assertFalse(indexed['sourceRechecked'])
+        first = self.cli('events', ref, *args, '--limit', 1)
+        self.assertEqual(self.cli('events', ref, *args, '--cursor', first['nextCursor'])['events'],
+                         direct['events'][1:])
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::two')['countsByMode']['full']['ignored'], 1)
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::')['runs'][0]['reason'], 'name-absent')
+        result = self.cli('catalog', *args, '--status', 'ignored')
+        self.assertEqual((result['withoutTestDetails'], result['runs'][0]['first']['test']), (0, 'area::two'))
+        self.assertEqual(self.cli('catalog', '--phase', 'absent', '--test-prefix', 'area')['withoutArrivals'], 1)
+        raw = (self.root / '.winbridge/diagnostics/reports-v1.sqlite3').read_bytes()
+        self.assertNotIn(PRIVATE.encode(), raw)
+        self.assertNotIn(str(self.root).encode(), raw)
+
+    def test_detailed_failed_report_and_snapshot_invalidation(self):
+        old = self.result(1, [('x', 'ok'), ('helper', 'ignored')])
+        new = self.result(2, [('x', 'ok'), ('y', 'FAILED'), ('z', 'FAILED')])
+        refs = catalog.add([old, new])['refs']
+        before = self.cli('test-review', 'command-0', *refs, '--limit', 1)
+        direct = self.cli('test-diff', 'command-0', old, new)
+        catalog.add([new], with_tests=True)
+        self.cli('test-review', 'command-0', *refs, '--cursor', before['nextCursor'], fail=True)
+        mixed = self.cli('catalog', '--test-prefix', 'x')
+        self.assertEqual((mixed['scanned'], mixed['withoutTestDetails'], len(mixed['runs'])), (2, 1, 1))
+        self.assertFalse(mixed['runs'][0]['reportedPassed'])
+        self.assertEqual(mixed['runs'][0]['first']['status'], 'ok')
+        catalog.add([old], with_tests=True)
+        diff = self.cli('test-diff', 'command-0', *refs)
+        self.assertEqual((diff['transitions'], diff['tests']), (direct['transitions'], direct['tests']))
+        self.assertEqual(self.cli('test-review', 'command-0', '--show', 'ignored')['total'], 1)
+        self.assertIsNone(catalog.read(refs[1])[1])
+
+    def test_incomplete_details_and_corruption_never_become_a_pass(self):
+        path = self.result(1, [('area::a', 'ok')], incomplete=True)
+        ref, = catalog.add([path], with_tests=True)['refs']
+        self.assertEqual(self.cli('test-history', 'command-0', 'area::a')['runs'][0]['reason'],
+                         'incomplete-arrivals')
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'area')['incompleteArrivals'], 1)
+        view = self.cli('events', ref, '--test-prefix', 'area')
+        self.assertEqual((view['matched'], view['incompleteArrivals']), (0, 1))
+        with catalog.database(write=True) as db:
+            db.execute("UPDATE test_arrivals SET data=X'7B7D'")
+        for args in [('test-review', 'command-0'), ('events', ref, '--test-prefix', 'a'),
+                     ('catalog', '--test-prefix', 'a'), ('test-history', 'command-0', 'area::a')]:
+            self.assertEqual(self.cli(*args, fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('index', path, '--with-tests', fail=True)['error'], 'index-conflict')
+
+    def test_details_transaction_rolls_back_and_parallel_upgrade_is_idempotent(self):
+        one = self.result(1, [('a', 'ok')])
+        two = self.result(2, [('b', 'ignored')])
+        catalog.add([one, two])
+        (two / 'command-0.log').write_text('changed')
+        seal(two)
+        self.assertEqual(self.cli('index', '--with-tests', one, two, fail=True)['error'], 'index-conflict')
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 2)
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            changes = list(pool.map(lambda _: catalog.add([one], with_tests=True)['testDetailsAdded'], range(2)))
+        self.assertEqual(sorted(changes), [0, 1])
+        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 1)
+
+    def test_missing_details_subset_pages_before_filtering_and_after_upgrade(self):
+        sources = [self.result(i, [('x', 'ok')]) for i in range(4)]
+        refs = catalog.add(sources)['refs']
+        args = ('catalog', '--without-test-details', '--limit', 1)
+        self.assertEqual(self.cli(*args)['runs'][0]['ref'], refs[-1])
+        catalog.add(sources[1::2], with_tests=True)
+        page = self.cli(*args)
+        self.assertEqual(page['nextBefore'], refs[2])
+        self.assertEqual(page['runs'][0]['ref'], refs[2])
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(last['more'])
+        self.assertEqual(last['runs'][0]['ref'], refs[0])
+        catalog.add(sources[::2], with_tests=True)
+        self.assertEqual(self.cli(*args)['runs'], [])
+        self.assertEqual(len(self.cli('catalog')['runs']), 4)
+
+    def test_detail_binding_rejects_swapped_data_even_when_test_names_match(self):
+        one = self.result(1, [('a', 'ok')])
+        two = self.result(2, [('a', 'ignored')])
+        first, second = catalog.add([one, two], with_tests=True)['refs']
+        with catalog.database(write=True) as db:
+            db.execute('UPDATE test_arrivals SET (checksum,data) = '
+                       '(SELECT checksum,data FROM test_arrivals WHERE run=?) WHERE run=?',
+                       (second[1:], first[1:]))
+        self.assertEqual(self.cli('events', first, '--test-prefix', 'a', fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('events', second, '--test-prefix', 'a')['events'][0]['status'], 'ignored')
+
     def test_review_separates_modes_and_counts_each_run_once(self):
         runs = [self.result(1, [('x', 'FAILED'), ('y', 'ok')]),
                 self.result(2, [('x', 'FAILED'), ('y', 'ignored')]),

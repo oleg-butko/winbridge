@@ -8,11 +8,11 @@ from . import local, native
 from .common import digest, encode, local_path, parse, require, script, utc_ms
 
 
-def collect(source):
+def collect(source, *, with_tests=False):
     path = local_path(source)
     require(path.name == 'result' and path.is_dir(), 'result-required')
     files, sha = native.verified(path)
-    view = native.project(path, files, sha)
+    view = native.project(path, files, sha, test_prefix='' if with_tests else None)
     if not view.summary['reportedPassed']:
         return view, None
     report = parse(files['report.json'])

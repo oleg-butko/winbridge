@@ -36,19 +36,22 @@ def observer_state(source):
     return observations(local_path(path), include_state=True)
 
 
-def test_events(source, prefix):
-    """v1 index omits ignored outcomes. Re-read one explicit source, never guess."""
+def test_events(source, prefix, read_index):
     require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
-    require(not source.startswith('@'), 'original-result-required')
-    path = local_path(Path(source))
-    if path.is_dir() and path.name == 'result':
-        view = native(path, prefix)
+    if source.startswith('@'):
+        view, _ = read_index(source, with_tests=True)
+        require(view.arrival_phases is not None, 'test-details-not-indexed')
         view.summary['coverage'] = 'matching-verified-arrivals'
-    elif path.suffix == '.log':
-        view = local.log_snapshot(path, prefix)
-        view.summary['coverage'] = 'matching-complete-log-lines'
     else:
-        require(False, 'test-source-required')
+        path = local_path(Path(source))
+        if path.is_dir() and path.name == 'result':
+            view = native(path, prefix)
+            view.summary['coverage'] = 'matching-verified-arrivals'
+        elif path.suffix == '.log':
+            view = local.log_snapshot(path, prefix)
+            view.summary['coverage'] = 'matching-complete-log-lines'
+        else:
+            require(False, 'test-source-required')
     # Include the filter in the header used for pagination, even for no matches.
     view.scope['testPrefix'] = prefix
     view.events = [e for e in view.events if e.get('test', '').startswith(prefix)]

@@ -12,7 +12,7 @@ def sources(args):
         require(not getattr(args, 'before', None) and len(args.sources) <= 32, 'invalid-source-selection')
         for source in args.sources:
             if source.startswith('@'):
-                yield catalog.read(source)
+                yield catalog.read(source, with_tests=True)
             else:
                 path = local_path(Path(source))
                 require(path.name == 'result' and path.is_dir(), 'result-required')
@@ -24,7 +24,7 @@ def sources(args):
                 yield None
                 return
             require(catalog.RUN.fullmatch(run), 'index-corrupt')
-            yield catalog.decode(run, *row)
+            yield catalog.decode(run, *row, tests_conn=conn)
 
 
 def load(args):
@@ -61,7 +61,7 @@ def load(args):
             entry['runDirectory'] = run
         result['runs'].append(entry)
         records.append(outcomes)
-        identities.append((run, view.sha, indexed))
+        identities.append((run, view.sha, indexed, view.scope.get('testDetailsSha256')))
     result['snapshot'] = digest(encode([args.phase, prefix, identities]).encode())
     return result, records
 
