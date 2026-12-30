@@ -909,7 +909,7 @@ class ObservationTests(CliCase):
         self.cli('summary', self.path, fail=True)
 
 
-class IndexTests(unittest.TestCase):
+class IndexTests(CliCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
@@ -921,6 +921,65 @@ class IndexTests(unittest.TestCase):
         self.source = self.root / self.run / 'result'
         self.source.parent.mkdir()
         native_fixture(self.source)
+
+    def test_search_matches_events_and_accounts_for_missing_times(self):
+        catalog.add([self.source])
+        self.source.rename(self.root / 'unmounted')
+        args = ('--actor', 'cargo', '--phase', 'command-0', '--phase', 'command-2',
+                '--level', 'warning', '--level', 'error')
+        result = self.cli('catalog', *args)
+        row, = result['runs']
+        events = self.cli('events', self.ref, *args)
+        self.assertEqual((row['matched'], row['first']), (2, events['events'][0]))
+        self.assertTrue(row['reportedPassed'])
+        self.assertFalse(result['sourceRechecked'])
+        self.assertFalse(result['releaseValidated'])
+        missing = self.cli('catalog', *args, '--since', '1970-01-01T00:00:00Z')
+        self.assertEqual((missing['runs'], missing['excludedUnknownTime']), ([], 2))
+        timed = self.cli('catalog', '--actor', 'runner', '--since', '2026-12-29T00:00:01Z',
+                         '--until', '2026-12-29T00:00:02Z')
+        self.assertEqual(timed['runs'][0]['first']['phase'], 'command-1')
+        self.assertEqual(timed['runs'][0]['matched'], 1)
+        self.assertEqual(self.cli('catalog', '--failed', *args)['scanned'], 0)
+        self.cli('catalog', '--since', 'bad', fail=True)
+
+    def test_continue_after_empty_search_page_and_after_plain_listing(self):
+        other = self.root / '20261229-131558-99a72601/result'
+        other.parent.mkdir()
+        native_fixture(other)
+        native_fixture(self.source, passed=False)
+        catalog.add([self.source, other])
+        args = ('catalog', '--level', 'error', '--limit', 1)
+        page = self.cli(*args)
+        self.assertEqual((page['runs'], page['scanned'], page['more']), ([], 1, True))
+        self.assertEqual(page['nextBefore'], '@' + other.parent.name)
+        self.assertEqual(self.cli('catalog', '--limit', 1)['nextBefore'], page['nextBefore'])
+        last = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(last['more'])
+        self.assertEqual(last['runs'][0]['ref'], self.ref)
+        self.assertNotIn('nextBefore', last)
+        self.cli(*args, '--before', '@../bad', fail=True)
+
+    def test_catalog_byte_limit_continues_without_skipping_a_match(self):
+        sources = []
+        for i in range(32):
+            path = self.root / f'20261229-131558-{i:08x}/result'
+            path.parent.mkdir()
+            native_fixture(path, count=1)
+            report = json.loads((path / 'report.json').read_bytes())
+            report['commands'][0]['name'] = 'command-' + 'x' * 80 + str(i)
+            write(path / 'report.json', report)
+            seal(path)
+            sources.append(path)
+        catalog.add(sources)
+        args = ('catalog', '--level', 'warning', '--limit', 32)
+        page = self.cli(*args)
+        self.assertTrue(page['more'])
+        self.assertLessEqual(len(encode(page)) + 1, 8192)
+        following = self.cli(*args, '--before', page['nextBefore'])
+        self.assertFalse(following['more'])
+        self.assertEqual([r['ref'] for r in page['runs'] + following['runs']],
+                         ['@' + p.parent.name for p in reversed(sources)])
 
     def test_offline_is_explicit_and_preserves_projection(self):
         original = query.load(self.source)
@@ -983,6 +1042,7 @@ class IndexTests(unittest.TestCase):
             catalog.read(self.ref)
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             catalog.listing(1, False)
+        self.assertEqual(self.cli('catalog', '--level', 'error', fail=True)['error'], 'index-corrupt')
 
     def test_refuse_alias_and_private_store_escape(self):
         (self.root / '.winbridge').mkdir()

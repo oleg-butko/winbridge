@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import time
 
-from . import ROOT, cost
+from . import ROOT, cost, native, query
 from .common import MIB, Snapshot, digest, encode, local_path, parse, require
 
 RUN = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}')
@@ -95,7 +95,10 @@ def read(ref):
         row = conn.execute('SELECT marker,indexed_ms,mode,passed,checksum,data FROM snapshots WHERE run=?',
                            (run,)).fetchone()
     require(row, 'not-indexed')
-    sha, stamp, mode, passed, expected, data = row
+    return decode(run, *row)
+
+
+def decode(run, sha, stamp, mode, passed, expected, data):
     require(checksum(run, sha, mode, passed, data) == expected, 'index-corrupt')
     projection = parse(data)
     summary = projection['summary']
@@ -108,20 +111,50 @@ def read(ref):
     return Snapshot('windows-result', sha, scope, summary, projection['events']), sample
 
 
-def listing(limit, failed):
+def listing(limit, failed, before=None, filters=None):
     require(1 <= limit <= 32, 'invalid-budget')
+    require(before is None or (before.startswith('@') and RUN.fullmatch(before[1:])),
+            'invalid-run-reference')
+    boundary = before[1:] if before else None
+    search = filters is not None and filters != ({}, None, None)
     entries = []
+    result = dict(runs=entries, more=False, live=False, sourceRechecked=False)
+    if search:
+        result.update(scanned=0, excludedUnknownTime=0, unknownLevelInScope=0,
+                      coverage=native.COVERAGE, releaseValidated=False)
+    last = None
     with database() as conn:
-        rows = conn.execute('''SELECT run,marker,mode,passed,indexed_ms,checksum,data
-                               FROM snapshots WHERE (?=0 OR passed=0)
-                               ORDER BY run DESC LIMIT ?''', (int(failed), limit + 1))
-        for run, marker, mode, passed, stamp, expected, data in rows:
-            if len(entries) == limit:
+        rows = conn.execute('''SELECT run,marker,indexed_ms,mode,passed,checksum,data
+                               FROM snapshots WHERE (?=0 OR passed=0) AND (? IS NULL OR run < ?)
+                               ORDER BY run DESC LIMIT ?''', (int(failed), boundary, boundary, limit + 1))
+        for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
+            if index == limit:
+                result['more'] = True
                 break
-            require(RUN.fullmatch(run) and mode in ('full', 'updater-dev') and passed in (0, 1)
-                    and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
-                    'index-corrupt')
-            entries.append(dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp))
-        else:
-            return dict(runs=entries, more=False, live=False, sourceRechecked=False)
-    return dict(runs=entries, more=True, live=False, sourceRechecked=False)
+            require(RUN.fullmatch(run), 'index-corrupt')
+            entry = dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp)
+            if search:
+                view, _ = decode(run, marker, stamp, mode, passed, expected, data)
+                require(view.summary['coverage'] == result['coverage'], 'index-corrupt')
+                matches, unknown_time, unknown_level = query.select_events(view.events, *filters)
+                if matches:
+                    entry.update(matched=len(matches), first=matches[0])
+                    # Reserve space for coverage, counters and the continuation boundary.
+                    if len(encode(entries + [entry])) + 512 > 8192:
+                        require(last is not None, 'catalog-entry-too-large')
+                        result['more'] = True
+                        break
+                    entries.append(entry)
+                result['scanned'] += 1
+                result['excludedUnknownTime'] += unknown_time
+                result['unknownLevelInScope'] += unknown_level
+            else:
+                require(mode in ('full', 'updater-dev') and passed in (0, 1)
+                        and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
+                        'index-corrupt')
+                entries.append(entry)
+            last = entry['ref']
+    if result['more']:
+        result['nextBefore'] = last
+    require(len(encode(result)) + 1 <= 8192, 'catalog-too-large')
+    return result

@@ -22,7 +22,8 @@ def arguments(argv=None):
     index.add_argument('sources', nargs='+')
     listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
     listing.add_argument('--failed', action='store_true')
-    listing.add_argument('--limit', type=int, default=10)
+    listing.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
+    listing.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
     pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
@@ -33,16 +34,20 @@ def arguments(argv=None):
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
     view = views['events']
-    view.add_argument('--actor', action='append', choices=('runner', 'cargo', 'libtest', 'worker', 'operator', 'observer', 'log'))
+    for target in (listing, view):
+        actors = ('runner', 'cargo', 'libtest')
+        if target is view:
+            actors += ('worker', 'operator', 'observer', 'log')
+        target.add_argument('--actor', action='append', choices=actors)
+        target.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
+        target.add_argument('--status', action='append', help='exact saved status or phase outcome')
+        target.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
+        target.add_argument('--since', help='inclusive ISO timestamp with timezone')
+        target.add_argument('--until', help='exclusive ISO timestamp with timezone')
     view.add_argument('--test-prefix', help='read named libtest outcomes from a Windows result or local command.log')
-    view.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
-    view.add_argument('--status', action='append', help='exact saved status or phase outcome')
-    view.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
     view.add_argument('--task-id')
     view.add_argument('--lines', nargs=2, type=int, metavar=('FIRST', 'LAST'),
                       help='inclusive source lines in observations.jsonl or a single local log')
-    view.add_argument('--since', help='inclusive ISO timestamp with timezone')
-    view.add_argument('--until', help='exclusive ISO timestamp with timezone')
     view.add_argument('--flag', action='append', choices=observations.FLAGS,
                       help='observations.jsonl: require a recorded diagnostic flag')
     layout = view.add_mutually_exclusive_group()
@@ -81,7 +86,7 @@ def run(args):
     if args.command == 'index':
         return catalog.add(args.sources)
     if args.command == 'catalog':
-        return catalog.listing(args.limit, args.failed)
+        return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args))
     if args.command == 'cost':
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),

@@ -6,6 +6,9 @@ from .common import (MIB, Snapshot, digest, label, number, parse, read_file, req
                      script, utc_ms)
 
 
+COVERAGE = 'commands-cargo-and-recorded-test-failures'
+
+
 def verified(directory):
     marker = directory / 'report.ready.json'
     raw = read_file(marker, MIB)
@@ -124,7 +127,7 @@ def project(directory, files, sha, *, test_prefix=None):
                    reportSha256=digest(files['report.json']), files=len(files), commands=len(rows),
                    failedCommands=len(failed), firstFailed=failed[:3],
                    slowestMs=[[c['phase'], c['elapsedMs']] for c in slow],
-                   coverage='commands-cargo-and-recorded-test-failures')
+                   coverage=COVERAGE)
     if test_prefix is not None:
         scope['commandsWithArrivals'] = sum('testArrival' in c for c in commands)
         scope['incompleteArrivals'] = sum(e.get('status') == 'incomplete-arrivals' for e in events)

@@ -84,14 +84,49 @@ def grouped(rows):
     return list(groups.values())
 
 
-def page(snapshot, args):
-    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+def event_filters(args):
     start, end = utc_ms(args.since), utc_ms(args.until)
     require(start is None or end is None or start < end, 'invalid-interval')
     fields = dict(actor=args.actor, phase=args.phase, status=args.status,
-                  level=args.level, taskId=identifier(args.task_id))
+                  level=args.level, taskId=identifier(getattr(args, 'task_id', None)))
     conditions = {key: sorted(set(value)) if isinstance(value, list) else [value]
                   for key, value in fields.items() if value}
+    return conditions, start, end
+
+
+def select_events(events, conditions, start, end, *, first=0, lines=None, flags=None, changes=None):
+    matches, unknown_time, unknown_level = [], 0, 0
+    for index, row in enumerate(events[first:], first):
+        if lines and not lines[0] <= row['line'] <= lines[1]:
+            continue
+        if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
+            continue
+        if flags and flags.isdisjoint(row['flags']):
+            continue
+        if row['level'] == 'unknown':
+            unknown_level += 1
+        if 'level' in conditions and row['level'] not in conditions['level']:
+            continue
+        at = row['atMs']
+        if at is None and (start is not None or end is not None):
+            unknown_time += 1
+            continue
+        if (start is not None and at < start) or (end is not None and at >= end):
+            continue
+        if changes:
+            # A filter or watermark must not replace the real predecessor.
+            if index == 0:
+                continue
+            row = transition(events[index - 1], row, changes)
+            if row is None:
+                continue
+        matches.append(row)
+    return matches, unknown_time, unknown_level
+
+
+def page(snapshot, args):
+    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+    conditions, start, end = event_filters(args)
     # Preserve existing continuation tokens for raw and grouped events.
     filters = [conditions, start, end, 'timeline' if args.timeline else args.group]
     if args.lines:
@@ -124,32 +159,8 @@ def page(snapshot, args):
         require(tag == key and sep and index.isdecimal() and len(index) <= 6,
                 'cursor-source-or-filter-changed')
         offset = int(index)
-    matches, unknown_time, unknown_level = [], 0, 0
-    for index, row in enumerate(snapshot.events[first:], first):
-        if args.lines and not args.lines[0] <= row['line'] <= args.lines[1]:
-            continue
-        if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
-            continue
-        if flags and flags.isdisjoint(row['flags']):
-            continue
-        if row['level'] == 'unknown':
-            unknown_level += 1
-        if 'level' in conditions and row['level'] not in conditions['level']:
-            continue
-        at = row['atMs']
-        if at is None and (start is not None or end is not None):
-            unknown_time += 1
-            continue
-        if (start is not None and at < start) or (end is not None and at >= end):
-            continue
-        if changes:
-            # A filter or watermark must not replace the real predecessor.
-            if index == 0:
-                continue
-            row = transition(snapshot.events[index - 1], row, changes)
-            if row is None:
-                continue
-        matches.append(row)
+    matches, unknown_time, unknown_level = select_events(
+        snapshot.events, conditions, start, end, first=first, lines=args.lines, flags=flags, changes=changes)
     count = len(matches)
     if args.group:
         matches = grouped(matches)
