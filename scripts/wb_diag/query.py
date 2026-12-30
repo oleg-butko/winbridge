@@ -8,7 +8,7 @@ from . import local
 from .checkpoint import bootstrap, checkpoint
 from .common import digest, encode, identifier, local_path, require, utc_ms
 from .native import native
-from .observations import observations, timeline, wait_for_change
+from .observations import observations, timeline, transition, wait_for_change
 
 
 def load(source):
@@ -30,7 +30,7 @@ def load(source):
     require(False, 'unsupported-source')
 
 
-def timeline_source(source):
+def observer_state(source):
     path = Path(source)
     require(path.name == 'observations.jsonl', 'observation-log-required')
     return observations(local_path(path), include_state=True)
@@ -98,6 +98,10 @@ def page(snapshot, args):
         require(snapshot.kind in ('observations', 'local-log'), 'single-log-required')
         require(1 <= args.lines[0] <= args.lines[1] <= 2**31 - 1, 'invalid-line-range')
         filters.append(args.lines)
+    flags, changes = set(args.flag or ()), set(args.changed or ())
+    if flags or changes:
+        require(snapshot.kind == 'observations', 'observation-log-required')
+        filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
     first = 0
 
     def watermark(n):
@@ -121,10 +125,12 @@ def page(snapshot, args):
                 'cursor-source-or-filter-changed')
         offset = int(index)
     matches, unknown_time, unknown_level = [], 0, 0
-    for row in snapshot.events[first:]:
+    for index, row in enumerate(snapshot.events[first:], first):
         if args.lines and not args.lines[0] <= row['line'] <= args.lines[1]:
             continue
         if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
+            continue
+        if flags and flags.isdisjoint(row['flags']):
             continue
         if row['level'] == 'unknown':
             unknown_level += 1
@@ -136,6 +142,13 @@ def page(snapshot, args):
             continue
         if (start is not None and at < start) or (end is not None and at >= end):
             continue
+        if changes:
+            # A filter or watermark must not replace the real predecessor.
+            if index == 0:
+                continue
+            row = transition(snapshot.events[index - 1], row, changes)
+            if row is None:
+                continue
         matches.append(row)
     count = len(matches)
     if args.group:
@@ -146,6 +159,8 @@ def page(snapshot, args):
     result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], order='source',
                   matched=count, excludedUnknownTime=unknown_time,
                   unknownLevelInScope=unknown_level, events=[], nextCursor=None)
+    if changes:
+        result.update(records=len(snapshot.events), order='source-transitions')
     if args.group:
         result.update(groups=len(matches), order='first-occurrence')
     elif args.timeline:

@@ -6,7 +6,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempts, brief, catalog, cost, query, triage
+from wb_diag import attempts, brief, catalog, cost, observations, query, triage
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -43,7 +43,11 @@ def arguments(argv=None):
                       help='inclusive source lines in observations.jsonl or a single local log')
     view.add_argument('--since', help='inclusive ISO timestamp with timezone')
     view.add_argument('--until', help='exclusive ISO timestamp with timezone')
+    view.add_argument('--flag', action='append', choices=observations.FLAGS,
+                      help='observations.jsonl: require a recorded diagnostic flag')
     layout = view.add_mutually_exclusive_group()
+    layout.add_argument('--changed', action='append', choices=('any', *observations.STATE_FIELDS, 'clockRegressed'),
+                        help='observations.jsonl: transitions since the preceding line, as in watch')
     layout.add_argument('--timeline', action='store_true',
                         help='observations.jsonl: collapse consecutive identical measurements')
     layout.add_argument('--group', action='store_true', help='group filtered events by actor, phase, level and cause')
@@ -88,9 +92,9 @@ def run(args):
             before = parse(raw)
             require(isinstance(before, dict), 'invalid-baseline')
         return query.watch(args.source, args.after, args.seconds, before, until_report=args.until_report)
-    if args.command == 'events' and args.timeline:
+    if args.command == 'events' and (args.timeline or args.changed):
         require(args.test_prefix is None, 'test-source-required')
-        snapshot = query.timeline_source(args.source)
+        snapshot = query.observer_state(args.source)
     elif args.command == 'events' and args.test_prefix is not None:
         snapshot = query.test_events(args.source, args.test_prefix)
     else:

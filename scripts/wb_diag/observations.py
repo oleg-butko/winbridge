@@ -6,6 +6,24 @@ import time
 from .common import MIB, Snapshot, identifier, number, parse, read_file, require
 
 
+FLAGS = ('context-mismatch', 'generation-mismatch', 'generation-changed', 'output-loss', 'not-drained')
+STATE_FIELDS = ('status', 'workerGeneration', 'exitCode', 'drained', 'flags')
+
+
+def changed_fields(previous, row):
+    fields = [key for key in STATE_FIELDS if row[key] != previous[key]]
+    if row.get('clockRegressed'):
+        fields.append('clockRegressed')
+    return fields
+
+
+def transition(previous, row, selected):
+    fields = changed_fields(previous, row)
+    if fields and ('any' in selected or not selected.isdisjoint(fields)):
+        old = {key: previous[key] for key in fields if key in STATE_FIELDS}
+        return dict(**row, changedFields=fields, previous=dict(atMs=previous['atMs'], **old))
+
+
 def observations(path, *, include_state=False):
     context = path.with_name('observation-context.json')
     header = read_file(context, MIB)
@@ -134,10 +152,7 @@ def wait_for_change(path, seconds, after, baseline=None):
             start = len(snapshot.events) if after is None else verify_position(snapshot, after)
             previous = snapshot.events[start - 1]
             for row in snapshot.events[start:]:
-                fields = [key for key in ('status', 'workerGeneration', 'exitCode', 'drained', 'flags')
-                          if row[key] != previous[key]]
-                if row.get('clockRegressed'):
-                    fields.append('clockRegressed')
+                fields = changed_fields(previous, row)
                 if fields:
                     return snapshot, dict(observation='changed', changedFields=fields, firstChange=row)
                 previous = row

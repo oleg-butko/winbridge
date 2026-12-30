@@ -176,6 +176,12 @@ class OfflineTests(CliCase):
         self.result = self.root / 'result'
         self.state = self.root / 'state.json'
 
+    def test_observer_filters_reject_unrelated_results(self):
+        native_fixture(self.result)
+        for opt, item in [('--flag', 'output-loss'), ('--changed', 'status')]:
+            result = self.cli('events', self.result, opt, item, fail=True)
+            self.assertEqual(result['error'], 'observation-log-required')
+
     def test_process_exit_codes_and_streams(self):
         native_fixture(self.result)
         cli = [sys.executable, str(Path(__file__).with_name('wb.py')), 'summary']
@@ -621,6 +627,66 @@ class ObservationTests(CliCase):
         self.path.write_bytes(raw)
         self.context.write_bytes(self.context.read_bytes() + b' ')
         self.cli(*args, fail=True)
+
+    def test_first_sample_has_flags_but_is_never_a_transition(self):
+        self.path.write_bytes(b'')
+        self.append(outputTruncated=True)
+        args = ('events', self.path, '--flag', 'output-loss')
+        self.assertEqual(self.cli(*args)['matched'], 1)
+        result = self.cli(*args, '--changed', 'any')
+        self.assertEqual((result['records'], result['matched']), (1, 0))
+
+    def test_changes_compare_immediate_previous_line_outside_filters(self):
+        self.append(atMs=600, originalContextMatches=False)
+        self.append(atMs=700, originalContextMatches=False)
+        self.append(atMs=800)
+        args = ('events', self.path, '--changed', 'flags')
+        self.assertEqual(self.cli(*args, '--lines', 3, 3)['matched'], 0)
+        result = self.cli(*args, '--level', 'info', '--since', '1970-01-01T00:00:00.800Z')
+        row, = result['events']
+        self.assertEqual(row['line'], 4)
+        self.assertEqual(row['previous'], dict(atMs=700, flags=['context-mismatch']))
+        self.assertEqual(row['flags'], [])
+        self.assertEqual(self.cli(*args, '--flag', 'context-mismatch')['matched'], 1)
+        self.assertEqual(self.cli(*args, '--flag', 'output-loss')['matched'], 0)
+
+    def test_changes_cross_watermark_and_agree_with_watch(self):
+        self.append(atMs=600, outputSequence=3)
+        args = ('events', self.path, '--changed', 'any')
+        before = self.cli(*args)
+        self.assertEqual(before['events'], [])
+        token = self.cli('summary', self.path)['changeToken']
+        self.append(atMs=550, outputSequence=3, outputDrainedAtObservation=False)
+        self.append(atMs=700, outputSequence=4, status='failed', terminal=True, exitCode=1)
+        tail = ('--after-observation', before['afterObservation'])
+        first = self.cli(*args, *tail, '--limit', 1)
+        self.assertEqual(first['matched'], 2)
+        self.assertNotIn('afterObservation', first)
+        row, = first['events']
+        self.assertEqual(row['previous'], dict(atMs=600, drained=True))
+        watched = self.cli('watch', self.path, '--after', token, '--seconds', 0)
+        self.assertEqual(row['changedFields'], watched['changedFields'])
+        self.assertEqual(row['changedFields'], ['drained', 'clockRegressed'])
+        cursor = ('--cursor', first['nextCursor'])
+        self.cli(*args, *tail, '--flag', 'output-loss', fail=True)
+        self.cli('events', self.path, '--changed', 'drained', *tail, fail=True)
+        self.cli(*args, *cursor, fail=True)
+        last, = self.cli(*args, *tail, *cursor)['events']
+        self.assertEqual(last['previous']['status'], 'running')
+        self.assertEqual(last['status'], 'failed')
+
+    def test_flags_and_changes_are_disjunctions_within_each_field(self):
+        self.append(atMs=600, outputTruncated=True)
+        self.append(atMs=700, workerGeneration=str(uuid.uuid4()))
+        args = ('events', self.path, '--flag', 'output-loss', '--flag', 'generation-changed')
+        self.assertEqual(self.cli(*args, '--timeline')['intervals'], 2)
+        changes = ('--changed', 'status', '--changed', 'workerGeneration')
+        row, = self.cli(*args, *changes)['events']
+        self.assertEqual(row['previous']['workerGeneration'], self.row['workerGeneration'])
+        self.assertEqual(row['previous']['flags'], ['output-loss'])
+        self.assertEqual(self.cli(*args, '--group')['groups'], 2)
+        page = self.cli(*args, '--limit', 1)
+        self.cli(*args[:-2], '--cursor', page['nextCursor'], fail=True)
 
     def test_timeline_separates_repeated_states_across_filter_gaps_and_clock_changes(self):
         self.append(atMs=650)
