@@ -800,7 +800,9 @@ impl Worker {
                 .recovery_scan
                 .lock()
                 .map_err(|_| "recovery scan lock poisoned")?;
-            if last.elapsed() >= Duration::from_secs(1) {
+            if last.elapsed()
+                >= Duration::from_millis(winbridge_platform::polling::current().resource_scan_ms)
+            {
                 let mut store = self.store()?;
                 if store.update_frozen()? {
                     return Ok(false);
@@ -1607,7 +1609,8 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
             .send(())
             .map_err(|_| "Local-service readiness observer closed")?;
     }
-    let mut interval = tokio::time::interval(Duration::from_millis(25));
+    let polling = winbridge_platform::polling::current();
+    let mut interval = tokio::time::interval(Duration::from_millis(polling.busy_scheduler_ms));
     interval.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     let shutdown = async {
         if worker.local_activation.is_some() {
@@ -1651,7 +1654,7 @@ async fn serve_inner(worker: Arc<Worker>, readiness: ReadinessOutput) -> Result<
                 if scheduler_idle {
                     // New work wakes the idle loop after its journal commit.
                     // The periodic pass still reconciles state without a submit.
-                    interval.reset_after(Duration::from_secs(1));
+                    interval.reset_after(Duration::from_millis(polling.idle_scheduler_ms));
                 }
             },
             result = accept_local(&mut listener, &address) => {

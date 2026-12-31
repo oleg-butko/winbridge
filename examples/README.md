@@ -22,3 +22,7 @@ Installed initializer создаёт schema4 с конкретными installat
 pins. Не заменять им существующие runtime settings.
 [Подготовка](../docs/guides/worker-update-preparation.md),
 [установленный updater](../docs/guides/installed-updates.md).
+
+[polling.config.json](polling.config.json) содержит штатные интервалы для
+[ручного измерения фонового I/O](../docs/guides/idle-polling.md).
+Локальное имя рядом с EXE — `winbridge-polling.local.json`.

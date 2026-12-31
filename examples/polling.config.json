@@ -1,0 +1,7 @@
+{
+  "idleSchedulerMs": 1000,
+  "busySchedulerMs": 25,
+  "resourceScanMs": 1000,
+  "desktopPollMs": 2000,
+  "activeWatchdogMs": 250
+}

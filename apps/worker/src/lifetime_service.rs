@@ -478,6 +478,7 @@ impl RunningLocalService {
         ) {
             return Err("Supervised hold requires an actual resident entry".into());
         }
+        let polling = winbridge_platform::polling::current();
         let mut finalizations = self
             .finalization_receiver
             .take()
@@ -489,7 +490,7 @@ impl RunningLocalService {
                     let delivery = delivery.ok_or("Original finalization mailbox closed")?;
                     self.process_finalization_delivery(delivery);
                 }
-                _ = tokio::time::sleep(Duration::from_millis(250)) => {
+                _ = tokio::time::sleep(polling.watchdog(!worker.activation_read_only())) => {
                     worker.active_diagnostics.measure(
                         crate::scheduler_diagnostics::ActiveCheck::Watchdog,
                         || worker.check_local_service_scope(),

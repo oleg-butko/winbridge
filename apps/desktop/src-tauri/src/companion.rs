@@ -125,6 +125,8 @@ pub fn setup(
     }
     let app = app.clone();
     tauri::async_runtime::spawn(async move {
+        let polling = winbridge_platform::polling::current();
+        super::diagnostics::event(&app, "companion.polling", serde_json::json!(polling));
         let mut last_signal: Option<Instant> = None;
         let mut background_reported = false;
         let mut last_tray = None;
@@ -201,7 +203,7 @@ pub fn setup(
                     background_reported = true;
                 }
             }
-            tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+            tokio::time::sleep(std::time::Duration::from_millis(polling.desktop_poll_ms)).await;
         }
     });
     Ok(())

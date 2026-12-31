@@ -277,3 +277,101 @@ async fn native_idle_cpu_baseline_and_candidate() {
         "candidate must halve idle CPU: {results:?}"
     );
 }
+
+#[cfg(unix)]
+#[tokio::test]
+async fn long_idle_interval_still_wakes_on_submit() {
+    use std::{
+        fs,
+        process::{Child, Command},
+    };
+    struct Owned(Child);
+    impl Drop for Owned {
+        fn drop(&mut self) {
+            let _ = self.0.kill();
+            let _ = self.0.wait();
+        }
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = config(dir.path());
+    let bin = dir.path().join("bin");
+    fs::create_dir(&bin).unwrap();
+    let exe = bin.join("winbridge-worker");
+    fs::copy(env!("CARGO_BIN_EXE_winbridge-worker"), &exe).unwrap();
+    fs::write(
+        bin.join("winbridge-polling.local.json"),
+        r#"{"idleSchedulerMs":60000}"#,
+    )
+    .unwrap();
+    let config_path = dir.path().join("worker.json");
+    fs::write(&config_path, serde_json::to_vec(&cfg).unwrap()).unwrap();
+    let log = dir.path().join("worker.log");
+    let mut child = Owned(
+        Command::new(exe)
+            .current_dir(dir.path())
+            .arg("--config")
+            .arg(config_path)
+            .arg("serve")
+            .stderr(fs::File::create(&log).unwrap())
+            .spawn()
+            .unwrap(),
+    );
+    let endpoint = winbridge_transport::endpoint(&cfg.state_directory, &cfg.instance_id).unwrap();
+    let deadline = Instant::now() + Duration::from_secs(15);
+    loop {
+        assert!(
+            child.0.try_wait().unwrap().is_none() && Instant::now() < deadline,
+            "{}",
+            fs::read_to_string(&log).unwrap()
+        );
+        if let Ok(LocalResponse::Info { .. }) =
+            winbridge_transport::call(&endpoint, &LocalRequest::Info).await
+        {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+    tokio::time::sleep(Duration::from_millis(250)).await;
+    let text = fs::read_to_string(log).unwrap();
+    assert!(text.contains("idle_scheduler_ms: 60000"), "{text}");
+    let request = TaskSubmission {
+        protocol_version: 1,
+        request_id: "wake".into(),
+        project_id: "fixture".into(),
+        idempotency_key: "wake".into(),
+        timeout_ms: 5000,
+        snapshot_id: None,
+        command: CommandSource::Direct {
+            executable: env!("CARGO_BIN_EXE_winbridge-fixture").into(),
+            arguments: vec!["success".into()],
+            working_directory: ".".into(),
+        },
+    };
+    let LocalResponse::Task { task } =
+        winbridge_transport::call(&endpoint, &LocalRequest::Submit { request })
+            .await
+            .unwrap()
+    else {
+        panic!("submission failed")
+    };
+    let deadline = Instant::now() + Duration::from_secs(10);
+    loop {
+        let LocalResponse::Task { task: current } = winbridge_transport::call(
+            &endpoint,
+            &LocalRequest::GetTask {
+                task_id: task.task_id.clone(),
+            },
+        )
+        .await
+        .unwrap() else {
+            panic!("lookup failed")
+        };
+        if current.status.is_terminal() {
+            assert_eq!(current.status, TaskStatus::Succeeded);
+            break;
+        }
+        assert!(Instant::now() < deadline, "submit did not wake idle worker");
+        tokio::time::sleep(Duration::from_millis(50)).await;
+    }
+}
