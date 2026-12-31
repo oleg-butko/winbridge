@@ -18,6 +18,13 @@ def _parser():
                                      title='Choose a task (COMMAND --help for options)')
     manual = commands.add_parser('guide', help='[TOPIC] list topics or read one section')
     manual.add_argument('topic', nargs='?', help='short topic name from guide')
+    source = commands.add_parser('source', help='NAME ... read committed Rust lines around identifiers')
+    source.add_argument('names', nargs='+', metavar='NAME', help='1..8 ASCII identifiers, any match')
+    source.add_argument('--rev', default='HEAD', help='HEAD or commit SHA (8..40 lowercase hex digits)')
+    source.add_argument('--path', help='directory or Rust file under apps, crates or modules')
+    source.add_argument('--around', type=int, default=2, help='0..20 context lines on each side')
+    source.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
+    source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',
                       help='simulate removing a tracked document, repeat up to 32 times')
@@ -190,6 +197,9 @@ def read_baseline(limit):
 
 def run(args):
     # Keep optional analyzers off the startup path of unrelated commands.
+    if args.command == 'source':
+        from wb_diag import source
+        return source.read(args)
     if args.command == 'docs-map':
         from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)

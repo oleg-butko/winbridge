@@ -66,6 +66,81 @@ class CheckPlanTests(unittest.TestCase):
         self.assertNotIn('PRIVATE', json.dumps(result))
         return result
 
+    def source(self, *args):
+        from wb_diag import source
+        with patch.object(source, 'ROOT', self.root):
+            result = wb.run(wb.arguments(['source', *args]))
+        self.assertLessEqual(len(wb.encode(result)) + 1, 8192)
+        return result
+
+    def test_source_committed_windows_and_map(self):
+        path = 'apps/demo/src/lib.rs'
+        self.write(path, 'first\nfn load() {}\n// привет\nload(); save();\nlast\nload_other();\n')
+        self.write('apps/demo/more.rs', 'load();\n')
+        self.write('apps/demo/secret.txt', 'load();')
+        self.write('docs/other.rs', 'load();')
+        self.commit('fixture')
+        self.write(path, 'never read local changes')
+        view = self.source('load', 'save', '--path', 'apps/demo', '--around', '1')
+        self.assertEqual(view['selectedLines'], 6)
+        self.assertEqual(view['blocks'][-1], dict(path=path, start=1, lines=[
+            'first', 'fn load() {}', '// привет', 'load(); save();', 'last']))
+        self.assertIsNone(view['next'])
+        self.assertEqual(self.source('load', 'save', '--map')['files'], [
+            dict(path=path, first=dict(load=2, save=4)),
+            dict(path='apps/demo/more.rs', first=dict(load=1))])
+        self.assertEqual(self.source('missing')['blocks'], [])
+        self.assertEqual(self.source('load', '--path', path, '--around', '0')['selectedLines'], 2)
+
+    def test_source_pages_pin_snapshot_and_query(self):
+        lines = [f'call(); // "строка {i}" ' + 'x' * 80 for i in range(240)]
+        self.write('modules/a.rs', '\n'.join(lines))
+        self.commit('large')
+        page = self.source('call')
+        first = page['next']
+        self.assertIsNotNone(first)
+        self.write('modules/a.rs', 'changed')
+        self.commit('next')
+        for args in [('call',), ('other', '--rev', page['commit']),
+                     ('call', '--rev', page['commit'], '--map'),
+                     ('call', '--rev', page['commit'], '--around', '0')]:
+            with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+                self.source(*args, '--after', first)
+        output = []
+        while True:
+            self.assertEqual(page['offset'], len(output))
+            self.assertEqual(page['blocks'][0]['start'], len(output) + 1)
+            output.extend(page['blocks'][0]['lines'])
+            if page['next'] is None:
+                break
+            page = self.source('call', '--rev', page['commit'], '--after', page['next'])
+        self.assertEqual(output, lines)
+
+    def test_source_map_pages_and_oversize_line(self):
+        paths = [f'crates/demo/src/part_{i:03}.rs' for i in range(180)]
+        for path in paths:
+            self.write(path, 'needle ' + 'x' * 8300 if path == paths[0] else 'needle')
+        self.commit('many')
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-too-large'):
+            self.source('needle')
+        page = self.source('needle', '--map')
+        self.assertIsNotNone(page['next'])
+        found = []
+        while True:
+            found.extend(row['path'] for row in page['files'])
+            if page['next'] is None:
+                break
+            page = self.source('needle', '--map', '--after', page['next'])
+        self.assertEqual(found, paths)
+
+    def test_source_rejects_untrusted_selectors(self):
+        for args in [('a.*',), ('bad\nname',), ('a', '--rev', 'HEAD:apps'),
+                     ('a', '--path', 'apps/../docs'), ('a', '--path', 'apps/*'),
+                     ('a', '--path', 'docs/start.md'), ('a', '--around', '21'),
+                     ('a', '--path', 'apps/absent.rs'), ('a',) * 9]:
+            with self.subTest(args=args), self.assertRaises(DiagnosticError):
+                self.source(*args)
+
     def test_docs_map_committed_paths_and_simulated_loss(self):
         self.write('README.md', '[entry](docs/start.md)')
         self.write('AGENTS.md', '[code](docs/%61.md#old)')
