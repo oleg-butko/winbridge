@@ -1,5 +1,5 @@
 <# Run from the external test launcher, NOT as a long-running worker task.
-   Read-only process CPU samples. No services, debugger or runtime writes. #>
+   Read-only process CPU and optional I/O samples. No services, debugger or runtime writes. #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][int]$WorkerProcessId,
@@ -7,7 +7,8 @@ param(
     [string]$RuntimeDirectory='K:\_proj-26\winbridge\runtime',
     [ValidateRange(5,60)][int]$IntervalSeconds=15,
     [ValidateRange(2,5)][int]$Samples=3,
-    [switch]$IncludeThreadNames
+    [switch]$IncludeThreadNames,
+    [switch]$IncludeIo
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -33,6 +34,28 @@ public static class WinBridgeIdleThreadNames {
 }
 '@
 }
+if($IncludeIo -and -not ('WinBridgeIdleIo' -as [type])){
+Add-Type @'
+using System;
+using System.ComponentModel;
+using System.Runtime.InteropServices;
+public static class WinBridgeIdleIo {
+    [StructLayout(LayoutKind.Sequential)]
+    public struct Counters {
+        public ulong ReadOperations, WriteOperations, OtherOperations;
+        public ulong ReadBytes, WriteBytes, OtherBytes;
+    }
+    [DllImport("kernel32.dll", SetLastError=true)]
+    static extern bool GetProcessIoCounters(IntPtr process, out Counters counters);
+    public static Counters Read(IntPtr process) {
+        Counters counters;
+        if (!GetProcessIoCounters(process, out counters))
+            throw new Win32Exception(Marshal.GetLastWin32Error());
+        return counters;
+    }
+}
+'@
+}
 function Boundary {
     $raw=& $image --config $config info
     if($LASTEXITCODE -ne 0){throw 'Live worker info unavailable'}
@@ -48,9 +71,14 @@ function Snapshot {
     $threads=@(foreach($t in $p.Threads){
         try { @{id=$t.Id;birth=$t.StartTime.ToUniversalTime().ToString('o');cpuMs=$t.TotalProcessorTime.TotalMilliseconds;name=$(if($IncludeThreadNames){[WinBridgeIdleThreadNames]::Read($t.Id)}else{$null})} }catch{}
     })
-    return @{pid=$p.Id;birth=$p.StartTime.ToUniversalTime().ToString('o');path=$p.Path;
+    $sample=@{pid=$p.Id;birth=$p.StartTime.ToUniversalTime().ToString('o');path=$p.Path;
         cpuMs=$p.TotalProcessorTime.TotalMilliseconds;kernelMs=$p.PrivilegedProcessorTime.TotalMilliseconds;
         userMs=$p.UserProcessorTime.TotalMilliseconds;threads=$threads}
+    if($IncludeIo){
+        $sample.io=[WinBridgeIdleIo]::Read($p.Handle)
+        $sample.ticks=[Diagnostics.Stopwatch]::GetTimestamp()
+    }
+    return $sample
 }
 # The submitting worker task must finish before the first boundary. The launcher
 # owns this process independently. CPU below excludes these readonly Info calls.
@@ -72,8 +100,21 @@ for($i=0;$i -lt $Samples-1;$i++){
         $old=@($first.threads|Where-Object {$_.id -eq $t.id -and $_.birth -ceq $t.birth})
         if($old.Count -eq 1){@{id=$t.id;birth=$t.birth;cpuMs=$t.cpuMs-$old[0].cpuMs;name=$t.name}}
     })
-    $intervals+=@{startedAtMs=$start;wallMs=$wallMs;percentOfOneCore=100*$delta/$wallMs;
+    $interval=@{startedAtMs=$start;wallMs=$wallMs;percentOfOneCore=100*$delta/$wallMs;
         first=$first;last=$last;before=$before;after=$after;hottestThreads=@($hot|Sort-Object cpuMs -Descending|Select-Object -First 5)}
+    if($IncludeIo){
+        $seconds=($last.ticks-$first.ticks)/[Diagnostics.Stopwatch]::Frequency
+        if($seconds -le 0){throw 'Invalid I/O sample duration'}
+        $rates=@{}
+        foreach($name in 'ReadOperations','WriteOperations','OtherOperations','ReadBytes','WriteBytes','OtherBytes'){
+            $change=[decimal]$last.io.$name - [decimal]$first.io.$name
+            if($change -lt 0){throw "Invalid process I/O counter $name"}
+            $rates[$name]=[math]::Round([double]$change/$seconds,2)
+        }
+        $interval.ioSeconds=$seconds
+        $interval.ioPerSecond=$rates
+    }
+    $intervals+=$interval
     $before=$after
 }
 $report=@{schemaVersion=1;kind='external_worker_idle_cpu';workerUnchanged=$true;
