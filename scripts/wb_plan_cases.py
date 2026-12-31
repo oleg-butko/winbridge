@@ -163,6 +163,64 @@ class CheckPlanTests(unittest.TestCase):
             cursor = ['--after', compact['next']]
         self.assertEqual(output, lines)
 
+    def test_source_lines_order_overlap_and_git_line_endings(self):
+        a, b = 'apps/demo/a.rs', 'crates/demo/b.rs'
+        self.write(a, 'first\nsecond\nlast')
+        self.write(b, 'temp')
+        (self.root / b).write_bytes('строка\r\n\n'.encode())
+        self.commit('lines')
+        rev = self.git('rev-parse', 'HEAD')
+        self.write(a, 'local change')
+        result = self.source('--lines', a + ':2-3', '--lines', b + ':1-2', '--lines', a + ':1-3')
+        self.assertEqual(result['commit'], rev)
+        self.assertEqual(result['selectedLines'], 5)
+        self.assertEqual(result['blocks'], [
+            dict(path=a, start=2, lines=['second', 'last']),
+            dict(path=b, start=1, lines=['строка\r', '']),
+            dict(path=a, start=1, lines=['first'])])
+        self.assertEqual(self.source('--lines', a + ':1')['blocks'][0]['lines'], ['first'])
+
+    def test_source_lines_reject_bad_ranges_and_partial_success(self):
+        path = 'modules/demo.rs'
+        self.write(path, 'one\ntwo\n')
+        self.write('modules/empty.rs', '')
+        self.write('modules/nul.rs', 'binary\0data')
+        self.commit('ranges')
+        for spec in (path + ':0', path + ':2-1', path + ':2-3', path + ':-3', path + ':1-',
+                     'modules/empty.rs:1', 'modules/nul.rs:1', 'modules:1', 'docs/start.md:1',
+                     'modules/../demo.rs:1', 'modules/missing.rs:1', 'modules/*.rs:1'):
+            with self.subTest(spec=spec), self.assertRaises(DiagnosticError):
+                self.source('--lines', path + ':1', '--lines', spec)
+        for args in (['one'], ['--around', '2'], ['--path', path], ['--lines', path + ':1'] * 8):
+            with self.subTest(args=args), self.assertRaises(DiagnosticError):
+                self.source('--lines', path + ':1', *args)
+
+    def test_source_lines_cursor_and_delta_restore(self):
+        path = 'apps/demo/src/lib.rs'
+        lines = [f'row_{i} ' + 'x' * 150 for i in range(120)]
+        self.write(path, '\n'.join(lines))
+        self.commit('long ranges')
+        args = ['--lines', path + ':1-120']
+        first = self.source(*args)
+        self.assertIsNotNone(first['next'])
+        with self.assertRaisesRegex(DiagnosticError, 'cursor-mismatch'):
+            self.source('--lines', path + ':2-120', '--after', first['next'])
+        prior = self.source('row_50', '--around', '12')
+        restored = []
+        cursor = []
+        count = 0
+        while True:
+            ordinary = self.source(*args, *cursor)
+            compact = self.from_page(prior, *args, *cursor)
+            self.assertEqual(ordinary, source_review.expand(prior, compact))
+            restored.extend(ordinary['blocks'][0]['lines'])
+            count += compact.get('reusedLines', 0)
+            if not ordinary['next']:
+                break
+            cursor = ['--after', ordinary['next']]
+        self.assertEqual(restored, lines)
+        self.assertEqual(count, 25)
+
     def test_source_terms_whole_components_and_merged_context(self):
         path = 'apps/demo/src/lib.rs'
         self.write(path, 'restore\nstore\nblank\nblank\nblank\nHTTPStore\nline\nstore_busy\nend\n')

@@ -23,11 +23,15 @@ def git(*args, allow_empty=False):
     return result.stdout
 
 
+def validate_path(path):
+    require(re.fullmatch(r'(apps|crates|modules)(/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*', path)
+            and len(path) <= 300, 'invalid-source-path')
+
+
 def scope(rev, path):
     if path is None:
         return [f':(top,glob){root}/**/*.rs' for root in ('apps', 'crates', 'modules')]
-    require(re.fullmatch(r'(apps|crates|modules)(/[a-zA-Z0-9_][a-zA-Z0-9_.-]*)*', path)
-            and len(path) <= 300, 'invalid-source-path')
+    validate_path(path)
     kind = git('cat-file', '-t', rev + ':' + path).strip()
     if kind == b'tree':
         return [f':(top,glob){path}/**/*.rs']
@@ -35,15 +39,52 @@ def scope(rev, path):
     return [':(top,literal)' + path]
 
 
+def cursor(query, after):
+    key = sha256(encode(query).encode()).hexdigest()[:20]
+    if after is None:
+        return key, 0
+    require(re.fullmatch(key + r'-[1-9][0-9]{0,8}', after), 'source-cursor-mismatch')
+    return key, int(after.split('-')[1])
+
+
+def line_page(rev, specs, after):
+    require(1 <= len(specs) <= 8, 'invalid-source-range')
+    key, offset = cursor([rev, 'lines', specs], after)
+    files = {}
+    selected = {}
+    for spec in specs:
+        match = re.fullmatch(r'([^:]+):([1-9][0-9]{0,8})(?:-([1-9][0-9]{0,8}))?', spec)
+        require(match, 'invalid-source-range')
+        path, first, last = match.groups()
+        start, end = int(first), int(last or first)
+        require(start <= end, 'invalid-source-range')
+        if path not in files:
+            validate_path(path)
+            require(path.endswith('.rs'), 'invalid-source-path')
+            data = git('cat-file', 'blob', rev + ':' + path)
+            require(b'\0' not in data, 'invalid-source-text')
+            # Git grep counts LF only. Keep CR and do not invent a line after a final LF.
+            files[path] = data.decode().removesuffix('\n').split('\n') if data else []
+        lines = files[path]
+        require(end <= len(lines), 'source-range-outside-file')
+        for number in range(start, end + 1):
+            selected[path, number] = lines[number - 1]
+    rows = [(path, number, text) for (path, number), text in selected.items()]
+    return page(rev, key, offset, rows, False)
+
+
 def read(args):
     require(re.fullmatch(r'HEAD|[0-9a-f]{8,40}', args.rev), 'invalid-source-revision')
+    rev = git('rev-parse', '--verify', args.rev + '^{commit}').decode().strip()
+    if args.lines:
+        require(not args.names and args.path is None and args.around is None, 'incompatible-source-range')
+        return line_page(rev, args.lines, args.after)
     require(1 <= len(args.names) <= 8 and all(
         re.fullmatch(r'[A-Za-z_][A-Za-z0-9_]{0,159}', name) for name in args.names),
         'invalid-source-name')
-    require(0 <= args.around <= 20, 'invalid-source-context')
-    rev = git('rev-parse', '--verify', args.rev + '^{commit}').decode().strip()
+    require(args.around is None or 0 <= args.around <= 20, 'invalid-source-context')
     paths = scope(rev, args.path)
-    around = 0 if args.map else args.around
+    around = 0 if args.map else (2 if args.around is None else args.around)
     # Keep cursors from the original Git order and file map compatible.
     order = 'focus' if args.focus else args.map
     names = args.names
@@ -51,11 +92,7 @@ def read(args):
         order = 'terms'
         names = list(dict.fromkeys(parts(' '.join(names))))
         require(1 <= len(names) <= 24, 'invalid-source-terms')
-    key = sha256(encode([rev, paths, args.names, order, around]).encode()).hexdigest()[:20]
-    offset = 0
-    if args.after is not None:
-        require(re.fullmatch(key + r'-[1-9][0-9]{0,8}', args.after), 'source-cursor-mismatch')
-        offset = int(args.after.split('-')[1])
+    key, offset = cursor([rev, paths, args.names, order, around], args.after)
     patterns = [arg for name in names for arg in ('-e', name)]
     data = git('grep', '--no-color', '--no-textconv', '--no-heading', '--no-column', '-I', '-n', '-z',
                '-i' if args.terms else '-w', '-F',

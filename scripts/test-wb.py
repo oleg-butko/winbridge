@@ -18,8 +18,39 @@ from wb_local_cases import LocalTests
 from wb_observation_cases import ObservationTests
 from wb_plan_cases import CheckPlanTests
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, state_fixture, write
-from wb_diag import brief, build_review, guide, query, session_review, source_review
+from wb_diag import brief, build_review, guide, query, session_review, source_review, source_study
 from wb_diag.common import DiagnosticError, digest, encode, script
+
+
+class SourceStudyTests(unittest.TestCase):
+    def test_source_study_assignments_are_complementary_and_do_not_leak_supplements(self):
+        first = {'blocks': [{'path': 'test.rs', 'start': 1, 'lines': ['line']}]}
+        full = {'blocks': [{'path': 'test.rs', 'start': 1, 'lines': ['line', 'more']}]}
+        delta = {'windows': [{'path': 'test.rs', 'start': 1, 'parts': [{'seen': 1}, 'more']}]}
+
+        def load(case, width, before=None):
+            if width == case.narrow:
+                return first, 1
+            return (delta if before else full), 2
+
+        with patch.object(source_study, 'load', side_effect=load):
+            for i, (key, case) in enumerate(source_study.CASES.items()):
+                a, b = [source_study.packet(key, arm).splitlines() for arm in 'AB']
+                self.assertEqual(a[:-1], b[:-1])
+                self.assertEqual(json.loads(a[-2]), first)
+                self.assertEqual(json.loads(a[-1]), full if i % 2 else delta)
+                self.assertEqual(json.loads(b[-1]), delta if i % 2 else full)
+                for spec in case.extra:
+                    self.assertNotIn(spec, ''.join(a + b))
+
+    def test_source_study_fails_closed_on_missing_data(self):
+        case = source_study.CASES['L']
+        with self.assertRaisesRegex(DiagnosticError, 'no-supplement'):
+            source_study.supplement(case)
+        for page in [dict(next=None, selectedLines=0), dict(next='more', selectedLines=1)]:
+            with patch.object(source_review, 'request', return_value=(page, 1, 0)):
+                with self.assertRaisesRegex(DiagnosticError, 'study-incomplete'):
+                    source_study.load(case, case.wide)
 
 
 class SourceReviewTests(unittest.TestCase):
