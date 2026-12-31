@@ -1472,6 +1472,34 @@ class OperatorTests(unittest.TestCase):
                 recovered.start()
             self.assertEqual(len(recovered.state['tasks']), 1)
 
+    def test_slow_committed_probe_observes_one_task_with_original_idle_window(self):
+        prepared, probe = confirmed()
+        with tempfile.TemporaryDirectory() as directory, redirect_stdout(StringIO()):
+            path = Path(directory) / 'state.json'
+            operator.save(path, dict(prepared=prepared, runnerContext={}, project='fixture',
+                endpoint='/test', tasks=[dict(action='Start')], phase='waiting'))
+            instance = operator.Operator(path)
+            instance.runner_info = lambda: {}
+            instance.task_script = lambda action: action
+            issued = []
+
+            def issue(action, task, endpoint, context):
+                issued.append((action, task['timeoutMs']))
+                return dict(taskId='one')
+
+            def wait(entry, deadline, window):
+                self.assertEqual(entry['taskId'], 'one')
+                self.assertEqual(deadline, 900)
+                self.assertEqual(window.until, 610)
+                return probe
+
+            instance.issue = issue
+            instance.await_task = wait
+            with patch.object(operator.time, 'monotonic', return_value=10):
+                instance.observe(900)
+            self.assertEqual(issued, [('Probe', 360000)])
+            self.assertEqual(instance.state['phase'], 'succeeded')
+
     def test_unconfirmed_reply_preserves_native_reason_and_blocks_start_replay(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'state.json'

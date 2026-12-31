@@ -461,7 +461,7 @@ impl ActivationFinalizationGuard {
             command: self.command.clone(),
         };
         let deadline = std::time::Instant::now() + crate::activation::READ_ONLY_OBSERVATION_TIMEOUT;
-        let observed =
+        let (query, observed) =
             finalization_probe::observe(&query, &self.shutdown, &self.service, deadline, || {
                 self.require_physical()
             })

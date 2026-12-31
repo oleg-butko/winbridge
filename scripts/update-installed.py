@@ -691,7 +691,7 @@ class Operator:
         task = {'protocolVersion': 1, 'requestId': str(uuid.uuid4()),
                 'projectId': self.state['project'], 'idempotencyKey': 'installed-operator-' + str(uuid.uuid4()),
                 # Include staging and process startup around the 240s management Start.
-                'timeoutMs': 600000 if action == 'RecoverTestBuild' else (360000 if action in ('Prepare', 'Start') else 120000),
+                'timeoutMs': 600000 if action == 'RecoverTestBuild' else (360000 if action in ('Prepare', 'Start', 'Probe') else 120000),
                 'command': {'kind': 'direct', 'executable': 'pwsh.exe',
                             'arguments': ['-NoProfile', '-NonInteractive', '-Command', self.task_script(action)],
                             'workingDirectory': '.'}}
@@ -1129,7 +1129,9 @@ class Operator:
             try:
                 if pending is None:
                     pending = self.submit('Probe')
-                probe = self.await_task(pending, min(deadline, time.monotonic() + 100), window=window)
+                # A committed probe can still be validating history and keeper state.
+                # await_task observes the same task and enforces the idle window.
+                probe = self.await_task(pending, deadline, window=window)
                 pending = None
                 verdict, update_id = classify(self.state['prepared'], probe, self.state.get('updateId'))
                 if update_id:
