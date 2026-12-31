@@ -84,10 +84,14 @@ def overlap(page, targets):
     return False
 
 
-def request(parent, args, offset=0):
+def request(parent, args, offset=0, before=None):
     cmd = [sys.executable, 'scripts/wb.py', 'source', '--rev', parent, *args]
+    baseline = None
+    if before is not None:
+        cmd.append('--from-page')
+        baseline = (encode(before) + '\n').encode()
     start = time.monotonic()
-    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=30)
+    result = subprocess.run(cmd, cwd=ROOT, input=baseline, capture_output=True, timeout=30)
     elapsed = round((time.monotonic() - start) * 1000)
     require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 8192,
             'source-review-command-failed')
@@ -178,6 +182,61 @@ def queries(cases):
     return dict(cases=len(cases), firstHits=first_hits, secondHits=combinations, **report)
 
 
+def expand(before, result):
+    """Independent decoder for the experiment. Compare its output to the ordinary CLI."""
+    if 'windows' not in result:
+        return result
+    require(result['baseSha256'] == sha256(encode(before).encode()).hexdigest(), 'source-review-base')
+    prior = {(b['path'], b['start'] + i): text
+             for b in before['blocks'] for i, text in enumerate(b['lines'])}
+    restored = {k: v for k, v in result.items() if k not in ('windows', 'baseSha256', 'reusedLines')}
+    restored['blocks'] = []
+    reused = 0
+    for window in result['windows']:
+        path, start = window['path'], window['start']
+        lines = []
+        for part in window['parts']:
+            if isinstance(part, str):
+                lines.append(part)
+            else:
+                count = part['seen']
+                require(type(count) is int and 0 < count <= len(prior), 'source-review-reference')
+                for _ in range(count):
+                    lines.append(prior[path, start + len(lines)])
+                reused += count
+        restored['blocks'].append(dict(path=path, start=start, lines=lines))
+    require(result['reusedLines'] == reused, 'source-review-reference')
+    return restored
+
+
+def reuse(cases):
+    modes = ['sameTerms', 'testTerms', 'wider']
+    results = {mode: Counter() for mode in modes}
+    hits = 0
+    for i, (parent, names, _, targets, test) in enumerate(cases):
+        first, size, _ = request(parent, [*names, '--focus'])
+        if overlap(first, targets):
+            hits += 1
+            continue
+        tokens = list(dict.fromkeys(source.parts(test)))[:8]
+        for mode, args in zip(modes, ([*names, '--terms'], [*tokens, '--terms'],
+                                     [*names, '--focus', '--around', '8'])):
+            pair = {}
+            for delta in (i % 2, 1 - i % 2):
+                pair[delta] = request(parent, args, before=first if delta else None)
+            page, full, _ = pair[0]
+            compact, small, _ = pair[1]
+            require(small <= full and encode(expand(first, compact)) == encode(page),
+                    'source-review-delta-mismatch')
+            repeated = len(locations(first) & locations(page))
+            used = compact.get('reusedLines', 0)
+            require(used in (0, repeated), 'source-review-reuse-count')
+            results[mode].update(pairs=1, smaller=int(small < full), firstBytes=size, fullBytes=full,
+                                 compactBytes=small, repeatedLines=repeated, reusedLines=used,
+                                 secondHits=int(overlap(page, targets)))
+    return dict(cases=len(cases), firstHits=hits, restored=True, **results)
+
+
 def compare(cases, limit):
     arms = {'gitOrder': [], 'focus': []}
     counts = Counter()
@@ -202,15 +261,17 @@ def summarize(arms):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--reuse', action='store_true', help='verify and measure source pages with --from-page')
     mode.add_argument('--queries', action='store_true', help='compare four second requests after a focus miss')
     mode.add_argument('--pages', type=int, choices=(1, 2, 3), default=1,
                       help='stop each arm at first overlap or this page limit')
     args = parser.parse_args()
     try:
         cases = corpus()
-        if args.queries:
-            print(encode(dict(live=False, base=BASE, development=queries(cases[:30]),
-                              evaluation=queries(cases[30:]))))
+        if args.queries or args.reuse:
+            run = reuse if args.reuse else queries
+            print(encode(dict(live=False, base=BASE, development=run(cases[:30]),
+                              evaluation=run(cases[30:]))))
             return
         print(encode(dict(live=False, pages=args.pages, base=BASE, development=compare(cases[:30], args.pages),
                           evaluation=compare(cases[30:], args.pages))))

@@ -9,7 +9,7 @@ import unittest
 from unittest.mock import patch
 
 import wb
-from wb_diag import check_plan as planner, doc_map
+from wb_diag import check_plan as planner, doc_map, source_review
 from wb_diag.common import DiagnosticError
 
 
@@ -91,6 +91,77 @@ class CheckPlanTests(unittest.TestCase):
             dict(path='apps/demo/more.rs', first=dict(load=1))])
         self.assertEqual(self.source('missing')['blocks'], [])
         self.assertEqual(self.source('load', '--path', path, '--around', '0')['selectedLines'], 2)
+
+    def from_page(self, before, *args):
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = (wb.encode(before) + '\n').encode()
+            result = self.source(*args, '--from-page')
+            stream.buffer.read.assert_called_once_with(8193)
+            return result
+
+    def test_source_reuse_preserves_paths_numbers_unicode_and_context(self):
+        body = 'open ' + 'слово' * 10
+        self.write('apps/demo/a.rs', f'first\n{body}\n{body}\nlast\n')
+        self.write('apps/demo/b.rs', f'first\n{body}\n{body}\nlast\n')
+        self.commit('copies')
+        before = self.source('open', '--around', '0', '--path', 'apps/demo/a.rs')
+        page = self.source('open', '--terms')
+        compact = self.from_page(before, 'open', '--terms')
+        self.assertEqual(compact['reusedLines'], 2)
+        self.assertEqual(compact['windows'][0]['parts'], ['first', {'seen': 2}, 'last'])
+        self.assertEqual(compact['windows'][1]['parts'], page['blocks'][1]['lines'])
+        self.assertLess(len(wb.encode(compact)), len(wb.encode(page)))
+        self.assertEqual(wb.encode(source_review.expand(before, compact)), wb.encode(page))
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            self.from_page(compact, 'open')
+        with self.assertRaisesRegex(DiagnosticError, 'source-review-base'):
+            source_review.expand(page, compact)
+
+    def test_source_reuse_no_gain_and_invalid_input(self):
+        self.write('crates/demo/a.rs', 'tiny\n')
+        self.commit('tiny')
+        before = self.source('tiny')
+        self.assertEqual(self.from_page(before, 'tiny'), before)
+        self.assertEqual(self.from_page(self.source('missing'), 'tiny'), before)
+        self.assertEqual(self.from_page(before, 'missing'), self.source('missing'))
+        with self.assertRaisesRegex(DiagnosticError, 'source-blocks-required'):
+            self.from_page(before, 'tiny', '--map')
+        for change in [dict(live=True), dict(offset=True), dict(selectedLines=2),
+                       dict(next='bad'), dict(blocks=before['blocks'] * 2),
+                       dict(blocks=[dict(path='a', start=1, lines=[1])])]:
+            with self.subTest(change=change), self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+                self.from_page(before | change, 'tiny')
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            self.from_page(self.source('tiny', '--map'), 'tiny')
+        bad = json.loads(wb.encode(before))
+        bad['blocks'][0]['lines'][0] = 'wrong'
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-mismatch'):
+            self.from_page(bad, 'tiny')
+        self.write('crates/demo/b.rs', 'other')
+        self.commit('different commit with unchanged matching line')
+        with self.assertRaisesRegex(DiagnosticError, 'source-commit-mismatch'):
+            self.from_page(before, 'tiny')
+        self.assertEqual(self.from_page(before, 'tiny', '--rev', before['commit']), before)
+
+    def test_source_reuse_keeps_cursors_and_restores_every_page(self):
+        lines = [f'open file_{i} ' + 'x' * 96 for i in range(170)]
+        self.write('modules/demo.rs', '\n'.join(lines))
+        self.commit('multiple pages')
+        first = self.source('open')
+        self.assertIsNotNone(first['next'])
+        cursor, output = [], []
+        while True:
+            page = self.source('open', '--focus', *cursor)
+            compact = self.from_page(first, 'open', '--focus', *cursor)
+            self.assertEqual(compact['next'], page['next'])
+            self.assertEqual(source_review.expand(first, compact), page)
+            if not cursor:
+                self.assertEqual(compact['reusedLines'], len(page['blocks'][0]['lines']))
+            output.extend(page['blocks'][0]['lines'])
+            if not page['next']:
+                break
+            cursor = ['--after', compact['next']]
+        self.assertEqual(output, lines)
 
     def test_source_terms_whole_components_and_merged_context(self):
         path = 'apps/demo/src/lib.rs'

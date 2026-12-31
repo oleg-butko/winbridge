@@ -27,6 +27,8 @@ def _parser():
     order.add_argument('--focus', action='store_true', help='show blocks with more distinct queried names first')
     order.add_argument('--terms', action='store_true', help='rank by words in snake_case and CamelCase names')
     order.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
+    source.add_argument('--from-page', action='store_true',
+                        help='reuse matching lines from one ordinary source page on stdin')
     source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',
@@ -202,6 +204,11 @@ def run(args):
     # Keep optional analyzers off the startup path of unrelated commands.
     if args.command == 'source':
         from wb_diag import source
+        if args.from_page:
+            require(not args.map, 'source-blocks-required')
+            from wb_diag import source_delta
+            before = read_baseline(8192)
+            return source_delta.compact(before, source.read(args))
         return source.read(args)
     if args.command == 'docs-map':
         from wb_diag import doc_map

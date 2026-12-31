@@ -95,6 +95,31 @@ diff --git a/apps/demo/tests/demo.rs b/apps/demo/tests/demo.rs
         self.assertEqual(report['nextPage']['calls'], 1)
         self.assertEqual(report['secondHits'], {'none': 1})
 
+    def test_source_review_reuse_counts_real_pairs_and_detects_wrong_reconstruction(self):
+        first = dict(commit='a', live=False, offset=0, next=None, selectedLines=1,
+                     blocks=[dict(path='p', start=1, lines=['x' * 300])])
+        second = dict(first, selectedLines=2,
+                      blocks=[dict(path='p', start=1, lines=['x' * 300, 'new'])])
+        compact = dict(commit='a', live=False, offset=0, next=None, selectedLines=2,
+                       windows=[dict(path='p', start=1, parts=[dict(seen=1), 'new'])],
+                       baseSha256=digest(encode(first).encode()), reusedLines=1)
+        runs = [('a', ['old'], 'b', [('p', 2, 2)], 'test_word')]
+
+        def call(parent, args, before=None):
+            page = first if args == ['old', '--focus'] else compact if before else second
+            return page, len(encode(page)) + 1, 0
+
+        with patch.object(source_review, 'request', side_effect=call):
+            result = source_review.reuse(runs)
+            self.assertTrue(result['restored'])
+            for mode in ('sameTerms', 'testTerms', 'wider'):
+                self.assertEqual(result[mode]['smaller'], 1)
+                self.assertEqual(result[mode]['secondHits'], 1)
+                self.assertEqual(result[mode]['reusedLines'], 1)
+            compact['windows'][0]['parts'][1] = 'changed'
+            with self.assertRaisesRegex(DiagnosticError, 'delta-mismatch'):
+                source_review.reuse(runs)
+
     def test_source_review_pairs_count_misses_and_fail_closed(self):
         miss = dict(hit=False, calls=3, size=20, ms=5)
         hit = dict(hit=True, calls=1, size=10, ms=1)
@@ -343,7 +368,8 @@ class OfflineTests(CargoCases, CostCases, CliCase):
         self.state = self.root / 'state.json'
 
     def test_stdin_limits_stay_separate_before_any_source_read(self):
-        for command, option, limit in [('watch', '--from-summary', 4096), ('attempt-view', '--from-view', 8192)]:
+        for command, option, limit in [('watch', '--from-summary', 4096), ('attempt-view', '--from-view', 8192),
+                                       ('source', '--from-page', 8192)]:
             for raw in [b'[]', b'{}' + b' ' * (limit - 1)]:
                 with self.subTest(command=command, length=len(raw)), patch('sys.stdin') as stream:
                     stream.buffer.read.return_value = raw
