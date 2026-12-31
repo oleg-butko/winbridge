@@ -274,7 +274,10 @@ pub(super) fn require_unknown_release(
             ActivationFinalizationState::Indeterminate { .. }
         )
     {
-        return Err(bad("Expected the original blocking indeterminate V8"));
+        return Err(fail(
+            JournalErrorCode::PreconditionsChanged,
+            "Expected the original blocking indeterminate V8",
+        ));
     }
     Ok(())
 }

@@ -295,7 +295,14 @@ fn release_unknown_can_be_reconciled_once_without_rewriting_committed_root() {
             f.data.receipt.compatibility.observed_at_ms,
         )
         .unwrap();
-    assert!(require_unknown_release(Some(id), id, &confirmed).is_err());
+    for blocking_id in [None, Some(id)] {
+        assert_eq!(
+            require_unknown_release(blocking_id, id, &confirmed)
+                .unwrap_err()
+                .code,
+            JournalErrorCode::PreconditionsChanged
+        );
+    }
     persist(&mut f, &confirmed).unwrap();
     assert_eq!(get(&f).unwrap(), confirmed);
     assert_eq!(rows(&f), [1, 1, 3]);
