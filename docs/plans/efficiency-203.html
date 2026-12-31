@@ -58,7 +58,7 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 </aside>
 <main><article>
 <section id="start">
-<div class="meta"><span class="tag">Программа D1–D5</span><span class="small">31 декабря 2026 · CLI <code id="cli-revision">2eaf23e8</code></span><button class="print mobileprint">Печать</button></div>
+<div class="meta"><span class="tag">Программа D1–D5</span><span class="small">31 декабря 2026 · CLI <code id="cli-revision">5c475c34</code></span><button class="print mobileprint">Печать</button></div>
 <div class="kicker">WinBridge / Эффективность разработки</div>
 <h1>Как проверить, что агент работает эффективнее</h1>
 <p class="lead">Цель — быстрее получать верный, проверяемый ответ, тратить меньше контекста и сохранять обязательные проверки. Первым делом зафиксируем исходный результат. Затем будем менять по одному фактору.</p>
@@ -234,6 +234,30 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 </tbody></table></div>
 <p>В S4 использован подробный индекс, поэтому размер ответа отличается от примера с исходными каталогами выше. Эти замеры не включают время рассуждения, вопросы и токены агента. В журнал основной серии они не подставляются.</p>
 <p><b>S5.</b> На девяти исторических изменениях проверен выбор минимальных наборов. Ещё на четырёх проверены основные требования и найден дополнительный случай с workflow drafts. Правило уточнено. Оценку выполнял автор инструмента, все эти примеры теперь известны. Для независимой проверки нужны другие изменения.</p>
+<h3 id="source-study">Когда повторное чтение съедает экономию</h3>
+<p>Для шести вопросов по Rust подготовлены две версии одного задания. В первой обе страницы полные, во второй повторные строки заменены ссылками. На двух задачах понадобились дополнительные строки за границами страниц. <a href="../analysis/source-study-203-2026-12-31.md">Методика и ключ проверяющего</a>.</p>
+<div class="sheet" id="study-cost">
+<p><b>Сколько стоит перечитать ответ?</b> Отметьте задачи, где после сокращённого ответа пришлось бы запросить полную вторую страницу ещё раз. У каждой отметки цена одного такого повтора. Для примера выберите L и W.</p>
+<div class="table"><table><thead><tr><th>Задача</th><th>Первая, Б</th><th>Вторая полная, Б</th><th>Вторая со ссылками, Б</th><th>Дочитать, Б</th><th>Повтор</th></tr></thead><tbody>
+<tr><th scope="row">L · Журнал</th><td>2474</td><td>4803</td><td>2841</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор L"> L</label></td></tr>
+<tr><th scope="row">C · Отмена</th><td>1438</td><td>3235</td><td>2097</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор C"> C</label></td></tr>
+<tr><th scope="row">Q · Очередь</th><td>569</td><td>3052</td><td>2785</td><td>2027</td><td><label><input type="checkbox" aria-label="Повтор Q"> Q</label></td></tr>
+<tr><th scope="row">R · Восстановление</th><td>1952</td><td>3367</td><td>1705</td><td>286</td><td><label><input type="checkbox" aria-label="Повтор R"> R</label></td></tr>
+<tr><th scope="row">W · Публикация</th><td>2026</td><td>4541</td><td>3046</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор W"> W</label></td></tr>
+<tr><th scope="row">F · IPC</th><td>1267</td><td>2999</td><td>2187</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор F"> F</label></td></tr>
+</tbody></table></div>
+<p id="study-result" role="status" aria-live="polite"></p>
+<p class="small">Расчёт включает две страницы и одинаковые дополнения Q и R для обоих вариантов. Учитывается только JSON в байтах, без текста задания. Отметки не сохраняются и не входят в экспорт журнала.</p>
+<button type="button" id="study-reset">Снять отметки</button>
+</div>
+<p><b>Ручная проверка.</b> В задаче Q страница закончилась на строке 149 перед решением о допуске. Вместо повтора страницы запросите конец ветки и правила из второго файла.</p>
+<pre data-copy>python3 scripts/wb.py source --rev 0ea5a659 \
+  --lines apps/worker/src/store/queue_control.rs:150-165 \
+  --lines crates/core/src/queue_control.rs:3-14</pre>
+<details><summary>Сверить два фрагмента</summary><div class="body">
+<p>В ответе 28 строк в двух блоках. В core проверка паузы идёт до извлечения политики. При успешных предыдущих проверках пауза блокирует новый корень даже без заданных лимитов. В worker виден возврат отказа.</p>
+</div></details>
+<p><b>Координатору.</b> Для независимого сравнения передайте каждому исполнителю только его задание из <a href="#study-assign">набора A или B</a>. Стоимость чтения уже измерена. Точность ответов двух независимых исполнителей пока не проверялась.</p>
 <h3 id="source-delta">Как не читать те же строки дважды</h3>
 <p>Если первая страница под рукой, передайте её через stdin в <code>source --from-page</code>. При расширении контекста или смене имён одинаковые строки будут обозначены ссылками. Когда ссылки не дают экономии, CLI вернёт полный ответ.</p>
 <div class="table"><table><thead><tr><th>Второй запрос</th><th>Полный ответ</th><th>С отсылками</th><th>Экономия</th></tr></thead><tbody>
@@ -626,6 +650,10 @@ python3 scripts/wb.py check-plan --base ad872eae --context release</pre>
 <tr><td>Независимый агент</td><td>Одна серия измерений либо оценка обезличенных ответов. Разные роли требуют раздельных сессий.</td><td>Факты, ограничения, безопасный следующий шаг либо оценку без знания A/B.</td></tr>
 <tr><td>.205 · владелец updater</td><td>Updater, Windows, TEST, рабочая установка, активные попытки и подтверждение поставки.</td><td>По отдельной передаче — идентичности, квитанции и фактический объём приёмки.</td></tr>
 </tbody></table></div>
+<h3 id="study-assign">Серия из шести вопросов по Rust</h3>
+<p>Пример выдачи задания L первому исполнителю. В отдельной сессии дайте второму исполнителю тот же вопрос с <code>--arm B</code>. Передавайте только вывод команды. В следующих раундах подставляйте C, Q, R, W и F по очереди. Сохраняйте букву группы каждого исполнителя. Формат второй страницы меняется автоматически.</p>
+<pre data-copy>PYTHONPATH=scripts python3 -m wb_diag.source_study --packet L --arm A</pre>
+<p>Сначала запишите первую гипотезу, ссылки на код и время ответа. По просьбе исполнителя выдайте повтор через <code>--repeat L</code> или недостающие участки через <code>--extra Q</code> и <code>--extra R</code>. Не подсказывайте, где есть дополнения. Отдельно отмечайте запросы полного текста, новых строк и ошибки. <a href="../analysis/source-study-203-2026-12-31.md">Как оценивать ответы</a>.</p>
 <h3 id="source-tasks">Три независимые проверки поиска по Rust</h3>
 <p>Координатор готовит <a href="../analysis/source-focus-203-2026-12-31.md">снимки A, B и C</a>. Каждому исполнителю дайте только один снимок и соответствующее задание. Укажите режим отдельно. Один начинает с обычного поиска, другой с <code>python3 scripts/wb.py source --focus ИМЯ1 ИМЯ2</code>. На следующей задаче поменяйте роли.</p>
 <pre class="prompt" data-copy>Задача A. Только чтение выданного снимка HEAD в назначенном режиме. Не открывай другие репозитории, историю исправлений и чужие ответы. Не собирай проект, не запускай Windows и не меняй состояние.
@@ -736,6 +764,24 @@ function options(values){
  for(const [k,v] of Object.entries(values))select.add(new Option(v,k));
  return select;
 }
+function updateStudyCost(){
+ let full=0,compact=0,repeat=0;
+ for(const row of all('#study-cost tbody tr')){
+  const [first,normal,delta,extra]=Array.from(row.cells).slice(1,5).map(c=>Number(c.textContent));
+  full+=first+normal+extra;
+  compact+=first+delta+extra;
+  if(row.querySelector('input').checked)repeat+=normal;
+ }
+ const difference=full-compact-repeat;
+ const label=difference<0?'Перерасход':difference>0?'Экономия':'Разница';
+ $('#study-result').textContent='Полные страницы '+full+' Б. Со ссылками и повторами '+(compact+repeat)+' Б. '+label+' '+Math.abs(difference)+' Б.';
+}
+$('#study-cost').addEventListener('change',updateStudyCost);
+$('#study-reset').onclick=()=>{
+ for(const el of all('#study-cost input'))el.checked=false;
+ updateStudyCost();
+};
+updateStudyCost();
 function initLookup(){
  const field=$('#lookup-text'),list=$('#lookup-links');
  const normalize=text=>text.toLowerCase().replaceAll('ё','е');
