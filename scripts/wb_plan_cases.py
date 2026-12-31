@@ -92,6 +92,41 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(self.source('missing')['blocks'], [])
         self.assertEqual(self.source('load', '--path', path, '--around', '0')['selectedLines'], 2)
 
+    def test_source_terms_whole_components_and_merged_context(self):
+        path = 'apps/demo/src/lib.rs'
+        self.write(path, 'restore\nstore\nblank\nblank\nblank\nHTTPStore\nline\nstore_busy\nend\n')
+        self.write('apps/demo/src/next.rs', 'restore\nstorehouse\nHTTP2Client\n')
+        self.commit('components')
+        result = self.source('StoreBusy', 'store', '--terms', '--around', '1')
+        self.assertEqual(result['terms'], ['store', 'busy'])
+        self.assertEqual(result['blocks'], [
+            dict(path=path, start=5, lines=['blank', 'HTTPStore', 'line', 'store_busy', 'end']),
+            dict(path=path, start=1, lines=['restore', 'store', 'blank'])])
+        self.assertEqual(result['selectedLines'], 8)
+        self.assertEqual(self.source('HTTP2Client', '--terms', '--around', '0')['terms'], ['http', 'client'])
+        self.assertEqual(self.source('store', '--terms', '--around', '0')['selectedLines'], 3)
+        self.assertEqual(self.source('store', '--around', '0')['selectedLines'], 1)
+        self.assertEqual(self.source('StoreBusy', '--terms', '--path', 'apps/demo/src/next.rs')['blocks'], [])
+
+    def test_source_terms_invalid_and_cursor_isolation(self):
+        for name in ['io_v2', '_', '_'.join('term' + chr(i) for i in range(97, 122))]:
+            with self.assertRaisesRegex(DiagnosticError, 'invalid-source-terms'):
+                self.source(name, '--terms')
+        self.write('modules/part.rs', '\n'.join(f'log_entry({i}); // ' + 'я' * 50 for i in range(100)))
+        self.commit('long windows')
+        first = self.source('log_entry', '--terms')
+        self.assertIsNotNone(first['next'])
+        with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+            self.source('log_entry', '--focus', '--after', first['next'])
+        lines = []
+        while True:
+            self.assertEqual(first['offset'], len(lines))
+            lines.extend(first['blocks'][0]['lines'])
+            if first['next'] is None:
+                break
+            first = self.source('log_entry', '--terms', '--after', first['next'])
+        self.assertEqual(lines, (self.root / 'modules/part.rs').read_text().splitlines())
+
     def test_source_focus_counts_distinct_names_and_keeps_ties(self):
         a, b = 'apps/example/a.rs', 'apps/example/b.rs'
         self.write(a, 'send send send send_more\n\nopen\nsend\n\nopen\n')

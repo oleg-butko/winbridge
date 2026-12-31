@@ -84,26 +84,98 @@ def overlap(page, targets):
     return False
 
 
+def request(parent, args, offset=0):
+    cmd = [sys.executable, 'scripts/wb.py', 'source', '--rev', parent, *args]
+    start = time.monotonic()
+    result = subprocess.run(cmd, cwd=ROOT, capture_output=True, timeout=30)
+    elapsed = round((time.monotonic() - start) * 1000)
+    require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 8192,
+            'source-review-command-failed')
+    page = json.loads(result.stdout)
+    require(page['commit'] == parent and page['offset'] == offset, 'source-review-page-mismatch')
+    return page, len(result.stdout), elapsed
+
+
 def replay(parent, names, targets, focus, limit):
-    # The CLI receives only the parent snapshot, identifiers and pagination options.
-    cmd = [sys.executable, 'scripts/wb.py', 'source', '--rev', parent, *names]
-    if focus:
-        cmd.append('--focus')
+    args = [*names, '--focus'] if focus else names
     cursor, size, elapsed, offset = [], 0, 0, 0
     for number in range(1, limit + 1):
-        start = time.monotonic()
-        result = subprocess.run(cmd + cursor, cwd=ROOT, capture_output=True, timeout=30)
-        elapsed += round((time.monotonic() - start) * 1000)
-        require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 8192,
-                'source-review-command-failed')
-        page = json.loads(result.stdout)
-        require(page['commit'] == parent and page['offset'] == offset, 'source-review-page-mismatch')
-        size += len(result.stdout)
+        page, length, ms = request(parent, args + cursor, offset)
+        elapsed += ms
+        size += length
         offset += sum(len(block['lines']) for block in page['blocks'])
         hit = overlap(page, targets)
         if hit or not page['next'] or number == limit:
             return dict(hit=hit, calls=number, size=size, ms=elapsed)
         cursor = ['--after', page['next']]
+
+
+def locations(page):
+    return {(b['path'], b['start'] + i) for b in page['blocks'] for i in range(len(b['lines']))}
+
+
+def reachable(parent, targets, names, tokens):
+    # Score the complete query independently of ranking and pagination. A match
+    # at distance <= 2 from an old range would put that range in a window.
+    files = {}
+    neighbours = []
+    for path, start, end in targets:
+        if path not in files:
+            files[path] = source.git('show', parent + ':' + path).decode().split('\n')
+        neighbours.extend(files[path][max(0, start - 3):end + 2])
+    text = '\n'.join(neighbours)
+    identifiers = set(re.findall(r'[a-zA-Z0-9_]+', text))
+    terms = set(source.parts(text))
+    return {
+        'nextPage': not identifiers.isdisjoint(names),
+        'sameTerms': not terms.isdisjoint(source.parts(' '.join(names))),
+        'testExact': not identifiers.isdisjoint(tokens),
+        'testTerms': not terms.isdisjoint(tokens),
+    }
+
+
+def queries(cases):
+    # Share the initial measurement, then charge it to each independent route.
+    modes = ['nextPage', 'sameTerms', 'testExact', 'testTerms']
+    arms = {mode: [] for mode in modes}
+    combinations = Counter()
+    coverage, recovered, repeated, returned = (Counter() for _ in range(4))
+    first_hits = 0
+    for i, (parent, names, _, targets, test) in enumerate(cases):
+        first, size, ms = request(parent, [*names, '--focus'])
+        first_hit = overlap(first, targets)
+        first_hits += first_hit
+        offset = sum(len(block['lines']) for block in first['blocks'])
+        tokens = list(dict.fromkeys(source.parts(test)))[:8]
+        possible = reachable(parent, targets, names, tokens)
+        coverage.update(possible)
+        prior = locations(first)
+        choices = {
+            'nextPage': [*names, '--focus', '--after', first['next']] if first['next'] else [],
+            'sameTerms': [*names, '--terms'],
+            'testExact': [*tokens, '--focus'],
+            'testTerms': [*tokens, '--terms'],
+        }
+        # Rotate second calls to avoid always warming Git for the same mode.
+        shift = i % len(modes)
+        for mode in modes[shift:] + modes[:shift]:
+            row = dict(hit=first_hit, calls=1, size=size, ms=ms)
+            if not first_hit and choices[mode]:
+                page, length, elapsed = request(parent, choices[mode], offset if mode == 'nextPage' else 0)
+                row = dict(hit=overlap(page, targets), calls=2, size=size + length, ms=ms + elapsed)
+                second = locations(page)
+                repeated[mode] += len(prior & second)
+                returned[mode] += len(second)
+                if not possible['nextPage'] and row['hit']:
+                    recovered[mode] += 1
+            arms[mode].append(row)
+        if not first_hit:
+            combinations['+'.join(m for m in modes if arms[m][-1]['hit']) or 'none'] += 1
+    report = summarize(arms)
+    for mode in modes:
+        report[mode].update(reachable=coverage[mode], recovered=recovered[mode],
+                            secondLines=returned[mode], repeatedLines=repeated[mode])
+    return dict(cases=len(cases), firstHits=first_hits, secondHits=combinations, **report)
 
 
 def compare(cases, limit):
@@ -115,21 +187,31 @@ def compare(cases, limit):
         pair = tuple(arm[-1]['hit'] for arm in arms.values())
         counts[{(True, True): 'both', (False, False): 'neither',
                 (False, True): 'focusOnly', (True, False): 'gitOrderOnly'}[pair]] += 1
+    return dict(cases=len(cases), paired=counts, **summarize(arms))
+
+
+def summarize(arms):
     summary = {}
     for mode, rows in arms.items():
         summary[mode] = dict(hits=sum(r['hit'] for r in rows), calls=sum(r['calls'] for r in rows),
                              stdoutBytes=sum(r['size'] for r in rows),
                              medianMs=statistics.median(r['ms'] for r in rows))
-    return dict(cases=len(cases), paired=counts, **summary)
+    return summary
 
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--pages', type=int, choices=(1, 2, 3), default=1,
-                        help='stop each arm at first overlap or this page limit')
+    mode = parser.add_mutually_exclusive_group()
+    mode.add_argument('--queries', action='store_true', help='compare four second requests after a focus miss')
+    mode.add_argument('--pages', type=int, choices=(1, 2, 3), default=1,
+                      help='stop each arm at first overlap or this page limit')
     args = parser.parse_args()
     try:
         cases = corpus()
+        if args.queries:
+            print(encode(dict(live=False, base=BASE, development=queries(cases[:30]),
+                              evaluation=queries(cases[30:]))))
+            return
         print(encode(dict(live=False, pages=args.pages, base=BASE, development=compare(cases[:30], args.pages),
                           evaluation=compare(cases[30:], args.pages))))
     except (DiagnosticError, OSError, ValueError, subprocess.SubprocessError, AttributeError, KeyError) as exc:

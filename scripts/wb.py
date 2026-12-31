@@ -25,6 +25,7 @@ def _parser():
     source.add_argument('--around', type=int, default=2, help='0..20 context lines on each side')
     order = source.add_mutually_exclusive_group()
     order.add_argument('--focus', action='store_true', help='show blocks with more distinct queried names first')
+    order.add_argument('--terms', action='store_true', help='rank by words in snake_case and CamelCase names')
     order.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
     source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')

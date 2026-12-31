@@ -65,6 +65,36 @@ diff --git a/apps/demo/tests/demo.rs b/apps/demo/tests/demo.rs
             with self.assertRaisesRegex(DiagnosticError, 'page-mismatch'):
                 source_review.replay('abc', ['open'], [('demo.rs', 9, 9)], False, 3)
 
+    def test_source_reachability_reads_only_context_of_changed_lines(self):
+        blob = b'far\nhttp_store\nother\ntarget\nother\nsend\ntail'
+        with patch.object(source_review.source, 'git', return_value=blob):
+            result = source_review.reachable('abc', [('file.rs', 4, 4)], ['HTTPStore', 'far'], ['send'])
+        self.assertEqual(result, dict(nextPage=False, sameTerms=True, testExact=True, testTerms=True))
+
+    @patch.object(source_review.source, 'git', return_value=b'\n' * 8 + b'busy')
+    def test_source_queries_share_first_request_and_account_for_misses(self, _git):
+        def page(n, cursor=None):
+            return dict(blocks=[dict(path='lib.rs', start=n, lines=['text'])], next=cursor), 10, 1
+
+        cases = [('rev', ['launch'], 'fix', [('lib.rs', 9, 9)], 'busy_pipe_waits')] * 2
+        with patch.object(source_review, 'request', side_effect=[
+                page(1, 'cursor'), page(2), page(9), page(1), page(9), page(9)]) as request:
+            report = source_review.queries(cases)
+        self.assertEqual(request.call_count, 6)
+        self.assertEqual(request.call_args_list[1].args, ('rev', ['launch', '--focus', '--after', 'cursor'], 1))
+        self.assertEqual(request.call_args_list[4].args[1], ['busy', 'pipe', 'waits', '--terms'])
+        self.assertEqual(report['firstHits'], 1)
+        self.assertEqual(report['secondHits'], {'sameTerms+testTerms': 1})
+        self.assertEqual(report['nextPage']['hits'], 1)
+        self.assertEqual(report['testTerms']['stdoutBytes'], 30)
+        self.assertEqual(report['testTerms']['recovered'], 1)
+        self.assertEqual(report['testExact']['repeatedLines'], 1)
+        self.assertEqual(report['nextPage']['secondLines'], 1)
+        with patch.object(source_review, 'request', return_value=page(1)):
+            report = source_review.queries(cases[:1])
+        self.assertEqual(report['nextPage']['calls'], 1)
+        self.assertEqual(report['secondHits'], {'none': 1})
+
     def test_source_review_pairs_count_misses_and_fail_closed(self):
         miss = dict(hit=False, calls=3, size=20, ms=5)
         hit = dict(hit=True, calls=1, size=10, ms=1)
