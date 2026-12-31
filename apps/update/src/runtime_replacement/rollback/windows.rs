@@ -982,31 +982,9 @@ pub fn inspect_unfinalized_standard(config: &UpdateConfig, id: &str) -> Result<s
     let receipt = super::unfinalized::receipt(writer)?;
     let current_worker = &writer.command.binding.physical.process;
     let backup = &evidence.backup;
-    if writer.command.binding.expected_authority != backup.source_authority {
-        return Err("Writer predecessor differs from the original final backup authority".into());
-    }
-    let config_pin = pin(&config.worker_config_path)?;
-    if config_pin.evidence != backup.worker_config {
-        return Err("Worker configuration changed after shutdown".into());
-    }
-    let state = crate::shutdown::ShutdownStateObservation::capture(Path::new(
-        &backup.state.state_directory,
-    ))
-    .map_err(err)?;
-    if state.observation() != &backup.state {
-        return Err("Worker state identity changed after shutdown".into());
-    }
-    let saved = pin_backup_file(Path::new(&backup.backup.path))?;
-    if saved.evidence() != &backup.backup {
-        return Err("Original final backup changed".into());
-    }
-    require_sealed_snapshot(Path::new(&backup.backup.path))?;
-    let mut current = read_only(&Path::new(&backup.state.state_directory).join("journal.sqlite"))?;
-    let tx = current.transaction().map_err(err)?;
-    let prior = read_only(Path::new(&backup.backup.path))?;
-    super::unfinalized::require_worker_snapshot(&tx, &prior, writer)?;
-    tx.commit().map_err(err)?;
-    state.revalidate().map_err(err)?;
+    compare_final_backup(config, backup, writer, |tx, prior| {
+        super::unfinalized::require_worker_snapshot(tx, prior, writer)
+    })?;
     let gone = |process: &winbridge_protocol::update::SupervisorProcess| {
         require_process_gone(process).is_ok()
     };
@@ -1098,4 +1076,64 @@ pub fn rollback_unfinalized_standard(
         Some(&writer),
         |backup, restore| release(backup, authority, restore),
     )
+}
+
+fn compare_final_backup(
+    config: &UpdateConfig,
+    backup: &WorkerStateBackupReport,
+    writer: &ActivationWriterRecord,
+    compare: impl FnOnce(&Connection, &Connection) -> Result<()>,
+) -> Result<()> {
+    if writer.command.binding.expected_authority != backup.source_authority {
+        return Err("Writer predecessor differs from the original final backup authority".into());
+    }
+    let config_pin = pin(&config.worker_config_path)?;
+    if config_pin.evidence != backup.worker_config {
+        return Err("Worker configuration changed after shutdown".into());
+    }
+    let state = crate::shutdown::ShutdownStateObservation::capture(Path::new(
+        &backup.state.state_directory,
+    ))
+    .map_err(err)?;
+    if state.observation() != &backup.state {
+        return Err("Worker state identity changed after shutdown".into());
+    }
+    let saved = pin_backup_file(Path::new(&backup.backup.path))?;
+    if saved.evidence() != &backup.backup {
+        return Err("Original final backup changed".into());
+    }
+    require_sealed_snapshot(Path::new(&backup.backup.path))?;
+    let mut current = read_only(&Path::new(&backup.state.state_directory).join("journal.sqlite"))?;
+    let tx = current.transaction().map_err(err)?;
+    let prior = read_only(Path::new(&backup.backup.path))?;
+    compare(&tx, &prior)?;
+    tx.commit().map_err(err)?;
+    state.revalidate().map_err(err)?;
+    Ok(())
+}
+
+/// Historical comparison only. No original owner, lease or keeper is adopted.
+pub fn inspect_released_standard(config: &UpdateConfig, id: &str) -> Result<serde_json::Value> {
+    if config.schema_version != 4 || config.installation.is_none() {
+        return Err("Release inspection requires a Standard installation".into());
+    }
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let scope = crate::installation_scope(config)?;
+    let e = runtime_rollback::inspect_released(&runtime.join("update-state"), &scope, id)
+        .map_err(err)?;
+    let binding = &e.command.binding.lifetime_command.binding;
+    let prior = &e.backup.shutdown_receipt.lease;
+    compare_final_backup(config, &e.backup, &e.writer, |tx, saved| {
+        super::released::compare(tx, saved, &e.writer, &e.command, prior)
+    })?;
+    Ok(serde_json::json!({
+        "kind":"released_standard_recovery_inspection","schemaVersion":1,
+        "readOnly":true,"executionAuthorityCreated":false,"recoveryExecuted":false,
+        "updateId":id,"launchId":binding.launch_id,"commandId":e.command.command_id,
+        "installationId":e.command.binding.installation_id,"scopeSha256":scope,
+        "userDataMatchesFinalBackup":true,"releaseRevision":prior.revision+1,
+        "activeConfirmed":false,"finalization":"indeterminate",
+        "supervisor":binding.keeper,"worker":binding.compatibility.identity.process,
+        "activationJob":binding.job_name
+    }))
 }

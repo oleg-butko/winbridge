@@ -44,6 +44,21 @@ pub(crate) fn require_worker_snapshot(
     saved: &Connection,
     record: &ActivationWriterRecord,
 ) -> Result<()> {
+    require_writer_delta(current, saved, record)?;
+    require_same_journal_except(current, saved, WRITER_TABLES)
+}
+
+pub(super) const WRITER_TABLES: &[&str] = &[
+    "journal_authority",
+    "resource_policy",
+    "worker_journal_activations",
+];
+
+pub(super) fn require_writer_delta(
+    current: &Connection,
+    saved: &Connection,
+    record: &ActivationWriterRecord,
+) -> Result<()> {
     let result = receipt(record)?;
     let command = &record.command;
     if authority(saved)? != command.binding.expected_authority
@@ -103,15 +118,7 @@ pub(crate) fn require_worker_snapshot(
     {
         return Err("Current activation metadata differs from the admitted writer".into());
     }
-    require_same_journal_except(
-        current,
-        saved,
-        &[
-            "journal_authority",
-            "resource_policy",
-            "worker_journal_activations",
-        ],
-    )
+    Ok(())
 }
 
 #[cfg(test)]

@@ -296,3 +296,62 @@ impl UpdateJournal {
         })
     }
 }
+
+/// The committed root is terminal, so it is deliberately excluded from
+/// lock_mode and cannot be used as an unfinalized rollback snapshot.
+pub(crate) struct ReleasedInspection {
+    pub command: winbridge_protocol::update::WorkerFinalizationCommand,
+    pub writer: crate::activation::ActivationWriterRecord,
+    pub backup: WorkerStateBackupReport,
+}
+
+pub(crate) fn inspect_released(
+    directory: &Path,
+    scope: &str,
+    id: &str,
+) -> Result<ReleasedInspection> {
+    check_files(directory)?;
+    let mut db = connection(&directory.join("updates.sqlite"), true)?;
+    let tx = db.transaction().map_err(storage)?;
+    let info = info(&tx)?;
+    let graph =
+        activation_finalization::snapshot(&tx, id)?.ok_or_else(|| bad("Missing original V8"))?;
+    let command = graph.record.command;
+    let binding = &command.binding.lifetime_command.binding;
+    if info.schema_version != UPDATE_SCHEMA_VERSION
+        || info.scope_sha256 != scope
+        || command.binding.scope_sha256 != scope
+        || command.binding.installation_id != info.installation_id
+        || info.active_update_id.is_some()
+        || binding.update_id != id
+        || migrating_owner::owner_stamp(&tx)?
+            != (binding.updater_owner_id.clone(), binding.updater_epoch)
+        || info.owner_epoch != binding.updater_epoch
+        || graph.record.revision != 1
+        || !matches!(
+            graph.record.state,
+            crate::activation::finalization::ActivationFinalizationState::Indeterminate { .. }
+        )
+    {
+        return Err(bad(
+            "Expected original indeterminate V8 with unchanged updater owner",
+        ));
+    }
+    let backup = state_backup::read(&tx, id)?
+        .filter(|b| b.phase == StateBackupPhase::Verified)
+        .and_then(|b| b.report)
+        .ok_or_else(|| bad("Missing verified final worker backup"))?;
+    let crate::shutdown::ShutdownDeliveryState::Exited { receipt, .. } = graph.shutdown.delivery
+    else {
+        return Err(bad("No original shutdown exit"));
+    };
+    if *receipt != backup.shutdown_receipt || backup.update_id != id {
+        return Err(bad("Final backup differs from shutdown before V8"));
+    }
+    tx.commit().map_err(storage)?;
+    Ok(ReleasedInspection {
+        command,
+        writer: graph.lifetime.controller.writer,
+        backup: *backup,
+    })
+}
