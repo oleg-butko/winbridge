@@ -421,7 +421,7 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('python3 scripts/test-updater-dev.py', result['required'])
 
     def test_inventory_has_targeted_checks(self):
-        for path in ('scripts/storage_audit.py', 'scripts/test-storage-audit.py'):
+        for path in ('scripts/storage_audit.py', 'scripts/test-storage-audit.py', 'scripts/storage_review.py'):
             self.write(path)
             required = self.plan()['required']
             self.assertIn('python3 scripts/test-storage-audit.py', required)

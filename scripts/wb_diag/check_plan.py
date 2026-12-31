@@ -51,6 +51,7 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/storage_review.py': 'storage-audit',
     'scripts/storage_audit.py': 'storage-audit',
     'scripts/test-storage-audit.py': 'storage-audit',
     'scripts/agent_tmp.py': 'agent-tmp',
