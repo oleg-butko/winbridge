@@ -316,26 +316,22 @@ pub(crate) fn inspect_released(
     let info = info(&tx)?;
     let graph =
         activation_finalization::snapshot(&tx, id)?.ok_or_else(|| bad("Missing original V8"))?;
+    activation_finalization::require_unknown_release(
+        info.active_update_id.as_deref(),
+        id,
+        &graph.record,
+    )?;
     let command = graph.record.command;
     let binding = &command.binding.lifetime_command.binding;
     if info.schema_version != UPDATE_SCHEMA_VERSION
         || info.scope_sha256 != scope
         || command.binding.scope_sha256 != scope
         || command.binding.installation_id != info.installation_id
-        || info.active_update_id.is_some()
-        || binding.update_id != id
         || migrating_owner::owner_stamp(&tx)?
             != (binding.updater_owner_id.clone(), binding.updater_epoch)
         || info.owner_epoch != binding.updater_epoch
-        || graph.record.revision != 1
-        || !matches!(
-            graph.record.state,
-            crate::activation::finalization::ActivationFinalizationState::Indeterminate { .. }
-        )
     {
-        return Err(bad(
-            "Expected original indeterminate V8 with unchanged updater owner",
-        ));
+        return Err(bad("V8 installation or updater owner changed"));
     }
     let backup = state_backup::read(&tx, id)?
         .filter(|b| b.phase == StateBackupPhase::Verified)

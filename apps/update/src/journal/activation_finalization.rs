@@ -258,6 +258,27 @@ pub struct RetainedFinalizationSnapshot {
     pub lifetime: ActivationLifetimeSnapshot,
     pub shutdown: crate::shutdown::ShutdownRecord,
 }
+/// A committed root clears updates.active, but info() projects an unresolved
+/// V8 back into active_update_id. Only that exact blocker can be inspected.
+#[cfg(any(windows, test))]
+pub(super) fn require_unknown_release(
+    blocking_id: Option<&str>,
+    id: &str,
+    record: &ActivationFinalizationRecord,
+) -> Result<()> {
+    if blocking_id != Some(id)
+        || record.command.binding.lifetime_command.binding.update_id != id
+        || record.revision != 1
+        || !matches!(
+            record.state,
+            ActivationFinalizationState::Indeterminate { .. }
+        )
+    {
+        return Err(bad("Expected the original blocking indeterminate V8"));
+    }
+    Ok(())
+}
+
 pub(super) fn snapshot(c: &Connection, id: &str) -> Result<Option<RetainedFinalizationSnapshot>> {
     timed_snapshot(c, id, &mut std::time::Duration::default())
 }

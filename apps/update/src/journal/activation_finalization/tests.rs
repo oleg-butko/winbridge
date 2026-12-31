@@ -281,6 +281,13 @@ fn release_unknown_can_be_reconciled_once_without_rewriting_committed_root() {
         .indeterminate("Release ACK unknown".into(), pending.updated_at_ms + 1)
         .unwrap();
     persist(&mut f, &unknown).unwrap();
+    let id = root.update_id.as_str();
+    assert_eq!(installation_info(&f.c).unwrap().active_update_id, None);
+    require_unknown_release(Some(id), id, &unknown).unwrap();
+    assert!(require_unknown_release(None, id, &unknown).is_err());
+    assert!(require_unknown_release(Some("other"), id, &unknown).is_err());
+    assert!(require_unknown_release(Some("other"), "other", &unknown).is_err());
+    assert!(require_unknown_release(Some(id), id, &pending).is_err());
     let confirmed = unknown
         .confirmed(
             f.data.receipt.clone(),
@@ -288,6 +295,7 @@ fn release_unknown_can_be_reconciled_once_without_rewriting_committed_root() {
             f.data.receipt.compatibility.observed_at_ms,
         )
         .unwrap();
+    assert!(require_unknown_release(Some(id), id, &confirmed).is_err());
     persist(&mut f, &confirmed).unwrap();
     assert_eq!(get(&f).unwrap(), confirmed);
     assert_eq!(rows(&f), [1, 1, 3]);
