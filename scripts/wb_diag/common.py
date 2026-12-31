@@ -13,6 +13,7 @@ import stat
 from . import ROOT
 
 MIB = 1024 * 1024
+TEST_NAME = re.compile(r'[a-zA-Z0-9_:]{1,320}')
 
 
 class DiagnosticError(Exception):
@@ -55,6 +56,21 @@ def unique(fields):
         require(key not in result, 'duplicate-field')
         result[key] = value
     return result
+
+
+def fill_page(result, field, candidates, *, start, total, key, budget, error):
+    """Fill an empty array, reserving the exact JSON cursor and trailing newline."""
+    items = result[field]
+    size = len(encode(result)) + 1 - len('null')
+    for pos, row in enumerate(candidates, start + 1):
+        cursor = f'{key}.{pos}' if pos < total else None
+        size += len(encode(row)) + int(bool(items))
+        if size + len(encode(cursor)) > budget:
+            require(items, error)
+            break
+        items.append(row)
+        result['nextCursor'] = cursor
+    require(len(encode(result)) + 1 <= budget, error)
 
 
 def parse(raw):

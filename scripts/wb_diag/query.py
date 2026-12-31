@@ -6,7 +6,7 @@ import time
 
 from . import local
 from .checkpoint import bootstrap, checkpoint
-from .common import digest, encode, identifier, local_path, require, utc_ms
+from .common import TEST_NAME, fill_page, digest, encode, identifier, local_path, require, utc_ms
 from .native import native, project, verified
 from .observations import observations, timeline, transition, wait_for_change
 
@@ -41,7 +41,7 @@ def observer_state(source):
 
 
 def test_events(source, prefix, read_index):
-    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+    require(TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
     if source.startswith('@'):
         view, _ = read_index(source, with_tests=True)
         require(view.arrival_phases is not None, 'test-details-not-indexed')
@@ -258,20 +258,10 @@ def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False
         if common:
             candidates = [{k: v for k, v in row.items() if k not in common} for row in candidates]
 
-    # encode uses ASCII, compact separators and a literal null for the initial
-    # cursor. Count each row once, including the final output newline.
-    size = len(encode(result)) + 1 - len('null')
-    for pos, row in enumerate(candidates, offset + 1):
-        cursor = f'{key}.{pos}' if pos < len(matches) else None
-        size += len(encode(row)) + int(bool(result['events']))
-        if size + len(encode(cursor)) > max_bytes:
-            require(result['events'], 'increase-byte-budget')
-            break
-        result['events'].append(row)
-        result['nextCursor'] = cursor
+    fill_page(result, 'events', candidates, start=offset, total=len(matches), key=key,
+              budget=max_bytes, error='increase-byte-budget')
     if result['nextCursor']:
         result.pop('afterObservation', None)
-    require(len(encode(result)) + 1 <= max_bytes, 'increase-byte-budget')
     return result
 
 

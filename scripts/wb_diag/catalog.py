@@ -8,7 +8,7 @@ import stat
 import time
 
 from . import ROOT, arrivals, native, query
-from .common import MIB, Snapshot, digest, encode, label, local_path, parse, require
+from .common import TEST_NAME, MIB, Snapshot, digest, encode, label, local_path, parse, require
 
 RUN = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}')
 SCHEMA = """
@@ -172,7 +172,7 @@ def phase_outcomes(view, sample, phase):
 
 def test_history(phase, test, limit, before):
     label(phase)
-    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', test), 'invalid-test-name')
+    require(TEST_NAME.fullmatch(test), 'invalid-test-name')
     with database() as conn:
         result = history_page(conn, phase, test, limit, before)
     require(len(encode(result)) + 1 <= 8192, 'history-too-large')
@@ -217,7 +217,7 @@ def test_gap(view, phases):
 
 def search_scope(result, prefix):
     if prefix is not None:
-        require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+        require(TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
         result.update(coverage='matching-verified-arrivals', withoutTestDetails=0,
                       withoutArrivals=0, incompleteArrivals=0)
 

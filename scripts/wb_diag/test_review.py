@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from . import catalog, native
-from .common import MIB, digest, encode, label, local_path, parse, read_file, require, script
+from .common import TEST_NAME, fill_page, MIB, digest, encode, label, local_path, parse, read_file, require, script
 
 
 def sources(args):
@@ -31,7 +31,7 @@ def load(args):
     require(1 <= args.limit <= 32, 'invalid-budget')
     label(args.phase)
     prefix = args.test_prefix
-    require(prefix is None or re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+    require(prefix is None or TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
     result = dict(phase=args.phase, runs=[], live=False, releaseValidated=False,
                   sameSourceAndCacheVerified=False)
     if prefix:
@@ -75,15 +75,9 @@ def page(args, result, rows, layout, project=None):
                 and int(offset) < len(rows), 'cursor-source-or-filter-changed')
         start = int(offset)
     result.update(total=len(rows), tests=[], nextCursor=None)
-    for i in range(start, min(start + args.limit, len(rows))):
-        result['tests'].append(project(rows[i]) if project else rows[i])
-        result['nextCursor'] = f'{key}.{i+1}' if i + 1 < len(rows) else None
-        if len(encode(result)) + 1 > 8192:
-            result['tests'].pop()
-            require(result['tests'], 'review-too-large')
-            result['nextCursor'] = f'{key}.{i}'
-            break
-    require(len(encode(result)) + 1 <= 8192, 'review-too-large')
+    candidates = rows[start:start + args.limit]
+    fill_page(result, 'tests', map(project, candidates) if project else candidates,
+              start=start, total=len(rows), key=key, budget=8192, error='review-too-large')
     return result
 
 
@@ -104,7 +98,7 @@ def required_review(args, result, records):
         if specs and 'requiredPasses' in specs[0]:
             names = specs[0]['requiredPasses']
             require(isinstance(names, list) and names and all(
-                isinstance(n, str) and re.fullmatch('[a-zA-Z0-9_:]{1,320}', n) for n in names)
+                isinstance(n, str) and TEST_NAME.fullmatch(n) for n in names)
                 and len(set(names)) == len(names), 'invalid-profile')
         indexes = [i for i, entry in enumerate(result['runs']) if entry['mode'] == mode]
         stats = result['byMode'][mode] = dict(

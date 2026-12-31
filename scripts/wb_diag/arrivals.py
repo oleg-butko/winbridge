@@ -1,7 +1,6 @@
 """Optional named results, bound to an immutable base projection in the same transaction."""
-import re
 
-from .common import digest, encode, parse, require
+from .common import TEST_NAME, digest, encode, parse, require
 
 
 SCHEMA = """
@@ -66,7 +65,7 @@ def attach(conn, view, base_checksum):
     for command, position, name, status, at in extra['results']:
         require(type(command) is int and commands.get(command) in phases and
                 type(position) is int and 0 <= position < 10000 and status in ('ok', 'failed', 'ignored')
-                and re.fullmatch('[a-zA-Z0-9_:]{1,320}', name)
+                and TEST_NAME.fullmatch(name)
                 and (at is None or type(at) is int), 'index-corrupt')
         view.events.append(dict(actor='libtest', phase=commands[command], command=command,
                                 level='error' if status == 'failed' else 'info',

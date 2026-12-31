@@ -1,11 +1,10 @@
 """Compare complete, comparable command selections, without changing test profiles."""
 from collections import defaultdict
-import re
 from pathlib import Path
 from statistics import median
 
 from . import local, native
-from .common import digest, encode, local_path, parse, require, script, utc_ms
+from .common import TEST_NAME, digest, encode, local_path, parse, require, script, utc_ms
 
 
 def selection_digest(report):
@@ -47,7 +46,7 @@ def collect(source, *, with_tests=False):
         for event in c['testArrival']['results']:
             name = event['name']
             if event['outcome'] == 'ok':
-                require(name not in intervals and re.fullmatch('[a-zA-Z0-9_:]{1,320}', name),
+                require(name not in intervals and TEST_NAME.fullmatch(name),
                         'unsupported-test-name')
                 intervals[name] = event['atMs'] - previous
             previous = event['atMs']
@@ -246,7 +245,7 @@ def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=Non
                 and 1 <= slowdowns[0] <= 2**63 - 1 and 0 <= slowdowns[1] <= 2**31 - 1,
                 'invalid-slowdown-threshold')
     if test_prefix is not None:
-        require(focus and re.fullmatch('[a-zA-Z0-9_:]{1,320}', test_prefix), 'invalid-test-prefix')
+        require(focus and TEST_NAME.fullmatch(test_prefix), 'invalid-test-prefix')
     runs, spans = [], []
     indexed = 0
     for source in (*baseline, *sources):
