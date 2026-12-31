@@ -7,8 +7,7 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import (attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map,
-                     guide, investigate, observations, query, test_review, triage)
+from wb_diag import brief, check_plan, guide, observations
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -190,22 +189,29 @@ def read_baseline(limit):
 
 
 def run(args):
+    # Keep optional analyzers off the startup path of unrelated commands.
     if args.command == 'docs-map':
+        from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'check-plan':
         return check_plan.plan(args.base, args.context)
     if args.command == 'attempt-view':
+        from wb_diag import attempt_view
         before = read_baseline(8192) if args.from_view else None
         return attempt_view.read(args, before)
     if args.command == 'attempts':
+        from wb_diag import attempts
         return attempts.compare(args.before, args.after)
+
+    from wb_diag import catalog, query
+
     if args.command == 'index':
         return catalog.add(args.sources, with_tests=args.with_tests)
-    if args.command == 'test-review':
-        return test_review.review(args)
-    if args.command == 'test-diff':
-        return test_review.compare(args)
+    if args.command in ('test-review', 'test-diff'):
+        from wb_diag import test_review
+        return test_review.review(args) if args.command == 'test-review' else test_review.compare(args)
     if args.command == 'investigate':
+        from wb_diag import investigate
         return investigate.review(args)
     if args.command == 'test-history':
         return catalog.test_history(args.phase, args.test, args.limit, args.before)
@@ -213,8 +219,10 @@ def run(args):
         return catalog.listing(args.limit, args.failed, args.before, query.event_filters(args),
                                prefix=args.test_prefix, missing=args.without_test_details)
     if args.command == 'build-review':
+        from wb_diag import build_review
         return build_review.review(args)
     if args.command == 'cost':
+        from wb_diag import cost
         return cost.compare(args.sources, args.focus, args.limit,
                             lambda src: catalog.read(src) if src.startswith('@') else cost.collect(src),
                             baseline=args.baseline, test_prefix=args.test_prefix, top_command=args.top_command,
@@ -242,6 +250,7 @@ def run(args):
     if args.update_id is not None:
         require(snapshot.scope.get('updateId') == identifier(args.update_id), 'update-id-mismatch')
     if args.command == 'triage':
+        from wb_diag import triage
         if automatic:
             return triage.automatic(snapshot, result_files)
         return triage.describe(snapshot, focus=args.focus)

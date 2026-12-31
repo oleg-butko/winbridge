@@ -7,7 +7,7 @@ import sqlite3
 import stat
 import time
 
-from . import ROOT, arrivals, cost, native, query
+from . import ROOT, arrivals, native, query
 from .common import MIB, Snapshot, digest, encode, label, local_path, parse, require
 
 RUN = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}')
@@ -62,6 +62,8 @@ def checksum(run, marker, mode, passed, data):
 
 
 def add(sources, *, with_tests=False):
+    from . import cost
+
     require(1 <= len(sources) <= 32, 'invalid-budget')
     rows = []
     details = []

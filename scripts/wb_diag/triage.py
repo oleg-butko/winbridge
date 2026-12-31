@@ -1,7 +1,6 @@
 """Bounded first read of one snapshot. A recorded signal does not establish causality."""
 from collections import Counter
 
-from . import build_review
 from .common import encode, require
 
 
@@ -196,6 +195,7 @@ def automatic(snapshot, result_files):
         suggest('longest-phase', '--phase=' + slowest['phase'])
     elif focus['kind'] == 'command-time':
         if kind == 'windows-result' and result_files:
+            from . import build_review
             commands = build_review.checked_report(result_files)['commands']
             scan = build_review.rank_pairs({}, commands, result_files, 1, optional=True)
             result['cargo'] = {k: scan[k] for k in ('commandsWithArtifacts', 'pairsChecked', 'pairsWithRebuilds')}

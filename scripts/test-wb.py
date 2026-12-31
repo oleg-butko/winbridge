@@ -17,7 +17,7 @@ from wb_local_cases import LocalTests
 from wb_observation_cases import ObservationTests
 from wb_plan_cases import CheckPlanTests
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, state_fixture, write
-from wb_diag import brief, guide, query, session_review
+from wb_diag import brief, build_review, guide, query, session_review
 from wb_diag.common import DiagnosticError, digest, encode, script
 
 
@@ -437,7 +437,7 @@ class OfflineTests(CargoCases, CostCases, CliCase):
 
     def test_automatic_triage_prioritizes_signal_and_rejects_stale_followup(self):
         native_fixture(self.result, count=3)
-        with patch.object(wb.build_review, 'rank_pairs', side_effect=AssertionError):
+        with patch.object(build_review, 'rank_pairs', side_effect=AssertionError):
             result = self.cli('triage', self.result, '--auto')
         self.assertEqual(result['next']['reason'], 'phase-signals')
         self.assertEqual(self.follow(self.result, result)['matched'], 2)

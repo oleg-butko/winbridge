@@ -3,8 +3,7 @@ import json
 from unittest.mock import patch
 import uuid
 
-import wb
-from wb_diag import attempt_delta, observations, query
+from wb_diag import attempt_delta, attempt_view, observations, query
 from wb_diag.common import DiagnosticError, digest, encode
 from wb_test_support import CliCase, PRIVATE, state_fixture, write
 
@@ -95,14 +94,14 @@ class ObservationTests(CliCase):
             else:
                 self.append(atMs=700, outputSequence=4, outputTruncated=True)
                 self.append(atMs=800, outputSequence=4)
-        with patch.object(wb.attempt_view.time, 'sleep', side_effect=append_poll) as wait:
+        with patch.object(attempt_view.time, 'sleep', side_effect=append_poll) as wait:
             delta, current = self.advance_view(old, *args, '--wait-seconds', 2)
         self.assertEqual(wait.call_count, 2)
         self.assertEqual(delta['observation'], 'changed')
         self.assertEqual(delta['transitions']['total'], 2)
         self.assertEqual(current['observer']['records'], 4)
         self.append(atMs=900, outputSequence=5)
-        with patch.object(wb.attempt_view.time, 'monotonic', side_effect=[0, 2]):
+        with patch.object(attempt_view.time, 'monotonic', side_effect=[0, 2]):
             delta, _ = self.advance_view(current, *args, '--wait-seconds', 2)
         self.assertEqual(delta['observation'], 'timeout')
         self.assertEqual(delta['patch']['observer.outputSequence'], 5)
