@@ -23,6 +23,7 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
+    'storage-audit': ('python3 scripts/test-storage-audit.py', EXPORT),
     'agent-tmp': ('python3 scripts/test-agent-tmp.py', EXPORT),
     'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
@@ -50,6 +51,8 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/storage_audit.py': 'storage-audit',
+    'scripts/test-storage-audit.py': 'storage-audit',
     'scripts/agent_tmp.py': 'agent-tmp',
     'scripts/test-agent-tmp.py': 'agent-tmp',
     'scripts/test-desktop-prepare-proof.py': 'desktop-proof',
