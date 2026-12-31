@@ -220,61 +220,79 @@ def search_scope(result, prefix):
                       withoutArrivals=0, incompleteArrivals=0)
 
 
-def search_view(conn, run, data, filters, prefix):
-    view, _ = decode(run, *data, tests_conn=conn if prefix is not None else None)
-    require(view.summary['coverage'] == native.COVERAGE, 'index-corrupt')
-    events = view.events
-    gap = None
-    if prefix is not None:
-        gap = test_gap(view, filters[0].get('phase'))
-        events = ([e for e in events if e.get('test', '').startswith(prefix)]
-                  if view.arrival_phases is not None else [])
-    matches, unknown_time, unknown_level = query.select_events(events, *filters)
-    return view, matches, gap, unknown_time, unknown_level
+def search_page(conn, rows, limit, filters, prefix, result, accept):
+    """Only advance past a matching run if the caller can fit it on this page."""
+    last = None
+    for index, (run, *data) in enumerate(rows):
+        if index == limit:
+            result.update(more=True, nextBefore=last)
+            break
+        require(RUN.fullmatch(run), 'index-corrupt')
+        view, _ = decode(run, *data, tests_conn=conn if prefix is not None else None)
+        require(view.summary['coverage'] == native.COVERAGE, 'index-corrupt')
+        events = view.events
+        gap = None
+        if prefix is not None:
+            gap = test_gap(view, filters[0].get('phase'))
+            events = ([e for e in events if e.get('test', '').startswith(prefix)]
+                      if view.arrival_phases is not None else [])
+        matches, untimed, unknown = query.select_events(events, *filters)
+        if matches and not accept(view, matches):
+            require(last is not None, 'catalog-entry-too-large')
+            result.update(more=True, nextBefore=last)
+            break
+        if gap:
+            result[gap] += 1
+        result['scanned'] += 1
+        result['excludedUnknownTime'] += untimed
+        result['unknownLevelInScope'] += unknown
+        last = '@' + run
+
+
+def list_refs(rows, limit, result):
+    entries = result['runs']
+    for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
+        if index == limit:
+            result.update(more=True, nextBefore=entries[-1]['ref'])
+            break
+        require(RUN.fullmatch(run) and mode in ('full', 'updater-dev') and passed in (0, 1)
+                and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
+                'index-corrupt')
+        entries.append(dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp))
 
 
 def listing(limit, failed, before=None, filters=None, *, prefix=None, missing=False):
-    if filters is None:
-        filters = ({}, None, None)
+    filters = filters or ({}, None, None)
     search = prefix is not None or filters != ({}, None, None)
     entries = []
     result = dict(runs=entries, more=False, live=False, sourceRechecked=False)
     if search:
         result.update(scanned=0, excludedUnknownTime=0, unknownLevelInScope=0,
                       coverage=native.COVERAGE, releaseValidated=False)
-    search_scope(result, prefix)
-    last = None
+        search_scope(result, prefix)
+
+    # encode uses compact ASCII JSON. Count brackets once and reserve 512 bytes
+    # for the envelope, including coverage counters and a possible continuation.
+    remaining = 8192 - 512 - 2
+
+    def append(view, matches):
+        nonlocal remaining
+        scope = view.scope
+        entry = dict(ref='@' + scope['runDirectory'], mode=scope['mode'],
+                     reportedPassed=view.summary['reportedPassed'], indexedAtMs=scope['indexedAtMs'],
+                     matched=len(matches), first=matches[0])
+        size = len(encode(entry)) + bool(entries)
+        if size > remaining:
+            return False
+        entries.append(entry)
+        remaining -= size
+        return True
+
     with database() as conn:
         rows = scan(conn, limit, before, failed, missing=missing)
-        for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
-            if index == limit:
-                result['more'] = True
-                break
-            require(RUN.fullmatch(run), 'index-corrupt')
-            entry = dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp)
-            if search:
-                row = (marker, stamp, mode, passed, expected, data)
-                _, matches, gap, unknown_time, unknown_level = search_view(conn, run, row, filters, prefix)
-                if matches:
-                    entry.update(matched=len(matches), first=matches[0])
-                    # Reserve space for coverage, counters and the continuation boundary.
-                    if len(encode(entries + [entry])) + 512 > 8192:
-                        require(last is not None, 'catalog-entry-too-large')
-                        result['more'] = True
-                        break
-                    entries.append(entry)
-                if gap:
-                    result[gap] += 1
-                result['scanned'] += 1
-                result['excludedUnknownTime'] += unknown_time
-                result['unknownLevelInScope'] += unknown_level
-            else:
-                require(mode in ('full', 'updater-dev') and passed in (0, 1)
-                        and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
-                        'index-corrupt')
-                entries.append(entry)
-            last = entry['ref']
-    if result['more']:
-        result['nextBefore'] = last
+        if search:
+            search_page(conn, rows, limit, filters, prefix, result, append)
+        else:
+            list_refs(rows, limit, result)
     require(len(encode(result)) + 1 <= 8192, 'catalog-too-large')
     return result

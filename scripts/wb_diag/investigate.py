@@ -45,23 +45,16 @@ def review(args):
                   coverage=native.COVERAGE, levels=levels, scanned=0, matchingRuns=0,
                   excludedUnknownTime=0, unknownLevelInScope=0, more=False, selected=None)
     catalog.search_scope(result, args.test_prefix)
+
+    def select(view, matches):
+        result['matchingRuns'] += 1
+        if result['selected'] is None:
+            result['selected'] = focus(view, matches, args.test_prefix)
+        return True
+
     with catalog.database() as conn:
-        for index, (run, *data) in enumerate(catalog.scan(conn, args.limit, args.before)):
-            if index == args.limit:
-                result.update(more=True, nextBefore=last)
-                break
-            require(catalog.RUN.fullmatch(run), 'index-corrupt')
-            view, matches, gap, untimed, unknown = catalog.search_view(conn, run, data, filters, args.test_prefix)
-            result['scanned'] += 1
-            last = '@' + run
-            result['excludedUnknownTime'] += untimed
-            result['unknownLevelInScope'] += unknown
-            if gap:
-                result[gap] += 1
-            if matches:
-                result['matchingRuns'] += 1
-                if result['selected'] is None:
-                    result['selected'] = focus(view, matches, args.test_prefix)
+        rows = catalog.scan(conn, args.limit, args.before)
+        catalog.search_page(conn, rows, args.limit, filters, args.test_prefix, result, select)
         selected = result['selected']
         if selected and 'test' in selected['signal']:
             result['testHistory'] = history(conn, selected, args)

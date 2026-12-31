@@ -500,6 +500,10 @@ class IndexTests(CliCase):
         self.assertTrue(page['more'])
         self.assertLessEqual(len(encode(page)) + 1, 8192)
         following = self.cli(*args, '--before', page['nextBefore'])
+        self.assertEqual(page['scanned'] + following['scanned'], 32)
+        self.assertEqual(page['nextBefore'], page['runs'][-1]['ref'])
+        self.assertLessEqual(len(encode(page['runs'])) + 512, 8192)
+        self.assertGreater(len(encode(page['runs'] + following['runs'][:1])) + 512, 8192)
         self.assertFalse(following['more'])
         self.assertEqual([r['ref'] for r in page['runs'] + following['runs']],
                          ['@' + p.parent.name for p in reversed(sources)])
