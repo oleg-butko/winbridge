@@ -7,7 +7,8 @@ import sqlite3
 import subprocess
 import sys
 
-from wb_diag import attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map, guide, observations, query, test_review, triage
+from wb_diag import (attempt_view, attempts, brief, build_review, catalog, check_plan, cost, doc_map,
+                     guide, investigate, observations, query, test_review, triage)
 from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 
 
@@ -44,7 +45,9 @@ def _parser():
     history = commands.add_parser('test-history', help='indexed evidence for one exact libtest name and command')
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
-    for target in (listing, history):
+    case = commands.add_parser('investigate', help='find the newest matching indexed run and trace one signal')
+    case.add_argument('--test-prefix', help='restrict to verified named outcomes from index --with-tests')
+    for target in (listing, history, case):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
         target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
     review = commands.add_parser('test-review', help='review failures and gaps by mode in up to 32 Windows reports')
@@ -88,14 +91,15 @@ def _parser():
     diagnosis.add_argument('--focus', action='store_true',
                            help='include one source-specific detail from the same snapshot')
     view = views['events']
-    for target in (listing, view):
+    for target in (listing, case, view):
         actors = ('runner', 'cargo', 'libtest')
         if target is view:
             actors += ('worker', 'operator', 'observer', 'log')
         target.add_argument('--actor', action='append', choices=actors)
         target.add_argument('--phase', action='append', help='exact command, operator action or bootstrap phase')
         target.add_argument('--status', action='append', help='exact saved status or phase outcome')
-        target.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'))
+        target.add_argument('--level', action='append', choices=('info', 'warning', 'error', 'unknown'),
+                            help='default error, repeat to include other levels' if target is case else None)
         target.add_argument('--since', help='inclusive ISO timestamp with timezone')
         target.add_argument('--until', help='exclusive ISO timestamp with timezone')
     view.add_argument('--test-prefix', help='read named outcomes from a result, detailed @run or local command.log')
@@ -193,6 +197,8 @@ def run(args):
         return test_review.review(args)
     if args.command == 'test-diff':
         return test_review.compare(args)
+    if args.command == 'investigate':
+        return investigate.review(args)
     if args.command == 'test-history':
         return catalog.test_history(args.phase, args.test, args.limit, args.before)
     if args.command == 'catalog':

@@ -34,6 +34,75 @@ class TestReviewTests(CliCase):
         seal(path)
         return path
 
+    def test_investigate_one_transaction_exact_history_and_context(self):
+        cases = [self.result(1, [('a', 'FAILED')]),
+                 self.result(2, [('a', 'FAILED'), ('a::extra', 'ok')]),
+                 self.result(3, [('a', 'ok')], mode='updater-dev'),
+                 self.result(4, [('a', 'ignored')]),
+                 self.result(5, [('other', 'ok')])]
+        refs = catalog.add(cases, with_tests=True)['refs']
+        with patch.object(catalog, 'database', wraps=catalog.database) as opened:
+            result = self.cli('investigate')
+            opened.assert_called_once_with()
+        selected = result['selected']
+        self.assertEqual((result['matchingRuns'], selected['ref']), (2, refs[1]))
+        self.assertEqual(selected['signal'], self.cli('triage', refs[1], '--auto')['signal'])
+        self.assertEqual(selected['commandContext']['exitCode'], 1)
+        self.assertFalse(result['live'] or result['sourceRechecked'] or result['releaseValidated'])
+        history = result['testHistory']
+        self.assertEqual(history['countsByMode'], self.cli('test-history', 'command-0', 'a')['countsByMode'])
+        self.assertEqual(history['newerNamesSameMode'], {'ignored': 1, 'unknown': 1})
+        self.assertEqual(history['unknownReasons'], {'name-absent': 1})
+        self.assertEqual(self.follow(refs[1], selected)['snapshot'], selected['snapshot'])
+        self.assertEqual(self.follow(refs[2], selected, fail=True)['error'], 'source-changed')
+
+    def test_investigate_prefix_exposes_gaps_and_uses_only_matching_signal(self):
+        failed = self.result(1, [('other', 'FAILED'), ('area::one', 'FAILED')])
+        incomplete = self.result(2, [('area::two', 'ok')], incomplete=True)
+        unindexed = self.result(3, [('area::three', 'FAILED')])
+        catalog.add([unindexed])
+        catalog.add([failed, incomplete], with_tests=True)
+        args = ('investigate', '--test-prefix', 'area::', '--actor', 'libtest', '--status', 'failed')
+        first = self.cli(*args, '--limit', 2)
+        self.assertEqual((first['selected'], first['more'], first['withoutTestDetails'],
+                          first['incompleteArrivals']), (None, True, 1, 1))
+        last = self.cli(*args, '--limit', 2, '--before', first['nextBefore'])
+        self.assertFalse(last['more'])
+        self.assertEqual(last['scanned'], 1)
+        chosen = last['selected']
+        self.assertEqual(chosen['signal']['test'], 'area::one')
+        self.assertEqual(self.follow(chosen['ref'], chosen)['matched'], 1)
+        self.assertEqual(last['testHistory']['countsByMode']['full']['failed'], 1)
+        self.cli('investigate', '--test-prefix', '../bad', fail=True)
+
+    def test_investigate_maximum_window_and_long_names(self):
+        name = 'a' * 320
+        paths = [self.result(i, [(name, 'FAILED')]) for i in range(33)]
+        for path in paths:
+            report = json.loads((path / 'report.json').read_bytes())
+            report['commands'][0]['name'] = '-' + 'b' * 95
+            write(path / 'report.json', report)
+            seal(path)
+        catalog.add(paths[:32], with_tests=True)
+        catalog.add(paths[32:], with_tests=True)
+        args = ('investigate', '--test-prefix', name, '--limit', 32)
+        page = self.cli(*args)
+        self.assertLessEqual(len(encode(page)) + 1, 4096)
+        self.assertEqual(page['matchingRuns'], 32)
+        self.assertEqual(page['testHistory']['countsByMode']['full']['failed'], 32)
+        self.follow(page['selected']['ref'], page['selected'])
+        end = self.cli(*args, '--before', page['nextBefore'])
+        self.assertEqual((end['matchingRuns'], end['more']), (1, False))
+        self.assertEqual(end['selected']['ref'], '@' + paths[0].parent.name)
+
+    def test_investigate_detects_corruption_after_first_match(self):
+        paths = [self.result(i, [('x', 'FAILED')]) for i in (1, 2)]
+        refs = catalog.add(paths, with_tests=True)['refs']
+        with catalog.database(write=True) as db:
+            db.execute("UPDATE test_arrivals SET data=X'7B7D' WHERE run=?", (refs[0][1:],))
+        self.assertEqual(self.cli('investigate', fail=True)['error'], 'index-corrupt')
+        self.assertEqual(self.cli('investigate', '--limit', 1)['selected']['ref'], refs[1])
+
     def test_current_required_names_include_never_seen_and_bind_profile_to_cursor(self):
         runner = script('check-updater')
         runner.PROFILES = self.root / 'profile.json'
@@ -144,7 +213,8 @@ class TestReviewTests(CliCase):
         with catalog.database(write=True) as db:
             db.execute("UPDATE test_arrivals SET data=X'7B7D'")
         for args in [('test-review', 'command-0'), ('events', ref, '--test-prefix', 'a'),
-                     ('catalog', '--test-prefix', 'a'), ('test-history', 'command-0', 'area::a')]:
+                     ('catalog', '--test-prefix', 'a'), ('investigate', '--test-prefix', 'a'),
+                     ('test-history', 'command-0', 'area::a')]:
             self.assertEqual(self.cli(*args, fail=True)['error'], 'index-corrupt')
         self.assertEqual(self.cli('index', path, '--with-tests', fail=True)['error'], 'index-conflict')
 
@@ -354,6 +424,23 @@ class IndexTests(CliCase):
         unrelated = self.cli('test-history', 'report', 'area::case')
         self.assertTrue(all(r['reason'] == 'command-absent' for r in unrelated['runs']))
         self.cli('test-history', 'command-0', '.*', fail=True)
+
+    def test_investigate_filters_and_time_gaps_do_not_broaden_selection(self):
+        native_fixture(self.source, passed=False)
+        catalog.add([self.source])
+        self.source.rename(self.root / 'unmounted')
+        args = ('investigate', '--level', 'warning', '--actor', 'cargo', '--phase', 'command-1')
+        selected = self.cli(*args)['selected']
+        self.assertEqual((selected['signal']['phase'], selected['signal']['actor']), ('command-1', 'cargo'))
+        self.assertEqual(selected['commandContext']['exitCode'], 0)
+        self.assertNotIn('testHistory', self.cli(*args))
+        timed = self.cli(*args, '--since', '1970-01-01T00:00:00Z')
+        self.assertEqual((timed['excludedUnknownTime'], timed['selected'], timed['more']), (1, None, False))
+        error = self.cli('investigate', '--actor', 'runner')['selected']
+        self.assertEqual(error['signal']['exitCode'], 1)
+        self.assertNotIn('commandContext', error)
+        for flags in (['--limit', 0], ['--limit', 33], ['--before', '@bad'], ['--until', 'bad']):
+            self.cli('investigate', *flags, fail=True)
 
     def test_search_matches_events_and_accounts_for_missing_times(self):
         catalog.add([self.source])
