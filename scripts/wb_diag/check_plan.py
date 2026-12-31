@@ -23,6 +23,7 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
+    'agent-tmp': ('python3 scripts/test-agent-tmp.py', EXPORT),
     'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
     'operator': ('python3 scripts/test-installed-update-operator.py',),
@@ -49,6 +50,8 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/agent_tmp.py': 'agent-tmp',
+    'scripts/test-agent-tmp.py': 'agent-tmp',
     'scripts/test-desktop-prepare-proof.py': 'desktop-proof',
     'scripts/test-installed-update-operator.py': 'operator',
     'scripts/test-installed-cycle.py': 'cycle',

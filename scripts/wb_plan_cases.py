@@ -420,6 +420,15 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('python3 scripts/test_prebuilt_test_report.py', result['required'])
         self.assertIn('python3 scripts/test-updater-dev.py', result['required'])
 
+    def test_scratch_tool_keeps_cleanup_tests(self):
+        for path in ('scripts/agent_tmp.py', 'scripts/test-agent-tmp.py'):
+            self.write(path)
+            required = self.plan()['required']
+            self.assertIn('python3 scripts/test-agent-tmp.py', required)
+            self.assertIn(planner.EXPORT, required)
+            self.assertIn('review-check-selection', required)
+            (self.root / path).unlink()
+
     def test_build_tools_keep_their_own_checks_alongside_full(self):
         for name, check in [('check-scaffold.mjs', planner.SCAFFOLD),
                             ('export-source.py', planner.EXPORT),
