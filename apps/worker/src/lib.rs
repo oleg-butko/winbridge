@@ -62,7 +62,9 @@ use store::Store;
 pub use update::reconcile_installed_restart;
 pub use update::UPDATE_STARTUP_GUARD;
 #[cfg(windows)]
-pub use update::{inspect_partial_replacement, rollback_interrupted, rollback_unfinalized};
+pub use update::{
+    inspect_partial_replacement, rollback_interrupted, rollback_released_test, rollback_unfinalized,
+};
 use winbridge_core::config::WorkerConfig;
 use winbridge_core::task::TaskEffect;
 use winbridge_platform::{trace_process, ManagedChild};

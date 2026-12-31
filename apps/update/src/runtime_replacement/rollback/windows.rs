@@ -414,12 +414,26 @@ pub fn inspect_partial_replacement(
     )
 }
 
+#[derive(Clone, Copy)]
+enum RecoveryWriter<'a> {
+    Unfinalized(&'a ActivationWriterRecord),
+    Released(&'a runtime_rollback::ReleasedInspection),
+}
+impl<'a> RecoveryWriter<'a> {
+    fn record(self) -> &'a ActivationWriterRecord {
+        match self {
+            Self::Unfinalized(w) => w,
+            Self::Released(e) => &e.writer,
+        }
+    }
+}
+
 fn restore_runtime_files_inner(
     config: &UpdateConfig,
     id: &str,
     previous_source: Option<(&Path, &str)>,
     standard: Option<StandardRestore<'_>>,
-    writer: Option<&ActivationWriterRecord>,
+    writer: Option<RecoveryWriter<'_>>,
 ) -> Result<serde_json::Value> {
     let root = config.runtime_directory.canonicalize().map_err(err)?;
     let state = root.join("update-state");
@@ -465,7 +479,7 @@ fn restore_runtime_files_inner(
     require_process_gone(&backup.shutdown_receipt.process).map_err(err)?;
     require_process_gone(&evidence.supervisor).map_err(err)?;
     if let Some(writer) = writer {
-        require_process_gone(&writer.command.binding.physical.process).map_err(err)?;
+        require_process_gone(&writer.record().command.binding.physical.process).map_err(err)?;
     }
     let checkpoint = pin_backup_file(Path::new(&backup.backup.path))?;
     if checkpoint.evidence() != &backup.backup {
@@ -644,7 +658,7 @@ fn restore_runtime_files_inner(
         &stage.join("intent.json"),
         &serde_json::json!({
             "schemaVersion": 1, "updateId": id, "rootRevision": evidence.root.revision,
-            "retainedWriter": writer,
+            "retainedWriter": writer.map(RecoveryWriter::record),
             "replacementAttemptId": replacement.intent.attempt_id, "replacementRevision": replacement.revision,
             "workerSnapshot": worker_snapshot.evidence(), "updaterSnapshot": updater_snapshot.evidence(),
             "source": source_restore.as_ref().map(|source| serde_json::json!({
@@ -762,7 +776,7 @@ fn finish_rollback(
     idle_snapshot: &Path,
     expected_sha256: &str,
     standard: bool,
-    writer: Option<&ActivationWriterRecord>,
+    writer: Option<RecoveryWriter<'_>>,
     release: impl FnOnce(&WorkerStateBackupReport, &mut dyn FnMut() -> Result<()>) -> Result<()>,
 ) -> Result<serde_json::Value> {
     let runtime = config.runtime_directory.canonicalize().map_err(err)?;
@@ -823,7 +837,7 @@ fn finish_rollback(
     }
     require_process_gone(&evidence.supervisor).map_err(err)?;
     if let Some(writer) = writer {
-        require_process_gone(&writer.command.binding.physical.process).map_err(err)?;
+        require_process_gone(&writer.record().command.binding.physical.process).map_err(err)?;
     }
     require_process_gone(&backup.shutdown_receipt.process).map_err(err)?;
     let guard_path = worker_state.join("worker-update-guard.json");
@@ -956,11 +970,18 @@ fn finish_rollback(
         .move_new(&archived_guard, &backup.state.directory_identity)
         .map_err(err)?;
     let report = serde_json::json!({
-        "kind": if writer.is_some() { "unfinalized_standard_rollback_finished" } else if standard { "standard_rollback_finished" } else { "fixture_rollback_finished" },
-        "retainedWriter": writer,
+        "kind": if matches!(writer,Some(RecoveryWriter::Released(_))) { "released_test_rollback_finished" } else if writer.is_some() { "unfinalized_standard_rollback_finished" } else if standard { "standard_rollback_finished" } else { "fixture_rollback_finished" },
+        "retainedWriter": writer.map(RecoveryWriter::record),
         "updateId": id, "archivedGuard": archived_guard,
         "archivedUpdater": archived.evidence(), "workerLeaseReleased": true, "workerStarted": false,
     });
+    let mut report = report;
+    if let Some(RecoveryWriter::Released(e)) = writer {
+        report["releaseAlreadyPersisted"] = true.into();
+        report["releaseCommandId"] = e.command.command_id.clone().into();
+        report["releaseReissued"] = false.into();
+        report["activeConfirmed"] = false.into();
+    }
     write_new_json(&finish_report, &report)?;
     Ok(report)
 }
@@ -1009,10 +1030,13 @@ fn lock_recovery(
     state: &Path,
     scope: &str,
     id: &str,
-    writer: Option<&ActivationWriterRecord>,
+    writer: Option<RecoveryWriter<'_>>,
 ) -> Result<runtime_rollback::RollbackEvidence> {
     match writer {
-        Some(writer) => runtime_rollback::lock_unfinalized(state, scope, id, writer),
+        Some(RecoveryWriter::Released(e)) => runtime_rollback::lock_released(state, scope, id, e),
+        Some(RecoveryWriter::Unfinalized(writer)) => {
+            runtime_rollback::lock_unfinalized(state, scope, id, writer)
+        }
         None => runtime_rollback::lock(state, scope, id),
     }
     .map_err(err)
@@ -1020,10 +1044,19 @@ fn lock_recovery(
 fn require_worker_journal(
     current: &Connection,
     saved: &Connection,
-    writer: Option<&ActivationWriterRecord>,
+    writer: Option<RecoveryWriter<'_>>,
 ) -> Result<()> {
     match writer {
-        Some(writer) => super::unfinalized::require_worker_snapshot(current, saved, writer),
+        Some(RecoveryWriter::Released(e)) => super::released::compare(
+            current,
+            saved,
+            &e.writer,
+            &e.command,
+            &e.backup.shutdown_receipt.lease,
+        ),
+        Some(RecoveryWriter::Unfinalized(writer)) => {
+            super::unfinalized::require_worker_snapshot(current, saved, writer)
+        }
         None => require_same_journal(current, saved),
     }
 }
@@ -1065,7 +1098,7 @@ pub fn rollback_unfinalized_standard(
             sha256: expected_sha256,
             check_worker: &|backup| check_worker(backup, authority),
         }),
-        Some(&writer),
+        Some(RecoveryWriter::Unfinalized(&writer)),
     )?;
     finish_rollback(
         config,
@@ -1073,7 +1106,7 @@ pub fn rollback_unfinalized_standard(
         idle_snapshot,
         expected_sha256,
         true,
-        Some(&writer),
+        Some(RecoveryWriter::Unfinalized(&writer)),
         |backup, restore| release(backup, authority, restore),
     )
 }
@@ -1136,4 +1169,65 @@ pub fn inspect_released_standard(config: &UpdateConfig, id: &str) -> Result<serd
         "supervisor":binding.keeper,"worker":binding.compatibility.identity.process,
         "activationJob":binding.job_name
     }))
+}
+
+// This experimental path is intentionally limited to the installed TEST slot.
+// There is no Release callback: the exact release is already present.
+pub fn rollback_released_test(
+    config: &UpdateConfig,
+    id: &str,
+    idle_snapshot: &Path,
+    expected_sha256: &str,
+    check_worker: impl Fn(
+        &WorkerStateBackupReport,
+        &winbridge_protocol::update::StateBackupAuthority,
+    ) -> Result<()>,
+) -> Result<serde_json::Value> {
+    let runtime = config.runtime_directory.canonicalize().map_err(err)?;
+    let test = Path::new(r"K:\_proj-26\winbridge\runtime-test-205");
+    winbridge_platform::require_safe_path(test).map_err(err)?;
+    if config.schema_version != 4
+        || config.installation.is_none()
+        || runtime != test.canonicalize().map_err(err)?
+    {
+        return Err("Released rollback is restricted to Standard TEST-205".into());
+    }
+    let scope = crate::installation_scope(config)?;
+    let e = runtime_rollback::inspect_released(&runtime.join("update-state"), &scope, id)
+        .map_err(err)?;
+    if e.backup.shutdown_receipt.lease.spec.instance_id != "installed-update-test-205" {
+        return Err("Wrong TEST instance".into());
+    }
+    let authority = &super::unfinalized::receipt(&e.writer)?.authority;
+    let writer = Some(RecoveryWriter::Released(&e));
+    restore_runtime_files_inner(
+        config,
+        id,
+        None,
+        Some(StandardRestore {
+            inspect_partial: false,
+            snapshot: idle_snapshot,
+            sha256: expected_sha256,
+            check_worker: &|backup| check_worker(backup, authority),
+        }),
+        writer,
+    )?;
+    finish_rollback(
+        config,
+        id,
+        idle_snapshot,
+        expected_sha256,
+        true,
+        writer,
+        |backup, restore| {
+            check_worker(backup, authority)?;
+            let path = Path::new(&backup.state.state_directory).join("journal.sqlite");
+            let saved = read_only(Path::new(&backup.backup.path))?;
+            let current = read_only(&path)?;
+            require_worker_journal(&current, &saved, writer)?;
+            restore()?;
+            require_worker_journal(&current, &saved, writer)?;
+            check_worker(backup, authority)
+        },
+    )
 }

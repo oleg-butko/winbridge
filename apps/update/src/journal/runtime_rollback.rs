@@ -299,6 +299,7 @@ impl UpdateJournal {
 
 /// The committed root is terminal, so it is deliberately excluded from
 /// lock_mode and cannot be used as an unfinalized rollback snapshot.
+#[derive(PartialEq)]
 pub(crate) struct ReleasedInspection {
     pub command: winbridge_protocol::update::WorkerFinalizationCommand,
     pub writer: crate::activation::ActivationWriterRecord,
@@ -313,9 +314,15 @@ pub(crate) fn inspect_released(
     check_files(directory)?;
     let mut db = connection(&directory.join("updates.sqlite"), true)?;
     let tx = db.transaction().map_err(storage)?;
-    let info = info(&tx)?;
+    let result = read_released(&tx, scope, id)?;
+    tx.commit().map_err(storage)?;
+    Ok(result)
+}
+
+fn read_released(tx: &Connection, scope: &str, id: &str) -> Result<ReleasedInspection> {
+    let info = info(tx)?;
     let graph =
-        activation_finalization::snapshot(&tx, id)?.ok_or_else(|| bad("Missing original V8"))?;
+        activation_finalization::snapshot(tx, id)?.ok_or_else(|| bad("Missing original V8"))?;
     activation_finalization::require_unknown_release(
         info.active_update_id.as_deref(),
         id,
@@ -327,13 +334,13 @@ pub(crate) fn inspect_released(
         || info.scope_sha256 != scope
         || command.binding.scope_sha256 != scope
         || command.binding.installation_id != info.installation_id
-        || migrating_owner::owner_stamp(&tx)?
+        || migrating_owner::owner_stamp(tx)?
             != (binding.updater_owner_id.clone(), binding.updater_epoch)
         || info.owner_epoch != binding.updater_epoch
     {
         return Err(bad("V8 installation or updater owner changed"));
     }
-    let backup = state_backup::read(&tx, id)?
+    let backup = state_backup::read(tx, id)?
         .filter(|b| b.phase == StateBackupPhase::Verified)
         .and_then(|b| b.report)
         .ok_or_else(|| bad("Missing verified final worker backup"))?;
@@ -344,10 +351,85 @@ pub(crate) fn inspect_released(
     if *receipt != backup.shutdown_receipt || backup.update_id != id {
         return Err(bad("Final backup differs from shutdown before V8"));
     }
-    tx.commit().map_err(storage)?;
     Ok(ReleasedInspection {
         command,
         writer: graph.lifetime.controller.writer,
         backup: *backup,
+    })
+}
+
+// Re-read the entire decision under the real owner lock in each phase.
+// Nothing here can confirm Active, retire a keeper or release a worker lease.
+pub(crate) fn lock_released(
+    directory: &Path,
+    scope: &str,
+    id: &str,
+    expected: &ReleasedInspection,
+) -> Result<RollbackEvidence> {
+    use winbridge_platform::process_identity::{observe_activation_job, ProcessObservation};
+    let lock = open_owner_lock(directory, false)?;
+    winbridge_platform::require_single_link_handle(&lock).map_err(storage)?;
+    let mut db = connection(&directory.join("updates.sqlite"), true)?;
+    let tx = db.transaction().map_err(storage)?;
+    let e = read_released(&tx, scope, id)?;
+    if &e != expected {
+        return Err(bad("V8 evidence changed since inspection"));
+    }
+    let binding = &e.command.binding.lifetime_command.binding;
+    let info = installation_info(&tx)?;
+    let root = record(&tx, id)?;
+    let replacement =
+        runtime_replacement::read(&tx, id)?.ok_or_else(|| bad("Missing V8 replacement"))?;
+    let plan = &replacement.intent.preparation.plan;
+    let supervisor = supervisor::read(&tx, &binding.launch_id)?;
+    if root.phase != UpdatePhase::Committed
+        || info.active_update_id.is_some()
+        || plan.launch_id != binding.launch_id
+        || plan.owner_id != binding.updater_owner_id
+        || plan.owner_epoch != binding.updater_epoch
+        || !matches!(
+            replacement.state,
+            crate::runtime_replacement::RuntimeReplacementState::FilesMoved { .. }
+        )
+        || supervisor.phase != winbridge_protocol::update::SupervisorPhase::Active
+        || supervisor.process.as_ref() != Some(&binding.keeper)
+        || keeper::read(&tx, id)?.is_some()
+        || keeper::read(&tx, &binding.launch_id)?.is_some()
+        || e.writer.command.binding.physical.process != binding.compatibility.identity.process
+        || e.writer.command.binding.expected_authority != e.backup.source_authority
+    {
+        return Err(bad(
+            "Released recovery needs the original committed runtime and no keeper selection",
+        ));
+    }
+    for process in [
+        &binding.keeper,
+        &binding.compatibility.identity.process,
+        &e.backup.shutdown_receipt.process,
+    ] {
+        winbridge_platform::infrastructure::require_process_gone(process).map_err(storage)?;
+    }
+    match observe_activation_job(
+        &binding.job_name,
+        &binding.compatibility.identity.process.host_id,
+    ) {
+        ProcessObservation::Empty(_) => {}
+        ProcessObservation::Unknown(reason) | ProcessObservation::Occupied(reason) => {
+            return Err(bad(&reason))
+        }
+    }
+    let snapshot = RollbackSnapshot {
+        failed_creation: None,
+        writer: Some(e.writer),
+        replacement,
+        backup: e.backup,
+        supervisor: binding.keeper.clone(),
+        root,
+        info,
+    };
+    tx.commit().map_err(storage)?;
+    Ok(RollbackEvidence {
+        _lock: lock,
+        snapshot,
     })
 }

@@ -14,7 +14,8 @@ pub use rollback::{finish_fixture_rollback, restore_runtime_files};
 #[cfg(windows)]
 pub use rollback::{
     inspect_partial_replacement, inspect_released_standard, inspect_unfinalized_standard,
-    prepare_rollback_checkpoint, rollback_interrupted_standard, rollback_unfinalized_standard,
+    prepare_rollback_checkpoint, rollback_interrupted_standard, rollback_released_test,
+    rollback_unfinalized_standard,
 };
 // Portable checks of the same physical-owner/output source; actual Windows
 // custody/keeper conversion still requires the native original-owner gate.

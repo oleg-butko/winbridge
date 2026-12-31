@@ -7,12 +7,16 @@ param(
  [Parameter(Mandatory)]$Rollback,
  [Parameter(Mandatory)]$Prepared,
  [Parameter(Mandatory)]$Journal,
+ [switch]$ReleasedV8,
  [switch]$ExpiredV6
 )
 $ErrorActionPreference='Stop'
 Set-StrictMode -Version Latest
 . "$PSScriptRoot\session-runtime.ps1"
-$kind=if($ExpiredV6){'unfinalized_standard_rollback_finished'}else{'standard_rollback_finished'}
+if($ReleasedV8 -and ($ExpiredV6 -or $Rollback.releaseAlreadyPersisted -ne $true -or
+   $Rollback.releaseReissued -ne $false -or $Rollback.activeConfirmed -ne $false -or
+   [guid]$Rollback.releaseCommandId -eq [guid]::Empty)){throw 'Invalid TEST release evidence'}
+$kind=if($ReleasedV8){'released_test_rollback_finished'}elseif($ExpiredV6){'unfinalized_standard_rollback_finished'}else{'standard_rollback_finished'}
 $request=$Prepared.request.request
 $key=$request.idempotencyKey
 if($Runtime -cne 'K:\_proj-26\winbridge\runtime-test-205' -or $UpdateId -eq [guid]::Empty -or

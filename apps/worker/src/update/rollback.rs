@@ -8,6 +8,7 @@ use winbridge_protocol::RequestContext;
 enum Recovery {
     InspectPartial,
     Interrupted,
+    ReleasedTest,
     Unfinalized,
     Fixture,
 }
@@ -51,6 +52,23 @@ pub fn rollback_interrupted(
     )
 }
 
+pub fn rollback_released_test(
+    config_path: &Path,
+    runtime: &Path,
+    id: &str,
+    idle_snapshot: &Path,
+    snapshot_sha256: &str,
+) -> Result<serde_json::Value> {
+    rollback_inner(
+        config_path,
+        runtime,
+        id,
+        idle_snapshot,
+        snapshot_sha256,
+        Recovery::ReleasedTest,
+    )
+}
+
 pub fn rollback_unfinalized(
     config_path: &Path,
     runtime: &Path,
@@ -80,6 +98,11 @@ fn rollback_inner(
     let runtime = runtime.canonicalize().map_err(error)?;
     let config_path = config_path.canonicalize().map_err(error)?;
     let config = WorkerConfig::load(&config_path)?;
+    if matches!(recovery, Recovery::ReleasedTest)
+        && !crate::test_launcher::TestSlot::Agent205.matches(&config)
+    {
+        return Err("Released rollback requires the TEST-205 worker controller binding".into());
+    }
     crate::recovery::reject_normal_start(&config)?;
     let updater = winbridge_update::load_config(&runtime.join("winbridge-update.local.json"))?;
     if updater.runtime_directory.canonicalize().map_err(error)? != runtime
@@ -140,6 +163,21 @@ fn rollback_inner(
             idle_snapshot,
             snapshot_sha256,
             |backup| open_journal(backup, &backup.source_authority).map(drop),
+        );
+    }
+    if matches!(recovery, Recovery::ReleasedTest) {
+        return winbridge_update::runtime_replacement::rollback_released_test(
+            &updater,
+            id,
+            idle_snapshot,
+            snapshot_sha256,
+            |backup, authority| {
+                let journal = open_journal(backup, authority)?;
+                if journal.active_worker_update()?.is_some() {
+                    return Err("Released recovery found an active worker lease".into());
+                }
+                Ok(())
+            },
         );
     }
     if matches!(recovery, Recovery::Unfinalized) {

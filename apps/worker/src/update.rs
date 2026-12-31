@@ -15,7 +15,9 @@ pub use completed_restart::reconcile_installed_restart;
 #[cfg(windows)]
 mod rollback;
 #[cfg(windows)]
-pub use rollback::{inspect_partial_replacement, rollback_interrupted, rollback_unfinalized};
+pub use rollback::{
+    inspect_partial_replacement, rollback_interrupted, rollback_released_test, rollback_unfinalized,
+};
 pub const UPDATE_STARTUP_GUARD: &str = "worker-update-guard.json";
 const MAX_GUARD_BYTES: u64 = 32 * 1024;
 

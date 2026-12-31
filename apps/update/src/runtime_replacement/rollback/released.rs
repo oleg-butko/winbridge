@@ -1,5 +1,4 @@
 //! A persisted Release is only a worker journal delta. It cannot prove Active.
-#[cfg(windows)]
 use super::{require_same_journal_except, unfinalized};
 use super::{same_rows, Result};
 use crate::activation::finalization;
@@ -17,6 +16,15 @@ pub(super) fn compare(
     prior: &WorkerUpdateLease,
 ) -> Result<()> {
     unfinalized::require_writer_delta(current, saved, writer)?;
+    compare_after_writer(current, saved, command, prior)
+}
+
+fn compare_after_writer(
+    current: &Connection,
+    saved: &Connection,
+    command: &WorkerFinalizationCommand,
+    prior: &WorkerUpdateLease,
+) -> Result<()> {
     require_release(current, saved, command, prior)?;
     let mut checked = unfinalized::WRITER_TABLES.to_vec();
     checked.extend(["worker_update_leases", "worker_update_commands"]);
@@ -117,7 +125,9 @@ mod tests {
         let saved = Connection::open_in_memory().unwrap();
         let current = Connection::open_in_memory().unwrap();
         for (db, lease, active) in [(&saved, &prior, 1), (&current, &after, 0)] {
-            db.execute_batch("CREATE TABLE worker_update_leases(id TEXT PRIMARY KEY,spec TEXT,revision INTEGER,phase TEXT,active INTEGER,record TEXT);
+            db.execute_batch("CREATE TABLE output(task TEXT,bytes BLOB);
+             INSERT INTO output VALUES('earlier',x'00ff');
+             CREATE TABLE worker_update_leases(id TEXT PRIMARY KEY,spec TEXT,revision INTEGER,phase TEXT,active INTEGER,record TEXT);
              CREATE TABLE worker_update_commands(update_id TEXT,key TEXT,payload TEXT,receipt TEXT,PRIMARY KEY(update_id,key));
              INSERT INTO worker_update_commands VALUES('other','key','payload','receipt');
              INSERT INTO worker_update_leases VALUES('other','spec',1,'phase',0,'record');").unwrap();
@@ -134,7 +144,7 @@ mod tests {
             )
             .unwrap();
         }
-        let check = || require_release(&current, &saved, &f.command, &prior);
+        let check = || compare_after_writer(&current, &saved, &f.command, &prior);
         assert!(check().is_err());
         let release = finalization::release_command(&f.command).unwrap();
         current
@@ -150,6 +160,9 @@ mod tests {
             .unwrap();
         check().unwrap();
         for change in [
+            "UPDATE output SET bytes=x'ff00'",
+            "INSERT INTO output VALUES('new',x'ff')",
+            "CREATE TABLE changed(id TEXT)",
             "UPDATE worker_update_commands SET payload='{}' WHERE update_id!='other'",
             "UPDATE worker_update_commands SET receipt='{}' WHERE update_id!='other'",
             "UPDATE worker_update_commands SET key='another' WHERE update_id!='other'",
