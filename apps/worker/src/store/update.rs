@@ -1203,6 +1203,8 @@ mod tests {
                 .unwrap();
         }
         assert!(store.update_frozen().unwrap());
+        store.ensure_lease_index().unwrap();
+        assert!(!store.lease_index_ready);
         assert_eq!(
             serde_json::to_value(store.apply_output_cleanup(&cleanup).unwrap()).unwrap(),
             serde_json::to_value(cleanup_receipt).unwrap()
@@ -1247,6 +1249,8 @@ mod tests {
             WorkerUpdatePhase::Released
         );
         assert!(!store.update_frozen().unwrap());
+        store.ensure_lease_index().unwrap();
+        assert!(store.lease_index_ready);
         assert_eq!(
             store
                 .advance_worker_update(&spec, &confirm, empty())

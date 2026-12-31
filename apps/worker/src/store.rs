@@ -93,6 +93,7 @@ pub struct Store {
     read_only: bool,
     work_scheduling: Option<winbridge_protocol::WorkSchedulingPolicy>,
     queue_policy: Option<winbridge_protocol::QueuePolicy>,
+    lease_index_ready: bool,
     service_startup: Option<activation_service_open::ServiceStartupFence>,
 }
 
@@ -534,6 +535,7 @@ impl Store {
             read_only: false,
             work_scheduling: None,
             queue_policy: None,
+            lease_index_ready: false,
             service_startup: None,
         })
     }

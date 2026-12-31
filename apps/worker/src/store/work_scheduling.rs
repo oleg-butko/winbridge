@@ -9,7 +9,7 @@ use winbridge_protocol::*;
 // without those indexes can execute the same query during inspection.
 const COUNTS_SQL: &str = "SELECT
         (SELECT count(*) FROM resource_leases WHERE state!='released' AND (scope='project_mutation' OR state='uncertain')),
-        (SELECT count(*) FROM resource_leases WHERE state='uncertain'),
+        (SELECT count(*) FROM resource_leases WHERE state!='released' AND state='uncertain'),
         (SELECT count(*) FROM tasks WHERE json_extract(record,'$.status')='queued' AND json_extract(record,'$.status') IN ('queued','running'))
         + (SELECT count(*) FROM imports WHERE json_extract(record,'$.status')='queued' AND json_extract(record,'$.status') IN ('queued','running'))
         + (SELECT count(*) FROM workflows WHERE status='queued' AND status IN ('queued','running'))";
@@ -133,7 +133,8 @@ mod tests {
     #[test]
     fn queue_counts_only_waiting_work_and_uses_pending_indexes() {
         let dir = tempfile::tempdir().unwrap();
-        let store = Store::open(&dir.path().join("journal.sqlite")).unwrap();
+        let mut store = Store::open(&dir.path().join("journal.sqlite")).unwrap();
+        store.ensure_lease_index().unwrap();
         let db = &store.connection;
         let plan = db
             .prepare(&format!("EXPLAIN QUERY PLAN {COUNTS_SQL}"))
@@ -143,6 +144,11 @@ mod tests {
             .collect::<rusqlite::Result<Vec<_>>>()
             .unwrap()
             .join("; ");
+        assert_eq!(
+            plan.matches("resource_live_state_scope").count(),
+            2,
+            "{plan}"
+        );
         for table in ["tasks", "imports", "workflows"] {
             assert!(plan.contains(&format!("queue_pending_{table}")), "{plan}");
         }

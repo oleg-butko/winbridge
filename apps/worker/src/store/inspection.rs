@@ -66,6 +66,7 @@ impl Store {
             read_only: true,
             work_scheduling: None,
             queue_policy: None,
+            lease_index_ready: false,
             service_startup: None,
         })
     }
