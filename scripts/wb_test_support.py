@@ -2,6 +2,8 @@
 from contextlib import redirect_stderr, redirect_stdout
 from io import StringIO
 import json
+from pathlib import Path
+import tempfile
 import unittest
 from unittest.mock import patch
 import uuid
@@ -50,6 +52,9 @@ def state_fixture():
 
 
 class CliCase(unittest.TestCase):
+    def temp_root(self):
+        return Path(self.enterContext(tempfile.TemporaryDirectory()))
+
     def delta(self, path, before, *args, fail=False):
         with patch('sys.stdin') as stream:
             stream.buffer.read.return_value = encode(before).encode()

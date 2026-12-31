@@ -1,8 +1,6 @@
 """Index and saved test review suites. Run through test-wb.py."""
 from concurrent.futures import ThreadPoolExecutor
 import json
-from pathlib import Path
-import tempfile
 from unittest.mock import patch
 
 from wb_diag import catalog, cost, query
@@ -10,13 +8,13 @@ from wb_diag.common import DiagnosticError, encode, script
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, write
 
 
-class TestReviewTests(CliCase):
+class CatalogCase(CliCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
+        self.root = self.temp_root()
         self.enterContext(patch.object(catalog, 'ROOT', self.root))
 
+
+class TestReviewTests(CatalogCase):
     def result(self, index, outcomes, *, mode='full', incomplete=False):
         path = self.root / f'20261229-131558-{index:08x}/result'
         path.parent.mkdir()
@@ -360,12 +358,9 @@ class TestReviewTests(CliCase):
         self.cli('test-diff', *args, *cursor, fail=True)
 
 
-class IndexTests(CliCase):
+class IndexTests(CatalogCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.enterContext(patch.object(catalog, 'ROOT', self.root))
+        super().setUp()
         self.db = self.root / '.winbridge/diagnostics/reports-v1.sqlite3'
         self.run = '20261229-092314-7ebbaf3d'
         self.ref = '@' + self.run

@@ -119,7 +119,7 @@ class CheckPlanTests(unittest.TestCase):
 
     def test_extracted_diagnostics_still_require_cli_and_export(self):
         paths = ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
-                 'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
+                 'scripts/wb_local_cases.py', 'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
                  'scripts/wb_diag/session_review.py')
         for path in paths:
             with self.subTest(path=path):

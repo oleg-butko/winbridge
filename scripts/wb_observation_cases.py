@@ -1,7 +1,5 @@
 """Observation journals and attempt tracking. Run through test-wb.py."""
 import json
-from pathlib import Path
-import tempfile
 from unittest.mock import patch
 import uuid
 
@@ -13,9 +11,7 @@ from wb_test_support import CliCase, PRIVATE, state_fixture, write
 
 class ObservationTests(CliCase):
     def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / 'observations.jsonl'
+        self.path = self.temp_root() / 'observations.jsonl'
         self.context = self.path.with_name('observation-context.json')
         task = str(uuid.uuid4())
         write(self.context, dict(taskId=task, readOnly=True, originalRunUnchanged=True,

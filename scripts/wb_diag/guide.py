@@ -7,10 +7,12 @@ from .common import local_path, read_file, require
 MANUAL = 'docs/guides/agent-diagnostics.md'
 TOPICS = {
     'overview': 'Диагностика агента на Debian',
+    'guide': 'Как читать справку',
     'brief': 'Начало сессии',
     'compact': 'Убрать повторы в первом чтении',
     'after': 'Повторный вход в той же сессии',
     'check-plan': 'Подбор проверок по изменениям Git',
+    'summary': 'Сводка одного источника',
     'events': 'Первичная диагностика',
     'triage': 'Автоматическая первичная диагностика',
     'auto': 'Автоматический выбор подробностей',

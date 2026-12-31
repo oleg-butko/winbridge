@@ -15,43 +15,44 @@ from wb_diag.common import DiagnosticError, encode, identifier, parse, require
 @lru_cache(maxsize=1)
 def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
-    commands = parser.add_subparsers(dest='command', required=True)
-    manual = commands.add_parser('guide', help='list offline guide topics or print one complete section')
+    commands = parser.add_subparsers(dest='command', required=True, metavar='COMMAND',
+                                     title='Choose a task (COMMAND --help for options)')
+    manual = commands.add_parser('guide', help='[TOPIC] list topics or read one section')
     manual.add_argument('topic', nargs='?', help='short topic name from guide')
-    docs = commands.add_parser('docs-map', help='audit local document links in the committed HEAD tree')
+    docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',
                       help='simulate removing a tracked document, repeat up to 32 times')
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
-    plan = commands.add_parser('check-plan', help='recommend checks for local Git changes without running them')
+    plan = commands.add_parser('check-plan', help='suggest checks for local Git changes')
     plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
     plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
                       help='additional mandatory full trigger, repeat for multiple reasons')
-    entry = commands.add_parser('brief', help='bounded session context from Git and five documents')
+    entry = commands.add_parser('brief', help='--compact start a session or resume with --after')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
     entry.add_argument('--compact', action='store_true',
                        help='reference exact roadmap updates already printed in the local handoff')
     entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
     entry.add_argument('--peer', action='append',
                        help='compare with origin/<branch>, repeat for additional peers')
-    index = commands.add_parser('index', help='verify saved result directories and index projections locally')
+    index = commands.add_parser('index', help='RESULT cache a verified report locally')
     index.add_argument('sources', nargs='+')
     index.add_argument('--with-tests', action='store_true', help='also retain verified named libtest outcomes')
-    listing = commands.add_parser('catalog', help='list local @run references, newest run names first')
+    listing = commands.add_parser('catalog', help='list indexed @RUNs and filter events')
     listing.add_argument('--failed', action='store_true')
     details = listing.add_mutually_exclusive_group()
     details.add_argument('--test-prefix', help='search named outcomes retained by index --with-tests')
     details.add_argument('--without-test-details', action='store_true',
                          help='list only runs not yet extended by index --with-tests')
-    history = commands.add_parser('test-history', help='indexed evidence for one exact libtest name and command')
+    history = commands.add_parser('test-history', help='PHASE TEST trace one test by mode')
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
-    case = commands.add_parser('investigate', help='find the newest matching indexed run and trace one signal')
+    case = commands.add_parser('investigate', help='unknown run? trace an indexed error')
     case.add_argument('--test-prefix', help='restrict to verified named outcomes from index --with-tests')
     for target in (listing, history, case):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
         target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
-    review = commands.add_parser('test-review', help='review failures and gaps by mode in up to 32 Windows reports')
-    diff = commands.add_parser('test-diff', help='compare named outcomes in two Windows reports, earlier first')
+    review = commands.add_parser('test-review', help='PHASE find recurring failures and gaps')
+    diff = commands.add_parser('test-diff', help='PHASE OLD NEW compare test outcomes')
     for target in (review, diff):
         target.add_argument('phase', help='exact command name')
         target.add_argument('sources', nargs='*' if target is review else 2, metavar='SOURCE',
@@ -65,7 +66,7 @@ def _parser():
     review.add_argument('--before', metavar='@RUN', help='continue index scan at nextBefore')
     review.add_argument('--show', choices=('failed', 'gaps', 'ignored', 'required'), default='failed',
                         help='required compares recorded outcomes to the current Windows profile')
-    joined = commands.add_parser('attempt-view', help='correlate saved operator or accepted task evidence')
+    joined = commands.add_parser('attempt-view', help='STATE correlate one attempt with other records')
     joined.add_argument('source', help='state.json or acceptance.json')
     joined.add_argument('--handoff', help='bootstrap-handoff.json bound by supervisor update and launch IDs')
     joined.add_argument('--observations', help='observations.jsonl for one accepted task')
@@ -76,12 +77,16 @@ def _parser():
     repeat.add_argument('--from-view', action='store_true', help='read a tracked view from stdin and emit changes')
     joined.add_argument('--wait-seconds', type=int, default=0,
                         help='with --from-view: wait up to 900s for task or status changes')
-    pair = commands.add_parser('attempts', help='compare two distinct saved operator attempts on one installation')
+    pair = commands.add_parser('attempts', help='OLD NEW compare attempts on one installation')
     pair.add_argument('before', help='earlier state.json')
     pair.add_argument('after', help='later state.json')
     views = {}
-    for name in ('summary', 'events', 'triage'):
-        views[name] = view = commands.add_parser(name, help='offline ' + name + ' for one saved source')
+    for name, hint in (
+        ('triage', 'SOURCE --auto trace a known source or @RUN'),
+        ('summary', 'SOURCE read status and coverage'),
+        ('events', 'SOURCE filter rows or count with --totals'),
+    ):
+        views[name] = view = commands.add_parser(name, help=hint)
         view.add_argument('source', help='result, local-* directory or its command.log, @run, state.json, observations.jsonl or bootstrap-{failure,handoff}.json')
         view.add_argument('--update-id', help='require this exact bound update UUID')
         view.add_argument('--snapshot', help='require this exact snapshot digest from an earlier read')
@@ -126,7 +131,7 @@ def _parser():
     view.add_argument('--max-bytes', type=int, default=8192)
     view.add_argument('--after-observation', help='return only lines appended since afterObservation')
     view.add_argument('--cursor', help='nextCursor from the same snapshot and filters')
-    wait = commands.add_parser('watch', help='wait on a local report, observation log or operator checkpoint (no RPC)')
+    wait = commands.add_parser('watch', help='SOURCE wait for local evidence to change')
     wait.add_argument('source', help='state.json, observations.jsonl or local-* check directory')
     initial = wait.add_mutually_exclusive_group()
     initial.add_argument('--after', help='changeToken returned by summary or watch')
@@ -136,7 +141,7 @@ def _parser():
     wait.add_argument('--until-report', action='store_true',
                       help='local-* only: skip intermediate log notifications, keeping the same deadline')
     wait.add_argument('--seconds', type=int, default=30, help='0..900, independent of the operator')
-    build = commands.add_parser('build-review', help='audit Cargo artifact reuse in a verified Windows result')
+    build = commands.add_parser('build-review', help='RESULT --pairs find repeated Cargo builds')
     build.add_argument('sources', nargs='+', help='saved result directory with original Cargo stdout')
     build.add_argument('--snapshot', help='require the snapshot of an earlier read')
     build_view = build.add_mutually_exclusive_group()
@@ -147,7 +152,7 @@ def _parser():
                             help='contrast two Cargo commands in one successful result')
     build_view.add_argument('--target', help='show observed variants of one exact Cargo target')
     build.add_argument('--limit', type=int, default=8, help='1..32 rows')
-    compare = commands.add_parser('cost', help='compare saved checks on one platform')
+    compare = commands.add_parser('cost', help='SOURCE compare timings on one platform')
     compare.add_argument('sources', nargs='+', help='Windows result or @run, or local-* or local report.json (32 total)')
     compare.add_argument('--baseline', action='append', metavar='SOURCE',
                          help='compare against this earlier result or @run, repeat for multiple samples')
@@ -176,18 +181,21 @@ def arguments(argv=None):
     return args
 
 
+def read_baseline(limit):
+    raw = sys.stdin.buffer.read(limit + 1)
+    require(len(raw) <= limit, 'invalid-baseline')
+    value = parse(raw)
+    require(isinstance(value, dict), 'invalid-baseline')
+    return value
+
+
 def run(args):
     if args.command == 'docs-map':
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'check-plan':
         return check_plan.plan(args.base, args.context)
     if args.command == 'attempt-view':
-        before = None
-        if args.from_view:
-            raw = sys.stdin.buffer.read(8193)
-            require(len(raw) <= 8192, 'invalid-baseline')
-            before = parse(raw)
-            require(isinstance(before, dict), 'invalid-baseline')
+        before = read_baseline(8192) if args.from_view else None
         return attempt_view.read(args, before)
     if args.command == 'attempts':
         return attempts.compare(args.before, args.after)
@@ -212,12 +220,7 @@ def run(args):
                             baseline=args.baseline, test_prefix=args.test_prefix, top_command=args.top_command,
                             overlap=args.overlap, slowdowns=args.slowdowns, scan_tests=args.scan_tests)
     if args.command == 'watch':
-        before = None
-        if args.from_summary:
-            raw = sys.stdin.buffer.read(4097)
-            require(len(raw) <= 4096, 'invalid-baseline')
-            before = parse(raw)
-            require(isinstance(before, dict), 'invalid-baseline')
+        before = read_baseline(4096) if args.from_summary else None
         if args.delta:
             require(before is not None and 'delta' not in before
                     and isinstance(before.get('snapshot'), str), 'delta-requires-summary')
