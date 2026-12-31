@@ -1,6 +1,7 @@
 """Offline checks for the agent CLI, never issue Windows commands."""
 
 import json
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -56,8 +57,14 @@ class GuideTests(CliCase):
             self.skipTest('source export omits documentation')
         index = guide.render(None)
         pieces = []
-        for key, title in guide.TOPICS.items():
-            self.assertIn(f'{key}  {title}\n', index)
+        # Every CLI command must have an addressable manual section.
+        topics = {item.split('  ', 1)[0] for item in index.splitlines()[1:]}
+        for command in ('brief guide docs-map check-plan index catalog investigate test-history '
+                        'test-review test-diff attempt-view attempts summary events triage watch '
+                        'build-review cost').split():
+            self.assertIn(command, topics)
+        for item in index.splitlines()[1:]:
+            key, title = item.split('  ', 1)
             text = guide.render(key)
             self.assertLessEqual(len(text.encode()), 8192)
             header, body = text.split('\n', 1)
@@ -65,19 +72,24 @@ class GuideTests(CliCase):
             self.assertEqual(body.splitlines()[0].lstrip('# '), title)
             self.assertEqual(body.count('```') % 2, 0)
             pieces.append(body)
-        self.assertEqual(''.join(pieces).encode(), path.read_bytes())
+        expected = re.sub(r'^<!-- wb:[a-z0-9-]+ -->$', '', path.read_text(), flags=re.M)
+        self.assertEqual(''.join(pieces), expected)
 
     def test_no_partial_fences_path_selection_or_oversize_output(self):
-        with tempfile.TemporaryDirectory() as tmp, patch.object(guide, 'ROOT', Path(tmp)), \
-                patch.object(guide, 'TOPICS', {'one': 'Первый', 'two': 'Второй'}):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guide, 'ROOT', Path(tmp)):
             path = Path(tmp) / guide.MANUAL
             path.parent.mkdir(parents=True)
-            block = '## Первый\n```bash\n## Второй\n```\n'
-            path.write_text(block + '## Второй\n' + PRIVATE)
-            self.assertEqual(guide.render('one').split('\n', 1)[1], block)
+            block = '## Первый\n<!-- wb:one -->\n```bash\n## Второй\n```\n'
+            second = '## Второй\n<!-- wb:two -->\n'
+            path.write_text(block + second + PRIVATE)
+            self.assertEqual(guide.render('one').split('\n', 1)[1], block.replace('<!-- wb:one -->', ''))
+            path.write_text(block.replace('Первый', 'Новое имя') + second)
+            self.assertIn('one  Новое имя', guide.render(None))
+            self.assertIn('## Новое имя', guide.render('one'))
             self.cli('guide', '../' + PRIVATE, fail=True)
-            for bad in ('```\n', '## Второй\n', 'я' * 4096):
-                path.write_text(block + '## Второй\n' + PRIVATE + '\n' + bad)
+            for bad in ('```\n', '## Второй\n<!-- wb:three -->\n', 'я' * 4096,
+                        '## Третий\n<!-- wb:one -->\n', '## Без ключа\n', '<!-- wb:stray -->\n'):
+                path.write_text(block + second + PRIVATE + '\n' + bad)
                 self.cli('guide', 'two', fail=True)
             path.unlink()
             self.cli('guide', fail=True)
