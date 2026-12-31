@@ -43,7 +43,9 @@ def read(args):
     rev = git('rev-parse', '--verify', args.rev + '^{commit}').decode().strip()
     paths = scope(rev, args.path)
     around = 0 if args.map else args.around
-    key = sha256(encode([rev, paths, args.names, args.map, around]).encode()).hexdigest()[:20]
+    # Keep cursors from the original Git order and file map compatible.
+    order = 'focus' if args.focus else args.map
+    key = sha256(encode([rev, paths, args.names, order, around]).encode()).hexdigest()[:20]
     offset = 0
     if args.after is not None:
         require(re.fullmatch(key + r'-[1-9][0-9]{0,8}', args.after), 'source-cursor-mismatch')
@@ -59,11 +61,34 @@ def read(args):
             rows.append((path[len(rev) + 1:], int(number), text))
     if args.map:
         return page(rev, key, offset, file_map(rows, args.names), True)
+    if args.focus:
+        rows = focused(rows, args.names)
     return page(rev, key, offset, rows, False)
 
 
+def words(names):
+    return re.compile(r'\b(?:' + '|'.join(names) + r')\b', re.ASCII)
+
+
+def focused(rows, names):
+    # Rank whole merged windows, preserving Git order on ties and within a block.
+    word = words(names)
+    blocks = []
+    for row in rows:
+        path, number, _ = row
+        if not blocks or blocks[-1][-1][:2] != (path, number - 1):
+            blocks.append([])
+        blocks[-1].append(row)
+
+    def distinct(block):
+        return len({name for _, _, text in block for name in word.findall(text)})
+
+    blocks.sort(key=distinct, reverse=True)
+    return [row for block in blocks for row in block]
+
+
 def file_map(rows, names):
-    word = re.compile(r'\b(?:' + '|'.join(names) + r')\b', re.ASCII)
+    word = words(names)
     files = {}
     for path, number, text in rows:
         hits = files.setdefault(path, {})

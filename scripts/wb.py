@@ -23,7 +23,9 @@ def _parser():
     source.add_argument('--rev', default='HEAD', help='HEAD or commit SHA (8..40 lowercase hex digits)')
     source.add_argument('--path', help='directory or Rust file under apps, crates or modules')
     source.add_argument('--around', type=int, default=2, help='0..20 context lines on each side')
-    source.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
+    order = source.add_mutually_exclusive_group()
+    order.add_argument('--focus', action='store_true', help='show blocks with more distinct queried names first')
+    order.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
     source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',

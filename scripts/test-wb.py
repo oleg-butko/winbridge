@@ -18,8 +18,63 @@ from wb_local_cases import LocalTests
 from wb_observation_cases import ObservationTests
 from wb_plan_cases import CheckPlanTests
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, state_fixture, write
-from wb_diag import brief, build_review, guide, query, session_review
+from wb_diag import brief, build_review, guide, query, session_review, source_review
 from wb_diag.common import DiagnosticError, digest, encode, script
+
+
+class SourceReviewTests(unittest.TestCase):
+    def test_source_review_hints_and_old_ranges_exclude_test_changes(self):
+        diff = """diff --git a/apps/demo/src/lib.rs b/apps/demo/src/lib.rs
+@@ -3,2 +3 @@
+-ignored
++code
+@@ -8,0 +9 @@
++insert
+@@ -16,0 +17,3 @@
++#[tokio::test]
++async fn failing_case() {
++    widget().unwrap().connect(endpoint()); // ignored()
+diff --git a/apps/demo/tests/demo.rs b/apps/demo/tests/demo.rs
+@@ -5 +5 @@
+-other
++other_test
+"""
+        names, targets, name = source_review.extract(diff)
+        self.assertEqual((names, name), (['widget', 'connect', 'endpoint'], 'failing_case'))
+        self.assertEqual(targets, [['apps/demo/src/lib.rs', 3, 4], ['apps/demo/src/lib.rs', 8, 8]])
+        block = dict(path='apps/demo/src/lib.rs', start=1, lines=['a', 'b'])
+        self.assertFalse(source_review.overlap(dict(blocks=[block]), targets))
+        block['lines'].append('c')
+        self.assertTrue(source_review.overlap(dict(blocks=[block]), targets))
+
+    def test_source_review_stops_at_first_overlap_and_does_not_pass_key(self):
+        def result(offset, line):
+            data = dict(commit='abc', offset=offset, next='cursor',
+                        blocks=[dict(path='demo.rs', start=line, lines=['text'])])
+            return subprocess.CompletedProcess([], 0, json.dumps(data).encode(), b'')
+
+        pages = [result(0, 1), result(1, 9)]
+        with patch.object(subprocess, 'run', side_effect=pages) as run:
+            row = source_review.replay('abc', ['open'], [('demo.rs', 9, 9)], True, 3)
+            self.assertEqual((row['calls'], row['hit']), (2, True))
+            self.assertEqual(row['size'], sum(len(p.stdout) for p in pages))
+            args = run.call_args.args[0]
+            self.assertNotIn('demo.rs', args)
+            self.assertEqual(args[-3:], ['--focus', '--after', 'cursor'])
+        with patch.object(subprocess, 'run', side_effect=[pages[0], pages[0]]):
+            with self.assertRaisesRegex(DiagnosticError, 'page-mismatch'):
+                source_review.replay('abc', ['open'], [('demo.rs', 9, 9)], False, 3)
+
+    def test_source_review_pairs_count_misses_and_fail_closed(self):
+        miss = dict(hit=False, calls=3, size=20, ms=5)
+        hit = dict(hit=True, calls=1, size=10, ms=1)
+        with patch.object(source_review, 'replay', side_effect=[hit, miss, miss, hit, miss, miss]):
+            report = source_review.compare([('a', [], 'b', [], 'c')] * 3, 3)
+        self.assertEqual(report['paired'], dict(gitOrderOnly=2, neither=1))
+        self.assertEqual(report['focus']['calls'], 9)
+        with patch.object(source_review.source, 'git', return_value=b''):
+            with self.assertRaisesRegex(DiagnosticError, 'corpus-changed'):
+                source_review.corpus()
 
 
 class SessionReviewTests(unittest.TestCase):

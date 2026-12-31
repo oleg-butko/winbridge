@@ -1,0 +1,142 @@
+"""Replay first-page source retrieval against fixed historical changes on Debian."""
+import argparse
+from collections import Counter
+from hashlib import sha256
+import json
+import re
+import statistics
+import subprocess
+import sys
+import time
+
+from wb_diag import ROOT, source
+from wb_diag.common import DiagnosticError, encode, require
+
+
+BASE = '406e4fee7c76cf1d45974fb56b74278db1305c2f'
+CORPUS = '4eb409dc03cadc0da26a0d2c7181db976c2b89bf1ea78f79cbd7fde8647f1c7d'
+PREVIOUS = ('de537b10', 'f51b1b02', '008b9265', '5767af1b', '01e0281b', 'd00801f9', '71352809')
+SKIP = set('''assert debug_assert expect unwrap unwrap_err unwrap_or_else is_err is_ok async match
+clone default build format String Result Error write spawn block_on empty sleep as_ref to_string
+to_owned into_iter collect std time Duration from_secs from_millis tokio tempfile tempdir super
+crate Self'''.split())
+TEST = re.compile(r'#\[(?:tokio::)?test[^\]]*\]\s*(?:async )?fn (\w+)\s*\([^)]*\)[^{]*\{')
+TOKEN = re.compile(r'\b([a-zA-Z][a-zA-Z0-9_]{4,90})\s*(?=\(|::|\s*\{)')
+
+
+def hints(body, match):
+    marker = match[0].split('fn')[0].strip()
+    excerpt = body[match.end():].split('\n' + marker)[0]
+    names = []
+    for line in excerpt.splitlines()[:36]:
+        if line.strip() == '}':
+            break
+        for name in TOKEN.findall(line.split('//')[0]):
+            if name not in names and name not in SKIP:
+                names.append(name)
+    return names[:8]
+
+
+def extract(diff):
+    """Lexical proxy, not a Rust parser. Insertions use the preceding old line."""
+    names, targets, test = [], [], None
+    for group in diff.split('diff --git ')[1:]:
+        path = group.split(' b/', 1)[0][2:]
+        if not path.startswith(('apps/', 'crates/', 'modules/')):
+            continue
+        for part in re.split(r'^@@ ', group, flags=re.M)[1:]:
+            header, _, body = part.partition('\n')
+            added = '\n'.join(line[1:] for line in body.splitlines() if line.startswith('+'))
+            match = TEST.search(added)
+            if match and not test:
+                test = match[1]
+                names = hints(added, match)
+            if match or 'tests/' in path or 'test' in path.split('/')[-1] or '/src/' not in path:
+                continue
+            start, count = re.match(r'-(\d+)(?:,(\d+))?', header).groups()
+            if int(start):
+                targets.append([path, int(start), int(start) + max(1, int(count or 1)) - 1])
+    return names, targets, test
+
+
+def corpus():
+    cases = []
+    for fix in source.git('log', '--no-merges', BASE, '--grep=^fix', '--format=%H', '--', '*.rs').decode().split():
+        if fix.startswith(PREVIOUS):
+            continue
+        diff = source.git('show', '--no-renames', '--no-ext-diff', '--no-textconv', '--no-color',
+                          '--format=', '-U0', fix, '--', '*.rs')
+        names, targets, test = extract(diff.decode())
+        if len(names) >= 2 and targets:
+            parent = source.git('rev-parse', fix + '^').decode().strip()
+            cases.append([parent, names, fix, targets, test])
+    digest = sha256(''.join(json.dumps(case) + '\n' for case in cases).encode()).hexdigest()
+    require(digest == CORPUS, 'source-review-corpus-changed')
+    return cases
+
+
+def overlap(page, targets):
+    for block in page['blocks']:
+        for path, first, last in targets:
+            start = block['start']
+            if block['path'] == path and start <= last and start + len(block['lines']) > first:
+                return True
+    return False
+
+
+def replay(parent, names, targets, focus, limit):
+    # The CLI receives only the parent snapshot, identifiers and pagination options.
+    cmd = [sys.executable, 'scripts/wb.py', 'source', '--rev', parent, *names]
+    if focus:
+        cmd.append('--focus')
+    cursor, size, elapsed, offset = [], 0, 0, 0
+    for number in range(1, limit + 1):
+        start = time.monotonic()
+        result = subprocess.run(cmd + cursor, cwd=ROOT, capture_output=True, timeout=30)
+        elapsed += round((time.monotonic() - start) * 1000)
+        require(result.returncode == 0 and not result.stderr and len(result.stdout) <= 8192,
+                'source-review-command-failed')
+        page = json.loads(result.stdout)
+        require(page['commit'] == parent and page['offset'] == offset, 'source-review-page-mismatch')
+        size += len(result.stdout)
+        offset += sum(len(block['lines']) for block in page['blocks'])
+        hit = overlap(page, targets)
+        if hit or not page['next'] or number == limit:
+            return dict(hit=hit, calls=number, size=size, ms=elapsed)
+        cursor = ['--after', page['next']]
+
+
+def compare(cases, limit):
+    arms = {'gitOrder': [], 'focus': []}
+    counts = Counter()
+    for i, (parent, names, _, targets, _) in enumerate(cases):
+        for mode in (list(arms) if i % 2 == 0 else list(reversed(arms))):
+            arms[mode].append(replay(parent, names, targets, mode == 'focus', limit))
+        pair = tuple(arm[-1]['hit'] for arm in arms.values())
+        counts[{(True, True): 'both', (False, False): 'neither',
+                (False, True): 'focusOnly', (True, False): 'gitOrderOnly'}[pair]] += 1
+    summary = {}
+    for mode, rows in arms.items():
+        summary[mode] = dict(hits=sum(r['hit'] for r in rows), calls=sum(r['calls'] for r in rows),
+                             stdoutBytes=sum(r['size'] for r in rows),
+                             medianMs=statistics.median(r['ms'] for r in rows))
+    return dict(cases=len(cases), paired=counts, **summary)
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('--pages', type=int, choices=(1, 2, 3), default=1,
+                        help='stop each arm at first overlap or this page limit')
+    args = parser.parse_args()
+    try:
+        cases = corpus()
+        print(encode(dict(live=False, pages=args.pages, base=BASE, development=compare(cases[:30], args.pages),
+                          evaluation=compare(cases[30:], args.pages))))
+    except (DiagnosticError, OSError, ValueError, subprocess.SubprocessError, AttributeError, KeyError) as exc:
+        reason = str(exc) if isinstance(exc, DiagnosticError) else 'source-review-failed'
+        print(encode(dict(live=False, error=reason)), file=sys.stderr)
+        return 2
+
+
+if __name__ == '__main__':
+    sys.exit(main())

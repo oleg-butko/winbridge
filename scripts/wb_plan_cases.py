@@ -92,6 +92,37 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(self.source('missing')['blocks'], [])
         self.assertEqual(self.source('load', '--path', path, '--around', '0')['selectedLines'], 2)
 
+    def test_source_focus_counts_distinct_names_and_keeps_ties(self):
+        a, b = 'apps/example/a.rs', 'apps/example/b.rs'
+        self.write(a, 'send send send send_more\n\nopen\nsend\n\nopen\n')
+        self.write(b, 'send open\n\nsend\n')
+        self.commit('windows')
+        result = self.source('send', 'open', 'open', '--focus', '--around', '0')
+        self.assertEqual(result['selectedLines'], 6)
+        self.assertEqual([(x['path'], x['start']) for x in result['blocks']],
+                         [(a, 3), (b, 1), (a, 1), (a, 6), (b, 3)])
+        self.assertEqual(result['blocks'][0]['lines'], ['open', 'send'])
+        self.assertEqual(self.source('missing', '--focus')['blocks'], [])
+
+    def test_source_focus_paging_preserves_every_line_and_binds_order(self):
+        path = 'crates/demo/lib.rs'
+        self.write(path, '\n'.join(f'open // {i} ' + 'я' * 75 + (' send' if i % 3 else '') + '\n'
+                                   for i in range(60)))
+        self.commit('pages')
+        args = ['open', 'send', '--around', '0']
+        plain, focus = self.source(*args), self.source(*args, '--focus')
+        for query, cursor in [(args, focus['next']), (args + ['--focus'], plain['next'])]:
+            with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+                self.source(*query, '--after', cursor)
+        output = []
+        while True:
+            self.assertEqual(len(output), focus['offset'])
+            output.extend(x['start'] for x in focus['blocks'])
+            if not focus['next']:
+                break
+            focus = self.source(*args, '--focus', '--after', focus['next'])
+        self.assertEqual(output, [2 * i + 1 for i in sorted(range(60), key=lambda i: i % 3 == 0)])
+
     def test_source_pages_pin_snapshot_and_query(self):
         lines = [f'call(); // "строка {i}" ' + 'x' * 80 for i in range(240)]
         self.write('modules/a.rs', '\n'.join(lines))
