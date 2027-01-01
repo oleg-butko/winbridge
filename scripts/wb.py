@@ -42,6 +42,7 @@ def _parser():
                       help='additional mandatory full trigger, repeat for multiple reasons')
     entry = commands.add_parser('brief', help='--compact start a session or resume with --after')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
+    entry.add_argument('--inbox-agent', help='Linux: read local reminders for this VM without requiring its page')
     entry.add_argument('--compact', action='store_true',
                        help='reference exact roadmap updates already printed in the local handoff')
     entry.add_argument('--after', help='briefToken from this session, omit unchanged checkout documents')
@@ -283,7 +284,8 @@ def main(argv=None):
     args = arguments(argv)
     if args.command == 'brief':
         try:
-            sys.stdout.write(brief.render(args.agent, args.peer, args.after, compact=args.compact))
+            sys.stdout.write(brief.render(args.agent, args.peer, args.after, compact=args.compact,
+                                          inbox_agent=args.inbox_agent))
             return 0
         except ValueError as exc:
             print(str(exc), file=sys.stderr)

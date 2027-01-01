@@ -120,9 +120,14 @@ def git_brief(peers):
     return '\n'.join(rows), handoffs
 
 
-def render(agent=None, peers=(), after=None, *, compact=False):
+def render(agent=None, peers=(), after=None, *, compact=False, inbox_agent=None):
     sections = list(SECTIONS)
-    if agent:
+    if inbox_agent is not None:
+        if not re.fullmatch('[1-9][0-9]{0,2}', inbox_agent):
+            raise ValueError('Для --inbox-agent нужен номер VM от 1 до 999')
+        if sys.platform != 'linux':
+            raise ValueError('--inbox-agent доступен только на Linux')
+    if agent is not None:
         if not re.fullmatch('[0-9]{1,3}', agent):
             raise ValueError('Нужен числовой номер VM')
         sections.insert(0, (f'docs/agents/{agent}.md', None, 3200))
@@ -147,10 +152,24 @@ def render(agent=None, peers=(), after=None, *, compact=False):
             notes.append('Данные из ветки ' + peer + ', могут отличаться от main.\n' + text)
     printed = {} if compact else None
     for path in paths:
-        raw = (ROOT / path).read_bytes()
+        document = ROOT / path
+        try:
+            raw = document.read_bytes()
+        except FileNotFoundError as exc:
+            if agent and path == f'docs/agents/{agent}.md' and not document.is_symlink():
+                advice = 'Уберите --agent и повторите без --after.'
+                if sys.platform == 'linux' and not agent.startswith('0'):
+                    advice += f' Для напоминаний используйте --inbox-agent {agent}.'
+                raise ValueError(f'Нет персональной записи {path}. {advice}') from exc
+            raise ValueError(f'Не найден документ или цель ссылки {path}') from exc
+        except OSError as exc:
+            raise ValueError(f'Не удалось прочитать {path}. Проверьте файл и права доступа.') from exc
         entries = [section for section in sections if section[0] == path]
         tags[path] = sha256(repr(entries).encode() + b'\0' + raw).hexdigest()[:32]
-        lines = raw.decode('utf-8').splitlines()
+        try:
+            lines = raw.decode('utf-8').splitlines()
+        except UnicodeDecodeError as exc:
+            raise ValueError(f'Не удалось прочитать {path} в UTF-8') from exc
         for _, heading, budget in entries:
             show = tags[path] != prior.get(path)
             text, _ = excerpt(path, lines, heading, budget, handoff=printed if show else None)
@@ -161,9 +180,10 @@ def render(agent=None, peers=(), after=None, *, compact=False):
         if unchanged:
             notes.append('Без изменений в checkout · ' + ', '.join(unchanged))
     token = 'briefToken ' + '.'.join([scope, *tags.values()])
-    if agent and sys.platform == 'linux' and not agent.startswith('0'):
+    recipient = inbox_agent or agent
+    if recipient and sys.platform == 'linux' and not recipient.startswith('0'):
         from storage_inbox import reminder
-        message = reminder(ROOT, agent)
+        message = reminder(ROOT, recipient)
         if message and len(('\n\n'.join([*notes, message, token]) + '\n').encode()) <= MAX_BYTES:
             notes.insert(1, message)
     notes.append(token)
