@@ -41,10 +41,12 @@ def _parser():
                       help='simulate removing a tracked document, repeat up to 32 times')
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
     plan = commands.add_parser('check-plan', help='suggest checks for local Git changes')
+    plan.add_argument('--compact', action='store_true', help='required checks and review gates only')
     plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
     plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
                       help='additional mandatory full trigger, repeat for multiple reasons')
     entry = commands.add_parser('brief', help='--compact start a session or resume with --after')
+    entry.add_argument('--task', action='store_true', help='follow-up: HEAD, handoff and roadmap only')
     entry.add_argument('--agent', help='also include docs/agents/<number>.md')
     entry.add_argument('--inbox-agent', help='Linux: read local reminders for this VM without requiring its page')
     entry.add_argument('--compact', action='store_true',
@@ -225,7 +227,8 @@ def run(args):
         from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'check-plan':
-        return check_plan.plan(args.base, args.context)
+        report = check_plan.plan(args.base, args.context)
+        return check_plan.compact(report) if args.compact else report
     if args.command == 'attempt-view':
         from wb_diag import attempt_view
         before = read_baseline(8192) if args.from_view else None
@@ -292,6 +295,11 @@ def main(argv=None):
     args = arguments(argv)
     if args.command == 'brief':
         try:
+            if args.task:
+                if args.peer or args.after is not None or args.agent is not None or args.inbox_agent is not None or args.compact:
+                    raise ValueError('--task используется отдельно от параметров входа в сессию')
+                sys.stdout.write(brief.task_context())
+                return 0
             sys.stdout.write(brief.render(args.agent, args.peer, args.after, compact=args.compact,
                                           inbox_agent=args.inbox_agent))
             return 0

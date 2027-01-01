@@ -401,6 +401,17 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(combined['scope'], {'diagnostics': len(paths)})
         self.assertEqual(set(combined['required']), {planner.CLI, planner.EXPORT})
 
+    def test_compact_keeps_all_decisions_on_unknown_and_missing_base(self):
+        self.write('unknown.x')
+        for base in ('HEAD', 'missing-ref'):
+            full = planner.plan(base, ['release'])
+            short = planner.compact(full)
+            for key in ('head', 'required', 'needsReview', 'executed', 'releaseValidated', 'context'):
+                self.assertEqual(short[key], full[key])
+            self.assertEqual(short.get('problems', []), full['problems'])
+            self.assertEqual(short.get('unknownPathsCount', 0), full['unknownPathsCount'])
+            self.assertIn(planner.FULL, short['required'])
+
     def test_pilot_keeps_both_suites(self):
         for name in ('scripts/d5-pilot.py', 'scripts/test-d5-pilot.py'):
             self.write(name)

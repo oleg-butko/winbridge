@@ -246,3 +246,17 @@ def recommend(layers, contexts=(), *, issues=(), base=None, head=None, ancestor=
                 recommended=['confirm-full-triggers'] if FULL not in required else ['coordinate-with-owner'],
                 needsReview=review, status='needs-review' if review else 'advisory',
                 executed=False, releaseValidated=False)
+
+
+def compact(report):
+    """Keep the decision, including manual gates, even on a partial Git comparison."""
+    keys = ('head', 'required', 'needsReview', 'executed', 'releaseValidated')
+    result = {key: report[key] for key in keys}
+    for key in ('context', 'problems', 'unknownPathsCount'):
+        if report[key]:
+            result[key] = report[key]
+    if report['base'] != report['head']:
+        result['base'] = report['base']
+    if report['mergeBase'] != report['base']:
+        result['mergeBase'] = report['mergeBase']
+    return result

@@ -191,3 +191,15 @@ def render(agent=None, peers=(), after=None, *, compact=False, inbox_agent=None)
     if len(result.encode()) > MAX_BYTES:
         raise ValueError('Вход превышает 30 КиБ, прочитайте исходные разделы')
     return result
+
+
+def task_context():
+    """Narrow follow-up after session entry. Never creates a reusable briefToken."""
+    notes = [f"HEAD {git('rev-parse', 'HEAD')} · локальные выдержки, без проверки процессов"]
+    printed = {}
+    for path, heading, budget in SECTIONS:
+        if path in ('docs/handoff.md', 'docs/roadmap.md'):
+            lines = (ROOT / path).read_text(encoding='utf-8').splitlines()
+            text, _ = excerpt(path, lines, heading, budget, handoff=printed)
+            notes.append(text)
+    return '\n\n'.join(notes) + '\n'

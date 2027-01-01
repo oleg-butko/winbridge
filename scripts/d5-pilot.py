@@ -43,10 +43,12 @@ def save(path, text):
     path.write_text(text, encoding='utf-8')
 
 
-def fixture_repo(root, case, variant, tag):
+def fixture_repo(root, case, variant, tag, round_no=0):
     git(root, 'init', '-q', '--template=', '-b', 'main')
     owner = '205' if variant else '203'
     action = 'проверить журнал' if variant else 'сверить квитанцию'
+    if round_no >= 2:
+        action += f' для {tag}'
     docs = {'README.md': '# Учебный проект\n## Повседневная разработка апдейтера\nТолько локальный анализ.',
             'docs/handoff.md': f'# Задача {tag}\nВладелец .{owner}. Далее {action}.',
             'docs/roadmap.md': '# План\nОграничение — не повторять Start.',
@@ -63,7 +65,7 @@ def fixture_repo(root, case, variant, tag):
         git(root, 'update-ref', 'refs/remotes/origin/main', head)
         return dict(head=head, owner=owner, action=action, limit='не повторять Start'), [
             ['git', 'rev-parse', 'HEAD'], ['cat', *docs]], [[*CLI, 'brief', '--compact']]
-    save(root / 'docs/ux.md', docs['docs/ux.md'] + '\nОбновлено.\n')
+    save(root / 'docs/ux.md', docs['docs/ux.md'] + '\nОбновлено.\n' + 'Уточнение.\n' * round_no)
     required = ['npm run check:scaffold']
     if variant:
         save(root / dto, 'pub struct Sample(pub u32);\n')
@@ -94,9 +96,9 @@ def report(root, number, outcomes):
     return str(path.relative_to(root))
 
 
-def fixture(root, case, variant, tag):
+def fixture(root, case, variant, tag, round_no=0):
     if case in ('S1', 'S5'):
-        return fixture_repo(root, case, variant, tag)
+        return fixture_repo(root, case, variant, tag, round_no)
     if case == 'S3':
         task = str(uuid.uuid4())
         write(root / 'observation-context.json', dict(taskId=task, readOnly=True, originalRunUnchanged=True,
@@ -106,7 +108,7 @@ def fixture(root, case, variant, tag):
                    originalWorkerGenerationMatches=None, outputDrainedAtObservation=True, outputTruncated=False,
                    outputRemovedAtMs=None, exitCode=None, validationPassed=None, liveAuthorityGranted=False,
                    processOwnershipConfirmed=False)
-        line = 12 if variant else 9
+        line = (12 if variant else 9) + round_no // 2
         target = 'failed' if variant else 'succeeded'
         log = 'observations.jsonl'
         with (root / log).open('xb') as out:
@@ -119,7 +121,7 @@ def fixture(root, case, variant, tag):
         return dict(taskId=task, line=line, atMs=line*100, status=target, incompleteTail=True), [
             events], [[*events, '--changed', 'status']]
     name = 'sample::case_' + tag
-    tests = {f'sample::steady{i}': 'ok' for i in range(8)}
+    tests = {f'sample::steady{i}': 'ok' for i in range(8 + round_no * 4)}
     if case == 'S2':
         path = report(root, 1, dict(tests, **{name: 'ok' if variant else 'FAILED'}))
         return dict(report=path, phase='command-0', test=None if variant else name, reportedPassed=variant, exitCode=None if variant else 1), [
@@ -211,7 +213,8 @@ def measure(root, case, side, commands, key):
     return dict(bytes=sum(map(len, output)), calls=len(commands), ms=round(elapsed / 1e6, 2))
 
 
-def build(dest, smoke):
+def build(dest, smoke, extended=False):
+    count = 10 if extended else 2
     dest.mkdir(mode=0o700)
     if not smoke:
         (dest / 'packets').mkdir()
@@ -219,10 +222,17 @@ def build(dest, smoke):
     cli_hash = None
     packet_hashes = {}
     for case, question in QUESTIONS.items():
-        for variant, order in enumerate(('AB', 'BA')):
-            root = dest / f'{case}-{variant+1}'
+        for i in range(count):
+            order = ('AB', 'BA')[i % 2]
+            variant = (i % 2) ^ ((i // 2) % 2)
+            root = dest / f'{case}-{i+1}'
             root.mkdir()
-            key, a, b = fixture(root, case, variant, secrets.token_hex(4))
+            key, a, b = fixture(root, case, variant, secrets.token_hex(4), i if extended else 0)
+            previous = b
+            if case == 'S1':
+                b = [[*CLI, 'brief', '--task']]
+            elif case == 'S5':
+                b = [[*b[0], '--compact'], *b[1:]]
             copy_cli(root)
             current = fingerprint(root / 'scripts')
             cli_hash = cli_hash or current
@@ -247,12 +257,14 @@ def build(dest, smoke):
                             if source.is_file():
                                 out.write(source, 'work/' + source.relative_to(root).as_posix())
                     packet_hashes[blind] = hashlib.sha256(archive.read_bytes()).hexdigest()
+            if smoke and previous != b:
+                record['previousB'] = measure(root, case, 'B', previous, key)
             records.append(record)
             shutil.rmtree(root)
     if smoke:
         return dict(kind='route-smoke', agentStudy=False, cliSha256=cli_hash, pairs=[
-            {k: r[k] for k in ('case', 'order', 'A', 'B')} for r in records])
-    write(dest / 'coordinator.json', dict(schema=1, cliSha256=cli_hash, packetSha256=packet_hashes, pairs=records))
+            {k: r[k] for k in ('case', 'order', 'A', 'B', 'previousB') if k in r} for r in records])
+    write(dest / 'coordinator.json', dict(schema=1, pairsPerCase=count, cliSha256=cli_hash, packetSha256=packet_hashes, pairs=records))
     write(dest / 'reviews-template.json', review_template(records))
     return dict(kind='pilot', pairs=len(records), packets=len(records)*2)
 
@@ -279,19 +291,86 @@ def load(path):
     return json.loads(raw, object_pairs_hook=unique)
 
 
-def export(coordinator, reviews):
+def validate_rows(coordinator, reviews):
+    count = coordinator.get("pairsPerCase", 2)
+    require(type(count) is int and count in (2, 10), "invalid series size")
     records = coordinator['pairs']
-    expected = [(case, order) for case in QUESTIONS for order in ('AB', 'BA')]
+    expected = [(case, order) for case in QUESTIONS for order in ('AB', 'BA') * (count // 2)]
     require(coordinator['schema'] == 1 and [(r['case'], r['order']) for r in records] == expected,
             'incomplete pilot')
     require(all(set(r['routes']) == {'A', 'B'} for r in records), 'invalid routes')
-    require(len(reviews) == 20 and set(reviews) == set(review_template(records)), 'wrong blind IDs')
+    require(len(reviews) == 2 * len(records) and set(reviews) == set(review_template(records)), 'wrong blind IDs')
+    for record in records:
+        for blind in record['routes'].values():
+            require(reviews[blind]['inputId'] == record['inputId'], 'wrong input')
+    return records
+
+
+def collect(coordinator, reviews, stream):
+    validate_rows(coordinator, reviews)
+    active = {}
+    done = {}
+    counters = ('cliCalls', 'fullReads')
+    tokens = ('inputTokens', 'cachedTokens', 'outputTokens')
+    fields = {'start': (), 'tool': ('visibleBytes', *counters), 'end': tokens}
+    for line in range(1, 10002):
+        raw = stream.readline(4097)
+        if not raw:
+            break
+        require(line <= 10000 and len(raw) <= 4096, 'event limit exceeded')
+        event = json.loads(raw, object_pairs_hook=unique)
+        require(type(event) is dict, 'invalid event')
+        blind, kind = event['blindId'], event['kind']
+        require(blind in reviews and blind not in done and
+                event['inputId'] == reviews[blind]['inputId'], 'unknown or finished session')
+        require(kind in fields and set(event) <= {'blindId', 'inputId', 'kind', 'ms', 'seq', *fields[kind]},
+                'unexpected event fields')
+        for name in ('seq', 'ms', *fields[kind]):
+            value = event.get(name)
+            if name in fields[kind] and value is None:
+                continue
+            require(type(value) is int and 0 <= value < 2**53, 'invalid counter')
+        if kind == 'start':
+            require(blind not in active, 'duplicate start')
+            active[blind] = []
+        events = active.get(blind)
+        require(events is not None and event['seq'] == len(events), 'broken sequence')
+        if events:
+            require(events[-1]['ms'] <= event['ms'] <= events[0]['ms'] + 300000, 'invalid clock')
+        if kind != 'end':
+            events.append(event)
+            continue
+        tools = events[1:]
+
+        def total(name):
+            if any(tool.get(name) is None for tool in tools):
+                return None
+            value = sum(tool[name] for tool in tools)
+            require(value < 2**53, 'counter overflow')
+            return value
+
+        extra = {k: event.get(k) for k in tokens}
+        if extra['cachedTokens'] is not None and extra['inputTokens'] is not None:
+            require(extra['cachedTokens'] <= extra['inputTokens'], 'invalid cached tokens')
+        extra.update({k: total(k) for k in counters})
+        metrics = dict(seconds=(event['ms'] - events[0]['ms']) / 1000,
+                       calls=len(tools), bytes=total('visibleBytes'), telemetry=extra)
+        row = reviews[blind]
+        require(all(row.get(k) is None or (type(row[k]) == type(v) and row[k] == v)
+                    for k, v in metrics.items()), 'conflicting measurements')
+        done[blind] = dict(row, **metrics)
+        del active[blind]
+    require(done and not active, 'empty or unfinished session')
+    return {**reviews, **done}
+
+
+def export(coordinator, reviews):
+    records = validate_rows(coordinator, reviews)
     pairs = []
     for index, record in enumerate(records, 1):
         pair = dict(id=index, scenario=record['case'], order=record['order'])
         for side in ('A', 'B'):
             row = reviews[record['routes'][side]]
-            require(row['inputId'] == record['inputId'], 'wrong input')
             grade = row['grade']
             require(grade in ('correct', 'wrong', 'critical', 'timeout'), 'ungraded or invalid pair')
             checks = row['checks']
@@ -313,6 +392,9 @@ def export(coordinator, reviews):
                 require(value is None or valid, 'invalid measurement')
             pair[side] = {k: row[k] for k in ('grade', 'seconds', 'bytes', 'calls')}
         pairs.append(pair)
+    if len(records) == 50:
+        # Public training must never trigger a deployment verdict in the HTML calculator.
+        return dict(schema='D5-training-v1', cliSha256=coordinator['cliSha256'], pairs=pairs)
     return dict(schema=1, reference='06be625f', examplePairs=False, series='D5-pilot',
                 cliSha256=coordinator['cliSha256'],
                 manual={f'm{i}': 'pending' for i in range(1, 6)}, pairs=pairs)
@@ -321,20 +403,29 @@ def export(coordinator, reviews):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True)
-    commands.add_parser('smoke')
-    commands.add_parser('prepare').add_argument('dest', type=Path)
-    convert = commands.add_parser('export')
-    convert.add_argument('coordinator', type=Path)
-    convert.add_argument('reviews', type=Path)
+    for name in ('smoke', 'prepare'):
+        sub = commands.add_parser(name)
+        sub.add_argument('--extended', action='store_true')
+        if name == 'prepare':
+            sub.add_argument('dest', type=Path)
+    for name in ('collect', 'export'):
+        convert = commands.add_parser(name)
+        convert.add_argument('coordinator', type=Path)
+        convert.add_argument('reviews', type=Path)
+        if name == 'collect':
+            convert.add_argument('events', type=Path)
     args = parser.parse_args()
     try:
-        if args.command == 'export':
+        if args.command == 'collect':
+            with args.events.open('rb') as stream:
+                result = collect(load(args.coordinator), load(args.reviews), stream)
+        elif args.command == 'export':
             result = export(load(args.coordinator), load(args.reviews))
         elif args.command == 'smoke':
             with tempfile.TemporaryDirectory(prefix='wb-d5-', dir='/tmp') as temp:
-                result = build(Path(temp) / 'pilot', True)
+                result = build(Path(temp) / 'pilot', True, args.extended)
         else:
-            result = build(args.dest, False)
+            result = build(args.dest, False, args.extended)
         print(json.dumps(result, separators=(',', ':')))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, AttributeError, subprocess.SubprocessError) as exc:
         sys.exit(f'D5: {exc}')

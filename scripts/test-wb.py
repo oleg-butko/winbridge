@@ -237,6 +237,17 @@ class GuideTests(CliCase):
 
 
 class BriefTests(unittest.TestCase):
+    def test_task_preserves_sources_limits_and_head(self):
+        root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (root / 'docs').mkdir()
+        (root / 'docs/handoff.md').write_text('owner 203\n' + 'x' * 7000)
+        (root / 'docs/roadmap.md').write_text('next action')
+        with patch.object(brief, 'ROOT', root), patch.object(brief, 'git', return_value='1' * 40):
+            text = brief.task_context()
+        for expected in ('1' * 40, 'owner 203', 'продолжение docs/handoff.md:2', 'next action'):
+            self.assertIn(expected, text)
+        self.assertNotIn('briefToken', text)
+
     def test_repeated_parses_do_not_share_options_or_defaults(self):
         for argv, name, flag in ((['brief'], 'peer', '--peer'),
                                  (['cost', '@run'], 'baseline', '--baseline')):

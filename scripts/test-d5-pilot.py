@@ -1,6 +1,7 @@
 """Disposable D5 checks. Never use real task logs or agent reviews."""
 import copy
 import hashlib
+import io
 import json
 from pathlib import Path
 import runpy
@@ -22,6 +23,57 @@ class Pilot(unittest.TestCase):
         D5['build'](cls.dest, False)
         cls.key = D5['load'](cls.dest / 'coordinator.json')
         cls.template = D5['load'](cls.dest / 'reviews-template.json')
+
+    def test_collect_interleaved(self):
+        a, b = list(self.template)[:2]
+
+        def event(blind, kind, seq, **kwargs):
+            return dict(blindId=blind, inputId=self.template[blind]['inputId'],
+                        kind=kind, seq=seq, ms=seq * 125, **kwargs)
+
+        events = [event(a, 'start', 0), event(b, 'start', 0),
+                  event(a, 'tool', 1, visibleBytes=12, cliCalls=2),
+                  event(b, 'tool', 1), event(b, 'end', 2),
+                  event(a, 'tool', 2, visibleBytes=3, cliCalls=0),
+                  event(a, 'end', 3, inputTokens=40, cachedTokens=10)]
+
+        def collect(rows, source=self.template):
+            stream = io.BytesIO('\n'.join(map(json.dumps, rows)).encode())
+            return D5['collect'](self.key, source, stream)
+
+        result = collect(events)
+        self.assertEqual(collect(events, result), result)
+        self.assertEqual(result[a]['seconds'], 0.375)
+        self.assertEqual(result[a]['calls'], 2)
+        self.assertEqual(result[a]['bytes'], 15)
+        self.assertEqual(result[a]['telemetry']['cliCalls'], 2)
+        self.assertIsNone(result[a]['telemetry']['fullReads'])
+        self.assertIsNone(result[b]['bytes'])
+        self.assertTrue(all(row['grade'] is None for row in result.values()))
+        self.assertEqual(self.template, D5['review_template'](self.key['pairs']))
+        result[a]['calls'] = 9
+        with self.assertRaises(ValueError):
+            collect(events, result)
+        for bad in ([], events[:-1], events[1:], events + events, events[:1] + events):
+            with self.assertRaises(ValueError):
+                collect(bad)
+        for patch in (dict(ms=300001), dict(ms=0), dict(seq=5), dict(cachedTokens=41),
+                      dict(inputId='foreign'), dict(raw='log'), dict(outputTokens=True)):
+            with self.assertRaises(ValueError):
+                collect(events[:-1] + [dict(events[-1], **patch)])
+
+    def test_extended_training_is_separate(self):
+        dest = self.root / 'extended'
+        D5['build'](dest, False, True)
+        key = D5['load'](dest / 'coordinator.json')
+        reviews = D5['load'](dest / 'reviews-template.json')
+        self.assertEqual(len(reviews), 100)
+        for row in reviews.values():
+            row['grade'] = 'timeout'
+        self.assertEqual(D5['export'](key, reviews)['schema'], 'D5-training-v1')
+        key['pairs'].pop()
+        with self.assertRaises(ValueError):
+            D5['export'](key, reviews)
 
     def test_isolated_input_and_routes(self):
         self.assertEqual(len(self.template), 20)
