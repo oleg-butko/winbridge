@@ -42,6 +42,58 @@ class Transfers(unittest.TestCase):
     def ticket(self):
         return tx.ticket(self.root, self.key, '203', ['204', '205'])
 
+    def test_explain_one_package_never_scans(self):
+        with patch.object(tx, 'live_rows', side_effect=AssertionError('unexpected walk')):
+            self.assertEqual(tx.explain(self.root, self.key)['package']['sha256'], self.digest)
+            self.ready.unlink()
+            self.assertEqual(tx.explain(self.root, self.key)['missing'], ['ready'])
+            for invalid in ('deliveries/../secret', '/tmp/x', 'other/x.zip', 'source-archives/x'):
+                with self.assertRaises(ValueError):
+                    tx.explain(self.root, invalid, True)
+
+    def test_triage_staging_and_orphaned_archive(self):
+        import shutil
+        staging = self.folder.with_name(self.folder.name + '.part-x')
+        shutil.copytree(self.folder, staging)
+        (staging / 'ready.json').unlink()
+        self.archive.with_suffix('.zip.ready.json').unlink()
+        self.side.unlink()
+        result = tx.triage(self.root, 0)
+        self.assertEqual(result['rows'], [])
+        self.assertEqual(result['counts'], {'staging': 1, 'archive-without-sidecars': 1})
+        archive = tx.triage(self.root, 1, 'archive-without-sidecars', compare=True)['rows'][0]
+        self.assertEqual(archive['sha256'], self.digest)
+        self.assertEqual(archive['missing'], ['checksum', 'ready'])
+        def pair():
+            return tx.triage(self.root, 1, 'staging', compare=True)['rows'][0]['publishedPair']
+        self.assertEqual(pair(), 'matches')
+        (staging / 'manifest.json').write_bytes(b'changed')
+        self.assertEqual(pair(), 'different')
+        self.ready.unlink()
+        self.assertEqual(pair(), 'unverified')
+        with self.assertRaises(ValueError):
+            tx.triage(self.root, 1, offset=-1)
+
+    def test_triage_checks_fault_signature_and_identity(self):
+        fixture = self.root / 'deliveries/snapshot-fixture'
+        for suffix in ['missing-ready', 'corrupt']:
+            path = fixture / ('gate-example-' + suffix)
+            path.mkdir(parents=True)
+            manifest = json.dumps(dict(snapshotId=path.name)).encode()
+            (path / 'manifest.json').write_bytes(manifest)
+        (path / 'ready.json').write_text(json.dumps(dict(schemaVersion=1,
+            projectId=fixture.name, snapshotId=path.name, payloadBytes=1, payloadSha256=self.digest,
+            manifestSha256=hashlib.sha256(manifest).hexdigest())))
+        payload = path / 'payload.zip'
+        payload.write_bytes(b'not the declared ZIP')
+        report = tx.triage(self.root, 2)
+        self.assertEqual(report['counts'], {'fixture-corrupt': 1, 'fixture-missing-ready': 1})
+        self.assertEqual(tx.triage(self.root, 1, offset=1)['rows'], report['rows'][1:])
+        payload.write_bytes(b'unrelated')
+        (fixture / 'gate-example-missing-ready/manifest.json').write_bytes(b'{}')
+        report = tx.triage(self.root, 2)
+        self.assertEqual(report['counts'], {'size-mismatch': 1, 'incomplete': 1})
+
     def test_scan_case_preserved_and_faults(self):
         self.assertEqual(tx.discover(self.root, 1)['counts'],
                          {'deliveries/verified': 1, 'source-archives/verified': 1})

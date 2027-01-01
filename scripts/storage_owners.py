@@ -338,9 +338,48 @@ def references(index, mode, top):
                 bytes=sum(r['bytes'] for r in rows), rows=rows[:top])
 
 
+def pins_report(records, index, args):
+    zone, stamp, groups, _ = index
+    owners = {events[-1]['path']: events[-1] for events in records.values()
+              if events[-1]['zone'] == zone}
+    counts, sizes, markers = Counter(), Counter(), Counter()
+    rows = []
+    for path, entry in groups.items():
+        if not entry.pin or (args.area and entry.area != args.area):
+            continue
+        owner = owners.get(path)
+        status = 'unregistered'
+        details = {}
+        if owner:
+            status = check_index(owner, index)
+            if status == 'same-summary':
+                status = 'released' if owner['state'] == 'released' else (
+                    'documented' if owner['pin'] else 'needs-reason')
+            details = dict(id=owner['id'], revision=owner['revision'], owner=owner['owner'],
+                           state=owner['state'], purpose=owner['purpose'], condition=owner['condition'],
+                           registryReason=owner['pin'], reviewUtc=owner['reviewUtc'])
+        counts[status] += 1
+        sizes[status] += entry.size
+        markers[entry.pin] += 1
+        if ((not args.status or args.status == status) and
+                (not args.marker or args.marker == entry.pin)):
+            rows.append(dict(path=path, marker=entry.pin, bytes=entry.size, status=status, **details))
+    rows.sort(key=lambda r: (-r['bytes'], r['path']))
+    return dict(zone=zone, asOfUtc=stamp.isoformat(), groups=sum(counts.values()), markers=dict(markers),
+                counts=dict(counts), logicalBytes=dict(sizes), matching=len(rows),
+                rows=rows[args.offset:args.offset + args.top])
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest='action', required=True)
+    pins = actions.add_parser('pins', allow_abbrev=False)
+    pins.add_argument('--index', type=Path, required=True)
+    pins.add_argument('--area', choices=sorted({*review.audit.AREAS, 'shared'}))
+    pins.add_argument('--marker', choices=('direct', 'nested', 'ancestor'))
+    pins.add_argument('--status')
+    pins.add_argument('--offset', type=int, default=0)
+    pins.add_argument('--top', type=int, choices=range(21), default=5)
     refs = actions.add_parser('references', allow_abbrev=False)
     refs.add_argument('--index', type=Path, required=True)
     refs.add_argument('--mode', choices=('all', 'handoff', 'other', 'missing'), default='all')
@@ -389,6 +428,10 @@ def run(args):
         packet = json.loads(args.offer.read_text(encoding='utf-8'))['offer']
         return dict(receipt=acknowledge(packet, args.agent))
     index = inventory(args.index) if getattr(args, 'index', None) else None
+    if args.action == 'pins':
+        require(args.offset >= 0, 'negative offset')
+        with locked(False, False, nonblocking=True) as fd:
+            return pins_report(load(fd), index, args)
     if args.action == 'references':
         return references(index, args.mode, args.top)
     with locked(args.action == 'register', args.action not in ('report', 'history')) as fd:

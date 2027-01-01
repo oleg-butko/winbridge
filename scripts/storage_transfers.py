@@ -77,10 +77,18 @@ def decode(raw):
     return value
 
 
-def inspect(root, key, *, copy_to=None, expected=None):
+def package_parts(key):
     parts = key.split('/')
     for part in parts:
         component(part)
+    require((parts[0] == 'deliveries' and len(parts) == 3) or
+            (parts[0] == 'source-archives' and len(parts) in (2, 3) and parts[-1].endswith('.zip')),
+            'unsupported')
+    return parts
+
+
+def inspect(root, key, *, copy_to=None, expected=None):
+    parts = package_parts(key)
     package = root.joinpath(*parts)
     snapshot = parts[0] == 'deliveries' and len(parts) == 3
     if snapshot:
@@ -88,8 +96,6 @@ def inspect(root, key, *, copy_to=None, expected=None):
         payload = package / 'payload.zip'
         marker = package / 'ready.json'
     else:
-        require(parts[0] == 'source-archives' and 2 <= len(parts) <= 3
-                and parts[-1].endswith('.zip'), 'unsupported')
         payload = package
         marker = payload.with_suffix('.zip.ready.json')
     if not snapshot:
@@ -145,15 +151,109 @@ def scan_packages(root, scan):
         except (OSError, ValueError):
             scan['errors'] += 1
         for key, size in sorted(candidates.items()):
-            package = None
-            try:
-                package = inspect(root, key)
-                status = 'verified'
-            except FileNotFoundError:
-                status = 'incomplete'
-            except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
-                status = str(exc) if type(exc) is ValueError and re.fullmatch('[a-z-]+', str(exc)) else 'unreadable'
+            status, package = inspect_status(root, key)
             yield key, size, status, package
+
+
+def inspect_status(root, key):
+    package = None
+    try:
+        package = inspect(root, key)
+        status = 'verified'
+    except FileNotFoundError:
+        status = 'incomplete'
+    except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
+        status = str(exc) if type(exc) is ValueError and re.fullmatch('[a-z-]+', str(exc)) else 'unreadable'
+    return status, package
+
+
+def explain(root, key, compare=False):
+    package_parts(key)
+    directory_info(root)
+    status, package = inspect_status(root, key)
+    if package:
+        return dict(status=status, package=package)
+    category, details = diagnose(root, key, status, compare)
+    return dict(path=key, status=status, reason=category, **details)
+
+
+def diagnose(root, key, status, compare):
+    parts = package_parts(key)
+    path = root / key
+    snapshot = parts[0] == 'deliveries'
+    if snapshot:
+        files = {'manifest': path / 'manifest.json', 'ready': path / 'ready.json',
+                 'payload': path / 'payload.zip'}
+    else:
+        files = {'checksum': path.with_suffix('.zip.sha256'), 'ready': path.with_suffix('.zip.ready.json'),
+                 'payload': path}
+    sizes = {}
+    missing = []
+    for role, file in files.items():
+        try:
+            sizes[role] = check_file(file).st_size
+        except FileNotFoundError:
+            missing.append(role)
+    result = dict(missing=missing, observedBytes=sizes)
+    if status == 'size-mismatch' and 'ready' in sizes:
+        ready = decode(read(files['ready']))
+        declared = ready['payloadBytes' if snapshot else 'bytes']
+        require(type(declared) is int and declared > 0)
+        result['declaredPayloadBytes'] = declared
+    if status == 'staging-present':
+        if compare and snapshot and 'manifest' in sizes and 'payload' in sizes:
+            published = key.split('/')[-1].partition('.part-')[0]
+            target = '/'.join([*parts[:2], published])
+            try:
+                checked = inspect(root, target)
+                manifest = read(root / target / 'manifest.json', digest=True)
+                same = (sizes['payload'] == checked['bytes']
+                        and read(files['payload'], digest=True) == checked['sha256']
+                        and read(files['manifest'], digest=True) == manifest)
+                result['publishedPair'] = 'matches' if same else 'different'
+            except (OSError, ValueError, KeyError, TypeError, RecursionError):
+                result['publishedPair'] = 'unverified'
+        return 'staging', result
+    if (snapshot and parts[1] == 'snapshot-fixture'
+            and re.fullmatch(r'gate-[a-zA-Z0-9_-]+-(missing-ready|corrupt)', parts[2])
+            and 'manifest' in sizes and status in ('size-mismatch', 'incomplete')):
+        manifest = decode(read(files['manifest']))
+        if manifest.get('snapshotId') == parts[2]:
+            if (parts[2].endswith('-missing-ready') and status == 'incomplete'
+                    and missing == ['ready', 'payload']):
+                return 'fixture-missing-ready', result
+            if (parts[2].endswith('-corrupt') and status == 'size-mismatch' and not missing
+                    and read(files['payload']) == b'not the declared ZIP'):
+                return 'fixture-corrupt', result
+    if not snapshot and missing == ['checksum', 'ready']:
+        if compare:
+            result['sha256'] = read(path, digest=True, size=sizes['payload'])
+        return 'archive-without-sidecars', result
+    return status, result
+
+
+def triage(root, top, reason=None, offset=0, compare=False):
+    require(offset >= 0, 'negative offset')
+    scan = dict(skipped=0, errors=0, directoriesVisited=0)
+    counts, sizes = Counter(), Counter()
+    rows = []
+    verified = 0
+    for key, size, status, _ in scan_packages(root, scan):
+        if status == 'verified':
+            verified += 1
+            continue
+        try:
+            category, details = diagnose(root, key, status, compare)
+        except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError):
+            category, details = 'unverified', {}
+        counts[category] += 1
+        sizes[category] += size
+        if not reason or reason == category:
+            rows.append(dict(path=key, bytes=size, status=status, reason=category, **details))
+    rows.sort(key=lambda r: (-r['bytes'], r['path']))
+    return dict(scan=scan, partial=bool(scan['errors'] or scan['skipped']), verified=verified,
+                issues=sum(counts.values()), counts=dict(counts), logicalBytes=dict(sizes),
+                matching=len(rows), rows=rows[offset:offset + top])
 
 
 def discover(root, top):
@@ -243,16 +343,23 @@ def receipt_status(t, receipts):
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     actions = parser.add_subparsers(dest='command', required=True)
-    for cmd in ('scan', 'ticket', 'receive', 'finish', 'status'):
+    for cmd in ('scan', 'triage', 'explain', 'ticket', 'receive', 'finish', 'status'):
         p = actions.add_parser(cmd)
-        if cmd in ('scan', 'ticket', 'receive', 'status'):
+        if cmd in ('scan', 'triage', 'explain', 'ticket', 'receive', 'status'):
             p.add_argument('--root', required=True, type=Path)
         if cmd in ('receive', 'finish'):
             p.add_argument('--agent', required=True)
         if cmd in ('receive', 'status'):
             p.add_argument('--ticket', required=True, type=Path)
-        if cmd == 'scan':
+        if cmd in ('scan', 'triage'):
+            if cmd == 'triage':
+                p.add_argument('--compare', action='store_true')
+                p.add_argument('--reason')
+                p.add_argument('--offset', type=int, default=0)
             p.add_argument('--top', type=int, choices=range(21), default=3)
+        elif cmd == 'explain':
+            p.add_argument('--package', required=True)
+            p.add_argument('--compare', action='store_true')
         elif cmd == 'ticket':
             p.add_argument('--sender', required=True)
             p.add_argument('--reader', required=True, action='append')
@@ -268,6 +375,10 @@ def main():
     try:
         if args.command == 'scan':
             result = discover(args.root, args.top)
+        elif args.command == 'triage':
+            result = triage(args.root, args.top, args.reason, args.offset, args.compare)
+        elif args.command == 'explain':
+            result = explain(args.root, args.package, args.compare)
         elif args.command == 'ticket':
             result = dict(ticket=ticket(args.root, args.package, args.sender, args.reader))
         elif args.command == 'receive':

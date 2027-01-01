@@ -185,6 +185,32 @@ class Owners(unittest.TestCase):
         with self.assertRaises(OSError):
             self.cli('report')
 
+    def test_pin_review_keeps_registry_reason_separate(self):
+        self.snapshot(extra='.keep')
+        def report(*args):
+            return self.cli('pins', '--index', self.index, *args)
+        self.assertEqual(report()['counts'], {'unregistered': 1})
+        self.assertFalse((self.root / '.winbridge').exists())
+        self.register()
+        self.assertEqual(report()['counts'], {'needs-reason': 1})
+        self.change('pin', 1, '--note', 'recovery-123')
+        item = report('--area', 'staging', '--marker', 'direct')['rows'][0]
+        self.assertEqual(item['registryReason'], 'recovery-123')
+        self.assertEqual(item['status'], 'documented')
+        self.assertEqual(item['condition'], 'verified run')
+        self.assertEqual(report('--status', 'unregistered')['matching'], 0)
+        self.assertEqual(report('--offset', '1')['rows'], [])
+        self.snapshot(day=2, extra='nested/.keep')
+        result = report('--top', '0')
+        self.assertEqual(result['counts'], {'changed': 1})
+        self.assertEqual(result['markers'], {'nested': 1})
+        self.assertEqual(result['rows'], [])
+        self.snapshot(day=3)
+        self.assertEqual(report()['groups'], 0)
+        self.snapshot(day=4, extra='.keep', errors=1)
+        with self.assertRaises(ValueError):
+            report()
+
     def test_references_exact_name_and_commit(self):
         self.path = '.winbridge/updater/archives/test-91'
         self.snapshot(extra='.keep')
