@@ -4,9 +4,10 @@ from collections import Counter
 from contextlib import contextmanager
 from datetime import datetime, timedelta, timezone
 import fcntl
+import hashlib
 import json
 import os
-from pathlib import Path
+from pathlib import Path, PureWindowsPath
 import re
 import secrets
 import stat
@@ -370,9 +371,136 @@ def pins_report(records, index, args):
                 rows=rows[args.offset:args.offset + args.top])
 
 
+def receipt_links(path):
+    """Read a named local receipt, never follow paths contained in the JSON."""
+    import storage_transfers as tx
+    raw = tx.read(path)
+    data = tx.decode(raw)
+    kind = data['kind']
+    links = {}
+
+    def add(name, role):
+        require(isinstance(name, str) and name.isprintable() and name not in ('', '.', '..')
+                and not any(c in name for c in '/\\:'), 'invalid archive name')
+        key = name.lower()
+        require(key not in links, 'conflicting receipt entries')
+        links[key] = role
+
+    if kind == 'updater_archive_retention':
+        require(type(data['schemaVersion']) is int and data['schemaVersion'] == 1
+                and data['completed'] is True and data['applied'] is True, 'incomplete retention')
+        for field in ('protected', 'kept', 'removed'):
+            require(type(data[field]) is list, 'invalid retention list')
+            for name in data[field]:
+                add(name, field)
+    elif kind == 'winbridge_offline_repair_applied':
+        require(type(data['createdKeepMarkers']) is list, 'invalid marker list')
+        created = [PureWindowsPath(item) for item in data['createdKeepMarkers']]
+        require(len(set(created)) == len(created), 'duplicate marker')
+        parents = set()
+        for role in ('recovery', 'history'):
+            folder = PureWindowsPath(data[role])
+            require('..' not in folder.parts and folder.is_absolute()
+                    and tuple(x.lower() for x in folder.parent.parts[-3:]) ==
+                    ('.winbridge', 'updater', 'archives'), 'invalid repair archive')
+            parents.add(folder.parent)
+            marker = folder / '.keep'
+            made = marker in created
+            if made:
+                created.remove(marker)
+            add(folder.name, role + ('-created-pin' if made else '-referenced'))
+        require(len(parents) == 1 and not created, 'unrelated repair paths')
+    else:
+        raise ValueError('unsupported receipt')
+    return dict(kind=kind, sha256=hashlib.sha256(raw).hexdigest()), links
+
+
+def evidence(index, args):
+    require(args.offset >= 0 and len(args.receipt) <= 32, 'invalid offset or receipt count')
+    refs = references(index, 'all', None)
+    receipts = []
+    archive_names = {row['name'] for row in refs["rows"]}
+    sources = {}
+    for path in args.receipt:
+        info, links = receipt_links(path)
+        require(all(prev['sha256'] != info['sha256'] for prev in receipts), 'duplicate receipt')
+        info['matchingNames'] = len(archive_names.intersection(links))
+        receipts.append(info)
+        for name, role in links.items():
+            sources.setdefault(name, []).append(dict(receipt=len(receipts), role=role))
+    rows = []
+    counts, sizes = Counter(), Counter()
+    for row in refs['rows']:
+        hits = sources.get(row['name'], [])
+        roles = {item['role'] for item in hits}
+        if 'removed' in roles:
+            group = 'check-removal'
+        elif any(role.endswith('-created-pin') for role in roles):
+            group = 'created-pin'
+        elif hits:
+            group = 'receipt'
+        else:
+            group = 'docs' if row['documents'] else 'missing'
+        counts[group] += 1
+        sizes[group] += row['bytes']
+        if (not args.name or args.name.lower() == row['name']) and (not args.group or args.group == group):
+            rows.append(dict(**row, group=group, links=hits))
+    return dict(commit=refs['commit'], asOfUtc=index[1].isoformat(), receipts=receipts,
+                counts=dict(counts), logicalBytes=dict(sizes), matching=len(rows),
+                rows=rows[args.offset:args.offset + args.top])
+
+
+def zone_summary(path, expected, previous):
+    data = json.loads(path.read_text(encoding='utf-8'))
+    stamp, entries = review.unpack(data)
+    require((data['source'] == 'shared') == (expected == 'shared'), 'wrong storage zone')
+    report = review.review(data)
+    root = data['scan'].get('rootId')
+    if data['source'] != 'csv':
+        require(type(root) is list and len(root) == 2 and all(type(n) is int for n in root),
+                f'{expected}: missing or invalid rootId')
+    result = dict(source=data['source'], asOfUtc=stamp.isoformat(), partial=report['partial'],
+                  rootId=root, errors=data['scan']['errors'], skipped=data['scan']['skipped'],
+                  logicalBytes=report['logicalBytes'], files=report['files'],
+                  pinnedGroups=sum(bool(e.pin) for e in entries.values()),
+                  pinnedGroupBytes=sum(e.size for e in entries.values() if e.pin),
+                  targetBytes=sum(e.target for e in entries.values()),
+                  reasons={k: v['groups'] for k, v in report['decisions'].items()})
+    if previous:
+        before = json.loads(previous.read_text(encoding='utf-8'))
+        require(before['source'] == data['source'], f'{expected}: incompatible source')
+        if data['source'] != 'csv':
+            require(before['scan'].get('rootId') == root, f'{expected}: incompatible rootId, take a new baseline')
+        result['delta'] = review.compare(before, data, 1)
+    return result
+
+
+def overview(args):
+    import storage_inbox
+    local = storage_inbox.inbox(ROOT, args.agent, top=0, brief=True)
+    disk = os.statvfs(ROOT)
+    local['availableBytes'] = disk.f_bavail * disk.f_frsize
+    windows = zone_summary(args.installation, 'installation', args.previous_installation)
+    shared = zone_summary(args.shared, 'shared', args.previous_shared)
+    return dict(observedUtc=now().isoformat(), debian=local, installation=windows, shared=shared,
+                partial=bool(local['problems'] or windows['partial'] or shared['partial']))
+
+
 def parse(argv):
     parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     actions = parser.add_subparsers(dest='action', required=True)
+    summary = actions.add_parser('overview', allow_abbrev=False)
+    summary.add_argument('--agent', type=agent, required=True)
+    for zone in ('installation', 'shared'):
+        summary.add_argument('--' + zone, type=Path, required=True)
+        summary.add_argument('--previous-' + zone, type=Path)
+    lookup = actions.add_parser('evidence', allow_abbrev=False)
+    lookup.add_argument('--index', type=Path, required=True)
+    lookup.add_argument('--receipt', type=Path, action='append', default=[])
+    lookup.add_argument('--name')
+    lookup.add_argument('--group', choices=('check-removal', 'created-pin', 'receipt', 'docs', 'missing'))
+    lookup.add_argument('--top', type=int, choices=range(21), default=5)
+    lookup.add_argument('--offset', type=int, default=0)
     pins = actions.add_parser('pins', allow_abbrev=False)
     pins.add_argument('--index', type=Path, required=True)
     pins.add_argument('--area', choices=sorted({*review.audit.AREAS, 'shared'}))
@@ -424,6 +552,10 @@ def parse(argv):
 
 
 def run(args):
+    if args.action == 'overview':
+        return overview(args)
+    if args.action == 'evidence':
+        return evidence(inventory(args.index), args)
     if args.action == 'ack':
         packet = json.loads(args.offer.read_text(encoding='utf-8'))['offer']
         return dict(receipt=acknowledge(packet, args.agent))
@@ -454,7 +586,7 @@ def main():
     try:
         result = run(parse(None))
         print(json.dumps(dict(deletionAuthorized=False, **result), separators=(',', ':')))
-    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, subprocess.SubprocessError) as exc:
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, OverflowError, RecursionError, subprocess.SubprocessError) as exc:
         sys.exit(f'storage owners: {exc}')
 
 

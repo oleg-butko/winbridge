@@ -211,6 +211,73 @@ class Owners(unittest.TestCase):
         with self.assertRaises(ValueError):
             report()
 
+    def test_overview_compares_only_compatible_complete_snapshots(self):
+        folder = self.root / 'shared'
+        folder.mkdir()
+        file = folder / 'zip'
+        file.write_bytes(b'first')
+        old = self.root / 'before.json'
+        current = self.root / 'after.json'
+        old.write_text(json.dumps(ledger.review.snapshot('shared', folder)))
+        file.write_bytes(b'next version')
+        data = ledger.review.snapshot('shared', folder)
+        current.write_text(json.dumps(data))
+        self.snapshot(extra='.keep')
+        args = ['overview', '--agent', '203', '--installation', self.index, '--shared', current]
+        result = self.cli(*args, '--previous-shared', old)
+        self.assertFalse(result['partial'])
+        self.assertEqual(result['shared']['delta']['logicalBytesDelta'], 7)
+        self.assertEqual(result['installation']['pinnedGroupBytes'], 20)
+        self.assertGreater(result['debian']['availableBytes'], 0)
+        self.assertFalse((self.root / '.winbridge').exists())
+        with self.assertRaisesRegex(ValueError, 'wrong storage zone'):
+            self.cli(*args, '--shared', self.index)
+        data['scan']['rootId'][1] += 1
+        current.write_text(json.dumps(data))
+        with self.assertRaisesRegex(ValueError, 'incompatible'):
+            self.cli(*args, '--previous-shared', old)
+        data['scan']['rootId'][1] -= 1
+        data['scan']['errors'] = 1
+        current.write_text(json.dumps(data))
+        self.assertTrue(self.cli(*args)['partial'])
+        with self.assertRaisesRegex(ValueError, 'partial'):
+            self.cli(*args, '--previous-shared', old)
+
+    def test_receipts_distinguish_new_pins_existing_references_and_removal(self):
+        base = 'K:/project/.winbridge/updater/archives/'
+        repair = dict(kind='winbridge_offline_repair_applied', recovery=base+'test-91',
+                      history=base+'history-3', createdKeepMarkers=[base+'test-91/.keep'])
+        file = self.root / 'repair.json'
+        file.write_text(json.dumps(repair))
+        retention = self.root / 'retention.json'
+        receipt = dict(kind='updater_archive_retention', schemaVersion=1, completed=True,
+                       applied=True, protected=['History-3'], kept=[], removed=['test-91'])
+        retention.write_text(json.dumps(receipt))
+        sources = [dict(name=name, bytes=12, documents=int(name == 'other'))
+                   for name in ('test-91', 'history-3', 'other', 'unknown')]
+        with patch.object(ledger, 'references', return_value=dict(commit='fixture', rows=sources)):
+            args = ['evidence', '--index', self.index, '--receipt', file]
+            first = self.cli(*args)
+            self.assertEqual(first['counts'], {'created-pin': 1, 'receipt': 1, 'docs': 1, 'missing': 1})
+            self.assertEqual(first['rows'][1]['links'][0]['role'], 'history-referenced')
+            self.assertNotIn('K:/', json.dumps(first))
+            joined = self.cli(*args, '--receipt', retention, '--group', 'check-removal')
+            self.assertEqual(joined['matching'], 1)
+            self.assertEqual(joined['rows'][0]['links'][1], dict(receipt=2, role='removed'))
+            self.assertEqual(self.cli(*args, '--name', 'TEST-91')['matching'], 1)
+            with self.assertRaisesRegex(ValueError, 'duplicate receipt'):
+                self.cli(*args, '--receipt', file)
+        for bad in (dict(receipt, completed=False), dict(receipt, kept=['HISTORY-3']),
+                    dict(repair, createdKeepMarkers=[base+'foreign/.keep']),
+                    dict(repair, recovery=base+'../test-91'), dict(kind='unknown')):
+            file.write_text(json.dumps(bad))
+            with self.assertRaises(ValueError):
+                ledger.receipt_links(file)
+        file.unlink()
+        file.symlink_to(retention)
+        with self.assertRaises(ValueError):
+            ledger.receipt_links(file)
+
     def test_references_exact_name_and_commit(self):
         self.path = '.winbridge/updater/archives/test-91'
         self.snapshot(extra='.keep')
