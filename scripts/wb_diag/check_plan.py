@@ -294,9 +294,15 @@ def focus_catalog():
     if (not isinstance(value, dict) or set(value) != {'schemaVersion', 'areas', 'groups'}
             or type(value['schemaVersion']) is not int or value['schemaVersion'] != 1
             or value['areas'] != {REPLACEMENT: [REPLACEMENT]}
-            or not isinstance(value['groups'], dict) or set(value['groups']) != {REPLACEMENT}):
+            or not isinstance(value['groups'], dict) or set(value['groups']) not in (
+                {REPLACEMENT}, {REPLACEMENT, 'supervisor-abort'})):
         raise ValueError
-    group = value['groups'][REPLACEMENT]
+    for name, group in value['groups'].items():
+        validate_focus_group(group, manual=name == 'supervisor-abort')
+    return value['areas'], hashlib.sha256(data).hexdigest()
+
+
+def validate_focus_group(group, *, manual):
     if (not isinstance(group, dict) or set(group) != {'suite', 'requires', 'common', 'windows'}
             or group['requires'] != [] or group['suite'] != 'updater-unit-tests'):
         raise ValueError
@@ -304,13 +310,12 @@ def focus_catalog():
     libtest = re.compile(r'[a-zA-Z_][a-zA-Z_0-9]*(?:::[a-zA-Z_][a-zA-Z_0-9]*)+')
     for platform in ('common', 'windows'):
         tests = group[platform]
-        if not isinstance(tests, list) or not tests:
+        if not isinstance(tests, list) or (not tests and (platform == 'common' or not manual)):
             raise ValueError
         for name in tests:
             if not isinstance(name, str) or not libtest.fullmatch(name) or name in names:
                 raise ValueError
             names.add(name)
-    return value['areas'], hashlib.sha256(data).hexdigest()
 
 
 def pilot_digest(report, layers):

@@ -81,7 +81,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
     def test_windows_focus_validates_frozen_args_and_exact_results(self):
         selected = check.focus_plan('runtime-replacement', 'windows')
         pin = dict(sourceCommit='a', archiveSha256='b', manifestSha256='c')
-        meta = dict(source=pin, verifiedArchive=dict(pin, catalogSha256=selected['catalogSha256']))
+        meta = dict(source=pin, selection=selected, verifiedArchive=dict(pin, catalogSha256=selected['catalogSha256']))
         cmd = dict(selected['commands'][0], exitCode=0, stdout='runtime-replacement.jsonl')
         report = dict(validationMode='focus', platform='windows', passed=True, commands=[cmd],
                       catalogSha256=selected['catalogSha256'], manifestSha256='c',
@@ -94,11 +94,29 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
             def verify(rows):
                 check.verify_windows_focus(report, meta, 'archive', {cmd['stdout']: '\r\n'.join(rows).encode()})
             verify(lines)
+            meta['selection'] = check.focus_plan('supervisor-abort', 'windows')
+            with self.assertRaises(ValueError):
+                verify(lines)
+            meta['selection'] = selected
             with self.assertRaises(RuntimeError):
                 verify(lines[1:])
             with self.assertRaises(ValueError):
                 cmd['arguments'].pop()
                 verify(lines)
+
+    def test_abort_manual_only_and_exact_on_both_platforms(self):
+        group = 'supervisor-abort'
+        catalog = json.loads(check.FOCUS_CATALOG.read_bytes())
+        self.assertNotIn(group, catalog['areas'])
+        for platform in ('local', 'windows'):
+            selected = check.focus_plan(group, platform)
+            self.assertEqual(selected['selection'], 'manual')
+            self.assertEqual(selected['expectedTests'], [
+                'supervisor::tests::lost_abort_reply_requires_exact_stopped_successor'])
+            self.assertFalse(selected['releaseValidated'])
+        catalog['groups'][group]['common'] = []
+        with self.assertRaises(ValueError):
+            check.focus_selection(group, 'windows', json.dumps(catalog), check.PROFILES.read_bytes())
 
     def test_focus_requires_each_pass_exactly_once(self):
         text = 'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;'

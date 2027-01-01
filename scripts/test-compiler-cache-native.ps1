@@ -6,6 +6,7 @@ param(
     [switch]$Desktop,
     [switch]$KeepQueryCopies,
     [switch]$ParallelTests,
+    [ValidateSet('runtime-replacement','supervisor-abort')][string]$FocusGroup='runtime-replacement',
     [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop','focus')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
@@ -111,7 +112,7 @@ try {
         $report.catalogSha256=(Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash.ToLowerInvariant()
         $report.manifestSha256=(Get-FileHash -LiteralPath (Join-Path $SourceDirectory 'winbridge-source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
         $catalog=Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
-        $group=$catalog.groups.'runtime-replacement'
+        $group=$catalog.groups.$FocusGroup
         $tests=@($group.common)+@($group.windows)
         $suite=@($profile.tests | Where-Object { $_.name -ceq 'updater-unit-tests' })
         if($catalog.schemaVersion -ne 1 -or $group.suite -cne 'updater-unit-tests' -or
@@ -120,8 +121,8 @@ try {
             throw 'Unsupported focus catalog'
         }
         $arguments=@($suite[0].arguments)+@('--message-format=json','--','--exact','--format=pretty','--test-threads=1')+$tests
-        Measure-Cargo 'runtime-replacement' $arguments
-        $passes=@(Get-Content -LiteralPath (Join-Path $ReportDirectory 'runtime-replacement.jsonl') |
+        Measure-Cargo $FocusGroup $arguments
+        $passes=@(Get-Content -LiteralPath (Join-Path $ReportDirectory "$FocusGroup.jsonl") |
             Where-Object { $_.StartsWith('test ') -and -not $_.StartsWith('test result:') })
         if($passes.Count -ne $tests.Count){throw 'Wrong focus test count'}
         foreach($name in $tests){

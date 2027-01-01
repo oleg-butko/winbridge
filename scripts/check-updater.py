@@ -21,6 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'scripts/updater-check-profiles.json'
+FOCUS_GROUPS = ('runtime-replacement', 'supervisor-abort')
 FOCUS_CATALOG = ROOT / 'scripts/updater-focus-catalog.json'
 WINDOWS_TASK_TIMEOUT_MS = {'focus': 60 * 60_000, 'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
 
@@ -68,14 +69,17 @@ def focus_plan(group, platform="local"):
 
 def focus_selection(group, platform, raw, profiles):
     catalog = json.loads(raw)
-    if (type(catalog['schemaVersion']) is not int or catalog['schemaVersion'] != 1 or group != 'runtime-replacement'
-            or catalog['areas'].get(group) != [group]):
+    if (type(catalog['schemaVersion']) is not int or catalog['schemaVersion'] != 1 or group not in FOCUS_GROUPS
+            or (group == 'runtime-replacement' and catalog['areas'].get(group) != [group])
+            or (group == 'supervisor-abort' and group in catalog['areas'])):
         raise ValueError('Unsupported focus catalog or group')
     entry = catalog['groups'][group]
     if entry['requires'] != [] or entry['suite'] != 'updater-unit-tests':
         raise ValueError('Unsupported focus dependencies or suite')
-    for names in (entry['common'], entry['windows']):
-        if not isinstance(names, list) or not names or any(
+    for key in ('common', 'windows'):
+        names = entry[key]
+        required = key == 'common' or group == 'runtime-replacement'
+        if not isinstance(names, list) or (required and not names) or any(
                 not isinstance(name, str) or not re.fullmatch(r'\w+(?:::\w+)+', name) for name in names):
             raise ValueError('Invalid focus test names')
     all_names = entry['common'] + entry['windows']
@@ -152,7 +156,8 @@ def frozen_focus_bytes(path, pin):
 def verify_windows_focus(report, meta, source_archive, files):
     pin = meta['source']
     _, raw, profiles = frozen_focus_bytes(source_archive or meta['sourceArchivePath'], pin)
-    selection = focus_selection('runtime-replacement', 'windows', raw, profiles)
+    group = meta['selection']['group']
+    selection = focus_selection(group, 'windows', raw, profiles)
     digest = selection['catalogSha256']
     identity = {k: pin[k] for k in ('sourceCommit', 'archiveSha256', 'manifestSha256')}
     if (meta['verifiedArchive'] != dict(identity, catalogSha256=digest)
@@ -165,7 +170,7 @@ def verify_windows_focus(report, meta, source_archive, files):
     command, = report['commands']
     if (any(command[k] != v for k, v in selection['commands'][0].items())
             or type(command['exitCode']) is not int or command['exitCode'] != 0
-            or command['stdout'] != 'runtime-replacement.jsonl'):
+            or command['stdout'] != group + '.jsonl'):
         raise ValueError('Focus command differs from frozen selection')
     text = files[command['stdout']].decode('utf-8-sig').replace('\r\n', '\n')
     verify_focus_output(text, selection['expectedTests'])
@@ -539,6 +544,7 @@ def windows_check(args, selected):
     work = PureWindowsPath(project['workspaceRoot'])/'workflow-validation'/('retained-updater-dev-'+run)
     ps = native.ps_string
     keep_query_switch = ' -KeepQueryCopies' if args.keep_query_copies else ''
+    focus_switch = ' -FocusGroup ' + ps(selected['group']) if args.mode == 'focus' else ''
     parallel_switch = ' -ParallelTests' if getattr(args, 'parallel_tests', False) else ''
     script = f'''$ErrorActionPreference='Stop';$ProgressPreference='SilentlyContinue'
 $work={ps(str(work))};$archive={ps(str(archive))};$peer={ps(str(peer))}
@@ -555,7 +561,7 @@ New-Item -ItemType Directory -Path $work|Out-Null
 $copy=Join-Path $work 'source.zip';[IO.File]::Copy($archive,$copy,$false)
 if((Get-FileHash -LiteralPath $copy -Algorithm SHA256).Hash.ToLowerInvariant() -cne {ps(pin['archiveSha256'])}){{throw 'Archive copy changed'}}
 Expand-Archive -LiteralPath $copy -DestinationPath $work
-& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}{keep_query_switch}{parallel_switch}
+& pwsh.exe -NoProfile -NonInteractive -File (Join-Path $work 'winbridge/scripts/test-compiler-cache-native.ps1') -SourceDirectory (Join-Path $work 'winbridge') -ReportDirectory (Join-Path $work 'reports') -Mode {ps(args.mode)}{keep_query_switch}{parallel_switch}{focus_switch}
 $code=$LASTEXITCODE
 if(Test-Path -LiteralPath (Join-Path $work 'reports')){{
  [void][IO.Directory]::CreateDirectory($peer)
@@ -602,7 +608,7 @@ def main():
     choice = parser.add_mutually_exclusive_group()
     choice.add_argument('--focus-plan', type=Path, help='Revalidate complete wb.py check-plan JSON')
     parser.add_argument('--focus-base', help='Same base ref as check-plan (default origin/main)')
-    choice.add_argument('--focus-group', choices=('runtime-replacement',),
+    choice.add_argument('--focus-group', choices=FOCUS_GROUPS,
                         help='Run exact diagnostic tests only; no profile or release credit')
     choice.add_argument('--mode', choices=('updater-dev','full'), default=json.loads(PROFILES.read_text())['defaultMode'])
     parser.add_argument('--platform', choices=('local','windows'), default='local')

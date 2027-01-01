@@ -20,6 +20,12 @@
         "journal::runtime_replacement::replacement_anchors_check_names_between_moves_and_hash_at_boundaries",
         "runtime_replacement::physical::tests::replacement_directory_check_rejects_unknown_entries_without_deleting_them"
       ]
+    },
+    "supervisor-abort": {
+      "requires": [],
+      "suite": "updater-unit-tests",
+      "common": ["supervisor::tests::lost_abort_reply_requires_exact_stopped_successor"],
+      "windows": []
     }
   }
 }

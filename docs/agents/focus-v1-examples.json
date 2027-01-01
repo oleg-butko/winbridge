@@ -22,7 +22,7 @@
         "groups": [
           "runtime-replacement"
         ],
-        "catalogSha256": "c155e90e51b3ec04d34dea23ba3d748426519e5d22a37642f8446621e0f6a392",
+        "catalogSha256": "36cdb23fd35387f3f9b8161234f823d00906556c1c2716014509acfcea68a294",
         "verifiedArchive": null,
         "blockers": [],
         "automatic": true,
@@ -62,7 +62,7 @@
         "groups": [
           "runtime-replacement"
         ],
-        "catalogSha256": "c155e90e51b3ec04d34dea23ba3d748426519e5d22a37642f8446621e0f6a392",
+        "catalogSha256": "36cdb23fd35387f3f9b8161234f823d00906556c1c2716014509acfcea68a294",
         "verifiedArchive": null,
         "blockers": [
           "outside-pilot"
