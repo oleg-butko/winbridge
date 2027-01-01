@@ -401,6 +401,14 @@ class CheckPlanTests(unittest.TestCase):
         self.assertEqual(combined['scope'], {'diagnostics': len(paths)})
         self.assertEqual(set(combined['required']), {planner.CLI, planner.EXPORT})
 
+    def test_pilot_keeps_both_suites(self):
+        for name in ('scripts/d5-pilot.py', 'scripts/test-d5-pilot.py'):
+            self.write(name)
+            result = self.rule([name])
+            self.assertIn('python3 scripts/test-d5-pilot.py', result['required'])
+            self.assertIn(planner.CLI, result['required'])
+            self.assertIn(planner.EXPORT, result['required'])
+
     def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
         self.write('scripts/test-installed-update-operator.py')
         self.write('scripts/observe-updater-run-native.py')
