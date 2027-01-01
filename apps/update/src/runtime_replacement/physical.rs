@@ -66,6 +66,13 @@ struct ReplacementTimings {
     journal_read: Duration,
     journal_write: Duration,
     verify_progress: Duration,
+    progress_checks: u64,
+    verify_record: Duration,
+    verify_desktop: Duration,
+    verify_worker: Duration,
+    verify_directories: Duration,
+    verify_inventory: Duration,
+
     verify_files: RuntimeFileValidationTiming,
     move_files: Duration,
 }
@@ -300,6 +307,12 @@ impl RuntimeReplacementGuard {
                 "elapsedMs": elapsed.as_millis(), "completed": completed,
                 "journalReadMs": timings.journal_read.as_millis(),
                 "journalWriteMs": timings.journal_write.as_millis(),
+                "progressChecks": timings.progress_checks,
+                "verifyRecordMs": timings.verify_record.as_millis(),
+                "verifyDesktopMs": timings.verify_desktop.as_millis(),
+                "verifyWorkerMs": timings.verify_worker.as_millis(),
+                "verifyDirectoriesMs": timings.verify_directories.as_millis(),
+                "verifyInventoryMs": timings.verify_inventory.as_millis(),
                 "verifyProgressMs": timings.verify_progress.as_millis(),
                 "verifyFileNameAndIdentityMs": timings.verify_files.name_and_identity.as_millis(),
                 "verifyFileHashMs": timings.verify_files.hash.as_millis(),
@@ -475,9 +488,16 @@ impl RuntimeReplacementGuard {
     }
     /// Custody is independent of success: failed acquisition still keeps locks.
     pub fn require_exit_custody(&self) -> Result<()> {
+        self.check_desktop()?;
+        self.check_worker()
+    }
+    fn check_desktop(&self) -> Result<()> {
         if let Some(desktop) = &self.desktop_exit {
             desktop.require(self.permit.shutdown_intent())?;
         }
+        Ok(())
+    }
+    fn check_worker(&self) -> Result<()> {
         match (&self.original, &self.exited) {
             (Some(original), None) => original.require_exit_state(self.permit.shutdown_intent()),
             (None, Some(exited)) => exited.require(self.permit.shutdown_intent()),
@@ -494,32 +514,23 @@ impl RuntimeReplacementGuard {
     }
 
     fn verify_progress(&mut self, record: &RuntimeReplacementRecord) -> Result<()> {
-        record.validate()?;
-        if record.intent != self.permit.intent
-            || self.error.is_some()
-            || matches!(record.state, RuntimeReplacementState::Indeterminate { .. })
-            || self.old.len() != 5
-            || self.prepared.len() != 5
-        {
-            return Err("Replacement scope/terminal outcome or owned set differs".into());
-        }
-        self.require_exit_custody()?;
-        self.anchors
-            .as_ref()
-            .ok_or("Replacement anchors missing")?
-            .revalidate()?;
-        if let RuntimeReplacementState::Replacing { directory_identity }
-        | RuntimeReplacementState::FilesMoved { directory_identity } = &record.state
-        {
-            let retained = self
-                .retained
-                .as_ref()
-                .ok_or("Retained directory not physically owned")?;
-            if retained.identity() != directory_identity {
-                return Err("Retained directory receipt differs from original pin".into());
-            }
-            retained.revalidate().map_err(|e| e.to_string())?;
-        }
+        self.timings.progress_checks += 1;
+        let started = Instant::now();
+        let result = self.check_record(record);
+        self.timings.verify_record += started.elapsed();
+        result?;
+        let started = Instant::now();
+        let result = self.check_desktop();
+        self.timings.verify_desktop += started.elapsed();
+        result?;
+        let started = Instant::now();
+        let result = self.check_worker();
+        self.timings.verify_worker += started.elapsed();
+        result?;
+        let started = Instant::now();
+        let result = self.check_directories(record);
+        self.timings.verify_directories += started.elapsed();
+        result?;
         for (i, file) in record.batch.files.iter().enumerate() {
             let (old, new) = match &file.state {
                 FileExchangeState::Prepared {} | FileExchangeState::RetireIssued {} => (
@@ -555,6 +566,44 @@ impl RuntimeReplacementGuard {
                 );
             }
         }
+        let started = Instant::now();
+        let result = self.check_inventory(record);
+        self.timings.verify_inventory += started.elapsed();
+        result?;
+        Ok(())
+    }
+    fn check_record(&self, record: &RuntimeReplacementRecord) -> Result<()> {
+        record.validate()?;
+        if record.intent != self.permit.intent
+            || self.error.is_some()
+            || matches!(record.state, RuntimeReplacementState::Indeterminate { .. })
+            || self.old.len() != 5
+            || self.prepared.len() != 5
+        {
+            return Err("Replacement scope/terminal outcome or owned set differs".into());
+        }
+        Ok(())
+    }
+    fn check_directories(&self, record: &RuntimeReplacementRecord) -> Result<()> {
+        self.anchors
+            .as_ref()
+            .ok_or("Replacement anchors missing")?
+            .revalidate()?;
+        if let RuntimeReplacementState::Replacing { directory_identity }
+        | RuntimeReplacementState::FilesMoved { directory_identity } = &record.state
+        {
+            let retained = self
+                .retained
+                .as_ref()
+                .ok_or("Retained directory not physically owned")?;
+            if retained.identity() != directory_identity {
+                return Err("Retained directory receipt differs from original pin".into());
+            }
+            retained.revalidate().map_err(|e| e.to_string())?;
+        }
+        Ok(())
+    }
+    fn check_inventory(&self, record: &RuntimeReplacementRecord) -> Result<()> {
         let remaining = record
             .batch
             .files
