@@ -105,7 +105,7 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
-    if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py'):
+    if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py', 'scripts/wb_diag/plan_review.py'):
         return {'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/check_plan.py':
         # check-updater.py re-computes the complete plan before accepting a saved selection.
@@ -374,6 +374,11 @@ def iteration(report, layers):
 
 
 def plan(base_ref, contexts, *, include_iteration=True):
+    return inspect_plan(base_ref, contexts, include_iteration=include_iteration)[0]
+
+
+def inspect_plan(base_ref, contexts, *, include_iteration=True):
+    """Keep path sets internal, sharing the same collection with the review projection."""
     base = head = ancestor = None
     layers, issues = {}, set()
     try:
@@ -412,7 +417,7 @@ def plan(base_ref, contexts, *, include_iteration=True):
     report = recommend(layers, contexts, issues=issues, base=base, head=head, ancestor=ancestor)
     if include_iteration:
         report['iteration'] = iteration(report, layers)
-    return report
+    return report, layers
 
 
 def recommend(layers, contexts=(), *, issues=(), base=None, head=None, ancestor=None):

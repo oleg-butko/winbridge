@@ -200,7 +200,7 @@ class GuideTests(CliCase):
         pieces = []
         # Every CLI command must have an addressable manual section.
         topics = {item.split('  ', 1)[0] for item in index.splitlines()[1:]}
-        for command in ('brief guide source docs-map check-plan plan-history plan-rust index catalog investigate test-history '
+        for command in ('brief guide source docs-map check-plan plan-history plan-rust plan-review index catalog investigate test-history '
                         'test-review test-diff attempt-view attempts summary events triage watch '
                         'build-review cost').split():
             self.assertIn(command, topics)

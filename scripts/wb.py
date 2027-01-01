@@ -50,6 +50,12 @@ def _parser():
     history.add_argument('--ref', default='HEAD')
     history.add_argument('--count', type=int, default=500, help='1..1000 commits')
     history.add_argument('--limit', type=int, default=8, help='1..20 rows per ranking')
+    briefing = commands.add_parser('plan-review', help='compact Git plan, committed Rust hints and optional timing evidence')
+    briefing.add_argument('--base', default='origin/main', help='same comparison ref as check-plan')
+    briefing.add_argument('--context', action='append', choices=check_plan.CONTEXTS)
+    briefing.add_argument('--file', help='one committed Rust file for hints only, does not narrow checks')
+    briefing.add_argument('--limit', type=int, default=2, help='1..4 committed Rust files')
+    briefing.add_argument('--cost', action='append', metavar='SOURCE', help='repeat for comparable saved runs')
     plan = commands.add_parser('check-plan', help='suggest checks for local Git changes')
     view = plan.add_mutually_exclusive_group()
     view.add_argument('--why', help='explain focus, full, updater-dev or an exact check from required')
@@ -244,6 +250,9 @@ def run(args):
     if args.command == 'plan-history':
         from wb_diag import plan_history
         return plan_history.report(args.ref, args.count, args.limit)
+    if args.command == 'plan-review':
+        from wb_diag import plan_review
+        return plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file)
     if args.command == 'check-plan':
         report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)
         if args.why is not None:

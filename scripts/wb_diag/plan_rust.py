@@ -229,14 +229,14 @@ def blob_at(ref, path):
     return oid.decode('ascii')
 
 
-def report(ref, path, limit, *, tests=False, related=False):
+def report(ref, path, limit, *, tests=False, related=False, base_ref=None):
     validate_path(path)
     require(path.endswith('.rs') and 1 <= limit <= 20, 'invalid-rust-review')
     try:
         head = planner.revision(ref)
         require(head, 'missing-history-ref')
-        base = planner.revision(head + '^1')
-        require(base, 'missing-first-parent')
+        base = planner.revision(head + '^1' if base_ref is None else base_ref)
+        require(base, 'missing-first-parent' if base_ref is None else 'missing-base')
         old, new = blob_at(base, path), blob_at(head, path)
         require(old or new, 'rust-file-required')
         patch = planner.git('diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',

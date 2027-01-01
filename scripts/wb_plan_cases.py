@@ -811,6 +811,127 @@ fn second() {}
                              'windows-repair-recovery', 'python3 scripts/test_repair_runtime.py'} <= set(r['required']))
         self.assertEqual(self.rule(['scripts/repair-other.py'])['unknownPathsCount'], 1)
 
+    def briefing(self, *args):
+        result = self.advice(wb.run(wb.arguments(['plan-review', *map(str, args)])))
+        self.assertTrue(result['reviewOnly'])
+        self.assertNotIn('iteration', result)
+        return result
+
+    def test_briefing_multicommit_related_and_filter_preserve_requirements(self):
+        self.install_catalog()
+        path = 'apps/update/src/sample.rs'
+        self.write(path, 'fn target() {}\nmod tests;\n')
+        self.write('apps/update/src/sample/tests.rs', '#[test]\nfn direct() { super::target(); }')
+        self.commit('earlier change')
+        self.write(planner.PHYSICAL, 'fn replacement() {}')
+        self.write('crates/protocol/src/example.rs', 'pub struct Changed;')
+        self.commit('later change')
+        self.write('docs/note.md')
+        review = self.briefing('--limit', 1)
+        self.assertEqual(review['rust']['files'][0]['path'], planner.PHYSICAL)
+        self.assertEqual(review['rust']['omitted'], 3)
+        filtered = self.briefing('--file', path)
+        self.assertEqual(filtered['required'], self.plan()['required'])
+        self.assertIn('compatibility-and-generation', filtered['required'])
+        self.assertEqual(filtered['focus'], review['focus'])
+        self.assertFalse(filtered['focus']['eligible'])
+        self.assertEqual(filtered['focus']['groups'], [planner.REPLACEMENT])
+        self.assertIn('outside-pilot', filtered['focus']['blockers'])
+        self.assertEqual(filtered['rust']['files'][0]['after']['tests'][0]['name'], 'direct')
+        self.assertEqual(filtered['layers']['untracked'], 1)
+
+    def test_briefing_ignored_and_dirty_child_tests_are_visible(self):
+        path = 'apps/update/src/sample.rs'
+        child = 'apps/update/src/sample/tests.rs'
+        self.write(path, 'fn target() {}\nmod tests;\n')
+        self.write(child, 'use super::*;\n' + ''.join(
+            f'#[test]\nfn case{i}() {{ target(); }}\n' for i in range(3)) +
+            '#[test]\n#[ignore]\nfn manual() { target(); }')
+        self.commit('four child tests')
+        side = self.briefing('--file', path)['rust']['files'][0]['after']
+        self.assertEqual(side['omittedTests'], 1)
+        self.assertTrue(side['tests'][0]['ignored'])
+        self.write(child, 'PRIVATE')
+        side = self.briefing('--file', path)['rust']['files'][0]['after']
+        self.assertNotIn('tests', side)
+        self.assertEqual(side['dirtyTestHintsSkipped'], 4)
+        self.assertNotIn('omittedTests', side)
+
+    def test_briefing_dirty_versions_and_context(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL, 'fn original() {}')
+        self.commit('pilot')
+        review = self.briefing()
+        self.assertTrue(review['focus']['eligible'])
+        self.assertEqual(review['next'], 'generate-check-plan')
+        self.assertTrue(review['needsReview'])
+        self.assertNotIn('history', review)
+        release = self.briefing('--context', 'main33')
+        self.assertIn('Main33', release['required'])
+        self.assertIn('full-context', release['focus']['blockers'])
+        self.write(planner.PHYSICAL, 'fn PRIVATE() {}')
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'fn PRIVATE2() {}')
+        self.write('PRIVATE.rs')
+        dirty = self.briefing()
+        self.assertEqual(dirty['rust']['dirtyPathsSkipped'], 2)
+        self.assertEqual(dirty['rust']['files'], [])
+        self.assertEqual(dirty['next'], 'classify-unmapped-changes')
+        with self.assertRaisesRegex(DiagnosticError, 'clean-committed'):
+            self.briefing('--file', planner.PHYSICAL)
+        invalid = self.briefing('--base', 'missing')
+        self.assertEqual(invalid['next'], 'resolve-git-scope')
+        self.assertEqual(invalid['rust']['status'], 'incomplete-git-scope')
+
+    def test_briefing_bounds_deletions_and_parse_failure(self):
+        path = 'apps/update/src/sample.rs'
+        self.write(path, 'fn deleted() {}')
+        self.commit('before')
+        self.git('rm', path)
+        self.write('apps/update/src/more.rs', 'fn incomplete() {')
+        self.commit('after')
+        result = self.briefing('--base', 'HEAD^')
+        first, second = result['rust']['files']
+        self.assertEqual(first['error'], 'rust-unbalanced')
+        self.assertEqual(second['before']['functions'], ['deleted'])
+        for args in [('--limit', '0'), ('--limit', '5'), ('--file', '../PRIVATE.rs')]:
+            with self.assertRaises(DiagnosticError):
+                self.briefing(*args)
+
+    def test_briefing_cost_is_historical_and_rejects_invalid_inputs(self):
+        from wb_test_support import native_fixture
+        run = self.root.parent / 'result'
+        native_fixture(run)
+        self.write('docs/start.md', 'edit')
+        result = self.briefing('--cost', run)
+        self.assertFalse(result['history']['profileInRequired'])
+        self.assertEqual(result['history']['slowest']['command'], 'command-2')
+        self.assertIn('medianCommandWindowMs', result['history'])
+        self.assertFalse(result['history']['sameSourceAndCacheVerified'])
+        self.assertEqual(result['required'], [planner.SCAFFOLD])
+        with self.assertRaisesRegex(DiagnosticError, 'duplicate-report'):
+            self.briefing('--cost', run, '--cost', run)
+        local = self.root.parent / 'local-sample'
+        local.mkdir()
+        raw = dict(schemaVersion=1, kind='updater_development_checks', platform='local', mode='full',
+                   passed=True, endToEndUpdateValidated=False,
+                   commands=[dict(name='workspace-tests', executable='cargo', arguments=['PRIVATE'])],
+                   results=[dict(name='workspace-tests', elapsedMs=3200, exitCode=0)])
+        (local / 'report.json').write_text(json.dumps(raw))
+        sample = self.briefing('--cost', local, '--context', 'release')['history']
+        self.assertTrue(sample['profileInRequired'])
+        self.assertEqual(sample['medianCommandSumMs'], 3200)
+        with self.assertRaisesRegex(DiagnosticError, 'different-command-selections'):
+            self.briefing('--cost', run, '--cost', local)
+
+    def test_briefing_detects_changed_checkout_during_review(self):
+        self.write('docs/first.md')
+        def change(*args):
+            self.write('PRIVATE')
+        with patch('wb_diag.plan_review.history', side_effect=change):
+            with self.assertRaisesRegex(DiagnosticError, 'review-inputs-changed'):
+                self.briefing('--cost', 'fixture')
+
     def history(self, *args):
         return self.advice(wb.run(wb.arguments(['plan-history', *args])))
 
