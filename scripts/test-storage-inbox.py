@@ -200,6 +200,103 @@ class Inbox(unittest.TestCase):
         self.assertIn('growth', inbox.inbox(self.root, '203')['problems'])
         self.assertFalse((self.root / 'absent').exists())
 
+    def test_refresh_rolls_two_snapshots_and_reads_last_without_shared(self):
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (shared / 'first').write_bytes(b'a')
+        refresh = lambda: inbox.refresh_shared(self.root, '203', shared, 5, 10)
+        self.assertTrue(refresh()['baseline'])
+        self.assertEqual(inbox.reminder(self.root, '203'), '')
+        for name in ('second', 'third'):
+            (shared / name).mkdir()
+            (shared / name / 'sample').write_bytes(b'content')
+            result = refresh()
+            self.assertEqual(result['newUnregistered'], 1)
+            self.assertEqual(result['rows'][0]['path'], name)
+        with patch.object(ledger.review, 'snapshot', side_effect=AssertionError):
+            result = inbox.refresh_shared(self.root, '203', None, 5, 10)
+            self.assertEqual(result['rows'][0]['path'], 'third')
+            with self.assertRaises(ValueError):
+                inbox.refresh_shared(self.root, '205', None, 5, 10)
+        with patch.object(inbox, 'read_cache', side_effect=AssertionError):
+            self.assertIn('без регистрации +1', inbox.reminder(self.root, '203'))
+        folder = self.root / '.winbridge' / ledger.GROWTH
+        self.assertEqual(len(list(folder.iterdir())), 2)
+
+    def test_notice_recovery_after_interrupted_write(self):
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (shared / 'a').write_bytes(b'start')
+        inbox.refresh_shared(self.root, '203', shared, 1, 3)
+        (shared / 'a').write_bytes(b'new data')
+        with patch.object(inbox, 'write_notice', side_effect=OSError('interrupted')):
+            with self.assertRaises(OSError):
+                inbox.refresh_shared(self.root, '203', shared, 1, 3)
+        with patch.object(ledger.review, 'snapshot', side_effect=AssertionError):
+            report = inbox.restore_notice(self.root, '203')
+            self.assertTrue(report['updated'])
+            self.assertEqual(report['growingGroups'], 1)
+            self.assertFalse(inbox.restore_notice(self.root, '203')['updated'])
+        self.assertIn('достигли порога 1', inbox.reminder(self.root, '203'))
+
+    def test_bad_refresh_preserves_baseline(self):
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        other = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (shared / 'a').touch()
+        (other / 'b').touch()
+        def refresh(path, reset=False):
+            return inbox.refresh_shared(self.root, '203', path, 5, 10, reset=reset)
+        refresh(shared)
+        cache = self.root / '.winbridge' / ledger.GROWTH / '203-shared-index.json'
+        previous = cache.read_bytes()
+        with self.assertRaisesRegex(ValueError, 'root changed'):
+            refresh(other)
+        (shared / 'link').symlink_to(other)
+        with self.assertRaisesRegex(ValueError, 'partial'):
+            refresh(shared)
+        (shared / 'link').unlink()
+        with patch.object(inbox.os, 'replace', side_effect=OSError('no space')):
+            with self.assertRaises(OSError):
+                refresh(shared)
+        with patch.object(inbox, 'CACHE_LIMIT', 1):
+            with self.assertRaises(ValueError):
+                refresh(shared)
+        self.assertEqual(previous, cache.read_bytes())
+        self.assertTrue(refresh(other, True)['baseline'])
+        with self.assertRaises(ValueError):
+            refresh(self.root)
+        cache.unlink()
+        cache.symlink_to(other / 'b')
+        with self.assertRaises(OSError):
+            refresh(other)
+        self.assertEqual((other / 'b').stat().st_size, 0)
+
+    def test_controller_live_socket_fd_and_protection(self):
+        import socket
+        folder = self.root / 'wbmc-ab12_345'
+        folder.mkdir(mode=0o700)
+        config = folder / 'controller.json'
+        config.write_bytes(b'opaque')
+        (self.root / 'wbmc-unrelated').mkdir()
+        def inspect():
+            report = inbox.controller_inventory(self.root, 1)
+            self.assertEqual(report['groups'], 1)
+            self.assertFalse(report['deletionAuthorized'])
+            return report['largest'][0]
+        with config.open('rb'), socket.socket(socket.AF_UNIX) as sock:
+            sock.bind(str(folder / 'controller-demo.sock'))
+            row = inspect()
+            self.assertEqual(row['status'], 'referenced')
+            self.assertIn('fd', row['signals'])
+            self.assertIn('unix', row['signals'])
+        with patch.object(inbox, 'controller_references', return_value=({}, 0)):
+            self.assertEqual(inspect()['status'], 'protected')
+            (folder / 'controller-demo.sock').unlink()
+            self.clock.return_value += tmp.WEEK
+            self.assertEqual(inspect()['status'], 'review')
+            (folder / 'journal.sqlite-wal').touch()
+            self.assertEqual(inspect()['status'], 'protected')
+            (folder / 'link').symlink_to(config)
+            self.assertEqual(inspect()['status'], 'incomplete')
+
     def test_producers_static_only(self):
         scripts = self.root / 'scripts'
         scripts.mkdir()

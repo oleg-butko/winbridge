@@ -13,6 +13,7 @@ import sys
 import stat
 import subprocess
 import time
+import tempfile
 from datetime import datetime, timezone
 
 import agent_tmp as tmp
@@ -98,6 +99,10 @@ def growth(root, before, after, top, threshold, only_new=False, offset=0):
     tmp.require(threshold > 0, 'positive threshold required')
     previous = json.loads(before.read_text(encoding='utf-8'))
     current = json.loads(after.read_text(encoding='utf-8'))
+    return compare_growth(root, previous, current, top, threshold, only_new, offset)
+
+
+def compare_growth(root, previous, current, top, threshold, only_new, offset):
     delta = ledger.review.compare(previous, current, 0)
     old_time, old = ledger.review.unpack(previous)
     stamp, entries = ledger.review.unpack(current)
@@ -160,31 +165,125 @@ def read_notice(fd, name):
 
 def publish_growth(root, agent, report):
     ledger.agent(agent)
+    with ledger.locked(True, True, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        return write_notice(fd, agent, report)
+
+
+def write_notice(fd, agent, report):
     row = {k: report[k] for k in (*NOTICE_FIELDS, 'zone', 'asOfUtc', 'previousUtc')}
     row.update(version=1, agent=agent)
     name = f"{agent}-{row['zone']}.json"
     stamp = datetime.fromisoformat(row['asOfUtc'])
     tmp.require(row['zone'] in ZONES and stamp <= ledger.now(), 'invalid growth snapshot')
-    with ledger.locked(True, True, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
-        old = read_notice(fd, name)
-        if old == row:
-            return False
-        tmp.require(not old or datetime.fromisoformat(old['asOfUtc']) < stamp, 'older or conflicting notice')
-        pending = '.pending-' + secrets.token_hex(12)
-        file = os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd)
-        try:
-            with os.fdopen(file, 'w') as out:
-                json.dump(row, out)
-                out.flush()
-                os.fsync(file)
-            os.replace(pending, name, src_dir_fd=fd, dst_dir_fd=fd)
-            os.fsync(fd)
-        finally:
-            try:
-                os.unlink(pending, dir_fd=fd)
-            except FileNotFoundError:
-                pass
+    old = read_notice(fd, name)
+    if old == row:
+        return False
+    tmp.require(not old or datetime.fromisoformat(old['asOfUtc']) < stamp, 'older or conflicting notice')
+    replace_bytes(fd, name, json.dumps(row).encode())
     return True
+
+
+def replace_bytes(fd, name, raw):
+    pending = '.pending-' + secrets.token_hex(12)
+    file = os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd)
+    try:
+        with os.fdopen(file, 'wb') as out:
+            out.write(raw)
+            out.flush()
+            os.fsync(file)
+        os.replace(pending, name, src_dir_fd=fd, dst_dir_fd=fd)
+        os.fsync(fd)
+    finally:
+        try:
+            os.unlink(pending, dir_fd=fd)
+        except FileNotFoundError:
+            pass
+
+
+CACHE_LIMIT = 16 * 1024 * 1024
+
+
+def read_cache(fd, agent):
+    if fd is None:
+        return None
+    try:
+        file = os.open(f'{agent}-shared-index.json', os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(file, 'rb') as stream:
+        info = os.fstat(file)
+        tmp.require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                    and info.st_size <= CACHE_LIMIT and not info.st_mode & 0o077, 'unsafe index cache')
+        raw = stream.read(CACHE_LIMIT + 1)
+        tmp.require(len(raw) == info.st_size, 'index cache changed')
+    data = json.loads(raw)
+    tmp.require(data['version'] == 1 and data['agent'] == agent and type(data['path']) is str,
+                'invalid index cache')
+    tmp.require(isinstance(data['current'], dict), 'invalid current snapshot')
+    for snap in ([data['current']] if data['previous'] is None else [data['current'], data['previous']]):
+        ledger.review.unpack(snap)
+        tmp.require(snap['source'] == 'shared' and not snap['scan']['errors']
+                    and not snap['scan']['skipped'], 'incomplete cached index')
+    return data
+
+
+def restore_notice(root, agent):
+    ledger.agent(agent)
+    with ledger.locked(False, True, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        saved = read_cache(fd, agent)
+        tmp.require(saved and saved['previous'], 'no comparison to restore')
+        row = saved['notice']
+        tmp.require(row['zone'] == 'shared' and row['asOfUtc'] == saved['current']['asOfUtc']
+                    and row['previousUtc'] == saved['previous']['asOfUtc']
+                    and all(type(row[k]) is int and 0 <= row[k] < 2**64 for k in NOTICE_FIELDS),
+                    'invalid cached notice')
+        return dict(deletionAuthorized=False, updated=write_notice(fd, agent, row), **row)
+
+
+def refresh_shared(root, agent, path, top, threshold, only_new=False, offset=0, reset=False):
+    ledger.agent(agent)
+    tmp.require(threshold > 0 and offset >= 0, 'invalid threshold or offset')
+    if path is None:
+        with ledger.locked(False, False, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+            saved = read_cache(fd, agent)
+        tmp.require(saved and saved['previous'], 'need two complete shared snapshots')
+        return compare_growth(root, saved['previous'], saved['current'], top, threshold, only_new, offset)
+    path = path.absolute()
+    tmp.require(not (root / '.winbridge').is_relative_to(path) and not path.is_relative_to(root),
+                'shared must be outside checkout')
+    # No ledger lock during HGFS I/O. Reject a slower scan that lost the race.
+    current = ledger.review.snapshot('shared', path)
+    stamp, entries = ledger.review.unpack(current)
+    tmp.require(entries and not current['scan']['errors'] and not current['scan']['skipped'],
+                'empty or partial shared scan, keeping baseline')
+    tmp.require(stamp <= ledger.now(), 'future snapshot')
+    with ledger.locked(True, True, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        saved = read_cache(fd, agent)
+        previous = saved['current'] if saved else None
+        if previous:
+            tmp.require(datetime.fromisoformat(previous['asOfUtc']) < stamp, 'newer snapshot already saved')
+            if saved['path'] != str(path) or previous['scan']['rootId'] != current['scan']['rootId']:
+                tmp.require(reset, 'shared root changed, verify mount before --reset-baseline')
+        if reset:
+            previous = None
+        if previous:
+            report = compare_growth(root, previous, current, top, threshold, only_new, offset)
+            old = read_notice(fd, f'{agent}-shared.json')
+            tmp.require(not old or datetime.fromisoformat(old['asOfUtc']) < stamp, 'newer notice already saved')
+        else:
+            report = dict(deletionAuthorized=False, asOfUtc=current['asOfUtc'], zone='shared',
+                          groups=len(entries), logicalBytes=sum(e.size for e in entries.values()))
+        cache = dict(version=1, agent=agent, path=str(path), current=current, previous=previous)
+        if previous:
+            cache['notice'] = {k: report[k] for k in (*NOTICE_FIELDS, 'zone', 'asOfUtc', 'previousUtc')}
+        raw = json.dumps(cache, separators=(',', ':')).encode()
+        tmp.require(len(raw) <= CACHE_LIMIT, 'index cache too large')
+        replace_bytes(fd, f'{agent}-shared-index.json', raw)
+        if previous:
+            write_notice(fd, agent, report)
+        return dict(**report, baseline=previous is None, cacheBytes=len(raw))
+
+
 
 
 def growth_notices(root, agent):
@@ -337,6 +436,109 @@ def legacy(root, top):
                             if (items := [r for r in rows if r['status'] == key])})
 
 
+CONTROLLER_JOB = re.compile(r'(wb-rel|wbmc|wb2[5-9]|wb3[0-3])-[a-z0-9_]{8}')
+
+
+def controller_references(base, candidates):
+    """Best-effort same-user Linux references. Absence is never proof of exit."""
+    refs = {}
+    errors = 0
+
+    def note(target, kind):
+        name = target.removeprefix(str(base) + '/').split('/', 1)[0]
+        if target.startswith(str(base) + '/') and name in candidates:
+            refs.setdefault(name, set()).add(kind)
+
+    try:
+        with open('/proc/net/unix', encoding='utf-8', errors='replace') as sockets:
+            for line in sockets:
+                fields = line.rstrip('\n').split(None, 7)
+                if len(fields) == 8:
+                    note(fields[-1], 'unix')
+    except OSError:
+        errors += 1
+    for proc in Path('/proc').iterdir():
+        if not proc.name.isdecimal():
+            continue
+        try:
+            if proc.stat().st_uid != os.getuid():
+                continue
+            note(os.readlink(proc / 'cwd'), 'cwd')
+            for link in (proc / 'fd').iterdir():
+                try:
+                    note(os.readlink(link), 'fd')
+                except FileNotFoundError:
+                    continue
+        except (FileNotFoundError, ProcessLookupError):
+            continue
+        except OSError:
+            errors += 1
+    return refs, errors
+
+
+def controller_inventory(base, top):
+    base = base.absolute()
+    tmp.require('..' not in base.parts and base.resolve() == base, 'unsafe temporary root')
+    rows = []
+    now = time.time_ns()
+    with os.scandir(base) as stream:
+        names = sorted(item.name for item in stream if CONTROLLER_JOB.fullmatch(item.name))
+    refs, errors = controller_references(base, set(names)) if names else ({}, 0)
+    for name in names:
+        size = files = 0
+        latest = 0
+        signals = set(refs.get(name, ()))
+
+        def walk(fd):
+            nonlocal size, files, latest
+            folder = os.fstat(fd)
+            latest = max(latest, folder.st_ctime_ns, folder.st_mtime_ns)
+            for item in os.listdir(fd):
+                info = os.stat(item, dir_fd=fd, follow_symlinks=False)
+                tmp.require(info.st_uid == os.getuid(), 'foreign file')
+                latest = max(latest, info.st_mtime_ns, info.st_ctime_ns)
+                key = item.lower()
+                if key in tmp.PROTECTED or key.startswith('.env.') or key.endswith('.local.json'):
+                    signals.add('protected')
+                if re.search(r'\.(sqlite3?|db)(-|$)', key):
+                    signals.add('database')
+                if stat.S_ISDIR(info.st_mode):
+                    with tmp.directory(fd, item) as child:
+                        walk(child)
+                elif stat.S_ISSOCK(info.st_mode):
+                    signals.add('socket')
+                else:
+                    tmp.require(stat.S_ISREG(info.st_mode) and info.st_nlink == 1, 'unsupported entry')
+                    size += info.st_size
+                    files += 1
+
+        try:
+            with ExitStack() as stack:
+                parent = os.open(base, os.O_DIRECTORY | os.O_NOFOLLOW)
+                stack.callback(os.close, parent)
+                fd = stack.enter_context(tmp.directory(parent, name, private=True))
+                cfg = os.stat('controller.json', dir_fd=fd, follow_symlinks=False)
+                tmp.require(stat.S_ISREG(cfg.st_mode), 'unknown controller')
+                walk(fd)
+                tmp.require(os.path.samestat(os.fstat(fd), (base / name).lstat()), 'changed')
+            age = (now - latest) // tmp.DAY
+            if refs.get(name):
+                status = 'referenced'
+            elif errors or age < 0:
+                status = 'incomplete'
+            elif signals:
+                status = 'protected'
+            else:
+                status = 'review' if age >= 7 else 'recent'
+        except (ValueError, OSError, RecursionError):
+            status, age = 'incomplete', None
+        rows.append(dict(name=name, status=status, ageDays=age, bytes=size, files=files, signals=sorted(signals)))
+    rows.sort(key=lambda r: (-r['bytes'], r['name']))
+    counts = Counter(row['status'] for row in rows)
+    return dict(deletionAuthorized=False, groups=len(rows), observedBytes=sum(r['bytes'] for r in rows),
+                counts=dict(counts), referenceErrors=errors, skipped=counts['incomplete'], largest=rows[:top])
+
+
 def producers(root, top, kind=None, script=None, offset=0):
     """List syntactic allocation sites in tracked Python scripts without importing them."""
     import ast
@@ -387,9 +589,14 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--agent', type=ledger.agent)
+    mode.add_argument('--controllers', action='store_true')
     mode.add_argument('--producers', action='store_true')
     parser.add_argument('--kind', choices=('mkdtemp', 'TemporaryDirectory', 'mkdir', 'makedirs', 'allocate'))
     parser.add_argument('--script')
+    mode.add_argument('--refresh-shared', type=Path)
+    mode.add_argument('--restore-notice', type=ledger.agent)
+    mode.add_argument('--last-growth', type=ledger.agent)
+    parser.add_argument('--reset-baseline', action='store_true')
     mode.add_argument('--growth', nargs=2, type=Path, metavar=('BEFORE', 'AFTER'))
     parser.add_argument('--notify', type=ledger.agent)
     parser.add_argument('--threshold-bytes', type=int)
@@ -400,15 +607,29 @@ def main():
     args = parser.parse_args()
     if (args.script or args.kind) and not args.producers:
         parser.error('--script and --kind require --producers')
-    if args.offset and not (args.growth or args.producers):
-        parser.error('--offset requires --growth or --producers')
-    if (args.notify or args.only_new or args.threshold_bytes is not None) and not args.growth:
-        parser.error('--notify, --threshold-bytes and --only-new require --growth')
+    comparing = args.growth or args.refresh_shared or args.last_growth
+    if args.offset and not (comparing or args.producers):
+        parser.error('--offset requires comparison or --producers')
+    if (args.only_new or args.threshold_bytes is not None) and not comparing:
+        parser.error('growth filters require comparison')
+    if args.notify and not (args.growth or args.refresh_shared):
+        parser.error('--notify requires --growth or --refresh-shared')
+    if args.refresh_shared and not args.notify:
+        parser.error('--refresh-shared requires --notify AGENT')
+    if args.reset_baseline and not args.refresh_shared:
+        parser.error('--reset-baseline requires --refresh-shared')
+    threshold = 100 * 1024 * 1024 if args.threshold_bytes is None else args.threshold_bytes
     try:
-        if args.producers:
+        if args.restore_notice:
+            response = restore_notice(tmp.ROOT, args.restore_notice)
+        elif args.controllers:
+            response = controller_inventory(Path(tempfile.gettempdir()), args.top)
+        elif args.producers:
             response = producers(tmp.ROOT, args.top, args.kind, args.script, args.offset)
+        elif args.refresh_shared or args.last_growth:
+            response = refresh_shared(tmp.ROOT, args.notify or args.last_growth, args.refresh_shared,
+                                      args.top, threshold, args.only_new, args.offset, args.reset_baseline)
         elif args.growth:
-            threshold = 100 * 1024 * 1024 if args.threshold_bytes is None else args.threshold_bytes
             response = growth(tmp.ROOT, *args.growth, args.top, threshold, args.only_new, args.offset)
             if args.notify:
                 response['updated'] = publish_growth(tmp.ROOT, args.notify, response)
@@ -417,7 +638,7 @@ def main():
     except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError, subprocess.SubprocessError) as exc:
         sys.exit(f'inbox failed: {exc}')
     print(json.dumps(response, separators=(',', ':')))
-    if response.get('problems') or response.get('skipped'):
+    if response.get('problems') or response.get('skipped') or response.get('referenceErrors'):
         sys.exit(2)
 
 
