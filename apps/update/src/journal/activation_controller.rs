@@ -46,6 +46,8 @@ pub(super) fn graph_loads() -> u64 {
 impl Graph {
     fn load(c: &Connection, id: &str) -> Result<Self> {
         #[cfg(test)]
+        let _sample = super::history_profile::span("graph");
+        #[cfg(test)]
         GRAPH_LOADS.set(GRAPH_LOADS.get().saturating_add(1));
         let (current, replacement) = activation::read_graph(c, id)?
             .ok_or_else(|| bad("Controller activation graph missing"))?;
@@ -99,6 +101,8 @@ impl Graph {
 }
 
 fn ledger(c: &Connection, id: &str, graph: &Graph) -> Result<ActivationControllerRecord> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("controllerLedger");
     let (key, raw): (String, String) = c
         .query_row(
             "SELECT command_id,command FROM activation_controller_intents WHERE id=?1",
@@ -208,9 +212,12 @@ pub(super) fn current_snapshot(
     id: &str,
     attempt: &str,
     actual: &winbridge_protocol::update::SupervisorProcess,
+    timing: &mut crate::activation::ContinuationTiming,
 ) -> Result<controller::ActivationControllerSnapshot> {
     let graph = Graph::load(c, id)?;
-    custody::receiver_scope(c, id, attempt, actual, &graph)?;
+    let (info, scan) = custody::receiver_scope(c, id, attempt, actual, &graph)?;
+    timing.info_ms = info.as_millis() as u64;
+    timing.scan = scan;
     snapshot_from_graph(c, id, graph)
 }
 

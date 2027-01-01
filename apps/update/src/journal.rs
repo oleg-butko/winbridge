@@ -28,6 +28,8 @@ mod activation_finalization;
 mod activation_lifetime;
 mod desktop_exit;
 mod desktop_status;
+#[cfg(test)]
+mod history_profile;
 pub(crate) mod unstarted;
 pub use activation_finalization::{
     ActivationFinalizationIntent, FinalizationConfirmationPermit, FinalizationDecisionAdmission,
@@ -422,8 +424,17 @@ fn installation_info(connection: &Connection) -> Result<UpdateJournalInfo> {
 // Historical graph readers use installation_info to avoid recursively reading
 // their own finalization descendants. Public readiness/admission uses this view.
 fn info(connection: &Connection) -> Result<UpdateJournalInfo> {
+    timed_info(connection).map(|(value, _)| value)
+}
+fn timed_info(
+    connection: &Connection,
+) -> Result<(
+    UpdateJournalInfo,
+    Option<crate::activation::FinalizationScanTiming>,
+)> {
     let mut value = installation_info(connection)?;
-    if let Some(pending) = activation_finalization::blocking(connection)? {
+    let (pending, timing) = activation_finalization::timed_blocking(connection)?;
+    if let Some(pending) = pending {
         if value
             .active_update_id
             .as_ref()
@@ -436,7 +447,7 @@ fn info(connection: &Connection) -> Result<UpdateJournalInfo> {
         }
         value.active_update_id = Some(pending);
     }
-    Ok(value)
+    Ok((value, timing))
 }
 fn record(connection: &Connection, id: &str) -> Result<UpdateRecord> {
     let row: Option<(String, i64, String, bool, String, String, String)> = connection

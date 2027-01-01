@@ -114,23 +114,72 @@ fn lease_row(row: &rusqlite::Row<'_>) -> rusqlite::Result<ResourceLease> {
         },
     })
 }
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) enum LeaseIndex {
+    #[default]
+    Unchecked,
+    Ready,
+    NameConflict,
+}
+
+const LIVE_INDEX_SQL: &str = "CREATE INDEX resource_live_state_scope
+    ON resource_leases(state,scope) WHERE state!='released'";
+
+// Repeat the partial-index predicate even when equality already implies it.
+// SQLite does not infer this implication when planning an uncertain lookup.
+const UNCERTAIN_COUNT: &str =
+    "SELECT count(*) FROM resource_leases WHERE state!='released' AND state='uncertain'";
+
 impl Store {
+    // Wait for ordinary scheduling. Opening a journal for inspection, rollback
+    // or a pending handoff must not change even its optional indexes.
+    pub(crate) fn ensure_lease_index(&mut self) -> Result<()> {
+        if self.read_only
+            || self.lease_index != LeaseIndex::Unchecked
+            || self.service_startup.is_some()
+            || self.active_worker_update()?.is_some()
+        {
+            return Ok(());
+        }
+        let tx = self.write_transaction(TransactionBehavior::Immediate)?;
+        Self::require_update_activation(&tx)?;
+        // IF NOT EXISTS alone would also accept an unrelated partial index,
+        // making the forced query fail with "no query solution available".
+        let existing: Option<String> = tx.query_row(
+            "SELECT coalesce(sql,'') FROM sqlite_schema
+             WHERE name='resource_live_state_scope' COLLATE NOCASE AND type IN ('index','table','view')",
+            [], |row|row.get(0),
+        ).optional().map_err(sql)?;
+        let index = match existing {
+            None => {
+                tx.execute_batch(LIVE_INDEX_SQL).map_err(sql)?;
+                LeaseIndex::Ready
+            }
+            Some(ddl) if ddl.split_whitespace().eq(LIVE_INDEX_SQL.split_whitespace()) => {
+                LeaseIndex::Ready
+            }
+            Some(_) => {
+                eprintln!("WinBridge: resource_live_state_scope name conflict; using ordinary lease queries");
+                LeaseIndex::NameConflict
+            }
+        };
+        tx.commit().map_err(sql)?;
+        self.lease_index = index;
+        Ok(())
+    }
+
     pub fn resource_recovery_summary(
         &self,
     ) -> Result<Option<winbridge_protocol::ResourceRecovery>> {
         let count: i64 = self
             .connection
-            .query_row(
-                "SELECT count(*) FROM resource_leases WHERE state='uncertain'",
-                [],
-                |row| row.get(0),
-            )
+            .query_row(UNCERTAIN_COUNT, [], |row| row.get(0))
             .map_err(sql)?;
         let count = u64::try_from(count).map_err(|_| "local journal: invalid resource count")?;
         if count == 0 {
             return Ok(None);
         }
-        let mut statement = self.connection.prepare(&format!("SELECT {LEASE_COLUMNS} FROM resource_leases WHERE state='uncertain' ORDER BY rowid LIMIT 50")).map_err(sql)?;
+        let mut statement = self.connection.prepare(&format!("SELECT {LEASE_COLUMNS} FROM resource_leases WHERE state!='released' AND state='uncertain' ORDER BY rowid LIMIT 50")).map_err(sql)?;
         let resources = statement
             .query_map([], lease_row)
             .map_err(sql)?
@@ -278,15 +327,19 @@ impl Store {
         }
         Ok(())
     }
+    fn lease_query(&self, active_only: bool) -> String {
+        // Otherwise SQLite can prefer walking all historical rows in rowid
+        // order over sorting the small set of live leases.
+        let filter = match (active_only, self.lease_index == LeaseIndex::Ready) {
+            (true, true) => "INDEXED BY resource_live_state_scope WHERE state!='released'",
+            (true, false) => "WHERE state!='released'",
+            (false, _) => "",
+        };
+        format!("SELECT {LEASE_COLUMNS} FROM resource_leases {filter} ORDER BY rowid")
+    }
+
     pub fn resource_leases(&self, active_only: bool) -> Result<Vec<ResourceLease>> {
-        let query = format!(
-            "SELECT {LEASE_COLUMNS} FROM resource_leases {} ORDER BY rowid",
-            if active_only {
-                "WHERE state!='released'"
-            } else {
-                ""
-            }
-        );
+        let query = self.lease_query(active_only);
         let mut statement = self.connection.prepare(&query).map_err(sql)?;
         let rows = statement.query_map([], lease_row).map_err(sql)?;
         rows.map(|r| r.map_err(sql)).collect()
@@ -754,4 +807,82 @@ impl Store {
         }
         tx.commit().map_err(sql)
     }
+}
+
+#[cfg(test)]
+#[test]
+fn live_index_preserves_history_order_and_recovery_limit() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let mut store = Store::open(&path).unwrap();
+    store.begin_authority().unwrap();
+    store.connection.execute_batch("
+        WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<54)
+        INSERT INTO resource_leases(id,project,kind,operation,incarnation,epoch,authority,acquired,state,members,proof)
+        SELECT i,i,'task',i,'inc',1,'owner',0,
+               CASE i WHEN 2 THEN 'held' WHEN 3 THEN 'released' ELSE 'uncertain' END,
+               '[]',CASE i WHEN 3 THEN 'no_process_created' END FROM n;
+    ").unwrap();
+    let ids = |s: &Store, active| {
+        s.resource_leases(active)
+            .unwrap()
+            .into_iter()
+            .map(|l| l.lease_id)
+            .collect::<Vec<_>>()
+    };
+    let live = ids(&store, true);
+    let all = ids(&store, false);
+    assert_eq!(live.len(), 53);
+    assert_eq!(all.len(), 54);
+    let before = store.resource_recovery_summary().unwrap().unwrap();
+    assert_eq!(before.unresolved_count, 52);
+    assert!(before.truncated);
+    assert_eq!(before.resources.len(), 50);
+    assert_eq!(before.resources[49].operation_id, "52");
+    for _ in 0..2 {
+        store.ensure_lease_index().unwrap();
+        assert_eq!(store.lease_index, LeaseIndex::Ready);
+        assert_eq!(ids(&store, true), live);
+        assert_eq!(ids(&store, false), all);
+        assert_eq!(
+            serde_json::to_value(store.resource_recovery_summary().unwrap().unwrap()).unwrap(),
+            serde_json::to_value(&before).unwrap()
+        );
+        for q in [store.lease_query(true), UNCERTAIN_COUNT.into()] {
+            let plan = store
+                .connection
+                .prepare(&format!("EXPLAIN QUERY PLAN {q}"))
+                .unwrap()
+                .query_map([], |r| r.get::<_, String>(3))
+                .unwrap()
+                .collect::<rusqlite::Result<Vec<_>>>()
+                .unwrap()
+                .join("; ");
+            assert!(plan.contains("resource_live_state_scope"), "{plan}");
+        }
+        drop(store);
+        store = Store::open(&path).unwrap();
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn conflicting_partial_index_does_not_block_lease_reconciliation() {
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path().join("journal.sqlite");
+    let mut store = Store::open(&path).unwrap();
+    store.begin_authority().unwrap();
+    store.connection.execute_batch(
+        "CREATE INDEX resource_live_state_scope ON resource_leases(state) WHERE state='released';
+         INSERT INTO resource_leases(id,project,kind,operation,incarnation,epoch,authority,acquired,state,members)
+         VALUES('held','p','task','task','inc',1,'owner',0,'held','[]');"
+    ).unwrap();
+    store.ensure_lease_index().unwrap();
+    assert_eq!(store.lease_index, LeaseIndex::NameConflict);
+    store.reconcile_process_resources().unwrap();
+    assert_eq!(store.resource_leases(true).unwrap()[0].lease_id, "held");
+    let mut observer = Store::open_read_only(&path).unwrap();
+    observer.ensure_lease_index().unwrap();
+    assert_eq!(observer.lease_index, LeaseIndex::Unchecked);
+    assert_eq!(observer.resource_leases(true).unwrap().len(), 1);
 }

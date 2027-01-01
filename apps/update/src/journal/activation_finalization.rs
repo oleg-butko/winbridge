@@ -259,11 +259,21 @@ pub struct RetainedFinalizationSnapshot {
     pub shutdown: crate::shutdown::ShutdownRecord,
 }
 pub(super) fn snapshot(c: &Connection, id: &str) -> Result<Option<RetainedFinalizationSnapshot>> {
+    timed_snapshot(c, id, &mut std::time::Duration::default())
+}
+
+fn timed_snapshot(
+    c: &Connection,
+    id: &str,
+    prefix: &mut std::time::Duration,
+) -> Result<Option<RetainedFinalizationSnapshot>> {
     if schema(c)? < 23 || !presence(c, id)? {
         return Ok(None);
     }
+    let started = std::time::Instant::now();
     let lifetime = activation_lifetime::snapshot(c, id)?
         .ok_or_else(|| bad("Finalization lifetime prefix missing"))?;
+    *prefix += started.elapsed();
     let shutdown =
         shutdown::read(c, id)?.ok_or_else(|| bad("Finalization old-worker exit prefix missing"))?;
     let (intent, record) = ledger(c, id, &lifetime, &shutdown)?;
@@ -387,14 +397,32 @@ mod verified_snapshot;
 #[cfg(all(test, windows))]
 pub(super) use verified_snapshot::reset_cold_sample;
 
+#[cfg(test)]
+pub(super) fn blocking(c: &Connection) -> Result<Option<String>> {
+    timed_blocking(c).map(|(value, _)| value)
+}
+
 /// Validate every retained decision before allowing another admission. This
 /// also detects orphan current/history rows and a Committed lifetime root that
 /// has lost its mandatory release intent. Reads never recreate physical owners.
-pub(super) fn blocking(c: &Connection) -> Result<Option<String>> {
-    verified_snapshot::blocking(c)
+pub(super) fn timed_blocking(
+    c: &Connection,
+) -> Result<(
+    Option<String>,
+    Option<crate::activation::FinalizationScanTiming>,
+)> {
+    let mut timing = None;
+    let value = verified_snapshot::blocking(c, &mut timing)?;
+    Ok((value, timing))
 }
 
-fn scan(c: &Connection) -> Result<Option<String>> {
+fn scan(
+    c: &Connection,
+    timing: &mut Option<crate::activation::FinalizationScanTiming>,
+) -> Result<Option<String>> {
+    let started = std::time::Instant::now();
+    let sample = timing.insert(Default::default());
+    let mut prefix = std::time::Duration::ZERO;
     if schema(c)? < 23 {
         return Ok(None);
     }
@@ -409,8 +437,10 @@ fn scan(c: &Connection) -> Result<Option<String>> {
     let mut blocked = None;
     while let Some(row) = rows.next().map_err(storage)? {
         let id: String = row.get(0).map_err(storage)?;
-        let (_, record) =
-            read(c, &id)?.ok_or_else(|| bad("Finalization partial state disappeared"))?;
+        let record = timed_snapshot(c, &id, &mut prefix)?
+            .ok_or_else(|| bad("Finalization partial state disappeared"))?
+            .record;
+        sample.rows += 1;
         if !matches!(record.state, ActivationFinalizationState::Confirmed { .. }) {
             if blocked.is_some() {
                 return Err(bad("Multiple unresolved finalizations"));
@@ -418,6 +448,8 @@ fn scan(c: &Connection) -> Result<Option<String>> {
             blocked = Some(id);
         }
     }
+    sample.elapsed_ms = started.elapsed().as_millis() as u64;
+    sample.prefix_ms = prefix.as_millis() as u64;
     Ok(blocked)
 }
 

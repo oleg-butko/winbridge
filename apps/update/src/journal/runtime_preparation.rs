@@ -198,6 +198,8 @@ fn ledger(c: &Connection, p: &RuntimePreparationPlan) -> Result<RuntimePreparati
     Ok(current)
 }
 pub(super) fn read(c: &Connection, id: &str) -> Result<Option<RuntimePreparationRecord>> {
+    #[cfg(test)]
+    let _sample = super::history_profile::span("preparation");
     if schema(c)? < 14 {
         return Ok(None);
     }
