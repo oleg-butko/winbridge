@@ -40,6 +40,10 @@ def _parser():
     docs.add_argument('--omit', action='append', metavar='PATH',
                       help='simulate removing a tracked document, repeat up to 32 times')
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
+    rust = commands.add_parser('plan-rust', help='review function hints for one committed Rust diff')
+    rust.add_argument('path', help='repository-relative .rs file')
+    rust.add_argument('--ref', default='HEAD', help='commit to compare with its first parent')
+    rust.add_argument('--limit', type=int, default=8, help='1..20 functions per side')
     history = commands.add_parser('plan-history', help='audit first-parent path coverage without executing checks')
     history.add_argument('--ref', default='HEAD')
     history.add_argument('--count', type=int, default=500, help='1..1000 commits')
@@ -230,6 +234,9 @@ def run(args):
     if args.command == 'docs-map':
         from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)
+    if args.command == 'plan-rust':
+        from wb_diag import plan_rust
+        return plan_rust.report(args.ref, args.path, args.limit)
     if args.command == 'plan-history':
         from wb_diag import plan_history
         return plan_history.report(args.ref, args.count, args.limit)

@@ -511,6 +511,90 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue({'review-check-selection', planner.CLI, planner.FULL,
                          'python3 scripts/test-updater-dev.py'} <= set(report['required']))
 
+    def rust_review(self, path, *args):
+        result = self.advice(wb.run(wb.arguments(['plan-rust', path, *args])))
+        self.assertTrue(result['hintsOnly'])
+        self.assertFalse(result['automatic'])
+        return result
+
+    def test_plan_rust_same_file_different_scopes_and_no_worktree(self):
+        path = 'apps/update/src/supervisor.rs'
+        initial = ('fn unrelated() {}\nconst LIMIT: u32 = 5;\n'
+                   'impl Handle {\n    pub(crate) async fn stop(\n        &self,\n    ) {\n'
+                   '        let delay = 1;\n    }\n}\n')
+        self.write(path, initial)
+        self.commit('initial Rust')
+        changed = initial.replace('= 5', '= 8').replace('= 1', '= 2')
+        self.write(path, changed)
+        commit = self.commit('change timeout and method')
+        self.write(path, 'fn PRIVATE() {')
+        result = self.rust_review(path, '--ref', commit)
+        for key in ('before', 'after'):
+            side = result[key]
+            self.assertEqual(side['outsideRanges'], [[2, 2]])
+            self.assertEqual(side['outside'], 1)
+            self.assertEqual(side['changed'], 2)
+            self.assertEqual(side['functions'], [dict(name='stop', start=4, end=8, changed=1)])
+
+    def test_plan_rust_literals_nested_comments_and_add_delete(self):
+        path = planner.PHYSICAL
+        self.write(path, '''fn outer<'a>(s: &'a str) {
+    let a = br##"{
+fn PRIVATE() { } // }
+"##;
+    /* } /* { */ } */
+    let b = '}';
+    let c = "}";
+    // }
+}
+fn second() {}
+''')
+        self.commit('added')
+        result = self.rust_review(path, '--limit', '1')
+        self.assertEqual(result['before']['changed'], 0)
+        self.assertEqual(result['after']['omitted'], 1)
+        self.assertEqual(result['after']['outside'], 0)
+        self.assertEqual(result['after']['functions'][0]['end'], 9)
+        self.git('rm', path)
+        self.commit('deleted')
+        removed = self.rust_review(path)
+        self.assertEqual(removed['after']['changed'], 0)
+        self.assertEqual([f['name'] for f in removed['before']['functions']], ['outer', 'second'])
+
+    def test_plan_rust_missing_invalid_and_non_regular_inputs(self):
+        path = planner.PHYSICAL
+        self.write(path, 'fn open() { /* }')
+        self.commit('unclosed')
+        for candidate, args in ((path, []), ('../x.rs', []), ('docs/start.md', []),
+                                (path, ['--limit', '21']), (path, ['--ref=--help']),
+                                ('apps/update/src/missing.rs', [])):
+            with self.assertRaises(DiagnosticError):
+                self.rust_review(candidate, *args)
+        link = 'apps/update/src/link.rs'
+        (self.root / link).symlink_to('PRIVATE')
+        self.commit('link')
+        with self.assertRaisesRegex(DiagnosticError, 'rust-file-required'):
+            self.rust_review(link)
+        with self.assertRaisesRegex(DiagnosticError, 'no-text-changes'):
+            self.rust_review(path)
+
+    def test_plan_rust_does_not_override_repair_or_main33(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL, 'fn one() {}')
+        self.write('scripts/verify-update-service-main-native.py')
+        self.commit('mixed edits')
+        before = self.plan()
+        self.rust_review(planner.PHYSICAL)
+        self.assertEqual(before, self.plan())
+        self.assertFalse(before['iteration']['automatic'])
+        self.assertTrue({planner.FULL, 'Main33', 'context-integration', 'review-service-scenarios',
+                         'python3 scripts/test-update-two-generations-wiring.py'} <= set(before['required']))
+        for script in ('repair_runtime.py', 'test_repair_runtime.py', 'repair-windows-runtime.ps1'):
+            r = self.rule(['scripts/' + script])
+            self.assertTrue({planner.FULL, 'installation-and-recovery', 'ownership-and-recovery',
+                             'windows-repair-recovery', 'python3 scripts/test_repair_runtime.py'} <= set(r['required']))
+        self.assertEqual(self.rule(['scripts/repair-other.py'])['unknownPathsCount'], 1)
+
     def history(self, *args):
         return self.advice(wb.run(wb.arguments(['plan-history', *args])))
 

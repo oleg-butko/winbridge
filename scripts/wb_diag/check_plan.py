@@ -41,6 +41,11 @@ REQUIRED = {
     'desktop-proof': ('python3 scripts/test-desktop-prepare-proof.py',),
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
+    'runtime-repair': ('python3 scripts/test_repair_runtime.py', 'windows-repair-recovery'),
+    'main33-wiring': ('python3 scripts/test-update-two-generations-wiring.py', 'Main33', 'context-integration'),
+    'service-main': ('python3 scripts/test-multi-controller-inputs.py',
+                     'python3 scripts/test-update-original-session-proof.py',
+                     'python3 scripts/test-update-activation-resident-proof.py', 'review-service-scenarios'),
     'installed-test': ('windows-installed-scenario',),
     'launcher-control': ('python3 scripts/test_launcher_control.py', 'windows-launcher-recovery'),
     'health-actor': ('python3 scripts/test-update-activation-resident-proof.py', 'windows-health-actor'),
@@ -96,7 +101,7 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
-    if path == 'scripts/wb_diag/plan_history.py':
+    if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py'):
         return {'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/check_plan.py':
         # check-updater.py re-computes the complete plan before accepting a saved selection.
@@ -120,6 +125,13 @@ def classify(path):
         return {'desktop-proof', 'interface', 'selection'}
     if path == 'scripts/observe-updater-run-native.py':
         return {'observer', 'selection'}
+    if path in ('scripts/repair_runtime.py', 'scripts/test_repair_runtime.py', 'scripts/repair-windows-runtime.ps1'):
+        return {'runtime-repair', 'process', 'package', 'selection'}
+    if path in ('scripts/test-update-two-generations-wiring.py', 'scripts/run-update-two-generations-main-native.py',
+                'scripts/verify-update-two-generations-main-native.py'):
+        return {'main33-wiring', 'package', 'selection'}
+    if path in ('scripts/run-update-service-main-native.py', 'scripts/verify-update-service-main-native.py'):
+        return {'service-main', 'main33-wiring', 'profile', 'package', 'selection'}
     if path in ('scripts/test-windows-installed-update-cycle.ps1',
                 'scripts/test-windows-installed-update-chain.ps1',
                 'scripts/test-windows-installed-update-desktop.ps1',
