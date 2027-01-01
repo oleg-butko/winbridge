@@ -177,6 +177,20 @@ impl AdmissionPins {
         self.revalidate_with(crate::artifact::Pinned::require_current_name)
     }
 
+    pub(crate) fn check_replacement_progress(
+        &self,
+        state: &RuntimeReplacementState,
+    ) -> std::result::Result<(), String> {
+        // Only immutable anchors acquired with FILE_SHARE_READ survive across
+        // moves. Movable files have separate custody. Hash again at FilesMoved,
+        // including the final FilesVerified transaction.
+        if matches!(state, RuntimeReplacementState::Replacing { .. }) {
+            self.revalidate_held()
+        } else {
+            self.revalidate()
+        }
+    }
+
     fn revalidate_with(
         &self,
         check_file: impl Fn(&crate::artifact::Pinned) -> std::result::Result<(), String>,
@@ -598,3 +612,37 @@ impl UpdateJournal {
 }
 #[cfg(test)]
 mod tests;
+
+#[cfg(all(windows, test))]
+#[test]
+fn replacement_anchors_check_names_between_moves_and_hash_at_boundaries() {
+    let root = tempfile::tempdir().unwrap();
+    let path = root.path().join("fixed.bin");
+    let backup = root.path().join("backup.sqlite");
+    std::fs::write(&path, b"fixed").unwrap();
+    std::fs::write(&backup, b"backup").unwrap();
+    let mut pins = AdmissionPins {
+        _directories: vec![],
+        _files: vec![crate::artifact::pin(&path).unwrap()],
+        _backup: crate::state_backup::pin_backup_file(&backup).unwrap(),
+    };
+    let moving = RuntimeReplacementState::Replacing {
+        directory_identity: "dir".into(),
+    };
+    let done = RuntimeReplacementState::FilesMoved {
+        directory_identity: "dir".into(),
+    };
+    pins.check_replacement_progress(&moving).unwrap();
+    pins.check_replacement_progress(&done).unwrap();
+    assert!(std::fs::write(&path, b"other").is_err());
+    assert!(std::fs::remove_file(&path).is_err());
+    // Corrupt only the test receipt to distinguish a full read from a name check.
+    pins._files[0].evidence.sha256.clear();
+    pins.check_replacement_progress(&moving).unwrap();
+    assert!(pins
+        .check_replacement_progress(&RuntimeReplacementState::DirectoryIssued {})
+        .is_err());
+    assert!(pins.check_replacement_progress(&done).is_err());
+    pins._files[0].evidence.file_identity.clear();
+    assert!(pins.check_replacement_progress(&moving).is_err());
+}

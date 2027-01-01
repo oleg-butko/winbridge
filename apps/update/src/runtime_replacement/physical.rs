@@ -588,7 +588,7 @@ impl RuntimeReplacementGuard {
         self.anchors
             .as_ref()
             .ok_or("Replacement anchors missing")?
-            .revalidate()?;
+            .check_replacement_progress(&record.state)?;
         if let RuntimeReplacementState::Replacing { directory_identity }
         | RuntimeReplacementState::FilesMoved { directory_identity } = &record.state
         {
