@@ -23,8 +23,9 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
-    'storage-audit': ('python3 scripts/test-storage-audit.py', EXPORT),
-    'agent-tmp': ('python3 scripts/test-agent-tmp.py', EXPORT),
+    'storage-audit': ('python3 scripts/test-storage-audit.py', 'python3 scripts/test-storage-owners.py', EXPORT),
+    'storage-owners': ('python3 scripts/test-storage-owners.py', EXPORT),
+    'agent-tmp': ('python3 scripts/test-agent-tmp.py', 'python3 scripts/test-storage-owners.py', EXPORT),
     'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
     'operator': ('python3 scripts/test-installed-update-operator.py',),
@@ -51,6 +52,8 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/storage_owners.py': 'storage-owners',
+    'scripts/test-storage-owners.py': 'storage-owners',
     'scripts/storage_review.py': 'storage-audit',
     'scripts/storage_audit.py': 'storage-audit',
     'scripts/test-storage-audit.py': 'storage-audit',

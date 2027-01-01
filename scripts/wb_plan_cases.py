@@ -429,6 +429,14 @@ class CheckPlanTests(unittest.TestCase):
             self.assertIn('review-check-selection', required)
             (self.root / path).unlink()
 
+    def test_owner_checks_follow_both_dependencies(self):
+        for name in ('storage_owners.py', 'test-storage-owners.py', 'agent_tmp.py',
+                     'storage_review.py', 'storage_audit.py'):
+            path = 'scripts/' + name
+            self.write(path)
+            self.assertIn('python3 scripts/test-storage-owners.py', self.plan()['required'])
+            (self.root / path).unlink()
+
     def test_scratch_tool_keeps_cleanup_tests(self):
         for path in ('scripts/agent_tmp.py', 'scripts/test-agent-tmp.py'):
             self.write(path)
