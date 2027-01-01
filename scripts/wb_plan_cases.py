@@ -1,4 +1,5 @@
 """Temporary Git fixtures for the offline check planner, run via test-wb.py."""
+import hashlib
 import json
 import os
 import shutil
@@ -411,6 +412,104 @@ class CheckPlanTests(unittest.TestCase):
             self.assertEqual(short.get('problems', []), full['problems'])
             self.assertEqual(short.get('unknownPathsCount', 0), full['unknownPathsCount'])
             self.assertIn(planner.FULL, short['required'])
+
+    def install_catalog(self):
+        path = self.root / planner.CATALOG
+        path.parent.mkdir()
+        shutil.copyfile(Path(__file__).resolve().parents[1] / planner.CATALOG, path)
+        self.commit('pilot catalog')
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        return path
+
+    def test_iteration_published_examples_205(self):
+        fixture = 'docs/agents/focus-v1-examples.json'
+        self.assertIn(planner.CLI, self.rule([fixture])['required'])
+        source = Path(__file__).resolve().parents[1] / fixture
+        examples = json.loads(source.read_bytes())
+        self.assertEqual(len(examples), 2)
+        catalog = self.install_catalog()
+        for index, case in enumerate(examples):
+            with self.subTest(paths=case['committed']):
+                self.git('switch', '-q', '-c', f'example-{index}', 'origin/main')
+                for name in case['committed']:
+                    self.write(name, 'pilot change')
+                self.commit('pilot example')
+                report = self.plan()
+                self.assertEqual(report['layers'], dict(committed=len(case['committed']),
+                                                       staged=0, unstaged=0, untracked=0))
+                self.assertTrue(set(case['requiredIncludes']) <= set(report['required']))
+                focus = report['iteration']
+                self.assertRegex(focus['localInputsSha256'], r'^[0-9a-f]{64}$')
+                self.assertEqual(focus['catalogSha256'], hashlib.sha256(catalog.read_bytes()).hexdigest())
+                for key, value in case['expected'].items():
+                    if key == 'iteration':
+                        self.assertEqual({k: focus[k] for k in value}, value)
+                    else:
+                        self.assertEqual(report[key], value)
+                self.assertEqual(self.plan('--compact'), planner.compact(report))
+
+    def test_iteration_invalid_catalog_never_selects_groups(self):
+        catalog = self.install_catalog()
+        self.write(planner.PHYSICAL)
+        self.commit('replacement')
+        valid = catalog.read_bytes()
+        invalid = [b'{}', b'{}{}', b'\xff', b' ' * 262145,
+                   valid.replace(b'"schemaVersion": 1', b'"schemaVersion": 1, "schemaVersion": 1')]
+        for field, value in [('schemaVersion', True), ('schemaVersion', 2), ('schemaVersion', 1.0),
+                             ('areas', {planner.REPLACEMENT: ['foreign']}), ('groups', {}),
+                             ('groups', {'foreign': {}}), ('command', 'PRIVATE')]:
+            invalid.append(json.dumps(dict(json.loads(valid), **{field: value})).encode())
+        for field, value in [('requires', ['foreign']), ('requires', [planner.REPLACEMENT]),
+                             ('suite', 'foreign'), ('common', []), ('windows', [1]),
+                             ('common', ['a::b', 'a::b']), ('command', 'PRIVATE')]:
+            obj = json.loads(valid)
+            obj['groups'][planner.REPLACEMENT][field] = value
+            invalid.append(json.dumps(obj).encode())
+        for index, data in enumerate(invalid):
+            with self.subTest(index=index):
+                catalog.write_bytes(data)
+                focus = self.plan()['iteration']
+                self.assertIn('catalog-invalid', focus['blockers'])
+                self.assertIsNone(focus['catalogSha256'])
+                self.assertEqual(focus['groups'], [])
+                self.assertFalse(focus['automatic'])
+
+    def test_iteration_catalog_and_parent_links_rejected(self):
+        path = self.install_catalog()
+        self.write(planner.PHYSICAL)
+        target = self.root / 'other'
+        path.rename(target)
+        path.symlink_to(target)
+        self.assertIn('catalog-invalid', self.plan()['iteration']['blockers'])
+        path.unlink()
+        target.rename(path)
+        path.parent.rename(self.root / 'linked')
+        path.parent.symlink_to(self.root / 'linked', target_is_directory=True)
+        self.assertIn('catalog-invalid', self.plan()['iteration']['blockers'])
+
+    def test_iteration_catalog_bytes_and_review(self):
+        path = self.install_catalog()
+        self.write(planner.PHYSICAL)
+        initial = self.plan()['iteration']
+        self.assertTrue(initial['automatic'])
+        self.assertIsNone(initial['verifiedArchive'])
+        self.assertFalse(self.plan('--context', 'release')['iteration']['automatic'])
+        self.assertFalse(self.plan('--base', 'absent')['iteration']['automatic'])
+        self.write('PRIVATE')
+        unknown = self.plan()['iteration']
+        self.assertIn('unknown-path', unknown['blockers'])
+        self.assertFalse(unknown['automatic'])
+        (self.root / 'PRIVATE').unlink()
+        path.write_bytes(path.read_bytes().replace(b'\n', b'\r\n'))
+        report = self.plan()
+        focus = report['iteration']
+        self.assertNotEqual(initial['catalogSha256'], focus['catalogSha256'])
+        self.assertEqual(focus['catalogSha256'], hashlib.sha256(path.read_bytes()).hexdigest())
+        self.assertFalse(focus['automatic'])
+        self.assertEqual(focus['groups'], [planner.REPLACEMENT])
+        self.assertIn('outside-pilot', focus['blockers'])
+        self.assertTrue({'review-check-selection', planner.CLI, planner.FULL,
+                         'python3 scripts/test-updater-dev.py'} <= set(report['required']))
 
     def test_iteration_replacement_keeps_block_requirements_and_compact(self):
         self.write(planner.PHYSICAL, 'PRIVATE')

@@ -1,4 +1,4 @@
-"""Advisory check selection. Read local Git metadata only, never execute a suggested check."""
+"""Advisory check selection. Read local Git and bounded pilot inputs only, never execute a suggested check."""
 from collections import Counter
 import hashlib
 import json
@@ -113,6 +113,10 @@ def classify(path):
     if path in ('scripts/prebuilt-test-report.py', 'scripts/lib/prebuilt-test-pair.ps1',
                 'scripts/lib/run-prebuilt-libtest.ps1', 'scripts/lib/measure-libtest.ps1'):
         return {'prebuilt', 'profile', 'build', 'selection'}
+    if path == 'docs/agents/focus-v1-examples.json':
+        return {'docs', 'selection', 'diagnostics'}
+    if path == CATALOG:
+        return {'build', 'selection', 'profile', 'diagnostics'}
     if path in ('scripts/check-updater.py', 'scripts/updater-check-profiles.json', 'scripts/test-updater-dev.py'):
         return {'build', 'selection', 'profile'}
     if path in ('scripts/maintain-updater-archives.ps1', 'scripts/updater_archive_retention.py',
@@ -189,6 +193,65 @@ def diff(*refs):
 
 PHYSICAL = 'apps/update/src/runtime_replacement/physical.rs'
 REPLACEMENT = 'runtime-replacement'
+CATALOG = 'scripts/updater-focus-catalog.json'
+
+
+def read_regular(relative, limit):
+    # Open each component relative to its parent. Reject links, devices and oversized inputs.
+    parent = os.open(ROOT, os.O_DIRECTORY | os.O_RDONLY)
+    try:
+        for part in Path(relative).parts[:-1]:
+            child = os.open(part, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
+            os.close(parent)
+            parent = child
+        name = Path(relative).name
+        if not stat.S_ISREG(os.stat(name, dir_fd=parent, follow_symlinks=False).st_mode):
+            raise ValueError
+        fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+        with os.fdopen(fd, 'rb') as source:
+            before = os.fstat(fd)
+            if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+                raise ValueError
+            data = source.read(before.st_size + 1)
+            after = os.fstat(fd)
+            if len(data) != before.st_size or before.st_ctime_ns != after.st_ctime_ns:
+                raise ValueError
+            return before.st_mode, data
+    finally:
+        os.close(parent)
+
+
+def unique_fields(pairs):
+    result = dict(pairs)
+    if len(result) != len(pairs):
+        raise ValueError
+    return result
+
+
+def focus_catalog():
+    """Validate only the pilot vocabulary. Test membership belongs to the runner."""
+    _, data = read_regular(CATALOG, 256 * 1024)
+    value = json.loads(data.decode('utf-8'), object_pairs_hook=unique_fields)
+    if (not isinstance(value, dict) or set(value) != {'schemaVersion', 'areas', 'groups'}
+            or type(value['schemaVersion']) is not int or value['schemaVersion'] != 1
+            or value['areas'] != {REPLACEMENT: [REPLACEMENT]}
+            or not isinstance(value['groups'], dict) or set(value['groups']) != {REPLACEMENT}):
+        raise ValueError
+    group = value['groups'][REPLACEMENT]
+    if (not isinstance(group, dict) or set(group) != {'suite', 'requires', 'common', 'windows'}
+            or group['requires'] != [] or group['suite'] != 'updater-unit-tests'):
+        raise ValueError
+    names = set()
+    libtest = re.compile(r'[a-zA-Z_][a-zA-Z_0-9]*(?:::[a-zA-Z_][a-zA-Z_0-9]*)+')
+    for platform in ('common', 'windows'):
+        tests = group[platform]
+        if not isinstance(tests, list) or not tests:
+            raise ValueError
+        for name in tests:
+            if not isinstance(name, str) or not libtest.fullmatch(name) or name in names:
+                raise ValueError
+            names.add(name)
+    return value['areas'], hashlib.sha256(data).hexdigest()
 
 
 def pilot_digest(report, layers):
@@ -203,30 +266,13 @@ def pilot_digest(report, layers):
             return None
     else:
         inputs['index'] = git('ls-files', '--stage', '-z', '--', PHYSICAL).hex()
-        # Open each component relative to its parent. Reject links, devices and oversized inputs.
-        parent = os.open(ROOT, os.O_DIRECTORY | os.O_RDONLY)
-        try:
-            for part in Path(PHYSICAL).parts[:-1]:
-                child = os.open(part, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
-                os.close(parent)
-                parent = child
-            fd = os.open(Path(PHYSICAL).name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
-            with os.fdopen(fd, 'rb') as source:
-                before = os.fstat(fd)
-                if not stat.S_ISREG(before.st_mode) or before.st_size > 4 * 1024 * 1024:
-                    return None
-                data = source.read(before.st_size + 1)
-                after = os.fstat(fd)
-                if len(data) != before.st_size or before.st_ctime_ns != after.st_ctime_ns:
-                    return None
-                inputs.update(mode=before.st_mode, content=hashlib.sha256(data).hexdigest())
-        finally:
-            os.close(parent)
+        mode, data = read_regular(PHYSICAL, 4 * 1024 * 1024)
+        inputs.update(mode=mode, content=hashlib.sha256(data).hexdigest())
     return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
 
 
 def iteration(report, layers):
-    """Provisional area selection. Only the runner owner's catalog can supply group IDs."""
+    """Focus v1. Only the runner owner's catalog can supply group IDs."""
     paths_changed = set().union(*layers.values())
     selected = PHYSICAL in paths_changed
     uncovered = sorted({area for path in paths_changed - {PHYSICAL} for area in classify(path)})
@@ -237,9 +283,17 @@ def iteration(report, layers):
         blockers.add('unknown-path')
     if report['context']:
         blockers.add('full-context')
-    digest = None
-    if selected:
+    digest = catalog_hash = None
+    groups = []
+    try:
+        mapping, catalog_hash = focus_catalog()
+        if selected:
+            groups = mapping[REPLACEMENT]
+    except FileNotFoundError:
         blockers.add('catalog-unavailable')
+    except (OSError, ValueError, RecursionError):
+        blockers.add('catalog-invalid')
+    if selected:
         if not report['problems']:
             try:
                 digest = pilot_digest(report, layers)
@@ -253,9 +307,11 @@ def iteration(report, layers):
     if selected:
         areas.append(dict(id=REPLACEMENT, reason='physical-file-change',
                           layers=sorted(k for k, paths in layers.items() if PHYSICAL in paths)))
-    return dict(schemaVersion=0, areas=areas,
-                uncoveredAreas=uncovered, groups=[], catalogSha256=None, localInputsSha256=digest,
-                blockers=sorted(blockers), automatic=False, remaining='required')
+    return dict(schemaVersion=1, areas=areas,
+                uncoveredAreas=uncovered, groups=groups, catalogSha256=catalog_hash,
+                localInputsSha256=digest, verifiedArchive=None,
+                blockers=sorted(blockers), automatic=bool(groups and catalog_hash and digest and not blockers),
+                remaining='required')
 
 
 def plan(base_ref, contexts, *, include_iteration=True):
