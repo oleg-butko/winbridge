@@ -41,6 +41,7 @@ REQUIRED = {
     'desktop-proof': ('python3 scripts/test-desktop-prepare-proof.py',),
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
+    'windows-runner': ('windows-runner-validation',),
     'profile': ('python3 scripts/test-updater-dev.py',),
     'retention': ('python3 scripts/test_updater_archive_retention.py',
                   'python3 scripts/test_update_attempt_retention.py', 'review-recovery-scope'),
@@ -91,7 +92,10 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
-    if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py', 'scripts/wb_diag/check_plan.py'):
+    if path == 'scripts/wb_diag/check_plan.py':
+        # check-updater.py re-computes the complete plan before accepting a saved selection.
+        return {'diagnostics', 'selection', 'profile'}
+    if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py'):
         return {'diagnostics', 'selection'}
     if path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
                 'scripts/wb_test_support.py', 'scripts/wb_local_cases.py', 'scripts/wb_observation_cases.py'):
@@ -110,6 +114,8 @@ def classify(path):
         return {'desktop-proof', 'interface', 'selection'}
     if path == 'scripts/observe-updater-run-native.py':
         return {'observer', 'selection'}
+    if path == 'scripts/test-compiler-cache-native.ps1':
+        return {'windows-runner', 'prebuilt', 'profile', 'build', 'selection'}
     if path in ('scripts/prebuilt-test-report.py', 'scripts/lib/prebuilt-test-pair.ps1',
                 'scripts/lib/run-prebuilt-libtest.ps1', 'scripts/lib/measure-libtest.ps1'):
         return {'prebuilt', 'profile', 'build', 'selection'}

@@ -511,6 +511,73 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue({'review-check-selection', planner.CLI, planner.FULL,
                          'python3 scripts/test-updater-dev.py'} <= set(report['required']))
 
+    def test_iteration_native_runner_and_bc76abd9(self):
+        self.install_catalog()
+        native = 'scripts/test-compiler-cache-native.ps1'
+        checks = {'windows-runner-validation', 'review-check-selection', 'review-build-inputs',
+                  'python3 scripts/test_prebuilt_test_report.py', 'python3 scripts/test-updater-dev.py',
+                  planner.FULL}
+        self.assertTrue(checks <= set(self.rule([native])['required']))
+        for path in (native, 'scripts/check-updater.py', 'scripts/test-updater-dev.py'):
+            self.write(path)
+        self.commit('bc76abd9 runner paths')
+        report = self.plan()
+        self.assertEqual(report['unknownPathsCount'], 0)
+        self.assertTrue(report['needsReview'])
+        self.assertTrue(checks <= set(report['required']))
+        self.assertEqual(report['reasons']['windows-runner'], ['windows-runner-validation'])
+        self.assertEqual(report['iteration']['groups'], [])
+        self.assertFalse(report['iteration']['automatic'])
+        self.assertNotIn('windows-runner-validation', self.rule(['scripts/check-updater.py'])['required'])
+        self.assertIn('python3 scripts/test-updater-dev.py',
+                      self.rule(['scripts/wb_diag/check_plan.py'])['required'])
+        self.write(planner.PHYSICAL)
+        mixed = self.plan()
+        self.assertIn('windows-runner', mixed['iteration']['uncoveredAreas'])
+        self.assertEqual(mixed['iteration']['groups'], [planner.REPLACEMENT])
+        self.assertFalse(mixed['iteration']['automatic'])
+        self.assertTrue(checks <= set(self.plan('--compact')['required']))
+
+    def test_iteration_journal_f801cc04_and_features_never_narrow(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL)
+        self.write('apps/update/src/journal/runtime_replacement.rs')
+        self.commit('f801cc04 replacement and journal paths')
+        report = self.plan()
+        focus = report['iteration']
+        self.assertEqual(focus['groups'], [planner.REPLACEMENT])
+        self.assertEqual(focus['uncoveredAreas'], ['package', 'updater'])
+        self.assertEqual(focus['blockers'], ['outside-pilot'])
+        self.assertFalse(focus['automatic'])
+        self.assertTrue({planner.FULL, 'installation-and-recovery'} <= set(report['required']))
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.write(planner.PHYSICAL, 'new')
+        self.assertTrue(self.plan()['iteration']['automatic'])
+        self.write('crates/update-runtime/Cargo.toml', '[features]')
+        self.git('add', 'crates/update-runtime/Cargo.toml')
+        result = self.plan()
+        self.assertEqual(result['iteration']['uncoveredAreas'], ['build'])
+        self.assertFalse(result['iteration']['automatic'])
+        self.assertIn('review-build-inputs', result['required'])
+
+    def test_iteration_rename_across_pilot_boundary_with_catalog(self):
+        self.install_catalog()
+        self.git('mv', 'crates/protocol/src/example.rs', 'dto.tmp')
+        path = self.root / planner.PHYSICAL
+        path.parent.mkdir(parents=True)
+        self.git('mv', 'dto.tmp', planner.PHYSICAL)
+        self.commit('move protocol file into pilot')
+        report = self.plan()
+        self.assertIn('compatibility-and-generation', report['required'])
+        self.assertEqual(report['iteration']['blockers'], ['outside-pilot'])
+        self.assertFalse(report['iteration']['automatic'])
+        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+        self.git('mv', planner.PHYSICAL, 'scripts/test-compiler-cache-native.ps1')
+        result = self.plan()
+        self.assertIn('windows-runner-validation', result['required'])
+        self.assertIn('snapshot-unavailable', result['iteration']['blockers'])
+        self.assertFalse(result['iteration']['automatic'])
+
     def test_iteration_replacement_keeps_block_requirements_and_compact(self):
         self.write(planner.PHYSICAL, 'PRIVATE')
         self.commit('physical')
