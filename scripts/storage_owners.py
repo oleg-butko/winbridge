@@ -20,6 +20,7 @@ import storage_review as review
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = 'storage-owners-v1'
 TRANSFERS = 'storage-transfers-v1'
+GROWTH = 'storage-growth-v1'
 ID = r'[0-9a-f]{24}'
 EVENT = re.compile(rf'({ID})-([1-9][0-9]*)\.json')
 ROUTING = ('id', 'revision', 'zone', 'path', 'owner', 'recipient', 'purpose',
@@ -43,7 +44,7 @@ def label(value):
 
 @contextmanager
 def locked(create, write, *, root=None, nonblocking=False, namespace=LEDGER):
-    require(namespace in (LEDGER, TRANSFERS), "invalid ledger namespace")
+    require(namespace in (LEDGER, TRANSFERS, GROWTH), "invalid ledger namespace")
     with directory(None, root or ROOT) as root:
         if '.winbridge' not in os.listdir(root):
             if not create:

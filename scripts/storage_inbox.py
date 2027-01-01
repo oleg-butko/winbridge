@@ -7,6 +7,8 @@ from itertools import islice
 import json
 import os
 import re
+import secrets
+from pathlib import Path
 import sys
 import stat
 import subprocess
@@ -87,9 +89,125 @@ def overdue_transfers(root, agent, limit):
     return sorted(rows, key=lambda row: row['transfer'])
 
 
+ZONES = ('installation', 'shared')
+NOTICE_FIELDS = ('newUnregistered', 'growingGroups', 'growthBytes', 'thresholdBytes')
+
+
+def growth(root, before, after, top, threshold, only_new=False, offset=0):
+    tmp.require(offset >= 0, 'negative offset')
+    tmp.require(threshold > 0, 'positive threshold required')
+    previous = json.loads(before.read_text(encoding='utf-8'))
+    current = json.loads(after.read_text(encoding='utf-8'))
+    delta = ledger.review.compare(previous, current, 0)
+    old_time, old = ledger.review.unpack(previous)
+    stamp, entries = ledger.review.unpack(current)
+    tmp.require(old_time < stamp, 'need a newer observation')
+    zone = 'shared' if current['source'] == 'shared' else 'installation'
+    root_id = current['scan'].get('rootId')
+    if current['source'] != 'csv':
+        tmp.require(type(root_id) is list and len(root_id) == 2
+                    and all(type(n) is int for n in root_id), 'invalid rootId')
+    with ledger.locked(False, False, root=root, nonblocking=True) as fd:
+        owners = {events[-1]['path']: events[-1] for events in ledger.load(fd).values()
+                  if events[-1]['zone'] == zone}
+    rows = []
+    new_count = large = total = 0
+    by_area = Counter()
+    for key, entry in entries.items():
+        prior = old.get(key)
+        change = entry.size - (prior.size if prior else 0)
+        if change > 0:
+            total += change
+            by_area[entry.area] += change
+        if change >= threshold:
+            large += 1
+        owner = owners.get(entry.path)
+        if owner and owner['rootId'] != root_id:
+            owner = None
+        new = not prior and not owner and entry.area not in ('loose', 'remainder')
+        new_count += int(new)
+        if not new and (only_new or change < threshold):
+            continue
+        rows.append(dict(path=entry.path, area=entry.area, deltaBytes=change, newUnregistered=new,
+                         owner=owner['owner'] if owner else None, state=owner['state'] if owner else None,
+                         marker=entry.pin, containsState=entry.state))
+    rows.sort(key=lambda r: (-r['deltaBytes'], r['path']))
+    return dict(deletionAuthorized=False, zone=zone, asOfUtc=stamp.isoformat(), previousUtc=old_time.isoformat(),
+                netBytes=delta['logicalBytesDelta'], growthBytes=total, growthByArea=dict(by_area),
+                newUnregistered=new_count, growingGroups=large, thresholdBytes=threshold,
+                matching=len(rows), rows=rows[offset:offset + top])
+
+
+def read_notice(fd, name):
+    if fd is None:
+        return None
+    try:
+        file = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=fd)
+    except FileNotFoundError:
+        return None
+    with os.fdopen(file, 'rb') as stream:
+        info = os.fstat(file)
+        tmp.require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid()
+                    and info.st_nlink == 1 and info.st_size <= 2048, 'invalid growth notice')
+        row = json.loads(stream.read(2049))
+    tmp.require(row['version'] == 1 and name == f"{row['agent']}-{row['zone']}.json"
+                and set(row) == {*NOTICE_FIELDS, 'agent', 'zone', 'version', 'asOfUtc', 'previousUtc'}
+                and all(type(row[k]) is int and row[k] >= 0 for k in NOTICE_FIELDS), 'invalid growth notice')
+    start, end = (datetime.fromisoformat(row[k]) for k in ('previousUtc', 'asOfUtc'))
+    tmp.require(start.tzinfo and end.tzinfo and start < end, 'invalid growth dates')
+    return row
+
+
+def publish_growth(root, agent, report):
+    ledger.agent(agent)
+    row = {k: report[k] for k in (*NOTICE_FIELDS, 'zone', 'asOfUtc', 'previousUtc')}
+    row.update(version=1, agent=agent)
+    name = f"{agent}-{row['zone']}.json"
+    stamp = datetime.fromisoformat(row['asOfUtc'])
+    tmp.require(row['zone'] in ZONES and stamp <= ledger.now(), 'invalid growth snapshot')
+    with ledger.locked(True, True, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        old = read_notice(fd, name)
+        if old == row:
+            return False
+        tmp.require(not old or datetime.fromisoformat(old['asOfUtc']) < stamp, 'older or conflicting notice')
+        pending = '.pending-' + secrets.token_hex(12)
+        file = os.open(pending, os.O_CREAT | os.O_EXCL | os.O_WRONLY, 0o600, dir_fd=fd)
+        try:
+            with os.fdopen(file, 'w') as out:
+                json.dump(row, out)
+                out.flush()
+                os.fsync(file)
+            os.replace(pending, name, src_dir_fd=fd, dst_dir_fd=fd)
+            os.fsync(fd)
+        finally:
+            try:
+                os.unlink(pending, dir_fd=fd)
+            except FileNotFoundError:
+                pass
+    return True
+
+
+def growth_notices(root, agent):
+    rows = []
+    with ledger.locked(False, False, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        for zone in ZONES:
+            row = read_notice(fd, f'{agent}-{zone}.json')
+            if row:
+                age = (ledger.now() - datetime.fromisoformat(row['asOfUtc'])).total_seconds()
+                row['stale'] = not 0 <= age < 7 * 86400
+                rows.append(row)
+    return rows
+
+
 def inbox(root, agent, top=5, *, brief=False):
     ledger.agent(agent)
     result = dict(agent=agent, problems={}, deletionAuthorized=False)
+    try:
+        notices = growth_notices(root, agent)
+        if notices:
+            result['growth'] = notices
+    except (OSError, ValueError, TypeError, KeyError, RecursionError, OverflowError, AttributeError):
+        result['problems']['growth'] = 'unavailable'
     for key, reader in [('scratch', scratch), ('registry', obligations), ('transfers', overdue_transfers)]:
         try:
             rows = reader(root, agent, BRIEF_LIMIT if brief else None)
@@ -124,6 +242,18 @@ def reminder(root, agent):
             parts.append(f"{label} {data['problems'][key]}")
         elif data[key]['pending']:
             parts.append(f"{label} {data[key]['pending']}")
+    if 'growth' in data['problems']:
+        parts.append('рост unavailable')
+    for row in data.get('growth', []):
+        if row['stale']:
+            parts.append(row['zone'] + ' · обновить замер')
+        elif row['newUnregistered'] or row['growingGroups']:
+            signals = []
+            if row['newUnregistered']:
+                signals.append(f"без регистрации +{row['newUnregistered']}")
+            if row['growingGroups']:
+                signals.append(f"достигли порога {row['growingGroups']}")
+            parts.append(row['zone'] + ' · ' + ', '.join(signals))
     if not parts:
         return ''
     return 'Хранение · ' + ', '.join(parts) + f' · python3 scripts/storage_inbox.py --agent {agent}'
@@ -174,7 +304,7 @@ def legacy(root, top):
 
     with tmp.directory(None, root) as repo, tmp.directory(repo, '.winbridge') as base:
         for name in os.listdir(base):
-            if name in (tmp.PREFIX[-1], ledger.LEDGER, ledger.TRANSFERS):
+            if name in (tmp.PREFIX[-1], ledger.LEDGER, ledger.TRANSFERS, ledger.GROWTH):
                 continue
             documented = name.lower() in mentioned
             data = dict(name=name, files=0, bytes=0, skipped=0, documented=documented,
@@ -207,16 +337,84 @@ def legacy(root, top):
                             if (items := [r for r in rows if r['status'] == key])})
 
 
+def producers(root, top, kind=None, script=None, offset=0):
+    """List syntactic allocation sites in tracked Python scripts without importing them."""
+    import ast
+    tmp.require(offset >= 0, 'negative offset')
+    paths = subprocess.check_output(['git', 'ls-files', '-z', '--', 'scripts/*.py'], cwd=root)
+    counts, rows, skipped = Counter(), [], []
+    scanned = 0
+    for raw in paths.split(b'\0'):
+        if not raw:
+            continue
+        name = os.fsdecode(raw)
+        if script and script != name:
+            continue
+        path = root / name
+        try:
+            if any(p.is_symlink() for p in [path, *path.parents]) or not path.is_file():
+                raise ValueError('not a regular script')
+            tree = ast.parse(path.read_bytes(), filename=name)
+        except (SyntaxError, OSError, ValueError, RecursionError):
+            skipped.append(name)
+            continue
+        scanned += 1
+        calls = []
+        for node in ast.walk(tree):
+            if isinstance(node, ast.Call):
+                func = node.func
+                calls.append((getattr(func, 'attr', getattr(func, 'id', '')), node.lineno))
+        has_cleanup = any(fn in ('rmtree', 'rmdir', 'cleanup') for fn, _ in calls)
+        uses_tmp = any(isinstance(node, ast.ImportFrom) and node.module == 'agent_tmp'
+                       or isinstance(node, ast.Import) and any(a.name == 'agent_tmp' for a in node.names)
+                       for node in ast.walk(tree))
+        for fn, line in calls:
+            if fn not in ('mkdtemp', 'mkdir', 'makedirs', 'TemporaryDirectory') and not (
+                    fn == 'allocate' and uses_tmp):
+                continue
+            counts[fn] += 1
+            if not kind or fn == kind:
+                rows.append(dict(script=name, line=line, call=fn, cleanupInFile=has_cleanup,
+                                 agentTmpImport=uses_tmp))
+    if script:
+        tmp.require(scanned or skipped, 'unknown tracked Python script')
+    rows.sort(key=lambda r: (r['call'] != 'mkdtemp', r['cleanupInFile'], r['script'], r['line']))
+    return dict(deletionAuthorized=False, scanned=scanned, skipped=len(skipped), unreadable=skipped[:top],
+                counts=dict(counts), matching=len(rows), rows=rows[offset:offset + top])
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--agent', type=ledger.agent)
+    mode.add_argument('--producers', action='store_true')
+    parser.add_argument('--kind', choices=('mkdtemp', 'TemporaryDirectory', 'mkdir', 'makedirs', 'allocate'))
+    parser.add_argument('--script')
+    mode.add_argument('--growth', nargs=2, type=Path, metavar=('BEFORE', 'AFTER'))
+    parser.add_argument('--notify', type=ledger.agent)
+    parser.add_argument('--threshold-bytes', type=int)
+    parser.add_argument('--offset', type=int, default=0)
+    parser.add_argument('--only-new', action='store_true')
     mode.add_argument('--legacy', action='store_true', help='explicit scan of unmanaged local .winbridge directories')
     parser.add_argument('--top', type=int, default=5, choices=range(21))
     args = parser.parse_args()
+    if (args.script or args.kind) and not args.producers:
+        parser.error('--script and --kind require --producers')
+    if args.offset and not (args.growth or args.producers):
+        parser.error('--offset requires --growth or --producers')
+    if (args.notify or args.only_new or args.threshold_bytes is not None) and not args.growth:
+        parser.error('--notify, --threshold-bytes and --only-new require --growth')
     try:
-        response = legacy(tmp.ROOT, args.top) if args.legacy else inbox(tmp.ROOT, args.agent, args.top)
-    except (OSError, ValueError, subprocess.SubprocessError) as exc:
+        if args.producers:
+            response = producers(tmp.ROOT, args.top, args.kind, args.script, args.offset)
+        elif args.growth:
+            threshold = 100 * 1024 * 1024 if args.threshold_bytes is None else args.threshold_bytes
+            response = growth(tmp.ROOT, *args.growth, args.top, threshold, args.only_new, args.offset)
+            if args.notify:
+                response['updated'] = publish_growth(tmp.ROOT, args.notify, response)
+        else:
+            response = legacy(tmp.ROOT, args.top) if args.legacy else inbox(tmp.ROOT, args.agent, args.top)
+    except (OSError, ValueError, KeyError, TypeError, AttributeError, RecursionError, OverflowError, subprocess.SubprocessError) as exc:
         sys.exit(f'inbox failed: {exc}')
     print(json.dumps(response, separators=(',', ':')))
     if response.get('problems') or response.get('skipped'):

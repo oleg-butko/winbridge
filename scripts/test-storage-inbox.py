@@ -135,6 +135,86 @@ class Inbox(unittest.TestCase):
         self.assertEqual(r['skippedByType'], {'link': 1})
         self.assertFalse(r['deletionAuthorized'])
 
+    def growth_pair(self):
+        tree = self.root / 'shared'
+        (tree / 'old').mkdir(parents=True)
+        (tree / 'old/x').write_bytes(b'a' * 40)
+        (tree / 'larger').mkdir()
+        (tree / 'larger/x').write_bytes(b'a')
+        old, new = self.root / 'old.json', self.root / 'new.json'
+        old.write_text(json.dumps(ledger.review.snapshot('shared', tree)))
+        (tree / 'old/x').unlink()
+        (tree / 'larger/x').write_bytes(b'x' * 11)
+        (tree / 'private-name').mkdir()
+        (tree / 'private-name/.keep').touch()
+        (tree / 'private-name/state.json').write_bytes(b'{}')
+        new.write_text(json.dumps(ledger.review.snapshot('shared', tree)))
+        return old, new
+
+    def test_growth_separates_shrinkage_and_registration(self):
+        old, new = self.growth_pair()
+        report = inbox.growth(self.root, old, new, 1, 10)
+        self.assertEqual(report['netBytes'], -28)
+        self.assertEqual(report['growthBytes'], 12)
+        self.assertEqual(report['newUnregistered'], 1)
+        self.assertEqual(report['growingGroups'], 1)
+        self.assertEqual(report['matching'], 2)
+        self.assertEqual(report['rows'][0]['path'], 'larger')
+        self.assertFalse((self.root / '.winbridge').exists())
+        item = inbox.growth(self.root, old, new, 1, 10, True)['rows'][0]
+        self.assertEqual(inbox.growth(self.root, old, new, 1, 10, offset=1)['rows'], [item])
+        self.assertTrue(item['containsState'])
+        self.assertEqual(item['marker'], 'direct')
+        ledger.run(ledger.parse(['register', '--agent', '205', '--index', str(new),
+                                 '--path', 'private-name', '--purpose', 'x', '--condition', 'y']))
+        self.assertEqual(inbox.growth(self.root, old, new, 0, 10)['newUnregistered'], 0)
+        with self.assertRaises(ValueError):
+            inbox.growth(self.root, new, old, 1, 1)
+        data = json.loads(new.read_text())
+        data['scan']['errors'] = 1
+        new.write_text(json.dumps(data))
+        with self.assertRaises(ValueError):
+            inbox.growth(self.root, old, new, 1, 1)
+
+    def test_notices_scoped_atomic_bounded_and_expiring(self):
+        from datetime import timedelta
+        old, new = self.growth_pair()
+        report = inbox.growth(self.root, old, new, 5, 10)
+        self.assertTrue(inbox.publish_growth(self.root, '203', report))
+        self.assertFalse(inbox.publish_growth(self.root, '203', report))
+        with self.assertRaises(ValueError):
+            inbox.publish_growth(self.root, '203', dict(report, thresholdBytes=5))
+        old.unlink()
+        new.unlink()
+        folder = self.root / '.winbridge' / ledger.GROWTH
+        path = folder / '203-shared.json'
+        self.assertNotIn('private-name', path.read_text())
+        self.assertEqual(inbox.reminder(self.root, '205'), '')
+        self.assertIn('без регистрации +1', inbox.reminder(self.root, '203'))
+        with patch.object(ledger, 'now', return_value=ledger.now() + timedelta(days=8)):
+            self.assertIn('обновить замер', inbox.reminder(self.root, '203'))
+        with ledger.locked(True, True, namespace=ledger.GROWTH):
+            self.assertIn('growth', inbox.inbox(self.root, '203')['problems'])
+        path.unlink()
+        path.symlink_to(self.root / 'absent')
+        self.assertIn('growth', inbox.inbox(self.root, '203')['problems'])
+        self.assertFalse((self.root / 'absent').exists())
+
+    def test_producers_static_only(self):
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
+        (scripts / 'producer.py').write_text("raise AssertionError()\nimport tempfile\ntempfile.mkdtemp()\n")
+        (scripts / 'bad.py').write_text('not valid (')
+        subprocess.run(['git', 'init', '-q'], cwd=self.root, check=True)
+        subprocess.run(['git', 'add', 'scripts'], cwd=self.root, check=True)
+        (scripts / 'ignored.py').write_text('tempfile.mkdtemp()')
+        result = inbox.producers(self.root, 5)
+        self.assertEqual(result['skipped'], 1)
+        self.assertEqual(result['matching'], 1)
+        self.assertEqual(result['rows'][0]['line'], 3)
+        self.assertFalse(result['rows'][0]['cleanupInFile'])
+        self.assertEqual(inbox.producers(self.root, 0, 'mkdir')['matching'], 0)
+
     def test_managed_snapshot_roundtrip(self):
         scripts = self.root / 'scripts'
         scripts.mkdir()
