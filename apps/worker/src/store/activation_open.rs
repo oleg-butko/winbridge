@@ -101,7 +101,7 @@ fn existing_connection(path: &Path, writable: bool) -> Result<Store> {
         read_only: !writable,
         work_scheduling: None,
         queue_policy: None,
-        lease_index_ready: false,
+        lease_index: Default::default(),
         service_startup: None,
     })
 }
