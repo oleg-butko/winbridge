@@ -56,6 +56,15 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 git('-c', 'user.name=test', '-c', 'user.email=test@example.org', 'commit', '-m', 'test')
             commit()
             git('tag', 'base')
+            supervisor = root / 'apps/update/src/supervisor.rs'
+            supervisor.write_text('changed timeout')
+            git('add', 'apps/update/src/supervisor.rs')
+            unrelated = planner.plan('base', [])
+            self.assertFalse(unrelated['iteration']['automatic'])
+            self.assertEqual(unrelated['iteration']['groups'], [])
+            with self.assertRaises(ValueError):
+                check.current_focus(unrelated, 'base', 'local')
+            git('rm', '-f', 'apps/update/src/supervisor.rs')
             path.write_text('one')
             plan = planner.plan('base', [])
             selected = check.current_focus(plan, 'base', 'local')

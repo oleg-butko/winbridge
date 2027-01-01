@@ -43,6 +43,22 @@ libtest из common [каталога](../../scripts/updater-focus-catalog.json)
 full или приёмку и не меняет установку. При первом запуске Cargo может
 пересобрать зависимости. [Контракт для .203](../agents/205.md).
 
+## Потеря ответа abort
+
+При изменении проверки остановленного преемника в supervisor.rs можно
+вручную запустить один тест. Для Windows используйте чистый экспорт без UI.
+
+```bash
+python3 scripts/check-updater.py --focus-group supervisor-abort
+python3 scripts/check-updater.py --focus-group supervisor-abort --platform windows --project fixture --source-archive "$ARCHIVE"
+```
+
+Тест проверяет принятие точного преемника и отказ при неверной ревизии,
+эпохе владельца, процессе или launch_id. Таймауты и запуск из подготовленных
+исходников он не проверяет. Группа есть только в groups каталога, без привязки
+к areas. Планировщик не выбирает её по пути supervisor.rs. Полный список
+required остаётся в силе. [Замеры](../validation/focus-abort-205-2027-01-01.md).
+
 ## Приём плана focus v1
 
 Из корня проекта после fetch. Для первой версии автоматического выбора
