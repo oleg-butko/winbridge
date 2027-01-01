@@ -43,6 +43,48 @@ libtest из common [каталога](../../scripts/updater-focus-catalog.json)
 full или приёмку и не меняет установку. При первом запуске Cargo может
 пересобрать зависимости. [Контракт для .203](../agents/205.md).
 
+## Приём плана focus v1
+
+Из корня проекта после fetch. Для первой версии автоматического выбора
+относительно базы должна меняться только
+`apps/update/src/runtime_replacement/physical.rs`. Для Windows изменения
+должны быть закоммичены. План хранить вне отслеживаемых входов.
+
+```bash
+mkdir -p .winbridge
+plan=$(mktemp .winbridge/focus-plan-XXXXXXXX)
+python3 scripts/wb.py check-plan > "$plan"
+python3 scripts/check-updater.py --focus-plan "$plan" --dry-run
+python3 scripts/check-updater.py --focus-plan "$plan"
+```
+
+Передайте одинаковую базу в `--base REF` у wb.py и `--focus-base REF` у
+исполнителя, если нужна другая локальная ссылка вместо origin/main.
+Нужен полный JSON без --compact. Исполнитель пересчитывает план, сверяет
+его целиком, включая отпечаток каталога, и повторяет сверку перед запуском.
+При блокировке либо изменении входов команда прекращается. Сформировать
+новый план после разбора причины. needsReview и required остаются в
+checkPlan. Никакие команды из JSON не выполняются.
+
+Для Windows подготовить новый чистый архив без встроенного UI по разделу
+проверки Windows, подставить его путь в ARCHIVE. Пример для .205 с проектом fixture
+
+```bash
+python3 scripts/check-updater.py --focus-plan "$plan" --platform windows --project fixture --source-archive "$ARCHIVE"
+```
+
+Для ручной диагностики заменить `--focus-plan "$plan"` на
+`--focus-group runtime-replacement` без --focus-base. В обоих случаях
+на Windows выполняются девять тестов, без установки. --dry-run только
+показывает выбор. Перед отправкой проверяются исходники и чистота
+экспорта, состав манифеста, SHA архива и каталога. В accepted-run-info.json
+сохраняются verifiedArchive и selection. Проверка результата использует
+зафиксированный архив и фактический stdout. При прерывании наблюдать
+тот же taskId через --observe. Пауза 600 с без прогресса не означает
+отмену. Не повторять отправку для выяснения исхода.
+
+[Покрытие, сравнение и ограничения пилота](../validation/focus-205-2027-01-01.md).
+
 ## Таймауты во время доведения рабочего цикла
 
 Пользователь 5 декабря 2026 разрешил агенту самостоятельно увеличивать
