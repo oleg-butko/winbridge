@@ -197,6 +197,10 @@ def finish(receipt, agent, evidence):
 def status(root, t, receipts):
     validate(t)
     require(inspect(root, t['package']['path']) == t['package'], 'package-changed')
+    return receipt_status(t, receipts)
+
+
+def receipt_status(t, receipts):
     waiting, active, done = set(t['readers']), set(), {}
     for r in receipts:
         who = reader(r['reader'])

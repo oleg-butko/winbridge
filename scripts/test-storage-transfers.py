@@ -6,6 +6,8 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
 
 import storage_transfers as tx
 
@@ -113,6 +115,97 @@ class Transfers(unittest.TestCase):
         done = self.root.parent / 'finished.json'
         done.write_bytes(invoke('finish', '--agent', '205', '--received', ack, '--evidence', 'cycle-5'))
         self.assertTrue(json.loads(invoke('status', *root, '--ticket', ticket, '--receipt', done))['allConfirmed'])
+
+
+@unittest.skipUnless(sys.platform == 'linux', 'Debian ledger')
+class Ledger(unittest.TestCase):
+    setUp = Transfers.setUp
+
+    def run_cmd(self, command, **kwargs):
+        import transfer_ledger
+        return transfer_ledger.execute(SimpleNamespace(root=self.root, command=command, top=10, **kwargs))
+
+    def prepare(self):
+        import transfer_ledger
+        self.repo = self.root.parent / 'repo'
+        self.repo.mkdir()
+        self.enterContext(patch.object(transfer_ledger.store, 'ROOT', self.repo))
+        self.clock = self.enterContext(patch.object(transfer_ledger.time, 'time_ns', return_value=10**18))
+        self.week = transfer_ledger.WEEK
+
+    def issue(self, *agents):
+        return self.run_cmd('issue', package=self.key, sender='203', reader=agents)['ticket']
+
+    def record(self, t, receipt):
+        file = self.root.parent / 'receipt.json'
+        file.write_text(json.dumps({'receipt': receipt}))
+        return self.run_cmd('record', transfer=t['transfer'], receipt=file)
+
+    def test_parallel_transfers_last_ack_duplicate_and_new_reader(self):
+        self.prepare()
+        self.assertEqual(self.run_cmd('preview')['packages'], 0)
+        self.assertFalse((self.repo / '.winbridge').exists())
+        a = self.issue('204', '205')
+        b = self.issue('205')
+        self.assertEqual(self.run_cmd('get', transfer=a['transfer'])['ticket'], a)
+        for who in a['readers']:
+            receipt = tx.receive(self.root, a, who, self.copy)
+            self.record(a, tx.finish(receipt, who, 'cycle-a'))
+        self.clock.return_value += self.week
+        self.assertEqual(self.run_cmd('preview')['counts'], {'waiting-readers': 1})
+        received = tx.receive(self.root, b, '205', self.copy)
+        self.record(b, received)
+        with self.assertRaises(ValueError):
+            self.record(a, received)
+        done = tx.finish(received, '205', 'cycle-b')
+        self.record(b, done)
+        self.clock.return_value += self.week - 1
+        self.assertFalse(self.record(b, done)['updated'])
+        self.assertFalse(self.record(b, received)['updated'])
+        self.assertEqual(self.run_cmd('preview')['counts'], {'retained': 1})
+        self.clock.return_value += 1
+        result = self.run_cmd('preview')
+        self.assertEqual(result['reviewBytes'], self.payload.stat().st_size)
+        self.assertEqual(result['transfers'], 2)
+        self.assertEqual(result['packages'], 1)
+        self.issue('204')
+        self.assertEqual(self.run_cmd('preview')['reviewBytes'], 0)
+
+    def test_pins_and_corruption(self):
+        self.prepare()
+        t = self.issue('205')
+        self.record(t, tx.finish(tx.receive(self.root, t, '205', self.copy), '205', 'cycle'))
+        self.clock.return_value += self.week
+        for pin in (self.root / '.keep', self.folder.parent / '.keep', self.folder / 'additional'):
+            pin.touch()
+            self.assertEqual(self.run_cmd('preview')['counts'], {'protected': 1})
+            pin.unlink()
+        self.payload.write_bytes(b'corrupt')
+        self.assertEqual(self.run_cmd('preview')['counts'], {'unverified': 1})
+
+    def test_inbox_is_local_and_sender_only(self):
+        import storage_inbox
+        self.prepare()
+        self.issue('205')
+        self.assertEqual(storage_inbox.reminder(self.repo, '203'), '')
+        self.clock.return_value += self.week
+        with patch.object(tx, 'inspect', side_effect=AssertionError):
+            self.assertEqual(storage_inbox.reminder(self.repo, '205'), '')
+            self.assertIn('передачи 1', storage_inbox.reminder(self.repo, '203'))
+
+    def test_root_and_history_guards(self):
+        import storage_owners
+        self.prepare()
+        t = self.issue('205')
+        self.record(t, tx.receive(self.root, t, '205', self.copy))
+        root = self.root
+        self.root = self.root.parent
+        with self.assertRaises(ValueError):
+            self.run_cmd('preview')
+        self.root = root
+        (self.repo / '.winbridge' / storage_owners.TRANSFERS / (t['transfer'] + '-1.json')).unlink()
+        with self.assertRaises(ValueError):
+            self.run_cmd('preview')
 
 
 if __name__ == '__main__':

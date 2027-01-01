@@ -25,10 +25,10 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
-    'storage-inbox': (INBOX, CLI, EXPORT),
-    'storage-transfers': (TRANSFERS, EXPORT),
+    'storage-inbox': (TRANSFERS, INBOX, CLI, EXPORT),
+    'storage-transfers': (TRANSFERS, INBOX, EXPORT),
     'storage-audit': (TRANSFERS, 'python3 scripts/test-storage-audit.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
-    'storage-owners': ('python3 scripts/test-storage-owners.py', INBOX, EXPORT),
+    'storage-owners': (TRANSFERS, 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'agent-tmp': ('python3 scripts/test-agent-tmp.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
@@ -56,6 +56,7 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/transfer_ledger.py': 'storage-transfers',
     'scripts/storage_transfers.py': 'storage-transfers',
     'scripts/test-storage-transfers.py': 'storage-transfers',
     'scripts/storage_inbox.py': 'storage-inbox',

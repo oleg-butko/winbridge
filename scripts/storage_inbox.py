@@ -70,10 +70,27 @@ def obligations(root, agent, limit):
     return sorted(rows, key=lambda row: (row['reviewUtc'], row['id']))
 
 
+def overdue_transfers(root, agent, limit):
+    with ledger.locked(False, False, root=root, namespace=ledger.TRANSFERS, nonblocking=True) as fd:
+        if fd is None:
+            return []
+        if limit:
+            names(fd, limit)
+        records = ledger.events_by_id(fd)
+    import transfer_ledger
+    rows = []
+    for events in records.values():
+        ticket, _, state = transfer_ledger.replay(events)
+        if (ticket['sender'] == agent and not state['allConfirmed']
+                and time.time_ns() >= events[0]['at'] + transfer_ledger.WEEK):
+            rows.append(dict(transfer=ticket['transfer'], waiting=state['waiting'], received=state['received']))
+    return sorted(rows, key=lambda row: row['transfer'])
+
+
 def inbox(root, agent, top=5, *, brief=False):
     ledger.agent(agent)
     result = dict(agent=agent, problems={}, deletionAuthorized=False)
-    for key, reader in [('scratch', scratch), ('registry', obligations)]:
+    for key, reader in [('scratch', scratch), ('registry', obligations), ('transfers', overdue_transfers)]:
         try:
             rows = reader(root, agent, BRIEF_LIMIT if brief else None)
         except (BlockingIOError, tmp.Refused, OSError, ValueError, TypeError, KeyError,
@@ -82,7 +99,9 @@ def inbox(root, agent, top=5, *, brief=False):
                                        'limit' if isinstance(exc, tmp.Refused) and str(exc) == 'limit'
                                        else 'unavailable')
             continue
-        if key == 'scratch':
+        if key == 'transfers':
+            result[key] = dict(pending=len(rows), rows=rows[:top])
+        elif key == 'scratch':
             counts = Counter(row['status'] for row in rows)
             rows.sort(key=lambda row: (row['status'] in ('waiting', 'held'), row.get('dueNs', 0)))
             pending = len(rows) - counts['held'] - counts['waiting']
@@ -100,7 +119,7 @@ def inbox(root, agent, top=5, *, brief=False):
 def reminder(root, agent):
     data = inbox(root, agent, top=0, brief=True)
     parts = []
-    for key, label in [('scratch', 'временные'), ('registry', 'реестр')]:
+    for key, label in [('scratch', 'временные'), ('registry', 'реестр'), ('transfers', 'передачи')]:
         if key in data['problems']:
             parts.append(f"{label} {data['problems'][key]}")
         elif data[key]['pending']:
@@ -155,7 +174,7 @@ def legacy(root, top):
 
     with tmp.directory(None, root) as repo, tmp.directory(repo, '.winbridge') as base:
         for name in os.listdir(base):
-            if name in (tmp.PREFIX[-1], ledger.LEDGER):
+            if name in (tmp.PREFIX[-1], ledger.LEDGER, ledger.TRANSFERS):
                 continue
             documented = name.lower() in mentioned
             data = dict(name=name, files=0, bytes=0, skipped=0, documented=documented,

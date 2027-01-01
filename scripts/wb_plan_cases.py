@@ -430,7 +430,8 @@ class CheckPlanTests(unittest.TestCase):
             (self.root / path).unlink()
 
     def test_transfer_inventory_selection(self):
-        for path in ('scripts/storage_transfers.py', 'scripts/test-storage-transfers.py', 'scripts/storage_audit.py'):
+        for path in ('scripts/storage_transfers.py', 'scripts/test-storage-transfers.py', 'scripts/storage_audit.py',
+                     'scripts/transfer_ledger.py', 'scripts/storage_owners.py', 'scripts/storage_inbox.py'):
             self.write(path)
             self.assertIn(planner.TRANSFERS, self.plan()['required'])
             (self.root / path).unlink()

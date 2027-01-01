@@ -18,6 +18,7 @@ import storage_review as review
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = 'storage-owners-v1'
+TRANSFERS = 'storage-transfers-v1'
 ID = r'[0-9a-f]{24}'
 EVENT = re.compile(rf'({ID})-([1-9][0-9]*)\.json')
 ROUTING = ('id', 'revision', 'zone', 'path', 'owner', 'recipient', 'purpose',
@@ -40,7 +41,8 @@ def label(value):
 
 
 @contextmanager
-def locked(create, write, *, root=None, nonblocking=False):
+def locked(create, write, *, root=None, nonblocking=False, namespace=LEDGER):
+    require(namespace in (LEDGER, TRANSFERS), "invalid ledger namespace")
     with directory(None, root or ROOT) as root:
         if '.winbridge' not in os.listdir(root):
             if not create:
@@ -51,21 +53,21 @@ def locked(create, write, *, root=None, nonblocking=False):
             except FileExistsError:
                 pass
         with directory(root, '.winbridge') as state:
-            if not create and LEDGER not in os.listdir(state):
+            if not create and namespace not in os.listdir(state):
                 yield None
                 return
             if create:
                 try:
-                    os.mkdir(LEDGER, 0o700, dir_fd=state)
+                    os.mkdir(namespace, 0o700, dir_fd=state)
                 except FileExistsError:
                     pass
-            with directory(state, LEDGER, private=True) as fd:
+            with directory(state, namespace, private=True) as fd:
                 mode = fcntl.LOCK_EX if write else fcntl.LOCK_SH
                 fcntl.flock(fd, mode | (fcntl.LOCK_NB if nonblocking else 0))
                 yield fd
 
 
-def load(fd):
+def events_by_id(fd):
     records = {}
     if fd is None:
         return records
@@ -84,9 +86,16 @@ def load(fd):
         require(row['id'] == key and type(row['revision']) is int
                 and row['revision'] == int(rev), 'wrong event identity')
         records.setdefault(key, []).append(row)
-    seen = set()
     for events in records.values():
         events.sort(key=lambda r: r['revision'])
+        require(all(row['revision'] == i for i, row in enumerate(events, 1)), 'missing revision')
+    return records
+
+
+def load(fd):
+    records = events_by_id(fd)
+    seen = set()
+    for events in records.values():
         first = events[0]
         address = first['zone'], first['path']
         require(address not in seen, 'duplicate registration')
