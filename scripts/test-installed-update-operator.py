@@ -1447,6 +1447,38 @@ class OperatorTests(unittest.TestCase):
         probe['supervisor']['record']['spec']['worker']['process'] = {'processId': 123, 'birth': 'reused'}
         self.assertEqual(operator.classify(prepared, probe), ('waiting', 'update'))
 
+    def test_first_checkpoint_after_ack_already_has_task_id(self):
+        context = {'instanceId': 'original'}
+        task = {'requestId': 'ours'}
+        for submission, ident in [(task, 'accepted'), ({'requestId': 'other'}, 'foreign'), (task, '')]:
+            with self.subTest(ident=ident), tempfile.TemporaryDirectory() as directory:
+                path = Path(directory) / 'state.json'
+                operator.save(path, dict(prepared={}, tasks=[], phase='starting'))
+                instance = operator.Operator(path)
+                reply = dict(outcome='responded', context=context, response=dict(
+                    kind='task', task=dict(taskId=ident, submission=submission)))
+                instance.common = SimpleNamespace(submit_fenced=lambda *args: reply)
+                save = instance.checkpoint
+
+                def interrupt_after_save():
+                    save()
+                    if 'acceptance' in instance.state['tasks'][0]:
+                        raise InterruptedError('restart')
+
+                if ident == 'accepted':
+                    instance.checkpoint = interrupt_after_save
+                    with self.assertRaises(InterruptedError):
+                        instance.issue('Start', task, '/test', context)
+                else:
+                    with self.assertRaisesRegex(RuntimeError, 'receipt mismatch'):
+                        instance.issue('Start', task, '/test', context)
+                recovered = operator.Operator(path)
+                entry, = recovered.state['tasks']
+                self.assertEqual(entry['acceptance'], reply)
+                self.assertEqual(entry['taskId'], ident if ident == 'accepted' else None)
+                with self.assertRaisesRegex(ValueError, 'already issued'):
+                    recovered.start()
+
     def test_lost_start_ack_persists_intent_and_blocks_replay_after_restart(self):
         with tempfile.TemporaryDirectory() as directory:
             path = Path(directory) / 'state.json'

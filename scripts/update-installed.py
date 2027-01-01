@@ -708,12 +708,20 @@ class Operator:
         self.checkpoint()
         reply = self.common.submit_fenced(self.native, endpoint, envelope)
         entry['acceptance'] = reply
-        self.checkpoint()
-        if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context'] or
-                reply.get('response', {}).get('kind') != 'task'):
-            detail = reply.get('response', {}).get('message') or reply.get('outcome')
+        response = reply.get('response')
+        response = response if isinstance(response, dict) else {}
+        accepted = response.get('task')
+        # Publish a verified ACK and its ID in the same atomic checkpoint.
+        # Otherwise a restart can strand a cycle task between these writes.
+        if (reply.get('outcome') != 'responded' or reply.get('context') != envelope['context']
+                or response.get('kind') != 'task' or not isinstance(accepted, dict)
+                or not isinstance(accepted.get('taskId'), str) or not accepted['taskId'].strip()
+                or accepted.get('submission') != task):
+            self.checkpoint()
+            detail = response.get('message') or ('task receipt mismatch' if reply.get('outcome') == 'responded'
+                                                 else reply.get('outcome'))
             raise RuntimeError(f'{action} acceptance unknown/rejected: {detail}. Preserve {self.path}; do not replay Start.')
-        entry['taskId'] = reply['response']['task']['taskId']
+        entry['taskId'] = accepted['taskId']
         self.checkpoint()
         return entry
 
