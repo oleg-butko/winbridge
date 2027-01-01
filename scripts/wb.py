@@ -227,7 +227,7 @@ def run(args):
         from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'check-plan':
-        report = check_plan.plan(args.base, args.context)
+        report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)
         return check_plan.compact(report) if args.compact else report
     if args.command == 'attempt-view':
         from wb_diag import attempt_view

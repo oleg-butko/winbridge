@@ -1,6 +1,9 @@
 """Advisory check selection. Read local Git metadata only, never execute a suggested check."""
 from collections import Counter
+import hashlib
+import json
 import os
+import stat
 from pathlib import Path
 import re
 import subprocess
@@ -184,7 +187,78 @@ def diff(*refs):
                  '--ignore-submodules=none', *refs, '--')
 
 
-def plan(base_ref, contexts):
+PHYSICAL = 'apps/update/src/runtime_replacement/physical.rs'
+REPLACEMENT = 'runtime-replacement'
+
+
+def pilot_digest(report, layers):
+    """Local comparison only. HEAD anchors committed files. Never scan arbitrary untracked data."""
+    dirty = set().union(*(names for layer, names in layers.items() if layer != 'committed'))
+    if dirty - {PHYSICAL}:
+        return None
+    inputs = {key: report[key] for key in ('base', 'mergeBase', 'head', 'context', 'layers')}
+    if not dirty:
+        entry = git('ls-tree', report['head'], '--', PHYSICAL)
+        if not entry.startswith((b'100644 blob ', b'100755 blob ')):
+            return None
+    else:
+        inputs['index'] = git('ls-files', '--stage', '-z', '--', PHYSICAL).hex()
+        # Open each component relative to its parent. Reject links, devices and oversized inputs.
+        parent = os.open(ROOT, os.O_DIRECTORY | os.O_RDONLY)
+        try:
+            for part in Path(PHYSICAL).parts[:-1]:
+                child = os.open(part, os.O_DIRECTORY | os.O_RDONLY | os.O_NOFOLLOW, dir_fd=parent)
+                os.close(parent)
+                parent = child
+            fd = os.open(Path(PHYSICAL).name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
+            with os.fdopen(fd, 'rb') as source:
+                before = os.fstat(fd)
+                if not stat.S_ISREG(before.st_mode) or before.st_size > 4 * 1024 * 1024:
+                    return None
+                data = source.read(before.st_size + 1)
+                after = os.fstat(fd)
+                if len(data) != before.st_size or before.st_ctime_ns != after.st_ctime_ns:
+                    return None
+                inputs.update(mode=before.st_mode, content=hashlib.sha256(data).hexdigest())
+        finally:
+            os.close(parent)
+    return hashlib.sha256(json.dumps(inputs, sort_keys=True, separators=(',', ':')).encode()).hexdigest()
+
+
+def iteration(report, layers):
+    """Provisional area selection. Only the runner owner's catalog can supply group IDs."""
+    paths_changed = set().union(*layers.values())
+    selected = PHYSICAL in paths_changed
+    uncovered = sorted({area for path in paths_changed - {PHYSICAL} for area in classify(path)})
+    blockers = set(report['problems'])
+    if uncovered:
+        blockers.add('outside-pilot')
+    if report['unknownPathsCount']:
+        blockers.add('unknown-path')
+    if report['context']:
+        blockers.add('full-context')
+    digest = None
+    if selected:
+        blockers.add('catalog-unavailable')
+        if not report['problems']:
+            try:
+                digest = pilot_digest(report, layers)
+            except (OSError, ValueError, subprocess.SubprocessError):
+                digest = None
+        if not digest:
+            blockers.add('snapshot-unavailable')
+    else:
+        blockers.add('no-pilot-match')
+    areas = []
+    if selected:
+        areas.append(dict(id=REPLACEMENT, reason='physical-file-change',
+                          layers=sorted(k for k, paths in layers.items() if PHYSICAL in paths)))
+    return dict(schemaVersion=0, areas=areas,
+                uncoveredAreas=uncovered, groups=[], catalogSha256=None, localInputsSha256=digest,
+                blockers=sorted(blockers), automatic=False, remaining='required')
+
+
+def plan(base_ref, contexts, *, include_iteration=True):
     base = head = ancestor = None
     layers, issues = {}, set()
     try:
@@ -220,7 +294,10 @@ def plan(base_ref, contexts):
             issues.add('ref-changed')
     except (OSError, ValueError, subprocess.SubprocessError):
         issues.add('git-unavailable-or-incomplete')
-    return recommend(layers, contexts, issues=issues, base=base, head=head, ancestor=ancestor)
+    report = recommend(layers, contexts, issues=issues, base=base, head=head, ancestor=ancestor)
+    if include_iteration:
+        report['iteration'] = iteration(report, layers)
+    return report
 
 
 def recommend(layers, contexts=(), *, issues=(), base=None, head=None, ancestor=None):

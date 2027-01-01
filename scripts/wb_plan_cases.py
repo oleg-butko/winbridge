@@ -412,6 +412,72 @@ class CheckPlanTests(unittest.TestCase):
             self.assertEqual(short.get('unknownPathsCount', 0), full['unknownPathsCount'])
             self.assertIn(planner.FULL, short['required'])
 
+    def test_iteration_replacement_keeps_block_requirements_and_compact(self):
+        self.write(planner.PHYSICAL, 'PRIVATE')
+        self.commit('physical')
+        result = self.plan()
+        focus = result['iteration']
+        self.assertEqual(focus['areas'], [dict(id='runtime-replacement', reason='physical-file-change',
+                                                layers=['committed'])])
+        self.assertEqual(focus['blockers'], ['catalog-unavailable'])
+        self.assertFalse(focus['automatic'])
+        self.assertEqual(focus['groups'], [])
+        self.assertTrue(result['needsReview'])
+        self.assertTrue({planner.DEV, planner.FULL, 'installation-and-recovery'} <= set(result['required']))
+        with patch.object(planner, 'iteration', side_effect=AssertionError('unexpected snapshot work')):
+            self.assertEqual(self.plan('--compact'), planner.compact(result))
+        self.assertIn('full-context', self.plan('--context', 'release')['iteration']['blockers'])
+
+    def test_iteration_dirty_input_and_index_change_without_new_head(self):
+        self.write(planner.PHYSICAL, 'one')
+        snapshots = [self.plan()]
+        self.git('add', planner.PHYSICAL)
+        snapshots.append(self.plan())
+        self.write(planner.PHYSICAL, 'two')
+        snapshots.append(self.plan())
+        self.write(planner.PHYSICAL, 'six')
+        snapshots.append(self.plan())
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'two')
+        snapshots.append(self.plan())
+        self.assertEqual(len({r['head'] for r in snapshots}), 1)
+        hashes = {r['iteration']['localInputsSha256'] for r in snapshots}
+        self.assertEqual(len(hashes), 5)
+        self.assertTrue(all(h and len(h) == 64 for h in hashes))
+        self.assertEqual(snapshots[-1], self.plan())
+
+    def test_iteration_mixed_diff_rename_and_unknown(self):
+        self.write(planner.PHYSICAL)
+        self.write('crates/protocol/src/example.rs', 'changed')
+        self.commit('mixed')
+        result = self.plan()
+        self.assertEqual(result['iteration']['uncoveredAreas'], ['protocol'])
+        self.assertIn('outside-pilot', result['iteration']['blockers'])
+        self.assertIn('compatibility-and-generation', result['required'])
+        self.assertIn(planner.FULL, result['required'])
+        self.git('mv', planner.PHYSICAL, 'PRIVATE')
+        result = self.plan()['iteration']
+        self.assertEqual(result['areas'][0]['layers'], ['committed', 'staged'])
+        self.assertIn('unknown-path', result['blockers'])
+        self.assertIsNone(result['localInputsSha256'])
+        self.assertFalse(result['automatic'])
+
+    def test_iteration_incomplete_git_and_unsupported_inputs(self):
+        self.write('Cargo.toml', '[features]')
+        self.assertIn('no-pilot-match', self.plan()['iteration']['blockers'])
+        self.commit('features')
+        self.write(planner.PHYSICAL)
+        self.assertIn('missing-base', self.plan('--base', 'absent')['iteration']['blockers'])
+        path = self.root / planner.PHYSICAL
+        path.unlink()
+        path.symlink_to(self.root / 'Cargo.toml')
+        self.assertIn('snapshot-unavailable', self.plan()['iteration']['blockers'])
+        self.commit('symlink')
+        focus = self.plan()['iteration']
+        self.assertIn('build', focus['uncoveredAreas'])
+        self.assertIsNone(focus['localInputsSha256'])
+        self.assertFalse(focus['automatic'])
+
     def test_pilot_keeps_both_suites(self):
         for name in ('scripts/d5-pilot.py', 'scripts/test-d5-pilot.py'):
             self.write(name)
