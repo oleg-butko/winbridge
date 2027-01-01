@@ -38,13 +38,26 @@ def stamp(info):
     return info.st_dev, info.st_ino, info.st_size, info.st_mtime_ns, info.st_ctime_ns
 
 
-def read(path, *, digest=False):
+def read(path, *, digest=False, sink=None, size=None):
     before = check_file(path)
+    if size is not None:
+        require(before.st_size == size, 'size-mismatch')
     fd = os.open(path, os.O_RDONLY | getattr(os, 'O_BINARY', 0) |
                  getattr(os, 'O_NOFOLLOW', 0) | getattr(os, 'O_NONBLOCK', 0))
     with os.fdopen(fd, 'rb') as stream:
         require(stamp(os.fstat(fd)) == stamp(before), 'changed')
-        if digest:
+        if sink is not None:
+            hasher = hashlib.sha256()
+            remaining = before.st_size
+            while remaining:
+                block = stream.read(min(remaining, 1024 * 1024))
+                require(block, 'short copy')
+                hasher.update(block)
+                require(sink.write(block) == len(block), 'short write')
+                remaining -= len(block)
+            require(not stream.read(1), 'changed')
+            value = hasher.hexdigest()
+        elif digest:
             value = hashlib.file_digest(stream, 'sha256').hexdigest()
         else:
             value = stream.read(65537)
@@ -64,7 +77,7 @@ def decode(raw):
     return value
 
 
-def inspect(root, key):
+def inspect(root, key, *, copy_to=None, expected=None):
     parts = key.split('/')
     for part in parts:
         component(part)
@@ -101,9 +114,12 @@ def inspect(root, key):
         require(read(side).decode().rstrip('\r\n') == f'{digest}  {payload.name}', 'checksum-mismatch')
     require(type(size) is int and size > 0 and isinstance(digest, str) and re.fullmatch('[a-f0-9]{64}', digest))
     require(check_file(payload).st_size == size, 'size-mismatch')
-    require(read(payload, digest=True) == digest, 'payload-mismatch')
+    package_id = dict(path=key, bytes=size, sha256=digest, readySha256=hashlib.sha256(raw).hexdigest())
+    if expected is not None:
+        require(package_id == expected, 'package-changed')
+    require(read(payload, digest=True, sink=copy_to, size=size) == digest, 'payload-mismatch')
     require(read(marker) == raw and stamp(check_file(side)) == before, 'changed')
-    return dict(path=key, bytes=size, sha256=digest, readySha256=hashlib.sha256(raw).hexdigest())
+    return package_id
 
 
 def discover(root, top):

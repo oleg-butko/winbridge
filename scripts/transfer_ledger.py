@@ -1,13 +1,15 @@
-"""Debian sender ledger. Never writes to the transfer root or authorizes removal."""
+"""Debian sender ledger. Only publish writes to the transfer root. Never authorizes removal."""
 import argparse
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import json
 import os
 from pathlib import Path
+import subprocess
 import sys
 import time
 
+import agent_tmp
 import storage_owners as store
 import storage_transfers as tx
 from storage_audit import directory_info
@@ -63,7 +65,76 @@ def pinned(root, key):
         return False
 
 
-def preview(root, records, top):
+def owner_status(root, row):
+    if not row:
+        return 'unregistered'
+    if row['pin']:
+        return 'pinned'
+    if row['state'] != 'released':
+        return row['state']
+    name = row['path']
+    info = directory_info(root)
+    scan = dict(errors=0, skipped=0, directoriesVisited=0)
+    stamp = datetime.now(timezone.utc)
+    rows = store.review.audit.live_rows(root / name, scan)
+    entries = store.review.collect((([name] + parts, n, last) for parts, n, last in rows), True)
+    if scan['errors'] or scan['skipped'] or not os.path.samestat(info, directory_info(root)):
+        return 'incomplete'
+    index = ('shared', stamp, {e.path: e for e in entries}, [info.st_dev, info.st_ino])
+    check = store.check_index(row, index)
+    if check != 'same-summary':
+        return check
+    return 'protected' if any(e.pin or e.state for e in entries) else 'released'
+
+
+def export_ticket(root, args):
+    tx.reader(args.sender)
+    tx.require(1 <= len(args.reader) <= 64 and len(set(args.reader)) == len(args.reader), 'invalid-readers')
+    for agent in args.reader:
+        tx.reader(agent)
+    tx.require(not root.is_relative_to(store.ROOT), 'export inside checkout')
+    output = root / 'source-archives'
+    output.mkdir(exist_ok=True)
+    directory_info(output)
+    cmd = [sys.executable, '-B', str(store.ROOT / 'scripts/export-source.py'),
+           '--output-directory', str(output)]
+    if args.include_built_ui:
+        cmd.append('--include-built-ui')
+    result = json.loads(subprocess.check_output(cmd, cwd=store.ROOT))
+    path = Path(result['archivePath'])
+    tx.require(path.parent == output and path.name == result['archive'], 'unexpected export path')
+    ticket = tx.ticket(root, str(path.relative_to(root)), args.sender, args.reader)
+    tx.require(all(ticket['package'][k] == result[k] for k in ('bytes', 'sha256')), 'export changed')
+    return ticket, result
+
+
+def fetch(root, args):
+    ticket = tx.decode(tx.read(args.ticket))['ticket']
+    tx.validate(ticket)
+    tx.require(tx.reader(args.agent) in ticket['readers'], 'unknown-reader')
+    package = ticket['package']
+    key = package['path']
+    tx.require(not root.is_relative_to(agent_tmp.ROOT), 'transfer root inside checkout')
+    work = agent_tmp.allocate(args.agent, 'scratch', 'transfer-' + ticket['transfer'])
+    part = work / 'payload.zip.part'
+    final = work / 'payload.zip'
+    try:
+        with part.open('xb') as out:
+            tx.inspect(root, key, copy_to=out, expected=package)
+            out.flush()
+            os.fsync(out.fileno())
+        tx.require(tx.check_file(part).st_size == package['bytes']
+                   and tx.read(part, digest=True) == package['sha256'], 'copy-mismatch')
+        receipt = dict(ticket=ticket, reader=args.agent, phase='received')
+        os.link(part, final)
+        part.unlink()
+    except Exception as exc:
+        raise ValueError(f'held scratch {work}: {exc}') from exc
+    return dict(receipt=receipt, scratch=dict(id=work.parent.name, copy=str(final)))
+
+
+def preview(root, records, top, owners):
+    decisions = {}
     groups = defaultdict(list)
     for events in records.values():
         t, _, state = replay(events)
@@ -76,6 +147,11 @@ def preview(root, records, top):
         key = package['path']
         pending = sum(len(state['waiting']) + len(state['received']) for _, state, _ in attempts)
         last = max(at for _, _, at in attempts)
+        group = key.split('/')[0].lower()
+        tx.require(group in ('deliveries', 'source-archives'), 'unsupported group')
+        if group not in decisions:
+            decisions[group] = owner_status(root, owners.get(group))
+        owner = decisions[group]
         due = None
         try:
             if any(t['package'] != package for t, _, _ in attempts):
@@ -93,8 +169,10 @@ def preview(root, records, top):
                 status = 'review' if now >= due else 'retained'
         except (OSError, ValueError, KeyError, TypeError, RecursionError):
             status = 'unverified'
+        if status == 'review' and owner not in ('unregistered', 'released'):
+            status = 'owner-hold'
         counts[status] += 1
-        rows.append(dict(path=key, transfers=len(attempts), pending=pending, status=status,
+        rows.append(dict(path=key, ownerStatus=owner, transfers=len(attempts), pending=pending, status=status,
                          payloadBytes=package['bytes'],
                          reviewUtc=datetime.fromtimestamp(due / 10**9, timezone.utc).isoformat() if due else None))
     rows.sort(key=lambda r: (-r['payloadBytes'], r['path']))
@@ -107,19 +185,29 @@ def execute(args):
     action = args.command
     root = args.root.absolute()
     scope = binding(args.root)
-    with store.locked(action == 'issue', action in ('issue', 'record'),
+    if action == 'fetch':
+        return fetch(root, args)
+    issuing = action in ('issue', 'publish')
+    with store.locked(issuing, issuing or action == 'record',
                       namespace=store.TRANSFERS, nonblocking=True) as fd:
         records = store.events_by_id(fd)
         for events in records.values():
             tx.require(events[0]['root'] == scope, 'different shared root')
         if action == 'preview':
-            return preview(root, records, args.top)
-        if action == 'issue':
-            ticket = tx.ticket(root, args.package, args.sender, args.reader)
+            with store.locked(False, False, nonblocking=True) as owner_fd:
+                owners = {e[-1]['path']: e[-1] for e in store.load(owner_fd).values()
+                          if e[-1]['zone'] == 'shared'}
+                return preview(root, records, args.top, owners)
+        if issuing:
+            extra = {}
+            if action == 'publish':
+                ticket, extra['export'] = export_ticket(root, args)
+            else:
+                ticket = tx.ticket(root, args.package, args.sender, args.reader)
             tx.require(ticket['transfer'] not in records, 'duplicate transfer id')
             store.publish(fd, dict(id=ticket['transfer'], revision=1, root=scope, ticket=ticket,
                                    at=time.time_ns()))
-            return dict(ticket=ticket)
+            return dict(ticket=ticket, **extra)
         if action == 'list':
             rows = []
             for events in records.values():
@@ -148,6 +236,13 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument('--root', type=Path, required=True)
     commands = parser.add_subparsers(dest='command', required=True)
+    fetch_cmd = commands.add_parser('fetch')
+    fetch_cmd.add_argument('--agent', required=True)
+    fetch_cmd.add_argument('--ticket', type=Path, required=True)
+    publish = commands.add_parser('publish')
+    publish.add_argument('--sender', required=True)
+    publish.add_argument('--reader', required=True, action='append')
+    publish.add_argument('--include-built-ui', action='store_true')
     issue = commands.add_parser('issue')
     issue.add_argument('--package', required=True)
     issue.add_argument('--sender', required=True)
@@ -162,9 +257,13 @@ def main():
         cmd.add_argument('--top', type=int, choices=range(21), default=5)
         if name == 'list':
             cmd.add_argument('--package')
+    args = parser.parse_args()
     try:
-        print(json.dumps(dict(deletionAuthorized=False, **execute(parser.parse_args())), separators=(',', ':')))
-    except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError, AttributeError) as exc:
+        print(json.dumps(dict(deletionAuthorized=False, **execute(args)), separators=(',', ':')))
+    except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError,
+            AttributeError, subprocess.CalledProcessError) as exc:
+        if args.command == 'publish':
+            print('Check list and source-archives before retrying. Recover via get or issue.', file=sys.stderr)
         sys.exit(f'transfer ledger: {exc}')
 
 

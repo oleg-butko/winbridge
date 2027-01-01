@@ -141,6 +141,90 @@ class Ledger(unittest.TestCase):
         file.write_text(json.dumps({'receipt': receipt}))
         return self.run_cmd('record', transfer=t['transfer'], receipt=file)
 
+    def test_managed_export_and_fetch(self):
+        import agent_tmp
+        import shutil
+        self.prepare()
+        receiver = self.root.parent / 'receiver'
+        receiver.mkdir()
+        self.enterContext(patch.object(agent_tmp, 'ROOT', receiver))
+        (self.repo / 'scripts').mkdir()
+        shutil.copy(Path(__file__).with_name('export-source.py'), self.repo / 'scripts')
+        for cmd in [('init', '-q'), ('add', 'scripts'), ('-c', 'user.name=test',
+                    '-c', 'user.email=test@example.invalid', 'commit', '-qm', 'fixture')]:
+            subprocess.run(['git', *cmd], cwd=self.repo, check=True)
+        result = self.run_cmd('publish', sender='203', reader=['205'], include_built_ui=False)
+        ticket = result['ticket']
+        archive = Path(result['export']['archivePath'])
+        self.assertEqual(self.run_cmd('get', transfer=ticket['transfer'])['ticket'], ticket)
+        file = self.repo / 'ticket.json'
+        file.write_text(json.dumps(result))
+        with self.assertRaisesRegex(ValueError, 'unknown-reader'):
+            self.run_cmd('fetch', ticket=file, agent='204')
+        self.assertFalse((receiver / '.winbridge').exists())
+        received = self.run_cmd('fetch', ticket=file, agent='205')
+        copy = Path(received['scratch']['copy'])
+        self.assertEqual(copy.read_bytes(), archive.read_bytes())
+        self.assertEqual(copy.parent.parent.name, received['scratch']['id'])
+        self.assertTrue(copy.is_relative_to(receiver))
+        self.assertIsNone(json.loads((copy.parent.parent / '.job.json').read_text())['snapshot'])
+        self.assertFalse(self.record(ticket, received['receipt'])['allConfirmed'])
+        self.assertTrue(self.record(ticket, tx.finish(received['receipt'], '205', 'fixture'))['allConfirmed'])
+        self.assertEqual(self.run_cmd('preview')['counts'], {'retained': 1})
+        archive.write_bytes(b'bad')
+        with self.assertRaises(ValueError):
+            self.run_cmd('fetch', ticket=file, agent='205')
+
+    def test_export_refuses_link_and_duplicate_reader(self):
+        self.prepare()
+        root = self.root.parent / 'other'
+        root.mkdir()
+        (root / 'source-archives').symlink_to(self.root)
+        self.root = root
+        with self.assertRaisesRegex(ValueError, 'invalid-readers'):
+            self.run_cmd('publish', sender='203', reader=['205', '205'])
+        with self.assertRaises(ValueError):
+            self.run_cmd('publish', sender='203', reader=['205'])
+        self.assertEqual(self.run_cmd('list', package=None)['total'], 0)
+
+    def test_fetch_snapshot_failure_keeps_partial_only(self):
+        import agent_tmp
+        self.prepare()
+        self.enterContext(patch.object(agent_tmp, 'ROOT', self.repo))
+        file = self.repo / 'ticket.json'
+        file.write_text(json.dumps(dict(ticket=self.issue('205'))))
+        original = tx.read
+        def corrupt(path, **kwargs):
+            if path.name == 'payload.zip.part':
+                path.write_bytes(b'corrupt')
+            return original(path, **kwargs)
+        with patch.object(tx, 'read', side_effect=corrupt):
+            with self.assertRaisesRegex(ValueError, 'held scratch'):
+                self.run_cmd('fetch', ticket=file, agent='205')
+        self.assertEqual(len(list(self.repo.rglob('payload.zip.part'))), 1)
+        self.assertFalse(list(self.repo.rglob('payload.zip')))
+        result = self.run_cmd('fetch', ticket=file, agent='205')
+        self.assertEqual(Path(result['scratch']['copy']).read_bytes(), self.payload.read_bytes())
+
+    def test_owner_hold_release_and_changed_summary(self):
+        import storage_owners as store
+        self.prepare()
+        ticket = self.issue('205')
+        self.record(ticket, tx.finish(tx.receive(self.root, ticket, '205', self.copy), '205', 'done'))
+        self.clock.return_value += self.week
+        index = self.repo / 'index.json'
+        def owner(*args):
+            index.write_text(json.dumps(store.review.snapshot('shared', self.root)))
+            return store.run(store.parse([*args, '--agent', '203', '--index', str(index)]))
+        row = owner('register', '--purpose', 'fixture', '--condition', 'done', '--path', 'deliveries')
+        self.assertEqual(self.run_cmd('preview')['counts'], {'owner-hold': 1})
+        owner('release', row['id'], '--revision', '1', '--note', 'done')
+        self.assertEqual(self.run_cmd('preview')['counts'], {'review': 1})
+        (self.root / 'deliveries' / 'other').write_bytes(b'new')
+        result = self.run_cmd('preview')
+        self.assertEqual(result['largest'][0]['ownerStatus'], 'changed')
+        self.assertEqual(result['reviewBytes'], 0)
+
     def test_parallel_transfers_last_ack_duplicate_and_new_reader(self):
         self.prepare()
         self.assertEqual(self.run_cmd('preview')['packages'], 0)
