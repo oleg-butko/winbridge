@@ -60,6 +60,7 @@ SCRIPT_AREAS = {
     'scripts/transfer_ledger.py': 'storage-transfers',
     'scripts/storage_transfers.py': 'storage-transfers',
     'scripts/test-storage-transfers.py': 'storage-transfers',
+    'scripts/storage_growth.py': 'storage-inbox',
     'scripts/storage_inbox.py': 'storage-inbox',
     'scripts/test-storage-inbox.py': 'storage-inbox',
     'scripts/storage_owners.py': 'storage-owners',
@@ -89,7 +90,7 @@ def classify(path):
     if path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
                 'scripts/wb_test_support.py', 'scripts/wb_local_cases.py', 'scripts/wb_observation_cases.py'):
         return {'diagnostics'}
-    if path == 'scripts/wb_diag/brief.py':
+    if path in ('scripts/wb_diag/brief.py', 'scripts/wb_diag/storage.py'):
         return {'diagnostics', 'storage-inbox'}
     if re.fullmatch('scripts/wb_diag/[a-z_0-9]+[.]py', path):
         return {'diagnostics'}

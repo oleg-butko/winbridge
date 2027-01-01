@@ -437,7 +437,8 @@ class CheckPlanTests(unittest.TestCase):
             (self.root / path).unlink()
 
     def test_inbox_checks_cover_entry_and_storage(self):
-        for name in ('storage_inbox.py', 'test-storage-inbox.py', 'wb_diag/brief.py',
+        for name in ('storage_inbox.py', 'storage_growth.py', 'wb_diag/storage.py',
+                     'test-storage-inbox.py', 'wb_diag/brief.py',
                      'storage_review.py', 'agent_tmp.py', 'storage_owners.py'):
             path = 'scripts/' + name
             self.write(path)

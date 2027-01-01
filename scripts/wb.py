@@ -16,6 +16,10 @@ def _parser():
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(dest='command', required=True, metavar='COMMAND',
                                      title='Choose a task (COMMAND --help for options)')
+    storage = commands.add_parser('storage', help='Debian: local storage summary or disposable self-test')
+    mode = storage.add_mutually_exclusive_group(required=True)
+    mode.add_argument('--agent', help='local VM number, e.g. 203')
+    mode.add_argument('--selftest', action='store_true', help='run an isolated scenario under /tmp')
     manual = commands.add_parser('guide', help='[TOPIC] list topics or read one section')
     manual.add_argument('topic', nargs='?', help='short topic name from guide')
     source = commands.add_parser('source', help='NAME ... read committed Rust lines around identifiers')
@@ -205,6 +209,10 @@ def read_baseline(limit):
 
 def run(args):
     # Keep optional analyzers off the startup path of unrelated commands.
+    if args.command == 'storage':
+        require(sys.platform == 'linux', 'storage-requires-linux')
+        from wb_diag import storage
+        return storage.run(args)
     if args.command == 'source':
         from wb_diag import source
         if args.from_page:
@@ -296,7 +304,10 @@ def main(argv=None):
         if args.command == 'guide':
             sys.stdout.write(guide.render(args.topic))
         else:
-            print(encode(run(args)))
+            result = run(args)
+            print(encode(result))
+            if args.command == 'storage' and result.get('problems'):
+                return 2
         return 0
     except DiagnosticError as exc:
         reason = str(exc)

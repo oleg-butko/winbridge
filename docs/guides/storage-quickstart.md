@@ -9,12 +9,44 @@
 agent=203
 root=/mnt/hgfs/shared/WinBridge
 python3 scripts/wb.py brief --inbox-agent "$agent" --compact
-python3 scripts/storage_inbox.py --shared-status "$agent"
+python3 scripts/wb.py storage --agent "$agent"
 ```
 
-Обе команды работают локально. brief показывает напоминания без чтения
-индексов. --shared-status читает кэш. При due=true нужен новый замер.
-Если предыдущего замера нет, reason будет missing.
+Обе команды работают локально. brief читает напоминания без индексов.
+storage объединяет срочные задачи, возраст снимка, рост и рекомендации
+nextChecks. Имена папок и содержимое журналов в сводку не попадают.
+При коде 2 проверьте problems. Отсутствие данных в этом случае не означает
+нулевую очередь.
+
+| nextChecks | Следующий запрос |
+| --- | --- |
+| inbox | `python3 scripts/storage_inbox.py --agent "$agent" --top 3` |
+| check-shared | Проверка хранения ниже |
+| last-growth | `python3 scripts/storage_inbox.py --last-growth "$agent" --top 3` |
+| trends | Список растущих групп ниже |
+| shared-notice, installation-notice | Проверьте время в notices и найдите соответствующие [исходные индексы](storage-inbox.md). Последняя пара shared может относиться к другому измерению |
+| restore-notice | Сверьте время последней пары и [восстановите счётчики](storage-inbox.md) при необходимости |
+| inspect-cache | Проверьте `python3 scripts/storage_inbox.py --shared-status "$agent"` и локальную очередь. При занятой блокировке дождитесь завершения записи |
+
+## Независимая самопроверка
+
+На Debian в проверяемой ревизии выполните
+
+```bash
+git rev-parse HEAD
+python3 scripts/wb.py storage --selftest
+```
+
+Сценарий создаёт отдельное дерево в /tmp, три снимка и две локальные
+очереди с номерами 203 и 205. Ожидаются passed=true, snapshots=3,
+growthBytes=30 за два интервала и newUnregistered=1. Проверка отвергает
+неполный обход с символической ссылкой, затем убирает тестовый источник
+и читает кэш. partialRejected, offlineRead и agentsIsolated должны быть true.
+Временное дерево удаляется при штатном выходе. Доступ к HGFS не нужен.
+
+Для ревью передайте SHA, код выхода, JSON самопроверки и список nextChecks
+из своей локальной сводки. Не публикуйте индекс. Сценарий не проверяет
+реальную передачу между VM, процессы Windows и доступность mount.
 
 ## Проверка хранения
 

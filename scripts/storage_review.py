@@ -171,7 +171,7 @@ def unpack(data):
     return as_of, entries
 
 
-def compare(before, after, top):
+def compatible_snapshots(before, after):
     old_time, old = unpack(before)
     new_time, new = unpack(after)
     for data in (before, after):
@@ -181,6 +181,11 @@ def compare(before, after, top):
             or (before['source'] != 'csv' and before['scan']['rootId'] != after['scan']['rootId'])
             or new_time < old_time):
         raise ValueError('incompatible source, root, date basis or snapshot order')
+    return old_time, old, new_time, new
+
+
+def compare(before, after, top):
+    _, old, _, new = compatible_snapshots(before, after)
     changes = []
     pins_added = pins_gone = 0
     for key in old.keys() | new.keys():

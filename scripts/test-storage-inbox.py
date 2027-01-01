@@ -14,8 +14,9 @@ from unittest.mock import patch
 
 import agent_tmp as tmp
 import storage_inbox as inbox
+import storage_growth as snapshots
 import storage_owners as ledger
-from wb_diag import brief
+from wb_diag import brief, storage
 
 
 class Inbox(unittest.TestCase):
@@ -153,7 +154,7 @@ class Inbox(unittest.TestCase):
 
     def test_growth_separates_shrinkage_and_registration(self):
         old, new = self.growth_pair()
-        report = inbox.growth(self.root, old, new, 1, 10)
+        report = snapshots.growth(self.root, old, new, 1, 10)
         self.assertEqual(report['netBytes'], -28)
         self.assertEqual(report['growthBytes'], 12)
         self.assertEqual(report['newUnregistered'], 1)
@@ -161,29 +162,29 @@ class Inbox(unittest.TestCase):
         self.assertEqual(report['matching'], 2)
         self.assertEqual(report['rows'][0]['path'], 'larger')
         self.assertFalse((self.root / '.winbridge').exists())
-        item = inbox.growth(self.root, old, new, 1, 10, True)['rows'][0]
-        self.assertEqual(inbox.growth(self.root, old, new, 1, 10, offset=1)['rows'], [item])
+        item = snapshots.growth(self.root, old, new, 1, 10, True)['rows'][0]
+        self.assertEqual(snapshots.growth(self.root, old, new, 1, 10, offset=1)['rows'], [item])
         self.assertTrue(item['containsState'])
         self.assertEqual(item['marker'], 'direct')
         ledger.run(ledger.parse(['register', '--agent', '205', '--index', str(new),
                                  '--path', 'private-name', '--purpose', 'x', '--condition', 'y']))
-        self.assertEqual(inbox.growth(self.root, old, new, 0, 10)['newUnregistered'], 0)
+        self.assertEqual(snapshots.growth(self.root, old, new, 0, 10)['newUnregistered'], 0)
         with self.assertRaises(ValueError):
-            inbox.growth(self.root, new, old, 1, 1)
+            snapshots.growth(self.root, new, old, 1, 1)
         data = json.loads(new.read_text())
         data['scan']['errors'] = 1
         new.write_text(json.dumps(data))
         with self.assertRaises(ValueError):
-            inbox.growth(self.root, old, new, 1, 1)
+            snapshots.growth(self.root, old, new, 1, 1)
 
     def test_notices_scoped_atomic_bounded_and_expiring(self):
         from datetime import timedelta
         old, new = self.growth_pair()
-        report = inbox.growth(self.root, old, new, 5, 10)
-        self.assertTrue(inbox.publish_growth(self.root, '203', report))
-        self.assertFalse(inbox.publish_growth(self.root, '203', report))
+        report = snapshots.growth(self.root, old, new, 5, 10)
+        self.assertTrue(snapshots.publish_growth(self.root, '203', report))
+        self.assertFalse(snapshots.publish_growth(self.root, '203', report))
         with self.assertRaises(ValueError):
-            inbox.publish_growth(self.root, '203', dict(report, thresholdBytes=5))
+            snapshots.publish_growth(self.root, '203', dict(report, thresholdBytes=5))
         old.unlink()
         new.unlink()
         folder = self.root / '.winbridge' / ledger.GROWTH
@@ -206,12 +207,12 @@ class Inbox(unittest.TestCase):
         (shared / 'group').mkdir()
         (shared / 'group/file').write_bytes(b'data')
         def check():
-            return inbox.check_shared(self.root, '203', shared, 24, 1, 10)
-        self.assertTrue(inbox.freshness(None, 24)['due'])
-        with inbox.scan_lock(self.root, '203'):
+            return snapshots.check_shared(self.root, '203', shared, 24, 1, 10)
+        self.assertTrue(snapshots.freshness(None, 24)['due'])
+        with snapshots.scan_lock(self.root, '203'):
             with self.assertRaises(BlockingIOError):
                 check()
-            with inbox.scan_lock(self.root, '205'):
+            with snapshots.scan_lock(self.root, '205'):
                 self.assertEqual(inbox.reminder(self.root, '203'), '')
         result = check()
         self.assertTrue(result['refreshed'])
@@ -224,12 +225,12 @@ class Inbox(unittest.TestCase):
                 with self.assertRaisesRegex(ValueError, 'future'):
                     check()
             with self.assertRaisesRegex(ValueError, 'different shared path'):
-                inbox.check_shared(self.root, '203', shared / 'group', 24, 1, 10)
+                snapshots.check_shared(self.root, '203', shared / 'group', 24, 1, 10)
         with patch.object(ledger, 'now', return_value=stamp + timedelta(hours=24)):
             result = check()
             self.assertEqual(result['trigger'], 'expired')
             self.assertTrue(result['refreshed'])
-        self.assertIsNone(inbox.local_shared(self.root, '205'))
+        self.assertIsNone(snapshots.local_shared(self.root, '205'))
 
     def test_trends_stop_on_flat_shrinking_absent_and_reset(self):
         shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
@@ -242,30 +243,30 @@ class Inbox(unittest.TestCase):
                     path.write_bytes(b'a' * length)
                 else:
                     path.unlink()
-            inbox.refresh_shared(self.root, '203', shared, 0, 100)
-            return inbox.local_shared(self.root, '203')
+            snapshots.refresh_shared(self.root, '203', shared, 0, 100)
+            return snapshots.local_shared(self.root, '203')
         measure(10, 10)
         once = measure(11, 12)
-        self.assertEqual(inbox.trend_report(once, 2, 1, 5)['matching'], 0)
-        self.assertFalse(inbox.trend_report(once, 2, 1, 5)['enoughHistory'])
+        self.assertEqual(snapshots.trend_report(once, 2, 1, 5)['matching'], 0)
+        self.assertFalse(snapshots.trend_report(once, 2, 1, 5)['enoughHistory'])
         twice = measure(13, 15)
-        report = inbox.trend_report(twice, 2, 1, 1)
+        report = snapshots.trend_report(twice, 2, 1, 1)
         self.assertEqual(report['matching'], 2)
         self.assertEqual(report['growthBytes'], 8)
         self.assertTrue(report['enoughHistory'])
         self.assertEqual(report['observedIntervals'], 2)
         self.assertEqual(report['rows'][0]['path'], 'b')
-        self.assertEqual(inbox.trend_report(twice, 2, 4, 0)['matching'], 1)
-        self.assertEqual(inbox.trend_report(twice, 2, 1, 1, 1)['rows'][0]['path'], 'a')
-        self.assertEqual(inbox.trend_report(twice, 3, 1, 1)['matching'], 0)
+        self.assertEqual(snapshots.trend_report(twice, 2, 4, 0)['matching'], 1)
+        self.assertEqual(snapshots.trend_report(twice, 2, 1, 1, 1)['rows'][0]['path'], 'a')
+        self.assertEqual(snapshots.trend_report(twice, 3, 1, 1)['matching'], 0)
         self.assertEqual(measure(13, 14)['streaks'], {})
         measure(15, 16)
         self.assertNotIn('a', measure(None, 17)['streaks'])
         final = measure(30, 18)
         self.assertNotIn('a', final['streaks'])
-        self.assertEqual(inbox.trend_report(final, 3, 1, 1)['matching'], 1)
-        inbox.refresh_shared(self.root, '203', shared, 0, 100, reset=True)
-        self.assertEqual(inbox.trend_report(inbox.local_shared(self.root, '203'), 2, 1, 1)['matching'], 0)
+        self.assertEqual(snapshots.trend_report(final, 3, 1, 1)['matching'], 1)
+        snapshots.refresh_shared(self.root, '203', shared, 0, 100, reset=True)
+        self.assertEqual(snapshots.trend_report(snapshots.local_shared(self.root, '203'), 2, 1, 1)['matching'], 0)
 
     def test_failed_due_check_keeps_local_inbox(self):
         with patch.object(sys, 'argv', ['storage_inbox', '--agent', '203', '--check-shared',
@@ -281,7 +282,7 @@ class Inbox(unittest.TestCase):
     def test_refresh_rolls_two_snapshots_and_reads_last_without_shared(self):
         shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (shared / 'first').write_bytes(b'a')
-        refresh = lambda: inbox.refresh_shared(self.root, '203', shared, 5, 10)
+        refresh = lambda: snapshots.refresh_shared(self.root, '203', shared, 5, 10)
         self.assertTrue(refresh()['baseline'])
         self.assertEqual(inbox.reminder(self.root, '203'), '')
         for name in ('second', 'third'):
@@ -291,11 +292,11 @@ class Inbox(unittest.TestCase):
             self.assertEqual(result['newUnregistered'], 1)
             self.assertEqual(result['rows'][0]['path'], name)
         with patch.object(ledger.review, 'snapshot', side_effect=AssertionError):
-            result = inbox.refresh_shared(self.root, '203', None, 5, 10)
+            result = snapshots.refresh_shared(self.root, '203', None, 5, 10)
             self.assertEqual(result['rows'][0]['path'], 'third')
             with self.assertRaises(ValueError):
-                inbox.refresh_shared(self.root, '205', None, 5, 10)
-        with patch.object(inbox, 'read_cache', side_effect=AssertionError):
+                snapshots.refresh_shared(self.root, '205', None, 5, 10)
+        with patch.object(snapshots, 'read_cache', side_effect=AssertionError):
             self.assertIn('без регистрации +1', inbox.reminder(self.root, '203'))
         folder = self.root / '.winbridge' / ledger.GROWTH
         self.assertEqual(len(list(folder.iterdir())), 2)
@@ -303,16 +304,16 @@ class Inbox(unittest.TestCase):
     def test_notice_recovery_after_interrupted_write(self):
         shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (shared / 'a').write_bytes(b'start')
-        inbox.refresh_shared(self.root, '203', shared, 1, 3)
+        snapshots.refresh_shared(self.root, '203', shared, 1, 3)
         (shared / 'a').write_bytes(b'new data')
-        with patch.object(inbox, 'write_notice', side_effect=OSError('interrupted')):
+        with patch.object(snapshots, 'write_notice', side_effect=OSError('interrupted')):
             with self.assertRaises(OSError):
-                inbox.refresh_shared(self.root, '203', shared, 1, 3)
+                snapshots.refresh_shared(self.root, '203', shared, 1, 3)
         with patch.object(ledger.review, 'snapshot', side_effect=AssertionError):
-            report = inbox.restore_notice(self.root, '203')
+            report = snapshots.restore_notice(self.root, '203')
             self.assertTrue(report['updated'])
             self.assertEqual(report['growingGroups'], 1)
-            self.assertFalse(inbox.restore_notice(self.root, '203')['updated'])
+            self.assertFalse(snapshots.restore_notice(self.root, '203')['updated'])
         self.assertIn('достигли порога 1', inbox.reminder(self.root, '203'))
 
     def test_bad_refresh_preserves_baseline(self):
@@ -321,7 +322,7 @@ class Inbox(unittest.TestCase):
         (shared / 'a').touch()
         (other / 'b').touch()
         def refresh(path, reset=False):
-            return inbox.refresh_shared(self.root, '203', path, 5, 10, reset=reset)
+            return snapshots.refresh_shared(self.root, '203', path, 5, 10, reset=reset)
         refresh(shared)
         cache = self.root / '.winbridge' / ledger.GROWTH / '203-shared-index.json'
         previous = cache.read_bytes()
@@ -334,7 +335,7 @@ class Inbox(unittest.TestCase):
         with patch.object(inbox.os, 'replace', side_effect=OSError('no space')):
             with self.assertRaises(OSError):
                 refresh(shared)
-        with patch.object(inbox, 'CACHE_LIMIT', 1):
+        with patch.object(snapshots, 'CACHE_LIMIT', 1):
             with self.assertRaises(ValueError):
                 refresh(shared)
         self.assertEqual(previous, cache.read_bytes())
@@ -389,6 +390,40 @@ class Inbox(unittest.TestCase):
         self.assertEqual(result['rows'][0]['line'], 3)
         self.assertFalse(result['rows'][0]['cleanupInFile'])
         self.assertEqual(inbox.producers(self.root, 0, 'mkdir')['matching'], 0)
+
+    def test_storage_cli_isolated_selftest_and_no_cache(self):
+        command = [sys.executable, '-B', str(Path(__file__).with_name('wb.py')), 'storage']
+        result = json.loads(subprocess.check_output([*command, '--selftest']))
+        self.assertTrue(result['passed'] and result['agentsIsolated'] and result['partialRejected'])
+        self.assertEqual(result['growthBytes'], 30)
+        self.assertLess(result['summaryBytes'], 1024)
+        result = storage.summary(self.root, '203')
+        self.assertEqual(result['nextChecks'], ['check-shared'])
+        self.assertFalse((self.root / '.winbridge').exists())
+
+    def test_storage_summary_conflicting_identity_and_notice_recovery(self):
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        target = shared / 'secret-label'
+        target.mkdir()
+        (target / 'data').write_bytes(b'first')
+        snapshots.refresh_shared(self.root, '203', shared, 1, 1)
+        (target / 'data').write_bytes(b'longer')
+        with patch.object(snapshots, 'write_notice', side_effect=OSError):
+            with self.assertRaises(OSError):
+                snapshots.refresh_shared(self.root, '203', shared, 1, 1)
+        self.assertEqual(storage.summary(self.root, '203')['nextChecks'], ['restore-notice'])
+        snapshots.restore_notice(self.root, '203')
+        result = storage.summary(self.root, '203')
+        self.assertEqual(result['nextChecks'], ['last-growth'])
+        self.assertNotIn('secret-label', json.dumps(result))
+        file = self.root / '.winbridge' / ledger.GROWTH / '203-shared-index.json'
+        saved = json.loads(file.read_text())
+        saved['previous']['scan']['rootId'][1] += 1
+        file.write_text(json.dumps(saved))
+        result = storage.summary(self.root, '203')
+        self.assertIn('inspect-cache', result['nextChecks'])
+        self.assertEqual(result['problems']['shared'], 'unavailable')
+        self.assertEqual(result['pending']['scratch'], 0)
 
     def test_managed_snapshot_roundtrip(self):
         scripts = self.root / 'scripts'
