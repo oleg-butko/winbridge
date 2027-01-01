@@ -3,6 +3,7 @@
 from hashlib import sha256
 import re
 import subprocess
+import sys
 
 from . import ROOT
 
@@ -159,7 +160,13 @@ def render(agent=None, peers=(), after=None, *, compact=False):
         unchanged = [path for path in paths if tags[path] == prior[path]]
         if unchanged:
             notes.append('Без изменений в checkout · ' + ', '.join(unchanged))
-    notes.append('briefToken ' + '.'.join([scope, *tags.values()]))
+    token = 'briefToken ' + '.'.join([scope, *tags.values()])
+    if agent and sys.platform == 'linux' and not agent.startswith('0'):
+        from storage_inbox import reminder
+        message = reminder(ROOT, agent)
+        if message and len(('\n\n'.join([*notes, message, token]) + '\n').encode()) <= MAX_BYTES:
+            notes.insert(1, message)
+    notes.append(token)
     result = '\n\n'.join(notes) + '\n'
     if len(result.encode()) > MAX_BYTES:
         raise ValueError('Вход превышает 30 КиБ, прочитайте исходные разделы')

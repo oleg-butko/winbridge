@@ -251,7 +251,9 @@ def main():
     sources = parser.add_mutually_exclusive_group(required=True)
     for key in ('csv', 'scan', 'shared', 'index'):
         sources.add_argument('--' + key, type=Path)
-    parser.add_argument('--save', type=Path, help='new local JSON index, never overwrite')
+    outputs = parser.add_mutually_exclusive_group()
+    outputs.add_argument('--save', type=Path, help='new local JSON index, never overwrite')
+    outputs.add_argument('--scratch-agent', help='Debian: allocate a held inventory directory and save there')
     parser.add_argument('--as-of', type=audit.timestamp, help='UTC inventory time, ending in Z')
     parser.add_argument('--compare', type=Path, help='earlier index of the same tree, no partial scans')
     parser.add_argument('--targets-only', action='store_true', help='review standard205 runs with nonempty target')
@@ -266,6 +268,21 @@ def main():
             parser.error('store the index outside the scanned tree')
     if args.compare and (args.reason or args.contains or args.targets_only):
         parser.error('--compare requires unfiltered snapshots')
+    if args.scratch_agent is not None:
+        if sys.platform != 'linux' or args.index:
+            parser.error('--scratch-agent needs Linux and a new inventory')
+        import agent_tmp
+        try:
+            agent_id = args.scratch_agent
+            if not (agent_id.isascii() and agent_id.isdecimal() and 1 <= len(agent_id) <= 3
+                    and not agent_id.startswith('0')):
+                parser.error('invalid scratch agent')
+            if args.scan or args.shared:
+                root = (args.scan or args.shared).resolve()
+                if agent_tmp.ROOT.joinpath(*agent_tmp.PREFIX, agent_id).resolve().is_relative_to(root):
+                    parser.error('scratch storage must be outside the scanned tree')
+        except OSError as exc:
+            parser.error(str(exc))
     if args.index and (args.save or args.as_of):
         parser.error('an existing index retains the original snapshot time and cannot be re-saved')
     try:
@@ -278,6 +295,10 @@ def main():
         if args.compare:
             before = json.loads(args.compare.read_text(encoding='utf-8'))
             result['comparison'] = compare(before, data, args.top)
+        if args.scratch_agent:
+            work = agent_tmp.allocate(args.scratch_agent, 'inventory', 'storage-review-' + source)
+            args.save = work / 'index.json'
+            result['scratch'] = dict(agent=args.scratch_agent, id=work.parent.name, index=str(args.save))
         if args.save:
             fd = os.open(args.save, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             with os.fdopen(fd, 'w', encoding='utf-8') as out:

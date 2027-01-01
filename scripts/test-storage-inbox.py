@@ -1,0 +1,157 @@
+"""Exercise local reminders in disposable checkouts only."""
+from contextlib import redirect_stdout
+import fcntl
+import io
+import json
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+import time
+import unittest
+from unittest.mock import patch
+
+import agent_tmp as tmp
+import storage_inbox as inbox
+import storage_owners as ledger
+from wb_diag import brief
+
+
+class Inbox(unittest.TestCase):
+    def setUp(self):
+        self.root = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        self.enterContext(patch.object(tmp, 'ROOT', self.root))
+        self.enterContext(patch.object(ledger, 'ROOT', self.root))
+        self.clock = self.enterContext(patch.object(tmp.time, 'time_ns', return_value=time.time_ns() + 10**10))
+
+    def cli(self, *args):
+        with redirect_stdout(io.StringIO()) as output:
+            tmp.main(['--agent', '203', *args])
+        return json.loads(output.getvalue())
+
+    def test_profile_deadline_and_hold_preserves_purpose(self):
+        work = tmp.allocate('203', 'diagnostic', 'repro')
+        key = work.parent.name
+        self.cli('release', key)
+        self.cli('hold', key)
+        self.cli('release', key)
+        self.clock.return_value += 14 * tmp.DAY - 1
+        self.assertEqual(self.cli('sweep', '--apply')['counts'], {'waiting': 1})
+        self.assertEqual(inbox.reminder(self.root, '203'), '')
+        self.clock.return_value += 1
+        with patch.object(tmp, 'inventory', side_effect=AssertionError):
+            report = inbox.inbox(self.root, '203')
+        row = report['scratch']['rows'][0]
+        self.assertEqual((row['purpose'], row['profile'], row['status']), ('repro', 'diagnostic', 'verify'))
+        self.assertTrue(work.exists())
+        self.assertEqual(self.cli('sweep', '--apply')['counts'], {'deleted': 1})
+
+    def test_invalid_and_old_record(self):
+        work = tmp.allocate('203', 'inventory', 'check')
+        self.cli('release', work.parent.name)
+        file = work.parent / tmp.RECORD
+        record = json.loads(file.read_text())
+        record['days'] = 1
+        file.write_text(json.dumps(record))
+        self.clock.return_value += 7 * tmp.DAY
+        self.assertEqual(self.cli('sweep', '--apply')['counts'], {'invalid': 1})
+        self.assertEqual(inbox.inbox(self.root, '203')['scratch']['counts'], {'invalid': 1})
+        file.write_text(json.dumps([record['owner'], record['updated'], record['snapshot']]))
+        self.assertEqual(self.cli('sweep')['counts'], {'eligible': 1})
+        self.assertEqual(inbox.inbox(self.root, '203')['scratch']['rows'][0]['purpose'], 'legacy')
+
+    def test_delta_rechecks_without_showing_paths(self):
+        for path, _, _ in [*brief.SECTIONS, ('docs/agents/203.md', None, 0)]:
+            dest = self.root / path
+            dest.parent.mkdir(exist_ok=True, parents=True)
+            shutil.copy(brief.ROOT / path, dest)
+        with patch.object(brief, 'ROOT', self.root), patch.object(brief, 'git_brief', return_value=('offline', {})):
+            full = brief.render('203', compact=True)
+            self.assertFalse((self.root / '.winbridge').exists())
+            token = full.splitlines()[-1].split()[1]
+            tmp.allocate('203', 'scratch', 'hidden-label')
+            tmp.allocate('205', 'scratch', 'other')
+            self.clock.return_value += tmp.WEEK
+            delta = brief.render('203', after=token, compact=True)
+            self.assertIn('временные 1', delta)
+            self.assertNotIn('hidden-label', delta)
+            self.assertEqual(delta.splitlines()[-1].split()[1], token)
+            self.assertNotIn('storage_inbox', brief.render())
+
+    def test_busy_oversized_or_malformed_do_not_block(self):
+        work = tmp.allocate('203', 'scratch', 'test')
+        base = work.parent.parent
+        with tmp.directory(None, base) as fd:
+            fcntl.flock(fd, fcntl.LOCK_EX)
+            self.assertIn('busy', inbox.reminder(self.root, '203'))
+        (base / 'unknown').mkdir()
+        with patch.object(inbox, 'BRIEF_LIMIT', 1):
+            self.assertIn('limit', inbox.reminder(self.root, '203'))
+        self.assertEqual(inbox.inbox(self.root, '203')['scratch']['pending'], 1)
+        with ledger.locked(True, True) as fd:
+            self.assertIn('busy', inbox.reminder(self.root, '203'))
+        (self.root / '.winbridge' / ledger.LEDGER / 'broken').touch()
+        self.assertIn('unavailable', inbox.reminder(self.root, '203'))
+
+    def test_offers_and_due_counted_once(self):
+        tree = self.root / 'shared' / 'delivery'
+        tree.mkdir(parents=True)
+        (tree / 'x').write_text('test')
+        data = ledger.review.snapshot('shared', tree.parent)
+        index = self.root / 'inventory'
+        index.write_text(json.dumps(data))
+        r = ledger.run(ledger.parse(['register', '--agent', '203', '--index', str(index),
+                                     '--path', 'delivery', '--purpose', 'x', '--condition', 'y']))
+        self.assertEqual(inbox.reminder(self.root, '203'), '')
+        ledger.run(ledger.parse(['offer', r['id'], '--revision', '1', '--agent', '203', '--to', '205']))
+        with patch.object(ledger, 'now', return_value=ledger.now()+ledger.timedelta(days=9)):
+            for agent in ('203', '205'):
+                data = inbox.inbox(self.root, agent)['registry']
+                self.assertEqual((data['pending'], data['due'], data['offers']), (1, 1, 1))
+            self.assertEqual(inbox.reminder(self.root, '204'), '')
+
+    def test_legacy_excludes_managed_and_skips_links(self):
+        tmp.allocate('203', 'scratch', 'skip')
+        state = self.root / '.winbridge'
+        for name in ('controller-runtime-updates', 'unmarked', 'worktree', 'linked'):
+            (state / name).mkdir()
+        (state / 'unmarked/data').write_bytes(b'abc')
+        (state / 'worktree/.git').touch()
+        (state / 'linked/link').symlink_to(self.root)
+        self.clock.return_value += 8 * tmp.DAY
+        docs = self.root / 'docs'
+        docs.mkdir()
+        (docs / 'source.md').write_text('See .winbridge/archived-run/receipt')
+        for args in (['init', '-q'], ['add', 'docs'],
+                     ['-c', 'user.name=fixture', '-c', 'user.email=test@example.org', 'commit', '-qm', 'docs']):
+            subprocess.run(['git', *args], cwd=self.root, check=True)
+        (state / 'archived-run').mkdir()
+        r = inbox.legacy(self.root, 1)
+        self.assertEqual(r['documented'], 1)
+        self.assertEqual(r['directories'], 5)
+        self.assertEqual(r['categories']['review']['bytes'], 3)
+        self.assertEqual(r['categories']['protected']['groups'], 3)
+        self.assertEqual(r['skippedByType'], {'link': 1})
+        self.assertFalse(r['deletionAuthorized'])
+
+    def test_managed_snapshot_roundtrip(self):
+        scripts = self.root / 'scripts'
+        scripts.mkdir()
+        for name in ('agent_tmp.py', 'storage_review.py', 'storage_audit.py'):
+            shutil.copy(Path(__file__).parent / name, scripts)
+        cmd = [sys.executable, '-B', str(scripts / 'storage_review.py')]
+        source = self.root / 'shared'
+        source.mkdir()
+        (source / 'a').write_bytes(b'data')
+        created = json.loads(subprocess.check_output([*cmd, '--shared', str(source), '--scratch-agent', '203']))
+        managed = created.pop('scratch')
+        self.assertEqual(json.loads(subprocess.check_output([*cmd, '--index', managed['index']])), created)
+        row = inbox.inbox(self.root, '203')['scratch']['rows'][0]
+        self.assertEqual((managed['id'], row['status'], row['profile']), (row['id'], 'held', 'inventory'))
+        self.assertNotEqual(subprocess.run([*cmd, '--scan', str(self.root), '--scratch-agent', '203'],
+                                           capture_output=True).returncode, 0)
+
+
+if __name__ == '__main__':
+    unittest.main()

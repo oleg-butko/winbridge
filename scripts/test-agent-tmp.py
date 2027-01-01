@@ -42,7 +42,7 @@ class Scratch(unittest.TestCase):
         other = self.released('205')
         held = self.cli('new')
         self.clock.return_value += tmp.WEEK - 1
-        self.assertEqual(self.apply(), {'waiting': 1, 'review-held': 1})
+        self.assertEqual(self.apply(), {'waiting': 1, 'held': 1})
         self.clock.return_value += 1
         self.assertEqual(self.cli('sweep')['counts'], {'eligible': 1, 'review-held': 1})
         self.assertTrue(work.exists())
@@ -59,7 +59,7 @@ class Scratch(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.cli('release', name)
         self.cli('hold', name)
-        self.assertEqual(self.apply(), {'review-held': 1})
+        self.assertEqual(self.apply(), {'held': 1})
         self.cli('release', name)
         self.assertEqual(self.apply(), {'waiting': 1})
         self.clock.return_value += tmp.WEEK
@@ -85,7 +85,7 @@ class Scratch(unittest.TestCase):
         outside.write_text('safe')
         work = self.released()
         self.clock.return_value += tmp.WEEK
-        for name in ('.git', '.keep', 'tasks.sqlite-wal', 'CONFIG.JSON', '.env.local', 'data.db'):
+        for name in ('.git', '.keep', 'tasks.sqlite-wal', 'CONFIG.JSON', 'worker.local.json', '.env.local', 'data.db'):
             p = work / 'nested' / name
             p.touch()
             self.assertEqual(self.apply(), {'protected': 1})

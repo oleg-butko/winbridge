@@ -40,8 +40,8 @@ def label(value):
 
 
 @contextmanager
-def locked(create, write):
-    with directory(None, ROOT) as root:
+def locked(create, write, *, root=None, nonblocking=False):
+    with directory(None, root or ROOT) as root:
         if '.winbridge' not in os.listdir(root):
             if not create:
                 yield None
@@ -60,7 +60,8 @@ def locked(create, write):
                 except FileExistsError:
                     pass
             with directory(state, LEDGER, private=True) as fd:
-                fcntl.flock(fd, fcntl.LOCK_EX if write else fcntl.LOCK_SH)
+                mode = fcntl.LOCK_EX if write else fcntl.LOCK_SH
+                fcntl.flock(fd, mode | (fcntl.LOCK_NB if nonblocking else 0))
                 yield fd
 
 
