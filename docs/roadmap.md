@@ -1,4 +1,9 @@
 # Roadmap WinBridge
+**1 января. Проверка снимков supervisor bcf34091.**
+[Расхождение профилей сборки и замер на копии TEST](validation/supervisor-snapshot-205-2027-01-01.md).
+Оба full прошли. Для приёмки в штатном цикле сверить фактическую версию
+supervisor и поле controllerRead.scan. На момент замера обе установки
+на 5f4b8676.
 
 **1 января. Оба штатных перехода с Desktop завершены.**
 [Проверки и замер I/O](validation/standard-205-2027-01-01.md).
