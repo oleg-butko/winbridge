@@ -24,6 +24,7 @@ REQUIRED = {
     'html': ('browser-review',),
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
+    'pilot': (CLI, EXPORT, 'python3 scripts/test-d5-pilot.py'),
     'export': (EXPORT,),
     'storage-inbox': (TRANSFERS, INBOX, CLI, EXPORT),
     'storage-transfers': (TRANSFERS, INBOX, EXPORT),
@@ -57,6 +58,8 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/d5-pilot.py': 'pilot',
+    'scripts/test-d5-pilot.py': 'pilot',
     'scripts/transfer_ledger.py': 'storage-transfers',
     'scripts/storage_transfers.py': 'storage-transfers',
     'scripts/test-storage-transfers.py': 'storage-transfers',
