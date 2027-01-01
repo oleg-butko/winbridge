@@ -677,7 +677,7 @@ class Operator:
         lines += [f"& {ps(str(stage / 'installed-update-action.ps1'))} -Action {ps(action)} -ParametersPath {ps(str(stage / 'parameters.json'))}{extra}"]
         return '\n'.join(lines)
 
-    def submit(self, action):
+    def submit(self, action, *, retry_of=None):
         if action == 'Fixture':
             task = dict(protocolVersion=1, requestId=str(uuid.uuid4()), projectId='fixture',
                         idempotencyKey='installed-fixture-' + str(uuid.uuid4()), timeoutMs=60000,
@@ -697,12 +697,18 @@ class Operator:
                             'workingDirectory': '.'}}
         if action in ('TrackSuccessor', 'RotateArchives'):
             task['timeoutMs'] = 600000
+        if retry_of is not None:
+            if action != 'RotateArchives':
+                raise ValueError('Only rotation supports a new attempt')
+            return self.issue(action, task, self.state['endpoint'], self.state['runnerContext'], retry_of=retry_of)
         return self.issue(action, task, self.state['endpoint'], self.state['runnerContext'])
 
-    def issue(self, action, task, endpoint, context):
+    def issue(self, action, task, endpoint, context, *, retry_of=None):
         envelope = {'requestContractVersion': 2, 'context': context,
                     'request': {'method': 'submit', 'request': task}}
         entry = {'action': action, 'request': envelope, 'issuedAt': time.time(), 'taskId': None}
+        if retry_of is not None:
+            entry['retryOf'] = retry_of
         self.state['tasks'].append(entry)
         # Persist before crossing IPC. A lost Start acknowledgement must never permit replay.
         self.checkpoint()
@@ -1307,9 +1313,9 @@ def create(args):
     return path
 
 
-def finish_cycle(operator, deadline):
+def finish_cycle(operator, deadline, retry_rotation=None):
     try:
-        cycle.finish(operator, attempt_report(operator.state), deadline)
+        cycle.finish(operator, attempt_report(operator.state), deadline, retry_rotation=retry_rotation)
     except (ValueError, RuntimeError, OSError, KeyError, TimeoutError) as error:
         if operator.state.get('cycle'):
             operator.state['cycle']['error'] = str(error)
@@ -1354,6 +1360,9 @@ def main():
         cmd.add_argument('state', type=Path)
         cmd.add_argument('--timeout', type=int, help='Overall observation limit in seconds. Default: idle limit only for '
                          'update watches, 1800s for other operations')
+        if name == 'finish':
+            cmd.add_argument('--retry-rotation', metavar='FAILED_TASK_ID',
+                             help='After output review and fresh preview, retry only a confirmed failed rotation')
         if name in ('rollback', 'launcher-probe', 'launcher-watch'):
             cmd.add_argument('--launcher-slot', required=True, choices=('203', '204', '205'))
         if name in ('launcher-probe', 'launcher-watch'):
@@ -1393,7 +1402,7 @@ def main():
         deadline = time.monotonic() + (args.timeout or DEFAULT_OPERATION_SECONDS)
         watch_deadline = deadline if args.timeout is not None else float('inf')
         if args.command == 'finish':
-            finish_cycle(operator, watch_deadline)
+            finish_cycle(operator, watch_deadline, args.retry_rotation)
             return
         if args.command in ('resume', 'status') and operator.state.get('phase') == 'build-failed-recovered':
             print(json.dumps(attempt_report(operator.state), ensure_ascii=False))

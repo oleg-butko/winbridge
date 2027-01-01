@@ -104,8 +104,10 @@ def rotate(runtime, protected, apply=False):
     if apply:
         for key in candidates:
             path = runtime / 'update' / key
-            if inspect_tree(path) != candidates[key]:
-                raise ValueError(f'Attempt changed: {path}')
+            current = inspect_tree(path)
+            if current != candidates[key]:
+                after = 'pinned, linked or unexpected content' if current is None else f'{current} bytes'
+                raise ValueError(f'Attempt changed: {path}; planned {candidates[key]} bytes, recheck {after}')
             print(f'Rotating {runtime.name}/update/{key}', file=sys.stderr, flush=True)
             shutil.rmtree(path)
             removed.append(key)

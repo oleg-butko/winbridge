@@ -131,6 +131,68 @@ class CycleTests(unittest.TestCase):
             self.finish()
         self.op.submit.assert_called_once_with('TrackSuccessor')
 
+    def failed_rotation(self):
+        self.finish()
+        state = self.op.state
+        state['cycle']['checks'].pop('RotateArchives')
+        state['cycle'].update(completed=False, stage='RotateArchives')
+        entry = state['tasks'][-1]
+        entry['request']['context'] = state['runnerContext']
+        entry['terminal'].update(status='failed', exitCode=1, cancelRequested=False)
+        entry['terminal']['submission']['command'] = dict(arguments=['pinned'])
+        entry['request']['request']['request'] = entry['terminal']['submission'].copy()
+        self.op.task_script = Mock(return_value='pinned')
+        self.op.runner_info = Mock()
+        self.op.call = Mock(return_value=dict(task=entry['terminal'].copy()))
+        self.op.submit.reset_mock()
+        return entry
+
+    def retry(self, task_id):
+        with redirect_stdout(StringIO()):
+            cycle.finish(self.op, self.report, time.monotonic()+60, retry_rotation=task_id)
+
+    def test_explicit_rotation_retry_preserves_failure_and_never_repeats_other_actions(self):
+        old = self.failed_rotation()
+        def submit(action, retry_of):
+            entry = self.issue(action)
+            entry.update(taskId='new', retryOf=retry_of)
+            entry['terminal']['taskId'] = 'new'
+            return entry
+        self.op.submit.side_effect = submit
+        self.retry(old['taskId'])
+        self.finish()
+        self.op.submit.assert_called_once_with('RotateArchives', retry_of=old['taskId'])
+        self.assertTrue(cycle.summary(self.op.state, 'succeeded')['completed'])
+        old['terminal']['status'] = 'succeeded'
+        self.assertFalse(cycle.summary(self.op.state, 'succeeded')['completed'])
+
+    def test_reject_stale_unknown_or_different_rotation(self):
+        old = self.failed_rotation()
+        with self.assertRaises(ValueError):
+            self.retry('earlier')
+        for change in [dict(status='running'), dict(status='succeeded'), dict(cancelRequested=True),
+                       dict(taskId='other'), dict(exitCode=None), dict(submission={})]:
+            self.op.call.return_value = dict(task=dict(old['terminal'], **change))
+            with self.assertRaises(ValueError):
+                self.retry(old['taskId'])
+        self.op.call.return_value = dict(task=old['terminal'])
+        self.op.state['tasks'].append(dict(action='RotateArchives', taskId=None, retryOf=old['taskId']))
+        with self.assertRaises(ValueError):
+            self.retry(old['taskId'])
+        self.op.submit.assert_not_called()
+
+    def test_retry_link_is_durable_before_lost_ack(self):
+        old = self.failed_rotation()
+        self.op.common.submit_fenced = Mock(side_effect=OSError('lost response'))
+        with self.assertRaises(OSError):
+            self.op.issue('RotateArchives', {}, 'runner.sock', {}, retry_of=old['taskId'])
+        latest = installed.Operator(self.path).state['tasks'][-1]
+        self.assertEqual(latest['retryOf'], old['taskId'])
+        self.assertIsNone(latest['taskId'])
+        with self.assertRaises(ValueError):
+            self.retry(old['taskId'])
+        self.op.submit.assert_not_called()
+
     def test_observe_original_rotation_after_missing_reply(self):
         self.receipts['RotateArchives']['completed'] = False
         with self.assertRaises(ValueError):

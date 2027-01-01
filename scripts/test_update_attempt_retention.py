@@ -2,6 +2,7 @@ import json
 import sqlite3
 import tempfile
 import unittest
+from unittest.mock import patch
 import uuid
 from contextlib import closing
 from pathlib import Path
@@ -36,6 +37,27 @@ class Rotation(unittest.TestCase):
         with closing(sqlite3.connect(path)) as db:
             db.execute(sql, (self.keys[pos],))
             db.commit()
+
+    def test_changed_candidate_is_preserved_and_explained(self):
+        candidate = self.paths[0]
+        file = candidate / 'supervisor/winbridge-update.exe'
+        plan = maintenance.plan
+        def changed(*args):
+            result = plan(*args)
+            file.write_bytes(b'longer')
+            return result
+        with patch.object(maintenance, 'plan', side_effect=changed):
+            with self.assertRaisesRegex(ValueError, 'planned 3 bytes, recheck 6 bytes'):
+                maintenance.rotate(self.root, set(self.keys[1:]), apply=True)
+        self.assertEqual(file.read_bytes(), b'longer')
+        def pinned(*args):
+            result = plan(*args)
+            (candidate / '.keep').touch()
+            return result
+        with patch.object(maintenance, 'plan', side_effect=pinned):
+            with self.assertRaisesRegex(ValueError, 'planned 6 bytes, recheck pinned'):
+                maintenance.rotate(self.root, set(self.keys[1:]), apply=True)
+        self.assertTrue(file.exists())
 
     def test_preview_and_apply(self):
         (self.paths[0] / 'supervisor/.keep').touch()
