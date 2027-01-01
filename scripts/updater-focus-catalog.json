@@ -1,0 +1,25 @@
+{
+  "schemaVersion": 1,
+  "areas": {
+    "runtime-replacement": ["runtime-replacement"]
+  },
+  "groups": {
+    "runtime-replacement": {
+      "requires": [],
+      "suite": "updater-unit-tests",
+      "common": [
+        "journal::runtime_replacement::tests::replacement_history_tampering_and_changed_intent_are_detected",
+        "journal::runtime_replacement::tests::replacement_reopen_of_issued_rename_retains_prefix_without_fresh_permission",
+        "runtime_exchange::tests::copied_rebound_or_changed_file_cannot_substitute_for_same_file_move",
+        "runtime_exchange::tests::uncertain_outcome_retains_exact_prefix_and_never_reauthorizes_replay_after_json_reopen",
+        "runtime_replacement::rollback::tests::restore_uses_only_file_locations_explained_by_the_saved_prefix",
+        "runtime_replacement::tests::replacement_model_orders_directory_and_twenty_file_transitions_manifest_last"
+      ],
+      "windows": [
+        "artifact::tests::held_process_image_name_matches_the_original_object_only",
+        "journal::runtime_replacement::replacement_anchors_check_names_between_moves_and_hash_at_boundaries",
+        "runtime_replacement::physical::tests::replacement_directory_check_rejects_unknown_entries_without_deleting_them"
+      ]
+    }
+  }
+}

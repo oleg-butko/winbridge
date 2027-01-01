@@ -1,0 +1,82 @@
+[
+  {
+    "committed": [
+      "apps/update/src/runtime_replacement/physical.rs"
+    ],
+    "expected": {
+      "needsReview": true,
+      "executed": false,
+      "releaseValidated": false,
+      "iteration": {
+        "schemaVersion": 1,
+        "areas": [
+          {
+            "id": "runtime-replacement",
+            "reason": "physical-file-change",
+            "layers": [
+              "committed"
+            ]
+          }
+        ],
+        "uncoveredAreas": [],
+        "groups": [
+          "runtime-replacement"
+        ],
+        "catalogSha256": "c155e90e51b3ec04d34dea23ba3d748426519e5d22a37642f8446621e0f6a392",
+        "verifiedArchive": null,
+        "blockers": [],
+        "automatic": true,
+        "remaining": "required"
+      }
+    },
+    "requiredIncludes": [
+      "python3 scripts/check-updater.py",
+      "python3 scripts/check-updater.py --mode full",
+      "updater-failure-cases",
+      "installation-and-recovery"
+    ]
+  },
+  {
+    "committed": [
+      "apps/update/src/runtime_replacement/physical.rs",
+      "crates/protocol/src/example.rs"
+    ],
+    "expected": {
+      "needsReview": true,
+      "executed": false,
+      "releaseValidated": false,
+      "iteration": {
+        "schemaVersion": 1,
+        "areas": [
+          {
+            "id": "runtime-replacement",
+            "reason": "physical-file-change",
+            "layers": [
+              "committed"
+            ]
+          }
+        ],
+        "uncoveredAreas": [
+          "protocol"
+        ],
+        "groups": [
+          "runtime-replacement"
+        ],
+        "catalogSha256": "c155e90e51b3ec04d34dea23ba3d748426519e5d22a37642f8446621e0f6a392",
+        "verifiedArchive": null,
+        "blockers": [
+          "outside-pilot"
+        ],
+        "automatic": false,
+        "remaining": "required"
+      }
+    },
+    "requiredIncludes": [
+      "python3 scripts/check-updater.py",
+      "python3 scripts/check-updater.py --mode full",
+      "updater-failure-cases",
+      "installation-and-recovery",
+      "compatibility-and-generation"
+    ]
+  }
+]
