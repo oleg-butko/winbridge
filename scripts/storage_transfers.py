@@ -122,10 +122,7 @@ def inspect(root, key, *, copy_to=None, expected=None):
     return package_id
 
 
-def discover(root, top):
-    counts, sizes = Counter(), Counter()
-    issues = []
-    scan = dict(skipped=0, errors=0, directoriesVisited=0)
+def scan_packages(root, scan):
     for zone in ('deliveries', 'source-archives'):
         candidates = {}
         try:
@@ -148,17 +145,27 @@ def discover(root, top):
         except (OSError, ValueError):
             scan['errors'] += 1
         for key, size in sorted(candidates.items()):
+            package = None
             try:
-                inspect(root, key)
+                package = inspect(root, key)
                 status = 'verified'
             except FileNotFoundError:
                 status = 'incomplete'
             except (OSError, ValueError, KeyError, TypeError, RecursionError) as exc:
                 status = str(exc) if type(exc) is ValueError and re.fullmatch('[a-z-]+', str(exc)) else 'unreadable'
-            counts[zone + '/' + status] += 1
-            sizes[zone + '/' + status] += size
-            if status != 'verified':
-                issues.append(dict(path=key, status=status, bytes=size))
+            yield key, size, status, package
+
+
+def discover(root, top):
+    counts, sizes = Counter(), Counter()
+    issues = []
+    scan = dict(skipped=0, errors=0, directoriesVisited=0)
+    for key, size, status, _ in scan_packages(root, scan):
+        zone = key.split('/')[0]
+        counts[zone + '/' + status] += 1
+        sizes[zone + '/' + status] += size
+        if status != 'verified':
+            issues.append(dict(path=key, status=status, bytes=size))
     return dict(scan=scan, counts=dict(counts), logicalBytes=dict(sizes),
                 issues=len(issues), examples=sorted(issues, key=lambda r: -r['bytes'])[:top])
 

@@ -1,5 +1,8 @@
 """Debian sender ledger. Only publish writes to the transfer root. Never authorizes removal."""
 import argparse
+from contextlib import ExitStack
+import fcntl
+import re
 from collections import Counter, defaultdict
 from datetime import datetime, timezone
 import json
@@ -181,12 +184,109 @@ def preview(root, records, top, owners):
                 largest=rows[:top])
 
 
+def reconcile(root, records, args):
+    registered = defaultdict(list)
+    for events in records.values():
+        ticket, _, state = replay(events)
+        registered[ticket['package']['path'].casefold()].append((ticket, state))
+    scan = dict(skipped=0, errors=0, directoriesVisited=0)
+    found = defaultdict(list)
+    for key, size, status, package in tx.scan_packages(root, scan):
+        found[key.casefold()].append((key, size, status, package))
+    counts, sizes, senders = Counter(), Counter(), Counter()
+    rows = []
+    for identity in sorted(registered.keys() | found.keys()):
+        attempts = registered[identity]
+        copies = found[identity]
+        names = {t['sender'] for t, _ in attempts}
+        sender = next(iter(names)) if len(names) == 1 else 'multiple' if names else 'unknown'
+        if not copies:
+            key = attempts[0][0]['package']['path']
+            status = 'not-observed'
+        elif len(copies) > 1:
+            key, status = copies[0][0], 'ambiguous'
+        else:
+            key, _, status, package = copies[0]
+            if status == 'verified':
+                if not attempts:
+                    status = 'unregistered'
+                elif any(t['package'] != package for t, _ in attempts):
+                    status = 'changed'
+                elif all(s['allConfirmed'] for _, s in attempts):
+                    status = 'confirmed'
+                else:
+                    status = 'pending'
+        size = sum(item[1] for item in copies)
+        zone = key.split('/')[0]
+        counts[status] += 1
+        sizes[zone + '/' + status] += size
+        if status in ('pending', 'confirmed'):
+            senders[sender] += size
+        else:
+            senders['unknown'] += size
+        if args.status is None or status == args.status:
+            rows.append(dict(path=key, status=status, bytes=size, transfers=len(attempts),
+                             registeredSenders=sorted(names)))
+    rows.sort(key=lambda r: (-r['bytes'], r['path']))
+    return dict(scan=scan, partial=bool(scan['errors'] or scan['skipped']),
+                counts=dict(counts), logicalBytes=dict(sizes), senderBytes=dict(senders),
+                matching=len(rows), largest=rows[args.offset:args.offset + args.top])
+
+
+def recover(root, args):
+    ticket = tx.decode(tx.read(args.ticket))['ticket']
+    tx.validate(ticket)
+    tx.require(tx.reader(args.agent) in ticket['readers'], 'unknown-reader')
+    with ExitStack() as stack:
+        fd = stack.enter_context(agent_tmp.directory(None, agent_tmp.ROOT))
+        for part in (*agent_tmp.PREFIX, args.agent):
+            fd = stack.enter_context(agent_tmp.directory(fd, part, private=part != '.winbridge'))
+        fcntl.flock(fd, fcntl.LOCK_SH | fcntl.LOCK_NB)
+        matches = []
+        if args.scratch:
+            tx.require(re.fullmatch(agent_tmp.JOB, args.scratch), 'invalid scratch id')
+        for name in ([args.scratch] if args.scratch else sorted(os.listdir(fd))):
+            if not re.fullmatch(agent_tmp.JOB, name):
+                continue
+            with agent_tmp.directory(fd, name, private=True) as job:
+                owner = agent_tmp.identity(args.agent, name, job)
+                _, snapshot, profile, label = agent_tmp.read(job, owner)
+                if snapshot is not None or profile != 'scratch' or label != 'transfer-' + ticket['transfer']:
+                    continue
+                with agent_tmp.directory(job, 'work', private=True) as work:
+                    if 'payload.zip' in os.listdir(work):
+                        matches.append(name)
+        tx.require(matches, 'no held copy for ticket')
+        tx.require(len(matches) == 1, 'select --scratch from ' + ','.join(matches[:5]))
+        name = matches[0]
+        path = agent_tmp.ROOT.joinpath(*agent_tmp.PREFIX, args.agent, name, 'work', 'payload.zip')
+        receipt = tx.receive(root, ticket, args.agent, path)
+        return dict(receipt=receipt, scratch=dict(id=name, copy=str(path)))
+
+
+def ledger_snapshot(scope):
+    with store.locked(False, False, namespace=store.TRANSFERS, nonblocking=True) as fd:
+        records = store.events_by_id(fd)
+        for events in records.values():
+            tx.require(events[0]['root'] == scope, 'different shared root')
+        return records
+
+
 def execute(args):
     action = args.command
     root = args.root.absolute()
     scope = binding(args.root)
+    if action == 'recover':
+        return recover(root, args)
     if action == 'fetch':
         return fetch(root, args)
+    if action == 'reconcile':
+        records = ledger_snapshot(scope)
+        result = reconcile(root, records, args)
+        tx.require(binding(root) == scope, 'shared root changed')
+        result['ledgerChanged'] = records != ledger_snapshot(scope)
+        result['partial'] |= result['ledgerChanged']
+        return result
     issuing = action in ('issue', 'publish')
     with store.locked(issuing, issuing or action == 'record',
                       namespace=store.TRANSFERS, nonblocking=True) as fd:
@@ -239,6 +339,14 @@ def main():
     fetch_cmd = commands.add_parser('fetch')
     fetch_cmd.add_argument('--agent', required=True)
     fetch_cmd.add_argument('--ticket', type=Path, required=True)
+    recover_cmd = commands.add_parser('recover')
+    recover_cmd.add_argument('--agent', required=True)
+    recover_cmd.add_argument('--ticket', type=Path, required=True)
+    recover_cmd.add_argument('--scratch')
+    audit = commands.add_parser('reconcile')
+    audit.add_argument('--status')
+    audit.add_argument('--offset', type=int, default=0)
+    audit.add_argument('--top', type=int, choices=range(21), default=5)
     publish = commands.add_parser('publish')
     publish.add_argument('--sender', required=True)
     publish.add_argument('--reader', required=True, action='append')
@@ -258,6 +366,8 @@ def main():
         if name == 'list':
             cmd.add_argument('--package')
     args = parser.parse_args()
+    if getattr(args, 'offset', 0) < 0:
+        parser.error('negative offset')
     try:
         print(json.dumps(dict(deletionAuthorized=False, **execute(args)), separators=(',', ':')))
     except (OSError, ValueError, KeyError, TypeError, RecursionError, OverflowError,

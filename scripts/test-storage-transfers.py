@@ -225,6 +225,85 @@ class Ledger(unittest.TestCase):
         self.assertEqual(result['largest'][0]['ownerStatus'], 'changed')
         self.assertEqual(result['reviewBytes'], 0)
 
+    def test_reconcile_counts_once_and_tracks_all_readers(self):
+        self.prepare()
+        def audit(status=None, offset=0):
+            return self.run_cmd('reconcile', status=status, offset=offset)
+        initial = audit()
+        self.assertEqual(initial['counts'], {'unregistered': 2})
+        self.assertFalse((self.repo / '.winbridge').exists())
+        self.assertEqual(audit('unregistered', 1)['largest'], initial['largest'][1:])
+        a = self.issue('205')
+        b = self.run_cmd('issue', package=self.key, sender='204', reader=['205'])['ticket']
+        for ticket in (a, b):
+            pending = audit('pending')
+            self.assertEqual(pending['matching'], 1)
+            self.assertEqual(pending['largest'][0]['transfers'], 2)
+            self.assertEqual(pending['senderBytes']['multiple'],
+                             sum(p.stat().st_size for p in self.folder.iterdir()))
+            self.record(ticket, tx.finish(tx.receive(self.root, ticket, '205', self.copy), '205', 'done'))
+        self.assertEqual(audit()['counts'], {'confirmed': 1, 'unregistered': 1})
+        self.ready.write_text(self.ready.read_text() + ' ')
+        self.assertEqual(audit('changed')['matching'], 1)
+        self.folder.rename(self.root.parent / 'gone')
+        self.assertEqual(audit('not-observed')['largest'][0]['bytes'], 0)
+        self.side.unlink()
+        self.assertEqual(audit('incomplete')['matching'], 1)
+        self.archive.parent.rename(self.root.parent / 'elsewhere')
+        self.assertTrue(audit()['partial'])
+
+    def test_reconcile_allows_concurrent_issue_and_flags_stale_results(self):
+        self.prepare()
+        scan = tx.scan_packages
+        def concurrent(root, counters):
+            self.issue('205')
+            yield from scan(root, counters)
+        with patch.object(tx, 'scan_packages', side_effect=concurrent):
+            result = self.run_cmd('reconcile', status=None, offset=0)
+        self.assertTrue(result['ledgerChanged'])
+        self.assertTrue(result['partial'])
+        current = self.run_cmd('reconcile', status=None, offset=0)
+        self.assertFalse(current['partial'])
+        self.assertEqual(current['counts']['pending'], 1)
+
+    def test_reconcile_ambiguous_case(self):
+        self.prepare()
+        self.issue('205')
+        import shutil
+        shutil.copytree(self.folder, self.folder.with_name('snapshot-1'))
+        result = self.run_cmd('reconcile', status='ambiguous', offset=0)
+        self.assertEqual(result['matching'], 1)
+        self.assertEqual(result['largest'][0]['bytes'], 2 * sum(p.stat().st_size for p in self.folder.iterdir()))
+
+    def test_recover_lost_receipt_without_allocating(self):
+        import agent_tmp
+        self.prepare()
+        self.enterContext(patch.object(agent_tmp, 'ROOT', self.repo))
+        ticket = self.issue('205')
+        file = self.repo / 'ticket.json'
+        file.write_text(json.dumps(dict(ticket=ticket)))
+        def recover(name=None):
+            return self.run_cmd('recover', ticket=file, agent='205', scratch=name)
+        first = self.run_cmd('fetch', ticket=file, agent='205')
+        self.assertEqual(first, recover())
+        name = first['scratch']['id']
+        with self.assertRaises(ValueError):
+            recover('../' + name)
+        second = self.run_cmd('fetch', ticket=file, agent='205')
+        with self.assertRaisesRegex(ValueError, 'select --scratch'):
+            recover()
+        self.assertEqual(recover(name), first)
+        with agent_tmp.directory(None, self.repo) as fd:
+            agent_tmp.run(SimpleNamespace(action='release', agent='205', id=name), fd,
+                          (*agent_tmp.PREFIX, '205'))
+        with self.assertRaisesRegex(ValueError, 'no held'):
+            recover(name)
+        self.assertEqual(recover(), second)
+        Path(second['scratch']['copy']).write_bytes(b'changed')
+        with self.assertRaisesRegex(ValueError, 'copy-mismatch'):
+            recover()
+        self.assertEqual(len(list(self.repo.rglob('payload.zip'))), 2)
+
     def test_parallel_transfers_last_ack_duplicate_and_new_reader(self):
         self.prepare()
         self.assertEqual(self.run_cmd('preview')['packages'], 0)
