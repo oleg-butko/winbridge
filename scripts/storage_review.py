@@ -83,8 +83,8 @@ def collect(rows, shared):
         if '.keep' in parts and entry.pin != 'direct':
             entry.pin = 'direct' if tail == ['.keep'] else 'nested'
         name = parts[-1]
-        if ('.sqlite' in name or name.endswith(('.local.json', '.db', '.db-wal', '.db-shm'))
-                or name == '.env' or name.startswith('.env.') or '.git' in parts):
+        if ('.sqlite' in name or name.endswith(('.local.json', '.db', '.db-wal', '.db-shm', '.db-journal'))
+                or name in ('.env', 'state.json', 'config.json') or name.startswith('.env.') or '.git' in parts):
             entry.state = True
             entry.targetState |= in_target
     for entry in groups.values():

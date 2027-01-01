@@ -180,6 +180,14 @@ class RetentionReview(unittest.TestCase):
         rows = retention.review(snapshot, 'state', top=5, targets_only=True)['largest']
         self.assertEqual([e['targetStateSeen'] for e in rows], [False, True])
 
+    def test_local_state_markers_block_target_review(self):
+        for marker in ('state.json', 'CONFIG.JSON', 'tasks.db-journal'):
+            with self.subTest(marker=marker):
+                data = self.collect([(STAGE + 'standard205-a/target/' + marker, 10, OLD)])
+                result = retention.review(data, targets_only=True, top=1)
+                self.assertEqual(set(result['decisions']), {'state'})
+                self.assertTrue(result['largest'][0]['targetStateSeen'])
+
     def test_order_independent_pin_and_age(self):
         snapshot = self.collect([(STAGE+'standard205-a/target/bin', 10, OLD),
                                  (STAGE+'other/.keep', 0, OLD),
