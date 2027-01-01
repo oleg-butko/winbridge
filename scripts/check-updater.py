@@ -21,6 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'scripts/updater-check-profiles.json'
+FOCUS_CATALOG = ROOT / 'scripts/updater-focus-catalog.json'
 WINDOWS_TASK_TIMEOUT_MS = {'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
 
 
@@ -55,6 +56,42 @@ def plan(mode, platform):
     return dict(mode=mode, platform=platform, components=[c for c in profile['components'] if c != 'desktop' or platform == 'windows'],
                 desktop=profile['desktop'] and platform == 'windows', desktopRequiredOnWindows=profile['desktop'],
                 endToEndUpdateValidated=False, commands=commands)
+
+
+def focus_plan(group):
+    """Explicit Debian diagnostic. Never consume a planner recommendation as a command."""
+    if FOCUS_CATALOG.is_symlink() or not FOCUS_CATALOG.is_file():
+        raise ValueError('Focus catalog must be a regular file')
+    raw = FOCUS_CATALOG.read_bytes()
+    catalog = json.loads(raw)
+    if (type(catalog['schemaVersion']) is not int or catalog['schemaVersion'] != 1 or group != 'runtime-replacement'
+            or catalog['areas'].get(group) != [group]):
+        raise ValueError('Unsupported focus catalog or group')
+    entry = catalog['groups'][group]
+    if entry['requires'] != [] or entry['suite'] != 'updater-unit-tests':
+        raise ValueError('Unsupported focus dependencies or suite')
+    for names in (entry['common'], entry['windows']):
+        if not isinstance(names, list) or not names or any(
+                not isinstance(name, str) or not re.fullmatch(r'\w+(?:::\w+)+', name) for name in names):
+            raise ValueError('Invalid focus test names')
+    all_names = entry['common'] + entry['windows']
+    if len(set(all_names)) != len(all_names):
+        raise ValueError('Duplicate focus test')
+    profile = json.loads(PROFILES.read_text())['modes']['updater-dev']
+    suite, = [spec for spec in test_specs(profile, 'local') if spec['name'] == entry['suite']]
+    command = dict(name=group, executable='cargo', arguments=suite['arguments'] + [
+        '--', '--exact', '--format=pretty', *entry['common']])
+    return dict(mode='focus', platform='local', group=group, catalogSha256=hashlib.sha256(raw).hexdigest(),
+                expectedTests=entry['common'], windowsOnlyTests=entry['windows'], commands=[command],
+                releaseValidated=False, endToEndUpdateValidated=False, selection='manual')
+
+
+def verify_focus_output(text, expected):
+    rows = re.findall(r'^test (\S+) \.\.\. (.+)$', text, re.MULTILINE)
+    totals = re.findall(r'^test result: ok\. (\d+) passed; 0 failed; 0 ignored;', text, re.MULTILINE)
+    if (not expected or totals != [str(len(expected))]
+            or sorted(rows) != sorted((name, 'ok') for name in expected)):
+        raise RuntimeError('Focus requires exactly one pass for each selected test')
 
 
 def save(path, value):
@@ -118,6 +155,8 @@ def local_check(selected, output):
                                           elapsedMs=round((time.monotonic()-start)*1000)))
             if result.returncode == 0 and command['executable'] == 'cargo' and command['arguments'][0] == 'test' and '--no-run' not in command['arguments']:
                 text = (output/(command['name']+'.log')).read_text()
+                if selected['mode'] == 'focus':
+                    verify_focus_output(text, selected['expectedTests'])
                 counts = re.findall(r'test result: ok\. ([0-9]+) passed; 0 failed;', text)
                 if not counts or sum(map(int, counts)) == 0:
                     raise RuntimeError('No tests passed: '+command['name'])
@@ -129,7 +168,10 @@ def local_check(selected, output):
     finally:
         report['availableBytesAfter'] = shutil.disk_usage(ROOT).free
         save(output/'report.json', report)
-    print('Selected checks passed. Full Main33 was not executed. Report: '+str(output/'report.json'))
+    if selected['mode'] == 'focus':
+        print('Local focus only. Windows, updater-dev and full remain unverified. Report: '+str(output/'report.json'))
+    else:
+        print('Selected checks passed. Full Main33 was not executed. Report: '+str(output/'report.json'))
 
 
 def verify_test_selections(commands, profile, parallel=False, files=None):
@@ -462,7 +504,10 @@ exit $code
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('--mode', choices=('updater-dev','full'), default=json.loads(PROFILES.read_text())['defaultMode'])
+    choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--focus-group', choices=('runtime-replacement',),
+                        help='Run exact local diagnostic tests only; no profile or release credit')
+    choice.add_argument('--mode', choices=('updater-dev','full'), default=json.loads(PROFILES.read_text())['defaultMode'])
     parser.add_argument('--platform', choices=('local','windows'), default='local')
     parser.add_argument('--source-archive', type=Path)
     parser.add_argument('--controller-config', type=Path, default=ROOT/'.winbridge/controller-snapshot.local.json')
@@ -474,6 +519,9 @@ def main():
     parser.add_argument('--keep-query-copies', action='store_true',
                         help='Retain native verified EXE copies for an explicitly planned follow-up')
     args = parser.parse_args()
+    if args.focus_group and (args.platform != 'local' or args.observe or args.source_archive
+                             or args.keep_query_copies or args.parallel_tests):
+        parser.error('--focus-group is a standalone local diagnostic')
     if args.parallel_tests and (args.platform != 'windows' or args.mode != 'updater-dev' or args.observe):
         parser.error('--parallel-tests is only for a new Windows updater-dev run')
     if args.keep_query_copies and (args.platform != 'windows' or args.observe):
@@ -481,7 +529,7 @@ def main():
     if args.observe:
         observe(args.observe, args.source_archive)
         return
-    selected = plan(args.mode, args.platform)
+    selected = focus_plan(args.focus_group) if args.focus_group else plan(args.mode, args.platform)
     if args.parallel_tests:selected['parallelTests'] = True
     if args.keep_query_copies:
         selected['keepQueryCopies'] = True

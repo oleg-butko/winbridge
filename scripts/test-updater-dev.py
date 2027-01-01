@@ -19,6 +19,47 @@ loader.loader.exec_module(check)
 
 
 class UpdaterDevelopmentChecks(unittest.TestCase):
+    def test_focus_local_selection_matches_catalog_and_stays_diagnostic(self):
+        selected = check.focus_plan('runtime-replacement')
+        self.assertEqual(selected['catalogSha256'], hashlib.sha256(check.FOCUS_CATALOG.read_bytes()).hexdigest())
+        self.assertFalse(selected['releaseValidated'])
+        self.assertFalse(selected['endToEndUpdateValidated'])
+        self.assertEqual(len(selected['expectedTests']), 6)
+        self.assertEqual(len(selected['windowsOnlyTests']), 3)
+        command, = selected['commands']
+        args = command['arguments']
+        self.assertEqual(args[args.index('--'):], ['--', '--exact', '--format=pretty', *selected['expectedTests']])
+        with self.assertRaises(ValueError):
+            check.focus_plan('unknown')
+        for flags in (['--mode', 'full'], ['--platform', 'windows'], ['--observe', 'absent']):
+            with mock.patch.object(sys, 'argv', ['runner', '--focus-group', 'runtime-replacement', *flags]), \
+                    mock.patch('sys.stderr'):
+                with self.assertRaises(SystemExit) as stopped:
+                    check.main()
+                self.assertEqual(stopped.exception.code, 2)
+
+    def test_focus_requires_each_pass_exactly_once(self):
+        text = 'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;'
+        check.verify_focus_output(text, ['b', 'a'])
+        for output in ('', text.replace('test b', 'test a'), text.replace('test b', 'test c'),
+                       text.replace('test b ... ok', ''), text.replace('2 passed', '0 passed'),
+                       text.replace('a ... ok', 'a ... ignored'), text + '\n' + text):
+            with self.assertRaises(RuntimeError):
+                check.verify_focus_output(output, ['a', 'b'])
+
+    def test_focus_rejects_bad_catalog(self):
+        catalog = json.loads(check.FOCUS_CATALOG.read_bytes())
+        with tempfile.TemporaryDirectory() as tmp:
+            path = Path(tmp) / 'catalog.json'
+            with mock.patch.object(check, 'FOCUS_CATALOG', path):
+                for change in [dict(common=[]), dict(common=['--ignored']), dict(requires=['other']),
+                               dict(common=['x::a', 'x::a']), dict(suite='other')]:
+                    bad = copy.deepcopy(catalog)
+                    bad['groups']['runtime-replacement'].update(change)
+                    path.write_text(json.dumps(bad))
+                    with self.assertRaises(ValueError):
+                        check.focus_plan('runtime-replacement')
+
     def test_validation_allows_worker_with_normal_description_and_rejects_read_only(self):
         fixture = {'id': 'fixture', 'allowDirectCommands': True}
         info = dict(platform='windows', activeTaskCount=0, maintenanceAvailable=True,
