@@ -803,6 +803,9 @@ impl Worker {
                 if store.update_frozen()? {
                     return Ok(false);
                 }
+                if !self.inspection {
+                    store.ensure_lease_index()?;
+                }
                 let result = store.reconcile_process_resources();
                 if let Err(error) = result {
                     self.record_journal_fault(
