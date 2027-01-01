@@ -14,6 +14,7 @@ DEV = 'python3 scripts/check-updater.py'
 SCAFFOLD = 'npm run check:scaffold'
 CLI = 'python3 scripts/test-wb.py'
 EXPORT = 'python3 scripts/test-export-source.py'
+INBOX = 'python3 scripts/test-storage-inbox.py'
 
 # Rules accumulate across all layers of the diff. A full requirement cannot be
 # cancelled by a second, lower-risk path. Unknowns never authorize a smaller run.
@@ -23,6 +24,10 @@ REQUIRED = {
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
+    'storage-inbox': (INBOX, CLI, EXPORT),
+    'storage-audit': ('python3 scripts/test-storage-audit.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
+    'storage-owners': ('python3 scripts/test-storage-owners.py', INBOX, EXPORT),
+    'agent-tmp': ('python3 scripts/test-agent-tmp.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'scaffold': (SCAFFOLD,),
     'selection': ('review-check-selection',),
     'operator': ('python3 scripts/test-installed-update-operator.py',),
@@ -50,6 +55,15 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/storage_inbox.py': 'storage-inbox',
+    'scripts/test-storage-inbox.py': 'storage-inbox',
+    'scripts/storage_owners.py': 'storage-owners',
+    'scripts/test-storage-owners.py': 'storage-owners',
+    'scripts/storage_review.py': 'storage-audit',
+    'scripts/storage_audit.py': 'storage-audit',
+    'scripts/test-storage-audit.py': 'storage-audit',
+    'scripts/agent_tmp.py': 'agent-tmp',
+    'scripts/test-agent-tmp.py': 'agent-tmp',
     'scripts/test-desktop-prepare-proof.py': 'desktop-proof',
     'scripts/test-installed-update-operator.py': 'operator',
     'scripts/test-installed-cycle.py': 'cycle',
@@ -67,6 +81,11 @@ def classify(path):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
     if path in ('scripts/wb.py', 'scripts/test-wb.py', 'scripts/wb_plan_cases.py', 'scripts/wb_diag/check_plan.py'):
         return {'diagnostics', 'selection'}
+    if path in ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
+                'scripts/wb_test_support.py', 'scripts/wb_local_cases.py', 'scripts/wb_observation_cases.py'):
+        return {'diagnostics'}
+    if path == 'scripts/wb_diag/brief.py':
+        return {'diagnostics', 'storage-inbox'}
     if re.fullmatch('scripts/wb_diag/[a-z_0-9]+[.]py', path):
         return {'diagnostics'}
     if path in SCRIPT_AREAS:
@@ -192,6 +211,12 @@ def plan(base_ref, contexts):
             issues.add('ref-changed')
     except (OSError, ValueError, subprocess.SubprocessError):
         issues.add('git-unavailable-or-incomplete')
+    return recommend(layers, contexts, issues=issues, base=base, head=head, ancestor=ancestor)
+
+
+def recommend(layers, contexts=(), *, issues=(), base=None, head=None, ancestor=None):
+    """Select checks from an already collected snapshot without reading Git."""
+    issues = set(issues)
     changed = set().union(*layers.values())
     counts = Counter(area for path in changed for area in classify(path))
     required = {check for area in counts for check in REQUIRED[area]}

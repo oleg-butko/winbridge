@@ -24,26 +24,32 @@ fn sensitive(name: &str) -> bool {
     .any(|key| name.contains(key))
 }
 pub fn redact(value: &mut Value, values: &[String]) {
+    // Prepare once per report. Preserve caller order for overlapping literals of equal length.
+    let mut literals: Vec<_> = values.iter().map(String::as_str).collect();
+    literals.sort_by_key(|v| std::cmp::Reverse(v.len()));
+    redact_nested(value, &literals);
+}
+
+fn redact_nested(value: &mut Value, literals: &[&str]) {
     match value {
         Value::Object(map) => {
             for (key, value) in map {
                 if sensitive(key) {
                     *value = Value::String("[REDACTED]".into());
-                } else if key == "arguments" {
-                    redact_arguments(value);
-                    redact(value, values);
                 } else {
-                    redact(value, values);
+                    if key == "arguments" {
+                        redact_arguments(value);
+                    }
+                    redact_nested(value, literals);
                 }
             }
         }
-        Value::Array(items) => items.iter_mut().for_each(|v| redact(v, values)),
+        Value::Array(items) => items.iter_mut().for_each(|v| redact_nested(v, literals)),
         Value::String(text) => {
-            // Longest literals first so one redaction cannot expose the suffix of another.
-            let mut values = values.iter().collect::<Vec<_>>();
-            values.sort_by_key(|v| std::cmp::Reverse(v.len()));
-            for value in values {
-                *text = text.replace(value, "[REDACTED]");
+            for &literal in literals {
+                if text.len() >= literal.len() {
+                    *text = text.replace(literal, "[REDACTED]");
+                }
             }
         }
         _ => {}
@@ -82,6 +88,34 @@ fn encoded_flag(text: &str) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn nested_redaction_preserves_largest_match_then_caller_order() {
+        let original = serde_json::json!({
+            "arguments": ["--token", "hidden", "abab", "prefix-long"],
+            "nested": [{"log": "prefix-long abab"}, "unchanged"],
+        });
+        for (first, second, expected) in
+            [("aba", "bab", "[REDACTED]b"), ("bab", "aba", "a[REDACTED]")]
+        {
+            let mut report = original.clone();
+            redact(
+                &mut report,
+                &[
+                    "prefix".into(),
+                    first.into(),
+                    second.into(),
+                    "prefix-long".into(),
+                ],
+            );
+            assert_eq!(
+                report["arguments"],
+                serde_json::json!(["--token", "[REDACTED]", expected, "[REDACTED]"])
+            );
+            assert_eq!(report["nested"][0]["log"], format!("[REDACTED] {expected}"));
+            assert_eq!(report["nested"][1], "unchanged");
+        }
+    }
+
     #[test]
     fn redaction_covers_json_escapes_overlapping_literals_credentials_and_encoded_payloads() {
         let mut value = serde_json::json!({"command":{"arguments":["--token","actual-secret","--password=pwd","-EncodedCommand","QQ==","Привет ✓","-enco","Qg==","-EncodedCommand:Qw==","Authorization:Bearer-test"]},"nested":{"apiKey":"key"},"stdout":"secret-long / secret / quote\"value\\\n"});

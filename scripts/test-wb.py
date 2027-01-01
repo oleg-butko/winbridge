@@ -1,9 +1,7 @@
 """Offline checks for the agent CLI, never issue Windows commands."""
 
 import json
-from concurrent.futures import ThreadPoolExecutor
-from contextlib import redirect_stderr, redirect_stdout
-from io import StringIO
+import re
 from pathlib import Path
 import subprocess
 import sys
@@ -13,9 +11,229 @@ import uuid
 from unittest.mock import patch
 
 import wb
+from wb_cargo_cases import CargoCases
+from wb_catalog_cases import IndexTests, TestReviewTests
+from wb_cost_cases import CostCases
+from wb_local_cases import LocalTests
+from wb_observation_cases import ObservationTests
 from wb_plan_cases import CheckPlanTests
-from wb_diag import brief, catalog, cost, observations, query
+from wb_test_support import CliCase, PRIVATE, native_fixture, seal, state_fixture, write
+from wb_diag import brief, build_review, guide, query, session_review, source_review, source_study
 from wb_diag.common import DiagnosticError, digest, encode, script
+
+
+class SourceStudyTests(unittest.TestCase):
+    def test_source_study_assignments_are_complementary_and_do_not_leak_supplements(self):
+        first = {'blocks': [{'path': 'test.rs', 'start': 1, 'lines': ['line']}]}
+        full = {'blocks': [{'path': 'test.rs', 'start': 1, 'lines': ['line', 'more']}]}
+        delta = {'windows': [{'path': 'test.rs', 'start': 1, 'parts': [{'seen': 1}, 'more']}]}
+
+        def load(case, width, before=None):
+            if width == case.narrow:
+                return first, 1
+            return (delta if before else full), 2
+
+        with patch.object(source_study, 'load', side_effect=load):
+            for i, (key, case) in enumerate(source_study.CASES.items()):
+                a, b = [source_study.packet(key, arm).splitlines() for arm in 'AB']
+                self.assertEqual(a[:-1], b[:-1])
+                self.assertEqual(json.loads(a[-2]), first)
+                self.assertEqual(json.loads(a[-1]), full if i % 2 else delta)
+                self.assertEqual(json.loads(b[-1]), delta if i % 2 else full)
+                for spec in case.extra:
+                    self.assertNotIn(spec, ''.join(a + b))
+
+    def test_source_study_fails_closed_on_missing_data(self):
+        case = source_study.CASES['L']
+        with self.assertRaisesRegex(DiagnosticError, 'no-supplement'):
+            source_study.supplement(case)
+        for page in [dict(next=None, selectedLines=0), dict(next='more', selectedLines=1)]:
+            with patch.object(source_review, 'request', return_value=(page, 1, 0)):
+                with self.assertRaisesRegex(DiagnosticError, 'study-incomplete'):
+                    source_study.load(case, case.wide)
+
+
+class SourceReviewTests(unittest.TestCase):
+    def test_source_review_hints_and_old_ranges_exclude_test_changes(self):
+        diff = """diff --git a/apps/demo/src/lib.rs b/apps/demo/src/lib.rs
+@@ -3,2 +3 @@
+-ignored
++code
+@@ -8,0 +9 @@
++insert
+@@ -16,0 +17,3 @@
++#[tokio::test]
++async fn failing_case() {
++    widget().unwrap().connect(endpoint()); // ignored()
+diff --git a/apps/demo/tests/demo.rs b/apps/demo/tests/demo.rs
+@@ -5 +5 @@
+-other
++other_test
+"""
+        names, targets, name = source_review.extract(diff)
+        self.assertEqual((names, name), (['widget', 'connect', 'endpoint'], 'failing_case'))
+        self.assertEqual(targets, [['apps/demo/src/lib.rs', 3, 4], ['apps/demo/src/lib.rs', 8, 8]])
+        block = dict(path='apps/demo/src/lib.rs', start=1, lines=['a', 'b'])
+        self.assertFalse(source_review.overlap(dict(blocks=[block]), targets))
+        block['lines'].append('c')
+        self.assertTrue(source_review.overlap(dict(blocks=[block]), targets))
+
+    def test_source_review_stops_at_first_overlap_and_does_not_pass_key(self):
+        def result(offset, line):
+            data = dict(commit='abc', offset=offset, next='cursor',
+                        blocks=[dict(path='demo.rs', start=line, lines=['text'])])
+            return subprocess.CompletedProcess([], 0, json.dumps(data).encode(), b'')
+
+        pages = [result(0, 1), result(1, 9)]
+        with patch.object(subprocess, 'run', side_effect=pages) as run:
+            row = source_review.replay('abc', ['open'], [('demo.rs', 9, 9)], True, 3)
+            self.assertEqual((row['calls'], row['hit']), (2, True))
+            self.assertEqual(row['size'], sum(len(p.stdout) for p in pages))
+            args = run.call_args.args[0]
+            self.assertNotIn('demo.rs', args)
+            self.assertEqual(args[-3:], ['--focus', '--after', 'cursor'])
+        with patch.object(subprocess, 'run', side_effect=[pages[0], pages[0]]):
+            with self.assertRaisesRegex(DiagnosticError, 'page-mismatch'):
+                source_review.replay('abc', ['open'], [('demo.rs', 9, 9)], False, 3)
+
+    def test_source_reachability_reads_only_context_of_changed_lines(self):
+        blob = b'far\nhttp_store\nother\ntarget\nother\nsend\ntail'
+        with patch.object(source_review.source, 'git', return_value=blob):
+            result = source_review.reachable('abc', [('file.rs', 4, 4)], ['HTTPStore', 'far'], ['send'])
+        self.assertEqual(result, dict(nextPage=False, sameTerms=True, testExact=True, testTerms=True))
+
+    @patch.object(source_review.source, 'git', return_value=b'\n' * 8 + b'busy')
+    def test_source_queries_share_first_request_and_account_for_misses(self, _git):
+        def page(n, cursor=None):
+            return dict(blocks=[dict(path='lib.rs', start=n, lines=['text'])], next=cursor), 10, 1
+
+        cases = [('rev', ['launch'], 'fix', [('lib.rs', 9, 9)], 'busy_pipe_waits')] * 2
+        with patch.object(source_review, 'request', side_effect=[
+                page(1, 'cursor'), page(2), page(9), page(1), page(9), page(9)]) as request:
+            report = source_review.queries(cases)
+        self.assertEqual(request.call_count, 6)
+        self.assertEqual(request.call_args_list[1].args, ('rev', ['launch', '--focus', '--after', 'cursor'], 1))
+        self.assertEqual(request.call_args_list[4].args[1], ['busy', 'pipe', 'waits', '--terms'])
+        self.assertEqual(report['firstHits'], 1)
+        self.assertEqual(report['secondHits'], {'sameTerms+testTerms': 1})
+        self.assertEqual(report['nextPage']['hits'], 1)
+        self.assertEqual(report['testTerms']['stdoutBytes'], 30)
+        self.assertEqual(report['testTerms']['recovered'], 1)
+        self.assertEqual(report['testExact']['repeatedLines'], 1)
+        self.assertEqual(report['nextPage']['secondLines'], 1)
+        with patch.object(source_review, 'request', return_value=page(1)):
+            report = source_review.queries(cases[:1])
+        self.assertEqual(report['nextPage']['calls'], 1)
+        self.assertEqual(report['secondHits'], {'none': 1})
+
+    def test_source_review_reuse_counts_real_pairs_and_detects_wrong_reconstruction(self):
+        first = dict(commit='a', live=False, offset=0, next=None, selectedLines=1,
+                     blocks=[dict(path='p', start=1, lines=['x' * 300])])
+        second = dict(first, selectedLines=2,
+                      blocks=[dict(path='p', start=1, lines=['x' * 300, 'new'])])
+        compact = dict(commit='a', live=False, offset=0, next=None, selectedLines=2,
+                       windows=[dict(path='p', start=1, parts=[dict(seen=1), 'new'])],
+                       baseSha256=digest(encode(first).encode()), reusedLines=1)
+        runs = [('a', ['old'], 'b', [('p', 2, 2)], 'test_word')]
+
+        def call(parent, args, before=None):
+            page = first if args == ['old', '--focus'] else compact if before else second
+            return page, len(encode(page)) + 1, 0
+
+        with patch.object(source_review, 'request', side_effect=call):
+            result = source_review.reuse(runs)
+            self.assertTrue(result['restored'])
+            for mode in ('sameTerms', 'testTerms', 'wider'):
+                self.assertEqual(result[mode]['smaller'], 1)
+                self.assertEqual(result[mode]['secondHits'], 1)
+                self.assertEqual(result[mode]['reusedLines'], 1)
+            compact['windows'][0]['parts'][1] = 'changed'
+            with self.assertRaisesRegex(DiagnosticError, 'delta-mismatch'):
+                source_review.reuse(runs)
+
+    def test_source_review_pairs_count_misses_and_fail_closed(self):
+        miss = dict(hit=False, calls=3, size=20, ms=5)
+        hit = dict(hit=True, calls=1, size=10, ms=1)
+        with patch.object(source_review, 'replay', side_effect=[hit, miss, miss, hit, miss, miss]):
+            report = source_review.compare([('a', [], 'b', [], 'c')] * 3, 3)
+        self.assertEqual(report['paired'], dict(gitOrderOnly=2, neither=1))
+        self.assertEqual(report['focus']['calls'], 9)
+        with patch.object(source_review.source, 'git', return_value=b''):
+            with self.assertRaisesRegex(DiagnosticError, 'corpus-changed'):
+                source_review.corpus()
+
+
+class SessionReviewTests(unittest.TestCase):
+    def test_session_review_checks_answers_and_entry_in_both_orders(self):
+        calls = []
+
+        def route(session, compact):
+            calls.append(compact)
+            return ('snapshot', dict(status='ok'))
+
+        def command(*args, **kwargs):
+            return subprocess.CompletedProcess([], 0, stdout=b'brief', stderr=b'')
+
+        with patch.dict(session_review.CASES, demo=route), patch.object(subprocess, 'run', command):
+            report = session_review.benchmark('demo', 'unused')
+            self.assertEqual(calls, [False, True, True, False])
+            self.assertEqual([row['stdoutBytes'] for row in report['runs']], [5] * 4)
+            with patch.dict(session_review.CASES, demo=lambda session, compact: ('snapshot', int(compact))):
+                with self.assertRaisesRegex(session_review.ReviewError, 'answers-differ'):
+                    session_review.benchmark('demo', 'unused')
+            with patch.object(session_review.Session, 'call', side_effect=[b'first', b'other']):
+                with self.assertRaisesRegex(session_review.ReviewError, 'brief-changed'):
+                    session_review.benchmark('demo', 'unused')
+
+    def test_session_review_rejects_cli_error_without_exposing_paths(self):
+        with patch.object(subprocess, 'run', return_value=subprocess.CompletedProcess([], 2, b'', b'private')):
+            with self.assertRaisesRegex(session_review.ReviewError, '^cli-failed$'):
+                session_review.benchmark('operator', 'unused')
+
+
+class GuideTests(CliCase):
+    def test_complete_topics_reconstruct_manual_including_fenced_headings(self):
+        path = guide.ROOT / guide.MANUAL
+        if not path.exists():
+            self.skipTest('source export omits documentation')
+        index = guide.render(None)
+        pieces = []
+        # Every CLI command must have an addressable manual section.
+        topics = {item.split('  ', 1)[0] for item in index.splitlines()[1:]}
+        for command in ('brief guide source docs-map check-plan index catalog investigate test-history '
+                        'test-review test-diff attempt-view attempts summary events triage watch '
+                        'build-review cost').split():
+            self.assertIn(command, topics)
+        for item in index.splitlines()[1:]:
+            key, title = item.split('  ', 1)
+            text = guide.render(key)
+            self.assertLessEqual(len(text.encode()), 8192)
+            header, body = text.split('\n', 1)
+            self.assertIn(guide.MANUAL, header)
+            self.assertEqual(body.splitlines()[0].lstrip('# '), title)
+            self.assertEqual(body.count('```') % 2, 0)
+            pieces.append(body)
+        expected = re.sub(r'^<!-- wb:[a-z0-9-]+ -->$', '', path.read_text(), flags=re.M)
+        self.assertEqual(''.join(pieces), expected)
+
+    def test_no_partial_fences_path_selection_or_oversize_output(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.object(guide, 'ROOT', Path(tmp)):
+            path = Path(tmp) / guide.MANUAL
+            path.parent.mkdir(parents=True)
+            block = '## Первый\n<!-- wb:one -->\n```bash\n## Второй\n```\n'
+            second = '## Второй\n<!-- wb:two -->\n'
+            path.write_text(block + second + PRIVATE)
+            self.assertEqual(guide.render('one').split('\n', 1)[1], block.replace('<!-- wb:one -->', ''))
+            path.write_text(block.replace('Первый', 'Новое имя') + second)
+            self.assertIn('one  Новое имя', guide.render(None))
+            self.assertIn('## Новое имя', guide.render('one'))
+            self.cli('guide', '../' + PRIVATE, fail=True)
+            for bad in ('```\n', '## Второй\n<!-- wb:three -->\n', 'я' * 4096,
+                        '## Третий\n<!-- wb:one -->\n', '## Без ключа\n', '<!-- wb:stray -->\n'):
+                path.write_text(block + second + PRIVATE + '\n' + bad)
+                self.cli('guide', 'two', fail=True)
+            path.unlink()
+            self.cli('guide', fail=True)
 
 
 class BriefTests(unittest.TestCase):
@@ -82,6 +300,52 @@ class BriefTests(unittest.TestCase):
             peer['origin/one'] = '# peer\nincident-2'
             self.assertIn('incident-2', brief.render(after=token))
 
+    def test_compact_brief_only_references_visible_whole_local_updates(self):
+        update = ['**TEST-205**', 'Do not repeat Start. ' * 8]
+        lines = ['# handoff', '', *update, '', 'open issue']
+        index = {}
+        full, _ = brief.excerpt('docs/handoff.md', lines, None, 1024, handoff=index)
+        self.assertIn(update[1].strip(), full)
+        roadmap = ['# roadmap', '', 'different', '', *update, '', 'pending']
+        text, _ = brief.excerpt('docs/roadmap.md', roadmap, None, 1024, handoff=index)
+        self.assertIn('5–6 совпадают с docs/handoff.md:3–4', text)
+        self.assertIn('pending', text)
+        self.assertNotIn('repeat Start', text)
+        for rows in (roadmap[:6] + ['new warning'], roadmap[:5] + [update[1] + '!'],
+                     ['```', '', *update, '', '```']):
+            visible, _ = brief.excerpt('docs/roadmap.md', rows, None, 1024, handoff=index)
+            self.assertIn('repeat Start', visible)
+        longer = roadmap[:6] + ['new warning']
+        budget = sum(len(line.encode()) + 1 for line in longer[:6])
+        truncated, limited = brief.excerpt('docs/roadmap.md', longer, None, budget, handoff=index)
+        self.assertTrue(limited)
+        self.assertIn('repeat Start', truncated)
+        self.assertIn('docs/roadmap.md:7–7', truncated)
+
+    def test_compact_brief_after_does_not_reference_hidden_or_peer_text(self):
+        with tempfile.TemporaryDirectory() as name, patch.object(brief, 'ROOT', Path(name)):
+            docs = Path(name) / 'docs'
+            docs.mkdir()
+            update = '**session**\n' + 'hold this attempt ' * 8
+            local = docs / 'handoff.md'
+            roadmap = docs / 'roadmap.md'
+            local.write_text(update)
+            roadmap.write_text(update)
+            sections = (('docs/handoff.md', None, 1024), ('docs/roadmap.md', None, 1024))
+            peers = {}
+            with patch.object(brief, 'SECTIONS', sections), patch.object(brief, 'git_brief', return_value=('git', peers)):
+                full = brief.render()
+                compact = brief.render(compact=True)
+                token = compact.splitlines()[-1].split()[1]
+                self.assertEqual(full.splitlines()[-1], compact.splitlines()[-1])
+                self.assertEqual(compact.count('**session**'), 1)
+                self.assertEqual(full.count('**session**'), 2)
+                peers['origin/peer'] = update
+                roadmap.write_text(update + '\n\nnew')
+                change = brief.render(after=token, compact=True)
+                self.assertNotIn('совпадают', change)
+                self.assertEqual(change.count('**session**'), 2)
+
     def test_incident_above_first_section_is_not_lost(self):
         lines = ['# header', 'incident', '## latest', 'current', '## old', 'older']
         text, limited = brief.excerpt('docs/handoff.md', lines, None, 512)
@@ -128,71 +392,23 @@ class BriefTests(unittest.TestCase):
             brief.git_brief(['origin/main:config'])
 
 
-PRIVATE = 'do-not-echo-fixture-payload'
-
-
-def write(path, data):
-    path.write_text(encode(data), encoding='utf-8')
-
-
-def native_fixture(directory, *, passed=True, count=3):
-    directory.mkdir(exist_ok=True)
-    commands = []
-    for i in range(count):
-        name = f'command-{i}'
-        commands.append(dict(name=name, startedAt='2026-12-29T00:00:00Z', elapsedMs=i * 1000,
-                             arguments=[PRIVATE], exitCode=0 if passed or i else 1,
-                             stdout=name + '.jsonl', stderr=name + '.log'))
-        write(directory / (name + '.jsonl'), dict(reason='compiler-message',
-              message=dict(level='warning', message=PRIVATE)))
-        (directory / (name + '.log')).write_text('stderr: ' + PRIVATE)
-    write(directory / 'report.json', dict(schemaVersion=1, kind='compiler_cache_native_measurement',
-          platform='windows', validationMode='full', passed=passed, runtimeApplied=False,
-          endToEndUpdateValidated=False, commands=commands))
-    seal(directory)
-
-
-def seal(directory):
-    files = []
-    for path in sorted(directory.iterdir()):
-        if path.name == 'report.ready.json':
-            continue
-        data = path.read_bytes()
-        files.append(dict(path=path.name, bytes=len(data), sha256=digest(data)))
-    write(directory / 'report.ready.json', dict(schemaVersion=1, files=files))
-
-
-def state_fixture():
-    return dict(schemaVersion=1, createdAt=1, phase='waiting', tasks=[],
-                updateId=str(uuid.uuid4()), runnerContext=dict(instanceId='test', journalIncarnation='test'))
-
-
-class CliCase(unittest.TestCase):
-    def delta(self, path, before, *args, fail=False):
-        with patch('sys.stdin') as stream:
-            stream.buffer.read.return_value = encode(before).encode()
-            return self.cli('watch', path, '--from-summary', '--delta', '--seconds', 0, *args, fail=fail)
-
-    def cli(self, *args, fail=False):
-        out, err = StringIO(), StringIO()
-        with redirect_stdout(out), redirect_stderr(err):
-            code = wb.main(list(map(str, args)))
-        self.assertNotIn(PRIVATE, out.getvalue() + err.getvalue())
-        self.assertEqual(code, 2 if fail else 0, err.getvalue())
-        self.assertFalse(out.getvalue() if fail else err.getvalue())
-        payload = json.loads(err.getvalue() if fail else out.getvalue())
-        if fail:
-            self.assertEqual(payload['outcome'], 'indeterminate')
-        return payload
-
-
-class OfflineTests(CliCase):
+class OfflineTests(CargoCases, CostCases, CliCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name)
+        self.root = self.temp_root()
         self.result = self.root / 'result'
         self.state = self.root / 'state.json'
+
+    def test_stdin_limits_stay_separate_before_any_source_read(self):
+        for command, option, limit in [('watch', '--from-summary', 4096), ('attempt-view', '--from-view', 8192),
+                                       ('source', '--from-page', 8192)]:
+            for raw in [b'[]', b'{}' + b' ' * (limit - 1)]:
+                with self.subTest(command=command, length=len(raw)), patch('sys.stdin') as stream:
+                    stream.buffer.read.return_value = raw
+                    self.assertEqual(self.cli(command, self.state, option, fail=True)['error'], 'invalid-baseline')
+                    stream.buffer.read.assert_called_once_with(limit + 1)
+            with patch('sys.stdin') as stream:
+                stream.buffer.read.return_value = b'{}' + b' ' * (limit - 2)
+                self.assertEqual(wb.read_baseline(limit), {})
 
     def test_observer_filters_reject_unrelated_results(self):
         native_fixture(self.result)
@@ -280,6 +496,32 @@ class OfflineTests(CliCase):
         bounded = self.cli(*args, '--since', '2026-01-01T00:00:00Z', '--count-by', 'level')
         self.assertEqual((bounded['groups'], bounded['excludedUnknownTime']), (0, 3))
 
+    def test_totals_cover_all_matches_and_keep_unknown_time(self):
+        native_fixture(self.result, passed=False, count=25)
+        args = ['events', self.result, '--level', 'warning', '--level', 'error']
+        raw = self.cli(*args, '--limit', 100, '--max-bytes', 65536)
+        result = self.cli(*args, '--totals', '--snapshot', raw['snapshot'], '--max-bytes', 1024)
+        self.assertEqual(result['matched'], len(raw['events']))
+        self.assertEqual(result['levels'], {'warning': 25, 'error': 2})
+        self.assertEqual(result['unknownTime'], 26)
+        self.assertEqual(result['earliestMs'], result['latestMs'])
+        self.assertIsNotNone(result['earliestMs'])
+        self.assertEqual(result['coverage'], raw['coverage'])
+        self.assertFalse(result['live'])
+        self.assertNotIn('events', result)
+        empty = self.cli(*args, '--totals', '--actor', 'cargo', '--since', '2026-01-01T00:00:00Z')
+        self.assertEqual((empty['matched'], empty['excludedUnknownTime']), (0, 25))
+        self.assertIsNone(empty['earliestMs'])
+        self.assertEqual(empty['levels'], {})
+        self.cli(*args, '--totals', '--snapshot', '0' * 64, fail=True)
+
+    def test_totals_reject_page_controls(self):
+        native_fixture(self.result)
+        for flags in (['--cursor', 'bad'], ['--after-observation', 'bad'], ['--limit', 20],
+                      ['--compact'], ['--tail', 1]):
+            error = self.cli('events', self.result, '--totals', *flags, fail=True)
+            self.assertEqual(error['error'], 'totals-cannot-page')
+
     def test_grouping_preserves_times_and_failure_identity(self):
         row = dict(actor='worker', phase='Probe', level='error', status='failed')
         groups = query.grouped([row | dict(atMs=t) for t in [200, None, 40, 170]] +
@@ -327,6 +569,54 @@ class OfflineTests(CliCase):
         seal(self.result)
         self.cli('summary', self.result, fail=True)
 
+    def test_focus_reads_once_and_does_not_replace_the_initial_diagnosis(self):
+        native_fixture(self.result, count=3)
+        raw = self.cli('triage', self.result)
+        self.assertNotIn('focus', raw)
+        with patch.object(query, 'load', wraps=query.load) as load:
+            result = self.cli('triage', self.result, '--focus', '--snapshot', raw['snapshot'])
+            load.assert_called_once()
+        self.assertLessEqual(len(encode(result)) + 1, 3072)
+        # All commands have warnings. Do not switch to timings on passed=True alone.
+        self.assertEqual(result.pop('focus'), dict(kind='phase-signals', phase='command-0',
+                                                   levels={'warning': 1}, actors={'cargo': 1}))
+        self.assertEqual(result, raw)
+        for path in self.result.glob('command-*.jsonl'):
+            path.write_text('')
+        seal(self.result)
+        self.cli('triage', self.result, '--focus', '--snapshot', raw['snapshot'], fail=True)
+        self.assertEqual(self.cli('triage', self.result, '--focus')['focus'],
+                         dict(kind='command-time', phase='command-2', elapsedMs=2000,
+                              sumElapsedMs=3000, timedCommands=3))
+
+    def test_automatic_triage_prioritizes_signal_and_rejects_stale_followup(self):
+        native_fixture(self.result, count=3)
+        with patch.object(build_review, 'rank_pairs', side_effect=AssertionError):
+            result = self.cli('triage', self.result, '--auto')
+        self.assertEqual(result['next']['reason'], 'phase-signals')
+        self.assertEqual(self.follow(self.result, result)['matched'], 2)
+        for path in self.result.glob('command-*.jsonl'):
+            path.write_text('')
+        seal(self.result)
+        self.assertEqual(self.follow(self.result, result, fail=True)['error'], 'source-changed')
+        quiet = self.cli('triage', self.result, '--auto')
+        self.assertEqual(quiet['cargo']['commandsWithArtifacts'], 0)
+        self.assertEqual(self.follow(self.result, quiet)['events'][0]['phase'], 'command-2')
+
+    def test_automatic_triage_reuses_verified_files_and_checks_hidden_commands(self):
+        report = self.cargo_fixture()
+        with patch.object(query, 'verified', wraps=query.verified) as verify:
+            result = self.cli('triage', self.result, '--auto')
+            verify.assert_called_once()
+        self.assertEqual(result['next']['reason'], 'repeated-build')
+        self.assertEqual(result['cargo']['firstTargets'], ['runtime'])
+        self.assertEqual(self.follow(self.result, result)['rebuiltInBoth'], 1)
+        report['commands'][-1]['freshArtifacts'] = 5
+        write(self.result / 'report.json', report)
+        seal(self.result)
+        self.assertEqual(self.cli('triage', self.result, '--auto', fail=True)['error'],
+                         'artifact-evidence-mismatch')
+
     def test_lost_start_is_an_intent(self):
         state = state_fixture()
         state['tasks'].append(dict(action='Start', issuedAt=1, taskId=None, request=PRIVATE))
@@ -336,6 +626,12 @@ class OfflineTests(CliCase):
         self.assertEqual((r['startIntents'], r['missingTaskIds']), (1, 1))
         view = self.cli('triage', self.state, '--update-id', state['updateId'])
         self.assertTrue(view['facts']['unconfirmedStart'])
+        auto = self.cli('triage', self.state, '--auto', '--update-id', state['updateId'])
+        self.assertTrue(self.follow(self.state, auto)['matched'])
+        focused = self.cli('triage', self.state, '--focus', '--update-id', state['updateId'])
+        self.assertEqual(focused.pop('focus')['kind'], 'checkpoint')
+        self.assertEqual(focused, view)
+        self.cli('triage', self.state, '--focus', '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(view['gaps'], {'acceptance-unknown': 1})
         self.cli('triage', self.state, '--update-id', str(uuid.uuid4()), fail=True)
         self.assertEqual(self.cli('events', self.state, '--level', 'warning')['matched'], 1)
@@ -417,9 +713,9 @@ class OfflineTests(CliCase):
         self.assertEqual(self.cli(*args)['observation'], 'changed')
         state['updateId'] = str(uuid.uuid4())
         write(self.state, state)
-        self.cli(*args, fail=True)
-        write(self.state, state_fixture() | {'createdAt': 2})
-        self.cli(*args, fail=True)
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'different-attempt')
+        write(self.state, state | {'createdAt': 2, 'updateId': token.split('.')[1]})
+        self.assertEqual(self.cli(*args, fail=True)['error'], 'different-attempt')
 
     def test_watch_from_summary_flags_revision_regression_without_renewal(self):
         state = state_fixture()
@@ -501,6 +797,9 @@ class OfflineTests(CliCase):
         self.assertNotIn('storeWaitMs', self.cli('events', path)['events'][0])
         diagnostics['storeTimings'] = {'admission': sample, 'publish_spawned': sample | {'waitMs': 7}}
         write(path, row)
+        auto = self.cli('triage', path, '--auto')
+        self.assertEqual(auto['focus']['storeHeldMs'], 42)
+        self.assertEqual(self.follow(path, auto)['events'][0]['phase'], auto['focus']['phase'])
         events = self.cli('events', path)['events']
         self.assertEqual({e['phase']: e['storeWaitMs'] for e in events}, {'admission': 0, 'publish_spawned': 7})
         self.assertTrue(all(e['storeHeldMs'] == 42 and e['storeOperationEntered']
@@ -528,6 +827,11 @@ class OfflineTests(CliCase):
         self.assertEqual((row['test'], row['status']), ('area::case', 'failed'))
         diagnosis = self.cli('triage', self.result)
         self.assertEqual(diagnosis['signal']['test'], 'area::case')
+        auto = self.cli('triage', self.result, '--auto')
+        self.assertEqual(auto['signal'], diagnosis['signal'])
+        self.assertNotIn('cargo', auto)
+        self.assertEqual(auto['next']['reason'], 'phase-signals')
+        self.assertGreaterEqual(self.follow(self.result, auto)['matched'], 2)
         self.assertEqual(diagnosis['commandResult']['exitCode'], 1)
         self.cli('triage', self.result, '--snapshot', 'bad', fail=True)
         log.write_text('running 1 test\ntest different ... FAILED\n')
@@ -563,932 +867,9 @@ class OfflineTests(CliCase):
         broken = self.cli(*args, '--test-prefix', 'area::')
         self.assertEqual((broken['matched'], broken['incompleteArrivals']), (0, 1))
 
-    def test_cost_rejects_duplicates_and_changed_selection(self):
-        other = self.root / 'other' / 'result'
-        other.parent.mkdir()
-        native_fixture(self.result)
-        self.cli('cost', self.result, self.result, fail=True)
-        native_fixture(other, count=4)
-        self.cli('cost', self.result, other, fail=True)
-
-    def test_baseline_separates_samples_and_ranks_both_directions(self):
-        runs = []
-        for i, durations in enumerate([(0, 900, 2400), (0, 1100, 2200), (0, 1200, 1600)]):
-            directory = self.root / str(i) / 'result'
-            directory.parent.mkdir()
-            native_fixture(directory)
-            path = directory / 'report.json'
-            report = json.loads(path.read_bytes())
-            for row, duration in zip(report['commands'], durations):
-                row['elapsedMs'] = duration
-            (directory / 'command-2.log').write_text(f'Finished test profile in {1 - 0.1 * i}s')
-            write(path, report)
-            seal(directory)
-            runs.append(directory)
-        args = ('cost', '--baseline', runs[0], '--baseline', runs[1])
-        r = self.cli(*args, runs[2], '--limit', 2)
-        self.assertEqual((r['baselineSamples'], r['currentSamples']), (2, 1))
-        self.assertEqual(r['commandWindow'], dict(baselineMs=2300, currentMs=1600, deltaMs=-700))
-        self.assertEqual([c['deltaMs'] for c in r['costs']], [-700, 200])
-        self.assertIsNone(r['costs'][0]['testBody'])
-        self.assertEqual(r['costs'][0]['cargoReported'], dict(baselineMs=950, currentMs=800, deltaMs=-150))
-        self.assertIsNone(r['costs'][1]['cargoReported'])
-        self.assertFalse(r['sameSourceAndCacheVerified'])
-        self.cli(*args, runs[0], fail=True)
-        self.cli(*args, *([runs[2]] * 31), fail=True)
-        native_fixture(self.result, count=4)
-        self.cli(*args, self.result, fail=True)
-
-    def test_cost_separates_window_sum_and_partial_tests(self):
-        other = self.root / 'other' / 'result'
-        other.parent.mkdir()
-        for d, tests in [(self.result, ['stable']), (other, ['new', 'stable'])]:
-            native_fixture(d)
-            path = d / 'report.json'
-            report = json.loads(path.read_bytes())
-            command = report['commands'][1]
-            command['testArrival'] = dict(startedMs=0, results=[
-                dict(atMs=i * 400, name=name, outcome='ok') for i, name in enumerate(tests, 1)])
-            (d / command['stdout']).write_text(f'running {len(tests)} tests\n' +
-                ''.join(f'test {name} ... ok\n' for name in tests))
-            write(path, report)
-            seal(d)
-        r = self.cli('cost', self.result, other, '--focus', 'command-1')
-        self.assertEqual(r['medianCommandWindowMs'], 2000)
-        self.assertEqual(r['costs'][0]['commandSumPct'], 33.33)
-        self.assertEqual(r['commonTests'], 1)
-        self.assertEqual(r['firstIncomplete'], [{'test': 'new', 'samples': 1}])
-        self.assertEqual(r['arrivalIntervals'][0]['medianBetweenResultsMs'], 400)
-        diff = ('cost', other, '--baseline', self.result, '--focus', 'command-1')
-        r = self.cli(*diff)
-        self.assertEqual((r['commonTests'], r['incompleteTests']), (1, 1))
-        self.assertEqual(r['arrivalIntervals'], [dict(test='stable', baselineMs=400,
-                                                      currentMs=400, deltaMs=0)])
-        limited = self.cli(*diff, '--test-prefix', 'ne')
-        self.assertEqual(limited['costs'], r['costs'])
-        self.assertEqual((limited['commonTests'], limited['incompleteTests']), (0, 1))
-        self.assertEqual(limited['arrivalIntervals'], [])
-        regular = self.cli('cost', self.result, other, '--focus', 'command-1', '--test-prefix', 'sta')
-        self.assertEqual(regular['commonTests'], 1)
-        self.assertEqual(regular['firstIncomplete'], [])
-        self.assertEqual(regular['arrivalIntervals'][0]['medianBetweenResultsMs'], 400)
-        self.cli('cost', self.result, '--test-prefix', 'stable', fail=True)
-        self.cli(*diff, '--test-prefix', 'st.*', fail=True)
-        (other / 'command-1.jsonl').write_text('truncated')
-        seal(other)
-        r = self.cli('cost', self.result, other, '--focus', 'command-1')
-        self.assertEqual(r['arrivalSamples'], 1)
-        self.assertEqual(r['arrivalIntervals'], [])
-        r = self.cli(*diff)
-        self.assertEqual(r['missingArrivalSamples'], 1)
-        self.assertEqual(r['arrivalIntervals'], [])
-
-
-class ObservationTests(CliCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.path = Path(tmp.name) / 'observations.jsonl'
-        self.context = self.path.with_name('observation-context.json')
-        task = str(uuid.uuid4())
-        write(self.context, dict(taskId=task, readOnly=True, originalRunUnchanged=True,
-                                requestSha256='c'*64, runInfo=PRIVATE))
-        self.row = dict(taskId=task, status='running', terminal=False, atMs=500,
-                        outputSequence=2, originalContextMatches=True, workerGeneration=str(uuid.uuid4()),
-                        originalWorkerGeneration=None, originalWorkerGenerationMatches=None,
-                        outputDrainedAtObservation=True, outputTruncated=False, outputRemovedAtMs=None,
-                        exitCode=None, reason=PRIVATE, validationPassed=None, liveAuthorityGranted=False,
-                        processOwnershipConfirmed=False)
-        self.append()
-
-    def append(self, **changes):
-        with self.path.open('ab') as f:
-            f.write(encode(self.row | changes).encode() + b'\n')
-
-    def test_delta_advances_heartbeat_token_but_preserves_transient_and_terminal(self):
-        before = self.cli('summary', self.path)
-        self.append(atMs=600, outputSequence=3)
-        delta = self.delta(self.path, before)['delta']
-        self.assertEqual(delta['records'], 2)
-        self.assertEqual(delta['outputSequence'], 3)
-        updated = before | delta
-        self.assertEqual(updated, self.cli('summary', self.path))
-        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
-        self.append(atMs=800, outputSequence=3)
-        changed = self.delta(self.path, updated)
-        self.assertEqual(changed['firstChange']['line'], 3)
-        self.assertNotIn('delta', changed)
-        self.assertEqual(self.delta(self.path, changed)['delta'], {})
-        self.append(atMs=900, outputSequence=3, status='failed', terminal=True, exitCode=1)
-        terminal = self.delta(self.path, self.cli('summary', self.path))
-        self.assertEqual(terminal['observation'], 'terminal')
-        self.assertEqual(terminal['exitCode'], 1)
-
-    def test_compact_reconstructs_each_layout_and_binds_continuation(self):
-        for i in range(1, 31):
-            self.append(atMs=500 + i, outputSequence=i + 2, outputDrainedAtObservation=i % 3 == 0)
-        for layout in ([], ['--group'], ['--changed', 'any'], ['--timeline']):
-            args = ['events', self.path, *layout]
-            raw = self.cli(*args, '--max-bytes', '65536', '--limit', 100)
-            self.assertNotIn('common', raw)
-            rows = []
-            cursor = []
-            for _ in range(32):
-                page = self.cli(*args, '--compact', '--limit', 8, '--max-bytes', 1536, *cursor)
-                self.assertLessEqual(len(encode(page)) + 1, 1536)
-                self.assertEqual(page['snapshot'], raw['snapshot'])
-                for row in page['events']:
-                    self.assertFalse(page['common'].keys() & row.keys())
-                    rows.append(page['common'] | row)
-                if not page['nextCursor']:
-                    break
-                self.assertNotIn('afterObservation', page)
-                cursor = ['--cursor', page['nextCursor']]
-                self.cli(*args, *cursor, fail=True)
-            self.assertIsNone(page['nextCursor'])
-            self.assertEqual(rows, raw['events'])
-            token = page['afterObservation']
-            self.cli(*args, '--after-observation', token, fail=True)
-            empty = self.cli(*args, '--compact', '--after-observation', token)
-            self.assertEqual((empty['common'], empty['events']), ({}, []))
-
-    def test_tail_selects_after_filters_and_cannot_advance_past_skipped_rows(self):
-        for i in range(2, 10):
-            self.append(atMs=1000 - i, outputSequence=i)
-        self.append(atMs=1500, outputSequence=10, status='succeeded', terminal=True, exitCode=0)
-        args = ['events', self.path, '--status', 'running', '--compact', '--limit', 2]
-        raw = self.cli(*args)
-        first = self.cli(*args, '--tail', 3)
-        self.assertEqual((first['matched'], first['tail'], first['omittedBefore']), (9, 3, 6))
-        self.assertEqual([r['line'] for r in first['events']], [7, 8])
-        self.assertNotIn('afterObservation', first)
-        cursor = ['--cursor', first['nextCursor']]
-        last = self.cli(*args, '--tail', 3, *cursor)
-        self.assertEqual(last['events'][0]['line'], 9)
-        self.assertIsNone(last['nextCursor'])
-        self.assertNotIn('afterObservation', last)
-        self.cli(*args, *cursor, fail=True)
-        self.cli(*args, '--tail', 4, *cursor, fail=True)
-        self.cli(*args, '--tail', 3, '--cursor', raw['nextCursor'], fail=True)
-        for option in (['--tail', 0], ['--tail', 101], ['--tail', 1, '--group'],
-                       ['--tail', 1, '--count-by', 'actor'], ['--tail', 2, '--after-observation', '0.x']):
-            self.cli(*args, *option, fail=True)
-
-    def test_tail_preserves_transition_predecessor_and_whole_intervals(self):
-        self.append(atMs=600)
-        self.append(atMs=700, status='succeeded', terminal=True, exitCode=0)
-        args = ['events', self.path, '--tail', 1]
-        change = self.cli(*args, '--changed', 'status')['events'][0]
-        self.assertEqual(change['previous']['atMs'], 600)
-        timeline = self.cli(*args, '--timeline', '--status', 'running')
-        self.assertEqual(timeline['events'][0]['throughLine'], 2)
-        self.assertEqual(timeline['events'][0]['fromLine'], 1)
-        self.assertEqual((timeline['matched'], timeline['intervals'], timeline['omittedBefore']), (2, 1, 0))
-        empty = self.cli(*args, '--status', 'failed')
-        self.assertEqual((empty['matched'], empty['omittedBefore'], empty['events']), (0, 0, []))
-
-    def test_compact_distinguishes_absent_null_and_numeric_types(self):
-        rows = [dict(a=None, b=[False], c=0, same='я'), dict(b=[0], c=False, same='я')]
-        page = query.pack_events(dict(events=[], nextCursor=None), rows, 0, 'x', 2, 1024, compact=True)
-        self.assertEqual(page['common'], {'same': 'я'})
-        self.assertEqual([encode(page['common'] | r) for r in page['events']],
-                         [encode({'same': 'я'} | r) for r in rows])
-
-    def test_event_budget_at_exact_cursor_and_watermark_boundaries(self):
-        rows = [{'text': 'я"\\' * 7, 'i': i} for i in range(104)]
-        for start in (0, 8, 98):
-            for count in (1, 2, 6):
-                end = start + count
-                expected = dict(events=rows[start:end], nextCursor=f't.{end}' if end < len(rows) else None,
-                                afterObservation='104.watermark')
-                # The watermark is reserved even when a cursor hides it.
-                budget = len(encode(expected).encode()) + 1
-                if expected['nextCursor']:
-                    del expected['afterObservation']
-
-                def pack(size):
-                    envelope = dict(events=[], nextCursor=None, afterObservation='104.watermark')
-                    return query.pack_events(envelope, rows, start, 't', 100, size)
-
-                with self.subTest(start=start, count=count):
-                    self.assertEqual(pack(budget), expected)
-                    if count == 1:
-                        with self.assertRaisesRegex(DiagnosticError, 'increase-byte-budget'):
-                            pack(budget - 1)
-                    else:
-                        smaller = pack(budget - 1)
-                        self.assertEqual(smaller['events'], rows[start:end-1])
-                        self.assertEqual(smaller['nextCursor'], f't.{end-1}')
-                        self.assertNotIn('afterObservation', smaller)
-
-    def test_watch_parses_only_new_complete_lines_and_matches_fresh_read(self):
-        self.append(atMs=550, outputTruncated=True)
-        self.append(atMs=600)
-        base = self.path.read_bytes()
-        next_row = encode(self.row | dict(atMs=650, outputSequence=3)).encode()
-        writes = iter([base + b'{"at', base + next_row, base + next_row + b'\n',
-                       base + next_row + b'\n{"partial"'])
-        with patch('time.monotonic', side_effect=[0, 0, 1, 2, 3, 4]), patch(
-                'time.sleep', side_effect=lambda _: self.path.write_bytes(next(writes))), patch.object(
-                    observations, 'parse', wraps=observations.parse) as parse:
-            result = self.cli('watch', self.path, '--seconds', 4)
-        self.assertEqual(sum(b'"atMs"' in call.args[0] for call in parse.call_args_list), 4)
-        self.assertTrue(result['incompleteTail'])
-        self.assertEqual(result['flags'], ['output-loss'])
-        self.assertEqual(result['records'], 4)
-        self.assertEqual(result, dict(observation='unchanged', **self.cli('summary', self.path)))
-
-    def test_running_watch_rejects_modified_history_and_invalid_appends(self):
-        first = self.path.read_bytes()
-        header = self.context.read_bytes()
-        for change in (
-                lambda: self.path.write_bytes(first),
-                lambda: self.path.write_bytes(first.replace(b'"atMs":500', b'"atMs":501') + first * 2),
-                lambda: self.context.write_bytes(header + b' '),
-                lambda: self.append(outputSequence=1),
-                lambda: self.append(originalWorkerGeneration=self.row['workerGeneration'],
-                                    originalWorkerGenerationMatches=True),
-                lambda: self.append(liveAuthorityGranted=True),
-                lambda: self.path.write_bytes(first * 2 + b'{bad}\n')):
-            with self.subTest(change=change):
-                self.context.write_bytes(header)
-                self.path.write_bytes(first * 2)
-                with patch('time.sleep', side_effect=lambda _: change()), patch(
-                        'time.monotonic', side_effect=[0, 0, 1]):
-                    self.cli('watch', self.path, '--seconds', 1, fail=True)
-
-    def test_running_watch_detects_transient_after_multiple_appends(self):
-        generation = str(uuid.uuid4())
-
-        def burst():
-            self.append(atMs=610, workerGeneration=generation)
-            self.append(atMs=620)
-            self.append(atMs=630)
-
-        steps = iter([lambda: self.append(atMs=600), burst])
-        with patch('time.sleep', side_effect=lambda _: next(steps)()):
-            view = self.cli('watch', self.path)
-        self.assertEqual(view['firstChange']['line'], 3)
-        self.assertEqual(view['changedFields'], ['workerGeneration', 'flags'])
-        self.assertEqual(view['currentFlags'], [])
-        self.assertEqual(view['flags'], ['generation-changed'])
-        fresh = self.cli('summary', self.path)
-        self.assertEqual({k: view[k] for k in fresh}, fresh)
-
-    def test_watch_reports_transient_change_even_when_final_flags_match(self):
-        before = self.cli('summary', self.path)
-        self.append(atMs=600, outputSequence=3)
-        self.append(atMs=700, outputSequence=3, originalContextMatches=False)
-        self.append(atMs=800, outputSequence=3)
-        with patch('sys.stdin') as stream:
-            stream.buffer.read.return_value = encode(before).encode()
-            result = self.cli('watch', self.path, '--from-summary', '--seconds', 0)
-            stream.buffer.read.return_value = encode(before | dict(taskId=str(uuid.uuid4()))).encode()
-            self.cli('watch', self.path, '--from-summary', '--seconds', 0, fail=True)
-        self.assertEqual((result['observation'], result['changedFields']), ('changed', ['flags']))
-        self.assertEqual(result['firstChange']['line'], 3)
-        self.assertEqual(result['firstChange']['flags'], ['context-mismatch'])
-        self.assertEqual((result['currentFlags'], result['records']), ([], 4))
-        again = self.cli('watch', self.path, '--seconds', 0, '--after', result['changeToken'])
-        self.assertEqual(again['observation'], 'unchanged')
-
-    def test_watch_progress_does_not_extend_deadline_or_hide_terminal(self):
-        with patch('time.monotonic', side_effect=[0, 0, 1, 2]), patch(
-                'time.sleep', side_effect=lambda _: self.append(atMs=600, outputSequence=3)):
-            result = self.cli('watch', self.path, '--seconds', 2)
-        self.assertEqual((result['observation'], result['records'], result['outputSequence']),
-                         ('unchanged', 3, 3))
-        self.append(atMs=800, outputSequence=3, status='failed', terminal=True, exitCode=1)
-        with patch('time.sleep', side_effect=AssertionError):
-            changed = self.cli('watch', self.path, '--after', result['changeToken'])
-            self.assertEqual(changed['observation'], 'changed')
-            self.assertTrue(changed['terminal'])
-            self.assertFalse(changed['liveAuthorityGranted'])
-            self.assertEqual(self.cli('watch', self.path)['observation'], 'terminal')
-
-    def test_watch_pins_completed_records_and_context_but_not_partial_tail(self):
-        raw = self.path.read_bytes()
-        self.path.write_bytes(raw + b'{')
-        token = self.cli('summary', self.path)['changeToken']
-        args = ('watch', self.path, '--seconds', 0, '--after', token)
-        self.path.write_bytes(raw)
-        self.append(atMs=400)
-        self.assertEqual(self.cli(*args)['changedFields'], ['clockRegressed'])
-        self.cli(*args, '--until-report', fail=True)
-        self.cli(*args[:-1], 'invalid', fail=True)
-        self.path.write_bytes(raw.replace(b'500', b'501', 1))
-        self.cli(*args, fail=True)
-        self.path.write_bytes(raw)
-        self.context.write_bytes(self.context.read_bytes() + b' ')
-        self.cli(*args, fail=True)
-
-    def test_first_sample_has_flags_but_is_never_a_transition(self):
-        self.path.write_bytes(b'')
-        self.append(outputTruncated=True)
-        args = ('events', self.path, '--flag', 'output-loss')
-        self.assertEqual(self.cli(*args)['matched'], 1)
-        result = self.cli(*args, '--changed', 'any')
-        self.assertEqual((result['records'], result['matched']), (1, 0))
-
-    def test_changes_compare_immediate_previous_line_outside_filters(self):
-        self.append(atMs=600, originalContextMatches=False)
-        self.append(atMs=700, originalContextMatches=False)
-        self.append(atMs=800)
-        args = ('events', self.path, '--changed', 'flags')
-        self.assertEqual(self.cli(*args, '--lines', 3, 3)['matched'], 0)
-        result = self.cli(*args, '--level', 'info', '--since', '1970-01-01T00:00:00.800Z')
-        row, = result['events']
-        self.assertEqual(row['line'], 4)
-        self.assertEqual(row['previous'], dict(atMs=700, flags=['context-mismatch']))
-        self.assertEqual(row['flags'], [])
-        self.assertEqual(self.cli(*args, '--flag', 'context-mismatch')['matched'], 1)
-        self.assertEqual(self.cli(*args, '--flag', 'output-loss')['matched'], 0)
-
-    def test_changes_cross_watermark_and_agree_with_watch(self):
-        self.append(atMs=600, outputSequence=3)
-        args = ('events', self.path, '--changed', 'any')
-        before = self.cli(*args)
-        self.assertEqual(before['events'], [])
-        token = self.cli('summary', self.path)['changeToken']
-        self.append(atMs=550, outputSequence=3, outputDrainedAtObservation=False)
-        self.append(atMs=700, outputSequence=4, status='failed', terminal=True, exitCode=1)
-        tail = ('--after-observation', before['afterObservation'])
-        first = self.cli(*args, *tail, '--limit', 1)
-        self.assertEqual(first['matched'], 2)
-        self.assertNotIn('afterObservation', first)
-        row, = first['events']
-        self.assertEqual(row['previous'], dict(atMs=600, drained=True))
-        watched = self.cli('watch', self.path, '--after', token, '--seconds', 0)
-        self.assertEqual(row['changedFields'], watched['changedFields'])
-        self.assertEqual(row['changedFields'], ['drained', 'clockRegressed'])
-        cursor = ('--cursor', first['nextCursor'])
-        self.cli(*args, *tail, '--flag', 'output-loss', fail=True)
-        self.cli('events', self.path, '--changed', 'drained', *tail, fail=True)
-        self.cli(*args, *cursor, fail=True)
-        last, = self.cli(*args, *tail, *cursor)['events']
-        self.assertEqual(last['previous']['status'], 'running')
-        self.assertEqual(last['status'], 'failed')
-
-    def test_flags_and_changes_are_disjunctions_within_each_field(self):
-        self.append(atMs=600, outputTruncated=True)
-        self.append(atMs=700, workerGeneration=str(uuid.uuid4()))
-        args = ('events', self.path, '--flag', 'output-loss', '--flag', 'generation-changed')
-        self.assertEqual(self.cli(*args, '--timeline')['intervals'], 2)
-        changes = ('--changed', 'status', '--changed', 'workerGeneration')
-        row, = self.cli(*args, *changes)['events']
-        self.assertEqual(row['previous']['workerGeneration'], self.row['workerGeneration'])
-        self.assertEqual(row['previous']['flags'], ['output-loss'])
-        self.assertEqual(self.cli(*args, '--group')['groups'], 2)
-        page = self.cli(*args, '--limit', 1)
-        self.cli(*args[:-2], '--cursor', page['nextCursor'], fail=True)
-
-    def test_timeline_separates_repeated_states_across_filter_gaps_and_clock_changes(self):
-        self.append(atMs=650)
-        self.append(atMs=1100)
-        self.append(atMs=1150, outputTruncated=True)
-        self.append(atMs=1200)
-        self.append(atMs=1199)
-        self.append(atMs=1300, outputSequence=3)
-        args = ('events', self.path, '--timeline')
-        r = self.cli(*args, '--level', 'info')
-        self.assertEqual((r['matched'], r['intervals']), (6, 4))
-        self.assertEqual([(e['fromLine'], e['throughLine']) for e in r['events']],
-                         [(1, 3), (5, 5), (6, 6), (7, 7)])
-        self.assertEqual(r['events'][0]['maxGapMs'], 450)
-        self.assertNotIn('gapBeforeMs', r['events'][1])
-        self.assertTrue(r['events'][2]['clockRegressed'])
-        self.assertEqual(r['events'][3]['gapBeforeMs'], 101)
-        selected = self.cli(*args, '--lines', 2, 4)
-        self.assertEqual(selected['events'][0]['count'], 2)
-        self.assertEqual(selected['events'][1]['flags'], ['output-loss'])
-        raw = self.cli('events', self.path, '--lines', 4, 4, '--snapshot', r['snapshot'])
-        self.assertEqual([e['line'] for e in raw['events']], [4])
-        self.cli(*args, '--lines', 0, 1, fail=True)
-        self.cli(*args, '--lines', 2, 1, fail=True)
-
-    def test_timeline_tracks_generation_and_drain_even_without_status_change(self):
-        self.append(atMs=550, outputDrainedAtObservation=False)
-        self.append(atMs=600, workerGeneration=str(uuid.uuid4()))
-        self.append(atMs=650, workerGeneration=str(uuid.uuid4()))
-        r = self.cli('events', self.path, '--timeline')
-        self.assertEqual(r['intervals'], 4)
-        self.assertFalse(r['events'][1]['drained'])
-        self.assertNotEqual(r['events'][2]['workerGeneration'], r['events'][3]['workerGeneration'])
-        self.assertEqual(r['events'][3]['flags'], ['generation-changed'])
-
-    def test_timeline_continuation_binds_mode_and_line_range(self):
-        self.append(atMs=600, outputSequence=3)
-        args = ('events', self.path, '--timeline', '--lines', 1, 20)
-        first = self.cli(*args, '--limit', 1, '--max-bytes', 1024)
-        self.assertNotIn('afterObservation', first)
-        cursor = first['nextCursor']
-        self.cli('events', self.path, '--lines', 1, 20, '--cursor', cursor, fail=True)
-        self.cli('events', self.path, '--timeline', '--cursor', cursor, fail=True)
-        second = self.cli(*args, '--cursor', cursor)
-        self.append(atMs=400, outputSequence=3)
-        token = ('--after-observation', second['afterObservation'])
-        self.cli('events', self.path, '--timeline', *token, fail=True)
-        row, = self.cli(*args, *token)['events']
-        self.assertEqual(row['fromLine'], 3)
-        self.assertTrue(row['clockRegressed'])
-
-    def test_triage_collapses_duplicate_samples_and_keeps_flags(self):
-        for _ in range(60):
-            self.append()
-        self.append(status='failed', terminal=True, exitCode=2, outputTruncated=True)
-        with self.path.open('ab') as stream:
-            stream.write(b'{"incomplete"')
-        result = self.cli('triage', self.path)
-        self.assertTrue(result['incompleteTail'])
-        self.assertEqual(result['signal']['exitCode'], 2)
-        self.assertEqual(result['facts']['flags'], ['output-loss'])
-        self.assertEqual(result['recentStates'], [[1, 'running'], [62, 'failed']])
-        self.assertEqual(result['adjacentStates'][0]['status'], 'running')
-        self.assertLessEqual(len(encode(result)) + 1, 2048)
-
-    def test_append_after_empty_filter_rejects_rewritten_prefix_and_scope(self):
-        args = ['events', self.path, '--level', 'error']
-        first = self.cli(*args)
-        self.assertEqual(first['matched'], 0)
-        self.append(atMs=600, status='failed', terminal=True, exitCode=1)
-        query_args = ['--after-observation', first['afterObservation']]
-        second = self.cli(*args, *query_args)
-        self.assertEqual([r['line'] for r in second['events']], [2])
-        self.cli('events', self.path, *query_args, fail=True)
-        self.path.write_bytes(self.path.read_bytes().replace(b'"atMs":500', b'"atMs":501', 1))
-        self.cli(*args, *query_args, fail=True)
-
-    def test_truncated_tail_not_consumed(self):
-        last = encode(self.row | dict(atMs=700)).encode()
-        with self.path.open('ab') as f:
-            f.write(last[:-1])
-        first = self.cli('events', self.path)
-        self.assertTrue(first['incompleteTail'])
-        self.assertEqual(first['matched'], 1)
-        with self.path.open('ab') as f:
-            f.write(b'}\n')
-        second = self.cli('events', self.path, '--after-observation', first['afterObservation'])
-        self.assertEqual(second['matched'], 1)
-        self.assertFalse(second['incompleteTail'])
-
-    def test_grouping_distinguishes_generation_or_output_loss(self):
-        self.append(atMs=600, workerGeneration=str(uuid.uuid4()), originalContextMatches=False)
-        self.append(atMs=700, outputTruncated=True, status='succeeded', terminal=True, exitCode=0,
-                    outputDrainedAtObservation=False)
-        result = self.cli('events', self.path, '--group', '--level', 'warning')
-        self.assertEqual(result['groups'], 2)
-        self.assertIn('generation-changed', result['events'][0]['flags'])
-        self.assertIn('not-drained', result['events'][1]['flags'])
-        self.assertIsNone(result['validationPassed'])
-        self.assertFalse(result['liveAuthorityGranted'] or result['processOwnershipConfirmed'])
-
-    def test_pagination_does_not_skip_appended_lines(self):
-        self.append(atMs=550)
-        first = self.cli('events', self.path, '--limit', '1')
-        self.assertNotIn('afterObservation', first)
-        second = self.cli('events', self.path, '--cursor', first['nextCursor'])
-        self.append(atMs=600)
-        third = self.cli('events', self.path, '--after-observation', second['afterObservation'])
-        self.assertEqual(third['events'][0]['line'], 3)
-        self.cli('events', self.path, '--cursor', first['nextCursor'], fail=True)
-
-    def test_malformed_mixed_or_contradictory_observations(self):
-        before = self.path.read_bytes()
-        for change in [dict(taskId=str(uuid.uuid4())), dict(outputSequence=1),
-                       dict(validationPassed=True), dict(terminal=True), dict(liveAuthorityGranted=True)]:
-            self.path.write_bytes(before)
-            self.append(**change)
-            self.cli('summary', self.path, fail=True)
-        self.path.write_bytes(before + b'{}\n')
-        self.cli('summary', self.path, fail=True)
-
-
-class TestReviewTests(CliCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.enterContext(patch.object(catalog, 'ROOT', self.root))
-
-    def result(self, index, outcomes, *, mode='full', incomplete=False):
-        path = self.root / f'20261229-131558-{index:08x}/result'
-        path.parent.mkdir()
-        native_fixture(path, count=1, passed=all(state != 'FAILED' for _, state in outcomes))
-        report = json.loads((path / 'report.json').read_bytes())
-        report['validationMode'] = mode
-        command = report['commands'][0]
-        command['elapsedMs'] = 1000 + index
-        command['testArrival'] = dict(startedMs=0, results=[
-            dict(name=name, outcome=status, atMs=i) for i, (name, status) in enumerate(outcomes)])
-        text = f'running {len(outcomes)} tests\n' + ''.join(
-            f'test {name} ... {status}\n' for name, status in outcomes)
-        (path / command['stdout']).write_text(PRIVATE if incomplete else text)
-        write(path / 'report.json', report)
-        seal(path)
-        return path
-
-    def test_add_details_once_preserves_base_and_offline_named_events(self):
-        path = self.result(1, [('area::one', 'ok'), ('area::two', 'ignored'), ('other', 'ok')])
-        ref, = catalog.add([path])['refs']
-        base = catalog.read(ref)
-        args = ('--test-prefix', 'area::', '--phase', 'command-0')
-        direct = self.cli('events', path, *args)
-        self.assertEqual(self.cli('events', ref, *args, fail=True)['error'], 'test-details-not-indexed')
-        self.assertEqual(self.cli('catalog', *args)['withoutTestDetails'], 1)
-        with patch('wb_diag.native.verified', wraps=catalog.native.verified) as verify:
-            upgrade = self.cli('index', '--with-tests', path)
-        verify.assert_called_once()
-        self.assertEqual((upgrade['added'], upgrade['unchanged'], upgrade['testDetailsAdded']), (0, 1, 1))
-        self.assertEqual(self.cli('index', path, '--with-tests')['testDetailsAdded'], 0)
-        self.assertEqual(catalog.add([path])['unchanged'], 1)
-        self.assertEqual(catalog.read(ref), base)
-        path.rename(self.root / 'unmounted')
-        indexed = self.cli('events', ref, *args)
-        self.assertEqual(indexed['events'], direct['events'])
-        self.assertEqual(indexed['snapshot'], direct['snapshot'])
-        self.assertFalse(indexed['sourceRechecked'])
-        first = self.cli('events', ref, *args, '--limit', 1)
-        self.assertEqual(self.cli('events', ref, *args, '--cursor', first['nextCursor'])['events'],
-                         direct['events'][1:])
-        self.assertEqual(self.cli('test-history', 'command-0', 'area::two')['countsByMode']['full']['ignored'], 1)
-        self.assertEqual(self.cli('test-history', 'command-0', 'area::')['runs'][0]['reason'], 'name-absent')
-        result = self.cli('catalog', *args, '--status', 'ignored')
-        self.assertEqual((result['withoutTestDetails'], result['runs'][0]['first']['test']), (0, 'area::two'))
-        self.assertEqual(self.cli('catalog', '--phase', 'absent', '--test-prefix', 'area')['withoutArrivals'], 1)
-        raw = (self.root / '.winbridge/diagnostics/reports-v1.sqlite3').read_bytes()
-        self.assertNotIn(PRIVATE.encode(), raw)
-        self.assertNotIn(str(self.root).encode(), raw)
-
-    def test_detailed_failed_report_and_snapshot_invalidation(self):
-        old = self.result(1, [('x', 'ok'), ('helper', 'ignored')])
-        new = self.result(2, [('x', 'ok'), ('y', 'FAILED'), ('z', 'FAILED')])
-        refs = catalog.add([old, new])['refs']
-        before = self.cli('test-review', 'command-0', *refs, '--limit', 1)
-        direct = self.cli('test-diff', 'command-0', old, new)
-        catalog.add([new], with_tests=True)
-        self.cli('test-review', 'command-0', *refs, '--cursor', before['nextCursor'], fail=True)
-        mixed = self.cli('catalog', '--test-prefix', 'x')
-        self.assertEqual((mixed['scanned'], mixed['withoutTestDetails'], len(mixed['runs'])), (2, 1, 1))
-        self.assertFalse(mixed['runs'][0]['reportedPassed'])
-        self.assertEqual(mixed['runs'][0]['first']['status'], 'ok')
-        catalog.add([old], with_tests=True)
-        diff = self.cli('test-diff', 'command-0', *refs)
-        self.assertEqual((diff['transitions'], diff['tests']), (direct['transitions'], direct['tests']))
-        self.assertEqual(self.cli('test-review', 'command-0', '--show', 'ignored')['total'], 1)
-        self.assertIsNone(catalog.read(refs[1])[1])
-
-    def test_incomplete_details_and_corruption_never_become_a_pass(self):
-        path = self.result(1, [('area::a', 'ok')], incomplete=True)
-        ref, = catalog.add([path], with_tests=True)['refs']
-        self.assertEqual(self.cli('test-history', 'command-0', 'area::a')['runs'][0]['reason'],
-                         'incomplete-arrivals')
-        self.assertEqual(self.cli('catalog', '--test-prefix', 'area')['incompleteArrivals'], 1)
-        view = self.cli('events', ref, '--test-prefix', 'area')
-        self.assertEqual((view['matched'], view['incompleteArrivals']), (0, 1))
-        with catalog.database(write=True) as db:
-            db.execute("UPDATE test_arrivals SET data=X'7B7D'")
-        for args in [('test-review', 'command-0'), ('events', ref, '--test-prefix', 'a'),
-                     ('catalog', '--test-prefix', 'a'), ('test-history', 'command-0', 'area::a')]:
-            self.assertEqual(self.cli(*args, fail=True)['error'], 'index-corrupt')
-        self.assertEqual(self.cli('index', path, '--with-tests', fail=True)['error'], 'index-conflict')
-
-    def test_details_transaction_rolls_back_and_parallel_upgrade_is_idempotent(self):
-        one = self.result(1, [('a', 'ok')])
-        two = self.result(2, [('b', 'ignored')])
-        catalog.add([one, two])
-        (two / 'command-0.log').write_text('changed')
-        seal(two)
-        self.assertEqual(self.cli('index', '--with-tests', one, two, fail=True)['error'], 'index-conflict')
-        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 2)
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            changes = list(pool.map(lambda _: catalog.add([one], with_tests=True)['testDetailsAdded'], range(2)))
-        self.assertEqual(sorted(changes), [0, 1])
-        self.assertEqual(self.cli('catalog', '--test-prefix', 'a')['withoutTestDetails'], 1)
-
-    def test_missing_details_subset_pages_before_filtering_and_after_upgrade(self):
-        sources = [self.result(i, [('x', 'ok')]) for i in range(4)]
-        refs = catalog.add(sources)['refs']
-        args = ('catalog', '--without-test-details', '--limit', 1)
-        self.assertEqual(self.cli(*args)['runs'][0]['ref'], refs[-1])
-        catalog.add(sources[1::2], with_tests=True)
-        page = self.cli(*args)
-        self.assertEqual(page['nextBefore'], refs[2])
-        self.assertEqual(page['runs'][0]['ref'], refs[2])
-        last = self.cli(*args, '--before', page['nextBefore'])
-        self.assertFalse(last['more'])
-        self.assertEqual(last['runs'][0]['ref'], refs[0])
-        catalog.add(sources[::2], with_tests=True)
-        self.assertEqual(self.cli(*args)['runs'], [])
-        self.assertEqual(len(self.cli('catalog')['runs']), 4)
-
-    def test_detail_binding_rejects_swapped_data_even_when_test_names_match(self):
-        one = self.result(1, [('a', 'ok')])
-        two = self.result(2, [('a', 'ignored')])
-        first, second = catalog.add([one, two], with_tests=True)['refs']
-        with catalog.database(write=True) as db:
-            db.execute('UPDATE test_arrivals SET (checksum,data) = '
-                       '(SELECT checksum,data FROM test_arrivals WHERE run=?) WHERE run=?',
-                       (second[1:], first[1:]))
-        self.assertEqual(self.cli('events', first, '--test-prefix', 'a', fail=True)['error'], 'index-corrupt')
-        self.assertEqual(self.cli('events', second, '--test-prefix', 'a')['events'][0]['status'], 'ignored')
-
-    def test_review_separates_modes_and_counts_each_run_once(self):
-        runs = [self.result(1, [('x', 'FAILED'), ('y', 'ok')]),
-                self.result(2, [('x', 'FAILED'), ('y', 'ignored')]),
-                self.result(3, [('x', 'ok')]),
-                self.result(4, [('x', 'FAILED')], mode='updater-dev')]
-        args = ('test-review', 'command-0', *runs)
-        result = self.cli(*args)
-        self.assertEqual(result['byMode']['full'], dict(runs=3, named=2, failed=1,
-                         repeatedFailures=1, gaps=1, ignored=1, limitedRuns=0))
-        self.assertEqual(result['byMode']['updater-dev']['repeatedFailures'], 0)
-        self.assertEqual(result['tests'][0]['runIndexes'], [0, 1])
-        gap, = self.cli(*args, '--show', 'gaps')['tests']
-        self.assertEqual((gap['test'], gap['runIndexes']), ('y', [2]))
-        ignored, = self.cli(*args, '--show', 'ignored')['tests']
-        self.assertEqual((ignored['test'], ignored['runIndexes']), ('y', [1]))
-        self.assertFalse(result['releaseValidated'])
-        self.cli(*args, '--before', '@20261229-131558-00000001', fail=True)
-        self.cli(*args, '--test-prefix', '.*', fail=True)
-
-    def test_diff_tracks_actual_transitions_without_inventing_missing_outcomes(self):
-        old = self.result(1, [('x', 'ok'), ('y', 'ignored'), ('z', 'FAILED'), ('other', 'ok')])
-        new = self.result(2, [('x', 'FAILED'), ('y', 'ok'), ('z', 'ok'), ('added', 'ignored')],
-                          mode='updater-dev')
-        args = ('test-diff', 'command-0', old, new)
-        diff = self.cli(*args)
-        self.assertFalse(diff['sameMode'])
-        self.assertEqual(diff['transitions'], dict(ok=dict(failed=1, unknown=1), ignored=dict(ok=1),
-                                                  failed=dict(ok=1), unknown=dict(ignored=1)))
-        self.assertEqual(diff['tests'][0], dict(test='x', before='ok', after='failed'))
-        selected = self.cli(*args, '--from-status', 'ok', '--to-status', 'unknown')
-        self.assertEqual(selected['transitions'], diff['transitions'])
-        self.assertEqual(selected['tests'], [dict(test='other', before='ok', after='unknown')])
-        self.assertEqual(self.cli(*args, '--to-status', 'failed')['total'], 1)
-        cursor = self.cli(*args, '--limit', 1)['nextCursor']
-        self.cli(*args, '--cursor', cursor, '--from-status', 'ok', fail=True)
-        self.assertEqual(self.cli(*args, '--test-prefix', 'y')['transitions'], {'ignored': {'ok': 1}})
-        self.assertEqual(self.cli('test-diff', 'absent', old, new)['runs'][0]['coverage'], 'command-absent')
-        self.cli('test-diff', 'command-0', old, old, fail=True)
-
-    def test_index_omissions_are_visible_and_sources_cannot_be_counted_twice(self):
-        old = self.result(1, [('x', 'ok'), ('y', 'ignored')])
-        new = self.result(2, [('x', 'ok'), ('z', 'FAILED')])
-        refs = catalog.add([old, new])['refs']
-        result = self.cli('test-review', 'command-0')
-        self.assertEqual(result['byMode']['full']['limitedRuns'], 2)
-        self.assertEqual(result['tests'][0]['unknown'], 1)
-        self.assertEqual([r['coverage'] for r in result['runs']], ['failures-only', 'ok-only'])
-        diff = self.cli('test-diff', 'command-0', *refs)
-        self.assertEqual(diff['transitions'], {'ok': {'unknown': 1}, 'unknown': {'failed': 1}})
-        self.cli('test-diff', 'command-0', old, refs[0], fail=True)
-        self.cli('test-review', 'command-0', refs[0], refs[0], fail=True)
-        self.cli('test-review', 'command-0', old.parent, fail=True)
-        (old / 'command-0.log').write_text('changed')
-        self.cli('test-review', 'command-0', old, fail=True)
-        self.assertEqual(self.cli('test-review', 'command-0', *refs)['total'], 1)
-
-    def test_mismatch_missing_and_duplicate_results_are_not_success(self):
-        incomplete = self.result(1, [('x', 'ok')], incomplete=True)
-        duplicate = self.result(2, [('x', 'ok'), ('x', 'FAILED')])
-        unknown = self.cli('test-review', 'command-0', incomplete)
-        self.assertEqual(unknown['runs'][0]['coverage'], 'incomplete-arrivals')
-        self.assertFalse(unknown['runs'][0]['counts'])
-        self.cli('test-review', 'command-0', duplicate, fail=True)
-        native_fixture(self.root / 'result')
-        missing = self.cli('test-review', 'command-0', self.root / 'result')
-        self.assertEqual(missing['runs'][0]['coverage'], 'no-arrivals')
-
-    def test_review_index_window_and_cursor_detect_newer_insertions(self):
-        sources = [self.result(i, [('suite::a', 'FAILED'), ('suite::b', 'FAILED')]) for i in range(33)]
-        catalog.add(sources[:32])
-        args = ('test-review', 'command-0', '--limit', 1)
-        previous = self.cli(*args)
-        self.assertNotIn('nextBefore', previous)
-        catalog.add(sources[32:])
-        self.cli(*args, '--cursor', previous['nextCursor'], fail=True)
-        first = self.cli(*args)
-        self.assertEqual(first['tests'][0]['failed'], 32)
-        self.assertEqual(first['byMode']['full']['repeatedFailures'], 2)
-        self.assertEqual(len(first['runs']), 32)
-        last = self.cli(*args, '--before', first['nextBefore'])
-        self.assertEqual([run['ref'] for run in last['runs']], ['@' + sources[0].parent.name])
-        self.assertEqual(last['tests'][0]['failed'], 1)
-        self.assertNotIn('nextBefore', last)
-        self.cli('test-review', 'command-0', *sources, fail=True)
-
-    def test_byte_budget_and_cursor_bind_layout_prefix_and_input_order(self):
-        names = ['suite::' + 'x' * 300 + str(i) for i in range(32)]
-        old = self.result(1, [(name, 'ok') for name in names])
-        new = self.result(2, [(name, 'FAILED') for name in names])
-        args = ('command-0', old, new, '--limit', 32)
-        first = self.cli('test-review', *args)
-        self.assertLessEqual(len(encode(first)) + 1, 8192)
-        cursor = ('--cursor', first['nextCursor'])
-        self.assertIsNotNone(cursor[1])
-        second = self.cli('test-review', *args, *cursor)
-        self.assertEqual([r['test'] for r in first['tests'] + second['tests']], sorted(names))
-        self.cli('test-review', *args, '--show', 'gaps', *cursor, fail=True)
-        self.cli('test-review', *args, '--test-prefix', 'suite', *cursor, fail=True)
-        self.cli('test-review', 'command-0', new, old, *cursor, fail=True)
-        self.cli('test-diff', *args, *cursor, fail=True)
-
-
-class IndexTests(CliCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name)
-        self.enterContext(patch.object(catalog, 'ROOT', self.root))
-        self.db = self.root / '.winbridge/diagnostics/reports-v1.sqlite3'
-        self.run = '20261229-092314-7ebbaf3d'
-        self.ref = '@' + self.run
-        self.source = self.root / self.run / 'result'
-        self.source.parent.mkdir()
-        native_fixture(self.source)
-
-    def test_history_separates_exact_results_and_unknown_evidence_by_mode(self):
-        sources = []
-        for i, outcome in enumerate(('ok', 'FAILED', 'ignored', 'incomplete', 'absent')):
-            source = self.root / f'20261229-131558-{i:08x}/result'
-            source.parent.mkdir()
-            native_fixture(source, passed=outcome != 'FAILED')
-            path = source / 'report.json'
-            report = json.loads(path.read_bytes())
-            if outcome == 'FAILED':
-                report['validationMode'] = 'updater-dev'
-            if outcome != 'absent':
-                command = report['commands'][0]
-                observed = 'ok' if outcome == 'incomplete' else outcome
-                command['testArrival'] = dict(startedMs=0, results=[
-                    dict(name='area::case', outcome=observed, atMs=0)])
-                name = 'other' if outcome == 'incomplete' else 'area::case'
-                (source / command['stdout']).write_text(f'running 1 test\ntest {name} ... {observed}\n')
-                write(path, report)
-                seal(source)
-            sources.append(source)
-        catalog.add(sources)
-        args = ('test-history', 'command-0', 'area::case')
-        result = self.cli(*args)
-        self.assertFalse(result['sourceRechecked'])
-        self.assertFalse(result['releaseValidated'])
-        self.assertEqual(result['countsByMode'], {
-            'full': dict(ok=1, failed=0, unknown=3),
-            'updater-dev': dict(ok=0, failed=1, unknown=0)})
-        self.assertEqual([r.get('reason', r['outcome']) for r in result['runs']],
-                         ['no-arrivals', 'incomplete-arrivals', 'no-indexed-outcome', 'failed', 'ok'])
-        page = self.cli(*args, '--limit', 3)
-        last = self.cli(*args, '--before', page['nextBefore'])
-        self.assertEqual(page['runs'] + last['runs'], result['runs'])
-        self.assertFalse(last['more'])
-        partial = self.cli('test-history', 'command-0', 'area::ca')
-        self.assertEqual(partial['runs'][-2]['reason'], 'failures-only')
-        self.assertTrue(all(r['outcome'] == 'unknown' for r in partial['runs']))
-        other = self.cli('test-history', 'command-1', 'area::case')
-        self.assertTrue(all(r['outcome'] == 'unknown' for r in other['runs']))
-        unrelated = self.cli('test-history', 'report', 'area::case')
-        self.assertTrue(all(r['reason'] == 'command-absent' for r in unrelated['runs']))
-        self.cli('test-history', 'command-0', '.*', fail=True)
-
-    def test_search_matches_events_and_accounts_for_missing_times(self):
-        catalog.add([self.source])
-        self.source.rename(self.root / 'unmounted')
-        args = ('--actor', 'cargo', '--phase', 'command-0', '--phase', 'command-2',
-                '--level', 'warning', '--level', 'error')
-        result = self.cli('catalog', *args)
-        row, = result['runs']
-        events = self.cli('events', self.ref, *args)
-        self.assertEqual((row['matched'], row['first']), (2, events['events'][0]))
-        self.assertTrue(row['reportedPassed'])
-        self.assertFalse(result['sourceRechecked'])
-        self.assertFalse(result['releaseValidated'])
-        missing = self.cli('catalog', *args, '--since', '1970-01-01T00:00:00Z')
-        self.assertEqual((missing['runs'], missing['excludedUnknownTime']), ([], 2))
-        timed = self.cli('catalog', '--actor', 'runner', '--since', '2026-12-29T00:00:01Z',
-                         '--until', '2026-12-29T00:00:02Z')
-        self.assertEqual(timed['runs'][0]['first']['phase'], 'command-1')
-        self.assertEqual(timed['runs'][0]['matched'], 1)
-        self.assertEqual(self.cli('catalog', '--failed', *args)['scanned'], 0)
-        self.cli('catalog', '--since', 'bad', fail=True)
-
-    def test_continue_after_empty_search_page_and_after_plain_listing(self):
-        other = self.root / '20261229-131558-99a72601/result'
-        other.parent.mkdir()
-        native_fixture(other)
-        native_fixture(self.source, passed=False)
-        catalog.add([self.source, other])
-        args = ('catalog', '--level', 'error', '--limit', 1)
-        page = self.cli(*args)
-        self.assertEqual((page['runs'], page['scanned'], page['more']), ([], 1, True))
-        self.assertEqual(page['nextBefore'], '@' + other.parent.name)
-        self.assertEqual(self.cli('catalog', '--limit', 1)['nextBefore'], page['nextBefore'])
-        last = self.cli(*args, '--before', page['nextBefore'])
-        self.assertFalse(last['more'])
-        self.assertEqual(last['runs'][0]['ref'], self.ref)
-        self.assertNotIn('nextBefore', last)
-        self.cli(*args, '--before', '@../bad', fail=True)
-
-    def test_catalog_byte_limit_continues_without_skipping_a_match(self):
-        sources = []
-        for i in range(32):
-            path = self.root / f'20261229-131558-{i:08x}/result'
-            path.parent.mkdir()
-            native_fixture(path, count=1)
-            report = json.loads((path / 'report.json').read_bytes())
-            report['commands'][0]['name'] = 'command-' + 'x' * 80 + str(i)
-            write(path / 'report.json', report)
-            seal(path)
-            sources.append(path)
-        catalog.add(sources)
-        history = self.cli('test-history', 'a' * 96, 'b' * 320, '--limit', 32)
-        self.assertEqual(len(history['runs']), 32)
-        self.assertLessEqual(len(encode(history)) + 1, 8192)
-        args = ('catalog', '--level', 'warning', '--limit', 32)
-        page = self.cli(*args)
-        self.assertTrue(page['more'])
-        self.assertLessEqual(len(encode(page)) + 1, 8192)
-        following = self.cli(*args, '--before', page['nextBefore'])
-        self.assertFalse(following['more'])
-        self.assertEqual([r['ref'] for r in page['runs'] + following['runs']],
-                         ['@' + p.parent.name for p in reversed(sources)])
-
-    def test_offline_is_explicit_and_preserves_projection(self):
-        original = query.load(self.source)
-        direct = cost.compare([self.source], None, 3)
-        self.assertEqual(catalog.add([self.source])['added'], 1)
-        self.assertEqual(catalog.add([self.source])['unchanged'], 1)
-        self.source.rename(self.root / 'unmounted')
-        with self.assertRaises(FileNotFoundError):
-            query.load(self.source)
-        copy, _ = catalog.read(self.ref)
-        self.assertEqual((copy.sha, copy.summary, copy.events), (original.sha, original.summary, original.events))
-        self.assertFalse(copy.scope['sourceRechecked'])
-        self.assertEqual(cost.compare([self.ref], None, 3, catalog.read), direct | dict(indexedSamples=1))
-        self.assertNotIn(PRIVATE.encode(), self.db.read_bytes())
-        self.assertNotIn(str(self.source).encode(), self.db.read_bytes())
-        self.assertEqual(self.db.stat().st_mode & 0o777, 0o600)
-        self.db.rename(self.db.with_suffix('.test'))
-        with self.assertRaises(FileNotFoundError):
-            catalog.read(self.ref)
-
-    def test_read_does_not_create_db(self):
-        with self.assertRaises(FileNotFoundError):
-            catalog.listing(3, False)
-        self.assertFalse(self.db.parent.exists())
-        with self.assertRaises(DiagnosticError):
-            catalog.read('@../result')
-
-    def test_atomic_batch_refuses_rebound_run(self):
-        catalog.add([self.source])
-        before = catalog.read(self.ref)
-        other = self.root / '20261229-131558-99a72601/result'
-        other.parent.mkdir()
-        native_fixture(other, count=4)
-        native_fixture(self.source, passed=False)
-        with self.assertRaisesRegex(DiagnosticError, 'index-conflict'):
-            catalog.add([other, self.source])
-        self.assertEqual(before, catalog.read(self.ref))
-        self.assertEqual(len(catalog.listing(5, False)['runs']), 1)
-
-    def test_failed_report_retains_events_only(self):
-        native_fixture(self.source, passed=False)
-        catalog.add([self.source])
-        self.assertEqual(catalog.listing(1, True)['runs'][0]['ref'], self.ref)
-        self.assertTrue(catalog.read(self.ref)[0].summary['failedCommands'])
-        with self.assertRaisesRegex(DiagnosticError, 'not-comparable'):
-            cost.compare([self.ref], None, 3, catalog.read)
-
-    def test_two_writers_share_one_immutable_projection(self):
-        with ThreadPoolExecutor(max_workers=2) as pool:
-            saved = list(pool.map(catalog.add, [[self.source], [self.source]]))
-        self.assertEqual(sum(r['added'] for r in saved), 1)
-        self.assertEqual(sum(r['unchanged'] for r in saved), 1)
-        self.assertEqual(catalog.listing(1, False)['more'], False)
-
-    def test_changed_row_fails_closed(self):
-        catalog.add([self.source])
-        with catalog.database(write=True) as db:
-            db.execute("UPDATE snapshots SET mode='updater-dev'")
-        with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
-            catalog.read(self.ref)
-        with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
-            catalog.listing(1, False)
-        self.assertEqual(self.cli('catalog', '--level', 'error', fail=True)['error'], 'index-corrupt')
-        self.assertEqual(self.cli('test-history', 'command-0', 'case', fail=True)['error'], 'index-corrupt')
-
-    def test_refuse_alias_and_private_store_escape(self):
-        (self.root / '.winbridge').mkdir()
-        self.db.parent.symlink_to(self.source)
-        with self.assertRaises(DiagnosticError):
-            catalog.add([self.source])
-        self.assertFalse(self.db.exists())
-
-
 class AttemptComparisonTests(CliCase):
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        root = Path(temp.name)
+        root = self.temp_root()
         self.left = root / 'state.json'
         self.right = root / 'next' / 'state.json'
         self.right.parent.mkdir()
@@ -1553,9 +934,7 @@ class EvidenceTests(CliCase):
     """Exercise the installed operator's classifier on copies, without a dispatch."""
 
     def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.path = Path(temp.name) / 'state.json'
+        self.path = self.temp_root() / 'state.json'
         self.state = state_fixture()
         # Reuse the operator's canonical confirmation fixture with typed CLI identities.
         prepared, probe = script('test-installed-update-operator').confirmed()
@@ -1678,267 +1057,6 @@ class EvidenceTests(CliCase):
         self.assertIsNone(view['verifiedHistory'])
         receipt['operationId'] = 'different'
         self.assertEqual(self.view()['phase'], 'rollback-needs-inspection')
-
-
-class LocalTests(CliCase):
-    def setUp(self):
-        temp = tempfile.TemporaryDirectory()
-        self.addCleanup(temp.cleanup)
-        self.root = Path(temp.name) / 'local-203'
-        self.root.mkdir()
-        self.path = self.root / 'report.json'
-        self.log = self.root / 'build.log'
-        self.report = dict(schemaVersion=1, kind='updater_development_checks', platform='local',
-                           mode='updater-dev', passed=True, endToEndUpdateValidated=False,
-                           commands=[dict(name='build', arguments=[PRIVATE])],
-                           results=[dict(name='build', exitCode=0, elapsedMs=1)])
-
-    def test_compare_local_reports_without_opening_logs(self):
-        other = self.root.parent / 'local-current'
-        other.mkdir()
-        self.report['commands'][0]['executable'] = 'cargo'
-        write(self.path, self.report)
-        self.log.symlink_to(self.path)
-        self.report['results'][0]['elapsedMs'] = 3
-        write(other / 'report.json', self.report)
-        args = ('cost', '--baseline', self.path, other, '--focus', 'build')
-        result = self.cli(*args)
-        self.assertEqual(result['commandSum'], dict(baselineMs=1, currentMs=3, deltaMs=2))
-        self.cli(*args, '--test-prefix', 'area::', fail=True)
-        self.assertEqual(result['costs'][0]['deltaMs'], 2)
-        self.assertEqual(result['platform'], 'local')
-        self.assertFalse(result['releaseValidated'])
-        self.assertNotIn('arrivalIntervals', result)
-        self.assertNotIn('commandWindow', result)
-        self.assertEqual(self.cli('cost', self.root, other)['medianCommandSumMs'], 2)
-        self.cli('cost', self.root, '--baseline', self.path, fail=True)
-        self.report['commands'][0]['arguments'].append('--different')
-        write(other / 'report.json', self.report)
-        self.cli(*args, fail=True)
-        windows = self.root.parent / 'result'
-        native_fixture(windows)
-        self.cli('cost', self.path, windows, fail=True)
-
-    def test_cost_requires_complete_local_success_and_integer_times(self):
-        self.cli('cost', self.root, fail=True)
-        self.report['commands'][0]['executable'] = 'cargo'
-        for field, value in [('elapsedMs', True), ('elapsedMs', -2), ('exitCode', False)]:
-            with self.subTest(field=field, value=value):
-                row = dict(self.report['results'][0], **{field: value})
-                write(self.path, dict(self.report, results=[row]))
-                self.cli('cost', self.root, fail=True)
-        write(self.path, dict(self.report, passed=False))
-        self.cli('cost', self.root, fail=True)
-
-    def test_local_log_truncated_line_slow_marker_and_changed_snapshot(self):
-        self.log.write_bytes((PRIVATE + '\r\ntest area::case has been running for over 60 seconds'
-                              '\r\ntest area::case ... FAILED').encode())
-        view = self.cli('summary', self.log)
-        self.assertTrue(view['incompleteTail'])
-        self.assertIsNone(view['reportedPassed'])
-        events = self.cli('events', self.log, '--actor', 'libtest')
-        row, = events['events']
-        self.assertEqual((row['status'], row['line'], row['overSeconds']), ('slow-test', 2, 60))
-        with self.log.open('ab') as stream:
-            stream.write(b'\n')
-        self.cli('events', self.log, '--snapshot', view['snapshot'], fail=True)
-        changed = self.cli('events', self.log, '--level', 'error')
-        self.assertFalse(changed['incompleteTail'])
-        self.assertEqual(changed['events'][0]['test'], 'area::case')
-        self.assertEqual(changed['events'][0]['line'], 3)
-
-    def test_slow_marker_invalidates_older_report_offsets_without_changing_outcome(self):
-        self.log.write_text('test suite::slow has been running for over 60 seconds\n'
-                            'test result: ok. 1 passed; 0 failed; 0 ignored;\n')
-        write(self.path, self.report)
-        snap = query.load(self.path)
-        old_key = digest(encode([3, snap.header(), [{}, None, None, False], 0]).encode())
-        self.cli('events', self.path, '--cursor', old_key + '.1', fail=True)
-        page = self.cli('events', self.path, '--limit', 1)
-        self.assertEqual(page['events'][0]['status'], 'slow-test')
-        rest = self.cli('events', self.path, '--cursor', page['nextCursor'])
-        self.assertEqual(rest['events'][0]['status'], 'test-result')
-        self.assertTrue(self.cli('summary', self.path)['reportedPassed'])
-
-    def test_named_log_outcomes_are_opt_in_and_omit_unfinished_lines(self):
-        self.log.write_text('test area::one ... ok\ntest unrelated ... ok\n'
-                            'test area::two ... ignored, ' + PRIVATE + '\n'
-                            'test area::three ... FAILED')
-        self.assertEqual(self.cli('events', self.log)['matched'], 0)
-        view = self.cli('events', self.log, '--test-prefix', 'area::')
-        self.assertTrue(view['incompleteTail'])
-        self.assertEqual([(e['line'], e['status']) for e in view['events']], [(1, 'ok'), (3, 'ignored')])
-        self.cli('events', self.root, '--test-prefix', 'area::', fail=True)
-        self.cli('events', self.log, '--test-prefix', '.*', fail=True)
-
-    def test_log_source_requires_local_directory_and_never_infers_success(self):
-        data = 'test result: ok. 1 passed; 0 failed; 0 ignored;\n'
-        other = self.root.parent / 'other.log'
-        other.write_text(data)
-        self.cli('summary', other, fail=True)
-        self.log.write_text(data)
-        self.assertIsNone(self.cli('summary', self.log)['reportedPassed'])
-        (self.root / 'alias.log').symlink_to(self.log)
-        self.cli('summary', self.root / 'alias.log', fail=True)
-
-    def test_triage_never_infers_verdict_or_joins_unrelated_phases(self):
-        self.log.write_text('error: ' + PRIVATE + '\n')
-        partial = self.cli('triage', self.root)
-        self.assertIsNone(partial['facts']['reportedPassed'])
-        self.assertEqual(partial['evidence'], 'file-metadata-only')
-        self.report['commands'].append(dict(name='verify'))
-        self.report['results'].append(dict(name='verify', exitCode=101, elapsedMs=25))
-        self.report['passed'] = False
-        write(self.path, self.report)
-        view = self.cli('triage', self.root)
-        self.assertEqual(view['signal']['phase'], 'verify')
-        self.assertEqual(view['gaps'], {'missing': 1})
-        (self.root / 'verify.log').write_text('test x::y ... FAILED\n')
-        view = self.cli('triage', self.path)
-        self.assertEqual(view['signal']['test'], 'x::y')
-        self.assertEqual(view['commandResult']['exitCode'], 101)
-
-    def test_raw_log_line_filter_never_returns_text_or_mixes_sources(self):
-        self.log.write_text('warning: ' + PRIVATE + '\nerror: ' + PRIVATE + '\n')
-        row, = self.cli('events', self.log, '--lines', 2, 2)['events']
-        self.assertEqual((row['line'], row['level']), (2, 'error'))
-        self.cli('events', self.log, '--timeline', fail=True)
-        self.cli('events', self.root, '--lines', 1, 2, fail=True)
-
-    def test_delta_keeps_local_growth_and_full_new_log_or_report(self):
-        before = self.cli('summary', self.root)
-        quiet = self.delta(self.root, before, '--until-report')
-        self.assertEqual((quiet['observation'], quiet['delta']), ('timeout', {}))
-        self.log.write_text(PRIVATE)
-        progress = self.delta(self.root, before, '--until-report')
-        self.assertEqual((progress['observation'], progress['files']), ('timeout', 1))
-        self.assertNotIn('delta', progress)
-        result = self.delta(self.root, before)
-        self.assertEqual(result['observation'], 'new-log')
-        self.assertNotIn('delta', result)
-        self.log.write_text(PRIVATE * 2)
-        delta = self.delta(self.root, result)['delta']
-        self.assertIn('snapshot', delta)
-        write(self.path, self.report)
-        report = self.delta(self.root, result)
-        self.assertEqual(report['observation'], 'report')
-        self.assertTrue(report['reportedPassed'])
-
-    def test_partial_then_new_log_and_report(self):
-        view = self.cli('watch', self.root, '--seconds', 0)
-        self.assertEqual(view['observation'], 'unchanged')
-        self.assertIsNone(view['reportedPassed'])
-        with patch('time.sleep', side_effect=lambda _: self.log.write_text(PRIVATE)):
-            view = self.cli('watch', self.root)
-        self.assertEqual(view['observation'], 'new-log')
-        self.assertIsNone(view['reportedPassed'])
-        with patch('time.sleep', side_effect=lambda _: write(self.path, self.report)):
-            view = self.cli('watch', self.root)
-        self.assertEqual(view['observation'], 'report')
-        self.assertTrue(view['reportedPassed'])
-        self.assertFalse(view['releaseValidated'])
-        self.assertFalse(view['endToEnd'])
-
-    def test_wait_for_report_skips_new_logs_and_preserves_failed_verdict(self):
-        before = self.cli('summary', self.root)
-        self.log.touch()
-        self.report.update(passed=False, blockedBefore='test')
-        self.report['commands'].append(dict(name='test'))
-        steps = iter([(self.root / 'next.log').touch, lambda: write(self.path, self.report)])
-        with patch('time.sleep', side_effect=lambda _: next(steps)()) as sleep:
-            result = self.cli('watch', self.root, '--until-report', '--after', before['changeToken'])
-        self.assertEqual(sleep.call_count, 2)
-        self.assertEqual(result['observation'], 'report')
-        self.assertFalse(result['reportedPassed'])
-        self.assertEqual(result['blockedBefore'], 'test')
-
-    def test_wait_rechecks_incomplete_json_once_on_the_same_file(self):
-        args = ('watch', self.root, '--until-report')
-        self.path.write_text('{')
-        with patch('time.sleep') as sleep:
-            self.cli(*args, '--seconds', 0, fail=True)
-            sleep.assert_not_called()
-            self.cli(*args, fail=True)
-            sleep.assert_called_once()
-        with patch('time.sleep', side_effect=lambda _: write(self.path, self.report)):
-            self.assertTrue(self.cli(*args)['reportedPassed'])
-        self.path.write_text('{')
-        replacement = self.root / 'replacement'
-        write(replacement, self.report)
-        with patch('time.sleep', side_effect=lambda _: replacement.replace(self.path)):
-            self.assertEqual(self.cli(*args, fail=True)['error'], 'source-changed')
-
-    def test_wait_for_report_has_one_deadline_and_rejects_disappearing_logs(self):
-        args = ('watch', self.root, '--until-report', '--seconds', 2)
-        with patch('time.monotonic', side_effect=[10, 10, 11, 12]), \
-                patch('time.sleep', side_effect=lambda _: self.log.touch()):
-            result = self.cli(*args)
-        self.assertEqual(result['observation'], 'timeout')
-        self.assertEqual(result['files'], 1)
-        self.assertIsNone(result['reportedPassed'])
-        with patch('time.sleep', side_effect=lambda _: self.log.unlink()):
-            self.assertEqual(self.cli(*args, fail=True)['error'], 'log-disappeared')
-        state = self.root / 'state.json'
-        write(state, state_fixture())
-        self.cli('watch', state, '--seconds', 0, '--until-report', fail=True)
-
-    def test_watch_between_calls_ignores_growth_and_binds_directory(self):
-        self.log.write_text('a')
-        before = self.cli('summary', self.root)
-        self.log.write_text('ab')
-        args = ('--seconds', 0, '--after', before['changeToken'])
-        self.assertEqual(self.cli('watch', self.root, *args)['observation'], 'unchanged')
-        other = self.root.parent / 'local-other'
-        other.mkdir()
-        write(other / 'report.json', self.report)
-        self.cli('watch', other, *args, fail=True)
-        (self.root / 'next.log').touch()
-        with patch('sys.stdin') as stream:
-            stream.buffer.read.return_value = encode(before).encode()
-            view = self.cli('watch', self.root, '--seconds', 0, '--from-summary')
-        self.assertEqual(view['observation'], 'new-log')
-        self.log.unlink()
-        self.cli('watch', self.root, *args, fail=True)
-        self.cli('watch', self.root, '--seconds', 0, '--after', view['changeToken'], fail=True)
-
-    def test_missing_log_and_snapshot_change(self):
-        write(self.path, self.report)
-        view = self.cli('summary', self.path)
-        self.assertEqual(view['firstMissing'], ['build'])
-        self.log.write_text('warning: ' + PRIVATE)
-        self.cli('events', self.root, '--snapshot', view['snapshot'], fail=True)
-        self.assertEqual(self.cli('summary', self.root)['missingLogs'], 0)
-
-    def test_failure_markers_without_message_text(self):
-        self.report['passed'] = False
-        self.report['results'][0]['exitCode'] = 101
-        write(self.path, self.report)
-        self.log.write_text('error[E0123]: ' + PRIVATE + '\ntest a::b ... FAILED\n'
-                            'test result: FAILED. 0 passed; 1 failed; 0 ignored;')
-        self.assertEqual(self.cli('summary', self.path)['firstFailed'], ['build'])
-        row, = self.cli('events', self.root, '--actor', 'log', '--group')['events']
-        self.assertEqual(row['code'], 'E0123')
-        row, = self.cli('events', self.root, '--actor', 'libtest', '--status', 'failed')['events']
-        self.assertEqual((row['test'], row['line']), ('a::b', 2))
-
-    def test_blocked_and_inconsistent_plan(self):
-        self.report.update(results=[], blockedBefore='build')
-        write(self.path, self.report)
-        self.cli('summary', self.root, fail=True)
-        self.report['passed'] = False
-        write(self.path, self.report)
-        self.assertEqual(self.cli('summary', self.root)['blockedBefore'], 'build')
-        self.report['blockedBefore'] = 'other'
-        write(self.path, self.report)
-        self.cli('summary', self.root, fail=True)
-
-    def test_unsafe_sources(self):
-        write(self.path, self.report)
-        self.log.symlink_to(self.path)
-        self.cli('summary', self.root, fail=True)
-        self.report['commands'][0]['name'] = self.report['results'][0]['name'] = '../escape'
-        write(self.path, self.report)
-        self.cli('summary', self.root, fail=True)
 
 
 if __name__ == '__main__':

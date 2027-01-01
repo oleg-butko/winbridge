@@ -2,7 +2,7 @@
 import re
 import stat
 
-from .common import (MIB, Snapshot, digest, label, number, parse, read_file, require,
+from .common import (MIB, TEST_NAME, Snapshot, digest, label, number, parse, read_file, require,
                      script, utc_ms)
 
 
@@ -83,7 +83,7 @@ def command_events(index, command, files, test_prefix=None):
             for position, item in enumerate(command['testArrival']['results']):
                 failed = item['outcome'] == 'FAILED'
                 if failed or (test_prefix is not None and item['name'].startswith(test_prefix)):
-                    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', item['name']), 'unsupported-test-name')
+                    require(TEST_NAME.fullmatch(item['name']), 'unsupported-test-name')
                     events.append(dict(actor='libtest', phase=name, command=index,
                                        level='error' if failed else 'info',
                                        test=item['name'], result=position, status=item['outcome'].lower(),

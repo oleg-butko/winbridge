@@ -24,11 +24,11 @@ def transition(previous, row, selected):
         return dict(**row, changedFields=fields, previous=dict(atMs=previous['atMs'], **old))
 
 
-def observations(path, *, include_state=False):
-    return _read_observations(path, include_state)[0]
+def observations(path, *, include_state=False, binding=None):
+    return _read_observations(path, include_state, binding=binding)[0]
 
 
-def _read_observations(path, include_state, prior=None):
+def _read_observations(path, include_state, prior=None, *, binding=None):
     """Reuse only projections of verified complete lines within one watch call."""
     context = path.with_name('observation-context.json')
     header = read_file(context, MIB)
@@ -36,6 +36,8 @@ def _read_observations(path, include_state, prior=None):
     task = identifier(origin['taskId'])
     require(task and origin['readOnly'] is True and origin['originalRunUnchanged'] is True
             and re.fullmatch('[a-f0-9]{64}', origin['requestSha256']), 'unbound-observation')
+    if binding is not None:
+        require(all(origin.get(key) == value for key, value in binding.items()), 'observation-binding-mismatch')
     # Neither open paths in the header nor read output.jsonl or last-task.json.
     raw = read_file(path, 16 * MIB)
     require(header == read_file(context, MIB), 'source-changed')

@@ -7,8 +7,8 @@ import sqlite3
 import stat
 import time
 
-from . import ROOT, arrivals, cost, native, query
-from .common import MIB, Snapshot, digest, encode, label, local_path, parse, require
+from . import ROOT, arrivals, native, query
+from .common import TEST_NAME, MIB, Snapshot, digest, encode, label, local_path, parse, require
 
 RUN = re.compile(r'[0-9]{8}-[0-9]{6}-[0-9a-f]{8}')
 SCHEMA = """
@@ -62,6 +62,8 @@ def checksum(run, marker, mode, passed, data):
 
 
 def add(sources, *, with_tests=False):
+    from . import cost
+
     require(1 <= len(sources) <= 32, 'invalid-budget')
     rows = []
     details = []
@@ -170,30 +172,35 @@ def phase_outcomes(view, sample, phase):
 
 def test_history(phase, test, limit, before):
     label(phase)
-    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', test), 'invalid-test-name')
+    require(TEST_NAME.fullmatch(test), 'invalid-test-name')
+    with database() as conn:
+        result = history_page(conn, phase, test, limit, before)
+    require(len(encode(result)) + 1 <= 8192, 'history-too-large')
+    return result
+
+
+def history_page(conn, phase, test, limit, before):
     entries, counts = [], {}
     result = dict(phase=phase, test=test, runs=entries, countsByMode=counts, more=False,
                   evidence='local-index', live=False, sourceRechecked=False, releaseValidated=False)
-    with database() as conn:
-        for index, (run, *data) in enumerate(scan(conn, limit, before)):
-            if index == limit:
-                result.update(more=True, nextBefore=entries[-1]['ref'])
-                break
-            require(RUN.fullmatch(run), 'index-corrupt')
-            view, sample = decode(run, *data, tests_conn=conn)
-            mode = view.scope['mode']
-            outcomes, gap = phase_outcomes(view, sample, phase)
-            outcome = outcomes.get(test, 'unknown')
-            entry = dict(ref='@' + run, mode=mode, indexedAtMs=view.scope['indexedAtMs'],
-                         reportedPassed=view.summary['reportedPassed'], outcome=outcome)
-            if view.arrival_phases is not None:
-                entry['testDetails'] = True
-            if outcome == 'unknown':
-                entry['reason'] = gap or 'name-absent'
-            entries.append(entry)
-            totals = counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))
-            totals[outcome] = totals.get(outcome, 0) + 1
-    require(len(encode(result)) + 1 <= 8192, 'history-too-large')
+    for index, (run, *data) in enumerate(scan(conn, limit, before)):
+        if index == limit:
+            result.update(more=True, nextBefore=entries[-1]['ref'])
+            break
+        require(RUN.fullmatch(run), 'index-corrupt')
+        view, sample = decode(run, *data, tests_conn=conn)
+        mode = view.scope['mode']
+        outcomes, gap = phase_outcomes(view, sample, phase)
+        outcome = outcomes.get(test, 'unknown')
+        entry = dict(ref='@' + run, mode=mode, indexedAtMs=view.scope['indexedAtMs'],
+                     reportedPassed=view.summary['reportedPassed'], outcome=outcome)
+        if view.arrival_phases is not None:
+            entry['testDetails'] = True
+        if outcome == 'unknown':
+            entry['reason'] = gap or 'name-absent'
+        entries.append(entry)
+        totals = counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))
+        totals[outcome] = totals.get(outcome, 0) + 1
     return result
 
 
@@ -208,59 +215,86 @@ def test_gap(view, phases):
         return 'withoutArrivals'
 
 
+def search_scope(result, prefix):
+    if prefix is not None:
+        require(TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
+        result.update(coverage='matching-verified-arrivals', withoutTestDetails=0,
+                      withoutArrivals=0, incompleteArrivals=0)
+
+
+def search_page(conn, rows, limit, filters, prefix, result, accept):
+    """Only advance past a matching run if the caller can fit it on this page."""
+    last = None
+    for index, (run, *data) in enumerate(rows):
+        if index == limit:
+            result.update(more=True, nextBefore=last)
+            break
+        require(RUN.fullmatch(run), 'index-corrupt')
+        view, _ = decode(run, *data, tests_conn=conn if prefix is not None else None)
+        require(view.summary['coverage'] == native.COVERAGE, 'index-corrupt')
+        events = view.events
+        gap = None
+        if prefix is not None:
+            gap = test_gap(view, filters[0].get('phase'))
+            events = ([e for e in events if e.get('test', '').startswith(prefix)]
+                      if view.arrival_phases is not None else [])
+        matches, untimed, unknown = query.select_events(events, *filters)
+        if matches and not accept(view, matches):
+            require(last is not None, 'catalog-entry-too-large')
+            result.update(more=True, nextBefore=last)
+            break
+        if gap:
+            result[gap] += 1
+        result['scanned'] += 1
+        result['excludedUnknownTime'] += untimed
+        result['unknownLevelInScope'] += unknown
+        last = '@' + run
+
+
+def list_refs(rows, limit, result):
+    entries = result['runs']
+    for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
+        if index == limit:
+            result.update(more=True, nextBefore=entries[-1]['ref'])
+            break
+        require(RUN.fullmatch(run) and mode in ('full', 'updater-dev') and passed in (0, 1)
+                and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
+                'index-corrupt')
+        entries.append(dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp))
+
+
 def listing(limit, failed, before=None, filters=None, *, prefix=None, missing=False):
-    if filters is None:
-        filters = ({}, None, None)
+    filters = filters or ({}, None, None)
     search = prefix is not None or filters != ({}, None, None)
     entries = []
     result = dict(runs=entries, more=False, live=False, sourceRechecked=False)
     if search:
         result.update(scanned=0, excludedUnknownTime=0, unknownLevelInScope=0,
                       coverage=native.COVERAGE, releaseValidated=False)
-    if prefix is not None:
-        require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
-        result.update(coverage='matching-verified-arrivals', withoutTestDetails=0,
-                      withoutArrivals=0, incompleteArrivals=0)
-    last = None
+        search_scope(result, prefix)
+
+    # encode uses compact ASCII JSON. Count brackets once and reserve 512 bytes
+    # for the envelope, including coverage counters and a possible continuation.
+    remaining = 8192 - 512 - 2
+
+    def append(view, matches):
+        nonlocal remaining
+        scope = view.scope
+        entry = dict(ref='@' + scope['runDirectory'], mode=scope['mode'],
+                     reportedPassed=view.summary['reportedPassed'], indexedAtMs=scope['indexedAtMs'],
+                     matched=len(matches), first=matches[0])
+        size = len(encode(entry)) + bool(entries)
+        if size > remaining:
+            return False
+        entries.append(entry)
+        remaining -= size
+        return True
+
     with database() as conn:
         rows = scan(conn, limit, before, failed, missing=missing)
-        for index, (run, marker, stamp, mode, passed, expected, data) in enumerate(rows):
-            if index == limit:
-                result['more'] = True
-                break
-            require(RUN.fullmatch(run), 'index-corrupt')
-            entry = dict(ref='@' + run, mode=mode, reportedPassed=bool(passed), indexedAtMs=stamp)
-            if search:
-                view, _ = decode(run, marker, stamp, mode, passed, expected, data,
-                                 tests_conn=conn if prefix is not None else None)
-                require(view.summary['coverage'] == native.COVERAGE, 'index-corrupt')
-                events = view.events
-                gap = None
-                if prefix is not None:
-                    gap = test_gap(view, filters[0].get('phase'))
-                    events = ([e for e in events if e.get('test', '').startswith(prefix)]
-                              if view.arrival_phases is not None else [])
-                matches, unknown_time, unknown_level = query.select_events(events, *filters)
-                if matches:
-                    entry.update(matched=len(matches), first=matches[0])
-                    # Reserve space for coverage, counters and the continuation boundary.
-                    if len(encode(entries + [entry])) + 512 > 8192:
-                        require(last is not None, 'catalog-entry-too-large')
-                        result['more'] = True
-                        break
-                    entries.append(entry)
-                if gap:
-                    result[gap] += 1
-                result['scanned'] += 1
-                result['excludedUnknownTime'] += unknown_time
-                result['unknownLevelInScope'] += unknown_level
-            else:
-                require(mode in ('full', 'updater-dev') and passed in (0, 1)
-                        and type(stamp) is int and checksum(run, marker, mode, passed, data) == expected,
-                        'index-corrupt')
-                entries.append(entry)
-            last = entry['ref']
-    if result['more']:
-        result['nextBefore'] = last
+        if search:
+            search_page(conn, rows, limit, filters, prefix, result, append)
+        else:
+            list_refs(rows, limit, result)
     require(len(encode(result)) + 1 <= 8192, 'catalog-too-large')
     return result

@@ -7,12 +7,12 @@ import re
 import stat
 import time
 
-from .common import MIB, Snapshot, digest, encode, number, parse, read_file, require
+from .common import TEST_NAME, MIB, Snapshot, digest, encode, number, parse, read_file, require
 
 NAME = re.compile(r'[a-z][a-z0-9:_-]{0,95}')
 RESULT = re.compile(r'^test result: (ok|FAILED)\. (\d+) passed; (\d+) failed; (\d+) ignored;')
-OUTCOME = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) \.\.\. (FAILED|ok|ignored)(?:,.*)?$')
-SLOW = re.compile(r'^test ([a-zA-Z0-9_:]{1,320}) has been running for over ([0-9]{1,9}) seconds$')
+OUTCOME = re.compile(r'^test (' + TEST_NAME.pattern + r') \.\.\. (FAILED|ok|ignored)(?:,.*)?$')
+SLOW = re.compile(r'^test (' + TEST_NAME.pattern + r') has been running for over ([0-9]{1,9}) seconds$')
 SIGNAL = re.compile(r'^(warning|error)(?:\[([A-Za-z0-9_-]{1,48})\])?:')
 
 

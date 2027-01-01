@@ -33,6 +33,10 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 .check{border-top:1px solid var(--line);padding:20px 0}.check h3{margin:0 0 12px;font-size:20px}.check details{background:#fff}.statusline{justify-content:space-between;background:#e9efef;padding:12px 16px;border-radius:9px}.statusline label{font-weight:640;font-size:14px}
 .toolbar{justify-content:space-between}.pair{margin:14px 0}.pair label{font-size:13px;font-weight:600;display:grid;gap:5px;min-width:0}.pair .inputs{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}.pair input,.pair select{font-size:15px;font-weight:450;padding:8px;width:100%}.pair h4{color:var(--sea)}.pair .toolbar{margin:0 0 14px}.pair .toolbar select{width:auto}.pair .toolbar button{font-size:12px;color:var(--alert)}
 #report{font-size:15px}.ok{color:var(--sea)}.bad{color:#a03e19}.bottom{font-size:14px;color:var(--muted);padding:22px 0}.noprint:empty{display:none}
+#lookup-text{display:block;width:100%;margin-top:8px}
+#lookup-links{list-style:none;margin:0;padding:0;columns:2;column-gap:24px}
+#lookup-links li{break-inside:avoid;padding:6px 0;font-size:15px}
+@media(max-width:740px){#lookup-links{columns:1}}
 @media(max-width:1080px){aside{width:216px;padding:24px 11px}main{margin-left:216px}article{padding:30px}.three{grid-template-columns:1fr}.route{padding-bottom:40px}.pair .inputs{grid-template-columns:1fr 1fr}}
 @media(max-width:820px){aside{position:static;width:auto;padding:17px 20px;gap:15px}aside footer,.navtitle{display:none}.brand{padding:0}nav{display:flex;overflow:auto;gap:4px}nav a{flex:none;padding:8px;margin:0}nav a span{display:none}main{margin:0}article{padding:23px}section{padding:32px 0}.meta{margin-bottom:22px}.mobileprint{display:block}}
 @media(min-width:821px){.mobileprint{display:none}}
@@ -50,11 +54,11 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 <div class="navtitle">Практика</div>
 <a href="#manual"><span>04</span>Ручная проверка</a><a href="#lab"><span>05</span>Журнал замеров</a><a href="#agents"><span>06</span>Задания агентам</a><a href="#decision"><span>07</span>Решение и откат</a><a href="#sources"><span>08</span>Основания</a>
 </nav>
-<footer>Снимок от 30.12.2026<br>Пилот <b>5ace93ff</b><br><button class="print">Печать / PDF</button><br>Автономный HTML</footer>
+<footer>Обновлено 31.12.2026<br>Пилот <b>5ace93ff</b><br><button class="print">Печать / PDF</button><br>Автономный HTML</footer>
 </aside>
 <main><article>
 <section id="start">
-<div class="meta"><span class="tag">Программа D1–D5</span><span class="small">30 декабря 2026 · <code>5ace93ff</code></span><button class="print mobileprint">Печать</button></div>
+<div class="meta"><span class="tag">Программа D1–D5</span><span class="small">31 декабря 2026 · CLI <code id="cli-revision">5c475c34</code></span><button class="print mobileprint">Печать</button></div>
 <div class="kicker">WinBridge / Эффективность разработки</div>
 <h1>Как проверить, что агент работает эффективнее</h1>
 <p class="lead">Цель — быстрее получать верный, проверяемый ответ, тратить меньше контекста и сохранять обязательные проверки. Первым делом зафиксируем исходный результат. Затем будем менять по одному фактору.</p>
@@ -63,8 +67,14 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 <a class="card route" href="#measure"><b>Хочу оценить пользу</b><p>Что измерять, как сравнить два подхода и когда данных недостаточно.</p><em>Открыть методику →</em></a>
 <a class="card route" href="#agents"><b>Передаю другому агенту</b><p>Готовые задания для исполнителя, независимого проверяющего и автора изменений.</p><em>Скопировать задание →</em></a>
 </div>
+<details id="lookup" class="noprint" hidden>
+<summary>Найти команду или ручную проверку</summary>
+<div class="body"><label for="lookup-text">Поиск по заголовкам, описаниям и примерам команд</label>
+<input id="lookup-text" type="search" autocomplete="off" placeholder="Например, --totals или сборки Cargo">
+<p class="small" id="lookup-count" role="status"></p><ul id="lookup-links"></ul></div>
+</details>
 <div class="note"><strong>Первый цикл завершён.</strong> Проверены маршруты CLI, проведён аудит тестов и документации, доступен рекомендательный check-plan. Следующий шаг — независимая оценка на новых заданиях. Изменение обязательных профилей и Windows остаётся у .205.</div>
-<div class="toolbar"><a href="#pilot">Перейти к результатам пилота ↓</a><a href="#try-plan">Попробовать check-plan ↓</a></div>
+<div class="toolbar"><a href="../guides/agent-quickcheck-203.md">Самопроверка CLI за минуту</a><a href="#pilot">Перейти к результатам пилота ↓</a><a href="#try-plan">Попробовать check-plan ↓</a></div>
 <h3>Что уже измерено</h3>
 <p>Локальная база .203 содержит 5 236 именных результатов из семи сохранённых Windows-прогонов. В сравнении ниже один и тот же CLI читает данные из общей папки VMware или из предварительно заполненного индекса Debian.</p>
 <figure class="sheet">
@@ -149,7 +159,7 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 <li>Посмотреть частоту изменений по Git за одинаковое окно ревизий. Отдельно пометить генерацию, массовое форматирование и перемещения. Для каждого кандидата проследить один успешный и один отрицательный путь.</li>
 <li>Ранжировать по цене ошибки, частоте работы и проверяемости поведения. Сначала выбирать локальный участок с готовой проверкой эквивалентности и простым откатом. Блокировать переносы при неясном владении процессами или данными.</li>
 </ol>
-<div class="note warn"><strong>Граница .205.</strong> Решение оператора F2 и обработка BackupAdmitted F3 существуют в экспериментах. Сравнение копий входов полезно для подготовки. До передачи и Windows-приёмки не включать их в main. Сохранять один Start, порядок COMMIT, единственность разрешения и отсутствие повторной выдачи при Existing.</div>
+<div class="note warn"><strong>Граница .205.</strong> Решение оператора F2 и обработка BackupAdmitted F3 <a href="../validation/updater-ack-205-2026-12-30.md">прошли приёмку на .205</a> в составе 01e0281b. Main33 в эту проверку не входил. Сохранять один Start, порядок COMMIT, единственность разрешения и отсутствие повторной выдачи при Existing.</div>
 <p><strong>Выход.</strong> Для каждого из первых трёх кандидатов привести место в коде, конкретный отказ, проверку до и после, минимальный diff, владельца и способ отката. Если подходящих кандидатов меньше, явно указать почему.</p>
 </div></details>
 <details><summary><span class="num">D5</span> Как оценить работу агента целиком</summary>
@@ -224,6 +234,240 @@ details{margin:12px 0;padding:0}summary{display:flex;align-items:center;list-sty
 </tbody></table></div>
 <p>В S4 использован подробный индекс, поэтому размер ответа отличается от примера с исходными каталогами выше. Эти замеры не включают время рассуждения, вопросы и токены агента. В журнал основной серии они не подставляются.</p>
 <p><b>S5.</b> На девяти исторических изменениях проверен выбор минимальных наборов. Ещё на четырёх проверены основные требования и найден дополнительный случай с workflow drafts. Правило уточнено. Оценку выполнял автор инструмента, все эти примеры теперь известны. Для независимой проверки нужны другие изменения.</p>
+<h3 id="source-study">Когда повторное чтение съедает экономию</h3>
+<p>Для шести вопросов по Rust подготовлены две версии одного задания. В первой обе страницы полные, во второй повторные строки заменены ссылками. На двух задачах понадобились дополнительные строки за границами страниц. <a href="../analysis/source-study-203-2026-12-31.md">Методика и ключ проверяющего</a>.</p>
+<div class="sheet" id="study-cost">
+<p><b>Сколько стоит перечитать ответ?</b> Отметьте задачи, где после сокращённого ответа пришлось бы запросить полную вторую страницу ещё раз. У каждой отметки цена одного такого повтора. Для примера выберите L и W.</p>
+<div class="table"><table><thead><tr><th>Задача</th><th>Первая, Б</th><th>Вторая полная, Б</th><th>Вторая со ссылками, Б</th><th>Дочитать, Б</th><th>Повтор</th></tr></thead><tbody>
+<tr><th scope="row">L · Журнал</th><td>2474</td><td>4803</td><td>2841</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор L"> L</label></td></tr>
+<tr><th scope="row">C · Отмена</th><td>1438</td><td>3235</td><td>2097</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор C"> C</label></td></tr>
+<tr><th scope="row">Q · Очередь</th><td>569</td><td>3052</td><td>2785</td><td>2027</td><td><label><input type="checkbox" aria-label="Повтор Q"> Q</label></td></tr>
+<tr><th scope="row">R · Восстановление</th><td>1952</td><td>3367</td><td>1705</td><td>286</td><td><label><input type="checkbox" aria-label="Повтор R"> R</label></td></tr>
+<tr><th scope="row">W · Публикация</th><td>2026</td><td>4541</td><td>3046</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор W"> W</label></td></tr>
+<tr><th scope="row">F · IPC</th><td>1267</td><td>2999</td><td>2187</td><td>0</td><td><label><input type="checkbox" aria-label="Повтор F"> F</label></td></tr>
+</tbody></table></div>
+<p id="study-result" role="status" aria-live="polite"></p>
+<p class="small">Расчёт включает две страницы и одинаковые дополнения Q и R для обоих вариантов. Учитывается только JSON в байтах, без текста задания. Отметки не сохраняются и не входят в экспорт журнала.</p>
+<button type="button" id="study-reset">Снять отметки</button>
+</div>
+<p><b>Ручная проверка.</b> В задаче Q страница закончилась на строке 149 перед решением о допуске. Вместо повтора страницы запросите конец ветки и правила из второго файла.</p>
+<pre data-copy>python3 scripts/wb.py source --rev 0ea5a659 \
+  --lines apps/worker/src/store/queue_control.rs:150-165 \
+  --lines crates/core/src/queue_control.rs:3-14</pre>
+<details><summary>Сверить два фрагмента</summary><div class="body">
+<p>В ответе 28 строк в двух блоках. В core проверка паузы идёт до извлечения политики. При успешных предыдущих проверках пауза блокирует новый корень даже без заданных лимитов. В worker виден возврат отказа.</p>
+</div></details>
+<p><b>Координатору.</b> Для независимого сравнения передайте каждому исполнителю только его задание из <a href="#study-assign">набора A или B</a>. Стоимость чтения уже измерена. Точность ответов двух независимых исполнителей пока не проверялась.</p>
+<h3 id="source-delta">Как не читать те же строки дважды</h3>
+<p>Если первая страница под рукой, передайте её через stdin в <code>source --from-page</code>. При расширении контекста или смене имён одинаковые строки будут обозначены ссылками. Когда ссылки не дают экономии, CLI вернёт полный ответ.</p>
+<div class="table"><table><thead><tr><th>Второй запрос</th><th>Полный ответ</th><th>С отсылками</th><th>Экономия</th></tr></thead><tbody>
+<tr><td>Части исходных имён</td><td>406 466 Б</td><td>309 028 Б</td><td>24,0%</td></tr>
+<tr><td>Слова из названия теста</td><td>403 739 Б</td><td>391 872 Б</td><td>2,9%</td></tr>
+<tr><td>Контекст с 2 до 8 строк</td><td>399 626 Б</td><td>299 356 Б</td><td>25,1%</td></tr>
+</tbody></table></div>
+<p>В каждой строке сумма байт вторых ответов на 50 задачах. Эти варианты уточнения измерены по отдельности. <a href="../analysis/source-delta-203-2026-12-31.md">Полная методика и проверка восстановления</a>.</p>
+<p><b>Проверить вручную.</b> Выполните один блок Bash из корня проекта. Первое чтение показывает одну соседнюю строку с каждой стороны, второе — пять. Найдите <code>{"seen":3}</code> в первом окне второго ответа. Какие три строки кода подразумеваются?</p>
+<pre data-copy>(
+set -eo pipefail
+wb_source() {
+  python3 scripts/wb.py source --rev 19a5054f93 --path crates/transport ClientOptions "$@"
+}
+first=$(wb_source --around 1)
+printf '%s\n' "$first"
+printf '%s\n' "$first" | wb_source --around 5 --from-page
+)</pre>
+<details><summary>Сверить строки, объём и границы</summary><div class="body">
+<p>Окно desktop_session.rs начинается со строки 41. После четырёх новых строк пропущены 45–47. Это начало цикла, попытка открыть канал и возврат при успехе. В первом ответе эти строки присутствуют полностью. По всем окнам reusedLines равно 21. Уточнение заняло 2708 байт вместо 3678.</p>
+<p>Для проверки повторите второй запрос без <code>--from-page</code> с тем же SHA. Так можно восстановить контекст и при потере первого ответа. Не передавайте сокращённый ответ с windows как основу следующего запроса.</p>
+<pre data-copy>python3 scripts/wb.py source --rev 19a5054f93 --path crates/transport ClientOptions --around 5</pre>
+</div></details>
+<h3 id="source-terms">Когда сменить запрос вместо чтения следующей страницы</h3>
+<p>Точное имя известно и видна нужная ветка? Продолжайте с <code>next</code>. Помните только части имени или видите похожую функцию в другом компоненте? Сверьте путь и попробуйте <code>source --terms</code> с той же ревизией без старого курсора.</p>
+<p><b>Ручная проверка.</b> На старом снимке найдите поведение при занятом канале. Сравните поиск предполагаемого имени BusyPipe с поиском его частей. В последнем ответе найдите место отправки запроса. Может ли описанный цикл отправить его повторно?</p>
+<pre data-copy>python3 scripts/wb.py source BusyPipe --rev 19a5054f93 --path crates/transport --focus
+python3 scripts/wb.py source BusyPipe --rev 19a5054f93 --path crates/transport --terms
+python3 scripts/wb.py source BusyPipe --rev 19a5054f93 --path crates/transport/src/lib.rs --terms --around 8</pre>
+<details><summary>Сверить ответ по каналу</summary><div class="body">
+<p>В первом ответе нет точного совпадения. Во втором есть слова busy и pipe, включая ERROR_PIPE_BUSY. В lib.rs цикл повторяет открытие канала через 25 мс при этой ошибке. Вызов exchange находится после выхода из цикла. Такое ожидание не повторяет отправку. Другие маршруты и действующую установку нужно проверять отдельно.</p>
+</div></details>
+<p>На 63 задачах продолжение дало 16 попаданий в изменённые строки, поиск по частям тех же имён — 21. При известных названиях тестов поиск по словам из названия тоже дал 21 попадание и повторил 4,2% строк второго ответа вместо 28,8%. Оба варианта со словами заняли больше времени, чем продолжение. <a href="../analysis/source-query-203-2026-12-31.md">Сравнение четырёх маршрутов, пересечения и стоимость повторного чтения</a>.</p>
+<h3 id="source-focus">Как раньше увидеть нужные строки в Rust</h3>
+<p>Если знаете несколько имён из одного перехода, добавьте <code>--focus</code>. Команда поднимет выше фрагменты с большим числом разных имён. Список файлов можно получить отдельным запросом с <code>--map</code>.</p>
+<div class="table"><table><thead><tr><th>Лимит</th><th>Нашлись строки исправления в порядке Git</th><th>С --focus</th><th>Вызовы CLI без и с --focus</th></tr></thead><tbody>
+<tr><td>1 страница</td><td>3 из 63</td><td>13 из 63</td><td>63 / 63</td></tr>
+<tr><td>До 3 страниц</td><td>7 из 63</td><td>22 из 63</td><td>177 / 155</td></tr>
+</tbody></table></div>
+<p>Проверяющий знал изменённые строки и прекращал чтение при попадании. В 18 задачах этих строк не было во всей выборке. В таком случае смените имя или найдите вызывающую функцию. <a href="../analysis/source-focus-203-2026-12-31.md">Методика, ограничения и повторение замера</a>.</p>
+<p><b>Проверить вручную.</b> Сравните первые страницы на одном снимке. В каком ответе видна функция ожидания Store? Затем уточните путь и проверьте бюджет ожидания.</p>
+<pre data-copy>python3 scripts/wb.py source --rev b52cfe7b2f active thread scope sync_channel retry_staging_store ActiveModeWitness capture ActiveCheckFailure
+python3 scripts/wb.py source --rev b52cfe7b2f --focus active thread scope sync_channel retry_staging_store ActiveModeWitness capture ActiveCheckFailure
+python3 scripts/wb.py source --rev b52cfe7b2f --path apps/worker/src/active_bootstrap.rs retry_staging_store --around 10</pre>
+<details><summary>Сверить ответ по этому снимку</summary><div class="body">
+<p>Второй запрос показывает объявление retry_staging_store в active_bootstrap.rs. Уточнение даёт бюджет 250 мс и паузу 5 мс при StoreBusy. Они применялись на этом снимке при подготовке за пределами SQL. Перед выводом о другой версии проверьте её код.</p>
+</div></details>
+<p><a href="#source-tasks">Три задания для независимых исполнителей</a> отделены от ключа проверяющего.</p>
+<h3 id="source-review">Как найти вызывающий код и проверить таймер</h3>
+<p>В первом поиске я выбрал похожий таймер в другой функции. Из трёх задач одну решил верно, одну частично, в одной ошибся. Теперь <code>source --map</code> показывает, в каких файлах встречаются сразу несколько нужных имён. <a href="../analysis/source-review-203-2026-12-31.md">Разбор ошибок и повторяемые замеры</a>.</p>
+<p><b>Ручная проверка.</b> На старом снимке вызывающий код выделил шесть секунд на запрос. Канал освободился через четыре секунды. Почему запрос мог не уйти? Начните с карты, затем прочитайте оба конца вызова.</p>
+<pre data-copy>python3 scripts/wb.py source connect deadline --rev 19a5054f93 --path crates/transport --map
+python3 scripts/wb.py source connect --rev 19a5054f93 --path crates/transport/src/pinned_local.rs --around 4
+python3 scripts/wb.py source connect TIMEOUT --rev 19a5054f93 --path crates/transport/src/supervisor.rs --around 6</pre>
+<details><summary>Сверить ответ и границы вывода</summary><div class="body">
+<p>В pinned_local.rs внешний deadline ограничивает подключение и обмен вместе. В supervisor.rs функция connect запускает собственный TIMEOUT на три секунды. Поэтому ожидание заканчивается до освобождения канала. По этому примеру нельзя делать вывод о действующей установке.</p>
+<p><b>Агенту.</b> Проверьте commit и next каждого ответа. Если есть продолжение, повторите запрос с тем же SHA и <code>--after</code> из next. Укажите обе строки, где передают и применяют лимит. При неизвестном исходе отправленной команды повторный запуск исключён.</p>
+</div></details>
+<p>После разбора повторное чтение трёх задач заняло 17 270 байт в девяти ответах. Те же файлы целиком занимают 105 692 байта. Время поиска нового дефекта предстоит сравнить на независимых исполнителях.</p>
+<h3 id="rust-review">Где искать ответ в большом Rust-модуле</h3>
+<p>На снимке 0478e766 функция run_inner занимает 3858 строк. Для проверки одного перехода начните с мест, где выдаётся разрешение, принимается решение о запуске и проверяется потеря ответа. В <a href="../analysis/rust-review-203-2026-12-31.md">карте кода и тестов</a> есть три воспроизводимых маршрута для агента.</p>
+<div class="table"><table><thead><tr><th>Вопрос</th><th>Файлы целиком</th><th>Выбранные строки</th></tr></thead><tbody>
+<tr><td>Как обрабатывается потеря ACK?</td><td>412 745 Б</td><td>5 772 Б</td></tr>
+<tr><td>Когда освобождается Store?</td><td>99 420 Б</td><td>8 753 Б</td></tr>
+<tr><td>Что происходит с Pong при занятом журнале?</td><td>40 960 Б</td><td>6 168 Б</td></tr>
+</tbody></table></div>
+<p>Строки выбраны по известным исправлениям. Цифры показывают размер повторного чтения. Они не измеряют время поиска незнакомого дефекта.</p>
+<p><b>Ручная проверка.</b> Из корня репозитория прочитайте фрагменты первого сценария. Может ли повторное обращение по существующей записи запустить копирование второй раз? Как меняется ответ при потере сообщения после выдачи разрешения?</p>
+<pre data-copy>git show 0478e766:apps/update/src/state_backup.rs | sed -n '37,60p'
+git show 0478e766:apps/update/src/supervisor.rs | sed -n '2719,2724p;3175,3220p'
+git show 0478e766:apps/update/src/state_backup_tests.rs | sed -n '125,143p'
+git show 0478e766:apps/update/src/supervisor/coordinator.rs | sed -n '1216,1251p'</pre>
+<details><summary>Сверить ответ о резервной копии</summary><div class="body">
+<p>Только Fresh передаёт исходное разрешение. Existing возвращает None. Решение о запуске принимается до записи ответа. Потеря ACK не отменяет уже выданное разрешение. В тесте записаны один BackupWorkerState и три ObserveStateBackup. Повторного запуска нет.</p>
+<p><b>Агенту.</b> Номера строк относятся только к 0478e766. Перед правкой сверьте актуальный код и владельца. Не переносите порядок действий из этого примера в рабочий цикл без проверки .205.</p>
+</div></details>
+<p><b>Замер маскирования в ba6d0600.</b> Для отчёта с 128 блоками и 32 строками для скрытия без совпадений среднее двух серий снизилось с 2975 до 2409 мкс. При частых совпадениях результат менялся от серии к серии. В 528 сравнениях JSON совпал побайтно. Полные результаты и команда повторения есть в карте кода. Это локальный замер Rust на Debian.</p>
+<h3 id="startup-review">Сколько занимает запуск диагностики</h3>
+<p>Для чтения справки Python теперь загружает 5 модулей wb_diag вместо 20. На .203 медиана времени guide summary снизилась со 132 до 106 мс, а events --totals с фильтром ошибок — со 140 до 116 мс. Для каждой из 18 команд проверен один сценарий с побайтным сравнением ответа.</p>
+<p><b>Ручная проверка.</b> Из корня checkout запустите команду ниже. Вы увидите медиану десяти запусков в миллисекундах. Скрипт сверяет ответы между повторами. На вашей VM время может отличаться.</p>
+<pre data-copy>python3 - &lt;&lt;'PY'
+import statistics, subprocess, time
+cmd = ['python3', 'scripts/wb.py', 'guide', 'summary']
+expected = subprocess.check_output(cmd)
+samples = []
+for _ in range(10):
+    start = time.monotonic()
+    answer = subprocess.check_output(cmd)
+    samples.append((time.monotonic() - start) * 1000)
+    assert answer == expected
+print(round(statistics.median(samples), 1), 'ms')
+PY</pre>
+<p><b>Агенту.</b> Для сравнения ревизий используйте <a href="../validation/efficiency-start-203-2026-12-31.md">парный замер ABBA</a>. Одиночный запуск на другой машине не подтверждает ускорение.</p>
+<h3 id="entry-review">Как выбрать команду без чтения всего руководства</h3>
+<p>Для каждой из 18 команд есть одноимённая тема. Общая справка сократилась с 2161 до 1252 байт, компактный вход .203 при одинаковом состоянии Git — с 13 739 до 12 821 байта.</p>
+<pre data-copy>python3 scripts/wb.py --help
+python3 scripts/wb.py guide summary
+python3 scripts/wb.py summary --help</pre>
+<p><b>Ручная проверка.</b> Начните с общей справки. Попробуйте выбрать команду для поиска сбоя без номера прогона, затем для подсчёта предупреждений в известном отчёте. Запишите число открытых разделов и время до выбора. Если приходится читать всё руководство, укажите, какой подсказки не хватило.</p>
+<details><summary>Сверить выбор и передать задачу агенту</summary>
+<p>Для одного сбоя в индексе подходит investigate. Для подсчёта предупреждений в известном отчёте используйте events SOURCE --level warning --totals. Подставьте путь к отчёту или @RUN. Проверьте coverage и отсутствие исключённых строк по времени. Для списка прогонов с ошибками достаточно catalog --level error.</p>
+<p><b>Агенту.</b> При известной команде сразу откройте guide ИМЯ. Для проверки переноса тестов локальных логов выполните python3 scripts/test-wb.py -k LocalTests. <a href="../validation/efficiency-entry-203-2026-12-30.md">Таблица выбора команд и повтор замеров</a>.</p>
+</details>
+<h3 id="investigate">Как найти сбой, если неизвестен номер прогона</h3>
+<p>На семи сохранённых отчётах .203 один вызов находит прогон, актора, фазу и историю выбранного теста. Команда читает локальный индекс. Windows запускать не требуется.</p>
+<pre data-copy>python3 scripts/wb.py investigate</pre>
+<p><b>Ручная проверка.</b> Для исходной выборки ожидаются scanned 7, matchingRuns 1 и selected.matched 3. Внутри selected посмотрите signal и commandContext. В фазе updater-unit-tests упал один тест libtest. Команда завершилась с кодом 101. В testHistory найдите одно падение в updater-dev и шесть успешных результатов в full. По этим данным исправление в updater-dev не подтверждено.</p>
+<div class="table"><table><thead><tr><th>Сценарий</th><th>Вызовов CLI</th><th>Байт stdout</th></tr></thead><tbody>
+<tr><td>Падение и история теста</td><td>3 → 1</td><td>2951 → 1100</td></tr>
+<tr><td>Событие runner за интервал</td><td>2 → 1</td><td>1036 → 802</td></tr>
+<tr><td>Пропущенный тест и история</td><td>3 → 1</td><td>4985 → 1223</td></tr>
+</tbody></table></div>
+<p><b>Агенту.</b> Если selected пуст и more=true, передайте nextBefore в --before с прежними фильтрами. Для контекста фазы передайте в events значение selected.ref и массив selected.next.options отдельными аргументами. Сверяйте snapshot, пропуски и режимы. Пустой ответ не доказывает успех.</p>
+<pre data-copy>python3 scripts/wb.py guide investigate</pre>
+<p><a href="../validation/efficiency-investigate-203-2026-12-30.md">Повтор измерений и границы интерпретации</a></p>
+<h3 id="guide-totals">Как запросить один раздел и проверить число ошибок</h3>
+<p>Вместо чтения всего руководства можно открыть одну из 43 тем. Список занимает 2625 байт, тема totals — 2326 байт. Если имя уже известно, достаточно второй команды.</p>
+<pre data-copy>python3 scripts/wb.py guide
+python3 scripts/wb.py guide totals</pre>
+<p><b>Ручная проверка на .203.</b> Следующие команды читают локальный индекс исторического прогона. При отсутствии записи остановитесь. Запуск Windows не требуется.</p>
+<pre data-copy>python3 scripts/wb.py events @20261206-000748-e92d9795 --level error --totals
+python3 scripts/wb.py events @20261206-000748-e92d9795 --level error --since 2026-12-01T00:00:00Z --totals</pre>
+<p>Сверьте snapshot в обоих ответах. В первом ожидаются matched 3 и unknownTime 1. Во втором matched 2 и excludedUnknownTime 1. Одну запись без метки времени нельзя поместить в интервал. Обе сводки вместе заняли 976 байт, прежняя группировка по уровню — 1202 байта.</p>
+<p><b>Агенту.</b> Для поиска конкретного теста сразу используйте events с --actor libtest --level error. После сводки передайте --snapshot с её значением. При source-changed повторите чтение исходного снимка и сверьте идентичность прогона. <a href="../validation/efficiency-topics-203-2026-12-30.md">Пять выборок, код сверки и ограничения замеров</a>.</p>
+<h3 id="planner-speed">Сколько стоит проверка правил Git</h3>
+<p>На Debian 14 тестов check-plan в среднем заняли 2,35 с вместо 3,44 с. Весь набор из 166 тестов занял 4,89 с вместо 5,62 с. Это по два замера каждой версии. <a href="../validation/efficiency-speed-203-2026-12-30.md">Исходные времена и проверка совпадения ответов</a>.</p>
+<pre data-copy>python3 scripts/test-wb.py -k CheckPlanTests
+python3 scripts/test-wb.py</pre>
+<p><b>Ручная проверка.</b> На версии 6f4d0883 дождитесь OK после 14 и 166 тестов соответственно. Для сравнения времени запустите обе версии на одной VM в порядке старая, новая, новая, старая. Запишите время каждого запуска и проверьте совпадение списка тестов с -v.</p>
+<p><b>Агенту.</b> Отдельное правило выбора проверяйте через recommend. Изменения чтения Git проверяйте в изолированном репозитории через plan. Сравните весь ответ, включая problems, required и releaseValidated. При расхождении разберите причину до оценки выигрыша.</p>
+<h3 id="docs-map">Что потеряется при переносе документа</h3>
+<p>От одного отчёта зависела доступность 38 других страниц. После добавления <a href="../guides/diagnostic-sources-203.md">постоянной карты источников</a> все эти страницы доступны и без него. Четыре ссылки на сам отчёт при переносе всё ещё потребуют правки.</p>
+<pre data-copy>python3 scripts/wb.py docs-map --omit docs/validation/efficiency-review-203-2026-12-30.md</pre>
+<p><b>Ручная проверка.</b> Сверьте commit с HEAD. Поле affectedLinks показывает прямые ссылки, lostReachability — другие страницы, которые потеряют путь от корней. Команда только моделирует изменения. Локальные правки до коммита не учитываются.</p>
+<p><b>Агенту.</b> Проверяйте вместе все планируемые переносы через повторение --omit. До изменения файлов сверяйте якоря и текстовые упоминания. <a href="../validation/efficiency-map-203-2026-12-30.md">Проверка связности и десять экспериментов с тестами</a>.</p>
+<h3 id="brief-review">Как уменьшить первое чтение</h3>
+<p>В проверенном checkout два абзаца roadmap дословно повторяли handoff. Компактный режим оставил ссылки на строки уже показанного текста. Размер первого ответа сократился с 14 996 до 13 758 байт. После восстановления абзацев тексты совпали побайтно.</p>
+<pre data-copy>python3 scripts/wb.py brief --agent 203 --compact</pre>
+<p><b>Ручная проверка.</b> Сверьте диапазоны в roadmap с локальным handoff выше. Дочитайте указанные продолжения по своей задаче. В том же диалоге при неизменных документах повтор с --after занял 854 байта.</p>
+<p><b>Рефакторинг.</b> Вынесены проверки Cargo, времени и индекса. В трёх самых похожих парах каждый тест обнаружил свой дефект. Все шесть сохранены. <a href="../validation/efficiency-brief-203-2026-12-30.md">Карта файлов и проверка различий</a>.</p>
+<h3 id="session-review">Сколько стоит весь сеанс диагностики</h3>
+<p>В каждый сеанс включён одинаковый вход через brief, 14 993 байта. Для 62 задач выигрыш сохранился. Для Cargo наибольшую пользу дал пропуск одного чтения с общего диска. Объём ответа за сеанс изменился всего на 48 байт.</p>
+<div class="table"><table><thead><tr><th>Вопрос</th><th>Вызовы A → B</th><th>Байт A → B</th><th>Экономия с brief</th></tr></thead><tbody>
+<tr><td>Оператор, 1 задача</td><td>3 → 2</td><td>16 326 → 15 690</td><td>3,9%</td></tr>
+<tr><td>Оператор, 19 задач</td><td>3 → 2</td><td>25 608 → 15 865</td><td>38,0%</td></tr>
+<tr><td>Оператор, 62 задачи</td><td>5 → 2</td><td>46 847 → 15 866</td><td>66,1%</td></tr>
+<tr><td>Сбой и соседние строки</td><td>4 → 3</td><td>18 614 → 17 558</td><td>5,7%</td></tr>
+<tr><td>Повторные сборки Cargo</td><td>4 → 3</td><td>16 965 → 16 917</td><td>0,3%</td></tr>
+</tbody></table></div>
+<p><b>Ручная проверка.</b> В Git checkout на .203 выполните команду ниже. Сверьте answersMatch, порядок A, B, B, A и четыре значения stdoutBytes. Это замер CLI. Стоимость диалога с моделью отдельно не измерялась.</p>
+<pre data-copy>python3 scripts/wb_diag/session_review.py operator .winbridge/installed-updates/e46588ed-8f33-4dda-b7b8-1070b16efea9/state.json</pre>
+<p><b>Агенту.</b> Для статусов задач выберите attempt-view. Для одного исхода достаточно triage. Если потребуется разбор сигнала, начните с triage --auto. В прежнем диалоге используйте собственный briefToken для повторного входа. <a href="../validation/efficiency-session-203-2026-12-30.md">Все сценарии, проверка ответов и приоритеты рефакторинга</a>.</p>
+<h3 id="slowdowns">Как отличить разовые пики от роста медианы</h3>
+<p>На десяти full сравнивались две группы по пять прогонов. В <code>cost</code> к сравнению с <code>--baseline</code> добавлены <code>--slowdowns 1000 20 --scan-tests 250</code>. Для команд порог равен 1 секунде, для интервалов тестов — 250 мс. Одновременно требуется рост хотя бы на 20% относительно исходной медианы.</p>
+<div class="table"><table><thead><tr><th>Что проверили</th><th>Сравнимых рядов</th><th>Порог достигнут по медиане</th><th>Только пики</th></tr></thead><tbody>
+<tr><td>Команды</td><td>43</td><td>0</td><td>7</td></tr>
+<tr><td>Интервалы updater</td><td>668</td><td>0</td><td>6</td></tr>
+<tr><td>Интервалы worker</td><td>38</td><td>0</td><td>2</td></tr>
+</tbody></table></div>
+<p>Один запрос занял 5,1–5,2 с вместо 15,5–15,8 с за три запроса. Ещё на двух новых full выросла медиана начальной сборки. До изменения тестов стоит проверить набор пересобранных целей и состояние кэша.</p>
+<p><b>Ручная проверка.</b> Найдите peakSample в текущей группе, считая с единицы. Сопоставьте peakCargoMs и peakTestBodyMs в этом же отчёте. Затем выполните <code>test-review updater-unit-tests --show required</code> для выбранных отчётов. Разберите каждый unknown с учётом даты профиля. <a href="../validation/efficiency-slowdowns-203-2026-12-30.md">Список прогонов, готовые команды и разбор 44 ignored</a>.</p>
+<h3 id="build-review">Что Cargo собирает повторно</h3>
+<p>В 12 сохранённых полных прогонах Windows начальная сборка занимала от 16 до 59 секунд по медианам трёх групп. При повторной сборке внутри каждого прогона Cargo использовал все 134 готовых артефакта.</p>
+<div class="table"><table><thead><tr><th>Какие библиотеки пересобраны</th><th>Прогонов</th><th>Медиана initial-workspace-build</th></tr></thead><tbody>
+<tr><td>Ни одна из двух</td><td>2</td><td>16,079 с</td></tr>
+<tr><td>Только worker-runtime</td><td>7</td><td>33,260 с</td></tr>
+<tr><td>worker-runtime и update-runtime</td><td>3</td><td>59,206 с</td></tr>
+</tbody></table></div>
+<p><b>Ручная проверка.</b> Выполните <code>python3 scripts/wb.py build-review RESULT --target winbridge_worker_runtime</code>, заменив RESULT каталогом отчёта. Сравните configuration, variant и флаги функций. Для нескольких каталогов укажите их подряд и замените фильтр на <code>--phase initial-workspace-build</code>. Номера runIndexes соответствуют порядку входных отчётов. Групповой запрос сократил объём ответа с 8 031 до 1 400 байт.</p>
+<p><b>Решение для агента.</b> Сохранить кэш и профили. На Debian три варианта зависимостей дали разные бинарники по одному пути. Для проверки причины задержки в Windows нужны сопоставимые исходники, кэш и нагрузка. <a href="../validation/efficiency-build-203-2026-12-30.md">Команды, замеры и проверка содержимого бинарников</a>.</p>
+<h3 id="attempt-delta">Что изменилось с прошлого чтения</h3>
+<p>Для повторного чтения одной попытки сохраните результат <code>attempt-view --track</code> в памяти. Передайте его на stdin с <code>--from-view</code>. Для ожидания добавьте <code>--wait-seconds 30</code>.</p>
+<pre data-copy>S=.winbridge/installed-updates/e46588ed-8f33-4dda-b7b8-1070b16efea9/state.json
+python3 scripts/wb.py attempt-view "$S" --track |
+  python3 scripts/wb.py attempt-view "$S" --from-view --wait-seconds 1</pre>
+<p><b>Ручная проверка.</b> Для неизменной записи ожидаются timeout и пустой patch. При воспроизведении журнала из 252 строк объём ответов сократился с 203 459 до 87 042 байт. На шагах с новыми событиями ответ может быть длиннее обычной сводки.</p>
+<p><b>Агенту.</b> Применяйте apply_delta и после timeout. Сверяйте total с числом items. При расхождении истории не продолжайте со старой позиции. <a href="../validation/efficiency-attempt-delta-203-2026-12-30.md">Пример, методика и ограничения</a>.</p>
+<h3 id="attempt-view">Что сохранили оператор и worker</h3>
+<p>В одной завершённой попытке оператор записал succeeded, а последняя доступная запись задачи Start осталась queued. Эти данные относятся к разным этапам. Повторять Start по такой записи нельзя.</p>
+<pre data-copy>S=.winbridge/installed-updates/e46588ed-8f33-4dda-b7b8-1070b16efea9/state.json
+python3 scripts/wb.py attempt-view "$S"</pre>
+<p><b>Ручная проверка.</b> В сохранённом отчёте .203 найдите 245 событий, 62 задачи и terminalReceipt=false у Start. Для этого вопроса выдача сократилась с 31 854 до 873 байт. <a href="../validation/efficiency-attempt-view-203-2026-12-30.md">Как проверить связь файлов и повторить замеры</a>.</p>
+<p><b>Агенту.</b> Для bootstrap нужны совпадающие updateId и launchId. Для наблюдений укажите исходный запрос и журнал. При отказе привязки анализируйте файлы раздельно. Используйте snapshots для уточнения по конкретному источнику.</p>
+<h3 id="auto-triage">Первый запрос к незнакомому журналу</h3>
+<p>Начните с <code>triage --auto</code>. Он выбирает сигнал, показывает подробности и предлагает следующий запрос. Если ответ уже получен, продолжение можно пропустить.</p>
+<pre data-copy>R=.winbridge/installed-update-preflight-203/test-headless-cold-standard-observed/observations.jsonl
+python3 scripts/wb.py triage "$R" --auto</pre>
+<p><b>Ручная проверка.</b> Найдите ошибку на строке 252. Самый большой интервал между опросами был раньше, между строками 181 и 182. Эти 2 122 мс сами по себе не доказывают задержку worker. Для этого вопроса выдача сократилась с 2 669 до 1 613 байт.</p>
+<p><b>Агенту.</b> Для уточнения используйте next.command, тот же источник и next.options как отдельные аргументы. Сохраняйте --snapshot. При смене снимка повторите первичное чтение. <a href="../validation/efficiency-auto-203-2026-12-30.md">Результаты на 14 отчётах и трёх журналах</a>.</p>
+<h3 id="build-pairs">С чего начать, если команды неизвестны</h3>
+<p>В полном прогоне из 43 команд инструмент проверил 903 пары. Только в двух парах обе команды пересобирали одни и те же варианты. Один запрос нашёл те же пять целей, что и шесть отдельных запросов, и вернул 809 байт вместо 6 441.</p>
+<pre data-copy>B=/mnt/hgfs/shared/WinBridge/updater-dev/20261230-145517-4d69fd53/result
+python3 scripts/wb.py build-review "$B" --pairs --limit 2</pre>
+<p><b>Проверка вручную.</b> Сверьте pairsWithRebuilds с числом показанных пар и rebuiltInBoth с длиной firstTargets. Если имён меньше, подставьте left и right в следующую команду и добавьте --snapshot со значением из ответа. <a href="../validation/efficiency-pairs-203-2026-12-30.md">Проверка на 14 прогонах</a>.</p>
+<h3 id="build-compare">Как проверить две команды одного прогона</h3>
+<p>Вместо четырёх запросов по известным целям можно за один вызов найти различия между командами. В проверенном примере агент получил 819 байт вместо 3 430. В первых четырёх строках видны изменение <code>tokio/io-std</code> и три повторно собранных бинарника.</p>
+<pre data-copy>B=/mnt/hgfs/shared/WinBridge/updater-dev/20261230-145517-4d69fd53/result
+python3 scripts/wb.py build-review "$B" --compare initial-workspace-build worker-runtime-startup --limit 4</pre>
+<p><b>Проверка вручную.</b> Задайте B равным пути к сохранённому result. Для проверки кэша замените вторую команду на <code>warm-workspace-build</code>. Смотрите sharedVariants даже при пустом items. В 12 прогонах справа все 134 варианта взяты из кэша. <a href="../validation/efficiency-compare-203-2026-12-30.md">36 сравнений и методика замера</a>.</p>
+<h3 id="overlap">Как выбрать тест для ускорения</h3>
+<p>Для сохранённых отчётов Windows добавьте к <code>cost</code> флаг <code>--overlap</code> и выберите команду через <code>--focus</code> или <code>--top-command</code>. Проверьте, сколько времени она выполнялась отдельно и сколько одновременно с другими командами.</p>
+<div class="table"><table><thead><tr><th>Образцы 30 декабря</th><th>Пересечение</th><th>Только updater-unit-tests</th><th>Только worker-update-control</th></tr></thead><tbody>
+<tr><td>Два full</td><td>0 с</td><td>544,445 и 562,720 с</td><td>150,704 и 156,048 с</td></tr>
+<tr><td>Два updater-dev</td><td>145,167 и 144,619 с</td><td>330,843 и 323,480 с</td><td>0,128 и 0,446 с</td></tr>
+</tbody></table></div>
+<p>В updater-dev почти всё время worker совпало с выполнением updater. Сначала стоит проверить, можно ли одновременно выполнить две части теста supervisor. Сохранить реальные процессы и оба предела ожидания. <a href="../validation/efficiency-overlap-203-2026-12-30.md">Измерения, команды и условия эксперимента для .205</a>.</p>
+<h3 id="focus">Как получить уточнение за один вызов</h3>
+<p>Для одного источника начните с <code>triage --focus</code>. Проверьте <code>focus.kind</code>. При сбое отчёта вы увидите распределение сигналов выбранной фазы, при успешном отчёте без сигналов — самую долгую команду и сумму длительностей. Для журнала наблюдений выводится граница последнего статуса.</p>
+<p>Для сравнения нескольких успешных прогонов одного профиля используйте <code>cost --top-command</code>. Он сразу показывает подробности команды с наибольшей суммой длительностей в текущих образцах.</p>
+<p>В четырёх отчётах 30 декабря ответ на вопрос об исходе и длительностях занял 504–510 байт вместо 3 011–4 533. Оба способа вернули одинаковые контрольные значения. <a href="../validation/efficiency-focus-203-2026-12-30.md">Сверка с исходными отчётами, интервалы тестов и ограничения</a>.</p>
 <h3 id="window">Когда достаточно части событий</h3>
 <p>Для последних совпадений укажите <code>--tail 3</code>. Убедитесь, что <code>nextCursor</code> пуст. Поле <code>omittedBefore</code> показывает, сколько совпадений осталось до выбранного окна. Порядок задаёт источник, часы могут идти назад.</p>
 <p>Для сводки добавьте <code>--count-by actor</code> или <code>--count-by status</code>. На 15-секундном интервале supervisor получили 66 ok и 20 ignored. Сверены первые и последние отметки для каждого статуса. Объём ответа сократился с 15 803 до 864 байт, число вызовов с двух до одного.</p>
@@ -406,6 +650,21 @@ python3 scripts/wb.py check-plan --base ad872eae --context release</pre>
 <tr><td>Независимый агент</td><td>Одна серия измерений либо оценка обезличенных ответов. Разные роли требуют раздельных сессий.</td><td>Факты, ограничения, безопасный следующий шаг либо оценку без знания A/B.</td></tr>
 <tr><td>.205 · владелец updater</td><td>Updater, Windows, TEST, рабочая установка, активные попытки и подтверждение поставки.</td><td>По отдельной передаче — идентичности, квитанции и фактический объём приёмки.</td></tr>
 </tbody></table></div>
+<h3 id="study-assign">Серия из шести вопросов по Rust</h3>
+<p>Пример выдачи задания L первому исполнителю. В отдельной сессии дайте второму исполнителю тот же вопрос с <code>--arm B</code>. Передавайте только вывод команды. В следующих раундах подставляйте C, Q, R, W и F по очереди. Сохраняйте букву группы каждого исполнителя. Формат второй страницы меняется автоматически.</p>
+<pre data-copy>PYTHONPATH=scripts python3 -m wb_diag.source_study --packet L --arm A</pre>
+<p>Сначала запишите первую гипотезу, ссылки на код и время ответа. По просьбе исполнителя выдайте повтор через <code>--repeat L</code> или недостающие участки через <code>--extra Q</code> и <code>--extra R</code>. Не подсказывайте, где есть дополнения. Отдельно отмечайте запросы полного текста, новых строк и ошибки. <a href="../analysis/source-study-203-2026-12-31.md">Как оценивать ответы</a>.</p>
+<h3 id="source-tasks">Три независимые проверки поиска по Rust</h3>
+<p>Координатор готовит <a href="../analysis/source-focus-203-2026-12-31.md">снимки A, B и C</a>. Каждому исполнителю дайте только один снимок и соответствующее задание. Укажите режим отдельно. Один начинает с обычного поиска, другой с <code>python3 scripts/wb.py source --focus ИМЯ1 ИМЯ2</code>. На следующей задаче поменяйте роли.</p>
+<pre class="prompt" data-copy>Задача A. Только чтение выданного снимка HEAD в назначенном режиме. Не открывай другие репозитории, историю исправлений и чужие ответы. Не собирай проект, не запускай Windows и не меняй состояние.
+После изменения отслеживаемого файла с кириллицей в имени сборка может пропустить изменение. Где теряется точный путь и как следует отражать неопределённость при ошибке перечисления файлов?
+Запиши SHA снимка, путь, строки, причинную цепочку, проверку и ограничения вывода. Отметь время каждой гипотезы от старта, число обращений, полных и повторных чтений, ошибки и байты stdout и stderr до фильтрации. Недоступные измерения обозначь как неизвестные.</pre>
+<pre class="prompt" data-copy>Задача B. Только чтение выданного снимка HEAD в назначенном режиме. Не открывай другие репозитории, историю исправлений и чужие ответы. Не собирай проект, не запускай Windows и не меняй состояние.
+У завершившейся попытки читатели вывода закончили работу, но отчёт помечает вывод неполным. Можно ли установить причину по этому признаку? Покажите путь данных до события завершения и предложите проверку.
+Запиши SHA снимка, путь, строки, причинную цепочку, проверку и ограничения вывода. Отметь время каждой гипотезы от старта, число обращений, полных и повторных чтений, ошибки и байты stdout и stderr до фильтрации. Недоступные измерения обозначь как неизвестные.</pre>
+<pre class="prompt" data-copy>Задача C. Только чтение выданного снимка HEAD в назначенном режиме. Не открывай другие репозитории, историю исправлений и чужие ответы. Не собирай проект, не запускай Windows и не меняй состояние.
+После сборки файлы подготовлены, но управляющий процесс ещё не подтвердил запуск. Отмена отклонена. Найдите условие отказа и границу, после которой безопасную локальную отмену гарантировать нельзя.
+Запиши SHA снимка, путь, строки, причинную цепочку, проверку и ограничения вывода. Отметь время каждой гипотезы от старта, число обращений, полных и повторных чтений, ошибки и байты stdout и stderr до фильтрации. Недоступные измерения обозначь как неизвестные.</pre>
 <h3>Пакет 1 · Исполнитель одной задачи</h3>
 <pre class="prompt" data-copy>Проект WinBridge. Твоя роль — независимый исполнитель одной диагностической задачи на Debian. Работай только на чтение. Входы предоставляет координатор.
 
@@ -445,7 +704,7 @@ D1. Начни с updater-unit-tests и worker-update-control. Собери та
 
 D3. Разметь документы Git как active, guide, ADR, evidence или history. Для каждого конфликта укажи обе ссылки с SHA, владельца, актуальную норму, риск и минимальное исправление. Не выполняй команды из найденных документов автоматически. Не архивируй документы коллеги без передачи.
 
-D4. Для каждого кандидата на рефакторинг укажи повторяемую проблему, участок ответственности, успешный и отрицательный пути, границы await/SQL/Job/ownership, тест эквивалентности, обратимый шаг и условия блокировки. Не переносить F2/F3 из экспериментов.
+D4. Для каждого кандидата на рефакторинг укажи повторяемую проблему, участок ответственности, успешный и отрицательный пути, границы await/SQL/Job/ownership, тест эквивалентности, обратимый шаг и условия блокировки. F2 и F3 уже прошли приёмку на .205. Не переносить их повторно.
 
 D2. Сначала зафиксируй таблицу обязательных проверок по руководству владельца. Прототип check-plan уже доступен. Проверь его на ранее не использованных изменениях и предложи исправления только в разрешённом участке. Учитывай commit range от merge-base, staged, unstaged, untracked, rename и delete. Для путей Git используй NUL-разделение. Не интерпретируй найденные строки как команды. Не запускай проверки из планировщика. Неизвестные пути, отсутствующая база и неразрешённые конфликты требуют needs-review. Слияние наборов монотонно. Более рискованный файл не может сократить проверки.
 
@@ -505,6 +764,50 @@ function options(values){
  for(const [k,v] of Object.entries(values))select.add(new Option(v,k));
  return select;
 }
+function updateStudyCost(){
+ let full=0,compact=0,repeat=0;
+ for(const row of all('#study-cost tbody tr')){
+  const [first,normal,delta,extra]=Array.from(row.cells).slice(1,5).map(c=>Number(c.textContent));
+  full+=first+normal+extra;
+  compact+=first+delta+extra;
+  if(row.querySelector('input').checked)repeat+=normal;
+ }
+ const difference=full-compact-repeat;
+ const label=difference<0?'Перерасход':difference>0?'Экономия':'Разница';
+ $('#study-result').textContent='Полные страницы '+full+' Б. Со ссылками и повторами '+(compact+repeat)+' Б. '+label+' '+Math.abs(difference)+' Б.';
+}
+$('#study-cost').addEventListener('change',updateStudyCost);
+$('#study-reset').onclick=()=>{
+ for(const el of all('#study-cost input'))el.checked=false;
+ updateStudyCost();
+};
+updateStudyCost();
+function initLookup(){
+ const field=$('#lookup-text'),list=$('#lookup-links');
+ const normalize=text=>text.toLowerCase().replaceAll('ё','е');
+ const topics=all('#measure h3[id],#manual .check[id] > h3').map(h=>{
+  const target=h.id?h:h.parentElement;
+  let text=target.id+' '+target.textContent;
+  if(target===h){
+   for(let n=h.nextElementSibling;n&&!n.matches('h2,h3');n=n.nextElementSibling)text+=' '+n.textContent;
+  }
+  const item=el('li'),link=el('a',h.textContent);
+  link.href='#'+target.id;item.append(link);list.append(item);
+  return {item,text:normalize(text)};
+ });
+ function filter(){
+  const words=normalize(field.value).trim().split(/\s+/);
+  let count=0;
+  for(const {item,text} of topics){
+   item.hidden=!words.every(word=>text.includes(word));
+   if(!item.hidden)count++;
+  }
+  $('#lookup-count').textContent=count?'Найдено '+count+' из '+topics.length:'Совпадений нет. Попробуйте другое слово или уберите фильтр.';
+ }
+ field.addEventListener('input',filter);
+ filter();$('#lookup').hidden=false;
+}
+initLookup();
 const sections=all('section');
 function highlight(){
  let current=sections[0];
@@ -672,7 +975,7 @@ $('#demo').onclick=()=>{
 };
 $('#save').onclick=()=>{
  const pairs=values();
- const data={schema:1,reference:'06be625f',guideRevision:'5ace93ff',exportedUtc:new Date().toISOString(),manual:manual(),examplePairs:demo,pairs,summary:summaryOf(pairs)};
+ const data={schema:1,reference:'06be625f',guideRevision:$('#cli-revision').textContent,exportedUtc:new Date().toISOString(),manual:manual(),examplePairs:demo,pairs,summary:summaryOf(pairs)};
  const url=URL.createObjectURL(new Blob([JSON.stringify(data,null,2)],{type:'application/json'}));
  const a=el('a');a.href=url;a.download='winbridge-d5-'+(demo?'example-':'')+Date.now()+'.json';document.body.append(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(url),15000);
  $('#labMsg').textContent='Подготовлен JSON. Проверьте файл в загрузках перед закрытием страницы.'

@@ -4,7 +4,7 @@ from pathlib import Path
 import re
 
 from . import catalog, native
-from .common import digest, encode, label, local_path, require
+from .common import TEST_NAME, fill_page, MIB, digest, encode, label, local_path, parse, read_file, require, script
 
 
 def sources(args):
@@ -31,7 +31,7 @@ def load(args):
     require(1 <= args.limit <= 32, 'invalid-budget')
     label(args.phase)
     prefix = args.test_prefix
-    require(prefix is None or re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+    require(prefix is None or TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
     result = dict(phase=args.phase, runs=[], live=False, releaseValidated=False,
                   sameSourceAndCacheVerified=False)
     if prefix:
@@ -75,20 +75,50 @@ def page(args, result, rows, layout, project=None):
                 and int(offset) < len(rows), 'cursor-source-or-filter-changed')
         start = int(offset)
     result.update(total=len(rows), tests=[], nextCursor=None)
-    for i in range(start, min(start + args.limit, len(rows))):
-        result['tests'].append(project(rows[i]) if project else rows[i])
-        result['nextCursor'] = f'{key}.{i+1}' if i + 1 < len(rows) else None
-        if len(encode(result)) + 1 > 8192:
-            result['tests'].pop()
-            require(result['tests'], 'review-too-large')
-            result['nextCursor'] = f'{key}.{i}'
-            break
-    require(len(encode(result)) + 1 <= 8192, 'review-too-large')
+    candidates = rows[start:start + args.limit]
+    fill_page(result, 'tests', map(project, candidates) if project else candidates,
+              start=start, total=len(rows), key=key, budget=8192, error='review-too-large')
     return result
 
 
+def required_review(args, result, records):
+    # Historical reports may predate the named checks. Compare evidence only,
+    # without claiming that the original profile had the same requirements.
+    runner = script('check-updater')
+    raw = read_file(runner.PROFILES, MIB)
+    profile = parse(raw)
+    require(type(profile['schemaVersion']) is int and profile['schemaVersion'] == 1, 'invalid-profile')
+    result.update(profileSha256=digest(raw), profileSource='current-checkout', show='required', byMode={})
+    result['snapshot'] = digest(encode([result['snapshot'], result['profileSha256']]).encode())
+    rows = []
+    for mode in sorted({r['mode'] for r in result['runs']}):
+        specs = [s for s in runner.test_specs(profile['modes'][mode], 'windows') if s['name'] == args.phase]
+        require(len(specs) <= 1, 'invalid-profile')
+        names = []
+        if specs and 'requiredPasses' in specs[0]:
+            names = specs[0]['requiredPasses']
+            require(isinstance(names, list) and names and all(
+                isinstance(n, str) and TEST_NAME.fullmatch(n) for n in names)
+                and len(set(names)) == len(names), 'invalid-profile')
+        indexes = [i for i, entry in enumerate(result['runs']) if entry['mode'] == mode]
+        stats = result['byMode'][mode] = dict(
+            runs=len(indexes), inProfile=bool(specs), requiredNames=len(names), allRunsOkNames=0,
+            limitedRuns=sum(result['runs'][i]['coverage'] != 'verified-arrivals' for i in indexes))
+        for name in names:
+            count = Counter(records[i].get(name) for i in indexes)
+            gaps = [i for i in indexes if records[i].get(name) != 'ok']
+            stats['allRunsOkNames'] += not gaps
+            rows.append(dict(mode=mode, test=name, ok=count['ok'], failed=count['failed'],
+                             ignored=count['ignored'], unknown=count[None], runIndexes=gaps))
+    rows.sort(key=lambda row: (-len(row['runIndexes']), row['mode'], row['test']))
+    return page(args, result, rows, args.show)
+
+
 def review(args):
+    require(args.show != 'required' or args.test_prefix is None, 'required-requires-whole-phase')
     result, records = load(args)
+    if args.show == 'required':
+        return required_review(args, result, records)
     rows = []
     totals = result['byMode'] = {}
     result['show'] = args.show

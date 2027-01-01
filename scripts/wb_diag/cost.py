@@ -1,11 +1,15 @@
 """Compare complete, comparable command selections, without changing test profiles."""
 from collections import defaultdict
-import re
 from pathlib import Path
 from statistics import median
 
 from . import local, native
-from .common import digest, encode, local_path, parse, require, script, utc_ms
+from .common import TEST_NAME, digest, encode, local_path, parse, require, script, utc_ms
+
+
+def selection_digest(report):
+    selection = sorted((c['name'], c.get('executable'), c['arguments']) for c in report['commands'])
+    return digest(encode([report['validationMode'], selection]).encode())
 
 
 def collect(source, *, with_tests=False):
@@ -17,8 +21,7 @@ def collect(source, *, with_tests=False):
         return view, None
     report = parse(files['report.json'])
     commands = report['commands']
-    selection = sorted((c['name'], c.get('executable'), c['arguments']) for c in commands)
-    profile = digest(encode([report['validationMode'], selection]).encode())
+    profile = selection_digest(report)
     rows = {}
     periods = []
     arrivals = {}
@@ -43,7 +46,7 @@ def collect(source, *, with_tests=False):
         for event in c['testArrival']['results']:
             name = event['name']
             if event['outcome'] == 'ok':
-                require(name not in intervals and re.fullmatch('[a-zA-Z0-9_:]{1,320}', name),
+                require(name not in intervals and TEST_NAME.fullmatch(name),
                         'unsupported-test-name')
                 intervals[name] = event['atMs'] - previous
             previous = event['atMs']
@@ -87,50 +90,175 @@ def delta(values, split):
     return dict(baselineMs=before, currentMs=after, deltaMs=after - before)
 
 
-def differences(runs, split, focus, limit, is_local, test_prefix):
-    def ranked(rows):
-        return sorted(rows, key=lambda r: -abs(r['deltaMs']))[:limit]
+def slowdown(values, split, thresholds):
+    """Classify increases relative to the baseline median, not statistical significance."""
+    before, after = values[:split], values[split:]
+    ms, pct = thresholds
+    base = median(before)
+
+    def meets(value):
+        growth = value - base
+        # At zero baseline the absolute minimum alone applies.
+        return growth >= ms and growth * 100 >= base * pct
+
+    hits = sum(meets(value) for value in after)
+    if not hits:
+        return None
+    peak = max(after)
+    return dict(signal='median' if meets(median(after)) else 'peak-only',
+                hits=hits, baselineMaxMs=max(before), currentMaxMs=peak,
+                peakSample=after.index(peak) + 1)
+
+
+def differences(runs, split, focus, limit, is_local, test_prefix, slowdowns=None, scan_tests=None):
+    totals = {}
+    if slowdowns is not None:
+        totals.update(minMs=slowdowns[0], minPct=slowdowns[1], smallSample=min(split, len(runs) - split) < 3)
+        if focus:
+            totals['focus'] = focus
+
+    def ranked(rows, key):
+        if slowdowns is None:
+            return sorted(rows, key=lambda r: -abs(r['deltaMs']))[:limit]
+        flagged = [row for row in rows if 'signal' in row]
+        totals[key] = dict(checked=len(rows), median=sum(r['signal'] == 'median' for r in flagged),
+                           peakOnly=sum(r['signal'] == 'peak-only' for r in flagged))
+
+        def priority(row):
+            peak = row['signal'] == 'peak-only'
+            growth = row['currentMaxMs'] - row['baselineMs'] if peak else row['deltaMs']
+            return peak, -growth, row.get('command', ''), row.get('test', '')
+
+        return sorted(flagged, key=priority)[:limit]
+
+    def measured(values, thresholds=slowdowns):
+        change = delta(values, split)
+        if thresholds is not None and change is not None:
+            change.update(slowdown(values, split, thresholds) or {})
+        return change
 
     names = [focus] if focus else sorted(runs[0]['rows'])
     changes = []
     for name in names:
         rows = [run['rows'][name] for run in runs]
-        change = dict(command=name, **delta([r['elapsedMs'] for r in rows], split))
+        change = dict(command=name, **measured([r['elapsedMs'] for r in rows]))
         if not is_local:
             # A zero build time in v1 also means there was no Cargo Finished line.
             builds = [r['cargoReportedBuildMs'] or None for r in rows]
             change.update(cargoReported=delta(builds, split),
                           testBody=delta([r['testBodyMs'] for r in rows], split))
+            if 'peakSample' in change:
+                # Both values must describe the SAME run as the command peak.
+                pos = split + change['peakSample'] - 1
+                change.update(peakCargoMs=builds[pos], peakTestBodyMs=rows[pos]['testBodyMs'])
         changes.append(change)
-    result = dict(baselineSamples=split, currentSamples=len(runs) - split, costs=ranked(changes))
+    result = dict(baselineSamples=split, currentSamples=len(runs) - split, costs=ranked(changes, 'commands'))
+    if slowdowns is not None:
+        result['slowdowns'] = totals
     if is_local:
-        result['commandSum'] = delta([run['commandSum'] for run in runs], split)
+        result['commandSum'] = measured([run['commandSum'] for run in runs])
         return result
-    result['commandWindow'] = delta([run['window'] for run in runs], split)
-    if focus:
-        per_test = test_intervals(runs, focus, test_prefix)
-        intervals = [dict(test=name, **delta(values, split)) for name, values in per_test.items()
-                     if len(values) == len(runs)]
-        result.update(missingArrivalSamples=sum(focus not in run['arrivals'] for run in runs),
-                      commonTests=len(intervals), incompleteTests=len(per_test) - len(intervals),
-                      arrivalIntervals=ranked(intervals))
+    result['commandWindow'] = measured([run['window'] for run in runs])
+    if scan_tests is not None:
+        # Keep phase identity even when two executables report the same test name.
+        phases = sorted({phase for run in runs for phase in run['arrivals']})
+        totals['intervalMinMs'] = scan_tests
+        result['arrivalPhases'] = len(phases)
+        result['commandsWithoutArrivals'] = len(names) - len(phases)
+    elif focus:
+        phases = [focus]
+    else:
+        return result
+    thresholds = slowdowns if scan_tests is None else (scan_tests, slowdowns[1])
+    intervals = []
+    missing = incomplete = 0
+    for phase in phases:
+        missing += sum(phase not in run['arrivals'] for run in runs)
+        for name, values in test_intervals(runs, phase, test_prefix).items():
+            if len(values) != len(runs):
+                incomplete += 1
+                continue
+            row = dict(test=name)
+            if scan_tests is not None:
+                row['command'] = phase
+            row.update(measured(values, thresholds))
+            intervals.append(row)
+    result.update(missingArrivalSamples=missing, commonTests=len(intervals), incompleteTests=incomplete,
+                  arrivalIntervals=ranked(intervals, 'intervals'))
     return result
 
 
-def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None):
+def command_spans(view, sample):
+    """Reconstruct declared intervals from existing runner events, including v1 indexes."""
+    spans = {}
+    for row in view.events:
+        if row['actor'] != 'runner' or 'elapsedMs' not in row:
+            continue
+        name, end, elapsed = row['phase'], row['atMs'], row['elapsedMs']
+        require(type(end) is int, 'command-clock-required')
+        require(name not in spans and name in sample['rows'] and
+                elapsed == sample['rows'][name]['elapsedMs'], 'inconsistent-command-clock')
+        spans[name] = (end - elapsed, end)
+    require(spans and spans.keys() == sample['rows'].keys(), 'inconsistent-command-clock')
+    width = max(b for _, b in spans.values()) - min(a for a, _ in spans.values())
+    require(width == sample['window'], 'inconsistent-command-clock')
+    return spans
+
+
+def overlap_stats(spans, focus):
+    """Sweep half-open intervals. A three-way overlap is counted once."""
+    changes = defaultdict(int)
+    for begin, end in spans.values():
+        changes[begin] += 1
+        changes[end] -= 1
+    first = prev = min(changes)
+    active = covered = parallel = peak = solo = 0
+    for at in sorted(changes):
+        duration = at - prev
+        if active:
+            covered += duration
+        if active > 1:
+            parallel += duration
+        if active == 1 and focus and spans[focus][0] <= prev < spans[focus][1]:
+            solo += duration
+        active += changes[at]
+        peak = max(peak, active)
+        prev = at
+    width = prev - first
+    result = dict(windowMs=width, coveredMs=covered, gapMs=width - covered,
+                  parallelMs=parallel, peakCommands=peak)
+    if focus:
+        start, end = spans[focus]
+        result.update(focusSoloMs=solo, focusSharedMs=end - start - solo)
+    return result
+
+
+def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=None, top_command=False,
+            overlap=False, slowdowns=None, scan_tests=None):
     require(sources and len(sources) + len(baseline) <= 32 and 1 <= limit <= 10, 'invalid-budget')
+    if scan_tests is not None:
+        require(slowdowns is not None and focus is None and not top_command, 'scan-requires-slowdowns')
+        require(type(scan_tests) is int and 1 <= scan_tests <= 2**63 - 1, 'invalid-slowdown-threshold')
+    if slowdowns is not None:
+        require(baseline, 'baseline-required')
+        require(len(slowdowns) == 2 and all(type(n) is int for n in slowdowns)
+                and 1 <= slowdowns[0] <= 2**63 - 1 and 0 <= slowdowns[1] <= 2**31 - 1,
+                'invalid-slowdown-threshold')
     if test_prefix is not None:
-        require(focus and re.fullmatch('[a-zA-Z0-9_:]{1,320}', test_prefix), 'invalid-test-prefix')
-    runs = []
+        require(focus and TEST_NAME.fullmatch(test_prefix), 'invalid-test-prefix')
+    runs, spans = [], []
     indexed = 0
     for source in (*baseline, *sources):
         path = Path(source)
         if not str(source).startswith('@') and (path.name == 'report.json' or local.local_run(path)):
-            require(test_prefix is None, 'windows-arrivals-required')
+            require(not overlap, 'command-clock-required')
+            require(test_prefix is None and scan_tests is None, 'windows-arrivals-required')
             runs.append(local_sample(path if path.name == 'report.json' else path / 'report.json'))
             continue
         view, sample = read(source)
         require(sample is not None, 'failed-report-not-comparable')
+        if overlap:
+            spans.append(command_spans(view, sample))
         indexed += int('indexedAtMs' in view.scope)
         runs.append(sample)
     require(len({run['report'] for run in runs}) == len(runs), 'duplicate-report')
@@ -140,6 +268,19 @@ def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=Non
     metadata = dict(mode=runs[0]['mode'], indexedSamples=indexed, samples=len(runs),
                     selection=runs[0]['profile'], sameSourceAndCacheVerified=False,
                     durationsAreAdditive=False)
+    if top_command:
+        require(focus is None, 'conflicting-focus')
+        # Compare exact totals before percentage rounding. A baseline can
+        # describe the change, but must not choose the current bottleneck.
+        current = runs[len(baseline):]
+        totals = {name: sum(run['rows'][name]['elapsedMs'] for run in current) for name in names}
+        require(any(totals.values()), 'empty-duration')
+        focus = max(sorted(names), key=totals.get)
+        metadata['focusSelection'] = dict(command=focus, by='current-sum-elapsed-ms',
+                                          tied=sum(t == totals[focus] for t in totals.values()))
+    if overlap:
+        metadata['overlap'] = dict(baselineCount=len(baseline), focus=focus,
+                                   samples=[overlap_stats(s, focus) for s in spans])
     total = sum(row['elapsedMs'] for run in runs for row in run['rows'].values())
     require(total > 0, 'empty-duration')
     is_local = 'commandSum' in runs[0]
@@ -148,7 +289,8 @@ def compare(sources, focus, limit, read=collect, *, baseline=(), test_prefix=Non
     if test_prefix is not None:
         metadata['testPrefix'] = test_prefix
     if baseline:
-        return metadata | differences(runs, len(baseline), focus, limit, is_local, test_prefix)
+        return metadata | differences(runs, len(baseline), focus, limit, is_local, test_prefix,
+                                      slowdowns, scan_tests)
     costs = []
     for name in [focus] if focus else names:
         rows = [run['rows'][name] for run in runs]

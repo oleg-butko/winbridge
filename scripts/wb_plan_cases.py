@@ -1,5 +1,7 @@
 """Temporary Git fixtures for the offline check planner, run via test-wb.py."""
 import json
+import os
+import shutil
 from pathlib import Path
 import subprocess
 import tempfile
@@ -7,26 +9,38 @@ import unittest
 from unittest.mock import patch
 
 import wb
-from wb_diag import check_plan as planner
+from wb_diag import check_plan as planner, doc_map, source_review
+from wb_diag.common import DiagnosticError
 
 
 class CheckPlanTests(unittest.TestCase):
-    def setUp(self):
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        self.root = Path(tmp.name).resolve()
-        self.enterContext(patch.object(planner, 'ROOT', self.root))
-        self.git('init', '-q', '-b', 'main')
-        self.write('docs/start.md')
-        self.write('crates/protocol/src/example.rs')
-        self.commit('initial')
-        self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
+    @classmethod
+    def setUpClass(cls):
+        # Only synthetic inputs. Each test gets its own index, refs and objects.
+        cls.seed = Path(cls.enterClassContext(tempfile.TemporaryDirectory())).resolve()
+        cls.git_at(cls.seed, 'init', '-q', '--template=', '-b', 'main')
+        for name in ('docs/start.md', 'crates/protocol/src/example.rs'):
+            (cls.seed / name).parent.mkdir(parents=True)
+            (cls.seed / name).write_text('fixture')
+        cls.git_at(cls.seed, 'add', '-A')
+        cls.git_at(cls.seed, 'commit', '-q', '-m', 'initial')
+        cls.git_at(cls.seed, 'update-ref', 'refs/remotes/origin/main', 'HEAD')
 
-    def git(self, *args, ok=True):
+    def setUp(self):
+        directory = Path(self.enterContext(tempfile.TemporaryDirectory())).resolve()
+        self.root = shutil.copytree(self.seed, directory / 'repo')
+        self.enterContext(patch.object(planner, 'ROOT', self.root))
+
+    @staticmethod
+    def git_at(root, *args, ok=True):
+        env = {k: v for k, v in os.environ.items() if not k.startswith('GIT_')}
         p = subprocess.run(['git', '-c', 'user.name=Fixture', '-c', 'user.email=fixture@example.invalid',
                             '-c', 'commit.gpgsign=false', '-c', 'core.hooksPath=/dev/null', *args],
-                           cwd=self.root, capture_output=True, check=ok)
+                           cwd=root, env=env, capture_output=True, check=ok)
         return p.stdout.strip().decode()
+
+    def git(self, *args, ok=True):
+        return self.git_at(self.root, *args, ok=ok)
 
     def write(self, name, content='fixture'):
         p = self.root / name
@@ -39,11 +53,327 @@ class CheckPlanTests(unittest.TestCase):
         return self.git('rev-parse', 'HEAD')
 
     def plan(self, *args):
-        result = wb.run(wb.arguments(['check-plan', *args]))
+        return self.advice(wb.run(wb.arguments(['check-plan', *args])))
+
+    def rule(self, paths, *args):
+        parsed = wb.arguments(['check-plan', *args])
+        with patch.object(planner, 'git', side_effect=AssertionError('unexpected Git read')):
+            return self.advice(planner.recommend({'untracked': set(paths)}, parsed.context))
+
+    def advice(self, result):
         self.assertFalse(result['executed'])
         self.assertFalse(result['releaseValidated'])
         self.assertNotIn('PRIVATE', json.dumps(result))
         return result
+
+    def source(self, *args):
+        from wb_diag import source
+        with patch.object(source, 'ROOT', self.root):
+            result = wb.run(wb.arguments(['source', *args]))
+        self.assertLessEqual(len(wb.encode(result)) + 1, 8192)
+        return result
+
+    def test_source_committed_windows_and_map(self):
+        path = 'apps/demo/src/lib.rs'
+        self.write(path, 'first\nfn load() {}\n// привет\nload(); save();\nlast\nload_other();\n')
+        self.write('apps/demo/more.rs', 'load();\n')
+        self.write('apps/demo/secret.txt', 'load();')
+        self.write('docs/other.rs', 'load();')
+        self.commit('fixture')
+        self.write(path, 'never read local changes')
+        view = self.source('load', 'save', '--path', 'apps/demo', '--around', '1')
+        self.assertEqual(view['selectedLines'], 6)
+        self.assertEqual(view['blocks'][-1], dict(path=path, start=1, lines=[
+            'first', 'fn load() {}', '// привет', 'load(); save();', 'last']))
+        self.assertIsNone(view['next'])
+        self.assertEqual(self.source('load', 'save', '--map')['files'], [
+            dict(path=path, first=dict(load=2, save=4)),
+            dict(path='apps/demo/more.rs', first=dict(load=1))])
+        self.assertEqual(self.source('missing')['blocks'], [])
+        self.assertEqual(self.source('load', '--path', path, '--around', '0')['selectedLines'], 2)
+
+    def from_page(self, before, *args):
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = (wb.encode(before) + '\n').encode()
+            result = self.source(*args, '--from-page')
+            stream.buffer.read.assert_called_once_with(8193)
+            return result
+
+    def test_source_reuse_preserves_paths_numbers_unicode_and_context(self):
+        body = 'open ' + 'слово' * 10
+        self.write('apps/demo/a.rs', f'first\n{body}\n{body}\nlast\n')
+        self.write('apps/demo/b.rs', f'first\n{body}\n{body}\nlast\n')
+        self.commit('copies')
+        before = self.source('open', '--around', '0', '--path', 'apps/demo/a.rs')
+        page = self.source('open', '--terms')
+        compact = self.from_page(before, 'open', '--terms')
+        self.assertEqual(compact['reusedLines'], 2)
+        self.assertEqual(compact['windows'][0]['parts'], ['first', {'seen': 2}, 'last'])
+        self.assertEqual(compact['windows'][1]['parts'], page['blocks'][1]['lines'])
+        self.assertLess(len(wb.encode(compact)), len(wb.encode(page)))
+        self.assertEqual(wb.encode(source_review.expand(before, compact)), wb.encode(page))
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            self.from_page(compact, 'open')
+        with self.assertRaisesRegex(DiagnosticError, 'source-review-base'):
+            source_review.expand(page, compact)
+
+    def test_source_reuse_no_gain_and_invalid_input(self):
+        self.write('crates/demo/a.rs', 'tiny\n')
+        self.commit('tiny')
+        before = self.source('tiny')
+        self.assertEqual(self.from_page(before, 'tiny'), before)
+        self.assertEqual(self.from_page(self.source('missing'), 'tiny'), before)
+        self.assertEqual(self.from_page(before, 'missing'), self.source('missing'))
+        with self.assertRaisesRegex(DiagnosticError, 'source-blocks-required'):
+            self.from_page(before, 'tiny', '--map')
+        for change in [dict(live=True), dict(offset=True), dict(selectedLines=2),
+                       dict(next='bad'), dict(blocks=before['blocks'] * 2),
+                       dict(blocks=[dict(path='a', start=1, lines=[1])])]:
+            with self.subTest(change=change), self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+                self.from_page(before | change, 'tiny')
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            self.from_page(self.source('tiny', '--map'), 'tiny')
+        bad = json.loads(wb.encode(before))
+        bad['blocks'][0]['lines'][0] = 'wrong'
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-mismatch'):
+            self.from_page(bad, 'tiny')
+        self.write('crates/demo/b.rs', 'other')
+        self.commit('different commit with unchanged matching line')
+        with self.assertRaisesRegex(DiagnosticError, 'source-commit-mismatch'):
+            self.from_page(before, 'tiny')
+        self.assertEqual(self.from_page(before, 'tiny', '--rev', before['commit']), before)
+
+    def test_source_reuse_keeps_cursors_and_restores_every_page(self):
+        lines = [f'open file_{i} ' + 'x' * 96 for i in range(170)]
+        self.write('modules/demo.rs', '\n'.join(lines))
+        self.commit('multiple pages')
+        first = self.source('open')
+        self.assertIsNotNone(first['next'])
+        cursor, output = [], []
+        while True:
+            page = self.source('open', '--focus', *cursor)
+            compact = self.from_page(first, 'open', '--focus', *cursor)
+            self.assertEqual(compact['next'], page['next'])
+            self.assertEqual(source_review.expand(first, compact), page)
+            if not cursor:
+                self.assertEqual(compact['reusedLines'], len(page['blocks'][0]['lines']))
+            output.extend(page['blocks'][0]['lines'])
+            if not page['next']:
+                break
+            cursor = ['--after', compact['next']]
+        self.assertEqual(output, lines)
+
+    def test_source_lines_order_overlap_and_git_line_endings(self):
+        a, b = 'apps/demo/a.rs', 'crates/demo/b.rs'
+        self.write(a, 'first\nsecond\nlast')
+        self.write(b, 'temp')
+        (self.root / b).write_bytes('строка\r\n\n'.encode())
+        self.commit('lines')
+        rev = self.git('rev-parse', 'HEAD')
+        self.write(a, 'local change')
+        result = self.source('--lines', a + ':2-3', '--lines', b + ':1-2', '--lines', a + ':1-3')
+        self.assertEqual(result['commit'], rev)
+        self.assertEqual(result['selectedLines'], 5)
+        self.assertEqual(result['blocks'], [
+            dict(path=a, start=2, lines=['second', 'last']),
+            dict(path=b, start=1, lines=['строка\r', '']),
+            dict(path=a, start=1, lines=['first'])])
+        self.assertEqual(self.source('--lines', a + ':1')['blocks'][0]['lines'], ['first'])
+
+    def test_source_lines_reject_bad_ranges_and_partial_success(self):
+        path = 'modules/demo.rs'
+        self.write(path, 'one\ntwo\n')
+        self.write('modules/empty.rs', '')
+        self.write('modules/nul.rs', 'binary\0data')
+        self.commit('ranges')
+        for spec in (path + ':0', path + ':2-1', path + ':2-3', path + ':-3', path + ':1-',
+                     'modules/empty.rs:1', 'modules/nul.rs:1', 'modules:1', 'docs/start.md:1',
+                     'modules/../demo.rs:1', 'modules/missing.rs:1', 'modules/*.rs:1'):
+            with self.subTest(spec=spec), self.assertRaises(DiagnosticError):
+                self.source('--lines', path + ':1', '--lines', spec)
+        for args in (['one'], ['--around', '2'], ['--path', path], ['--lines', path + ':1'] * 8):
+            with self.subTest(args=args), self.assertRaises(DiagnosticError):
+                self.source('--lines', path + ':1', *args)
+
+    def test_source_lines_cursor_and_delta_restore(self):
+        path = 'apps/demo/src/lib.rs'
+        lines = [f'row_{i} ' + 'x' * 150 for i in range(120)]
+        self.write(path, '\n'.join(lines))
+        self.commit('long ranges')
+        args = ['--lines', path + ':1-120']
+        first = self.source(*args)
+        self.assertIsNotNone(first['next'])
+        with self.assertRaisesRegex(DiagnosticError, 'cursor-mismatch'):
+            self.source('--lines', path + ':2-120', '--after', first['next'])
+        prior = self.source('row_50', '--around', '12')
+        restored = []
+        cursor = []
+        count = 0
+        while True:
+            ordinary = self.source(*args, *cursor)
+            compact = self.from_page(prior, *args, *cursor)
+            self.assertEqual(ordinary, source_review.expand(prior, compact))
+            restored.extend(ordinary['blocks'][0]['lines'])
+            count += compact.get('reusedLines', 0)
+            if not ordinary['next']:
+                break
+            cursor = ['--after', ordinary['next']]
+        self.assertEqual(restored, lines)
+        self.assertEqual(count, 25)
+
+    def test_source_terms_whole_components_and_merged_context(self):
+        path = 'apps/demo/src/lib.rs'
+        self.write(path, 'restore\nstore\nblank\nblank\nblank\nHTTPStore\nline\nstore_busy\nend\n')
+        self.write('apps/demo/src/next.rs', 'restore\nstorehouse\nHTTP2Client\n')
+        self.commit('components')
+        result = self.source('StoreBusy', 'store', '--terms', '--around', '1')
+        self.assertEqual(result['terms'], ['store', 'busy'])
+        self.assertEqual(result['blocks'], [
+            dict(path=path, start=5, lines=['blank', 'HTTPStore', 'line', 'store_busy', 'end']),
+            dict(path=path, start=1, lines=['restore', 'store', 'blank'])])
+        self.assertEqual(result['selectedLines'], 8)
+        self.assertEqual(self.source('HTTP2Client', '--terms', '--around', '0')['terms'], ['http', 'client'])
+        self.assertEqual(self.source('store', '--terms', '--around', '0')['selectedLines'], 3)
+        self.assertEqual(self.source('store', '--around', '0')['selectedLines'], 1)
+        self.assertEqual(self.source('StoreBusy', '--terms', '--path', 'apps/demo/src/next.rs')['blocks'], [])
+
+    def test_source_terms_invalid_and_cursor_isolation(self):
+        for name in ['io_v2', '_', '_'.join('term' + chr(i) for i in range(97, 122))]:
+            with self.assertRaisesRegex(DiagnosticError, 'invalid-source-terms'):
+                self.source(name, '--terms')
+        self.write('modules/part.rs', '\n'.join(f'log_entry({i}); // ' + 'я' * 50 for i in range(100)))
+        self.commit('long windows')
+        first = self.source('log_entry', '--terms')
+        self.assertIsNotNone(first['next'])
+        with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+            self.source('log_entry', '--focus', '--after', first['next'])
+        lines = []
+        while True:
+            self.assertEqual(first['offset'], len(lines))
+            lines.extend(first['blocks'][0]['lines'])
+            if first['next'] is None:
+                break
+            first = self.source('log_entry', '--terms', '--after', first['next'])
+        self.assertEqual(lines, (self.root / 'modules/part.rs').read_text().splitlines())
+
+    def test_source_focus_counts_distinct_names_and_keeps_ties(self):
+        a, b = 'apps/example/a.rs', 'apps/example/b.rs'
+        self.write(a, 'send send send send_more\n\nopen\nsend\n\nopen\n')
+        self.write(b, 'send open\n\nsend\n')
+        self.commit('windows')
+        result = self.source('send', 'open', 'open', '--focus', '--around', '0')
+        self.assertEqual(result['selectedLines'], 6)
+        self.assertEqual([(x['path'], x['start']) for x in result['blocks']],
+                         [(a, 3), (b, 1), (a, 1), (a, 6), (b, 3)])
+        self.assertEqual(result['blocks'][0]['lines'], ['open', 'send'])
+        self.assertEqual(self.source('missing', '--focus')['blocks'], [])
+
+    def test_source_focus_paging_preserves_every_line_and_binds_order(self):
+        path = 'crates/demo/lib.rs'
+        self.write(path, '\n'.join(f'open // {i} ' + 'я' * 75 + (' send' if i % 3 else '') + '\n'
+                                   for i in range(60)))
+        self.commit('pages')
+        args = ['open', 'send', '--around', '0']
+        plain, focus = self.source(*args), self.source(*args, '--focus')
+        for query, cursor in [(args, focus['next']), (args + ['--focus'], plain['next'])]:
+            with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+                self.source(*query, '--after', cursor)
+        output = []
+        while True:
+            self.assertEqual(len(output), focus['offset'])
+            output.extend(x['start'] for x in focus['blocks'])
+            if not focus['next']:
+                break
+            focus = self.source(*args, '--focus', '--after', focus['next'])
+        self.assertEqual(output, [2 * i + 1 for i in sorted(range(60), key=lambda i: i % 3 == 0)])
+
+    def test_source_pages_pin_snapshot_and_query(self):
+        lines = [f'call(); // "строка {i}" ' + 'x' * 80 for i in range(240)]
+        self.write('modules/a.rs', '\n'.join(lines))
+        self.commit('large')
+        page = self.source('call')
+        first = page['next']
+        self.assertIsNotNone(first)
+        self.write('modules/a.rs', 'changed')
+        self.commit('next')
+        for args in [('call',), ('other', '--rev', page['commit']),
+                     ('call', '--rev', page['commit'], '--map'),
+                     ('call', '--rev', page['commit'], '--around', '0')]:
+            with self.assertRaisesRegex(DiagnosticError, 'source-cursor-mismatch'):
+                self.source(*args, '--after', first)
+        output = []
+        while True:
+            self.assertEqual(page['offset'], len(output))
+            self.assertEqual(page['blocks'][0]['start'], len(output) + 1)
+            output.extend(page['blocks'][0]['lines'])
+            if page['next'] is None:
+                break
+            page = self.source('call', '--rev', page['commit'], '--after', page['next'])
+        self.assertEqual(output, lines)
+
+    def test_source_map_pages_and_oversize_line(self):
+        paths = [f'crates/demo/src/part_{i:03}.rs' for i in range(180)]
+        for path in paths:
+            self.write(path, 'needle ' + 'x' * 8300 if path == paths[0] else 'needle')
+        self.commit('many')
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-too-large'):
+            self.source('needle')
+        page = self.source('needle', '--map')
+        self.assertIsNotNone(page['next'])
+        found = []
+        while True:
+            found.extend(row['path'] for row in page['files'])
+            if page['next'] is None:
+                break
+            page = self.source('needle', '--map', '--after', page['next'])
+        self.assertEqual(found, paths)
+
+    def test_source_rejects_untrusted_selectors(self):
+        for args in [('a.*',), ('bad\nname',), ('a', '--rev', 'HEAD:apps'),
+                     ('a', '--path', 'apps/../docs'), ('a', '--path', 'apps/*'),
+                     ('a', '--path', 'docs/start.md'), ('a', '--around', '21'),
+                     ('a', '--path', 'apps/absent.rs'), ('a',) * 9]:
+            with self.subTest(args=args), self.assertRaises(DiagnosticError):
+                self.source(*args)
+
+    def test_docs_map_committed_paths_and_simulated_loss(self):
+        self.write('README.md', '[entry](docs/start.md)')
+        self.write('AGENTS.md', '[code](docs/%61.md#old)')
+        self.write('docs/README.md', '[guide](guide.html)')
+        self.write('docs/guide.html', '<a href="a.md">A</a><script>ignore</script>')
+        self.write('docs/a.md', '[`step`](b.md)\n```md\n[skip](other.md)\n```')
+        self.write('docs/b.md', '[step](c.md) [linked](c.md#anchor)')
+        self.write('docs/c.md', 'back [link](b.md)')
+        self.write('docs/other.md', 'PRIVATE')
+        commit = self.commit('fixture links')
+        self.write('docs/README.md', '[change](other.md)')
+        with patch.object(doc_map, 'ROOT', self.root):
+            result = wb.run(wb.arguments(['docs-map', '--omit', 'docs/a.md']))
+            self.assertEqual(result['commit'], commit)
+            self.assertEqual(result['edges'], 7)
+            self.assertEqual(result['lostReachability']['items'], ['docs/b.md', 'docs/c.md'])
+            self.assertEqual(result['unreachable']['items'], ['docs/other.md'])
+            self.assertEqual(result['affectedLinks']['total'], 2)
+            self.assertTrue(result['affectedLinks']['items'][0]['fragment'])
+            self.assertFalse(result['safeToArchiveVerified'])
+            self.assertNotIn('PRIVATE', json.dumps(result))
+            for paths in (['AGENTS.md'], ['../private.md'], ['docs/a.md'] * 2):
+                with self.assertRaises(DiagnosticError):
+                    doc_map.audit(paths, 1)
+
+    def test_docs_map_distinguishes_cycles_missing_targets_and_group_omissions(self):
+        docs = {'AGENTS.md': '', 'README.md': '', 'docs/README.md': '[a](a.md) [b](b.md)',
+                'docs/a.md': '[c](c.md) [hidden](gone.md) [out](https://example.org/test.md)',
+                'docs/b.md': '[c](c.md)', 'docs/c.md': 'self [c](c.md)',
+                'docs/d.md': '[f](f.md)', 'docs/f.md': '[d](d.md)'}
+        single = doc_map.review(docs, {'docs/a.md'}, 1)
+        self.assertEqual(single['lostReachability']['total'], 0)
+        self.assertEqual(single['missingLinks']['items'], [dict(source='docs/a.md', line=1)])
+        self.assertEqual(single['noIncoming']['total'], 0)
+        self.assertEqual(single['unreachable'], dict(total=2, items=['docs/d.md']))
+        both = doc_map.review(docs, {'docs/a.md', 'docs/b.md'}, 1)
+        self.assertEqual(both['lostReachability']['items'], ['docs/c.md'])
+        self.assertEqual(both['affectedLinks']['total'], 2)
 
     def test_component_readme_and_desktop_verifier_have_distinct_requirements(self):
         self.write('crates/transport/README.md')
@@ -56,6 +386,20 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue(r['needsReview'])
         self.write('crates/transport/src/ipc.rs')
         self.assertIn('transport-integration', self.plan()['required'])
+
+    def test_extracted_diagnostics_still_require_cli_and_export(self):
+        paths = ('scripts/wb_cargo_cases.py', 'scripts/wb_cost_cases.py', 'scripts/wb_catalog_cases.py',
+                 'scripts/wb_local_cases.py', 'scripts/wb_observation_cases.py', 'scripts/wb_test_support.py',
+                 'scripts/wb_diag/session_review.py')
+        for path in paths:
+            with self.subTest(path=path):
+                self.write(path)
+                plan = self.rule([path])
+                self.assertEqual(plan['scope'], {'diagnostics': 1})
+                self.assertEqual(set(plan['required']), {planner.CLI, planner.EXPORT})
+        combined = self.plan()
+        self.assertEqual(combined['scope'], {'diagnostics': len(paths)})
+        self.assertEqual(set(combined['required']), {planner.CLI, planner.EXPORT})
 
     def test_operator_and_reporting_keep_manual_review_and_specific_suites(self):
         self.write('scripts/test-installed-update-operator.py')
@@ -75,6 +419,40 @@ class CheckPlanTests(unittest.TestCase):
         self.assertIn('python3 scripts/test-installed-cycle.py', result['required'])
         self.assertIn('python3 scripts/test_prebuilt_test_report.py', result['required'])
         self.assertIn('python3 scripts/test-updater-dev.py', result['required'])
+
+    def test_inventory_has_targeted_checks(self):
+        for path in ('scripts/storage_audit.py', 'scripts/test-storage-audit.py', 'scripts/storage_review.py'):
+            self.write(path)
+            required = self.plan()['required']
+            self.assertIn('python3 scripts/test-storage-audit.py', required)
+            self.assertIn(planner.EXPORT, required)
+            self.assertIn('review-check-selection', required)
+            (self.root / path).unlink()
+
+    def test_inbox_checks_cover_entry_and_storage(self):
+        for name in ('storage_inbox.py', 'test-storage-inbox.py', 'wb_diag/brief.py',
+                     'storage_review.py', 'agent_tmp.py', 'storage_owners.py'):
+            path = 'scripts/' + name
+            self.write(path)
+            self.assertIn(planner.INBOX, self.plan()['required'])
+            (self.root / path).unlink()
+
+    def test_owner_checks_follow_both_dependencies(self):
+        for name in ('storage_owners.py', 'test-storage-owners.py', 'agent_tmp.py',
+                     'storage_review.py', 'storage_audit.py'):
+            path = 'scripts/' + name
+            self.write(path)
+            self.assertIn('python3 scripts/test-storage-owners.py', self.plan()['required'])
+            (self.root / path).unlink()
+
+    def test_scratch_tool_keeps_cleanup_tests(self):
+        for path in ('scripts/agent_tmp.py', 'scripts/test-agent-tmp.py'):
+            self.write(path)
+            required = self.plan()['required']
+            self.assertIn('python3 scripts/test-agent-tmp.py', required)
+            self.assertIn(planner.EXPORT, required)
+            self.assertIn('review-check-selection', required)
+            (self.root / path).unlink()
 
     def test_build_tools_keep_their_own_checks_alongside_full(self):
         for name, check in [('check-scaffold.mjs', planner.SCAFFOLD),
@@ -172,16 +550,23 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue(result['needsReview'])
 
     def test_context_and_risk_only_add_obligations(self):
-        self.write('apps/update/src/health.rs')
+        health = 'apps/update/src/health.rs'
+        self.write(health)
         initial = self.plan()
         self.assertIn(planner.DEV, initial['required'])
         self.assertTrue(initial['needsReview'])
+        args = []
         for context in planner.CONTEXTS:
-            r = self.plan('--context', context)
+            args.extend(('--context', context))
+            r = self.rule([health], '--context', context)
             self.assertIn(planner.FULL, r['required'])
             self.assertTrue(set(initial['required']).issubset(r['required']))
             if context == 'main33':
                 self.assertIn('Main33', r['required'])
+        combined = self.plan(*args)
+        self.assertEqual(combined['context'], sorted(planner.CONTEXTS))
+        self.assertEqual(combined['required'], self.rule([health], *args)['required'])
+        paths = [health]
         for path, check in [('apps/update/src/journal/v.rs', 'installation-and-recovery'),
                             ('apps/update/src/supervisor.rs', 'ownership-and-recovery'),
                             ('crates/transport/src/frame.rs', 'transport-integration'),
@@ -191,7 +576,10 @@ class CheckPlanTests(unittest.TestCase):
                             ('scripts/check-updater.py', 'review-check-selection')]:
             with self.subTest(path=path):
                 self.write(path)
-                required = self.plan()['required']
+                paths.append(path)
+                required = self.rule([health, path])['required']
                 self.assertIn(planner.FULL, required)
                 self.assertIn(check, required)
-                (self.root / path).unlink()
+        combined = self.plan()
+        self.assertEqual(combined['changedPaths'], len(paths))
+        self.assertEqual(combined['required'], self.rule(paths)['required'])

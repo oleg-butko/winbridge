@@ -6,14 +6,18 @@ import time
 
 from . import local
 from .checkpoint import bootstrap, checkpoint
-from .common import digest, encode, identifier, local_path, require, utc_ms
-from .native import native
+from .common import TEST_NAME, fill_page, digest, encode, identifier, local_path, require, utc_ms
+from .native import native, project, verified
 from .observations import observations, timeline, transition, wait_for_change
 
 
-def load(source):
+def load(source, *, result_files=None):
     path = local_path(Path(source))
     if path.is_dir() and path.name == 'result':
+        if result_files is not None:
+            files, sha = verified(path)
+            result_files.update(files)
+            return project(path, files, sha)
         return native(path)
     if path.name == 'report.json':
         return local.report(path)
@@ -37,7 +41,7 @@ def observer_state(source):
 
 
 def test_events(source, prefix, read_index):
-    require(re.fullmatch('[a-zA-Z0-9_:]{1,320}', prefix), 'invalid-test-prefix')
+    require(TEST_NAME.fullmatch(prefix), 'invalid-test-prefix')
     if source.startswith('@'):
         view, _ = read_index(source, with_tests=True)
         require(view.arrival_phases is not None, 'test-details-not-indexed')
@@ -84,13 +88,32 @@ def grouped(rows, count_by=None):
             levels = group.setdefault('levels', {})
             levels[row['level']] = levels.get(row['level'], 0) + 1
         group['count'] += 1
-        at = row['atMs']
-        if at is None:
-            group['unknownTime'] += 1
-        else:
-            for field, choose in (('earliestMs', min), ('latestMs', max)):
-                group[field] = at if group[field] is None else choose(at, group[field])
+        record_time(group, row)
     return list(groups.values())
+
+
+def record_time(group, row):
+    at = row['atMs']
+    if at is None:
+        group['unknownTime'] += 1
+    else:
+        for field, choose in (('earliestMs', min), ('latestMs', max)):
+            group[field] = at if group[field] is None else choose(at, group[field])
+
+
+def totals(snapshot, conditions, start, end, lines, flags, budget):
+    result = dict(**snapshot.header(), coverage=snapshot.summary['coverage'], matched=0,
+                  levels=Counter(), earliestMs=None, latestMs=None, unknownTime=0)
+
+    def count(row):
+        result['matched'] += 1
+        result['levels'][row['level']] += 1
+        record_time(result, row)
+
+    result['excludedUnknownTime'], result['unknownLevelInScope'] = scan_events(
+        snapshot.events, conditions, start, end, count, lines=lines, flags=flags)
+    require(len(encode(result)) + 1 <= budget, 'totals-too-large')
+    return result
 
 
 def event_filters(args):
@@ -103,9 +126,16 @@ def event_filters(args):
     return conditions, start, end
 
 
-def select_events(events, conditions, start, end, *, first=0, lines=None, flags=None, changes=None):
-    matches, unknown_time, unknown_level = [], 0, 0
-    for index, row in enumerate(events[first:], first):
+def select_events(events, conditions, start, end, **options):
+    matches = []
+    unknown_time, unknown_level = scan_events(events, conditions, start, end, matches.append, **options)
+    return matches, unknown_time, unknown_level
+
+
+def scan_events(events, conditions, start, end, accept, *, first=0, lines=None, flags=None, changes=None):
+    unknown_time, unknown_level = 0, 0
+    for index in range(first, len(events)):
+        row = events[index]
         if lines and not lines[0] <= row['line'] <= lines[1]:
             continue
         if not all(row.get(k) in choices for k, choices in conditions.items() if k != 'level'):
@@ -129,12 +159,16 @@ def select_events(events, conditions, start, end, *, first=0, lines=None, flags=
             row = transition(events[index - 1], row, changes)
             if row is None:
                 continue
-        matches.append(row)
-    return matches, unknown_time, unknown_level
+        accept(row)
+    return unknown_time, unknown_level
 
 
 def page(snapshot, args):
-    require(1 <= args.limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
+    if args.totals:
+        require(args.limit is None and args.tail is None and args.cursor is None
+                and args.after_observation is None and not args.compact, 'totals-cannot-page')
+    limit = 20 if args.limit is None else args.limit
+    require(1 <= limit <= 100 and 1024 <= args.max_bytes <= 65536, 'invalid-budget')
     conditions, start, end = event_filters(args)
     # Preserve existing continuation tokens for raw and grouped events.
     filters = [conditions, start, end, 'timeline' if args.timeline else args.group]
@@ -146,6 +180,8 @@ def page(snapshot, args):
     if flags or changes:
         require(snapshot.kind == 'observations', 'observation-log-required')
         filters.append(dict(flags=sorted(flags), changed=sorted(changes)))
+    if args.totals:
+        return totals(snapshot, conditions, start, end, args.lines, flags, args.max_bytes)
     if args.count_by:
         filters.append(dict(countBy=args.count_by))
     if args.tail is not None:
@@ -204,7 +240,7 @@ def page(snapshot, args):
         # Reserve the continuation space while packing the page. A caller must
         # reach the final page before advancing past this snapshot.
         result['afterObservation'] = watermark(len(snapshot.events))
-    return pack_events(result, matches, offset, key, args.limit, args.max_bytes, compact=args.compact)
+    return pack_events(result, matches, offset, key, limit, args.max_bytes, compact=args.compact)
 
 
 def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False):
@@ -222,20 +258,10 @@ def pack_events(result, matches, offset, key, limit, max_bytes, *, compact=False
         if common:
             candidates = [{k: v for k, v in row.items() if k not in common} for row in candidates]
 
-    # encode uses ASCII, compact separators and a literal null for the initial
-    # cursor. Count each row once, including the final output newline.
-    size = len(encode(result)) + 1 - len('null')
-    for pos, row in enumerate(candidates, offset + 1):
-        cursor = f'{key}.{pos}' if pos < len(matches) else None
-        size += len(encode(row)) + int(bool(result['events']))
-        if size + len(encode(cursor)) > max_bytes:
-            require(result['events'], 'increase-byte-budget')
-            break
-        result['events'].append(row)
-        result['nextCursor'] = cursor
+    fill_page(result, 'events', candidates, start=offset, total=len(matches), key=key,
+              budget=max_bytes, error='increase-byte-budget')
     if result['nextCursor']:
         result.pop('afterObservation', None)
-    require(len(encode(result)) + 1 <= max_bytes, 'increase-byte-budget')
     return result
 
 
