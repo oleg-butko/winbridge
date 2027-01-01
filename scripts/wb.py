@@ -42,6 +42,7 @@ def _parser():
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
     rust = commands.add_parser('plan-rust', help='review function hints for one committed Rust diff')
     rust.add_argument('path', help='repository-relative .rs file')
+    rust.add_argument('--tests', action='store_true', help='same-file test hints per revision')
     rust.add_argument('--ref', default='HEAD', help='commit to compare with its first parent')
     rust.add_argument('--limit', type=int, default=8, help='1..20 functions per side')
     history = commands.add_parser('plan-history', help='audit first-parent path coverage without executing checks')
@@ -49,7 +50,9 @@ def _parser():
     history.add_argument('--count', type=int, default=500, help='1..1000 commits')
     history.add_argument('--limit', type=int, default=8, help='1..20 rows per ranking')
     plan = commands.add_parser('check-plan', help='suggest checks for local Git changes')
-    plan.add_argument('--compact', action='store_true', help='required checks and review gates only')
+    view = plan.add_mutually_exclusive_group()
+    view.add_argument('--why', help='explain focus, full, updater-dev or an exact check from required')
+    view.add_argument('--compact', action='store_true', help='required checks and review gates only')
     plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
     plan.add_argument('--context', action='append', choices=check_plan.CONTEXTS,
                       help='additional mandatory full trigger, repeat for multiple reasons')
@@ -236,12 +239,14 @@ def run(args):
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'plan-rust':
         from wb_diag import plan_rust
-        return plan_rust.report(args.ref, args.path, args.limit)
+        return plan_rust.report(args.ref, args.path, args.limit, tests=args.tests)
     if args.command == 'plan-history':
         from wb_diag import plan_history
         return plan_history.report(args.ref, args.count, args.limit)
     if args.command == 'check-plan':
         report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)
+        if args.why is not None:
+            return check_plan.explain(report, args.why)
         return check_plan.compact(report) if args.compact else report
     if args.command == 'attempt-view':
         from wb_diag import attempt_view

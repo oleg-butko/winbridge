@@ -65,9 +65,41 @@ def functions(clean):
             yield start, end, match[1]
 
 
-def side(blob, spans, limit):
+TEST_ATTR = re.compile(r'#\s*\[\s*(?:tokio::)?test\b')
+IGNORE_ATTR = re.compile(r'#\s*\[\s*ignore\b')
+CALL = re.compile(r'\b([A-Za-z_][A-Za-z_0-9]{0,95})\s*(?:::\s*<[^;{}()]{1,128}>)?\s*\(')
+
+
+def test_hints(clean, hits, spans, limit):
+    """Match test declarations and direct call spellings only, without resolving symbols."""
+    rows = clean.split('\n')
+    changed = {hit['start'] for hit in hits}
+    names = {hit['name'] for hit in hits}
+    matches = []
+    for start, end, name in functions(clean):
+        pos = start - 1
+        while pos and (not rows[pos-1].strip() or rows[pos-1].lstrip().startswith('#[')):
+            pos -= 1
+        attrs = '\n'.join(rows[pos:start-1])
+        if not TEST_ATTR.search(attrs):
+            continue
+        body = '\n'.join(rows[start-1:end]).partition('{')[2]
+        calls = sorted(names.intersection(CALL.findall(body)))
+        attr_changed = any(rows[i].lstrip().startswith('#[') and
+                           any(line <= i + 1 < line + size for line, size in spans)
+                           for i in range(pos, start-1))
+        if start in changed or attr_changed or calls:
+            matches.append(dict(name=name, line=start, changed=start in changed or attr_changed,
+                                ignored=bool(IGNORE_ATTR.search(attrs)), calls=calls[:limit],
+                                omittedCalls=max(0, len(calls)-limit)))
+    return dict(testHints=matches[:limit], omittedTests=max(0, len(matches)-limit))
+
+
+def side(blob, spans, limit, tests):
     result = dict(changed=sum(size for _, size in spans), outside=0, functions=[], omitted=0,
                   outsideRanges=[], omittedRanges=0)
+    if tests:
+        result.update(testHints=[], omittedTests=0)
     if not spans:
         return result
     require(blob, 'rust-missing-blob')
@@ -94,6 +126,8 @@ def side(blob, spans, limit):
                     hits.append(dict(name=name, start=start, end=end, changed=0))
                 hits[-1]['changed'] += boundary - line
             line = boundary
+    if tests:
+        result.update(test_hints(clean, hits, spans, limit))
     result.update(functions=hits[:limit], omitted=max(0, len(hits)-limit),
                   outsideRanges=gaps[:limit], omittedRanges=max(0, len(gaps)-limit))
     return result
@@ -111,7 +145,7 @@ def blob_at(ref, path):
     return oid.decode('ascii')
 
 
-def report(ref, path, limit):
+def report(ref, path, limit, *, tests=False):
     validate_path(path)
     require(path.endswith('.rs') and 1 <= limit <= 20, 'invalid-rust-review')
     try:
@@ -131,8 +165,8 @@ def report(ref, path, limit):
                     spans.append((int(hunk[index]), size))
         require(before or after, 'no-text-changes')
         require(len(before) + len(after) <= 2048, 'rust-too-many-hunks')
-        return dict(head=head, base=base, path=path, before=side(old, before, limit),
-                    after=side(new, after, limit), hintsOnly=True, automatic=False, executed=False,
+        return dict(head=head, base=base, path=path, before=side(old, before, limit, tests),
+                    after=side(new, after, limit, tests), hintsOnly=True, automatic=False, executed=False,
                     releaseValidated=False)
     except subprocess.SubprocessError:
         raise DiagnosticError('history-unavailable') from None

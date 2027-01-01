@@ -9,6 +9,7 @@ import re
 import subprocess
 
 from . import ROOT
+from .common import DiagnosticError
 
 
 CONTEXTS = ('release', 'vertical-stage', 'outside-dev', 'compatibility', 'package', 'main33')
@@ -41,6 +42,9 @@ REQUIRED = {
     'desktop-proof': ('python3 scripts/test-desktop-prepare-proof.py',),
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
+    'installed-observation': ('windows-installed-observation',),
+    'test-recovery': ('windows-test-recovery',),
+    'gui-progress': ('windows-gui-progress',),
     'runtime-repair': ('python3 scripts/test_repair_runtime.py', 'windows-repair-recovery'),
     'main33-wiring': ('python3 scripts/test-update-two-generations-wiring.py', 'Main33', 'context-integration'),
     'service-main': ('python3 scripts/test-multi-controller-inputs.py',
@@ -125,6 +129,22 @@ def classify(path):
         return {'desktop-proof', 'interface', 'selection'}
     if path == 'scripts/observe-updater-run-native.py':
         return {'observer', 'selection'}
+    if path in ('scripts/observe-installed-desktop.ps1', 'scripts/observe-installed-tray.ps1',
+                'scripts/observe-installed-history.py'):
+        areas = {'installed-observation', 'operator', 'cycle', 'package', 'selection'}
+        if path.endswith('.ps1'):
+            areas.update(('interface', 'process'))
+        return areas
+    if path in ('scripts/archive-test-creation.py', 'scripts/test-creation-recovery.ps1',
+                'scripts/complete-test-rollback.ps1', 'scripts/recover-windows-test-runtime.ps1',
+                'scripts/recover-test-build.ps1'):
+        return {'test-recovery', 'operator', 'cycle', 'package', 'process', 'selection'}
+    if path == 'scripts/lib/test-activation-archive-native.cs':
+        return {'test-recovery', 'operator', 'cycle', 'package', 'process', 'selection', 'retention'}
+    if path == 'scripts/launcher-journal-probe.ps1':
+        return {'launcher-control', 'operator', 'cycle', 'package', 'process', 'selection'}
+    if path == 'scripts/test-installed-gui-progress.ps1':
+        return {'gui-progress', 'installed-test', 'cycle', 'interface', 'selection'}
     if path in ('scripts/repair_runtime.py', 'scripts/test_repair_runtime.py', 'scripts/repair-windows-runtime.ps1'):
         return {'runtime-repair', 'process', 'package', 'selection'}
     if path in ('scripts/test-update-two-generations-wiring.py', 'scripts/run-update-two-generations-main-native.py',
@@ -431,4 +451,38 @@ def compact(report):
         result['base'] = report['base']
     if report['mergeBase'] != report['base']:
         result['mergeBase'] = report['mergeBase']
+    return result
+
+
+def explain(report, query):
+    """A projection only. Never accept this as a saved plan or grant a waiver."""
+    result = dict(head=report['head'], base=report['base'], mergeBase=report['mergeBase'],
+                  needsReview=report['needsReview'], problems=report['problems'],
+                  context=report['context'], required=report['required'],
+                  executed=False, releaseValidated=False, explanationOnly=True)
+    if query == 'focus':
+        focus = report['iteration']
+        result.update(query=query, groups=focus['groups'], areas=focus['areas'],
+                      uncoveredAreas=focus['uncoveredAreas'], blockers=focus['blockers'],
+                      decision='eligible' if focus['automatic'] else 'blocked')
+        return result
+
+    check = {'full': FULL, 'updater-dev': DEV}.get(query, query)
+    known = {item for items in REQUIRED.values() for item in items}
+    if check not in known | {'Main33', 'context-integration', 'resolve-git-scope'}:
+        raise DiagnosticError('unknown-check')
+    triggers = sorted(area for area, checks in report['reasons'].items() if check in checks)
+    contexts = []
+    if check in (FULL, 'context-integration'):
+        contexts = report['context']
+    elif check == 'Main33' and 'main33' in report['context']:
+        contexts = ['main33']
+    if check in report['required']:
+        decision = 'required'
+    elif report['problems'] or report['unknownPathsCount']:
+        decision = 'unresolved'
+    else:
+        decision = 'no-matching-rule'
+    result.update(query=check, decision=decision, triggeredBy=triggers, triggeredContexts=contexts,
+                  unknownPathsCount=report['unknownPathsCount'])
     return result

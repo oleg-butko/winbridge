@@ -517,6 +517,107 @@ class CheckPlanTests(unittest.TestCase):
         self.assertFalse(result['automatic'])
         return result
 
+    def test_plan_rust_test_hints_both_revisions_and_limits(self):
+        path = 'apps/update/src/sample.rs'
+        text = """fn target() { one(); }
+#[test]
+fn direct() { assert!(target()); }
+#[tokio::test(flavor = "current_thread")]
+#[ignore = "native only"]
+async fn native() { obj.target(); }
+#[test]
+fn unrelated() {
+    // target();
+    let s = r#"target()"#;
+}
+#[test]
+fn edited() { old(); }
+"""
+        self.write(path, text)
+        self.commit('before')
+        self.write(path, text.replace('one()', 'two()').replace('old()', 'new()'))
+        self.commit('after')
+        plain = self.rust_review(path)
+        review = self.rust_review(path, '--tests')
+        for key in ('before', 'after'):
+            self.assertNotIn('testHints', plain[key])
+            hints = review[key]['testHints']
+            self.assertEqual([t['name'] for t in hints], ['direct', 'native', 'edited'])
+            self.assertEqual([t['ignored'] for t in hints], [False, True, False])
+            self.assertEqual([t['changed'] for t in hints], [False, False, True])
+            self.assertEqual(hints[0]['calls'], ['target'])
+            self.assertEqual(hints[2]['calls'], [])
+        limited = self.rust_review(path, '--tests', '--limit', '1')
+        self.assertEqual(limited['after']['omittedTests'], 2)
+        self.assertEqual(limited['after']['testHints'][0]['name'], 'direct')
+        self.git('rm', path)
+        self.commit('remove')
+        deleted = self.rust_review(path, '--tests')
+        self.assertEqual(deleted['after']['testHints'], [])
+        self.assertEqual(len(deleted['before']['testHints']), 4)
+
+    def test_plan_rust_attribute_change_alone_is_visible(self):
+        path = 'apps/update/src/sample.rs'
+        self.write(path, '#[test]\nfn still_here() {}\n')
+        self.commit('before')
+        self.write(path, '#[test]\n#[ignore = "requires Windows"]\nfn still_here() {}\n')
+        self.commit('disable')
+        result = self.rust_review(path, '--tests')['after']
+        self.assertEqual(result['functions'], [])
+        self.assertEqual(result['outsideRanges'], [[2, 2]])
+        self.assertEqual(result['testHints'], [dict(name='still_here', line=3, ignored=True,
+                                                    changed=True, calls=[], omittedCalls=0)])
+
+    def test_why_projection_is_not_a_plan_or_a_waiver(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL)
+        before = self.plan()
+        why = self.plan('--why', 'focus')
+        self.assertEqual(why['decision'], 'eligible')
+        self.assertTrue(why['needsReview'])
+        self.assertNotIn('iteration', why)
+        self.assertTrue(why['explanationOnly'])
+        self.assertEqual(before['required'], why['required'])
+        self.assertEqual(self.plan('--why', 'full')['triggeredBy'], ['package'])
+        self.assertEqual(self.plan('--why', 'updater-dev')['triggeredBy'], ['updater'])
+        self.assertEqual(self.plan('--why', 'Main33')['decision'], 'no-matching-rule')
+        self.assertEqual(self.plan('--why', 'Main33', '--context', 'main33')['triggeredContexts'], ['main33'])
+        self.assertEqual(self.plan('--why', 'full', '--context', 'release')['triggeredContexts'], ['release'])
+        self.assertEqual(before, self.plan())
+        self.write('PRIVATE')
+        blocked = self.plan('--why', 'focus')
+        self.assertEqual(blocked['decision'], 'blocked')
+        self.assertIn('unknown-path', blocked['blockers'])
+        self.assertEqual(self.plan('--why', 'Main33')['decision'], 'unresolved')
+        self.assertEqual(self.plan('--why', 'full')['decision'], 'required')
+        self.assertEqual(self.plan('--why', 'resolve-git-scope', '--base', 'missing')['decision'], 'required')
+        with self.assertRaisesRegex(DiagnosticError, 'unknown-check'):
+            self.plan('--why', 'PRIVATE')
+
+    def test_recovery_and_observation_require_manual_gates(self):
+        for name, gate in [('archive-test-creation.py', 'windows-test-recovery'),
+                           ('complete-test-rollback.ps1', 'windows-test-recovery'),
+                           ('test-creation-recovery.ps1', 'windows-test-recovery'),
+                           ('recover-test-build.ps1', 'windows-test-recovery'),
+                           ('recover-windows-test-runtime.ps1', 'windows-test-recovery'),
+                           ('launcher-journal-probe.ps1', 'windows-launcher-recovery'),
+                           ('observe-installed-history.py', 'windows-installed-observation'),
+                           ('observe-installed-desktop.ps1', 'windows-installed-observation'),
+                           ('observe-installed-tray.ps1', 'windows-installed-observation')]:
+            with self.subTest(name=name):
+                r = self.rule(['scripts/' + name])
+                self.assertEqual(r['unknownPathsCount'], 0)
+                self.assertTrue({planner.FULL, gate, 'review-check-selection',
+                                 'python3 scripts/test-installed-update-operator.py',
+                                 'python3 scripts/test-installed-cycle.py'} <= set(r['required']))
+        native = self.rule(['scripts/lib/test-activation-archive-native.cs'])
+        self.assertTrue({'review-recovery-scope', 'windows-test-recovery', 'ownership-and-recovery'}
+                        <= set(native['required']))
+        gui = self.rule(['scripts/test-installed-gui-progress.ps1'])
+        self.assertTrue({'windows-gui-progress', 'desktop-worker-integration', planner.FULL}
+                        <= set(gui['required']))
+        self.assertEqual(self.rule(['scripts/recover-unknown.ps1'])['unknownPathsCount'], 1)
+
     def test_plan_rust_same_file_different_scopes_and_no_worktree(self):
         path = 'apps/update/src/supervisor.rs'
         initial = ('fn unrelated() {}\nconst LIMIT: u32 = 5;\n'
