@@ -511,6 +511,73 @@ class CheckPlanTests(unittest.TestCase):
         self.assertTrue({'review-check-selection', planner.CLI, planner.FULL,
                          'python3 scripts/test-updater-dev.py'} <= set(report['required']))
 
+    def history(self, *args):
+        return self.advice(wb.run(wb.arguments(['plan-history', *args])))
+
+    def test_history_first_parent_merge_root_empty_and_unusual_names(self):
+        base = self.git('rev-parse', 'HEAD')
+        self.git('switch', '-c', 'topic')
+        self.write(planner.PHYSICAL)
+        self.commit('side branch')
+        self.git('switch', 'main')
+        self.git('commit', '--allow-empty', '-m', 'empty')
+        self.git('merge', '--no-ff', '-m', 'merge', 'topic')
+        self.write('PRIVATE\nfile')
+        self.write('scripts/not-classified.ps1')
+        self.commit('PRIVATE')
+        self.write('docs/local.md')
+        result = self.history()
+        self.assertEqual(result['commits'], 4)
+        self.assertEqual(result['oldest'], base)
+        self.assertEqual(result['empty'], 1)
+        self.assertEqual(result['physicalOnly'], 1)
+        self.assertEqual(result['unknownCommits'], 1)
+        self.assertEqual(result['unknownPaths'], 2)
+        self.assertEqual(result['unknownScripts'], {'scripts/not-classified.ps1': 1})
+        self.assertEqual(result['topAreas']['docs'], 1)
+        self.assertEqual(self.history('--ref', base)['commits'], 1)
+
+    def test_history_module_counts_are_per_commit_and_preserve_renames(self):
+        self.write(planner.PHYSICAL)
+        self.write('apps/update/src/runtime_replacement/driver.rs')
+        self.commit('two files one module')
+        self.write(planner.PHYSICAL, 'changed')
+        self.write('docs/example.md')
+        self.commit('with docs')
+        self.git('mv', planner.PHYSICAL, 'apps/update/src/supervisor.rs')
+        self.commit('both modules')
+        result = self.history('--count', '3', '--limit', '1')
+        self.assertEqual(result['modules'], [dict(module='runtime_replacement', touched=3,
+                                                    alone=1, plusDocs=1)])
+        self.assertEqual(result['updaterCommits'], 3)
+        self.assertEqual(result['physicalOnly'], 0)
+        self.assertEqual(len(result['topAreas']), 1)
+        self.assertEqual(self.history('--count', '1')['modules'][1]['module'], 'supervisor')
+
+    def test_history_bad_bounds_ref_and_shallow(self):
+        for args in [('--count', '0'), ('--count', '1001'), ('--limit', '21'), ('--ref=--help',)]:
+            with self.assertRaises(DiagnosticError):
+                self.history(*args)
+        (self.root / '.git/shallow').write_text(self.git('rev-parse', 'HEAD') + '\n')
+        with self.assertRaisesRegex(DiagnosticError, 'shallow-history'):
+            self.history()
+
+    def test_history_gap_rules_require_manual_and_local_checks(self):
+        for name in ('update-desktop', 'update-refusal', 'update-chain', 'update-cycle', 'helper-recovery'):
+            r = self.rule([f'scripts/test-windows-installed-{name}.ps1'])
+            self.assertTrue({planner.FULL, 'installation-and-recovery', 'ownership-and-recovery',
+                             'windows-installed-scenario'} <= set(r['required']))
+            self.assertEqual('desktop-worker-integration' in r['required'], name != 'helper-recovery')
+        for script, test, gate in (
+                ('launcher-control.py', 'test_launcher_control.py', 'windows-launcher-recovery'),
+                ('test-update-health-actor.ps1', 'test-update-activation-resident-proof.py', 'windows-health-actor'),
+                ('diagnose-worker-idle-native.py', 'test-worker-idle-diagnostics.py', 'windows-idle-observation'),
+                ('measure-worker-idle.ps1', 'test-worker-idle-diagnostics.py', 'windows-idle-observation')):
+            result = self.rule(['scripts/' + script])
+            self.assertTrue(result['needsReview'])
+            self.assertTrue({gate, 'python3 scripts/' + test, 'review-check-selection'} <= set(result['required']))
+        self.assertEqual(self.rule(['scripts/test-windows-installed-new.ps1'])['unknownPathsCount'], 1)
+
     def test_iteration_native_runner_and_bc76abd9(self):
         self.install_catalog()
         native = 'scripts/test-compiler-cache-native.ps1'

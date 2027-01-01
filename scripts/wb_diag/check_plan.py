@@ -41,6 +41,10 @@ REQUIRED = {
     'desktop-proof': ('python3 scripts/test-desktop-prepare-proof.py',),
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
+    'installed-test': ('windows-installed-scenario',),
+    'launcher-control': ('python3 scripts/test_launcher_control.py', 'windows-launcher-recovery'),
+    'health-actor': ('python3 scripts/test-update-activation-resident-proof.py', 'windows-health-actor'),
+    'idle-diagnostics': ('python3 scripts/test-worker-idle-diagnostics.py', 'windows-idle-observation'),
     'windows-runner': ('windows-runner-validation',),
     'profile': ('python3 scripts/test-updater-dev.py',),
     'retention': ('python3 scripts/test_updater_archive_retention.py',
@@ -92,6 +96,8 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
+    if path == 'scripts/wb_diag/plan_history.py':
+        return {'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/check_plan.py':
         # check-updater.py re-computes the complete plan before accepting a saved selection.
         return {'diagnostics', 'selection', 'profile'}
@@ -114,6 +120,21 @@ def classify(path):
         return {'desktop-proof', 'interface', 'selection'}
     if path == 'scripts/observe-updater-run-native.py':
         return {'observer', 'selection'}
+    if path in ('scripts/test-windows-installed-update-cycle.ps1',
+                'scripts/test-windows-installed-update-chain.ps1',
+                'scripts/test-windows-installed-update-desktop.ps1',
+                'scripts/test-windows-installed-update-refusal.ps1',
+                'scripts/test-windows-installed-helper-recovery.ps1'):
+        areas = {'installed-test', 'package', 'process', 'selection', 'cycle'}
+        if path != 'scripts/test-windows-installed-helper-recovery.ps1':
+            areas.add('interface')
+        return areas
+    if path in ('scripts/launcher-control.py', 'scripts/test_launcher_control.py'):
+        return {'launcher-control', 'package', 'process', 'selection'}
+    if path == 'scripts/test-update-health-actor.ps1':
+        return {'health-actor', 'package', 'process', 'selection'}
+    if path in ('scripts/measure-worker-idle.ps1', 'scripts/diagnose-worker-idle-native.py', 'scripts/test-worker-idle-diagnostics.py'):
+        return {'idle-diagnostics', 'selection'}
     if path == 'scripts/test-compiler-cache-native.ps1':
         return {'windows-runner', 'prebuilt', 'profile', 'build', 'selection'}
     if path in ('scripts/prebuilt-test-report.py', 'scripts/lib/prebuilt-test-pair.ps1',

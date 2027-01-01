@@ -40,6 +40,10 @@ def _parser():
     docs.add_argument('--omit', action='append', metavar='PATH',
                       help='simulate removing a tracked document, repeat up to 32 times')
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
+    history = commands.add_parser('plan-history', help='audit first-parent path coverage without executing checks')
+    history.add_argument('--ref', default='HEAD')
+    history.add_argument('--count', type=int, default=500, help='1..1000 commits')
+    history.add_argument('--limit', type=int, default=8, help='1..20 rows per ranking')
     plan = commands.add_parser('check-plan', help='suggest checks for local Git changes')
     plan.add_argument('--compact', action='store_true', help='required checks and review gates only')
     plan.add_argument('--base', default='origin/main', help='local comparison ref, default origin/main')
@@ -226,6 +230,9 @@ def run(args):
     if args.command == 'docs-map':
         from wb_diag import doc_map
         return doc_map.audit(args.omit or [], args.limit)
+    if args.command == 'plan-history':
+        from wb_diag import plan_history
+        return plan_history.report(args.ref, args.count, args.limit)
     if args.command == 'check-plan':
         report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)
         return check_plan.compact(report) if args.compact else report
