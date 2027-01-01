@@ -6,7 +6,7 @@ param(
     [switch]$Desktop,
     [switch]$KeepQueryCopies,
     [switch]$ParallelTests,
-    [ValidateSet('runtime-replacement','supervisor-abort')][string]$FocusGroup='runtime-replacement',
+    [ValidateSet('runtime-replacement','supervisor-abort','journal-wal')][string]$FocusGroup='runtime-replacement',
     [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop','focus')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest

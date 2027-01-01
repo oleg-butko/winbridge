@@ -294,11 +294,11 @@ def focus_catalog():
     if (not isinstance(value, dict) or set(value) != {'schemaVersion', 'areas', 'groups'}
             or type(value['schemaVersion']) is not int or value['schemaVersion'] != 1
             or value['areas'] != {REPLACEMENT: [REPLACEMENT]}
-            or not isinstance(value['groups'], dict) or set(value['groups']) not in (
-                {REPLACEMENT}, {REPLACEMENT, 'supervisor-abort'})):
+            or not isinstance(value['groups'], dict) or not (
+                {REPLACEMENT} <= set(value['groups']) <= {REPLACEMENT, 'supervisor-abort', 'journal-wal'})):
         raise ValueError
     for name, group in value['groups'].items():
-        validate_focus_group(group, manual=name == 'supervisor-abort')
+        validate_focus_group(group, manual=name != REPLACEMENT)
     return value['areas'], hashlib.sha256(data).hexdigest()
 
 

@@ -21,7 +21,7 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'scripts/updater-check-profiles.json'
-FOCUS_GROUPS = ('runtime-replacement', 'supervisor-abort')
+FOCUS_GROUPS = ('runtime-replacement', 'supervisor-abort', 'journal-wal')
 FOCUS_CATALOG = ROOT / 'scripts/updater-focus-catalog.json'
 WINDOWS_TASK_TIMEOUT_MS = {'focus': 60 * 60_000, 'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
 
@@ -71,7 +71,7 @@ def focus_selection(group, platform, raw, profiles):
     catalog = json.loads(raw)
     if (type(catalog['schemaVersion']) is not int or catalog['schemaVersion'] != 1 or group not in FOCUS_GROUPS
             or (group == 'runtime-replacement' and catalog['areas'].get(group) != [group])
-            or (group == 'supervisor-abort' and group in catalog['areas'])):
+            or (group != 'runtime-replacement' and group in catalog['areas'])):
         raise ValueError('Unsupported focus catalog or group')
     entry = catalog['groups'][group]
     if entry['requires'] != [] or entry['suite'] != 'updater-unit-tests':

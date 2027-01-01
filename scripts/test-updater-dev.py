@@ -127,6 +127,22 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         with self.assertRaises(ValueError):
             check.focus_selection(group, 'windows', json.dumps(catalog), check.PROFILES.read_bytes())
 
+    def test_wal_selection_excludes_ignored_comparison_and_stays_manual(self):
+        group = 'journal-wal'
+        prefix = 'journal::activation_finalization::verified_snapshot::parallel::tests::'
+        for platform in ('local', 'windows'):
+            selection = check.focus_plan(group, platform)
+            self.assertEqual(selection['selection'], 'manual')
+            self.assertEqual(selection['expectedTests'], [
+                prefix + 'wal_commit_between_pins_discards_partial_set_before_any_work',
+                prefix + 'wal_commit_after_last_pin_preserves_order_and_exact_coverage',
+                prefix + 'reader_error_or_panic_joins_every_worker_and_discards_results',
+            ])
+        catalog = json.loads(check.FOCUS_CATALOG.read_bytes())
+        catalog['areas'][group] = [group]
+        with self.assertRaises(ValueError):
+            check.focus_selection(group, 'local', json.dumps(catalog), check.PROFILES.read_bytes())
+
     def test_focus_requires_each_pass_exactly_once(self):
         text = 'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;'
         check.verify_focus_output(text, ['b', 'a'])

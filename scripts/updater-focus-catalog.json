@@ -26,6 +26,16 @@
       "suite": "updater-unit-tests",
       "common": ["supervisor::tests::lost_abort_reply_requires_exact_stopped_successor"],
       "windows": []
+    },
+    "journal-wal": {
+      "requires": [],
+      "suite": "updater-unit-tests",
+      "common": [
+        "journal::activation_finalization::verified_snapshot::parallel::tests::wal_commit_between_pins_discards_partial_set_before_any_work",
+        "journal::activation_finalization::verified_snapshot::parallel::tests::wal_commit_after_last_pin_preserves_order_and_exact_coverage",
+        "journal::activation_finalization::verified_snapshot::parallel::tests::reader_error_or_panic_joins_every_worker_and_discards_results"
+      ],
+      "windows": []
     }
   }
 }
