@@ -141,6 +141,19 @@ class CycleTests(unittest.TestCase):
         self.assertEqual(self.op.submit.call_count, 3)
         self.assertEqual(self.op.await_task.call_count, 4)
 
+    def test_new_cycle_requires_matching_rotation_without_reissuing(self):
+        self.op.state['files'] = {'maintain-update-attempts.ps1': {}}
+        with self.assertRaisesRegex(ValueError, 'attempt rotation'):
+            self.finish()
+        proof = dict(kind='update_attempt_retention', runtime='runtime-test-205',
+                     applied=True, completed=True, removed=['old'], candidates={'old': 50})
+        self.receipts['RotateArchives']['attempts'] = proof
+        self.finish()
+        self.assertEqual(self.op.submit.call_count, 3)
+        self.assertTrue(cycle.summary(self.op.state, 'succeeded')['completed'])
+        proof['runtime'] = 'runtime'
+        self.assertFalse(cycle.summary(self.op.state, 'succeeded')['completed'])
+
     def test_no_replay_after_unknown_acceptance(self):
         self.op.state['tasks'].append(dict(action='TrackSuccessor', taskId=None))
         del self.op.await_task

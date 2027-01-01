@@ -1274,7 +1274,8 @@ def create(args):
             inputs += ('test-activation-archive-native.cs',)
         target = json.loads(cycle_config.read_text())
         cycle_endpoint = Path(target['stateDirectory']) / ('controller-' + target['instanceId'] + '.sock')
-        inputs += ('finish-installed-cycle.ps1', 'maintain-updater-archives.ps1')
+        inputs += ('finish-installed-cycle.ps1', 'maintain-updater-archives.ps1',
+                   'maintain-update-attempts.ps1', 'update_attempt_retention.py')
     for name in inputs:
         path = delivery / name
         if name != 'parameters.json':

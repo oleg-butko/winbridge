@@ -31,7 +31,8 @@ REQUIRED = {
     'observer': ('python3 scripts/test-observe-updater-run-native.py',),
     'prebuilt': ('python3 scripts/test_prebuilt_test_report.py',),
     'profile': ('python3 scripts/test-updater-dev.py',),
-    'retention': ('python3 scripts/test_updater_archive_retention.py', 'review-recovery-scope'),
+    'retention': ('python3 scripts/test_updater_archive_retention.py',
+                  'python3 scripts/test_update_attempt_retention.py', 'review-recovery-scope'),
     'ui-test': ('npm run test:ui',),
     'workflow-drafts': ('npm run test:workflow-drafts',),
     'request-context': ('npm run test:request-context',),
@@ -84,7 +85,8 @@ def classify(path):
     if path in ('scripts/check-updater.py', 'scripts/updater-check-profiles.json', 'scripts/test-updater-dev.py'):
         return {'build', 'selection', 'profile'}
     if path in ('scripts/maintain-updater-archives.ps1', 'scripts/updater_archive_retention.py',
-                'scripts/test_updater_archive_retention.py'):
+                'scripts/test_updater_archive_retention.py', 'scripts/maintain-update-attempts.ps1',
+                'scripts/update_attempt_retention.py', 'scripts/test_update_attempt_retention.py'):
         return {'retention'}
     if path == 'scripts/check-scaffold.mjs':
         return {'build', 'selection', 'scaffold'}

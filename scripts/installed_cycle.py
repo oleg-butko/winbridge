@@ -64,6 +64,16 @@ def validate_check(state, action, check):
     elif (receipt.get('completed') is not True or
           not all(isinstance(receipt.get(k), list) for k in ('kept', 'removed'))):
         raise ValueError('Incomplete archive maintenance receipt')
+    elif 'maintain-update-attempts.ps1' in state.get('files', {}):
+        attempts = receipt.get('attempts') or {}
+        slot = PureWindowsPath(state['parameters']['runtimeDirectory']).name
+        if (attempts.get('kind') != 'update_attempt_retention' or attempts.get('runtime') != slot
+                or attempts.get('applied') is not True or attempts.get('completed') is not True
+                or not isinstance(attempts.get('removed'), list)
+                or not isinstance(attempts.get('candidates'), dict)
+                or sorted(attempts['removed']) != sorted(attempts['candidates'])
+                or state['updateId'] in attempts['removed']):
+            raise ValueError('Invalid update attempt rotation receipt')
 
 
 def summary(state, phase):
@@ -135,7 +145,7 @@ def finish(op, report, deadline):
             if (receipt.get('kind') != 'updater_archive_retention' or receipt.get('schemaVersion') != 1
                     or receipt.get('applied') is not True or receipt.get('completed') is not True):
                 raise ValueError('Archive rotation not verified')
-            receipt = {k: receipt[k] for k in ('completed', 'kept', 'removed')}
+            receipt = {k: receipt[k] for k in ('completed', 'kept', 'removed', 'attempts') if k in receipt}
         target_info(op, generation, commit)
         check = dict(taskId=entry['taskId'], exitCode=entry['terminal']['exitCode'], result=receipt)
         validate_check(state, action, check)

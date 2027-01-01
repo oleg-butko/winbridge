@@ -46,5 +46,12 @@ if($Action -eq 'TrackSuccessor'){
  if($result.kind -cne 'updater_archive_retention' -or !$result.applied -or !$result.completed){
   throw 'Archive maintenance not confirmed'
  }
+ $slot=Split-Path -Leaf $r
+ $attempts=& "$PSScriptRoot\maintain-update-attempts.ps1" -Slot $slot -PreserveUpdateId $UpdateId -Apply | ConvertFrom-Json
+ if($attempts.kind -cne 'update_attempt_retention' -or $attempts.runtime -cne $slot -or
+    !$attempts.applied -or !$attempts.completed){
+  throw 'Update attempt rotation not confirmed'
+ }
+ $result | Add-Member -NotePropertyName attempts -NotePropertyValue $attempts
 }
 Write-Output ('WINBRIDGE_OPERATOR_RESULT='+($result|ConvertTo-Json -Depth 20 -Compress))
