@@ -255,7 +255,7 @@ REPLACEMENT = 'runtime-replacement'
 CATALOG = 'scripts/updater-focus-catalog.json'
 
 
-def read_regular(relative, limit):
+def read_regular(relative, limit, *, single_link=False):
     # Open each component relative to its parent. Reject links, devices and oversized inputs.
     parent = os.open(ROOT, os.O_DIRECTORY | os.O_RDONLY)
     try:
@@ -269,7 +269,7 @@ def read_regular(relative, limit):
         fd = os.open(name, os.O_RDONLY | os.O_NONBLOCK | os.O_NOFOLLOW, dir_fd=parent)
         with os.fdopen(fd, 'rb') as source:
             before = os.fstat(fd)
-            if not stat.S_ISREG(before.st_mode) or before.st_size > limit:
+            if not stat.S_ISREG(before.st_mode) or before.st_size > limit or (single_link and before.st_nlink != 1):
                 raise ValueError
             data = source.read(before.st_size + 1)
             after = os.fstat(fd)

@@ -932,6 +932,126 @@ fn second() {}
             with self.assertRaisesRegex(DiagnosticError, 'review-inputs-changed'):
                 self.briefing('--cost', 'fixture')
 
+    def test_briefing_working_in_memory_with_staged_reversal_and_deletion(self):
+        path = 'apps/update/src/sample.rs'
+        original = 'fn choose() { old(); }\n#[test]\nfn checks() { choose(); }'
+        self.write(path, original)
+        self.git('update-ref', 'refs/remotes/origin/main', self.commit('base file'))
+        self.write(path, original.replace('old()', 'PRIVATE()'))
+        self.git('add', path)
+        self.write(path, original.replace('old()', 'now()'))
+        before = self.git('status', '--porcelain')
+        result = self.briefing('--working')
+        row = result['rust']['files'][0]
+        self.assertEqual(row['after']['functions'], ['choose'])
+        self.assertEqual(row['after']['tests'][0]['name'], 'checks')
+        self.assertEqual(row['fileSha256'], hashlib.sha256((self.root / path).read_bytes()).hexdigest())
+        self.assertEqual(row['removedLines'], 1)
+        self.assertEqual(self.plan()['required'], result['required'])
+        self.assertEqual(self.git('status', '--porcelain'), before)
+        self.write(path, original)
+        same = self.briefing('--working')
+        self.assertEqual(same['rust']['files'][0]['status'], 'no-net-text-change')
+        self.assertEqual(same['required'], result['required'])
+        (self.root / path).unlink()
+        removed = self.briefing('--working')['rust']['files'][0]
+        self.assertIsNone(removed['fileSha256'])
+        self.assertEqual(removed['before']['functions'], ['choose', 'checks'])
+
+    def test_briefing_working_untracked_guards_and_change_during_scan(self):
+        path = 'apps/update/src/sample.rs'
+        self.write(path, 'fn one() {}')
+        self.assertEqual(self.briefing('--working')['rust']['files'][0]['after']['functions'], ['one'])
+        with patch('wb_diag.plan_review.history', side_effect=lambda *_: self.write(path, 'fn two() {}')):
+            with self.assertRaisesRegex(DiagnosticError, 'review-inputs-changed'):
+                self.briefing('--working', '--cost', 'fixture')
+        for content in ('x' * 1048577, 'fn PRIVATE() {}\x00'):
+            self.write(path, content)
+            self.assertIn('error', self.briefing('--working')['rust']['files'][0])
+        target = self.root.parent / 'PRIVATE'
+        target.write_text('fn PRIVATE() {}')
+        for link in ('symlink_to', 'hardlink_to'):
+            (self.root / path).unlink()
+            getattr(self.root / path, link)(target)
+            self.assertIn('error', self.briefing('--working')['rust']['files'][0])
+
+    def test_briefing_delta_same_head_payload_roundtrip_and_foreign_keys(self):
+        from wb_diag import plan_review
+        path = 'apps/update/src/sample.rs'
+        self.write(path, 'fn one() { a(); }')
+        before = self.briefing('--working', '--context', 'release')
+        self.write(path, 'fn one() { b(); }')
+        current = self.briefing('--working')
+        with patch.object(plan_review, 'baseline', return_value=before):
+            delta = self.briefing('--working', '--from-review')
+        self.assertEqual(before['head'], current['head'])
+        self.assertIn('rust', delta['replace'])
+        self.assertIn('context', delta['remove'])
+        self.assertNotEqual(delta['fromSha256'], delta['toSha256'])
+        restored = {k: v for k, v in before.items() if k not in delta['remove']}
+        restored.update(delta['replace'])
+        self.assertEqual(restored, current)
+        same = plan_review.delta(current, current)
+        self.assertEqual(same['fromSha256'], same['toSha256'])
+        self.assertEqual(same['replace'], {})
+        for invalid in (delta, self.plan(), dict(before, PRIVATE='untrusted'), dict(before, executed=0)):
+            with self.assertRaisesRegex(DiagnosticError, 'full-review-required'):
+                plan_review.delta(invalid, current)
+
+    def test_briefing_delta_chain_checks_order_and_size(self):
+        from io import BytesIO
+        from wb_diag import plan_review
+        first = self.briefing()
+        self.write('docs/first.md')
+        second = self.briefing()
+        self.write('docs/other.md')
+        third = self.briefing()
+        a = plan_review.delta(first, second)
+        b = plan_review.delta(second, third)
+        def chain(*parts):
+            return BytesIO('\n'.join(map(json.dumps, parts)).encode())
+        self.assertEqual(plan_review.baseline(chain(first, a, b)), third)
+        for invalid in (chain(first, b), chain(first, a, a), chain(a), chain(first, dict(a, replace={})),
+                        chain(*([first] * 17)), BytesIO(b'x' * 131073)):
+            with self.assertRaises(DiagnosticError):
+                plan_review.baseline(invalid)
+
+    def test_briefing_auto_cost_one_index_generation_and_matching_profile(self):
+        from wb_diag import catalog
+        from wb_test_support import native_fixture, write, seal
+        self.enterContext(patch.object(catalog, 'ROOT', self.root.parent))
+        self.write('docs/a.md')
+        self.assertEqual(self.briefing('--auto-cost')['history']['status'], 'no-required-profile')
+        self.write(planner.PHYSICAL)
+        self.assertEqual(self.briefing('--auto-cost')['history']['status'], 'index-missing')
+        paths = []
+        for n in range(1, 6):
+            path = self.root.parent / f'20261229-131558-{n:08x}/result'
+            path.parent.mkdir()
+            native_fixture(path, passed=n != 5, count=4 if n == 3 else 3)
+            data = json.loads((path / 'report.json').read_bytes())
+            data['commands'][0]['elapsedMs'] = 100 * n
+            if n == 2:
+                data['validationMode'] = 'updater-dev'
+            write(path / 'report.json', data)
+            seal(path)
+            paths.append(path)
+        catalog.add(paths)
+        with patch.object(catalog, 'database', wraps=catalog.database) as opened:
+            history = self.briefing('--auto-cost')['history']
+            opened.assert_called_once_with()
+        self.assertEqual(history['mode'], 'full')
+        self.assertEqual(history['refs'], ['@' + paths[i].parent.name for i in (3, 0)])
+        self.assertEqual(history['samples'], 2)
+        self.assertFalse(history['latest']['passed'])
+        self.assertEqual((history['failures'], history['otherSelections']), (1, 1))
+        self.assertFalse(history['sourceRechecked'])
+        self.assertFalse(history['currentSelectionVerified'])
+        with catalog.database(write=True) as conn:
+            conn.execute("UPDATE snapshots SET checksum='bad'")
+        with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
+            self.briefing('--auto-cost')
+
     def history(self, *args):
         return self.advice(wb.run(wb.arguments(['plan-history', *args])))
 

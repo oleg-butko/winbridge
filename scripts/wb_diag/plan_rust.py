@@ -1,5 +1,7 @@
 """Bounded first-parent Rust review hints. Never input to automatic selection."""
 from bisect import bisect_right
+from contextlib import ExitStack
+import os
 from pathlib import PurePosixPath
 import re
 import subprocess
@@ -175,7 +177,7 @@ def related_tests(ref, path, text, clean, hits, limit):
                 omittedTests=omitted + max(0, len(found)-limit))
 
 
-def side(blob, spans, limit, tests, related=None):
+def side(blob, spans, limit, tests, related=None, *, data=None):
     result = dict(changed=sum(size for _, size in spans), outside=0, functions=[], omitted=0,
                   outsideRanges=[], omittedRanges=0)
     if tests:
@@ -184,8 +186,10 @@ def side(blob, spans, limit, tests, related=None):
         result['related'] = dict(scanned=0, skipped=0, tests=[], omittedTests=0)
     if not spans:
         return result
-    require(blob, 'rust-missing-blob')
-    text = planner.git('cat-file', 'blob', blob).decode('utf-8')
+    if data is None:
+        require(blob, 'rust-missing-blob')
+        data = planner.git('cat-file', 'blob', blob)
+    text = data.decode('utf-8')
     clean = masked(text)
     row_count = text.count('\n') + int(not text.endswith('\n'))
     hits, gaps = [], []
@@ -241,14 +245,8 @@ def report(ref, path, limit, *, tests=False, related=False, base_ref=None):
         require(old or new, 'rust-file-required')
         patch = planner.git('diff', '--no-ext-diff', '--no-textconv', '--no-color', '--no-renames',
                             '--unified=0', '--inter-hunk-context=0', base, head, '--', path)
-        before, after = [], []
-        for hunk in HUNK.finditer(patch):
-            for spans, index in ((before, 1), (after, 3)):
-                size = int(hunk[index + 1] or 1)
-                if size:
-                    spans.append((int(hunk[index]), size))
+        before, after = diff_spans(patch)
         require(before or after, 'no-text-changes')
-        require(len(before) + len(after) <= 2048, 'rust-too-many-hunks')
         return dict(head=head, base=base, path=path,
                     before=side(old, before, limit, tests, (base, path) if related else None),
                     after=side(new, after, limit, tests, (head, path) if related else None),
@@ -256,3 +254,38 @@ def report(ref, path, limit, *, tests=False, related=False, base_ref=None):
                     releaseValidated=False)
     except subprocess.SubprocessError:
         raise DiagnosticError('history-unavailable') from None
+
+
+def diff_spans(patch):
+    before, after = [], []
+    for hunk in HUNK.finditer(patch):
+        for spans, index in ((before, 1), (after, 3)):
+            size = int(hunk[index + 1] or 1)
+            if size:
+                spans.append((int(hunk[index]), size))
+    require(len(before) + len(after) <= 2048, 'rust-too-many-hunks')
+    return before, after
+
+
+def working_report(base, head, path, data):
+    """Diff bounded in-memory snapshots, without Git filters or copies on disk."""
+    oid = blob_at(base, path)
+    original = planner.git('cat-file', 'blob', oid) if oid else b''
+    current = data if data is not None else b''
+    if current == original:
+        return None
+    require(b'\0' not in original and b'\0' not in current, 'rust-binary-input')
+    with ExitStack() as stack:
+        fds = []
+        for content in (original, current):
+            stream = stack.enter_context(os.fdopen(os.memfd_create('wb-rust'), 'w+b'))
+            stream.write(content)
+            stream.seek(0)
+            fds.append(stream.fileno())
+        diff = subprocess.run(['/usr/bin/diff', '-U0', '--', *(f'/proc/self/fd/{fd}' for fd in fds)],
+                              pass_fds=fds, capture_output=True, timeout=10, env={'LC_ALL': 'C'})
+        require(diff.returncode == 1 and not diff.stderr, 'rust-diff-failed')
+    before, after = diff_spans(diff.stdout)
+    require(before or after, 'no-text-changes')
+    return dict(before=side(None, before, 20, True, (base, path), data=original),
+                after=side(None, after, 20, True, (head, path), data=current))
