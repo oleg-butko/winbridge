@@ -109,7 +109,7 @@ def directory_info(path):
     return info
 
 
-def live_rows(root, scan):
+def live_rows(root, scan, *, preserve_case=False):
     if '..' in root.parts:
         raise ValueError('parent traversal in scan root')
     root = root.absolute()
@@ -132,7 +132,7 @@ def live_rows(root, scan):
                         if linked(info):
                             scan['skipped'] += 1
                             continue
-                        parts = prefix + [entry.name.lower()]
+                        parts = prefix + [entry.name if preserve_case else entry.name.lower()]
                         if stat.S_ISDIR(info.st_mode):
                             pending.append((Path(entry.path), parts))
                         elif stat.S_ISREG(info.st_mode):

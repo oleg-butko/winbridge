@@ -258,6 +258,37 @@ class BriefTests(unittest.TestCase):
             self.assertIn('[' + path + ':', text)
         self.assertIn('[docs/agents/203.md:', text)
 
+    def test_missing_agent_page_and_unreadable_page_are_different(self):
+        with tempfile.TemporaryDirectory() as folder, patch.object(brief, 'ROOT', Path(folder)), \
+                patch.object(brief, 'git_brief', return_value=('offline', {})):
+            page = Path(folder) / 'docs/agents/205.md'
+            page.parent.mkdir(parents=True)
+            with self.assertRaisesRegex(ValueError, 'docs/agents/205.md.*Уберите --agent'):
+                brief.render('205')
+            page.write_bytes(bytes([255]))
+            with self.assertRaisesRegex(ValueError, 'docs/agents/205.md.*UTF-8'):
+                brief.render('205')
+            with patch.object(Path, 'read_bytes', side_effect=PermissionError):
+                with self.assertRaisesRegex(ValueError, 'прочитать docs/agents/205.md.*права'):
+                    brief.render('205')
+
+    @unittest.skipUnless(sys.platform == 'linux', 'local reminders require Linux')
+    def test_inbox_without_agent_page_refreshes_on_base_token(self):
+        args = wb.arguments(['brief', '--compact', '--inbox-agent', '205'])
+        self.assertIsNone(args.agent)
+        with patch.object(brief, 'git_brief', return_value=('offline', {})), \
+                patch('storage_inbox.reminder', side_effect=['', 'pending-205']) as reminder:
+            full = brief.render(inbox_agent=args.inbox_agent, compact=True)
+            self.assertNotIn('[docs/agents/', full)
+            token = full.splitlines()[-1].split()[1]
+            delta = brief.render(after=token, inbox_agent='205', compact=True)
+            self.assertIn('pending-205', delta)
+            self.assertEqual(token, delta.splitlines()[-1].split()[1])
+            self.assertEqual(reminder.call_count, 2)
+            reminder.assert_called_with(brief.ROOT, '205')
+        with self.assertRaises(ValueError):
+            brief.render(inbox_agent='../205')
+
     def test_brief_delta_scopes_agent_and_keeps_git_visible(self):
         with patch.object(brief, 'git_brief', return_value=('local refs', {})):
             full = brief.render('203')
