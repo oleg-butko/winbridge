@@ -517,6 +517,121 @@ class CheckPlanTests(unittest.TestCase):
         self.assertFalse(result['automatic'])
         return result
 
+    def test_plan_rust_related_exact_calls_and_false_matches(self):
+        path = 'apps/update/src/sample.rs'
+        child = 'apps/update/src/sample/tests.rs'
+        self.write(path, 'fn target() {}\nfn more() {}\nmod tests;\n')
+        self.write(child, """use super::{target, more};
+#[test]
+fn qualified() { super::target(); }
+#[tokio::test]
+#[ignore]
+async fn imported() { more::<u32>(); target(); }
+#[test]
+fn other() {
+    foreign::target();
+    obj.target();
+    let s = r#"target()"#;
+    // target();
+    /* target() */
+    super::super::target();
+    super :: super :: target();
+}
+#[test]
+fn shadow() { let target = || 1; target(); }
+""")
+        self.commit('base module')
+        self.write(path, 'fn target() { one(); }\nfn more() { two(); }\nmod tests;\n')
+        self.write(child, (self.root / child).read_text().replace('qualified()', 'renamed()'))
+        self.commit('modify both files')
+        self.write(child, '#[test]\nfn PRIVATE() { super::target(); }')
+        self.assertNotIn('related', self.rust_review(path, '--tests')['after'])
+        result = self.rust_review(path, '--related', '--tests')
+        for key, expected in [('before', 'qualified'), ('after', 'renamed')]:
+            related = result[key]['related']
+            self.assertEqual((related['scanned'], related['skipped']), (1, 0))
+            first, second = related['tests']
+            self.assertEqual((first['path'], first['name'], first['calls']), (child, expected, ['target']))
+            self.assertEqual((second['name'], second['calls']), ('imported', ['more', 'target']))
+            self.assertTrue(second['ignored'])
+            self.assertNotIn('changed', first)
+        limited = self.rust_review(path, '--related', '--limit', '1')
+        self.assertEqual(limited['after']['related']['omittedTests'], 1)
+
+    def test_plan_rust_related_module_layout_and_shadowing(self):
+        path = 'crates/example/src/lib.rs'
+        self.write(path, 'fn target() {}\nmod tests;\nmod more_tests;\n')
+        self.write('crates/example/src/tests/mod.rs', """use super::*;
+fn target() {}
+#[test]
+fn local() { target(); }
+#[test]
+fn actual() { super::target(); }
+""")
+        self.write('crates/example/src/more_tests.rs', """use super::*;
+use foreign::target;
+#[test]
+fn collision() { target(); }
+""")
+        self.write('crates/example/src/unrelated.rs', '#[test]\nfn PRIVATE() { super::target(); }')
+        self.commit('add module')
+        result = self.rust_review(path, '--related')
+        self.assertEqual(result['before']['related']['scanned'], 0)
+        self.assertEqual(result['after']['related']['scanned'], 2)
+        self.assertEqual([t['name'] for t in result['after']['related']['tests']], ['actual'])
+
+    def test_plan_rust_related_limits_and_empty_diff_side(self):
+        path = 'apps/update/src/core.rs'
+        self.write(path, 'fn edited() {}\n' + ''.join(f'mod case{i}_tests;\n' for i in range(10)))
+        for i in range(10):
+            self.write(f'apps/update/src/core/case{i}_tests.rs', '#[test]\nfn direct() { super::edited(); }')
+        self.commit('module fanout')
+        info = self.rust_review(path, '--related', '--limit', '2')['after']['related']
+        self.assertEqual((info['scanned'], info['skipped'], info['omittedTests']), (8, 2, 6))
+        self.assertEqual(len(info['tests']), 2)
+        self.git('rm', path)
+        self.commit('delete parent')
+        result = self.rust_review(path, '--related')
+        self.assertEqual(result['before']['related']['scanned'], 8)
+        self.assertEqual(result['after']['related']['scanned'], 0)
+
+    def test_plan_rust_related_explicit_paths_are_local_and_per_module(self):
+        path = 'apps/update/src/sample.rs'
+        self.write(path, """fn target() {}
+#[path = "unit/custom.rs"]
+mod custom_tests;
+#[path = "../private.rs"]
+mod outside_tests;
+#[cfg_attr(windows, path = "other.rs")]
+mod conditional_tests;
+mod tests;
+""")
+        self.write('apps/update/src/unit/custom.rs', '#[test]\nfn custom() { super::target(); }')
+        self.write('apps/update/src/sample/tests.rs', '#[test]\nfn normal() { super::target(); }')
+        for name in ('private.rs', 'src/other.rs', 'src/sample/conditional_tests.rs'):
+            self.write('apps/update/' + name, '#[test]\nfn PRIVATE() { super::target(); }')
+        self.commit('explicit path')
+        info = self.rust_review(path, '--related')['after']['related']
+        self.assertEqual((info['scanned'], info['skipped']), (2, 2))
+        self.assertEqual([t['name'] for t in info['tests']], ['custom', 'normal'])
+
+    def test_plan_rust_related_unavailable_children_and_path_override(self):
+        path = 'apps/update/src/sample.rs'
+        self.write(path, 'fn target() {}\nmod tests;\nmod missing_tests;\nmod link_tests;\n')
+        root = self.root / 'apps/update/src/sample'
+        root.mkdir()
+        (root / 'link_tests.rs').symlink_to('tests.rs')
+        self.write('apps/update/src/sample/tests.rs', '#[test]\nfn PRIVATE() { super::target(); }')
+        self.write('apps/update/src/sample/tests/mod.rs', 'fn ambiguous() {}')
+        self.commit('unavailable child modules')
+        info = self.rust_review(path, '--related')['after']['related']
+        self.assertEqual((info['scanned'], info['skipped'], info['tests']), (0, 3, []))
+        self.git('rm', 'apps/update/src/sample/tests/mod.rs')
+        self.write(path, 'fn target() { edit(); }\n#[path = "different.rs"]\nmod tests;\n')
+        self.commit('redirected module')
+        info = self.rust_review(path, '--related')['after']['related']
+        self.assertEqual((info['scanned'], info['skipped'], info['tests']), (0, 1, []))
+
     def test_plan_rust_test_hints_both_revisions_and_limits(self):
         path = 'apps/update/src/sample.rs'
         text = """fn target() { one(); }

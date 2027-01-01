@@ -1,5 +1,6 @@
 """Bounded first-parent Rust review hints. Never input to automatic selection."""
 from bisect import bisect_right
+from pathlib import PurePosixPath
 import re
 import subprocess
 
@@ -70,12 +71,42 @@ IGNORE_ATTR = re.compile(r'#\s*\[\s*ignore\b')
 CALL = re.compile(r'\b([A-Za-z_][A-Za-z_0-9]{0,95})\s*(?:::\s*<[^;{}()]{1,128}>)?\s*\(')
 
 
-def test_hints(clean, hits, spans, limit):
+CHILD = re.compile(r'(?m)^(?:pub(?:\(crate\))?[ \t]+)?mod[ \t]+((?:[a-z][a-z0-9_]{0,62}_)?tests)[ \t]*;')
+IMPORT = re.compile(r'(?m)^use\s+super\s*::\s*(\*|\w+|\{[^{};]*\})\s*;')
+
+
+def child_calls(body, names, imported):
+    """Keep explicit super calls and unqualified imports. Reject other receivers."""
+    calls = set()
+    shadowed = set(re.findall(r'\blet\s+(?:mut\s+)?(\w+)\b', body))
+    for match in CALL.finditer(body):
+        name = match[1]
+        if name not in names:
+            continue
+        prefix = body[max(0, match.start()-128):match.start()].rstrip()
+        if prefix.endswith('::'):
+            if re.search(r'\bsuper\s*::$', prefix) and not re.search(r'::\s*super\s*::$', prefix):
+                calls.add(name)
+        elif name in imported and name not in shadowed and not prefix.endswith('.') and not re.search(r'\bfn$', prefix):
+            calls.add(name)
+    return sorted(calls)
+
+
+def test_hints(clean, hits, spans, limit, *, parent_names=None):
     """Match test declarations and direct call spellings only, without resolving symbols."""
     rows = clean.split('\n')
     changed = {hit['start'] for hit in hits}
     names = {hit['name'] for hit in hits}
     matches = []
+    imported = set()
+    if parent_names is not None:
+        for group in IMPORT.findall(clean):
+            for item in group.strip('{}').split(','):
+                imported.update(parent_names if item.strip() == '*' else [item.strip()])
+        imported.difference_update(match[1] for match in FUNCTION.finditer(clean))
+        for other in re.finditer(r'(?m)^[ \t]*use\s+[^;]+;', clean):
+            if not IMPORT.fullmatch(other[0]):
+                imported.difference_update(re.findall(r'\w+', other[0]))
     for start, end, name in functions(clean):
         pos = start - 1
         while pos and (not rows[pos-1].strip() or rows[pos-1].lstrip().startswith('#[')):
@@ -84,7 +115,8 @@ def test_hints(clean, hits, spans, limit):
         if not TEST_ATTR.search(attrs):
             continue
         body = '\n'.join(rows[start-1:end]).partition('{')[2]
-        calls = sorted(names.intersection(CALL.findall(body)))
+        calls = (sorted(names.intersection(CALL.findall(body))) if parent_names is None
+                 else child_calls(body, parent_names, imported))
         attr_changed = any(rows[i].lstrip().startswith('#[') and
                            any(line <= i + 1 < line + size for line, size in spans)
                            for i in range(pos, start-1))
@@ -95,11 +127,61 @@ def test_hints(clean, hits, spans, limit):
     return dict(testHints=matches[:limit], omittedTests=max(0, len(matches)-limit))
 
 
-def side(blob, spans, limit, tests):
+def module_paths(source, directory, text, clean, declaration):
+    # Look only between the preceding item boundary and this declaration.
+    end = declaration.start()
+    start = max(clean.rfind(';', 0, end), clean.rfind('}', 0, end)) + 1
+    attrs = clean[start:end]
+    if re.search(r'\bpath\s*=', attrs):
+        # Accept a single literal child path, never evaluate cfg_attr or traverse upward.
+        overrides = list(re.finditer(r'#\s*\[\s*path\s*=\s*\]', attrs))
+        if len(overrides) != 1 or len(re.findall(r'\bpath\s*=', attrs)) != 1:
+            return []
+        attr = text[start + overrides[0].start():start + overrides[0].end()]
+        match = re.fullmatch(r'#\s*\[\s*path\s*=\s*"((?:[a-zA-Z0-9_]+/)*[a-zA-Z0-9_]+\.rs)"\s*\]', attr)
+        if not match or len(match[1]) > 200:
+            return []
+        return [str(source.parent / match[1])]
+    stem = directory / declaration[1]
+    return [str(stem.with_suffix('.rs')), str(stem / 'mod.rs')]
+
+
+def related_tests(ref, path, text, clean, hits, limit):
+    source = PurePosixPath(path)
+    directory = source.parent if source.name in ('lib.rs', 'main.rs', 'mod.rs') else source.with_suffix('')
+    names = {hit['name'] for hit in hits}
+    modules = list(CHILD.finditer(clean)) if names else []
+    found = []
+    omitted = scanned = 0
+    for declaration in modules[:8]:
+        paths = module_paths(source, directory, text, clean, declaration)
+        try:
+            blobs = [(candidate, blob_at(ref, candidate)) for candidate in paths]
+            present = [(candidate, oid) for candidate, oid in blobs if oid]
+            if len(present) != 1:
+                continue
+            candidate, oid = present[0]
+            child = planner.git('cat-file', 'blob', oid).decode('utf-8')
+            hints = test_hints(masked(child), [], [], limit, parent_names=names)
+        except (DiagnosticError, UnicodeDecodeError):
+            continue
+        scanned += 1
+        omitted += hints['omittedTests']
+        for hint in hints['testHints']:
+            # No diff of the child itself was requested.
+            del hint['changed']
+            found.append(dict(path=candidate, **hint))
+    return dict(scanned=scanned, skipped=len(modules)-scanned, tests=found[:limit],
+                omittedTests=omitted + max(0, len(found)-limit))
+
+
+def side(blob, spans, limit, tests, related=None):
     result = dict(changed=sum(size for _, size in spans), outside=0, functions=[], omitted=0,
                   outsideRanges=[], omittedRanges=0)
     if tests:
         result.update(testHints=[], omittedTests=0)
+    if related:
+        result['related'] = dict(scanned=0, skipped=0, tests=[], omittedTests=0)
     if not spans:
         return result
     require(blob, 'rust-missing-blob')
@@ -128,6 +210,8 @@ def side(blob, spans, limit, tests):
             line = boundary
     if tests:
         result.update(test_hints(clean, hits, spans, limit))
+    if related:
+        result['related'] = related_tests(*related, text, clean, hits, limit)
     result.update(functions=hits[:limit], omitted=max(0, len(hits)-limit),
                   outsideRanges=gaps[:limit], omittedRanges=max(0, len(gaps)-limit))
     return result
@@ -145,7 +229,7 @@ def blob_at(ref, path):
     return oid.decode('ascii')
 
 
-def report(ref, path, limit, *, tests=False):
+def report(ref, path, limit, *, tests=False, related=False):
     validate_path(path)
     require(path.endswith('.rs') and 1 <= limit <= 20, 'invalid-rust-review')
     try:
@@ -165,8 +249,10 @@ def report(ref, path, limit, *, tests=False):
                     spans.append((int(hunk[index]), size))
         require(before or after, 'no-text-changes')
         require(len(before) + len(after) <= 2048, 'rust-too-many-hunks')
-        return dict(head=head, base=base, path=path, before=side(old, before, limit, tests),
-                    after=side(new, after, limit, tests), hintsOnly=True, automatic=False, executed=False,
+        return dict(head=head, base=base, path=path,
+                    before=side(old, before, limit, tests, (base, path) if related else None),
+                    after=side(new, after, limit, tests, (head, path) if related else None),
+                    hintsOnly=True, automatic=False, executed=False,
                     releaseValidated=False)
     except subprocess.SubprocessError:
         raise DiagnosticError('history-unavailable') from None

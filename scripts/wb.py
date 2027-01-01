@@ -42,6 +42,7 @@ def _parser():
     docs.add_argument('--limit', type=int, default=8, help='1..64 samples per list')
     rust = commands.add_parser('plan-rust', help='review function hints for one committed Rust diff')
     rust.add_argument('path', help='repository-relative .rs file')
+    rust.add_argument('--related', action='store_true', help='include calls in directly declared Rust test modules')
     rust.add_argument('--tests', action='store_true', help='same-file test hints per revision')
     rust.add_argument('--ref', default='HEAD', help='commit to compare with its first parent')
     rust.add_argument('--limit', type=int, default=8, help='1..20 functions per side')
@@ -239,7 +240,7 @@ def run(args):
         return doc_map.audit(args.omit or [], args.limit)
     if args.command == 'plan-rust':
         from wb_diag import plan_rust
-        return plan_rust.report(args.ref, args.path, args.limit, tests=args.tests)
+        return plan_rust.report(args.ref, args.path, args.limit, tests=args.tests, related=args.related)
     if args.command == 'plan-history':
         from wb_diag import plan_history
         return plan_history.report(args.ref, args.count, args.limit)
