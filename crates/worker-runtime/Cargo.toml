@@ -12,7 +12,7 @@ doctest = false
 [features]
 # Isolated native Main validation only; never used by installation/build scripts.
 update-validation = ["winbridge-update/update-validation"]
-bundled-sqlite = ["rusqlite/bundled"]
+bundled-sqlite = ["rusqlite/bundled", "winbridge-update/bundled-sqlite"]
 
 [dependencies]
 winbridge-runner.workspace = true

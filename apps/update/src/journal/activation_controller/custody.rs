@@ -130,7 +130,7 @@ pub(super) fn timed_owned_local(
         .as_ref()
         .ok_or_else(|| bad("Controller physical ownership missing"))?
         .process;
-    let (info_elapsed, _) = receiver_scope(
+    let (info_elapsed, scan) = receiver_scope(
         c,
         &s.spec.update_id,
         &local.intent.attempt_id,
@@ -159,6 +159,7 @@ pub(super) fn timed_owned_local(
             authority_ms: authorized.duration_since(started).as_millis(),
             graph_ms: loaded.duration_since(authorized).as_millis(),
             installation_info_ms: info_elapsed.as_millis(),
+            scan,
             other_scope_ms: loaded.elapsed().saturating_sub(info_elapsed).as_millis(),
         },
     ))

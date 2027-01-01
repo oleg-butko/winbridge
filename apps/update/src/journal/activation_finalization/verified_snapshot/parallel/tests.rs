@@ -171,6 +171,33 @@ fn compare_wal_fallbacks() {
         measured.readers, measured.rows, measured.elapsed_ms, measured.prefix_ms
     );
     tx.commit().unwrap();
+    // The cold supervisor owns a writable connection. Exercise two separate
+    // deferred READ transactions and invalidate the old cache before timing.
+    #[cfg(feature = "bundled-sqlite")]
+    {
+        writer.execute("UPDATE wal_probe SET value=3", []).unwrap();
+        for round in 0..2 {
+            let tx = writer.unchecked_transaction().unwrap();
+            assert!(!eligible(&tx));
+            assert_eq!(schema(&tx).unwrap(), UPDATE_SCHEMA_VERSION);
+            let now = Instant::now();
+            let (pending, scan) = timed_blocking(&tx).unwrap();
+            assert!(pending.is_none());
+            let readers = scan.as_ref().map_or(0, |s| s.readers as usize);
+            if round == 0 {
+                assert_eq!(scan.unwrap().rows, baseline.rows);
+                assert_eq!(readers, READERS);
+            } else {
+                assert!(scan.is_none());
+            }
+            println!(
+                "wal supervisor round={round} readers={readers} elapsedMs={}",
+                now.elapsed().as_millis()
+            );
+            tx.commit().unwrap();
+        }
+        writer.execute("UPDATE wal_probe SET value=1", []).unwrap();
+    }
     // Each round pins the original before any additional reader. The final round
     // commits a real history gap while the first auxiliary reader is open.
     for scenario in ["stable", "reader-error", "after-last-pin", "between-pins"] {

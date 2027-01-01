@@ -239,6 +239,7 @@ pub(super) struct ControllerReadTiming {
     authority_ms: u128,
     graph_ms: u128,
     installation_info_ms: u128,
+    scan: Option<crate::activation::FinalizationScanTiming>,
     other_scope_ms: u128,
 }
 

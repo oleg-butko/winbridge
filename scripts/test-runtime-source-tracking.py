@@ -11,6 +11,21 @@ CARGO = shutil.which('cargo') or '/home/user1/.local/bin/cargo'
 
 
 class RuntimeSourceTracking(unittest.TestCase):
+    def test_standard_windows_build_enables_snapshot_reads_without_validation(self):
+        # Standard builds the workspace with only the worker feature, unlike full.
+        tree = subprocess.check_output([
+            CARGO, 'tree', '--locked', '--offline', '--workspace', '--edges', 'normal',
+            '--target', 'x86_64-pc-windows-msvc', '--features', 'winbridge-worker/bundled-sqlite',
+            '--prefix', 'none', '--format', '{p} [{f}]',
+        ], cwd=ROOT, text=True)
+        for package in ('winbridge-worker-runtime', 'winbridge-update', 'winbridge-update-runtime'):
+            rows = [line for line in tree.splitlines() if line.startswith(package + ' v')]
+            self.assertTrue(rows, package)
+            for row in rows:
+                features = row.rsplit('[', 1)[1].split(']', 1)[0].split(',')
+                self.assertIn('bundled-sqlite', features, row)
+                self.assertNotIn('update-validation', features, row)
+
     def test_sdk_switches_recompile_both_external_runtime_trees(self):
         with tempfile.TemporaryDirectory(prefix='winbridge-runtime-tracking-') as directory:
             base = Path(directory)

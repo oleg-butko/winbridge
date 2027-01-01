@@ -79,7 +79,7 @@ pub(in crate::journal::activation_finalization) fn all_confirmed(
     original: &Connection,
     key: &str,
 ) -> Option<(u64, Duration, u8)> {
-    if !original.is_readonly(rusqlite::MAIN_DB).ok()? || original.is_autocommit() {
+    if !eligible(original) {
         return None;
     }
     let _slot = ACTIVE.try_lock().ok()?;

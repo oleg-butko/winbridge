@@ -9,22 +9,28 @@ pub(in crate::journal) fn reset_cold_sample() {
     *VERIFIED.lock().unwrap() = None;
 }
 
+// A supervisor can use its writable handle only while it holds a pinned
+// read transaction. Never dispatch readers for an unstarted or write transaction.
+fn eligible(c: &Connection) -> bool {
+    if c.is_autocommit() {
+        return false;
+    }
+    match c.is_readonly(rusqlite::MAIN_DB) {
+        Ok(true) => true,
+        #[cfg(feature = "bundled-sqlite")]
+        Ok(false) => matches!(
+            c.transaction_state(Some(rusqlite::MAIN_DB)),
+            Ok(rusqlite::TransactionState::Read)
+        ),
+        _ => false,
+    }
+}
+
 // Keep serialization bounded. SQLite serializes the main database as seen by
 // this transaction (including WAL pages), unlike hashing the file on disk.
 fn fingerprint(c: &Connection) -> Option<String> {
-    if c.is_autocommit() {
+    if !eligible(c) {
         return None;
-    }
-    // The supervisor uses its writer connection for repeated read-only
-    // observations. Only an already pinned READ snapshot is eligible there.
-    // Neither an unopened deferred transaction nor a writer can seed or hit.
-    if !c.is_readonly(rusqlite::MAIN_DB).ok()? {
-        #[cfg(not(feature = "bundled-sqlite"))]
-        return None;
-        #[cfg(feature = "bundled-sqlite")]
-        if c.transaction_state(Some(rusqlite::MAIN_DB)).ok()? != rusqlite::TransactionState::Read {
-            return None;
-        }
     }
     let size = |pragma| c.query_row(pragma, [], |r| r.get::<_, i64>(0)).ok();
     let bytes = size("PRAGMA main.page_count")?.checked_mul(size("PRAGMA main.page_size")?)?;
