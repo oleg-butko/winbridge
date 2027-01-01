@@ -6,7 +6,7 @@ param(
     [switch]$Desktop,
     [switch]$KeepQueryCopies,
     [switch]$ParallelTests,
-    [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop')][string]$Mode='updater-dev'
+    [Alias('Phase')][ValidateSet('updater-dev','full','build-cache-desktop','focus')][string]$Mode='updater-dev'
 )
 $ErrorActionPreference='Stop';Set-StrictMode -Version Latest
 $PSNativeCommandUseErrorActionPreference=$false
@@ -16,10 +16,11 @@ $PSNativeCommandUseErrorActionPreference=$false
 . (Join-Path $PSScriptRoot 'lib/measure-libtest.ps1')
 . (Join-Path $PSScriptRoot 'lib/prebuilt-test-pair.ps1')
 $profiles=Get-Content -LiteralPath (Join-Path $PSScriptRoot 'updater-check-profiles.json') -Raw|ConvertFrom-Json
-$profileMode=if($Mode -ceq 'build-cache-desktop'){'full'}else{$Mode}
+$profileMode=if($Mode -ceq 'build-cache-desktop'){'full'}elseif($Mode -ceq 'focus'){'updater-dev'}else{$Mode}
 $profile=$profiles.modes.$profileMode
 if($Mode -ceq 'updater-dev' -and $Desktop){throw 'Choose -Mode full for desktop validation'}
 if($ParallelTests -and $Mode -cne 'updater-dev'){throw 'ParallelTests is only for updater-dev'}
+if($Mode -ceq 'focus' -and ($Desktop -or $KeepQueryCopies)){throw 'Focus cannot run Desktop or retain query copies'}
 $Desktop=[bool]$profile.desktop
 Write-Output ('WinBridge validation mode: '+$Mode+'; no runtime installation; full Main33 not executed')
 foreach($path in @($SourceDirectory,$ReportDirectory)){Assert-WorkflowCachePath $path}
@@ -103,6 +104,32 @@ try {
     $report.compilerSourceMirror=Sync-ValidationBuildSource -Layout $layout -Role tests -SourceDirectory $SourceDirectory -Lease $leases[0] -PinnedFiles ([ref]$pins)
     Set-Location -LiteralPath $report.compilerSourceMirror.source
     $env:CARGO_INCREMENTAL='0';$env:CARGO_TARGET_DIR=$layout.testTarget
+    if($Mode -ceq 'focus'){
+        $report.components=@('updater')
+        $report.releaseValidated=$false
+        $catalogPath=Join-Path $report.compilerSourceMirror.source 'scripts/updater-focus-catalog.json'
+        $report.catalogSha256=(Get-FileHash -LiteralPath $catalogPath -Algorithm SHA256).Hash.ToLowerInvariant()
+        $report.manifestSha256=(Get-FileHash -LiteralPath (Join-Path $SourceDirectory 'winbridge-source-manifest.json') -Algorithm SHA256).Hash.ToLowerInvariant()
+        $catalog=Get-Content -LiteralPath $catalogPath -Raw | ConvertFrom-Json
+        $group=$catalog.groups.'runtime-replacement'
+        $tests=@($group.common)+@($group.windows)
+        $suite=@($profile.tests | Where-Object { $_.name -ceq 'updater-unit-tests' })
+        if($catalog.schemaVersion -ne 1 -or $group.suite -cne 'updater-unit-tests' -or
+           $group.requires.Count -ne 0 -or $suite.Count -ne 1 -or $tests.Count -eq 0 -or
+           @($tests | Where-Object { $_ -cnotmatch '^\w+(?:::\w+)+$' }).Count){
+            throw 'Unsupported focus catalog'
+        }
+        $arguments=@($suite[0].arguments)+@('--message-format=json','--','--exact','--format=pretty','--test-threads=1')+$tests
+        Measure-Cargo 'runtime-replacement' $arguments
+        $passes=@(Get-Content -LiteralPath (Join-Path $ReportDirectory 'runtime-replacement.jsonl') |
+            Where-Object { $_.StartsWith('test ') -and -not $_.StartsWith('test result:') })
+        if($passes.Count -ne $tests.Count){throw 'Wrong focus test count'}
+        foreach($name in $tests){
+            if(@($passes -ceq "test $name ... ok").Count -ne 1){throw "Missing or duplicate focus pass: $name"}
+        }
+        $report.passed=$true
+        return
+    }
     $build=@($profile.build)+@('--message-format=json')
     $buildName=if($Mode -ceq 'updater-dev'){'component-build'}else{'initial-workspace-build'}
     Measure-Cargo $buildName $build

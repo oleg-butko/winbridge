@@ -22,7 +22,7 @@ import zipfile
 ROOT = Path(__file__).resolve().parents[1]
 PROFILES = ROOT / 'scripts/updater-check-profiles.json'
 FOCUS_CATALOG = ROOT / 'scripts/updater-focus-catalog.json'
-WINDOWS_TASK_TIMEOUT_MS = {'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
+WINDOWS_TASK_TIMEOUT_MS = {'focus': 60 * 60_000, 'full': 90 * 60_000, 'updater-dev': 60 * 60_000}
 
 
 def load(name, filename):
@@ -58,11 +58,15 @@ def plan(mode, platform):
                 endToEndUpdateValidated=False, commands=commands)
 
 
-def focus_plan(group):
-    """Explicit Debian diagnostic. Never consume a planner recommendation as a command."""
+def focus_plan(group, platform="local"):
+    """Explicit diagnostic. Never consume a planner recommendation as a command."""
     if FOCUS_CATALOG.is_symlink() or not FOCUS_CATALOG.is_file():
         raise ValueError('Focus catalog must be a regular file')
     raw = FOCUS_CATALOG.read_bytes()
+    return focus_selection(group, platform, raw, PROFILES.read_bytes())
+
+
+def focus_selection(group, platform, raw, profiles):
     catalog = json.loads(raw)
     if (type(catalog['schemaVersion']) is not int or catalog['schemaVersion'] != 1 or group != 'runtime-replacement'
             or catalog['areas'].get(group) != [group]):
@@ -77,13 +81,94 @@ def focus_plan(group):
     all_names = entry['common'] + entry['windows']
     if len(set(all_names)) != len(all_names):
         raise ValueError('Duplicate focus test')
-    profile = json.loads(PROFILES.read_text())['modes']['updater-dev']
-    suite, = [spec for spec in test_specs(profile, 'local') if spec['name'] == entry['suite']]
-    command = dict(name=group, executable='cargo', arguments=suite['arguments'] + [
-        '--', '--exact', '--format=pretty', *entry['common']])
-    return dict(mode='focus', platform='local', group=group, catalogSha256=hashlib.sha256(raw).hexdigest(),
-                expectedTests=entry['common'], windowsOnlyTests=entry['windows'], commands=[command],
+    profile = json.loads(profiles)['modes']['updater-dev']
+    suite, = [spec for spec in test_specs(profile, platform) if spec['name'] == entry['suite']]
+    windows = platform == 'windows'
+    names = all_names if windows else entry['common']
+    args = list(suite['arguments'])
+    if windows:
+        args.append('--message-format=json')
+    args += ['--', '--exact', '--format=pretty', '--test-threads=1', *names]
+    command = dict(name=group, executable='cargo.exe' if windows else 'cargo', arguments=args)
+    return dict(mode='focus', platform=platform, group=group, catalogSha256=hashlib.sha256(raw).hexdigest(),
+                components=['updater'], desktop=False, expectedTests=names,
+                windowsOnlyTests=entry['windows'], commands=[command],
                 releaseValidated=False, endToEndUpdateValidated=False, selection='manual')
+
+
+def current_focus(saved, base, platform):
+    from wb_diag import check_plan
+    current = check_plan.plan(base, [])
+    # Compare JSON types too (True == 1 in Python). No commands from the saved plan.
+    if json.dumps(saved, sort_keys=True) != json.dumps(current, sort_keys=True):
+        raise ValueError('Stale or modified focus plan; regenerate full check-plan output')
+    it = current['iteration']
+    if (it['schemaVersion'] != 1 or not it['automatic'] or it['blockers']
+            or it['groups'] != ['runtime-replacement'] or not it['localInputsSha256']):
+        raise ValueError('Focus selection blocked: ' + str(it['blockers']))
+    if platform == 'windows' and any(current['layers'][k] for k in ('staged','unstaged','untracked')):
+        raise ValueError('Windows focus requires committed changes only')
+    selected = focus_plan(it['groups'][0], platform)
+    if it['catalogSha256'] != selected['catalogSha256']:
+        raise ValueError('Focus catalog changed')
+    return dict(selected, selection='check-plan', checkPlan=current, baseRef=base)
+
+
+def recheck_focus(selected):
+    if selected.get('selection') == 'check-plan':
+        fresh = current_focus(selected['checkPlan'], selected['baseRef'], selected['platform'])
+        if fresh != selected:
+            raise ValueError('Focus selection changed before execution')
+
+
+def focus_archive(path, pin, selected):
+    export = load('focus_export', 'export-source.py')
+    commit, dirty, sources = export.capture_sources()
+    manifest = json.loads(frozen_focus_bytes(path, pin)[0])
+    expected = [dict(path=name, bytes=len(data), sha256=hashlib.sha256(data).hexdigest())
+                for name, data in sources]
+    if (dirty or commit != pin['sourceCommit'] or manifest['files'] != expected
+            or manifest['includesBuiltUi'] or manifest['dirty'] is not False):
+        raise ValueError('Focus requires a clean source-only archive matching this checkout')
+    if selected['catalogSha256'] != hashlib.sha256(dict(sources)['scripts/updater-focus-catalog.json']).hexdigest():
+        raise ValueError('Focus catalog differs from archive')
+    return dict(sourceCommit=commit, archiveSha256=pin['archiveSha256'],
+                manifestSha256=pin['manifestSha256'], catalogSha256=selected['catalogSha256'])
+
+
+def frozen_focus_bytes(path, pin):
+    with Path(path).open('rb') as source:
+        raw = source.read(128 * 1024**2 + 1)
+    if len(raw) > 128 * 1024**2 or hashlib.sha256(raw).hexdigest() != pin['archiveSha256']:
+        raise ValueError('Focus source archive changed')
+    with zipfile.ZipFile(io.BytesIO(raw)) as z:
+        manifest = z.read('winbridge/winbridge-source-manifest.json')
+        if hashlib.sha256(manifest).hexdigest() != pin['manifestSha256']:
+            raise ValueError('Focus manifest changed')
+        return (manifest, z.read('winbridge/scripts/updater-focus-catalog.json'),
+                z.read('winbridge/scripts/updater-check-profiles.json'))
+
+
+def verify_windows_focus(report, meta, source_archive, files):
+    pin = meta['source']
+    _, raw, profiles = frozen_focus_bytes(source_archive or meta['sourceArchivePath'], pin)
+    selection = focus_selection('runtime-replacement', 'windows', raw, profiles)
+    digest = selection['catalogSha256']
+    identity = {k: pin[k] for k in ('sourceCommit', 'archiveSha256', 'manifestSha256')}
+    if (meta['verifiedArchive'] != dict(identity, catalogSha256=digest)
+            or report['catalogSha256'] != digest or report['manifestSha256'] != pin['manifestSha256']
+            or report['validationMode'] != 'focus' or report['platform'] != 'windows'
+            or report['passed'] is not True or report['releaseValidated'] is not False
+            or any(report[k] is not False for k in ('runtimeApplied', 'windowsOpened',
+                                                     'networkStarted', 'endToEndUpdateValidated'))):
+        raise ValueError('Unexpected Windows focus receipt')
+    command, = report['commands']
+    if (any(command[k] != v for k, v in selection['commands'][0].items())
+            or type(command['exitCode']) is not int or command['exitCode'] != 0
+            or command['stdout'] != 'runtime-replacement.jsonl'):
+        raise ValueError('Focus command differs from frozen selection')
+    text = files[command['stdout']].decode('utf-8-sig').replace('\r\n', '\n')
+    verify_focus_output(text, selection['expectedTests'])
 
 
 def verify_focus_output(text, expected):
@@ -145,6 +230,7 @@ def local_check(selected, output):
                 raise RuntimeError('Less than 6 GiB free before '+command['name']
                                    +'; no next stage started; see '+str(output))
             print(command['name']+': '+str([command['executable'], *command['arguments']]), flush=True)
+            recheck_focus(selected)
             start = time.monotonic()
             with (output/(command['name']+'.log')).open('w') as log:
                 result = subprocess.run([command['executable'], *command['arguments']], cwd=ROOT,
@@ -406,6 +492,10 @@ def observe(meta_path, source_archive=None):
         raise RuntimeError(f"Windows task {task['status']} (exit {task['exitCode']}). {detail}. "
                            f"Accepted run {meta_path}. Reports {report_root}")
     report, files = read_verified_report(report_root, with_files=True)
+    if meta['mode'] == 'focus':
+        verify_windows_focus(report, meta, source_archive, files)
+        print('Windows focus only. No installation or release credit. Report: '+str(report_root/'report.json'))
+        return
     verify_report(report, meta, source_archive, files)
     print('\nSelected Windows checks passed; full Main33 not executed. Report: '+str(report_root/'report.json'))
 
@@ -431,6 +521,8 @@ def windows_check(args, selected):
     with zipfile.ZipFile(args.source_archive) as z:
         if z.read('winbridge/scripts/updater-check-profiles.json') != PROFILES.read_bytes():
             raise ValueError('Archive has a different check profile; export current sources')
+    if args.mode == 'focus':
+        identity = focus_archive(args.source_archive, pin, selected)
     free = shutil.disk_usage(ROOT).free
     if free < 6*1024**3:
         raise ValueError('Less than 6 GiB Debian free')
@@ -480,12 +572,15 @@ exit $code
                                 arguments=['-NoProfile','-NonInteractive','-Command',script], workingDirectory='.'))
     envelope = dict(requestContractVersion=2, context=info['fencedRequests']['context'],
                     request=dict(method='submit', request=request))
+    recheck_focus(selected)
     save(local/'request.json', envelope)
     meta = dict(schemaVersion=1, mode=args.mode, components=selected['components'], taskId=None, source=pin,
                 sourceArchivePath=str(args.source_archive.resolve()),
                 controllerConfig=str(args.controller_config.resolve()), reportDirectory=str(report),
                 availableBytesBefore=free, taskTimeoutMs=task_timeout_ms, keepQueryCopies=args.keep_query_copies)
     if getattr(args, 'parallel_tests', False):meta['parallelTests'] = True
+    if args.mode == 'focus':
+        meta.update(verifiedArchive=identity, selection=selected)
     save(local/'run-info.json', meta)
     print('Windows: installed worker only; no desktop/windows/network test listeners; mode='+args.mode
           +'; task timeout='+str(task_timeout_ms)+'ms', flush=True)
@@ -505,8 +600,10 @@ exit $code
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     choice = parser.add_mutually_exclusive_group()
+    choice.add_argument('--focus-plan', type=Path, help='Revalidate complete wb.py check-plan JSON')
+    parser.add_argument('--focus-base', help='Same base ref as check-plan (default origin/main)')
     choice.add_argument('--focus-group', choices=('runtime-replacement',),
-                        help='Run exact local diagnostic tests only; no profile or release credit')
+                        help='Run exact diagnostic tests only; no profile or release credit')
     choice.add_argument('--mode', choices=('updater-dev','full'), default=json.loads(PROFILES.read_text())['defaultMode'])
     parser.add_argument('--platform', choices=('local','windows'), default='local')
     parser.add_argument('--source-archive', type=Path)
@@ -519,9 +616,12 @@ def main():
     parser.add_argument('--keep-query-copies', action='store_true',
                         help='Retain native verified EXE copies for an explicitly planned follow-up')
     args = parser.parse_args()
-    if args.focus_group and (args.platform != 'local' or args.observe or args.source_archive
-                             or args.keep_query_copies or args.parallel_tests):
-        parser.error('--focus-group is a standalone local diagnostic')
+    if args.focus_base and not args.focus_plan:
+        parser.error('--focus-base requires --focus-plan')
+    if args.focus_group or args.focus_plan:
+        if args.observe or args.keep_query_copies or args.parallel_tests or (args.platform == 'local' and args.source_archive):
+            parser.error('Focus is a standalone diagnostic')
+        args.mode = 'focus'
     if args.parallel_tests and (args.platform != 'windows' or args.mode != 'updater-dev' or args.observe):
         parser.error('--parallel-tests is only for a new Windows updater-dev run')
     if args.keep_query_copies and (args.platform != 'windows' or args.observe):
@@ -529,7 +629,14 @@ def main():
     if args.observe:
         observe(args.observe, args.source_archive)
         return
-    selected = focus_plan(args.focus_group) if args.focus_group else plan(args.mode, args.platform)
+    if args.focus_plan:
+        from wb_diag import check_plan
+        saved = json.loads(args.focus_plan.read_text(), object_pairs_hook=check_plan.unique_fields)
+        selected = current_focus(saved, args.focus_base or 'origin/main', args.platform)
+    elif args.focus_group:
+        selected = focus_plan(args.focus_group, args.platform)
+    else:
+        selected = plan(args.mode, args.platform)
     if args.parallel_tests:selected['parallelTests'] = True
     if args.keep_query_copies:
         selected['keepQueryCopies'] = True

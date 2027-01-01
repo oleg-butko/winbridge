@@ -28,15 +28,77 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual(len(selected['windowsOnlyTests']), 3)
         command, = selected['commands']
         args = command['arguments']
-        self.assertEqual(args[args.index('--'):], ['--', '--exact', '--format=pretty', *selected['expectedTests']])
+        self.assertEqual(args[args.index('--'):], ['--', '--exact', '--format=pretty', '--test-threads=1', *selected['expectedTests']])
         with self.assertRaises(ValueError):
             check.focus_plan('unknown')
-        for flags in (['--mode', 'full'], ['--platform', 'windows'], ['--observe', 'absent']):
+        for flags in (['--mode', 'full'], ['--focus-plan', 'absent'], ['--observe', 'absent']):
             with mock.patch.object(sys, 'argv', ['runner', '--focus-group', 'runtime-replacement', *flags]), \
                     mock.patch('sys.stderr'):
                 with self.assertRaises(SystemExit) as stopped:
                     check.main()
                 self.assertEqual(stopped.exception.code, 2)
+
+    def test_focus_recomputes_git_plan_and_keeps_review(self):
+        from wb_diag import check_plan as planner
+        with tempfile.TemporaryDirectory() as tmp, mock.patch.object(planner, 'ROOT', Path(tmp)):
+            root = Path(tmp)
+            def git(*args):
+                subprocess.run(['git', '-C', tmp, *args], check=True, capture_output=True)
+            git('init')
+            path = root / planner.PHYSICAL
+            path.parent.mkdir(parents=True)
+            path.write_text('initial')
+            catalog = root / planner.CATALOG
+            catalog.parent.mkdir()
+            catalog.write_bytes(check.FOCUS_CATALOG.read_bytes())
+            def commit():
+                git('add', '.')
+                git('-c', 'user.name=test', '-c', 'user.email=test@example.org', 'commit', '-m', 'test')
+            commit()
+            git('tag', 'base')
+            path.write_text('one')
+            plan = planner.plan('base', [])
+            selected = check.current_focus(plan, 'base', 'local')
+            self.assertTrue(selected['checkPlan']['needsReview'])
+            self.assertIn(planner.FULL, selected['checkPlan']['required'])
+            check.recheck_focus(selected)
+            with self.assertRaises(ValueError):
+                check.current_focus(plan, 'base', 'windows')
+            path.write_text('two')
+            with self.assertRaises(ValueError):
+                check.recheck_focus(selected)
+            commit()
+            plan = planner.plan('base', [])
+            self.assertEqual(len(check.current_focus(plan, 'base', 'windows')['expectedTests']), 9)
+            for change in [dict(required=[]), dict(iteration=dict(plan['iteration'], schemaVersion=0)),
+                           dict(iteration=dict(plan['iteration'], automatic=1))]:
+                with self.assertRaises(ValueError):
+                    check.current_focus(dict(plan, **change), 'base', 'local')
+            (root/'unknown').write_text('mixed')
+            with self.assertRaises(ValueError):
+                check.current_focus(planner.plan('base', []), 'base', 'local')
+
+    def test_windows_focus_validates_frozen_args_and_exact_results(self):
+        selected = check.focus_plan('runtime-replacement', 'windows')
+        pin = dict(sourceCommit='a', archiveSha256='b', manifestSha256='c')
+        meta = dict(source=pin, verifiedArchive=dict(pin, catalogSha256=selected['catalogSha256']))
+        cmd = dict(selected['commands'][0], exitCode=0, stdout='runtime-replacement.jsonl')
+        report = dict(validationMode='focus', platform='windows', passed=True, commands=[cmd],
+                      catalogSha256=selected['catalogSha256'], manifestSha256='c',
+                      runtimeApplied=False, windowsOpened=False, networkStarted=False,
+                      releaseValidated=False, endToEndUpdateValidated=False)
+        lines = ['test '+t+' ... ok' for t in selected['expectedTests']]
+        lines.append('test result: ok. 9 passed; 0 failed; 0 ignored;')
+        frozen = (b'',check.FOCUS_CATALOG.read_bytes(),check.PROFILES.read_bytes())
+        with mock.patch.object(check, 'frozen_focus_bytes', return_value=frozen):
+            def verify(rows):
+                check.verify_windows_focus(report, meta, 'archive', {cmd['stdout']: '\r\n'.join(rows).encode()})
+            verify(lines)
+            with self.assertRaises(RuntimeError):
+                verify(lines[1:])
+            with self.assertRaises(ValueError):
+                cmd['arguments'].pop()
+                verify(lines)
 
     def test_focus_requires_each_pass_exactly_once(self):
         text = 'test a ... ok\ntest b ... ok\ntest result: ok. 2 passed; 0 failed; 0 ignored;'
