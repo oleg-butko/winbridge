@@ -200,6 +200,84 @@ class Inbox(unittest.TestCase):
         self.assertIn('growth', inbox.inbox(self.root, '203')['problems'])
         self.assertFalse((self.root / 'absent').exists())
 
+    def test_due_check_skips_fresh_shared_and_respects_scan_lock(self):
+        from datetime import timedelta
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        (shared / 'group').mkdir()
+        (shared / 'group/file').write_bytes(b'data')
+        def check():
+            return inbox.check_shared(self.root, '203', shared, 24, 1, 10)
+        self.assertTrue(inbox.freshness(None, 24)['due'])
+        with inbox.scan_lock(self.root, '203'):
+            with self.assertRaises(BlockingIOError):
+                check()
+            with inbox.scan_lock(self.root, '205'):
+                self.assertEqual(inbox.reminder(self.root, '203'), '')
+        result = check()
+        self.assertTrue(result['refreshed'])
+        self.assertTrue(result['baseline'])
+        stamp = inbox.datetime.fromisoformat(result['asOfUtc'])
+        with patch.object(ledger.review, 'snapshot', side_effect=AssertionError):
+            with patch.object(ledger, 'now', return_value=stamp + timedelta(hours=24, seconds=-1)):
+                self.assertFalse(check()['refreshed'])
+            with patch.object(ledger, 'now', return_value=stamp - timedelta(seconds=1)):
+                with self.assertRaisesRegex(ValueError, 'future'):
+                    check()
+            with self.assertRaisesRegex(ValueError, 'different shared path'):
+                inbox.check_shared(self.root, '203', shared / 'group', 24, 1, 10)
+        with patch.object(ledger, 'now', return_value=stamp + timedelta(hours=24)):
+            result = check()
+            self.assertEqual(result['trigger'], 'expired')
+            self.assertTrue(result['refreshed'])
+        self.assertIsNone(inbox.local_shared(self.root, '205'))
+
+    def test_trends_stop_on_flat_shrinking_absent_and_reset(self):
+        shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
+        for group in ('a', 'b'):
+            (shared / group).mkdir()
+        def measure(a, b):
+            for name, length in [('a', a), ('b', b)]:
+                path = shared / name / 'x'
+                if length is not None:
+                    path.write_bytes(b'a' * length)
+                else:
+                    path.unlink()
+            inbox.refresh_shared(self.root, '203', shared, 0, 100)
+            return inbox.local_shared(self.root, '203')
+        measure(10, 10)
+        once = measure(11, 12)
+        self.assertEqual(inbox.trend_report(once, 2, 1, 5)['matching'], 0)
+        self.assertFalse(inbox.trend_report(once, 2, 1, 5)['enoughHistory'])
+        twice = measure(13, 15)
+        report = inbox.trend_report(twice, 2, 1, 1)
+        self.assertEqual(report['matching'], 2)
+        self.assertEqual(report['growthBytes'], 8)
+        self.assertTrue(report['enoughHistory'])
+        self.assertEqual(report['observedIntervals'], 2)
+        self.assertEqual(report['rows'][0]['path'], 'b')
+        self.assertEqual(inbox.trend_report(twice, 2, 4, 0)['matching'], 1)
+        self.assertEqual(inbox.trend_report(twice, 2, 1, 1, 1)['rows'][0]['path'], 'a')
+        self.assertEqual(inbox.trend_report(twice, 3, 1, 1)['matching'], 0)
+        self.assertEqual(measure(13, 14)['streaks'], {})
+        measure(15, 16)
+        self.assertNotIn('a', measure(None, 17)['streaks'])
+        final = measure(30, 18)
+        self.assertNotIn('a', final['streaks'])
+        self.assertEqual(inbox.trend_report(final, 3, 1, 1)['matching'], 1)
+        inbox.refresh_shared(self.root, '203', shared, 0, 100, reset=True)
+        self.assertEqual(inbox.trend_report(inbox.local_shared(self.root, '203'), 2, 1, 1)['matching'], 0)
+
+    def test_failed_due_check_keeps_local_inbox(self):
+        with patch.object(sys, 'argv', ['storage_inbox', '--agent', '203', '--check-shared',
+                                       str(self.root / 'missing')]), redirect_stdout(io.StringIO()) as out:
+            with self.assertRaises(SystemExit) as result:
+                inbox.main()
+        self.assertEqual(result.exception.code, 2)
+        data = json.loads(out.getvalue())
+        self.assertIn('shared', data['problems'])
+        self.assertEqual(data['scratch']['pending'], 0)
+        self.assertFalse(data['deletionAuthorized'])
+
     def test_refresh_rolls_two_snapshots_and_reads_last_without_shared(self):
         shared = Path(self.enterContext(tempfile.TemporaryDirectory()))
         (shared / 'first').write_bytes(b'a')

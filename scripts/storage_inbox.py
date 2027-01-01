@@ -1,7 +1,7 @@
 """Local Debian reminders. No implicit sweep or payload traversal."""
 import argparse
 from collections import Counter
-from contextlib import ExitStack
+from contextlib import ExitStack, contextmanager
 import fcntl
 from itertools import islice
 import json
@@ -224,6 +224,20 @@ def read_cache(fd, agent):
         ledger.review.unpack(snap)
         tmp.require(snap['source'] == 'shared' and not snap['scan']['errors']
                     and not snap['scan']['skipped'], 'incomplete cached index')
+    intervals = data.get('intervals', 0)
+    tmp.require(type(intervals) is int and intervals >= 0 and (not intervals or data['previous']),
+                'invalid interval count')
+    streaks = data.get('streaks', {})
+    tmp.require(type(streaks) is dict, 'invalid streaks')
+    _, entries = ledger.review.unpack(data['current'])
+    for path, streak in streaks.items():
+        tmp.require(type(streak) is list and len(streak) == 3 and ('shared', path) in entries,
+                    'invalid streak')
+        start, count, size = streak
+        tmp.require(data['previous'] and type(count) is int and count >= 1 and type(size) is int
+                    and count <= intervals and count <= size <= entries['shared', path].size
+                    and datetime.fromisoformat(start) <= datetime.fromisoformat(data['previous']['asOfUtc']),
+                    'invalid growth history')
     return data
 
 
@@ -275,6 +289,8 @@ def refresh_shared(root, agent, path, top, threshold, only_new=False, offset=0, 
                           groups=len(entries), logicalBytes=sum(e.size for e in entries.values()))
         cache = dict(version=1, agent=agent, path=str(path), current=current, previous=previous)
         if previous:
+            cache['intervals'] = saved.get('intervals', 0) + 1
+            cache['streaks'] = consecutive_growth(saved, entries)
             cache['notice'] = {k: report[k] for k in (*NOTICE_FIELDS, 'zone', 'asOfUtc', 'previousUtc')}
         raw = json.dumps(cache, separators=(',', ':')).encode()
         tmp.require(len(raw) <= CACHE_LIMIT, 'index cache too large')
@@ -284,6 +300,90 @@ def refresh_shared(root, agent, path, top, threshold, only_new=False, offset=0, 
         return dict(**report, baseline=previous is None, cacheBytes=len(raw))
 
 
+def consecutive_growth(saved, entries):
+    """A new group establishes a baseline. Only increases of existing groups count."""
+    _, before = ledger.review.unpack(saved['current'])
+    prior = saved.get('streaks', {})
+    result = {}
+    for key, entry in entries.items():
+        if entry.area != 'shared' or key not in before:
+            continue
+        delta = entry.size - before[key].size
+        if delta <= 0:
+            continue
+        start, count, size = prior.get(entry.path, [saved['current']['asOfUtc'], 0, 0])
+        result[entry.path] = [start, count + 1, size + delta]
+    return result
+
+
+def trend_report(saved, periods, minimum, top, offset=0):
+    tmp.require(periods >= 2 and minimum >= 1 and offset >= 0, 'invalid trend filters')
+    tmp.require(saved, 'need a shared baseline')
+    rows = []
+    for path, (start, count, size) in saved.get('streaks', {}).items():
+        if count >= periods and size >= minimum:
+            rows.append(dict(path=path, sinceUtc=start, intervals=count, growthBytes=size))
+    rows.sort(key=lambda r: (-r['growthBytes'], r['path']))
+    intervals = saved.get('intervals', 0)
+    return dict(deletionAuthorized=False, asOfUtc=saved['current']['asOfUtc'],
+                observedIntervals=intervals, enoughHistory=intervals >= periods,
+                matching=len(rows), growthBytes=sum(r['growthBytes'] for r in rows),
+                rows=rows[offset:offset + top])
+
+
+def local_shared(root, agent):
+    ledger.agent(agent)
+    with ledger.locked(False, False, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        return read_cache(fd, agent)
+
+
+def freshness(saved, hours):
+    tmp.require(1 <= hours <= 168, 'max age must be 1..168 hours')
+    if not saved:
+        return dict(due=True, reason='missing', maxAgeHours=hours)
+    stamp = datetime.fromisoformat(saved['current']['asOfUtc'])
+    age = (ledger.now() - stamp).total_seconds()
+    tmp.require(age >= 0, 'shared snapshot is in the future')
+    due = age >= hours * 3600
+    return dict(due=due, reason='expired' if due else 'fresh', maxAgeHours=hours,
+                asOfUtc=stamp.isoformat(), ageSeconds=int(age), baseline=saved['previous'] is None,
+                observedIntervals=saved.get('intervals', 0),
+                repeatedGrowth=sum(count >= 2 for _, count, _ in saved.get('streaks', {}).values()))
+
+
+@contextmanager
+def scan_lock(root, agent):
+    """Serialize measurements per agent without holding a ledger lock during the walk."""
+    ledger.agent(agent)
+    with ledger.locked(True, False, root=root, namespace=ledger.GROWTH, nonblocking=True) as fd:
+        lock = os.open(f'{agent}-shared.lock', os.O_CREAT | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_RDWR,
+                       0o600, dir_fd=fd)
+    try:
+        info = os.fstat(lock)
+        tmp.require(stat.S_ISREG(info.st_mode) and info.st_uid == os.getuid() and info.st_nlink == 1
+                    and not info.st_mode & 0o077, 'unsafe measurement lock')
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        yield
+    finally:
+        os.close(lock)
+
+
+def check_shared(root, agent, path, hours, top, threshold):
+    def status():
+        saved = local_shared(root, agent)
+        tmp.require(not saved or saved['path'] == str(path.absolute()),
+                    'different shared path, verify mount before resetting baseline')
+        return freshness(saved, hours)
+
+    result = status()
+    if not result['due']:
+        return dict(**result, refreshed=False)
+    with scan_lock(root, agent):
+        result = status()
+        if not result['due']:
+            return dict(**result, refreshed=False)
+        report = refresh_shared(root, agent, path, top, threshold)
+        return dict(**status(), refreshed=True, trigger=result['reason'], measurement=report)
 
 
 def growth_notices(root, agent):
@@ -589,6 +689,11 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     mode = parser.add_mutually_exclusive_group(required=True)
     mode.add_argument('--agent', type=ledger.agent)
+    mode.add_argument('--shared-status', type=ledger.agent)
+    mode.add_argument('--trends', type=ledger.agent)
+    parser.add_argument('--check-shared', type=Path)
+    parser.add_argument('--max-age-hours', type=int)
+    parser.add_argument('--min-periods', type=int)
     mode.add_argument('--controllers', action='store_true')
     mode.add_argument('--producers', action='store_true')
     parser.add_argument('--kind', choices=('mkdtemp', 'TemporaryDirectory', 'mkdir', 'makedirs', 'allocate'))
@@ -607,10 +712,20 @@ def main():
     args = parser.parse_args()
     if (args.script or args.kind) and not args.producers:
         parser.error('--script and --kind require --producers')
+    if args.check_shared and not args.agent:
+        parser.error('--check-shared requires --agent')
+    if args.max_age_hours is not None and not (args.shared_status or args.check_shared):
+        parser.error('--max-age-hours requires --shared-status or --check-shared')
+    if args.min_periods is not None and not args.trends:
+        parser.error('--min-periods requires --trends')
+    hours = 24 if args.max_age_hours is None else args.max_age_hours
     comparing = args.growth or args.refresh_shared or args.last_growth
-    if args.offset and not (comparing or args.producers):
-        parser.error('--offset requires comparison or --producers')
-    if (args.only_new or args.threshold_bytes is not None) and not comparing:
+    if args.offset and not (comparing or args.producers or args.trends):
+        parser.error('--offset requires comparison, --trends or --producers')
+    if args.threshold_bytes is not None and args.threshold_bytes <= 0:
+        parser.error('--threshold-bytes must be positive')
+    if ((args.only_new and not comparing) or
+            (args.threshold_bytes is not None and not (comparing or args.trends or args.check_shared))):
         parser.error('growth filters require comparison')
     if args.notify and not (args.growth or args.refresh_shared):
         parser.error('--notify requires --growth or --refresh-shared')
@@ -620,15 +735,34 @@ def main():
         parser.error('--reset-baseline requires --refresh-shared')
     threshold = 100 * 1024 * 1024 if args.threshold_bytes is None else args.threshold_bytes
     try:
-        if args.restore_notice:
+        if args.shared_status:
+            response = dict(deletionAuthorized=False, **freshness(local_shared(tmp.ROOT, args.shared_status), hours))
+        elif args.trends:
+            response = trend_report(local_shared(tmp.ROOT, args.trends),
+                                    2 if args.min_periods is None else args.min_periods,
+                                    1 if args.threshold_bytes is None else args.threshold_bytes,
+                                    args.top, args.offset)
+        elif args.check_shared:
+            try:
+                check = check_shared(tmp.ROOT, args.agent, args.check_shared, hours, args.top, threshold)
+            except (OSError, ValueError, TypeError, KeyError, AttributeError, RecursionError, OverflowError) as exc:
+                response = inbox(tmp.ROOT, args.agent, args.top)
+                response['problems']['shared'] = 'busy' if isinstance(exc, BlockingIOError) else str(exc)[:160]
+            else:
+                response = inbox(tmp.ROOT, args.agent, args.top)
+                response['shared'] = check
+        elif args.restore_notice:
             response = restore_notice(tmp.ROOT, args.restore_notice)
         elif args.controllers:
             response = controller_inventory(Path(tempfile.gettempdir()), args.top)
         elif args.producers:
             response = producers(tmp.ROOT, args.top, args.kind, args.script, args.offset)
         elif args.refresh_shared or args.last_growth:
-            response = refresh_shared(tmp.ROOT, args.notify or args.last_growth, args.refresh_shared,
-                                      args.top, threshold, args.only_new, args.offset, args.reset_baseline)
+            with ExitStack() as stack:
+                if args.refresh_shared:
+                    stack.enter_context(scan_lock(tmp.ROOT, args.notify))
+                response = refresh_shared(tmp.ROOT, args.notify or args.last_growth, args.refresh_shared,
+                                          args.top, threshold, args.only_new, args.offset, args.reset_baseline)
         elif args.growth:
             response = growth(tmp.ROOT, *args.growth, args.top, threshold, args.only_new, args.offset)
             if args.notify:
