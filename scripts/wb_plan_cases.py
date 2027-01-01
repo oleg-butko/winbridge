@@ -429,6 +429,12 @@ class CheckPlanTests(unittest.TestCase):
             self.assertIn('review-check-selection', required)
             (self.root / path).unlink()
 
+    def test_transfer_inventory_selection(self):
+        for path in ('scripts/storage_transfers.py', 'scripts/test-storage-transfers.py', 'scripts/storage_audit.py'):
+            self.write(path)
+            self.assertIn(planner.TRANSFERS, self.plan()['required'])
+            (self.root / path).unlink()
+
     def test_inbox_checks_cover_entry_and_storage(self):
         for name in ('storage_inbox.py', 'test-storage-inbox.py', 'wb_diag/brief.py',
                      'storage_review.py', 'agent_tmp.py', 'storage_owners.py'):

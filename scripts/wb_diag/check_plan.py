@@ -14,6 +14,7 @@ DEV = 'python3 scripts/check-updater.py'
 SCAFFOLD = 'npm run check:scaffold'
 CLI = 'python3 scripts/test-wb.py'
 EXPORT = 'python3 scripts/test-export-source.py'
+TRANSFERS = 'python3 scripts/test-storage-transfers.py'
 INBOX = 'python3 scripts/test-storage-inbox.py'
 
 # Rules accumulate across all layers of the diff. A full requirement cannot be
@@ -25,7 +26,8 @@ REQUIRED = {
     'diagnostics': (CLI, EXPORT),
     'export': (EXPORT,),
     'storage-inbox': (INBOX, CLI, EXPORT),
-    'storage-audit': ('python3 scripts/test-storage-audit.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
+    'storage-transfers': (TRANSFERS, EXPORT),
+    'storage-audit': (TRANSFERS, 'python3 scripts/test-storage-audit.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'storage-owners': ('python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'agent-tmp': ('python3 scripts/test-agent-tmp.py', 'python3 scripts/test-storage-owners.py', INBOX, EXPORT),
     'scaffold': (SCAFFOLD,),
@@ -54,6 +56,8 @@ REVIEW = {'retention', 'unknown', 'selection', 'agent-rules', 'build', 'runtime'
 
 
 SCRIPT_AREAS = {
+    'scripts/storage_transfers.py': 'storage-transfers',
+    'scripts/test-storage-transfers.py': 'storage-transfers',
     'scripts/storage_inbox.py': 'storage-inbox',
     'scripts/test-storage-inbox.py': 'storage-inbox',
     'scripts/storage_owners.py': 'storage-owners',
