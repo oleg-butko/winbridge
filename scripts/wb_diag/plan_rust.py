@@ -94,6 +94,13 @@ def child_calls(body, names, imported):
     return sorted(calls)
 
 
+def test_attributes(rows, start):
+    pos = start - 1
+    while pos and (not rows[pos-1].strip() or rows[pos-1].lstrip().startswith('#[')):
+        pos -= 1
+    return pos, '\n'.join(rows[pos:start-1])
+
+
 def test_hints(clean, hits, spans, limit, *, parent_names=None):
     """Match test declarations and direct call spellings only, without resolving symbols."""
     rows = clean.split('\n')
@@ -110,10 +117,7 @@ def test_hints(clean, hits, spans, limit, *, parent_names=None):
             if not IMPORT.fullmatch(other[0]):
                 imported.difference_update(re.findall(r'\w+', other[0]))
     for start, end, name in functions(clean):
-        pos = start - 1
-        while pos and (not rows[pos-1].strip() or rows[pos-1].lstrip().startswith('#[')):
-            pos -= 1
-        attrs = '\n'.join(rows[pos:start-1])
+        pos, attrs = test_attributes(rows, start)
         if not TEST_ATTR.search(attrs):
             continue
         body = '\n'.join(rows[start-1:end]).partition('{')[2]

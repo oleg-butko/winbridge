@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WinBridge offline diagnostics. Only index writes a local derived database."""
+"""WinBridge offline diagnostics. Index and review sessions write only on explicit request."""
 
 import argparse
 from functools import lru_cache
@@ -34,7 +34,7 @@ def _parser():
     order.add_argument('--terms', action='store_true', help='rank by words in snake_case and CamelCase names')
     order.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
     source.add_argument('--from-page', action='store_true',
-                        help='reuse matching lines from one ordinary source page on stdin')
+                        help='reuse matching lines from source or investigate --code REV --body on stdin')
     source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',
@@ -56,7 +56,14 @@ def _parser():
     briefing.add_argument('--file', help='one Rust file for hints only, does not narrow checks')
     briefing.add_argument('--limit', type=int, default=2, help='1..4 Rust files')
     briefing.add_argument('--working', action='store_true', help='review current Rust files against the merge base')
-    briefing.add_argument('--from-review', action='store_true', help='read full review plus optional deltas from stdin')
+    briefing.add_argument('--why', action='append', metavar='CHECK',
+                          help='explain up to four checks from the same plan, repeat per check')
+    briefing.add_argument('--failures', action='store_true', help='look up previous indexed updater test failures')
+    briefing.add_argument('--session-full', action='store_true', help='emit full session view instead of a delta')
+    prior = briefing.add_mutually_exclusive_group()
+    prior.add_argument('--session', metavar='AGENT:new|AGENT:follow|TOKEN',
+                       help='save one review, follow returns a new token and recovers missed replies')
+    prior.add_argument('--from-review', action='store_true', help='read full review plus optional deltas from stdin')
     timings = briefing.add_mutually_exclusive_group()
     timings.add_argument('--auto-cost', action='store_true', help='match successful Windows runs in the local index')
     timings.add_argument('--cost', action='append', metavar='SOURCE', help='repeat for comparable saved runs')
@@ -88,8 +95,15 @@ def _parser():
     history = commands.add_parser('test-history', help='PHASE TEST trace one test by mode')
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
+    task = commands.add_parser('run-task', help='read local check-updater task receipts without the report index')
+    task.add_argument('run', metavar='@RUN')
     case = commands.add_parser('investigate', help='unknown run? trace an indexed error')
+    case.add_argument('--context', action='store_true', help='include command, sibling results and local task receipts')
+    case.add_argument('--snapshot', help='require this indexed report digest with --run')
+    case.add_argument('--run', metavar='@RUN', help='pin the signal to one run, keep history paging independent')
     case.add_argument('--test-prefix', help='restrict to verified named outcomes from index --with-tests')
+    case.add_argument('--code', metavar='REV', help='failed updater test at HEAD, commit SHA or receipt (implies --context)')
+    case.add_argument('--body', action='store_true', help='include bounded committed test lines with --code')
     for target in (listing, history, case):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
         target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')
@@ -256,9 +270,17 @@ def run(args):
         return plan_history.report(args.ref, args.count, args.limit)
     if args.command == 'plan-review':
         from wb_diag import plan_review
+        def collect_review():
+            return plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file,
+                                      working=args.working, auto_cost=args.auto_cost, failures=args.failures,
+                                      why=args.why or ())
+
+        if args.session is not None:
+            from wb_diag import review_session
+            return review_session.update(args.session, collect_review, args.session_full)
+        require(not args.session_full, 'review-session-required')
         before = plan_review.baseline(sys.stdin.buffer) if args.from_review else None
-        result = plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file,
-                                    working=args.working, auto_cost=args.auto_cost)
+        result = collect_review()
         return plan_review.delta(before, result) if before is not None else result
     if args.command == 'check-plan':
         report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)
@@ -280,6 +302,9 @@ def run(args):
     if args.command in ('test-review', 'test-diff'):
         from wb_diag import test_review
         return test_review.review(args) if args.command == 'test-review' else test_review.compare(args)
+    if args.command == 'run-task':
+        from wb_diag import run_task
+        return run_task.read(args.run)
     if args.command == 'investigate':
         from wb_diag import investigate
         return investigate.review(args)

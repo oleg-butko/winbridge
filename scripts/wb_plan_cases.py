@@ -421,6 +421,29 @@ class CheckPlanTests(unittest.TestCase):
         self.git('update-ref', 'refs/remotes/origin/main', 'HEAD')
         return path
 
+    def test_iteration_manual_focus_paths_never_expand_automatic_selection(self):
+        self.install_catalog()
+        for index, module in enumerate(('supervisor.rs', 'runtime_replacement/driver.rs',
+                                        'journal/activation_finalization/verified_snapshot/parallel.rs')):
+            with self.subTest(module=module):
+                self.git('switch', '-q', '-c', f'manual-{index}', 'origin/main')
+                self.write('apps/update/src/' + module)
+                self.commit('manual candidate')
+                result = self.plan()
+                focus = result['iteration']
+                self.assertTrue(focus['catalogSha256'])
+                self.assertEqual(focus['groups'], [])
+                self.assertIn('no-pilot-match', focus['blockers'])
+                self.assertFalse(focus['automatic'])
+                self.assertIn(planner.FULL, result['required'])
+                self.write(planner.PHYSICAL)
+                self.commit('include physical')
+                mixed = self.plan()
+                self.assertEqual(mixed['iteration']['groups'], [planner.REPLACEMENT])
+                self.assertIn('outside-pilot', mixed['iteration']['blockers'])
+                self.assertFalse(mixed['iteration']['automatic'])
+                self.assertTrue(set(result['required']) <= set(mixed['required']))
+
     def test_iteration_published_examples_205(self):
         fixture = 'docs/agents/focus-v1-examples.json'
         self.assertIn(planner.CLI, self.rule([fixture])['required'])
@@ -1051,6 +1074,248 @@ fn second() {}
             conn.execute("UPDATE snapshots SET checksum='bad'")
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             self.briefing('--auto-cost')
+
+    def test_failure_source_pins_module_revision_and_reuses_exact_lines(self):
+        from wb_diag import failure_source, source_delta
+        path = 'apps/update/src/sample.rs'
+        test = 'sample::tests::target'
+        body = ['    async fn target() {', '        let s = r#"} assert!(false)"#;',
+                '        // other.unwrap();', '        assert_eq!(read().unwrap(), 1);',
+                *['        do_work();' for _ in range(12)], '    }']
+        self.write(path, '\n'.join(['mod other {', '#[test]', 'fn target() {}', '}',
+                                  'mod tests {', '    #[tokio::test]', '    #[ignore]', *body, '}']))
+        commit = self.commit('two modules')
+        self.write(path, 'PRIVATE')
+        hint = failure_source.locate('HEAD', test, False)
+        self.assertEqual((hint['commit'], hint['first'], hint['last']), (commit, 8, 7 + len(body)))
+        self.assertTrue(hint['ignored'])
+        self.assertNotIn('lines', hint)
+        self.assertEqual(hint['assertLines'], [11])
+        self.assertEqual(hint['unwrapLines'], [11])
+        self.commit('remove module')
+        self.assertEqual(failure_source.locate('HEAD', test, True)['status'], 'no-conventional-match')
+        code = failure_source.locate(commit[:10], test, True)
+        self.assertEqual(code, dict(hint, lines=body))
+        prior = dict(live=False, evidence='local-index', releaseValidated=False,
+                     code=dict(code, sameBuildVerified=False))
+        page = self.source('--rev', commit, '--lines', f"{path}:7-{code['last']}")
+        reuse = source_delta.compact(prior, page)
+        self.assertEqual(reuse['reusedLines'], len(body))
+        self.assertEqual(reuse['windows'][0]['parts'], ['    #[ignore]', dict(seen=len(body))])
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = wb.encode(prior).encode()
+            self.assertEqual(self.source('--rev', commit, '--lines', f"{path}:7-{code['last']}", '--from-page'),
+                             reuse)
+        with self.assertRaisesRegex(DiagnosticError, 'source-commit-mismatch'):
+            source_delta.compact(prior, dict(page, commit='0'*40))
+        prior['code']['lines'][0] = 'PRIVATE'
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-mismatch'):
+            source_delta.compact(prior, page)
+        prior['code'].pop('lines')
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            source_delta.compact(prior, page)
+
+    def test_failure_source_bounds_and_ambiguous_locations(self):
+        from wb_diag import failure_source
+        name = 'journal::tests::case'
+        path = 'apps/update/src/journal/tests.rs'
+        text = '#[test]\nfn case() {\n' + '    work();\n' * 120 + '}'
+        self.write(path, text)
+        self.commit('external module')
+        result = failure_source.locate('HEAD', name, True)
+        self.assertEqual(len(result['lines']), 96)
+        self.assertEqual(result['remaining'], path + ':98-123')
+        self.write('apps/update/src/journal.rs', 'mod tests {\n' + text + '\n}')
+        self.commit('ambiguous modules')
+        second = failure_source.locate('HEAD', name, True)
+        self.assertEqual(second['status'], 'ambiguous-test')
+        self.assertNotIn('lines', second)
+        (self.root / path).unlink()
+        (self.root / path).symlink_to('../journal.rs')
+        self.commit('link')
+        self.assertEqual(failure_source.locate('HEAD', name, True)['status'], 'source-unavailable')
+        for invalid in ('../bad::test', 'x::::test', 'x::'*7 + 'test'):
+            self.assertEqual(failure_source.locate('HEAD', invalid, True)['status'], 'unsupported-test-name')
+
+    def test_briefing_explains_same_plan_and_bounds_queries(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL)
+        queries = ['focus', 'full', 'updater-dev', 'Main33']
+        args = [arg for query in queries for arg in ('--why', query)]
+        for context in ([], ['--context', 'main33']):
+            with patch.object(planner, 'inspect_plan', wraps=planner.inspect_plan) as calls:
+                review = self.briefing(*args, *context)
+                self.assertEqual(calls.call_count, 2)  # read plus stability check
+            self.assertEqual(review['focus']['blockers'], self.plan(*context)['iteration']['blockers'])
+            for query in queries:
+                reason = self.plan('--why', query, *context)
+                projection = review['why'][reason['query']]
+                keys = ('decision', 'areas') if query == 'focus' else ('decision', 'triggeredBy', 'triggeredContexts')
+                self.assertEqual(projection, {k: reason[k] for k in keys})
+                self.assertEqual(review['required'], reason['required'])
+        self.write('PRIVATE')
+        self.assertEqual(self.briefing('--why', 'Main33')['why']['Main33']['decision'], 'unresolved')
+        with self.assertRaisesRegex(DiagnosticError, 'too-many-review-queries'):
+            self.briefing(*args, '--why', 'full')
+        with self.assertRaisesRegex(DiagnosticError, 'unknown-check'):
+            self.briefing('--why', 'PRIVATE')
+
+    def test_briefing_follow_recovers_missed_decision_and_preserves_pilot_identity(self):
+        import agent_tmp as tmp
+        from wb_diag import plan_review
+        self.enterContext(patch.object(tmp, 'ROOT', self.root.parent))
+        catalog = self.install_catalog()
+        self.write(planner.PHYSICAL, 'fn write() { step(1); }')
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'fn write() { step(3); }')
+        first = self.briefing('--working', '--session', '205:follow')
+        token = first.pop('session')
+        self.assertEqual(token.split(':')[-1], plan_review.fingerprint(first))
+        self.assertTrue(first['focus']['eligible'])
+        self.write(planner.PHYSICAL, 'fn write() { step(2); }')
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'fn write() { step(3); }')
+        change = self.briefing('--working', '--session', token)
+        self.assertEqual(set(change['replace']), {'focus'})
+        focus = change['replace']['focus']
+        self.assertNotEqual(focus['localInputsSha256'], first['focus']['localInputsSha256'])
+        self.assertEqual(focus['localInputsSha256'], self.plan()['iteration']['localInputsSha256'])
+        self.assertNotIn('fromSha256', change)
+        self.assertNotIn('toSha256', change)
+        self.assertEqual(plan_review.fingerprint(dict(first, focus=focus)), change['session'].split(':')[-1])
+        catalog.write_bytes(catalog.read_bytes() + b'\n')
+        lost = self.briefing('--working', '--session', change['session'])
+        self.assertNotEqual(lost['replace']['focus']['catalogSha256'], focus['catalogSha256'])
+        self.assertFalse(lost['replace']['focus']['eligible'])
+        fresh = self.briefing('--working', '--session', change['session'])
+        self.assertTrue(fresh.pop('resynced'))
+        current = fresh.pop('session')
+        self.assertEqual(fresh, self.briefing('--working'))
+        self.assertEqual(self.briefing('--working', '--session', current)['replace'], {})
+        for invalid in (current[:-1], current + 'x', '203:new:' + 'a'*64):
+            with self.assertRaisesRegex(DiagnosticError, 'invalid-review-session'):
+                self.briefing('--session', invalid)
+
+    def test_review_session_selects_diagnostics_and_scratch_checks(self):
+        receipts = self.rule(['scripts/wb_diag/run_task.py'])
+        self.assertTrue({planner.CLI, planner.EXPORT, 'python3 scripts/test-updater-dev.py'}
+                        <= set(receipts['required']))
+        self.assertNotIn(planner.FULL, receipts['required'])
+        replay = self.rule(['scripts/benchmark-plan-review.py'])
+        self.assertTrue({planner.CLI, planner.EXPORT, 'review-check-selection',
+                         'python3 scripts/benchmark-plan-review.py'} <= set(replay['required']))
+        plan = self.rule(['scripts/wb_diag/review_session.py'])
+        self.assertTrue({planner.CLI, planner.EXPORT, 'review-check-selection',
+                         'python3 scripts/test-agent-tmp.py'} <= set(plan['required']))
+        self.assertNotIn(planner.FULL, plan['required'])
+        self.assertTrue(plan['needsReview'])
+
+    def test_briefing_session_refresh_and_sweep(self):
+        import agent_tmp as tmp
+        import time
+        from types import SimpleNamespace
+        self.enterContext(patch.object(tmp, 'ROOT', self.root.parent))
+        clock = self.enterContext(patch.object(tmp.time, 'time_ns', return_value=time.time_ns() + tmp.DAY))
+        self.write('docs/foo.md')
+        first = self.briefing('--session', '203:new')
+        token = first.pop('session')
+        self.assertEqual(first, self.briefing())
+        folder = tmp.ROOT.joinpath(*tmp.PREFIX, '203', token.split(':')[1])
+        def sweep():
+            args = SimpleNamespace(action='sweep', agent='203', apply=True)
+            with tmp.directory(None, tmp.ROOT) as root:
+                return tmp.run(args, root, (*tmp.PREFIX, '203'))['counts']
+        clock.return_value += 6 * tmp.DAY
+        self.write('crates/protocol/src/new.rs', 'fn read() {}')
+        change = self.briefing('--working', '--session', token)
+        self.assertIn(planner.FULL, change['replace']['required'])
+        self.assertEqual(self.briefing('--working', '--session', token)['replace'], {})
+        full = self.briefing('--working', '--session', token, '--session-full')
+        self.assertEqual(full.pop('session'), token)
+        self.assertEqual(full, self.briefing('--working'))
+        self.assertEqual(json.loads((folder / 'work/review.json').read_bytes()), full)
+        clock.return_value += 2 * tmp.DAY
+        self.assertEqual(sweep(), {'waiting': 1})
+        clock.return_value += 5 * tmp.DAY
+        self.assertEqual(sweep(), {'deleted': 1})
+        self.assertFalse(folder.exists())
+        with self.assertRaises(DiagnosticError):
+            self.briefing('--session', token)
+
+    def test_briefing_session_rejects_tampering_foreign_job_and_stale_writer(self):
+        import agent_tmp as tmp
+        from wb_diag import review_session
+        self.enterContext(patch.object(tmp, 'ROOT', self.root.parent))
+        result = self.briefing()
+        token = review_session.update('203:new', lambda: result)['session']
+        name = token.split(':')[1]
+        folder = tmp.ROOT.joinpath(*tmp.PREFIX, '203', name)
+        other = tmp.allocate('203', 'scratch', 'another-tool')
+        for invalid in ('203:../bad', '205:' + name, '203:' + other.parent.name):
+            with self.assertRaises(DiagnosticError):
+                review_session.update(invalid, lambda: result)
+        def race():
+            review_session.update(token, lambda: result)
+            return result
+        with self.assertRaisesRegex(DiagnosticError, 'review-session-changed'):
+            review_session.update(token, race)
+        path = folder / 'work/review.json'
+        previous = path.stat()
+        def failed():
+            raise FileNotFoundError()
+        with self.assertRaises(FileNotFoundError):
+            review_session.update(token, failed)
+        self.assertEqual(path.stat().st_ino, previous.st_ino)
+        with review_session.locked('203', name) as (job, work, owner, stamp):
+            with self.assertRaisesRegex(DiagnosticError, 'review-session-busy'):
+                review_session.update(token, lambda: result)
+            tmp.save(job, owner, 'scratch', review_session.LABEL)
+        with self.assertRaisesRegex(DiagnosticError, 'review-session-held'):
+            review_session.update(token, lambda: result)
+        with tmp.directory(None, folder) as job:
+            tmp.save(job, owner, 'scratch', review_session.LABEL, tmp.inventory(job)[0])
+        path.write_text('PRIVATE')
+        with self.assertRaises(DiagnosticError):
+            review_session.update(token, lambda: result)
+        self.assertEqual(path.read_text(), 'PRIVATE')
+        self.assertEqual(list(other.iterdir()), [])
+
+    def test_briefing_failure_index_scopes_module_phase_and_status(self):
+        from wb_diag import catalog
+        from wb_test_support import native_fixture, seal, write
+        self.enterContext(patch.object(catalog, 'ROOT', self.root.parent))
+        self.write('apps/update/src/sample.rs', 'fn target() {}\n#[test]\nfn direct() { target(); }')
+        self.assertEqual(self.briefing('--working', '--failures')['failures']['status'], 'index-missing')
+        sources = []
+        for index, (module, phase, outcome) in enumerate([
+                ('sample', 'updater-unit-tests', 'FAILED'),
+                ('foreign', 'updater-unit-tests', 'FAILED'),
+                ('sample', 'worker-update-control', 'FAILED'),
+                ('sample', 'updater-unit-tests', 'ok')]):
+            folder = self.root.parent / f'20261229-131558-{index:08x}/result'
+            folder.parent.mkdir()
+            native_fixture(folder, count=1, passed=outcome == 'ok')
+            data = json.loads((folder / 'report.json').read_bytes())
+            cmd = data['commands'][0]
+            test = module + '::tests::direct'
+            cmd.update(name=phase, elapsedMs=1000 + index,
+                       testArrival=dict(startedMs=0, results=[dict(name=test, outcome=outcome, atMs=20)]))
+            (folder / cmd['stdout']).write_text(f'running 1 test\ntest {test} ... {outcome}\n')
+            write(folder / 'report.json', data)
+            seal(folder)
+            sources.append(folder)
+        catalog.add(sources, with_tests=True)
+        with patch.object(catalog, 'database', wraps=catalog.database) as opened:
+            result = self.briefing('--working', '--failures', '--auto-cost', '--context', 'release')
+            opened.assert_called_once_with()
+        failures = result['failures']
+        self.assertEqual(failures['matchingRuns'], 1)
+        self.assertEqual(failures['matches'], [dict(ref='@' + sources[0].parent.name,
+                         test='sample::tests::direct', calls=['target'], mode='full',
+                         newer=dict(ref='@' + sources[3].parent.name, mode='full', outcome='ok'))])
+        self.assertEqual(result['history']['samples'], 1)
+        self.assertFalse(failures['sourceRechecked'])
+        self.assertEqual(result['required'], self.plan('--context', 'release')['required'])
 
     def history(self, *args):
         return self.advice(wb.run(wb.arguments(['plan-history', *args])))

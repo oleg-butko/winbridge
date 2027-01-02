@@ -1,4 +1,4 @@
-"""Reuse exact locations from one ordinary source page without changing pagination."""
+"""Reuse exact locations from a source page or a committed investigation excerpt."""
 import re
 
 from .common import digest, encode, require
@@ -7,6 +7,16 @@ from .common import digest, encode, require
 def index_page(before, commit):
     error = 'invalid-source-page'
     require(isinstance(before, dict) and before.get('live') is False, error)
+    if 'code' in before:
+        code = before['code']
+        require(before.get('evidence') == 'local-index' and before.get('releaseValidated') is False
+                and isinstance(code, dict) and code.get('status') == 'hint'
+                and code.get('sameBuildVerified') is False, error)
+        first, last, lines = code.get('first'), code.get('last'), code.get('lines')
+        require(type(first) is int and type(last) is int and isinstance(lines, list)
+                and 0 < len(lines) <= min(96, last - first + 1), error)
+        before = dict(commit=code.get('commit'), live=False, offset=0, next=None, selectedLines=len(lines),
+                      blocks=[dict(path=code.get('path'), start=first, lines=lines)])
     require(before.get('commit') == commit, 'source-commit-mismatch')
     required = {'commit', 'live', 'offset', 'next', 'selectedLines', 'blocks'}
     require(set(before) in (required, required | {'terms'}), error)

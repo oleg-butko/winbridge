@@ -105,14 +105,23 @@ def add(sources, *, with_tests=False):
     return result
 
 
-def read(ref, *, with_tests=False):
+def run_name(ref):
     run = ref[1:]
     require(ref.startswith('@') and RUN.fullmatch(run), 'invalid-run-reference')
+    return run
+
+
+def lookup(conn, run):
+    row = conn.execute('SELECT run,marker,indexed_ms,mode,passed,checksum,data FROM snapshots WHERE run=?',
+                       (run,)).fetchone()
+    require(row, 'not-indexed')
+    return row
+
+
+def read(ref, *, with_tests=False):
+    run = run_name(ref)
     with database() as conn:
-        row = conn.execute('SELECT marker,indexed_ms,mode,passed,checksum,data FROM snapshots WHERE run=?',
-                           (run,)).fetchone()
-        require(row, 'not-indexed')
-        return decode(run, *row, tests_conn=conn if with_tests else None)
+        return decode(*lookup(conn, run), tests_conn=conn if with_tests else None)
 
 
 def decode(run, sha, stamp, mode, passed, expected, data, *, tests_conn=None):
@@ -131,10 +140,14 @@ def decode(run, sha, stamp, mode, passed, expected, data, *, tests_conn=None):
     return view, sample
 
 
-def scan(conn, limit, before, failed=False, *, missing=False):
+def validate_page(limit, before):
     require(1 <= limit <= 32, 'invalid-budget')
     require(before is None or (before.startswith('@') and RUN.fullmatch(before[1:])),
             'invalid-run-reference')
+
+
+def scan(conn, limit, before, failed=False, *, missing=False):
+    validate_page(limit, before)
     boundary = before[1:] if before else None
     sql = """SELECT run,marker,indexed_ms,mode,passed,checksum,data
              FROM snapshots WHERE (?=0 OR passed=0) AND (? IS NULL OR run < ?)"""
@@ -179,7 +192,17 @@ def test_history(phase, test, limit, before):
     return result
 
 
-def history_page(conn, phase, test, limit, before):
+def history_entry(counts, ref, mode, outcomes, gap, test):
+    outcome = outcomes.get(test, 'unknown')
+    entry = dict(ref=ref, mode=mode, outcome=outcome)
+    if outcome == 'unknown':
+        entry['reason'] = gap or 'name-absent'
+    totals = counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))
+    totals[outcome] = totals.get(outcome, 0) + 1
+    return entry
+
+
+def history_page(conn, phase, test, limit, before, *, pinned=None):
     entries, counts = [], {}
     result = dict(phase=phase, test=test, runs=entries, countsByMode=counts, more=False,
                   evidence='local-index', live=False, sourceRechecked=False, releaseValidated=False)
@@ -188,19 +211,17 @@ def history_page(conn, phase, test, limit, before):
             result.update(more=True, nextBefore=entries[-1]['ref'])
             break
         require(RUN.fullmatch(run), 'index-corrupt')
-        view, sample = decode(run, *data, tests_conn=conn)
+        if pinned and pinned[0].scope['runDirectory'] == run:
+            view, sample = pinned
+        else:
+            view, sample = decode(run, *data, tests_conn=conn)
         mode = view.scope['mode']
         outcomes, gap = phase_outcomes(view, sample, phase)
-        outcome = outcomes.get(test, 'unknown')
-        entry = dict(ref='@' + run, mode=mode, indexedAtMs=view.scope['indexedAtMs'],
-                     reportedPassed=view.summary['reportedPassed'], outcome=outcome)
+        entry = history_entry(counts, '@' + run, mode, outcomes, gap, test)
+        entry.update(indexedAtMs=view.scope['indexedAtMs'], reportedPassed=view.summary['reportedPassed'])
         if view.arrival_phases is not None:
             entry['testDetails'] = True
-        if outcome == 'unknown':
-            entry['reason'] = gap or 'name-absent'
         entries.append(entry)
-        totals = counts.setdefault(mode, dict(ok=0, failed=0, unknown=0))
-        totals[outcome] = totals.get(outcome, 0) + 1
     return result
 
 
@@ -222,15 +243,16 @@ def search_scope(result, prefix):
                       withoutArrivals=0, incompleteArrivals=0)
 
 
-def search_page(conn, rows, limit, filters, prefix, result, accept):
+def search_page(conn, rows, limit, filters, prefix, result, accept, *, observe=None):
     """Only advance past a matching run if the caller can fit it on this page."""
     last = None
-    for index, (run, *data) in enumerate(rows):
+    for index, (run, marker, stamp, mode, passed, expected, payload) in enumerate(rows):
         if index == limit:
             result.update(more=True, nextBefore=last)
             break
         require(RUN.fullmatch(run), 'index-corrupt')
-        view, _ = decode(run, *data, tests_conn=conn if prefix is not None else None)
+        view, sample = decode(run, marker, stamp, mode, passed, expected, payload,
+                              tests_conn=conn if prefix is not None else None)
         require(view.summary['coverage'] == native.COVERAGE, 'index-corrupt')
         events = view.events
         gap = None
@@ -245,6 +267,9 @@ def search_page(conn, rows, limit, filters, prefix, result, accept):
             break
         if gap:
             result[gap] += 1
+        if observe:
+            # Allow the caller to attach details only after selecting the base events.
+            observe(view, sample, expected if prefix is None else None)
         result['scanned'] += 1
         result['excludedUnknownTime'] += untimed
         result['unknownLevelInScope'] += unknown

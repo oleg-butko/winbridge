@@ -3,7 +3,7 @@ from concurrent.futures import ThreadPoolExecutor
 import json
 from unittest.mock import patch
 
-from wb_diag import catalog, cost, query
+from wb_diag import catalog, cost, query, run_task
 from wb_diag.common import DiagnosticError, encode, script
 from wb_test_support import CliCase, PRIVATE, native_fixture, seal, write
 
@@ -12,6 +12,7 @@ class CatalogCase(CliCase):
     def setUp(self):
         self.root = self.temp_root()
         self.enterContext(patch.object(catalog, 'ROOT', self.root))
+        self.enterContext(patch.object(run_task, 'ROOT', self.root))
 
 
 class TestReviewTests(CatalogCase):
@@ -31,6 +32,230 @@ class TestReviewTests(CatalogCase):
         write(path / 'report.json', report)
         seal(path)
         return path
+
+    def updater_case(self, index, status, mode='full', *, incomplete=False):
+        path = self.result(index, [('supervisor::tests::case', status)], mode=mode, incomplete=incomplete)
+        report = json.loads((path / 'report.json').read_bytes())
+        report['commands'][0]['name'] = 'updater-unit-tests'
+        write(path / 'report.json', report)
+        seal(path)
+        return path
+
+    def task_receipts(self, ref, commit='b'*40):
+        run = ref[1:]
+        folder = self.root / '.winbridge/updater-dev' / run
+        folder.mkdir(parents=True)
+        task = '12345678-1234-1234-1234-123456789abc'
+        script_body = (f"$peer='K:\\VMs\\shared\\WinBridge\\updater-dev\\{run}\\result'\n"
+                       f"'{64*'a'}'\n-Mode 'full'\n{PRIVATE}")
+        submission = dict(idempotencyKey='updater-dev-' + run, command=dict(
+            kind='direct', executable='pwsh.exe', arguments=['-NoProfile', '-NonInteractive', '-Command', script_body]))
+        context = dict(instanceId=PRIVATE, journalIncarnation=1)
+        request = dict(requestContractVersion=2, context=context, request=dict(method='submit', request=submission))
+        info = dict(schemaVersion=1, taskId=None, mode='full', source=dict(sourceCommit=commit, archiveSha256='a'*64),
+                    reportDirectory=f'/mnt/hgfs/shared/WinBridge/updater-dev/{run}/result')
+        events = [dict(sequence=i, status=status, summary=PRIVATE)
+                  for i, status in enumerate(['queued', 'running', 'running', 'failed'], 1)]
+        accepted = dict(taskId=task, submission=submission, status='queued', events=events[:1])
+        reply = dict(requestContractVersion=2, context=context, outcome='responded',
+                     response=dict(kind='task', task=accepted))
+        for name, obj in zip(run_task.FILES, (request, info, reply, dict(info, taskId=task),
+                                              dict(accepted, status='failed', exitCode=1, events=events))):
+            write(folder / name, obj)
+        return folder
+
+    def test_investigate_context_bound_worker_code_and_adjacent_results(self):
+        path = self.result(1, [('before', 'ok'), ('sample::tests::fail', 'FAILED'), ('after', 'ignored')])
+        report = json.loads((path / 'report.json').read_bytes())
+        report['commands'][0]['name'] = 'updater-unit-tests'
+        write(path / 'report.json', report)
+        seal(path)
+        ref = catalog.add([path], with_tests=True)['refs'][0]
+        self.task_receipts(ref)
+        args = ('investigate', '--run', ref, '--context', '--code', 'HEAD', '--test-prefix', 'sample::')
+        with patch('wb_diag.failure_source.locate', return_value=dict(status='hint')) as locate, \
+                patch.object(catalog, 'decode', wraps=catalog.decode) as decode:
+            answer = self.cli(*args)
+            self.assertEqual(decode.call_count, 1)
+            locate.assert_called_once_with('HEAD', 'sample::tests::fail', False)
+        worker = answer['worker']
+        self.assertEqual(worker, self.cli('run-task', ref))
+        self.assertEqual(worker['states'], ['queued', 'running', 'failed'])
+        self.assertFalse(worker['reportContentVerified'] or worker['live'] or worker['releaseValidated'])
+        self.assertEqual(answer['selected']['matched'], 1)
+        tests = answer['context']['libtest']
+        self.assertEqual(tests['counts'], dict(ok=1, failed=1, ignored=1))
+        self.assertEqual([row['test'] for row in tests['adjacentResults']], ['before', 'after'])
+        mark = answer['selected']['snapshot']
+        plain = self.cli('investigate', '--context', '--run', ref, '--snapshot', mark)
+        self.assertEqual(plain['context'], answer['context'])
+        self.assertEqual(self.cli('investigate', '--run', ref, '--snapshot', '0'*64, fail=True)['error'],
+                         'source-changed')
+        self.cli('investigate', '--snapshot', mark, fail=True)
+
+    def test_investigate_context_receipt_pins_code_after_head_moves(self):
+        from wb_diag import check_plan
+        from wb_plan_cases import CheckPlanTests
+        repo = self.temp_root()
+        self.enterContext(patch.object(check_plan, 'ROOT', repo))
+        git = CheckPlanTests.git_at
+        git(repo, 'init', '-q', '--template=', '-b', 'main')
+        source = repo / 'apps/update/src/supervisor.rs'
+        source.parent.mkdir(parents=True)
+        source.write_text('mod tests {\n#[test]\nfn case() { assert!(old()); }\n}\n')
+        git(repo, 'add', '-A')
+        git(repo, 'commit', '-qm', 'requested')
+        commit = git(repo, 'rev-parse', 'HEAD')
+        path = self.updater_case(1, 'FAILED')
+        ref = catalog.add([path], with_tests=True)['refs'][0]
+        self.task_receipts(ref, commit)
+        source.write_text(source.read_text().replace('old()', 'new()'))
+        git(repo, 'commit', '-qam', 'newer')
+        bound = self.cli('investigate', '--code', 'receipt', '--body')
+        self.assertEqual(bound['worker']['ref'], bound['selected']['ref'])
+        self.assertEqual(bound['code']['lines'], ['fn case() { assert!(old()); }'])
+        self.assertTrue(bound['code']['matchesRequestedCommit'])
+        self.assertFalse(bound['code']['sameBuildVerified'])
+        newer = self.cli('investigate', '--context', '--code', 'HEAD', '--body')
+        self.assertFalse(newer['code']['matchesRequestedCommit'])
+        self.assertEqual(newer['code']['lines'], ['fn case() { assert!(new()); }'])
+
+    def test_investigate_context_never_substitutes_receipts_or_upgrades_gaps(self):
+        first = self.updater_case(1, 'FAILED')
+        ref = catalog.add([first])['refs'][0]
+        self.task_receipts('@20261229-131558-00000002')
+        view = self.cli('investigate', '--context')
+        self.assertEqual(view['worker']['state'], 'no-local-receipts')
+        with patch('wb_diag.failure_source.locate', side_effect=AssertionError('unexpected fallback')):
+            self.assertEqual(self.cli('investigate', '--code', 'receipt')['code']['status'], 'no-accepted-commit')
+        self.assertEqual(view['context']['libtest'], dict(coverage='failures-only', recordedFailures=1))
+        report = self.cli('investigate', '--context', '--phase', 'report')
+        self.assertEqual(report['context']['binding'], 'report-only')
+        incomplete = self.updater_case(3, 'FAILED', incomplete=True)
+        catalog.add([incomplete], with_tests=True)
+        broken = self.cli('investigate', '--context', '--actor', 'runner')
+        self.assertEqual(broken['context']['libtest']['coverage'], 'incomplete-arrivals')
+        self.assertNotIn('context', self.cli('investigate', '--context', '--run', ref, '--phase', 'other'))
+        self.assertNotIn('worker', self.cli('investigate', '--run', ref))
+
+    def test_investigate_context_uses_intervals_and_command_identity(self):
+        path = self.root / '20261229-131558-00000004/result'
+        path.parent.mkdir()
+        native_fixture(path, count=5, passed=False)
+        report = json.loads((path / 'report.json').read_bytes())
+        for item, (start, duration) in zip(report['commands'], [(2, 5000), (0, 2000), (4, 1200), (7, 1000), (None, 1)]):
+            item['startedAt'] = f'2026-12-29T00:00:0{start}Z' if start is not None else None
+            item['elapsedMs'] = duration
+        write(path / 'report.json', report)
+        seal(path)
+        catalog.add([path])
+        result = self.cli('investigate', '--context', '--actor', 'runner', '--since', '2026-12-29T00:00:06Z')
+        ctx = result['context']
+        self.assertEqual(ctx['interval']['overlaps'], [dict(command=2, phase='command-2', overlapMs=1200, exitCode=0)])
+        self.assertEqual(ctx['interval']['untimed'], 1)
+        self.assertEqual(ctx['cargo'], dict(levels=dict(warning=1), untimed=1))
+        self.assertEqual(result['selected']['matched'], 1)
+        untimed = self.cli('investigate', '--context', '--phase', 'command-4', '--level', 'warning')
+        self.assertEqual(untimed['context']['interval'], dict(status='missing-anchor-time'))
+
+    def test_run_task_rejects_mixed_identity_and_tracks_missing_receipts(self):
+        ref = '@20261229-131558-00000001'
+        folder = self.task_receipts(ref)
+        self.cli('run-task', '@../bad', fail=True)
+        self.cli('run-task', ref)
+        with self.assertRaisesRegex(DiagnosticError, 'run-metadata-mismatch'):
+            run_task.read(ref, 'updater-dev')
+        for name, path, value in [
+                ('request', 'request.request.idempotencyKey', 'wrong'),
+                ('run-info', 'reportDirectory', 'wrong'),
+                ('accepted-run-info', 'source.archiveSha256', 'c'*64),
+                ('acceptance', 'context.journalIncarnation', True),
+                ('acceptance', 'response.task.taskId', 'wrong'),
+                ('terminal', 'submission.idempotencyKey', 'wrong'),
+                ('terminal', 'taskId', 'wrong'), ('terminal', 'exitCode', True),
+                ('terminal', 'events', [dict(sequence=1, status='failed')])]:
+            with self.subTest(name=name, path=path):
+                target = folder / (name + '.json')
+                original = target.read_bytes()
+                data = row = json.loads(original)
+                *keys, key = path.split('.')
+                for part in keys:
+                    row = row[part]
+                row[key] = value
+                write(target, data)
+                self.cli('run-task', ref, fail=True)
+                target.write_bytes(original)
+        terminal = folder / 'terminal.json'
+        terminal.unlink()
+        terminal.symlink_to('acceptance.json')
+        self.assertEqual(self.cli('run-task', ref, fail=True)['error'], 'unsafe-receipt')
+        terminal.unlink()
+        self.assertEqual(self.cli('run-task', ref)['state'], 'no-terminal-receipt')
+        (folder / 'accepted-run-info.json').unlink()
+        self.assertEqual(self.cli('run-task', ref)['state'], 'acceptance-unconfirmed')
+
+    def test_investigate_code_single_scan_and_pinned_history(self):
+        from wb_diag import failure_source, investigate
+        paths = [self.updater_case(1, 'FAILED', 'updater-dev'), self.updater_case(2, 'ok'),
+                 self.updater_case(3, 'ok', incomplete=True), self.result(4, [('another', 'FAILED')])]
+        refs = catalog.add(paths, with_tests=True)['refs']
+        locate = self.enterContext(patch.object(failure_source, 'locate', return_value=dict(status='hint')))
+        args = ('investigate', '--code', 'HEAD', '--body')
+        with patch.object(catalog, 'decode', wraps=catalog.decode) as decoded, \
+                patch.object(catalog, 'scan', wraps=catalog.scan) as scan:
+            answer = self.cli(*args)
+            self.assertEqual(decoded.call_count, 4)
+            self.assertEqual(scan.call_count, 1)
+        locate.assert_called_once_with('HEAD', 'supervisor::tests::case', True)
+        self.assertFalse(answer['code']['sameBuildVerified'])
+        self.assertEqual(answer['selected']['ref'], refs[0])
+        hist = answer['testHistory']
+        self.assertEqual(hist['latestKnownByMode']['full'], dict(ref=refs[1], outcome='ok'))
+        self.assertEqual(hist['latestKnownByMode']['updater-dev'], dict(ref=refs[0], outcome='failed'))
+        self.assertEqual(hist['unknownReasons'], {'command-absent': 1, 'incomplete-arrivals': 1})
+        self.assertEqual(hist['newerNamesSameMode'], {})
+        self.assertEqual(hist['countsByMode'], self.cli('test-history', 'updater-unit-tests',
+                                                        'supervisor::tests::case')['countsByMode'])
+        with patch.object(investigate.OutcomeWindow, '__init__',
+                          lambda w: vars(w).update(rows=[], remaining=0)):
+            self.assertEqual(self.cli(*args), answer)
+        with patch.object(catalog, 'decode', wraps=catalog.decode) as decoded:
+            pin = self.cli(*args, '--run', refs[0])
+            self.assertEqual(decoded.call_count, 4)
+        self.assertTrue(pin['testHistory']['includesSelected'])
+        self.assertEqual(pin['scanned'], 1)
+        self.assertEqual(pin['selected'], answer['selected'])
+        short = self.cli(*args, '--run', refs[0], '--limit', 2)
+        self.assertFalse(short['testHistory']['includesSelected'])
+        self.assertEqual(short['testHistory']['nextBefore'], refs[2])
+        self.assertEqual(short['selected'], pin['selected'])
+        locate.reset_mock()
+        for ref in refs[1:]:
+            empty = self.cli(*args, '--run', ref)
+            self.assertEqual(empty['code']['status'], 'no-matching-failure')
+            self.assertIsNone(empty['selected'])
+        locate.assert_not_called()
+
+    def test_investigate_code_filters_and_unextended_runs(self):
+        path = self.updater_case(1, 'FAILED')
+        ref = catalog.add([path])['refs'][0]
+        args = ('investigate', '--code', '12345678')
+        with patch('wb_diag.failure_source.locate', return_value=dict(status='revision-unavailable')):
+            self.assertEqual(self.cli(*args)['code']['status'], 'revision-unavailable')
+            empty = self.cli(*args, '--test-prefix', 'supervisor::')
+            self.assertEqual(empty['withoutTestDetails'], 1)
+            self.assertIsNone(empty['selected'])
+            catalog.add([path], with_tests=True)
+            self.assertEqual(self.cli(*args, '--test-prefix', 'supervisor::')['selected']['ref'], ref)
+        for key, value in [('--actor', 'runner'), ('--phase', 'other'), ('--status', 'ok'),
+                           ('--level', 'warning'), ('--run', '@bad'), ('--run', ref[:-1] + '2')]:
+            self.cli(*args, key, value, fail=True)
+        self.cli('investigate', '--body', fail=True)
+        self.cli('investigate', '--code', 'HEAD^', fail=True)
+        for key, value in [('--limit', 0), ('--before', 'bad')]:
+            self.cli('investigate', '--run', ref, key, value, fail=True)
+        outside = self.cli('investigate', '--run', ref, '--since', '2027-01-01T00:00:00Z')
+        self.assertIsNone(outside['selected'])
 
     def test_investigate_one_transaction_exact_history_and_context(self):
         cases = [self.result(1, [('a', 'FAILED')]),
@@ -426,6 +651,7 @@ class IndexTests(CatalogCase):
         self.source.rename(self.root / 'unmounted')
         args = ('investigate', '--level', 'warning', '--actor', 'cargo', '--phase', 'command-1')
         selected = self.cli(*args)['selected']
+        self.assertEqual(self.cli(*args, '--run', selected['ref'])['selected'], selected)
         self.assertEqual((selected['signal']['phase'], selected['signal']['actor']), ('command-1', 'cargo'))
         self.assertEqual(selected['commandContext']['exitCode'], 0)
         self.assertNotIn('testHistory', self.cli(*args))
