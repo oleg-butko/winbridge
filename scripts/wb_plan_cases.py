@@ -1197,6 +1197,10 @@ fn second() {}
                 self.briefing('--session', invalid)
 
     def test_review_session_selects_diagnostics_and_scratch_checks(self):
+        receipts = self.rule(['scripts/wb_diag/run_task.py'])
+        self.assertTrue({planner.CLI, planner.EXPORT, 'python3 scripts/test-updater-dev.py'}
+                        <= set(receipts['required']))
+        self.assertNotIn(planner.FULL, receipts['required'])
         replay = self.rule(['scripts/benchmark-plan-review.py'])
         self.assertTrue({planner.CLI, planner.EXPORT, 'review-check-selection',
                          'python3 scripts/benchmark-plan-review.py'} <= set(replay['required']))

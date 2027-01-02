@@ -268,10 +268,8 @@ def search_page(conn, rows, limit, filters, prefix, result, accept, *, observe=N
         if gap:
             result[gap] += 1
         if observe:
-            # The base search must not see successes from the optional projection.
-            if prefix is None:
-                arrivals.attach(conn, view, expected)
-            observe(view, sample)
+            # Allow the caller to attach details only after selecting the base events.
+            observe(view, sample, expected if prefix is None else None)
         result['scanned'] += 1
         result['excludedUnknownTime'] += untimed
         result['unknownLevelInScope'] += unknown

@@ -95,10 +95,14 @@ def _parser():
     history = commands.add_parser('test-history', help='PHASE TEST trace one test by mode')
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
+    task = commands.add_parser('run-task', help='read local check-updater task receipts without the report index')
+    task.add_argument('run', metavar='@RUN')
     case = commands.add_parser('investigate', help='unknown run? trace an indexed error')
+    case.add_argument('--context', action='store_true', help='include command, sibling results and local task receipts')
+    case.add_argument('--snapshot', help='require this indexed report digest with --run')
     case.add_argument('--run', metavar='@RUN', help='pin the signal to one run, keep history paging independent')
     case.add_argument('--test-prefix', help='restrict to verified named outcomes from index --with-tests')
-    case.add_argument('--code', metavar='REV', help='locate a failed updater unit test at HEAD or a commit SHA')
+    case.add_argument('--code', metavar='REV', help='failed updater test at HEAD, commit SHA or receipt (implies --context)')
     case.add_argument('--body', action='store_true', help='include bounded committed test lines with --code')
     for target in (listing, history, case):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
@@ -298,6 +302,9 @@ def run(args):
     if args.command in ('test-review', 'test-diff'):
         from wb_diag import test_review
         return test_review.review(args) if args.command == 'test-review' else test_review.compare(args)
+    if args.command == 'run-task':
+        from wb_diag import run_task
+        return run_task.read(args.run)
     if args.command == 'investigate':
         from wb_diag import investigate
         return investigate.review(args)

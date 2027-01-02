@@ -2,7 +2,7 @@
 from collections import Counter
 import re
 
-from . import catalog, native, query, triage
+from . import arrivals, catalog, native, query, triage
 from .common import encode, require
 
 PHASE = 'updater-unit-tests'
@@ -65,7 +65,7 @@ def history(conn, selected, args, window, pinned):
                     if row['mode'] == selected['mode'] and row['ref'] > selected['ref'])
     gaps = Counter(row['reason'] for row in entries if 'reason' in row)
     result = dict(countsByMode=page['countsByMode'], newerNamesSameMode=newer, unknownReasons=gaps)
-    if pinned:
+    if args.run is not None:
         result.update(scanned=len(entries), includesSelected=any(row['ref'] == selected['ref'] for row in entries),
                       more=page['more'])
         if page['more']:
@@ -79,12 +79,14 @@ def history(conn, selected, args, window, pinned):
 
 
 def review(args):
+    require(args.snapshot is None or args.run is not None, 'snapshot-requires-run')
+    context = args.context or args.code == 'receipt'
     filters = query.event_filters(args)
     levels = filters[0].setdefault('level', ['error'])
     require(not args.body or args.code is not None, 'code-revision-required')
     window = None
     if args.code is not None:
-        require(re.fullmatch(r'HEAD|[0-9a-f]{8,40}', args.code), 'invalid-source-revision')
+        require(re.fullmatch(r'receipt|HEAD|[0-9a-f]{8,40}', args.code), 'invalid-source-revision')
         for key, value in dict(actor='libtest', phase=PHASE, status='failed', level='error').items():
             require(filters[0].setdefault(key, [value]) == [value], 'incompatible-code-filter')
         if args.run is None:
@@ -102,32 +104,56 @@ def review(args):
 
     pinned = None
 
-    def remember(view, sample):
+    def observe(view, sample, checksum):
         nonlocal pinned
-        pinned = view, sample
+        selected = result['selected']
+        chosen = selected and selected['ref'] == '@' + view.scope['runDirectory']
+        if not window and not chosen and args.run is None:
+            return
+        if checksum is not None:
+            arrivals.attach(conn, view, checksum)
+        if window:
+            window.observe(view, sample)
+        if chosen:
+            pinned = view, sample
+            if context:
+                from . import failure_context
+                result['context'] = failure_context.describe(view, selected)
 
     with catalog.database() as conn:
         if args.run is not None:
             catalog.validate_page(args.limit, args.before)
             rows = [catalog.lookup(conn, catalog.run_name(args.run))]
+            require(args.snapshot is None or rows[0][1] == args.snapshot, 'source-changed')
             result['target'] = args.run
-            observe = remember
         else:
             rows = catalog.scan(conn, args.limit, args.before)
-            observe = window.observe if window else None
-        catalog.search_page(conn, rows, args.limit, filters, args.test_prefix, result, select, observe=observe)
+        capture = observe if window or args.run is not None or context else None
+        catalog.search_page(conn, rows, args.limit, filters, args.test_prefix, result, select, observe=capture)
         selected = result['selected']
         if selected and 'test' in selected['signal']:
             result['testHistory'] = history(conn, selected, args, window, pinned)
+    if context and selected:
+        from . import run_task
+        result['worker'] = run_task.read(selected['ref'], selected['mode'])
     if args.code is not None:
         from . import failure_source
         result['code'] = dict(phase=PHASE, sameBuildVerified=False, status='no-matching-failure')
         if selected:
             code = result['code']
-            code.update(failure_source.locate(args.code, selected['signal']['test'], args.body))
+            worker = result.get('worker', {})
+            requested = worker.get('sourceCommit') if 'taskId' in worker else None
+            revision = requested if args.code == 'receipt' else args.code
+            if revision:
+                code.update(failure_source.locate(revision, selected['signal']['test'], args.body))
+                if requested and 'commit' in code:
+                    code['matchesRequestedCommit'] = code['commit'] == requested
+            else:
+                code['status'] = 'no-accepted-commit'
             if code.get('lines') and len(encode(result)) + 1 > 8192:
                 # Long names or prefixes must never crowd out the failure evidence.
                 code.pop('lines')
                 code['remaining'] = f"{code['path']}:{code['first']}-{code['last']}"
-    require(len(encode(result)) + 1 <= (8192 if args.code is not None else 4096), 'investigation-too-large')
+    require(len(encode(result)) + 1 <= (8192 if args.code is not None or args.context else 4096),
+            'investigation-too-large')
     return result

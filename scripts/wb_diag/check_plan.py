@@ -110,6 +110,8 @@ def classify(path):
         return {'review-benchmark', 'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/review_session.py':
         return {'agent-tmp', 'diagnostics', 'selection'}
+    if path == 'scripts/wb_diag/run_task.py':
+        return {'diagnostics', 'profile'}
     if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py', 'scripts/wb_diag/plan_review.py'):
         return {'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/check_plan.py':
