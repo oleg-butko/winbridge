@@ -6,7 +6,9 @@
 форм и ротации. Обе попытки закрыты, Start не повторять.
 [Ручной focus supervisor-abort](validation/focus-abort-205-2027-01-01.md)
 прошёл на Debian и Windows. Автовыбора для supervisor.rs нет.
-Дальше проверить узкую группу чтения согласованного снимка WAL
+[Ручной journal-wal](validation/focus-wal-205-2027-01-01.md) прошёл на обеих
+платформах. Медиана на прогретой Windows 27,351 с против 715,729 с updater-dev.
+Дальше проверить покрытие вызовов и отказов driver.rs при замене файлов
 [по анализу .203](analysis/focus-history-203-2027-01-01.md).
 
 [Пилот focus](validation/focus-205-2027-01-01.md) принят для physical.rs.

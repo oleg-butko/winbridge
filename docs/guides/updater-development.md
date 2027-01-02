@@ -59,6 +59,23 @@ python3 scripts/check-updater.py --focus-group supervisor-abort --platform windo
 к areas. Планировщик не выбирает её по пути supervisor.rs. Полный список
 required остаётся в силе. [Замеры](../validation/focus-abort-205-2027-01-01.md).
 
+## Чтение снимка WAL
+
+Для промежуточной проверки parallel.rs в verified_snapshot выберите
+группу вручную. Для Windows нужен чистый экспорт без UI.
+
+```bash
+python3 scripts/check-updater.py --focus-group journal-wal
+python3 scripts/check-updater.py --focus-group journal-wal --platform windows --project fixture --source-archive "$ARCHIVE"
+```
+
+Три теста на временной базе проверяют отказ при записи между захватами
+снимков, порядок и полноту после записи за последним захватом, ожидание
+всех потоков и отбрасывание результатов при ошибке или панике читателя.
+Сравнение compare_wal_fallbacks требует отдельной копии журнала и исключено.
+Автовыбор по пути отключён. Восстановление журнала требует отдельных проверок.
+[Замеры на одном ZIP](../validation/focus-wal-205-2027-01-01.md).
+
 ## Приём плана focus v1
 
 Из корня проекта после fetch. Для первой версии автоматического выбора
