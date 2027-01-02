@@ -1075,7 +1075,69 @@ fn second() {}
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             self.briefing('--auto-cost')
 
+    def test_briefing_explains_same_plan_and_bounds_queries(self):
+        self.install_catalog()
+        self.write(planner.PHYSICAL)
+        queries = ['focus', 'full', 'updater-dev', 'Main33']
+        args = [arg for query in queries for arg in ('--why', query)]
+        for context in ([], ['--context', 'main33']):
+            with patch.object(planner, 'inspect_plan', wraps=planner.inspect_plan) as calls:
+                review = self.briefing(*args, *context)
+                self.assertEqual(calls.call_count, 2)  # read plus stability check
+            self.assertEqual(review['focus']['blockers'], self.plan(*context)['iteration']['blockers'])
+            for query in queries:
+                reason = self.plan('--why', query, *context)
+                projection = review['why'][reason['query']]
+                keys = ('decision', 'areas') if query == 'focus' else ('decision', 'triggeredBy', 'triggeredContexts')
+                self.assertEqual(projection, {k: reason[k] for k in keys})
+                self.assertEqual(review['required'], reason['required'])
+        self.write('PRIVATE')
+        self.assertEqual(self.briefing('--why', 'Main33')['why']['Main33']['decision'], 'unresolved')
+        with self.assertRaisesRegex(DiagnosticError, 'too-many-review-queries'):
+            self.briefing(*args, '--why', 'full')
+        with self.assertRaisesRegex(DiagnosticError, 'unknown-check'):
+            self.briefing('--why', 'PRIVATE')
+
+    def test_briefing_follow_recovers_missed_decision_and_preserves_pilot_identity(self):
+        import agent_tmp as tmp
+        from wb_diag import plan_review
+        self.enterContext(patch.object(tmp, 'ROOT', self.root.parent))
+        catalog = self.install_catalog()
+        self.write(planner.PHYSICAL, 'fn write() { step(1); }')
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'fn write() { step(3); }')
+        first = self.briefing('--working', '--session', '205:follow')
+        token = first.pop('session')
+        self.assertEqual(token.split(':')[-1], plan_review.fingerprint(first))
+        self.assertTrue(first['focus']['eligible'])
+        self.write(planner.PHYSICAL, 'fn write() { step(2); }')
+        self.git('add', planner.PHYSICAL)
+        self.write(planner.PHYSICAL, 'fn write() { step(3); }')
+        change = self.briefing('--working', '--session', token)
+        self.assertEqual(set(change['replace']), {'focus'})
+        focus = change['replace']['focus']
+        self.assertNotEqual(focus['localInputsSha256'], first['focus']['localInputsSha256'])
+        self.assertEqual(focus['localInputsSha256'], self.plan()['iteration']['localInputsSha256'])
+        self.assertNotIn('fromSha256', change)
+        self.assertNotIn('toSha256', change)
+        self.assertEqual(plan_review.fingerprint(dict(first, focus=focus)), change['session'].split(':')[-1])
+        catalog.write_bytes(catalog.read_bytes() + b'\n')
+        lost = self.briefing('--working', '--session', change['session'])
+        self.assertNotEqual(lost['replace']['focus']['catalogSha256'], focus['catalogSha256'])
+        self.assertFalse(lost['replace']['focus']['eligible'])
+        fresh = self.briefing('--working', '--session', change['session'])
+        self.assertTrue(fresh.pop('resynced'))
+        current = fresh.pop('session')
+        self.assertEqual(fresh, self.briefing('--working'))
+        self.assertEqual(self.briefing('--working', '--session', current)['replace'], {})
+        for invalid in (current[:-1], current + 'x', '203:new:' + 'a'*64):
+            with self.assertRaisesRegex(DiagnosticError, 'invalid-review-session'):
+                self.briefing('--session', invalid)
+
     def test_review_session_selects_diagnostics_and_scratch_checks(self):
+        replay = self.rule(['scripts/benchmark-plan-review.py'])
+        self.assertTrue({planner.CLI, planner.EXPORT, 'review-check-selection',
+                         'python3 scripts/benchmark-plan-review.py'} <= set(replay['required']))
         plan = self.rule(['scripts/wb_diag/review_session.py'])
         self.assertTrue({planner.CLI, planner.EXPORT, 'review-check-selection',
                          'python3 scripts/test-agent-tmp.py'} <= set(plan['required']))

@@ -28,6 +28,7 @@ REQUIRED = {
     'html': ('browser-review',),
     'agent-rules': (SCAFFOLD, 'review-agent-rules'),
     'diagnostics': (CLI, EXPORT),
+    'review-benchmark': ('python3 scripts/benchmark-plan-review.py',),
     'pilot': (CLI, EXPORT, 'python3 scripts/test-d5-pilot.py'),
     'export': (EXPORT,),
     'storage-inbox': (TRANSFERS, INBOX, CLI, EXPORT),
@@ -105,6 +106,8 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
+    if path == 'scripts/benchmark-plan-review.py':
+        return {'review-benchmark', 'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/review_session.py':
         return {'agent-tmp', 'diagnostics', 'selection'}
     if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py', 'scripts/wb_diag/plan_review.py'):

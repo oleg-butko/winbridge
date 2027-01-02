@@ -232,14 +232,24 @@ def rust_changes(plan, layers, limit, path_filter, working, snapshots):
                 omitted=len(eligible)-len(rows), files=rows)
 
 
-def report(base, contexts, limit, sources, path_filter=None, *, working=False, auto_cost=False, failures=False):
+def report(base, contexts, limit, sources, path_filter=None, *, working=False, auto_cost=False, failures=False,
+           why=()):
     require(1 <= limit <= 4, 'invalid-review-limit')
+    require(len(why) <= 4, 'too-many-review-queries')
     plan, layers = planner.inspect_plan(base, contexts)
     result = planner.compact(plan)
     focus = plan['iteration']
     result.update(reviewOnly=True, layers=plan['layers'], scope=plan['scope'],
                   focus=dict(eligible=focus['automatic'], groups=focus['groups'],
                              blockers=focus['blockers'], uncoveredAreas=focus['uncoveredAreas']))
+    if focus['areas']:
+        # Same path, symbols and line counts can still mean a different pilot input.
+        for key in ('areas', 'catalogSha256', 'localInputsSha256'):
+            result['focus'][key] = focus[key]
+    for query in why:
+        detail = planner.explain(plan, query)
+        keys = ('decision', 'areas') if query == 'focus' else ('decision', 'triggeredBy', 'triggeredContexts')
+        result.setdefault('why', {})[detail['query']] = {key: detail[key] for key in keys}
     if plan['problems']:
         result['next'] = 'resolve-git-scope'
     elif plan['unknownPathsCount']:
@@ -292,7 +302,7 @@ def baseline(stream):
 def validate_review(before):
     keys = {'base', 'mergeBase', 'head', 'context', 'required', 'problems', 'unknownPathsCount',
             'needsReview', 'executed', 'releaseValidated', 'reviewOnly', 'layers', 'scope',
-            'focus', 'next', 'rust', 'history', 'failures'}
+            'focus', 'next', 'rust', 'history', 'failures', 'why'}
     require(isinstance(before, dict) and set(before) <= keys and before.get('reviewOnly') is True
             and before.get('executed') is False and before.get('releaseValidated') is False
             and isinstance(before.get('required'), list) and isinstance(before.get('head'), str)
@@ -301,11 +311,16 @@ def validate_review(before):
             'full-review-required')
 
 
-def delta(before, current):
+def fingerprint(review):
+    return digest(canonical(review).encode())
+
+
+def delta(before, current, *, include_hashes=True):
     # Only current sections and known field names can reach stdout.
     validate_review(before)
     replacements = {k: v for k, v in current.items() if k not in before or canonical(v) != canonical(before[k])}
     removed = sorted(before.keys() - current.keys())
-    return dict(reviewOnly=True, executed=False, releaseValidated=False,
-                fromSha256=digest(canonical(before).encode()), toSha256=digest(canonical(current).encode()),
-                replace=replacements, remove=removed)
+    result = dict(reviewOnly=True, executed=False, releaseValidated=False)
+    if include_hashes:
+        result.update(fromSha256=fingerprint(before), toSha256=fingerprint(current))
+    return dict(result, replace=replacements, remove=removed)

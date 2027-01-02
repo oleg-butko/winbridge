@@ -77,24 +77,34 @@ def session_io():
 
 
 def update(token, collect, full=False):
-    match = re.fullmatch(r'([1-9][0-9]{0,2}):(new|' + tmp.JOB + ')', token)
+    match = re.fullmatch(r'([1-9][0-9]{0,2}):(new|follow|' + tmp.JOB + r'(?::[0-9a-f]{64})?)', token)
     require(match, 'invalid-review-session')
-    agent, name = match.groups()
-    creating = name == 'new'
+    agent, cursor = match.groups()
+    name, _, expected = cursor.partition(':')
+    creating = name in ('new', 'follow')
+    follow = name == 'follow' or bool(expected)
+    missed = False
     if not creating:
         with session_io():
             with locked(agent, name) as (_, work, _, prior):
                 previous = read(work)
+        missed = follow and plan_review.fingerprint(previous) != expected
     current = collect()
     plan_review.validate_review(current)
     raw = encode(current).encode()
     require(len(raw) <= 32768, 'review-too-large')
+    result = current
+    if not (creating or full or missed):
+        # In follow mode the request and response tokens already carry both hashes.
+        result = plan_review.delta(previous, current, include_hashes=not follow)
+    elif missed:
+        result = dict(current, resynced=True)
+    suffix = ':' + plan_review.fingerprint(current) if follow else ''
     with session_io():
         if creating:
             name = tmp.allocate(agent, 'scratch', LABEL).parent.name
         with locked(agent, name, creating=creating) as (job, work, owner, stamp):
             if not creating:
                 require(stamp == prior, 'review-session-changed')
-            result = current if creating or full else plan_review.delta(previous, current)
             publish(job, work, owner, raw)
-        return dict(result, session=f'{agent}:{name}')
+    return dict(result, session=f'{agent}:{name}{suffix}')

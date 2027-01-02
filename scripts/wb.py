@@ -56,10 +56,13 @@ def _parser():
     briefing.add_argument('--file', help='one Rust file for hints only, does not narrow checks')
     briefing.add_argument('--limit', type=int, default=2, help='1..4 Rust files')
     briefing.add_argument('--working', action='store_true', help='review current Rust files against the merge base')
+    briefing.add_argument('--why', action='append', metavar='CHECK',
+                          help='explain up to four checks from the same plan, repeat per check')
     briefing.add_argument('--failures', action='store_true', help='look up previous indexed updater test failures')
     briefing.add_argument('--session-full', action='store_true', help='emit full session view instead of a delta')
     prior = briefing.add_mutually_exclusive_group()
-    prior.add_argument('--session', metavar='AGENT:new|AGENT:ID', help='save one rolling review with agent_tmp')
+    prior.add_argument('--session', metavar='AGENT:new|AGENT:follow|TOKEN',
+                       help='save one review, follow returns a new token and recovers missed replies')
     prior.add_argument('--from-review', action='store_true', help='read full review plus optional deltas from stdin')
     timings = briefing.add_mutually_exclusive_group()
     timings.add_argument('--auto-cost', action='store_true', help='match successful Windows runs in the local index')
@@ -262,7 +265,8 @@ def run(args):
         from wb_diag import plan_review
         def collect_review():
             return plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file,
-                                      working=args.working, auto_cost=args.auto_cost, failures=args.failures)
+                                      working=args.working, auto_cost=args.auto_cost, failures=args.failures,
+                                      why=args.why or ())
 
         if args.session is not None:
             from wb_diag import review_session
