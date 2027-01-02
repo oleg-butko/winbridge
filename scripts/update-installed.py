@@ -406,6 +406,50 @@ def confirmed_handoff(state, result):
             and valid_history(history) and history == prepared.get('history'))
 
 
+def supervisor_identity(state, verdict):
+    """Report only a measured keeper image bound to the successful probe."""
+    probe = state.get('lastProbe') or {}
+    if verdict != 'succeeded' or state['phase'] != 'succeeded' or 'supervisorImage' not in probe:
+        return None, 'unknown'
+    image = probe['supervisorImage']
+    if image is None:
+        return None, 'unavailable'
+    try:
+        view = probe['supervisor']
+        record = view['record']
+        spec = record['spec']
+        build = image['build']
+        uid = state['updateId']
+        runtime = state['parameters']['runtimeDirectory']
+        path = str(PureWindowsPath(runtime) / 'update' / uid / 'supervisor' / 'winbridge-update.exe')
+        process = record['process']
+        same_attempt = (
+            image['updateId'] == spec['updateId'] == uid == str(uuid.UUID(uid))
+            and image['launchId'] == spec['launchId'] == str(uuid.UUID(spec['launchId']))
+            and spec['worker']['generation'] == state['prepared']['before']['generation']
+        )
+        same_keeper = (
+            view['physicalObservation'] == 'alive' and record['phase'] == 'keeper'
+            and image['process'] == process and type(process['processId']) is int and process['processId'] > 0
+            and re.fullmatch('[1-9][0-9]*', process['birth'])
+            and spec['imagePath'].lower() in (path.lower(), '\\\\?\\' + path.lower())
+            and re.fullmatch('[a-f0-9]{64}', image['imageSha256'])
+            and image['imageSha256'] == spec['imageSha256']
+        )
+        # A cold worker can launch the previous build. Never infer it from the target.
+        known_build = (
+            build['sourceDirty'] is False and re.fullmatch('[a-f0-9]{40}', build['sourceCommit'])
+            and re.fullmatch('[a-f0-9]{64}', build['sourceManifestSha256'])
+            and re.fullmatch('[a-f0-9]{64}', build['buildId'])
+            and build in (probe['info']['build'], state['prepared']['before'].get('build'))
+        )
+        if same_attempt and same_keeper and known_build:
+            return build['sourceCommit'], 'verified'
+    except (KeyError, TypeError, ValueError, AttributeError):
+        pass
+    return None, 'inconsistent'
+
+
 def attempt_report(state):
     """Summarize one atomic checkpoint. Never contact the runner or issue a command."""
     prepared = state.get('prepared') or {}
@@ -463,6 +507,7 @@ def attempt_report(state):
     recovery_stage = 'verified' if returned and test_release(state.get('rollbackDispatch') or {}) else state.get('rollbackStage')
     if recovery_stage == 'verified' and not returned:
         recovery_stage = None
+    supervisor_commit, supervisor_status = supervisor_identity(state, verdict)
     return {
         'schemaVersion': 1, 'cached': True, 'observedAt': state.get('lastProbeAt'),
         'cycle': cycle.summary(state, phase),
@@ -471,6 +516,7 @@ def attempt_report(state):
         'originalCommit': original,
         'restoredCommit': original if returned else None,
         'targetCommit': source.get('sourceCommit'),
+        'supervisorCommit': supervisor_commit, 'supervisorBuildStatus': supervisor_status,
         'observedCommit': (info.get('build') or {}).get('sourceCommit'),
         'rootPhase': root.get('phase'), 'revision': root.get('revision'),
         'lastProbeVerdict': verdict, 'error': error,
@@ -1178,6 +1224,8 @@ class Operator:
                 if verdict == 'succeeded':
                     if 'history' in self.state['prepared']:
                         print(json.dumps({'verifiedHistory': probe['history']}), flush=True)
+                    commit, status = supervisor_identity(self.state, verdict)
+                    print(json.dumps(dict(supervisorCommit=commit, supervisorBuildStatus=status)), flush=True)
                     print('Update confirmed: new connected worker, committed journal and keeper. State: ' + str(self.path), flush=True)
                     return
                 if once:
@@ -1275,7 +1323,7 @@ def create(args):
     save(delivery / 'parameters.json', parameters)
     files = {}
     inputs = ('session-runtime.ps1', 'prepare-windows-installed-update.ps1', 'installed-update-action.ps1',
-                 'observe-installed-tray.ps1', 'observe-installed-desktop.ps1',
+                 'observe-installed-tray.ps1', 'observe-installed-desktop.ps1', 'observe-installed-supervisor.ps1',
                  'observe-installed-history.py', 'updater_archive_retention.py', 'parameters.json')
     if str(runtime) == TEST_BUILD_RUNTIME:
         inputs += ('recover-test-build.ps1',)

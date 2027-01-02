@@ -464,6 +464,14 @@ switch($Action){
      $result.tray=& "$PSScriptRoot/observe-installed-tray.ps1" -RuntimeDirectory $runtime -UpdateId $status.operation.update.updateId
     }catch{$result.tray=@{pending=$_.Exception.Message}}
    }
+   # Metadata is diagnostic only. Failure must not change the update verdict.
+   if($result.supervisor.record.phase -ceq 'keeper' -and $status.operation.key -ceq $key -and
+      ($ExpectedUpdateId -eq [guid]::Empty -or $status.operation.update.updateId -ceq $ExpectedUpdateId.ToString())){
+    try{
+     $result.supervisorImage=& "$PSScriptRoot/observe-installed-supervisor.ps1" -RuntimeDirectory $runtime `
+       -UpdateId $status.operation.update.updateId -Supervisor $result.supervisor -Prepared $data
+    }catch{$result.supervisorImage=$null}
+   }
   }
  }
 }

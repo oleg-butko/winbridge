@@ -139,6 +139,57 @@ class OperatorTests(unittest.TestCase):
                 instance.start.assert_called_once()
                 instance.recover_test_build.assert_not_called()
 
+    def test_report_distinguishes_measured_keeper_from_worker_and_rejects_mismatches(self):
+        prepared, probe = confirmed()
+        uid, launch = str(uuid.uuid4()), str(uuid.uuid4())
+        old = dict(sourceCommit='a' * 40, sourceDirty=False, sourceManifestSha256='b' * 64, buildId='c' * 64)
+        new = dict(sourceCommit='d' * 40, sourceDirty=False, sourceManifestSha256='e' * 64, buildId='f' * 64)
+        prepared['before']['build'] = old
+        prepared['request']['request']['source'].update(sourceCommit=new['sourceCommit'],
+                                                       manifestSha256=new['sourceManifestSha256'])
+        probe['info']['build'] = probe['status']['worker']['build'] = new
+        probe['runtime']['identity']['descriptor']['build'] = new
+        probe['projection'].update(updateId=uid, targetSourceCommit=new['sourceCommit'])
+        probe['status']['operation']['update']['updateId'] = uid
+        view = probe['supervisor']
+        view['update']['updateId'] = uid
+        view['physicalObservation'] = 'alive'
+        record = view['record']
+        record['process'] = dict(processId=42, birth='1234')
+        spec = record['spec']
+        spec['worker']['generation'] = 'old'
+        spec.update(updateId=uid, launchId=launch, imageSha256='7' * 64,
+                    imagePath=rf'\\?\{operator.TEST_BUILD_RUNTIME}\update\{uid}\supervisor\winbridge-update.exe')
+        state = dict(phase='succeeded', updateId=uid, prepared=prepared, lastProbe=probe,
+                     parameters=dict(runtimeDirectory=operator.TEST_BUILD_RUNTIME))
+
+        def check(status, expected=None):
+            report = operator.attempt_report(state)
+            self.assertEqual(report['phase'], 'succeeded')
+            self.assertEqual(report['observedCommit'], new['sourceCommit'])
+            self.assertEqual(report['supervisorBuildStatus'], status)
+            self.assertEqual(report['supervisorCommit'], expected)
+
+        check('unknown')
+        probe['supervisorImage'] = None
+        check('unavailable')
+        image = dict(updateId=uid, launchId=launch, process=record['process'], imageSha256=spec['imageSha256'])
+        for build in (old, new):
+            probe['supervisorImage'] = dict(image, build=build)
+            check('verified', build['sourceCommit'])
+        for change in (dict(updateId=launch), dict(launchId=uid), dict(imageSha256='0' * 64),
+                       dict(process=dict(processId=42, birth='9999')), dict(build=None),
+                       dict(build=dict(new, sourceDirty=True)), dict(build=dict(new, buildId='0' * 64))):
+            with self.subTest(change=change):
+                probe['supervisorImage'] = dict(dict(image, build=new), **change)
+                check('inconsistent')
+        probe['supervisorImage'] = dict(image, build=old)
+        view['physicalObservation'] = 'gone'
+        check('inconsistent')
+        view['physicalObservation'] = 'alive'
+        spec['imagePath'] = spec['imagePath'].replace(uid, launch)
+        check('inconsistent')
+
     def test_report_is_local_and_rechecks_the_original_attempt(self):
         prepared, probe = confirmed()
         prepared['before']['build'] = {'sourceCommit': 'baseline'}
