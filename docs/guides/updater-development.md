@@ -30,7 +30,7 @@ python3 scripts/check-updater.py --focus-group runtime-replacement --dry-run
 python3 scripts/check-updater.py --focus-group runtime-replacement
 ```
 
-Первая команда показывает план. Вторая запускает только шесть точных тестов
+Первая команда показывает план. Вторая запускает девять точных тестов
 libtest из common [каталога](../../scripts/updater-focus-catalog.json)
 с флагами сборки updater-unit-tests. Проверяются модель перемещений, подмена,
 неопределённый исход, журнал и восстановление. Каждое имя должно дать
@@ -42,6 +42,12 @@ libtest из common [каталога](../../scripts/updater-focus-catalog.json)
 не вызывает check-plan и не читает его вывод. Она не заменяет updater-dev,
 full или приёмку и не меняет установку. При первом запуске Cargo может
 пересобрать зависимости. [Контракт для .203](../agents/205.md).
+
+Для изменений цикла drive в driver.rs выбирайте runtime-replacement вручную.
+[Три проверки драйвера](../validation/focus-driver-205-2027-01-01.md)
+сверяют порядок записи и перемещения, остановку после ошибки и отсутствие
+действий при неопределённом исходе. В них используются SQLite и имитация
+файловых операций. Автоматический выбор по пути остаётся только у physical.rs.
 
 ## Потеря ответа abort
 
@@ -108,7 +114,7 @@ python3 scripts/check-updater.py --focus-plan "$plan" --platform windows --proje
 
 Для ручной диагностики заменить `--focus-plan "$plan"` на
 `--focus-group runtime-replacement` без --focus-base. В обоих случаях
-на Windows выполняются девять тестов, без установки. --dry-run только
+на Windows выполняются двенадцать тестов, без установки. --dry-run только
 показывает выбор. Перед отправкой проверяются исходники и чистота
 экспорта, состав манифеста, SHA архива и каталога. В accepted-run-info.json
 сохраняются verifiedArchive и selection. Проверка результата использует

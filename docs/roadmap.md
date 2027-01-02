@@ -8,8 +8,11 @@
 прошёл на Debian и Windows. Автовыбора для supervisor.rs нет.
 [Ручной journal-wal](validation/focus-wal-205-2027-01-01.md) прошёл на обеих
 платформах. Медиана на прогретой Windows 27,351 с против 715,729 с updater-dev.
-Дальше проверить покрытие вызовов и отказов driver.rs при замене файлов
-[по анализу .203](analysis/focus-history-203-2027-01-01.md).
+[Цикл driver.rs](validation/focus-driver-205-2027-01-01.md) проверен на
+снимке 3c569597. Ручной runtime-replacement включает 9 тестов на Debian
+и 12 на Windows. Для driver.rs автовыбор отключён. Установки не менялись.
+Дальше перед поставкой изменённого драйвера выполнить Windows full,
+штатный переход на TEST-205 и проверку восстановления после частичной замены.
 
 [Пилот focus](validation/focus-205-2027-01-01.md) принят для physical.rs.
 [Команды оператора](guides/updater-development.md#приём-плана-focus-v1).
