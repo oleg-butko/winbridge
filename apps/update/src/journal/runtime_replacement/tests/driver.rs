@@ -50,7 +50,7 @@ impl ReplacementSteps for Fixture {
     fn persist(&mut self, r: &Record, next: Record) -> Result<Record> {
         self.call("write", r)?;
         assert_eq!(next, self.expected[r.revision as usize]);
-        write(&mut self.db, r, &next).unwrap();
+        write(&mut self.db, r, &next).map_err(|e| e.to_string())?;
         Ok(next)
     }
     fn finish(&mut self, r: &Record) -> Result<()> {
@@ -91,8 +91,19 @@ fn driver_stops_at_failure_and_keeps_last_saved_prefix() {
         ("finish", 22),
     ] {
         let (mut f, r) = Fixture::new();
-        f.fail = Some(fail);
-        assert_eq!(drive(r.clone(), &mut f).unwrap_err(), "injected failure");
+        if fail.0 == "write" {
+            // Fail after the current row changed, before its history row is saved.
+            f.db.execute_batch(&format!(
+                "CREATE TRIGGER deny_receipt BEFORE INSERT ON runtime_replacement_history
+                 WHEN NEW.revision = {} BEGIN SELECT RAISE(ABORT, 'injected history failure'); END;",
+                fail.1 + 1
+            )).unwrap();
+            let error = drive(r.clone(), &mut f).unwrap_err();
+            assert!(error.contains("injected history failure"), "{error}");
+        } else {
+            f.fail = Some(fail);
+            assert_eq!(drive(r.clone(), &mut f).unwrap_err(), "injected failure");
+        }
         let index = calls.iter().position(|c| *c == fail).unwrap();
         assert_eq!(f.calls, calls[..=index]);
         let saved = ledger(&f.db, &r.intent).unwrap();
