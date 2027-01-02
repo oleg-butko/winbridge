@@ -34,7 +34,7 @@ def _parser():
     order.add_argument('--terms', action='store_true', help='rank by words in snake_case and CamelCase names')
     order.add_argument('--map', action='store_true', help='rank files by distinct names, show first hit per name')
     source.add_argument('--from-page', action='store_true',
-                        help='reuse matching lines from one ordinary source page on stdin')
+                        help='reuse matching lines from source or investigate --code REV --body on stdin')
     source.add_argument('--after', help='next from the previous page of this query')
     docs = commands.add_parser('docs-map', help='audit document links in HEAD')
     docs.add_argument('--omit', action='append', metavar='PATH',
@@ -96,7 +96,10 @@ def _parser():
     history.add_argument('phase', help='exact command name')
     history.add_argument('test', help='fully qualified libtest name')
     case = commands.add_parser('investigate', help='unknown run? trace an indexed error')
+    case.add_argument('--run', metavar='@RUN', help='pin the signal to one run, keep history paging independent')
     case.add_argument('--test-prefix', help='restrict to verified named outcomes from index --with-tests')
+    case.add_argument('--code', metavar='REV', help='locate a failed updater unit test at HEAD or a commit SHA')
+    case.add_argument('--body', action='store_true', help='include bounded committed test lines with --code')
     for target in (listing, history, case):
         target.add_argument('--limit', type=int, default=10, help='scan up to 1..32 run names')
         target.add_argument('--before', metavar='@RUN', help='continue before this run name (exclusive)')

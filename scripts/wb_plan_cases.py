@@ -1075,6 +1075,68 @@ fn second() {}
         with self.assertRaisesRegex(DiagnosticError, 'index-corrupt'):
             self.briefing('--auto-cost')
 
+    def test_failure_source_pins_module_revision_and_reuses_exact_lines(self):
+        from wb_diag import failure_source, source_delta
+        path = 'apps/update/src/sample.rs'
+        test = 'sample::tests::target'
+        body = ['    async fn target() {', '        let s = r#"} assert!(false)"#;',
+                '        // other.unwrap();', '        assert_eq!(read().unwrap(), 1);',
+                *['        do_work();' for _ in range(12)], '    }']
+        self.write(path, '\n'.join(['mod other {', '#[test]', 'fn target() {}', '}',
+                                  'mod tests {', '    #[tokio::test]', '    #[ignore]', *body, '}']))
+        commit = self.commit('two modules')
+        self.write(path, 'PRIVATE')
+        hint = failure_source.locate('HEAD', test, False)
+        self.assertEqual((hint['commit'], hint['first'], hint['last']), (commit, 8, 7 + len(body)))
+        self.assertTrue(hint['ignored'])
+        self.assertNotIn('lines', hint)
+        self.assertEqual(hint['assertLines'], [11])
+        self.assertEqual(hint['unwrapLines'], [11])
+        self.commit('remove module')
+        self.assertEqual(failure_source.locate('HEAD', test, True)['status'], 'no-conventional-match')
+        code = failure_source.locate(commit[:10], test, True)
+        self.assertEqual(code, dict(hint, lines=body))
+        prior = dict(live=False, evidence='local-index', releaseValidated=False,
+                     code=dict(code, sameBuildVerified=False))
+        page = self.source('--rev', commit, '--lines', f"{path}:7-{code['last']}")
+        reuse = source_delta.compact(prior, page)
+        self.assertEqual(reuse['reusedLines'], len(body))
+        self.assertEqual(reuse['windows'][0]['parts'], ['    #[ignore]', dict(seen=len(body))])
+        with patch('sys.stdin') as stream:
+            stream.buffer.read.return_value = wb.encode(prior).encode()
+            self.assertEqual(self.source('--rev', commit, '--lines', f"{path}:7-{code['last']}", '--from-page'),
+                             reuse)
+        with self.assertRaisesRegex(DiagnosticError, 'source-commit-mismatch'):
+            source_delta.compact(prior, dict(page, commit='0'*40))
+        prior['code']['lines'][0] = 'PRIVATE'
+        with self.assertRaisesRegex(DiagnosticError, 'source-line-mismatch'):
+            source_delta.compact(prior, page)
+        prior['code'].pop('lines')
+        with self.assertRaisesRegex(DiagnosticError, 'invalid-source-page'):
+            source_delta.compact(prior, page)
+
+    def test_failure_source_bounds_and_ambiguous_locations(self):
+        from wb_diag import failure_source
+        name = 'journal::tests::case'
+        path = 'apps/update/src/journal/tests.rs'
+        text = '#[test]\nfn case() {\n' + '    work();\n' * 120 + '}'
+        self.write(path, text)
+        self.commit('external module')
+        result = failure_source.locate('HEAD', name, True)
+        self.assertEqual(len(result['lines']), 96)
+        self.assertEqual(result['remaining'], path + ':98-123')
+        self.write('apps/update/src/journal.rs', 'mod tests {\n' + text + '\n}')
+        self.commit('ambiguous modules')
+        second = failure_source.locate('HEAD', name, True)
+        self.assertEqual(second['status'], 'ambiguous-test')
+        self.assertNotIn('lines', second)
+        (self.root / path).unlink()
+        (self.root / path).symlink_to('../journal.rs')
+        self.commit('link')
+        self.assertEqual(failure_source.locate('HEAD', name, True)['status'], 'source-unavailable')
+        for invalid in ('../bad::test', 'x::::test', 'x::'*7 + 'test'):
+            self.assertEqual(failure_source.locate('HEAD', invalid, True)['status'], 'unsupported-test-name')
+
     def test_briefing_explains_same_plan_and_bounds_queries(self):
         self.install_catalog()
         self.write(planner.PHYSICAL)

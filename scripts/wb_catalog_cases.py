@@ -32,6 +32,77 @@ class TestReviewTests(CatalogCase):
         seal(path)
         return path
 
+    def updater_case(self, index, status, mode='full', *, incomplete=False):
+        path = self.result(index, [('supervisor::tests::case', status)], mode=mode, incomplete=incomplete)
+        report = json.loads((path / 'report.json').read_bytes())
+        report['commands'][0]['name'] = 'updater-unit-tests'
+        write(path / 'report.json', report)
+        seal(path)
+        return path
+
+    def test_investigate_code_single_scan_and_pinned_history(self):
+        from wb_diag import failure_source, investigate
+        paths = [self.updater_case(1, 'FAILED', 'updater-dev'), self.updater_case(2, 'ok'),
+                 self.updater_case(3, 'ok', incomplete=True), self.result(4, [('another', 'FAILED')])]
+        refs = catalog.add(paths, with_tests=True)['refs']
+        locate = self.enterContext(patch.object(failure_source, 'locate', return_value=dict(status='hint')))
+        args = ('investigate', '--code', 'HEAD', '--body')
+        with patch.object(catalog, 'decode', wraps=catalog.decode) as decoded, \
+                patch.object(catalog, 'scan', wraps=catalog.scan) as scan:
+            answer = self.cli(*args)
+            self.assertEqual(decoded.call_count, 4)
+            self.assertEqual(scan.call_count, 1)
+        locate.assert_called_once_with('HEAD', 'supervisor::tests::case', True)
+        self.assertFalse(answer['code']['sameBuildVerified'])
+        self.assertEqual(answer['selected']['ref'], refs[0])
+        hist = answer['testHistory']
+        self.assertEqual(hist['latestKnownByMode']['full'], dict(ref=refs[1], outcome='ok'))
+        self.assertEqual(hist['latestKnownByMode']['updater-dev'], dict(ref=refs[0], outcome='failed'))
+        self.assertEqual(hist['unknownReasons'], {'command-absent': 1, 'incomplete-arrivals': 1})
+        self.assertEqual(hist['newerNamesSameMode'], {})
+        self.assertEqual(hist['countsByMode'], self.cli('test-history', 'updater-unit-tests',
+                                                        'supervisor::tests::case')['countsByMode'])
+        with patch.object(investigate.OutcomeWindow, '__init__',
+                          lambda w: vars(w).update(rows=[], remaining=0)):
+            self.assertEqual(self.cli(*args), answer)
+        with patch.object(catalog, 'decode', wraps=catalog.decode) as decoded:
+            pin = self.cli(*args, '--run', refs[0])
+            self.assertEqual(decoded.call_count, 4)
+        self.assertTrue(pin['testHistory']['includesSelected'])
+        self.assertEqual(pin['scanned'], 1)
+        self.assertEqual(pin['selected'], answer['selected'])
+        short = self.cli(*args, '--run', refs[0], '--limit', 2)
+        self.assertFalse(short['testHistory']['includesSelected'])
+        self.assertEqual(short['testHistory']['nextBefore'], refs[2])
+        self.assertEqual(short['selected'], pin['selected'])
+        locate.reset_mock()
+        for ref in refs[1:]:
+            empty = self.cli(*args, '--run', ref)
+            self.assertEqual(empty['code']['status'], 'no-matching-failure')
+            self.assertIsNone(empty['selected'])
+        locate.assert_not_called()
+
+    def test_investigate_code_filters_and_unextended_runs(self):
+        path = self.updater_case(1, 'FAILED')
+        ref = catalog.add([path])['refs'][0]
+        args = ('investigate', '--code', '12345678')
+        with patch('wb_diag.failure_source.locate', return_value=dict(status='revision-unavailable')):
+            self.assertEqual(self.cli(*args)['code']['status'], 'revision-unavailable')
+            empty = self.cli(*args, '--test-prefix', 'supervisor::')
+            self.assertEqual(empty['withoutTestDetails'], 1)
+            self.assertIsNone(empty['selected'])
+            catalog.add([path], with_tests=True)
+            self.assertEqual(self.cli(*args, '--test-prefix', 'supervisor::')['selected']['ref'], ref)
+        for key, value in [('--actor', 'runner'), ('--phase', 'other'), ('--status', 'ok'),
+                           ('--level', 'warning'), ('--run', '@bad'), ('--run', ref[:-1] + '2')]:
+            self.cli(*args, key, value, fail=True)
+        self.cli('investigate', '--body', fail=True)
+        self.cli('investigate', '--code', 'HEAD^', fail=True)
+        for key, value in [('--limit', 0), ('--before', 'bad')]:
+            self.cli('investigate', '--run', ref, key, value, fail=True)
+        outside = self.cli('investigate', '--run', ref, '--since', '2027-01-01T00:00:00Z')
+        self.assertIsNone(outside['selected'])
+
     def test_investigate_one_transaction_exact_history_and_context(self):
         cases = [self.result(1, [('a', 'FAILED')]),
                  self.result(2, [('a', 'FAILED'), ('a::extra', 'ok')]),
@@ -426,6 +497,7 @@ class IndexTests(CatalogCase):
         self.source.rename(self.root / 'unmounted')
         args = ('investigate', '--level', 'warning', '--actor', 'cargo', '--phase', 'command-1')
         selected = self.cli(*args)['selected']
+        self.assertEqual(self.cli(*args, '--run', selected['ref'])['selected'], selected)
         self.assertEqual((selected['signal']['phase'], selected['signal']['actor']), ('command-1', 'cargo'))
         self.assertEqual(selected['commandContext']['exitCode'], 0)
         self.assertNotIn('testHistory', self.cli(*args))
