@@ -105,6 +105,8 @@ def classify(path):
         return {'docs'}
     if path == 'README.md' or (path.startswith('docs/') and path.endswith(('.md', '.rst', '.html'))):
         return {'docs', 'html'} if path.endswith('.html') else {'docs'}
+    if path == 'scripts/wb_diag/review_session.py':
+        return {'agent-tmp', 'diagnostics', 'selection'}
     if path in ('scripts/wb_diag/plan_history.py', 'scripts/wb_diag/plan_rust.py', 'scripts/wb_diag/plan_review.py'):
         return {'diagnostics', 'selection'}
     if path == 'scripts/wb_diag/check_plan.py':

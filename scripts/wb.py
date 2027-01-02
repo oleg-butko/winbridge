@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""WinBridge offline diagnostics. Only index writes a local derived database."""
+"""WinBridge offline diagnostics. Index and review sessions write only on explicit request."""
 
 import argparse
 from functools import lru_cache
@@ -56,7 +56,11 @@ def _parser():
     briefing.add_argument('--file', help='one Rust file for hints only, does not narrow checks')
     briefing.add_argument('--limit', type=int, default=2, help='1..4 Rust files')
     briefing.add_argument('--working', action='store_true', help='review current Rust files against the merge base')
-    briefing.add_argument('--from-review', action='store_true', help='read full review plus optional deltas from stdin')
+    briefing.add_argument('--failures', action='store_true', help='look up previous indexed updater test failures')
+    briefing.add_argument('--session-full', action='store_true', help='emit full session view instead of a delta')
+    prior = briefing.add_mutually_exclusive_group()
+    prior.add_argument('--session', metavar='AGENT:new|AGENT:ID', help='save one rolling review with agent_tmp')
+    prior.add_argument('--from-review', action='store_true', help='read full review plus optional deltas from stdin')
     timings = briefing.add_mutually_exclusive_group()
     timings.add_argument('--auto-cost', action='store_true', help='match successful Windows runs in the local index')
     timings.add_argument('--cost', action='append', metavar='SOURCE', help='repeat for comparable saved runs')
@@ -256,9 +260,16 @@ def run(args):
         return plan_history.report(args.ref, args.count, args.limit)
     if args.command == 'plan-review':
         from wb_diag import plan_review
+        def collect_review():
+            return plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file,
+                                      working=args.working, auto_cost=args.auto_cost, failures=args.failures)
+
+        if args.session is not None:
+            from wb_diag import review_session
+            return review_session.update(args.session, collect_review, args.session_full)
+        require(not args.session_full, 'review-session-required')
         before = plan_review.baseline(sys.stdin.buffer) if args.from_review else None
-        result = plan_review.report(args.base, args.context, args.limit, args.cost or [], args.file,
-                                    working=args.working, auto_cost=args.auto_cost)
+        result = collect_review()
         return plan_review.delta(before, result) if before is not None else result
     if args.command == 'check-plan':
         report = check_plan.plan(args.base, args.context, include_iteration=not args.compact)

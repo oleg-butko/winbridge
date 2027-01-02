@@ -1,5 +1,6 @@
 """One read-only briefing. Only the unmodified check-plan output is runner input."""
 
+from contextlib import nullcontext
 import json
 import subprocess
 
@@ -28,7 +29,7 @@ def history(sources, required, *, samples=None):
                 sameSourceAndCacheVerified=False, **{metric: result[metric]}, slowest=result['costs'][0])
 
 
-def automatic_history(required):
+def automatic_history(required, connection=None):
     """Use one bounded index snapshot. Never substitute updater-dev for mandatory full."""
     from . import catalog
     mode = 'full' if planner.FULL in required else 'updater-dev' if planner.DEV in required else None
@@ -39,7 +40,7 @@ def automatic_history(required):
     selection = None
     failures = incompatible = duplicates = 0
     try:
-        with catalog.database() as conn:
+        with (catalog.database() if connection is None else nullcontext(connection)) as conn:
             for i, row in enumerate(catalog.scan(conn, 32, None)):
                 if i == 32:
                     meta['more'] = True
@@ -73,6 +74,74 @@ def automatic_history(required):
     if not samples:
         return dict(meta, status='no-success-in-window')
     return dict(history(list(samples), required, samples=samples), **meta, refs=list(samples), status='historical')
+
+
+def failure_candidates(rust):
+    """Infer conventional libtest names only for visible updater test hints."""
+    candidates = {}
+    for row in rust.get('files', []):
+        side = row.get('after', row.get('before', {}))
+        for test in side.get('tests', []):
+            path = test.get('path', row['path'])
+            if not path.startswith('apps/update/src/'):
+                continue
+            parts = path[len('apps/update/src/'):-3].split('/')
+            if parts[-1] in ('main', 'lib', 'mod'):
+                parts.pop()
+            for suffix in ([], ['tests']):
+                name = '::'.join(parts + suffix + [test['name']])
+                candidates[name] = test['calls']
+    return candidates
+
+
+def failure_history(conn, candidates):
+    from . import catalog
+    phase = 'updater-unit-tests'
+    hits, latest = [], {}
+    meta = dict(phase=phase, source='local-index', sourceRechecked=False, nameHintsOnly=True,
+                scanned=0, incomplete=0, matchingRuns=0, more=False)
+    for i, row in enumerate(catalog.scan(conn, 32, None)):
+        if i == 32:
+            meta['more'] = True
+            break
+        run = row[0]
+        require(catalog.RUN.fullmatch(run), 'index-corrupt')
+        view, sample = catalog.decode(*row, tests_conn=conn)
+        outcomes, gap = catalog.phase_outcomes(view, sample, phase)
+        meta['scanned'] += 1
+        meta['incomplete'] += int(gap is not None)
+        matched = False
+        for name in sorted(candidates.keys() & outcomes.keys()):
+            outcome = outcomes[name]
+            source = dict(ref='@' + run, mode=view.scope['mode'])
+            if outcome == 'failed':
+                matched = True
+                hit = dict(source, test=name, calls=candidates[name])
+                if name in latest:
+                    hit['newer'] = latest[name]
+                hits.append(hit)
+            if outcome in ('ok', 'failed'):
+                latest.setdefault(name, dict(source, outcome=outcome))
+        meta['matchingRuns'] += matched
+    return dict(meta, status='historical', matches=hits[:3], omitted=max(0, len(hits)-3))
+
+
+def indexed_review(result, auto_cost, failures):
+    from . import catalog
+    candidates = failure_candidates(result['rust']) if failures else {}
+    if candidates:
+        try:
+            with catalog.database() as conn:
+                result['failures'] = failure_history(conn, candidates)
+                if auto_cost:
+                    result['history'] = automatic_history(result['required'], conn)
+            return
+        except FileNotFoundError:
+            result['failures'] = dict(status='index-missing')
+    elif failures:
+        result['failures'] = dict(status='no-visible-updater-tests')
+    if auto_cost:
+        result['history'] = automatic_history(result['required'])
 
 
 def summarize_side(side, dirty):
@@ -163,7 +232,7 @@ def rust_changes(plan, layers, limit, path_filter, working, snapshots):
                 omitted=len(eligible)-len(rows), files=rows)
 
 
-def report(base, contexts, limit, sources, path_filter=None, *, working=False, auto_cost=False):
+def report(base, contexts, limit, sources, path_filter=None, *, working=False, auto_cost=False, failures=False):
     require(1 <= limit <= 4, 'invalid-review-limit')
     plan, layers = planner.inspect_plan(base, contexts)
     result = planner.compact(plan)
@@ -181,9 +250,9 @@ def report(base, contexts, limit, sources, path_filter=None, *, working=False, a
         result['next'] = 'review-required-checks'
     snapshots = {}
     result['rust'] = rust_changes(plan, layers, limit, path_filter, working, snapshots)
-    if auto_cost:
-        result['history'] = automatic_history(plan['required'])
-    elif sources:
+    if auto_cost or failures:
+        indexed_review(result, auto_cost, failures)
+    if sources:
         result['history'] = history(sources, plan['required'])
     # Scope and catalog can move during a lengthy read. Avoid combining two generations.
     if not plan['problems']:
@@ -223,7 +292,7 @@ def baseline(stream):
 def validate_review(before):
     keys = {'base', 'mergeBase', 'head', 'context', 'required', 'problems', 'unknownPathsCount',
             'needsReview', 'executed', 'releaseValidated', 'reviewOnly', 'layers', 'scope',
-            'focus', 'next', 'rust', 'history'}
+            'focus', 'next', 'rust', 'history', 'failures'}
     require(isinstance(before, dict) and set(before) <= keys and before.get('reviewOnly') is True
             and before.get('executed') is False and before.get('releaseValidated') is False
             and isinstance(before.get('required'), list) and isinstance(before.get('head'), str)
