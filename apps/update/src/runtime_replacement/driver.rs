@@ -124,50 +124,18 @@ fn execute_native(
             };
         }
     };
-    let result = (|| -> Result<()> {
-        let mut r = RuntimeReplacementRecord::planned(guard.permit().intent().clone())?;
-        loop {
-            let next = match &r.state {
-                RuntimeReplacementState::Planned {} => r.issue_directory()?,
-                RuntimeReplacementState::DirectoryIssued {} => {
-                    guard.create_retained_directory(j, a, s, &r)?
-                }
-                RuntimeReplacementState::Replacing { .. } => {
-                    let i = r
-                        .batch
-                        .next_file()?
-                        .ok_or("Replacement missing terminal phase")?;
-                    match &r.batch.files[i].state {
-                        FileExchangeState::Prepared {} => {
-                            r.advance_file(i, r.batch.files[i].issue_retire()?)?
-                        }
-                        FileExchangeState::Retired { .. } => {
-                            r.advance_file(i, r.batch.files[i].issue_place()?)?
-                        }
-                        FileExchangeState::RetireIssued {}
-                        | FileExchangeState::PlaceIssued { .. } => {
-                            guard.execute_next_move(j, a, s, &r)?
-                        }
-                        _ => return Err("Unknown replacement prefix; no replay".into()),
-                    }
-                }
-                RuntimeReplacementState::FilesMoved { .. } => {
-                    guard
-                        .measure_journal_write(|guard| {
-                            j.finish_runtime_replacement(a, s, &r, guard)
-                        })
-                        .map_err(|e| e.to_string())?;
-                    return Ok(());
-                }
-                RuntimeReplacementState::Indeterminate { .. } => {
-                    return Err("Replacement indeterminate; observe only".into())
-                }
-            };
-            r = guard
-                .measure_journal_write(|guard| j.update_runtime_replacement(a, s, &r, next, guard))
-                .map_err(|e| e.to_string())?;
-        }
-    })();
+    let result =
+        RuntimeReplacementRecord::planned(guard.permit().intent().clone()).and_then(|record| {
+            drive(
+                record,
+                &mut NativeSteps {
+                    j,
+                    a,
+                    s,
+                    guard: &mut guard,
+                },
+            )
+        });
     guard.report_timing(started.elapsed(), result.is_ok());
     if let Err(reason) = &result {
         guard.stop(reason.clone());
@@ -177,5 +145,104 @@ fn execute_native(
         guard: Some(guard),
         desktop: None,
         error: result.err(),
+    }
+}
+
+// Only execute_native constructs this adapter after acquiring original custody.
+#[cfg(windows)]
+struct NativeSteps<'a> {
+    j: &'a mut UpdateJournal,
+    a: &'a UpdateAuthority,
+    s: &'a SupervisorRecord,
+    guard: &'a mut RuntimeReplacementGuard,
+}
+
+#[cfg(windows)]
+impl ReplacementSteps for NativeSteps<'_> {
+    fn create_directory(
+        &mut self,
+        r: &RuntimeReplacementRecord,
+    ) -> Result<RuntimeReplacementRecord> {
+        self.guard
+            .create_retained_directory(self.j, self.a, self.s, r)
+    }
+
+    fn move_file(&mut self, r: &RuntimeReplacementRecord) -> Result<RuntimeReplacementRecord> {
+        self.guard.execute_next_move(self.j, self.a, self.s, r)
+    }
+
+    fn persist(
+        &mut self,
+        r: &RuntimeReplacementRecord,
+        next: RuntimeReplacementRecord,
+    ) -> Result<RuntimeReplacementRecord> {
+        self.guard
+            .measure_journal_write(|guard| {
+                self.j
+                    .update_runtime_replacement(self.a, self.s, r, next, guard)
+            })
+            .map_err(|e| e.to_string())
+    }
+
+    fn finish(&mut self, r: &RuntimeReplacementRecord) -> Result<()> {
+        self.guard
+            .measure_journal_write(|guard| {
+                self.j.finish_runtime_replacement(self.a, self.s, r, guard)
+            })
+            .map(|_| ())
+            .map_err(|e| e.to_string())
+    }
+}
+
+#[cfg(any(windows, test))]
+pub(crate) trait ReplacementSteps {
+    fn create_directory(
+        &mut self,
+        r: &RuntimeReplacementRecord,
+    ) -> Result<RuntimeReplacementRecord>;
+    fn move_file(&mut self, r: &RuntimeReplacementRecord) -> Result<RuntimeReplacementRecord>;
+    fn persist(
+        &mut self,
+        r: &RuntimeReplacementRecord,
+        next: RuntimeReplacementRecord,
+    ) -> Result<RuntimeReplacementRecord>;
+    fn finish(&mut self, r: &RuntimeReplacementRecord) -> Result<()>;
+}
+
+#[cfg(any(windows, test))]
+pub(crate) fn drive(
+    mut r: RuntimeReplacementRecord,
+    steps: &mut impl ReplacementSteps,
+) -> Result<()> {
+    loop {
+        let next = match &r.state {
+            RuntimeReplacementState::Planned {} => r.issue_directory()?,
+            RuntimeReplacementState::DirectoryIssued {} => steps.create_directory(&r)?,
+            RuntimeReplacementState::Replacing { .. } => {
+                let i = r
+                    .batch
+                    .next_file()?
+                    .ok_or("Replacement missing terminal phase")?;
+                match &r.batch.files[i].state {
+                    FileExchangeState::Prepared {} => {
+                        r.advance_file(i, r.batch.files[i].issue_retire()?)?
+                    }
+                    FileExchangeState::Retired { .. } => {
+                        r.advance_file(i, r.batch.files[i].issue_place()?)?
+                    }
+                    FileExchangeState::RetireIssued {} | FileExchangeState::PlaceIssued { .. } => {
+                        steps.move_file(&r)?
+                    }
+                    _ => return Err("Unknown replacement prefix; no replay".into()),
+                }
+            }
+            RuntimeReplacementState::FilesMoved { .. } => {
+                return steps.finish(&r);
+            }
+            RuntimeReplacementState::Indeterminate { .. } => {
+                return Err("Replacement indeterminate; observe only".into())
+            }
+        };
+        r = steps.persist(&r, next)?;
     }
 }

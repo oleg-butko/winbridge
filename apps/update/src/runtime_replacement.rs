@@ -7,6 +7,8 @@ use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 type Result<T> = std::result::Result<T, String>;
 mod driver;
+#[cfg(test)]
+pub(crate) use driver::{drive, ReplacementSteps};
 #[cfg(any(windows, test))]
 mod rollback;
 #[cfg(all(windows, feature = "update-validation"))]
