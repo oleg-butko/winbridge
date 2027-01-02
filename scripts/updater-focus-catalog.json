@@ -8,6 +8,9 @@
       "requires": [],
       "suite": "updater-unit-tests",
       "common": [
+        "journal::runtime_replacement::tests::driver::driver_never_dispatches_from_indeterminate",
+        "journal::runtime_replacement::tests::driver::driver_persists_each_issue_before_effect_and_finishes_once",
+        "journal::runtime_replacement::tests::driver::driver_stops_at_failure_and_keeps_last_saved_prefix",
         "journal::runtime_replacement::tests::replacement_history_tampering_and_changed_intent_are_detected",
         "journal::runtime_replacement::tests::replacement_reopen_of_issued_rename_retains_prefix_without_fresh_permission",
         "runtime_exchange::tests::copied_rebound_or_changed_file_cannot_substitute_for_same_file_move",

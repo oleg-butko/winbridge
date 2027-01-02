@@ -24,7 +24,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
         self.assertEqual(selected['catalogSha256'], hashlib.sha256(check.FOCUS_CATALOG.read_bytes()).hexdigest())
         self.assertFalse(selected['releaseValidated'])
         self.assertFalse(selected['endToEndUpdateValidated'])
-        self.assertEqual(len(selected['expectedTests']), 6)
+        self.assertEqual(len(selected['expectedTests']), 9)
         self.assertEqual(len(selected['windowsOnlyTests']), 3)
         command, = selected['commands']
         args = command['arguments']
@@ -78,7 +78,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                 check.recheck_focus(selected)
             commit()
             plan = planner.plan('base', [])
-            self.assertEqual(len(check.current_focus(plan, 'base', 'windows')['expectedTests']), 9)
+            self.assertEqual(len(check.current_focus(plan, 'base', 'windows')['expectedTests']), 12)
             for change in [dict(required=[]), dict(iteration=dict(plan['iteration'], schemaVersion=0)),
                            dict(iteration=dict(plan['iteration'], automatic=1))]:
                 with self.assertRaises(ValueError):
@@ -97,7 +97,7 @@ class UpdaterDevelopmentChecks(unittest.TestCase):
                       runtimeApplied=False, windowsOpened=False, networkStarted=False,
                       releaseValidated=False, endToEndUpdateValidated=False)
         lines = ['test '+t+' ... ok' for t in selected['expectedTests']]
-        lines.append('test result: ok. 9 passed; 0 failed; 0 ignored;')
+        lines.append('test result: ok. 12 passed; 0 failed; 0 ignored;')
         frozen = (b'',check.FOCUS_CATALOG.read_bytes(),check.PROFILES.read_bytes())
         with mock.patch.object(check, 'frozen_focus_bytes', return_value=frozen):
             def verify(rows):
